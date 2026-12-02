@@ -4635,6 +4635,8 @@ declare namespace slatebox.trash {
       [key: string]: unknown;
     }>;
     keptDays?: number;
+    /** How many slates are in the trash in all (the list shows the latest 100): what trash.purgeAll deletes. */
+    total?: number;
     [key: string]: unknown;
   }>;
 }
@@ -4647,6 +4649,17 @@ declare namespace slatebox.trash {
   }): Promise<({
     shareId: string;
     purged: boolean;
+    [key: string]: unknown;
+  }) & { mode: "save" }>;
+}
+
+declare namespace slatebox.trash {
+  /** Empty the trash. Delete every slate in the trash for good. No undo. Only the slates you could delete for good one by one: your own, and those in projects you own. Their sharing, comments, chat and versions go with them. Answers how many were deleted; more: true means call again. @scope slates:delete @destructive */
+  function purgeAll(input: Record<string, unknown>): Promise<({
+    /** How many slates were deleted for good. */
+    purged: number;
+    /** true: it stopped at its limit, and there may be more to delete. */
+    more: boolean;
     [key: string]: unknown;
   }) & { mode: "save" }>;
 }

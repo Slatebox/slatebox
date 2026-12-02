@@ -344,7 +344,7 @@ test('the Trash page: Delete all for good up top with the count, a confirm that 
   assert.match(page, /actions=\{actions\}/, 'in the page header, right side')
   assert.match(page, /const actions = rows && rows\.length > 0 && total > 0 \?/, 'hidden when the trash is empty')
   assert.match(page, /`Delete all for good \(\$\{total\}\)`/)
-  assert.match(page, /variant="outlined" color="error"[^>]*onClick=\{purgeAll\}/, 'the row button\'s destructive outline')
+  assert.match(page, /variant="outlined" color="error"[^>]*onClick=\{\(\) => purgeAll\(\)\}/, 'the row button\'s destructive outline')
   assert.match(page, /title: `Delete \$\{slatesWord\(count\)\} for good\?`/)
   assert.match(page, /This cannot be undone\./)
   assert.match(page, /label: `Delete \$\{slatesWord\(count\)\} for good`, return: true \}, \{ key: 'keep', label: 'Cancel', return: false \}/)

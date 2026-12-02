@@ -12349,7 +12349,7 @@
       "index": "trash.list({}): Trash",
       "toolset": "safety",
       "types": [],
-      "dts": "declare namespace slatebox.trash {\n  /** Trash. Slates in the trash. Kept 30 days. You may restore yours, and those in projects you own; each is deleted for good 30 days after it was deleted. @scope slates:read */\n  function list(input: Record<string, unknown>): Promise<{\n    slates: Array<{\n      shareId: string;\n      name: string;\n      /** The project it was in, or null. */\n      projectId: string | null;\n      /** false: a slate of someone else's, in a project you own. */\n      yours: boolean;\n      deletedAt: string;\n      /** When it is deleted for good. */\n      purgeAt: string;\n      [key: string]: unknown;\n    }>;\n    keptDays?: number;\n    [key: string]: unknown;\n  }>;\n}",
+      "dts": "declare namespace slatebox.trash {\n  /** Trash. Slates in the trash. Kept 30 days. You may restore yours, and those in projects you own; each is deleted for good 30 days after it was deleted. @scope slates:read */\n  function list(input: Record<string, unknown>): Promise<{\n    slates: Array<{\n      shareId: string;\n      name: string;\n      /** The project it was in, or null. */\n      projectId: string | null;\n      /** false: a slate of someone else's, in a project you own. */\n      yours: boolean;\n      deletedAt: string;\n      /** When it is deleted for good. */\n      purgeAt: string;\n      [key: string]: unknown;\n    }>;\n    keptDays?: number;\n    /** How many slates are in the trash in all (the list shows the latest 100): what trash.purgeAll deletes. */\n    total?: number;\n    [key: string]: unknown;\n  }>;\n}",
       "tool": {
         "name": "list_trash",
         "title": "List the trash",
@@ -12428,6 +12428,61 @@
         },
         "annotations": {
           "title": "Delete a slate for good",
+          "readOnlyHint": false,
+          "destructiveHint": true,
+          "idempotentHint": false,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
+      "name": "trash.purgeAll",
+      "id": "trash.purgeAll",
+      "title": "Empty the trash",
+      "summary": "Delete every slate in the trash for good. No undo. Only the slates you could delete for good one by one: your own, and those in projects you own. Their sharing, comments, chat and versions go with them. Answers how many were deleted; more: true means call again.",
+      "kind": "write",
+      "readOnly": false,
+      "destructive": true,
+      "openWorld": false,
+      "confirm": false,
+      "scope": "slates:delete",
+      "modes": [
+        "save"
+      ],
+      "idempotency": "optional",
+      "http": {
+        "method": "DELETE",
+        "path": "/api/v1/trash",
+        "pathParams": [],
+        "queryParams": [],
+        "bodyParams": []
+      },
+      "index": "trash.purgeAll({}): Empty the trash",
+      "toolset": "safety",
+      "types": [],
+      "dts": "declare namespace slatebox.trash {\n  /** Empty the trash. Delete every slate in the trash for good. No undo. Only the slates you could delete for good one by one: your own, and those in projects you own. Their sharing, comments, chat and versions go with them. Answers how many were deleted; more: true means call again. @scope slates:delete @destructive */\n  function purgeAll(input: Record<string, unknown>): Promise<({\n    /** How many slates were deleted for good. */\n    purged: number;\n    /** true: it stopped at its limit, and there may be more to delete. */\n    more: boolean;\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
+      "tool": {
+        "name": "empty_trash",
+        "title": "Empty the trash",
+        "description": "Delete every slate in the trash for good (list_trash shows them). This cannot be undone.\n\nEmpty the trash. Delete every slate in the trash for good. No undo. Only the slates you could delete for good one by one: your own, and those in projects you own. Their sharing, comments, chat and versions go with them. Answers how many were deleted; more: true means call again.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "confirm": {
+              "type": "string",
+              "pattern": "^cf_[A-Za-z0-9]{24}$",
+              "description": "The confirmation id from a confirmation_required result, once the person agreed."
+            },
+            "idempotencyKey": {
+              "type": "string",
+              "pattern": "^[!-~]{1,128}$",
+              "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+            }
+          },
+          "additionalProperties": false
+        },
+        "annotations": {
+          "title": "Empty the trash",
           "readOnlyHint": false,
           "destructiveHint": true,
           "idempotentHint": false,

@@ -7255,6 +7255,36 @@
       "kind": "write"
     },
     {
+      "name": "empty_trash",
+      "title": "Empty the trash",
+      "description": "Delete every slate in the trash for good (list_trash shows them). This cannot be undone.\n\nEmpty the trash. Delete every slate in the trash for good. No undo. Only the slates you could delete for good one by one: your own, and those in projects you own. Their sharing, comments, chat and versions go with them. Answers how many were deleted; more: true means call again.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "confirm": {
+            "type": "string",
+            "pattern": "^cf_[A-Za-z0-9]{24}$",
+            "description": "The confirmation id from a confirmation_required result, once the person agreed."
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "pattern": "^[!-~]{1,128}$",
+            "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+          }
+        },
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Empty the trash",
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "method": "trash.purgeAll",
+      "kind": "write"
+    },
+    {
       "name": "restore_slate",
       "title": "Restore a deleted slate",
       "description": "Bring a slate back from the trash (list_trash), with its sharing and comments.\n\nRestore. Undo a delete. Sharing comes back. The slate leaves the trash; its comments and messages come back with it, into its project when that is still there. Only its owner, or the owner of its project, can.",

@@ -91,6 +91,8 @@ export default function Trash() {
     let purged = 0
     try {
       for (let call = 0; call < EMPTY_CALLS; call += 1) {
+        // one call after another: each answers whether there is more
+        // eslint-disable-next-line no-await-in-loop
         const answer = await Meteor.callAsync('trash.purgeAll', {})
         purged += answer.purged || 0
         if (!answer.more) break
@@ -105,7 +107,7 @@ export default function Trash() {
   }
 
   const actions = rows && rows.length > 0 && total > 0 ? (
-    <Button variant="outlined" color="error" disabled={Boolean(busy)} onClick={purgeAll} data-trash-empty=""
+    <Button variant="outlined" color="error" disabled={Boolean(busy)} onClick={() => purgeAll()} data-trash-empty=""
       aria-label={`Delete all ${slatesWord(total)} in the trash for good`}>
       {busy === 'all' ? 'Deleting…' : `Delete all for good (${total})`}
     </Button>

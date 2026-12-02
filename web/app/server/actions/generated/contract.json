@@ -21175,6 +21175,10 @@
           },
           "keptDays": {
             "type": "integer"
+          },
+          "total": {
+            "type": "integer",
+            "description": "How many slates are in the trash in all (the list shows the latest 100): what trash.purgeAll deletes."
           }
         },
         "required": [
@@ -21339,6 +21343,69 @@
         "name": "delete_slate_for_good",
         "title": "Delete a slate for good",
         "description": "Delete a slate in the trash for good. This cannot be undone.",
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": true,
+          "idempotentHint": false,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
+      "id": "trash.purgeAll",
+      "title": "Empty the trash",
+      "description": "Delete every slate in the trash for good. No undo. Only the slates you could delete for good one by one: your own, and those in projects you own. Their sharing, comments, chat and versions go with them. Answers how many were deleted; more: true means call again.",
+      "action": "trash.purgeAll",
+      "toolset": "safety",
+      "readOnly": false,
+      "destructive": true,
+      "idempotent": false,
+      "openWorld": false,
+      "confirm": false,
+      "principals": [
+        "person",
+        "guest",
+        "agent"
+      ],
+      "modes": [
+        "save"
+      ],
+      "idempotency": "optional",
+      "scope": "slates:delete",
+      "http": {
+        "method": "DELETE",
+        "path": "/api/v1/trash",
+        "pathParams": [],
+        "queryParams": [],
+        "bodyParams": [],
+        "idempotencyKey": "optional"
+      },
+      "input": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "purged": {
+            "type": "integer",
+            "description": "How many slates were deleted for good."
+          },
+          "more": {
+            "type": "boolean",
+            "description": "true: it stopped at its limit, and there may be more to delete."
+          }
+        },
+        "required": [
+          "purged",
+          "more"
+        ]
+      },
+      "tool": {
+        "name": "empty_trash",
+        "title": "Empty the trash",
+        "description": "Delete every slate in the trash for good (list_trash shows them). This cannot be undone.",
         "annotations": {
           "readOnlyHint": false,
           "destructiveHint": true,
