@@ -188,9 +188,19 @@ test('caps: bytes, time, guests, members and addresses; a cache hit counts towar
   const slow = await server({ '/': () => { /* never answers */ }, '/robots.txt': (req, res) => { res.writeHead(404); res.end() } })
   try {
     const started = Date.now()
-    const out = await createSiteReader({ fetch: (url, opts) => viaPort(slow.port)(url, { ...opts, timeoutMs: Math.min(opts.timeoutMs, 400) }) }).read('public.test', actor)
+    let clock = Date.now()
+    const slowReader = createSiteReader({ now: () => clock, fetch: (url, opts) => viaPort(slow.port)(url, { ...opts, timeoutMs: Math.min(opts.timeoutMs, 400) }) })
+    const out = await slowReader.read('public.test', actor)
     assert.equal(out.reason, 'timeout')
     assert.ok(Date.now() - started < 3000)
+    // the next turn of the talk does not wait on it again (kept briefly), and a later talk may read it
+    const again = Date.now()
+    const second = await slowReader.read('public.test', actor)
+    assert.equal(second.reason, 'timeout')
+    assert.equal(second.cached, true)
+    assert.ok(Date.now() - again < 200)
+    clock += SITE_LIMITS.failMs + 1
+    assert.notEqual((await slowReader.read('public.test', actor)).cached, true)
   } finally { await slow.close() }
   const huge = await server({ '/': html('<p>' + 'y'.repeat(SITE_LIMITS.pageBytes + 10) + '</p>') })
   try {

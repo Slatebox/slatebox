@@ -24,6 +24,9 @@ export const SITE_LIMITS = Object.freeze({
   links: 3,
   cacheEntries: 200,
   cacheMs: 6 * 60 * 60 * 1000,
+  // a site that did not answer is not asked again for a while: every turn of a talk names it again, and each
+  // read would hold that turn up to siteMs and spend a read of the person's day
+  failMs: 10 * 60 * 1000,
 })
 export const SITE_USER_AGENT = 'Slatebox site reader (+https://slatebox.com/agents)'
 const TEXT_TYPES = ['text/html', 'application/xhtml+xml', 'text/plain', 'text/markdown']
@@ -264,14 +267,14 @@ export function createSiteReader(deps = {}) {
   function cached(host) {
     const hit = cache.get(host)
     if (!hit) return null
-    if (now() - hit.at > SITE_LIMITS.cacheMs) { cache.delete(host); return null }
+    if (now() - hit.at > (hit.ttl ?? SITE_LIMITS.cacheMs)) { cache.delete(host); return null }
     // most recently used last
     cache.delete(host)
     cache.set(host, hit)
     return hit.digest
   }
-  function keep(host, digest) {
-    cache.set(host, { at: now(), digest })
+  function keep(host, digest, ttl) {
+    cache.set(host, { at: now(), digest, ...(ttl && { ttl }) })
     while (cache.size > SITE_LIMITS.cacheEntries) cache.delete(cache.keys().next().value)
   }
 
@@ -308,8 +311,10 @@ export function createSiteReader(deps = {}) {
     try {
       home = await get(`https://${host}/`)
     } catch (error) {
-      // a short-lived failure is not kept: the next talk may read it
-      return { ok: false, host, pages: [], text: '', reason: reasonOf(error) }
+      // a failure is kept only briefly (SITE_LIMITS.failMs): the rest of this talk does not wait on it again, a later talk may read it
+      const digest = { ok: false, host, pages: [], text: '', reason: reasonOf(error) }
+      keep(host, digest, SITE_LIMITS.failMs)
+      return digest
     }
     const html = decodePage(home.bytes)
     const first = home.contentType === 'text/html' || home.contentType === 'application/xhtml+xml' ? extractText(html) : { title: '', text: html.replace(/\s+/g, ' ').trim() }
