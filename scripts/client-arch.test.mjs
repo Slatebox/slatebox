@@ -3,8 +3,11 @@
 // whatever the User-Agent (the service worker's can differ from the page's: Android in-app browsers).
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { readFileSync } from 'node:fs'
-import { ARCH_HEADER, DYNAMIC_IMPORT_PATH, MODULE_CACHE_DB, MODULE_CACHE_PURGED_KEY, archOf, pinRequestArch, pinnedArch, purgeModuleCacheOnce, withArchHeader } from '../web/app/imports/api/common/client-arch.mjs'
+import { existsSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { homedir } from 'node:os'
+import vm from 'node:vm'
+import { ARCH_COOKIE, ARCH_HEADER, DYNAMIC_IMPORT_PATH, MODULE_CACHE_DB, MODULE_CACHE_PURGED_KEY, archCookie, archOf, cookieArch, installArchHook, pinRequestArch, pinnedArch, purgeModuleCacheOnce } from '../web/app/imports/api/common/client-arch.mjs'
 
 const app = path => readFileSync(new URL('../web/app/' + path, import.meta.url), 'utf8')
 const ORIGIN = 'https://app.slatebox.test'
@@ -40,7 +43,7 @@ test('a dynamic-import request is answered from the build its page named, whatev
 })
 
 test('with no build named (an older page, another client), the User-Agent decides as before', () => {
-  for (const headers of [{ 'user-agent': FB_IAB }, { [ARCH_HEADER]: 'web.cordova' }, { [ARCH_HEADER]: 'nonsense' }]) {
+  for (const headers of [{ 'user-agent': FB_IAB }, { [ARCH_HEADER]: 'web.cordova' }, { [ARCH_HEADER]: 'nonsense' }, { cookie: `${ARCH_COOKIE}=web.cordova` }, { cookie: 'other=web.browser' }]) {
     const req = { headers }
     assert.equal(pinRequestArch(req, { clientPrograms: PROGRAMS, identifyBrowser }), false)
     assert.equal(categorized(req), 'by-user-agent')
@@ -48,39 +51,88 @@ test('with no build named (an older page, another client), the User-Agent decide
   }
 })
 
-test('the page adds its build to its own dynamic imports only, and leaves every other request alone', async () => {
-  const seen = []
-  const network = async (input, init) => { seen.push({ input, init }); return 'ok' }
-  const fetch = withArchHeader(network, 'web.browser', ORIGIN)
-  assert.equal(fetch.slateboxArch, 'web.browser')
+test('the cookie names the build when the header is missing; the header wins when both are there', () => {
+  const pin = headers => { const req = { headers: { 'user-agent': FB_IAB, ...headers } }; pinRequestArch(req, { clientPrograms: PROGRAMS, identifyBrowser }); return categorized(req) }
+  assert.equal(pin({ cookie: `a=1; ${ARCH_COOKIE}=web.browser; b=2` }), 'web.browser')
+  assert.equal(pin({ cookie: `${ARCH_COOKIE}=web.browser.legacy` }), 'web.browser.legacy')
+  assert.equal(pin({ cookie: `${ARCH_COOKIE}=web.browser.legacy`, [ARCH_HEADER]: 'web.browser' }), 'web.browser')
+  assert.equal(cookieArch(undefined), null)
+  assert.equal(cookieArch('sb_arch_other=web.browser'), null)
+})
 
-  // How Meteor's dynamic-import client calls it: a string URL (relative, or absolute on this site) and a POST.
-  for (const url of [DYNAMIC_IMPORT_PATH, ORIGIN + DYNAMIC_IMPORT_PATH, ORIGIN + '/prefix' + DYNAMIC_IMPORT_PATH]) {
-    seen.length = 0
-    assert.equal(await fetch(url, { method: 'POST', body: '{"a":1}' }), 'ok')
-    assert.equal(seen[0].input, url)
-    assert.equal(seen[0].init.method, 'POST')
-    assert.equal(seen[0].init.body, '{"a":1}')
-    assert.equal(new Headers(seen[0].init.headers).get(ARCH_HEADER), 'web.browser', url)
+test('the cookie a page sets goes to the dynamic-import path only', () => {
+  assert.equal(archCookie('web.browser', { secure: true }), 'sb_arch=web.browser; Path=/__meteor__/dynamic-import; SameSite=Lax; Secure')
+  assert.equal(archCookie('web.browser.legacy', { prefix: '/app' }), 'sb_arch=web.browser.legacy; Path=/app/__meteor__/dynamic-import; SameSite=Lax')
+  assert.ok(DYNAMIC_IMPORT_PATH.startsWith('/__meteor__/dynamic-import/'))
+})
+
+// meteor/fetch 0.2.0 (web.browser modern.js), the module Meteor's dynamic-import calls. Its fetch is bound
+// at package load, before any app code runs: the first fix replaced window.fetch, which it never sees.
+const METEOR_FETCH_COPY = `var rawFetch = global.fetch.bind(global);
+function fetch(url, options) {
+  var ae = Package['accounts-express'];
+  if (ae && ae.handleFetch) {
+    return ae.handleFetch(url, options, rawFetch);
+  }
+  return rawFetch(url, options);
+}
+exports.fetch = fetch;`
+const installedMeteorFetch = join(homedir(), '.meteor/packages/fetch/0.2.0/web.browser/modern.js')
+const meteorFetchSource = existsSync(installedMeteorFetch) ? readFileSync(installedMeteorFetch, 'utf8') : METEOR_FETCH_COPY
+
+/** Loads meteor/fetch as Meteor does (before the app), over a network that records what it is sent. */
+function meteorFetchPackage() {
+  const seen = []
+  const global = { fetch: async (url, options) => { seen.push({ url, options }); return 'ok' } }
+  const Package = {}
+  const exports = {}
+  vm.runInNewContext(meteorFetchSource, { global, Package, exports, Headers, Request, Response })
+  return { seen, Package, fetch: exports.fetch, global }
+}
+
+test('meteor/fetch, loaded before the app (as Meteor does), sends the page\'s build on its dynamic imports', async () => {
+  for (const arch of ['web.browser', 'web.browser.legacy']) {
+    const meteor = meteorFetchPackage()
+    // What the first fix did, which meteor/fetch never sees:
+    meteor.global.fetch = () => { throw new Error('the replaced window.fetch is never called by meteor/fetch') }
+    installArchHook(meteor.Package, arch, ORIGIN)
+    // How dynamic-import calls it: a string URL (relative, or absolute on this site) and a POST.
+    for (const url of [DYNAMIC_IMPORT_PATH, ORIGIN + DYNAMIC_IMPORT_PATH, ORIGIN + '/prefix' + DYNAMIC_IMPORT_PATH]) {
+      meteor.seen.length = 0
+      assert.equal(await meteor.fetch(url, { method: 'POST', body: '{"a":1}' }), 'ok')
+      assert.equal(meteor.seen[0].url, url)
+      assert.equal(meteor.seen[0].options.method, 'POST')
+      assert.equal(meteor.seen[0].options.body, '{"a":1}')
+      assert.equal(new Headers(meteor.seen[0].options.headers).get(ARCH_HEADER), arch, url)
+    }
+  }
+})
+
+test('every other request through meteor/fetch is left alone; a hook already there keeps working', async () => {
+  const meteor = meteorFetchPackage()
+  installArchHook(meteor.Package, 'web.browser', ORIGIN)
+  const again = installArchHook(meteor.Package, 'web.browser', ORIGIN)
+  assert.equal(meteor.Package['accounts-express'].handleFetch, again, 'installed once')
+  const options = { method: 'GET' }
+  for (const url of ['/api/v1/me', ORIGIN + '/canvas/x', 'https://elsewhere.test' + DYNAMIC_IMPORT_PATH, '/__meteor__/dynamic-import/fetchx']) {
+    meteor.seen.length = 0
+    await meteor.fetch(url, options)
+    assert.equal(meteor.seen[0].url, url)
+    assert.equal(meteor.seen[0].options, options, url)
   }
   // Headers the caller set are kept.
-  seen.length = 0
-  await fetch(DYNAMIC_IMPORT_PATH, { method: 'POST', headers: { 'content-type': 'application/json' } })
-  assert.equal(new Headers(seen[0].init.headers).get('content-type'), 'application/json')
+  meteor.seen.length = 0
+  await meteor.fetch(DYNAMIC_IMPORT_PATH, { method: 'POST', headers: { 'content-type': 'application/json' } })
+  assert.equal(new Headers(meteor.seen[0].options.headers).get('content-type'), 'application/json')
 
-  // Everything else: passed through exactly as given.
-  const init = { method: 'GET' }
-  for (const url of ['/api/v1/me', ORIGIN + '/canvas/x', 'https://elsewhere.test' + DYNAMIC_IMPORT_PATH, '/__meteor__/dynamic-import/fetchx']) {
-    seen.length = 0
-    await fetch(url, init)
-    assert.equal(seen[0].input, url)
-    assert.equal(seen[0].init, init, url)
-  }
-  const request = new Request(ORIGIN + '/api/v1/me')
-  seen.length = 0
-  await fetch(request)
-  assert.equal(seen[0].input, request)
-  assert.equal(seen[0].init, undefined)
+  // An app with accounts-express: its hook still runs, and gets the header too.
+  const withAccounts = meteorFetchPackage()
+  const calls = []
+  withAccounts.Package['accounts-express'] = { other: 1, handleFetch(url, options, rawFetch) { calls.push(this.other); return rawFetch(url, options) } }
+  installArchHook(withAccounts.Package, 'web.browser.legacy', ORIGIN)
+  await withAccounts.fetch(DYNAMIC_IMPORT_PATH, { method: 'POST' })
+  assert.deepEqual(calls, [1])
+  assert.equal(new Headers(withAccounts.seen[0].options.headers).get(ARCH_HEADER), 'web.browser.legacy')
 })
 
 test('wired: the page pins its build before anything else loads, and the server reads it before Meteor\'s handler', () => {
@@ -88,8 +140,10 @@ test('wired: the page pins its build before anything else loads, and the server 
   const firstImport = main.match(/^import .*$/m)[0]
   assert.equal(firstImport, "import './arch-pin'")
   const pin = app('client/arch-pin.js')
-  assert.match(pin, /window\.fetch = withArchHeader\(window\.fetch\.bind\(window\), archOf\(Meteor\.isModern\), window\.location\.origin\)/)
-  assert.match(pin, /!window\.fetch\.slateboxArch/, 'wrapped once')
+  assert.match(pin, /installArchHook\(Package, arch, window\.location\.origin\)/)
+  assert.doesNotMatch(pin, /window\.fetch =/, 'meteor/fetch never reads window.fetch after it loads')
+  assert.match(pin, /document\.cookie = archCookie\(arch, \{ prefix, secure: window\.location\.protocol === 'https:' \}\)/)
+  assert.match(pin, /visibilitychange/)
   assert.match(pin, /purgeModuleCacheOnce\(\{ indexedDB: window\.indexedDB, storage, online: window\.navigator\?\.onLine !== false \}\)/)
   const server = app('server/dynamic-import-arch.js')
   // Raw handlers run before WebAppInternals.meteorInternalHandlers, where dynamic-import listens.

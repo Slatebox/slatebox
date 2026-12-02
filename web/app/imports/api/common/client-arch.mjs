@@ -10,10 +10,16 @@
 // default (modern); a page with a changed User-Agent (DevTools, a switcher extension) does the same.
 //
 // So the page says which build it runs (Meteor.isModern, set in the HTML it was served), and the
-// server answers its imports from that build, whatever the User-Agent says.
+// server answers its imports from that build, whatever the User-Agent says. Two ways, the first wins:
+//  - a header on each of the page's own import() requests. Meteor's dynamic-import calls meteor/fetch,
+//    whose fetch was bound at package load (replacing window.fetch later never reaches it); it asks
+//    Package['accounts-express'].handleFetch on every call, so the header goes in there;
+//  - a cookie scoped to the dynamic-import path, set at start and whenever the tab comes back to the
+//    front, which every such POST carries by itself.
 
 export const DYNAMIC_IMPORT_PATH = '/__meteor__/dynamic-import/fetch'
 export const ARCH_HEADER = 'x-slatebox-arch'
+export const ARCH_COOKIE = 'sb_arch'
 export const ARCHS = Object.freeze(['web.browser', 'web.browser.legacy'])
 
 /** The build a page runs, from Meteor.isModern. */
@@ -26,17 +32,30 @@ export function pinnedArch(value, clientPrograms) {
   return value
 }
 
+/** The build named by the page's cookie in a Cookie header (raw handlers run before cookie parsing). */
+export function cookieArch(cookieHeader) {
+  if (typeof cookieHeader !== 'string') return null
+  const found = cookieHeader.split(';').map(part => part.split('=')).find(([name]) => name.trim() === ARCH_COOKIE)
+  return found && found.length === 2 ? decodeURIComponent(found[1].trim()) : null
+}
+
 /**
  * Pins a dynamic-import request to the build its page named, by filling in what
  * WebApp.categorizeRequest returns as is (req.browser, req.arch, req.modern). True when pinned.
  */
 export function pinRequestArch(req, { clientPrograms, identifyBrowser }) {
-  const arch = pinnedArch(req?.headers?.[ARCH_HEADER], clientPrograms)
+  const arch = pinnedArch(req?.headers?.[ARCH_HEADER], clientPrograms) ||
+    pinnedArch(cookieArch(req?.headers?.cookie), clientPrograms)
   if (!arch) return false
   req.browser = identifyBrowser(req.headers['user-agent'])
   req.arch = arch
   req.modern = arch === 'web.browser'
   return true
+}
+
+/** The cookie a page sets: only sent to the dynamic-import path (under ROOT_URL_PATH_PREFIX), same site. */
+export function archCookie(arch, { prefix = '', secure = false } = {}) {
+  return `${ARCH_COOKIE}=${encodeURIComponent(arch)}; Path=${prefix}/__meteor__/dynamic-import; SameSite=Lax${secure ? '; Secure' : ''}`
 }
 
 const isDynamicImport = (url, origin) => {
@@ -47,23 +66,36 @@ const isDynamicImport = (url, origin) => {
 }
 const canAddHeaders = () => typeof Headers === 'function'
 
+/** The options a dynamic-import request goes out with: the caller's, plus the page's build. */
+export function withArch(url, options, arch, origin) {
+  if (typeof url !== 'string' || !canAddHeaders() || !isDynamicImport(url, origin)) return options
+  const headers = new Headers((options && options.headers) || {})
+  headers.set(ARCH_HEADER, arch)
+  return { ...(options || {}), headers }
+}
+
 /**
- * A fetch that adds the page's build to its own dynamic-import requests (same site only) and passes
- * everything else through untouched. Meteor's dynamic-import client calls the global fetch(url, init)
- * with a string URL and a POST.
+ * The hook meteor/fetch calls for every request (Package['accounts-express'].handleFetch(url, options,
+ * rawFetch)): adds the page's build to its own dynamic imports, then hands over to the hook that was
+ * there before (accounts-express, when an app has it) or to the plain fetch.
  */
-export function withArchHeader(fetchImpl, arch, origin) {
-  const wrapped = function slateboxFetch(input, init) {
-    let url = null
-    if (typeof input === 'string') url = input
-    else if (typeof URL === 'function' && input instanceof URL) url = input.href
-    if (url === null || !canAddHeaders() || !isDynamicImport(url, origin)) return fetchImpl(input, init)
-    const headers = new Headers(init?.headers || {})
-    headers.set(ARCH_HEADER, arch)
-    return fetchImpl(input, { ...(init || {}), headers })
+export function archFetchHook(arch, origin, previous) {
+  const hook = function slateboxArchFetch(url, options, rawFetch) {
+    const sent = withArch(url, options, arch, origin)
+    return typeof previous === 'function' ? previous(url, sent, rawFetch) : rawFetch(url, sent)
   }
-  wrapped.slateboxArch = arch
-  return wrapped
+  hook.slateboxArch = arch
+  return hook
+}
+
+/** Installs the hook on Package (keeping any accounts-express already there). */
+export function installArchHook(Package, arch, origin) {
+  const current = Package['accounts-express']
+  if (current && current.handleFetch && current.handleFetch.slateboxArch) return current.handleFetch
+  const hook = archFetchHook(arch, origin, current && current.handleFetch && current.handleFetch.bind(current))
+  if (current) Object.assign(current, { handleFetch: hook })
+  else Object.assign(Package, { 'accounts-express': { handleFetch: hook } })
+  return hook
 }
 
 // Meteor keeps each fetched module in IndexedDB under the version the PAGE expects. A page that met the
