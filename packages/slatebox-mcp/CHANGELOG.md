@@ -13,6 +13,12 @@ release's highlights.
 
 ## [Unreleased]
 
+## [0.6.7] - 2026-12-02
+
+### Added
+
+- **ai-control:** a model's reasoning effort, sent as reasoning_effort ([5c971b74](https://github.com/Slatebox/slatebox/commit/5c971b744b838b410d875b92b2019e93ad61d19a))
+
 ## [0.6.6] - 2026-12-02
 
 ### Added
@@ -279,7 +285,8 @@ First npm release of `slatebox-mcp`: read, add, update, delete, connect and arra
 authenticated Slatebox API (see 1.3.21 in the [app changelog](../../CHANGELOG.md)). It was published
 from history that predates the public repository, so it is not tagged here.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.6.6...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.6.7...HEAD
+[0.6.7]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.6.6...slatebox-mcp%400.6.7
 [0.6.6]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.6.5...slatebox-mcp%400.6.6
 [0.6.5]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.6.4...slatebox-mcp%400.6.5
 [0.6.4]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.6.3...slatebox-mcp%400.6.4
