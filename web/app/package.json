@@ -88,7 +88,7 @@
     "hex-rgb": "^5.0.0",
     "image-to-base64": "^2.2.0",
     "jose": "^6.2.18",
-    "jotai": "^2.10.1",
+    "jotai": "^3.0.2",
     "js-cookie": "^3.0.5",
     "json-fixer": "^1.6.15",
     "jsonrepair": "^3.9.0",
