@@ -15,7 +15,7 @@ import { LibraryItems } from '../imports/api/common/models'
 import setup from './email/setup'
 import { storedFileBase } from './common/fileStore'
 import { onCreateUser } from './common/accounts'
-import { ensureLibraryIndexes, migrateCommunitySlates, seedLibraryBuiltins, seedLibrarySecurity, seedLibrarySlatePack, seedLibraryShowcase } from './library/meteor'
+import { ensureLibraryIndexes, migrateCommunitySlates, retireLibraryReplaced, seedLibraryBuiltins, seedLibrarySecurity, seedLibraryShowcase, seedLibrarySlatePack } from './library/meteor'
 import { SlateEvents, slateSaveCore } from './slate-save'
 import { wearStyledDecks } from './migrations/slate-style-001.mjs'
 import { normalizeSlateCreated } from './migrations/slate-created-001.mjs'
@@ -436,6 +436,13 @@ Meteor.startup(async () => {
         console.log('[library] security templates', JSON.stringify({ created: secured.created.length, updated: secured.updated.length, unpublished: secured.unpublished.length, skipped: secured.skipped }))
     } catch (error) {
       console.error('[library] security templates', error?.message)
+    }
+    // A template a built-in component replaced (Pro/Con Analysis: the Pros and cons component) leaves the library.
+    try {
+      const { retired } = await retireLibraryReplaced()
+      if (retired.length) console.log('[library] replaced templates retired', JSON.stringify(retired))
+    } catch (error) {
+      console.error('[library] replaced templates', error?.message)
     }
     // The slates Slatebox built for each library category. Its own guard too.
     try {

@@ -22,6 +22,7 @@ export const laneEditFormats = [
   'Allow CARD in LANE, LANE', 'Allow CARD in any lane', 'Present LANE first', 'Present LANE after LANE',
   'Set outcome NAME for CARD in LANE: message when present | message when absent',
   'Remove outcome NAME from CARD', 'Set points of CARD to N', 'Set dependencies of CARD to CARD, CARD or none',
+  'Weigh LANE against LANE', 'Stop weighing', 'Weigh CARD N',
   'Remove card CARD', 'Remove lane LANE', 'Connect CARD to CARD', 'Disconnect CARD from CARD',
 ]
 
@@ -240,6 +241,21 @@ function change(board, message, selection) {
     return feature ? setPoints(feature, count(m[2])) : setLimit(lane(m[1]), count(m[2]))
   }
   if ((m = is('(?:only|just|max|maximum(?: of)?|at most|no more than|up to)\\s+' + N + things + '\\s+(?:in|for|on)\\s+(.+)'))) return setLimit(lane(m[2]), count(m[1]))
+
+  // Weighing (pros and cons, board.weigh): one column against another, and what each card weighs (1 to 5).
+  if ((m = is('(?:weigh|compare|balance)\\s+(.+?)\\s+(?:against|versus|vs\\.?|with)\\s+(.+)')) && lanes.attempt(m[1]) && lanes.attempt(m[2])) {
+    return setWeighing(lane(m[1]), lane(m[2]))
+  }
+  if (is('(?:stop|quit)\\s+weighing(?:\\s+(?:the\\s+)?(?:columns|cards|board|it))?') || is('(?:remove|drop|clear)\\s+(?:all\\s+)?(?:the\\s+)?weights?') ||
+      is('(?:do not|don(?:\'|’)t)\\s+weigh(?:\\s+(?:the\\s+)?(?:columns|cards|board|anything))?')) return stopWeighing()
+  const weightWord = '(?:weight|weighting|importance)'
+  if ((m = is('(?:weigh|weight)\\s+(.+?)\\s+(?:at\\s+|as\\s+)?' + N)) ||
+      (m = is('(.+?)\\s+(?:weighs|counts(?:\\s+for)?|is\\s+worth)\\s+' + N)) ||
+      (m = is('(?:give|make)\\s+(.+?)\\s+(?:a\\s+)?' + weightWord + '\\s+(?:of\\s+)?' + N)) ||
+      (m = is('(?:make)\\s+(.+?)\\s+weigh\\s+' + N)) ||
+      (m = is('(?:set|change|make)\\s+(?:the\\s+)?' + weightWord + '\\s+(?:of|for|on)\\s+(.+?)\\s+(?:to|at)\\s+' + N))) {
+    if (cards.attempt(m[1]) && !(release && !board.weigh)) return setWeight(card(m[1]), count(m[2]))
+  }
 
   // What a release plan knows about its features.
   const pointsWord = '(?:points?|effort|size|estimate)'
@@ -551,6 +567,27 @@ function change(board, message, selection) {
     return done(board, said(feature.label) + ' now takes ' + points + (points === 1 ? ' point.' : ' points.'))
   }
 
+  function setWeighing(pro, con) {
+    if (release || businessKind(board) || startupExperienceKind(board)) throw Error('Only a board of plain columns weighs one column against another.')
+    if (pro === con) throw Error('Weigh two different columns against each other.')
+    board.weigh = { for: pro.id, against: con.id }
+    return done(board, 'Weighing ' + said(pro.label) + ' against ' + said(con.label) + ': each card counts its weight (1 if it has none).')
+  }
+
+  function stopWeighing() {
+    if (!board.weigh) throw Error('This board does not weigh its columns.')
+    delete board.weigh
+    for (const item of board.cards) delete item.points
+    return done(board, 'The board counts cards again: it no longer weighs one column against another.')
+  }
+
+  function setWeight(target, weight) {
+    if (!board.weigh) throw Error('This board counts cards. Weigh one column against another first, for example “Weigh ' + board.lanes[0].label + ' against ' + board.lanes[1].label + '”.')
+    if (!(weight >= 1 && weight <= 5)) throw Error('A card weighs from 1 to 5.')
+    target.points = weight
+    return done(board, said(target.label) + ' now weighs ' + weight + '.')
+  }
+
   function setDependencies(subject, needs, also) {
     if (!release) throw Error('Only a release plan keeps track of what depends on what.')
     const feature = card(subject)
@@ -615,6 +652,11 @@ function change(board, message, selection) {
     }
     // A lane removed takes the rules that named it (the reducer's remove_lane does the same).
     if (board.behaviour) board.behaviour = rulebook().dropLane(board.behaviour, gone.id)
+    // A column the board weighed takes the weighing with it: the board counts cards again (the reducer does the same).
+    if (board.weigh && (board.weigh.for === gone.id || board.weigh.against === gone.id)) {
+      delete board.weigh
+      for (const item of board.cards) delete item.points
+    }
     return done(board, 'Removed the column ' + said(gone.label) + '.')
   }
 }

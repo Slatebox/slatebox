@@ -16,7 +16,7 @@ import { seedSecurityTemplates } from './security-pack.mjs'
 import { seedLibrarySlates } from './slate-pack.mjs'
 import { applyPlanToJSON } from 'slateboxjs/operations'
 import { LibraryCounters } from './counters'
-import { migrateCommunity } from './migrate.mjs'
+import { migrateCommunity, retireReplacedTemplates } from './migrate.mjs'
 import { createRefineAI } from './refine-ai.mjs'
 import { createLibraryNotifier } from './notify.mjs'
 import { libraryIntegrations } from './integration-hooks.mjs'
@@ -137,6 +137,11 @@ export function seedLibraryShowcase() {
 /** The product-security templates (threat model, CRA Annex VII, FDA views) as published library slates, refreshed at every start. */
 export function seedLibrarySecurity() {
   return seedSecurityTemplates({ items: raw(LibraryItems), versions: raw(LibraryVersions), events: raw(LibraryEvents), newId: () => Random.id(), apply: applyPlanToJSON })
+}
+
+/** The templates a built-in component replaced (migrate.mjs REPLACED_TEMPLATES), taken out of the library at every start. */
+export function retireLibraryReplaced() {
+  return retireReplacedTemplates({ items: raw(LibraryItems), events: raw(LibraryEvents), newId: () => Random.id() })
 }
 
 /** The slates Slatebox built for each library category (library-slates/), as published library slates, refreshed at every start. */

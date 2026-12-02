@@ -32,6 +32,8 @@ export function loopCaption(entry) {
     case 'customer-go-live': return behaviourLines(board).find(line => /^Days are working days/.test(line))
     case 'hiring-plan': return behaviourLines(board).find(line => /snap/.test(line))
     case 'budget': return 'The total stays fixed.'
+    // Pros and cons: the line that says what it weighs.
+    case 'pros-cons': return behaviourLines(board).find(line => /^Weighs /.test(line))
     // A nested board: the line of its note the loop shows (how piles rank, where a solution sits, an action's warning).
     case 'sort-evidence': return behaviourLines(board).find(line => /^Piles rank/.test(line))
     case 'discovery-tree': return behaviourLines(board).find(line => /^Solutions sit/.test(line))

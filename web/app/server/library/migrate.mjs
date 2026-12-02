@@ -15,6 +15,13 @@ const SYSTEM = { kind: 'system', userId: null, name: 'Slatebox' }
 // 'system'). What they own is credited to Slatebox, with no author account.
 const SEED_OWNERS = new Set(['system'])
 
+// Templates a built-in smart component replaced, by the key the migration gives them: never moved into the library, and
+// taken out of it where an earlier run put them (retireReplacedTemplates). The seeded Pro/Con Analysis slate
+// (server/bootstrap/proConTemplate.json) is the Pros and cons component now: pros weighed against cons, criteria, costs.
+export const REPLACED_TEMPLATES = Object.freeze({
+  'template:tplprocon001': Object.freeze({ by: 'builtin-pros-cons', title: 'Pros and cons' }),
+})
+
 // Approved public templates (template-policy.mjs publicTemplateSelector), stated here so the
 // migration outlives the template code it replaces.
 export const templateSelector = () => ({
@@ -71,6 +78,10 @@ export async function migrateCommunity({ slates, presentations, items, versions,
   }
 
   for (const slate of await slates.find(templateSelector()).toArray()) {
+    if (REPLACED_TEMPLATES['template:' + slate._id]) {
+      report.skipped += 1
+      continue
+    }
     const seeded = SEED_OWNERS.has(slate.userId)
     const authorName = seeded || slate.options?.userNameOverride === 'Slatebox' ? 'Slatebox' : await userName(slate.userId)
     await make({
@@ -107,4 +118,23 @@ export async function migrateCommunity({ slates, presentations, items, versions,
     })
   }
   return report
+}
+
+/**
+ * Take the replaced templates out of the library (REPLACED_TEMPLATES): each published item an earlier migration made of
+ * one is unpublished, with an event that names the component that replaced it. The slates people copied from it are
+ * theirs and stay as they are; the item stays, unpublished, for its history. Run at every start; a second run changes
+ * nothing. → { retired } (item ids).
+ */
+export async function retireReplacedTemplates({ items, events, newId, now = Date.now }) {
+  const retired = []
+  for (const [key, replaced] of Object.entries(REPLACED_TEMPLATES)) {
+    const item = await items.findOne({ migratedFrom: key, status: 'published' })
+    if (!item) continue
+    const at = new Date(now())
+    await items.updateOne({ _id: item._id, status: 'published' }, { $set: { status: 'unpublished', updatedAt: at }, $unset: { team: '' } })
+    await events.insertOne({ _id: newId(), itemId: item._id, at, actor: SYSTEM, type: 'unpublished', message: `Replaced by the ${replaced.title} smart component.` })
+    retired.push(item._id)
+  }
+  return { retired }
 }

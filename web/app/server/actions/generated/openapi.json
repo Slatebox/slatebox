@@ -36494,7 +36494,7 @@
                       {
                         "type": "object",
                         "additionalProperties": false,
-                        "description": "On a release plan, set a feature’s effort, 1 to 24 points. Boards: release-plan.",
+                        "description": "On a release plan, set a feature’s effort, 1 to 24 points. On a board that weighs two columns (pros and cons), set a card’s weight, 1 to 5. Boards: release-plan, lanes.",
                         "required": [
                           "kind",
                           "card",
@@ -36526,13 +36526,78 @@
                                 }
                               }
                             ],
-                            "description": "The feature."
+                            "description": "The feature or card."
                           },
                           "points": {
                             "type": "integer",
                             "minimum": 1,
                             "maximum": 24,
-                            "description": "Its points."
+                            "description": "Its points (a release plan) or its weight (a board that weighs)."
+                          }
+                        }
+                      },
+                      {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "description": "On a board of columns, weigh one column against another (pros against cons): each card there counts its weight (1 to 5; a card with none counts 1) and the board says which way it leans. off: true stops weighing. Boards: lanes.",
+                        "required": [
+                          "kind"
+                        ],
+                        "properties": {
+                          "kind": {
+                            "const": "set_weighing"
+                          },
+                          "for": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 200
+                              },
+                              {
+                                "type": "object",
+                                "additionalProperties": false,
+                                "required": [
+                                  "id"
+                                ],
+                                "properties": {
+                                  "id": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 64
+                                  }
+                                }
+                              }
+                            ],
+                            "description": "The column that counts for (Pros)."
+                          },
+                          "against": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 200
+                              },
+                              {
+                                "type": "object",
+                                "additionalProperties": false,
+                                "required": [
+                                  "id"
+                                ],
+                                "properties": {
+                                  "id": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 64
+                                  }
+                                }
+                              }
+                            ],
+                            "description": "The column that counts against (Cons)."
+                          },
+                          "off": {
+                            "type": "boolean",
+                            "description": "True to stop weighing (the cards keep their words; their weights are dropped)."
                           }
                         }
                       },

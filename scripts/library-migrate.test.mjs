@@ -3,7 +3,7 @@
 // the queue (never published unreviewed). Running it twice adds nothing; the slates are untouched.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { MIGRATE_COMMUNITY_STATUS, migrateCommunity } from "../web/app/server/library/migrate.mjs";
+import { MIGRATE_COMMUNITY_STATUS, REPLACED_TEMPLATES, migrateCommunity, retireReplacedTemplates } from "../web/app/server/library/migrate.mjs";
 import { libraryCollection } from "./library-test-stores.mjs";
 
 const note = (id, text) => ({ options: { id, text, xPos: 0, yPos: 0, width: 100, height: 50 }, relationships: { associations: [] } });
@@ -77,12 +77,45 @@ test("running it twice adds nothing; a dry run writes nothing", async () => {
 });
 
 test("a template the app seeds itself (owned by no account) is credited to Slatebox, with no author account", async () => {
-  const seed = { _id: "tplprocon001", shareId: "tplprocon001", userId: "system", options: { name: "Pro/Con Analysis", isTemplate: true, templateApproved: true, isPublic: true, description: "Weigh a decision" }, nodes: [note("s", "Advantages")] };
+  const seed = { _id: "tplseed001", shareId: "tplseed001", userId: "system", options: { name: "Weekly review", isTemplate: true, templateApproved: true, isPublic: true, description: "Look back on the week" }, nodes: [note("s", "Wins")] };
   const stores = { slates: libraryCollection([seed]), presentations: libraryCollection(), items: libraryCollection(), versions: libraryCollection(), events: libraryCollection() };
   const report = await run(stores);
   assert.deepEqual(report.created, { published: 1, submitted: 0 });
   const [item] = stores.items.docs;
-  assert.deepEqual([item.migratedFrom, item.status, item.authorName, item.authorId], ["template:tplprocon001", "published", "Slatebox", null]);
+  assert.deepEqual([item.migratedFrom, item.status, item.authorName, item.authorId], ["template:tplseed001", "published", "Slatebox", null]);
+});
+
+// Owner 2026-12-02: "pro con seems like it should be a smart component?" The seeded Pro/Con Analysis slate is the Pros and
+// cons component now (builtin-pros-cons): never moved into the library, and taken out where an earlier run put it.
+const proConSeed = () => ({ _id: "tplprocon001", shareId: "tplprocon001", userId: "system", options: { name: "Pro/Con Analysis", isTemplate: true, templateApproved: true, isPublic: true, description: "Weigh a decision" }, nodes: [note("s", "Advantages")] });
+
+test("the Pro/Con Analysis seed is never moved into the library: the Pros and cons component replaced it", async () => {
+  assert.deepEqual(REPLACED_TEMPLATES["template:tplprocon001"], { by: "builtin-pros-cons", title: "Pros and cons" });
+  const stores = { slates: libraryCollection([proConSeed()]), presentations: libraryCollection(), items: libraryCollection(), versions: libraryCollection(), events: libraryCollection() };
+  const report = await run(stores);
+  assert.deepEqual([report.created, report.skipped], [{ published: 0, submitted: 0 }, 1]);
+  assert.equal(stores.items.docs.length, 0);
+});
+
+test("an earlier run's Pro/Con Analysis item is unpublished once, with the reason; people's copies and other items stay", async () => {
+  const slates = libraryCollection([
+    proConSeed(),
+    { _id: "copy1", shareId: "copy1", userId: "ben", options: { name: "Our vendor choice", isPrivate: true }, libraryOrigin: { itemId: "m1", version: 1, kind: "slate", title: "Pro/Con Analysis" }, nodes: [note("a", "Advantages")] },
+  ]);
+  const items = libraryCollection([
+    { _id: "m1", kind: "slate", origin: "user", status: "published", migratedFrom: "template:tplprocon001", title: "Pro/Con Analysis", slug: "pro-con-analysis", publishedVersion: 1 },
+    { _id: "m2", kind: "slate", origin: "user", status: "published", migratedFrom: "template:t1", title: "Weekly plan", slug: "weekly-plan", publishedVersion: 1 },
+  ]);
+  const events = libraryCollection();
+  const before = JSON.stringify(slates.docs);
+  let n = 0;
+  const deps = { items, events, newId: () => `e${++n}`, now: () => Date.parse("2026-12-02T00:00:00Z") };
+  assert.deepEqual(await retireReplacedTemplates(deps), { retired: ["m1"] });
+  assert.deepEqual(items.docs.map((item) => [item._id, item.status]), [["m1", "unpublished"], ["m2", "published"]]);
+  assert.deepEqual(events.docs.map((event) => [event.itemId, event.type, event.message]), [["m1", "unpublished", "Replaced by the Pros and cons smart component."]]);
+  assert.deepEqual(await retireReplacedTemplates(deps), { retired: [] }, "a second start changes nothing");
+  assert.equal(events.docs.length, 1);
+  assert.equal(JSON.stringify(slates.docs), before, "the slates people copied stay theirs, as they were");
 });
 
 test("a featured deck of a deleted slate is left out; one without the player's copy waits for review, never published as the whole slate", async () => {

@@ -6119,13 +6119,27 @@ interface WorkshopEditsPlan {
       }> | null;
     } | {
       kind: "set_card_points";
-      /** The feature. */
+      /** The feature or card. */
       card: string | {
         /** (1–64 characters) */
         id: string;
       };
-      /** Its points. (1 to 24) */
+      /** Its points (a release plan) or its weight (a board that weighs). (1 to 24) */
       points: number;
+    } | {
+      kind: "set_weighing";
+      /** The column that counts for (Pros). */
+      for?: string | {
+        /** (1–64 characters) */
+        id: string;
+      };
+      /** The column that counts against (Cons). */
+      against?: string | {
+        /** (1–64 characters) */
+        id: string;
+      };
+      /** True to stop weighing (the cards keep their words; their weights are dropped). */
+      off?: boolean;
     } | {
       kind: "set_card_dependencies";
       /** The feature. */

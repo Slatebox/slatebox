@@ -128,10 +128,12 @@ export function libraryTurn(message) {
   return found ? { kind: 'catalog', all: found.all, entries: found.entries } : null
 }
 
-// Example cards for the lane presets, so the listing gate and the loops have cards to move.
+// Example cards for the lane presets, so the listing gate and the loops have cards to move: the first two in the
+// first column, the rest in the second, or each in its own column (`lane`), with a weight (`weight`) where the board weighs.
 const exampleCards = {
   'now-next-later': ['Ship the pricing page', 'Interview three customers', 'Plan the offsite'],
-  'pros-cons': ['Faster to launch', 'Costs more', 'Who owns support?'],
+  'pros-cons': [{ label: 'Faster to launch', lane: 'pros', weight: 3 }, { label: 'The team knows it', lane: 'pros' },
+    { label: 'Locks us to one vendor', lane: 'cons', weight: 2 }, { label: 'Support within a day', lane: 'criteria' }, { label: 'Licenses for 12 people', lane: 'costs' }],
   'must-should-could': ['Sign-in', 'Exports', 'Dark mode'],
   retro: ['Shipped on time', 'Too many meetings', 'Pair on reviews'],
   triage: ['Login bug', 'Invoice question', 'Slow search'],
@@ -143,7 +145,9 @@ export function catalogSample(id, samples = {}) {
   const preset = catalogPreset(id, undefined, samples)
   const labels = exampleCards[id]
   if (!labels) return validateWorkshop(preset)
-  const cards = labels.map((label, index) => ({ id: 'example-' + (index + 1), label, laneId: preset.lanes[Math.min(index < 2 ? 0 : 1, preset.lanes.length - 1)].id }))
+  const cards = labels.map((example, index) => typeof example === 'string'
+    ? { id: 'example-' + (index + 1), label: example, laneId: preset.lanes[Math.min(index < 2 ? 0 : 1, preset.lanes.length - 1)].id }
+    : { id: 'example-' + (index + 1), label: example.label, laneId: example.lane, ...(example.weight && { points: example.weight }) })
   return validateWorkshop({ ...preset, cards })
 }
 
