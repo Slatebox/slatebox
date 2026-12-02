@@ -16,6 +16,7 @@ import Typography from '@mui/material/Typography'
 import IntegrationLogo from './IntegrationLogo'
 import { enterpriseSlots } from '/imports/api/client/enterprise-slots.mjs'
 import { connectLinear } from './linear'
+import { sectionSx, useSheet } from './sheet'
 
 export const LINEAR_NOT_SET_UP = 'Linear is not set up on this server yet. An admin adds it in Admin › AI control › Integration apps.'
 
@@ -24,17 +25,26 @@ const errorText = (error) => {
   return error?.reason || error?.message || 'That did not work. Try again.'
 }
 
-/** The Integrations page's Linear section. */
-export default function LinearIntegration() {
+/** Linear for recipes, for this person: { status, refresh } (the Integrations page's tiles read it too). */
+export function useLinearStatus() {
   const [status, setStatus] = useState(null)
-  const [note, setNote] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [confirming, setConfirming] = useState(false)
   const refresh = () => Meteor.callAsync('linear.status', {}).then(setStatus).catch((e) => {
     enterpriseSlots.lockIfRefused(e)
     setStatus(null)
   })
   useEffect(() => { refresh() }, [])
+  return { status, refresh }
+}
+
+/** The Integrations page's Linear section (in Linear's side sheet there: no card of its own). */
+export default function LinearIntegration() {
+  const { status, refresh: refreshOwn } = useLinearStatus()
+  const sheet = useSheet()
+  const bare = Boolean(sheet?.bare)
+  const [note, setNote] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [confirming, setConfirming] = useState(false)
+  const refresh = () => { sheet?.onChanged?.(); return refreshOwn() }
   if (!status?.enabled) return null
   const needsSignIn = status.status === 'needs_sign_in'
   let state = 'none'
@@ -55,10 +65,10 @@ export default function LinearIntegration() {
   }
   const disconnect = () => Meteor.callAsync('linear.disconnect', {}).then(() => { setNote('Linear is disconnected. Recipes that read it wait until you connect again; the slates they made stay.'); refresh() }).catch((e) => setNote(errorText(e)))
   return (
-    <Box data-linear-integration={state} sx={(t) => ({ bgcolor: '#fffef8', border: '1px solid #e1e3d6', borderRadius: '14px', p: { xs: 1.75, sm: 2 }, ...t.applyStyles('dark', { bgcolor: '#23362d', borderColor: '#3a5244' }) })}>
+    <Box data-linear-integration={state} sx={sectionSx(bare)}>
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
-        <IntegrationLogo card="linear-recipes" decorative size={30} mark={18} radius="8px" />
-        <Typography variant="h6" component="h2" sx={{ flex: 1, fontWeight: 700 }}>Linear projects and issues</Typography>
+        {!bare && <IntegrationLogo card="linear-recipes" decorative size={30} mark={18} radius="8px" />}
+        <Typography variant={bare ? 'subtitle1' : 'h6'} component={bare ? 'h3' : 'h2'} sx={{ flex: 1, fontWeight: 700 }}>{bare ? 'For recipes' : 'Linear projects and issues'}</Typography>
         {!status.connected && !needsSignIn && <Button variant="contained" data-linear-connect="" disabled={busy || !status.configured} onClick={() => connect(false)}>{busy ? 'Connecting…' : 'Connect Linear'}</Button>}
         {(status.connected || needsSignIn) && !confirming && <Button color="error" data-linear-disconnect="" onClick={() => setConfirming(true)}>Disconnect</Button>}
       </Box>

@@ -1,11 +1,12 @@
 // Copyright (c) 2026 Slatebox LLC. Licensed under the Slatebox Enterprise License (enterprise/LICENSE).
 // Not MIT: see enterprise/README.md.
 //
-// The Integrations page's Compliance tools section (enterprise/server/evidence): each tool a
-// signed-off version can be sent to (Drata, Sprinto, Strike Graph, Oneleet and the rest), connected
-// with the key the person makes in that tool (sealed on the server, never shown again) or in one
-// click where the tool offers it, and Disconnect. Sending happens beside each signed-off version
-// (SendToCompliance). Free for everyone; renders nothing until signed-off versions can be sent.
+// A compliance tool on the Integrations page (enterprise/server/evidence): each tool a signed-off
+// version can be sent to (Drata, Sprinto, Strike Graph, Oneleet and the rest) is a tile on the
+// Compliance tab, and its side sheet holds ComplianceTool: connected with the key the person makes in
+// that tool (sealed on the server, never shown again) or in one click where the tool offers it, and
+// Disconnect. Sending happens beside each signed-off version (SendToCompliance). Free for everyone;
+// renders nothing until signed-off versions can be sent.
 import React, { useEffect, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
 import Box from '@mui/material/Box'
@@ -17,6 +18,7 @@ import VendorLogo from '/imports/ui/components/VendorLogo.jsx'
 import VendorLinks from '/imports/ui/components/VendorLinks.jsx'
 import { enterpriseSlots } from '/imports/api/client/enterprise-slots.mjs'
 import { followSignIn, openSignInWindow } from './signin'
+import { useSheet } from './sheet'
 
 export const errorText = (error) => {
   enterpriseSlots.lockIfRefused(error)
@@ -91,7 +93,7 @@ function ConnectForm({ tool, onDone, onCancel }) {
 // "an evidence item", "a control"
 const withArticle = (noun) => `${/^[aeiou]/.test(noun) ? 'an' : 'a'} ${noun}`
 
-function ToolRow({ tool, onChanged }) {
+function ToolRow({ tool, onChanged, bare = false }) {
   const [open, setOpen] = useState(false)
   const [confirming, setConfirming] = useState(false)
   const [note, setNote] = useState('')
@@ -126,12 +128,14 @@ function ToolRow({ tool, onChanged }) {
   if (tool.connected) state = 'connected'
   else if (needsReconnect) state = 'needs_reconnect'
   return (
-    <Box data-compliance-tool={tool.id} data-state={state} sx={{ borderTop: '1px solid', borderColor: 'divider', pt: 1.25 }}>
+    <Box data-compliance-tool={tool.id} data-state={state} sx={bare ? {} : { borderTop: '1px solid', borderColor: 'divider', pt: 1.25 }}>
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
-        <Box sx={{ flex: 1, minWidth: 140, display: 'flex', alignItems: 'center', gap: 1 }}>
-          <VendorLogo vendor={tool.id} size={30} mark={18} radius="8px" decorative />
-          <Typography variant="subtitle1" component="h3" sx={{ fontWeight: 600 }}>{tool.name}</Typography>
-        </Box>
+        {!bare && (
+          <Box sx={{ flex: 1, minWidth: 140, display: 'flex', alignItems: 'center', gap: 1 }}>
+            <VendorLogo vendor={tool.id} size={30} mark={18} radius="8px" decorative />
+            <Typography variant="subtitle1" component="h3" sx={{ fontWeight: 600 }}>{tool.name}</Typography>
+          </Box>
+        )}
         <Typography variant="body2" color="text.secondary" sx={{ flex: '2 1 200px' }}>
           {tool.connected && (tool.account ? `Connected (${tool.account}).` : 'Connected.')}
           {tool.connected && tool.checked === false && ' Not checked yet: your first send checks the key.'}
@@ -157,18 +161,19 @@ function ToolRow({ tool, onChanged }) {
   )
 }
 
-/** The Integrations page's Compliance tools section. */
-export default function ComplianceTools() {
+/** One compliance tool (its id), in its side sheet on the Integrations page. */
+export default function ComplianceTool({ id }) {
   const { state, refresh } = useComplianceTools()
-  if (!state?.enabled || !state.ready || !state.destinations?.length) return null
+  const sheet = useSheet()
+  const tool = state?.enabled && state.ready ? (state.destinations || []).find((d) => d.id === id) : null
+  if (!tool) return null
   return (
-    <Box data-compliance-tools="" sx={(t) => ({ bgcolor: '#fffef8', border: '1px solid #e1e3d6', borderRadius: '14px', p: { xs: 1.75, sm: 2 }, display: 'grid', gap: 1.25, ...t.applyStyles('dark', { bgcolor: '#23362d', borderColor: '#3a5244' }) })}>
-      <Typography variant="h6" component="h2" sx={{ fontWeight: 700 }}>Compliance tools</Typography>
+    <Box data-compliance-tools="" sx={{ display: 'grid', gap: 1.25 }}>
       <Typography variant="body2">
         Send a signed-off version of a diagram (who reviewed it, when, and its content hash) to the control it is evidence for, from Versions › Signed off on any slate.
       </Typography>
       {!state.vault && <Typography variant="body2">Connecting needs the server&apos;s key-encryption key, which is not set.</Typography>}
-      {state.destinations.map((tool) => <ToolRow key={tool.id} tool={tool} onChanged={refresh} />)}
+      <ToolRow tool={tool} bare={Boolean(sheet?.bare)} onChanged={() => { sheet?.onChanged?.(); return refresh() }} />
     </Box>
   )
 }

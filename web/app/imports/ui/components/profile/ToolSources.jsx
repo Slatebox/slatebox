@@ -167,7 +167,7 @@ export default function ToolSources({ settings = null, setSource, onKept, announ
     return (
       <FinePrint data-tool-sources-none="">
         Tools Slatebox can use here include GitHub, Linear, Notion, Jira, Sentry and Slack. Connect one on
-        the <Link component={RouterLink} to="/integrations">Integrations page</Link> and it shows here.
+        the <Link component={RouterLink} to="/integrations?tab=browse">Integrations page</Link> and it shows here.
       </FinePrint>
     )
   const onSwitch = (tool, on) => setSource(toolSwitchKey(tool), on, on ? `Slatebox may now look around in ${tool.name} when you ask.` : `Slatebox reads nothing from ${tool.name} now.`)

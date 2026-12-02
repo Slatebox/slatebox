@@ -20,7 +20,8 @@
 // on a slate it offers Invite. No card is tinted for any other reason (a featured card is only first).
 // With `upgrade` ({ address, replaces, name }: an integration connected at its card's read-only
 // address) it signs in at the card's own address and the consent moves that integration there.
-// With `start` ({ address }: a gallery card's address) it opens on that card's next step at once.
+// With `start` ({ address }: a gallery card's address) it opens on that card's next step at once;
+// ({ custom: true }) on the Custom tab, ({ ownCard }) on Custom for that own-address card (n8n).
 // Two tabs say the two ways in (owner, 2026-11-25): Existing (the gallery: chips, search, the cards,
 // Community cards among them) and Custom (paste any MCP address, an optional name, and "Check it",
 // which reaches the server and lists its tools and sign-in before anything is saved). The last tab
@@ -272,8 +273,13 @@ export default function InviteWalkthrough({ open, onClose, shareId = null, slate
       setCustomName(''); setOwnCard(null); setJustConnected(null); setSuggesting(false)
     } else if (!reconnect && !upgrade) {
       setTabState(rememberedTab())
-      // `start` ({ address }): straight to that card's next step (Integrations ?connect=<card id>)
-      if (start?.address) {
+      // `start` ({ address }): straight to that card's next step (Integrations ?connect=<card id>);
+      // ({ custom: true }): the Custom tab; ({ ownCard }): Custom with that own-address card (n8n)
+      if (start?.ownCard) {
+        setOwnCard(start.ownCard); setCustomName(start.ownCard.name || ''); setTabState('custom')
+      } else if (start?.custom) {
+        setTabState('custom')
+      } else if (start?.address) {
         setAddress(start.address)
         discover(start.address)
       }

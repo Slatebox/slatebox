@@ -166,7 +166,7 @@ export default function LibraryReview() {
                 )}
                 {tab === 'published' && <>
                   {item.kind === 'integration'
-                    ? <Button size="small" component={RouterLink} to="/integrations">See it in Connect an integration</Button>
+                    ? <Button size="small" component={RouterLink} to="/integrations?tab=browse">See it in Connect an integration</Button>
                     : <Button size="small" component={RouterLink} to={`/library/${item.slug}`}>See it in the library</Button>}
                   <Button size="small" color="error" onClick={() => setUnpublishing(item)} disabled={busy !== null}>Unpublish</Button>
                 </>}

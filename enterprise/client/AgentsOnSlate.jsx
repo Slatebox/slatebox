@@ -41,6 +41,7 @@ import { enterpriseSlots } from '/imports/api/client/enterprise-slots.mjs'
 import Hexagon from '/imports/ui/components/AgentMark.jsx'
 import { GALLERY, NATIVE_CARDS, OWN_ADDRESS_CARDS } from '../common/gallery.mjs'
 import { addDecision } from '../common/integration-words.mjs'
+import { hrefFor } from '../common/integrations-overview.mjs'
 import { DriveFiles } from './GoogleIntegration'
 
 // What a chip says about an agent that can't be asked right now (everyone sees it; its ghosts stay
@@ -262,7 +263,7 @@ export function InvitePanel({ open, anchorEl, onClose, shareId, readView, integr
                   <Typography variant="body2" sx={{ flex: 1, minWidth: 0, overflowWrap: 'anywhere' }}><b>{integration.name}</b> · {integration.host}</Typography>
                   {decision.act === 'here' && <Typography variant="caption" color="text.secondary" data-invite-quick-here="">✓ On this slate</Typography>}
                   {decision.act === 'add' && <Button size="small" variant="contained" disabled={Boolean(busy)} data-invite-quick-add="" aria-label={`Add ${integration.name} to this slate`} onClick={() => add(integration)}>{busy === integration.integrationId ? 'Adding…' : 'Add'}</Button>}
-                  {(decision.act === 'review' || decision.act === 'sign-in') && <Button size="small" component={Link} to="/integrations" data-invite-quick-fix="">{decision.act === 'review' ? 'Review' : 'Sign in'}</Button>}
+                  {(decision.act === 'review' || decision.act === 'sign-in') && <Button size="small" component={Link} to={hrefFor({ open: integration.integrationId })} data-invite-quick-fix="">{decision.act === 'review' ? 'Review' : 'Sign in'}</Button>}
                 </Box>
                 {decision.why && <Typography variant="caption" color="text.secondary" component="div" sx={{ mt: 0.25 }} data-invite-quick-why="">{decision.why}</Typography>}
                 {decision.act === 'add' && !everySlate && (

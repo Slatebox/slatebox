@@ -5,6 +5,26 @@ install with no key. No integration needs a plan. The agent work they run counts
 against your Slatebox credits, or on your own key, which spends no Slatebox credits; on a
 self-hosted install on the models its administrator sets up, or on people's own.
 
+## The Integrations page
+
+`/integrations` fits on one screen however many tools you connect:
+
+- **The overview strip**, on every tab: how many are connected, how many need attention, how many
+  recipes run for you and how many agents you have. Each problem is an amber chip that fixes it in
+  one click: **Connect again** (Linear, Google, Vanta, a compliance tool), **Sign in again**,
+  **Review tools**, or **Resume** when you paused all your recipes.
+- **Tabs**: **Connected** (everything you connected, what needs attention first), **Agents** (the
+  agents you can invite onto slates), **Recipes** (where recipes are on: every recipe by the tool it
+  reads, each with **Set up**), **Compliance** (where signed-off versions can be sent: Vanta, Drata,
+  Sprinto and the rest) and **Browse all** (everything you can connect, by kind; press `/` to search).
+- **One tile per tool.** A tool's connection for recipes and its agent are one tile (Linear, GitHub,
+  Slack, Google). A tile opens its side sheet: its connection, its agent's settings (*Joins slates*,
+  *Act without asking*, **Review tools**, **Sign in again**, **Disconnect** …) and the recipes it powers.
+- **Links**: `/integrations?tab=agents` (or `recipes`, `compliance`, `browse`),
+  `/integrations?open=<tool>` (for example `?open=linear`; Back closes the sheet),
+  `/integrations?q=<words>` (Browse all, searched). Older links still work: `#integration-<id>`,
+  `#google`, `#linear`, `#vanta`, `#agents`, `#recipes`, `#compliance` and `?connect=<card>`.
+
 ## What an integration is
 
 An integration is an outside agent (any MCP server) or your Google account, connected **once** on the
@@ -339,7 +359,7 @@ Linear issue, a GitHub comment), as much as its server allows. Nothing changes w
   narrow it back. A token (exec, MCP, API) approves only for an agent that acts without asking, and
   never a destructive change; Slatebox's own conversation and teammate never approve.
 - **Act without asking** (off by default): for one slate on the agent's chip, or for every slate on
-  its row on the Integrations page. Its changes are then made during the ask and its cards say *Done
+  its sheet on the Integrations page. Its changes are then made during the ask and its cards say *Done
   without asking*. Deleting, closing, cancelling or merging still waits for a person, whether the
   tool says so or the change's own values do (an update that sets an issue to *closed* or
   *Canceled*). Only the person who invited it turns this on; they or the slate's owner can turn it
@@ -348,7 +368,7 @@ Linear issue, a GitHub comment), as much as its server allows. Nothing changes w
   change of this setting is kept in the agent's activity and the audit log; each change made names
   the account that approved it (and the token, for a token).
 - **Connected before agents read and write?** Its changes stayed off: Slatebox never turns on what
-  you did not choose. Its row on the Integrations page (and **Review tools**) offers **Let it make
+  you did not choose. Its sheet on the Integrations page (and **Review tools**) offers **Let it make
   changes too (you approve each one)**: one click turns on the changes its server offers, on every
   slate it is on (a tool you turned off on one slate stays off there). Ones that delete, close or
   merge stay off. Linear connected at its read-only address (`https://mcp.linear.app/mcp/readonly`)

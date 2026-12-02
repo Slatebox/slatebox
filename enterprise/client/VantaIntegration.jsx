@@ -15,6 +15,7 @@ import Typography from '@mui/material/Typography'
 import VendorLogo from '/imports/ui/components/VendorLogo.jsx'
 import { enterpriseSlots } from '/imports/api/client/enterprise-slots.mjs'
 import { connectVanta } from './vanta'
+import { sectionSx, useSheet } from './sheet'
 
 const errorText = (error) => {
   enterpriseSlots.lockIfRefused(error)
@@ -41,9 +42,12 @@ export function RegionPicker({ value, onChange, regions = [], disabled = false }
   )
 }
 
-/** The Integrations page's Vanta section. */
+/** The Integrations page's Vanta section (in Vanta's side sheet there: no card of its own). */
 export default function VantaIntegration() {
-  const { status, refresh } = useVanta()
+  const { status, refresh: refreshOwn } = useVanta()
+  const sheet = useSheet()
+  const bare = Boolean(sheet?.bare)
+  const refresh = () => { sheet?.onChanged?.(); return refreshOwn() }
   const [region, setRegion] = useState('us')
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
@@ -66,11 +70,11 @@ export default function VantaIntegration() {
   if (status.connected) state = 'connected'
   else if (needsSignIn) state = 'needs_sign_in'
   return (
-    <Box data-vanta-integration={state} sx={(t) => ({ bgcolor: '#fffef8', border: '1px solid #e1e3d6', borderRadius: '14px', p: { xs: 1.75, sm: 2 }, ...t.applyStyles('dark', { bgcolor: '#23362d', borderColor: '#3a5244' }) })}>
+    <Box data-vanta-integration={state} sx={sectionSx(bare)}>
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
         <Box sx={{ flex: 1, display: 'flex', alignItems: 'center', gap: 1 }}>
-          <VendorLogo vendor="vanta" size={30} mark={18} radius="8px" decorative />
-          <Typography variant="h6" component="h2" sx={{ fontWeight: 700 }}>Vanta evidence</Typography>
+          {!bare && <VendorLogo vendor="vanta" size={30} mark={18} radius="8px" decorative />}
+          <Typography variant={bare ? 'subtitle1' : 'h6'} component={bare ? 'h3' : 'h2'} sx={{ fontWeight: 700 }}>{bare ? 'For signed-off versions' : 'Vanta evidence'}</Typography>
         </Box>
         {!status.connected && !needsSignIn && <RegionPicker value={region} onChange={setRegion} regions={status.regions} disabled={busy} />}
         {!status.connected && !needsSignIn && <Button variant="contained" data-vanta-connect="" disabled={busy} onClick={connect}>{busy ? 'Connecting…' : 'Connect Vanta'}</Button>}

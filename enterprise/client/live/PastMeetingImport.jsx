@@ -178,7 +178,7 @@ export default function PastMeetingImport({ shareId, onDone = null }) {
         {busy ? ZOOM_WORDS.importing : ZOOM_WORDS.importAction}
       </Button>
       {said && <Typography variant="body2" role="status" aria-live="polite" color={said.ok ? 'text.primary' : 'error'}>{said.text}</Typography>}
-      {said?.connect && <Button component={Link} to="/integrations" size="small" sx={{ justifySelf: 'start' }}>{ZOOM_WORDS.connectAction}</Button>}
+      {said?.connect && <Button component={Link} to="/integrations?open=zoom" size="small" sx={{ justifySelf: 'start' }}>{ZOOM_WORDS.connectAction}</Button>}
       {said?.sessionId && <UndoImport key={said.sessionId} sessionId={said.sessionId} />}
     </Box>
   )
@@ -203,7 +203,7 @@ export function PastMeetingSection({ shareId }) {
       <Box sx={{ display: 'grid', gap: 0.5 }} data-live-zoom-connect="">
         <Typography variant="subtitle2">{ZOOM_WORDS.importTitle}</Typography>
         <Typography variant="body2">{ZOOM_WORDS.importNotConnected}</Typography>
-        <Button component={Link} to="/integrations" size="small" sx={{ justifySelf: 'start' }}>{ZOOM_WORDS.connectAction}</Button>
+        <Button component={Link} to="/integrations?open=zoom" size="small" sx={{ justifySelf: 'start' }}>{ZOOM_WORDS.connectAction}</Button>
       </Box>
     )
   }

@@ -21,6 +21,7 @@ import { currentSlate, globalMessage } from '/imports/ui/jotai/atoms'
 import { enterpriseSlots } from '/imports/api/client/enterprise-slots.mjs'
 import { openExportWindow } from '/imports/api/client/exportWindow.mjs'
 import { connectGoogle, pickFiles, preloadGoogle } from './google'
+import { sectionSx, useSheet } from './sheet'
 
 const errorText = (error) => {
   enterpriseSlots.lockIfRefused(error)
@@ -49,9 +50,10 @@ function useGoogleStatus() {
   return [status, () => googleStatus({ fresh: true }).then(setStatus)]
 }
 
-/** The Integrations page's Google section. */
+/** The Integrations page's Google section (in Google's side sheet there: no card of its own). */
 export default function GoogleIntegration({ integrations = [], onChanged }) {
   const [status, refresh] = useGoogleStatus()
+  const bare = Boolean(useSheet()?.bare)
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
   const [confirming, setConfirming] = useState(false)
@@ -66,10 +68,10 @@ export default function GoogleIntegration({ integrations = [], onChanged }) {
   const disconnect = () => Meteor.callAsync('integrations.disconnect', { integrationId: row.integrationId }).then((answer) => { setNote([answer?.say, answer?.note].filter(Boolean).join(' ')); refresh(); onChanged?.() }).catch((e) => setNote(errorText(e)))
   const setRule = (rule) => Meteor.callAsync('integrations.setRule', { integrationId: row.integrationId, rule }).then(() => onChanged?.()).catch((e) => setNote(errorText(e)))
   return (
-    <Box data-google-integration={row ? row.status : 'none'} sx={(t) => ({ bgcolor: '#fffef8', border: '1px solid #e1e3d6', borderRadius: '14px', p: { xs: 1.75, sm: 2 }, ...t.applyStyles('dark', { bgcolor: '#23362d', borderColor: '#3a5244' }) })}>
+    <Box data-google-integration={row ? row.status : 'none'} sx={sectionSx(bare)}>
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
-        <IntegrationLogo card="googledrive" decorative size={30} mark={18} radius="8px" />
-        <Typography variant="h6" component="h2" sx={{ flex: 1, fontWeight: 700 }}>Google Drive and Docs</Typography>
+        {!bare && <IntegrationLogo card="googledrive" decorative size={30} mark={18} radius="8px" />}
+        <Typography variant={bare ? 'subtitle1' : 'h6'} component={bare ? 'h3' : 'h2'} sx={{ flex: 1, fontWeight: 700 }}>{bare ? 'Drive and Docs' : 'Google Drive and Docs'}</Typography>
         {!row && <Button variant="contained" data-google-connect="" disabled={busy || !status.configured} onClick={connect}>{busy ? 'Connecting…' : 'Connect Google'}</Button>}
         {row && !confirming && <Button color="error" data-google-disconnect="" onClick={() => setConfirming(true)}>Disconnect</Button>}
       </Box>

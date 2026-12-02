@@ -65,7 +65,7 @@ export default function SendToCompliance({ attestationId }) {
   if (!connected.length) {
     return (
       <Typography variant="body2" data-send-evidence="none">
-        <Link href="/integrations">Connect a compliance tool</Link> to send this version to Drata, Sprinto, Vanta and others.
+        <Link href="/integrations?tab=compliance">Connect a compliance tool</Link> to send this version to Drata, Sprinto, Vanta and others.
       </Typography>
     )
   }

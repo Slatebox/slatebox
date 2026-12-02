@@ -253,7 +253,7 @@ export default function ReviewPanel({ slate = null, itemId: givenItemId = null, 
             <Alert severity="success" data-testid="review-done">
               {done.kind === 'approve' && (done.url
                 ? <>Published{done.version ? ` as version ${done.version}` : ''}. <RouterLink to={done.url}>See it in the library</RouterLink>.</>
-                : <>Published. It is listed under Existing in Connect an integration, marked Community. <RouterLink to="/integrations">See it</RouterLink>.</>)}
+                : <>Published. It is listed under Existing in Connect an integration, marked Community. <RouterLink to="/integrations?tab=browse">See it</RouterLink>.</>)}
               {done.kind === 'changes' && 'Sent back to the author with your message.'}
               {done.kind === 'reject' && 'Not accepted. The author has your reason.'}
               {done.kind === 'unpublish' && 'Taken out of the library.'}
