@@ -62,8 +62,15 @@ async function saveYourWork(page, emailPrefix) {
   const email = `${emailPrefix}-${randomUUID()}@qa.slatebox.invalid`
   await claim.getByLabel('Email address').fill(email)
   await claim.locator('input[type=password]').fill(randomBytes(18).toString('hex'))
-  await claim.getByRole('button', { name: 'Save my Slatebox' }).click()
+  // "Save my Slatebox" when saving work, "Create account" on /signup: the same form.
+  await claim.getByRole('button', { name: /^(Save my Slatebox|Create account)$/ }).click()
   await page.waitForFunction(address => window.Meteor?.user()?.emails?.[0]?.address === address, email)
+  // The saved account is asked to verify its address next (a dialog over the page): closed for now.
+  const verify = page.getByRole('dialog', { name: 'Verify your email' })
+  if (await verify.waitFor({ state: 'visible', timeout: 5000 }).then(() => true, () => false)) {
+    await verify.getByRole('button', { name: 'Close' }).click()
+    await verify.waitFor({ state: 'hidden' })
+  }
 }
 
 async function newGuest(page) {
@@ -132,7 +139,8 @@ test('a guest who opens /login signs in there and is the member, with the guest\
   const sent = watchMethods(page)
   const guestId = await newGuest(page)
   const slate = shareKey(page)
-  expect(await slateOwner(page, slate)).toBe(guestId)
+  // The new slate's first save lands a moment after the canvas opens.
+  await expect.poll(() => slateOwner(page, slate), { timeout: 20000 }).toBe(guestId)
   const guestToken = await token(page)
   await page.goto(ORIGIN + '/login')
   await signIn(page, member.email, member.password)
@@ -140,7 +148,7 @@ test('a guest who opens /login signs in there and is the member, with the guest\
   expect(await token(page)).not.toBe(guestToken)
   // The slate made as the guest is the member's now, and the page says so.
   await expect(page.getByText('The slate you made as a guest is now in your account.')).toBeVisible({ timeout: 15000 })
-  expect(await slateOwner(page, slate)).toBe(member.id)
+  await expect.poll(() => slateOwner(page, slate), { timeout: 15000 }).toBe(member.id)
   console.log('handed-over guest:', guestId)
   await staysMember(page, member.id, sent)
 })
@@ -200,6 +208,7 @@ test('a stale guest token with the service worker installed: /login signs in the
   await page.evaluate(() => navigator.serviceWorker?.ready)
   await page.reload()
   expect(await page.evaluate(() => Boolean(navigator.serviceWorker?.controller))).toBe(true)
+  await page.waitForFunction(() => window.Meteor?.user()?.isAnonymous === true, null, { timeout: 30000 })
   // The guest is gone, its token still kept by this browser.
   const stale = await token(page)
   expect(await remove(page)).toBe(true)
