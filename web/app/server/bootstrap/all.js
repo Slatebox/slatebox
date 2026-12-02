@@ -17,9 +17,13 @@ import {
 import proConTemplate from './proConTemplate.json'
 import { templateCategories } from './template-categories.mjs'
 
+// Every app server runs this at start, several at once after a scale-up or a node restart: each
+// write is an upsert by _id, so two servers starting together never hit a duplicate key (which
+// stopped the second one, E11000, 2026-12-02 scale to 8).
 if ((await Claims.find({ _id: 'admin' }).countAsync()) === 0) {
   for (const c of Object.keys(CONSTANTS.claims)) {
-    await Claims.insertAsync(CONSTANTS.claims[c])
+    const { _id, ...claim } = CONSTANTS.claims[c]
+    await Claims.upsertAsync({ _id }, { $setOnInsert: claim })
   }
 }
 
@@ -35,20 +39,16 @@ if ((await Collaboration.find().countAsync()) === 0) {
 // holds its text drops it here, so nothing can show it again.
 await SystemSettings.removeAsync({ _id: 'welcomeMessage' })
 
-await SystemSettings.removeAsync({
-  _id: CONSTANTS.systemSettings.youTubeAudioToNotesMessage,
-})
-if (
-  !(await SystemSettings.findOneAsync({
-    _id: CONSTANTS.systemSettings.youTubeAudioToNotesMessage,
-  }))
-) {
-  await SystemSettings.insertAsync({
-    _id: CONSTANTS.systemSettings.youTubeAudioToNotesMessage,
-    title: `Dynamically create notes from YouTube audio.`,
-    body: `<p>In order to dynamically create notes from an audio source, you need to do 2 simple things:</p><ol><li><a style='color:#fff;cursor:pointer' href='{{audioUrl}}' download='slatebox_youtube_audio_{{slateId}}.mp3'>Click here to download the YouTube audio mp3.</a> Once saved, start playing it and return to the slate.</li><li>Click the huddle toggle switch to turn on your microphone to listen for external audio. <p><img src='https://files.slatebox.com/sb_huddle_loop.gif'/></p></li></ol><p>As the audio is playing in the background, Slatebox will begin producing notes on a mind-map based on the audio source.<p>If you have any questions click the contact support icon <img src='https://files.slatebox.com/contact_support.png' style='height:25px;'/> in the upper right.</p>`,
-  })
-}
+// Rewritten at every start (the copy may change between versions), as one upsert.
+await SystemSettings.upsertAsync(
+  { _id: CONSTANTS.systemSettings.youTubeAudioToNotesMessage },
+  {
+    $set: {
+      title: `Dynamically create notes from YouTube audio.`,
+      body: `<p>In order to dynamically create notes from an audio source, you need to do 2 simple things:</p><ol><li><a style='color:#fff;cursor:pointer' href='{{audioUrl}}' download='slatebox_youtube_audio_{{slateId}}.mp3'>Click here to download the YouTube audio mp3.</a> Once saved, start playing it and return to the slate.</li><li>Click the huddle toggle switch to turn on your microphone to listen for external audio. <p><img src='https://files.slatebox.com/sb_huddle_loop.gif'/></p></li></ol><p>As the audio is playing in the background, Slatebox will begin producing notes on a mind-map based on the audio source.<p>If you have any questions click the contact support icon <img src='https://files.slatebox.com/contact_support.png' style='height:25px;'/> in the upper right.</p>`,
+    },
+  }
+)
 
 try {
   LoginLinks.rawCollection().createIndex(
