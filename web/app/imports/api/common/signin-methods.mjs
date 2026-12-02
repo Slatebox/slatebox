@@ -72,6 +72,8 @@ export const CONNECT_WORDS = Object.freeze({
   confirmEmail: 'Email me a sign-in link',
   confirmEmailSent: (email) => `Check ${email}: open the link within 15 minutes, then come back here.`,
   confirmed: 'Thanks. You can change your sign-in methods for the next 15 minutes.',
+  // always shown, so the dialog is never a dead end (no password, no passkey here, no mail on this server)
+  confirmSignInAgain: 'Or sign out and sign in again, then come back here within 15 minutes.',
   closed: (service) => `The ${nameOf(service)} window closed before you finished. Nothing changed.`,
   blocked: (service) => `Your browser blocked the ${nameOf(service)} window. Allow pop-ups for this site, or try again.`,
   ssoOnly: 'This Slatebox uses single sign-on, so other sign-in methods are not connected here.',
@@ -307,4 +309,10 @@ export function probeIdpAllowed({ env = {}, rootUrl = '' } = {}) {
   if (!host || host === 'app.slatebox.com' || host.endsWith('.slatebox.team')) return false
   return true
 }
-export const probeAddress = (email) => typeof email === 'string' && /^[^\s@]+@[^\s@]+\.invalid$/i.test(email.trim())
+// A made-up .invalid address of a disposable probe account. Never a guest's own address
+// (guest-…@anonymous.slatebox.invalid, methods/users.js createGuestAccount): a guest is not a probe account.
+export const probeAddress = (email) => typeof email === 'string' && /^[^\s@]+@[^\s@]+\.invalid$/i.test(email.trim()) &&
+  !/@anonymous\.slatebox\.invalid$/i.test(email.trim())
+// A stand-in identity's id: "probe-" and letters, never what a real provider gives (GitHub numbers,
+// Google digits, Microsoft GUIDs), so a stand-in answer can never be a real person's provider account.
+export const probeIdentityId = (id) => typeof id === 'string' && /^probe-[A-Za-z0-9_-]{6,64}$/.test(id)

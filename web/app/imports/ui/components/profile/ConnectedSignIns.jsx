@@ -98,6 +98,7 @@ function ConfirmDialog({ open, state, email, onClose, onConfirmed, say }) {
           {state?.passkeys > 0 && browserHasPasskeys() ? <Button variant="outlined" onClick={withPasskey} disabled={busy}>{CONNECT_WORDS.confirmPasskey}</Button> : null}
           {state?.emailLink && email ? <Button variant="outlined" onClick={withEmail} disabled={busy}>{CONNECT_WORDS.confirmEmail}</Button> : null}
         </div>
+        <Typography variant="body2" color="text.secondary" sx={{ mt: 2 }} data-testid="confirm-sign-in-again">{CONNECT_WORDS.confirmSignInAgain}</Typography>
       </DialogContent>
       <DialogActions>
         <Button color="inherit" onClick={onClose}>Cancel</Button>

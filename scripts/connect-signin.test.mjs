@@ -454,16 +454,64 @@ test('list: providers set up here (and any still connected), masked, never an id
 })
 
 test('the stand-in provider goes through capture for a connection request, else parks for a real login', async () => {
-  const w = world({ users: [memberA()] })
+  const probeA = memberA({ emails: [{ address: 'a@qa.slatebox.invalid', verified: true }] })
+  const w = world({ users: [probeA] })
   const { token } = await w.core.start(session(), { service: 'github' })
   const parked = []
-  const { secret } = await w.core.probeAnswer({ token, service: 'github', data: { id: 5, emails: [{ email: 'p@qa.slatebox.invalid', primary: true, verified: true }] } }, { parkForLogin: async (...args) => parked.push(args) })
+  const park = { parkForLogin: async (...args) => parked.push(args), callerId: 'a' }
+  const { secret } = await w.core.probeAnswer({ token, service: 'github', data: { id: 'probe-000005', emails: [{ email: 'p@qa.slatebox.invalid', primary: true, verified: true }] } }, park)
   assert.deepEqual(parked, [])
   assert.equal((await w.core.finish(session(), { token, secret })).status, 'connected')
-  const { secret: s2 } = await w.core.probeAnswer({ token: 'a login', service: 'github', data: { id: 6 } }, { parkForLogin: async (...args) => parked.push(args) })
+  const { secret: s2 } = await w.core.probeAnswer({ token: 'a login', service: 'github', data: { id: 'probe-000006', email: 'q@qa.slatebox.invalid' } }, { parkForLogin: park.parkForLogin })
   assert.equal(parked.length, 1)
   assert.equal(parked[0][0], 'a login')
   assert.equal(parked[0][2], s2)
+})
+
+test('the stand-in provider never answers for a real person: no real provider id, no real account on any side', async () => {
+  // a real account that has GitHub 4242 connected, a probe account, and a real account's open connection request
+  const real = memberA({ _id: 'r', emails: [{ address: 'tim@slatebox.com', verified: true }], services: { ...pw, github: { id: 4242 } } })
+  const probeA = memberA({ emails: [{ address: 'a@qa.slatebox.invalid', verified: true }] })
+  const realB = memberA({ _id: 'b', emails: [{ address: 'b@example.com', verified: true }] })
+  const w = world({ users: [real, probeA, realB] })
+  const parked = []
+  const parkForLogin = async (...args) => parked.push(args)
+  const answer = (token, data, callerId = null) => code(w.core.probeAnswer({ token, service: 'github', data }, { parkForLogin, callerId }))
+  const probeMail = { email: 'x@qa.slatebox.invalid' }
+  // account takeover on a test server: park the real person's GitHub id (as a number or as text) for a login
+  assert.equal(await answer('login-1', { id: 4242, ...probeMail }), 'probe-only')
+  assert.equal(await answer('login-2', { id: '4242', ...probeMail }), 'probe-only')
+  // any id that is not a stand-in id ("probe-…")
+  assert.equal(await answer('login-3', { id: 'probe-', ...probeMail }), 'probe-only')
+  assert.equal(await answer('login-4', { id: 123456789, ...probeMail }), 'probe-only')
+  // a real address anywhere, or a guest's own .invalid address
+  assert.equal(await answer('login-5', { id: 'probe-abcdef', email: 'tim@slatebox.com' }), 'probe-only')
+  assert.equal(await answer('login-6', { id: 'probe-abcdef', ...probeMail, emails: [{ email: 'tim@slatebox.com', primary: true, verified: true }] }), 'probe-only')
+  assert.equal(await answer('login-7', { id: 'probe-abcdef', email: 'guest-x1@anonymous.slatebox.invalid' }), 'probe-only')
+  assert.equal(await answer('login-8', { id: 'probe-abcdef' }), 'probe-only', 'no address at all')
+  // a signed-in caller that is not a probe account
+  assert.equal(await answer('login-9', { id: 'probe-abcdef', ...probeMail }, 'b'), 'probe-only')
+  // a stand-in id some real account holds (it cannot be signed in to by a stand-in answer)
+  w.users.get('b').services.github = { id: 'probe-heldbyreal' }
+  assert.equal(await answer('login-10', { id: 'probe-heldbyreal', ...probeMail }), 'probe-only')
+  // a real account's open connection request: no made-up identity is put on it, by anyone
+  const { token: t2 } = await w.core.start(session({ userId: 'r', tokenHash: 'th-r' }), { service: 'google' })
+  assert.equal(await answer(t2, { id: 'probe-forreal', ...probeMail }), 'probe-only')
+  assert.equal(w.intents.get(hashToken(t2)).returnedAt, undefined, 'nothing captured')
+  assert.deepEqual(parked, [], 'nothing parked for a login')
+  // the probe account's own way still works
+  assert.equal(await answer('login-ok', { id: 'probe-abcdef', ...probeMail }, 'a'), 'no error')
+  assert.equal(parked.length, 1)
+})
+
+test('stand-in addresses and ids: .invalid but never a guest\'s, and "probe-" ids only', () => {
+  assert.equal(rules.probeAddress('a@qa.slatebox.invalid'), true)
+  assert.equal(rules.probeAddress('guest-abc@anonymous.slatebox.invalid'), false)
+  assert.equal(rules.probeAddress('guest-abc@ANONYMOUS.slatebox.invalid'), false)
+  assert.equal(rules.probeIdentityId('probe-1234567'), true)
+  for (const id of [1234567, '1234567', 'probe-', 'probe-12', 'probe-a b c d e', '108235112345678901234', 'a1b2c3d4-0000-1111-2222-333344445555', null, undefined]) {
+    assert.equal(rules.probeIdentityId(id), false, String(id))
+  }
 })
 
 test('a refusal is a ConnectError with its code and words', () => {
@@ -541,6 +589,8 @@ test('the card: nothing under SSO only, for single sign-on accounts, or with no 
   assert.match(card, /if \(!state \|\| state\.ssoOnly \|\| state\.sso \|\| !state\.providers\.length\) return null/)
   assert.match(card, /disabled=\{!row\.removable/, 'the last way in cannot be removed')
   assert.match(card, /row\.configured \? \(/, 'Connect only for a provider set up here')
+  // "Confirm it's you" is never a dead end: signing in again always works
+  assert.match(card, /\{CONNECT_WORDS\.confirmSignInAgain\}/)
   const settings = read('imports/ui/components/profile/SignInSettings.jsx')
   assert.match(settings, /<ConnectedSignIns user=\{user\} onMessage=\{onMessage\} onChanged=\{refresh\} \/>/)
   // an emailed confirmation comes back to Profile › Sign-in
@@ -562,5 +612,9 @@ test('the activity log knows the new entries', async () => {
   const connect = read('server/social-signin/connect.js')
   assert.match(connect, /audit\.record\(\{ action, details \}\)/)
   assert.match(connect, /audit\.record\(\{ action, target: \{ type: 'person', id: removedId \}, details \}\)/)
+  // the merged empty account goes as users.delete removes one: its project shares too
+  const removal = connect.slice(connect.indexOf('async function removeEmptyAccount'), connect.indexOf('export const connectCore'))
+  for (const step of ['removeAccountRows(userId)', 'removePersonalData(userId)', 'forgetGrowthOf(userId)', 'projectsCore.personGone(userId)', 'Meteor.users.removeAsync({ _id: userId })']) assert.ok(removal.includes(step), step)
+  assert.ok(removal.indexOf('projectsCore.personGone') < removal.indexOf('Meteor.users.removeAsync'))
   assert.ok(buildEntry)
 })

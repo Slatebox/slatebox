@@ -18,7 +18,7 @@
 // browser's own (SHIP-RUNBOOK: never spoof the whole user agent). Run from roscoe:
 //   cd scripts && SLATEBOX_ORIGIN=https://test.slatebox.com npx playwright test -c playwright.config.mjs connect-signin.spec.mjs
 // SLATEBOX_CHROMIUM names a Chromium executable (else the installed Chrome).
-import { randomBytes, randomInt, randomUUID } from 'node:crypto'
+import { randomBytes, randomUUID } from 'node:crypto'
 import { expect, test } from '@playwright/test'
 
 const ORIGIN = process.env.SLATEBOX_ORIGIN || 'http://127.0.0.1:3911'
@@ -107,10 +107,11 @@ async function openSignInTab(page) {
   return card
 }
 
-// The stand-in provider's answer for a made-up GitHub account with a .invalid address.
+// The stand-in provider's answer for a made-up GitHub account: a .invalid address and a "probe-…" id (the
+// server refuses any id a real provider could give).
 const fakeGitHub = (prefix) => {
   const email = `${prefix}-${randomUUID()}@qa.slatebox.invalid`
-  return { id: randomInt(10 ** 9, 2 ** 31), username: prefix, name: 'Probe Person', email, emails: [{ email, primary: true, verified: true }] }
+  return { id: `probe-${randomUUID().replace(/-/g, '')}`, username: prefix, name: 'Probe Person', email, emails: [{ email, primary: true, verified: true }] }
 }
 
 // Sign in (or make an account) with that GitHub account, in this page, through Meteor's real login.

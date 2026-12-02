@@ -30,6 +30,7 @@ import { removeAccountRows } from '../methods/account-rows'
 import { JoinedSlates } from '../methods/joined-slates'
 import { removePersonalData } from '../profile/meteor'
 import { forgetGrowthOf } from '../growth/meteor'
+import { projectsCore } from '../projects/meteor'
 
 const SignInConnects = new Mongo.Collection('signInConnects')
 const AccountConfirmations = new Mongo.Collection('accountConfirmations')
@@ -54,6 +55,8 @@ async function removeEmptyAccount(userId) {
   await AIChoices.removeAsync({ _id: 'user:' + userId })
   await removePersonalData(userId)
   await forgetGrowthOf(userId)
+  // its shares in other people's projects, by the project rule (users.delete does the same)
+  await projectsCore.personGone(userId)
   // its sessions end with it: Meteor closes every connection watching a removed login token
   await Meteor.users.removeAsync({ _id: userId })
 }
@@ -176,8 +179,8 @@ for (const [name, count, interval] of CONNECT_RATE_LIMITS) {
 }
 
 // ---- The deployed-app check's stand-in provider: a test server only (SLATEBOX_PROBE_IDP=1, never app.slatebox.com) ----
-// op 'answer': a made-up provider answer for a .invalid address, through the same path as a provider's return
-//   (an open connection request of a .invalid account, or parked for a real login, which makes that account).
+// op 'answer': a made-up provider answer (.invalid addresses, a "probe-…" id), through the same path as a provider's
+//   return (an open connection request of a .invalid account, or parked for a real login of a .invalid account).
 // op 'age': this .invalid session's sign-in moved back 20 minutes, so "Confirm it's you" is asked.
 if (probeIdpAllowed({ env: process.env, rootUrl: Meteor.absoluteUrl() })) {
   log('probe provider ON (SLATEBOX_PROBE_IDP): .invalid addresses only')
@@ -196,14 +199,8 @@ if (probeIdpAllowed({ env: process.env, rootUrl: Meteor.absoluteUrl() })) {
         await AccountConfirmations.removeAsync({ _id: session.tokenHash })
         return true
       }
-      const emails = Array.isArray(opts.data.emails) ? opts.data.emails : []
-      const addresses = [opts.data.email, ...emails.map((entry) => entry?.email)].filter(Boolean)
-      if (!addresses.length || !addresses.every(probeAddress)) throw new Meteor.Error(403, 'Only .invalid addresses.')
-      if (this.userId) {
-        const caller = await getUser(this.userId)
-        if (!probeAddress(caller?.emails?.[0]?.address)) throw new Meteor.Error(403, 'Not for this account.')
-      }
-      return run(() => connectCore.probeAnswer(opts, { parkForLogin }))
+      // .invalid addresses, a "probe-…" id, and only probe accounts on every side (connect-core.mjs probeAnswer)
+      return run(() => connectCore.probeAnswer(opts, { parkForLogin, callerId: this.userId || null }))
     },
   })
   DDPRateLimiter.addRule({ type: 'method', name: PROBE_METHOD, connectionId: () => true }, 20, 60_000)

@@ -8,7 +8,7 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
 import { PROVIDERS, isSocialService, keepIdentityOnly } from '../../imports/api/common/social-signin.mjs'
 import {
-  CONNECT_MS, CONNECT_REFUSALS, CONNECT_WORDS, connectedProviders, countWaysIn, emptyMistakeAccount, isRecent, maskEmail, mayDisconnect, waysIn,
+  CONNECT_MS, CONNECT_REFUSALS, CONNECT_WORDS, connectedProviders, countWaysIn, emptyMistakeAccount, isRecent, maskEmail, mayDisconnect, probeAddress, probeIdentityId, waysIn,
 } from '../../imports/api/common/signin-methods.mjs'
 
 export class ConnectError extends Error {
@@ -299,11 +299,25 @@ export function createConnectCore(deps) {
 
     /**
      * The deployed-app check's stand-in provider (connect.js registers it only where probeIdpAllowed says):
-     * a made-up answer for a .invalid address, through capture() when `token` is an open connection
-     * request, else parked like a provider's answer for a real login (parkForLogin). → { secret }
+     * a made-up answer through capture() when `token` is an open connection request, else parked like a
+     * provider's answer for a real login (parkForLogin). → { secret }
+     * Only ever about disposable probe accounts: every address is .invalid, the identity's id is a stand-in
+     * id ("probe-…", never a real provider's), the caller (if signed in), the connection request's account
+     * and whoever already holds that identity all have a probe address. Without that, anyone reaching a
+     * test server could park a real person's provider id and sign in as them.
      */
-    async probeAnswer({ token, service, data }, { parkForLogin }) {
+    async probeAnswer({ token, service, data }, { parkForLogin, callerId = null } = {}) {
       if (!isSocialService(service) || typeof token !== 'string' || !token) fail('expired')
+      const refuse = () => fail('probe-only', 'Only made-up .invalid identities of probe accounts.')
+      const emails = Array.isArray(data?.emails) ? data.emails : []
+      const addresses = [data?.email, ...emails.map((entry) => entry?.email)].filter(Boolean)
+      if (!addresses.length || !addresses.every(probeAddress) || !probeIdentityId(data?.id)) refuse()
+      const isProbe = (user) => Boolean(user) && probeAddress(user.emails?.[0]?.address)
+      if (callerId && !isProbe(await users.get(callerId))) refuse()
+      const holder = await users.byIdentity(service, data.id)
+      if (holder && !isProbe(holder)) refuse()
+      const intent = await intents.get(hashToken(token))
+      if (intent && !isProbe(await users.get(intent.userId))) refuse()
       const secret = random()
       const credential = { serviceName: service, serviceData: { ...data }, options: { profile: { name: data?.name || '' } } }
       if (await capture(token, credential, secret)) return { secret }
