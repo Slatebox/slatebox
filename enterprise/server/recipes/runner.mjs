@@ -25,7 +25,7 @@
 import { MAX_RECIPE_HOPS, optionalInUse } from '../../common/recipes/manifest.mjs'
 import { budgetLimits, createBudget, BudgetExceeded } from './budgets.mjs'
 import { createRecipeContext } from './context.mjs'
-import { createRecipeAI } from './metering.mjs'
+import { createRecipeAI, recipeFeature } from './metering.mjs'
 import { recipePrincipal, recipeTokenId, savesDirectly } from './principal.mjs'
 import { isRetryable, logLine, RECIPE_LIMITS } from './queue.mjs'
 import { reconcileBoard, reconcileSlate, matchNewItems, contentHash } from './reconcile.mjs'
@@ -646,7 +646,8 @@ export function createRunner(deps) {
     let partial = null
     const principal = recipePrincipal(instance, run._id, manifest)
     const vendorSessions = await openVendors(instance, manifest, signal, budget)
-    const ai = createRecipeAI({ instance, recipeId: manifest.id, budget, complete, prompts, signal, claimUse, onRefused: (code) => { partial = partial || (code === 'budget' ? 'budget' : 'ai_refused') }, log: say })
+    // (the request feature AI control routes it by: the manifest's own agent feature, else recipes)
+    const ai = createRecipeAI({ instance, recipeId: manifest.id, budget, complete, prompts, signal, claimUse, requestFeature: recipeFeature(manifest), onRefused: (code) => { partial = partial || (code === 'budget' ? 'budget' : 'ai_refused') }, log: say })
     const { ctx, log: recipeLog, emitted, cursor, cursorChanged } = createRecipeContext({
       instance, run, manifest, signal, clock, budget, vendors: vendorSessions, ai, store, quarantine,
       readSlate: async (role, key = '') => {

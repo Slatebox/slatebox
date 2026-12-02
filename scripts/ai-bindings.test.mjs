@@ -16,7 +16,7 @@ async function world() {
 }
 
 test('the parts that can be bound: default and every part a call site sends', () => {
-  assert.deepEqual(BINDABLE_SURFACES, ['default', 'chat', 'chat.route', 'generation', 'presentation', 'walkthrough', 'vision', 'vision.diagram', 'images', 'shape', 'workshop', 'workshop.draft', 'canvas', 'agent.slatebox', 'library', 'connectors', 'projects.organize', 'recipes', 'interview', 'personal.suggest', 'profile.sources', 'profile.import', 'start.interview', 'voice', 'voice.chat', 'voice.interview', 'call.listen', 'call.build', 'walkthrough.listen', 'eval'])
+  assert.deepEqual(BINDABLE_SURFACES, ['default', 'chat', 'chat.route', 'generation', 'presentation', 'walkthrough', 'vision', 'vision.diagram', 'images', 'shape', 'workshop', 'workshop.draft', 'canvas', 'agent.slatebox', 'library', 'connectors', 'projects.organize', 'recipes', 'recipes.architecture', 'interview', 'personal.suggest', 'profile.sources', 'profile.import', 'start.interview', 'voice', 'voice.chat', 'voice.interview', 'call.listen', 'call.build', 'walkthrough.listen', 'eval'])
   // Walkthroughs (2026-12-01): chapter titles and summary, and their own speech to text (an administrator's choice only)
   // Auto-organize with the agent (2026-11-30): its own part, bound or turned off like any other
   // picture or document to diagram (2026-11-30): its own part (it needs a model that reads images and calls tools)

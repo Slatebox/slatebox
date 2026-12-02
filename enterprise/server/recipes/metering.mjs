@@ -29,10 +29,14 @@ export function instructionId(prompts, recipeId, purpose) {
   return null
 }
 
-/** What req() is sent for one recipe call: the registry's system text, one user turn, the answer tool forced. */
-export function recipeRequest({ purpose, prompt, schema, maxOut, userId, promptId, text }) {
+/**
+ * What req() is sent for one recipe call: the registry's system text, one user turn, the answer tool forced.
+ * feature: the request feature AI control routes it by ('recipes'; Living architecture's architect asks as
+ * 'architecture', its own part in AI control, which follows Recipes until an administrator binds it).
+ */
+export function recipeRequest({ purpose, prompt, schema, maxOut, userId, promptId, text, feature = AI_FEATURE }) {
   return {
-    feature: AI_FEATURE, sdkChat: true, userId, promptId,
+    feature: feature || AI_FEATURE, sdkChat: true, userId, promptId,
     system: text(SYSTEM_PROMPT_ID),
     prompts: [{ role: 'user', content: prompt }],
     functions: [{ name: 'answer', description: `The ${purpose} this recipe asked for.`, parameters: schema }],
@@ -79,7 +83,7 @@ export const estimateTokens = (text) => Math.ceil(String(text || '').length / 4)
  *   budget   the run's budget (budgets.mjs)
  *   onRefused(code)  the run ends partial with this reason
  */
-export function createRecipeAI({ instance, recipeId, budget, complete, prompts = null, signal = null, onRefused = () => {}, log = () => {}, claimUse = async () => true }) {
+export function createRecipeAI({ instance, recipeId, budget, complete, prompts = null, signal = null, onRefused = () => {}, log = () => {}, claimUse = async () => true, requestFeature = AI_FEATURE }) {
   let refused = null
   let claimed = null
   // A run that will ask its agent takes one use first (context.mjs countAgentRequest: on the free
@@ -118,7 +122,7 @@ export function createRecipeAI({ instance, recipeId, budget, complete, prompts =
       return null
     }
     try {
-      const answer = await complete({ promptId: id || PROMPT_ID(recipeId, purpose), purpose, prompt: text, schema, maxOut: outCap, userId: instance.ownerId, signal })
+      const answer = await complete({ promptId: id || PROMPT_ID(recipeId, purpose), purpose, prompt: text, schema, maxOut: outCap, userId: instance.ownerId, signal, feature: requestFeature })
       budget.record('tokensIn', answer?.tokensIn ?? estimate)
       budget.record('tokensOut', answer?.tokensOut ?? 0)
       return answer?.json && typeof answer.json === 'object' ? answer.json : null

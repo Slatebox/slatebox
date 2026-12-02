@@ -66,7 +66,7 @@ export function policyFeatureOf(surface) {
   if (surface === 'presentation') return 'presentations'
   if (surface === 'voice' || surface.startsWith('voice.')) return 'voice'
   if (surface === 'connectors') return 'outsideAgents'
-  if (surface === 'recipes' || surface.startsWith('call.') || surface === 'eval' || surface === 'admin.test') return null
+  if (surface === 'recipes' || surface.startsWith('recipes.') || surface.startsWith('call.') || surface === 'eval' || surface === 'admin.test') return null
   return 'agent'
 }
 

@@ -351,8 +351,8 @@ function nameGroup(g, sizes, taken, containerName) {
   taken.add(name.toLowerCase())
   return name
 }
-const GENERIC_SKIP = new Set(['src', 'source', 'app', 'apps', 'packages', 'pkg', 'internal'])
-const GENERIC_NAMES = { common: 'Shared code', shared: 'Shared code', lib: 'Library code', libs: 'Library code', utils: 'Utilities', util: 'Utilities', helpers: 'Helpers', bin: 'Commands', imports: 'Shared modules', api: 'API layer', ui: 'Interface', components: 'Interface parts', pages: 'Pages', server: 'Server', client: 'Client' }
+export const GENERIC_SKIP = new Set(['src', 'source', 'app', 'apps', 'packages', 'pkg', 'internal'])
+export const GENERIC_NAMES = { common: 'Shared code', shared: 'Shared code', lib: 'Library code', libs: 'Library code', utils: 'Utilities', util: 'Utilities', helpers: 'Helpers', bin: 'Commands', imports: 'Shared modules', api: 'API layer', ui: 'Interface', components: 'Interface parts', pages: 'Pages', server: 'Server', client: 'Client' }
 const lowerFirst = (s) => (/^[A-Z][a-z]/.test(s) ? s[0].toLowerCase() + s.slice(1) : s)
 
 // ─── Externals ─────────────────────────────────────────────────────────────────────────────────

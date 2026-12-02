@@ -82,6 +82,9 @@
 // The start conversation (2026-12-02) added three sites (start:talkFirst, start:talkSite, start:talkPlan): a new slate's
 // first message, a turn with the site the person named as outside data, and the plan due, born in the registry
 // (start.talk.*, start.interview.first, tool.talk_*); every other site kept its bytes.
+// Deeper architecture levels (2026-12-02) added one site (recipes:github-architecture:architecture_modules): naming the
+// code concepts inside one part from their folders, file names and what they hold, born in the registry; every other
+// site kept its bytes.
 // Every prompt in the registry is asked for by one of those recordings, so every one is proven; and
 // a published version really reaches the request, while no published version (or no snapshot)
 // serves the built-in text. (The recordings no longer carry a provider, model or fallback per call:

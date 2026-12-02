@@ -12,7 +12,7 @@ import { MODULE_LIMITS, specViews, VIEW_ROLES } from '../enterprise/recipes/gith
 import { recipeActions } from '../enterprise/server/recipes/actions.mjs'
 import { FLOW_LIMITS } from '../web/app/imports/api/common/architecture/flows.mjs'
 import { buildModel, scanFiles } from '../web/app/imports/api/common/architecture/model.mjs'
-import { rulesSpec } from '../web/app/imports/api/common/architecture/rules.mjs'
+import { humanize, rulesSpec } from '../web/app/imports/api/common/architecture/rules.mjs'
 import { FILES, REPO } from '../web/app/imports/api/common/architecture/fixtures/acme-monorepo.mjs'
 import { memoryCollection } from '../enterprise/server/recipes/vendors/github/store.mjs'
 import { createVendor } from '../enterprise/server/recipes/vendors/github/index.mjs'
@@ -54,7 +54,7 @@ test('a drilled part: one Modules view of at most 12 boxes, each linking to its 
   assert.ok(at < views.findIndex((v) => v.role === VIEW_ROLES.components), 'made before the Components view that links to it')
   assert.equal(l4.graph.nodes.length, MODULE_LIMITS.boxes)
   assert.ok(l4.graph.nodes.some((n) => n.text === '+5 more folders'), 'the smallest folders together')
-  assert.ok(l4.graph.nodes.some((n) => n.text === 'Core files'), 'the part\'s own files as one box')
+  assert.ok(l4.graph.nodes.some((n) => n.text === 'Core'), 'the part\'s own files as one box, named in plain words')
   for (const n of l4.graph.nodes) {
     assert.match(n.link.url, /^https:\/\/github\.com\/r\/app\/tree\/main\/src\/app(\/f\d\d)?$/, `${n.text} links to its folder`)
     assert.notEqual(n.shape, 'rectangle')
@@ -70,7 +70,7 @@ test('a drilled part: one Modules view of at most 12 boxes, each linking to its 
   const l3 = views.find((v) => v.role === VIEW_ROLES.components)
   const box = l3.graph.nodes.find((n) => n.key === key)
   assert.deepEqual(box.link, { slate: { role: VIEW_ROLES.modules, key } })
-  assert.match(box.text, /Modules ›$/)
+  assert.equal(box.text, `Core\n${MODULE_LIMITS.boxes} modules ›`, 'says how many modules it opens, as a container says its components')
   assert.ok(l3.graph.nodes.filter((n) => n.key !== key && n.key.startsWith('cmp:')).every((n) => n.link?.url), 'the others still link to GitHub')
 })
 
@@ -137,25 +137,27 @@ test('through the recipe: architecture.drill draws the Modules view on its run; 
   w.slates.keepAll(id)
   const slate = w.projects.slates.get(id)
   const texts = slate.nodes.map((n) => String(n.options.text || ''))
-  // a box per folder below the part's own (and one for its own files), each linking to that folder
+  // a box per folder below the part's own (and one for its own files), each named in plain words (never
+  // the folder's path) with what it holds on its second line, linking to that folder
   const folders = [...dirsOf(billing)].sort()
   const root = folders.reduce((a, d) => (d.length < a.length ? d : a))
   const subs = [...new Set(folders.filter((d) => d !== root).map((d) => d.slice(root.length + 1).split('/')[0]))]
   assert.ok(subs.length >= 1, JSON.stringify(folders))
-  for (const t of subs) assert.ok(texts.includes(t), `${t} box: ${JSON.stringify(texts)}`)
+  for (const t of subs) assert.ok(texts.some((x) => x.split('\n')[0] === humanize(t)), `${t} box: ${JSON.stringify(texts)}`)
+  assert.ok(texts.some((x) => x === 'Routes\nroutes: /invoices'), 'a concept says what it holds')
   const linkOf = (s, text) => {
     const node = s.nodes.find((n) => String(n.options.text || '').startsWith(text))
     const link = node?.options?.link
     return typeof link === 'string' ? link : link?.data ?? link?.url ?? null
   }
-  assert.equal(linkOf(slate, subs[0]), `https://github.com/${REPO}/tree/main/${root}/${subs[0]}`)
+  assert.equal(linkOf(slate, humanize(subs[0])), `https://github.com/${REPO}/tree/main/${root}/${subs[0]}`)
   // the Components view's change (the part's box now drills down) is a suggestion on a kept slate: kept
   const componentsId = (await instance()).slateMap[`arch-components/${billing.parent}`]
   w.slates.keepAll(componentsId)
   const components = w.projects.slates.get(componentsId)
   assert.equal(linkOf(slate, 'Up: Components:'), `https://app.test/canvas/${components.shareId}`)
   assert.equal(linkOf(components, billing.name), `https://app.test/canvas/${slate.shareId}`, 'the part\'s box drills to it')
-  assert.ok(components.nodes.some((n) => String(n.options.text || '') === `${billing.name}\nModules ›`))
+  assert.ok(components.nodes.some((n) => new RegExp(`^${billing.name}\\n\\d+ modules? ›$`).test(String(n.options.text || ''))))
   // a later run keeps it
   at += 60_000
   w.advance(60_000)

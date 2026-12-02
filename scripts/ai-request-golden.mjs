@@ -385,6 +385,7 @@ async function recordRecipes({ metering, promptText, promptIds }) {
     ['slack-concepts', 'clusters', '- checkout\n- cart', { channel: '#launch', clusters: 8 }],
     ['github-architecture', 'architecture_system', { repo: 'acme/app', readme: 'Acme bills customers.', elements: [{ key: 'ctr:acme/app:api', kind: 'container', name: 'API', tech: 'node', files: 40, folders: ['api/billing'] }] }, {}],
     ['github-architecture', 'architecture_container', { container: { key: 'ctr:acme/app:api', name: 'API', files: 40 }, folders: [{ path: 'api/billing', files: 8, sample: ['invoice.ts'] }], rulesParts: [{ name: 'Billing', folders: ['api/billing/**'] }] }, {}],
+    ['github-architecture', 'architecture_modules', { part: { name: 'Billing', purpose: 'Charges teams.', container: 'API' }, concepts: [{ key: 'invoices', folder: 'api/billing/invoices', draft: 'Invoices', sample: ['create.ts'], collections: ['invoices'] }] }, {}],
     ['github-pr-impact', 'pr_summary', { title: 'Split billing', modules: [{ name: 'billing', change: 'added' }] }, {}],
     ['linear-roadmap', 'roadmap_week', { updates: [{ project: 'Checkout', health: 'atRisk', update: 'Vendor is late.' }] }, {}],
     ['google-sheet-board', 'columns', 'Headers: "Task", "Owner"', { board: 'team board', fields: 'title, owner' }],

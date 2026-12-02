@@ -71,6 +71,14 @@ export default definePrompts([
     body: 'Split this container\'s code into 5 to 12 parts a newcomer would recognize (for example Accounts and sign-in, Billing, Recipes, Real-time sync), from its folders, their file names, readme excerpts and method areas. For each part give a plain name of 1 to 4 words, one sentence saying what it does, and the globs of the folders it owns (for example web/app/server/billing/**), using only folders listed. Together the globs should cover the container\'s folders, each folder in one part. rulesParts are a first split by folder to improve on. Names under fixed were given by a person: keep those parts and names. When repair lists problems with an earlier answer, answer again with them fixed.',
   },
   {
+    id: 'recipes.github-architecture.architecture_modules',
+    surface: 'recipes',
+    kind: 'user',
+    slot: 'githubArchitectureModules',
+    title: 'Living architecture: the modules inside a part',
+    body: 'You are naming the areas of code inside one part of a software system, for people drilling in to understand it. The material gives the part (its name and what it does) and each area by its key: its folder, a few of its file names, the name drafted from its folder, and what it holds when known (the data collections it defines, the method areas it serves, the routes it answers, the outside services it calls). For each area, by its key, give a plain name of 1 to 4 words that says what it does in this part (never a file or folder name, no file extensions, no paths), and a summary of at most 6 words. Keep the drafted name when it already says what the area does. Use only what the material shows; do not invent areas.',
+  },
+  {
     id: 'recipes.github-pr-impact.pr_summary',
     surface: 'recipes',
     kind: 'user',

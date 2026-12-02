@@ -39,6 +39,7 @@ export const manifest = Object.freeze({
         title: 'Slates to keep',
         properties: {
           modules: { type: 'boolean', default: true, title: 'System context, containers and components' },
+          code: { type: 'boolean', default: true, title: 'Modules inside the larger parts', description: 'One level deeper: the areas of code inside each larger part, with what they hold (data, methods, routes, outside services).' },
           api: { type: 'boolean', default: true, title: 'API surface' },
           serviceMap: { type: 'boolean', default: true, title: 'Service map across repositories (with two or more)' },
         },
@@ -69,7 +70,7 @@ export const manifest = Object.freeze({
     { role: 'arch-containers', name: 'Containers — {product}', kind: 'diagram', per: 'repo', folder: ['Architecture', '{product}'] },
     { role: 'arch-components', name: 'Components — {product} › {container}', kind: 'diagram', per: 'container', folder: ['Architecture', '{product}', '{container}'] },
     { role: 'arch-data', name: 'Data — {product}', kind: 'diagram', per: 'repo', folder: ['Architecture', '{product}'] },
-    { role: 'arch-modules', name: 'Modules — {product} › {component}', kind: 'diagram', per: 'component', on: 'request', folder: ['Architecture', '{product}', '{container}'] },
+    { role: 'arch-modules', name: 'Modules — {product} › {component}', kind: 'diagram', per: 'component', on: 'larger parts, and any part asked for', folder: ['Architecture', '{product}', '{container}'] },
     { role: 'api', name: 'API surface — {repo}', kind: 'diagram', per: 'repo' },
     { role: 'service-map', name: 'Service map', kind: 'diagram' },
     { role: 'changes', name: 'What changed', kind: 'board', component: 'team-board' },

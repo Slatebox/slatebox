@@ -26,6 +26,7 @@
 import { matchAny } from '/imports/api/common/architecture/glob.mjs'
 import { rulesSpec } from '/imports/api/common/architecture/rules.mjs'
 import { fileLike, ownsFile, SPEC_LIMITS } from '/imports/api/common/architecture/spec.mjs'
+import { conceptMaterial, conceptsHash, goodConceptName, MODULE_LIMITS, partConcepts } from './modules.mjs'
 
 export const ARCHITECT_LIMITS = Object.freeze({ calls: 8, containerFiles: 40, folders: 80, sample: 6, readme: 1500, overlap: 0.6, drift: 0.15, maxIn: 12000, maxOut: 2500 })
 const NAME = { type: 'string', minLength: 1, maxLength: 40 }
@@ -344,4 +345,82 @@ export async function architectSpec(ctx, { model, context, config = {}, stored =
     kept[ctrKey] = parts.map((p, i) => ({ key: list[i], name: p.name, purpose: p.purpose, globs: p.globs }))
   }
   return finish(spec, { hash, containers: containerKeys, components: kept, names, source: spec.source }, partial, calls)
+}
+
+// ─── The concepts inside a part (its Modules view) ─────────────────────────────────────────────
+// One call per part drawn one level deeper whose concepts changed (modules.mjs conceptsHash: their
+// folders and what they hold, not their files), at most 6 a run (the rest keep the rules' names until a
+// later run), each concept a plain name and a few words of what it does. Ledger row concepts:<repo>
+// { [part key]: { hash, names: { [concept id]: { name, summary } } } }.
+export const CONCEPT_LIMITS = Object.freeze({ calls: 6, maxIn: 4000, maxOut: 1500, summaryChars: 60 })
+export const CONCEPTS_SCHEMA = Object.freeze({
+  type: 'object',
+  additionalProperties: false,
+  required: ['concepts'],
+  properties: {
+    concepts: {
+      type: 'array', minItems: 1, maxItems: MODULE_LIMITS.boxes,
+      items: { type: 'object', additionalProperties: false, required: ['key', 'name', 'summary'], properties: { key: { type: 'string', maxLength: 200 }, name: NAME, summary: { type: 'string', minLength: 1, maxLength: CONCEPT_LIMITS.summaryChars } } },
+    },
+  },
+})
+
+/**
+ * The names an answer gives one part's concepts, checked: a known key, a name of 1 to 4 words that is
+ * no file's or folder's name, no two alike; a short summary. Fewer than half usable: none.
+ */
+export function checkConcepts(answer, concepts) {
+  const ids = new Set(concepts.filter((c) => c.id !== '(more)').map((c) => c.id))
+  const out = {}
+  const seen = new Set()
+  for (const c of answer?.concepts || []) {
+    if (!ids.has(c.key) || out[c.key] || !goodConceptName(c.name)) continue
+    const name = words(c.name).join(' ')
+    if (seen.has(name.toLowerCase())) continue
+    seen.add(name.toLowerCase())
+    out[c.key] = { name, summary: cut(String(c.summary || '').trim(), CONCEPT_LIMITS.summaryChars) }
+  }
+  return Object.keys(out).length * 2 >= ids.size ? out : null
+}
+
+/**
+ * The agent's names for the concepts of each part drawn one level deeper, asked only for a part whose
+ * concepts changed since its last answer. → { names: { [part key]: { [id]: { name, summary } } }, state,
+ * calls } (state: the concepts row to keep).
+ *   parts    [{ part, ctr }] the parts drawn one level deeper; files, facts, vendors as partConcepts takes
+ */
+export async function nameConcepts(ctx, { parts, files, facts = {}, vendors = [], config = {}, stored = {} }) {
+  const state = {}
+  const names = {}
+  let calls = 0
+  const cap = Number.isInteger(config.maxConceptCalls) ? config.maxConceptCalls : CONCEPT_LIMITS.calls
+  // labels off: the rules' names only (no agent, no tokens)
+  if (config.labels === false) return { names: {}, state: stored || {}, calls: 0 }
+  const asking = Boolean(ctx.ai)
+  let claimed = null
+  for (const { part, ctr } of parts) {
+    const { concepts } = partConcepts(part, { files, facts, vendors })
+    const hash = conceptsHash(concepts)
+    const was = stored?.[part.key]
+    if (was?.hash === hash && was.names) {
+      state[part.key] = was
+      names[part.key] = was.names
+      continue
+    }
+    // (a part whose concepts moved keeps its earlier names for the concepts still there until it is asked again)
+    if (was?.names) {
+      names[part.key] = Object.fromEntries(Object.entries(was.names).filter(([id]) => concepts.some((c) => c.id === id)))
+      state[part.key] = was
+    }
+    if (!asking || calls >= cap || concepts.filter((c) => c.id !== '(more)').length < 2) continue
+    if (claimed === null) claimed = ctx.ai.claim ? Boolean(await ctx.ai.claim()) : true
+    if (!claimed || ctx.ai.refused?.()) break
+    calls += 1
+    const answer = await ctx.ai.json({ purpose: 'architecture_modules', schema: CONCEPTS_SCHEMA, prompt: conceptMaterial(part, ctr, concepts), maxIn: CONCEPT_LIMITS.maxIn, maxOut: CONCEPT_LIMITS.maxOut })
+    const checked = answer ? checkConcepts(answer, concepts) : null
+    if (!checked) continue
+    state[part.key] = { hash, names: checked }
+    names[part.key] = checked
+  }
+  return { names, state, calls }
 }
