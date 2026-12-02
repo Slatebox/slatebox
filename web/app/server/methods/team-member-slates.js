@@ -58,6 +58,9 @@ Meteor.methods({
       await Permissions.removeAsync({ userId: memberId, orgId })
       // tokens made in this team act for it no more; the current team moves to another of theirs
       await SlateApiTokens.rawCollection().updateMany({ userId: memberId, orgId, revokedAt: null }, { $set: { revokedAt: Date.now() } })
+      // the team's drives they own go by the drive rule, their grants on its drives end (a drive's
+      // owner keeps its teammates' slates open whatever their team)
+      await projectsCore.personLeftTeam(memberId, orgId)
       const leave = leaveUpdate(removed, orgId)
       await Meteor.users.rawCollection().updateOne({ _id: memberId }, leave.modifier)
       membersChanged(orgId)
@@ -75,7 +78,8 @@ Meteor.methods({
     // their tokens, presentations, AI keys and choices and passkeys, as users.delete does
     await removeAccountRows(memberId)
     // in this team only (a member in other teams too kept their account above)
-    await Meteor.users.removeAsync({ _id: memberId, orgId })
+    // (their current team may be another, or none, when this team turned their membership off)
+    await Meteor.users.removeAsync({ _id: memberId, $or: [{ orgId }, { 'teams.orgId': orgId }] })
     // their uploaded files, in the background; one a team slate that stays still shows is kept (upload-removal.js)
     if (removed) await removeUploadsOfAccount(removed)
     // a team billed for Slatebox Business pays for one member fewer (prorated)

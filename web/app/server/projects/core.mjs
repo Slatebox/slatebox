@@ -916,6 +916,39 @@ export function createProjectsCore({
     return { drives: owned.length }
   }
 
+  // A person leaves one team and keeps their account (server/teams: they are in other teams too;
+  // removed, left, turned off over SCIM, or the team deleted). A drive owner's role never depends on
+  // their team, so the team's drives they own must not stay theirs: with handOverTo (the team's
+  // owner, who stays) each goes to that person, as their slates in it do; without, by the drive
+  // rule (their slates deleted, everyone else's given back). Their own grants on the team's drives
+  // go too, and the hooks hear it (recipes stop). Their other teams' drives stay as they are.
+  async function personLeftTeam(userId, orgId, { handOverTo = null } = {}) {
+    if (typeof userId !== 'string' || !userId || typeof orgId !== 'string' || !orgId) return { drives: 0, handedOver: 0 }
+    const owned = await projects.find({ ownerId: userId, parentId: null, orgId }).toArray()
+    let handedOver = 0
+    for (const drive of owned) {
+      if (typeof handOverTo === 'string' && handOverTo && handOverTo !== userId) {
+        await projects.updateMany({ rootId: drive._id }, { $set: { ownerId: handOverTo, formerOwnerId: userId } })
+        // the new owner owns it: a grant of theirs on it says nothing more
+        await projectAccess.deleteMany({ projectId: drive._id, kind: 'user', userId: handOverTo })
+        await record({ action: 'project.access_changed', target: target(drive), orgId, actor: { kind: 'system' }, details: { mode: 'its owner left the team', role: 'now the team owner\'s' } })
+        await fire(hooks.accessLost, { projectId: drive._id, userId, orgId })
+        handedOver += 1
+      } else {
+        await deleteDrive(drive)
+        await record({ action: 'project.deleted', target: target(drive), orgId, actor: { kind: 'system' }, details: { reason: 'owner left the team' } })
+      }
+    }
+    const grants = await projectAccess.find({ kind: 'user', userId }).toArray()
+    for (const grant of grants) {
+      const drive = await projects.findOne({ _id: grant.projectId }, { projection: { _id: 1, orgId: 1 } })
+      if (drive?.orgId !== orgId) continue
+      await projectAccess.deleteMany({ _id: grant._id })
+      await fire(hooks.accessLost, { projectId: grant.projectId, userId, orgId })
+    }
+    return { drives: owned.length, handedOver }
+  }
+
   // A team is made for someone (organizations.create): their drives move into it with their slates.
   async function ownerJoinedTeam(userId, orgId) {
     await projects.updateMany({ ownerId: userId, orgId: null }, { $set: { orgId } })
@@ -947,6 +980,7 @@ export function createProjectsCore({
     createSlate,
     claimInvites,
     personGone,
+    personLeftTeam,
     ownerJoinedTeam,
     folderIds,
     hooks,

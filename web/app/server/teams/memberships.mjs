@@ -12,6 +12,10 @@
 
 const text = (value) => (typeof value === 'string' && value ? value : null)
 
+/** How many teams one person may be in (making, accepting or joining at single sign-on another). */
+export const MAX_TEAMS = 25
+export const TEAM_LIMIT_MESSAGE = `You are in ${MAX_TEAMS} teams. Leave one before joining or making another.`
+
 /** Whether people may be in more than one team here (SLATEBOX_MULTI_TEAM=1 or settings.teams.multi). */
 export function multiTeamOn(env, settings) {
   return ['1', 'true', 'on'].includes(String(env?.SLATEBOX_MULTI_TEAM || '').toLowerCase()) || settings?.teams?.multi === true

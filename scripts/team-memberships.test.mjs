@@ -10,7 +10,7 @@ import { readFileSync } from 'node:fs'
 import { memoryCollection } from './team-export-store.mjs'
 import {
   activeMemberships, asMemberOf, isMemberOf, joinUpdate, leaveUpdate, memberSelector, membershipDisabledUpdate, membershipsOf, multiTeamOn,
-  ownerSelector, switchUpdate, tokenTeamRefusal, withMembers,
+  ownerSelector, switchUpdate, tokenTeamRefusal, withMembers, MAX_TEAMS, TEAM_LIMIT_MESSAGE,
 } from '../web/app/server/teams/memberships.mjs'
 import { createTeamsCore, INVITATION_GONE, NOT_IN_TEAM, OWNER_STAYS } from '../web/app/server/teams/teams-core.mjs'
 import { addTeamMemberships } from '../web/app/server/migrations/team-memberships-001.mjs'
@@ -291,6 +291,48 @@ test('leaving: never the owner; your slates stay with the team; your other team 
   assert.deepEqual(log.audit.at(-1), { action: 'member.left', orgId: 'A', actor: { kind: 'person', userId: 'cal' }, target: { type: 'person', id: 'cal', name: 'cal@a.invalid' }, details: { count: 2 } })
   assert.equal(log.seats.at(-1), 'A')
   await assert.rejects(world({ multi: false }).core.leave('cal', 'A'), { message: NOT_IN_TEAM }, 'one team only: nobody leaves')
+})
+
+test('accepting an invitation holds the same team cap as making a team: never past MAX_TEAMS', async () => {
+  const { core, users, organizations } = world()
+  const many = Array.from({ length: MAX_TEAMS }, (_, i) => ({ orgId: `T${i}`, owner: i === 0 }))
+  for (const { orgId } of many) organizations.rows.set(orgId, { _id: orgId, name: orgId })
+  await users.updateOne({ _id: 'cal' }, { $set: { orgId: 'T0', isOrgOwner: true, teams: many } })
+  await core.invite({ orgId: 'B', user: await users.findOne({ _id: 'cal' }), invitedBy: 'bea' })
+  await assert.rejects(core.accept('cal', 'inv-1'), { message: TEAM_LIMIT_MESSAGE })
+  assert.equal(isMemberOf(await users.findOne({ _id: 'cal' }), 'B'), false, 'never joined past the cap')
+  // one fewer team: the same invitation (still open) is accepted
+  await users.updateOne({ _id: 'cal' }, { $set: { teams: many.slice(0, MAX_TEAMS - 1) } })
+  assert.deepEqual(await core.accept('cal', 'inv-1'), { orgId: 'B', current: false })
+  // the cap is the one organizations.create uses (and single sign-on joins through accept)
+  assert.match(read('server/methods/organizations.js'), /activeMemberships\(person\)\.length >= MAX_TEAMS\) throw new Meteor\.Error\('team-limit', TEAM_LIMIT_MESSAGE\)/)
+})
+
+test('a person who leaves a team, is removed from it, or is turned off in it while they stay in other teams keeps none of its drives', () => {
+  // a drive's owner reads every slate in it whatever their team (projects/project-role.mjs), so each
+  // way out of one team (the account staying) hands the team's drives over or deletes them
+  const store = read('server/teams/store.js')
+  const handOver = store.slice(store.indexOf('async function handOverSlates'), store.indexOf('let switchRefusal'))
+  assert.match(handOver, /projectsCore\.personLeftTeam\(fromUserId, orgId, \{ handOverTo: /, 'leaving: to the team owner')
+  const remove = read('server/methods/team-member-slates.js')
+  const kept = remove.slice(remove.indexOf('if (keepsAccount) {'), remove.indexOf('await SlateSnapshots.removeAsync({ userId: memberId })'))
+  assert.match(kept, /projectsCore\.personLeftTeam\(memberId, orgId\)/, 'removal: by the drive rule')
+  assert.match(remove, /Meteor\.users\.removeAsync\(\{ _id: memberId, \$or: \[\{ orgId \}, \{ 'teams\.orgId': orgId \}\] \}\)/, 'a whole removal matches a member whose current team is not this one')
+  const scim = read('server/scim/meteor.js')
+  const off = scim.slice(scim.indexOf('async disableMembership(userId, orgId)'), scim.indexOf('removeRoles: (orgId, userId)'))
+  assert.match(off, /projectsCore\.personLeftTeam\(userId, orgId, \{ handOverTo: /, 'SCIM: to the team owner')
+  const orgs = read('server/methods/organizations.js')
+  const only = orgs.slice(orgs.indexOf('async function deleteTeamOnly'), orgs.indexOf('async function admitSlateGuest'))
+  assert.match(only, /projectsCore\.personLeftTeam\(user\._id, orgId\)/, 'a deleted team takes its drives with it')
+})
+
+test('single sign-on into a second team joins through the invitation before the account is linked', () => {
+  const sso = read('server/sso/index.js')
+  const team = sso.slice(sso.indexOf('async function teamAccountFor('))
+  const link = team.slice(team.indexOf("if (decision.action === 'link') {"), team.indexOf('const set = { \'services.sso\': ssoService(identity, refreshToken) }'))
+  const join = link.indexOf('if (decision.join && decision.second) await joinTeam(byEmail._id, connection.orgId, { second: true })')
+  assert.ok(join > -1 && join < link.indexOf('linkModifier('), 'an invitation that ended refuses before the password and tokens end')
+  assert.ok(link.indexOf('if (decision.join && !decision.second) await joinTeam(byEmail._id, connection.orgId)') > link.indexOf('linkModifier('))
 })
 
 // ---- the migration ----

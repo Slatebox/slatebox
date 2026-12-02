@@ -10,7 +10,7 @@ import { Buffer } from 'node:buffer'
 import { createHash } from 'node:crypto'
 import { LIMITS, canonicalJson, contentHash, scrubSecrets, uploadKey, urlsIn } from './format.mjs'
 import { decodeUseKeys } from '../methods/ai/connection-store.mjs'
-import { asMemberOf, withMembers } from '../teams/memberships.mjs'
+import { activeMemberships, asMemberOf, withMembers } from '../teams/memberships.mjs'
 
 const BATCH = 500
 const LIBRARY_KINDS = ['component', 'slate', 'presentation']
@@ -37,7 +37,8 @@ export function createTeamExporter({ db, readFile, cloudUrl, limits = LIMITS, no
       .toArray()
     return rows.map((row) => {
       const { teams: _teams, orgId: _current, membershipDisabled: _off, isDisabled: _disabled, ...person } = asMemberOf(row, orgId) || row
-      return person
+      // in other teams too: only what they made in this team travels with it (never another team's)
+      return Object.defineProperty(person, 'otherTeams', { value: activeMemberships(row).some((m) => m.orgId !== orgId), enumerable: false })
     })
   }
 
@@ -130,7 +131,10 @@ export function createTeamExporter({ db, readFile, cloudUrl, limits = LIMITS, no
     for await (const setting of db.orgSettings.find({ orgId })) take(setting)
     const deckShares = index.map((entry) => entry.shareId).filter(Boolean)
     for (const batch of chunks(deckShares)) for await (const deck of db.presentations.find({ slateShareId: { $in: batch } })) take(deck)
-    const libraryRows = await libraryOf(memberIds)
+    // a member in other teams too: their library items this team shares and their tokens made in it
+    // only, never what they made for another of their teams (server/teams)
+    const elsewhere = new Set(people.filter((person) => person.otherTeams).map((person) => person._id))
+    const libraryRows = await libraryOf(memberIds, { orgId, elsewhere })
     for (const row of libraryRows) take(row)
     // An upload whose uploader has no account here any more (a person removed, or a moved
     // team's placeholder whose seat someone took) is the team's when its slates use it: nobody
@@ -224,7 +228,8 @@ export function createTeamExporter({ db, readFile, cloudUrl, limits = LIMITS, no
 
     // Tokens: what to make again on the other side. Never the secret, its hash or its prefix.
     for (const batch of chunks(memberIds))
-      for await (const token of db.apiTokens.find({ userId: { $in: batch } }))
+      for await (const token of db.apiTokens.find({ userId: { $in: batch } })) {
+        if (elsewhere.has(token.userId) && token.orgId !== orgId) continue
         yield {
           t: 'doc',
           s: 'tokens',
@@ -236,6 +241,7 @@ export function createTeamExporter({ db, readFile, cloudUrl, limits = LIMITS, no
             revoked: Boolean(token.revokedAt),
           },
         }
+      }
 
     // Library items the members wrote, as they stand (published, waiting or draft). The other
     // server's library is its own: they arrive there as their authors' drafts.
@@ -245,11 +251,12 @@ export function createTeamExporter({ db, readFile, cloudUrl, limits = LIMITS, no
   // A member's library item: its details and the content people see (the published version,
   // else the one waiting for review, else the draft). Built-in and showcase items are every
   // server's own and never travel.
-  async function libraryOf(memberIds) {
+  async function libraryOf(memberIds, { orgId = null, elsewhere = new Set() } = {}) {
     if (!db.libraryItems) return []
     const out = []
     for (const batch of chunks(memberIds))
       for await (const item of db.libraryItems.find({ authorId: { $in: batch }, origin: 'user' })) {
+        if (elsewhere.has(item.authorId) && item.team?.orgId !== orgId) continue
         const n = item.publishedVersion ?? item.pendingVersion ?? null
         const version = n && db.libraryVersions ? await db.libraryVersions.findOne({ itemId: item._id, n }) : null
         const content = version?.content ?? item.draft ?? null

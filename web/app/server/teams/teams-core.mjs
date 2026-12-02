@@ -13,7 +13,7 @@
 //   newId(), now(),
 // }
 import {
-  activeMemberships, isMemberOf, joinUpdate, leaveUpdate, membershipIn, membershipsOf, switchUpdate, MEMBERSHIP_FIELDS,
+  activeMemberships, isMemberOf, joinUpdate, leaveUpdate, membershipIn, membershipsOf, switchUpdate, MAX_TEAMS, MEMBERSHIP_FIELDS, TEAM_LIMIT_MESSAGE,
 } from './memberships.mjs'
 
 export const INVITATION_DAYS = 14
@@ -126,6 +126,8 @@ export function createTeamsCore({ stores, io }) {
     if (membershipsOf(user).some((m) => m.orgId === row.orgId && m.disabled)) throw new TeamError('invitation-gone', INVITATION_GONE)
     const before = user.orgId || null
     let joined = isMemberOf(user, row.orgId)
+    // the cap holds however a team is joined (made, accepted here, or at single sign-on through this)
+    if (!joined && activeMemberships(user).length >= MAX_TEAMS) throw new TeamError('team-limit', TEAM_LIMIT_MESSAGE)
     for (let attempt = 0; !joined && attempt < 3; attempt++) {
       const update = joinUpdate(user, { orgId: row.orgId, via: 'invite', now: now() })
       if (update && (await users.updateOne(update.selector, update.modifier)).matchedCount) joined = true

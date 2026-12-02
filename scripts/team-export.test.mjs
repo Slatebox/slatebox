@@ -299,6 +299,34 @@ test('isolation: one team\'s export never holds another team\'s slates, comments
   assert.equal(await exporterFor(world).preflight('nope'), null)
 })
 
+test('isolation: a member in two teams brings to each team\'s export only what they made for that team', async () => {
+  const world = seed()
+  const { db, A, B, bob } = world
+  // Bob is in Acme (his current team) and Beta
+  db.users.rows.get(bob).teams = [{ orgId: A, owner: false }, { orgId: B, owner: false }]
+  for (const row of [
+    { _id: 'tb-a', userId: bob, orgId: A, name: 'Bob acme bot', scopes: ['slates:read'], createdAt: 1, revokedAt: null },
+    { _id: 'tb-b', userId: bob, orgId: B, name: 'Bob beta bot', scopes: ['slates:read'], createdAt: 2, revokedAt: null },
+  ]) db.apiTokens.rows.set(row._id, row)
+  const board = (text) => ({ nodes: [{ options: { id: 'n', text } }] })
+  for (const row of [
+    { _id: 'li-a', kind: 'slate', origin: 'user', authorId: bob, title: 'Acme shared plan', status: 'draft', draft: board('acme only'), team: { orgId: A, version: 1 } },
+    { _id: 'li-b', kind: 'slate', origin: 'user', authorId: bob, title: 'Beta shared plan', status: 'draft', draft: board('beta only'), team: { orgId: B, version: 1 } },
+    { _id: 'li-p', kind: 'slate', origin: 'user', authorId: bob, title: 'Bob private draft', status: 'draft', draft: board('private') },
+  ]) db.libraryItems.rows.set(row._id, row)
+  const textOf = async (orgId) => gunzipSync((await exportBytes(world, orgId)).bytes).toString('utf8')
+  const beta = await textOf(B)
+  for (const word of ['bob@acme.test', 'Bob beta bot', 'Beta shared plan']) assert.ok(beta.includes(word), `Beta's export lacks ${word}`)
+  for (const word of ['Bob acme bot', 'Acme shared plan', 'Bob private draft', 'Roadmap', 'Notes']) assert.equal(beta.includes(word), false, `Beta's export holds ${word}`)
+  const acme = await textOf(A)
+  for (const word of ['Bob acme bot', 'Acme shared plan']) assert.ok(acme.includes(word), `Acme's export lacks ${word}`)
+  for (const word of ['Bob beta bot', 'Beta shared plan', 'Bob private draft']) assert.equal(acme.includes(word), false, `Acme's export holds ${word}`)
+  // someone in one team only: everything of theirs travels with it, as before
+  db.users.rows.get(bob).teams = [{ orgId: A, owner: false }]
+  const alone = await textOf(A)
+  for (const word of ['Bob acme bot', 'Bob beta bot', 'Bob private draft']) assert.ok(alone.includes(word), `a one-team member's ${word} stays in the export`)
+})
+
 test('the round trip: an export imports as a new hidden team with new ids, private slates, rules off and no secrets', async () => {
   const world = seed()
   const { bytes } = await exportBytes(world, world.A, { passphrase: 'correct horse battery staple', logN: 14, signer: signer() })

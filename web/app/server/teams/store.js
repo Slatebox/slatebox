@@ -10,6 +10,7 @@ import { membersChanged } from '../methods/business'
 import { audit } from '../audit/recorder.mjs'
 import { createTeamsCore } from './teams-core.mjs'
 import { multiTeamOn, ownerSelector } from './memberships.mjs'
+import { projectsCore } from '../projects/meteor'
 
 const db = () => MongoInternals.defaultRemoteCollectionDriver().mongo.db
 
@@ -23,11 +24,18 @@ export const teamInvitations = () => db().collection('teamInvitations')
 /** The team's owner (whichever team is their current one), or null. */
 export const teamOwner = (orgId, projection = { _id: 1 }) => Meteor.users.rawCollection().findOne(ownerSelector(orgId), { projection })
 
-/** The slates a person who leaves owns in the team go to its owner (formerOwnerId kept), as SCIM does. */
+/**
+ * The slates a person who leaves owns in the team go to its owner (formerOwnerId kept), as SCIM does,
+ * and so do the team's drives they own (a drive's owner keeps its slates open whatever their team);
+ * their grants on the team's drives end (projects core personLeftTeam).
+ */
 async function handOverSlates(orgId, fromUserId) {
   const owner = await teamOwner(orgId)
-  if (!owner || owner._id === fromUserId) return 0
-  return Slates.updateAsync({ orgId, userId: fromUserId }, { $set: { userId: owner._id, formerOwnerId: fromUserId } }, { multi: true })
+  const moved = owner && owner._id !== fromUserId
+    ? await Slates.updateAsync({ orgId, userId: fromUserId }, { $set: { userId: owner._id, formerOwnerId: fromUserId } }, { multi: true })
+    : 0
+  await projectsCore.personLeftTeam(fromUserId, orgId, { handOverTo: owner && owner._id !== fromUserId ? owner._id : null })
+  return moved
 }
 
 let switchRefusal = async () => null

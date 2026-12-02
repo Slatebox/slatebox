@@ -27,6 +27,7 @@ import { disableModifier, disabledLoginRefusal } from './deprovision.mjs'
 import { mountScim } from './routes.mjs'
 import { audit, auditContext, withAuditContext } from '../audit/recorder.mjs'
 import { asMemberOf, memberSelector, membershipDisabledUpdate, ownerSelector } from '../teams/memberships.mjs'
+import { projectsCore } from '../projects/meteor'
 
 const forwardedCount = Number.parseInt(process.env.HTTP_FORWARDED_COUNT, 10) || 0
 const db = () => MongoInternals.defaultRemoteCollectionDriver().mongo.db
@@ -162,6 +163,10 @@ const store = {
       if (update) await users().updateOne(update.selector, update.modifier)
       // tokens made in the team act for it no more
       await SlateApiTokens.rawCollection().updateMany({ userId, orgId, revokedAt: null }, { $set: { revokedAt: Date.now() } })
+      // the team's drives they own go to its owner, their grants on its drives end (a drive's owner
+      // keeps its slates open whatever their team, and they still sign in for their other teams)
+      const owner = await users().findOne(ownerSelector(orgId), { projection: { _id: 1 } })
+      await projectsCore.personLeftTeam(userId, orgId, { handOverTo: owner && owner._id !== userId ? owner._id : null })
     },
     removeRoles: (orgId, userId) => Permissions.removeAsync({ orgId, userId }),
     moveSlates: (orgId, from, to) => Slates.updateAsync({ orgId, userId: from }, { $set: { userId: to, formerOwnerId: from } }, { multi: true }),

@@ -259,11 +259,14 @@ async function teamAccountFor(connection, claims, refreshToken) {
     return userId
   }
   if (decision.action === 'link') {
+    // a second team (server/teams): join through the invitation first, so an invitation that ended
+    // meanwhile refuses before the account's password, sessions and tokens end at the link
+    if (decision.join && decision.second) await joinTeam(byEmail._id, connection.orgId, { second: true })
     const keep = isBreakGlass(byEmail, connection)
     await Meteor.users.updateAsync({ _id: byEmail._id }, linkModifier(byEmail, identity, refreshToken, Date.now(), { keepPassword: keep }))
     await revokeCredentials(credentials, byEmail._id, Date.now(), { keepPasskeys: keep })
     log(`account ${byEmail._id} linked to connection ${connection._id}${keep ? ' (break-glass: its password and passkeys stay)' : '; its password, sessions, API tokens and passkeys ended'}`)
-    if (decision.join) await joinTeam(byEmail._id, connection.orgId, { second: decision.second })
+    if (decision.join && !decision.second) await joinTeam(byEmail._id, connection.orgId)
     return byEmail._id
   }
   const set = { 'services.sso': ssoService(identity, refreshToken) }

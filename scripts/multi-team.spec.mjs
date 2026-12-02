@@ -8,7 +8,7 @@
 //   4. refused from the console: switching into a team A is not in, accepting someone else's
 //      invitation, B's owner accepting A's
 //   5. A switches back from the account menu; B's owner removes A: A's account, team and slate stay,
-//      B is gone from A's teams
+//      B is gone from A's teams, and the drive A made in B is no longer A's
 // Needs SLATEBOX_MULTI_TEAM=1 (or settings.teams.multi) on the deployment: the run stops at once
 // when it is off. Single sign-on and Slatebox Business seats are covered by the unit tests
 // (scripts/team-memberships.test.mjs). Disposable .invalid accounts, their teams and slates are
@@ -152,6 +152,10 @@ test('A switches to B from the header: the page is B\'s, and stays B on a new br
   expect(held.inA).toBe(0)
   expect(held.inB).toContain(a.id)
   expect((await call(a.page, 'organizations.get'))?._id).toBe(b.orgId)
+  // a drive A makes while in B is B's (removal below must not leave A owning it)
+  const drive = await call(a.page, 'projects.create', { name: `B drive by A ${run}` })
+  expect(drive.orgId).toBe(b.orgId)
+  a.driveInB = drive.projectId
   // Team slates: B's, never A's own team's
   await ready(a.page, '/team/slates')
   await expect(a.page.locator('[data-slates-page="team"]')).toBeVisible()
@@ -202,6 +206,8 @@ test('A switches back from the account menu; the token works again; B\'s owner r
   const listed = await (await api(a, '/slates?scope=mine&limit=100')).json()
   expect(listed.slates.some((row) => row.shareId === a.slate.shareId), 'A\'s slate in A stays').toBe(true)
   expect(await refused(a.page, 'teams.switch', b.orgId)).toBe('not-in-team')
+  // the drive A made in B is not A's any more: a drive's owner reads every slate in it, whatever their team
+  expect(await refused(a.page, 'projects.get', { projectId: a.driveInB }), 'A no longer reaches B\'s drive').toBeTruthy()
   for (const person of [a, b]) expect(person.page.errors, `${person.email} page errors`).toEqual([])
 })
 

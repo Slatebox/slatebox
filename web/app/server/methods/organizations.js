@@ -36,13 +36,10 @@ import { removeSuggestionsOfSlates } from '../agents/suggestions-removal'
 import { projectsCore } from '../projects/meteor'
 import { canReadSlate } from '../common/slate-access'
 import { purgeTrashOf } from '../trash/meteor'
-import { activeMemberships, joinUpdate, leaveUpdate, ownerSelector, withMembers } from '../teams/memberships.mjs'
+import { MAX_TEAMS, TEAM_LIMIT_MESSAGE, activeMemberships, joinUpdate, leaveUpdate, ownerSelector, withMembers } from '../teams/memberships.mjs'
 import { multiTeam } from '../teams/store'
 
 const method = {}
-
-// How many teams one person may be in when they make another (server/teams).
-const MAX_TEAMS = 25
 
 /**
  * Make a team: the person becomes its owner and admin, and it becomes their current team. Their
@@ -57,7 +54,7 @@ export async function createTeamFor(user, teamName) {
   if (!person) throw new Meteor.Error('team-denied', 'Save your account before making a team.')
   const first = activeMemberships(person).length === 0
   if (!first && !multiTeam()) return person.orgId
-  if (activeMemberships(person).length >= MAX_TEAMS) throw new Meteor.Error('team-limit', `You are in ${MAX_TEAMS} teams. Leave one before making another.`)
+  if (activeMemberships(person).length >= MAX_TEAMS) throw new Meteor.Error('team-limit', TEAM_LIMIT_MESSAGE)
   const orgId = Random.id()
   await Organizations.insertAsync({
     _id: orgId,
@@ -270,6 +267,8 @@ async function deleteTeamOnly(user) {
   await removeSuggestionsOfSlates({ _id: { $in: ids } })
   await Slates.removeAsync({ _id: { $in: ids } })
   await GuestViews.removeAsync({ slateOrgId: orgId })
+  // the team's drives they own go by the drive rule; their grants on its drives end
+  await projectsCore.personLeftTeam(user._id, orgId)
   await Permissions.removeAsync({ userId: user._id, orgId })
   // tokens made in the team act for it no more
   await SlateApiTokens.rawCollection().updateMany({ userId: user._id, orgId, revokedAt: null }, { $set: { revokedAt: Date.now() } })
