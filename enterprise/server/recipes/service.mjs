@@ -541,6 +541,18 @@ export function createRecipeService(deps) {
     },
 
     /**
+     * Living architecture, one level deeper on request (owner 2026-12-01: L4 "only on request"): a run
+     * that draws one part's modules (an arch-modules slate, at most 12 boxes, each linking to its folder
+     * on GitHub) and keeps it on later runs. The same Run now path, rules and limits (30 an hour).
+     */
+    async drillArchitecture(principal, instanceId, { component, reason } = {}) {
+      const { instance } = await instanceFor(principal, instanceId, 'editor', 'draw a part of its architecture')
+      if (instance.recipeId !== ARCHITECTURE) refuse(400, 'not_architecture', 'Only Living architecture draws a part\'s modules.', { pointer: '/instanceId' })
+      if (typeof component !== 'string' || !/^cmp:/.test(component)) refuse(400, 'bad_payload', 'Name a part of the architecture (its key starts with cmp:).', { pointer: '/component' })
+      return api.runNow(principal, instanceId, { data: { drill: component }, reason: reason || 'Draw a part\'s modules' })
+    },
+
+    /**
      * "Save to repo now", on a synced slate or on the recipe's card: the export runs at once instead
      * of 10 minutes after the last save. Editors of the project; counted with Run now (30 an hour).
      */

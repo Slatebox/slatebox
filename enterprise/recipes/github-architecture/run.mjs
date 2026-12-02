@@ -23,6 +23,8 @@ import { specViews } from './views.mjs'
 import { specFolders } from './folders.mjs'
 import { architectSpec, readOverrides } from './architect.mjs'
 
+// at most this many parts drawn one level deeper per recipe (the latest asked for are kept)
+const MAX_DRILLS = 20
 const MERGE_LINE = /^Merge pull request #(\d+) from \S+(?:\n+([^\n]+))?/
 
 /** The repositories a trigger is about. */
@@ -84,7 +86,7 @@ export default async function run(ctx) {
   const views = { serviceMap: true, modules: true, api: true, ...config.views }
   const trigger = ctx.run.trigger || {}
   const now = ctx.now()
-  const cursor = { repos: {}, deploys: {}, ...(ctx.instance.cursor || {}) }
+  const cursor = { repos: {}, deploys: {}, drills: [], ...(ctx.instance.cursor || {}) }
   const github = ctx.vendor.github
   const stats = { repos: 0, full: 0, incremental: 0, same: 0 }
   const writes = []
@@ -165,6 +167,11 @@ export default async function run(ctx) {
   if (trigger.kind === 'inbound' && trigger.input?.env && trigger.input?.version) {
     cursor.deploys[trigger.input.env] = { version: trigger.input.version, service: trigger.input.service ?? null, at: now }
   }
+  // A part drawn one level deeper on request (architecture.drill): kept, so later runs keep its Modules view.
+  if (trigger.kind === 'inbound' && typeof trigger.input?.drill === 'string') {
+    const key = trigger.input.drill
+    if (!cursor.drills.includes(key)) cursor.drills = [...cursor.drills, key].slice(-MAX_DRILLS)
+  }
   ctx.setCursor(cursor)
 
   // What the project holds: every repository's views, from the specs kept (no vendor calls), each
@@ -179,7 +186,16 @@ export default async function run(ctx) {
     if (views.modules && spec) {
       const flowState = (await ctx.ledger.get(`flows:${repo}`)) ?? {}
       const stateOut = {}
-      slates.push(...specViews(spec, { ref: m.branch || m.sha, flowState, stateOut, folders: specFolders(spec), collections: m.evidence?.meteor?.collections || {}, deploys: cursor.deploys }))
+      // the parts drawn one level deeper, with the files and imports they are drawn from (from the facts kept)
+      const drills = cursor.drills.filter((k) => k.startsWith(`cmp:${repo}:`) && spec.elements.some((e) => e.key === k && e.kind === 'component'))
+      for (const k of cursor.drills.filter((x) => x.startsWith(`cmp:${repo}:`) && !drills.includes(x))) ctx.log('warn', 'drill_gone', `${k} is no longer a part of ${repo}: its Modules view is not drawn`)
+      let code = { files: [], fileEdges: [] }
+      if (drills.length) {
+        const facts = await ctx.ledger.get(`facts:${repo}`)
+        const full = facts ? buildModel({ repo, sha: m.sha, facts: facts.facts, context: facts.context, config }) : null
+        if (full) code = { files: [...new Set(full.modules.flatMap((x) => x.files))], fileEdges: full.fileEdges || [] }
+      }
+      slates.push(...specViews(spec, { ref: m.branch || m.sha, flowState, stateOut, folders: specFolders(spec), collections: m.evidence?.meteor?.collections || {}, deploys: cursor.deploys, drills, ...code }))
       if (JSON.stringify(stateOut) !== JSON.stringify(flowState)) await ctx.ledger.upsert([{ key: `flows:${repo}`, kind: 'flows', data: stateOut }])
     }
     if (views.api) slates.push({ ...apiSurface(m, { now }), ...(spec && { folder: specFolders(spec).product }) })

@@ -8,14 +8,15 @@
 // the size floor with no manifest or infrastructure change. A merged pull request's slate moves to
 // Pull requests › Merged; a closed one is deleted after 14 days unless a person edited it.
 import { contextPath } from '/imports/api/common/architecture/context.mjs'
-import { buildModel, diffModels } from '/imports/api/common/architecture/model.mjs'
+import { buildModel } from '/imports/api/common/architecture/model.mjs'
 import { factsAt, headFacts } from '/imports/api/common/architecture/scan.mjs'
 import { match as isCompose } from '/imports/api/common/architecture/extract/compose.mjs'
 import { match as isHelm } from '/imports/api/common/architecture/extract/helm.mjs'
 import { match as isTerraform } from '/imports/api/common/architecture/extract/terraform.mjs'
 import { match as isServerless } from '/imports/api/common/architecture/extract/serverless.mjs'
 import { match as isOpenapi } from '/imports/api/common/architecture/extract/openapi.mjs'
-import { impactOf } from '/imports/api/common/architecture/impact.mjs'
+import { partsImpact } from '/imports/api/common/architecture/spec-impact.mjs'
+import { rulesSpec } from '/imports/api/common/architecture/rules.mjs'
 import { prComment, prSlate } from './render.mjs'
 
 const PER_RUN = 5
@@ -89,8 +90,14 @@ export default async function run(ctx) {
     if (head.unread.length) ctx.log('warn', 'files_unread', `${head.unread.length} changed files counted by path only`)
     const baseModel = buildModel({ repo, sha: pr.base.sha, facts: base.facts, context: base.context, config })
     const headModel = buildModel({ repo, sha: pr.head.sha, facts: head.facts, context: head.context, config })
-    const delta = diffModels(baseModel, headModel)
-    const impact = impactOf(baseModel, headModel, delta, files.flatMap((f) => [f.path, f.previous].filter(Boolean)))
+    // the architecture's parts (components, and code containers with none) at the base, as the views draw
+    // them (redesign S9): at most 12 boxes, the parts that depend on a change included
+    const baseSpec = rulesSpec(baseModel, { context: base.context })
+    const impact = partsImpact(baseModel, headModel, baseSpec, files.flatMap((f) => [f.path, f.previous].filter(Boolean)))
+    const delta = impact.delta
+    delete impact.delta
+    const names = new Map(impact.modules.map((m) => [m.key, m.name]))
+    const nameOf = (key) => names.get(key) ?? String(key).split(':').pop()
 
     let summary = null
     if (config.summary !== false && !impact.empty) {
@@ -102,9 +109,9 @@ export default async function run(ctx) {
         prompt: {
           title: `${pr.title ?? ''}`.slice(0, 200),
           body: ctx.quarantine(`${pr.body ?? ''}`.slice(0, 2000)),
-          modules: impact.modules.map((m) => ({ name: m.name, change: m.kind })),
-          newDependencies: delta.added.moduleEdges.map((e) => [e.from, e.to]),
-          droppedDependencies: delta.removed.moduleEdges.map((e) => [e.from, e.to]),
+          parts: impact.modules.map((m) => ({ name: m.name, change: m.kind })),
+          newDependencies: delta.added.moduleEdges.map((e) => [nameOf(e.from), nameOf(e.to)]),
+          droppedDependencies: delta.removed.moduleEdges.map((e) => [nameOf(e.from), nameOf(e.to)]),
           endpoints: { added: impact.endpoints.added.map((e) => `${e.method} ${e.path}`), removed: impact.endpoints.removed.map((e) => `${e.method} ${e.path}`) },
         },
       })

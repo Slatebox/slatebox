@@ -696,6 +696,10 @@ export function reconcileSlate({ desired, current, owned = new Map(), touched = 
     if (!movedByPerson(id) && (changes.x !== undefined || changes.y !== undefined)) stamp.at = { x: Math.round(changes.x ?? note.x), y: Math.round(changes.y ?? note.y) }
     const grown = Object.keys(changes).length > 0
     if (note.text !== item.text) changes.text = item.text
+    // a link the recipe moved on (a box that now drills one level deeper): the note's own link follows
+    // (a note a person changed is theirs: R3 has already left it out)
+    const linkNow = typeof note.link === 'string' ? note.link : note.link?.data ?? note.link?.url ?? null
+    if (!item.icon && !item.frame && (item.link ?? null) !== linkNow && (item.link || linkNow)) changes.link = item.link ?? null
     const looks = {}
     // (a vendor icon's picture is set when its note is added; a note already there keeps its art)
     if (!item.frame && !item.photo && note.shape !== shapeName(item.shape)) {

@@ -11,6 +11,8 @@ import { createGithubClient } from '../enterprise/server/recipes/vendors/github/
 import { parseMermaid } from '../web/app/imports/api/common/mermaid/index.mjs'
 import { createFakeGithub } from './fakes/github-api.mjs'
 import { createTestContext, memoryLedger } from './fakes/github-recipe-context.mjs'
+import { buildModel } from '../web/app/imports/api/common/architecture/model.mjs'
+import { partsImpact } from '../web/app/imports/api/common/architecture/spec-impact.mjs'
 
 const NOW = Date.parse('2026-11-27T12:00:00Z')
 const CONFIG = { repos: [REPO] }
@@ -24,7 +26,10 @@ function world() {
   return { github, ledger: memoryLedger() }
 }
 const prTrigger = (action = 'opened') => ({ kind: 'vendor', event: 'github.pull_request', repo: REPO, number: 482, action })
-const kinds = (slate) => Object.fromEntries(slate.graph.nodes.filter((n) => n.key.startsWith('mod:')).map((n) => [n.key.split('/').pop(), n.text.split('\n')[1]]))
+// Restated 2026-12-01 (redesign S9): the boxes are the architecture's parts (spec-impact.mjs: components,
+// code containers with none, and new parts by folder), named by their keys' last word.
+const short = (key) => key.split(':').pop().split('/').pop()
+const kinds = (slate) => Object.fromEntries(slate.graph.nodes.filter((n) => /^(cmp|ctr|new):/.test(n.key)).map((n) => [short(n.key), n.text.split('\n')[1]]))
 const summarize = () => ({ bullets: ['Adds a refunds package that posts ledger entries.', 'The API calls refunds.', 'New endpoint POST /refunds.'] })
 
 test('a pull request adding refunds: refunds green, api and ledger amber, worker grey, 2 new edges, one endpoint', async () => {
@@ -36,9 +41,10 @@ test('a pull request adding refunds: refunds green, api and ledger amber, worker
   assert.equal(slate.key, `${REPO}#482`)
   assert.equal(slate.name, '#482 Add refunds API')
   assert.deepEqual(slate.folder, ['Pull requests'])
-  assert.deepEqual(kinds(slate), { refunds: 'added', api: 'changed', ledger: 'changed', worker: 'depends on a change' })
-  const added = slate.graph.edges.filter((e) => e.style.lineColor === '#16a34a').map((e) => `${e.from.split('/').pop()}->${e.to.split('/').pop()}`).sort()
-  assert.deepEqual(added, ['api->refunds', 'refunds->ledger'])
+  assert.deepEqual(kinds(slate), { refunds: 'added', api: 'changed', 'ledger-library': 'changed', worker: 'depends on a change' })
+  assert.ok(slate.graph.nodes.every((n) => n.shape !== 'rectangle' || n.key.startsWith('api:')), 'parts keep their role shapes')
+  const added = slate.graph.edges.filter((e) => e.style.lineColor === '#16a34a').map((e) => `${short(e.from)}->${short(e.to)}`).sort()
+  assert.deepEqual(added, ['api->refunds', 'refunds->ledger-library'])
   assert.deepEqual(slate.graph.frames.find((f) => f.key === 'endpoints').members, ['api:acme/platform:POST /refunds'])
   assert.ok(slate.notes.some((n) => n.key === 'summary' && n.text.startsWith('- Adds a refunds package')))
   assert.equal(slate.notes.find((n) => n.key === 'pr').link.url, `https://github.com/${REPO}/pull/482`)
@@ -124,7 +130,7 @@ test('with the model off the slate is the same without a summary; mode slate pro
   assert.equal(aiCalls.length, 0)
   assert.equal(out.desired.slates[0].notes.find((n) => n.key === 'summary').text, 'Changes shown on the diagram.')
   assert.deepEqual(out.writes, [])
-  assert.deepEqual(kinds(out.desired.slates[0]), { refunds: 'added', api: 'changed', ledger: 'changed', worker: 'depends on a change' })
+  assert.deepEqual(kinds(out.desired.slates[0]), { refunds: 'added', api: 'changed', 'ledger-library': 'changed', worker: 'depends on a change' })
 })
 
 test('manual runs name a pull request; one outside the configured repositories is ignored', async () => {
@@ -133,4 +139,38 @@ test('manual runs name a pull request; one outside the configured repositories i
   assert.equal(out.desired.slates.length, 1)
   const other = await recipe.run(createTestContext({ github: w.github, config: CONFIG, ledger: w.ledger, trigger: { kind: 'manual', input: { repo: 'acme/other', number: 1 } }, now: () => NOW }).ctx)
   assert.deepEqual(other.desired.slates, [])
+})
+
+// Redesign S9: a pull request that changes only what the diagrams leave out has no architecture impact.
+test('a pull request touching only scripts/ says "No architecture impact" (slate and comment)', async () => {
+  const github = createFakeGithub()
+  github.addRepo(REPO, { files: FILES })
+  github.repos.get(REPO).branches.set('tools', github.repos.get(REPO).branches.get('main'))
+  github.commit(REPO, { branch: 'tools', changes: { 'scripts/seed.mjs': "import { x } from './util.mjs'\nexport const seed = x\n", 'scripts/util.mjs': 'export const x = 1\n', 'scripts/release.mjs': "import './util.mjs'\n" }, message: 'Tooling' })
+  github.openPull(REPO, { number: 7, title: 'Release tooling', body: '', head: 'tools' })
+  const { ctx } = createTestContext({ github, config: CONFIG, ledger: memoryLedger(), trigger: { kind: 'vendor', event: 'github.pull_request', repo: REPO, number: 7, action: 'opened' }, now: () => NOW })
+  const out = await recipe.run(ctx)
+  const slate = out.desired.slates[0]
+  assert.deepEqual(kinds(slate), {}, 'no part is drawn')
+  assert.equal(slate.notes.find((n) => n.key === 'summary').text, 'No architecture impact.')
+  assert.match(out.writes[0].body.markdown, /^### Architecture impact\n\nNo architecture impact\.$/)
+})
+
+test('a pull request touching many parts draws at most 12 boxes and says how many more', () => {
+  const parts = Array.from({ length: 16 }, (_, k) => `area${String(k).padStart(2, '0')}`)
+  const files = (extra = {}) => Object.fromEntries([...parts.flatMap((p) => [[`src/${p}/a.js`, { lang: 'js', imports: ['../hub/h.js'] }], [`src/${p}/b.js`, { lang: 'js', imports: ['./a.js'] }]]), ['src/hub/h.js', { lang: 'js', imports: [] }], ...Object.entries(extra)])
+  const spec = {
+    version: 1, repo: 'r', notDrawn: { globs: [] },
+    elements: [{ key: 'sys:r', kind: 'system', name: 'R' }, { key: 'ctr:r:app', kind: 'container', name: 'App', parent: 'sys:r', owns: ['src/**'] },
+      ...[...parts, 'hub'].map((p) => ({ key: `cmp:r:app:${p}`, kind: 'component', name: p, parent: 'ctr:r:app', owns: [`src/${p}/**`], role: 'service' }))],
+    flows: [], views: { context: ['sys:r'], containers: ['ctr:r:app'], components: {} },
+  }
+  const model = (facts) => buildModel({ repo: 'r', sha: 'a', facts, context: {} })
+  const base = model(files())
+  const head = model(files(Object.fromEntries(parts.map((p) => [`src/${p}/a.js`, { lang: 'js', imports: ['../hub/h.js', './b.js'] }]))))
+  const impact = partsImpact(base, head, spec, parts.map((p) => `src/${p}/a.js`))
+  assert.equal(impact.modules.length, 12)
+  assert.equal(impact.dropped, 4)
+  assert.equal(impact.noImpact, false)
+  for (const e of impact.edges) assert.ok(impact.modules.some((m) => m.key === e.from) && impact.modules.some((m) => m.key === e.to))
 })

@@ -6,11 +6,12 @@
 // ones red; one summary note; the endpoint changes in a frame; a link back to the pull request) and
 // a GitHub comment (prComment: a Mermaid flowchart LR of the same, at most 40 nodes, GitHub draws it).
 import { impactMermaid, KIND_WORD } from '/imports/api/common/architecture/impact.mjs'
-import { iconCredits, IMPACT, LINE, pullUrl, roleLook, roleOf, shortSha, weightWidth } from '../_github-code/look.mjs'
+import { elementLook, iconCredits, IMPACT, LINE, pullUrl, roleLook, roleOf, shortSha, weightWidth } from '../_github-code/look.mjs'
 
 export function prSlate({ repo, pr, impact, summary, merged = false, closed = false, now = Date.now() }) {
-  // Modules and services keep their role's shape and icon, in the change's colors.
-  const nodes = impact.modules.map((m) => ({ key: m.key, text: `${m.name}\n${KIND_WORD[m.kind]}`, ...roleLook('module', { colors: IMPACT[m.kind] }) }))
+  // The architecture's parts (spec-impact.mjs, at most 12) and services keep their role's shape and
+  // icon, in the change's colors.
+  const nodes = impact.modules.map((m) => ({ key: m.key, text: `${m.name}\n${KIND_WORD[m.kind]}`, ...elementLook({ kind: m.part?.kind || 'component', name: m.name, role: m.part?.role ?? null, tech: m.part?.tech ?? '' }, { colors: IMPACT[m.kind] }) }))
   const edges = impact.edges.map((e) => ({
     from: e.from,
     to: e.to,
@@ -40,7 +41,8 @@ export function prSlate({ repo, pr, impact, summary, merged = false, closed = fa
   if (serviceKeys.length) frames.push({ key: 'services', text: 'Services', members: serviceKeys })
   const notes = [
     { key: 'pr', text: `#${pr.number} ${pr.title}\n${repo} @ ${shortSha(pr.head.sha)}${merged ? ' · merged' : closed ? ' · closed' : ''}`, link: { url: pullUrl(repo, pr.number) }, anchor: 'top-left' },
-    { key: 'summary', text: summary || (impact.empty ? 'No architectural change.' : 'Changes shown on the diagram.'), anchor: 'legend' },
+    { key: 'summary', text: summary || (impact.empty ? 'No architecture impact.' : 'Changes shown on the diagram.'), anchor: 'legend' },
+    ...(impact.dropped ? [{ key: 'more', text: `${impact.dropped} more parts depend on a change; they are not drawn.`, anchor: 'legend' }] : []),
   ]
   const credit = iconCredits(nodes)
   if (credit) notes.push(credit)
@@ -59,8 +61,10 @@ export function prSlate({ repo, pr, impact, summary, merged = false, closed = fa
 export function prComment({ impact, summary, marker }) {
   const { text, dropped } = impactMermaid(impact)
   const lines = ['### Architecture impact', '']
+  // a pull request that changes only what the diagrams leave out (tooling, tests, build files)
+  if (impact.empty) return { markdown: [...lines, 'No architecture impact.'].join('\n'), marker }
   if (impact.modules.length) lines.push('```mermaid', text, '```', '')
-  if (dropped) lines.push(`_${dropped} more modules are on the slate._`, '')
+  if (dropped || impact.dropped) lines.push(`_${(dropped || 0) + (impact.dropped || 0)} more parts are on the slate or depend on a change._`, '')
   if (summary) lines.push(summary, '')
   const c = impact.counts
   lines.push(`${c.added} added · ${c.touched} changed · ${c.removed} removed · ${c.newEdges} new dependenc${c.newEdges === 1 ? 'y' : 'ies'} · ${c.endpointsAdded + c.endpointsRemoved} endpoint change${c.endpointsAdded + c.endpointsRemoved === 1 ? '' : 's'}`)

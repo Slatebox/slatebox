@@ -19,7 +19,9 @@ import { FLOW_LIMITS, rollUp, steadyFlows } from '/imports/api/common/architectu
 import { elementRole } from '/imports/api/common/architecture/element-look.mjs'
 import { commitUrl, elementLook, iconCredits, shortSha } from '../_github-code/look.mjs'
 
-export const VIEW_ROLES = Object.freeze({ context: 'arch-context', containers: 'arch-containers', components: 'arch-components', data: 'arch-data' })
+export const VIEW_ROLES = Object.freeze({ context: 'arch-context', containers: 'arch-containers', components: 'arch-components', data: 'arch-data', modules: 'arch-modules' })
+// A part's modules (L4, on request): at most 12 boxes, the rest as one "+N more folders"
+export const MODULE_LIMITS = Object.freeze({ boxes: 12 })
 export const VIEW_LIMITS = Object.freeze({ perRow: 6, collections: 11, around: 6 })
 
 // Bands from top to bottom: people; what runs and ships (ways in, the core, what is shipped); data and
@@ -137,8 +139,10 @@ const edge = (f) => ({ from: f.from, to: f.to, label: f.label })
  *   folders    specFolders(spec): { product, container: Map(key -> path) }
  *   collections  model.evidence.meteor.collections ({ name: { files } }), for the Data view
  *   deploys    the inbound deploy stamps, on the Containers view's legend
+ *   drills     the parts drawn one level deeper (architecture.drill), with files and fileEdges: every
+ *              code file of the repository and the imports between them
  */
-export function specViews(spec, { ref = null, flowState = {}, stateOut = {}, folders = null, collections = {}, deploys = {} } = {}) {
+export function specViews(spec, { ref = null, flowState = {}, stateOut = {}, folders = null, collections = {}, deploys = {}, drills = [], files = [], fileEdges = [] } = {}) {
   const repo = spec.repo
   const product = productOf(spec)
   const sys = elementOf(spec, keys.system(repo))
@@ -151,6 +155,10 @@ export function specViews(spec, { ref = null, flowState = {}, stateOut = {}, fol
   const dataGroups = dataGroupsOf(spec, stores, collections)
   const hasData = dataGroups.some((g) => g.groups.length)
   const out = []
+  const drilled = new Set(drills.filter((k) => el.get(k)?.kind === 'component'))
+
+  // L4, on request: each drilled part's modules (before its Components view, which links to it)
+  for (const key of [...drilled].sort()) out.push(moduleView(spec, el.get(key), { ref, folders, files, fileEdges, ctxCrumb, ctrCrumb, product }))
 
   // L3: each code container's components
   for (const [ctrKey, list] of Object.entries(components).sort((a, b) => (a[0] < b[0] ? -1 : 1))) {
@@ -173,7 +181,9 @@ export function specViews(spec, { ref = null, flowState = {}, stateOut = {}, fol
         const c = el.get(k)
         const url = treeUrl(repo, ref, folderOf(c))
         // (no file count: a file added changes no box; SPEC.md lists each part's folders)
-        return node(c, { tier: 10, ...(url && { link: { url } }), text: boxText({ ...c, tech: '' }) })
+        // a part drawn one level deeper links to its Modules view; the others to their folder on GitHub
+        const link = drilled.has(k) ? { slate: { role: VIEW_ROLES.modules, key: k } } : url ? { url } : null
+        return node(c, { tier: 10, ...(link && { link }), text: boxText({ ...c, tech: '' }, drilled.has(k) ? 'Modules ›' : null) })
       }),
       ...[...kept].map((k) => {
         const b = el.get(k)
@@ -308,4 +318,67 @@ function dataGroupsOf(spec, stores, collections) {
     }
     return { store, groups, more }
   })
+}
+
+/**
+ * One part's modules (L4): its files grouped by the folder below the part's own folder, at most 12 boxes
+ * (the smallest folders shown together as "+N more folders"; files in the part's own folder as one
+ * box), the imports between them as lines (at most 16, the strongest), each box linking to its folder on
+ * GitHub, never to a file diagram. Breadcrumb: System context › Containers › the container's Components.
+ */
+function moduleView(spec, part, { ref, folders, files, fileEdges, ctxCrumb, ctrCrumb, product }) {
+  const repo = spec.repo
+  const ctr = elementOf(spec, part.parent)
+  const mine = files.filter((f) => ownsFile(part, f)).sort()
+  // the folder holding all of the part's files: the boxes are the folders one level below it
+  const dirs = mine.map((f) => f.split('/').slice(0, -1))
+  const common = (a, b) => {
+    let i = 0
+    while (i < a.length && i < b.length && a[i] === b[i]) i += 1
+    return a.slice(0, i)
+  }
+  const root = dirs.length ? dirs.reduce(common).join('/') : ''
+  const groupOf = (f) => {
+    const rest = root && f.startsWith(`${root}/`) ? f.slice(root.length + 1) : f
+    const segs = rest.split('/')
+    return segs.length > 1 ? segs[0] : '(top)'
+  }
+  const sizes = new Map()
+  for (const f of mine) sizes.set(groupOf(f), (sizes.get(groupOf(f)) || 0) + 1)
+  const ranked = [...sizes].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1))
+  const kept = new Set(ranked.slice(0, ranked.length > MODULE_LIMITS.boxes ? MODULE_LIMITS.boxes - 1 : MODULE_LIMITS.boxes).map(([g]) => g))
+  const more = ranked.filter(([g]) => !kept.has(g))
+  const boxOf = (f) => (kept.has(groupOf(f)) ? groupOf(f) : '(more)')
+  const keyOf = (g) => `mod:${part.key}:${g}`
+  const nameOf = (g) => (g === '(top)' ? `${part.name} files` : g === '(more)' ? `+${more.length} more folders` : g)
+  const groups = [...new Set(mine.map(boxOf))].sort()
+  const look = elementLook({ kind: 'component', name: part.name, role: elementRole(part) })
+  const nodes = wrapBands(groups.map((g) => {
+    const dir = g === '(top)' || g === '(more)' ? root : [root, g].filter(Boolean).join('/')
+    const url = treeUrl(repo, ref, dir)
+    return { key: keyOf(g), text: nameOf(g), tier: 1, ...look, ...(url && { link: { url } }) }
+  }))
+  // imports between the boxes, strongest first, at most 16 lines
+  const set = new Set(mine)
+  const weight = new Map()
+  for (const e of fileEdges) {
+    if (!set.has(e.from) || !set.has(e.to)) continue
+    const a = boxOf(e.from)
+    const b = boxOf(e.to)
+    if (a !== b) weight.set(`${a}\n${b}`, (weight.get(`${a}\n${b}`) || 0) + 1)
+  }
+  const lines = [...weight].sort((x, y) => y[1] - x[1] || (x[0] < y[0] ? -1 : 1))
+  const edges = lines.slice(0, FLOW_LIMITS.lines).map(([k]) => ({ from: keyOf(k.split('\n')[0]), to: keyOf(k.split('\n')[1]), label: 'uses' }))
+  const extra = [`${part.name}: ${part.purpose}`, 'Each box links to its folder on GitHub.']
+  if (more.length) extra.push(`${more.length} smaller folders are shown together as one box.`)
+  if (lines.length > edges.length) extra.push('More imports between these folders are not drawn.')
+  const compCrumb = { role: VIEW_ROLES.components, key: ctr.key, text: `Components: ${ctr.name}` }
+  return {
+    role: VIEW_ROLES.modules,
+    key: part.key,
+    name: `Modules — ${product} › ${part.name}`,
+    ...(folders && { folder: folders.container.get(ctr.key) || folders.product }),
+    graph: { nodes, edges, frames: [{ key: part.key, text: part.name, members: nodes.map((n) => n.key) }], layout: 'c4' },
+    notes: [...header(`Modules: ${part.name}`, [ctxCrumb, ctrCrumb, compCrumb]), ...legendNotes(spec, { extra, nodes })],
+  }
 }

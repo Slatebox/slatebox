@@ -60,6 +60,8 @@ export const manifest = Object.freeze({
       env: { type: 'string', minLength: 1, maxLength: 40 },
       version: { type: 'string', minLength: 1, maxLength: 60 },
       service: { type: 'string', maxLength: 100 },
+      // a part to draw one level deeper (its modules), on request (architecture.drill): kept on later runs
+      drill: { type: 'string', pattern: '^cmp:', minLength: 5, maxLength: 300 },
     },
   }),
   outputs: Object.freeze([
@@ -67,6 +69,7 @@ export const manifest = Object.freeze({
     { role: 'arch-containers', name: 'Containers — {product}', kind: 'diagram', per: 'repo', folder: ['Architecture', '{product}'] },
     { role: 'arch-components', name: 'Components — {product} › {container}', kind: 'diagram', per: 'container', folder: ['Architecture', '{product}', '{container}'] },
     { role: 'arch-data', name: 'Data — {product}', kind: 'diagram', per: 'repo', folder: ['Architecture', '{product}'] },
+    { role: 'arch-modules', name: 'Modules — {product} › {component}', kind: 'diagram', per: 'component', on: 'request', folder: ['Architecture', '{product}', '{container}'] },
     { role: 'api', name: 'API surface — {repo}', kind: 'diagram', per: 'repo' },
     { role: 'service-map', name: 'Service map', kind: 'diagram' },
     { role: 'changes', name: 'What changed', kind: 'board', component: 'team-board' },
