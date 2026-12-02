@@ -7,6 +7,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { aiControlWorld, asAgent, asPerson, bodyOf, registryFor } from './ai-control-kit.mjs'
 import { BINDABLE_SURFACES } from '../web/app/server/ai-control/bindings.mjs'
+import { routeText } from '../web/app/imports/ui/pages/admin/ai/bindings-view.mjs'
 
 async function world() {
   const w = await aiControlWorld()
@@ -97,4 +98,34 @@ test('reset: one part, or every part, back to the default; a token cannot switch
   for (const target of ['use', 'dbLayer']) await assert.rejects(registry.run(asPerson(), 'ai.control.reset', { target, reason: 'x' }), { status: 400 }, `${target} is gone`)
   const all = bodyOf(await registry.run(asPerson(), 'ai.control.reset', { target: 'bindings', reason: 'start over' }))
   assert.deepEqual(all.removed, ['canvas'])
+})
+
+test('a part can ask its model at its own reasoning effort; every other part on that model keeps the row\'s (owner, 2026-12-02)', async () => {
+  // Living architecture on Muse Ember at low effort, the rest of Muse as it is: one row per provider model,
+  // so the effort is the binding's, not a second row's
+  const w = await world()
+  await w.keyStore.add({ actor: w.actor, provider: 'meta', apiKey: 'sk-test-meta-0000000000000000000001' })
+  await w.keyStore.add({ actor: w.actor, provider: 'deepinfra', apiKey: 'test-deepinfra-00000000000000000002' })
+  await w.catalog.saveModels({ actor: w.actor, models: [{ provider: 'meta', model: 'muse-ember-1.0', capabilities: { tools: true }, reasoningEffort: 'high' }] })
+  const registry = await registryFor(w)
+  const out = bodyOf(await registry.run(asPerson(), 'ai.bindings.set', { changes: [{ surface: 'recipes.architecture', use: 'model', model: 'meta:muse-ember-1.0', reasoningEffort: 'low' }] }))
+  assert.deepEqual(out.changed, ['recipes.architecture'])
+  const arch = await w.aiSettings.resolveFor({ userId: 'ana', feature: 'architecture' })
+  assert.equal(arch.connection.model, 'muse-ember-1.0')
+  assert.equal(arch.connection.reasoningEffort, 'low')
+  for (const feature of ['shape', 'chat', 'recipes']) assert.equal((await w.aiSettings.resolveFor({ userId: 'ana', feature })).connection.reasoningEffort, 'high', `${feature} keeps the row's effort`)
+  const listed = bodyOf(await registry.run(asAgent(), 'ai.bindings.list', {}))
+  const row = listed.surfaces.find((s) => s.surface === 'recipes.architecture')
+  assert.equal(row.binding.reasoningEffort, 'low')
+  assert.equal(row.resolved.route.reasoningEffort, 'low')
+  assert.match(routeText(row.resolved.route), /\(low effort\)$/, 'the Bindings page says the part\'s effort')
+  // the same model at another effort is a change (one audit row); at the same effort, nothing is written
+  assert.deepEqual((await w.bindings.set({ actor: w.actor, changes: [{ surface: 'recipes.architecture', use: 'model', model: 'meta:muse-ember-1.0', reasoningEffort: 'low' }] })).changed, [])
+  assert.deepEqual((await w.bindings.set({ actor: w.actor, changes: [{ surface: 'recipes.architecture', use: 'model', model: 'meta:muse-ember-1.0' }] })).changed, ['recipes.architecture'])
+  assert.equal((await w.aiSettings.resolveFor({ userId: 'ana', feature: 'architecture' })).connection.reasoningEffort, 'high', 'left out: the row\'s own effort again')
+  // refused: an effort the build does not know, an effort without a model, and one on a provider that takes none
+  await assert.rejects(registry.run(asPerson(), 'ai.bindings.set', { changes: [{ surface: 'recipes.architecture', use: 'model', model: 'meta:muse-ember-1.0', reasoningEffort: 'turbo' }] }), (error) => error.status === 400)
+  await assert.rejects(w.bindings.set({ actor: w.actor, changes: [{ surface: 'shape', use: 'off', reasoningEffort: 'low' }] }), /Only a part that uses a model takes a reasoning effort/)
+  await w.catalog.addProvider({ actor: w.actor, input: { preset: 'anthropic' }, models: ['claude-test-1'] })
+  await assert.rejects(w.bindings.set({ actor: w.actor, changes: [{ surface: 'shape', use: 'model', model: 'anthropic:claude-test-1', reasoningEffort: 'low' }] }), /takes no reasoning effort/)
 })

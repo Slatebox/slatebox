@@ -7,7 +7,7 @@
 // Pure apart from the injected store (store.mjs) and snapshot.
 import { surface as surfaceById, SURFACES } from './catalogue.mjs'
 import { capabilityGap, voiceProblem } from './snapshot.mjs'
-import { ModelError } from './models.mjs'
+import { ModelError, REASONING_EFFORTS } from './models.mjs'
 import { resolveModel } from './resolve.mjs'
 
 export const BINDING_CHOICES = Object.freeze(['default', 'model', 'off'])
@@ -29,8 +29,10 @@ export const BINDABLE_SURFACES = Object.freeze(SURFACES.filter((s) => s.bindable
 const CANNOT = Object.freeze({ tools: 'call tools', vision: 'read images', images: 'make images', voice: 'talk in real time', listen: 'turn speech into text', text: 'answer in text' })
 
 /**
- * Checks one change: { surface, use: 'default' | 'model' | 'off', model?, voice? }. voice: for a
- * voice part, one of the model's voices (none: the provider's own default voice). → the document to store,
+ * Checks one change: { surface, use: 'default' | 'model' | 'off', model?, voice?, reasoningEffort? }. voice: for a
+ * voice part, one of the model's voices (none: the provider's own default voice). reasoningEffort: how hard
+ * the model thinks for this part only, over the model row's own (Living architecture on Muse Ember at low
+ * effort while every other part keeps the row's; owner, 2026-12-02). → the document to store,
  * or null (use the default: the document goes). Throws ModelError.
  */
 export function normalizeBindingChange(change, snapshot) {
@@ -39,6 +41,9 @@ export function normalizeBindingChange(change, snapshot) {
   const use = change.use
   if (!BINDING_CHOICES.includes(use)) fail('use is default, model or off.')
   if (use !== 'model' && change.voice) fail('Only a part that uses a model takes a voice.')
+  const effort = change.reasoningEffort === undefined || change.reasoningEffort === null || change.reasoningEffort === '' ? null : change.reasoningEffort
+  if (use !== 'model' && effort) fail('Only a part that uses a model takes a reasoning effort.')
+  if (effort && !REASONING_EFFORTS.includes(effort)) fail(`reasoningEffort is one of ${REASONING_EFFORTS.join(', ')}.`)
   if (use === 'default') {
     if (change.model) fail('Use the default takes no model.')
     return null
@@ -59,12 +64,16 @@ export function normalizeBindingChange(change, snapshot) {
   const voice = change.voice === undefined || change.voice === '' ? null : change.voice
   const wrongVoice = voiceProblem(surface, model, voice)
   if (wrongVoice) fail(`${wrongVoice[0].toUpperCase()}${wrongVoice.slice(1)}.`, 409, { voice: true })
-  return { surface, use: 'model', model: model._id, ...(voice && { voice }) }
+  if (effort && !takesEffort(provider)) fail(`${model.label || model.model} is not a chat model of an OpenAI-style provider, so it takes no reasoning effort.`, 409)
+  return { surface, use: 'model', model: model._id, ...(voice && { voice }), ...(effort && { reasoningEffort: effort }) }
 }
+
+/** Whether a provider's models take a reasoning effort (models.mjs normalizeModel: OpenAI-style chat only). */
+export const takesEffort = (provider) => provider?.protocol === 'openai-chat' || provider?.protocol === undefined
 
 /** A binding as the page and the actions read it. */
 const shown = (doc) => (doc
-  ? { use: doc.use, model: doc.model ?? null, ...(doc.voice && { voice: doc.voice }), version: doc.version ?? 1, updatedAt: doc.updatedAt ?? null, updatedBy: doc.updatedBy ?? null }
+  ? { use: doc.use, model: doc.model ?? null, ...(doc.voice && { voice: doc.voice }), ...(doc.reasoningEffort && { reasoningEffort: doc.reasoningEffort }), version: doc.version ?? 1, updatedAt: doc.updatedAt ?? null, updatedBy: doc.updatedBy ?? null }
   : { use: 'default', model: null })
 
 /**
@@ -89,7 +98,7 @@ export function createBindingOps({ store, snapshot }) {
 
   /**
    * Saves the changed rows: each change is checked first (nothing is written unless all pass), then
-   * written with its own audit row. changes: [{ surface, use, model?, voice? }]. note: optional, kept in the
+   * written with its own audit row. changes: [{ surface, use, model?, voice?, reasoningEffort? }]. note: optional, kept in the
    * audit trail. → { changed: [surface ids], generation }
    */
   async function set({ actor, changes, note = null }) {
@@ -106,7 +115,7 @@ export function createBindingOps({ store, snapshot }) {
     let generation = snap.generation
     for (const { surface, doc } of prepared) {
       const before = snap.bindings[surface] ?? null
-      const same = (before?.use ?? 'default') === (doc?.use ?? 'default') && (before?.model ?? null) === (doc?.model ?? null) && (before?.voice ?? null) === (doc?.voice ?? null)
+      const same = (before?.use ?? 'default') === (doc?.use ?? 'default') && (before?.model ?? null) === (doc?.model ?? null) && (before?.voice ?? null) === (doc?.voice ?? null) && (before?.reasoningEffort ?? null) === (doc?.reasoningEffort ?? null)
       if (same) continue
       const result = await store.write({
         kind: 'bindings', id: surface, doc: doc && { ...doc, version: (before?.version ?? 0) + 1 },

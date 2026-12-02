@@ -80,6 +80,10 @@ function routeOf(snapshot, model, provider) {
   }
 }
 
+// A binding's own reasoning effort over its model row's (bindings.mjs): the one part is asked at that effort,
+// every other part on the same model keeps the row's.
+const withEffort = (route, doc) => (doc?.reasoningEffort && !route.error ? { ...route, reasoningEffort: doc.reasoningEffort } : route)
+
 function fromModelId(snapshot, id) {
   const model = snapshot.models[id]
   if (!model) return { error: `The model ${id} is no longer in Admin → AI control.` }
@@ -124,7 +128,7 @@ export function resolveModel(snapshot, { surface } = {}) {
     if (doc.use === 'off') {
       return { ...base, enabled: false, disabledMessage: `${surfaceById(sid)?.title || sid} is turned off by your administrator.`, disabledBy: followed, source: 'off', followed, route: null }
     }
-    const route = fromModelId(snap, doc.model)
+    const route = withEffort(fromModelId(snap, doc.model), doc)
     const voiced = isVoiceSurface(id) && !route.error ? { ...route, voice: doc.voice ?? null } : route
     return { ...base, enabled: true, disabledMessage: null, source: followed ? 'followed' : 'part', followed, route: voiced }
   }
@@ -136,7 +140,7 @@ export function resolveModel(snapshot, { surface } = {}) {
   }
   if (followChain(id).includes('images')) return { ...base, enabled: true, disabledMessage: null, source: 'stability', route: STABILITY_ROUTE }
   const fallback = snap.bindings.default
-  if (fallback?.use === 'model') return { ...base, enabled: true, disabledMessage: null, source: 'default', route: fromModelId(snap, fallback.model) }
+  if (fallback?.use === 'model') return { ...base, enabled: true, disabledMessage: null, source: 'default', route: withEffort(fromModelId(snap, fallback.model), fallback) }
   return { ...base, enabled: true, disabledMessage: null, source: 'builtin', route: builtinRoute(snap) }
 }
 
@@ -144,7 +148,7 @@ export function resolveModel(snapshot, { surface } = {}) {
 export function defaultRoute(snapshot) {
   const snap = snapshot || EMPTY_SNAPSHOT
   const fallback = snap.bindings.default
-  return fallback?.use === 'model' ? fromModelId(snap, fallback.model) : builtinRoute(snap)
+  return fallback?.use === 'model' ? withEffort(fromModelId(snap, fallback.model), fallback) : builtinRoute(snap)
 }
 
 /**

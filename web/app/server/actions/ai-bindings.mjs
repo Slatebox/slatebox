@@ -59,6 +59,7 @@ export const aiBindingsSet = defineAction({
             use: { type: 'string', enum: [...BINDING_CHOICES] },
             model: { type: 'string', maxLength: 260, description: 'With use model: <provider>:<model>.' },
             voice: { type: 'string', pattern: '^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$', description: 'A voice part with use model: one of the model\'s voices. Left out: the provider\'s own default voice.' },
+            reasoningEffort: { type: 'string', enum: ['minimal', 'low', 'medium', 'high', 'xhigh', 'max'], description: 'With use model, on a chat model of an OpenAI-style provider: how hard the model thinks for this part only. Left out: the model\'s own effort.' },
           },
           required: ['surface', 'use'],
           additionalProperties: false,

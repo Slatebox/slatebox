@@ -129,3 +129,13 @@ test('the eval judge part: bound, it answers with its own model; unset, the defa
   assert.equal(resolveModel(snap(), { surface: 'eval' }).source, 'builtin')
   assert.equal(resolveModel(snap({ bindings: [bind('default', 'model', 'meta:muse-spark-1.3')] }), { surface: 'eval' }).route.model, 'muse-spark-1.3')
 })
+
+test('a binding\'s own reasoning effort rides on its route, the part\'s and the default\'s; the row\'s otherwise', () => {
+  const s = snap({ bindings: [{ ...bind('recipes.architecture', 'model', 'meta:muse-ember-1.0'), reasoningEffort: 'low' }, { ...bind('default', 'model', 'meta:muse-spark-1.3'), reasoningEffort: 'minimal' }, bind('shape', 'model', 'meta:muse-ember-1.0')] })
+  assert.equal(resolveModel(s, { surface: 'recipes.architecture' }).route.reasoningEffort, 'low')
+  assert.equal(resolveModel(s, { surface: 'shape' }).route.reasoningEffort, undefined, 'the same model on another part: the row\'s (none here)')
+  assert.equal(resolveModel(s, { surface: 'chat' }).route.reasoningEffort, 'minimal')
+  assert.equal(defaultRoute(s).reasoningEffort, 'minimal')
+  const bad = snap({ bindings: [{ ...bind('shape', 'model', 'meta:muse-ember-1.0'), reasoningEffort: 'turbo' }] })
+  assert.equal(bad.bindings.shape, undefined, 'a stored effort this build does not know drops the binding (a health row), never sends it')
+})

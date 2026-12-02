@@ -7,7 +7,8 @@ export function routeText(route) {
   if (!route) return '—'
   if (route.error) return route.error
   if (route.aux) return route.label || 'Built-in image service'
-  return `${route.providerLabel || route.provider} · ${route.label || route.model}`
+  // the effort it is asked at (the part's binding's, else the model's), so a part bound at its own effort says so
+  return `${route.providerLabel || route.provider} · ${route.label || route.model}${route.reasoningEffort ? ` (${route.reasoningEffort} effort)` : ''}`
 }
 
 /** Where a part's model comes from, in words. titles: { [surfaceId]: title } */
