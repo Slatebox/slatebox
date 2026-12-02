@@ -440,7 +440,7 @@ test("every path that removes a saved account removes its uploads after the acco
   const paths = {
     "server/methods/users.js": ["Meteor.users.removeAsync({ _id: user._id })", "await removeUploadsOfAccount(user)", "await SlateSnapshots.removeAsync(owner)"],
     "server/methods/organizations.js": ["Meteor.users.removeAsync({ _id: user._id })", "await removeUploadsOfAccount(user)", "await SlateSnapshots.removeAsync({ userId: user._id })"],
-    "server/methods/team-member-slates.js": ["Meteor.users.removeAsync({ _id: memberId, orgId })", "await removeUploadsOfAccount(removed)", "await SlateSnapshots.removeAsync({ userId: memberId })"],
+    "server/methods/team-member-slates.js": ["Meteor.users.removeAsync({ _id: memberId, $or: [{ orgId }, { 'teams.orgId': orgId }] })", "await removeUploadsOfAccount(removed)", "await SlateSnapshots.removeAsync({ userId: memberId })"],
   };
   for (const [file, [removal, uploads, snapshots]] of Object.entries(paths)) {
     const text = app(file);
@@ -469,7 +469,7 @@ test("every account removal removes the account's tokens, presentations, AI keys
   ]) assert.ok(rows.includes(line), line);
   for (const [file, call, removal] of [
     ["server/methods/organizations.js", "await removeAccountRows(user._id)", "Meteor.users.removeAsync({ _id: user._id })"],
-    ["server/methods/team-member-slates.js", "await removeAccountRows(memberId)", "Meteor.users.removeAsync({ _id: memberId, orgId })"],
+    ["server/methods/team-member-slates.js", "await removeAccountRows(memberId)", "Meteor.users.removeAsync({ _id: memberId, $or: [{ orgId }, { 'teams.orgId': orgId }] })"],
   ]) {
     const text = app(file);
     assert.match(text, /import \{ removeAccountRows \} from '\.\/account-rows'/, file);
