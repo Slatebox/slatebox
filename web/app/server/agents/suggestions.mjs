@@ -76,9 +76,29 @@ const PLACED_KEYS = new Set(['text', 'shape', 'x', 'y', 'width', 'height'])
 // The fields add_nodes takes for a video note (slateboxjs/operations readMediaValue).
 const MEDIA_KEYS = ['url', 'provider', 'id', 'hash', 'start', 'title', 'author', 'poster', 'posterWidth', 'posterHeight']
 
+/**
+ * A stored note read as operations write it. readNote gives a custom outline (a database's cylinder,
+ * an architecture view's gateway) as "custom:<name>", which add_nodes and update_nodes refuse: they
+ * take it as { name, d, fillRule } (and the shape pack's ref), so it is rebuilt from what the note
+ * stores. Every other key is readNote's.
+ */
+export function writableNote(node) {
+  const note = readNote(node)
+  if (typeof note.shape === 'string' && /^custom(:|$)/.test(note.shape)) {
+    const options = node?.options || {}
+    const d = String(options.vectorPath || '')
+    if (/^\s*[Mm]/.test(d)) {
+      const ref = options.shapeRef && typeof options.shapeRef === 'object' ? options.shapeRef : {}
+      const { name: _name, ...rest } = ref
+      note.shape = { name: String(ref.name || note.shape.slice(7) || 'custom'), d, fillRule: options.fillRule === 'evenodd' ? 'evenodd' : 'nonzero', ...(Object.keys(rest).length && { ref: rest }) }
+    } else note.shape = null
+  }
+  return note
+}
+
 /** The operations that put this stored note on a slate, as it is (with its own id). */
 export function addNoteOps(node) {
-  const note = readNote(node)
+  const note = writableNote(node)
   const add = { kind: 'add_nodes', count: 1, ids: [note.id], text: note.text ?? '' }
   for (const key of ['shape', 'x', 'y', 'width', 'height']) if (note[key] !== null && note[key] !== undefined) add[key] = note[key]
   // A video note is added as its video (add_nodes media), which draws its poster and play button.
@@ -111,8 +131,8 @@ export function addNoteOps(node) {
 
 /** The note's keys that differ between two stored versions of it: { changes, previous } in engine keys. */
 export function noteChanges(before, after) {
-  const a = readNote(before)
-  const b = readNote(after)
+  const a = writableNote(before)
+  const b = writableNote(after)
   const changes = {}
   const previous = {}
   for (const key of Object.keys(NODE_KEYS)) {
@@ -489,7 +509,7 @@ export function createSuggestionStore({
       case 'update': {
         const note = notes.get(item.nodeId)
         if (!note) return []
-        const current = readNote(note)
+        const current = writableNote(note)
         return updateOps(item.nodeId, Object.fromEntries(Object.keys(item.changes).map((key) => [key, current[key]]).filter(([, value]) => value !== null && value !== undefined)))
       }
       case 'remove': {
@@ -807,7 +827,7 @@ export function createSuggestionStore({
         if (!note) why = 'The note is no longer on the slate.'
         else {
           // Only the keys still as the agent left them go back; a key someone changed since stays.
-          const current = readNote(note)
+          const current = writableNote(note)
           const back = { ...(ops[0]?.changes || {}) }
           for (const key of Object.keys(back)) if (!same(current[key], item.changes[key])) delete back[key]
           ops = updateOps(item.nodeId, back)

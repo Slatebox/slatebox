@@ -789,3 +789,29 @@ test("Keep all on a large answer (a recipe's first diagram: more than the engine
   const [after] = await collection.find({ _id: "big" }).toArray();
   assert.ok(after.items.every((i) => i.state === "kept"), "nothing left waiting");
 });
+
+// 2026-12-01, Living architecture proof on test: an agent's architecture view (cylinders, gateways,
+// folded notes: custom outlines) was suggested, and Keep refused every such note ("shape must be one
+// of ..."): readNote gives a custom outline as "custom:<name>", which add_nodes and update_nodes take
+// only as { name, d, fillRule }. Kept now, new and reshaped, as the agent drew them.
+test("a person keeps an agent's notes with custom outlines (a new one and a reshaped one), as the agent drew them", async (t) => {
+  const w = world();
+  t.after(() => w.close());
+  const agent = await w.principalFor(["slates:read", "slates:write"]);
+  const gateway = { name: "gateway", d: "M0 16H74V0L100 50L74 100V84H0Z", fillRule: "nonzero" };
+  const cylinder = { name: "cylinder", d: "M0 14A50 14 0 0 1 100 14V86A50 14 0 0 1 0 86ZM0 14A50 14 0 0 1 100 14A50 14 0 0 1 0 14Z", fillRule: "nonzero" };
+  const out = await edit(w, agent, [add("Proxy", { ids: ["proxy1"], shape: gateway, x: 100, y: 100, width: 200, height: 110 }), { kind: "update_nodes", target: { ids: ["second"] }, changes: { shape: cylinder } }]);
+  assert.equal(out.body.outcome, "suggested");
+  const { body } = await decide(w, person(), { decision: "keep", actionId: out.body.suggestion.actionId });
+  assert.deepEqual(body.refused, [], JSON.stringify(body.refused));
+  const saved = new Map(w.slate("demo").nodes.map((n) => [n.options.id, n]));
+  assert.equal(readNote(saved.get("proxy1")).shape, "custom:gateway");
+  // the outline the engine stores for it when drawn directly
+  const direct = applyPlanToJSON({ options: { name: "x" }, nodes: [] }, { message: "Direct", operations: [add("Proxy", { ids: ["proxy1"], shape: gateway })] }, { requireMatches: true }).slate.nodes[0];
+  assert.equal(saved.get("proxy1").options.vectorPath, direct.options.vectorPath);
+  assert.equal(readNote(saved.get("second")).shape, "custom:cylinder");
+  // and undone, the reshaped note is a rectangle again (the shape before the agent's change)
+  const undo = await decide(w, person(), { decision: "undo", actionId: out.body.suggestion.actionId });
+  assert.deepEqual(undo.body.refused ?? [], []);
+  assert.equal(readNote(new Map(w.slate("demo").nodes.map((n) => [n.options.id, n])).get("second")).shape, "rectangle");
+});
