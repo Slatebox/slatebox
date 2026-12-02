@@ -14,8 +14,8 @@ import { rulesSpec } from '../web/app/imports/api/common/architecture/rules.mjs'
 import { fileLike, SPEC_LIMITS } from '../web/app/imports/api/common/architecture/spec.mjs'
 import { FLOW_LIMITS } from '../web/app/imports/api/common/architecture/flows.mjs'
 import { crossings } from '../web/app/imports/api/common/architecture/layout-c4.mjs'
-import { labelBoxAt, pathOf, pointAt, routeOf, runsThrough } from '../web/app/imports/api/common/architecture/routes.mjs'
-import { specViews, VIEW_ROLES } from '../enterprise/recipes/github-architecture/views.mjs'
+import { labelBoxAt, pathOf, pointAt, portZones, routeOf, runsThrough } from '../web/app/imports/api/common/architecture/routes.mjs'
+import { specViews, VIEW_LEVELS, VIEW_ROLES } from '../enterprise/recipes/github-architecture/views.mjs'
 import { specFolders } from '../enterprise/recipes/github-architecture/folders.mjs'
 import { boundsOf, fitZoom, noteId, READABLE_ZOOM, reconcileSlate } from '../enterprise/server/recipes/reconcile.mjs'
 
@@ -123,6 +123,7 @@ test('through reconcile and the engine: each view reads at fit-to-screen, frames
   const overlap = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
   // (links as the runner hands them over: addresses)
   const asRun = (items) => items.map((n) => ({ ...n, link: n.link?.url || (n.link?.slate ? `https://app.test/canvas/${n.link.slate.role}` : undefined) }))
+  let portTotal = 0
   for (const v of views) {
     let slate = { nodes: [] }
     const owned = new Map()
@@ -202,5 +203,42 @@ test('through reconcile and the engine: each view reads at fit-to-screen, frames
       through += boxesOnly.filter((b) => !overlap(b, f) && !overlap(b, t) && runsThrough(path, b)).length
     }
     assert.ok(through <= 3, `${v.name}: lines run through ${through} boxes`)
+
+    // boxes keep at least 48 px apart (owner 2026-12-02: "spaced correctly")
+    for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
+      const [a, b] = [list[i][1], list[j][1]]
+      const gap = Math.max(b.x - (a.x + a.width), a.x - (b.x + b.width), b.y - (a.y + a.height), a.y - (b.y + b.height))
+      assert.ok(gap >= 48, `${v.name}: ${list[i][0]} and ${list[j][0]} ${Math.round(gap)} px apart`)
+    }
+    // labels keep 12 px off the port dots and line ends (owner 2026-12-02: "routes requests to HTTPS" on
+    // the dots). Before: 10 labels on ports over these views; a label between two boxes side by side that
+    // it is wider than still has nowhere clear: at most 2 a view.
+    const paths = []
+    const ends = new Set()
+    for (const n of slate.nodes) for (const a of n.relationships?.associations || []) {
+      const f = byId.get(a.parentId || n.options.id)
+      const t = byId.get(a.childId)
+      paths.push(pathOf(box(f), box(t), a.lineType))
+      ends.add(f.id).add(t.id)
+    }
+    const zones = portZones(paths, [...ends].map((id) => box(byId.get(id))))
+    const onPorts = labels.filter((l) => zones.some((z) => overlap(l.at, z))).length
+    portTotal += onPorts
+    assert.ok(onPorts <= 2, `${v.name}: ${onPorts} labels on port dots`)
   }
+  assert.ok(portTotal <= 4, `${portTotal} labels on port dots over every view (10 before 2026-12-02)`)
+})
+
+test('nested-slate navigation: each view names the slate above it (its last breadcrumb) and its level', () => {
+  const { spec, views } = snapshot()
+  const repo = spec.repo
+  for (const v of views) {
+    assert.equal(v.level, VIEW_LEVELS[v.role], `${v.name}: its level`)
+    const crumbs = v.notes.filter((n) => n.key.startsWith('crumb:'))
+    if (v.role === VIEW_ROLES.context) assert.equal(v.up, undefined, 'System context is the top')
+    else assert.deepEqual(v.up, crumbs.at(-1).link.slate, `${v.name}: up is its "Up:" breadcrumb`)
+  }
+  const l2 = views.find((v) => v.role === VIEW_ROLES.containers)
+  assert.deepEqual(l2.up, { role: VIEW_ROLES.context, key: repo })
+  for (const l3 of views.filter((v) => v.role === VIEW_ROLES.components)) assert.deepEqual(l3.up, { role: VIEW_ROLES.containers, key: repo })
 })

@@ -80,6 +80,8 @@ const NativeCanvasConversation = React.lazy(loadNativeConversation)
 import CreativeSlate from '../components/CreativeSlate'
 import useWorkshopOnCanvas from '../components/workshop/useWorkshopOnCanvas'
 import MoveAnywayDialog from '../components/workshop/MoveAnywayDialog'
+import SlateTrail, { SlateLinkSheet, useSlateTrail, pulseNote, reducedMotion } from '../components/SlateTrail'
+import { linkOrigins, slateLinkOf, trailKey, trailLabel } from '../../api/common/slate-links.mjs'
 import useConversationPreview from '../components/useConversationPreview'
 import { cardsPredateLook } from '../../api/common/workshop-look.mjs'
 // A board's conversation (its lane, rule and map sentences) loads only on a slate that holds a board.
@@ -366,6 +368,10 @@ export default function Canvas() {
   const setAskAbout = useSetAtom(askAboutNotes)
   // What is selected on the canvas and where, from the engine (contextToolbar: 'host').
   const [selectionFrame, setSelectionFrame] = React.useState(null)
+  // Nested-slate navigation: the engine asks here before it follows a note's link (onFollowLink), so a
+  // link to another slate of this install opens it in place (openSlateRef, set below once rendered).
+  const openSlateRef = React.useRef(null)
+  const slateNamesRef = React.useRef(new Map())
   // The line tool is drawing (see LineToolStatus).
   const [drawingLine, setDrawingLine] = React.useState(false)
   // The Pen (InkTools): what the engine says is on ({tool, color, size}), null when off; and a phone's "+ Add" → Draw.
@@ -890,6 +896,21 @@ export default function Canvas() {
       },
       isReadOnly: () => Boolean(accessLevel.current.isReadOnly || phoneViewRef.current),
       isCommentOnly: () => !phoneViewRef.current && Boolean(accessLevel.current.isCommentOnly),
+      // A note's link to another slate opens it here, in this tab (SlateTrail.jsx); web links as before.
+      onFollowLink: (link, event, node) => {
+        const to = slateLinkOf(link, linkOrigins(window.location.origin))
+        if (!to || !openSlateRef.current) return false
+        openSlateRef.current(to.shareId, { event, noteId: node?.options?.id ?? null, fromEngine: true })
+        return true
+      },
+      linkGlyph: link => (slateLinkOf(link, linkOrigins(window.location.origin)) ? '⧉' : null),
+      linkLabel: (link) => {
+        const to = slateLinkOf(link, linkOrigins(window.location.origin))
+        if (!to) return 'Open link'
+        const name = slateNamesRef.current.get(to.shareId)
+        return name ? `Open slate: ${name}` : 'Open slate'
+      },
+      linkHitRadius: () => (window.matchMedia?.('(pointer: coarse)').matches ? 22 : 12),
     }
 
     // Destroy any prior slate before creating a new one (a canvas switch that re-runs
@@ -1489,6 +1510,95 @@ export default function Canvas() {
   useMinimapWhenNeeded(boardLoaded && !creativeKind && !asEmbed ? slate.current?.v2 : null, canvasRef.current, boardLoaded && !creativeKind && !asEmbed)
   // A double-click on empty canvas makes the note Add a note makes, open for typing.
   useNoteOnDoubleClick(boardLoaded && !creativeKind && !asEmbed ? slate.current : null, containerId)
+  // Nested-slate navigation: the trail above this slate and the slates it links to (SlateTrail.jsx).
+  const trailOn = Boolean(boardLoaded && !creativeKind && !asEmbed && !overlayKind && slate.current?.v2)
+  const slateTrail = useSlateTrail({ shareId: trailOn ? (slate.current.shareId ?? id) : null, v2: trailOn ? slate.current.v2 : null })
+  const [linkSheet, setLinkSheet] = React.useState(null)
+  const [trailSpoken, setTrailSpoken] = React.useState('')
+  React.useEffect(() => {
+    const names = new Map()
+    for (const e of slateTrail.trail) if (e.name) names.set(e.shareId, trailLabel(e))
+    for (const [shareId, st] of slateTrail.status) if (st.state === 'open' && st.name) names.set(shareId, trailLabel(st))
+    slateNamesRef.current = names
+  }, [slateTrail.trail, slateTrail.status])
+  // Open a linked slate: Cmd/Ctrl or the middle button in a new tab; on a phone a sheet first (one more
+  // tap dives); else in this tab, a real history entry, the canvas diving toward the note it came from.
+  openSlateRef.current = (shareId, { event = null, noteId = null, fromEngine = false } = {}) => {
+    const path = `/canvas/${shareId}`
+    if (event && (event.metaKey || event.ctrlKey || event.button === 1)) {
+      window.open(path, '_blank', 'noopener')
+      return
+    }
+    if (phone && fromEngine && noteId) {
+      const link = slateTrail.links.find(l => l.shareId === shareId) || { shareId, noteId, text: '' }
+      setLinkSheet(link)
+      return
+    }
+    const canvas = canvasRef.current
+    const note = noteId && canvas?.querySelector(`[data-node-id="${CSS.escape(noteId)}"]`)
+    if (canvas && note && !reducedMotion() && canvas.animate) {
+      const c = canvas.getBoundingClientRect()
+      const n = note.getBoundingClientRect()
+      canvas.style.transformOrigin = `${n.left + n.width / 2 - c.left}px ${n.top + n.height / 2 - c.top}px`
+      const dive = canvas.animate([{ transform: 'scale(1)', opacity: 1 }, { transform: 'scale(1.6)', opacity: 0 }], { duration: 180, easing: 'ease-in', fill: 'forwards' })
+      dive.onfinish = () => history(path, { state: { fromNote: noteId, fromShareId: slate.current?.shareId ?? id } })
+      return
+    }
+    history(path, { state: { fromNote: noteId, fromShareId: slate.current?.shareId ?? id } })
+  }
+  // Arriving: the dive's end (the child scales up from 0.94), or going up (the note you came through
+  // lights once); then focus on the trail's current item and a polite announcement.
+  React.useEffect(() => {
+    const canvas = canvasRef.current
+    if (!trailOn || !canvas) return
+    for (const a of canvas.getAnimations?.() ?? []) a.cancel()
+    canvas.style.transformOrigin = ''
+    if (slateTrail.dir === 'in' && canvas.animate) {
+      canvas.animate(reducedMotion()
+        ? [{ opacity: 0 }, { opacity: 1 }]
+        : [{ transform: 'scale(0.94)', opacity: 0 }, { transform: 'scale(1)', opacity: 1 }], { duration: reducedMotion() ? 120 : 180, easing: 'ease-out' })
+    }
+    if (slateTrail.dir === 'up' && slateTrail.pulse) pulseNote(canvas, slateTrail.pulse)
+  }, [trailOn, id, slateTrail.dir, slateTrail.pulse]) // eslint-disable-line react-hooks/exhaustive-deps
+  React.useEffect(() => {
+    const t = slateTrail.trail
+    if (!trailOn || t.length < 2 || (slateTrail.dir !== 'in' && slateTrail.dir !== 'up')) return
+    const here = t[t.length - 1]
+    if (here?.name) setTrailSpoken(`Opened ${trailLabel(here)}, ${t.length - 1} ${t.length - 1 === 1 ? 'level' : 'levels'} in.`)
+    document.querySelector('[data-trail-current]')?.focus?.({ preventScroll: true })
+  }, [trailOn, slateTrail.trail, slateTrail.dir])
+  // Enter (or Cmd/Ctrl+Enter) on a selected note that links to a slate opens it; Alt+↑ goes up the trail.
+  // Never while a field or a note's words are being typed in.
+  React.useEffect(() => {
+    if (!trailOn) return undefined
+    const onKey = (event) => {
+      const what = trailKey(event)
+      if (!what) return
+      const active = document.activeElement
+      if (active && (active.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName))) return
+      if (active?.closest?.('[data-slate-trail], [role="menu"], .node-link-badge')) return
+      const v2 = slate.current?.v2
+      if (what === 'up') {
+        const t = slateTrail.trail
+        if (t.length < 2) return
+        event.preventDefault()
+        event.stopPropagation()
+        openSlateRef.current?.(t[t.length - 2].shareId)
+        return
+      }
+      const ids = selectionFrame?.kind === 'node' ? selectionFrame.ids : []
+      if (ids.length !== 1) return
+      const node = v2?.getNode?.(ids[0])
+      if (node?.editor?.isInlineEditing?.()) return
+      const to = slateLinkOf(node?.options?.link, slateTrail.origins)
+      if (!to) return
+      event.preventDefault()
+      event.stopPropagation()
+      openSlateRef.current?.(to.shareId, { noteId: ids[0] })
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  }, [trailOn, selectionFrame, slateTrail.trail, slateTrail.origins])
   // A click or tap on a note's "… ›" line that links to another slate opens it here (Living architecture's
   // Up: and N components ›), before the engine selects the note and its group (useDrillLinks).
   useDrillLinks(boardLoaded && !creativeKind && !asEmbed ? slate.current : null, containerId, history)
@@ -1661,6 +1771,14 @@ export default function Canvas() {
             <SlateWelcome slate={slate.current} canvasId={containerId} phone={phone} askOpen={conversationVisible} canPick={canShowConversation}
               active={Boolean(boardLoaded && slate.current && !creativeKind && !overlayKind && !asEmbed && !proposing && !nativeBoard?.library?.mode &&
                 !viewOnly && !commentOnly)} />
+            {/* The slate trail: the slates above this one and the slates it links to (nested-slate navigation). */}
+            {trailOn && (
+              <SlateTrail trail={slateTrail.trail} links={slateTrail.links} status={slateTrail.status} phone={phone}
+                canvas={canvasRef.current} onMenu={slateTrail.refreshLinks} open={(shareId, opts) => openSlateRef.current?.(shareId, opts)} />
+            )}
+            {trailOn && <SlateLinkSheet target={linkSheet} status={slateTrail.status} onClose={() => setLinkSheet(null)}
+              onOpen={(target) => { setLinkSheet(null); openSlateRef.current?.(target.shareId, { noteId: target.noteId }) }} />}
+            <div role="status" aria-live="polite" style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)' }}>{trailSpoken}</div>
             {/* While the slate opens (a new one, or one reopened), the same calm moment as /new, over the canvas. */}
             {!boardLoaded && !asEmbed && <SlateLoading fill={false} />}
             {/* Dot voting and the shared timer, and a private round of ideas, at the top of the canvas while either is on

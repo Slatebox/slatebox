@@ -775,6 +775,13 @@ export function createRunner(deps) {
       }
       changes.push(...done.changes)
       keptAny += done.kept || 0
+      // Where the slate sits for nested-slate navigation: the slate above it and its level.
+      if (slates.setPlace && done.slateId && (entryDesired.up || entryDesired.level)) {
+        const upId = entryDesired.up?.role ? instance.slateMap?.[entryDesired.up.key ? `${entryDesired.up.role}/${entryDesired.up.key}` : entryDesired.up.role] : null
+        const upShare = upId ? (shareIdOf.has(upId) ? shareIdOf.get(upId) : (await slates.read(upId))?.shareId || null) : null
+        await slates.setPlace(done.slateId, { up: upShare, level: typeof entryDesired.level === 'string' ? entryDesired.level.slice(0, 40) : null })
+          .catch((error) => say('warn', 'place_failed', `The slate's place in the trail could not be saved (${error?.message || 'error'}).`))
+      }
       if (done.stats) {
         for (const key of ['added', 'updated', 'removed', 'keptByPerson']) stats[key] += done.stats[key] || 0
         if ((done.stats.added || 0) + (done.stats.updated || 0) + (done.stats.removed || 0) > 0) {

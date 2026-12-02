@@ -132,6 +132,22 @@ function slatesAdapter() {
       await registry.run(principal, 'comments.add', { shareId: await shareOf(slateId), noteId, text }, { idempotencyKey: `${principal.runId}:c:${noteId}` })
     },
     paused: async (slateId) => (await suggestionStore.controlsOf(slateId)).paused,
+    // The slate above this one and its level (nested-slate navigation): written only when they change.
+    async setPlace(slateId, { up = null, level = null } = {}) {
+      const row = await Slates.findOneAsync({ _id: slateId }, { fields: { 'options.up': 1, 'options.level': 1 } })
+      if (!row) return false
+      const nowUp = row.options?.up?.shareId || null
+      const nowLevel = row.options?.level || null
+      if (nowUp === up && nowLevel === level) return false
+      const $set = {}
+      const $unset = {}
+      if (up) $set['options.up'] = { shareId: up }
+      else $unset['options.up'] = ''
+      if (level) $set['options.level'] = level
+      else $unset['options.level'] = ''
+      await Slates.updateAsync({ _id: slateId }, { ...(Object.keys($set).length && { $set }), ...(Object.keys($unset).length && { $unset }) })
+      return true
+    },
     async board(slateId, boardKey, instanceId) {
       const row = await store.notes.findOne({ instanceId, slateId, kind: 'board', key: boardKey })
       if (!row) return null

@@ -199,6 +199,20 @@ function legendNotes(spec, { legend = null, extra = [], nodes = [], alsoUsed = [
   return notes
 }
 
+/** Each view's level, as the canvas's trail names it ("Containers · Slatebox"). */
+export const VIEW_LEVELS = Object.freeze({ [VIEW_ROLES.context]: 'System context', [VIEW_ROLES.containers]: 'Containers', [VIEW_ROLES.components]: 'Components', [VIEW_ROLES.data]: 'Data', [VIEW_ROLES.modules]: 'Modules' })
+
+/**
+ * The view's place for nested-slate navigation: `up`, the slate above it (its breadcrumb's last
+ * step, { role, key }; the runner makes it the slate's options.up), and its `level`. System context
+ * is the top: no up.
+ */
+export function withPlace(view) {
+  const crumbs = (view.notes || []).filter((n) => /^crumb:\d+$/.test(n.key) && n.link?.slate?.role)
+  const last = crumbs[crumbs.length - 1]
+  return { ...view, level: VIEW_LEVELS[view.role] || null, ...(last && { up: { role: last.link.slate.role, key: last.link.slate.key } }) }
+}
+
 /** The title and breadcrumb: a note per level above, each linking to it (the last one is "Up"). */
 function header(title, trail) {
   return [
@@ -396,7 +410,7 @@ export function specViews(spec, { ref = null, flowState = {}, stateOut = {}, fol
       notes: [...header(`System context: ${product}`, []), ...legendNotes(spec, { legend: r.legend, extra: sys?.purpose ? [`${product}: ${sys.purpose}`] : [], nodes })],
     })
   }
-  return out
+  return out.map(withPlace)
 }
 
 /** Each store's collections, grouped by the part of the code whose files name them (at most 11 groups and "+N more"). */

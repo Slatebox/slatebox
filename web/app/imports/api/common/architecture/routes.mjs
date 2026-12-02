@@ -13,6 +13,25 @@
 // routeOf takes the other boxes and draws the line as the engine does.
 
 /** The engine's label: 13 point Arial on a chip 10 wider and 4 taller than its words. */
+/** How far a label keeps from a port dot or a line's end (owner 2026-12-02: "routes requests to HTTPS" sat on the dots). */
+export const PORT_CLEAR = 12
+
+/**
+ * The places a label must keep off: every line's two ends, and the middle of each side of every box a
+ * line reaches (where the engine draws its port dots), each grown by PORT_CLEAR.
+ */
+export function portZones(paths, boxes = []) {
+  const zone = ([x, y]) => ({ x: x - PORT_CLEAR, y: y - PORT_CLEAR, width: 2 * PORT_CLEAR, height: 2 * PORT_CLEAR })
+  const out = []
+  for (const path of paths) if (path.length) out.push(zone(path[0]), zone(path[path.length - 1]))
+  for (const b of boxes) {
+    const cx = b.x + b.width / 2
+    const cy = b.y + b.height / 2
+    out.push(zone([cx, b.y]), zone([b.x + b.width, cy]), zone([cx, b.y + b.height]), zone([b.x, cy]))
+  }
+  return out
+}
+
 export const LABEL = Object.freeze({ fontSize: 13, charWidth: 0.56, padX: 10, padY: 4, height: 19 })
 import { defaultOrthogonal, orthogonalPoints } from './ortho-route.mjs'
 
@@ -146,6 +165,9 @@ export function placeLabels(lines, boxes) {
     const q = l.path[i]
     return { id: l.id, x: Math.min(p[0], q[0]) - 1, y: Math.min(p[1], q[1]) - 1, width: Math.abs(p[0] - q[0]) + 2, height: Math.abs(p[1] - q[1]) + 2 }
   }))
+  // the ports: every line's ends and the side middles of the boxes lines reach
+  const linked = [...new Set(drawn.flatMap((l) => [l.from, l.to]))].map((k) => boxes.get(k))
+  const ports = portZones(drawn.map((l) => l.path), linked)
   const placeLine = (line, placed) => {
     const others = strokes.flat().filter((st) => st.id !== line.id)
     const place = (label) => {
@@ -153,10 +175,10 @@ export function placeLabels(lines, boxes) {
       for (const at of AT) {
         const box = labelBoxAt(label, pointAt(line.path, at))
         const pad = grow(box, 3)
-        const cover = all.reduce((s, o) => s + area(pad, o), 0) * 4 + placed.reduce((s, o) => s + area(pad, o), 0) * 40 + others.reduce((s, o) => s + area(pad, o), 0) * 6 + Math.abs(at - 0.5) * 40
+        const cover = all.reduce((s, o) => s + area(pad, o), 0) * 4 + placed.reduce((s, o) => s + area(pad, o), 0) * 40 + others.reduce((s, o) => s + area(pad, o), 0) * 6 + ports.reduce((s, o) => s + area(box, o), 0) * 20 + Math.abs(at - 0.5) * 40
         if (!best || cover < best.cover) best = { at, box, cover }
       }
-      return { ...best, label, clear: !all.some((o) => area(best.box, o) > 0) && !placed.some((o) => area(best.box, o) > 0) }
+      return { ...best, label, clear: !all.some((o) => area(best.box, o) > 0) && !placed.some((o) => area(best.box, o) > 0) && !ports.some((o) => area(best.box, o) > 0) }
     }
     let best = place(line.label)
     // a label with no clear place keeps its words and drops how it travels ("sets up [MongoDB]" →

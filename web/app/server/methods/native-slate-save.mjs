@@ -15,6 +15,9 @@ export const protectedOptions = new Set([
   'allowCollaboration', 'isSharing', 'accessKey', 'url_name', ...retiredFlags,
   // the start conversation's state and plan (server/start): the server keeps them, never a page's save
   'startTalk',
+  // the slate above this one and its level (nested-slate navigation): set by slates.setParent and
+  // Living architecture, never by a page's save
+  'up', 'level',
 ])
 
 export function validOptionKey(key) {

@@ -1,0 +1,60 @@
+// The trail above a slate and what its linked slates are, for the canvas's trail bar (slates.trail).
+// MIT. Pure: the reads are given.
+//
+//   look(shareId) -> { readable: true, name, level, up } for a slate the caller may open,
+//                    { readable: false } for one that exists but is not theirs to open,
+//                    { trash: true } for one in the caller's trash, null when there is none.
+//
+// The walk follows options.up at most TRAIL_DEPTH steps, stops on a cycle, and stops at the first
+// slate the caller cannot read: that slate is never named. A child the caller cannot read is
+// "Not shared with you" with no name; there is no request-access flow.
+import { TRAIL_DEPTH } from '../../imports/api/common/slate-links.mjs'
+
+const SHARE_ID = /^[A-Za-z0-9_-]{4,64}$/
+export const validShareId = (id) => typeof id === 'string' && SHARE_ID.test(id)
+const upOf = (up) => (up && validShareId(up.shareId) ? up.shareId : null)
+
+/** The slates above `shareId`, top first, ending with `shareId` itself; [] when the caller may not open it. */
+export async function walkTrail(look, shareId, { depth = TRAIL_DEPTH } = {}) {
+  if (!validShareId(shareId)) return []
+  const here = await look(shareId)
+  if (!here?.readable) return []
+  const chain = [{ shareId, name: here.name || '', level: here.level || null }]
+  const seen = new Set([shareId])
+  let next = upOf(here.up)
+  for (let step = 0; next && step < depth; step++) {
+    if (seen.has(next)) break
+    seen.add(next)
+    const at = await look(next)
+    if (!at?.readable) break
+    chain.unshift({ shareId: next, name: at.name || '', level: at.level || null })
+    next = upOf(at.up)
+  }
+  return chain
+}
+
+/** What each linked slate is to the caller: open, not theirs, in their trash, or gone. At most 40. */
+export async function linkedSlates(look, shareIds) {
+  const ids = [...new Set((Array.isArray(shareIds) ? shareIds : []).filter(validShareId))].slice(0, 40)
+  const out = []
+  for (const shareId of ids) {
+    const at = await look(shareId)
+    if (at?.readable) out.push({ shareId, state: 'open', name: at.name || '', level: at.level || null })
+    else if (at?.trash) out.push({ shareId, state: 'trash' })
+    else if (at) out.push({ shareId, state: 'none' })
+    else out.push({ shareId, state: 'deleted' })
+  }
+  return out
+}
+
+/**
+ * Whether `parent` may be set as the parent of `child`: another slate, both readable, and no loop
+ * (the parent's own trail does not pass through the child).
+ */
+export async function parentAllowed(look, child, parent) {
+  if (!validShareId(child)) return false
+  if (parent === null) return true
+  if (!validShareId(parent) || parent === child) return false
+  const up = await walkTrail(look, parent)
+  return up.length > 0 && !up.some((e) => e.shareId === child)
+}

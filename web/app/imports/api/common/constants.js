@@ -483,6 +483,9 @@ const CONSTANTS = {
       remove: 'slates.remove',
       createSnapshot: 'slates.createSnapshot',
       getSnapshots: 'slates.getSnapshots',
+      // nested-slate navigation: the trail above a slate and its linked slates; a slate's parent
+      trail: 'slates.trail',
+      setParent: 'slates.setParent',
     },
     slateAccess: {
       get: 'slateAccess.get',
