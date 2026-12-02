@@ -505,7 +505,6 @@ export default function IntegrationsPage() {
   const recipesPart = part('recipes')
   const sheetContext = useMemo(() => ({ bare: true, onChanged: refreshAll }), [state.integrations, google, catalog.state]) // eslint-disable-line react-hooks/exhaustive-deps
   const siblings = sheetTile?.id === 'google' ? GOOGLE_SIBLINGS.map((id) => findTile(model.tiles, id)).filter(Boolean) : []
-  const lockedRecipes = Boolean(recipesPart && ['linear', 'google'].includes(recipesPart.vendor) && nativePart && nativePart.state !== 'connected')
 
   return (
     <Box data-integrations-page="" sx={{ display: 'grid', gap: 2, minWidth: 0 }}>
@@ -640,7 +639,7 @@ export default function IntegrationsPage() {
             )}
             {recipesPart && recipesPart.vendor && (
               <SheetSection title="Recipes it powers">
-                <ConnectedRecipes vendor={recipesPart.vendor} locked={lockedRecipes} limit={5} />
+                <ConnectedRecipes vendor={recipesPart.vendor} limit={5} />
               </SheetSection>
             )}
             {siblings.length > 0 && (

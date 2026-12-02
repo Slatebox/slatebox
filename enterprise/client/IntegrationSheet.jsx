@@ -6,7 +6,7 @@
 // on a wide screen (480px); a bottom sheet nearly the screen's height on a phone, with a grip and a
 // back arrow. Esc closes it and focus goes back to the tile (the drawer restores it). The page
 // fills it (IntegrationsPage); this is its frame and its title row.
-import React from 'react'
+import React, { useRef } from 'react'
 import Box from '@mui/material/Box'
 import Drawer from '@mui/material/Drawer'
 import IconButton from '@mui/material/IconButton'
@@ -29,7 +29,11 @@ export function SheetSection({ title, children, ...props }) {
   )
 }
 
-export default function IntegrationSheet({ tile, open, phone, logo, onClose, children }) {
+export default function IntegrationSheet({ tile: current, open, phone, logo: currentLogo, onClose, children }) {
+  // While it slides away the page has already let go of the tile: keep its title row until it is gone.
+  const last = useRef({ tile: null, logo: null })
+  if (current) last.current = { tile: current, logo: currentLogo }
+  const { tile, logo } = current ? { tile: current, logo: currentLogo } : last.current
   return (
     <Drawer anchor={phone ? 'bottom' : 'right'} open={open} onClose={onClose}
       PaperProps={{

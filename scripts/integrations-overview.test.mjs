@@ -234,7 +234,7 @@ test('the address: every link that worked keeps working, and the new ones', () =
   assert.equal(hrefFor({ tab: 'connected', open: 'google' }), '/integrations?tab=connected&open=google')
   assert.equal(hrefFor({ tab: null, open: 'compliance:drata' }), '/integrations?open=compliance%3Adrata')
   // round trips
-  for (const want of [{ tab: 'agents', open: 'lin1' }, { tab: 'browse', q: 'design docs' }, { tab: 'compliance' }]) {
+  for (const want of [{ tab: 'agents', open: 'lin1' }, { tab: 'browse', q: 'design docs' }, { tab: 'compliance' }, { tab: 'browse', open: 'exa', q: 'research' }]) {
     const back = parseLocation({ search: hrefFor(want).replace('/integrations', '') })
     for (const [key, value] of Object.entries(want)) assert.equal(back[key], value, `${key} of ${JSON.stringify(want)}`)
   }

@@ -356,7 +356,8 @@ export function parseLocation({ search = '', hash = '' } = {}) {
   const connect = clean(params.get('connect'))
   if (connect) return { ...out, tab: 'agents', connect }
   const open = clean(params.get('open'))
-  if (open) return { ...out, tab, open }
+  // a sheet opened from a search keeps the search behind it
+  if (open) return { ...out, tab, open, q: tab === 'browse' ? clean(params.get('q')) || '' : '' }
   const fragment = typeof hash === 'string' ? hash.replace(/^#/, '') : ''
   if (fragment.startsWith('integration-') && clean(fragment.slice('integration-'.length))) return { ...out, tab: null, open: fragment.slice('integration-'.length) }
   if (HASH_TILES.has(fragment)) return { ...out, tab: null, open: fragment }
