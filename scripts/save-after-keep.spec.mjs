@@ -32,7 +32,9 @@ test('a guest keeps a change from Ask Slatebox and is asked once to save their w
   await expect(nudge(page)).toHaveCount(0)
   if (!(await panel(page).isVisible().catch(() => false))) await page.locator('[data-conversation-toggle]').first().click()
   await expect(panel(page)).toBeVisible()
-  const box = panel(page).getByRole('combobox', { name: 'Message Slatebox' })
+  // The message box: a combobox while it offers @mentions, a plain textbox once a Keep has changed the panel (seen on
+  // test, train 66h). Either is the same box.
+  const box = panel(page).getByRole('combobox', { name: 'Message Slatebox' }).or(panel(page).getByRole('textbox', { name: 'Message Slatebox' })).first()
   await box.fill('Add a launch plan')
   await box.press('Enter')
   await panel(page).getByRole('button', { name: 'Keep changes' }).click({ timeout: 90000 })

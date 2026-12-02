@@ -488,3 +488,36 @@ test('the lane chat names a board\'s own fields: a team for a goal, an amount fo
   for (const command of ['Add deal Juniper Studio for $18k to Lead', 'Add card Maple and Moon to Lead', 'Price Maple and Moon at $22k']) next = proposeLaneReply(next, command, null, { by: 'Ada' }).workshop
   assert.deepEqual(next.cards.filter(card => /Juniper|Maple/.test(card.label)).map(card => [card.label, card.amount]), [['Juniper Studio', 18000], ['Maple and Moon', 22000]])
 })
+
+// Growth tick 27 (2026-12-02, test, train 66h): Goals & owners' example was refused once with "Choose a lane workshop to add
+// lanes or cards". A measurable goal often holds "to" ("Raise trial conversion to 25%"), and "Add card NAME to LANE" took
+// the first "to" as the lane's, so nothing matched and the plain lane reader refused. Each "to" is tried now.
+test('a card whose name holds "to" is added where the sentence says, on a goals board, a pipeline and a lane board', () => {
+  const read = (id, commands) => {
+    let next = validateWorkshop(catalogPreset(id, undefined, samples))
+    for (const command of commands) next = proposeLaneReply(next, command, null, { by: 'Ada' }).workshop
+    return next
+  }
+  const goals = read('goals-owners', ['Add card Raise trial conversion to 25% to Goals', 'Give Raise trial conversion to 25% to Growth',
+    'Add card Grow revenue to $2M to @goals', 'Add an objective called Cut churn to 3% to Goals', 'Add an objective called Hire to plan in Q3'])
+  const added = label => goals.cards.find(card => card.label === label)
+  assert.deepEqual([added('Raise trial conversion to 25%').laneId, added('Raise trial conversion to 25%').owner], ['goals', 'growth'])
+  assert.equal(added('Grow revenue to $2M').laneId, 'goals')
+  assert.deepEqual([added('Cut churn to 3%').laneId, added('Cut churn to 3%').role], ['goals', 'objective'])
+  // the goals the agent wrote on test when it was refused (3 of 4 probes, 2026-12-02), as it sends them
+  const refused = read('goals-owners', ['Add card Raise free-to-paid conversion to 8% to Goals', 'Give Raise free-to-paid conversion to 8% to Growth',
+    'Add card Keep monthly uptime at 99.9% to Goals', 'Give Keep monthly uptime at 99.9% to Platform',
+    'Add card Close 25 partner deals this quarter to Goals', 'Give Close 25 partner deals this quarter to Sales'])
+  assert.deepEqual(refused.cards.slice(-3).map(card => [card.label, card.laneId, card.owner]), [['Raise free-to-paid conversion to 8%', 'goals', 'growth'],
+    ['Keep monthly uptime at 99.9%', 'goals', 'platform'], ['Close 25 partner deals this quarter', 'goals', 'sales']])
+  // after "called", with no place named, all of it is the name
+  assert.ok(added('Hire to plan in Q3'))
+  // "under" a card that is not here is still not read as a name
+  assert.throws(() => read('goals-owners', ['Add a key result called Win rate 30% under Nothing like this']))
+  // a pipeline's deal with an amount, its name holding "to"
+  const deal = read('sales-pipeline', ['Add deal Move to cloud for $40k to Lead']).cards.find(card => card.label === 'Move to cloud')
+  assert.deepEqual([deal.laneId, deal.amount], ['lead', 40000])
+  // a lane board: the first "to" that names a lane, as before
+  const board = read('team-board', ['Add card Fix login to To do'])
+  assert.equal(board.cards.find(card => card.label === 'Fix login').laneId, 'todo')
+})

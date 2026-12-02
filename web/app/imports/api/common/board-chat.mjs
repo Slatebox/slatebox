@@ -7,7 +7,7 @@
 // The rulebook itself (slateboxjs/workshops/behaviour) is reached through the model's hook, so this
 // module adds nothing to what a plain slate downloads: a workshop slate loads the rulebook first.
 import { applyWorkshopEdits, businessKind, rulebook, rulebookLoaded, workshopReferences } from 'slateboxjs/workshops/model'
-import { said } from './plain-words.mjs'
+import { cuts, said } from './plain-words.mjs'
 import { useBoardChat } from './lane-conversation.mjs'
 import { planChat } from './plan-chat.mjs'
 import { nestChat } from './nest-chat.mjs'
@@ -194,8 +194,13 @@ function businessEdits(board, text) {
   if (kind === 'budget' && (m = new RegExp('^(?:move|shift|give)\\s+' + money + '\\s+from\\s+(.+?)\\s+to\\s+(.+)$', 'i').exec(text))) {
     return [{ kind: 'shift_budget', amount: amountOf(m[1], m[2]), from: m[3], to: m[4] }]
   }
-  if ((m = new RegExp('^add\\s+(?:a\\s+|an\\s+)?(?:deal|line item|item|card)\\s+(?:called\\s+|named\\s+)?(.+?)(?:\\s+(?:for|of|at)\\s+' + money + ')?\\s+to\\s+(.+)$', 'i').exec(text)) && refs.lanes.attempt(m[4])) {
-    return [{ kind: 'add_card', lane: m[4], label: m[1], ...(m[2] && { amount: amountOf(m[2], m[3]) }) }]
+  // The name may hold "to" itself ("Add card Raise trial conversion to 25% to Goals"): each "to" is tried, and the first
+  // whose ending names a lane wins. Growth tick 27 (2026-12-02, test): the first "to" was taken as the lane's, nothing
+  // matched, and a goals board refused the agent's goals with "Choose a lane workshop to add lanes or cards".
+  if ((m = /^add\s+(?:a\s+|an\s+)?(?:deal|line item|item|card)\s+(?:called\s+|named\s+)?(.+)$/i.exec(text))) {
+    const [head, lane] = cuts(m[1], 'to').find(([, ending]) => refs.lanes.attempt(ending)) ?? []
+    const priced = head && new RegExp('^(.+?)\\s+(?:for|of|at)\\s+' + money + '$', 'i').exec(head)
+    if (head) return [{ kind: 'add_card', lane, label: priced ? priced[1] : head, ...(priced && { amount: amountOf(priced[2], priced[3]) }) }]
   }
   return null
 }

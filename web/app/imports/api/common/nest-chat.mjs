@@ -8,6 +8,7 @@
 // under the outcome?") are answered from the board, with nothing changed. Rules read roles and fields, never
 // a card's words: a sentence names cards only to say which ones to move.
 import { applyWorkshopEdits, workshopReferences, workshopRules, workshopRulesLoaded } from 'slateboxjs/workshops/model'
+import { cuts } from './plain-words.mjs'
 
 const N = '(\\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten|twelve)'
 const words = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve']
@@ -175,12 +176,18 @@ function nestSentence(board, text, actor) {
     const what = card(m[1]), target = card(m[2]) ?? lane(m[2])
     if (target) return { edits: [{ kind: 'nest_card', card: { id: what.id }, ...(target.laneId ? { under: { id: target.id } } : { lane: { id: target.id } }) }] }
   }
-  if ((m = /^add\s+(?:an?\s+)?([a-z][a-z ]{0,23}?)\s+(?:called|named)\s+(.+?)(?:\s+(?:to|under|in|into)\s+(?:the\s+)?(.+))?$/i.exec(text))) {
+  if ((m = /^add\s+(?:an?\s+)?([a-z][a-z ]{0,23}?)\s+(?:called|named)\s+(.+)$/i.exec(text))) {
     const noun = m[1].trim().toLowerCase()
-    const target = m[3] ? card(m[3]) ?? lane(m[3]) : null
-    if (m[3] && !target) return null
+    // The name may hold "to" or "in" itself ("an objective called Raise trial conversion to 25% to Goals"): the first
+    // ending that names a card or a lane is the place (growth tick 27). None: the whole is the name, unless it says
+    // "under" something that is not here.
+    const place = ending => card(ending.replace(/^the\s+/i, '')) ?? lane(ending.replace(/^the\s+/i, ''))
+    const [head, tail] = cuts(m[2], 'to|under|in|into').find(([, ending]) => place(ending)) ?? []
+    const target = tail ? place(tail) : null
+    if (!target && /\s+under\s+/i.test(m[2])) return null
+    const name = (head ?? m[2]).trim()
     const role = /^(?:note|card|item)$/.test(noun) ? undefined : roleNamed(board, noun) ?? (/^[a-z]+$/.test(noun) ? noun : undefined)
-    return { edits: [{ kind: 'add_card', lane: { id: target && !target.laneId ? target.id : target?.laneId ?? main.id }, label: m[2].trim(),
+    return { edits: [{ kind: 'add_card', lane: { id: target && !target.laneId ? target.id : target?.laneId ?? main.id }, label: name,
       ...(target?.laneId && { under: { id: target.id } }), ...(role && { role }) }] }
   }
   if ((m = /^(.+?)\s+(?:came|comes)\s+from\s+(.+)$|^(.+?)\s+is\s+from\s+(.+)$/i.exec(text)) && card(m[1] ?? m[3])) {
@@ -341,7 +348,11 @@ function moreSentence(board, text, raw, card) {
       const top = card(m[1]), owner = ownerNamed(board, m[2])
       return { edits: [{ kind: 'set_owner', card: { id: top.id }, owner: owner.id, carry: below(board, top.id).filter(item => item.owner !== owner.id).map(item => ({ id: item.id })) }] }
     }
-    if ((m = /^(?:give|move|hand|assign)\s+(.+?)\s+to\s+(.+?)$/i.exec(text)) && card(m[1]) && ownerNamed(board, m[2])) return { edits: [{ kind: 'set_owner', card: { id: card(m[1]).id }, owner: ownerNamed(board, m[2]).id }] }
+    // "Give Raise trial conversion to 25% to Growth": the card's name may hold "to" (growth tick 27), so each "to" is tried.
+    if ((m = /^(?:give|move|hand|assign)\s+(.+)$/i.exec(text))) {
+      const [what, team] = cuts(m[1], 'to').find(([name, ending]) => card(name) && ownerNamed(board, ending)) ?? []
+      if (what) return { edits: [{ kind: 'set_owner', card: { id: card(what).id }, owner: ownerNamed(board, team).id }] }
+    }
     if ((m = /^(.+?)\s+(?:owns|takes)\s+(.+)$/i.exec(text)) && ownerNamed(board, m[1]) && card(m[2])) return { edits: [{ kind: 'set_owner', card: { id: card(m[2]).id }, owner: ownerNamed(board, m[1]).id }] }
     if ((m = /^who\s+owns\s+(.+?)\??$/i.exec(text)) && card(m[1])) {
       const item = card(m[1]), owner = (board.nest.owners ?? []).find(team => team.id === item.owner)
