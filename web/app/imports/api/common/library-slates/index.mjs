@@ -1,0 +1,19 @@
+// The slates Slatebox puts in the library, beside the smart components (server/library/slate-pack.mjs
+// seeds them at every start as builtin-slatepack-<slug>, kind slate, origin builtin). One file per
+// library category (<category>.mjs, each exporting an array), joined here in category order, so a
+// category's slates are added without touching another's file.
+//
+// An entry: { slug, title (<= 80), summary (<= 160), description (<= 2000), category (a
+// LIBRARY_CATEGORIES id), synonyms (<= 12 search words), and one way to draw it:
+//   spec()  → a drawing spec (security/views.mjs drawSpec: parts, flows, boundaries, frames,
+//             stickies), laid out by the diagram planner; or
+//   plans() → canvas operation plans ([{ message, operations }]) applied in order to an empty slate.
+// }
+// Never hand-written stored notes: each slate is made by the engine's own applier, so it opens as a
+// slate the canvas made. Copy rules: "agent" not "AI", US spelling, plain words, no vendor or real
+// people's names, no ALL-CAPS placeholder words.
+import { TRACK_SLATES } from './track.mjs'
+
+export const LIBRARY_SLATES = Object.freeze([
+  ...TRACK_SLATES,
+])

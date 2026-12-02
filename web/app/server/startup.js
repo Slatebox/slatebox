@@ -15,7 +15,7 @@ import { LibraryItems } from '../imports/api/common/models'
 import setup from './email/setup'
 import { storedFileBase } from './common/fileStore'
 import { onCreateUser } from './common/accounts'
-import { ensureLibraryIndexes, migrateCommunitySlates, seedLibraryBuiltins, seedLibrarySecurity, seedLibraryShowcase } from './library/meteor'
+import { ensureLibraryIndexes, migrateCommunitySlates, seedLibraryBuiltins, seedLibrarySecurity, seedLibrarySlatePack, seedLibraryShowcase } from './library/meteor'
 import { SlateEvents, slateSaveCore } from './slate-save'
 import { wearStyledDecks } from './migrations/slate-style-001.mjs'
 import { normalizeSlateCreated } from './migrations/slate-created-001.mjs'
@@ -436,6 +436,14 @@ Meteor.startup(async () => {
         console.log('[library] security templates', JSON.stringify({ created: secured.created.length, updated: secured.updated.length, unpublished: secured.unpublished.length, skipped: secured.skipped }))
     } catch (error) {
       console.error('[library] security templates', error?.message)
+    }
+    // The slates Slatebox built for each library category. Its own guard too.
+    try {
+      const packed = await seedLibrarySlatePack()
+      if (packed.created.length || packed.updated.length || packed.unpublished.length || packed.skipped.length)
+        console.log('[library] slates', JSON.stringify({ created: packed.created.length, updated: packed.updated.length, unpublished: packed.unpublished.length, skipped: packed.skipped }))
+    } catch (error) {
+      console.error('[library] slates', error?.message)
     }
     // Community slates, approved templates and featured presentations become library items once
     // (keyed by migratedFrom, so a second run adds nothing). Community slates wait in the review
