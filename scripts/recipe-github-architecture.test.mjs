@@ -55,7 +55,7 @@ test('a first run reads the sample monorepo with one tarball call and keeps ever
   assert.deepEqual(l2.notes.find((n) => n.key === 'crumb:0').link, { slate: { role: 'arch-context', key: REPO } })
   const l1 = slate(out, 'arch-context')
   assert.deepEqual(l1.graph.nodes.map((n) => [n.text, n.link]), [['Platform\n5 containers ›', { slate: { role: 'arch-containers', key: REPO } }]])
-  assert.deepEqual(l1.folder.map((f) => f.name), ['Architecture', 'Platform'])
+  assert.deepEqual(l1.folder.map((f) => f.name), ['platform'], 'the repository\'s folder, straight under the project')
   // the spec is kept in the ledger: what the slates are drawn from
   assert.equal(w.ledger.rows.get(`spec:${REPO}`).data.source, 'rules')
 

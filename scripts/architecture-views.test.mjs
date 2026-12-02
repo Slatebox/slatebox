@@ -110,10 +110,12 @@ test('every slate has its title, a breadcrumb up to each level above (the last o
   const at = new Map(views.map((v, i) => [roleKey(v), i]))
   const depth = { [VIEW_ROLES.context]: 0, [VIEW_ROLES.containers]: 1, [VIEW_ROLES.components]: 2, [VIEW_ROLES.data]: 2 }
   for (const v of views) for (const n of v.graph.nodes) if (n.link?.slate && depth[n.link.slate.role] > depth[v.role]) assert.ok(at.get(`${n.link.slate.role}/${n.link.slate.key}`) < at.get(roleKey(v)), `${n.text} on ${v.name}`)
-  // the folders: Architecture › Slatebox, each container's Components in its own folder
+  // the folders: the repository's (named after it, straight under the project), each container's
+  // Components in its own folder there
   const l3 = views.find((v) => v.role === VIEW_ROLES.components)
-  assert.deepEqual(l3.folder.map((f) => f.name), ['Architecture', 'Slatebox', spec.elements.find((e) => e.key === l3.key).name])
-  assert.deepEqual(views.find((v) => v.role === VIEW_ROLES.context).folder.map((f) => f.name), ['Architecture', 'Slatebox'])
+  const repoName = spec.repo.split('/').pop()
+  assert.deepEqual(l3.folder.map((f) => f.name), [repoName, spec.elements.find((e) => e.key === l3.key).name])
+  assert.deepEqual(views.find((v) => v.role === VIEW_ROLES.context).folder.map((f) => f.name), [repoName])
 })
 
 test('through reconcile and the engine: each view reads at fit-to-screen, frames hold their boxes, nothing overlaps, few crossings', () => {

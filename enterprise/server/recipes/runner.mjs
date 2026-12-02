@@ -283,7 +283,11 @@ export function createRunner(deps) {
     return folderLists.get(instance)
   }
   // After a run's slates: say how many moved into the tree, and take away a folder the recipe emptied
-  // that was its own (its legacy "Modules", or one it made), while it is empty.
+  // that was its own (its legacy "Modules", or one it made), while it is empty. A layout change (Living
+  // architecture's "Architecture" wrapper gone, owner 2026-12-02) empties folders no slate was in
+  // directly (the wrapper, a product folder that held only folders): every folder the recipe made that
+  // no slate of its is placed in goes too once empty, deepest first. A folder a person made, or one
+  // holding anything a person put there, stays.
   async function settlePlaces(instance, say, repoLabel) {
     const tally = placements.get(instance)
     if (!tally?.moved) return
@@ -291,12 +295,14 @@ export function createRunner(deps) {
     say('info', 'folders_placed', `Moved ${tally.moved} ${tally.moved === 1 ? 'slate' : 'slates'} into a folder tree that mirrors ${repoLabel || 'the repository'}.`)
     folderLists.delete(instance)
     const folders = await foldersOf(instance)
-    for (const id of tally.emptied) {
-      const folder = folders.find((f) => f._id === id)
-      const legacy = folder && folder.name === 'Modules' && folder.parentId === instance.projectId && !folder.managedBy
-      const own = folder?.managedBy?.instanceId === instance._id
-      if ((legacy || own) && projects.removeEmptyFolder) await projects.removeEmptyFolder(instance.ownerId, id).catch(() => false)
-    }
+    const inUse = new Set(Object.values(instance.placedIn || {}))
+    const gone = folders.filter((f) => {
+      const legacy = tally.emptied.has(f._id) && f.name === 'Modules' && f.parentId === instance.projectId && !f.managedBy
+      const own = f.managedBy?.instanceId === instance._id && (tally.emptied.has(f._id) || !inUse.has(f._id))
+      return legacy || own
+    }).sort((a, b) => (b.depth || 0) - (a.depth || 0))
+    for (const f of gone) if (projects.removeEmptyFolder) await projects.removeEmptyFolder(instance.ownerId, f._id).catch(() => false)
+    folderLists.delete(instance)
   }
 
   // Slates the recipe no longer keeps: a role its manifest retired (manifest.retiredRoles: Living

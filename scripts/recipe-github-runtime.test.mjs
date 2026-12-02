@@ -90,7 +90,7 @@ test('a project keeps its architecture: suggested, kept, updated in place on a p
   const mapId = await slateOf(w, recipe.instanceId, `arch-containers/${REPO}`)
   const modulesId = mapId
   assert.ok(mapId && contextId, 'the System context and Containers views')
-  assert.equal(w.projects.projects.get(w.projects.projects.get(w.projects.slates.get(mapId).projectId).parentId).parentId, drive, 'the slates live in the project, in Architecture › Platform')
+  assert.equal(w.projects.projects.get(w.projects.slates.get(mapId).projectId).parentId, drive, 'the slates live in the project, in the repository\'s folder')
   assert.equal(w.slates.notesOf(mapId).length, 0, 'the first run only suggests')
   w.slates.keepAll(mapId)
   w.slates.keepAll(contextId)
