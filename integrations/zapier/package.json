@@ -23,7 +23,7 @@
     "zapier-platform-core": "19.3.0"
   },
   "devDependencies": {
-    "nock": "^15.0.6",
+    "nock": "^15.0.7",
     "zapier-platform-cli": "19.3.0"
   },
   "//": "overrides: zapier-platform-cli 19.3.0 (the latest) pins tmp to exactly 0.2.6, which has a high-severity advisory fixed in 0.2.7 (same minor). Drop this once the CLI moves past it.",
