@@ -63,8 +63,8 @@ function SwitchLook({ on }) {
 }
 
 // You, at the far right of the header: an initials avatar and its menu. A guest's menu saves their
-// work and has no Sign out, which would leave their slates behind. Signing in to another account
-// leaves them behind too, so a guest is told so first and offered to save their work instead.
+// work and has no Sign out, which would leave their slates behind. Signing in to an existing account
+// brings them along (imports/api/client/guest-handover.js); the guest is offered to save their work instead.
 export default function AccountMenu({ sheet = false }) {
   const navigate = useNavigate()
   const [anchorEl, setAnchorEl] = React.useState(null)
@@ -138,8 +138,8 @@ export default function AccountMenu({ sheet = false }) {
       <DialogTitle id="sb-guest-leave-title">Sign in to another account?</DialogTitle>
       <DialogContent>
         <DialogContentText id="sb-guest-leave-text">
-          The slates you made as a guest stay with this guest. Once you sign in to another account you cannot open them.
-          To keep them, save your work first: it makes this guest an account of its own.
+          The slates you made as a guest come with you to the account you sign in to.
+          New here? Save your work instead: it makes this guest an account of its own.
         </DialogContentText>
       </DialogContent>
       <DialogActions sx={{ flexWrap: 'wrap', gap: 1, px: 3, pb: 2 }}>

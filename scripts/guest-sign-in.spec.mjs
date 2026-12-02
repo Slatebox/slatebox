@@ -1,14 +1,18 @@
 // A guest who signs in becomes the member, every way in (owner report 2026-12-02: in a Chrome that had a
 // guest from /new, /login went back to the guest before the saved password could sign in). The sign-in
 // page took the guest, whose flag had not arrived, for a member and sent it to My slates
-// (imports/api/common/account-kind.mjs). Each transition here starts from a fresh browser:
-//   1. guest -> /login (a whole page load) -> sign in            -> the member
+// (imports/api/common/account-kind.mjs). A guest who signs in brings the slates they made as the guest
+// (imports/api/common/guest-handover.mjs). Each transition here starts from a fresh browser:
+//   1. guest -> /login (a whole page load) -> sign in            -> the member, with the guest's slate
 //   2. guest -> Account menu -> Sign in -> Sign in anyway -> sign in -> the member
-//   3. guest -> Save your work (Profile)                           -> the same account, now a member
-//   4. member -> Sign out                                          -> the sign-in page, no guest made
-//   5. a stale guest token (its guest gone) + the service worker   -> /login -> sign in -> the member
+//   3. guest -> Account menu -> Save your work                     -> the same account, now a member
+//   4. guest -> /signup                                            -> the same account, now a member
+//   5. member -> Sign out                                          -> the sign-in page, no guest made
+//   6. a stale guest token (its guest gone) + the service worker   -> /login -> sign in -> the member
 // Against a deployed app (disposable .invalid accounts and guests, removed at the end; ?probe=1 marks the
-// traffic; the user agent stays the browser's own, see SHIP-RUNBOOK "never spoof the whole user agent"):
+// traffic; the user agent stays the browser's own, see SHIP-RUNBOOK "never spoof the whole user agent").
+// A guest handed over to the member has no session left to delete it with: the run prints each one
+// ("handed-over guest: <id>", an empty account marked handedOverTo) for removal on the server.
 //   cd scripts && SLATEBOX_ORIGIN=https://test.slatebox.com npx playwright test guest-sign-in.spec.mjs
 // SLATEBOX_CHROMIUM names a Chromium executable (else the installed Chrome).
 import { randomBytes, randomUUID } from 'node:crypto'
@@ -50,6 +54,18 @@ function watchMethods(page) {
   return sent
 }
 
+const slateOwner = (page, key) => page.evaluate(async k => (await window.Meteor.callAsync('slates.get', { shareId: k }))?.slateBase?.userId ?? null, key)
+const shareKey = page => new URL(page.url()).pathname.split('/').pop()
+
+async function saveYourWork(page, emailPrefix) {
+  const claim = page.getByTestId('guest-account-claim')
+  const email = `${emailPrefix}-${randomUUID()}@qa.slatebox.invalid`
+  await claim.getByLabel('Email address').fill(email)
+  await claim.locator('input[type=password]').fill(randomBytes(18).toString('hex'))
+  await claim.getByRole('button', { name: 'Save my Slatebox' }).click()
+  await page.waitForFunction(address => window.Meteor?.user()?.emails?.[0]?.address === address, email)
+}
+
 async function newGuest(page) {
   await page.goto(ORIGIN + '/new?empty=1&probe=1')
   await page.waitForURL(/\/canvas\/[A-Za-z0-9]+$/, { timeout: 120000 })
@@ -81,7 +97,6 @@ async function staysMember(page, memberId, sent) {
 }
 
 let member = null
-const guests = []
 
 test.beforeAll(async ({ browser }) => {
   // A disposable member: a guest saves their work on Profile with a .invalid address.
@@ -100,16 +115,7 @@ test.beforeAll(async ({ browser }) => {
 })
 
 test.afterAll(async ({ browser }) => {
-  // Every guest left behind by a sign-in, then the member.
-  for (const guest of guests) {
-    const context = await browser.newContext()
-    const page = await context.newPage()
-    await page.goto(ORIGIN + '/login?probe=1')
-    await page.evaluate(([key, value]) => localStorage.setItem(key, value), [TOKEN, guest])
-    await page.reload()
-    if (await page.waitForFunction(() => window.Meteor?.user()?.isAnonymous === true, null, { timeout: 15000 }).then(() => true, () => false)) await remove(page)
-    await context.close()
-  }
+  // The member (the guests handed over to it are printed above; the others removed themselves).
   if (!member?.id) return
   const context = await browser.newContext()
   const page = await context.newPage()
@@ -122,41 +128,52 @@ test.afterAll(async ({ browser }) => {
   await context.close()
 })
 
-test('a guest who opens /login signs in there and is the member', async ({ page }) => {
+test('a guest who opens /login signs in there and is the member, with the guest\'s slate', async ({ page }) => {
   const sent = watchMethods(page)
   const guestId = await newGuest(page)
+  const slate = shareKey(page)
+  expect(await slateOwner(page, slate)).toBe(guestId)
   const guestToken = await token(page)
-  guests.push(guestToken)
   await page.goto(ORIGIN + '/login')
   await signIn(page, member.email, member.password)
   expect((await who(page)).id).not.toBe(guestId)
   expect(await token(page)).not.toBe(guestToken)
+  // The slate made as the guest is the member's now, and the page says so.
+  await expect(page.getByText('The slate you made as a guest is now in your account.')).toBeVisible({ timeout: 15000 })
+  expect(await slateOwner(page, slate)).toBe(member.id)
+  console.log('handed-over guest:', guestId)
   await staysMember(page, member.id, sent)
 })
 
 test('a guest who signs in from the account menu is the member', async ({ page }) => {
   const sent = watchMethods(page)
-  await newGuest(page)
-  guests.push(await token(page))
+  const guestId = await newGuest(page)
   await page.getByRole('button', { name: 'Got it' }).click({ timeout: 3000 }).catch(() => {})
   await page.getByRole('button', { name: /^Account, / }).first().click()
   await page.getByRole('menuitem', { name: 'Sign in' }).click()
   await page.getByRole('button', { name: 'Sign in anyway' }).click()
   await page.waitForURL(/\/login$/)
   await signIn(page, member.email, member.password)
+  console.log('handed-over guest:', guestId)
   await staysMember(page, member.id, sent)
 })
 
-test('a guest who saves their work is the same account, now a member', async ({ page }) => {
+test('a guest who saves their work from the account menu is the same account, now a member', async ({ page }) => {
   const sent = watchMethods(page)
   const guestId = await newGuest(page)
-  await page.goto(ORIGIN + '/profile')
-  const claim = page.getByTestId('guest-account-claim')
-  const email = `guest-save-${randomUUID()}@qa.slatebox.invalid`
-  await claim.getByLabel('Email address').fill(email)
-  await claim.locator('input[type=password]').fill(randomBytes(18).toString('hex'))
-  await claim.getByRole('button', { name: 'Save my Slatebox' }).click()
-  await page.waitForFunction(address => window.Meteor?.user()?.emails?.[0]?.address === address, email)
+  await page.getByRole('button', { name: 'Got it' }).click({ timeout: 3000 }).catch(() => {})
+  await page.getByRole('button', { name: /^Account, / }).first().click()
+  await page.getByRole('menuitem', { name: 'Save your work: create an account' }).click()
+  await saveYourWork(page, 'guest-save')
+  await staysMember(page, guestId, sent)
+  expect(await remove(page)).toBe(true)
+})
+
+test('a guest who opens /signup becomes that account, now a member', async ({ page }) => {
+  const sent = watchMethods(page)
+  const guestId = await newGuest(page)
+  await page.goto(ORIGIN + '/signup')
+  await saveYourWork(page, 'guest-signup')
   await staysMember(page, guestId, sent)
   expect(await remove(page)).toBe(true)
 })

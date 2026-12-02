@@ -14,6 +14,7 @@ import CONSTANTS from '../../api/common/constants'
 import { globalMessage } from '../jotai/atoms'
 import { loginDestination, rememberLoginReturn } from '../../api/common/login-return.mjs'
 import { accountKind } from '../../api/common/account-kind.mjs'
+import { handOverGuest, sessionToHandOver } from '../../api/client/guest-handover'
 import BrandBar from '../common/BrandBar'
 import { SsoForAddress, SsoSignIn, useSso } from '../sso/sso'
 import { loginReturn } from '../components/billing/pay/pay-url.mjs'
@@ -43,6 +44,8 @@ export default function Login() {
   // The address typed so far: when a team requires single sign-on for it, the password is not asked.
   const [typed, setTyped] = React.useState(email || '')
   const [ssoRequired, setSsoRequired] = React.useState(false)
+  // A guest's session from before the sign-in: their slates come with them once it is done.
+  const [guestSession] = React.useState(() => sessionToHandOver())
   // Only a member already signed in goes on: a guest (or an account still arriving) signs in here.
   const kind = useTracker(() => accountKind({ userId: Meteor.userId(), loggingIn: Meteor.loggingIn(), user: Meteor.user() }), [])
   if (kind === 'member') return <Navigate replace to={destination} />
@@ -86,11 +89,14 @@ export default function Login() {
   }
 
   // A passkey sign-in (the button or the email field's autofill) lands where a password one does.
-  const passkeySignedIn = () => {
+  const signedIn = async (token) => {
     rememberSignedIn(globalThis.localStorage)
     history(destination)
     setGlobalMessage({ visible: false })
+    const text = await handOverGuest(token)
+    if (text) setGlobalMessage({ visible: true, text, severity: 'success', autoHide: 8000 })
   }
+  const passkeySignedIn = () => signedIn(guestSession)
   const passkeyFailed = (text) => setGlobalMessage({ visible: true, text, severity: 'error', autoHide: 10000 })
 
   const performLogin = (e) => {
@@ -98,6 +104,7 @@ export default function Login() {
     if (ssoRequired) return
     const em = document.getElementById('email').value
     const pwd = document.getElementById('password').value
+    const token = sessionToHandOver() || guestSession
     Meteor.loginWithPassword(em, pwd, (err) => {
       if (err) {
         setGlobalMessage({
@@ -107,11 +114,7 @@ export default function Login() {
           autoHide: 10000,
         })
       } else {
-        rememberSignedIn(globalThis.localStorage)
-        history(destination)
-        setGlobalMessage({
-          visible: false,
-        })
+        signedIn(token)
       }
     })
   }

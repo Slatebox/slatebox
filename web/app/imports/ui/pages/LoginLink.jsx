@@ -1,6 +1,7 @@
 import React, { useEffect } from 'react'
 import { Meteor } from 'meteor/meteor'
 import { isMember } from '../../api/common/account-kind.mjs'
+import { handOverGuest, sessionToHandOver } from '../../api/client/guest-handover'
 import { useSetAtom } from 'jotai'
 import { useTracker } from 'meteor/react-meteor-data'
 import Avatar from '@mui/material/Avatar'
@@ -69,7 +70,13 @@ export default function LoginLink() {
       }
     )
     if (loginToken) {
-      Meteor.loginWithToken(loginToken)
+      // A guest who opened the link brings the slates they made as the guest.
+      const guestSession = sessionToHandOver()
+      Meteor.loginWithToken(loginToken, async (error) => {
+        if (error) return
+        const text = await handOverGuest(guestSession)
+        if (text) setGlobalMessage({ visible: true, text, severity: 'success', autoHide: 8000 })
+      })
     } else {
       logoutQuietly()
       history('/login')

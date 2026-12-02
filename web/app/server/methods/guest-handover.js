@@ -1,0 +1,44 @@
+// users.handOverGuest: right after a guest signs in to an account, the slates they made as the guest
+// come with them (the rules: imports/api/common/guest-handover.mjs; the page: imports/api/client/guest-handover.js).
+import { Meteor } from 'meteor/meteor'
+import { Accounts } from 'meteor/accounts-base'
+import { check } from 'meteor/check'
+import { DDPRateLimiter } from 'meteor/ddp-rate-limiter'
+import CONSTANTS from '../../imports/api/common/constants'
+import { Slates, SlateAccess, SlateSnapshots, SlatePresentations, SlatePresentationConversations } from '../../imports/api/common/models'
+import { SlateTrash } from '../trash/meteor'
+import { handOverGuest } from '../../imports/api/common/guest-handover.mjs'
+
+const reassign = (collection, field = 'userId', also = []) => async (fromId, toId) =>
+  collection.rawCollection().updateMany({ [field]: fromId }, { $set: { [field]: toId, ...Object.fromEntries(also.map(f => [f, toId])) } })
+    .then(result => result.modifiedCount)
+
+const deps = {
+  // eslint-disable-next-line no-underscore-dangle
+  hashToken: token => Accounts._hashLoginToken(token),
+  findGuest: hashedToken => Meteor.users.findOneAsync({ isAnonymous: true, 'services.resume.loginTokens.hashedToken': hashedToken }, { fields: { _id: 1 } }),
+  findMember: memberId => Meteor.users.findOneAsync({ _id: memberId }, { fields: { _id: 1, isAnonymous: 1, orgId: 1 } }),
+  moves: [
+    { name: 'slates', move: reassign(Slates) },
+    { name: 'snapshots', move: reassign(SlateSnapshots) },
+    { name: 'presentations', move: reassign(SlatePresentations) },
+    { name: 'presentationChats', move: reassign(SlatePresentationConversations) },
+    { name: 'shares', move: reassign(SlateAccess, 'owningUserId') },
+    // a slate in the guest's trash: the row and the slate kept in it
+    { name: 'trash', move: reassign(SlateTrash, 'userId', ['slate.userId']) },
+  ],
+  // the guest stays (a purchase made as the guest stays with it, server/pro-claim.mjs), marked with where its slates went
+  endGuestSession: (guestId, memberId) => Meteor.users.updateAsync({ _id: guestId, isAnonymous: true },
+    { $set: { 'services.resume.loginTokens': [], handedOverTo: memberId, handedOverAt: new Date() } }),
+  // the server's log: which guest went to which account, and how much came (ids only)
+  log: ({ guestId, memberId, counts }) => console.log('[guest-handover]', guestId, '->', memberId, JSON.stringify(counts)), // eslint-disable-line no-console
+}
+
+Meteor.methods({
+  async [CONSTANTS.methods.users.handOverGuest](guestToken) {
+    check(guestToken, String)
+    return handOverGuest(deps, { memberId: this.userId, guestToken })
+  },
+})
+
+DDPRateLimiter.addRule({ type: 'method', name: CONSTANTS.methods.users.handOverGuest, connectionId: () => true }, 5, 60000)

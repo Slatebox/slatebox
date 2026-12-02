@@ -38,6 +38,7 @@ import './audit/meteor'
 
 // global methods
 import './methods/users'
+import './methods/guest-handover'
 import './methods/slates'
 import './methods/workshops'
 import './methods/creative-slates'
