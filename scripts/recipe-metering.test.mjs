@@ -22,8 +22,8 @@ test('a prompt given as data reaches the model as JSON, never as "[object Object
       return { json: { label: 'Ledger' }, tokensIn: 10, tokensOut: 5 }
     },
   })
-  assert.deepEqual(await ai.json({ purpose: 'module_label', schema: SCHEMA, prompt: { module: 'ledger', files: ['a.ts', 'b.ts'] } }), { label: 'Ledger' })
-  await ai.json({ purpose: 'module_label', schema: SCHEMA, prompt: 'plain text' })
+  assert.deepEqual(await ai.json({ purpose: 'architecture_system', schema: SCHEMA, prompt: { module: 'ledger', files: ['a.ts', 'b.ts'] } }), { label: 'Ledger' })
+  await ai.json({ purpose: 'architecture_system', schema: SCHEMA, prompt: 'plain text' })
   assert.deepEqual(seen, ['{"module":"ledger","files":["a.ts","b.ts"]}', 'plain text'])
 })
 
@@ -37,9 +37,9 @@ const recipeAI = (recipeId, seen) => createRecipeAI({
 
 test('the instruction comes from the registry, first, then the material the run read', async () => {
   const seen = []
-  await recipeAI('github-architecture', seen).json({ purpose: 'module_label', schema: SCHEMA, prompt: { module: 'ledger' } })
-  assert.equal(seen[0].promptId, 'recipes.github-architecture.module_label')
-  assert.equal(seen[0].prompt, `${promptText('recipes.github-architecture.module_label')}\n\n{"module":"ledger"}`)
+  await recipeAI('github-architecture', seen).json({ purpose: 'architecture_system', schema: SCHEMA, prompt: { module: 'ledger' } })
+  assert.equal(seen[0].promptId, 'recipes.github-architecture.architecture_system')
+  assert.equal(seen[0].prompt, `${promptText('recipes.github-architecture.architecture_system')}\n\n{"module":"ledger"}`)
   // values fill the instruction; a purpose several recipes share is one prompt (the Slack thread reading)
   await recipeAI('slack-timeline', seen).json({ purpose: 'ledger', schema: SCHEMA, values: { channelName: 'launch' }, prompt: '## T1' })
   assert.equal(seen[1].promptId, 'recipes.ledger')
@@ -49,7 +49,7 @@ test('the instruction comes from the registry, first, then the material the run 
   await recipeAI('someone-elses', seen).json({ purpose: 'guess', schema: SCHEMA, prompt: 'just this' })
   assert.deepEqual([seen[2].promptId, seen[2].prompt], ['recipes.someone-elses.guess', 'just this'])
   assert.equal(instructionId(REGISTRY, 'github-architecture', 'system'), null, 'the system text is never an instruction')
-  assert.equal(instructionId(null, 'github-architecture', 'module_label'), null)
+  assert.equal(instructionId(null, 'github-architecture', 'architecture_system'), null)
 })
 
 test('an administrator\'s published version is what the recipe sends', async (t) => {
@@ -65,7 +65,8 @@ test('an administrator\'s published version is what the recipe sends', async (t)
 
 test('every recipe that asks the agent has its instruction in the registry, and none keeps it in its run', () => {
   const sites = [
-    ['github-architecture', 'module_label', 'github-architecture/run.mjs'], ['github-pr-impact', 'pr_summary', 'github-pr-impact/run.mjs'],
+    ['github-architecture', 'architecture_system', 'github-architecture/architect.mjs'], ['github-architecture', 'architecture_container', 'github-architecture/architect.mjs'],
+    ['github-pr-impact', 'pr_summary', 'github-pr-impact/run.mjs'],
     ['linear-roadmap', 'roadmap_week', 'linear-roadmap/run.mjs'], ['slack-digest', 'summary', 'slack-digest/run.mjs'],
     ['slack-concepts', 'clusters', 'slack-concepts/run.mjs'], ['google-sheet-board', 'columns', 'google-sheet-board/map.mjs'],
     ['google-design-doc', 'draft', 'google-design-doc/run.mjs'], ['webhook-render', 'text', 'webhook-render/run.mjs'],
@@ -103,7 +104,7 @@ test('one answer in the wrong shape fails that call only; a refusal stops the ru
     return { json: { label: `m${n}`, purpose: '' }, tokensIn: 10, tokensOut: 5 }
   }
   const ai = createRecipeAI({ instance: { ownerId: 'u1' }, recipeId: 'github-architecture', budget: createBudget(budgetLimits('high')), complete, log: (level, code) => lines.push(code) })
-  const ask = () => ai.json({ purpose: 'module_label', prompt: 'x', schema: { type: 'object' } })
+  const ask = () => ai.json({ purpose: 'architecture_system', prompt: 'x', schema: { type: 'object' } })
   assert.deepEqual(await ask(), { label: 'm1', purpose: '' })
   assert.equal(await ask(), null, 'the unusable answer')
   assert.equal(ai.refused(), null, 'not a refusal: the next call is still asked')

@@ -124,6 +124,12 @@ export const SURFACES = defineSurfaces([
   // (metering/agent-allowance.mjs AGENT_FEATURES), then Pro credits, a balance or the person's own key.
   { id: 'projects.organize', title: 'Organizing a project\u2019s slates', follows: 'chat', needs: ['tools'], requestFeatures: ['project-organize'], meterFeatures: ['project-organize'], estimate: 6000, ceiling: 80000 },
   { id: 'recipes', title: 'Recipes: keeping project slates up to date', follows: 'connectors', needs: ['tools'], requestFeatures: ['recipes'], meterFeatures: ['recipes'] },
+  // Living architecture's architect (enterprise/recipes/github-architecture/architect.mjs, 2026-12-01): one run asks at
+  // most 8 forced calls over a repository's folder and file names (never code), metered as one action under its own key
+  // so the free agent allowance pays for it first (metering/agent-allowance.mjs AGENT_FEATURES), then Pro credits, a
+  // balance or the person's own key. Its requests are recipe requests (the recipes row picks the model).
+  // Not a choice people make (useKey false): the recipes row picks its model; this row only meters it.
+  { id: 'recipes.architecture', title: 'Living architecture: describing a repository', follows: 'recipes', needs: ['tools'], useKey: false, bindable: false, requestFeatures: [], meterFeatures: ['architecture'], estimate: 20000, ceiling: 500000 },
   // The interview (About you): the agent asks about the person's work, one question a turn, and proposes facts
   // with its remember tool for the person to keep. A conversation turn, metered as one (chat's estimate and ceiling).
   { id: 'interview', title: 'Getting to know you (the interview)', follows: 'chat', needs: ['tools'], requestFeatures: ['interview'], meterFeatures: ['interview'], estimate: 2000, ceiling: 50000 },

@@ -110,7 +110,8 @@ test('what: the agent on a slate, the canvas, board drafts and their conversatio
   // Restated (picture or document to diagram, 2026-11-30): reading a picture or document into a diagram is one too.
   // Restated (walkthroughs, 2026-12-01): a saved walkthrough's transcript and its chapter titles and summary are two
   // (free gets a few walkthroughs with transcripts; Pro covers the rest).
-  assert.deepEqual([...AGENT_FEATURES], ['welcome', 'generation', 'workshop', 'lane-chat', 'map-chat', 'shape', 'project-organize', 'picture-diagram', 'walkthrough-listen', 'walkthrough'])
+  // Restated (Living architecture, owner 2026-12-01): its architect describing a repository is one too; other recipes are not.
+  assert.deepEqual([...AGENT_FEATURES], ['welcome', 'generation', 'workshop', 'lane-chat', 'map-chat', 'shape', 'project-organize', 'picture-diagram', 'walkthrough-listen', 'walkthrough', 'architecture'])
   for (const feature of AGENT_FEATURES) assert.equal(decide(member, { feature }).route, 'allowance', feature)
   for (const feature of [...VOICE_METER_FEATURES, ...PLAN_PAID_FEATURES, 'presentation', 'library-refine', 'connectors', 'recipes', 'image-search', 'image-generation', 'call-recap']) {
     assert.ok(!AGENT_FEATURES.includes(feature), feature)

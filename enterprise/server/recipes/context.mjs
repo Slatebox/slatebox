@@ -9,6 +9,7 @@
 import { validate } from '/server/actions/schema.mjs'
 import { eventSchema } from '../../common/recipes/events.mjs'
 import { logLine, RECIPE_LIMITS } from './queue.mjs'
+import { noteId } from './reconcile.mjs'
 
 export const CURSOR_BYTES = 64 * 1024
 // dataBytes holds a recipe built from words (engine 'custom') to small rows; a built-in recipe is
@@ -107,7 +108,8 @@ export function createRecipeContext({ instance, run, manifest, signal = null, cl
     // refused(): why the agent stopped answering for the rest of this run (budget, allowance, a provider's no), else null
     ai: Object.freeze({ json: (request) => ai.json(request), refused: () => ai.refused?.() ?? null }),
     ledger: Object.freeze(ledger),
-    slates: Object.freeze({ read: (role, key = '') => readSlate(role, key), mermaid: (slateId, options = { canonical: true }) => mermaid(slateId, options), ...(boardState && { boardState: (role, key = '') => boardState(role, key) }) }),
+    // noteId(key): the id the recipe's note for a key has on its slates (reconcile R1), to read it back
+    slates: Object.freeze({ read: (role, key = '') => readSlate(role, key), noteId: (key) => noteId(manifest.idPrefix, key), mermaid: (slateId, options = { canonical: true }) => mermaid(slateId, options), ...(boardState && { boardState: (role, key = '') => boardState(role, key) }) }),
     // The project the recipe keeps (names, ids and dates only): its slates and the recipes in it.
     ...(project && { project: Object.freeze({ listSlates: (options) => project.listSlates(options), recipes: () => project.recipes() }) }),
     setCursor(patch) {

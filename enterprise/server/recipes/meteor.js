@@ -25,7 +25,7 @@ import { suggestions as suggestionStore } from '/server/agents/suggestions-meteo
 import { resolvePresentationSlate } from '/server/methods/creative-slates'
 import req from '/server/methods/ai/req'
 import { PROMPT_IDS, promptText } from '/server/ai-control/prompts/index.mjs'
-import { runAIAction } from '/server/metering/context.mjs'
+import { countAgentRequest, runAIAction } from '/server/metering/context.mjs'
 import { presence } from '/server/presence/meteor'
 import { loadMasterKey, open as openSealed, seal } from '/server/metering/vault.mjs'
 import { SlateEvents } from '/server/slate-save.js'
@@ -285,7 +285,7 @@ export function startRecipes({ via = null, isUnlocked = () => true, projects, re
   }
   runner = createRunner({
     store, queue, clock, recipeFor, projects, switches, vendors, slates: slatesAdapter(), presence, permissions, outbound, intercepts,
-    complete: completeWith(), prompts: RECIPE_PROMPTS, withAI: withRecipeAI(runAIAction, (instance) => recipeFor(instance)?.manifest || null), audit, notify, onPaused: tellOwner, firstName, quarantine: (value) => quarantine(value), origin: appOrigin,
+    complete: completeWith(), prompts: RECIPE_PROMPTS, claimUse: () => countAgentRequest(), withAI: withRecipeAI(runAIAction, (instance) => recipeFor(instance)?.manifest || null), audit, notify, onPaused: tellOwner, firstName, quarantine: (value) => quarantine(value), origin: appOrigin,
     budgetOverrides: () => Meteor.settings.selfHosted?.recipes?.budgets || null,
     onUnexpected: (error, where) => console.warn('[recipes] run failed', where.recipeId, where.runId, String(error?.stack || error).split('\n').slice(0, 6).join(' | ')),
     // Living architecture's Diagrams as code follow its slates after each of its runs (the service is made below)

@@ -7,9 +7,10 @@
 //
 // What it pays for: asking the agent on a slate (the conversation, its drafts and edits), drawing on
 // the canvas, board drafts and the lane and map conversations, custom shapes, organizing a project's
-// slates, and a walkthrough's transcript and summary (AGENT_FEATURES).
+// slates, a walkthrough's transcript and summary, and Living architecture's architect describing a
+// repository (AGENT_FEATURES).
 // Not: talking by voice, images, presentations (they have their own free plan), library review,
-// outside agents and recipes, and never Slatebox Live (its listening and building are a paid plan's
+// outside agents and other recipes, and never Slatebox Live (its listening and building are a paid plan's
 // own features, policy.mjs PLAN_PAID_FEATURES). Self-host has no meter, so none of this runs there.
 //
 // Bounds, each kept with one conditional update so requests at the same moment cannot pass them:
@@ -46,7 +47,9 @@ import { proPriceWords } from '../../imports/api/pro/prices.mjs'
 // to text, at the speech-to-text model's price per minute) and its chapter titles and summary
 // ('walkthrough'), one request each (owner 2026-12-01: free gets a few walkthroughs with transcripts,
 // Pro covers the rest).
-export const AGENT_FEATURES = Object.freeze(['welcome', 'generation', 'workshop', 'lane-chat', 'map-chat', 'shape', 'project-organize', 'picture-diagram', 'walkthrough-listen', 'walkthrough'])
+// 'architecture': Living architecture's architect (owner 2026-12-01: its synthesis comes from the free
+// allowance first), one use a run that asks the agent (enterprise/server/recipes/metering.mjs claim).
+export const AGENT_FEATURES = Object.freeze(['welcome', 'generation', 'workshop', 'lane-chat', 'map-chat', 'shape', 'project-organize', 'picture-diagram', 'walkthrough-listen', 'walkthrough', 'architecture'])
 
 // The one place the defaults live. The operator changes them with settings.metering.agentAllowance
 // (checked at start) and an administrator in Admin → AI control → Free agent allowance (stored in the

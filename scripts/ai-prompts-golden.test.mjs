@@ -68,6 +68,9 @@
 // settings), and moving a team (team.export, teamImports.*) became a tool-only toolset to keep the index in its budget;
 // the three exec sites (exec:first, exec:fix, exec:noChange) were recorded again, no prompt text changed, every other
 // site kept its bytes.
+// Living architecture's architect (2026-12-01) replaced recipes:github-architecture:module_label (naming a folder from its
+// file names) with two sites born in the registry (recipes:github-architecture:architecture_system, :architecture_container):
+// recorded new; every other site kept its bytes.
 // Picture or document to diagram (2026-11-30) added four sites (vision:picture, vision:pdf, vision:document,
 // vision:revise): a picture, a PDF, a document's words and a draft, each with the person's words apart as data;
 // every other site kept its bytes.

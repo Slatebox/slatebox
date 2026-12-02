@@ -81,7 +81,9 @@ export const manifest = Object.freeze({
   ]),
   events: Object.freeze(['architecture.updated', 'architecture.new_dependency', 'architecture.cycle_detected', 'architecture.renamed']),
   intercepts: Object.freeze(['graph.ready', 'output.ready']),
-  cost: Object.freeze({ class: 'high', tokensPerRun: [0, 32000], vendorCallsPerRun: [2, 200] }),
+  cost: Object.freeze({ class: 'high', tokensPerRun: [0, 64000], vendorCallsPerRun: [2, 200] }),
+  // the architect's requests are charged as 'architecture': the free agent allowance first (metering.mjs recipeFeature)
+  aiFeature: 'architecture',
   // The install wizard (enterprise/common/recipes/install-plan.mjs): what it picks and asks, and its defaults.
   install: { projectName: 'Living architecture', picks: ['repos'], options: ['keepInRepo', 'labels'], defaults: { keepInRepo: true }, pickDefaults: { repos: 'all-if-at-most-max' }, access: 'Slatebox reads your code and its history. It writes only to one branch, slatebox/architecture, and only to docs/architecture/, if you keep the diagrams in the repo.', updates: 'Update on every push and nightly' },
   // settings an earlier version had, dropped from a saved config before it is checked (the views no

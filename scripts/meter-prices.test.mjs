@@ -91,8 +91,11 @@ test('fixed prices, estimates and per-action ceilings', () => {
     // Walkthroughs (2026-12-01): one forced call naming the chapters, and a full-length recording's listening at the
     // dearest price (the real hold is the recording's own length at its model's price)
     walkthrough: 3000, 'walkthrough-listen': 120_000,
+    // Living architecture's architect (2026-12-01): one action of at most 8 forced calls over a repository's names
+    architecture: 20_000,
   })
   assert.equal(actionCeilingMicros('walkthrough-listen'), 240_000)
+  assert.equal(actionCeilingMicros('architecture'), 500_000)
   assert.equal(actionCeilingMicros('project-organize'), 80_000)
   assert.equal(actionCeilingMicros('picture-diagram'), 200_000)
   assert.equal(actionCeilingMicros('interview'), 50_000)

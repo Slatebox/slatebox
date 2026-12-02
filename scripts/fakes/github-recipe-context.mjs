@@ -49,9 +49,9 @@ export function testBudget(limits = { vendorCalls: 200, tokensIn: 60000, tokensO
 
 /**
  * A context for one run. options: { github (fake), installationId, config, cursor, trigger, ledger,
- * ai: (request) → object|null, budget, now, slates: { read, mermaid } }
+ * ai: (request) → object|null, claim: () → bool (the agent allowance's answer), budget, now, slates: { read, mermaid } }
  */
-export function createTestContext({ github, installationId = '42', instance = {}, config = {}, cursor = {}, trigger = { kind: 'manual' }, ledger = memoryLedger(), ai = null, budget = testBudget(), now = () => Date.parse('2026-11-27T12:00:00Z'), slates = null, runId = 'run-1', mode = 'run' } = {}) {
+export function createTestContext({ github, installationId = '42', instance = {}, config = {}, cursor = {}, trigger = { kind: 'manual' }, ledger = memoryLedger(), ai = null, claim = async () => true, budget = testBudget(), now = () => Date.parse('2026-11-27T12:00:00Z'), slates = null, runId = 'run-1', mode = 'run' } = {}) {
   const events = []
   const log = []
   const aiCalls = []
@@ -65,6 +65,8 @@ export function createTestContext({ github, installationId = '42', instance = {}
     now,
     vendor: { github: session },
     ai: {
+      // one use of the free agent allowance (else credits or an own key) for a run that asks the agent
+      claim: async () => claim(),
       async json(request) {
         aiCalls.push(request)
         if (!ai) return null
@@ -73,7 +75,7 @@ export function createTestContext({ github, installationId = '42', instance = {}
       },
     },
     ledger,
-    slates: slates || { read: async () => null, mermaid: async () => null },
+    slates: slates || { read: async () => null, mermaid: async () => null, noteId: (key) => `ga_${key}` },
     setCursor(patch) {
       state.cursor = { ...state.cursor, ...structuredClone(patch) }
     },

@@ -418,6 +418,21 @@ export function rulesSpec(model, { config = {}, context = {} } = {}) {
     return w
   }
   for (const c of containers) {
+    // the agent's parts of this container (config.components, architect.mjs: checked to own each of its
+    // files exactly once), with their names, purposes and the keys they keep
+    const given = config.components?.[ctrKey.get(c)]
+    if (given?.length) {
+      const parent = ctrKey.get(c)
+      const list = []
+      for (const g of given) {
+        const key = g.key || keys.component(repo, slug(c.name), g.name)
+        for (const f of g.files) fileOwner.set(f, key)
+        elements.push({ key, kind: 'component', name: g.name, parent, role: g.role || componentRole({ dirs: [...new Set(g.files.map(dirname))] }, ev), purpose: g.purpose, tech: c.tech || '', owns: globsFor(g.files, all), files: g.files.length, tags: g.files.some((f) => (c.shared || []).includes(f)) ? ['shared'] : [] })
+        list.push(key)
+      }
+      components[parent] = list
+      continue
+    }
     if (c.kind !== 'code' || c.files.length < MIN_COMPONENT_FILES) continue
     const groups = componentGroups(c.files, weightOf)
     if (groups.length < SPEC_LIMITS.componentsMin) continue
@@ -550,6 +565,13 @@ export function rulesSpec(model, { config = {}, context = {} } = {}) {
       const v = vendorFor({ env: k })
       if (v && externalOf.has(v.id)) flow(ctrKey.get(c), externalOf.get(v.id), INTENTS[v.category] || 'uses', 'HTTPS', [{ kind: 'env', ref: k }])
     }
+  }
+
+  // names and purposes the agent (or a person) gave, by key: the keys stay
+  for (const e of elements) {
+    const named = config.names?.[e.key]
+    if (named?.name) e.name = named.name
+    if (named?.purpose) e.purpose = named.purpose
   }
 
   // views

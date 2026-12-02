@@ -27,10 +27,13 @@ An agent request is one ask of the agent on Slatebox's own models:
 - drawing on the canvas, the agent on a note and board drafts (`workshop`),
 - the lane and map board conversations (`lane-chat`, `map-chat`),
 - custom shapes (`shape`),
-- Auto-organize with the agent on a project (`project-organize`).
+- Auto-organize with the agent on a project (`project-organize`),
+- Living architecture's agent describing a repository (`architecture`; one request a run that asks it,
+  however many parts it describes; a run with nothing new to describe takes none, and with none left the
+  architecture is drawn from the code's structure alone).
 
 It never covers talking by voice, image search or image generation, presentations (they have their own free
-plan), library review, outside agents, recipes, or Slatebox Live (listening to calls and building a slate
+plan), library review, outside agents, other recipes, or Slatebox Live (listening to calls and building a slate
 from them, a paid plan's own feature). A request a person's own key serves never uses it. People with Pro
 credits use their credits.
 

@@ -82,7 +82,7 @@ const validDesired = (desired) => desired && Array.isArray(desired.slates)
  *         budgetOverrides, limits }
  */
 export function createRunner(deps) {
-  const { store, queue, clock = Date.now, recipeFor, projects, switches, vendors = new Map(), slates, presence = null, permissions, outbound, intercepts = null, complete, prompts = null, withAI = (_i, fn) => fn(), audit = async () => {}, notify = async () => {}, onPaused = async () => {}, firstName = async () => null, quarantine = (v) => v, origin = () => '', budgetOverrides = () => null, limits = RECIPE_LIMITS } = deps
+  const { store, queue, clock = Date.now, recipeFor, projects, switches, vendors = new Map(), slates, presence = null, permissions, outbound, intercepts = null, complete, prompts = null, withAI = (_i, fn) => fn(), audit = async () => {}, notify = async () => {}, onPaused = async () => {}, firstName = async () => null, quarantine = (v) => v, origin = () => '', budgetOverrides = () => null, limits = RECIPE_LIMITS, claimUse = async () => true } = deps
 
   const emitSafe = (event) => outbound?.emit(event).catch(() => [])
 
@@ -614,7 +614,7 @@ export function createRunner(deps) {
     let partial = null
     const principal = recipePrincipal(instance, run._id, manifest)
     const vendorSessions = await openVendors(instance, manifest, signal, budget)
-    const ai = createRecipeAI({ instance, recipeId: manifest.id, budget, complete, prompts, signal, onRefused: (code) => { partial = partial || (code === 'budget' ? 'budget' : 'ai_refused') }, log: say })
+    const ai = createRecipeAI({ instance, recipeId: manifest.id, budget, complete, prompts, signal, claimUse, onRefused: (code) => { partial = partial || (code === 'budget' ? 'budget' : 'ai_refused') }, log: say })
     const { ctx, log: recipeLog, emitted, cursor, cursorChanged } = createRecipeContext({
       instance, run, manifest, signal, clock, budget, vendors: vendorSessions, ai, store, quarantine,
       readSlate: async (role, key = '') => {

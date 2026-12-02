@@ -60,7 +60,14 @@ export const runsWithoutAgent = (instance, manifest) => (instance?.recipeId === 
 export const withRecipeAI = (runAIAction, manifestFor = () => null) => (instance, fn) =>
   (runsWithoutAgent(instance, manifestFor(instance))
     ? fn(null)
-    : runAIAction({ feature: AI_FEATURE, userId: instance.ownerId, detached: true, countsAsDraft: false }, fn))
+    : runAIAction({ feature: recipeFeature(manifestFor(instance)), userId: instance.ownerId, detached: true, countsAsDraft: false }, fn))
+
+/**
+ * The meter feature a recipe's run is charged as: 'recipes', or the manifest's own aiFeature when the
+ * owner put that recipe's agent in the free agent allowance (Living architecture's architect:
+ * 'architecture', owner 2026-12-01: the free allowance first, then credits or an own key).
+ */
+export const recipeFeature = (manifest) => (typeof manifest?.aiFeature === 'string' && manifest.aiFeature ? manifest.aiFeature : AI_FEATURE)
 
 // A rough token count for budgeting before the call (4 characters a token).
 export const estimateTokens = (text) => Math.ceil(String(text || '').length / 4)
@@ -72,8 +79,24 @@ export const estimateTokens = (text) => Math.ceil(String(text || '').length / 4)
  *   budget   the run's budget (budgets.mjs)
  *   onRefused(code)  the run ends partial with this reason
  */
-export function createRecipeAI({ instance, recipeId, budget, complete, prompts = null, signal = null, onRefused = () => {}, log = () => {} }) {
+export function createRecipeAI({ instance, recipeId, budget, complete, prompts = null, signal = null, onRefused = () => {}, log = () => {}, claimUse = async () => true }) {
   let refused = null
+  let claimed = null
+  // A run that will ask its agent takes one use first (context.mjs countAgentRequest: on the free
+  // agent allowance a use of today's; with credits or an own key, nothing to count). false: none is
+  // left, the run keeps its deterministic part (ai_refused).
+  async function claim() {
+    if (refused) return false
+    if (claimed === null) {
+      claimed = Boolean(await claimUse())
+      if (!claimed) {
+        refused = 'allowance'
+        onRefused('ai_refused')
+        log('warn', 'ai_allowance', 'No agent requests are left today; the run draws what the code shows.')
+      }
+    }
+    return claimed
+  }
   async function json({ prompt, values = {}, schema, maxIn = AI_CALL_LIMITS.maxIn, maxOut = 2000, purpose }) {
     if (refused) return null
     if (typeof purpose !== 'string' || !AI_CALL_LIMITS.purpose.test(purpose)) throw new Error('ctx.ai.json needs a purpose (lowercase words)')
@@ -114,5 +137,5 @@ export function createRecipeAI({ instance, recipeId, budget, complete, prompts =
       return null
     }
   }
-  return { json, refused: () => refused }
+  return { json, claim, refused: () => refused }
 }

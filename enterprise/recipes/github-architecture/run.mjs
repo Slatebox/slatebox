@@ -5,20 +5,22 @@
 // inbound call names all), read its facts at the default branch's head as cheaply as possible
 // (scan.mjs), build the model, compare it with the last one, and draw the architecture from its spec
 // (rules.mjs rulesSpec: people, the system, outside systems, containers, components and stores, every
-// flow with evidence; synthesize is where the agent's spec comes in). The spec is built again only
-// when the code changed; a run on the same commit draws from the spec it kept.
+// flow with evidence), written by the architect agent when it may (architect.mjs). The spec is built
+// again only when the code changed, or when a person renamed a box on a slate (their name is kept as
+// a fixed fact); a run on the same commit draws from the spec it kept.
 //
 // Ledger rows (this instance's): facts:<repo> (paths and names), model:<repo>, spec:<repo>,
+// architect:<repo> (the agent's last answer and its structure), overrides:<repo> (a person's names),
 // flows:<repo> (each view's line state, for calm lines), chg:<repo>:<sha>:<what> (the What changed
 // cards). The cursor keeps shas and deploy stamps.
 import { buildModel, diffModels } from '/imports/api/common/architecture/model.mjs'
-import { rulesSpec } from '/imports/api/common/architecture/rules.mjs'
 import { SPEC_VERSION } from '/imports/api/common/architecture/spec.mjs'
 import { factsAt } from '/imports/api/common/architecture/scan.mjs'
 import { commitUrl, shortSha } from '../_github-code/look.mjs'
 import { apiSurface, changeBoards, changeRows, serviceMap } from './render.mjs'
 import { specViews } from './views.mjs'
 import { specFolders } from './folders.mjs'
+import { architectSpec, readOverrides } from './architect.mjs'
 
 const MERGE_LINE = /^Merge pull request #(\d+) from \S+(?:\n+([^\n]+))?/
 
@@ -32,18 +34,38 @@ function reposOf(trigger, config) {
   return all
 }
 
-/**
- * The spec a repository is drawn from. The seam where the agent writes it (architect step): for now
- * the rules spec, unchanged. ctx: the run's context (ctx.ai, its budget); model: buildModel's, with
- * fileEdges; spec: rulesSpec(model). → { spec, partial: null | 'ai_refused' }
- */
-export async function synthesize(ctx, model, spec) {
-  return { spec, partial: null }
+/** The spec of a model: the architect's (architect.mjs), kept in the ledger with its state. */
+async function specOf(ctx, repo, model, context, config, sourceRef) {
+  const stored = (await ctx.ledger.get(`architect:${repo}`)) ?? null
+  const overrides = (await ctx.ledger.get(`overrides:${repo}`)) ?? {}
+  const made = await architectSpec(ctx, { model, context, config, stored, overrides })
+  if (made.calls) ctx.log('info', 'architect', `${repo}: the agent described the architecture in ${made.calls} request${made.calls === 1 ? '' : 's'}${made.partial ? ' (in part)' : ''}`)
+  await ctx.ledger.upsert([
+    { key: `architect:${repo}`, kind: 'architect', data: made.state },
+    { key: `spec:${repo}`, kind: 'spec', data: made.spec, sourceRef },
+  ])
+  return made
 }
 
-/** The spec of a model: the rules spec, then synthesize. */
-async function specOf(ctx, model, context, config) {
-  return synthesize(ctx, model, rulesSpec(model, { context, config: { tooling: config.tooling || [] } }))
+/** The boxes of each view a person may have renamed: [{ role, key, keys }] from the spec drawn. */
+const viewsOf = (spec) => [
+  { role: 'arch-context', key: spec.repo, keys: spec.views.context },
+  { role: 'arch-containers', key: spec.repo, keys: [...spec.views.containers, ...spec.views.context.filter((k) => !k.startsWith('sys:'))] },
+  ...Object.entries(spec.views.components || {}).map(([key, keys]) => ({ role: 'arch-components', key, keys })),
+]
+
+/** Names a person typed on the slates since the last run, added to overrides:<repo>. → whether any changed. */
+async function takeOverrides(ctx, repo) {
+  const spec = await ctx.ledger.get(`spec:${repo}`)
+  const state = await ctx.ledger.get(`architect:${repo}`)
+  if (!spec?.views || !state?.drawn) return false
+  const found = await readOverrides(ctx, viewsOf(spec), state.drawn)
+  const now = (await ctx.ledger.get(`overrides:${repo}`)) ?? { names: {} }
+  const names = { ...(now.names || {}), ...found }
+  if (JSON.stringify(names) === JSON.stringify(now.names || {})) return false
+  await ctx.ledger.upsert([{ key: `overrides:${repo}`, kind: 'overrides', data: { names } }])
+  ctx.log('info', 'overrides', `${repo}: kept ${Object.keys(found).length} name${Object.keys(found).length === 1 ? '' : 's'} a person gave on the slates`)
+  return true
 }
 
 export default async function run(ctx) {
@@ -67,13 +89,14 @@ export default async function run(ctx) {
     const kept = scan.mode === 'same' ? await ctx.ledger.get(`model:${repo}`) : null
     if (kept) {
       ctx.log('info', 'unchanged', `${repo} is at ${shortSha(head.sha)} as before`)
-      // a spec kept from before this version (or none yet): built again from the facts kept (no vendor call)
+      // a spec kept from before this version (or none yet), or a box a person renamed: built again from
+      // the facts kept (no vendor call; a person's name alone asks no agent)
+      const renamed = await takeOverrides(ctx, repo)
       const spec = await ctx.ledger.get(`spec:${repo}`)
-      if (spec?.version !== SPEC_VERSION || spec.sha !== kept.sha) {
+      if (renamed || spec?.version !== SPEC_VERSION || spec.sha !== kept.sha) {
         const full = buildModel({ repo, sha: kept.sha, facts: scan.facts, context: scan.context, config })
-        const made = await specOf(ctx, full, scan.context, config)
+        const made = await specOf(ctx, repo, full, scan.context, config, commitUrl(repo, kept.sha))
         if (made.partial) partial = made.partial
-        await ctx.ledger.upsert([{ key: `spec:${repo}`, kind: 'spec', data: made.spec, sourceRef: commitUrl(repo, kept.sha) }])
       }
       continue
     }
@@ -88,9 +111,9 @@ export default async function run(ctx) {
       // (file-to-file imports are rebuilt from the facts whenever they are needed: not kept twice)
       { key: `model:${repo}`, kind: 'model', data: { ...model, fileEdges: undefined }, sourceRef: commitUrl(repo, head.sha) },
     ])
-    const made = await specOf(ctx, model, scan.context, config)
+    await takeOverrides(ctx, repo)
+    const made = await specOf(ctx, repo, model, scan.context, config, commitUrl(repo, head.sha))
     if (made.partial) partial = made.partial
-    await ctx.ledger.upsert([{ key: `spec:${repo}`, kind: 'spec', data: made.spec, sourceRef: commitUrl(repo, head.sha) }])
     if (scan.skipped?.length) ctx.log('warn', 'files_skipped', `${scan.skipped.length} files over 1 MB in ${repo} were not read`)
     ctx.log('info', `scan_${scan.mode}`, `${repo} @ ${shortSha(head.sha)}: ${model.modules.length} modules, ${model.services.length} services, ${model.endpoints.length} endpoints`)
 
