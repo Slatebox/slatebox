@@ -33,8 +33,10 @@ export default function buildFallbackPresentation(presentationData, name, { scen
  *
  * `keep`, for a follower: the presenter's own deck, whose step numbers must stay the
  * presenter's; only the cards are brought up to date.
+ * `inOrder`, for a kept deck (saved, edited by hand, published): its own steps in its own order;
+ * no lane is moved or added, only the cards of the lanes it frames are brought up to date.
  */
-export function reconcileViewpoints(viewpoints, presentationData, scenes = [], { keep = false } = {}) {
+export function reconcileViewpoints(viewpoints, presentationData, scenes = [], { keep = false, inOrder = false } = {}) {
   const known = layoutIds(presentationData)
   const byLane = new Map(scenes.map((scene) => [String(scene.nodeIds[0]), scene]))
   const workshopPart = (id) => byLane.has(id) || id.startsWith('card-') || id.startsWith('image-')
@@ -44,7 +46,7 @@ export function reconcileViewpoints(viewpoints, presentationData, scenes = [], {
     return lanes.length === 1 ? lanes[0] : undefined
   }
   let sequence = viewpoints || []
-  if (!keep && byLane.size) {
+  if (!keep && !inOrder && byLane.size) {
     const isLane = sequence.map((viewpoint) => Boolean(laneOf(viewpoint)))
     const ordered = scenes.flatMap((scene) => {
       const lane = String(scene.nodeIds[0])

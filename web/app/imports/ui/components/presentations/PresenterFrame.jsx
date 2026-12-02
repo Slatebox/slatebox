@@ -4,7 +4,9 @@ import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import Typography from '@mui/material/Typography'
 import CloseIcon from '@mui/icons-material/Close'
+import { useSetAtom } from 'jotai'
 import useCanvasTheme from '../../common/useCanvasTheme'
+import { presentersOnScreen } from '../../jotai/atoms'
 import { CANVAS, canvasMode } from '../../common/canvasTheme.mjs'
 
 /**
@@ -32,6 +34,13 @@ export default function PresenterFrame({ open, label = 'Presentation', title, st
   const [stage, setStage] = useState(null)
   const mode = useCanvasTheme(() => (immersive ? null : stage), () => background, [stage, background, immersive])
   const surface = !immersive && canvasMode(mode, background) === 'dark' ? CANVAS.dark.background : background
+  // While this frame is open the app's own offers (InstallAppPrompt) keep off the stage.
+  const setPresenters = useSetAtom(presentersOnScreen)
+  useEffect(() => {
+    if (!open) return undefined
+    setPresenters((count) => count + 1)
+    return () => setPresenters((count) => Math.max(0, count - 1))
+  }, [open])
   useEffect(() => {
     if (!open) return undefined
     let entered = false

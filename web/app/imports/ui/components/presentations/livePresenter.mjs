@@ -10,6 +10,7 @@
 import { STYLES } from './presentationStyles.mjs'
 import { loadSlateFaces } from './slateFaces.mjs'
 import { stepTarget } from './presentationCamera.mjs'
+import { litWithGround, slateNoteBoxes } from './presentationDim.mjs'
 
 const LOCKED = { allowDrag: false, allowMenu: false, allowContext: false, allowResize: false, showMenu: false }
 const CALM_MOTION = { arc: 'prezi', pace: 1, reveal: 'fade', rollMax: 0 }
@@ -41,13 +42,15 @@ export function presentedSlate(slateJSON) {
 /**
  * What each of the slate's notes shows on step `index`: 1 lit, the deck's dim, 0 for a worn
  * style's note of another step (revealed on its own step), decoration always (fainter on a deep
- * zoom). `ids` are the slate's note ids. → Map id → opacity.
+ * zoom). `ids` are the slate's note ids. A lit note's ground (the backdrop it is drawn on) and the
+ * labels in its row stay lit (presentationDim.mjs: `notes` = { boxes, labels }), so a dimmed
+ * backdrop never takes the contrast of the words on it. → Map id → opacity.
  */
-export function emphasis(deck, index, ids) {
+export function emphasis(deck, index, ids, notes = null) {
   const step = deck.steps[index]
   const { dim: styleDim } = motionOf(deck)
   const dim = step?.dim ?? styleDim
-  const lit = !step || step.lit === 'all' ? null : new Set(step.lit)
+  const lit = !step || step.lit === 'all' ? null : litWithGround(step.lit, notes?.boxes, { labels: notes?.labels })
   const hidden = new Set(step?.hide || [])
   const decor = new Set(deck.decor || [])
   const out = new Map()
@@ -166,6 +169,8 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
   camera.configure({ viewport: size, rollHost: roll, hostSide: side })
   const nodeEl = (id) => slate.nodes?.one?.(id)?.svgGroup?.node || canvas.querySelector(`g[data-node-id="${id}"]`)
   const ids = presented.nodes.map((node) => String(node.options?.id)).filter((id) => id && id !== 'undefined')
+  // Where each note is and which are labels: what keeps a lit note's ground and row lit.
+  const notes = slateNoteBoxes(presented.nodes)
 
   let current = -1
   let flight = null
@@ -187,7 +192,7 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
     el.style.opacity = text
   }
   function paint(index, { hideOwn = false } = {}) {
-    const levels = emphasis(deck, index, ids)
+    const levels = emphasis(deck, index, ids, notes)
     const own = new Set(deck.steps[index]?.own || [])
     levels.forEach((level, id) => {
       const el = nodeEl(id)
@@ -209,7 +214,7 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
 
   // The step's own notes (a worn style's cards and captions) come in once the camera lands.
   function reveal(index, own) {
-    const levels = emphasis(deck, index, ids)
+    const levels = emphasis(deck, index, ids, notes)
     ;[...own].forEach((id, k) => {
       const el = nodeEl(id)
       if (!el) return

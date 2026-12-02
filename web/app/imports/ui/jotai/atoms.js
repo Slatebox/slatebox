@@ -29,6 +29,9 @@ export const conversationOpen = atom((get) => get(conversationOpenBase), (get, s
 })
 
 export const isPresentOpen = atom(false)
+// How many presenter frames are on screen (a presentation, a live one, a walkthrough): the app's
+// own offers (installing Slatebox) wait while one is.
+export const presentersOnScreen = atom(0)
 
 export const callObj = atom(null)
 export const canManageHuddleTranscription = atom(false)

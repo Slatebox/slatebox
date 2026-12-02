@@ -1,0 +1,158 @@
+// Presentation polish for the public "Slatebox vs Miro" deck (2026-12-02):
+// 1. A step's dimming never takes the contrast its lit words are read with: the dark backdrop a lit
+//    row sits on stays lit (the rest fades toward it), and the row's label stays lit.
+// 2. A kept deck plays its own steps, in its own order, in its own style, whether or not the slate
+//    has boards; the boards' lanes open only the automatic sequence.
+// 3. The install offer never covers a presentation.
+// 4. presentations.update renames a presentation for its owner.
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import test from 'node:test'
+import { fileURLToPath } from 'node:url'
+import { join } from 'node:path'
+import { layoutBoxes, litWithGround, slateNoteBoxes } from '../web/app/imports/ui/components/presentations/presentationDim.mjs'
+import { emphasis } from '../web/app/imports/ui/components/presentations/livePresenter.mjs'
+import { reconcileViewpoints } from '../web/app/imports/ui/components/presentations/buildFallbackPresentation.mjs'
+import { BAKED_DECK_VERSION, playsLook } from '../web/app/imports/ui/components/presentations/presentationBake.mjs'
+import { presentingPage, showInstallOffer, OFFER_AFTER_MS } from '../web/app/imports/api/common/install-offer.mjs'
+import { presentationName } from '../web/app/server/methods/presentationDeck.mjs'
+
+const app = fileURLToPath(new URL('../web/app/', import.meta.url))
+const read = (path) => readFileSync(join(app, path), 'utf8')
+
+// The comparison chart as the owner's deck draws it: a dark backdrop, a row label (no fill, light
+// words), a Slatebox cell and a Miro cell per row, on a white slate.
+const note = (id, x, y, width, height, extra = {}) => ({ options: { id, xPos: x, yPos: y, width, height, opacity: 1, backgroundColor: '#fbcc88', foregroundColor: '#1b3027', ...extra } })
+const ROWS = ['source', 'host', 'price']
+const chart = () => [
+  note('backdrop', -160, -620, 2780, 2320, { backgroundColor: '#1d3329' }),
+  note('title', 0, -400, 2460, 240, { opacity: 0, backgroundColor: '#ffffff', foregroundColor: '#fbf6ea' }),
+  ...ROWS.flatMap((row, i) => [
+    note(`l-${row}`, 0, 70 + i * 192, 620, 170, { opacity: 0, backgroundColor: '#ffffff', foregroundColor: '#fbf6ea' }),
+    note(`s-${row}`, 660, 70 + i * 192, 880, 170),
+    note(`m-${row}`, 1580, 70 + i * 192, 880, 170, { backgroundColor: '#2f4b40', foregroundColor: '#e6eee8' }),
+  ]),
+  note('idea1', 2820, -238, 353, 76, { backgroundColor: '#2f4b40' }),
+]
+
+// Colour sums for the contrast check: a note at opacity `a` over what is under it, and WCAG contrast.
+const rgb = (hex) => [0, 2, 4].map((k) => parseInt(hex.replace('#', '').slice(k, k + 2), 16))
+const over = (top, a, under) => top.map((c, k) => c * a + under[k] * (1 - a))
+const lum = (c) => {
+  const [r, g, b] = c.map((v) => v / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4))
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b
+}
+const contrast = (a, b) => {
+  const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x)
+  return (hi + 0.05) / (lo + 0.05)
+}
+
+test('a lit row keeps its dark backdrop and its label lit; the other rows dim toward the backdrop', () => {
+  const { boxes, labels } = slateNoteBoxes(chart())
+  assert.deepEqual([...labels].sort(), ['l-host', 'l-price', 'l-source', 'title'])
+  const lit = litWithGround(['s-source', 'm-source'], boxes, { labels })
+  assert.deepEqual([...lit].sort(), ['backdrop', 'l-source', 'm-source', 's-source'])
+  // Another row's label, the title and a note off the backdrop stay dimmed.
+  for (const id of ['l-host', 's-host', 'title', 'idea1']) assert.equal(lit.has(id), false, id)
+  // Nothing is added to a step that lights nothing, and boxes are optional.
+  assert.deepEqual([...litWithGround(['s-source'], null)], ['s-source'])
+})
+
+test('the focused row stays readable: its words keep their contrast on the dimmed slate (pixel sums)', () => {
+  const nodes = chart()
+  const ids = nodes.map((n) => n.options.id)
+  const deck = { version: BAKED_DECK_VERSION, steps: [{ lit: ['s-source', 'm-source', 'l-source'] }], decor: [] }
+  const levels = emphasis(deck, 0, ids, slateNoteBoxes(nodes))
+  const white = rgb('#ffffff')
+  const ground = over(rgb('#1d3329'), levels.get('backdrop'), white)
+  // The row label: light words, no fill, straight on the backdrop.
+  const labelInk = over(rgb('#fbf6ea'), levels.get('l-source'), ground)
+  assert.ok(contrast(labelInk, ground) >= 7, `label contrast ${contrast(labelInk, ground).toFixed(2)}`)
+  // The Miro cell: light words on a dark green fill.
+  const cell = over(rgb('#2f4b40'), levels.get('m-source'), ground)
+  assert.ok(contrast(over(rgb('#e6eee8'), levels.get('m-source'), cell), cell) >= 4.5)
+  // A dimmed row fades toward the dark backdrop, never toward white: its fill ends darker than the cell.
+  const dimmed = over(rgb('#fbcc88'), levels.get('s-host'), ground)
+  assert.ok(levels.get('s-host') < 1 && lum(dimmed) < lum(rgb('#fbcc88')))
+  // Before: the backdrop dimmed with the rest turned the label's light words unreadable on white.
+  const before = emphasis(deck, 0, ids)
+  const washed = over(rgb('#1d3329'), before.get('backdrop'), white)
+  assert.ok(contrast(over(rgb('#fbf6ea'), 1, washed), washed) < 2)
+})
+
+test('the SVG player keeps the same ground: boxes from the presentation layout, labels from the slate', () => {
+  const layout = { nodes: chart().map((n) => ({ nodeId: n.options.id, metrics: { rotation: 0, bbox: { x: n.options.xPos + 160, y: n.options.yPos + 620, width: n.options.width, height: n.options.height } }, childrenNodes: [] })) }
+  const boxes = layoutBoxes(layout)
+  assert.equal(boxes.size, chart().length)
+  const lit = litWithGround(['s-price', 'm-price', 'l-price'], boxes, { labels: slateNoteBoxes(chart()).labels })
+  assert.deepEqual([...lit].sort(), ['backdrop', 'l-price', 'm-price', 's-price'])
+  const player = read('imports/ui/components/presentations/BasePresent.jsx')
+  assert.match(player, /litWithGround\(point\.nodeIds, layoutBoxes\(curPresentation\.presentationData\)/)
+})
+
+// A slate with two boards: lanes a, b (board main) and c (board b2), each with a card.
+const boardLayout = () => ({ nodes: ['x', 'y', 'lane-a', 'card-a1', 'lane-b', 'card-b1', 'b2:lane-c', 'b2:card-c1'].map((nodeId, i) => ({ nodeId, metrics: { rotation: 0, bbox: { x: i * 300, y: 0, width: 200, height: 100 } }, childrenNodes: [] })) })
+const scenes = [
+  { nodeIds: ['lane-a', 'card-a1'], narrative: 'A' },
+  { nodeIds: ['lane-b', 'card-b1'], narrative: 'B' },
+  { nodeIds: ['b2:lane-c', 'b2:card-c1'], narrative: 'C' },
+]
+
+test('a kept deck plays its own steps in its own order on a slate with boards; the lanes open only the automatic one', () => {
+  const kept = [
+    { nodeIds: ['x'], narrative: 'one' },
+    { nodeIds: ['y'], narrative: 'two' },
+    { nodeIds: ['lane-a', 'lane-b', 'card-a1'], narrative: 'both boards' },
+    { nodeIds: ['b2:lane-c'], narrative: 'the matrix' },
+  ]
+  const played = reconcileViewpoints(kept, boardLayout(), scenes, { inOrder: true })
+  assert.deepEqual(played.map((v) => v.narrative), ['one', 'two', 'both boards', 'the matrix'])
+  // The lanes' cards are brought up to date in place.
+  assert.deepEqual(played[3].nodeIds, ['b2:lane-c', 'b2:card-c1'])
+  // The automatic sequence still opens with every lane, in order.
+  const auto = reconcileViewpoints([{ nodeIds: ['x'], narrative: 'one' }], boardLayout(), scenes)
+  assert.deepEqual(auto.map((v) => v.narrative), ['A', 'B', 'C', 'one'])
+  // Every kept deck (saved, edited, refined, published) is played in order in the presenter.
+  const presenter = read('imports/ui/components/PresentSlate.jsx')
+  assert.match(presenter, /const playDeck = \(viewpoints, layout, scenes\) => completeDeck\(reconcileViewpoints\(viewpoints, layout, scenes, \{ inOrder: true \}\), layout\)/)
+})
+
+test('a kept deck in a worn style plays in that style whether or not the slate has boards', () => {
+  const stage = { deck: { version: BAKED_DECK_VERSION, style: { id: 'stage', overrides: { bg: '#12211b' } }, steps: [] } }
+  assert.equal(playsLook(stage, { boards: true }), true)
+  assert.equal(playsLook(stage, { boards: false }), true)
+  assert.equal(playsLook(stage, { boards: true, trivial: true }), false)
+  // Slatebox's own styled sequence (a direction, not a worn deck) stays off slates with boards.
+  assert.equal(playsLook({ direction: { steps: [] } }, { boards: true }), false)
+  assert.equal(playsLook({ direction: { steps: [] } }, { boards: false }), true)
+  const presenter = read('imports/ui/components/PresentSlate.jsx')
+  assert.match(presenter, /playsLook\(saved, \{ boards: scenes\.length > 0/)
+  // The live canvas gets its copy of the slate when a kept look arrives on a slate with boards.
+  assert.match(presenter, /deckLook: deck\.look, slateJSON: prev\.slateJSON \?\? slateCopy\(slate\)/)
+})
+
+test('the install offer never shows over a presentation', () => {
+  const ok = { offered: true, installed: false, wide: true, framed: false, onCanvas: true, sinceCanvasMs: OFFER_AFTER_MS, dismissedAt: null, now: 5e12 }
+  assert.equal(showInstallOffer(ok), true)
+  assert.equal(showInstallOffer({ ...ok, presenting: true }), false)
+  assert.equal(presentingPage({ presenters: 1 }), true)
+  assert.equal(presentingPage({ pathname: '/present/f0c2f4c713' }), true)
+  assert.equal(presentingPage({ pathname: '/canvas/f0c2f4c713', search: '?present=1' }), true)
+  assert.equal(presentingPage({ pathname: '/canvas/f0c2f4c713', search: '' }), false)
+  assert.equal(presentingPage({ pathname: '/presentations' }), false)
+  // Every presenter frame (a deck, a live one, a walkthrough) counts itself while open.
+  assert.match(read('imports/ui/components/presentations/PresenterFrame.jsx'), /setPresenters\(\(count\) => count \+ 1\)/)
+  assert.match(read('imports/ui/components/InstallAppPrompt.jsx'), /presentingPage\(\{ presenters, pathname, search \}\)/)
+})
+
+test('presentations.update renames a presentation for its owner', () => {
+  assert.equal(presentationName('  Slatebox vs Miro:\n the open-source alternative '), 'Slatebox vs Miro: the open-source alternative')
+  assert.equal(presentationName(''), null)
+  assert.equal(presentationName('   '), null)
+  assert.equal(presentationName('x'.repeat(201)), null)
+  const server = read('server/methods/presentations.js')
+  const update = server.slice(server.indexOf('method[CONSTANTS.methods.presentations.update]'))
+  assert.match(update, /check\(name, Match\.Maybe\(String\)\)/)
+  // Only the owner's row is found (userId: user._id) before the name is set.
+  assert.ok(update.indexOf('userId: user._id') < update.indexOf('updateFields.name = newName'))
+})

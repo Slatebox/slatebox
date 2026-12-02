@@ -27,6 +27,7 @@ import detectDevicePerf from './detectDevicePerf'
 import handleAnimations from './handleAnimations'
 import {
   findPresentationDimmableElements,
+  findPresentationNoteElements,
   findPresentationViewpointElements,
   resolvePresentationFrameNodeIds,
 } from './presentationRuntime.mjs'
@@ -36,6 +37,7 @@ import { currentPresentation, isMobileOrTouchDevice } from '../../jotai/atoms'
 import LiveStage from './LiveStage'
 import { playableDeck } from './presentationBake.mjs'
 import { STYLES } from './presentationStyles.mjs'
+import { layoutBoxes, litWithGround, slateNoteBoxes } from './presentationDim.mjs'
 
 const BasePresent = forwardRef(
   (
@@ -269,13 +271,28 @@ const BasePresent = forwardRef(
           }
         })
 
-        // Highlight the current viewpoint's elements
+        // Highlight the current viewpoint's elements, with the notes they are drawn on and the
+        // labels in their rows (presentationDim.mjs): a dimmed dark backdrop would turn the lit
+        // words on it unreadable.
+        const engineNodes = (window.slate?.v2 || window.slate)?.nodes?.allNodes
+        const labels = slateNoteBoxes(engineNodes || []).labels
+        const shown = litWithGround(point.nodeIds, layoutBoxes(curPresentation.presentationData), { labels })
         point.nodeIds.forEach((nodeId) => {
           const elements = findPresentationViewpointElements(
             svgContainer,
             nodeId
           )
           elements.forEach((element) => {
+            if (element.style.opacity !== '0') {
+              element.style.opacity = 1
+              element.style.animation = ''
+            }
+          })
+        })
+        const own = new Set(point.nodeIds.map(String))
+        shown.forEach((nodeId) => {
+          if (own.has(nodeId)) return
+          findPresentationNoteElements(svgContainer, nodeId).forEach((element) => {
             if (element.style.opacity !== '0') {
               element.style.opacity = 1
               element.style.animation = ''

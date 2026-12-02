@@ -6,9 +6,10 @@ import Snackbar from '@mui/material/Snackbar'
 import Alert from '@mui/material/Alert'
 import Button from '@mui/material/Button'
 import useMediaQuery from '@mui/material/useMediaQuery'
-import { onCanvas, isSlateEmbedded } from '../jotai/atoms'
+import { useLocation } from '../router'
+import { onCanvas, isSlateEmbedded, presentersOnScreen } from '../jotai/atoms'
 import { installApp, onInstallOffer, runningAsApp } from '../../api/client/offlineDevice'
-import { INSTALL_DISMISSED_KEY, OFFER_AFTER_MS, showInstallOffer } from '../../api/common/install-offer.mjs'
+import { INSTALL_DISMISSED_KEY, OFFER_AFTER_MS, presentingPage, showInstallOffer } from '../../api/common/install-offer.mjs'
 
 const storage = () => { try { return window.localStorage } catch { return null } }
 const framed = () => { try { return window.top !== window.self } catch { return true } }
@@ -21,6 +22,10 @@ export default function InstallAppPrompt() {
   const [closed, setClosed] = React.useState(false)
   const canvas = useAtomValue(onCanvas)
   const embedded = useAtomValue(isSlateEmbedded)
+  // Never over a presentation: a presenter on screen, a published deck, a slate opened to present.
+  const presenters = useAtomValue(presentersOnScreen)
+  const { pathname, search } = useLocation()
+  const presenting = presentingPage({ presenters, pathname, search })
   const wide = useMediaQuery('(min-width:1000px) and (pointer: fine)')
 
   React.useEffect(() => onInstallOffer(event => setOffered(Boolean(event))), [])
@@ -36,7 +41,7 @@ export default function InstallAppPrompt() {
   const shown = !closed && showInstallOffer({
     offered, installed: runningAsApp(), wide, framed: framed() || embedded, onCanvas: canvas,
     sinceCanvasMs: canvasSince === null || !due ? 0 : Math.max(OFFER_AFTER_MS, now - canvasSince),
-    dismissedAt: storage()?.getItem(INSTALL_DISMISSED_KEY), now,
+    dismissedAt: storage()?.getItem(INSTALL_DISMISSED_KEY), now, presenting,
   })
 
   const notNow = () => {

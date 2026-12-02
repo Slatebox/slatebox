@@ -776,6 +776,13 @@ export function cameraDeck(slateJSON, viewpoints = []) {
 export const isBakedDeck = (deck) => deck?.version === BAKED_DECK_VERSION && Array.isArray(deck.steps)
 
 /**
+ * Whether a deck plays with its look on the live canvas. Slatebox's own styled sequence is not
+ * made for a slate with boards (`boards`) or one of a note or two (`trivial`); a kept deck whose
+ * style the slate wears (version 5) plays in that style, boards or not.
+ */
+export const playsLook = (saved, { boards = false, trivial = false } = {}) => !trivial && (!boards || isBakedDeck(saved?.deck))
+
+/**
  * What a saved presentation plays once its slate is back at its original (revertToOriginal): the
  * deck kept with the original if it was a worn style's deck (its art is back too), else the camera
  * over the slate as it is again, framing the steps played before the first style (`kept`), else

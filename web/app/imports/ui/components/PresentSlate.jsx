@@ -57,7 +57,7 @@ import {
 import { completeDeck, isTrivialLayout, planFailureReason } from './presentations/presentationPlan.mjs'
 import { planArrival } from './presentations/presentationSteps.mjs'
 import { carryImages, composeDeck, deckRecord, pictureSlots, remixDirection } from './presentations/presentationCompose.mjs'
-import { hasStyleOriginal, isBakedDeck, ownNotesOf, revertToOriginal, revertedPresentation, wearStyle } from './presentations/presentationBake.mjs'
+import { hasStyleOriginal, isBakedDeck, ownNotesOf, playsLook, revertToOriginal, revertedPresentation, wearStyle } from './presentations/presentationBake.mjs'
 import { layoutOfNodes } from '../../api/common/slate-layout-core.mjs'
 import StyleSheet from './presentations/StyleSheet'
 import SpeakerNotes from './presentations/SpeakerNotes'
@@ -72,8 +72,9 @@ const noPlan = (why) => `Slatebox's plan is unavailable: ${why}${/[.!?]$/.test(w
 // What the presenter says when the planner answered without a plan: an empty slate is just said.
 const noticeFor = (result) => (result.trivial ? null : result.empty ? result.reason : noPlan(planFailureReason(result)))
 // A saved deck played over the slate as it is now: notes that are gone are left out, notes added
-// since it was made are shown (see completeDeck).
-const playDeck = (viewpoints, layout, scenes) => completeDeck(reconcileViewpoints(viewpoints, layout, scenes), layout)
+// since it was made are shown (see completeDeck). Its steps play in its own order: a board's lanes
+// open only the automatic sequence, never a deck someone kept (their cards are brought up to date).
+const playDeck = (viewpoints, layout, scenes) => completeDeck(reconcileViewpoints(viewpoints, layout, scenes, { inOrder: true }), layout)
 // A deck with its look (an art direction and a style) is composed from the slate as it is now:
 // its steps are the viewpoints played, its look what the live canvas draws. → { viewpoints, look }
 // or null for a deck without a look.
@@ -266,7 +267,9 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
   const applyDeck = (deck) => {
     setReadyPlan(null)
     refMethods.current?.handleRestart()
-    setCurPresentation((prev) => ({ ...prev, presentationName: deck.name || prev.presentationName, viewpoints: deck.viewpoints, ...(deck.look ? { deckLook: deck.look } : {}) }))
+    // A styled deck plays on the live canvas, over a copy of the slate (a slate with boards has none
+    // until a kept style arrives: its automatic sequence plays over the slate's drawing).
+    setCurPresentation((prev) => ({ ...prev, presentationName: deck.name || prev.presentationName, viewpoints: deck.viewpoints, ...(deck.look ? { deckLook: deck.look, slateJSON: prev.slateJSON ?? slateCopy(slate) } : {}) }))
   }
   // Slatebox's plan has arrived. At the start of the local plan it takes its place unseen; past
   // the start the person is never moved: the plan waits for them to use it ("Use it"). A live
@@ -321,7 +324,9 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
         const styledOK = !scenes.length && !isTrivialLayout(preziData)
         const local = styledOK ? deckRecord({ layout: preziData, name: slate.options.name, scenes }) : null
         const localLook = local ? { direction: local.direction, style: local.style } : null
-        const styledDeckOf = (saved) => (styledOK ? styledDeck(saved, preziData) : null)
+        // A kept deck plays in its kept style, boards or not: a style the slate wears is on the
+        // slate itself, so its deck is the camera over the slate's notes, lanes and cards included.
+        const styledDeckOf = (saved) => (playsLook(saved, { boards: scenes.length > 0, trivial: isTrivialLayout(preziData) }) ? styledDeck(saved, preziData) : null)
         // A slate of one or two notes is its overview: there is nothing to plan or wait for.
         const trivial = isTrivialLayout(preziData)
         setPlanning((authoring || livePlanning) && !resume && !trivial)

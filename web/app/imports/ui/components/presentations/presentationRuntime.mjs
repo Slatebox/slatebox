@@ -129,6 +129,20 @@ export function findPresentationViewpointElements(svgElement, nodeId) {
 }
 
 /**
+ * A note's own drawing, without its lines: the v3 root group (its paths and words inherit its
+ * opacity) or the v1 primitives stamped with its id.
+ */
+export function findPresentationNoteElements(svgElement, nodeId) {
+  if (nodeId == null) return []
+  const id = String(nodeId)
+  return Array.from(svgElement?.querySelectorAll?.('g, path, text') || []).filter((element) => {
+    if (element.getAttribute?.('data-node-id') === id) return true
+    const rel = element.getAttribute?.('rel') || ''
+    return rel === id || rel === `text-${id}`
+  })
+}
+
+/**
  * Return one opacity owner per visible presentation primitive.
  *
  * V3 node descendants inherit opacity from their data-node-id group, while

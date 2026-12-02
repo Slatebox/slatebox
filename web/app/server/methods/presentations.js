@@ -28,7 +28,7 @@ import { keepActionOpen, runAIAction } from '../metering/context.mjs'
 import { resolveRequestConnection } from './ai/ai-settings'
 import {
   LICENCE_FILTER, MAX_DECK_IMAGES, MAX_DECK_IMAGES_PER_DAY, deckRecord, imageEstimateMicros, ogCardReady, pictureChange, shareCardChange, pictureTime, playerSlateCopy,
-  resolveDirectionImages, sanitizeBakedDeck, sanitizeDirectionShape, styleChange,
+  presentationName, resolveDirectionImages, sanitizeBakedDeck, sanitizeDirectionShape, styleChange,
 } from './presentationDeck.mjs'
 import { carryImages, composeDeck, normalizeDirection, pendingImages } from '../../imports/ui/components/presentations/presentationCompose.mjs'
 import { cleanStyleRef } from '../../imports/ui/components/presentations/presentationStyles.mjs'
@@ -802,9 +802,13 @@ method[CONSTANTS.methods.presentations.update] = async ({
   direction,
   picture,
   revert,
+  name,
 }) => {
   const user = await Meteor.userAsync()
   if (!user) return null
+  check(name, Match.Maybe(String))
+  const newName = name == null ? null : presentationName(name)
+  if (name != null && !newName) throw new Meteor.Error('presentation-name', 'A presentation needs a name of 1 to 200 characters.')
   check(picture, Match.Maybe({ slot: Match.Integer, action: Match.OneOf('art', 'next') }))
   check(deck, Match.Maybe(Object))
   check(revert, Match.Maybe(Match.ObjectIncluding({ deck: Object })))
@@ -896,6 +900,8 @@ method[CONSTANTS.methods.presentations.update] = async ({
   if (showNarrative != null) {
     updateFields.showNarrative = showNarrative
   }
+  // Its owner may rename it (the row is found by their own id above).
+  if (newName) updateFields.name = newName
   // A one-click style switch: the same direction composed in the new style. The steps stay the
   // same notes in the same order; no AI is asked and nothing is counted.
   // Worn on the slate ("Wear this style"): the browser put the style on the slate itself (one undo

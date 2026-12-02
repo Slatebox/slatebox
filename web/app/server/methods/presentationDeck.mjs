@@ -438,3 +438,9 @@ export function shareCardChange(row, fields, newGeneration) {
     replaces: row.imageUrl ? { url: row.imageUrl, generation: row.snapshotGeneration ?? null } : null,
   }
 }
+
+/** A presentation's name as kept (presentations.update): one line, trimmed, 1 to 200 characters. → null when empty or longer. */
+export function presentationName(value) {
+  const text = String(value ?? '').replace(/\s+/g, ' ').trim()
+  return text && text.length <= 200 ? text : null
+}
