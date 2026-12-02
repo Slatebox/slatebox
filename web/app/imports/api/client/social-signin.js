@@ -80,7 +80,9 @@ Accounts.onLogin(({ type } = {}) => {
   const started = takeSocialStart(storage())
   Tracker.autorun(async (computation) => {
     const user = Meteor.user()
-    if (!user) return
+    // wait for the account and its guest flag: it can arrive after the rest of the account (account-kind.mjs),
+    // and an account whose flag is not here yet is not a guest either
+    if (!user || typeof user.isAnonymous !== 'boolean') return
     computation.stop()
     if (!isMember(user)) return
     rememberSignedIn(globalThis.localStorage)

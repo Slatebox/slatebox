@@ -230,8 +230,11 @@ not set up.
   What is entered on the page wins.
 - A provider signs a person in to the account with the same email address only
   when the provider verified the address, and only when this server verified it
-  too (an emailed sign-in link does). Otherwise it makes a new account, unless
-  `SLATEBOX_SIGNUP=invite`. A guest who signs in keeps their slates.
+  too (an emailed sign-in link does). Google counts only a Gmail address or one
+  in the person's own Google Workspace domain. Otherwise that person signs in
+  with a password or an emailed link. A provider's address that no account has
+  makes a new account, unless `SLATEBOX_SIGNUP=invite`. A guest who signs in
+  keeps their slates.
 - With `SLATEBOX_SSO_ONLY=true` the providers are off. A team that requires
   single sign-on for its domain keeps its members on single sign-on.
 

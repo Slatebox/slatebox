@@ -25,7 +25,7 @@ const { decideSocialAccount, socialIdentity } = social
 
 test('Google: the address and Google\'s own verified flag', () => {
   const id = socialIdentity('google', { id: '1083', email: 'Ann@Example.com', verified_email: true, given_name: 'Ann', family_name: 'Lee', accessToken: 'x' })
-  assert.deepEqual(id, { service: 'google', id: '1083', email: 'ann@example.com', emailVerified: true, firstName: 'Ann', lastName: 'Lee' })
+  assert.deepEqual(id, { service: 'google', id: '1083', email: 'ann@example.com', emailVerified: true, emailAuthoritative: false, firstName: 'Ann', lastName: 'Lee' })
   assert.equal(socialIdentity('google', { id: '1', email: 'a@b.co', verified_email: false }).emailVerified, false)
 })
 
@@ -34,7 +34,7 @@ test('GitHub: only the primary address GitHub verified, never the public profile
   assert.equal(unverifiedPublic.email, '')
   assert.equal(unverifiedPublic.emailVerified, false)
   const ok = socialIdentity('github', { id: 7, email: null, name: 'Ann Lee', emails: [{ email: 'other@example.com', primary: false, verified: true }, { email: 'Ann@Example.com', primary: true, verified: true }] })
-  assert.deepEqual(ok, { service: 'github', id: '7', email: 'ann@example.com', emailVerified: true, firstName: 'Ann', lastName: 'Lee' })
+  assert.deepEqual(ok, { service: 'github', id: '7', email: 'ann@example.com', emailVerified: true, emailAuthoritative: true, firstName: 'Ann', lastName: 'Lee' })
 })
 
 test('Microsoft: a personal account, or a work account whose domain owner verified the address (xms_edov)', () => {
@@ -49,7 +49,7 @@ test('Microsoft: a personal account, or a work account whose domain owner verifi
 
 // ---------- which account (decideSocialAccount) ----------
 
-const identity = (over = {}) => ({ service: 'google', id: 'g-1', email: 'ann@example.com', emailVerified: true, firstName: 'Ann', lastName: 'Lee', ...over })
+const identity = (over = {}) => ({ service: 'google', id: 'g-1', email: 'ann@example.com', emailVerified: true, emailAuthoritative: true, firstName: 'Ann', lastName: 'Lee', ...over })
 const member = (over = {}) => ({ _id: 'm1', isAnonymous: false, emails: [{ address: 'ann@example.com', verified: true }], services: { password: { bcrypt: 'x' } }, ...over })
 
 test('a verified address with no account makes a new one; with an account whose address Slatebox verified, links it', () => {
@@ -127,7 +127,8 @@ function world({ users = [], requireSsoDomains = [], requireSsoMembers = [], sso
   return w
 }
 
-const googleData = (over = {}) => ({ id: 'g-1', email: 'ann@example.com', verified_email: true, given_name: 'Ann', family_name: 'Lee', accessToken: 'ya29.secret', idToken: 'eyJ.secret', refreshToken: 'r', scope: ['email'], ...over })
+// a Google Workspace account of its address's domain (hd): Google vouches for its address
+const googleData = (over = {}) => ({ id: 'g-1', email: 'ann@example.com', verified_email: true, hd: String(over.email || 'ann@example.com').split('@')[1], given_name: 'Ann', family_name: 'Lee', accessToken: 'ya29.secret', idToken: 'eyJ.secret', refreshToken: 'r', scope: ['email'], ...over })
 
 test('login handler: a new person gets a member account with the verified address and no provider token', async () => {
   const w = world()
@@ -392,4 +393,61 @@ test('only who the person is is kept of a provider\'s answer, never a token', ()
   const gh = { id: 1, accessToken: 'secret', emails: [{ email: 'a@b.co', primary: true, verified: true, visibility: 'private' }] }
   social.keepIdentityOnly('github', gh)
   assert.deepEqual(gh, { id: 1, emails: [{ email: 'a@b.co', primary: true, verified: true }] })
+})
+
+// ---------- review fixes (2026-12-02) ----------
+
+test('Google vouches today only for a Gmail address or one in its own Workspace domain: anything else never links', async () => {
+  const gmail = socialIdentity('google', { id: '1', email: 'ann@gmail.com', verified_email: true })
+  assert.equal(gmail.emailAuthoritative, true)
+  const workspace = socialIdentity('google', { id: '2', email: 'ann@acme.com', verified_email: true, hd: 'acme.com' })
+  assert.equal(workspace.emailAuthoritative, true)
+  // a personal Google account that keeps a work address it was verified with once (the person may have left)
+  const kept = socialIdentity('google', { id: '3', email: 'ann@acme.com', verified_email: true })
+  assert.equal(kept.emailVerified, true)
+  assert.equal(kept.emailAuthoritative, false)
+  // another Workspace domain's account cannot vouch for acme.com
+  assert.equal(socialIdentity('google', { id: '4', email: 'ann@acme.com', verified_email: true, hd: 'evil.example' }).emailAuthoritative, false)
+  assert.equal(socialIdentity('google', { id: '5', email: 'ann@gmail.com', verified_email: false }).emailAuthoritative, false)
+  // the existing account stays untouched; a new person with such an address still gets an account
+  const ann = member({ emails: [{ address: 'ann@acme.com', verified: true }] })
+  const w = world({ users: [ann] })
+  await assert.rejects(updateOrCreate(w, 'google', { id: 'g-kept', email: 'ann@acme.com', verified_email: true }), /cannot confirm the address is still yours/)
+  assert.equal(ann.services.google, undefined)
+  const made = await updateOrCreate(w, 'google', { id: 'g-new', email: 'new@acme.com', verified_email: true, given_name: 'New' })
+  assert.equal(w.users.find((u) => u._id === made.userId).emails[0].address, 'new@acme.com')
+  // hd is kept with the identity (the server adds it to google-oauth's fields)
+  assert.equal(social.keepIdentityOnly('google', { id: '1', hd: 'acme.com', accessToken: 'x' }).hd, 'acme.com')
+  const meteor = read('server/social-signin/meteor.js')
+  assert.match(meteor, /\['google-oauth'\]\?\.Google\?\.whitelistedFields/)
+  assert.match(meteor, /googleFields\.push\('hd'\)/)
+  // the address is marked verified after a sign-in only when the provider vouches for it today
+  assert.match(meteor, /if \(identity\.email && identity\.emailAuthoritative\) \{/)
+})
+
+test('a provider whose saved secret cannot be read here shows no button (no dead control)', async () => {
+  const rows = memoryRows()
+  const before = createSignInProviders({ rows, master, cacheMs: 0 })
+  await before.set({ service: 'google', clientId: GOOGLE_ID, secret: 'GOCSPX-supersecret' }, { userId: 'admin1' })
+  const otherKey = createSignInProviders({ rows, master: { key: randomBytes(32), keyId: 'test0002' }, cacheMs: 0 })
+  const current = await otherKey.effective('google')
+  assert.equal(current.secretUnreadable, true)
+  assert.equal(serviceConfigurationDoc('google', current), null)
+  assert.equal((await otherKey.list()).providers.find((p) => p.service === 'google').on, false)
+})
+
+test('the provider\'s tokens are never parked in Meteor\'s pending credentials, and the redirect URI is the one Meteor sends', () => {
+  const meteor = read('server/social-signin/meteor.js')
+  assert.match(meteor, /OAuth\._storePendingCredential = async function storeIdentityOnly\(key, credential, \.\.\.rest\) \{[\s\S]{0,200}isSocialService\(credential\.serviceName\)[\s\S]{0,80}keepIdentityOnly\(credential\.serviceName, credential\.serviceData\)/)
+  // what the wrapper leaves of GitHub's answer: no token (GitHub's do not expire)
+  const parked = { serviceName: 'github', serviceData: { id: 7, accessToken: 'gho_secret', username: 'ann', emails: [{ email: 'a@b.co', primary: true, verified: true, visibility: 'private' }] } }
+  social.keepIdentityOnly(parked.serviceName, parked.serviceData)
+  assert.doesNotMatch(JSON.stringify(parked), /gho_secret/)
+  // OAuth._redirectUri is Meteor.absoluteUrl('_oauth/<service>'): the admin page shows that address
+  assert.match(meteor, /const origin = \(\) => String\(Meteor\.absoluteUrl\(\)\)/)
+})
+
+test('the page waits for the guest flag before deciding a provider\'s sign-in made a member (no skipped handover)', () => {
+  const client = read('imports/api/client/social-signin.js')
+  assert.match(client, /if \(!user \|\| typeof user\.isAnonymous !== 'boolean'\) return\s+computation\.stop\(\)\s+if \(!isMember\(user\)\) return/)
 })

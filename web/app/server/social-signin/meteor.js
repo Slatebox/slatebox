@@ -23,7 +23,8 @@ import { Accounts } from 'meteor/accounts-base'
 import { ServiceConfiguration } from 'meteor/service-configuration'
 import CONSTANTS from '../../imports/api/common/constants'
 import { SlateApiTokens } from '../../imports/api/common/models'
-import { SOCIAL_SERVICES, isSocialService, socialIdentity } from '../../imports/api/common/social-signin.mjs'
+import { OAuth } from 'meteor/oauth'
+import { SOCIAL_SERVICES, isSocialService, keepIdentityOnly, socialIdentity } from '../../imports/api/common/social-signin.mjs'
 import { loadMasterKey } from '../metering/vault.mjs'
 import { isInstanceAdmin } from '../permissions'
 import { Passkeys } from '../passkeys/meteor'
@@ -35,7 +36,9 @@ import './microsoft'
 
 const SignInProviders = new Mongo.Collection('signInProviders')
 const log = (line) => console.log(`[sign-in-providers] ${line}`) // eslint-disable-line no-console
-const origin = () => String(Meteor.settings.public?.baseUrl || Meteor.absoluteUrl()).replace(/\/$/, '')
+// The address Meteor's oauth package sends the provider back to (OAuth._redirectUri: Meteor.absoluteUrl,
+// ROOT_URL): the redirect URI the admin page shows must be exactly that one, or the provider refuses it.
+const origin = () => String(Meteor.absoluteUrl()).replace(/\/$/, '')
 
 export const signInProviders = createSignInProviders({
   rows: {
@@ -81,6 +84,24 @@ configurations.findOneAsync = async function findWithSecret(selector, ...rest) {
   return { ...doc, secret: current.secret }
 }
 
+// Google's hosted domain (hd: the Google Workspace domain that manages the account), which Meteor's
+// google-oauth does not keep by default: only a Gmail address or one in its own Workspace domain is one
+// Google still vouches for today (decideSocialAccount links on nothing less).
+// (accounts-google brings google-oauth in; it is not one of the app's own packages, so it is read from Package.)
+const googleFields = globalThis.Package?.['google-oauth']?.Google?.whitelistedFields
+if (Array.isArray(googleFields) && !googleFields.includes('hd')) googleFields.push('hd')
+
+// Meteor's oauth package parks the provider's answer in its pending-credentials collection between the
+// provider's return and the page's login, unencrypted (no oauth-encryption): tokens included (a GitHub
+// token does not expire). Only who the person is is parked for our three providers, never a token.
+const storePendingCredential = OAuth._storePendingCredential
+OAuth._storePendingCredential = async function storeIdentityOnly(key, credential, ...rest) {
+  if (credential && !(credential instanceof Error) && isSocialService(credential.serviceName)) {
+    keepIdentityOnly(credential.serviceName, credential.serviceData)
+  }
+  return storePendingCredential.call(this, key, credential, ...rest)
+}
+
 // ---- Which account a provider's identity signs in to (./hooks.mjs) ----
 
 const hooks = createSocialHooks({
@@ -105,7 +126,7 @@ Accounts.validateNewUser(hooks.validateNewUser)
 Accounts.onLogin(async ({ type, user }) => {
   if (!isSocialService(type) || !user?._id) return
   const identity = socialIdentity(type, user.services?.[type] || {})
-  if (identity.email && identity.emailVerified) {
+  if (identity.email && identity.emailAuthoritative) {
     await Meteor.users.updateAsync({ _id: user._id, emails: { $elemMatch: { address: identity.email, verified: { $ne: true } } } },
       { $set: { 'emails.$.verified': true } }).catch(() => {})
   }

@@ -137,11 +137,13 @@ export function createSignInProviders({ rows, master, settings = () => ({}), env
 
 /**
  * What ServiceConfiguration holds for a provider (published to every browser): its client id and login
- * style, never the secret. null: the provider has no document there (no button).
+ * style, never the secret. null: the provider has no document there (no button). A provider whose saved
+ * secret cannot be read here (stored under another SLATEBOX_KEY_ENCRYPTION_KEY) gets no button either:
+ * its sign-in could only fail (no dead controls).
  * Meteor's own loginStyle is 'popup' or 'redirect'; the page picks per device from slateboxLoginStyle.
  */
 export function serviceConfigurationDoc(service, current) {
-  if (!current?.clientId) return null
+  if (!current?.clientId || !current.secret) return null
   return {
     service,
     clientId: current.clientId,

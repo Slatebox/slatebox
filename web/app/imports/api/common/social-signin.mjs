@@ -11,7 +11,8 @@
 // Which account a provider's identity signs in to (decideSocialAccount):
 // 1. The account already linked to it (services.<provider>.id), found by Meteor itself.
 // 2. Otherwise the account with the same email address, only when the provider says the address is
-//    verified, the account is not a guest, not turned off, not linked to another identity at the
+//    verified (and, for Google, still vouches for it: a Gmail address or one in the account's own Workspace
+//    domain), the account is not a guest, not turned off, not linked to another identity at the
 //    same provider, and Slatebox verified the address too unless nobody can use the account yet (an
 //    invitation not accepted). Anyone can type any address into a new account, so an address
 //    Slatebox never verified is no proof the account is the person's: they sign in once with an
@@ -66,7 +67,11 @@ function splitName(name) {
 /**
  * The identity a provider's sign-in stands for, from Meteor's services.<service> data:
  * { service, id, email, emailVerified, firstName, lastName }.
- * - Google: its userinfo `email` and `verified_email`.
+ * - Google: its userinfo `email` and `verified_email`. Google verified a non-Gmail address once, when the
+ *   Google account was made, and does not know whether it still belongs to that person (a work address
+ *   kept on a personal Google account after leaving the company). Google's own advice: treat the address
+ *   as authoritative only for a Gmail address or one in the account's Workspace domain (`hd`). Anything
+ *   else can make a new account, never link to an existing one (emailAuthoritative).
  * - GitHub: the primary address of /user/emails when GitHub verified it; never the profile's public
  *   address alone (GitHub does not vouch for it).
  * - Microsoft (server/social-signin/microsoft.js): the ID token's `email`, verified for a personal
@@ -74,29 +79,38 @@ function splitName(name) {
  *   A work account's `email` without that is only what an administrator typed (the "nOAuth" lesson).
  */
 export function socialIdentity(service, data = {}) {
-  const base = { service, id: data?.id === undefined || data?.id === null ? '' : String(data.id), email: '', emailVerified: false, firstName: '', lastName: '' }
+  const base = { service, id: data?.id === undefined || data?.id === null ? '' : String(data.id), email: '', emailVerified: false, emailAuthoritative: false, firstName: '', lastName: '' }
   if (service === 'google') {
     const names = text(data.given_name) ? { firstName: text(data.given_name), lastName: text(data.family_name) } : splitName(data.name)
-    return { ...base, ...names, email: lower(data.email), emailVerified: data.verified_email === true || data.email_verified === true }
+    const email = lower(data.email)
+    const emailVerified = data.verified_email === true || data.email_verified === true
+    const domain = email.slice(email.lastIndexOf('@') + 1)
+    const hostedDomain = lower(data.hd)
+    const emailAuthoritative = emailVerified && Boolean(domain) && (GOOGLE_MAIL_DOMAINS.includes(domain) || (Boolean(hostedDomain) && hostedDomain === domain))
+    return { ...base, ...names, email, emailVerified, emailAuthoritative }
   }
   if (service === 'github') {
     const emails = Array.isArray(data.emails) ? data.emails : []
     const primary = emails.find((entry) => entry?.primary === true && entry?.verified === true && typeof entry.email === 'string')
-    return { ...base, ...splitName(data.name || data.username), email: primary ? lower(primary.email) : '', emailVerified: Boolean(primary) }
+    return { ...base, ...splitName(data.name || data.username), email: primary ? lower(primary.email) : '', emailVerified: Boolean(primary), emailAuthoritative: Boolean(primary) }
   }
   if (service === 'microsoft') {
     const consumer = data.tid === MICROSOFT_CONSUMER_TENANT
     const names = text(data.given_name) ? { firstName: text(data.given_name), lastName: text(data.family_name) } : splitName(data.name)
-    return { ...base, ...names, email: lower(data.email), emailVerified: Boolean(lower(data.email)) && (consumer || data.xms_edov === true || data.xms_edov === 'true' || data.xms_edov === 1) }
+    const emailVerified = Boolean(lower(data.email)) && (consumer || data.xms_edov === true || data.xms_edov === 'true' || data.xms_edov === 1)
+    return { ...base, ...names, email: lower(data.email), emailVerified, emailAuthoritative: emailVerified }
   }
   return base
 }
 
 const providerName = (service) => PROVIDERS[service]?.name || service
+// Google's own mail domains: Google owns these addresses for as long as the Google account exists.
+const GOOGLE_MAIL_DOMAINS = Object.freeze(['gmail.com', 'googlemail.com'])
 
 export const WORDS = Object.freeze({
   noEmail: (service) => `${providerName(service)} did not share a verified email address with Slatebox. Verify an address with ${providerName(service)}, or sign in another way.`,
   unverifiedExisting: (service) => `An account with this address already exists, and ${providerName(service)} has not verified the address. Sign in with your password or an emailed sign-in link.`,
+  notAuthoritative: (service) => `An account with this address already exists, and ${providerName(service)} cannot confirm the address is still yours. Sign in with your password or an emailed sign-in link.`,
   slateboxUnverified: (service) => `An account with this address already exists. Sign in once with an emailed sign-in link to confirm the address, then Continue with ${providerName(service)} works.`,
   otherIdentity: (service) => `This Slatebox account is already connected to another ${providerName(service)} account.`,
   disabled: 'This Slatebox account is turned off. Ask your team admin.',
@@ -132,6 +146,7 @@ export function decideSocialAccount(identity, { byEmail = null, apiTokens = 0, p
   }
   if (!byEmail) return { action: 'create' }
   if (byEmail.isAnonymous) return { action: 'refuse', reason: WORDS.guest }
+  if (identity.emailAuthoritative !== true) return { action: 'refuse', reason: WORDS.notAuthoritative(service) }
   if (byEmail.isDisabled) return { action: 'refuse', reason: WORDS.disabled }
   const linked = byEmail.services?.[service]?.id
   if (linked !== undefined && linked !== null && String(linked) !== identity.id) return { action: 'refuse', reason: WORDS.otherIdentity(service) }
@@ -166,7 +181,7 @@ export function socialIdentityOfNewUser(user) {
 // What is kept of a provider's answer on the account: who it is, never a token. Slatebox reads no
 // Google, GitHub or Microsoft data after the sign-in, so the access, refresh and ID tokens are dropped.
 const KEPT = Object.freeze({
-  google: ['id', 'email', 'verified_email', 'name', 'given_name', 'family_name', 'picture', 'locale'],
+  google: ['id', 'email', 'verified_email', 'hd', 'name', 'given_name', 'family_name', 'picture', 'locale'],
   github: ['id', 'email', 'username', 'name', 'avatar', 'emails'],
   microsoft: ['id', 'tid', 'oid', 'email', 'xms_edov', 'name', 'given_name', 'family_name', 'preferred_username'],
 })
