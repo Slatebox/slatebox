@@ -172,6 +172,8 @@ test('at 1440, editing: the chips never cover the diagram; Up and "3 components 
   const { page } = desktop
   // B, then A afresh: A opens with its chips (the stood-in recipe answers).
   await openInApp(page, B)
+  // the route change returns before B's slate is on the page: wait for its note, then read its id
+  await page.waitForFunction(() => (window.slate?.v2?.nodes?.allNodes?.length ?? 0) > 0 && document.querySelector('#slateCanvas [data-node-id]'), null, { timeout: 90000 })
   await drawn(page, (await page.evaluate(() => window.slate.v2.nodes.allNodes[0].options.id)))
   await openInApp(page, A)
   await drawn(page, ids.app)
