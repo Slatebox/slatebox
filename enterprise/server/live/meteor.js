@@ -91,6 +91,7 @@ import { createZoomImport, IMPORT_SOURCE } from './zoom/import.mjs'
 import { createPendingPairs, createZoomCodes, createZoomSignIn, wrapChangePassword } from './zoom/sign-in.mjs'
 import { LiveError } from './open.mjs'
 import { confirmedEmails, zoomFor } from '../../live/config.mjs'
+import { INSTALL_PATHS } from '../routes.mjs'
 import { ssoSettings } from '/server/sso/policy.mjs'
 import { onCredentialsRevoked } from '/server/sso/accounts.mjs'
 import { teamSsoOnly } from '/server/sso/index.js'
@@ -232,6 +233,12 @@ export async function startLiveGating({ settings, cloud, log = console, api = nu
   const teamSwitches = createLiveSwitches({ teamOf, isTeamAdmin, config: () => current })
   const status = createLiveStatus({
     switches: teamSwitches.switches,
+    // Add Slatebox to Zoom: this server's own install address once its Zoom app is entered
+    async ownInstallUrl() {
+      const running = connectors()
+      if (!running?.zoomInstall || !(await running.zoomInstall.configured())) return null
+      return `${running.origin()}${INSTALL_PATHS.zoom}`
+    },
     findSlate: (query) => findSlate(query),
     config: () => current,
     cloud,

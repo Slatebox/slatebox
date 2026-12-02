@@ -13,6 +13,9 @@
 //                        (team-settings.mjs), with the slate when shareId names one (findSlate)
 //   gateOf?({ user, org }) → { manager, onTeam, proOnSale }: on Slatebox Cloud, which one action the
 //                        upgrade notice offers a free account (enterprise/client/live/gate-model.mjs)
+//   ownInstallUrl()      → this server's own Add Slatebox to Zoom address (<origin>/connectors/oauth/install/zoom)
+//                        when its Zoom app is entered, else null: where the button goes when the
+//                        administrator named no Marketplace page (zoom.installUrl)
 //   now()
 import { liveAccess } from './entitlement.mjs'
 import { admitSession, allowanceFor, monthUsage } from './allowance.mjs'
@@ -20,7 +23,7 @@ import { liveMessage } from '../../common/live/words.mjs'
 import { confirmedEmails, zoomFor } from '../../live/config.mjs'
 import { monthKey } from '/server/metering/policy.mjs'
 
-export function createLiveStatus({ config, cloud, settings = {}, person, io, listenReady = async () => true, canEdit = async () => true, gateOf = null, switches = async () => null, findSlate = async () => null, now = () => Date.now() }) {
+export function createLiveStatus({ config, cloud, settings = {}, person, io, listenReady = async () => true, canEdit = async () => true, gateOf = null, switches = async () => null, findSlate = async () => null, ownInstallUrl = async () => null, now = () => Date.now() }) {
   async function accessOf(principal, at) {
     const { user = null, org = null, members = 1 } = (principal?.userId && (await person(principal.userId))) || {}
     const access = liveAccess({ settings, user, org, members, now: at, cloud })
@@ -39,9 +42,11 @@ export function createLiveStatus({ config, cloud, settings = {}, person, io, lis
     async status(principal, { shareId = null } = {}, ctx = {}) {
       const at = now()
       const cfg = config()
+      // the administrator's Marketplace page, else this server's own install address (Zoom set up)
+      const installUrl = cfg.zoomInstallUrl ?? (await Promise.resolve().then(ownInstallUrl).catch(() => null)) ?? null
       const zoomOf = (user) => {
         const on = zoomFor(cfg, { userId: user?._id ?? null, emails: confirmedEmails(user) })
-        return { rtms: on.rtms, panel: on.panel, import: on.import, invite: on.rtms && on.panel ? 'ready' : cloud ? 'waiting' : 'off', installUrl: cfg.zoomInstallUrl ?? null }
+        return { rtms: on.rtms, panel: on.panel, import: on.import, invite: on.rtms && on.panel ? 'ready' : cloud ? 'waiting' : 'off', installUrl }
       }
       let zoom = zoomOf(null)
       const say = (code, extra = {}) => ({ available: false, code, message: liveMessage(code, { cloud, plan: extra.plan ?? null, lapsed: Boolean(extra.lapsed) }), zoom, minutesLeft: null, minutesPerMonth: null, plan: null, ...extra })

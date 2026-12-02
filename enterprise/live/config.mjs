@@ -15,7 +15,9 @@
 //                      path in their own Zoom account while Zoom reviews the app. An administrator's
 //                      stored list replaces the file's; a stored rtms or panel false turns it off too.
 //   zoom.installUrl    where "Add Slatebox to Zoom" goes (an https address on zoom.us: the app's
-//                      Marketplace page once Zoom published it); none: no such button
+//                      Marketplace page once Zoom published it); none: this server's own install
+//                      address (<origin>/connectors/oauth/install/zoom) once its Zoom app is entered in
+//                      Integration apps (status.mjs), else no such button
 //   limits             sessionMinutes, idleMinutes, perPod, perPerson
 //   allowances         Slatebox Cloud's paid plans: proMinutesPerMonth, businessMinutesPerSeatPerMonth,
 //                      afterCallWeight (what an imported minute counts as)

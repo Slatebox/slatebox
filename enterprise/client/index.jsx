@@ -24,6 +24,7 @@ import MakeRecipeMenuItem from './recipes/MakeRecipeMenuItem'
 import SyncedCardsDialog from './SyncedCardsDialog'
 import { registerLive, ZoomImportEntry, ZoomInviteEntry } from './live/index.js'
 import SlackInstalled from './SlackInstalled'
+import ZoomInstalled from './ZoomInstalled'
 import MiroImport from './MiroImport'
 import AgentPolicy from './AgentPolicy'
 
@@ -67,6 +68,8 @@ export function register(api, context) {
   registerLive(api, context)
   // /integrations/slack/installed: Add to Slack begun at Slack, finished here once signed in
   api.fill('page.slackInstalled', SlackInstalled)
+  // /integrations/zoom/installed: Slatebox added from Zoom's side, finished here once signed in
+  api.fill('page.zoomInstalled', ZoomInstalled)
   if (!context?.agentInvite) return
   // The slate's invited agents: each one chip on the app's roster, "+ Invite agent" and the walkthrough.
   api.fill('canvas.agents', AgentsOnSlate)

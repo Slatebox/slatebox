@@ -48,6 +48,7 @@ import { vendorAccountSeen } from './vendor-accounts.mjs'
 import { credentialInUse } from './credential-users.mjs'
 import { createAccountRecords, credentialKind } from './credential-accounts.mjs'
 import { createSignIn, probe } from './signin.mjs'
+import { createZoomInstall } from './zoom-install.mjs'
 import { migrateIntegrations, resumeLapsedIntegrations, retireSlackMcp } from './integrations-migrate.mjs'
 import { itemsFromLayout } from './translate.mjs'
 import { createGoogleService, googleConfiguration, googleSettings, GOOGLE_ADDRESS } from './google/google.mjs'
@@ -482,8 +483,21 @@ export function startConnectors({ via = null, isUnlocked = () => true } = {}) {
     natives,
     claims,
     drops,
+    // Zoom App Marketplace's own Add button sends a code with no state (zoom-install.mjs)
+    stateless: ['zoom'],
     refusals,
   })
+  // Adding Slatebox from Zoom's side: the listing's Direct Install URL, or its Add button (no state).
+  const zoomInstall = createZoomInstall({
+    signIn,
+    vault,
+    apps: () => integrationApps.apps(),
+    fetch: signInFetch,
+    audit: (entry) => console.log('[zoom]', JSON.stringify({ ...entry, at: new Date().toISOString() })),
+  })
+  natives.zoom = (flow, code, extra) => zoomInstall.finishInstall(flow, code, extra)
+  claims.zoom = (flow, userId, held) => zoomInstall.keepInstall(flow, userId, held)
+  drops.zoom = (held) => zoomInstall.dropInstall(held)
   // Google tells the connector service when it is connected again (set once the service exists).
   let resumeGoogle = async () => {}
   const agentSave = (principal, input, mode) =>
@@ -838,7 +852,7 @@ export function startConnectors({ via = null, isUnlocked = () => true } = {}) {
   })
   // Recipes read Slack and Google as the person who set them up, through the same vault, fetches and read gate.
   setRecipeConnectors({ vault, integrations: integrationsStore, slack: { fetch: slackFetch, config: slackConfig, gates: gatesStore }, google: { fetch: googleFetch, config: google }, linear: { fetch: linearFetch, accounts: linearAccountsStore, service: linearService } })
-  return { service, google: googleService, slack: slackService, linear: linearService, syncedCards, miro: miroService, vanta: vantaService, evidence: evidenceService, slackEvents: slackEventsStore, signIn, origin: appOrigin, userFor, personFor, findGallery, configured, community: () => communitySource(), integrationApps, vault, signInFetch, connectFlows }
+  return { service, zoomInstall, google: googleService, slack: slackService, linear: linearService, syncedCards, miro: miroService, vanta: vantaService, evidence: evidenceService, slackEvents: slackEventsStore, signIn, origin: appOrigin, userFor, personFor, findGallery, configured, community: () => communitySource(), integrationApps, vault, signInFetch, connectFlows }
 }
 
 // Slatebox Cloud's Community cards on a self-hosted install: pulled at start and every few hours by one

@@ -13,9 +13,11 @@
 // compliance tools signed-off versions are sent to theirs (ComplianceTools).
 // A custom agent (connected by its MCP address, not from the gallery) that works offers "Suggest for
 // the library": the library's review queue, free (SuggestIntegration).
+// ?connect=<card id> (a gallery card with an MCP address: /integrations/zoom/installed's "Choose what
+// Zoom may read") opens the walkthrough on that card's next step: consent where its sign-in is done.
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
-import { Link } from '/imports/ui/router'
+import { Link, useSearchParams } from '/imports/ui/router'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import Checkbox from '@mui/material/Checkbox'
@@ -36,7 +38,7 @@ import { agentColor } from '/imports/ui/components/AgentPresenceListener.jsx'
 import { enterpriseSlots } from '/imports/api/client/enterprise-slots.mjs'
 import InviteWalkthrough from './InviteWalkthrough'
 import { changesOffer, toolSummary } from '../common/integration-words.mjs'
-import { settingsLinkOf } from '../common/gallery.mjs'
+import { GALLERY, settingsLinkOf } from '../common/gallery.mjs'
 import GoogleIntegration from './GoogleIntegration'
 import LinearIntegration from './LinearIntegration'
 import ConnectedRecipes from './recipes/ConnectedRecipes'
@@ -266,12 +268,23 @@ export default function IntegrationsPage() {
   const [upgrade, setUpgrade] = useState(null)
   const [highlight, setHighlight] = useState(null)
   const [suggesting, setSuggesting] = useState(null)
+  const [query, setQuery] = useSearchParams()
+  const [start, setStart] = useState(null)
   const live = useRef(true)
   useEffect(() => () => { live.current = false }, [])
   const refresh = useCallback(() => Meteor.callAsync('integrations.list', {}).then((answer) => {
     if (live.current) setState({ integrations: answer.integrations || [] })
   }).catch((e) => live.current && setError(errorText(e))), [])
   useEffect(() => { refresh() }, [refresh])
+  // ?connect=<card id>: the walkthrough, opened on that card (once; the address loses the query)
+  useEffect(() => {
+    const wanted = GALLERY.find((item) => item.id === query.get('connect') && /^https:\/\//.test(item.url || ''))
+    if (!wanted) return
+    setStart({ address: wanted.url })
+    setConnecting(true)
+    setQuery({}, { replace: true })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
   const connect = () => setConnecting(true)
   // Slack signs in again in one click, inside it (its window opens at once), with no walkthrough.
   const signInAgain = (row) => {
@@ -321,8 +334,8 @@ export default function IntegrationsPage() {
           onDisconnected={(text) => { setNotice(text); refresh() }} onReview={setReviewing} onSignIn={signInAgain}
           onUpgrade={startUpgrade} onSuggest={setSuggesting} highlight={highlight === integration.integrationId} />
       ))}
-      <InviteWalkthrough open={connecting || Boolean(reconnect) || Boolean(upgrade)} reconnect={reconnect} upgrade={upgrade} integrations={mcp} onManageIntegration={manage}
-        onClose={() => { setConnecting(false); setReconnect(null); setUpgrade(null); refresh() }} onConnected={refresh} />
+      <InviteWalkthrough open={connecting || Boolean(reconnect) || Boolean(upgrade)} reconnect={reconnect} upgrade={upgrade} start={start} integrations={mcp} onManageIntegration={manage}
+        onClose={() => { setConnecting(false); setReconnect(null); setUpgrade(null); setStart(null); refresh() }} onConnected={refresh} />
       {suggesting && <SuggestIntegration open integration={suggesting} onClose={() => setSuggesting(null)} />}
       {reviewing && <ReviewDialog integration={reviewing} onClose={() => setReviewing(null)} onDone={() => { setReviewing(null); refresh() }} onUpgrade={startUpgrade} />}
     </Box>

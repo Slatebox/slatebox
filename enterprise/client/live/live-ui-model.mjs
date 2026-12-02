@@ -89,11 +89,14 @@ export function dialogState({ source = 'tab', told = false, starting = false, zo
  *            the way that works today: listen from this slate to Zoom in a browser tab
  * → { kind: 'ready', title, text, installUrl } | { kind: 'waiting', title, text, fallback: { source, label, hint } }
  */
+// this server's own Add Slatebox to Zoom address (enterprise/server/routes.mjs INSTALL_PATHS.zoom)
+const OWN_INSTALL = /^https?:\/\/[a-z0-9.-]+(:\d{1,5})?\/connectors\/oauth\/install\/zoom$/i
 export function inviteState({ zoom = {}, cloud = false, tabSupported = true } = {}) {
   const title = ZOOM_WORDS.inviteTitle
   const ready = zoom?.invite ? zoom.invite === 'ready' : Boolean(zoom?.panel && zoom?.rtms)
   if (ready) {
-    const url = typeof zoom.installUrl === 'string' && /^https:\/\/([a-z0-9-]+\.)*zoom\.us(\/|$)/i.test(zoom.installUrl) ? zoom.installUrl : null
+    // the app's Marketplace page (on zoom.us), or this server's own install address
+    const url = typeof zoom.installUrl === 'string' && (/^https:\/\/([a-z0-9-]+\.)*zoom\.us(\/|$)/i.test(zoom.installUrl) || OWN_INSTALL.test(zoom.installUrl)) ? zoom.installUrl : null
     return { kind: 'ready', title, text: ZOOM_WORDS.inviteReady, installUrl: url }
   }
   return {

@@ -11,7 +11,13 @@
 //                                     a browser on to another site.
 //   GET /connectors/oauth/callback    where the server sends the popup back: finishes the sign-in
 //                                     and tells the walkthrough (BroadcastChannel; it also polls);
-//                                     an install begun at the vendor goes on to INSTALLED_PAGE
+//                                     an install begun at the vendor goes on to INSTALLED_PAGE.
+//                                     A code with no state at all (Zoom App Marketplace's own Add
+//                                     button) is a state-less install (statelessInstall): used once,
+//                                     held for this browser (a new HttpOnly cookie), and the window goes
+//                                     on to INSTALLED_PAGE, where the person signs in and presses Connect
+//   GET /connectors/oauth/install/zoom   the same for Zoom (the listing's Direct Install URL): a 302
+//                                     to Zoom's own Allow page, with a state, tied to this browser
 //   GET /connectors/oauth/install/slack  Add to Slack from Slack's side (the Marketplace's direct
 //                                     install link): the one GET that starts anything, and it starts
 //                                     only an install with no owner, tied to this browser's cookie;
@@ -30,10 +36,10 @@ import { WIZARD_RETURN } from './recipes/install-return.mjs'
 
 export const COOKIE_PREFIX = 'sb_agent_signin_'
 export const CHANNEL = 'slatebox-agent-sign-in'
-export const INSTALL_PATHS = Object.freeze({ slack: '/connectors/oauth/install/slack' })
+export const INSTALL_PATHS = Object.freeze({ slack: '/connectors/oauth/install/slack', zoom: '/connectors/oauth/install/zoom' })
 export const CLAIM_PATH = '/connectors/oauth/claim'
 // where an install begun at the vendor finishes, in the app (signed in, or after signing in)
-export const INSTALLED_PAGE = Object.freeze({ slack: '/integrations/slack/installed' })
+export const INSTALLED_PAGE = Object.freeze({ slack: '/integrations/slack/installed', zoom: '/integrations/zoom/installed' })
 
 /** Cookies from a request header (no dependency; values are opaque base64url). */
 export function readCookies(header) {
@@ -86,13 +92,16 @@ function sendPage(res, status, page) {
  * The routes, over a getter for the running sign-in service and this Slatebox's origin.
  * → [{ method, path, handler }] for api.addRoute.
  */
-// installers: { [kind]: async () => { authorizeUrl, binding, flowId } } (Slack's install()); personFor(req)
+// statelessInstall(code): a code that reached the callback with no state (Zoom's Marketplace Add
+// button): → { flowId, binding, kind, claimMinutes } (signin.mjs holdStateless) or throws; none: such a
+// callback is refused as before.
+// installers: { [kind]: async () => { authorizeUrl, binding, flowId } } (Slack's and Zoom's install()); personFor(req)
 // → the signed-in person's id (never a guest's), for the claim.
 // connectCallback(query): Slatebox Cloud Connect's broker on Cloud (connect-hub/broker.mjs callback):
 // null for a state that is not a Connect state (every other sign-in goes on as before), else
 // { location } (back to the paired server, with a code only) or { status, html }. The vendors' consoles
 // keep the one registered callback.
-export function signInRoutes({ signIn, origin, userFor = async () => null, personFor = userFor, installers = {}, connectCallback = null, log = () => {} }) {
+export function signInRoutes({ signIn, origin, userFor = async () => null, personFor = userFor, installers = {}, statelessInstall = null, connectCallback = null, log = () => {} }) {
   const secure = () => /^https:/.test(origin())
   const cookie = (flowId, value, maxAge) =>
     `${COOKIE_PREFIX}${flowId}=${value}; Path=/connectors/oauth; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${secure() ? '; Secure' : ''}`
@@ -143,6 +152,23 @@ export function signInRoutes({ signIn, origin, userFor = async () => null, perso
             res.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'")
             res.setHeader('Content-Type', 'text/html; charset=utf-8')
             return res.status(brokered.status || 400).send(brokered.html)
+          }
+        }
+        // No state at all, and a code: an install begun on the vendor's own Marketplace page.
+        const query = req.query || {}
+        if (statelessInstall && query.state === undefined && typeof query.code === 'string' && query.error === undefined) {
+          noStore(res)
+          try {
+            const held = await statelessInstall(query.code)
+            log({ kind: 'sign_in_callback', ok: true, install: true, stateless: true })
+            res.setHeader('Set-Cookie', cookie(held.flowId, held.binding, held.claimMinutes * 60))
+            res.setHeader('Location', `${origin()}${INSTALLED_PAGE[held.kind]}?flow=${encodeURIComponent(held.flowId)}`)
+            return res.status(302).end()
+          } catch (error) {
+            const code = typeof error?.code === 'string' ? error.code : 'error'
+            log({ kind: 'sign_in_callback', ok: false, code, stateless: true })
+            const message = error?.code && error.message ? error.message : 'Sign-in didn\'t finish. Try again.'
+            return sendPage(res, 400, resultPage({ ok: false, title: 'Sign-in didn\'t finish', message, code }))
           }
         }
         const cookies = readCookies(req.headers?.cookie)

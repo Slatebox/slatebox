@@ -2,7 +2,8 @@
 // consent page an MCP app sent them to (?oauth=<request id>), to the device sign-in page the
 // slatebox command sent them to (?device=<code> or ?device=1), to the invitation to join a moved
 // team (?join=<token>, /team-move/join), to Slatebox Live's side panel inside Zoom (?zoom=panel), to
-// finishing Add to Slack begun at Slack (?slack=<flow id>, /integrations/slack/installed), to a recipe being set
+// finishing Add to Slack begun at Slack (?slack=<flow id>, /integrations/slack/installed), to finishing Slatebox
+// added from Zoom's side (?zoominstall=<flow id>, /integrations/zoom/installed), to a recipe being set
 // up (?install=<key>&i=…|project=…|words=…, /recipes/install/<key>: the install wizard, slatebox.com's Install this
 // recipe and Build it in Slatebox), to Profile (?to=profile: the phone app's Delete account, whose browser is never
 // signed in), or to the pay sheet a &pay= link
@@ -40,7 +41,7 @@ const allowed = (path) =>
   (typeof path === 'string' && (/^\/workshops\?room=[a-f0-9]{10}$/.test(path) || /^\/oauth\/consent\?request=[0-9a-f]{32}$/.test(path) ||
     /^\/device(\?code=[BCDFGHJKLMNPQRSTVWXZ]{4}-[BCDFGHJKLMNPQRSTVWXZ]{4})?$/.test(path) ||
     /^\/team-move\/join\?token=[A-Za-z0-9_-]{43}$/.test(path) || path === '/zoom/panel' ||
-    /^\/integrations\/slack\/installed\?flow=f[A-Za-z0-9_-]{20,64}$/.test(path) ||
+    /^\/integrations\/(slack|zoom)\/installed\?flow=f[A-Za-z0-9_-]{20,64}$/.test(path) ||
     /^\/profile\?tab=credits&pay=(pro|topup|card|manage)$/.test(path) || path === '/profile' || RECIPE_INSTALL.test(path)))
 
 /**
@@ -65,6 +66,9 @@ export function loginDestination(query) {
   // Add to Slack begun at Slack: back to finish it
   const install = query.get('slack')
   if (INSTALL_FLOW.test(install || '')) return `/integrations/slack/installed?flow=${install}`
+  // Slatebox added from Zoom's side (the Zoom App Marketplace): back to finish it
+  const zoomInstall = query.get('zoominstall')
+  if (INSTALL_FLOW.test(zoomInstall || '')) return `/integrations/zoom/installed?flow=${zoomInstall}`
   // a recipe being set up: back to its wizard, where it was
   const recipe = query.get('install')
   if (INSTALL_KEY.test(recipe || '')) return recipeInstallPath(recipe, { i: query.get('i'), project: query.get('project'), words: query.get('words') })

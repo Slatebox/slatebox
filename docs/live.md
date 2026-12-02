@@ -37,7 +37,8 @@ things stand for that person (`live.status` `zoom.invite`):
 
 - **ready**: in the Zoom meeting, open **Apps**, choose **Slatebox** and pick the slate. Slatebox
   posts the notice in the meeting chat and builds the slate as people talk. **Add Slatebox to Zoom**
-  shows where `zoom.installUrl` is set.
+  goes to `zoom.installUrl` where it is set, else to this server's own
+  `/connectors/oauth/install/zoom` once the Zoom app is entered in Integration apps.
 - **waiting** (Slatebox Cloud, while Zoom reviews the Slatebox app) or **off** (a self-hosted server
   that has not set Zoom up): one sentence, and **Join the Zoom call in your browser, then listen from
   this slate**, which switches the dialog to a call tab. That works today with a Zoom, Google Meet or
@@ -266,7 +267,7 @@ once at start (`enterprise/live/config.mjs`).
 | `zoom.panel` | `false` | The side panel inside a Zoom meeting (`/zoom/panel`). Turn it on once Zoom approved the app's Meetings surface |
 | `zoom.import` | `true` | Turning a past Zoom meeting into a slate |
 | `zoom.pilot` | none | Accounts (email addresses, matched against confirmed addresses, or account ids; at most 50) for whom `zoom.rtms` and `zoom.panel` are on before they are on for everyone: to prove the whole path in your own Zoom account while Zoom reviews the app. An administrator's stored list replaces this one; a stored `zoom.rtms` or `zoom.panel` `false` turns it off too |
-| `zoom.installUrl` | none | Where **Add Slatebox to Zoom** goes (an https address on zoom.us: the app's page in the Zoom App Marketplace). None: no such button |
+| `zoom.installUrl` | none | Where **Add Slatebox to Zoom** goes (an https address on zoom.us: the app's page in the Zoom App Marketplace). None: this server's own `/connectors/oauth/install/zoom` once the Zoom app is entered, else no such button |
 | `limits.sessionMinutes` | `180` | The longest the agent listens in one go (5 to 480) |
 | `limits.idleMinutes` | `10` | The quiet stretch that ends a session (1 to 60) |
 | `limits.perPod` | `20` | Sessions at once on each server (1 to 500) |
@@ -403,6 +404,11 @@ buy and nothing is counted per person. The administrator chooses the services it
    Listening to calls shows the steps with your own addresses:
    - In the Zoom App Marketplace: Develop › Build App › General App, managed by each user.
    - OAuth redirect address: `<your Slatebox address>/connectors/oauth/callback`.
+   - Direct install address (optional, for a published listing): `<your Slatebox address>/connectors/oauth/install/zoom`.
+     It starts Zoom's Allow page with a state; Zoom's own Add button, which sends only a code, works
+     too. Either way the person lands on `/integrations/zoom/installed`, signs in or creates an
+     account, and presses **Connect** before Zoom is linked to any account (a code is used once and
+     waits at most 10 minutes).
    - Home address and domain allow list: `<your Slatebox address>/zoom/panel` and your domain.
    - Surface: Meetings, with Zoom Apps features `startRTMS`, `stopRTMS`, `getMeetingContext`,
      `getMeetingUUID`, `getAppContext`, `sendMessageToChat` and `openUrl`.

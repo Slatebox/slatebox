@@ -625,10 +625,14 @@ async function tokenRequest({ server, client, params, fetch, accept = 'applicati
   return result
 }
 
-/** Step 8: the code for tokens, with the verifier and the resource. */
+/**
+ * Step 8: the code for tokens, with the verifier and the resource. A code issued without either (an
+ * install begun at Zoom's Marketplace: no PKCE, no resource; zoom-install.mjs) is sent without them.
+ */
 export function exchangeCode({ server, client, code, verifier, redirectUri, resource, fetch, accept }) {
-  const params = new URLSearchParams({ grant_type: 'authorization_code', code, redirect_uri: redirectUri, code_verifier: verifier })
-  if (!server.noResource) params.set('resource', resource)
+  const params = new URLSearchParams({ grant_type: 'authorization_code', code, redirect_uri: redirectUri })
+  if (verifier) params.set('code_verifier', verifier)
+  if (!server.noResource && resource) params.set('resource', resource)
   return tokenRequest({ server, client, params, fetch, accept })
 }
 

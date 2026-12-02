@@ -388,7 +388,7 @@ export const SETTINGS_WORDS = Object.freeze({
   zoomPilot: 'Who can use Slatebox inside Zoom before everyone',
   zoomPilotHint: 'Email addresses or account ids, one a line. They can invite Slatebox into their Zoom meetings while the switches above are off for everyone, for example to try it while Zoom reviews the app.',
   zoomInstallUrl: 'Add Slatebox to Zoom address',
-  zoomInstallUrlHint: 'The Slatebox app\'s page in the Zoom App Marketplace (an https address on zoom.us). Leave it empty for no such button.',
+  zoomInstallUrlHint: 'The Slatebox app\'s page in the Zoom App Marketplace (an https address on zoom.us). Leave it empty to use this server\'s own Add to Zoom address, once Zoom is set up in Integration apps.',
   zoomSave: 'Save Zoom settings',
   failed: 'That could not be saved. Try again.',
   numbersBad: 'Use whole numbers.',

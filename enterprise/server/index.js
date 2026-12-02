@@ -124,12 +124,22 @@ export function register(api, context) {
     origin: () => (started ? started.origin() : ''),
     userFor: async (req) => (started ? started.userFor(req) : null),
     personFor: async (req) => (started ? started.personFor(req) : null),
-    // Add to Slack from Slack's side (the Marketplace's direct install link)
+    // Add to Slack from Slack's side (the Marketplace's direct install link), and Slatebox to Zoom from
+    // Zoom's (the listing's Direct Install URL)
     installers: {
       slack: () => {
         if (!started) throw starting()
         return started.slack.install()
       },
+      zoom: () => {
+        if (!started) throw starting()
+        return started.zoomInstall.install()
+      },
+    },
+    // Zoom App Marketplace's own Add button: a code with no state (zoom-install.mjs)
+    statelessInstall: (code) => {
+      if (!started) throw starting()
+      return started.zoomInstall.stateless(code)
     },
     // Slatebox Cloud Connect's broker (Cloud only): its states, on the same registered callback
     ...(connectHub && { connectCallback: connectHub.callback }),

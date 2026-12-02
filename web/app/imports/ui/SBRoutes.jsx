@@ -203,6 +203,7 @@ export default function SBRoutes() {
       <Route path="/integrations" element={<PrivateRoute><Integrations /></PrivateRoute>} />
       {/* Add to Slack begun at Slack: sign in or make an account, then it is finished here (enterprise code) */}
       <Route path="/integrations/slack/installed" element={<EnterpriseSlot name="page.slackInstalled" />} />
+      <Route path="/integrations/zoom/installed" element={<EnterpriseSlot name="page.zoomInstalled" />} />
       {/* Slatebox Live's side panel inside a Zoom meeting (enterprise code; renders nothing elsewhere) */}
       <Route path="/zoom/panel" element={<EnterpriseSlot name="page.zoomPanel" />} />
       <Route path="/projects" element={<PrivateRoute><Projects /></PrivateRoute>} />
