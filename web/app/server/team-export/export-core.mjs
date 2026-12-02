@@ -2,7 +2,7 @@
 // document at a time. Takes MongoDB driver collections, so the same code runs under Meteor
 // (meteor.js) and in the tests.
 //
-// What is the team's: the team document, the people whose orgId is the team (never a guest),
+// What is the team's: the team document, the people in the team (never a guest),
 // the slates whose orgId is the team, and what hangs off those slates. An uploaded file is the
 // team's when a member uploaded it or it is a picture of one of the team's slates; a slate that
 // shows another team's file keeps its address and the file stays where it is.
@@ -10,6 +10,7 @@ import { Buffer } from 'node:buffer'
 import { createHash } from 'node:crypto'
 import { LIMITS, canonicalJson, contentHash, scrubSecrets, uploadKey, urlsIn } from './format.mjs'
 import { decodeUseKeys } from '../methods/ai/connection-store.mjs'
+import { asMemberOf, withMembers } from '../teams/memberships.mjs'
 
 const BATCH = 500
 const LIBRARY_KINDS = ['component', 'slate', 'presentation']
@@ -28,10 +29,16 @@ const jsonBytes = (value) => Buffer.byteLength(JSON.stringify(value), 'utf8')
  * cloudUrl: where uploads are served from. adminClaims: the claim ids a role may be.
  */
 export function createTeamExporter({ db, readFile, cloudUrl, limits = LIMITS, now = Date.now, uberClaim = 'uberMensch' }) {
+  // the team's members, whichever team is each one's current one, as the team sees them (owner by
+  // their membership of it); never which other teams they are in (server/teams)
   async function members(orgId) {
-    return db.users
-      .find({ orgId, isAnonymous: { $ne: true } }, { projection: { _id: 1, emails: 1, profile: 1, isOrgOwner: 1, createdAt: 1 } })
+    const rows = await db.users
+      .find(withMembers(orgId, { isAnonymous: { $ne: true } }), { projection: { _id: 1, emails: 1, profile: 1, isOrgOwner: 1, createdAt: 1, orgId: 1, teams: 1 } })
       .toArray()
+    return rows.map((row) => {
+      const { teams: _teams, orgId: _current, membershipDisabled: _off, isDisabled: _disabled, ...person } = asMemberOf(row, orgId) || row
+      return person
+    })
   }
 
   /** What an export of the team holds, by section, before it is written. */

@@ -47,6 +47,10 @@ import { AdvancedPermissionsDialog, ChangeEmailDialog, RemoveMemberDialog } from
 import {
   ADMIN, SERVER_ADMIN, assignableRoles, claimWords, displayName, extraClaims, holds, initials, memberStatus, roleChanges, roleOf,
 } from './team-roles.mjs'
+import { multiTeamHere } from './TeamSwitcher'
+import { Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle } from '@mui/material'
+import { TeamPeople } from './team-people'
+import { teamMembersOf } from '../../../api/common/team-people.mjs'
 
 // The calm card the new pages share (Integrations, the AI control plane), from the shell palette.
 export const teamCard = (theme) => ({
@@ -266,7 +270,17 @@ export default function ManageOrganization() {
     ? { description: { $exists: true } }
     : { _id: { $ne: ADMIN }, description: { $exists: true } }).fetch(), [viewer.isAdmin])
 
-  const people = useTracker(() => Meteor.users.find(org ? { orgId: org._id } : { _id: null }).fetch(), [org?._id])
+  // everyone in the team, whichever team is each one's current one; owner and turned off are this
+  // team's (teamPeople, imports/api/common/team-people.mjs)
+  const people = useTracker(() => {
+    if (!org) return []
+    const rows = TeamPeople.find({ orgId: org._id }).fetch()
+    const self = Meteor.user()
+    const members = teamMembersOf(Meteor.users.find({ _id: { $in: rows.map((row) => row._id) } }).fetch(), rows, org._id)
+    // before teamPeople arrives (or without canViewUsers): the person themselves, as their account says
+    if (self && !members.some((m) => m._id === self._id) && self.orgId === org._id) members.push(self)
+    return members
+  }, [org?._id])
   const sorted = useMemo(() => {
     const rank = (m) => {
       if (m.isOrgOwner) return 0
@@ -323,6 +337,21 @@ export default function ManageOrganization() {
   }
 
   const integrations = Boolean(me) && enterpriseState(Meteor.settings).unlocked
+  // where people may be in more than one team (server/teams): a member who is not the owner may leave
+  const canLeave = Boolean(me) && !meIsOwner && multiTeamHere()
+  const [leaving, setLeaving] = useState(false)
+  const [leaveBusy, setLeaveBusy] = useState(false)
+  async function leave() {
+    setLeaveBusy(true)
+    try {
+      await Meteor.callAsync(CONSTANTS.methods.teams.leave, org._id)
+      window.location.assign('/')
+    } catch (error) {
+      say(error.reason || error.message || 'You did not leave the team. Try again.', 'error')
+      setLeaveBusy(false)
+      setLeaving(false)
+    }
+  }
   const others = people.filter((m) => m._id !== me && !m.isOrgOwner)
   const count = people.length
 
@@ -340,7 +369,8 @@ export default function ManageOrganization() {
             {invitedCount > 0 && ` · ${invitedCount} ${invitedCount === 1 ? 'invitation' : 'invitations'} not accepted yet`}
           </Box>
         ) : null}
-        actions={(integrations || viewer.canAdd) ? <>
+        actions={(integrations || viewer.canAdd || canLeave) ? <>
+          {canLeave && <Button color="inherit" onClick={() => setLeaving(true)} data-team-leave="">Leave {nouns.team.toLowerCase()}</Button>}
           {integrations && (
             <Button component={RouterLink} to="/integrations" startIcon={<HubOutlinedIcon />} data-team-integrations="">Agents and integrations</Button>
           )}
@@ -350,6 +380,19 @@ export default function ManageOrganization() {
           )}
         </> : null}
       />
+
+      <Dialog open={leaving} onClose={() => !leaveBusy && setLeaving(false)} aria-labelledby="team-leave-title">
+        <DialogTitle id="team-leave-title">Leave {org?.name}?</DialogTitle>
+        <DialogContent>
+          <DialogContentText>
+            The slates you made in {org?.name} stay with it: they go to its owner. Your other {nouns.team.toLowerCase()}s and your own slates stay as they are. To come back, ask an admin to invite you again.
+          </DialogContentText>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setLeaving(false)} disabled={leaveBusy}>Cancel</Button>
+          <Button color="error" variant="contained" disableElevation onClick={leave} disabled={leaveBusy} data-team-leave-confirm="">Leave</Button>
+        </DialogActions>
+      </Dialog>
 
       <BusinessPanel />
 

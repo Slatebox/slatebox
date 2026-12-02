@@ -10,6 +10,7 @@ import { audit } from '../audit/recorder.mjs'
 import { slateProjectRoleOf } from '../projects/access-meteor'
 import { projectCan } from '../../imports/api/common/project-roles.mjs'
 import { SlateLinkSecrets } from '../link-protection/meteor'
+import { withMembers } from '../teams/memberships.mjs'
 
 const method = {}
 
@@ -41,7 +42,7 @@ method[CONSTANTS.methods.slateAccess.recipients] = async function (slateId) {
   if (!owner?.orgId) return []
   const board = await Slates.findOneAsync({ _id: slateId, userId: this.userId }, { fields: { orgId: 1 } })
   if (!board || (board.orgId && board.orgId !== owner.orgId)) return []
-  return Meteor.users.find({ orgId: owner.orgId, _id: { $ne: this.userId } }, {
+  return Meteor.users.find(withMembers(owner.orgId, { _id: { $ne: this.userId } }), {
     fields: { 'profile.firstName': 1, 'profile.lastName': 1 },
     sort: { 'profile.firstName': 1, 'profile.lastName': 1 },
   }).fetchAsync()
@@ -103,7 +104,7 @@ method[CONSTANTS.methods.slateAccess.configureMember] = async function ({ slateI
     const account = await users.findOne({ _id: ownerId }, { projection: { orgId: 1 }, session })
     const orgId = account?.orgId
     if (!orgId || (board.orgId && board.orgId !== orgId) ||
-        !await users.findOne({ _id: memberId, orgId }, { projection: { _id: 1 }, session })) {
+        !await users.findOne(withMembers(orgId, { _id: memberId }), { projection: { _id: 1 }, session })) {
       throw new Meteor.Error('unavailable', 'Choose a member of your team.')
     }
     const identity = { slateId, type: 'private', userId: memberId }

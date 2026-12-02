@@ -26,6 +26,7 @@ import { useProOffer } from './billing/pay/useProOffer'
 import { paymentsHere } from './billing/pay/pay-env'
 import { menuProItem } from './billing/pay/menu-pro.mjs'
 import SocialSignIn from '../social/SocialSignIn'
+import { TeamsMenuSection, multiTeamHere } from './teams/TeamSwitcher'
 
 // Only a server with a meter (Slatebox Cloud) has credits, a balance and Slatebox Pro to show.
 const metered = () => Meteor.settings.public.metered === true
@@ -146,6 +147,8 @@ export default function AccountMenu({ sheet = false }) {
       {!guest && adminHome && <MenuItem onClick={go(() => navigate(adminHome.to))} data-account-admin="">
         <ListItemIcon><AdminPanelSettings fontSize="small" /></ListItemIcon><ListItemText>Admin</ListItemText>
       </MenuItem>}
+      {/* Teams: switch, invitations to another team, a new team (where people may be in more than one) */}
+      {!guest && multiTeamHere() && <TeamsMenuSection open={Boolean(anchorEl)} onDone={close} />}
       <Divider />
       <MenuItem role="menuitemcheckbox" aria-checked={dark} onClick={() => setMode(dark ? 'light' : 'dark')}>
         <ListItemIcon><Brightness4 fontSize="small" /></ListItemIcon>

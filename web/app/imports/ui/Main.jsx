@@ -86,6 +86,7 @@ import ReasonsSheetHost from './components/selfhost/ReasonsSheetHost'
 import usePhoneView from './common/usePhoneView'
 import MovedBanner from './components/selfhost/MovedBanner'
 import ProjectsNav from './components/projects/ProjectsNav'
+import { HeaderTeamSwitcher } from './components/teams/TeamSwitcher'
 // logo color: #0F4C75
 const shrunkDrawerWidth = '50px !important'
 
@@ -452,7 +453,8 @@ export default function Main() {
               {/* On a small phone the mark alone, so the header's buttons always fit */}
               <Typography sx={{ fontWeight: 750, letterSpacing: '-.04em', fontSize: 22, '@media (max-width:419px)': { display: 'none' } }}>Slatebox</Typography>
             </Box>
-            {orgName && mdmq && <Typography noWrap sx={{ color: 'shell.secondaryInk', borderLeft: 1, borderColor: 'shell.border', pl: 2 }}>{orgName}</Typography>}
+            {/* the current team; with two or more teams, a menu to switch (components/teams/TeamSwitcher) */}
+            {orgName && mdmq && <HeaderTeamSwitcher name={orgName} sx={{ color: 'shell.secondaryInk', borderLeft: 1, borderColor: 'shell.border', pl: 2 }} />}
             <Box sx={{ flex: 1 }} />
             {/* A self-hosted install: its administrator may move the team to Slatebox Cloud */}
             {signedIn && <MoveToCloudButton />}

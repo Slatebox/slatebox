@@ -5,6 +5,7 @@ import { Meteor } from 'meteor/meteor'
 import { check, Match } from 'meteor/check'
 import CONSTANTS from '../../imports/api/common/constants'
 import { Comments, Messages, Slates } from '../../imports/api/common/models'
+import { withMembers } from '../teams/memberships.mjs'
 
 const method = {}
 
@@ -19,7 +20,7 @@ method[CONSTANTS.methods.messages.recreateMessagesForComment] = async function r
   await Messages.removeAsync({ commentId: comment._id })
   const named = Array.isArray(comment.mentionedTeamMembers) ? comment.mentionedTeamMembers.filter((id) => typeof id === 'string') : []
   const recipients = author.orgId && named.length
-    ? await Meteor.users.find({ _id: { $in: named }, orgId: author.orgId }, { fields: { _id: 1 } }).fetchAsync()
+    ? await Meteor.users.find(withMembers(author.orgId, { _id: { $in: named } }), { fields: { _id: 1 } }).fetchAsync()
     : []
   let userName = author.emails?.[0]?.address ? ` ${author.emails[0].address.split('@')[0]}` : ''
   if (author.profile?.firstName) userName = ` ${author.profile.firstName} ${author.profile.lastName}`

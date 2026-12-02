@@ -1,9 +1,10 @@
 // An in-memory stand-in for the MongoDB driver collections the team export and import use:
 // find (selector, projection, sort, limit; a cursor with toArray and async iteration), findOne,
 // insertOne (a duplicate _id answers code 11000), updateOne and updateMany ($set, $unset,
-// $setOnInsert, upsert), deleteMany, countDocuments. Selectors: dotted paths (through arrays
-// of documents too), equality (an array field matches an element), $ne, $in, $exists, $gt, $gte,
-// $lt, $lte, $size, $regex with $options.
+// $setOnInsert, $push (with $each), $pull (a matching element), upsert), deleteMany, countDocuments.
+// Selectors: dotted paths (through arrays of documents too), equality (an array field matches an
+// element), $ne, $in, $exists, $gt, $gte, $lt, $lte, $size, $regex with $options, $type ('string',
+// 'array'), $elemMatch (an element matching every condition), and top-level $or / $and.
 // A path through an array of documents (emails.address) gives each element's value, as MongoDB does.
 const get = (doc, path) =>
   path.split('.').reduce((value, key) => {
@@ -29,6 +30,12 @@ function test(have, want) {
       if (op === '$in') return arg.some((item) => (Array.isArray(have) ? have.some((h) => same(h, item)) : same(have, item) || (item === null && have === undefined)))
       if (op === '$exists') return (have !== undefined) === Boolean(arg)
       if (op === '$size') return Array.isArray(have) && have.length === arg
+      if (op === '$elemMatch') return Array.isArray(have) && have.some((item) => item && typeof item === 'object' && matches(item, arg))
+      if (op === '$type') {
+        if (arg === 'array') return Array.isArray(have)
+        if (arg === 'string') return typeof have === 'string' || (Array.isArray(have) && have.some((item) => typeof item === 'string'))
+        throw new Error('memory store: unsupported $type ' + arg)
+      }
       if (op === '$options') return true // read with $regex
       if (op === '$regex') {
         const re = new RegExp(arg, want.$options || '')
@@ -46,7 +53,14 @@ function test(have, want) {
   if (Array.isArray(have) && !Array.isArray(want)) return have.some((item) => same(item, want))
   return same(have, want)
 }
-const matches = (doc, selector = {}) => Object.entries(selector).every(([path, want]) => test(get(doc, path), want))
+function matches(doc, selector = {}) {
+  return Object.entries(selector).every(([path, want]) => {
+    if (path === '$or') return want.some((branch) => matches(doc, branch))
+    if (path === '$and') return want.every((branch) => matches(doc, branch))
+    if (path.startsWith('$')) throw new Error('memory store: unsupported operator ' + path)
+    return test(get(doc, path), want)
+  })
+}
 
 function project(doc, projection) {
   if (!projection || !Object.keys(projection).length) return clone(doc)
@@ -72,6 +86,17 @@ function apply(doc, update, inserting) {
       else if (op === '$setOnInsert') { if (inserting) put(doc, path, clone(value)) }
       else if (op === '$unset') put(doc, path, undefined)
       else if (op === '$inc') put(doc, path, (get(doc, path) || 0) + value)
+      else if (op === '$push') {
+        const list = Array.isArray(get(doc, path)) ? get(doc, path) : []
+        const items = value && typeof value === 'object' && Array.isArray(value.$each) ? value.$each : [value]
+        put(doc, path, [...list, ...items.map(clone)])
+      } else if (op === '$pull') {
+        const list = get(doc, path)
+        if (Array.isArray(list)) {
+          const drop = (item) => (value && typeof value === 'object' && !Array.isArray(value) ? item && typeof item === 'object' && matches(item, value) : same(item, value))
+          put(doc, path, list.filter((item) => !drop(item)))
+        }
+      }
       else throw new Error('memory store: unsupported update ' + op)
     }
   }

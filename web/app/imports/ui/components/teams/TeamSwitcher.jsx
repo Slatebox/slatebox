@@ -1,0 +1,132 @@
+// Being in more than one team (server/teams): the person's teams and the invitations waiting for
+// them, read with teams.mine. Two places show them:
+//   TeamsMenuSection   the Teams part of the account menu: switch, accept or decline an invitation,
+//                      make another team
+//   HeaderTeamSwitcher the current team's name in the header (every page outside a slate: Team
+//                      slates, Manage team, Team settings, Brand kit, billing): a menu of the teams
+// Both appear only where people may be in more than one team (Meteor.settings.public.teams.multi).
+// A switch reloads the page, so nothing of the team before stays on screen (a slate's page goes
+// back to My slates: it may be the other team's).
+import React from 'react'
+import { Meteor } from 'meteor/meteor'
+import { useTracker } from 'meteor/react-meteor-data'
+import { Box, Button, ButtonBase, Divider, ListItemIcon, ListItemText, ListSubheader, Menu, MenuItem, Typography } from '@mui/material'
+import Check from '@mui/icons-material/Check'
+import GroupAdd from '@mui/icons-material/GroupAdd'
+import Groups from '@mui/icons-material/Groups'
+import ExpandMore from '@mui/icons-material/ExpandMore'
+import CONSTANTS from '../../../api/common/constants'
+import { afterSwitchPath, teamsMenuModel } from './team-switcher-model.mjs'
+
+export const multiTeamHere = () => Meteor.settings?.public?.teams?.multi === true
+
+/** The person's teams and invitations (teams.mine), read when `when` turns true and again on refresh(). */
+export function useMyTeams(when = true) {
+  const [mine, setMine] = React.useState(null)
+  const orgId = useTracker(() => Meteor.user()?.orgId, [])
+  const userId = useTracker(() => Meteor.userId(), [])
+  const refresh = React.useCallback(() => {
+    if (!userId || !multiTeamHere()) return Promise.resolve(null)
+    return Meteor.callAsync(CONSTANTS.methods.teams.mine).then((next) => { setMine(next); return next }).catch(() => null)
+  }, [userId])
+  React.useEffect(() => { if (when) refresh() }, [when, refresh, orgId])
+  return { mine, refresh }
+}
+
+/** Make orgId the current team, then reload where the person is (a slate's page: My slates). */
+export async function switchTeam(orgId) {
+  await Meteor.callAsync(CONSTANTS.methods.teams.switch, orgId)
+  window.location.assign(afterSwitchPath(window.location.pathname, window.location.search))
+}
+
+/** The account menu's Teams part: a list of MenuItems (and a heading), or nothing. */
+export function TeamsMenuSection({ open, onDone }) {
+  const { mine, refresh } = useMyTeams(open)
+  const [busy, setBusy] = React.useState(null)
+  const [error, setError] = React.useState('')
+  const model = teamsMenuModel(mine, { multi: multiTeamHere() })
+  if (!model.show) return null
+  const act = (key, run) => async () => {
+    if (busy) return
+    setBusy(key)
+    setError('')
+    try {
+      await run()
+    } catch (err) {
+      setError(err?.reason || err?.message || 'That did not work. Try again.')
+      setBusy(null)
+    }
+  }
+  const accept = (invitation) => act(`accept:${invitation._id}`, async () => {
+    const joined = await Meteor.callAsync(CONSTANTS.methods.teams.accept, invitation._id)
+    // a first team is the current one at once: open it
+    if (joined?.current) { window.location.assign('/team'); return }
+    await refresh()
+    setBusy(null)
+  })
+  const decline = (invitation) => act(`decline:${invitation._id}`, async () => {
+    await Meteor.callAsync(CONSTANTS.methods.teams.decline, invitation._id)
+    await refresh()
+    setBusy(null)
+  })
+  return [
+    <Divider key="teams-divider" />,
+    <ListSubheader key="teams-heading" disableSticky sx={{ lineHeight: '32px', bgcolor: 'transparent' }}>Teams</ListSubheader>,
+    ...model.teams.map((team) => (
+      <MenuItem key={`team:${team.orgId}`} role="menuitemradio" aria-checked={team.current} data-team-switch={team.orgId}
+        disabled={Boolean(busy)} onClick={team.current ? onDone : act(`switch:${team.orgId}`, () => switchTeam(team.orgId))}>
+        <ListItemIcon>{team.current ? <Check fontSize="small" /> : <Groups fontSize="small" />}</ListItemIcon>
+        <ListItemText primary={team.name} secondary={team.owner ? 'Owner' : null} primaryTypographyProps={{ noWrap: true }} />
+      </MenuItem>
+    )),
+    ...model.invitations.map((invitation) => (
+      <Box key={`invitation:${invitation._id}`} role="group" aria-label={`Invitation to ${invitation.teamName}`} data-team-invitation={invitation.orgId}
+        sx={{ px: 2, py: 1, borderRadius: 1, mx: 1, my: .5, bgcolor: 'action.hover' }}>
+        <Typography variant="body2" sx={{ fontWeight: 700 }} noWrap>{invitation.teamName}</Typography>
+        <Typography variant="caption" component="p" sx={{ color: 'text.secondary', whiteSpace: 'normal' }}>{invitation.line}</Typography>
+        <Box sx={{ display: 'flex', gap: 1, mt: .75 }}>
+          <Button size="small" variant="contained" disableElevation disabled={Boolean(busy)} onClick={accept(invitation)} data-team-accept={invitation._id}>Join</Button>
+          <Button size="small" disabled={Boolean(busy)} onClick={decline(invitation)} data-team-decline={invitation._id}>Decline</Button>
+        </Box>
+      </Box>
+    )),
+    error ? <Typography key="teams-error" role="alert" variant="caption" component="p" sx={{ color: 'error.main', px: 2, py: .5, whiteSpace: 'normal' }}>{error}</Typography> : null,
+    model.canCreate ? (
+      <MenuItem key="team-new" onClick={() => { onDone?.(); window.location.assign('/team?new=1') }} data-team-new="">
+        <ListItemIcon><GroupAdd fontSize="small" /></ListItemIcon><ListItemText>New team</ListItemText>
+      </MenuItem>
+    ) : null,
+  ].filter(Boolean)
+}
+
+/** The current team's name in the header; with two or more teams, a menu to switch between them. */
+export function HeaderTeamSwitcher({ name, sx }) {
+  const [anchorEl, setAnchorEl] = React.useState(null)
+  const { mine } = useMyTeams(multiTeamHere())
+  const [error, setError] = React.useState('')
+  const model = teamsMenuModel(mine, { multi: multiTeamHere() })
+  const label = model.currentName || name
+  if (!label) return null
+  if (model.teams.length < 2) return <Typography noWrap sx={sx}>{label}</Typography>
+  return <>
+    <ButtonBase onClick={(event) => setAnchorEl(event.currentTarget)} aria-haspopup="menu" aria-expanded={Boolean(anchorEl)}
+      aria-label={`Team: ${label}. Switch team`} data-team-switcher=""
+      sx={{ ...sx, display: 'inline-flex', alignItems: 'center', gap: .5, borderRadius: 1, pr: .5, font: 'inherit', textAlign: 'left' }}>
+      <Typography noWrap component="span">{label}</Typography>
+      <ExpandMore fontSize="small" aria-hidden="true" />
+    </ButtonBase>
+    <Menu anchorEl={anchorEl} open={Boolean(anchorEl)} onClose={() => setAnchorEl(null)} MenuListProps={{ 'aria-label': 'Your teams' }}>
+      {model.teams.map((team) => (
+        <MenuItem key={team.orgId} role="menuitemradio" aria-checked={team.current} data-team-switch={team.orgId}
+          onClick={team.current ? () => setAnchorEl(null) : async () => {
+            setError('')
+            try { await switchTeam(team.orgId) } catch (err) { setError(err?.reason || err?.message || 'That did not work. Try again.') }
+          }}>
+          <ListItemIcon>{team.current ? <Check fontSize="small" /> : <Groups fontSize="small" />}</ListItemIcon>
+          <ListItemText primary={team.name} secondary={team.owner ? 'Owner' : null} />
+        </MenuItem>
+      ))}
+      {error && <Typography role="alert" variant="caption" component="p" sx={{ color: 'error.main', px: 2, py: .5, maxWidth: 280 }}>{error}</Typography>}
+    </Menu>
+  </>
+}

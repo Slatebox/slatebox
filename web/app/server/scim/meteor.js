@@ -26,6 +26,7 @@ import { createTeamScimAdmin } from './admin.mjs'
 import { disableModifier, disabledLoginRefusal } from './deprovision.mjs'
 import { mountScim } from './routes.mjs'
 import { audit, auditContext, withAuditContext } from '../audit/recorder.mjs'
+import { asMemberOf, memberSelector, membershipDisabledUpdate, ownerSelector } from '../teams/memberships.mjs'
 
 const forwardedCount = Number.parseInt(process.env.HTTP_FORWARDED_COUNT, 10) || 0
 const db = () => MongoInternals.defaultRemoteCollectionDriver().mongo.db
@@ -42,12 +43,18 @@ const exactly = (text) => new RegExp(`^${escape(text)}$`, 'i')
 const label = (user) => [user.profile?.firstName, user.profile?.lastName].filter(Boolean).join(' ') || user.emails?.[0]?.address || ''
 
 const USER_FIELDS = {
-  _id: 1, orgId: 1, emails: 1, profile: 1, createdAt: 1, isAnonymous: 1, isOrgOwner: 1, isDisabled: 1, disabledBy: 1, scim: 1, scimRole: 1, scimRemovedAt: 1,
+  _id: 1, orgId: 1, teams: 1, emails: 1, profile: 1, createdAt: 1, isAnonymous: 1, isOrgOwner: 1, isDisabled: 1, disabledBy: 1, scim: 1, scimRole: 1, scimRemovedAt: 1,
 }
+
+// A person may be in several teams (server/teams): the directory of a team sees everyone in it,
+// a membership it turned off included, whichever team is each one's current one, and sees each as
+// the team does (orgId the team, isOrgOwner and isDisabled from the membership).
+const inTeam = (orgId) => ({ $or: [{ orgId }, { 'teams.orgId': orgId }] })
+const seenBy = (orgId) => (user) => (user ? asMemberOf(user, orgId) : null)
 
 /** The team's people a SCIM filter names, as a selector (the same rule as service.mjs userMatches). */
 export function userSelector(orgId, query) {
-  const and = [{ orgId, isAnonymous: { $ne: true }, scimRemovedAt: { $exists: false } }]
+  const and = [inTeam(orgId), { isAnonymous: { $ne: true }, scimRemovedAt: { $exists: false } }]
   if (query.id !== undefined) and.push({ _id: query.id })
   if (query.externalId !== undefined) and.push({ 'scim.externalId': query.externalId })
   if (query.email !== undefined) and.push({ 'emails.0.address': exactly(query.email) })
@@ -77,20 +84,20 @@ async function page(collection, selector, { skip, count }, { sort, match, projec
 
 const store = {
   team: (orgId) => Organizations.rawCollection().findOne({ _id: orgId }, { projection: { _id: 1, name: 1, business: 1, scim: 1 } }),
-  owner: (orgId) => users().findOne({ orgId, isOrgOwner: true }, { projection: USER_FIELDS }),
+  owner: async (orgId) => seenBy(orgId)(await users().findOne(ownerSelector(orgId), { projection: USER_FIELDS })),
   // the team's own connections, and on a self-hosted server the bundled Keycloak's (server/sso)
   connections: async (orgId) => [
     ...await ssoConnections().find({ orgId }, { projection: { enabled: 1, domains: 1 } }).toArray(),
     // loaded when asked, so this module's place in the server's start-up order stays as it was
     ...await (await import('../sso')).serverConnectionsFor(orgId),
   ],
-  userById: (orgId, id) => users().findOne({ _id: id, orgId }, { projection: USER_FIELDS }),
+  userById: async (orgId, id) => seenBy(orgId)(await users().findOne({ $and: [{ _id: id }, inTeam(orgId)] }, { projection: USER_FIELDS })),
   userByEmail: (email) => Accounts.findUserByEmail(email, { fields: USER_FIELDS }),
-  usersByIds: (orgId, ids) => users().find({ _id: { $in: ids }, orgId, isAnonymous: { $ne: true } }, { projection: USER_FIELDS }).toArray(),
+  usersByIds: async (orgId, ids) => (await users().find({ $and: [{ _id: { $in: ids }, isAnonymous: { $ne: true } }, inTeam(orgId)] }, { projection: USER_FIELDS }).toArray()).map(seenBy(orgId)),
   async listUsers(orgId, query, range) {
     const match = query.displayName !== undefined ? (user) => userMatches(user, query) : null
     const { total, docs } = await page(users(), userSelector(orgId, query), range, { sort: { createdAt: 1, _id: 1 }, match, projection: USER_FIELDS })
-    return { total, users: docs }
+    return { total, users: docs.map(seenBy(orgId)) }
   },
   async createUser({ email, givenName, familyName, orgId, scim }) {
     const userId = await createTrustedUser({ email, profile: { firstName: givenName, lastName: familyName } }, { orgId })
@@ -100,8 +107,12 @@ const store = {
   },
   updateUser: (userId, modifier) => users().updateOne({ _id: userId }, modifier),
   async attachUser(userId, orgId, modifier) {
+    // already in the team (maybe not their current one): the link only, their current team stays
+    const member = await users().updateOne({ $and: [{ _id: userId, isAnonymous: { $ne: true } }, inTeam(orgId)] }, modifier)
+    if (member.matchedCount === 1) return true
+    // in no team: this one becomes their team
     const result = await users().updateOne(
-      { _id: userId, isAnonymous: { $ne: true }, $or: [{ orgId }, { orgId: { $in: [null, ''] } }, { orgId: { $exists: false } }] },
+      { _id: userId, isAnonymous: { $ne: true }, $or: [{ orgId: { $in: [null, ''] } }, { orgId: { $exists: false } }] },
       { ...modifier, $set: { ...modifier.$set, orgId } },
     )
     return result.matchedCount === 1
@@ -139,6 +150,19 @@ const store = {
       await revokeCredentials(credentials, userId)
     },
     disable: (userId) => users().updateOne({ _id: userId }, disableModifier()),
+    async enableMembership(userId, orgId) {
+      const user = await users().findOne({ _id: userId }, { projection: { orgId: 1, isOrgOwner: 1, teams: 1 } })
+      const update = user && membershipDisabledUpdate(user, orgId, false)
+      if (update) await users().updateOne(update.selector, update.modifier)
+    },
+    // a person in other teams too: only this team's membership goes off (their other teams stay theirs)
+    async disableMembership(userId, orgId) {
+      const user = await users().findOne({ _id: userId }, { projection: { orgId: 1, isOrgOwner: 1, teams: 1 } })
+      const update = user && membershipDisabledUpdate(user, orgId, true)
+      if (update) await users().updateOne(update.selector, update.modifier)
+      // tokens made in the team act for it no more
+      await SlateApiTokens.rawCollection().updateMany({ userId, orgId, revokedAt: null }, { $set: { revokedAt: Date.now() } })
+    },
     removeRoles: (orgId, userId) => Permissions.removeAsync({ orgId, userId }),
     moveSlates: (orgId, from, to) => Slates.updateAsync({ orgId, userId: from }, { $set: { userId: to, formerOwnerId: from } }, { multi: true }),
     membersChanged: async (orgId) => membersChanged(orgId),
@@ -213,10 +237,10 @@ export const teamScim = createTeamScimAdmin({
     async recipients(orgId) {
       const admins = (await Permissions.find({ orgId, claimId: ADMIN }, { fields: { userId: 1 } }).fetchAsync()).map((row) => row.userId)
       const people = await users().find(
-        { orgId, isDisabled: { $ne: true }, isAnonymous: { $ne: true }, $or: [{ isOrgOwner: true }, { _id: { $in: admins } }] },
-        { projection: { _id: 1, emails: 1, profile: 1, isOrgOwner: 1 }, sort: { isOrgOwner: -1, createdAt: 1 }, limit: 200 },
+        { $and: [memberSelector(orgId), { isDisabled: { $ne: true }, isAnonymous: { $ne: true } }, { $or: [ownerSelector(orgId), { _id: { $in: admins } }] }] },
+        { projection: { _id: 1, emails: 1, profile: 1, isOrgOwner: 1, orgId: 1, teams: 1 }, sort: { createdAt: 1 }, limit: 200 },
       ).toArray()
-      return people.map((user) => ({ _id: user._id, name: label(user), email: user.emails?.[0]?.address || '', isOwner: user.isOrgOwner === true }))
+      return people.map(seenBy(orgId)).sort((a, b) => Number(b.isOrgOwner === true) - Number(a.isOrgOwner === true)).map((user) => ({ _id: user._id, name: label(user), email: user.emails?.[0]?.address || '', isOwner: user.isOrgOwner === true }))
     },
     setRecipient: (orgId, userId) => Organizations.rawCollection().updateOne({ _id: orgId }, { $set: { 'scim.recipientId': userId } }),
   },

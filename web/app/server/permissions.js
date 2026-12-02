@@ -19,6 +19,7 @@ import {
   Transcripts,
   Permissions,
 } from '../imports/api/common/models'
+import { withMembers } from './teams/memberships.mjs'
 
 // No browser write stores a key minimongo refuses: such a document, once published, stops the
 // browser of everyone who receives it (server/common/document-keys.mjs).
@@ -99,7 +100,7 @@ Messages.allow({
     const sender = await Meteor.users.findOneAsync(userId, { fields: { orgId: 1 } })
     return Boolean(sender?.orgId &&
       await Comments.findOneAsync({ _id: doc.commentId, createdByUserId: userId, mentionedTeamMembers: doc.userId }, { fields: { _id: 1 } }) &&
-      await Meteor.users.findOneAsync({ _id: doc.userId, orgId: sender.orgId }, { fields: { _id: 1 } }))
+      await Meteor.users.findOneAsync(withMembers(sender.orgId, { _id: doc.userId }), { fields: { _id: 1 } }))
   },
   update(userId, doc, fieldNames) {
     return signedIn(userId) && doc.userId === userId && onlyFields(fieldNames, ['read'])

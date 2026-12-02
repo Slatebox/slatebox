@@ -44,7 +44,7 @@ import { loadMasterKey, open } from '../metering/vault.mjs'
 import { STATE_COOKIE, SsoError, beginSignIn, completeSignIn, discover, endSessionUrl, openState, refreshSession, verifyLogoutToken } from './oidc.mjs'
 import { beginSamlSignIn, completeSamlSignIn, mongoSamlStore, spMetadata } from './saml.mjs'
 import {
-  SESSION_CHECK_CAP, SESSION_CHECK_ID, connectionIssuer, decideAccount, decideTeamAccount, isBreakGlass, joinTeamUpdate, linkModifier,
+  OTHER_TEAM, SESSION_CHECK_CAP, SESSION_CHECK_ID, admitInvited, connectionIssuer, decideAccount, decideTeamAccount, isBreakGlass, joinTeamUpdate, linkModifier,
   newUserDocument, revokeCredentials, revokedModifier, sessionCheckQuery, sessionCheckRecord, ssoIdentity, ssoService, teamIdentity, teamToJoin,
 } from './accounts.mjs'
 import {
@@ -61,6 +61,8 @@ import { gateHandlers } from './gate.mjs'
 import { membersChanged } from '../methods/business'
 import { clearSetupCookie, completeSetupWith, defaultTeamId, pendingSsoSetup } from '../self-host-setup/meteor'
 import { audit } from '../audit/recorder.mjs'
+import { activeMemberships, asMemberOf, isMemberOf, memberSelector } from '../teams/memberships.mjs'
+import { hasOpenInvitation, joinInvitedTeam, setSwitchRefusal } from '../teams/store'
 
 export const SsoConnections = new Mongo.Collection('ssoConnections')
 const SsoDomainClaims = new Mongo.Collection('ssoDomainClaims')
@@ -226,11 +228,19 @@ async function planTeamAccount(connection, claims) {
   const bySubject = await Meteor.users.findOneAsync({ 'services.sso.issuer': identity.issuer, 'services.sso.subject': identity.subject })
   const byEmail = !bySubject ? await Accounts.findUserByEmail(email) : undefined
   const counts = await credentialCounts(byEmail)
-  const decision = decideTeamAccount(identity, { connection, bySubject, byEmail, byEmailApiTokens: counts.apiTokens, byEmailPasskeys: counts.passkeys })
+  const first = decideTeamAccount(identity, { connection, bySubject, byEmail, byEmailApiTokens: counts.apiTokens, byEmailPasskeys: counts.passkeys })
+  // in another team, and invited to this one: it joins as a second team (server/teams)
+  const invited = first.reason === OTHER_TEAM && await hasOpenInvitation(connection.orgId, (bySubject || byEmail)?._id)
+  const decision = admitInvited(first, { invited, bySubject, byEmail })
   return { email, identity, decision, bySubject, byEmail }
 }
 
-async function joinTeam(userId, orgId) {
+async function joinTeam(userId, orgId, { second = false } = {}) {
+  if (second) {
+    if (!await joinInvitedTeam(userId, orgId)) throw new SsoError('account', OTHER_TEAM)
+    log(`account ${userId} joined team ${orgId} as a second team at single sign-on (invited)`)
+    return
+  }
   const { selector, modifier } = joinTeamUpdate(userId, orgId)
   if (await Meteor.users.updateAsync(selector, modifier)) {
     log(`account ${userId} joined team ${orgId} as a member at single sign-on`)
@@ -253,14 +263,14 @@ async function teamAccountFor(connection, claims, refreshToken) {
     await Meteor.users.updateAsync({ _id: byEmail._id }, linkModifier(byEmail, identity, refreshToken, Date.now(), { keepPassword: keep }))
     await revokeCredentials(credentials, byEmail._id, Date.now(), { keepPasskeys: keep })
     log(`account ${byEmail._id} linked to connection ${connection._id}${keep ? ' (break-glass: its password and passkeys stay)' : '; its password, sessions, API tokens and passkeys ended'}`)
-    if (decision.join) await joinTeam(byEmail._id, connection.orgId)
+    if (decision.join) await joinTeam(byEmail._id, connection.orgId, { second: decision.second })
     return byEmail._id
   }
   const set = { 'services.sso': ssoService(identity, refreshToken) }
   const index = (bySubject.emails || []).findIndex(entry => entry.address?.toLowerCase() === identity.email)
   if (index >= 0) set[`emails.${index}.verified`] = true
   await Meteor.users.updateAsync({ _id: bySubject._id }, { $set: set })
-  if (decision.join) await joinTeam(bySubject._id, connection.orgId)
+  if (decision.join) await joinTeam(bySubject._id, connection.orgId, { second: decision.second })
   return bySubject._id
 }
 
@@ -475,7 +485,8 @@ function routes() {
 
 async function teamAdminEmails(orgId) {
   const admins = await Permissions.find({ orgId, claimId: CONSTANTS.claims.admin._id }, { fields: { userId: 1 } }).fetchAsync()
-  const people = await Meteor.users.find({ orgId, $or: [{ isOrgOwner: true }, { _id: { $in: admins.map((a) => a.userId) } }] }, { fields: { emails: 1 } }).fetchAsync()
+  const people = (await Meteor.users.find(memberSelector(orgId), { fields: { emails: 1, orgId: 1, isOrgOwner: 1, teams: 1 } }).fetchAsync())
+    .map((p) => asMemberOf(p, orgId)).filter((p) => p.isOrgOwner || admins.some((a) => a.userId === p._id))
   return people.map((p) => p.emails?.[0]?.address).filter(Boolean)
 }
 
@@ -488,7 +499,7 @@ const findLoginToken = (user, token) => {
 
 /** The team connection whose "Require single sign-on" covers this account, or null. */
 async function requiredConnectionFor(user) {
-  if (!user || user.isAnonymous || !user.orgId) return null
+  if (!user || user.isAnonymous || !activeMemberships(user).length) return null
   for (const entry of user.emails || []) {
     const connection = await connectionForAddress(entry?.address)
     if (connection?.policy?.requireSso && requireSsoCovers(user, connection, { domains: routableDomains(connection), breakGlass: isBreakGlass(user, connection) })) {
@@ -521,13 +532,36 @@ export async function socialSignInRefusal(user) {
   if (!user) return null
   const refusal = loginRefusal({ type: 'social', user }, sso, { breakGlass: await breakGlassFor(user) })
   if (refusal) return refusal
-  if (user.isAnonymous || !user.orgId) return null
+  if (user.isAnonymous || !activeMemberships(user).length) return null
   for (const entry of user.emails || []) {
     const connection = await connectionForAddress(entry?.address)
-    if (connection?.policy?.requireSso && connection.enabled && connection.orgId === user.orgId) return REQUIRE_SSO_MESSAGE
+    if (connection?.policy?.requireSso && connection.enabled && isMemberOf(user, connection.orgId)) return REQUIRE_SSO_MESSAGE
   }
   return null
 }
+
+/**
+ * Why this account may not make orgId its current team in this session, or null (server/teams). A team
+ * whose "Require single sign-on" covers the account is worked in only through that sign-on: the account
+ * linked to the team's connection, and this session made by it. connectionId: the DDP connection.
+ */
+export async function teamSwitchRefusal(account, orgId, { connectionId } = {}) {
+  if (!account?._id || account.isAnonymous) return null
+  const user = await Meteor.users.findOneAsync(account._id, { fields: { emails: 1, orgId: 1, isOrgOwner: 1, teams: 1, 'services.sso.connectionId': 1, 'services.resume.loginTokens': 1 } })
+  const member = user && asMemberOf(user, orgId)
+  if (!member) return null
+  for (const entry of user.emails || []) {
+    const connection = await connectionForAddress(entry?.address)
+    if (!connection || connection.orgId !== orgId || !connection.policy?.requireSso) continue
+    if (!requireSsoCovers(member, connection, { domains: routableDomains(connection), breakGlass: isBreakGlass(member, connection) })) continue
+    // the session's own stored token (Meteor keeps its hash per connection)
+    const hashed = connectionId ? Accounts._getLoginToken(connectionId) : null
+    const session = hashed ? (user.services?.resume?.loginTokens || []).find((stored) => stored.hashedToken === hashed) : null
+    if (user.services?.sso?.connectionId !== connection._id || session?.ssoConnectionId !== connection._id) return REQUIRE_SSO_MESSAGE
+  }
+  return null
+}
+setSwitchRefusal(teamSwitchRefusal)
 
 /** For a new account made by a provider's sign-in: why it may not be made, or null (SSO only; a team requiring single sign-on for the address's domain). */
 export async function socialNewAccountRefusal(email) {
@@ -802,10 +836,8 @@ function every(name, ms, job) {
 
 async function teamAdmins(orgId) {
   const claims = await Permissions.find({ orgId, claimId: CONSTANTS.claims.admin._id }, { fields: { userId: 1 } }).fetchAsync()
-  const people = await Meteor.users.find(
-    { orgId, $or: [{ isOrgOwner: true }, { _id: { $in: claims.map((c) => c.userId) } }] },
-    { fields: { emails: 1, profile: 1, isOrgOwner: 1 } },
-  ).fetchAsync()
+  const people = (await Meteor.users.find(memberSelector(orgId), { fields: { emails: 1, profile: 1, isOrgOwner: 1, orgId: 1, teams: 1 } }).fetchAsync())
+    .map((p) => asMemberOf(p, orgId)).filter((p) => p.isOrgOwner || claims.some((c) => c.userId === p._id))
   return people.map((p) => ({
     _id: p._id,
     isOrgOwner: p.isOrgOwner === true,
@@ -853,8 +885,10 @@ export const teamSso = createTeamSso({
     },
     people: {
       teamAdmins,
-      person: (userId) => Meteor.users.findOneAsync({ _id: userId }, { fields: { orgId: 1, isOrgOwner: 1, 'services.sso.connectionId': 1, emails: 1 } }),
-      teamMembers: (orgId) => Meteor.users.find({ orgId }, { fields: { orgId: 1, isOrgOwner: 1, emails: 1, isAnonymous: 1, 'services.sso.connectionId': 1 } }).fetchAsync(),
+      person: (userId) => Meteor.users.findOneAsync({ _id: userId }, { fields: { orgId: 1, isOrgOwner: 1, teams: 1, 'services.sso.connectionId': 1, emails: 1 } }),
+      // the team's members as the team sees them, whichever team is each one's current one (server/teams)
+      teamMembers: async (orgId) => (await Meteor.users.find(memberSelector(orgId), { fields: { orgId: 1, isOrgOwner: 1, teams: 1, emails: 1, isAnonymous: 1, 'services.sso.connectionId': 1 } }).fetchAsync())
+        .map((member) => asMemberOf(member, orgId)),
       async unlinkConnection(connectionId) {
         await Meteor.users.updateAsync({ 'services.resume.loginTokens.ssoConnectionId': connectionId },
           { $pull: { 'services.resume.loginTokens': { ssoConnectionId: connectionId } } }, { multi: true })

@@ -1,0 +1,82 @@
+/* eslint-disable no-underscore-dangle */
+// The Meteor side of being in more than one team, shared by the methods (teams/meteor.js), single
+// sign-on (sso/index.js) and SCIM: the switch, the invitations collection and joining a second
+// team. No method or publication is defined here, so any server module may import it.
+import { Meteor } from 'meteor/meteor'
+import { MongoInternals } from 'meteor/mongo'
+import { Random } from 'meteor/random'
+import { Organizations, Permissions, SlateApiTokens, Slates } from '../../imports/api/common/models'
+import { membersChanged } from '../methods/business'
+import { audit } from '../audit/recorder.mjs'
+import { createTeamsCore } from './teams-core.mjs'
+import { multiTeamOn, ownerSelector } from './memberships.mjs'
+
+const db = () => MongoInternals.defaultRemoteCollectionDriver().mongo.db
+
+/** Whether people may be in more than one team on this server (SLATEBOX_MULTI_TEAM=1 or settings.teams.multi). */
+export const multiTeam = () => multiTeamOn(process.env, Meteor.settings)
+Meteor.settings.public.teams = { ...(Meteor.settings.public.teams || {}), multi: multiTeam() }
+
+/** Invitations of existing accounts to another team: { _id, orgId, userId, email, invitedBy, status, createdAt, expiresAt }. */
+export const teamInvitations = () => db().collection('teamInvitations')
+
+/** The team's owner (whichever team is their current one), or null. */
+export const teamOwner = (orgId, projection = { _id: 1 }) => Meteor.users.rawCollection().findOne(ownerSelector(orgId), { projection })
+
+/** The slates a person who leaves owns in the team go to its owner (formerOwnerId kept), as SCIM does. */
+async function handOverSlates(orgId, fromUserId) {
+  const owner = await teamOwner(orgId)
+  if (!owner || owner._id === fromUserId) return 0
+  return Slates.updateAsync({ orgId, userId: fromUserId }, { $set: { userId: owner._id, formerOwnerId: fromUserId } }, { multi: true })
+}
+
+let switchRefusal = async () => null
+/** sso/index.js tells the core what "Require single sign-on" says about a switch (set at its start). */
+export function setSwitchRefusal(check) { switchRefusal = check }
+
+// Made when first used, so this module's place in the server's start-up order does not matter.
+let core = null
+const coreNow = () => core || (core = createTeamsCore({
+  stores: {
+    users: Meteor.users.rawCollection(),
+    organizations: Organizations.rawCollection(),
+    invitations: teamInvitations(),
+    apiTokens: SlateApiTokens.rawCollection(),
+    permissions: Permissions.rawCollection(),
+  },
+  io: {
+    multi: multiTeam,
+    switchRefusal: (user, orgId, context) => switchRefusal(user, orgId, context),
+    audit: (entry) => audit.record(entry),
+    membersChanged: async (orgId) => membersChanged(orgId),
+    handOverSlates,
+    newId: () => Random.id(),
+    now: () => Date.now(),
+  },
+}))
+
+/** The teams core (teams-core.mjs) on this server's collections. */
+export const teamsCore = Object.freeze({
+  mine: (...args) => coreNow().mine(...args),
+  switchTo: (...args) => coreNow().switchTo(...args),
+  invite: (...args) => coreNow().invite(...args),
+  accept: (...args) => coreNow().accept(...args),
+  decline: (...args) => coreNow().decline(...args),
+  leave: (...args) => coreNow().leave(...args),
+})
+
+/** Whether orgId has an open invitation for this account (single sign-on admits invited people). */
+export async function hasOpenInvitation(orgId, userId) {
+  if (!multiTeam() || !orgId || !userId) return false
+  return Boolean(await teamInvitations().findOne({ orgId, userId, status: 'pending', expiresAt: { $gt: new Date() } }, { projection: { _id: 1 } }))
+}
+
+/**
+ * An account already in a team joins orgId as a second team through its single sign-on, when the team
+ * invited it: the invitation is accepted, the current team stays.
+ */
+export async function joinInvitedTeam(userId, orgId) {
+  const open = await teamInvitations().findOne({ orgId, userId, status: 'pending', expiresAt: { $gt: new Date() } }, { projection: { _id: 1 } })
+  // the invitation is what admits the account: none open (expired meanwhile), no join
+  return open ? teamsCore.accept(userId, open._id) : null
+}

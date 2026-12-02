@@ -2,6 +2,7 @@ import { resolveSlateRole, slateVisibility } from './methods/slate-role.mjs'
 import { projectRoleToSlateRole } from './projects/project-role.mjs'
 /* eslint-disable no-underscore-dangle */
 import { createHash, randomBytes } from 'node:crypto'
+import { tokenTeamRefusal } from './teams/memberships.mjs'
 
 // A scope exists only while an action needs it; each package adds the scope with its action.
 // ai:admin: on top of ai:settings, change or test a team's or this server's AI (the person must
@@ -55,12 +56,15 @@ export function createApiTokenService({
   randomBytesImpl = randomBytes,
 }) {
   async function createApiToken({ userId, name, scopes }) {
+    // the team the token acts for: the person's current team now, null in no team (tokenTeamRefusal)
+    const owner = await users.findOneAsync({ _id: userId }, { fields: { orgId: 1 } })
     const prefix = randomBytesImpl(4).toString('hex')
     const secret = randomBytesImpl(24).toString('base64url')
     const token = `sbx_${prefix}_${secret}`
     const createdAt = now()
     const doc = {
       userId,
+      orgId: typeof owner?.orgId === 'string' && owner.orgId ? owner.orgId : null,
       name: `${name || 'Slatebox API'}`.trim().slice(0, 80),
       prefix,
       tokenHash: hashApiToken(token),
@@ -97,9 +101,12 @@ export function createApiTokenService({
     // or whose single sign-on identity provider has removed the person.
     const account = await users.findOneAsync(
       { _id: token.userId },
-      { fields: { _id: 1, isAnonymous: 1, isDisabled: 1, 'services.sso.revokedAt': 1 } }
+      { fields: { _id: 1, isAnonymous: 1, isDisabled: 1, 'services.sso.revokedAt': 1, orgId: 1, isOrgOwner: 1, teams: 1 } }
     )
     if (!account || account.isAnonymous || account.isDisabled || account.services?.sso?.revokedAt) return null
+    // A token acts for the team it was made in, only while that is the person's current team, and
+    // never once they have left it (server/teams): it never reads or writes another of their teams.
+    if (tokenTeamRefusal(token, account)) return null
     await apiTokens.updateAsync(
       { _id: token._id },
       { $set: { lastUsedAt: now() } }

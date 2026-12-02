@@ -24,6 +24,7 @@ import {
   SlateSnapshots,
   SlateAccess,
   Comments,
+  SlateApiTokens,
 } from '../../imports/api/common/models'
 import AuthManager from '../../imports/api/common/AuthManager'
 import { removePersonalData } from '../profile/meteor'
@@ -35,16 +36,28 @@ import { removeSuggestionsOfSlates } from '../agents/suggestions-removal'
 import { projectsCore } from '../projects/meteor'
 import { canReadSlate } from '../common/slate-access'
 import { purgeTrashOf } from '../trash/meteor'
+import { activeMemberships, joinUpdate, leaveUpdate, ownerSelector, withMembers } from '../teams/memberships.mjs'
+import { multiTeam } from '../teams/store'
 
 const method = {}
 
+// How many teams one person may be in when they make another (server/teams).
+const MAX_TEAMS = 25
+
 /**
- * Make a team for a registered person without one: they become its owner and admin, and their
- * slates move into it. Used by organizations.create and by a self-hosted server's setup link.
+ * Make a team: the person becomes its owner and admin, and it becomes their current team. Their
+ * first team takes their slates and projects in; a further team (where people may be in more than
+ * one, server/teams) starts empty, and what they made in their other teams stays there. Used by
+ * organizations.create and by a self-hosted server's setup link.
  */
 export async function createTeamFor(user, teamName) {
   const name = String(teamName || '').trim().slice(0, 120)
   if (!name) throw new Meteor.Error('team-name', 'Give the team a name.')
+  const person = await Meteor.users.rawCollection().findOne({ _id: user._id }, { projection: { orgId: 1, isOrgOwner: 1, teams: 1 } })
+  if (!person) throw new Meteor.Error('team-denied', 'Save your account before making a team.')
+  const first = activeMemberships(person).length === 0
+  if (!first && !multiTeam()) return person.orgId
+  if (activeMemberships(person).length >= MAX_TEAMS) throw new Meteor.Error('team-limit', `You are in ${MAX_TEAMS} teams. Leave one before making another.`)
   const orgId = Random.id()
   await Organizations.insertAsync({
     _id: orgId,
@@ -53,26 +66,33 @@ export async function createTeamFor(user, teamName) {
     createdByUserId: user._id,
     createdOn: new Date().valueOf(),
   })
-  // The creator is the owner and admin.
-  await Meteor.users.updateAsync(
-    { _id: user._id, orgId: { $exists: false } },
-    { $set: { isOrgOwner: true, orgId } }
-  )
-  await Slates.updateAsync({ userId: user._id }, { $set: { orgId } }, { multi: true })
-  // and their projects, the team's now too (server/projects)
-  await projectsCore.ownerJoinedTeam(user._id, orgId)
+  // The creator is the owner and admin, and the new team is their current one.
+  const join = joinUpdate(person, { orgId, owner: true, via: 'created', current: true })
+  if (!join || !(await Meteor.users.rawCollection().updateOne(join.selector, join.modifier)).matchedCount) {
+    await Organizations.removeAsync({ _id: orgId })
+    throw new Meteor.Error('team-busy', 'Your teams changed meanwhile. Try again.')
+  }
+  if (first) {
+    await Slates.updateAsync({ userId: user._id }, { $set: { orgId } }, { multi: true })
+    // and their projects, the team's now too (server/projects)
+    await projectsCore.ownerJoinedTeam(user._id, orgId)
+  } else {
+    // tokens made before act for the team they were made in, never the new one (server/teams)
+    await SlateApiTokens.rawCollection().updateMany({ userId: user._id, $or: [{ orgId: { $exists: false } }, { orgId: null }] }, { $set: { orgId: person.orgId } })
+  }
   await Permissions.insertAsync({ userId: user._id, orgId, claimId: CONSTANTS.claims.admin._id })
   await audit.record({ action: 'team.created', orgId, actor: { kind: 'person', userId: user._id }, target: { type: 'team', id: orgId, name } })
   return orgId
 }
 
-// A registered person without a team makes one, and becomes its owner and admin. The owner is
-// always the caller, never a person the request names.
+// A registered person without a team makes one, and becomes its owner and admin; where people may
+// be in more than one team (server/teams), a person in a team may make another. The owner is always
+// the caller, never a person the request names.
 method[CONSTANTS.methods.organizations.create] = async function createOrganization(opts) {
   check(opts, Match.ObjectIncluding({ name: String }))
   const user = this.userId && await Meteor.users.findOneAsync(this.userId, { fields: { isAnonymous: 1, orgId: 1, isEducationCertified: 1 } })
   if (!user || user.isAnonymous) throw new Meteor.Error('team-denied', 'Save your account before making a team.')
-  if (user.orgId) return user.orgId
+  if (user.orgId && !multiTeam()) return user.orgId
   return createTeamFor(user, opts.name)
 }
 
@@ -81,13 +101,14 @@ const ENDED = ['canceled', 'incomplete_expired']
 const hasBalance = async (walletId) => ((await Wallets.findOneAsync({ _id: walletId }, { fields: { balanceMicros: 1 } }))?.balanceMicros || 0) > 0
 
 async function cancellationImplications(user) {
-  const otherUsers = await Meteor.users.find({ orgId: user.orgId, _id: { $ne: user._id } }, { fields: { _id: 1 } }).fetchAsync()
+  // the team's other members, whichever team is each one's current one (server/teams)
+  const otherUsers = await Meteor.users.find(withMembers(user.orgId, { _id: { $ne: user._id } }), { fields: { _id: 1 } }).fetchAsync()
   const otherSlates = await Slates.find({ userId: { $in: otherUsers.map((u) => u._id) } }).countAsync()
   // organizations.delete removes the owner's slates in the team (userId + orgId); any others are
   // counted apart, so Team settings can say they are not kept
   const mySlates = await Slates.find({ userId: user._id, orgId: user.orgId }).countAsync()
   const myOtherSlates = await Slates.find({ userId: user._id, orgId: { $ne: user.orgId } }).countAsync()
-  const orgOwner = await Meteor.users.findOneAsync({ orgId: user.orgId, isOrgOwner: true }, { fields: { profile: 1, emails: 1 } })
+  const orgOwner = await Meteor.users.findOneAsync(ownerSelector(user.orgId), { fields: { profile: 1, emails: 1 } })
   // What deleting the team would end first, for its owner only: the same checks the delete runs
   // (refundBalance, endBusinessForRemoval, endProForRemoval), so the dialog names only what applies.
   let ends = null
@@ -100,8 +121,12 @@ async function cancellationImplications(user) {
       pro: Boolean(user.pro?.subscriptionId) && !ENDED.includes(user.pro.status),
     }
   }
+  // an owner in other teams too deletes only this team (deleteTeamOnly); their account stays
+  const person = await Meteor.users.rawCollection().findOne({ _id: user._id }, { projection: { orgId: 1, isOrgOwner: 1, teams: 1 } })
+  const otherTeams = activeMemberships(person).filter((m) => m.orgId !== user.orgId).length
   return {
     otherUsers: otherUsers.length,
+    otherTeams,
     otherSlates,
     mySlates,
     myOtherSlates,
@@ -132,6 +157,9 @@ method[CONSTANTS.methods.organizations.delete] = async function deleteOrganizati
   const user = await Meteor.userAsync()
   if (user?.orgId && user.isOrgOwner) {
     const implications = await cancellationImplications(user)
+    if (implications.otherUsers === 0 && implications.otherSlates === 0 && await inOtherTeams(user)) {
+      return deleteTeamOnly(user)
+    }
     if (implications.otherUsers === 0 && implications.otherSlates === 0) {
       // Team and personal balances go back to the card first, then the owner's Slatebox Pro
       // ends; if either fails, nothing is removed (a failed refund leaves Pro on).
@@ -210,6 +238,46 @@ method[CONSTANTS.methods.organizations.delete] = async function deleteOrganizati
     success: false,
     reason: `Only team owners are allowed to remove teams`,
   }
+}
+
+// Whether the owner is in other teams too (server/teams): deleting this team then ends only this team.
+async function inOtherTeams(user) {
+  const person = await Meteor.users.rawCollection().findOne({ _id: user._id }, { projection: { orgId: 1, isOrgOwner: 1, teams: 1 } })
+  return activeMemberships(person).some((m) => m.orgId !== user.orgId)
+}
+
+// The owner of this team who is in other teams too deletes it: the team, its balance (refunded) and
+// Slatebox Business, and the slates they own in it, end; their account, Slatebox Pro, other teams,
+// personal slates and everything about them stay. Their current team moves to another of theirs.
+async function deleteTeamOnly(user) {
+  const orgId = user.orgId
+  await removeAccountAfterRefund({
+    refund: async () => { await refundBalance('org:' + orgId) },
+    endPro: async () => endBusinessForRemoval(orgId).catch(() => { throw new Meteor.Error('business-end-failed', BUSINESS_END_FAILED) }),
+    remove: async () => true,
+  }).catch(error => { throw error instanceof Meteor.Error ? error : new Meteor.Error('refund-failed', error.message) })
+  const team = await Organizations.findOneAsync({ _id: orgId }, { fields: { name: 1 } })
+  const going = await Slates.find({ userId: user._id, orgId }, { fields: { _id: 1, shareId: 1, 'options.name': 1 } }).fetchAsync()
+  for (const slate of going) {
+    await audit.record({ action: 'slate.deleted', orgId, target: { type: 'slate', id: slate.shareId || slate._id, name: slate.options?.name || 'Untitled slate' }, slateId: slate.shareId || slate._id, details: { reason: 'team deleted' } })
+  }
+  await audit.record({ action: 'team.deleted', orgId, target: { type: 'team', id: orgId, name: team?.name } })
+  const ids = going.map((slate) => slate._id)
+  await SlateAccess.removeAsync({ slateId: { $in: ids } })
+  await Comments.removeAsync({ slateId: { $in: ids } })
+  await Messages.removeAsync({ slateId: { $in: ids } })
+  await releaseUploadsOfSlates({ _id: { $in: ids } })
+  await removeSuggestionsOfSlates({ _id: { $in: ids } })
+  await Slates.removeAsync({ _id: { $in: ids } })
+  await GuestViews.removeAsync({ slateOrgId: orgId })
+  await Permissions.removeAsync({ userId: user._id, orgId })
+  // tokens made in the team act for it no more
+  await SlateApiTokens.rawCollection().updateMany({ userId: user._id, orgId, revokedAt: null }, { $set: { revokedAt: Date.now() } })
+  const person = await Meteor.users.rawCollection().findOne({ _id: user._id }, { projection: { orgId: 1, isOrgOwner: 1, teams: 1 } })
+  const leave = leaveUpdate(person, orgId)
+  await Meteor.users.rawCollection().updateOne({ _id: user._id }, leave.modifier)
+  await Organizations.removeAsync({ _id: orgId })
+  return { success: true, reason: `The team and your slates in it are removed. Your account and your other teams stay.`, teamOnly: true }
 }
 
 async function admitSlateGuest(slateId, viewer, visitor) {

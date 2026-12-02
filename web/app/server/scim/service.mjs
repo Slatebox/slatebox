@@ -22,6 +22,7 @@ import {
   ScimError, listResponse, normalizePatch, parseFilter, patchUserBody, readGroupBody, readPage, readUserBody, renderGroup, renderUser,
 } from './protocol.mjs'
 import { deprovisionPlan, enableModifier, runDeprovision, DISABLED_BY_SCIM } from './deprovision.mjs'
+import { activeMemberships, membershipsOf } from '../teams/memberships.mjs'
 
 export const GROUP_ROLES = Object.freeze(['admin', 'member'])
 // A verified domain that has failed its daily DNS check this long stops routing (server/sso/domains.mjs).
@@ -220,6 +221,14 @@ export function createScimService({ store, gate = () => true, onEvent = () => {}
 
   async function turnOn(team, user) {
     if (user.isDisabled !== true) return
+    // only this team's membership was off (the person is in other teams too): it comes back on
+    if (user.membershipDisabled) {
+      await store.deprovision.enableMembership(user._id, team._id)
+      await store.membersChanged(team._id)
+      await applyRoles(team._id, [user._id])
+      event({ action: 'scim.userReactivated', orgId: team._id, userId: user._id })
+      return
+    }
     // Only an account SCIM turned off: one a server administrator disabled stays off.
     if (user.disabledBy !== DISABLED_BY_SCIM) throw new ScimError(400, 'This account was turned off by an administrator and cannot be turned on over SCIM.', 'mutability')
     await store.updateUser(user._id, enableModifier())
@@ -254,9 +263,11 @@ export function createScimService({ store, gate = () => true, onEvent = () => {}
     let userId
     if (existing) {
       if (existing.isAnonymous) throw new ScimError(409, 'That address belongs to a guest.', 'uniqueness')
-      if (existing.orgId && existing.orgId !== orgId)
+      // in another team and not this one: never taken over (the team invites them; server/teams)
+      const member = membershipsOf(existing).some((m) => m.orgId === orgId)
+      if (!member && activeMemberships(existing).length)
         throw new ScimError(409, 'This address already belongs to another Slatebox team.', 'uniqueness')
-      if (existing.orgId === orgId && existing.scim && !existing.scimRemovedAt)
+      if (member && existing.scim && !existing.scimRemovedAt)
         throw new ScimError(409, 'This person is already provisioned. Look them up by userName.', 'uniqueness')
       const set = { scim: scimLink({ orgId, input, now: at, created: true }) }
       if (input.givenName) set['profile.firstName'] = input.givenName

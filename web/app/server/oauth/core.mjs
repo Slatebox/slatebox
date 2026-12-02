@@ -281,6 +281,13 @@ export function createOAuthCore({ clients, requests, codes, refreshFamily, apiTo
     return Boolean(account && !account.isAnonymous && !account.isDisabled)
   }
 
+  // The team a new access token acts for: the person's current team when the app is connected
+  // (server/teams memberships.mjs tokenTeamRefusal), null for a person in no team.
+  async function currentTeam(userId) {
+    const account = await users.findOneAsync({ _id: userId }, { fields: { orgId: 1 } })
+    return typeof account?.orgId === 'string' && account.orgId ? account.orgId : null
+  }
+
   const revokeWhere = (selector) => apiTokens.updateAsync({ ...selector, revokedAt: null }, { $set: { revokedAt: now() } })
 
   async function activeConnections(userId) {
@@ -408,6 +415,7 @@ export function createOAuthCore({ clients, requests, codes, refreshFamily, apiTo
       const access = stable ? stableAccess(integration, refresh.value, 0) : mint('sbo')
       const doc = {
         userId: row.userId,
+        orgId: await currentTeam(row.userId),
         kind: 'oauth',
         name: (await clientsStore.getClient(client.client_id))?.client_name || 'An MCP app',
         clientId: client.client_id,

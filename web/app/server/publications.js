@@ -28,6 +28,12 @@ import {
 } from '../imports/api/common/models'
 import { templateCategories } from './bootstrap/template-categories.mjs'
 import AuthManager from '../imports/api/common/AuthManager'
+import { asMemberOf, memberSelector } from './teams/memberships.mjs'
+import { TEAM_PEOPLE } from '../imports/api/common/team-people.mjs'
+
+// Everyone in a team, a membership it turned off included (the team page says so), whichever team is
+// each one's current one (server/teams).
+const inTeam = (orgId) => ({ $or: [{ orgId }, { 'teams.orgId': orgId }] })
 // agentPresence.forSlate: the agents saving to a slate, for anyone who may read it.
 import './presence/publication'
 // agentSuggestions.forSlate: what agents suggest on a slate, drawn live as ghosts on every screen.
@@ -252,8 +258,11 @@ Meteor.publish(CONSTANTS.publications.orgUsers, async function () {
     // their About you, which only they see). The person's own row is already theirs in full (the
     // default user publication and users.me); naming it here too would let these narrower fields
     // replace their own profile on the client.
+    // A teammate may be in other teams too (server/teams): everyone in the team is here, whichever
+    // team is their current one, and nothing says which other teams they are in (no orgId, no
+    // teams). Who owns the team and who it turned off come with teamPeople, below.
     return Meteor.users.find(
-      { orgId: user.orgId, _id: { $ne: user._id } },
+      { $and: [inTeam(user.orgId), { _id: { $ne: user._id } }] },
       {
         fields: {
           'profile.firstName': 1,
@@ -261,16 +270,34 @@ Meteor.publish(CONSTANTS.publications.orgUsers, async function () {
           isAnonymous: 1,
           createdAt: 1,
           emails: 1,
-          orgId: 1,
-          isOrgOwner: 1,
-          // turned off over SCIM (server/scim): the team page says so
-          isDisabled: 1,
         },
       }
     )
   }
   this.ready()
   return null
+})
+
+// The people of the person's current team as the team sees them (server/teams memberships.mjs
+// asMemberOf): { _id, orgId (this team), isOrgOwner, isDisabled } in the client-only collection
+// teamPeople, one row per member, the person's own included; never which other teams they are in.
+// For whoever may see the team's people (canViewUsers), as orgUsers.
+Meteor.publish(TEAM_PEOPLE, async function teamPeople() {
+  const user = this.userId && await Meteor.users.findOneAsync({ _id: this.userId }, { fields: { orgId: 1 } })
+  if (!user?.orgId || !(await AuthManager.userHasClaim(user._id, [CONSTANTS.claims.canViewUsers._id]))) return this.ready()
+  const orgId = user.orgId
+  const row = (doc) => {
+    const member = asMemberOf(doc, orgId)
+    return { orgId, isOrgOwner: member?.isOrgOwner === true, isDisabled: doc.isDisabled === true || member?.membershipDisabled === true }
+  }
+  const handle = await Meteor.users.find(inTeam(orgId), { fields: { orgId: 1, isOrgOwner: 1, teams: 1, isDisabled: 1 } }).observeAsync({
+    added: (doc) => this.added(TEAM_PEOPLE, doc._id, row(doc)),
+    changed: (doc) => this.changed(TEAM_PEOPLE, doc._id, row(doc)),
+    removed: (doc) => this.removed(TEAM_PEOPLE, doc._id),
+  })
+  this.onStop(() => handle.stop())
+  this.ready()
+  return undefined
 })
 
 // The names a visitor of a public or unlisted team slate sees beside its comments: the slate's
@@ -282,7 +309,7 @@ Meteor.publish(CONSTANTS.publications.orgUsersForGuest, async function (opts) {
   if (slate?.orgId && (slate.options?.isPublic || (slate.options?.isUnlisted && await canReadSlate(this.userId, slate)))) {
     await keepSlateReadable(this, slate)
     return Meteor.users.find(
-      { orgId: slate.orgId },
+      memberSelector(slate.orgId),
       { fields: { 'profile.firstName': 1, 'profile.lastName': 1, isAnonymous: 1 } }
     )
   }

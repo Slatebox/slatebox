@@ -229,6 +229,7 @@ function DeleteTeam({ org = null, owner, implications = null, failed = false, on
                 <Typography variant="body2" sx={{ fontWeight: 700 }}>Removed for good</Typography>
                 <Box component="ul" sx={{ m: 0, pl: 2.5 }}>{plan.removed.map((l) => <Typography component="li" variant="body2" key={l}>{l}</Typography>)}</Box>
               </Box>
+              {plan.kept && <Typography variant="body2" data-delete-kept="">{plan.kept}</Typography>}
               {plan.first.length > 0 && (
                 <Box>
                   <Typography variant="body2" sx={{ fontWeight: 700 }}>Before anything is removed</Typography>

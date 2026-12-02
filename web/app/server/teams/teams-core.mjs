@@ -1,0 +1,173 @@
+/* eslint-disable no-underscore-dangle, no-await-in-loop, no-restricted-syntax */
+// Being in more than one team (server/teams/memberships.mjs): the list of a person's teams and
+// invitations, switching the current team, accepting or declining an invitation to another team,
+// and leaving one. Pure apart from the injected stores (MongoDB driver collections) and io.
+//
+// stores: { users, organizations, invitations, apiTokens, permissions? }
+// io: {
+//   multi() → whether people may be in more than one team here,
+//   switchRefusal(user, orgId, context) → a reason the account may not work in that team right now
+//     (its "Require single sign-on" covers the account and this session, context.connectionId, is
+//     not that sign-on), or null,
+//   audit(entry), membersChanged(orgId), handOverSlates(orgId, fromUserId) → moved,
+//   newId(), now(),
+// }
+import {
+  activeMemberships, isMemberOf, joinUpdate, leaveUpdate, membershipIn, membershipsOf, switchUpdate, MEMBERSHIP_FIELDS,
+} from './memberships.mjs'
+
+export const INVITATION_DAYS = 14
+const DAY = 24 * 60 * 60 * 1000
+
+export class TeamError extends Error {
+  constructor(code, message) {
+    super(message)
+    this.code = code
+  }
+}
+
+export const NOT_IN_TEAM = 'You are not in that team.'
+export const OWNER_STAYS = 'The owner stays with the team. Delete the team in Team settings instead.'
+export const INVITATION_GONE = 'This invitation is no longer open. Ask the team admin to invite you again.'
+
+const ACCOUNT_FIELDS = { ...MEMBERSHIP_FIELDS, isAnonymous: 1, isDisabled: 1, emails: 1, profile: 1 }
+const name = (user) => [user?.profile?.firstName, user?.profile?.lastName].filter(Boolean).join(' ').trim() || user?.emails?.[0]?.address || ''
+
+export function createTeamsCore({ stores, io }) {
+  const { users, organizations, invitations, apiTokens } = stores
+  const now = () => (io.now ? io.now() : Date.now())
+
+  async function account(userId) {
+    if (typeof userId !== 'string' || !userId) return null
+    return users.findOne({ _id: userId }, { projection: ACCOUNT_FIELDS })
+  }
+
+  async function teamsByIds(ids) {
+    if (!ids.length) return new Map()
+    const rows = await organizations.find({ _id: { $in: ids }, hidden: { $ne: true } }, { projection: { _id: 1, name: 1 } }).toArray()
+    return new Map(rows.map((row) => [row._id, row]))
+  }
+
+  /** The person's teams (current first marked) and the invitations waiting for them. */
+  async function mine(userId) {
+    const user = await account(userId)
+    if (!user || user.isAnonymous) return { multi: io.multi(), current: null, teams: [], invitations: [] }
+    const memberships = activeMemberships(user)
+    const teams = await teamsByIds(memberships.map((m) => m.orgId))
+    const pending = io.multi() ? await invitations.find({ userId, status: 'pending', expiresAt: { $gt: new Date(now()) } }, { sort: { createdAt: -1 }, limit: 20 }).toArray() : []
+    const invitedTo = await teamsByIds(pending.map((row) => row.orgId))
+    const inviters = new Map()
+    for (const row of pending) {
+      if (row.invitedBy && !inviters.has(row.invitedBy)) inviters.set(row.invitedBy, name(await users.findOne({ _id: row.invitedBy }, { projection: { profile: 1, emails: 1 } })))
+    }
+    return {
+      multi: io.multi(),
+      current: user.orgId || null,
+      teams: memberships.filter((m) => teams.has(m.orgId)).map((m) => ({
+        orgId: m.orgId, name: teams.get(m.orgId).name || 'Team', owner: m.owner, current: m.orgId === user.orgId,
+      })),
+      invitations: pending.filter((row) => invitedTo.has(row.orgId) && !isMemberOf(user, row.orgId)).map((row) => ({
+        _id: row._id, orgId: row.orgId, teamName: invitedTo.get(row.orgId).name || 'Team', invitedBy: inviters.get(row.invitedBy) || '', createdAt: row.createdAt,
+      })),
+    }
+  }
+
+  /** Make orgId the person's current team. Only a team they are an active member of. */
+  async function switchTo(userId, orgId, context = {}) {
+    if (typeof orgId !== 'string' || !orgId) throw new TeamError('not-in-team', NOT_IN_TEAM)
+    const user = await account(userId)
+    if (!user || user.isAnonymous || user.isDisabled) throw new TeamError('not-in-team', NOT_IN_TEAM)
+    const membership = membershipIn(user, orgId)
+    const team = membership && (await teamsByIds([orgId])).get(orgId)
+    if (!membership || !team) throw new TeamError('not-in-team', NOT_IN_TEAM)
+    if (user.orgId === orgId) return { orgId, changed: false }
+    const refusal = await io.switchRefusal(user, orgId, context)
+    if (refusal) throw new TeamError('switch-refused', refusal)
+    const update = switchUpdate(user, orgId)
+    const result = await users.updateOne(update.selector, update.modifier)
+    if (!result.matchedCount) throw new TeamError('not-in-team', NOT_IN_TEAM)
+    return { orgId, changed: true }
+  }
+
+  /**
+   * An invitation for an account that already exists to join orgId (it never joins until they
+   * accept). One open invitation per team and account: inviting again extends it.
+   * → { invitationId, state: 'new' | 'renewed' | 'member' }
+   */
+  async function invite({ orgId, user, invitedBy }) {
+    if (isMemberOf(user, orgId)) return { state: 'member' }
+    const expiresAt = new Date(now() + INVITATION_DAYS * DAY)
+    const open = await invitations.findOne({ orgId, userId: user._id, status: 'pending' })
+    if (open) {
+      await invitations.updateOne({ _id: open._id, status: 'pending' }, { $set: { expiresAt, invitedBy } })
+      return { invitationId: open._id, state: 'renewed' }
+    }
+    const _id = io.newId()
+    await invitations.insertOne({ _id, orgId, userId: user._id, email: user.emails?.[0]?.address || '', invitedBy, status: 'pending', createdAt: new Date(now()), expiresAt })
+    return { invitationId: _id, state: 'new' }
+  }
+
+  async function openInvitation(userId, invitationId) {
+    if (typeof invitationId !== 'string' || !invitationId) throw new TeamError('invitation-gone', INVITATION_GONE)
+    // only the account it was made for: never another account, whatever id it names
+    const row = await invitations.findOne({ _id: invitationId, userId, status: 'pending' })
+    if (!row || !(row.expiresAt > new Date(now()))) throw new TeamError('invitation-gone', INVITATION_GONE)
+    return row
+  }
+
+  /** Join the team an invitation is for. The current team stays (a person in no team starts there). */
+  async function accept(userId, invitationId) {
+    if (!io.multi()) throw new TeamError('invitation-gone', INVITATION_GONE)
+    const row = await openInvitation(userId, invitationId)
+    const team = (await teamsByIds([row.orgId])).get(row.orgId)
+    if (!team) throw new TeamError('invitation-gone', INVITATION_GONE)
+    let user = await account(userId)
+    if (!user || user.isAnonymous || user.isDisabled) throw new TeamError('invitation-gone', INVITATION_GONE)
+    if (membershipsOf(user).some((m) => m.orgId === row.orgId && m.disabled)) throw new TeamError('invitation-gone', INVITATION_GONE)
+    const before = user.orgId || null
+    let joined = isMemberOf(user, row.orgId)
+    for (let attempt = 0; !joined && attempt < 3; attempt++) {
+      const update = joinUpdate(user, { orgId: row.orgId, via: 'invite', now: now() })
+      if (update && (await users.updateOne(update.selector, update.modifier)).matchedCount) joined = true
+      else user = await account(userId)
+      if (isMemberOf(user, row.orgId)) joined = true
+    }
+    if (!joined) throw new TeamError('busy', 'Your teams changed while joining. Try again.')
+    // tokens made before this second team act for the team they were made in, never the new one
+    if (before) await apiTokens.updateMany({ userId, $or: [{ orgId: { $exists: false } }, { orgId: null }] }, { $set: { orgId: before } })
+    await invitations.updateOne({ _id: row._id, status: 'pending' }, { $set: { status: 'accepted', acceptedAt: new Date(now()) } })
+    await io.audit({ action: 'member.joined', orgId: row.orgId, actor: { kind: 'person', userId }, target: { type: 'team', id: row.orgId, name: team.name } })
+    await io.membersChanged(row.orgId)
+    return { orgId: row.orgId, current: !before }
+  }
+
+  async function decline(userId, invitationId) {
+    const row = await openInvitation(userId, invitationId)
+    await invitations.updateOne({ _id: row._id, status: 'pending' }, { $set: { status: 'declined', declinedAt: new Date(now()) } })
+    return { orgId: row.orgId }
+  }
+
+  /**
+   * Leave a team you are in (never the one you own). The slates you own in it stay with the team:
+   * they go to its owner, as when a company turns someone off. Your other teams stay as they are.
+   */
+  async function leave(userId, orgId) {
+    if (!io.multi()) throw new TeamError('not-in-team', NOT_IN_TEAM)
+    const user = await account(userId)
+    const membership = user && membershipsOf(user).find((m) => m.orgId === orgId)
+    if (!membership) throw new TeamError('not-in-team', NOT_IN_TEAM)
+    if (membership.owner) throw new TeamError('owner-stays', OWNER_STAYS)
+    const update = leaveUpdate(user, orgId)
+    const result = await users.updateOne(update.selector, update.modifier)
+    if (!result.matchedCount) throw new TeamError('busy', 'Your teams changed meanwhile. Try again.')
+    const moved = await io.handOverSlates(orgId, userId)
+    if (stores.permissions) await stores.permissions.deleteMany({ userId, orgId })
+    // a token made in the team acts for it no more
+    await apiTokens.updateMany({ userId, orgId, revokedAt: null }, { $set: { revokedAt: now() } })
+    await io.audit({ action: 'member.left', orgId, actor: { kind: 'person', userId }, target: { type: 'person', id: userId, name: name(user) }, details: { count: moved || 0 } })
+    await io.membersChanged(orgId)
+    return { current: update.next?.orgId || null }
+  }
+
+  return { mine, switchTo, invite, accept, decline, leave }
+}

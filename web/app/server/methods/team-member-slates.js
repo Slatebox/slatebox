@@ -16,36 +16,53 @@ import { releaseUploadsOfSlates, removeUploadsOfAccount } from '../upload-remova
 import { removeSuggestionsOfSlates } from '../agents/suggestions-removal'
 import { projectsCore } from '../projects/meteor'
 import { purgeTrashOf } from '../trash/meteor'
+import { SlateApiTokens } from '../../imports/api/common/models'
+import { activeMemberships, leaveUpdate } from '../teams/memberships.mjs'
 
 // A team member with canRemoveUsers removes another member: the slates that member owns in the
 // team, then the account, in one call. Never the owner, never yourself, and an admin only by an
-// admin (server/team-guard.mjs). The browser has no remove rule for accounts.
+// admin (server/team-guard.mjs). The browser has no remove rule for accounts. A member who is in
+// other teams too (server/teams) keeps their account: only this team's membership, roles and their
+// slates in it go.
 Meteor.methods({
   'organizations.removeMember': async function removeMember(memberId) {
     check(memberId, String)
     if (!this.userId) throw new Meteor.Error('unavailable', 'Choose a member of your team.')
     const self = await teamPerson(this.userId)
     const caller = self && { ...self, canRemove: await AuthManager.userHasClaim(this.userId, [CONSTANTS.claims.canRemoveUsers._id]) }
-    const member = await teamPerson(memberId)
+    // the member as this team sees them, whichever team is their current one
+    const member = self?.orgId ? await teamPerson(memberId, self.orgId) : null
     const refusal = removalRefusal(caller, member)
     if (refusal) throw new Meteor.Error('remove-denied', refusal)
     const { orgId } = caller
     const owned = await Slates.find({ userId: memberId, orgId }, { fields: { _id: 1, shareId: 1, 'options.name': 1 } }).fetchAsync()
     const ids = owned.map(slate => slate._id)
     // The activity log keeps who was removed and each slate that went with them (there is no restore).
-    const removed = await Meteor.users.findOneAsync({ _id: memberId, orgId }, { fields: { profile: 1, emails: 1, createdAt: 1 } })
+    // in the team, a membership it turned off included; in another team too, the account stays
+    const removed = await Meteor.users.findOneAsync({ _id: memberId, $or: [{ orgId }, { 'teams.orgId': orgId }] }, { fields: { profile: 1, emails: 1, createdAt: 1, orgId: 1, isOrgOwner: 1, teams: 1 } })
+    const keepsAccount = activeMemberships(removed).some((m) => m.orgId !== orgId)
     await audit.record({ action: 'member.removed', orgId, target: { type: 'person', id: memberId, name: personLabel(removed) }, details: { count: ids.length } })
     for (const slate of owned) {
       await audit.record({ action: 'slate.deleted', orgId, target: { type: 'slate', id: slate.shareId || slate._id, name: slate.options?.name || 'Untitled slate' }, slateId: slate.shareId || slate._id, details: { reason: 'member removed' } })
     }
     // the member's own integrations and sign-ins (revoked at each vendor first), never a teammate's
-    await removeIntegrationsOfAccount(memberId)
+    if (!keepsAccount) await removeIntegrationsOfAccount(memberId)
     await SlateAccess.removeAsync({ slateId: { $in: ids } })
     await Comments.removeAsync({ slateId: { $in: ids } })
     await Messages.removeAsync({ slateId: { $in: ids } })
     await releaseUploadsOfSlates({ _id: { $in: ids } })
     await removeSuggestionsOfSlates({ _id: { $in: ids } })
     await Slates.removeAsync({ _id: { $in: ids } })
+    if (keepsAccount) {
+      await SlateSnapshots.removeAsync({ userId: memberId, slateId: { $in: ids } })
+      await Permissions.removeAsync({ userId: memberId, orgId })
+      // tokens made in this team act for it no more; the current team moves to another of theirs
+      await SlateApiTokens.rawCollection().updateMany({ userId: memberId, orgId, revokedAt: null }, { $set: { revokedAt: Date.now() } })
+      const leave = leaveUpdate(removed, orgId)
+      await Meteor.users.rawCollection().updateOne({ _id: memberId }, leave.modifier)
+      membersChanged(orgId)
+      return ids.length
+    }
     await SlateSnapshots.removeAsync({ userId: memberId })
     // Their projects go by the project rule (others' slates in them go back to their owners), their
     // shares in other projects end, and what ran on their behalf there is told (recipes stop).
@@ -57,6 +74,7 @@ Meteor.methods({
     await removePersonalData(memberId)
     // their tokens, presentations, AI keys and choices and passkeys, as users.delete does
     await removeAccountRows(memberId)
+    // in this team only (a member in other teams too kept their account above)
     await Meteor.users.removeAsync({ _id: memberId, orgId })
     // their uploaded files, in the background; one a team slate that stays still shows is kept (upload-removal.js)
     if (removed) await removeUploadsOfAccount(removed)

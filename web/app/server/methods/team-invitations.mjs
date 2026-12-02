@@ -1,5 +1,10 @@
+import { isMemberOf } from '../teams/memberships.mjs'
+
 // One delivery per pending address. Replaying a submitted batch skips recipients
 // already mailed. An explicit resend issues a fresh Meteor enrollment token.
+// Where people may be in more than one team (io.inviteExisting, server/teams), an address that
+// already has an account outside this team gets an invitation it accepts or declines in the app
+// (it never joins until it accepts, and keeps its other teams); someone already in the team is skipped.
 export async function deliverTeamInvitations({ org, invites, memberIds, io }) {
   const resend = memberIds !== undefined
   if (!Array.isArray(resend ? memberIds : invites)) {
@@ -23,12 +28,18 @@ export async function deliverTeamInvitations({ org, invites, memberIds, io }) {
     }
   }
   if (!requested.size) return { success: true, sent: 0 }
-  if (!io.mailAvailable()) throw io.error('mail-disabled', 'Enrollment email is disabled on this instance. Configure email and try again.')
+  // an invitation to an existing account is accepted in the app, so only enrollments need email
+  if (!io.inviteExisting && !io.mailAvailable()) throw io.error('mail-disabled', 'Enrollment email is disabled on this instance. Configure email and try again.')
   const pending = []
+  const existing = []
   for (const [key, profile] of requested) {
     const user = resend ? await io.byTeamId(org._id, key) : await io.byEmail(key)
     if (!user && !resend) {
       pending.push({ profile })
+      continue
+    }
+    if (!resend && io.inviteExisting && user && !user.isAnonymous && user.orgId !== org._id) {
+      if (!isMemberOf(user, org._id)) existing.push(user)
       continue
     }
     if (!resend && user?.orgId === org._id && user.teamEnrollmentSentAt) continue
@@ -38,6 +49,7 @@ export async function deliverTeamInvitations({ org, invites, memberIds, io }) {
     }
     pending.push({ id: user._id, email: user.emails[0].address })
   }
+  if ((pending.length || resend) && !io.mailAvailable()) throw io.error('mail-disabled', 'Enrollment email is disabled on this instance. Configure email and try again.')
   for (const member of pending) {
     if (!member.id) {
       member.id = await io.create(org._id, member.profile)
@@ -45,6 +57,13 @@ export async function deliverTeamInvitations({ org, invites, memberIds, io }) {
     }
   }
   let sent = 0
+  for (const user of existing) {
+    try {
+      if (await io.inviteExisting(org._id, user)) sent++
+    } catch {
+      throw io.error('enrollment-delivery', 'The invitation to ' + (user.emails?.[0]?.address || 'that address') + ' was not sent. Retry the invitations.')
+    }
+  }
   for (const member of pending) {
     try {
       await io.send(member.id, member.email)

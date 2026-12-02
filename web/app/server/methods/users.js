@@ -62,6 +62,8 @@ import { emailLogoUrl } from '../email/setup'
 import { firstNameOf, loginLink as loginLinkEmail } from '../email/templates.mjs'
 import { removalHooks } from '../removal-hooks.mjs'
 import { purgeTrashOf } from '../trash/meteor'
+import { activeMemberships, withMembers } from '../teams/memberships.mjs'
+import { multiTeam, teamsCore } from '../teams/store'
 
 
 async function sendVerification(userId) {
@@ -370,9 +372,10 @@ method[CONSTANTS.methods.users.get] = async function getUsers(opts) {
   if (opts.email) return Meteor.users.find({ 'emails.0.address': opts.email, ...(this.userId && { _id: { $ne: this.userId } }) }).countAsync()
   const actor = this.userId && await Meteor.users.findOneAsync(this.userId, { fields: { orgId: 1 } })
   if (!actor?.orgId || !await AuthManager.userHasClaim(actor._id, [CONSTANTS.claims.canRemoveUsers._id, CONSTANTS.claims.canViewUsers._id])) return null
-  const member = await Meteor.users.findOneAsync({ _id: opts._id, orgId: actor.orgId }, { fields: { profile: 1, emails: 1 } })
+  // a member of the caller's team, whichever team is their current one; only their slates in this team
+  const member = await Meteor.users.findOneAsync(withMembers(actor.orgId, { _id: opts._id }), { fields: { profile: 1, emails: 1 } })
   if (!member) return null
-  return [{ user: member, slateCount: await Slates.find({ userId: member._id }).countAsync() }]
+  return [{ user: member, slateCount: await Slates.find({ userId: member._id, orgId: actor.orgId }).countAsync() }]
 }
 
 method[CONSTANTS.methods.users.getTokenByEmailForTesting] = async (opts) => {
@@ -534,8 +537,10 @@ method[CONSTANTS.methods.users.update] = async function updateUser(opts) {
   if (!self && !(actor.orgId && await AuthManager.userHasClaim(actor._id, [CONSTANTS.claims.canEditUsers._id]))) {
     return 'You do not have permission to update this user'
   }
-  const user = await Meteor.users.findOneAsync(self ? { _id: actor._id } : { _id: opts.userId, orgId: actor.orgId })
+  const user = await Meteor.users.findOneAsync(self ? { _id: actor._id } : withMembers(actor.orgId, { _id: opts.userId }))
   if (!user) return 'You do not have permission to update this user'
+  // a person in other teams too (server/teams): their name and address are theirs, not one team's
+  if (!self && activeMemberships(user).some((m) => m.orgId !== actor.orgId)) return 'This person is in other teams too, so only they can change their details.'
   if (opts.email && !self) {
     // A person a team import brought has no address until the import invites them
     // (server/team-export/invite.mjs, which checks the address against every account here).
@@ -553,6 +558,21 @@ method[CONSTANTS.methods.users.update] = async function updateUser(opts) {
   }
   if (Object.keys(set).length > 0) await Meteor.users.updateAsync({ _id: user._id }, { $set: set })
   return `The user was successfully updated`
+}
+
+// The mail for an invitation to another team: the person accepts it in the app (account menu, Teams).
+async function sendTeamInvitation({ to, teamId, inviter }) {
+  if (!to) return
+  const team = await Organizations.findOneAsync(teamId, { fields: { name: 1 } })
+  const who = [inviter?.profile?.firstName, inviter?.profile?.lastName].filter(Boolean).join(' ') || 'A teammate'
+  const origin = (Meteor.settings.public?.baseUrl || Meteor.absoluteUrl()).replace(/\/$/, '')
+  const name = team?.name || 'a team'
+  await Email.sendAsync({
+    from: Meteor.settings.mailFrom || 'no-reply@slatebox.com',
+    to,
+    subject: `${who} invited you to ${name} on Slatebox`,
+    text: `${who} invited you to join ${name} on Slatebox.\n\nYour other teams stay as they are. Open Slatebox and accept the invitation from your account menu, under Teams:\n\n${origin}/team?invitations=1\n\nIf you did not expect this, you can decline it there or ignore this email.\n`,
+  })
 }
 
 async function inviteTeam(opts = {}, resend) {
@@ -578,7 +598,7 @@ async function inviteTeam(opts = {}, resend) {
       throw new Meteor.Error('invite-busy', 'The invitation request expired. Try again.')
     }
   }
-  const fields = { orgId: 1, emails: 1, isAnonymous: 1, 'services.password.bcrypt': 1, 'services.password.argon2': 1, teamEnrollmentSentAt: 1 }
+  const fields = { orgId: 1, teams: 1, emails: 1, isAnonymous: 1, 'services.password.bcrypt': 1, 'services.password.argon2': 1, teamEnrollmentSentAt: 1 }
   try {
     const delivered = await deliverTeamInvitations({
       org, invites: opts.invites, memberIds: resend ? opts.users?.map(u => u?._id) || [] : undefined,
@@ -596,6 +616,17 @@ async function inviteTeam(opts = {}, resend) {
           await Accounts.sendEnrollmentEmail(id, email)
         },
         markSent: (teamId, id) => Meteor.users.updateAsync({ _id: id, orgId: teamId }, { $set: { teamEnrollmentSentAt: new Date() } }),
+        // an account that exists already, outside this team: an invitation it accepts in the app (server/teams)
+        ...(multiTeam() && {
+          inviteExisting: async (teamId, user) => {
+            await refresh()
+            const { state } = await teamsCore.invite({ orgId: teamId, user, invitedBy: actor._id })
+            if (state === 'member') return false
+            // the mail only tells them: the invitation waits in the app (account menu, Teams) either way
+            if (enrollmentMailAvailable()) await sendTeamInvitation({ to: user.emails?.[0]?.address, teamId, inviter: actor }).catch((error) => console.warn('[teams] invitation mail', error?.message)) // eslint-disable-line no-console
+            return true
+          },
+        }),
       },
     })
     // a team billed for Slatebox Business pays for a member once they accept (business-billing.mjs
@@ -626,7 +657,8 @@ method[CONSTANTS.methods.users.changeEmail] = async (opts) => {
 
 method[CONSTANTS.methods.users.delete] = async function removeOwnAccount() {
   const user = await Meteor.userAsync()
-  if (!user || user.orgId) return false
+  // never while the account is in any team (server/teams): the team's owner deletes the team first
+  if (!user || user.orgId || activeMemberships(user).length) return false
   // The balance is refunded to the card first, then Slatebox Pro ends at once (no refund of the
   // current period), then the account is removed. A failed refund leaves Pro on and removes
   // nothing; a failure to end Pro removes nothing.
@@ -701,8 +733,8 @@ method[CONSTANTS.methods.users.changeRoles] = async function changeRoles(opts) {
   const caller = await teamPerson(user._id)
   for (const u of opts.users) {
     if (u.claimIds.includes(CONSTANTS.claims.uberMensch._id)) throw new Meteor.Error('roles-denied', 'That role cannot be given.')
-    const found = await teamPerson(u.userId)
-    const member = found?.orgId === user.orgId ? found : null
+    // the member as this team sees them, whichever team is their current one (server/teams)
+    const member = await teamPerson(u.userId, user.orgId)
     // never the owner, never yourself, the admin claim only by an admin, never uberMensch (server/team-guard.mjs)
     const refusal = roleChangeRefusal(caller, member, u)
     if (refusal) throw new Meteor.Error('roles-denied', refusal)

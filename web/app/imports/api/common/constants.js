@@ -572,6 +572,14 @@ const CONSTANTS = {
       remove: 'keys.remove',
       list: 'keys.list',
     },
+    // being in more than one team (server/teams)
+    teams: {
+      mine: 'teams.mine',
+      switch: 'teams.switch',
+      accept: 'teams.accept',
+      decline: 'teams.decline',
+      leave: 'teams.leave',
+    },
     organizations: {
       create: 'organizations.create',
       trackGuest: 'organizations.trackGuest',

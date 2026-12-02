@@ -97,6 +97,7 @@ import { INSTALL_PATHS } from '../routes.mjs'
 import { ssoSettings } from '/server/sso/policy.mjs'
 import { onCredentialsRevoked } from '/server/sso/accounts.mjs'
 import { teamSsoOnly } from '/server/sso/index.js'
+import { withMembers } from '/server/teams/memberships.mjs'
 
 const collections = Object.fromEntries([...Object.values(LIVE_COLLECTIONS), ...Object.values(ZOOM_COLLECTIONS)].map((name) => [name, new Mongo.Collection(name)]))
 export const liveStore = createLiveStore((name) => collections[name].rawCollection())
@@ -336,7 +337,7 @@ export async function startLiveGating({ settings, cloud, log = console, api = nu
     },
     person,
     isTeamAdmin,
-    members: async (orgId) => (await Meteor.users.rawCollection().find({ orgId, isAnonymous: { $ne: true } }, { projection: { _id: 1, profile: 1, emails: 1 }, limit: 500 }).toArray())
+    members: async (orgId) => (await Meteor.users.rawCollection().find(withMembers(orgId, { isAnonymous: { $ne: true } }), { projection: { _id: 1, profile: 1, emails: 1 }, limit: 500 }).toArray())
       .map((u) => ({ userId: u._id, name: nameOf(u) || u.emails?.[0]?.address || 'A member' })),
     // Slatebox Cloud offers the service it uses now; a self-hosted server any its administrator may bind
     offered: async () => {
@@ -380,7 +381,7 @@ export async function startLiveGating({ settings, cloud, log = console, api = nu
       boardRows: (slateId, boardKey) => liveStore.notes.find({ slateId, boardKey, kind: { $in: ['card', 'lane'] } }, { projection: { instanceId: 1, noteId: 1, key: 1, kind: 1 } }).toArray(),
     },
     slates: liveSlates,
-    members: async (orgId) => (await Meteor.users.rawCollection().find({ orgId, isAnonymous: { $ne: true } }, { projection: { _id: 1, profile: 1, emails: 1 }, limit: 500 }).toArray())
+    members: async (orgId) => (await Meteor.users.rawCollection().find(withMembers(orgId, { isAnonymous: { $ne: true } }), { projection: { _id: 1, profile: 1, emails: 1 }, limit: 500 }).toArray())
       .map((u) => ({ userId: u._id, name: nameOf(u) || '', email: u.emails?.[0]?.address || null })),
     nameOf: async (userId) => firstNameOfUser((await person(userId).catch(() => null))?.user),
     connectors: () => connectors()?.service ?? null,

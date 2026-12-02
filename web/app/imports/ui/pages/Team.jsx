@@ -15,6 +15,7 @@ import ManageOrganization from '../components/teams/ManageOrganization'
 import { Organizations } from '../../api/common/models'
 import CONSTANTS from '../../api/common/constants'
 import { registrationDetails } from '../jotai/atoms'
+import { multiTeamHere } from '../components/teams/TeamSwitcher'
 
 export default function Team() {
   const setRegistrationDetails = useSetAtom(registrationDetails)
@@ -30,6 +31,14 @@ export default function Team() {
     <AppPage data-team-route="" {...header}>{children}</AppPage>
   )
 
+  const params = new URLSearchParams(typeof window === 'undefined' ? '' : window.location.search)
+  // another team, for a person already in one (server/teams; the account menu's "New team")
+  if (org && multiTeamHere() && params.get('new') === '1') {
+    return page(<CreateOrganization privateBetaAccess another />, {
+      title: `Make another ${lower}`,
+      subtitle: `It becomes your current ${lower}. Your other ${lower}s and their slates stay as they are; switch between them from your account menu.`,
+    })
+  }
   if (org) return page(<ManageOrganization />)
   // in a team whose details have not arrived yet: wait, never flash "Create your team"
   if (!meReady || user?.orgId) {

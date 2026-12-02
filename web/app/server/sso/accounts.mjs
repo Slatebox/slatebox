@@ -15,6 +15,7 @@
 //
 // When allowed email domains are set, an identity with an address outside them is refused at
 // every step: it neither signs in, nor links, nor gets an account.
+import { activeMemberships, isMemberOf, ownsTeam } from '../teams/memberships.mjs'
 
 export function ssoIdentity(claims, issuer) {
   const email = typeof claims.email === 'string' ? claims.email.trim().toLowerCase() : ''
@@ -216,8 +217,9 @@ export function teamIdentity(claims, connection, email) {
   return { ...base, connectionId: connection._id }
 }
 
-const inOtherTeam = (user, orgId) => typeof user?.orgId === 'string' && user.orgId !== '' && user.orgId !== orgId
-const inNoTeam = (user) => !(typeof user?.orgId === 'string' && user.orgId)
+// In another team and not in this one (an account may be in several teams: server/teams), or in none.
+const inOtherTeam = (user, orgId) => !isMemberOf(user, orgId) && activeMemberships(user).length > 0
+const inNoTeam = (user) => activeMemberships(user).length === 0
 
 export function decideTeamAccount(identity, { connection, bySubject, byEmail, byEmailApiTokens = 0, byEmailPasskeys = 0 } = {}) {
   const orgId = connection.orgId
@@ -248,4 +250,16 @@ export function decideTeamAccount(identity, { connection, bySubject, byEmail, by
 
 /** Whether an account keeps its password and passkeys when linked: the team owner, or a named break-glass admin. */
 export const isBreakGlass = (user, connection) =>
-  Boolean(user) && ((user.isOrgOwner === true && user.orgId === connection.orgId) || (connection.policy?.breakGlass || []).includes(user._id))
+  Boolean(user) && (ownsTeam(user, connection.orgId) || (connection.policy?.breakGlass || []).includes(user._id))
+
+/**
+ * Where people may be in more than one team (server/teams): an account in another team that this
+ * team invited signs in and joins it as a second team (its current team stays). Any other refusal
+ * stands. invited: an open invitation of this team for the account the decision names.
+ */
+export function admitInvited(decision, { invited, bySubject, byEmail } = {}) {
+  if (!invited || decision?.action !== 'refuse' || decision.reason !== OTHER_TEAM) return decision
+  if (bySubject) return { action: 'login', userId: bySubject._id, join: true, second: true }
+  if (byEmail) return { action: 'link', userId: byEmail._id, join: true, second: true }
+  return decision
+}

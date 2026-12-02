@@ -1,0 +1,552 @@
+// Being in more than one team (web/app/server/teams): the membership rules, the switch, invitations to
+// a second team, leaving, the migration that gives every account its list of teams, tokens that act
+// for the team they were made in, and that what a team sees of its people (seats, member lists, single
+// sign-on, SCIM, exports) follows membership, never whichever team is a person's current one.
+// The stores are the in-memory MongoDB stand-in (scripts/team-export-store.mjs); the same selectors and
+// updates run against a real MongoDB in scripts/team-memberships-mongo.test.mjs.
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { memoryCollection } from './team-export-store.mjs'
+import {
+  activeMemberships, asMemberOf, isMemberOf, joinUpdate, leaveUpdate, memberSelector, membershipDisabledUpdate, membershipsOf, multiTeamOn,
+  ownerSelector, switchUpdate, tokenTeamRefusal, withMembers,
+} from '../web/app/server/teams/memberships.mjs'
+import { createTeamsCore, INVITATION_GONE, NOT_IN_TEAM, OWNER_STAYS } from '../web/app/server/teams/teams-core.mjs'
+import { addTeamMemberships } from '../web/app/server/migrations/team-memberships-001.mjs'
+import { deliverTeamInvitations } from '../web/app/server/methods/team-invitations.mjs'
+import { deprovisionPlan, runDeprovision } from '../web/app/server/scim/deprovision.mjs'
+import * as accounts from '../web/app/server/sso/accounts.mjs'
+import * as policy from '../web/app/server/sso/policy.mjs'
+import { createApiTokenService, hashApiToken } from '../web/app/server/api-token-core.mjs'
+import { afterSwitchPath, teamsMenuModel } from '../web/app/imports/ui/components/teams/team-switcher-model.mjs'
+import { deleteTeamState } from '../web/app/imports/ui/components/teams/team-settings-model.mjs'
+import { teamChanged } from '../web/app/imports/ui/common/team-reload.js'
+import { teamMembersOf } from '../web/app/imports/api/common/team-people.mjs'
+
+const app = new URL('../web/app/', import.meta.url).pathname
+const read = (file) => readFileSync(app + file, 'utf8')
+const NOW = Date.UTC(2026, 11, 2, 12)
+
+// ---- the rules ----
+
+test('an account from before memberships has one membership, its current team; a list keeps its order and drops repeats', () => {
+  assert.deepEqual(membershipsOf({ _id: 'u', orgId: 'A', isOrgOwner: true }), [{ orgId: 'A', owner: true, via: 'legacy' }])
+  assert.deepEqual(membershipsOf({ _id: 'u' }), [])
+  assert.deepEqual(membershipsOf(null), [])
+  const user = { _id: 'u', orgId: 'B', isOrgOwner: false, teams: [{ orgId: 'A', owner: true, via: 'created' }, { orgId: 'B', via: 'invite' }, { orgId: 'A' }, { orgId: '' }, null] }
+  assert.deepEqual(membershipsOf(user).map((m) => [m.orgId, m.owner]), [['A', true], ['B', false]])
+  // a current team missing from the list (a path that set only orgId) still counts
+  assert.deepEqual(membershipsOf({ _id: 'u', orgId: 'C', teams: [{ orgId: 'A' }] }).map((m) => m.orgId), ['C', 'A'])
+})
+
+test('a membership a team turned off is no membership: not a member, never current, but the team still sees it as off', () => {
+  const user = { _id: 'u', orgId: 'A', teams: [{ orgId: 'A' }, { orgId: 'B', disabled: true }] }
+  assert.equal(isMemberOf(user, 'A'), true)
+  assert.equal(isMemberOf(user, 'B'), false)
+  assert.deepEqual(activeMemberships(user).map((m) => m.orgId), ['A'])
+  assert.equal(switchUpdate(user, 'B'), null)
+  assert.deepEqual(asMemberOf(user, 'B'), { ...user, orgId: 'B', isOrgOwner: false, isDisabled: true, membershipDisabled: true })
+  assert.equal(asMemberOf(user, 'Z'), null)
+  assert.equal(asMemberOf({ _id: 'v', orgId: 'B', isOrgOwner: false, teams: [{ orgId: 'A', owner: true }, { orgId: 'B' }] }, 'A').isOrgOwner, true, 'owner of A while current in B')
+})
+
+test('the switch is on where SLATEBOX_MULTI_TEAM or settings.teams.multi says so, off otherwise', () => {
+  assert.equal(multiTeamOn({}, {}), false)
+  assert.equal(multiTeamOn({ SLATEBOX_MULTI_TEAM: '1' }, {}), true)
+  assert.equal(multiTeamOn({ SLATEBOX_MULTI_TEAM: 'ON' }, {}), true)
+  assert.equal(multiTeamOn({ SLATEBOX_MULTI_TEAM: '0' }, {}), false)
+  assert.equal(multiTeamOn({}, { teams: { multi: true } }), true)
+})
+
+function people() {
+  const users = memoryCollection('users')
+  for (const doc of [
+    { _id: 'legacy-a', orgId: 'A', isOrgOwner: true },
+    { _id: 'listed-a', orgId: 'A', teams: [{ orgId: 'A' }] },
+    { _id: 'both-now-b', orgId: 'B', teams: [{ orgId: 'A' }, { orgId: 'B', owner: true }] },
+    { _id: 'off-in-a', orgId: 'B', teams: [{ orgId: 'A', disabled: true }, { orgId: 'B' }] },
+    { _id: 'only-b', orgId: 'B', teams: [{ orgId: 'B' }] },
+    { _id: 'none' },
+  ]) users.rows.set(doc._id, doc)
+  return users
+}
+const ids = (rows) => rows.map((row) => row._id).sort()
+
+test('a team\'s members are everyone in it, whichever team is their current one, never a membership it turned off', async () => {
+  const users = people()
+  assert.deepEqual(ids(await users.find(memberSelector('A')).toArray()), ['both-now-b', 'legacy-a', 'listed-a'])
+  assert.deepEqual(ids(await users.find(memberSelector('B')).toArray()), ['both-now-b', 'off-in-a', 'only-b'])
+  assert.deepEqual(ids(await users.find(withMembers('A', { _id: { $ne: 'legacy-a' } })).toArray()), ['both-now-b', 'listed-a'])
+  assert.deepEqual(ids(await users.find(ownerSelector('A')).toArray()), ['legacy-a'])
+  assert.deepEqual(ids(await users.find(ownerSelector('B')).toArray()), ['both-now-b'], 'the owner of B, current in B')
+  assert.deepEqual(withMembers('A'), memberSelector('A'))
+})
+
+test('joining a second team keeps the current one and the first; joining a first team makes it current; never twice', async () => {
+  const users = people()
+  const read = (id) => users.findOne({ _id: id })
+  const apply = async (update) => (update ? (await users.updateOne(update.selector, update.modifier)).matchedCount : 0)
+  // an account from before memberships: its team comes along on the list
+  assert.equal(await apply(joinUpdate(await read('legacy-a'), { orgId: 'C', via: 'invite', now: NOW })), 1)
+  let user = await read('legacy-a')
+  assert.equal(user.orgId, 'A')
+  assert.equal(user.isOrgOwner, true)
+  assert.deepEqual(user.teams.map((m) => [m.orgId, m.owner, m.via]), [['A', true, 'migrated'], ['C', false, 'invite']])
+  assert.equal(joinUpdate(user, { orgId: 'C' }), null, 'already in it')
+  // current: true (a team the person makes)
+  assert.equal(await apply(joinUpdate(user, { orgId: 'D', owner: true, via: 'created', current: true, now: NOW })), 1)
+  user = await read('legacy-a')
+  assert.equal(user.orgId, 'D')
+  assert.equal(user.isOrgOwner, true)
+  // a person in no team: the team is their current one
+  assert.equal(await apply(joinUpdate(await read('none'), { orgId: 'A', now: NOW })), 1)
+  assert.deepEqual([(await read('none')).orgId, (await read('none')).isOrgOwner], ['A', false])
+  // a stale read (the current team moved meanwhile) matches nothing
+  const stale = await read('only-b')
+  await users.updateOne({ _id: 'only-b' }, { $set: { orgId: 'A' } })
+  assert.equal(await apply(joinUpdate(stale, { orgId: 'C' })), 0)
+})
+
+test('leaving moves the current team to another active one, or to none; the list loses only that team', async () => {
+  const users = people()
+  const apply = async (update) => (await users.updateOne(update.selector, update.modifier)).matchedCount
+  const leave = leaveUpdate(await users.findOne({ _id: 'both-now-b' }), 'B')
+  assert.deepEqual(leave.next, { orgId: 'A', isOrgOwner: false })
+  assert.equal(await apply(leave), 1)
+  let user = await users.findOne({ _id: 'both-now-b' })
+  assert.deepEqual([user.orgId, user.isOrgOwner, user.teams.map((m) => m.orgId)], ['A', false, ['A']])
+  // never onto a membership the team turned off
+  assert.equal(leaveUpdate(await users.findOne({ _id: 'off-in-a' }), 'B').next, null)
+  assert.equal(await apply(leaveUpdate(await users.findOne({ _id: 'off-in-a' }), 'B')), 1)
+  user = await users.findOne({ _id: 'off-in-a' })
+  assert.equal(user.orgId, undefined)
+  assert.equal(user.isOrgOwner, undefined)
+  assert.deepEqual(user.teams.map((m) => [m.orgId, m.disabled]), [['A', true]])
+  // leaving a team that is not the current one keeps the current one
+  assert.equal(await apply(leaveUpdate(await users.findOne({ _id: 'legacy-a' }), 'Z')), 1)
+  assert.equal((await users.findOne({ _id: 'legacy-a' })).orgId, 'A')
+})
+
+test('turning a membership off moves the current team away; on again, it is a membership again', async () => {
+  const users = people()
+  const apply = async (update) => (await users.updateOne(update.selector, update.modifier)).matchedCount
+  assert.equal(await apply(membershipDisabledUpdate(await users.findOne({ _id: 'both-now-b' }), 'B', true)), 1)
+  let user = await users.findOne({ _id: 'both-now-b' })
+  assert.equal(user.orgId, 'A')
+  assert.equal(user.isOrgOwner, false)
+  assert.equal(isMemberOf(user, 'B'), false)
+  assert.equal(await apply(membershipDisabledUpdate(user, 'B', false)), 1)
+  user = await users.findOne({ _id: 'both-now-b' })
+  assert.equal(isMemberOf(user, 'B'), true)
+  assert.equal(user.orgId, 'A', 'turned on again: the current team stays')
+  assert.equal(membershipDisabledUpdate(user, 'Z', true), null)
+})
+
+test('a token acts for the team it was made in, only while that is the current team, never after leaving it', () => {
+  const inBoth = { _id: 'u', orgId: 'A', teams: [{ orgId: 'A' }, { orgId: 'B' }] }
+  assert.equal(tokenTeamRefusal({ orgId: 'A' }, inBoth), null)
+  assert.match(tokenTeamRefusal({ orgId: 'B' }, inBoth), /Switch to that team/)
+  assert.match(tokenTeamRefusal({ orgId: 'C' }, inBoth), /no longer in/)
+  assert.equal(tokenTeamRefusal({ orgId: null }, inBoth), null, 'made in no team')
+  assert.equal(tokenTeamRefusal({}, inBoth), null, 'from before memberships')
+  assert.match(tokenTeamRefusal({ orgId: 'B' }, { ...inBoth, teams: [{ orgId: 'A' }, { orgId: 'B', disabled: true }] }), /no longer in/)
+})
+
+// ---- the core: mine, switch, invitations, leave ----
+
+function world({ multi = true, switchRefusal = null } = {}) {
+  const users = memoryCollection('users')
+  const organizations = memoryCollection('organizations')
+  const invitations = memoryCollection('invitations')
+  const apiTokens = memoryCollection('apiTokens')
+  const permissions = memoryCollection('permissions')
+  for (const doc of [
+    { _id: 'ann', orgId: 'A', isOrgOwner: true, teams: [{ orgId: 'A', owner: true }], profile: { firstName: 'Ann' }, emails: [{ address: 'ann@a.invalid' }] },
+    { _id: 'bea', orgId: 'B', isOrgOwner: true, teams: [{ orgId: 'B', owner: true }], profile: { firstName: 'Bea' }, emails: [{ address: 'bea@b.invalid' }] },
+    { _id: 'cal', orgId: 'A', isOrgOwner: false, emails: [{ address: 'cal@a.invalid' }] },
+    { _id: 'gus', isAnonymous: true },
+  ]) users.rows.set(doc._id, doc)
+  for (const doc of [{ _id: 'A', name: 'Alpha' }, { _id: 'B', name: 'Beta' }, { _id: 'H', name: 'Hidden import', hidden: true }]) organizations.rows.set(doc._id, doc)
+  for (const doc of [
+    { _id: 't-ann', userId: 'ann', revokedAt: null },
+    { _id: 't-ann-null', userId: 'ann', orgId: null, revokedAt: null },
+    { _id: 't-cal-a', userId: 'cal', orgId: 'A', revokedAt: null },
+  ]) apiTokens.rows.set(doc._id, doc)
+  const log = { audit: [], seats: [], handed: [] }
+  let n = 0
+  const core = createTeamsCore({
+    stores: { users, organizations, invitations, apiTokens, permissions },
+    io: {
+      multi: () => multi,
+      switchRefusal: async (user, orgId, context) => (switchRefusal ? switchRefusal(user, orgId, context) : null),
+      audit: async (entry) => { log.audit.push(entry) },
+      membersChanged: async (orgId) => { log.seats.push(orgId) },
+      handOverSlates: async (orgId, from) => { log.handed.push([orgId, from]); return 2 },
+      newId: () => `inv-${++n}`,
+      now: () => NOW,
+    },
+  })
+  return { core, users, organizations, invitations, apiTokens, permissions, log }
+}
+
+test('an existing account is invited, not taken: it joins only when it accepts, and keeps its current team', async () => {
+  const { core, users, apiTokens, log } = world()
+  const ann = await users.findOne({ _id: 'ann' })
+  const first = await core.invite({ orgId: 'B', user: ann, invitedBy: 'bea' })
+  assert.deepEqual(first, { invitationId: 'inv-1', state: 'new' })
+  assert.deepEqual(await core.invite({ orgId: 'B', user: ann, invitedBy: 'bea' }), { invitationId: 'inv-1', state: 'renewed' }, 'one open invitation per team and person')
+  assert.equal(isMemberOf(await users.findOne({ _id: 'ann' }), 'B'), false, 'an invitation alone joins no one')
+  assert.deepEqual(log.seats, [], 'and changes no seats')
+  const mine = await core.mine('ann')
+  assert.deepEqual(mine.teams, [{ orgId: 'A', name: 'Alpha', owner: true, current: true }])
+  assert.deepEqual(mine.invitations.map((row) => [row._id, row.teamName, row.invitedBy]), [['inv-1', 'Beta', 'Bea']])
+  assert.deepEqual(await core.accept('ann', 'inv-1'), { orgId: 'B', current: false })
+  const after = await users.findOne({ _id: 'ann' })
+  assert.equal(after.orgId, 'A', 'the current team stays')
+  assert.equal(after.isOrgOwner, true)
+  assert.deepEqual(activeMemberships(after).map((m) => [m.orgId, m.owner]), [['A', true], ['B', false]])
+  assert.deepEqual(log.seats, ['B'], 'B pays for one member more once they accept')
+  assert.deepEqual(log.audit.map((e) => [e.action, e.orgId]), [['member.joined', 'B']])
+  // tokens made before act for the team they were made in
+  assert.deepEqual((await apiTokens.find({ userId: 'ann' }).toArray()).map((t) => t.orgId), ['A', 'A'])
+  assert.deepEqual((await core.mine('ann')).invitations, [])
+  // replaying the acceptance does nothing more
+  await assert.rejects(core.accept('ann', 'inv-1'), { message: INVITATION_GONE })
+})
+
+test('an invitation is only its own account\'s, only while open, and never where people are in one team only', async () => {
+  const { core, users, invitations } = world()
+  await core.invite({ orgId: 'B', user: await users.findOne({ _id: 'ann' }), invitedBy: 'bea' })
+  await assert.rejects(core.accept('cal', 'inv-1'), { message: INVITATION_GONE }, 'another account')
+  await assert.rejects(core.decline('cal', 'inv-1'), { message: INVITATION_GONE })
+  await assert.rejects(core.accept('ann', 'nope'), { message: INVITATION_GONE })
+  await assert.rejects(core.accept('ann', { $ne: null }), { message: INVITATION_GONE }, 'an operator instead of an id')
+  await invitations.updateOne({ _id: 'inv-1' }, { $set: { expiresAt: new Date(NOW - 1) } })
+  await assert.rejects(core.accept('ann', 'inv-1'), { message: INVITATION_GONE }, 'expired')
+  assert.equal(isMemberOf(await users.findOne({ _id: 'ann' }), 'B'), false)
+  const off = world({ multi: false })
+  await off.core.invite({ orgId: 'B', user: await off.users.findOne({ _id: 'ann' }), invitedBy: 'bea' })
+  await assert.rejects(off.core.accept('ann', 'inv-1'), { message: INVITATION_GONE })
+  assert.deepEqual((await off.core.mine('ann')).invitations, [])
+  // declined: gone from the list, never joined
+  const { core: c2, users: u2 } = world()
+  await c2.invite({ orgId: 'B', user: await u2.findOne({ _id: 'cal' }), invitedBy: 'bea' })
+  assert.deepEqual(await c2.decline('cal', 'inv-1'), { orgId: 'B' })
+  assert.deepEqual((await c2.mine('cal')).invitations, [])
+  assert.equal(isMemberOf(await u2.findOne({ _id: 'cal' }), 'B'), false)
+})
+
+test('a person in no team who accepts starts in that team', async () => {
+  const { core, users } = world()
+  await users.updateOne({ _id: 'cal' }, { $unset: { orgId: '', isOrgOwner: '' } })
+  await core.invite({ orgId: 'B', user: await users.findOne({ _id: 'cal' }), invitedBy: 'bea' })
+  assert.deepEqual(await core.accept('cal', 'inv-1'), { orgId: 'B', current: true })
+  assert.equal((await users.findOne({ _id: 'cal' })).orgId, 'B')
+})
+
+test('the switch: only into a team you are an active member of; the owner flag follows; single sign-on may refuse', async () => {
+  const { core, users } = world()
+  await core.invite({ orgId: 'B', user: await users.findOne({ _id: 'ann' }), invitedBy: 'bea' })
+  await core.accept('ann', 'inv-1')
+  for (const orgId of ['C', 'H', '', null, { $ne: 'x' }]) {
+    await assert.rejects(core.switchTo('ann', orgId), { message: NOT_IN_TEAM }, `into ${JSON.stringify(orgId)}`)
+  }
+  await assert.rejects(core.switchTo('cal', 'B'), { message: NOT_IN_TEAM }, 'a team you are not in')
+  await assert.rejects(core.switchTo('gus', 'A'), { message: NOT_IN_TEAM }, 'a guest')
+  assert.deepEqual(await core.switchTo('ann', 'B'), { orgId: 'B', changed: true })
+  let ann = await users.findOne({ _id: 'ann' })
+  assert.deepEqual([ann.orgId, ann.isOrgOwner], ['B', false])
+  assert.deepEqual((await core.mine('ann')).teams.map((t) => [t.orgId, t.current]), [['A', false], ['B', true]])
+  assert.deepEqual(await core.switchTo('ann', 'B'), { orgId: 'B', changed: false })
+  assert.deepEqual(await core.switchTo('ann', 'A'), { orgId: 'A', changed: true })
+  ann = await users.findOne({ _id: 'ann' })
+  assert.deepEqual([ann.orgId, ann.isOrgOwner], ['A', true])
+  // a turned-off membership is no way in
+  await users.updateOne({ _id: 'ann' }, { $set: { teams: [{ orgId: 'A', owner: true }, { orgId: 'B', disabled: true }] } })
+  await assert.rejects(core.switchTo('ann', 'B'), { message: NOT_IN_TEAM })
+  // a team whose single sign-on covers the person, in a session that is not that sign-on
+  const sso = world({ switchRefusal: (user, orgId, context) => (orgId === 'B' && context.connectionId !== 'sso-session' ? policy.REQUIRE_SSO_MESSAGE : null) })
+  await sso.core.invite({ orgId: 'B', user: await sso.users.findOne({ _id: 'ann' }), invitedBy: 'bea' })
+  await sso.core.accept('ann', 'inv-1')
+  await assert.rejects(sso.core.switchTo('ann', 'B', { connectionId: 'password-session' }), { message: policy.REQUIRE_SSO_MESSAGE })
+  assert.equal((await sso.users.findOne({ _id: 'ann' })).orgId, 'A')
+  assert.deepEqual(await sso.core.switchTo('ann', 'B', { connectionId: 'sso-session' }), { orgId: 'B', changed: true })
+})
+
+test('leaving: never the owner; your slates stay with the team; your other team stays; its tokens and roles end', async () => {
+  const { core, users, apiTokens, permissions, log } = world()
+  await core.invite({ orgId: 'B', user: await users.findOne({ _id: 'cal' }), invitedBy: 'bea' })
+  await core.accept('cal', 'inv-1')
+  await permissions.insertOne({ _id: 'p1', userId: 'cal', orgId: 'A', claimId: 'canViewUsers' })
+  await permissions.insertOne({ _id: 'p2', userId: 'cal', orgId: 'B', claimId: 'canViewUsers' })
+  await assert.rejects(core.leave('ann', 'A'), { message: OWNER_STAYS })
+  await assert.rejects(core.leave('cal', 'Z'), { message: NOT_IN_TEAM })
+  assert.deepEqual(await core.leave('cal', 'A'), { current: 'B' })
+  const cal = await users.findOne({ _id: 'cal' })
+  assert.deepEqual([cal.orgId, activeMemberships(cal).map((m) => m.orgId)], ['B', ['B']])
+  assert.deepEqual(log.handed, [['A', 'cal']])
+  assert.deepEqual((await permissions.find({}).toArray()).map((p) => p._id), ['p2'])
+  assert.equal((await apiTokens.findOne({ _id: 't-cal-a' })).revokedAt, NOW)
+  assert.deepEqual(log.audit.at(-1), { action: 'member.left', orgId: 'A', actor: { kind: 'person', userId: 'cal' }, target: { type: 'person', id: 'cal', name: 'cal@a.invalid' }, details: { count: 2 } })
+  assert.equal(log.seats.at(-1), 'A')
+  await assert.rejects(world({ multi: false }).core.leave('cal', 'A'), { message: NOT_IN_TEAM }, 'one team only: nobody leaves')
+})
+
+// ---- the migration ----
+
+test('team-memberships-001 lists each account\'s one team, pins every token to its team, keeps the current team, and is idempotent', async () => {
+  const users = memoryCollection('users')
+  const apiTokens = memoryCollection('apiTokens')
+  const created = new Date(NOW - 86400000)
+  for (const doc of [
+    { _id: 'owner', orgId: 'A', isOrgOwner: true, createdAt: created },
+    { _id: 'member', orgId: 'A' },
+    { _id: 'listed', orgId: 'B', teams: [{ orgId: 'B', owner: false, via: 'invite' }] },
+    { _id: 'drifted', orgId: 'C', teams: [{ orgId: 'B' }] },
+    { _id: 'alone' },
+    { _id: 'blank', orgId: '' },
+  ]) users.rows.set(doc._id, doc)
+  for (const doc of [
+    { _id: 't1', userId: 'owner' }, { _id: 't2', userId: 'member', kind: 'oauth' }, { _id: 't3', userId: 'alone' },
+    { _id: 't4', userId: 'owner', orgId: 'kept' }, { _id: 't5', userId: 'gone' },
+  ]) apiTokens.rows.set(doc._id, doc)
+  const log = { info: () => {}, warn: () => {} }
+  const first = await addTeamMemberships({ users, apiTokens, log, now: NOW })
+  assert.deepEqual(first, { accounts: 3, tokens: 4, unlisted: 0 })
+  const get = async (id) => users.findOne({ _id: id })
+  assert.deepEqual((await get('owner')).teams, [{ orgId: 'A', owner: true, joinedAt: created, via: 'migrated' }])
+  assert.deepEqual((await get('member')).teams.map((m) => [m.orgId, m.owner, m.via]), [['A', false, 'migrated']])
+  assert.deepEqual((await get('listed')).teams, [{ orgId: 'B', owner: false, via: 'invite' }], 'a list already there stays')
+  assert.deepEqual((await get('drifted')).teams.map((m) => m.orgId), ['B', 'C'])
+  assert.equal((await get('alone')).teams, undefined)
+  assert.equal((await get('blank')).teams, undefined)
+  for (const id of ['owner', 'member', 'listed', 'drifted']) assert.equal((await get(id)).orgId, users.rows.get(id).orgId, 'the current team does not move')
+  assert.equal((await get('owner')).isOrgOwner, true)
+  const tokens = Object.fromEntries((await apiTokens.find({}).toArray()).map((t) => [t._id, t.orgId]))
+  assert.deepEqual(tokens, { t1: 'A', t2: 'A', t3: null, t4: 'kept', t5: null })
+  assert.deepEqual(await addTeamMemberships({ users, apiTokens, log, now: NOW }), { accounts: 0, tokens: 0, unlisted: 0 })
+})
+
+// ---- invitations from the team page ----
+
+function invitationIo({ multi }) {
+  const accounts = [
+    { _id: 'elsewhere', orgId: 'X', emails: [{ address: 'elsewhere@x.invalid', verified: true }], services: { password: { bcrypt: 'b' } } },
+    { _id: 'already', orgId: 'X', teams: [{ orgId: 'X' }, { orgId: 'crew' }], emails: [{ address: 'already@x.invalid', verified: true }] },
+    { _id: 'teamless', emails: [{ address: 'teamless@x.invalid', verified: true }] },
+  ]
+  const invited = [], created = []
+  return {
+    invited, created,
+    io: {
+      byTeamId: async () => null,
+      byEmail: async (email) => accounts.find((a) => a.emails[0].address === email),
+      create: async (orgId, { email }) => { created.push(email); return 'new-' + created.length },
+      send: async () => {},
+      markSent: async () => {},
+      mailAvailable: () => true,
+      error: (code, message) => Object.assign(new Error(message), { code }),
+      ...(multi && { inviteExisting: async (orgId, user) => { invited.push([orgId, user._id]); return true } }),
+    },
+  }
+}
+const invite = (email) => ({ email, firstName: 'A', lastName: 'B' })
+
+test('inviting an address that has an account: an invitation it accepts where people may be in several teams; refused as before otherwise', async () => {
+  const on = invitationIo({ multi: true })
+  const sent = await deliverTeamInvitations({ org: { _id: 'crew' }, invites: [invite('elsewhere@x.invalid'), invite('already@x.invalid'), invite('teamless@x.invalid'), invite('new@x.invalid')], io: on.io })
+  assert.equal(sent.sent, 3)
+  assert.deepEqual(on.invited, [['crew', 'elsewhere'], ['crew', 'teamless']], 'someone already in the team is skipped')
+  assert.deepEqual(on.created, ['new@x.invalid'], 'only a new address gets a new account')
+  const off = invitationIo({ multi: false })
+  await assert.rejects(deliverTeamInvitations({ org: { _id: 'crew' }, invites: [invite('elsewhere@x.invalid')], io: off.io }), { code: 'invalid-invitation' })
+  assert.deepEqual(off.created, [])
+})
+
+test('an invitation to an existing account waits in the app, so it needs no email; a new address still does', async () => {
+  const on = invitationIo({ multi: true })
+  on.io.mailAvailable = () => false
+  assert.equal((await deliverTeamInvitations({ org: { _id: 'crew' }, invites: [invite('elsewhere@x.invalid')], io: on.io })).sent, 1)
+  await assert.rejects(deliverTeamInvitations({ org: { _id: 'crew' }, invites: [invite('new@x.invalid')], io: on.io }), { code: 'mail-disabled' })
+  assert.deepEqual(on.created, [])
+})
+
+// ---- single sign-on and SCIM ----
+
+test('single sign-on: an account in another team is refused unless this team invited it; then it joins as a second team', () => {
+  const connection = { _id: 'c1', orgId: 'team1', enabled: true, policy: { joinRule: 'invited-only' } }
+  const identity = accounts.teamIdentity({ sub: 's1' }, connection, 'ada@acme.com')
+  const byEmail = { _id: 'u1', orgId: 'team2', teams: [{ orgId: 'team2' }], emails: [{ address: 'ada@acme.com', verified: true }] }
+  const decision = accounts.decideTeamAccount(identity, { connection, byEmail })
+  assert.deepEqual(decision, { action: 'refuse', reason: accounts.OTHER_TEAM })
+  assert.deepEqual(accounts.admitInvited(decision, { invited: false, byEmail }), decision)
+  assert.deepEqual(accounts.admitInvited(decision, { invited: true, byEmail }), { action: 'link', userId: 'u1', join: true, second: true })
+  const bySubject = { ...byEmail, services: { sso: { issuer: identity.issuer, subject: identity.subject } } }
+  const linked = accounts.decideTeamAccount(identity, { connection, bySubject })
+  assert.deepEqual(accounts.admitInvited(linked, { invited: true, bySubject }), { action: 'login', userId: 'u1', join: true, second: true })
+  // other refusals stand, invitation or not
+  const disabled = accounts.decideTeamAccount(identity, { connection, byEmail: { ...byEmail, isDisabled: true } })
+  assert.deepEqual(accounts.admitInvited(disabled, { invited: true, byEmail }), disabled)
+  // a member of the team whose current team is another: logs in, joins nothing
+  const member = { ...byEmail, teams: [{ orgId: 'team2' }, { orgId: 'team1' }] }
+  assert.deepEqual(accounts.decideTeamAccount(identity, { connection, byEmail: member }), { action: 'link', userId: 'u1', join: false })
+})
+
+test('"Require single sign-on" and break-glass follow membership, whichever team is current', () => {
+  const connection = { _id: 'c1', orgId: 'team1', enabled: true, policy: { requireSso: true, breakGlass: [] } }
+  const user = { _id: 'm', orgId: 'team2', teams: [{ orgId: 'team2' }, { orgId: 'team1' }], emails: [{ address: 'bo@acme.com' }] }
+  assert.equal(policy.requireSsoCovers(user, connection, { domains: ['acme.com'] }), true, 'covered while current in another team')
+  assert.equal(policy.requireSsoCovers({ ...user, teams: [{ orgId: 'team2' }] }, connection, { domains: ['acme.com'] }), false)
+  const owner = { _id: 'o', orgId: 'team2', isOrgOwner: false, teams: [{ orgId: 'team1', owner: true }, { orgId: 'team2' }] }
+  assert.equal(accounts.isBreakGlass(owner, connection), true, 'the owner of team1, current in team2')
+  assert.equal(accounts.isBreakGlass({ _id: 'o', orgId: 'team1', isOrgOwner: true, teams: [{ orgId: 'team1', owner: false }] }, connection), false, 'the list says who owns')
+})
+
+test('SCIM: turning off a person who is in other teams too ends only this team\'s membership, never the account', async () => {
+  const user = asMemberOf({ _id: 'u', orgId: 'A', teams: [{ orgId: 'A' }, { orgId: 'B' }] }, 'B')
+  const plan = deprovisionPlan(user, { orgId: 'B', recipientId: 'owner-b' })
+  assert.deepEqual(plan.map((s) => s.step), ['disableMembership', 'removeRoles', 'moveSlates', 'membersChanged'])
+  assert.ok(!plan.some((s) => ['signOut', 'disable'].includes(s.step)), 'their sessions and account stay')
+  const calls = []
+  const store = new Proxy({}, { get: (_, name) => async (...args) => { calls.push([name, ...args]); return name === 'moveSlates' ? 3 : undefined } })
+  assert.deepEqual(await runDeprovision(plan, store), { moved: 3 })
+  assert.deepEqual(calls[0], ['disableMembership', 'u', 'B'])
+  // in one team only: as before
+  const single = deprovisionPlan({ _id: 'u', orgId: 'B', teams: [{ orgId: 'B' }] }, { orgId: 'B', recipientId: 'owner-b' })
+  assert.deepEqual(single.map((s) => s.step), ['signOut', 'disable', 'removeRoles', 'moveSlates', 'membersChanged'])
+  // a membership already off: nothing more to turn off
+  const off = asMemberOf({ _id: 'u', orgId: 'A', teams: [{ orgId: 'A' }, { orgId: 'B', disabled: true }] }, 'B')
+  assert.deepEqual(deprovisionPlan(off, { orgId: 'B', recipientId: 'owner-b' }).map((s) => s.step), ['removeRoles', 'moveSlates'])
+})
+
+// ---- tokens ----
+
+function tokenWorld() {
+  const docs = { users: new Map(), tokens: new Map() }
+  const coll = (map) => ({
+    async findOneAsync(selector) {
+      return [...map.values()].find((doc) => Object.entries(selector).every(([k, v]) => doc[k] === v)) || null
+    },
+    async insertAsync(doc) { const _id = 'tok' + map.size; map.set(_id, { ...doc, _id }); return _id },
+    async updateAsync() { return 1 },
+  })
+  docs.users.set('u', { _id: 'u', orgId: 'A', teams: [{ orgId: 'A' }, { orgId: 'B' }] })
+  const service = createApiTokenService({ apiTokens: coll(docs.tokens), users: coll(docs.users), slates: coll(new Map()), slateAccess: coll(new Map()) })
+  const request = (token) => ({ headers: { authorization: `Bearer ${token}` } })
+  return { docs, service, request }
+}
+
+test('an API token made in team A keeps acting for A only: after a switch it waits, after leaving A it never acts', async () => {
+  const { docs, service, request } = tokenWorld()
+  const made = await service.createApiToken({ userId: 'u', name: 'Agent', scopes: ['slates:read'] })
+  assert.equal(docs.tokens.get(made.id).orgId, 'A', 'made in A')
+  assert.equal(docs.tokens.get(made.id).tokenHash, hashApiToken(made.token))
+  assert.equal((await service.authenticateApiRequest(request(made.token))).token.orgId, 'A')
+  docs.users.set('u', { ...docs.users.get('u'), orgId: 'B' })
+  assert.equal(await service.authenticateApiRequest(request(made.token)), null, 'current team B: the token made in A waits')
+  docs.users.set('u', { ...docs.users.get('u'), orgId: 'A' })
+  assert.ok(await service.authenticateApiRequest(request(made.token)), 'back in A')
+  docs.users.set('u', { _id: 'u', orgId: 'B', teams: [{ orgId: 'B' }] })
+  assert.equal(await service.authenticateApiRequest(request(made.token)), null, 'left A')
+  // a token made in no team acts wherever the person is, as before
+  docs.users.set('v', { _id: 'v' })
+  const alone = await service.createApiToken({ userId: 'v', name: 'Mine', scopes: ['slates:read'] })
+  assert.equal(docs.tokens.get(alone.id).orgId, null)
+  docs.users.set('v', { _id: 'v', orgId: 'A' })
+  assert.ok(await service.authenticateApiRequest(request(alone.token)))
+})
+
+// ---- the page ----
+
+test('the switcher shows a team list only with two teams, invitations always, and nothing where people are in one team', () => {
+  const mine = { multi: true, current: 'A', teams: [{ orgId: 'A', name: 'Alpha', owner: true, current: true }], invitations: [] }
+  assert.deepEqual(teamsMenuModel(mine, { multi: false }), { show: false, teams: [], invitations: [], currentName: null, canCreate: false })
+  assert.deepEqual(teamsMenuModel(null, { multi: true }).show, false)
+  const one = teamsMenuModel(mine, { multi: true })
+  assert.deepEqual([one.show, one.teams.length, one.currentName, one.canCreate], [true, 0, 'Alpha', true])
+  const two = teamsMenuModel({ ...mine, teams: [...mine.teams, { orgId: 'B', name: 'Beta', current: false }] }, { multi: true })
+  assert.deepEqual(two.teams.map((t) => t.orgId), ['A', 'B'])
+  const invited = teamsMenuModel({ ...mine, teams: [], invitations: [{ _id: 'i1', orgId: 'B', teamName: 'Beta', invitedBy: 'Bea' }] }, { multi: true })
+  assert.deepEqual([invited.show, invited.canCreate, invited.invitations[0].line], [true, false, 'Bea invited you. Your other teams stay as they are.'])
+})
+
+test('after a switch the page reloads where it was, except a slate (it may be the other team\'s)', () => {
+  assert.equal(afterSwitchPath('/team/settings', ''), '/team/settings')
+  assert.equal(afterSwitchPath('/team/slates', '?q=x'), '/team/slates?q=x')
+  assert.equal(afterSwitchPath('/team', '?new=1'), '/team')
+  assert.equal(afterSwitchPath('/canvas/abc123', '?present=1'), '/')
+  assert.equal(afterSwitchPath('/projects/p1/f1', ''), '/')
+  assert.equal(afterSwitchPath('javascript:alert(1)', ''), '/')
+})
+
+test('the team page lists each member with this team\'s owner and turned-off flags, never another team\'s', () => {
+  const users = [{ _id: 'a', emails: [{ address: 'a@x.invalid' }], orgId: 'OTHER', isOrgOwner: true }, { _id: 'b', profile: { firstName: 'B' } }]
+  const rows = [{ _id: 'a', orgId: 'T', isOrgOwner: false, isDisabled: false }, { _id: 'b', orgId: 'T', isOrgOwner: true, isDisabled: true }, { _id: 'c', orgId: 'T' }, { _id: 'b', orgId: 'X' }]
+  assert.deepEqual(teamMembersOf(users, rows, 'T'), [
+    { _id: 'a', emails: [{ address: 'a@x.invalid' }], orgId: 'T', isOrgOwner: false, isDisabled: false },
+    { _id: 'b', profile: { firstName: 'B' }, orgId: 'T', isOrgOwner: true, isDisabled: true },
+  ])
+})
+
+test('the page reloads when the same person\'s current team changes, never for a first team, a sign-out or another person', () => {
+  assert.equal(teamChanged({ userId: 'u', orgId: 'A' }, { userId: 'u', orgId: 'B' }), true)
+  assert.equal(teamChanged({ userId: 'u', orgId: 'A' }, { userId: 'u', orgId: null }), true, 'left or lost the team')
+  assert.equal(teamChanged({ userId: 'u', orgId: 'A' }, { userId: 'u', orgId: 'A' }), false)
+  assert.equal(teamChanged({ userId: 'u', orgId: null }, { userId: 'u', orgId: 'A' }), false, 'a first team')
+  assert.equal(teamChanged({ userId: 'u', orgId: undefined }, { userId: 'u', orgId: 'A' }), false, 'the team field arriving')
+  assert.equal(teamChanged({ userId: 'u', orgId: 'A' }, { userId: null, orgId: null }), false, 'signing out')
+  assert.equal(teamChanged({ userId: 'u', orgId: 'A' }, { userId: 'v', orgId: 'B' }), false, 'another person')
+})
+
+test('deleting a team its owner is not the only team of: the account and the other teams stay, and the dialog says so', () => {
+  const plan = deleteTeamState({ implications: { otherUsers: 0, otherSlates: 0, mySlates: 2, otherTeams: 1, ends: { balance: true, pro: true } }, owner: true, teamName: 'Alpha' })
+  assert.equal(plan.state, 'ready')
+  assert.deepEqual(plan.removed, ['The team Alpha.', 'Your 2 slates in it.'])
+  assert.equal(plan.kept, 'Your account and your 1 other team stay as they are.')
+  assert.ok(!plan.first.some((line) => /Pro/.test(line)), 'Slatebox Pro is the person\'s, not the team\'s: it stays')
+  const alone = deleteTeamState({ implications: { otherUsers: 0, otherSlates: 0, mySlates: 0, ends: {} }, owner: true, teamName: 'Alpha' })
+  assert.ok(alone.removed.some((line) => /Your Slatebox account/.test(line)))
+})
+
+// ---- the wiring: every team-scoped read of a team's people follows membership ----
+
+test('what a team sees of its people follows membership: seats, member lists, removal, invitations, SSO, SCIM, export', () => {
+  const business = read('server/methods/business.js')
+  assert.match(business, /find\(memberSelector\(orgId\), \{ projection: MEMBER_FIELDS \}\)/, 'Business seats count members, not current teams')
+  assert.match(read('server/metering/meteor.js'), /find\(memberSelector\(orgId\), \{ projection: MEMBER_FIELDS \}\)/, 'the Business pool too')
+  const pubs = read('server/publications.js')
+  const orgUsers = pubs.slice(pubs.indexOf('CONSTANTS.publications.orgUsers,'), pubs.indexOf('Meteor.publish(TEAM_PEOPLE'))
+  assert.match(orgUsers, /\{ \$and: \[inTeam\(user\.orgId\), \{ _id: \{ \$ne: user\._id \} \}\] \}/)
+  assert.doesNotMatch(orgUsers, /\b(orgId|isOrgOwner|teams): 1/, 'never which team is a teammate\'s current one, nor their other teams')
+  const people = pubs.slice(pubs.indexOf('Meteor.publish(TEAM_PEOPLE'), pubs.indexOf('CONSTANTS.publications.orgUsersForGuest'))
+  assert.match(people, /CONSTANTS\.claims\.canViewUsers\._id/, 'teamPeople: only for whoever sees the team')
+  assert.match(people, /asMemberOf\(doc, orgId\)/, 'each member as this team sees them')
+  assert.match(people, /return \{ orgId, isOrgOwner: member\?\.isOrgOwner === true, isDisabled: /, 'the row holds this team only')
+  const remove = read('server/methods/team-member-slates.js')
+  assert.match(remove, /teamPerson\(memberId, self\.orgId\)/)
+  assert.match(remove, /keepsAccount = activeMemberships\(removed\)\.some/)
+  assert.ok(remove.indexOf('if (keepsAccount) {') < remove.indexOf('await removePersonalData(memberId)'), 'a member in other teams keeps their account')
+  const users = read('server/methods/users.js')
+  assert.match(users, /if \(!user \|\| user\.orgId \|\| activeMemberships\(user\)\.length\) return false/, 'users.delete: never while in any team')
+  assert.match(users, /teamPerson\(u\.userId, user\.orgId\)/, 'roles: the member as this team sees them')
+  assert.match(users, /inviteExisting: async/)
+  const orgs = read('server/methods/organizations.js')
+  assert.match(orgs, /if \(user\.orgId && !multiTeam\(\)\) return user\.orgId/, 'one team only: organizations.create keeps today\'s rule')
+  assert.match(orgs, /deleteTeamOnly\(user\)/)
+  assert.match(read('server/sso/index.js'), /teamMembers: async \(orgId\) => \(await Meteor\.users\.find\(memberSelector\(orgId\)/)
+  assert.match(read('server/sso/index.js'), /admitInvited\(first, \{ invited, bySubject, byEmail \}\)/)
+  const scim = read('server/scim/meteor.js')
+  assert.match(scim, /userById: async \(orgId, id\) => seenBy\(orgId\)/)
+  assert.match(scim, /async disableMembership\(userId, orgId\)/)
+  assert.match(read('server/team-export/export-core.mjs'), /withMembers\(orgId, \{ isAnonymous: \{ \$ne: true \} \}\)/)
+  assert.match(read('server/api-token-core.mjs'), /if \(tokenTeamRefusal\(token, account\)\) return null/)
+  for (const file of ['server/oauth/core.mjs', 'server/oauth/device.mjs']) assert.match(read(file), /orgId: /, `${file} pins a new access token to the current team`)
+  // the methods are the caller's own and rate limited
+  const methods = read('server/teams/meteor.js')
+  for (const name of ['mine', 'switch', 'accept', 'decline', 'leave']) assert.match(methods, new RegExp(`\\[names\\.${name}\\]: run\\(`))
+  assert.match(methods, /teamsCore\.switchTo\(this\.userId, orgId, \{ connectionId: this\.connection\?\.id \}\)/)
+  assert.match(read('server/main.js'), /import '\.\/teams\/meteor'/)
+  // a page shows one team: it reloads when the current team changes
+  assert.match(read('imports/ui/InitSubscriptions.jsx'), /teamChanged\(seen\.current, next\) && !teamReloadHeld\(\)/)
+})

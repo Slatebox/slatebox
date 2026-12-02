@@ -40,6 +40,7 @@ import { MEMBER_FIELDS, billableMembers } from '../business-billing.mjs'
 import { emailLogoUrl } from '../email/setup'
 import { meterAlert } from '../email/templates.mjs'
 import { alertMessageId, deliverAlert } from '../admin-alerts.mjs'
+import { memberSelector } from '../teams/memberships.mjs'
 
 // Decided once at startup: a Cloud server without metering.enabled stops here (policy.mjs), and
 // the meter runs only on Slatebox Cloud by its signed Cloud key (cloud-lock.mjs): a self-hosted
@@ -231,7 +232,8 @@ const memberCounts = new Map()
 async function joinedMembers(orgId, now) {
   const hit = memberCounts.get(orgId)
   if (hit && hit.until > now) return hit.count
-  const users = await Meteor.users.rawCollection().find({ orgId }, { projection: MEMBER_FIELDS }).toArray()
+  // by membership (server/teams): a member's switch between their teams never changes the count
+  const users = await Meteor.users.rawCollection().find(memberSelector(orgId), { projection: MEMBER_FIELDS }).toArray()
   const count = billableMembers(users)
   memberCounts.set(orgId, { count, until: now + 60_000 })
   return count

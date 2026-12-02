@@ -22,6 +22,7 @@ import InviteTeamMembers from './InviteTeamMembers'
 import RequestPrivateBeta from './RequestPrivateBeta'
 
 import { organizationInvites, orgCreated } from '../../jotai/atoms'
+import { holdTeamReload } from '../../common/team-reload'
 
 const styles = {
   root: {
@@ -50,7 +51,9 @@ function getSteps() {
   ]
 }
 
-export default function CreateOrganization({ privateBetaAccess }) {
+// another: a person already in a team makes a further one (server/teams): it becomes their current
+// team, and the page opens it once the invitations are sent.
+export default function CreateOrganization({ privateBetaAccess, another = false }) {
   const isEd = Meteor.user()?.isEducationCertified
   const [currentInvites, setCurrentInvites] = useAtom(organizationInvites)
   const setOrgCreated = useSetAtom(orgCreated)
@@ -65,9 +68,11 @@ export default function CreateOrganization({ privateBetaAccess }) {
   }
 
   async function finalize() {
+    // the new team becomes the current one: the page waits to reload until the invitations are sent
+    const release = another ? holdTeamReload() : () => {}
     try {
       // create the team and attach it to this person
-      const orgId = Meteor.user()?.orgId || await Meteor.callAsync(
+      const orgId = (!another && Meteor.user()?.orgId) || await Meteor.callAsync(
         CONSTANTS.methods.organizations.create,
         { name: teamName, createdByUserId: Meteor.userId() }
       )
@@ -85,11 +90,17 @@ export default function CreateOrganization({ privateBetaAccess }) {
       })
       setCurrentInvites([])
       setOrgCreated({ orgId, name: teamName })
+      if (another) {
+        window.location.assign('/team')
+        return
+      }
       // setActiveStep(3)
     } catch (err) {
       setWarningText(`There was a problem inviting these users: ${err.message}`)
       setWarningOpen(true)
       setActiveStep(2)
+    } finally {
+      release()
     }
   }
 

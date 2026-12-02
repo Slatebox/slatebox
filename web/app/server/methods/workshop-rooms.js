@@ -3,6 +3,7 @@ import { moveWorkshopCard, validateWorkshop } from 'slateboxjs/workshops/model'
 import { WorkshopRooms } from '../../imports/api/common/workshopRooms'
 import { Permissions, SlateAccess, Slates } from '../../imports/api/common/models'
 import CONSTANTS from '../../imports/api/common/constants'
+import { withMembers } from '../teams/memberships.mjs'
 
 const unavailable = () => new Meteor.Error('unavailable', 'This private workshop is unavailable to this account.')
 const validId = value => typeof value === 'string' && /^[a-f0-9]{10}$/.test(value)
@@ -83,9 +84,9 @@ Meteor.methods({
     if (!access?.owner || !access.sameTeam) throw unavailable()
     if (typeof email !== 'string' || email.length > 254 || !grantLevels.includes(level)) throw unavailable()
     const address = email.trim().toLowerCase()
-    const member = await Meteor.users.findOneAsync({ orgId: access.slate.orgId,
+    const member = await Meteor.users.findOneAsync(withMembers(access.slate.orgId, {
       'emails.address': { $regex: '^' + address.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$', $options: 'i' },
-    }, { fields: { _id: 1 } })
+    }), { fields: { _id: 1 } })
     if (!member || member._id === this.userId) throw new Meteor.Error('unknown-member', 'Enter the address of another member of this team.')
     await Meteor.callAsync(CONSTANTS.methods.slateAccess.configureMember, {
       slateId: access.slate._id, memberId: member._id, permission: level,

@@ -280,7 +280,8 @@ test("privacy: removed with the account, never published, not in a team export",
   }
   const publications = app("server/publications.js");
   const orgUsers = publications.slice(publications.indexOf("CONSTANTS.publications.orgUsers,"), publications.indexOf("CONSTANTS.publications.orgUsersForGuest"));
-  assert.match(orgUsers, /\{ orgId: user\.orgId, _id: \{ \$ne: user\._id \} \}/);
+  // the team's people (a person may be in several teams, server/teams), never the person themselves
+  assert.match(orgUsers, /\{ \$and: \[inTeam\(user\.orgId\), \{ _id: \{ \$ne: user\._id \} \}\] \}/);
   assert.match(orgUsers, /'profile\.firstName': 1,\s*'profile\.lastName': 1,/);
   assert.doesNotMatch(orgUsers, /\bprofile: 1/, "teammates see names, never the rest of a profile");
 

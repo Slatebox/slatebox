@@ -93,6 +93,21 @@ export function deleteTeamState({ implications, failed = false, owner, teamName,
     }
   }
   const mine = implications.mySlates ?? 0
+  // an owner in other teams too (server/teams): only this team and their slates in it go
+  if (implications.otherTeams > 0) {
+    const ends = implications.ends ?? {}
+    const first = []
+    if (ends.balance) first.push(`Money left in the ${noun} balance goes back to the card it was paid with.`)
+    if (ends.business) first.push(`Slatebox Business for the ${noun} ends at once, with no refund for the current period.`)
+    return {
+      state: 'ready',
+      removed: [`The ${noun} ${teamName}.`, ...(mine > 0 ? [`Your ${count(mine, 'slate', 'slates')} in it.`] : [])],
+      kept: `Your account and your ${count(implications.otherTeams, `other ${noun}`, `other ${noun}s`)} stay as they are.`,
+      first,
+      lines: [`No other ${people} or their slates are left, so you can delete the ${noun}. This cannot be undone.`],
+      safety: first.length ? 'If any of this fails, nothing is removed.' : null,
+    }
+  }
   const removed = [
     `The ${noun} ${teamName}.`,
     ...(mine > 0 ? [`Your ${count(mine, 'slate', 'slates')} in it.`] : []),

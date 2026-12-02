@@ -350,7 +350,7 @@ export function createDeviceFlow({
     // Used once: only one poll flips approved to used.
     if (!(await grants.updateAsync({ _id: grant._id, status: 'approved' }, { $set: { status: 'used', usedAt: t } })))
       throw new DeviceError('invalid_grant', 'The device code was already used.')
-    const account = await users.findOneAsync({ _id: grant.userId }, { fields: { _id: 1, isAnonymous: 1, isDisabled: 1 } })
+    const account = await users.findOneAsync({ _id: grant.userId }, { fields: { _id: 1, isAnonymous: 1, isDisabled: 1, orgId: 1 } })
     if (!account || account.isAnonymous || account.isDisabled) throw new DeviceError('invalid_grant', 'The account that approved this sign-in is not available.')
     const purpose = purposeOf(client, grant.purpose) || purposeForScopes(client, grant.scopes)?.[1]
     if (!purpose) throw new DeviceError('invalid_grant', 'The device code is not valid.')
@@ -359,6 +359,8 @@ export function createDeviceFlow({
     const expiresAt = t + purpose.tokenSeconds * 1000
     await apiTokens.insertAsync({
       userId: grant.userId,
+      // the team it acts for: the person's current team now (server/teams memberships.mjs tokenTeamRefusal)
+      orgId: typeof account.orgId === 'string' && account.orgId ? account.orgId : null,
       kind: 'oauth',
       name: `${purpose.title ? `${client.name}: ${purpose.title.toLowerCase()}` : client.name}${grant.label ? ` on ${grant.label}` : ''}`,
       clientId,

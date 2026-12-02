@@ -196,7 +196,7 @@ test('the server wires these hooks into Meteor, and checks single sign-on before
   assert.match(meteor, /newAccountRefusal: socialNewAccountRefusal/)
   const sso = read('server/sso/index.js')
   // break-glass accounts keep passwords and passkeys, not a provider
-  assert.match(sso, /export async function socialSignInRefusal\(user\)[\s\S]{0,900}connection\?\.policy\?\.requireSso && connection\.enabled && connection\.orgId === user\.orgId\) return REQUIRE_SSO_MESSAGE/)
+  assert.match(sso, /export async function socialSignInRefusal\(user\)[\s\S]{0,900}connection\?\.policy\?\.requireSso && connection\.enabled && isMemberOf\(user, connection\.orgId\)\) return REQUIRE_SSO_MESSAGE/, 'a member of the requiring team, whichever of their teams is current (server/teams)')
   assert.match(sso, /export async function socialNewAccountRefusal\(email\)[\s\S]{0,200}if \(sso\?\.only\) return SSO_ONLY_MESSAGE/)
   // the new account gets its address and name where every account is made
   assert.match(read('server/common/accounts.js'), /const social = socialAccountFields\(user\)/)

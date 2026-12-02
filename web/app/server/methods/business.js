@@ -21,6 +21,7 @@ import { asMethodError, inAppOn, stripeClient } from './wallet'
 import { alert, meterOn } from '../metering/meteor'
 import { paymentsOn, requireCloudLicense } from '../cloud-lock-meteor'
 import { growthPay } from '../growth/meteor'
+import { memberSelector } from '../teams/memberships.mjs'
 
 const orgs = () => Organizations.rawCollection()
 
@@ -54,9 +55,10 @@ export const businessStore = {
     return { written: Boolean(before), previous: before?.business ?? null }
   },
   // members who have joined: invitations not yet accepted are not billed, nor members with live Pro
-  // of their own (billableMember). include: a member counted whatever their Pro (the buyer ending it)
+  // of their own (billableMember). include: a member counted whatever their Pro (the buyer ending it).
+  // Counted by membership (server/teams), so a member's switch between their teams never changes a team's seats.
   async countMembers(orgId, { include = null } = {}) {
-    const members = await Meteor.users.rawCollection().find({ orgId }, { projection: MEMBER_FIELDS }).toArray()
+    const members = await Meteor.users.rawCollection().find(memberSelector(orgId), { projection: MEMBER_FIELDS }).toArray()
     return billableMembers(members, { orgId, include })
   },
   audit: entry => Audit.insertAsync({ ...entry, created: Date.now() }),

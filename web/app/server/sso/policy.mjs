@@ -1,4 +1,5 @@
 // What single sign-on changes, and what "SSO only" refuses. No Meteor import: unit-tested with node.
+import { isMemberOf } from '../teams/memberships.mjs'
 
 export const DEFAULT_ROLES = ['member', 'none']
 const DOMAIN = /^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/i
@@ -137,7 +138,8 @@ export const SESSION_ENDED = 'Your single sign-on session ended. Sign in again.'
  */
 export function requireSsoCovers(user, connection, { domains, breakGlass = false } = {}) {
   if (!connection?.policy?.requireSso || !connection.enabled || breakGlass) return false
-  if (!user || user.isAnonymous || user.orgId !== connection.orgId) return false
+  // a member of the team, whichever of their teams is the current one (server/teams)
+  if (!user || user.isAnonymous || !isMemberOf(user, connection.orgId)) return false
   return (user.emails || []).some((entry) => {
     const address = String(entry?.address || '').toLowerCase()
     return (domains || []).includes(address.slice(address.lastIndexOf('@') + 1))
