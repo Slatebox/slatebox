@@ -1539,6 +1539,8 @@ declare namespace slatebox.library {
         boardKind?: string;
         notes?: number;
         trigger?: string | null;
+        /** A recipe: when it runs again, in words ("On every push", "Every Monday at 7:30"), from its spec. */
+        repeat?: string | null;
         integrations?: string[];
         lines?: string[];
         [key: string]: unknown;
@@ -1624,6 +1626,8 @@ declare namespace slatebox.library {
         boardKind?: string;
         notes?: number;
         trigger?: string | null;
+        /** A recipe: when it runs again, in words ("On every push", "Every Monday at 7:30"), from its spec. */
+        repeat?: string | null;
         integrations?: string[];
         lines?: string[];
         [key: string]: unknown;
@@ -1844,6 +1848,8 @@ declare namespace slatebox.library.review {
         boardKind?: string;
         notes?: number;
         trigger?: string | null;
+        /** A recipe: when it runs again, in words ("On every push", "Every Monday at 7:30"), from its spec. */
+        repeat?: string | null;
         integrations?: string[];
         lines?: string[];
         [key: string]: unknown;

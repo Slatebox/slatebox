@@ -23588,6 +23588,13 @@
                       "null"
                     ]
                   },
+                  "repeat": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "A recipe: when it runs again, in words (\"On every push\", \"Every Monday at 7:30\"), from its spec."
+                  },
                   "integrations": {
                     "type": "array",
                     "items": {
@@ -25559,6 +25566,13 @@
                         "null"
                       ]
                     },
+                    "repeat": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "A recipe: when it runs again, in words (\"On every push\", \"Every Monday at 7:30\"), from its spec."
+                    },
                     "integrations": {
                       "type": "array",
                       "items": {
@@ -25795,6 +25809,13 @@
                       "string",
                       "null"
                     ]
+                  },
+                  "repeat": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "A recipe: when it runs again, in words (\"On every push\", \"Every Monday at 7:30\"), from its spec."
                   },
                   "integrations": {
                     "type": "array",
