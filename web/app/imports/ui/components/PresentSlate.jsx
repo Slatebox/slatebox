@@ -180,6 +180,8 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
   const [readyPlan, setReadyPlan] = useState(null)
   // Where the person is now, for a plan that arrives later (see planArrival).
   const nowShowing = useRef({ view: -1, viewpoints: [] })
+  // Whether the deck playing is a kept one (saved, edited, published), not the automatic sequence.
+  const keptDeck = useRef(false)
   nowShowing.current = { view: curPresentation.currentView, viewpoints: curPresentation.viewpoints }
   // The slate could not be drawn for presenting: said to everyone, whatever their role.
   const [surfaceFailed, setSurfaceFailed] = useState(false)
@@ -265,6 +267,7 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
 
   // A deck replaces the one being played, from its start (the overview).
   const applyDeck = (deck) => {
+    keptDeck.current = Boolean(deck.kept)
     setReadyPlan(null)
     refMethods.current?.handleRestart()
     // A styled deck plays on the live canvas, over a copy of the slate (a slate with boards has none
@@ -327,6 +330,8 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
         // A kept deck plays in its kept style, boards or not: a style the slate wears is on the
         // slate itself, so its deck is the camera over the slate's notes, lanes and cards included.
         const styledDeckOf = (saved) => (playsLook(saved, { boards: scenes.length > 0, trivial: isTrivialLayout(preziData) }) ? styledDeck(saved, preziData) : null)
+        // The local sequence plays first; a kept deck that arrives says so (applyDeck).
+        keptDeck.current = false
         // A slate of one or two notes is its overview: there is nothing to plan or wait for.
         const trivial = isTrivialLayout(preziData)
         setPlanning((authoring || livePlanning) && !resume && !trivial)
@@ -410,7 +415,7 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
           if (deck.length) {
             // The deck replaces the local sequence (see arrive).
             setCurPresentation((prev) => ({ ...prev, showNarrative: saved?.presentation?.showNarrative ?? true }))
-            arrive({ name, viewpoints: look ? viewpoints : processViewpoints(viewpoints, preziData), look }, { live: Boolean(live) })
+            arrive({ name, viewpoints: look ? viewpoints : processViewpoints(viewpoints, preziData), look, kept: true }, { live: Boolean(live) })
           }
           // Followers get the deck with its look, and compose it over their own drawing of the slate.
           live?.onDeck({ name, viewpoints: viewpoints.map(({ nodeIds, narrative, duration }) => ({ nodeIds, narrative, duration })), ...(look ? { style: look.style, direction: look.direction } : {}) })
@@ -435,7 +440,7 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
           // sequence, which is already built from the slate as it is now.
           const styled = result.automatic ? null : styledDeckOf(result)
           const playable = styled ? styled.viewpoints : result.automatic ? [] : playDeck(result.viewpoints, preziData, scenes)
-          if (playable.length) arrive({ name: result.name, viewpoints: styled ? playable : processViewpoints(playable, preziData), look: styled?.look })
+          if (playable.length) arrive({ name: result.name, viewpoints: styled ? playable : processViewpoints(playable, preziData), look: styled?.look, kept: true })
 
           if (result.version) setCurrentVersion(result.version)
           if (result.presentationId) setPresentationId(result.presentationId)
@@ -475,13 +480,15 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
   // The workshop's order and cards can change while the presenter is open (a teammate reorders
   // the lanes, moves a card): the lanes' viewpoints follow. A live presentation keeps the deck
   // everyone following it already has.
+  // A kept deck (saved, edited, published) keeps its own steps in its own order: only the cards of
+  // the lanes it frames follow. A deck the slate wears (its steps are camera boxes) is left as it is.
   const workshopKey = workshopScenesKey(workshop)
   useEffect(() => {
     if (live || !workshop) return
     const scenes = workshopScenes(workshop)
     setCurPresentation((prev) => {
-      if (!prev.presentationData || !prev.viewpoints?.length) return prev
-      const viewpoints = reconcileViewpoints(prev.viewpoints, prev.presentationData, scenes)
+      if (!prev.presentationData || !prev.viewpoints?.length || prev.deckLook?.deck) return prev
+      const viewpoints = reconcileViewpoints(prev.viewpoints, prev.presentationData, scenes, { inOrder: keptDeck.current })
       return { ...prev, viewpoints: processViewpoints(viewpoints, prev.presentationData) }
     })
   }, [workshopKey])
@@ -605,6 +612,8 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
       }
 
       const refined = result && curPresentation.deckLook && styledDeck(result, presentationData || curPresentation.presentationData)
+      // A refined deck is this person's kept deck.
+      if (result) keptDeck.current = true
       if (refined) {
         setPlanNotice(null)
         setCurrentVersion(result.version)

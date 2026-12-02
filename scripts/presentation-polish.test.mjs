@@ -11,7 +11,7 @@ import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { join } from 'node:path'
 import { layoutBoxes, litWithGround, slateNoteBoxes } from '../web/app/imports/ui/components/presentations/presentationDim.mjs'
-import { emphasis } from '../web/app/imports/ui/components/presentations/livePresenter.mjs'
+import { emphasis, stageSurface } from '../web/app/imports/ui/components/presentations/livePresenter.mjs'
 import { reconcileViewpoints } from '../web/app/imports/ui/components/presentations/buildFallbackPresentation.mjs'
 import { BAKED_DECK_VERSION, playsLook } from '../web/app/imports/ui/components/presentations/presentationBake.mjs'
 import { presentingPage, showInstallOffer, OFFER_AFTER_MS } from '../web/app/imports/api/common/install-offer.mjs'
@@ -129,6 +129,25 @@ test('a kept deck in a worn style plays in that style whether or not the slate h
   assert.match(presenter, /playsLook\(saved, \{ boards: scenes\.length > 0/)
   // The live canvas gets its copy of the slate when a kept look arrives on a slate with boards.
   assert.match(presenter, /deckLook: deck\.look, slateJSON: prev\.slateJSON \?\? slateCopy\(slate\)/)
+})
+
+test('a kept stage deck plays on its saved dark background, not the slate\'s white one', () => {
+  const slate = { options: { containerStyle: { backgroundColor: '#ffffff' } } }
+  assert.equal(stageSurface({ style: { id: 'stage', overrides: { bg: '#12211b' } } }, slate), '#12211b')
+  assert.equal(stageSurface({ style: { id: 'stage' } }, slate), '#ffffff')
+  assert.equal(stageSurface({ style: { id: 'stage', overrides: { bg: 'url(x)' } } }, slate), '#ffffff')
+  assert.equal(stageSurface({}, {}), '#ffffff')
+})
+
+test('boards arriving while the presenter is open never reshuffle a kept deck', () => {
+  const presenter = read('imports/ui/components/PresentSlate.jsx')
+  const effect = presenter.slice(presenter.indexOf('const workshopKey = workshopScenesKey(workshop)'), presenter.indexOf('}, [workshopKey])'))
+  // A worn deck (camera boxes) is left as it is; any other kept deck is reconciled in its own order.
+  assert.match(effect, /prev\.deckLook\?\.deck\) return prev/)
+  assert.match(effect, /\{ inOrder: keptDeck\.current \}/)
+  // Every kept arrival says so; the automatic one (Slatebox's own pictures) does not.
+  assert.equal((presenter.match(/kept: true \}/g) || []).length, 2)
+  assert.match(presenter, /keptDeck\.current = Boolean\(deck\.kept\)/)
 })
 
 test('the install offer never shows over a presentation', () => {

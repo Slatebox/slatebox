@@ -7,7 +7,7 @@
 // the slate's own notes. Nothing here reaches the slate, its room or its undo. Reduced motion cuts
 // between framings with a short crossfade instead. Beside the canvas it shows only player chrome:
 // the credit a searched picture's licence asks for, and words for a screen reader.
-import { STYLES } from './presentationStyles.mjs'
+import { STYLES, cleanStyleRef } from './presentationStyles.mjs'
 import { loadSlateFaces } from './slateFaces.mjs'
 import { stepTarget } from './presentationCamera.mjs'
 import { litWithGround, slateNoteBoxes } from './presentationDim.mjs'
@@ -62,6 +62,15 @@ export function emphasis(deck, index, ids, notes = null) {
   return out
 }
 
+/**
+ * What the screen shows around and behind the slate on the stage: the background the deck's style
+ * was saved with (a kept "stage" deck's dark #12211b), else the slate's own background.
+ */
+export function stageSurface(deck, slateJSON) {
+  const kept = deck?.style ? cleanStyleRef(deck.style)?.overrides?.bg : null
+  return kept || slateJSON?.options?.containerStyle?.backgroundColor || '#ffffff'
+}
+
 const CSS = `
 .sbp-host{position:absolute;inset:0;overflow:hidden;overflow:clip;touch-action:pan-y pinch-zoom}
 .sbp-roll{position:absolute;left:50%;top:50%;transform-origin:50% 50%;will-change:transform}
@@ -105,8 +114,8 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
   const calm = prefersReduced || motion.arc === 'cut'
   const size = () => ({ w: Math.max(1, host.clientWidth), h: Math.max(1, host.clientHeight) })
   const presented = presentedSlate(slateJSON)
-  // Around the rolled canvas the screen shows the slate's own background, read from the slate.
-  const surface = presented.options?.containerStyle?.backgroundColor || '#ffffff'
+  // Around the rolled canvas the screen shows the deck's saved background, else the slate's own.
+  const surface = stageSurface(deck, presented)
 
   const root = doc.createElement('div')
   root.className = `sbp-host${calm ? ' sbp-reduced' : ''}`
