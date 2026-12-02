@@ -63,9 +63,10 @@ export function defaultOrthogonal(p1, p2, c1, c2, curveRadius = 20) {
 
 const grow = (b, by) => ({ x: b.x - by, y: b.y - by, width: b.width + 2 * by, height: b.height + 2 * by });
 const overlaps = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
-// a box holds another (frames it) unless the other is one of its own parts (the same group: an icon on it)
+// a box holds another (frames it) unless the other is its decoration: a note in its own group that no
+// line reaches (an icon on it). A grouped lane's linked cards still make it a frame (core/lineLayer.ts).
 const holds = (o, i) =>
-  o !== i && !(o.group && o.group === i.group) && o.width * o.height > i.width * i.height && o.x <= i.x && o.y <= i.y && o.x + o.width >= i.x + i.width && o.y + o.height >= i.y + i.height;
+  o !== i && !(o.group && o.group === i.group && !i.linked) && o.width * o.height > i.width * i.height && o.x <= i.x && o.y <= i.y && o.x + o.width >= i.x + i.width && o.y + o.height >= i.y + i.height;
 const strictlyIn = (b, x, y) => x > b.x + 1e-6 && x < b.x + b.width - 1e-6 && y > b.y + 1e-6 && y < b.y + b.height - 1e-6;
 
 /** Whether a segment crosses the inside of a box (Liang-Barsky; the box shrunk by inset, so touching an edge is not through). */
@@ -99,12 +100,18 @@ export function pathThrough(points, box, inset = 2) {
 /**
  * The notes a line between source and target must go around: every box but those touching either end
  * (a note's own icon, the frame it sits in) and frames (a box holding another box: a boundary, a lane).
- * A box may name its group (Node options.groupId): a box holding only its own group's boxes (a box and
- * the icon on it) is a note, not a frame.
+ * A box may name its group (Node options.groupId) and whether a line reaches it (linked): a box holding
+ * only its own group's unlinked boxes (a box and the icon on it) is a note, not a frame.
  */
 export function blockingBoxes(boxes, source, target) {
+  const blocks = blockerOf(boxes, source, target);
+  return boxes.filter(blocks);
+}
+
+/** The test blockingBoxes applies to each box, for checking a few boxes without filtering them all. */
+function blockerOf(boxes, source, target) {
   const all = [...boxes, source, target];
-  return boxes.filter((b) => b && b.width > 0 && b.height > 0 && !overlaps(b, source) && !overlaps(b, target) && !all.some((i) => holds(b, i)));
+  return (b) => !!b && b.width > 0 && b.height > 0 && !overlaps(b, source) && !overlaps(b, target) && !all.some((i) => holds(b, i));
 }
 
 const SIDES = { left: [-1, 0], right: [1, 0], top: [0, -1], bottom: [0, 1] };
@@ -231,10 +238,11 @@ export function routeAround({ source, target, start, end, obstacles, startPinned
   const blocks = [...obs, source, target].map((b) => grow(b, margin));
   const free = (p) => !blocks.some((b) => strictlyIn(b, p[0], p[1]));
 
-  // The ports each end may use: its usual one first, then the middle of each other side (a free end).
+  // The ports each end may use: its usual one first (the middle of its side when the usual one is at a
+  // corner), then the middle of each other side (a free end).
   const portsOf = (box, p, pinned) => {
     const side = sideOf(box, p);
-    const ports = pinned || !nearCorner(box, p) ? [{ side, point: p, moved: false }] : [];
+    const ports = pinned || !nearCorner(box, p) ? [{ side, point: p, moved: false }] : [{ side, point: midOf(box, side), moved: true }];
     if (!pinned) for (const s of Object.keys(SIDES)) if (s !== side) ports.push({ side: s, point: midOf(box, s), moved: true });
     return ports
       .map((port) => ({ ...port, stub: stubOf(box, port.side, port.point, margin) }))
@@ -373,14 +381,57 @@ export function hugsNoEnd(points, source, target, startPinned = false, endPinned
 }
 
 /**
+ * The same two ends, each left straight out of its side: an L when one side is upright and the other
+ * flat, a Z between parallel sides that face each other, a U (a margin past the farther end) when they
+ * face the same way. Null when a run would have to go back into its own note.
+ */
+export function squareFromSides(p1, p2, side1, side2, margin = ORTHO.margin) {
+  const v1 = SIDES[side1];
+  const v2 = SIDES[side2];
+  const out = (p, v, q) => (q[0] - p[0]) * v[0] + (q[1] - p[1]) * v[1] > 1e-6;
+  const upright1 = v1[0] === 0;
+  if (upright1 !== (v2[0] === 0)) {
+    const corner = upright1 ? [p1[0], p2[1]] : [p2[0], p1[1]];
+    return out(p1, v1, corner) && out(p2, v2, corner) ? simplify([p1, corner, p2]) : null;
+  }
+  const k = upright1 ? 1 : 0;
+  const v = v1[k];
+  const at = v !== v2[k] ? (p1[k] + p2[k]) / 2 : v < 0 ? Math.min(p1[k], p2[k]) - margin : Math.max(p1[k], p2[k]) + margin;
+  const a = upright1 ? [p1[0], at] : [at, p1[1]];
+  const b = upright1 ? [p2[0], at] : [at, p2[1]];
+  if (!out(p1, v1, a) || !out(p2, v2, b)) return null;
+  return simplify([p1, a, b, p2]);
+}
+
+/**
  * An orthogonal line's points: the usual elbows, or a route around the notes those run through.
  * source/target: the ends' boxes; start/end: the usual ends on their edges (start/end centers c1/c2);
  * boxes: every other note's box (filtered here by blockingBoxes).
  */
 export function orthogonalPoints({ source, target, start, end, c1, c2, curveRadius = 20, boxes = [], startPinned = false, endPinned = false }) {
   const usual = defaultOrthogonal(start, end, c1, c2, curveRadius);
-  const blocking = blockingBoxes(boxes, source, target);
-  if (!blocking.some((b) => pathThrough(usual, b)) && hugsNoEnd(usual, source, target, startPinned, endPinned)) return { points: usual, routed: null };
+  // Whether a box blocks costs a pass over every box (is it a frame?), so only the boxes the usual
+  // route runs through are asked first, and only the nearest blocking ones when it must go around
+  // (the most routeAround considers): a line on a slate of a thousand notes stays well under a
+  // millisecond when its usual route is clear (it took about one before), and routing stops growing
+  // with the square of the notes.
+  const blocks = blockerOf(boxes, source, target);
+  const clear = (points) => !boxes.some((b) => b && pathThrough(points, b) && blocks(b));
+  if (clear(usual) && hugsNoEnd(usual, source, target, startPinned, endPinned)) return { points: usual, routed: null };
+  // The usual elbows ran along an end's edge (or through a note): the same ends, each left straight out
+  // of its side, when that is clear. Each line keeps its own place on the side, so the lines out of a
+  // note with many (a mind map's center) stay apart instead of sharing one side's middle.
+  const square = squareFromSides(start, end, sideOf(source, start), sideOf(target, end));
+  if (square && clear(square) && hugsNoEnd(square, source, target, startPinned, endPinned)) return { points: square, routed: null };
+  const mx = (start[0] + end[0]) / 2;
+  const my = (start[1] + end[1]) / 2;
+  const dist = (b) => Math.hypot(b.x + b.width / 2 - mx, b.y + b.height / 2 - my);
+  const blocking = [];
+  for (const b of boxes.filter(Boolean).sort((a, b2) => dist(a) - dist(b2))) {
+    if (!blocks(b)) continue;
+    blocking.push(b);
+    if (blocking.length >= ORTHO.maxObstacles) break;
+  }
   const routed = routeAround({ source, target, start, end, obstacles: blocking, startPinned, endPinned });
   return routed ? { points: routed.points, routed } : { points: usual, routed: null };
 }
