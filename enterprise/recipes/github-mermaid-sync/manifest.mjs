@@ -17,7 +17,7 @@ const PATH = { type: 'string', pattern: '^(?!/)(?!.*\\.\\.)[\\w./-]{1,300}\\.(mm
 // The most slates one Diagrams as code keeps (mapped by hand and followed by role together).
 export const MAX_SLATES = 40
 // The Living architecture slates it can follow by role (manifest outputs of github-architecture).
-export const FOLLOWED_ROLES = Object.freeze(['arch-context', 'arch-containers', 'arch-data', 'arch-components', 'api'])
+export const FOLLOWED_ROLES = Object.freeze(['arch-context', 'arch-containers', 'arch-data', 'arch-components', 'api', 'arch-modules'])
 
 export const manifest = Object.freeze({
   id: 'github-mermaid-sync',

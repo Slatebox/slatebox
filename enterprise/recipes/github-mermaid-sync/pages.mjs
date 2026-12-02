@@ -8,6 +8,7 @@
 //   docs/architecture/containers.md          Containers
 //   docs/architecture/components/<part>.md   a part's Components, at any depth (a part inside a part
 //                                            has its own page when it has its own slate)
+//   docs/architecture/modules/<part>.md      a larger part's Modules (the code concepts inside it)
 //   docs/architecture/data.md, api.md        Data, the API surface
 // Each page: a breadcrumb ("Up:" the page above, and the path from the top once deeper), the view's
 // diagram, a line per part saying what it does, "Drill into" the pages below it, and
@@ -45,9 +46,9 @@ const pageFile = (dir, followed) => {
   if (followed.role === 'arch-containers') return `${dir}containers.md`
   if (followed.role === 'arch-data') return `${dir}data.md`
   if (followed.role === 'api') return `${dir}api.md`
-  // a part's Components: the same name as its diagram file, as a page
+  // a part's Components (or Modules): the same name as its diagram file, as a page
   const name = followed.file.split('/').pop().replace(/\.[a-z]+$/i, '')
-  return `${dir}components/${name}.md`
+  return `${dir}${followed.role === 'arch-modules' ? 'modules' : 'components'}/${name}.md`
 }
 
 /**
@@ -95,6 +96,14 @@ export function pagesFor({ spec = null, followed = [], folder = 'docs/architectu
     const el = by.get(f.key)
     const name = el?.name || f.key
     add(f, { file: pageOfKey.get(f.key), title: `${name}: components`, crumb: name, parts: components[f.key] || [], parent: holder(f.key), intro: el?.purpose || '' })
+  }
+  // a larger part's Modules hang from its own Components page when it has one, else from the page that draws it
+  for (const f of followed.filter((x) => x.role === 'arch-modules' && x.key)) {
+    const el = by.get(f.key)
+    const name = el?.name || f.key
+    const file = pageFile(dir, f)
+    if (pages.has(file)) continue
+    add(f, { file, title: `${name}: modules`, crumb: `${name} modules`, parts: [], parent: pageOfKey.get(f.key) || holder(f.key), intro: el?.purpose || '' })
   }
 
   const out = []

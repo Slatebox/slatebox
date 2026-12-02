@@ -427,3 +427,22 @@ test('people\'s edits on a slate reach its file and its page in the same pull re
   await w.drain()
   assert.equal(commits(), atStart + 1, 'no churn')
 })
+
+test('a larger part\'s Modules (a level deeper) are kept too: their file, a page under the part, links both ways', () => {
+  const spec = deepSpec()
+  const slateMap = { ...deepSlateMap(), 'arch-modules/cmp:chat': 's-mchat', 'arch-modules/cmp:boards': 's-mboards', 'arch-modules/cmp:gone': 's-mgone' }
+  const followed = followedFor({ repo: REPO, slateMap, shareIdOf: shareIdOf(slateMap), spec })
+  assert.deepEqual(followed.filter((f) => f.role === 'arch-modules').map((f) => [f.file.slice(DIR.length), f.key]), [['c4/modules/boards.mmd', 'cmp:boards'], ['c4/modules/chat.mmd', 'cmp:chat']], 'only parts a Components view names, after every Components view')
+  assert.deepEqual(followed.slice(0, 7).map((f) => f.role), ['arch-context', 'arch-containers', 'arch-data', 'arch-components', 'arch-components', 'api', 'arch-components'])
+  const documents = [{ file: `${DIR}SPEC.md`, text: '# x\n' }]
+  const pages = pagesFor({ spec, followed, documents })
+  const byFile = new Map(pages.map((p) => [p.file, p]))
+  const kept = new Set(companionFiles({ followed, documents, pages }))
+  for (const page of pages) for (const link of linksOf(page.text).filter((l) => !/^https?:/.test(l))) assert.ok(kept.has(resolve(page.file, link)), `${page.file} links ${link}`)
+  const chat = byFile.get(`${DIR}modules/chat.md`)
+  assert.match(chat.text, /^Up: \[Web app\]\(\.\.\/components\/web-app\.md\)$/m, 'Chat\'s Modules hang from the Components view that draws Chat')
+  assert.match(chat.text, /^# Chat: modules$/m)
+  assert.match(byFile.get(`${DIR}modules/boards.md`).text, /^Up: \[Boards\]\(\.\.\/components\/boards\.md\)$/m, 'a part with its own Components page: from there')
+  assert.ok(linksOf(byFile.get(`${DIR}components/web-app.md`).text.split('## Drill into')[1]).includes('../modules/chat.md'), 'and the page above drills into it')
+  assert.equal(chat.diagram, `${DIR}c4/modules/chat.mmd`)
+})

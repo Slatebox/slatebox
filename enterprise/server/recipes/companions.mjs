@@ -9,6 +9,7 @@
 //   arch-data        docs/architecture/c4/data/<repo>.mmd            (Data)
 //   arch-components  docs/architecture/c4/components/<container>.mmd (each container's Components)
 //   api              docs/architecture/api.mmd                       (the API surface)
+//   arch-modules     docs/architecture/c4/modules/<part>.mmd         (a larger part's Modules, a level deeper)
 // (a part inside a part with a Components slate of its own: c4/components/<part>.mmd too, any depth),
 // a Markdown page per view that GitHub draws and links (github-mermaid-sync/pages.mjs: README.md first),
 // and SPEC.md beside them (the architecture in words, spec-md.mjs), kept as a document. At most
@@ -102,6 +103,17 @@ export function followedFor({ repo, slateMap = {}, shareIdOf = new Map(), spec =
   let deeper = level(spec?.views?.containers || [])
   add(slateMap[`api/${repo}`], 'api', `${dir}api.${ext}`)
   for (let depth = 0; deeper.length && depth < 8; depth += 1) deeper = level(deeper)
+  // a part's Modules (one level deeper: the code concepts inside a larger part), each part in the
+  // order the Components views name them
+  const named = new Set()
+  for (const key of [...new Set(Object.values(components).flat())]) {
+    if (!slateMap[`arch-modules/${key}`]) continue
+    const el = (spec.elements || []).find((e) => e.key === key)
+    let file = slug(el?.name || key)
+    if (named.has(file)) file = `${file}-${slug(key).slice(-12)}`
+    named.add(file)
+    add(slateMap[`arch-modules/${key}`], 'arch-modules', `${dir}c4/modules/${file}.${ext}`, key)
+  }
   return out
 }
 
