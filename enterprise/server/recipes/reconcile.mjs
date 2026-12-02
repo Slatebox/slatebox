@@ -891,19 +891,23 @@ export function reconcileSlate({ desired, current, owned = new Map(), touched = 
     const endBox = (key) => { const b = placed.get(key) || finalAt.get(key) || moved.get(key) || onSlate.get(idFor(key)); return b && { x: b.x, y: b.y, width: b.width, height: b.height } }
     const withEnds = new Map(boxes)
     for (const line of ends.values()) for (const k of line.ends) if (endBox(k)) withEnds.set(`end:${k}`, endBox(k))
-    // a line whose elbows would run through another box is drawn straight where that is clear
+    // the boxes the engine routes an orthogonal line around (ortho-route.mjs): every note but frames
+    // (lines cross them), a box's own icon (inside the box) and the legend card's rows (inside the card)
     const itemOfId = new Map([...items].map(([k, it]) => [idFor(k), it]))
-    // (a frame is no obstacle to a line, nor a box's own icon on it)
-    const solid = [...boxes].filter(([id]) => !itemOfId.get(id)?.frame && !itemOfId.get(id)?.icon && !itemOfId.get(id)?.card)
+    const keyOfId = new Map([...items.keys()].map((k) => [idFor(k), k]))
+    const solid = [...boxes].filter(([id]) => !itemOfId.get(id)?.frame && !itemOfId.get(id)?.icon && !(itemOfId.get(id)?.card && keyOfId.get(id) !== 'card:box'))
+    const othersOf = (line) => {
+      const [ia, ib] = [idFor(line.ends[0]), idFor(line.ends[1])]
+      return solid.filter(([id]) => id !== ia && id !== ib).map(([, o]) => o)
+    }
+    // a line that even routed around the boxes runs through one is drawn straight where that is clear
     for (const line of ends.values()) {
       if (line.lineType !== 'orthogonal') continue
       const [a, b] = line.ends.map(endBox)
       if (!a || !b) continue
-      const [ia, ib] = [idFor(line.ends[0]), idFor(line.ends[1])]
-      const others = solid.filter(([id]) => id !== ia && id !== ib).map(([, o]) => o)
-      line.lineType = lineTypeFor(a, b, others)
+      line.lineType = lineTypeFor(a, b, othersOf(line))
     }
-    const spots = placeLabels([...ends].map(([lineId, l]) => ({ id: lineId, from: `end:${l.ends[0]}`, to: `end:${l.ends[1]}`, label: l.label, type: l.lineType })), new Map([...boxes, ...[...withEnds].filter(([k]) => k.startsWith('end:'))].map(([k, v]) => [k, v])))
+    const spots = placeLabels([...ends].map(([lineId, l]) => ({ id: lineId, from: `end:${l.ends[0]}`, to: `end:${l.ends[1]}`, label: l.label, type: l.lineType, obstacles: othersOf(l) })), new Map([...boxes, ...[...withEnds].filter(([k]) => k.startsWith('end:'))].map(([k, v]) => [k, v])))
     for (const [lineId, spot] of spots) {
       labelAt.set(lineId, Math.round(spot.at * 100) / 100)
       // (the words as drawn: shorter where only that fits)

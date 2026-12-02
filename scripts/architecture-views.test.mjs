@@ -166,14 +166,18 @@ test('through reconcile and the engine: each view reads at fit-to-screen, frames
     for (const [k, b] of places) assert.ok(!overlap(box(card), b), `${v.name}: the card clear of ${k}`)
     assert.ok(rows.every((r) => (Number(r.fontSize) || 20) >= 11), 'readable words')
 
-    // each line's label is clear of every note and every other label, where the engine draws it
+    // each line's label is clear of every note and every other label, where the engine draws it (its
+    // orthogonal lines around the boxes in their way: every note but frames, icons and the card's rows)
+    const frameIds = new Set(v.graph.frames.map((f) => noteId('ga', `frame:${f.key}`)))
+    const routedAround = slate.nodes.map((n) => n.options).filter((o) => !frameIds.has(o.id) && !v.graph.nodes.some((g) => noteId('ga', `icon:${g.key}`) === o.id) && !(o.groupId && o.groupId === card.groupId && o.id !== card.id))
+    const othersOf = (fromId, toId) => routedAround.filter((o) => o.id !== fromId && o.id !== toId).map(box)
     const labels = []
     for (const n of slate.nodes) {
       for (const a of n.relationships?.associations || []) {
         if (!a.label) continue
         const from = byId.get(a.parentId || n.options.id)
         const to = byId.get(a.childId)
-        const at = labelBoxAt(a.label, pointAt(pathOf(box(from), box(to), a.lineType), a.labelPosition ?? 0.5))
+        const at = labelBoxAt(a.label, pointAt(pathOf(box(from), box(to), a.lineType, othersOf(from.id, to.id)), a.labelPosition ?? 0.5))
         labels.push({ label: a.label, at, ends: [from.id, to.id] })
       }
     }
@@ -194,7 +198,7 @@ test('through reconcile and the engine: each view reads at fit-to-screen, frames
     for (const n of slate.nodes) for (const a of n.relationships?.associations || []) {
       const f = box(byId.get(a.parentId || n.options.id))
       const t = box(byId.get(a.childId))
-      const path = pathOf(f, t, a.lineType)
+      const path = pathOf(f, t, a.lineType, othersOf(a.parentId || n.options.id, a.childId))
       through += boxesOnly.filter((b) => !overlap(b, f) && !overlap(b, t) && runsThrough(path, b)).length
     }
     assert.ok(through <= 3, `${v.name}: lines run through ${through} boxes`)

@@ -10,13 +10,35 @@
 // c4Layout({ nodes: [{ key, tier }], edges: [{ from, to }], frames: [{ key, members, parent }] }, size)
 //   size: Map key → { width, height } (the boxes are drawn at these sizes; the layout never resizes)
 //   → Map key → { x, y, width, height } relative to (0, 0), frames' title and margins included
-export const C4_LAYOUT = Object.freeze({ gapX: 80, gapY: 90, framePad: 24, frameTitle: 36, frameTop: 16, frameBottom: 24, sweeps: 8, swapRounds: 12 })
+//   gapX and gapY are the least gaps: a view with long line labels gets wider columns apart, and one
+//   with a box many lines meet gets taller rows apart (c4Gaps), so the lines have room to go around the
+//   boxes and their labels room to sit beside them (owner 2026-12-02: "spaced correctly")
+export const C4_LAYOUT = Object.freeze({ gapX: 80, gapY: 90, gapXMost: 160, gapYMost: 150, framePad: 24, frameTitle: 36, frameTop: 16, frameBottom: 24, sweeps: 8, swapRounds: 12 })
 
-import { routeOf, runsThrough, straightOf } from './routes.mjs'
+import { LABEL, runsThrough, straightOf, usualRouteOf } from './routes.mjs'
 
 /**
- * How many times a line, drawn as the engine routes it (routes.mjs), runs through a box other than
- * its own two ends (drawn straight where only that is clear).
+ * The gaps a view's boxes are set apart by: columns as far apart as half the longest label's chip and
+ * the router's margins on both sides (a label sits on a line's run between two columns), rows 10 more
+ * for each line past 3 that meets the busiest box (their runs between the rows, each with room for its
+ * label), within C4_LAYOUT's least and most. → { gapX, gapY }
+ */
+export function c4Gaps(edges, keys) {
+  const L = C4_LAYOUT
+  const chip = (label) => (label ? String(label).length * LABEL.fontSize * LABEL.charWidth + LABEL.padX : 0)
+  const longest = Math.max(0, ...edges.map((e) => chip(e.label)))
+  const degree = new Map()
+  for (const e of edges) for (const k of [e.from, e.to]) degree.set(k, (degree.get(k) || 0) + 1)
+  const busiest = Math.max(0, ...(keys || [...degree.keys()]).map((k) => degree.get(k) || 0))
+  const gapX = Math.round(Math.min(L.gapXMost, Math.max(L.gapX, longest / 2 + 40)))
+  const gapY = Math.round(Math.min(L.gapYMost, L.gapY + 10 * Math.max(0, busiest - 3)))
+  return { gapX, gapY }
+}
+
+/**
+ * How many times a line runs through a box other than its own two ends: on its usual elbows (the
+ * engine routes around such a box, ortho-route.mjs, but a layout that needs no detour reads better and
+ * scores fast), and only where a straight line would too (drawn straight where only that is clear).
  */
 export function throughBoxes(places, edges) {
   let n = 0
@@ -26,7 +48,8 @@ export function throughBoxes(places, edges) {
     if (!a || !b || e.from === e.to) continue
     // (as reconcile draws it: orthogonal, or straight where only that is clear, routes.mjs lineTypeFor)
     const others = [...places].filter(([k]) => k !== e.from && k !== e.to).map(([, box]) => box)
-    const orth = others.filter((box) => runsThrough(routeOf(a, b), box)).length
+    const usual = usualRouteOf(a, b)
+    const orth = others.filter((box) => runsThrough(usual, box)).length
     if (orth) n += Math.min(orth, others.filter((box) => runsThrough(straightOf(a, b), box)).length)
   }
   return n
@@ -63,13 +86,14 @@ export function crossings(places, edges) {
 }
 
 export function c4Layout(graph, size) {
-  const L = C4_LAYOUT
+  const L0 = C4_LAYOUT
   const nodes = graph.nodes || []
   const keys = nodes.map((n) => n.key)
   const known = new Set(keys)
   const tierOf = new Map(nodes.map((n) => [n.key, Number.isFinite(n.tier) ? n.tier : Number.isFinite(n.group) ? n.group : 0]))
   const bands = [...new Set(tierOf.values())].sort((a, b) => a - b)
   const edges = (graph.edges || []).filter((e) => known.has(e.from) && known.has(e.to) && e.from !== e.to)
+  const L = { ...L0, ...c4Gaps(edges, keys) }
 
   // Frames: a tree two deep at most (a frame in a frame in a frame hangs on its grandparent).
   const frames = (graph.frames || []).filter((f) => f && f.key)

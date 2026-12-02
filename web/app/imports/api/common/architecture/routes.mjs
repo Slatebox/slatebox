@@ -7,11 +7,16 @@
 // along it each line's label sits (the connector's labelPosition, 0.05 to 0.95) so that no label is on
 // a box or on another label. Pure: boxes in, paths and places out. Read by reconcile (labelPosition
 // on the lines of a c4 slate) and by the views test.
+//
+// Since 2026-12-02 the engine's orthogonal lines go around the boxes in their way, leave each end
+// straight out of a side and never from a corner (ortho-route.mjs, a copy of the engine's router):
+// routeOf takes the other boxes and draws the line as the engine does.
 
 /** The engine's label: 13 point Arial on a chip 10 wider and 4 taller than its words. */
 export const LABEL = Object.freeze({ fontSize: 13, charWidth: 0.56, padX: 10, padY: 4, height: 19 })
-// The router's own numbers: a run this close to straight is drawn straight; its least elbow.
-const SNAP = 32
+import { defaultOrthogonal, orthogonalPoints } from './ortho-route.mjs'
+
+// The router's least elbow (the engine's curveRadius default).
 const RADIUS = 20
 // where a label may sit along its line, nearest the middle first
 const AT = [0.5, 0.42, 0.58, 0.34, 0.66, 0.27, 0.73, 0.2, 0.8, 0.14, 0.86, 0.08, 0.92]
@@ -30,42 +35,22 @@ export function edgePoint(box, toward) {
   return [cx + dx * t, cy + dy * t]
 }
 
-/** An orthogonal line's points from box a to box b, as the engine routes it. */
-export function routeOf(a, b) {
+/** An orthogonal line's usual elbows from box a to box b (as the engine draws it when nothing is in the way). */
+export function usualRouteOf(a, b) {
   const ca = center(a)
   const cb = center(b)
-  const p1 = edgePoint(a, cb)
-  const p2 = edgePoint(b, ca)
-  const dx = p2[0] - p1[0]
-  const dy = p2[1] - p1[1]
-  const sourceIsLeft = p1[0] < ca[0]
-  const sourceIsTop = p1[1] < ca[1]
-  const targetIsLeft = p2[0] < cb[0]
-  const targetIsTop = p2[1] < cb[1]
-  if (Math.abs(dx) <= SNAP && Math.abs(dy) > SNAP) {
-    const x = (p1[0] + p2[0]) / 2
-    return [[x, p1[1]], [x, p2[1]]]
-  }
-  if (Math.abs(dy) <= SNAP && Math.abs(dx) > SNAP) {
-    const y = (p1[1] + p2[1]) / 2
-    return [[p1[0], y], [p2[0], y]]
-  }
-  if (Math.abs(dx) > Math.abs(dy)) {
-    if (sourceIsLeft === targetIsLeft) {
-      const offset = Math.max(RADIUS, Math.abs(dy) / 2)
-      const y = p1[1] + (dy > 0 ? -offset : offset)
-      return [p1, [p1[0], y], [p2[0], y], p2]
-    }
-    const x = p1[0] + dx / 2
-    return [p1, [x, p1[1]], [x, p2[1]], p2]
-  }
-  if (sourceIsTop === targetIsTop) {
-    const offset = Math.max(RADIUS, Math.abs(dx) / 2)
-    const x = p1[0] + (dx > 0 ? -offset : offset)
-    return [p1, [x, p1[1]], [x, p2[1]], p2]
-  }
-  const y = p1[1] + dy / 2
-  return [p1, [p1[0], y], [p2[0], y], p2]
+  return defaultOrthogonal(edgePoint(a, cb), edgePoint(b, ca), ca, cb, RADIUS)
+}
+
+/**
+ * An orthogonal line's points from box a to box b, as the engine routes it: the usual elbows, or
+ * around the other boxes (others: every other note's box; a box may name its group, so a box with
+ * its own icon on it is not taken for a frame).
+ */
+export function routeOf(a, b, others = []) {
+  const ca = center(a)
+  const cb = center(b)
+  return orthogonalPoints({ source: a, target: b, start: edgePoint(a, cb), end: edgePoint(b, ca), c1: ca, c2: cb, curveRadius: RADIUS, boxes: others }).points
 }
 
 /** The point a share (0..1) of the way along a path. */
@@ -123,30 +108,39 @@ export function straightOf(a, b) {
   return [edgePoint(a, center(b)), edgePoint(b, center(a))]
 }
 
-/** A line's path for its type: the router's elbows for 'orthogonal', else straight. */
-export const pathOf = (a, b, type = 'orthogonal') => (type === 'orthogonal' ? routeOf(a, b) : straightOf(a, b))
+/** A line's path for its type: the router's elbows (around the other boxes) for 'orthogonal', else straight. */
+export const pathOf = (a, b, type = 'orthogonal', others = []) => (type === 'orthogonal' ? routeOf(a, b, others) : straightOf(a, b))
 
 /**
- * The type a c4 line is drawn with: orthogonal, unless its elbows would run through another box and a
- * straight line would not (the engine's router takes no detours), → 'orthogonal' | 'straight'.
+ * The type a c4 line is drawn with: orthogonal, unless even routed around the other boxes it runs
+ * through one (no way around) and a straight line would not, → 'orthogonal' | 'straight'.
  */
 export function lineTypeFor(a, b, others) {
   const through = (path) => others.some((o) => runsThrough(path, o))
-  if (!through(routeOf(a, b))) return 'orthogonal'
+  if (!through(routeOf(a, b, others))) return 'orthogonal'
   return through(straightOf(a, b)) ? 'orthogonal' : 'straight'
 }
 
+/** A line end's plug dot (the engine draws one at each end of a selected or hovered line): a label keeps off it. */
+export const PORT = 14
+const portBox = (p) => ({ x: p[0] - PORT / 2, y: p[1] - PORT / 2, width: PORT, height: PORT })
+
 /**
- * Where each line's label goes: lines [{ id, from, to, label, type? }], boxes Map key → box (every note on the
- * slate: boxes, icons, frames' titles as given). Labels are placed one by one (the order given): each
- * at the place along its line nearest the middle where its chip is clear of every box and every label
- * placed so far, else where it covers least (without its "[protocol]" when only that fits).
+ * Where each line's label goes: lines [{ id, from, to, label, type?, obstacles? }], boxes Map key → box (every
+ * note on the slate: boxes, icons, frames' titles as given). A line's obstacles are the boxes the engine
+ * routes it around (default none: the usual elbows). Labels are placed one by one (the order given):
+ * each at the place along its line nearest the middle where its chip is clear of every box, every
+ * line's end (its plug dot) and every label placed so far, else where it covers least (without its
+ * "[protocol]" when only that fits).
  * → Map id → { at, box, clear, label }
  */
 export function placeLabels(lines, boxes) {
   const out = new Map()
   const all = [...boxes.values()]
-  const drawn = lines.filter((l) => l.label && boxes.get(l.from) && boxes.get(l.to)).map((l) => ({ ...l, path: pathOf(boxes.get(l.from), boxes.get(l.to), l.type) }))
+  const drawn = lines.filter((l) => boxes.get(l.from) && boxes.get(l.to)).map((l) => ({ ...l, path: pathOf(boxes.get(l.from), boxes.get(l.to), l.type, l.obstacles || []) }))
+  // every line's two ends, where the engine draws its plug dots (unlabelled lines too)
+  const ports = drawn.flatMap((l) => [portBox(l.path[0]), portBox(l.path[l.path.length - 1])])
+  all.push(...ports)
   // every line's segments as thin boxes: a label is better on a stretch of its line no other line shares
   const strokes = drawn.map((l) => l.path.slice(1).map((p, i) => {
     const q = l.path[i]
@@ -174,11 +168,12 @@ export function placeLabels(lines, boxes) {
     }
     return best
   }
-  for (const line of drawn) out.set(line.id, placeLine(line, [...out.values()].map((o) => o.box)))
+  const labelled = drawn.filter((l) => l.label)
+  for (const line of labelled) out.set(line.id, placeLine(line, [...out.values()].map((o) => o.box)))
   // then each label still on another one is placed again, knowing where all the others are
   for (let pass = 0; pass < 4; pass++) {
     let moved = false
-    for (const line of drawn) {
+    for (const line of labelled) {
       const mine = out.get(line.id)
       const rest = [...out].filter(([id]) => id !== line.id).map(([, o]) => o.box)
       if (!rest.some((o) => area(mine.box, o) > 0)) continue

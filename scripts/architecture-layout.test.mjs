@@ -84,8 +84,8 @@ test('through reconcile: boxes keep their role\'s size, lines are orthogonal, fr
   }
   const lines = slate.nodes.flatMap((n) => n.relationships?.associations || [])
   assert.ok(lines.length >= graph.edges.length)
-  // orthogonal, or straight only where the router's elbows would run through another box and a
-  // straight line does not (the engine's router takes no detours; 2026-12-01 polish)
+  // orthogonal, or straight only where the router, going around the other boxes, would still run
+  // through one and a straight line does not (2026-12-01 polish; the router detours since 2026-12-02)
   const byId = new Map(slate.nodes.map((n) => [n.options.id, n.options]))
   const solid = slate.nodes.map((n) => n.options).filter((o) => !o.image && o.text && o.borderStyle !== 'dashed')
   for (const n of slate.nodes) for (const l of n.relationships?.associations || []) {
@@ -94,7 +94,7 @@ test('through reconcile: boxes keep their role\'s size, lines are orthogonal, fr
       const a = box(byId.get(l.parentId || n.options.id))
       const b = box(byId.get(l.childId))
       const others = solid.filter((o) => o.id !== (l.parentId || n.options.id) && o.id !== l.childId).map(box)
-      assert.ok(others.some((o) => runsThrough(routeOf(a, b), o)), 'straight only where the elbows would run through a box')
+      assert.ok(others.some((o) => runsThrough(routeOf(a, b, others), o)), 'straight only where even routed around the boxes the line would run through one')
       assert.ok(!others.some((o) => runsThrough(straightOf(a, b), o)), 'and the straight line runs through none')
     }
   }
