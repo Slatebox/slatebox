@@ -158,8 +158,8 @@ export function placeLabels(lines, boxes) {
   const all = [...boxes.values()]
   const drawn = lines.filter((l) => boxes.get(l.from) && boxes.get(l.to)).map((l) => ({ ...l, path: pathOf(boxes.get(l.from), boxes.get(l.to), l.type, l.obstacles || []) }))
   // every line's two ends, where the engine draws its plug dots (unlabelled lines too)
-  const ports = drawn.flatMap((l) => [portBox(l.path[0]), portBox(l.path[l.path.length - 1])])
-  all.push(...ports)
+  const ends = drawn.flatMap((l) => [portBox(l.path[0]), portBox(l.path[l.path.length - 1])])
+  all.push(...ends)
   // every line's segments as thin boxes: a label is better on a stretch of its line no other line shares
   const strokes = drawn.map((l) => l.path.slice(1).map((p, i) => {
     const q = l.path[i]
@@ -178,7 +178,7 @@ export function placeLabels(lines, boxes) {
         const cover = all.reduce((s, o) => s + area(pad, o), 0) * 4 + placed.reduce((s, o) => s + area(pad, o), 0) * 40 + others.reduce((s, o) => s + area(pad, o), 0) * 6 + ports.reduce((s, o) => s + area(box, o), 0) * 20 + Math.abs(at - 0.5) * 40
         if (!best || cover < best.cover) best = { at, box, cover }
       }
-      return { ...best, label, clear: !all.some((o) => area(best.box, o) > 0) && !placed.some((o) => area(best.box, o) > 0) && !ports.some((o) => area(best.box, o) > 0) }
+      return { ...best, label, clear: !all.some((o) => area(best.box, o) > 0) && !placed.some((o) => area(best.box, o) > 0) }
     }
     let best = place(line.label)
     // a label with no clear place keeps its words and drops how it travels ("sets up [MongoDB]" →
