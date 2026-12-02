@@ -1,6 +1,7 @@
 // /trash — deleted slates, kept 30 days (server/trash), free for everyone. Your own, and those in
-// projects you own. Restore puts a slate back with its sharing and comments; Delete for good ends it.
-// The page calls trash.list, trash.restore and trash.purge, the actions an agent calls too.
+// projects you own. Restore puts a slate back with its sharing and comments; Delete for good ends it,
+// and Delete all for good (up top, owner 2026-12-02) empties the trash after one confirm.
+// The page calls trash.list, trash.restore, trash.purge and trash.purgeAll, the actions an agent calls too.
 import React, { useCallback, useEffect, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
 import { Link as RouterLink } from '../router'
@@ -13,11 +14,17 @@ import AppPage from '../common/AppPage'
 import EmptyState from '../components/EmptyState'
 import confirmService from '../common/confirm'
 
+// The confirm's words name the count: "Delete 23 slates for good".
+export const slatesWord = (n) => `${n} ${n === 1 ? 'slate' : 'slates'}`
+// One call deletes at most 1,000 (more: true); the page calls again a few times at most.
+const EMPTY_CALLS = 5
+
 const day = (iso) => new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
 
 export default function Trash() {
   const theme = useTheme()
   const [rows, setRows] = useState(null)
+  const [total, setTotal] = useState(0)
   const [failed, setFailed] = useState('')
   const [busy, setBusy] = useState(null)
   const [note, setNote] = useState(null)
@@ -26,6 +33,7 @@ export default function Trash() {
     try {
       const answer = await Meteor.callAsync('trash.list', {})
       setRows(answer.slates || [])
+      setTotal(Number.isInteger(answer.total) ? answer.total : (answer.slates || []).length)
       setFailed('')
     } catch (error) {
       setFailed(error.reason || 'The trash could not be read. Try again.')
@@ -68,8 +76,43 @@ export default function Trash() {
     }
   }
 
+  async function purgeAll() {
+    const count = total
+    if (!count) return
+    const sure = await confirmService.show({
+      theme,
+      title: `Delete ${slatesWord(count)} for good?`,
+      message: `All ${slatesWord(count)} in the trash are deleted, with their notes, sharing, comments, chat and versions. This cannot be undone.`,
+      actionItems: [{ key: 'delete', label: `Delete ${slatesWord(count)} for good`, return: true }, { key: 'keep', label: 'Cancel', return: false }],
+    })
+    if (!sure) return
+    setBusy('all')
+    setNote(null)
+    let purged = 0
+    try {
+      for (let call = 0; call < EMPTY_CALLS; call += 1) {
+        const answer = await Meteor.callAsync('trash.purgeAll', {})
+        purged += answer.purged || 0
+        if (!answer.more) break
+      }
+      setNote({ text: purged ? `${slatesWord(purged)} deleted for good.` : 'Nothing was left to delete.' })
+    } catch (error) {
+      setNote({ text: error.reason || (purged ? `${slatesWord(purged)} deleted for good; the rest could not be. Try again.` : 'The trash could not be emptied. Try again.') })
+    } finally {
+      setBusy(null)
+      await load()
+    }
+  }
+
+  const actions = rows && rows.length > 0 && total > 0 ? (
+    <Button variant="outlined" color="error" disabled={Boolean(busy)} onClick={purgeAll} data-trash-empty=""
+      aria-label={`Delete all ${slatesWord(total)} in the trash for good`}>
+      {busy === 'all' ? 'Deleting…' : `Delete all for good (${total})`}
+    </Button>
+  ) : null
+
   return (
-    <AppPage title="Trash" subtitle="Deleted slates stay here for 30 days. Restore one to bring it back with its sharing and comments.">
+    <AppPage title="Trash" subtitle="Deleted slates stay here for 30 days. Restore one to bring it back with its sharing and comments." actions={actions}>
       {note && (
         <Typography role="status" sx={{ mb: 2 }}>
           {note.text}{' '}

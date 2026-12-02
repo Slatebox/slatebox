@@ -223,9 +223,9 @@ test('boot binding: invites.protect and the trash are bound into exec with idemp
   const registry = createAppRegistry()
   // buildClientManifest runs checkBinding: a bound write without idempotency fails the build here.
   const manifest = buildClientManifest(registry)
-  for (const id of ['invites.protect', 'trash.list', 'trash.restore', 'trash.purge']) assert.ok(manifest.methods.some((method) => method.name === id), `${id} is a client method`)
+  for (const id of ['invites.protect', 'trash.list', 'trash.restore', 'trash.purge', 'trash.purgeAll']) assert.ok(manifest.methods.some((method) => method.name === id), `${id} is a client method`)
   const bound = new Map(boundActions(registry).map((action) => [action.id, action]))
-  for (const id of ['invites.protect', 'trash.restore', 'trash.purge']) {
+  for (const id of ['invites.protect', 'trash.restore', 'trash.purge', 'trash.purgeAll']) {
     assert.ok(bound.has(id), `${id} is bound`)
     assert.ok(['optional', 'required'].includes(bound.get(id).idempotency), `${id} declares idempotency`)
   }
@@ -237,6 +237,8 @@ test('boot binding: invites.protect and the trash are bound into exec with idemp
   assert.deepEqual(await reasons('invites.protect', { shareId: 'share1', password: null }), ['widens_access'])
   assert.deepEqual(await reasons('trash.purge', { shareId: 'share1' }), ['removes'])
   assert.deepEqual(await reasons('trash.restore', { shareId: 'share1' }), [])
+  // Empty the trash is held for the person to agree, like Delete for good
+  assert.deepEqual(await reasons('trash.purgeAll', {}), ['removes'])
 })
 
 test('every door of the slate rule reads protected links through openGuardedRows', async () => {

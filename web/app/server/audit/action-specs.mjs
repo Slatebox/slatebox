@@ -53,6 +53,7 @@ export const ACTION_AUDIT = Object.freeze({
   'slates.delete': { inside: 'deleteOwnedSlate records slate.deleted (server/methods/slates.js)' },
   'trash.restore': { inside: 'the trash records slate.restored (server/trash/meteor.js)' },
   'trash.purge': { inside: 'the trash records slate.purged (server/trash/meteor.js)' },
+  'trash.purgeAll': { inside: 'the trash records slate.purged for each slate (server/trash/meteor.js)' },
   'shapes.apply': { inside: SAVE_CORE },
   'shapes.generate': { off: 'draws shapes into the shape library; it changes no slate' },
   'suggestions.decide': { inside: SAVE_CORE },

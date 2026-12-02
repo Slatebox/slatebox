@@ -1,6 +1,6 @@
 // The trash (server/trash), free for everyone: a deleted slate is kept 30 days. The Trash page and
-// an agent list it, restore a slate, or delete one for good, by the rule of Delete: the slate's
-// owner, or the owner of the project it was in.
+// an agent list it, restore a slate, delete one for good or empty it, by the rule of Delete: the
+// slate's owner, or the owner of the project it was in.
 import { defineAction } from './registry.mjs'
 import { shareIdInput } from './slate-schemas.mjs'
 
@@ -30,7 +30,11 @@ export const slatesListTrash = defineAction({
   input: { type: 'object', properties: {}, additionalProperties: false },
   output: {
     type: 'object',
-    properties: { slates: { type: 'array', items: trashed }, keptDays: { type: 'integer' } },
+    properties: {
+      slates: { type: 'array', items: trashed },
+      keptDays: { type: 'integer' },
+      total: { type: 'integer', description: 'How many slates are in the trash in all (the list shows the latest 100): what trash.purgeAll deletes.' },
+    },
     required: ['slates'],
   },
   tool: { name: 'list_trash', title: 'List the trash', description: 'List deleted slates that can still be restored, with when each is deleted for good.' },
@@ -85,4 +89,32 @@ export const slatesPurge = defineAction({
   handler: (principal, input, { deps }) => deps.trash.purge(principal, input.shareId),
 })
 
-export default [slatesListTrash, slatesRestore, slatesPurge]
+export const slatesPurgeAll = defineAction({
+  id: 'trash.purgeAll',
+  title: 'Empty the trash',
+  description:
+    'Delete every slate in the trash for good. No undo. Only the slates you could delete for good one by one: your own, and those in projects you own. Their sharing, comments, chat and versions go with them. Answers how many were deleted; more: true means call again.',
+  toolset: 'safety',
+  kind: 'write',
+  scope: 'slates:delete',
+  principals: ['person', 'guest', 'agent'],
+  destructive: true,
+  mounts: { ddp: true, http: { method: 'DELETE', path: '/trash', operationId: 'emptyTrash' } },
+  // A retried call answers what the first one did; a new call finds an empty trash and answers 0.
+  idempotency: 'optional',
+  replay: 'stored',
+  successStatus: 200,
+  input: { type: 'object', properties: {}, additionalProperties: false },
+  output: {
+    type: 'object',
+    properties: {
+      purged: { type: 'integer', description: 'How many slates were deleted for good.' },
+      more: { type: 'boolean', description: 'true: it stopped at its limit, and there may be more to delete.' },
+    },
+    required: ['purged', 'more'],
+  },
+  tool: { name: 'empty_trash', title: 'Empty the trash', description: 'Delete every slate in the trash for good (list_trash shows them). This cannot be undone.' },
+  handler: (principal, _input, { deps }) => deps.trash.purgeAll(principal),
+})
+
+export default [slatesListTrash, slatesRestore, slatesPurge, slatesPurgeAll]

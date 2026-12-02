@@ -63,6 +63,8 @@ away, and never makes a new slate there. Open **Trash** in the side menu:
   vanity address another slate took meanwhile stays with that slate.
 - **Delete for good** deletes it now, with its sharing, comments, chat, transcripts and versions. This cannot
   be undone.
+- **Delete all for good** (top of the Trash page, with the count) empties the trash after one confirm that
+  names how many slates go. It deletes only the slates you could delete for good one by one, the same way.
 
 After 30 days a slate in the trash is deleted for good (an hourly job). Deleting an account or a team empties
 its trash at once. Removing a member from a team deletes their slates at once, as before.
@@ -77,8 +79,12 @@ from your project gives it back to them.
 | `list_trash` | `slatebox.trash.list({})` | `GET /api/v1/trash` | `slates:read` |
 | `restore_slate` | `slatebox.trash.restore({ shareId })` | `POST /api/v1/trash/{shareId}/restore` | `slates:delete` |
 | `delete_slate_for_good` | `slatebox.trash.purge({ shareId })` | `DELETE /api/v1/trash/{shareId}` | `slates:delete` |
+| `empty_trash` | `slatebox.trash.purgeAll({})` | `DELETE /api/v1/trash` | `slates:delete` |
 
-`delete_slate_for_good` is held in an exec script for the person to agree.
+`delete_slate_for_good` and `empty_trash` are held in an exec script for the person to agree. `empty_trash`
+deletes only the slates you could delete for good one by one (your own, and those in projects you own), at most
+1,000 a call (`more: true`: call again), and answers how many it deleted. `list_trash` answers `total`, the
+count it would delete.
 
 ## How it works (for developers)
 

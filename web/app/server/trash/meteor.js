@@ -1,8 +1,9 @@
 // The Meteor side of the trash (core.mjs): its collection, the service on the real stores, what
 // goes when a slate is deleted for good, and the hourly sweep that deletes slates kept 30 days.
-// Delete (deleteOwnedSlate, methods/slates.js) puts a slate here; trash.list, trash.restore
-// and trash.purge (actions/slate-trash.mjs) are the Trash page's and an agent's doors.
+// Delete (deleteOwnedSlate, methods/slates.js) puts a slate here; trash.list, trash.restore,
+// trash.purge and trash.purgeAll (actions/slate-trash.mjs) are the Trash page's and an agent's doors.
 import { Meteor } from 'meteor/meteor'
+import { DDPRateLimiter } from 'meteor/ddp-rate-limiter'
 import { Mongo, MongoInternals } from 'meteor/mongo'
 import {
   AgentTasks,
@@ -82,6 +83,12 @@ export async function purgeTrashOf(userId) {
   for (const row of rows) await trash.purgeRow(row)
   return rows.length
 }
+
+// Empty the trash (trash.purgeAll) from the Trash page: a few calls a minute per person and per
+// connection (a token's calls are counted by the action registry's limiter).
+const emptyTrash = (name) => name === 'trash.purgeAll'
+DDPRateLimiter.addRule({ type: 'method', name: emptyTrash, userId: (userId) => Boolean(userId) }, 5, 60000)
+DDPRateLimiter.addRule({ type: 'method', name: emptyTrash, connectionId: () => true }, 5, 60000)
 
 let sweeping = null
 function sweepSoon() {

@@ -23,6 +23,9 @@ const DAY = 86400000
 // half way leaves it to the next sweep after this.
 export const PURGE_LEASE_MS = 10 * 60 * 1000
 const SHARE_ID = /^[A-Za-z0-9_-]{1,80}$/
+// Empty the trash (purgeAll): rows read per batch, and slates deleted at most in one call.
+export const PURGE_ALL_BATCH = 50
+export const PURGE_ALL_MAX = 1000
 
 /**
  * What goes with a slate deleted for good, as { collection, selector } (server/trash/meteor.js
@@ -113,17 +116,32 @@ export function createTrash({
     return row
   }
 
+  // The rows this person's trash holds: their own, and those of the projects they own (each is
+  // still checked by mayManage, the rule of the single Delete for good). Rows being deleted are not.
+  async function scopeOf(principal) {
+    const projects = await ownedProjectIds(principal.userId)
+    return { $or: [{ userId: principal.userId }, ...(projects.length ? [{ projectId: { $in: projects } }] : [])], purgingAt: { $exists: false } }
+  }
+
+  /** How many slates in the trash this person may delete for good: what Empty the trash deletes. */
+  async function count(principal, scope = null) {
+    const rows = await trash.find(scope || await scopeOf(principal), { projection: { _id: 1, userId: 1, orgId: 1, projectId: 1 } }).toArray()
+    let total = 0
+    for (const row of rows) if (await mayManage(principal, row)) total += 1
+    return total
+  }
+
   /** The slates in the trash this person may restore: their own, and those of the projects they own. */
   async function list(principal, { limit = 100 } = {}) {
-    if (!principal?.userId) return { slates: [] }
-    const projects = await ownedProjectIds(principal.userId)
+    if (!principal?.userId) return { slates: [], total: 0 }
+    const scope = await scopeOf(principal)
     const rows = await trash.find(
-      { $or: [{ userId: principal.userId }, ...(projects.length ? [{ projectId: { $in: projects } }] : [])], purgingAt: { $exists: false } },
+      scope,
       { projection: { slate: 0 }, sort: { trashedAt: -1 }, limit: Math.min(Math.max(limit, 1), 200) }
     ).toArray()
     const out = []
     for (const row of rows) if (await mayManage(principal, row)) out.push({ ...trashEntry(row), yours: row.userId === principal.userId })
-    return { slates: out, keptDays: days }
+    return { slates: out, keptDays: days, total: rows.length < Math.min(Math.max(limit, 1), 200) ? out.length : await count(principal, scope) }
   }
 
   /** Puts the slate back where it was: in its project when that is still there, else among its owner's slates. */
@@ -181,6 +199,30 @@ export function createTrash({
   }
 
   /**
+   * Empty the trash: deletes for good every slate in it this person may delete for good one by
+   * one (mayManage, the rule of trash.purge), with the same removals (purgeRow, onPurge), never
+   * another person's slate they could not. Walks the rows in batches by id, so a row it may not
+   * touch is passed once; at most max a call ({ more: true }: call again). A row another server
+   * is deleting is left to it. Run again it finds nothing and answers { purged: 0 }.
+   */
+  async function purgeAll(principal, { max = PURGE_ALL_MAX, batch = PURGE_ALL_BATCH } = {}) {
+    if (!principal?.userId) return { purged: 0, more: false }
+    const scope = await scopeOf(principal)
+    let purged = 0
+    let after = null
+    for (;;) {
+      const rows = await trash.find(after == null ? scope : { ...scope, _id: { $gt: after } }, { sort: { _id: 1 }, limit: batch }).toArray()
+      for (const row of rows) {
+        if (purged >= max) return { purged, more: true }
+        after = row._id
+        if (!await mayManage(principal, row)) continue
+        if (await purgeRow(row, principal)) purged += 1
+      }
+      if (rows.length < batch) return { purged, more: false }
+    }
+  }
+
+  /**
    * A slate's address (share id, id or url name) as the trash knows it: null when no slate in the
    * trash has it, else { inTrash, mayRestore, entry } (mayRestore: this person may restore it).
    */
@@ -213,5 +255,5 @@ export function createTrash({
     return rows.length
   }
 
-  return { put, list, restore, purge, purgeRow, sweep, due, ofOwner, mayManage, lookup, holds }
+  return { put, list, count, restore, purge, purgeAll, purgeRow, sweep, due, ofOwner, mayManage, lookup, holds }
 }

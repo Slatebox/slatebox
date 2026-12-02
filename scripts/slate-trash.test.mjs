@@ -271,3 +271,85 @@ test('delete for good removes chat by the share id too, and transcripts and vers
   for (const { collection } of sel) assert.match(table, new RegExp(`\\b${collection}: `), collection)
   assert.match(meteor, /for \(const \{ collection, selector \} of purgeSelectors\(row\)\) await PURGED\[collection\]\.removeAsync\(selector\)/)
 })
+
+// Empty the trash (owner 2026-12-02: "should be able to delete all permanently up top"): one call
+// deletes for good every slate the person could delete for good one by one, with the same removals.
+
+test('empty the trash: deletes for good what you could delete one by one, never anyone else\'s', async () => {
+  const w = world({ projectRoles: { ana: 'owner', cy: 'editor' } })
+  await w.slates.insertOne({ _id: 's5', shareId: 'share5', userId: 'eve', orgId: 't1', options: { name: 'Eve\'s own' } })
+  await w.slates.insertOne({ _id: 's6', shareId: 'share6', userId: 'cy', orgId: 't1', projectId: 'p1', options: { name: 'Cy in Ana\'s project' } })
+  for (const id of ['s1', 's2', 's3', 's5', 's6']) await w.del(id)
+  // the count the page shows is what it deletes
+  assert.equal(body(await w.registry.run(w.agent('ana'), 'trash.list', {})).total, 4)
+  assert.equal(body(await w.registry.run(w.agent('eve'), 'trash.list', {})).total, 1)
+  assert.equal(body(await w.registry.run(w.agent('cy'), 'trash.list', {})).total, 1, 'a project editor: only her own')
+  // an editor of the project empties hers only: Ben's slate in the project stays
+  assert.deepEqual(body(await w.registry.run(w.agent('cy'), 'trash.purgeAll', {})), { purged: 1, more: false })
+  assert.deepEqual(w.events.purged, ['share6'])
+  // Ana: her own and Ben's in the project she owns; never Eve's
+  assert.deepEqual(body(await w.registry.run(w.agent('ana'), 'trash.purgeAll', {})), { purged: 3, more: false })
+  assert.deepEqual(w.events.purged.slice(1).sort(), ['share1', 'share2', 'share3'], 'each removed and logged once (onPurge)')
+  assert.deepEqual(w.trash.docs().map((row) => row.shareId), ['share5'], 'Eve\'s stays in her trash')
+  assert.equal(body(await w.registry.run(w.agent('ana'), 'trash.list', {})).total, 0)
+  // again: nothing left, nothing removed twice
+  assert.deepEqual(body(await w.registry.run(w.agent('ana'), 'trash.purgeAll', {})), { purged: 0, more: false })
+  assert.equal(w.events.purged.length, 4)
+  // a token without slates:delete may not; nor may a call with fields it does not declare
+  await assert.rejects(w.registry.run(w.agent('eve', ['slates:read', 'slates:write']), 'trash.purgeAll', {}), (error) => error.code === 'insufficient_scope')
+  await assert.rejects(w.registry.run(w.agent('eve'), 'trash.purgeAll', { userId: 'ana' }), (error) => error.status === 400)
+  assert.ok(await w.trash.findOne({ shareId: 'share5' }))
+  const action = w.registry.get('trash.purgeAll')
+  assert.equal(action.destructive, true)
+  assert.equal(action.scope, 'slates:delete')
+  assert.ok(['optional', 'required'].includes(action.idempotency))
+  assert.equal(await w.bin.purgeAll(null).then((out) => out.purged), 0, 'no one signed in: nothing')
+})
+
+test('empty the trash walks in batches, stops at its limit with more: true, and passes rows it may not touch', async () => {
+  const w = world()
+  // Eve's slates sit in a project Ana's drive lists, but the project rule says Ana is not its owner
+  // (mayManage, the rule of the single delete, decides): they are in her query, never deleted.
+  const purged = []
+  const bin = createTrash({
+    slates: w.slates, trash: w.trash, withTransaction: runOnce, now: () => T0,
+    projectRoleOf: async () => 'editor',
+    ownedProjectIds: async (userId) => (userId === 'ana' ? ['p9'] : []),
+    onPurge: async (row) => { purged.push(row.shareId) },
+  })
+  for (let i = 0; i < 12; i += 1) {
+    const n = String(i).padStart(2, '0')
+    await w.slates.insertOne({ _id: `x${n}a`, shareId: `ana${i}`, userId: 'ana', options: { name: `A${i}` } })
+    await w.slates.insertOne({ _id: `x${n}b`, shareId: `eve${i}`, userId: 'eve', projectId: 'p9', options: { name: `E${i}` } })
+  }
+  for (const doc of w.slates.docs()) if (/^x\d\d[ab]$/.test(doc._id)) await bin.put(doc)
+  // a row another server is deleting is left to it
+  await w.trash.updateOne({ _id: 'x11a' }, { $set: { purgingAt: new Date(T0) } })
+  const ana = { userId: 'ana', kind: 'user' }
+  assert.equal(await bin.count(ana), 11)
+  assert.deepEqual(await bin.purgeAll(ana, { batch: 3, max: 5 }), { purged: 5, more: true })
+  assert.deepEqual(await bin.purgeAll(ana, { batch: 3, max: 5 }), { purged: 5, more: true })
+  assert.deepEqual(await bin.purgeAll(ana, { batch: 3, max: 5 }), { purged: 1, more: false })
+  assert.deepEqual(await bin.purgeAll(ana, { batch: 3, max: 5 }), { purged: 0, more: false })
+  assert.equal(purged.length, 11)
+  assert.ok(purged.every((id) => id.startsWith('ana')), 'never Eve\'s')
+  assert.deepEqual(w.trash.docs().filter((row) => row.userId === 'ana').map((row) => row._id), ['x11a'])
+  assert.equal(w.trash.docs().filter((row) => row.userId === 'eve').length, 12)
+  // a list longer than one page still counts every row
+  assert.equal((await bin.list({ userId: 'eve', kind: 'user' }, { limit: 5 })).total, 12)
+})
+
+test('the Trash page: Delete all for good up top with the count, a confirm that names it, rate-limited', async () => {
+  const page = await readFile(new URL('../web/app/imports/ui/pages/Trash.jsx', import.meta.url), 'utf8')
+  assert.match(page, /actions=\{actions\}/, 'in the page header, right side')
+  assert.match(page, /const actions = rows && rows\.length > 0 && total > 0 \?/, 'hidden when the trash is empty')
+  assert.match(page, /`Delete all for good \(\$\{total\}\)`/)
+  assert.match(page, /variant="outlined" color="error"[^>]*onClick=\{purgeAll\}/, 'the row button\'s destructive outline')
+  assert.match(page, /title: `Delete \$\{slatesWord\(count\)\} for good\?`/)
+  assert.match(page, /This cannot be undone\./)
+  assert.match(page, /label: `Delete \$\{slatesWord\(count\)\} for good`, return: true \}, \{ key: 'keep', label: 'Cancel', return: false \}/)
+  assert.match(page, /Meteor\.callAsync\('trash\.purgeAll', \{\}\)/)
+  const meteor = await readFile(new URL('../web/app/server/trash/meteor.js', import.meta.url), 'utf8')
+  assert.match(meteor, /DDPRateLimiter\.addRule\(\{ type: 'method', name: emptyTrash, userId: \(userId\) => Boolean\(userId\) \}, 5, 60000\)/)
+  assert.match(meteor, /const emptyTrash = \(name\) => name === 'trash\.purgeAll'/)
+})
