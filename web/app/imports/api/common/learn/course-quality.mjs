@@ -1,0 +1,355 @@
+// Public course quality gate (Slatebox Learn, public courses): the checklist a course must pass before it is
+// published, every check at once, each failing item with a plain fix hint the builder shows the author. Pure: no
+// Meteor, no database, no network. The server (server/learn/public-builder.mjs) passes what it knows: the full
+// script (with its check phrases and verifiedAt stamps, before splitScript), the knowledge-check question counts,
+// the rubric scores from the 'course-rubric' prompt, the author's own and other public courses' MinHash signatures.
+//
+// courseQuality(input) → { ok, items: [{ id, label, pass, severity: 'error'|'warn', detail?, fixHint? }] }
+// ok is true when every 'error' item passes; a 'warn' item (a near-duplicate of someone else's course) never blocks.
+import { splitScript, validateScript } from './course-script.mjs'
+import { DISCLAIMER_TEXT, REPUTABLE_SOURCES, SENSITIVE_KINDS, sourceTier } from './course-policy.mjs'
+
+export const COURSE_LENGTHS = Object.freeze([10, 15, 30])
+/** The least a course of each length holds. */
+export const LENGTH_MINIMUMS = Object.freeze({
+  10: Object.freeze({ steps: 12, exhibits: 3, sections: 2 }),
+  15: Object.freeze({ steps: 18, exhibits: 4, sections: 3 }),
+  30: Object.freeze({ steps: 30, exhibits: 7, sections: 4 }),
+})
+export const QUALITY_LIMITS = Object.freeze({
+  eraCheckQuestions: 3,
+  engagementSteps: 2, // poll, confidence, predict together
+  verifiedHours: 24,
+  timeTolerance: 0.3,
+  perDomain: 2,
+  reputableShare: 0.6,
+  duplicate: 0.85,
+  sizeBytes: 240 * 1024,
+  rubricMin: 3,
+  rubricMean: 3.5,
+})
+export const ENGAGEMENT_KINDS = Object.freeze(['poll', 'confidence', 'predict'])
+/** What the 'course-rubric' prompt scores, 1 to 5 each. */
+export const RUBRIC_KEYS = Object.freeze(['accuracy', 'clarity', 'depth', 'engagement', 'sources'])
+
+/** Link shorteners: a public course links to the page itself. Config. */
+export const SHORTENER_HOSTS = Object.freeze(['bit.ly', 'bitly.com', 't.co', 'tinyurl.com', 'goo.gl', 'ow.ly', 'is.gd', 'buff.ly', 'rebrand.ly', 'cutt.ly', 'lnkd.in', 'shorturl.at', 'tiny.cc', 'rb.gy', 'v.gd', 'bl.ink', 'soo.gd', 's.id', 'trib.al', 'dlvr.it', 'amzn.to'])
+/** Hosts a public course never cites (content farms, link spam, paste sites). Config: the server may pass more. */
+export const SPAM_HOSTS = Object.freeze(['pastebin.com', 'ghostbin.com', 'rentry.co', 'telegra.ph', 'ezinearticles.com', 'hubpages.com', 'answers.com', 'quora.com', 'scribd.com', 'coursehero.com', 'chegg.com', 'studocu.com'])
+/** Registrable domains a course may cite more than QUALITY_LIMITS.perDomain times (archives and reference sets). */
+export const DOMAIN_ALLOWLIST = Object.freeze(['wikipedia.org', 'arxiv.org', 'doi.org', 'archive.org', 'github.com', 'nih.gov', 'who.int', 'cdc.gov', 'europa.eu', 'un.org', 'loc.gov', 'nasa.gov'])
+const TRACKING_PARAM = /^(utm_[a-z0-9_]*|ref|ref_src|ref_url|referrer|aff|aff_id|affid|affiliate|affiliate_id|fbclid|gclid|dclid|msclkid|mc_cid|mc_eid|igshid|yclid|_hsenc|_hsmi|mkt_tok|tag)$/i
+/** Public suffixes of two labels, enough to find a registrable domain without a full suffix list. */
+const TWO_LABEL_SUFFIXES = new Set(['co.uk', 'ac.uk', 'gov.uk', 'org.uk', 'nhs.uk', 'ltd.uk', 'me.uk', 'com.au', 'edu.au', 'gov.au', 'org.au', 'net.au', 'co.nz', 'govt.nz', 'ac.nz', 'org.nz', 'co.jp', 'ac.jp', 'go.jp', 'or.jp', 'co.kr', 'ac.kr', 'go.kr', 'com.br', 'gov.br', 'org.br', 'com.cn', 'edu.cn', 'gov.cn', 'org.cn', 'co.in', 'ac.in', 'gov.in', 'nic.in', 'org.in', 'com.mx', 'gob.mx', 'co.za', 'ac.za', 'gov.za', 'com.sg', 'edu.sg', 'gov.sg', 'com.hk', 'edu.hk', 'gov.hk', 'gc.ca', 'qc.ca', 'on.ca', 'com.tr', 'gov.tr', 'co.il', 'ac.il', 'gov.il', 'com.ar', 'gob.ar', 'europa.eu'])
+
+const plain = (value) => Boolean(value) && typeof value === 'object' && !Array.isArray(value)
+const text = (value) => (typeof value === 'string' ? value.trim() : '')
+const parse = (url) => {
+  try { return new URL(String(url)) } catch { return null }
+}
+const hostOf = (url) => parse(url)?.hostname.toLowerCase().replace(/^www\./, '') || ''
+const hostMatches = (host, entry) => host === entry || host.endsWith('.' + entry)
+
+/** The registrable domain (eTLD+1) of a URL, near enough for counting: 'en.wikipedia.org' → 'wikipedia.org'. */
+export function registrableDomain(url) {
+  const host = hostOf(url)
+  if (!host) return ''
+  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(host) || host.includes(':')) return host
+  const labels = host.split('.')
+  if (labels.length <= 2) return host
+  const lastTwo = labels.slice(-2).join('.')
+  return TWO_LABEL_SUFFIXES.has(lastTwo) ? labels.slice(-3).join('.') : lastTwo
+}
+
+/** The URL without tracking parameters (utm_*, ref, aff, fbclid, gclid and the like) and without a trailing '?'. */
+export function cleanUrl(url) {
+  const parsed = parse(url)
+  if (!parsed) return String(url ?? '')
+  for (const key of [...parsed.searchParams.keys()]) if (TRACKING_PARAM.test(key)) parsed.searchParams.delete(key)
+  return parsed.toString().replace(/\?$/, '').replace(/\?#/, '#')
+}
+
+/** Whether a URL carries a tracking parameter cleanUrl would remove. */
+export const hasTracking = (url) => [...(parse(url)?.searchParams.keys() || [])].some((key) => TRACKING_PARAM.test(key))
+
+/** Every artifact a script cites (exhibits' and artifact steps'), each URL once. */
+export function scriptArtifacts(script) {
+  const out = new Map()
+  for (const step of script?.steps || []) {
+    const list = step?.kind === 'exhibit' ? step.artifacts || [] : step?.kind === 'artifact' && step.artifact ? [step.artifact] : []
+    for (const artifact of list) if (plain(artifact) && artifact.url && !out.has(artifact.url)) out.set(artifact.url, artifact)
+  }
+  return [...out.values()]
+}
+
+/** Every link a learner can open: artifacts, quote sources, videos, credits, hero images on another host. */
+export function scriptLinks(script) {
+  const links = []
+  const add = (url, where) => { if (typeof url === 'string' && url) links.push({ url, where }) }
+  for (const step of script?.steps || []) {
+    if (!plain(step)) continue
+    for (const artifact of step.kind === 'exhibit' ? step.artifacts || [] : step.kind === 'artifact' && step.artifact ? [step.artifact] : []) add(artifact?.url, step.id)
+    if (step.quote) add(step.quote.source, step.id)
+    if (step.kind === 'video') add(step.media?.url, step.id)
+    for (const credit of step.credits || []) add(credit?.url, step.id)
+    for (const cite of Array.isArray(step.cites) ? step.cites : []) add(cite, step.id)
+  }
+  return links
+}
+
+// ---- time ---------------------------------------------------------------------------------------------------------
+
+/** Seconds a learner spends on each kind of step, on average (a video uses its own length when it has one). */
+export const STEP_SECONDS = Object.freeze({ chapter: 40, exhibit: 90, artifact: 60, video: 150, poll: 20, confidence: 15, predict: 40, check: 35, reflect: 75, eraCheck: 30, exercise: 180, component: 90, finale: 20 })
+const EXTRA_ARTIFACT_SECONDS = 15
+const ERA_CHECK_QUESTION_SECONDS = 30
+
+/**
+ * Minutes a course takes, estimated from its steps: each kind's seconds (STEP_SECONDS), an exhibit's extra artifacts,
+ * a video's own length (media.seconds), a knowledge check's questions (eraCheckQuestions: { [pathStepId]: n }).
+ */
+export function estimateMinutes(script, { eraCheckQuestions = {} } = {}) {
+  let seconds = 0
+  for (const step of script?.steps || []) {
+    if (!plain(step)) continue
+    if (step.kind === 'video' && Number.isFinite(step.media?.seconds) && step.media.seconds > 0) seconds += step.media.seconds
+    else if (step.kind === 'eraCheck') seconds += Math.max(1, questionsOf(step, eraCheckQuestions)) * ERA_CHECK_QUESTION_SECONDS
+    else seconds += STEP_SECONDS[step.kind] ?? 30
+    if (step.kind === 'exhibit') seconds += Math.max(0, (step.artifacts || []).length - 1) * EXTRA_ARTIFACT_SECONDS
+  }
+  return Math.round((seconds / 60) * 10) / 10
+}
+const questionsOf = (step, counts) => {
+  const fromMap = counts?.[step.pathStepId]
+  if (Number.isInteger(fromMap)) return fromMap
+  if (Array.isArray(step.questions)) return step.questions.length
+  return Number.isInteger(step.questionCount) ? step.questionCount : 0
+}
+
+// ---- near-duplicates (MinHash) ------------------------------------------------------------------------------------
+
+export const MINHASH_SIZE = 128
+const SHINGLE = 3
+const MASK = 0xffffffff
+
+/** The learner-visible words of a script (titles, headlines, bodies, prompts, choices), for duplicate detection. */
+export function courseText(script) {
+  const parts = []
+  const push = (value) => { if (typeof value === 'string') parts.push(value) }
+  for (const step of script?.steps || []) {
+    if (!plain(step)) continue
+    for (const key of ['title', 'kicker', 'headline', 'body', 'whatChanged', 'whyItMattered', 'prompt', 'reveal', 'summary', 'caption']) push(step[key])
+    for (const list of [step.options, step.choices, step.question?.choices]) for (const item of Array.isArray(list) ? list : []) push(item)
+    push(step.question?.prompt)
+    push(step.quote?.text)
+    if (step.beforeAfter) { push(step.beforeAfter.before); push(step.beforeAfter.after) }
+  }
+  return parts.join(' ')
+}
+
+// FNV-1a then a 32-bit mix: stable across runs and machines (a signature is stored and compared later).
+const fnv = (value) => {
+  let h = 0x811c9dc5
+  for (let i = 0; i < value.length; i++) { h ^= value.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0 }
+  return h >>> 0
+}
+const mix = (x, seed) => {
+  let h = (x ^ seed) >>> 0
+  h = Math.imul(h ^ (h >>> 16), 0x85ebca6b) >>> 0
+  h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35) >>> 0
+  return (h ^ (h >>> 16)) >>> 0
+}
+const SEEDS = Array.from({ length: MINHASH_SIZE }, (_, i) => mix(i + 1, 0x9e3779b9))
+
+/** A MinHash signature (MINHASH_SIZE numbers) of a text's word 3-grams. Empty text → []. */
+export function minhashSignature(value) {
+  const words = String(value ?? '').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').match(/[a-z0-9]+/g) || []
+  if (!words.length) return []
+  const shingles = new Set()
+  if (words.length < SHINGLE) shingles.add(fnv(words.join(' ')))
+  for (let i = 0; i + SHINGLE <= words.length; i++) shingles.add(fnv(words.slice(i, i + SHINGLE).join(' ')))
+  const signature = new Array(MINHASH_SIZE).fill(MASK)
+  for (const shingle of shingles) {
+    for (let k = 0; k < MINHASH_SIZE; k++) {
+      const h = mix(shingle, SEEDS[k])
+      if (h < signature[k]) signature[k] = h
+    }
+  }
+  return signature
+}
+
+/** The estimated Jaccard similarity of two signatures, 0 to 1 (0 when either is empty or they differ in size). */
+export function signatureSimilarity(a, b) {
+  if (!Array.isArray(a) || !Array.isArray(b) || !a.length || a.length !== b.length) return 0
+  let same = 0
+  for (let i = 0; i < a.length; i++) if (a[i] === b[i]) same++
+  return same / a.length
+}
+
+const signatureOf = (course) => (Array.isArray(course?.signature) ? course.signature : minhashSignature(course?.text ?? courseText(course?.script)))
+
+// ---- sources ------------------------------------------------------------------------------------------------------
+
+/** The share of a course's artifacts from reputable sources: primary counts 1, Wikipedia (secondary) counts 1/2. */
+export function reputableShare(script, sources = REPUTABLE_SOURCES) {
+  const artifacts = scriptArtifacts(script)
+  if (!artifacts.length) return 0
+  const score = artifacts.reduce((sum, artifact) => {
+    const tier = sourceTier(artifact.url, sources)
+    return sum + (tier === 'primary' ? 1 : tier === 'secondary' ? 0.5 : 0)
+  }, 0)
+  return score / artifacts.length
+}
+
+const byteLength = (value) => new TextEncoder().encode(value).length
+
+// ---- the checklist ------------------------------------------------------------------------------------------------
+
+/**
+ * Every check of the public course gate. input:
+ *   script            the full script (before splitScript: check phrases, verifiedAt and cites still in it)
+ *   course            the course record (its path), passed to validateScript; optional
+ *   minutes           the length the author picked: 10, 15 or 30
+ *   eraCheckQuestions { [pathStepId]: number of questions in that knowledge check }
+ *   sensitive         ['medical'|'legal'|'financial'] from the policy's verdict
+ *   rubric            { accuracy, clarity, depth, engagement, sources } scores 1 to 5 (or { scores: {...} })
+ *   ownCourses        the author's other courses: [{ id, title?, signature? | text? | script? }] → refuse at 0.85
+ *   otherCourses      other public courses, same shape → warn at 0.85
+ *   now               Date or ms (the checks' clock; verifiedAt must be within 24 hours of it)
+ *   config            { reputable, shorteners, spamHosts, domainAllowlist } to override the lists here
+ */
+export function courseQuality(input = {}) {
+  const { script, course = null, minutes, eraCheckQuestions = {}, sensitive = [], rubric = null, ownCourses = [], otherCourses = [], config = {} } = input
+  const now = input.now instanceof Date ? input.now.getTime() : Number.isFinite(input.now) ? input.now : Date.now()
+  const items = []
+  const item = (id, label, pass, { severity = 'error', detail, fixHint } = {}) => items.push({ id, label, pass: Boolean(pass), severity, ...(detail && { detail }), ...(!pass && fixHint && { fixHint }) })
+  const steps = Array.isArray(script?.steps) ? script.steps.filter(plain) : []
+  const eras = Array.isArray(script?.eras) ? script.eras.filter(plain) : []
+  const ofKind = (kind) => steps.filter((step) => step.kind === kind)
+
+  // schema and contrast
+  const valid = validateScript(script, course)
+  const contrast = valid.problems.filter((p) => p.code === 'contrast')
+  const schema = valid.problems.filter((p) => p.code !== 'contrast')
+  item('schema', 'The course follows the course format', schema.length === 0, {
+    detail: schema.slice(0, 5).map((p) => p.message).join(' '),
+    fixHint: 'Revise the steps named here so each has every field its kind needs.',
+  })
+  item('contrast', 'Every section is easy to read (WCAG AA contrast)', contrast.length === 0, {
+    detail: contrast.slice(0, 3).map((p) => p.message).join(' '),
+    fixHint: 'Pick one of the ready palettes for that section, or darken the background.',
+  })
+
+  // length
+  const length = COURSE_LENGTHS.includes(minutes) ? minutes : null
+  item('length', 'The course is 10, 15 or 30 minutes', length !== null, { fixHint: 'Pick 10, 15 or 30 minutes.' })
+  const mins = LENGTH_MINIMUMS[length ?? 10]
+  const sectionsWithExhibits = eras.filter((era) => steps.some((step) => step.era === era.id && step.kind === 'exhibit'))
+  item('steps', `At least ${mins.steps} steps`, steps.length >= mins.steps, { detail: `${steps.length} steps.`, fixHint: `Add ${Math.max(0, mins.steps - steps.length)} more steps: exhibits, papers, videos or questions.` })
+  item('exhibits', `At least ${mins.exhibits} exhibits`, ofKind('exhibit').length >= mins.exhibits, { detail: `${ofKind('exhibit').length} exhibits.`, fixHint: `Add ${Math.max(0, mins.exhibits - ofKind('exhibit').length)} more exhibits, each with a source.` })
+  item('sections', `At least ${mins.sections} sections`, sectionsWithExhibits.length >= mins.sections, { detail: `${sectionsWithExhibits.length} sections with an exhibit.`, fixHint: 'Split the course into more sections, each with at least one exhibit.' })
+
+  // knowledge checks per section
+  const shortChecks = sectionsWithExhibits.filter((era) => {
+    const checks = steps.filter((step) => step.era === era.id && step.kind === 'eraCheck')
+    return !checks.some((step) => questionsOf(step, eraCheckQuestions) >= QUALITY_LIMITS.eraCheckQuestions)
+  })
+  item('era_checks', `A knowledge check of ${QUALITY_LIMITS.eraCheckQuestions} or more questions in each section`, sectionsWithExhibits.length > 0 && shortChecks.length === 0, {
+    detail: shortChecks.length ? `Missing or short in: ${shortChecks.map((era) => era.title || era.id).join(', ')}.` : undefined,
+    fixHint: `End each section with a knowledge check of at least ${QUALITY_LIMITS.eraCheckQuestions} questions.`,
+  })
+
+  // engagement and finale
+  const engagement = steps.filter((step) => ENGAGEMENT_KINDS.includes(step.kind)).length
+  item('engagement', `At least ${QUALITY_LIMITS.engagementSteps} polls, confidence checks or predictions`, engagement >= QUALITY_LIMITS.engagementSteps, { detail: `${engagement} found.`, fixHint: 'Add a poll or a "predict what happened" question between exhibits.' })
+  item('finale', 'The course ends with a finale', steps.length > 0 && steps[steps.length - 1].kind === 'finale', { fixHint: 'Add a finale step at the end that sums up what the learner now knows.' })
+
+  // artifacts per exhibit and cites
+  const bareExhibits = ofKind('exhibit').filter((step) => !Array.isArray(step.artifacts) || step.artifacts.length < 1)
+  item('exhibit_sources', 'Every exhibit cites at least one source', bareExhibits.length === 0, { detail: bareExhibits.length ? `No source: ${bareExhibits.map((s) => s.id).join(', ')}.` : undefined, fixHint: 'Attach a verified source to each exhibit, or drop the exhibit.' })
+  const artifactUrls = new Set(scriptArtifacts(script).map((a) => a.url))
+  const uncited = steps.filter((step) => (step.kind === 'check' || step.kind === 'predict') && (!Array.isArray(step.cites) || !step.cites.length || step.cites.some((url) => !artifactUrls.has(url))))
+  item('cites', 'Every question and prediction cites a source in the course', uncited.length === 0, { detail: uncited.length ? `Missing or unknown cite: ${uncited.map((s) => s.id).join(', ')}.` : undefined, fixHint: 'Point each question at the source it is drawn from (one of the course\'s artifacts).' })
+
+  // freshness of verification
+  const verifiable = [...scriptArtifacts(script).map((a) => ({ what: a.title || a.url, at: a.verifiedAt })), ...ofKind('video').map((s) => ({ what: s.media?.title || s.id, at: s.media?.verifiedAt }))]
+  const stale = verifiable.filter(({ at }) => {
+    const t = Date.parse(at)
+    return !Number.isFinite(t) || t > now + 5 * 60 * 1000 || now - t > QUALITY_LIMITS.verifiedHours * 3600 * 1000
+  })
+  item('verified', `Every source and video was checked in the last ${QUALITY_LIMITS.verifiedHours} hours`, verifiable.length > 0 && stale.length === 0, { detail: stale.length ? `Not checked recently: ${stale.slice(0, 5).map((s) => s.what).join('; ')}.` : undefined, fixHint: 'Run the source check again before publishing.' })
+
+  // time estimate
+  const estimate = estimateMinutes(script, { eraCheckQuestions })
+  const within = length !== null && Math.abs(estimate - length) <= length * QUALITY_LIMITS.timeTolerance
+  item('time', `The estimated time is within ${Math.round(QUALITY_LIMITS.timeTolerance * 100)}% of ${length ?? '?'} minutes`, within, { detail: `About ${estimate} minutes.`, fixHint: estimate > (length ?? 0) ? 'Trim steps or pick a longer course.' : 'Add steps or pick a shorter course.' })
+
+  // link hygiene
+  const shorteners = config.shorteners || SHORTENER_HOSTS
+  const spamHosts = config.spamHosts || SPAM_HOSTS
+  const allowlist = config.domainAllowlist || DOMAIN_ALLOWLIST
+  const links = scriptLinks(script)
+  const short = links.filter(({ url }) => shorteners.some((entry) => hostMatches(hostOf(url), entry)))
+  const tracked = links.filter(({ url }) => hasTracking(url))
+  const spam = links.filter(({ url }) => {
+    const host = hostOf(url)
+    const full = host + (parse(url)?.pathname || '')
+    return spamHosts.some((entry) => (entry.includes('/') ? full.startsWith(entry) : hostMatches(host, entry)))
+  })
+  const perDomain = new Map()
+  for (const url of artifactUrls) {
+    const domain = registrableDomain(url)
+    if (domain) perDomain.set(domain, (perDomain.get(domain) || 0) + 1)
+  }
+  const crowded = [...perDomain].filter(([domain, n]) => n > QUALITY_LIMITS.perDomain && !allowlist.some((entry) => hostMatches(domain, entry) || domain === entry))
+  const hygieneDetail = [
+    short.length && `Shortened links: ${short.map((l) => l.url).join(', ')}.`,
+    tracked.length && `Tracking tags: ${tracked.map((l) => l.url).join(', ')}.`,
+    spam.length && `Hosts we don't cite: ${[...new Set(spam.map((l) => hostOf(l.url)))].join(', ')}.`,
+    crowded.length && `Too many sources from one site: ${crowded.map(([d, n]) => `${d} (${n})`).join(', ')}.`,
+  ].filter(Boolean).join(' ')
+  item('links', 'Links are clean: full addresses, no tracking tags, varied sites', !short.length && !tracked.length && !spam.length && !crowded.length, {
+    detail: hygieneDetail || undefined,
+    fixHint: `Link to the page itself, drop utm/ref/aff tags, and cite at most ${QUALITY_LIMITS.perDomain} sources from any one site.`,
+  })
+
+  // sensitive topics
+  const kinds = (Array.isArray(sensitive) ? sensitive : [sensitive]).filter((kind) => SENSITIVE_KINDS.includes(kind))
+  if (kinds.length) {
+    const chapters = ofKind('chapter').map((step) => `${text(step.headline)} ${text(step.body)}`)
+    const missing = kinds.filter((kind) => !chapters.some((body) => body.includes(DISCLAIMER_TEXT[kind])))
+    item('disclaimer', 'A sensitive topic opens with its disclaimer', missing.length === 0, { detail: missing.length ? `Missing: ${missing.map((k) => DISCLAIMER_TEXT[k]).join(' ')}` : undefined, fixHint: 'Add a chapter near the start whose text begins with the disclaimer.' })
+    const share = reputableShare(script, config.reputable || REPUTABLE_SOURCES)
+    item('reputable', `At least ${Math.round(QUALITY_LIMITS.reputableShare * 100)}% of sources are reputable`, share >= QUALITY_LIMITS.reputableShare, { detail: `${Math.round(share * 100)}% reputable.`, fixHint: 'Swap sources for government, university, health-body or journal pages.' })
+  }
+
+  // near-duplicates
+  const mine = minhashSignature(courseText(script))
+  const closest = (list) => list.map((other) => ({ other, score: signatureSimilarity(mine, signatureOf(other)) })).sort((a, b) => b.score - a.score)[0] || null
+  const ownHit = closest(ownCourses)
+  item('duplicate_own', 'Not a copy of one of your own courses', !ownHit || ownHit.score < QUALITY_LIMITS.duplicate, { detail: ownHit && ownHit.score >= QUALITY_LIMITS.duplicate ? `${Math.round(ownHit.score * 100)}% like "${ownHit.other.title || ownHit.other.id}".` : undefined, fixHint: 'Update your existing course instead, or take this one in a new direction.' })
+  const otherHit = closest(otherCourses)
+  item('duplicate_other', 'Not a near copy of another public course', !otherHit || otherHit.score < QUALITY_LIMITS.duplicate, { severity: 'warn', detail: otherHit && otherHit.score >= QUALITY_LIMITS.duplicate ? `${Math.round(otherHit.score * 100)}% like "${otherHit.other.title || otherHit.other.id}".` : undefined, fixHint: 'Give it your own angle so it adds something new.' })
+
+  // size
+  let size = Infinity
+  try { size = byteLength(JSON.stringify(splitScript(script).script)) } catch { /* not a script: schema already failed */ }
+  item('size', `The course is ${Math.round(QUALITY_LIMITS.sizeBytes / 1024)} KB or less`, size <= QUALITY_LIMITS.sizeBytes, { detail: Number.isFinite(size) ? `${Math.round(size / 1024)} KB.` : undefined, fixHint: 'Shorten long bodies or drop a section.' })
+
+  // rubric
+  const scores = plain(rubric?.scores) ? rubric.scores : plain(rubric) ? rubric : null
+  const values = scores ? RUBRIC_KEYS.map((key) => scores[key]) : []
+  const scored = values.length === RUBRIC_KEYS.length && values.every((v) => Number.isFinite(v) && v >= 1 && v <= 5)
+  const low = scored ? RUBRIC_KEYS.filter((key) => scores[key] < QUALITY_LIMITS.rubricMin) : []
+  const mean = scored ? values.reduce((a, b) => a + b, 0) / values.length : 0
+  item('rubric', `Quality review: every score ${QUALITY_LIMITS.rubricMin}+ and an average of ${QUALITY_LIMITS.rubricMean}+`, scored && !low.length && mean >= QUALITY_LIMITS.rubricMean, {
+    detail: !scored ? 'Not reviewed yet.' : `Average ${mean.toFixed(1)}${low.length ? `; low: ${low.join(', ')}` : ''}.`,
+    fixHint: !scored ? 'Run the quality review.' : low.length ? `Revise for ${low.join(' and ')}.` : 'Revise the weakest steps and review again.',
+  })
+
+  const ok = items.every((entry) => entry.pass || entry.severity !== 'error')
+  return { ok, items, estimateMinutes: estimate, signature: mine }
+}
+
+/** The checklist's failing items, errors first: what the builder shows under "Before you publish". */
+export const failingItems = (result) => (result?.items || []).filter((entry) => !entry.pass).sort((a, b) => (a.severity === b.severity ? 0 : a.severity === 'error' ? -1 : 1))
