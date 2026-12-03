@@ -1,0 +1,11 @@
+{
+  "projects": [
+    {
+      "name": "projects/415104041264",
+      "parent": "organizations/1234567",
+      "projectId": "shop-dev",
+      "state": "ACTIVE",
+      "displayName": "Shop (dev)"
+    }
+  ]
+}

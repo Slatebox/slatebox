@@ -1,0 +1,21 @@
+{
+  "projects": [
+    {
+      "name": "projects/415104041262",
+      "parent": "organizations/1234567",
+      "projectId": "shop-prod",
+      "state": "ACTIVE",
+      "displayName": "Shop (prod)",
+      "createTime": "2024-03-01T10:00:00.000Z",
+      "etag": "W/\"a1\""
+    },
+    {
+      "name": "projects/415104041263",
+      "parent": "folders/998",
+      "projectId": "old-trial",
+      "state": "DELETE_REQUESTED",
+      "displayName": "Old trial"
+    }
+  ],
+  "nextPageToken": "proj-page-2"
+}

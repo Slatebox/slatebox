@@ -1,0 +1,30 @@
+{
+  "services": [
+    {
+      "name": "projects/shop-dev/locations/us-east1/services/dev-api",
+      "uri": "https://dev-api-abc-ue.a.run.app",
+      "ingress": "INGRESS_TRAFFIC_ALL",
+      "template": {
+        "containers": [
+          {
+            "image": "us-docker.pkg.dev/shop-dev/app/api@sha256:abc123",
+            "env": [
+              {
+                "name": "STRIPE_KEY",
+                "value": "sk_test_run_env_secret"
+              }
+            ]
+          }
+        ],
+        "vpcAccess": {
+          "networkInterfaces": [
+            {
+              "network": "default",
+              "subnetwork": "default"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

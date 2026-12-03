@@ -1,0 +1,17 @@
+{
+  "error": {
+    "code": 403,
+    "message": "Cloud Asset API has not been used in project 415104041264 before or it is disabled.",
+    "status": "PERMISSION_DENIED",
+    "details": [
+      {
+        "@type": "type.googleapis.com/google.rpc.ErrorInfo",
+        "reason": "SERVICE_DISABLED",
+        "domain": "googleapis.com",
+        "metadata": {
+          "service": "cloudasset.googleapis.com"
+        }
+      }
+    ]
+  }
+}

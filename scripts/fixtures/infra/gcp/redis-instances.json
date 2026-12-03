@@ -1,0 +1,13 @@
+{
+  "instances": [
+    {
+      "name": "projects/shop-dev/locations/us-east1/instances/dev-cache",
+      "tier": "BASIC",
+      "memorySizeGb": 1,
+      "redisVersion": "REDIS_7_0",
+      "authorizedNetwork": "projects/shop-dev/global/networks/default",
+      "state": "READY",
+      "authString": "never-here"
+    }
+  ]
+}

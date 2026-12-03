@@ -1,0 +1,36 @@
+{
+  "clusters": [
+    {
+      "name": "dev-gke",
+      "location": "us-east1-b",
+      "zone": "us-east1-b",
+      "status": "RUNNING",
+      "currentMasterVersion": "1.30.5-gke.1014001",
+      "currentNodeCount": 3,
+      "network": "default",
+      "subnetwork": "default",
+      "masterAuth": {
+        "clusterCaCertificate": "LS0tLS1CRUdJTi-not-copied"
+      },
+      "endpoint": "34.0.0.1",
+      "nodePools": [
+        {
+          "name": "pool-a",
+          "version": "1.30.5-gke.1014001",
+          "initialNodeCount": 3,
+          "config": {
+            "machineType": "e2-standard-4",
+            "serviceAccount": "default"
+          },
+          "autoscaling": {
+            "enabled": true,
+            "minNodeCount": 1,
+            "maxNodeCount": 5
+          },
+          "status": "RUNNING"
+        }
+      ],
+      "selfLink": "https://container.googleapis.com/v1/projects/shop-dev/zones/us-east1-b/clusters/dev-gke"
+    }
+  ]
+}

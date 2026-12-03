@@ -1,0 +1,13 @@
+{
+  "kind": "storage#buckets",
+  "items": [
+    {
+      "kind": "storage#bucket",
+      "id": "shop-dev-uploads",
+      "name": "shop-dev-uploads",
+      "location": "US-EAST1",
+      "locationType": "region",
+      "storageClass": "STANDARD"
+    }
+  ]
+}

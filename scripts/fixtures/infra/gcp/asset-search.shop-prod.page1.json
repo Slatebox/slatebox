@@ -1,0 +1,71 @@
+{
+  "results": [
+    {
+      "name": "//compute.googleapis.com/projects/shop-prod/global/networks/prod-vpc",
+      "assetType": "compute.googleapis.com/Network",
+      "project": "projects/415104041262",
+      "displayName": "prod-vpc",
+      "location": "global",
+      "parentFullResourceName": "//cloudresourcemanager.googleapis.com/projects/shop-prod",
+      "parentAssetType": "cloudresourcemanager.googleapis.com/Project",
+      "labels": {
+        "team": "platform"
+      }
+    },
+    {
+      "name": "//compute.googleapis.com/projects/shop-prod/regions/us-central1/subnetworks/prod-us",
+      "assetType": "compute.googleapis.com/Subnetwork",
+      "project": "projects/415104041262",
+      "displayName": "prod-us",
+      "location": "us-central1",
+      "parentFullResourceName": "//cloudresourcemanager.googleapis.com/projects/shop-prod"
+    },
+    {
+      "name": "//compute.googleapis.com/projects/shop-prod/zones/us-central1-a/instances/web-1",
+      "assetType": "compute.googleapis.com/Instance",
+      "project": "projects/415104041262",
+      "displayName": "web-1",
+      "location": "us-central1-a",
+      "state": "RUNNING",
+      "labels": {
+        "secret-ish": "do-not-copy"
+      },
+      "networkTags": [
+        "http-server"
+      ],
+      "additionalAttributes": {
+        "machineType": "https://www.googleapis.com/compute/v1/projects/shop-prod/zones/us-central1-a/machineTypes/e2-medium",
+        "internalIPs": [
+          "10.0.0.2"
+        ],
+        "externalIPs": [
+          "34.1.2.3"
+        ],
+        "networkInterfaceNetworks": [
+          "https://www.googleapis.com/compute/v1/projects/shop-prod/global/networks/prod-vpc"
+        ],
+        "networkInterfaceSubnetworks": [
+          "https://www.googleapis.com/compute/v1/projects/shop-prod/regions/us-central1/subnetworks/prod-us"
+        ]
+      },
+      "parentFullResourceName": "//cloudresourcemanager.googleapis.com/projects/shop-prod"
+    },
+    {
+      "name": "//compute.googleapis.com/projects/shop-prod/zones/europe-west1-b/instances/eu-worker",
+      "assetType": "compute.googleapis.com/Instance",
+      "project": "projects/415104041262",
+      "displayName": "eu-worker",
+      "location": "europe-west1-b",
+      "state": "RUNNING",
+      "parentFullResourceName": "//cloudresourcemanager.googleapis.com/projects/shop-prod"
+    },
+    {
+      "name": "//iam.googleapis.com/projects/shop-prod/serviceAccounts/123",
+      "assetType": "iam.googleapis.com/ServiceAccount",
+      "project": "projects/415104041262",
+      "displayName": "not drawn",
+      "location": "global"
+    }
+  ],
+  "nextPageToken": "asset-page-2"
+}

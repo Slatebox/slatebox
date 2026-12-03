@@ -1,0 +1,62 @@
+{
+  "results": [
+    {
+      "name": "//container.googleapis.com/projects/shop-prod/locations/us-central1/clusters/prod-gke",
+      "assetType": "container.googleapis.com/Cluster",
+      "project": "projects/415104041262",
+      "displayName": "prod-gke",
+      "location": "us-central1",
+      "state": "RUNNING",
+      "parentFullResourceName": "//cloudresourcemanager.googleapis.com/projects/shop-prod"
+    },
+    {
+      "name": "//container.googleapis.com/projects/shop-prod/locations/us-central1/clusters/prod-gke/nodePools/default-pool",
+      "assetType": "container.googleapis.com/NodePool",
+      "project": "projects/415104041262",
+      "displayName": "default-pool",
+      "location": "us-central1",
+      "parentFullResourceName": "//container.googleapis.com/projects/shop-prod/locations/us-central1/clusters/prod-gke"
+    },
+    {
+      "name": "//container.googleapis.com/projects/shop-prod/locations/us-central1/clusters/prod-gke/k8s/namespaces/shop",
+      "assetType": "k8s.io/Namespace",
+      "project": "projects/415104041262",
+      "displayName": "shop",
+      "location": "us-central1",
+      "parentFullResourceName": "//container.googleapis.com/projects/shop-prod/locations/us-central1/clusters/prod-gke"
+    },
+    {
+      "name": "//container.googleapis.com/projects/shop-prod/locations/us-central1/clusters/prod-gke/k8s/namespaces/shop/apps/deployments/checkout",
+      "assetType": "apps.k8s.io/Deployment",
+      "project": "projects/415104041262",
+      "displayName": "checkout",
+      "location": "us-central1",
+      "parentFullResourceName": "//container.googleapis.com/projects/shop-prod/locations/us-central1/clusters/prod-gke/k8s/namespaces/shop"
+    },
+    {
+      "name": "//cloudsql.googleapis.com/projects/shop-prod/instances/orders-db",
+      "assetType": "sqladmin.googleapis.com/Instance",
+      "project": "projects/415104041262",
+      "displayName": "orders-db",
+      "location": "us-central1",
+      "state": "RUNNABLE",
+      "additionalAttributes": {
+        "databaseVersion": "POSTGRES_15"
+      }
+    },
+    {
+      "name": "//storage.googleapis.com/shop-prod-assets",
+      "assetType": "storage.googleapis.com/Bucket",
+      "project": "projects/415104041262",
+      "displayName": "shop-prod-assets",
+      "location": "US"
+    },
+    {
+      "name": "//run.googleapis.com/projects/shop-prod/locations/us-central1/services/api",
+      "assetType": "run.googleapis.com/Service",
+      "project": "projects/415104041262",
+      "displayName": "api",
+      "location": "us-central1"
+    }
+  ]
+}

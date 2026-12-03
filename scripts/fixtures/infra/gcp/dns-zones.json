@@ -1,0 +1,17 @@
+{
+  "managedZones": [
+    {
+      "kind": "dns#managedZone",
+      "name": "dev-internal",
+      "dnsName": "dev.internal.",
+      "visibility": "private",
+      "privateVisibilityConfig": {
+        "networks": [
+          {
+            "networkUrl": "https://www.googleapis.com/compute/v1/projects/shop-dev/global/networks/default"
+          }
+        ]
+      }
+    }
+  ]
+}

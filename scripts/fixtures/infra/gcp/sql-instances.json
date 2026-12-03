@@ -1,0 +1,22 @@
+{
+  "items": [
+    {
+      "kind": "sql#instance",
+      "name": "dev-db",
+      "databaseVersion": "MYSQL_8_0",
+      "region": "us-east1",
+      "state": "RUNNABLE",
+      "connectionName": "shop-dev:us-east1:dev-db",
+      "settings": {
+        "tier": "db-f1-micro",
+        "availabilityType": "ZONAL",
+        "ipConfiguration": {
+          "privateNetwork": "projects/shop-dev/global/networks/default",
+          "ipv4Enabled": false
+        }
+      },
+      "rootPassword": "never-here",
+      "selfLink": "https://sqladmin.googleapis.com/v1/projects/shop-dev/instances/dev-db"
+    }
+  ]
+}

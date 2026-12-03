@@ -14,6 +14,7 @@
 //   google     google://drive   its integration row (google.mjs makes it with the sign-in)
 //   classroom  google://classroom  its classroomLinks row (the app's server/classroom)
 //   slack      slack://workspace its integration row (slack.mjs keep makes it with the sign-in)
+//   googlecloud google://cloud  its integration row (infra/gcp-connect.mjs makes it with the sign-in)
 //   linear     linear://workspace  its linearAccounts row (no integration row)
 //   miro       miro://account   its miroAccounts row (no integration row)
 //   canva      canva://account  its canvaAccounts row (no integration row)
@@ -29,6 +30,7 @@ export const CANVA_ACCOUNT_ADDRESS = 'canva://account'
 export const VANTA_ACCOUNT_ADDRESS = 'vanta://documents'
 export const EVIDENCE_PREFIX = 'evidence://'
 export const CLASSROOM_ACCOUNT_ADDRESS = 'google://classroom'
+export const GOOGLE_CLOUD_ADDRESS = 'google://cloud'
 
 /** The kind of sign-in an address is (see above): 'mcp', 'google', …, or 'unknown'. */
 export function credentialKind(address) {
@@ -37,6 +39,7 @@ export function credentialKind(address) {
   if (value === NATIVE_ADDRESSES.googledrive) return 'google'
   if (value === NATIVE_ADDRESSES.slack) return 'slack'
   if (value === CLASSROOM_ACCOUNT_ADDRESS) return 'classroom'
+  if (value === GOOGLE_CLOUD_ADDRESS) return 'googlecloud'
   if (value === LINEAR_ACCOUNT_ADDRESS) return 'linear'
   if (value === MIRO_ACCOUNT_ADDRESS) return 'miro'
   if (value === CANVA_ACCOUNT_ADDRESS) return 'canva'
@@ -46,7 +49,7 @@ export function credentialKind(address) {
 }
 
 // Kinds whose only record is their integration row (the sweep checks that first).
-const INTEGRATION_ONLY = new Set(['mcp', 'google', 'slack'])
+const INTEGRATION_ONLY = new Set(['mcp', 'google', 'slack', 'googlecloud'])
 
 /**
  * accounts: { linear: { get(userId) }, miro: { get(userId) }, vanta: { get(userId) }, classroom?: { get(userId) },

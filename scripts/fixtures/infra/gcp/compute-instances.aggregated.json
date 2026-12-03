@@ -1,0 +1,49 @@
+{
+  "kind": "compute#instanceAggregatedList",
+  "id": "projects/shop-dev/aggregated/instances",
+  "items": {
+    "zones/us-east1-b": {
+      "instances": [
+        {
+          "kind": "compute#instance",
+          "id": "8812",
+          "name": "dev-web",
+          "zone": "https://www.googleapis.com/compute/v1/projects/shop-dev/zones/us-east1-b",
+          "machineType": "https://www.googleapis.com/compute/v1/projects/shop-dev/zones/us-east1-b/machineTypes/e2-small",
+          "status": "RUNNING",
+          "networkInterfaces": [
+            {
+              "network": "https://www.googleapis.com/compute/v1/projects/shop-dev/global/networks/default",
+              "subnetwork": "https://www.googleapis.com/compute/v1/projects/shop-dev/regions/us-east1/subnetworks/default",
+              "networkIP": "10.142.0.2",
+              "accessConfigs": [
+                {
+                  "natIP": "35.1.1.1"
+                }
+              ]
+            }
+          ],
+          "metadata": {
+            "items": [
+              {
+                "key": "startup-script",
+                "value": "export DB_PASSWORD=hunter2-startup"
+              }
+            ]
+          },
+          "labels": {
+            "env": "dev"
+          },
+          "selfLink": "https://www.googleapis.com/compute/v1/projects/shop-dev/zones/us-east1-b/instances/dev-web"
+        }
+      ]
+    },
+    "zones/us-east1-c": {
+      "warning": {
+        "code": "NO_RESULTS_ON_PAGE",
+        "message": "There are no results for scope 'zones/us-east1-c' on this page."
+      }
+    }
+  },
+  "selfLink": "https://www.googleapis.com/compute/v1/projects/shop-dev/aggregated/instances"
+}

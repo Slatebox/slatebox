@@ -1,0 +1,27 @@
+{
+  "kind": "compute#forwardingRuleAggregatedList",
+  "items": {
+    "regions/us-east1": {
+      "forwardingRules": [
+        {
+          "kind": "compute#forwardingRule",
+          "name": "dev-ilb",
+          "region": "https://www.googleapis.com/compute/v1/projects/shop-dev/regions/us-east1",
+          "IPAddress": "10.142.0.9",
+          "IPProtocol": "TCP",
+          "portRange": "80-80",
+          "loadBalancingScheme": "INTERNAL",
+          "backendService": "https://www.googleapis.com/compute/v1/projects/shop-dev/regions/us-east1/backendServices/dev-backend",
+          "network": "https://www.googleapis.com/compute/v1/projects/shop-dev/global/networks/default",
+          "subnetwork": "https://www.googleapis.com/compute/v1/projects/shop-dev/regions/us-east1/subnetworks/default",
+          "selfLink": "https://www.googleapis.com/compute/v1/projects/shop-dev/regions/us-east1/forwardingRules/dev-ilb"
+        }
+      ]
+    },
+    "global": {
+      "warning": {
+        "code": "NO_RESULTS_ON_PAGE"
+      }
+    }
+  }
+}
