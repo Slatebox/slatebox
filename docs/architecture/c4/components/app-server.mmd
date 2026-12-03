@@ -1,4 +1,4 @@
-%% slatebox:376a4b7f2e rev:8 hash:8326bf3925d52107
+%% slatebox:376a4b7f2e rev:11 hash:a3c3c76083a29dbe
 flowchart LR
   ga_2bvxn4gkzayh["Live collaboration service"]
   subgraph ga_53ynn4ypeisi[" "]
@@ -7,20 +7,20 @@ flowchart LR
     ga_7qi2wow6xl4l["Icons from Noun Project (public domain): Cloud by Khulqi Rosyid, Gear by Max Hancock, Lightning Bolt by Robin Locksley, Network by Noun Project, Package by zahrotul fuadah, Server by YOSHA, Speedometer by Rizalwale, code by BlockSurvey, padlock by HideMaru, website by Selot Lo."]
     ga_eraiw43ak3b5["Not drawn: more links between these parts; single-import links; also used: MongoDB."]
     ga_ishftbkfeffv["As of Slatebox/slatebox @ 9dffae5"]
-    ga_lah3nxml4m5r["App server: It serves the app, its methods and its API. Each part links to its folder on GitHub."]
+    ga_lah3nxml4m5r["App server: It serves the app, its methods and its API. A part with modules opens them; the others link to their folder on GitHub."]
     ga_qzd4nyyqt3cm["Up: Containers: Slatebox ›"]
   end
   subgraph ga_543y6tekcjko["App server [Meteor on Node]"]
-    ga_5ae54xmkw7ye["Enterprise Platform and Integrations"]
+    ga_5ae54xmkw7ye["Enterprise Platform and Integrations<br>12 modules ›"]
     ga_dfz526xkxquy["Live Voice and Metering"]
-    ga_etlczwefh77u("Boards Library and Content")
-    ga_hwfpbortj3dw[/"Shared API Code"/]
+    ga_etlczwefh77u("Boards Library and Content<br>7 modules ›")
+    ga_hwfpbortj3dw[/"Shared API Code<br>7 modules ›"/]
     ga_intxbbb2poqb["AI Agents and Control"]
     ga_oqp5c77knq3y["Recipes and Templates"]
-    ga_rlcfioert2a4["Audit Security and Licensing"]
+    ga_rlcfioert2a4["Audit Security and Licensing<br>5 modules ›"]
     ga_sapxdgd2sdxk["Accounts and Identity"]
-    ga_wdveqj5iejtf["Diagrams and Architecture"]
-    ga_wyv5vl6vh2pi[/"Core Server and Methods"/]
+    ga_wdveqj5iejtf["Diagrams and Architecture<br>5 modules ›"]
+    ga_wyv5vl6vh2pi[/"Core Server and Methods<br>12 modules ›"/]
   end
   ga_dt4nsc42i5oy["Work tools"]
   ga_eqresjlaffil["Model providers"]
@@ -45,18 +45,18 @@ flowchart LR
   ga_wyv5vl6vh2pi -->|"charges and meters [HTTPS]"| ga_j3j2qfd6trlp
   ga_wyv5vl6vh2pi -->|"hosts calls [HTTPS]"| ga_qkdv433onqxk
   ga_wyv5vl6vh2pi -->|"uses"| ga_rlcfioert2a4
-  click ga_5ae54xmkw7ye "https://github.com/Slatebox/slatebox/tree/main/enterprise/server" _blank
+  click ga_5ae54xmkw7ye "https://app.slatebox.com/canvas/eaa86e65f1" _blank
   click ga_6n7av7y7zmqf "https://app.slatebox.com/canvas/37dca0bc1c" _blank
   click ga_7qi2wow6xl4l "https://thenounproject.com" _blank
-  click ga_etlczwefh77u "https://github.com/Slatebox/slatebox/tree/main/web/app/server" _blank
-  click ga_hwfpbortj3dw "https://github.com/Slatebox/slatebox/tree/main/web/app/imports/api/common" _blank
+  click ga_etlczwefh77u "https://app.slatebox.com/canvas/30d50903fd" _blank
+  click ga_hwfpbortj3dw "https://app.slatebox.com/canvas/a999d0563f" _blank
   click ga_intxbbb2poqb "https://github.com/Slatebox/slatebox/tree/main/web/app/server" _blank
   click ga_ishftbkfeffv "https://github.com/Slatebox/slatebox/commit/9dffae51d8b33f73031b84838d6b7cc839b1e0ec" _blank
   click ga_kl7cqwgxwwzy "https://app.slatebox.com/canvas/eb6e22081c" _blank
   click ga_oqp5c77knq3y "https://github.com/Slatebox/slatebox/tree/main/enterprise" _blank
   click ga_qzd4nyyqt3cm "https://app.slatebox.com/canvas/04a0a3993e" _blank
   click ga_rhv4wnbz5f5f "https://app.slatebox.com/canvas/c4a1159282" _blank
-  click ga_rlcfioert2a4 "https://github.com/Slatebox/slatebox/tree/main/web/app/server" _blank
+  click ga_rlcfioert2a4 "https://app.slatebox.com/canvas/f8d962c759" _blank
   click ga_sapxdgd2sdxk "https://github.com/Slatebox/slatebox/tree/main/web/app/server" _blank
-  click ga_wdveqj5iejtf "https://github.com/Slatebox/slatebox/tree/main/web/app/imports" _blank
-  click ga_wyv5vl6vh2pi "https://github.com/Slatebox/slatebox/tree/main/web/app/server" _blank
+  click ga_wdveqj5iejtf "https://app.slatebox.com/canvas/0b1b0fc8b0" _blank
+  click ga_wyv5vl6vh2pi "https://app.slatebox.com/canvas/222a4f04b3" _blank

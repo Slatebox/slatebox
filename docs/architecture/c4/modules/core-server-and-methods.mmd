@@ -1,0 +1,55 @@
+%% slatebox:222a4f04b3 rev:2 hash:3b38bc351a82c23e
+flowchart LR
+  subgraph ga_53ynn4ypeisi[" "]
+    ga_6jb6ffnq43nd["Modules: Core Server and Methods"]
+    ga_6n7av7y7zmqf["System context: Slatebox ›"]
+    ga_7qi2wow6xl4l["Icons from Noun Project (public domain): Cloud by Khulqi Rosyid, Package by zahrotul fuadah, Server by YOSHA, code by BlockSurvey, hierarchy by Stephen Copinger."]
+    ga_anwv7nj4frzp["22 smaller folders are shown together as one box."]
+    ga_eraiw43ak3b5["Not drawn: more imports between these folders."]
+    ga_ishftbkfeffv["As of Slatebox/slatebox @ 9dffae5"]
+    ga_lah3nxml4m5r["Core Server and Methods: Runs the main Meteor server, its actions, methods, and core app services. Each box is one area of its code, with what it holds, and links to its folder on GitHub."]
+    ga_qzd4nyyqt3cm["Containers: Slatebox ›"]
+    ga_wkv3fycacrm2["Up: Components: App server ›"]
+  end
+  subgraph ga_wbw7k6mtdy5v["Core Server and Methods"]
+    ga_3tqulkn7xqmy("Migrations<br>AI control and slate migrations")
+    ga_65yqnd6r36cv["Server Core<br>Core server files, auth, routes"]
+    ga_7rdaqtbxmlvz("Mobile Support<br>Phone discovery, methods and links")
+    ga_a63tf6nuh52m["Update Service<br>GitHub update feed, policy, verification"]
+    ga_btcvnaaxkgfu["Install Registrations<br>Installation registration and statistics"]
+    ga_djsavcbrnuw3["+22 more folders"]
+    ga_m3wr2lzttbwx["Slate Ideas<br>Slate ideas core and feed"]
+    ga_mukiwp2qtj4t["Shared Code<br>Shared utilities across server code"]
+    ga_t54u63vyhif7("Personal<br>Personal core and slate opening")
+    ga_tuxgsiq6763n["Instance Identity<br>Identity, description, version and summary"]
+    ga_yciwpmsgod5l[/"Meteor Methods<br>Methods for business, canvases, emails"/]
+    ga_yzzmkkfehe3i["API Actions<br>API routes, exports, rate limiting"]
+  end
+  ga_65yqnd6r36cv <-->|"uses / reads and writes"| ga_djsavcbrnuw3
+  ga_65yqnd6r36cv -->|"uses"| ga_mukiwp2qtj4t
+  ga_65yqnd6r36cv <-->|"calls / reads and writes"| ga_yciwpmsgod5l
+  ga_btcvnaaxkgfu -->|"reads and writes"| ga_65yqnd6r36cv
+  ga_djsavcbrnuw3 -->|"uses"| ga_mukiwp2qtj4t
+  ga_yciwpmsgod5l <-->|"uses / calls"| ga_djsavcbrnuw3
+  ga_yciwpmsgod5l <-->|"uses / calls"| ga_mukiwp2qtj4t
+  ga_yzzmkkfehe3i -->|"reads and writes"| ga_65yqnd6r36cv
+  ga_yzzmkkfehe3i -->|"uses"| ga_djsavcbrnuw3
+  ga_yzzmkkfehe3i -->|"uses"| ga_mukiwp2qtj4t
+  ga_yzzmkkfehe3i <-->|"calls / reads and writes"| ga_yciwpmsgod5l
+  click ga_3tqulkn7xqmy "https://github.com/Slatebox/slatebox/tree/main/web/app/server/migrations" _blank
+  click ga_65yqnd6r36cv "https://github.com/Slatebox/slatebox/tree/main/web/app/server" _blank
+  click ga_6n7av7y7zmqf "https://app.slatebox.com/canvas/37dca0bc1c" _blank
+  click ga_7qi2wow6xl4l "https://thenounproject.com" _blank
+  click ga_7rdaqtbxmlvz "https://github.com/Slatebox/slatebox/tree/main/web/app/server/mobile" _blank
+  click ga_a63tf6nuh52m "https://github.com/Slatebox/slatebox/tree/main/web/app/server/updates" _blank
+  click ga_btcvnaaxkgfu "https://github.com/Slatebox/slatebox/tree/main/web/app/server/installs" _blank
+  click ga_djsavcbrnuw3 "https://github.com/Slatebox/slatebox/tree/main/web/app" _blank
+  click ga_ishftbkfeffv "https://github.com/Slatebox/slatebox/commit/9dffae51d8b33f73031b84838d6b7cc839b1e0ec" _blank
+  click ga_m3wr2lzttbwx "https://github.com/Slatebox/slatebox/tree/main/web/app/server/ideas" _blank
+  click ga_mukiwp2qtj4t "https://github.com/Slatebox/slatebox/tree/main/web/app/server/common" _blank
+  click ga_qzd4nyyqt3cm "https://app.slatebox.com/canvas/04a0a3993e" _blank
+  click ga_t54u63vyhif7 "https://github.com/Slatebox/slatebox/tree/main/web/app/server/personal" _blank
+  click ga_tuxgsiq6763n "https://github.com/Slatebox/slatebox/tree/main/web/app/server/instance" _blank
+  click ga_wkv3fycacrm2 "https://app.slatebox.com/canvas/376a4b7f2e" _blank
+  click ga_yciwpmsgod5l "https://github.com/Slatebox/slatebox/tree/main/web/app/server/methods" _blank
+  click ga_yzzmkkfehe3i "https://github.com/Slatebox/slatebox/tree/main/web/app/server/actions" _blank

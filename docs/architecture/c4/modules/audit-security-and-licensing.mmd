@@ -1,0 +1,29 @@
+%% slatebox:f8d962c759 rev:2 hash:6de25b4aece9c5c2
+flowchart LR
+  subgraph ga_4wucqzmb2db7["Audit Security and Licensing"]
+    ga_5lz77oks3oxb["Audit<br>data: auditChains, auditCheckpoints +4"]
+    ga_ciunjrvyz5aa["Link protection<br>data: slateLinkSecrets, slateLinkUnlocks"]
+    ga_cklv3odwglfw["Team export<br>data: teamExportKeys, teamImportMap +2"]
+    ga_kl74xstau5wy["Attestations<br>data: attestationKeys, slateAttestations"]
+    ga_rqurwysgryve["Licenses<br>data: enterpriseLicenseCounters +1"]
+  end
+  subgraph ga_53ynn4ypeisi[" "]
+    ga_6jb6ffnq43nd["Modules: Audit Security and Licensing"]
+    ga_6n7av7y7zmqf["System context: Slatebox ›"]
+    ga_7qi2wow6xl4l["Icons from Noun Project (public domain): hierarchy by Stephen Copinger."]
+    ga_ishftbkfeffv["As of Slatebox/slatebox @ 9dffae5"]
+    ga_lah3nxml4m5r["Audit Security and Licensing: Records audit trails, attestations, exports, link protection, and software licensing. Each box is one area of its code, with what it holds, and links to its folder on GitHub."]
+    ga_qzd4nyyqt3cm["Containers: Slatebox ›"]
+    ga_wkv3fycacrm2["Up: Components: App server ›"]
+  end
+  ga_kl74xstau5wy -->|"reads and writes"| ga_5lz77oks3oxb
+  click ga_5lz77oks3oxb "https://github.com/Slatebox/slatebox/tree/main/web/app/server/audit" _blank
+  click ga_6n7av7y7zmqf "https://app.slatebox.com/canvas/37dca0bc1c" _blank
+  click ga_7qi2wow6xl4l "https://thenounproject.com" _blank
+  click ga_ciunjrvyz5aa "https://github.com/Slatebox/slatebox/tree/main/web/app/server/link-protection" _blank
+  click ga_cklv3odwglfw "https://github.com/Slatebox/slatebox/tree/main/web/app/server/team-export" _blank
+  click ga_ishftbkfeffv "https://github.com/Slatebox/slatebox/commit/9dffae51d8b33f73031b84838d6b7cc839b1e0ec" _blank
+  click ga_kl74xstau5wy "https://github.com/Slatebox/slatebox/tree/main/web/app/server/attestations" _blank
+  click ga_qzd4nyyqt3cm "https://app.slatebox.com/canvas/04a0a3993e" _blank
+  click ga_rqurwysgryve "https://github.com/Slatebox/slatebox/tree/main/web/app/server/licenses" _blank
+  click ga_wkv3fycacrm2 "https://app.slatebox.com/canvas/376a4b7f2e" _blank

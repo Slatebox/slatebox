@@ -27,14 +27,14 @@ The parts that run or ship, each on its own.
 | Part | What it does | Technology |
 | --- | --- | --- |
 | Request router | It takes requests in and routes them. | caddy |
-| [Browser app](https://app.slatebox.com/canvas/c4a1159282) | It is what people use in the browser. | Meteor client |
-| [App server](https://app.slatebox.com/canvas/376a4b7f2e) | It serves the app, its methods and its API. | Meteor on Node |
+| [Browser app](https://app.slatebox.com/canvas/c4a1159282?ref=github-arch&utm_campaign=slatebox.slatebox) | It is what people use in the browser. | Meteor client |
+| [App server](https://app.slatebox.com/canvas/376a4b7f2e?ref=github-arch&utm_campaign=slatebox.slatebox) | It serves the app, its methods and its API. | Meteor on Node |
 | Live collaboration service | It provides real-time sync between people and agents. |   |
 | MongoDB | It keeps the data. | mongo |
 | Database startup job | It runs once at start-up and then exits. | mongo |
 | Keycloak SSO | It provides company sign-in and is off until enabled. | Keycloak |
-| [Automation connectors](https://app.slatebox.com/canvas/eb6e22081c) | It provides connectors for automation tools. | n8n-nodes-slatebox, zapier-slatebox |
-| [Command-line tools](https://app.slatebox.com/canvas/b6a1db0d4f) | People install and run these command-line tools. | create-slatebox, slatebox |
+| [Automation connectors](https://app.slatebox.com/canvas/eb6e22081c?ref=github-arch&utm_campaign=slatebox.slatebox) | It provides connectors for automation tools. | n8n-nodes-slatebox, zapier-slatebox |
+| [Command-line tools](https://app.slatebox.com/canvas/b6a1db0d4f?ref=github-arch&utm_campaign=slatebox.slatebox) | People install and run these command-line tools. | create-slatebox, slatebox |
 | Outside agent server | It lets outside agents use it through MCP tools. | slatebox-mcp |
 
 ### Browser app

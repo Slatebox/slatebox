@@ -1,0 +1,118 @@
+<!-- Kept by Slatebox (Living architecture) from the slates of "Slatebox". Change the code or the slates, not this file: the next update replaces it. -->
+
+Up: [Slatebox](README.md)
+
+# Slatebox: API surface
+
+The routes and operations the system offers.
+
+[Open the live slate](https://app.slatebox.com/canvas/53e7cd5694): click through, drill in and change it on the canvas.
+
+```mermaid
+flowchart LR
+  subgraph ga_6eibu4o7rnmj["audit-export"]
+    ga_smmzp2q3sx5k["GET /audit-export/:ticket"]
+  end
+  subgraph ga_6srieislnvm3["__vendor"]
+    ga_7hxctgdnspnk["POST /__vendor/token"]
+    ga_sjiyum2kxllq["POST /__vendor/revoke"]
+  end
+  subgraph ga_crzyrdvfpoi6["device"]
+    ga_3oikozwglot3["GET /device"]
+    ga_iidadnhs7fn6["POST /device/decide"]
+  end
+  subgraph ga_dddw6ifo6gzl["Users"]
+    ga_3awf6hr3mhyx["PUT /Users/:id"]
+    ga_5dxqpv3x7bvm["GET /ResourceTypes/:id"]
+    subgraph ga_6skxhw5buikq["ServiceProviderConfig"]
+      ga_ybovsgeqpw7v["GET /ServiceProviderConfig"]
+    end
+    ga_c7wngta44b76["DELETE /Users/:id"]
+    subgraph ga_eetnnar62qae["Schemas"]
+      ga_vatyqbul6fub["GET /Schemas/:id"]
+      ga_wqfesrwmd2mo["GET /Schemas"]
+    end
+    ga_fu3t5fyflbkz["POST /Users"]
+    ga_h6bejl3osqio["PATCH /Users/:id"]
+    subgraph ga_iprletsypauo["__state"]
+      ga_hynxqillz6ib["GET /__state"]
+    end
+    subgraph ga_lmhz5xwqmqmv["__control"]
+      ga_36zcrnwac6a7["POST /__control"]
+    end
+    ga_qtp2fgd46spk["GET /Users"]
+    ga_rajisjdiyayg["GET /Users/:id"]
+  end
+  subgraph ga_dmpuozg43vlp["livez"]
+    ga_qk5daxmcdonc["GET /livez"]
+  end
+  subgraph ga_elpa7xijbez2["ResourceTypes"]
+    ga_n445ljov4grv["GET /ResourceTypes"]
+    subgraph ga_s4x2qbmfdyqk["Groups"]
+      ga_eu7gdcg6qcgn["PUT /Groups/:id"]
+      ga_rbb6i77hmwvq["PATCH /Groups/:id"]
+      ga_sqxklwmqkkp7["GET /Groups"]
+      ga_ubhouvbd4vmy["POST /Groups"]
+      ga_xkbjtqvhqorl["GET /Groups/:id"]
+      ga_xsy3p6xbelut["DELETE /Groups/:id"]
+    end
+  end
+  subgraph ga_lisef7cmin3b["sbimages"]
+    ga_mytd6l3wlwur["GET /sbimages/icons/:pack/:file"]
+    ga_pks3dyt3jfac["GET /sbimages/:url"]
+    subgraph ga_x5gu4pkvru53["x"]
+      ga_5mcqskx4uqhf["GET /x"]
+    end
+  end
+  subgraph ga_mxgomdtcooc2["openapi.json"]
+    ga_mkfm2h3vxvzb["GET /openapi.json"]
+  end
+  subgraph ga_pofnpvtag6r7["client.json"]
+    ga_vlovqebq5p5q["GET /client.json"]
+  end
+  subgraph ga_vhq22wzoq3tn["embed"]
+    ga_ftulf3hmau6q["GET /embed/:shareId"]
+  end
+  subgraph ga_yxavbpczd24w["verify"]
+    subgraph ga_2xeyheazbi3l["slates"]
+      ga_djnl7ge54ixl["GET /slates/createOrDisplay"]
+      ga_ougrlccgfhhh["GET /slates/:file"]
+    end
+    subgraph ga_3l4vminsbaun["stripehooks"]
+      ga_gazxhvkw3fsu["POST /stripehooks"]
+    end
+    subgraph ga_564dqyow42tr["readyz"]
+      ga_4wu2wtk7w7ez["GET /readyz"]
+    end
+    ga_5xuvhpxlcufs["GET /verify/:id.json"]
+    ga_dl2zws5jtpms["GET /verify/:id"]
+    subgraph ga_vdjax42mu74i["sbupload"]
+      ga_ff5qxlcarddd["POST /sbupload/image"]
+    end
+  end
+  subgraph ga_zvzhmy6y5mlg["attestations"]
+    ga_u2c5ygjleapm["GET /attestations/:id/:file"]
+  end
+
+  ga_3awf6hr3mhyx ~~~ ga_5dxqpv3x7bvm
+  ga_c7wngta44b76 ~~~ ga_fu3t5fyflbkz
+  ga_h6bejl3osqio ~~~ ga_qtp2fgd46spk
+  ga_eu7gdcg6qcgn ~~~ ga_rbb6i77hmwvq ~~~ ga_sqxklwmqkkp7 ~~~ ga_ubhouvbd4vmy
+  ga_xkbjtqvhqorl ~~~ ga_xsy3p6xbelut
+```
+
+## In words
+
+- **\_\_vendor**: `POST /__vendor/revoke`, `POST /__vendor/token`
+- **attestations**: `GET /attestations/:id/:file`
+- **audit-export**: `GET /audit-export/:ticket`
+- **client.json**: `GET /client.json`
+- **device**: `GET /device`, `POST /device/decide`
+- **embed**: `GET /embed/:shareId`
+- **livez**: `GET /livez`
+- **openapi.json**: `GET /openapi.json`
+- **ResourceTypes**: `DELETE /Groups/:id`, `GET /Groups`, `GET /Groups/:id`, `GET /ResourceTypes`, `PATCH /Groups/:id`, `POST /Groups`, `PUT /Groups/:id`
+- **sbimages**: `GET /sbimages/:url`, `GET /sbimages/icons/:pack/:file`, `GET /x`
+- **Users**: `DELETE /Users/:id`, `GET /ResourceTypes/:id`, `GET /Schemas`, `GET /Schemas/:id`, `GET /ServiceProviderConfig`, `GET /Users`, `GET /Users/:id`, `GET /__state`, `PATCH /Users/:id`, `POST /Users`, `POST /__control`, `PUT /Users/:id`
+- **verify**: `GET /readyz`, `GET /slates/:file`, `GET /slates/createOrDisplay`, `GET /verify/:id`, `GET /verify/:id.json`, `POST /sbupload/image`, `POST /stripehooks`
+
