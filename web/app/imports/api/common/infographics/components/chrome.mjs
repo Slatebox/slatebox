@@ -12,6 +12,7 @@ export const title = defineKind('title', {
   draw(data, box, ctx) {
     const parts = []
     let y = box.y
+    const center = ctx.titleAlign === 'center'
     const kicker = typeOf(ctx, 'kicker', { scale: 1.1 })
     if (data.kicker) {
       const m = measure(ctx, data.kicker, kicker, 2000)
@@ -19,24 +20,40 @@ export const title = defineKind('title', {
       const w = Math.ceil(m.width) + 2 * TEXT_PAD + 24 * ctx.scale
       const fill = ctx.theme.colors.anchor === ctx.theme.colors.paper ? ctx.theme.colors.ink : ctx.theme.colors.anchor
       parts.push(shapePart({
-        slot: 'kicker', index: 0, role: 'kicker', layer: LAYER.chip, x: box.x, y, w, h, text: data.kicker,
+        slot: 'kicker', index: 0, role: 'kicker', layer: LAYER.text, x: center ? box.x + (box.w - w) / 2 : box.x, y, w, h, text: data.kicker,
         shape: pillShape(w, h),
         style: { backgroundColor: fill, ...textStyle(kicker, inkOn(fill, ctx.theme) === ctx.theme.colors.ink ? ctx.theme.colors.ink : ctx.theme.colors.onAnchor, { align: 'center', valign: 'center' }) },
       }))
       y += h + 14 * ctx.scale
     }
     const display = typeOf(ctx, 'display', { scale: (ctx.emphasis === 'minor' ? 0.8 : 1) * (ctx.titleScale || 1) })
-    const side = data.subtitle && box.w >= 820 * ctx.scale
-    const tw = side ? box.w * 0.62 : box.w
+    const side = data.subtitle && box.w >= 820 * ctx.scale && !center
+    let tw = side ? box.w * 0.62 : box.w
     // The title never wraps a word apart: smaller type until its longest word fits.
     let size = display.size
     while (size > 28 && measure(ctx, data.title, { ...display, size }, tw + 2 * TEXT_PAD).longestWord > tw - 4) size *= 0.95
-    const t = textPart(ctx, { slot: 'title', index: 0, role: 'title', text: data.title, style: { ...display, size: Math.round(size * 10) / 10 }, color: ctx.theme.colors.ink, x: box.x, y, w: tw })
+    const titleStyle = { ...display, size: Math.round(size * 10) / 10 }
+    // Balanced lines: a title that wraps is set in a column just wide enough for even lines, so no word sits alone.
+    const lines = measure(ctx, data.title, titleStyle, tw + 2 * TEXT_PAD).lines
+    if (lines > 1) {
+      const one = measure(ctx, data.title, titleStyle, 100000).width
+      for (let k = 0; k < 40; k += 1) {
+        const narrower = Math.max(one / lines + 24, tw * 0.97)
+        if (narrower >= tw || measure(ctx, data.title, titleStyle, narrower + 2 * TEXT_PAD).lines > lines) break
+        tw = narrower
+      }
+    }
+    const tx = center ? box.x + (box.w - tw) / 2 : box.x
+    const t = textPart(ctx, { slot: 'title', index: 0, role: 'title', text: data.title, style: titleStyle, color: ctx.theme.colors.ink, x: tx, y, w: tw, ...(center ? { align: 'center' } : {}) })
     parts.push(t)
     let bottom = y + t.h
     if (data.subtitle) {
       const sub = typeOf(ctx, 'h2', { scale: 0.78, weight: 500 })
-      if (side) {
+      if (center) {
+        const s = textPart(ctx, { slot: 'subtitle', index: 0, role: 'subtitle', text: data.subtitle, style: sub, color: ctx.theme.colors.inkMuted, x: box.x + box.w * 0.1, y: bottom - 4, w: box.w * 0.8, align: 'center' })
+        parts.push(s)
+        bottom += s.h - STACK
+      } else if (side) {
         const sw = box.w - tw - 24 * ctx.scale
         const s = textPart(ctx, { slot: 'subtitle', index: 0, role: 'subtitle', text: data.subtitle, style: sub, color: ctx.theme.colors.inkMuted, x: box.x + box.w - sw, y: 0, w: sw, align: 'right' })
         s.note.y = bottom - s.h - 6 * ctx.scale
@@ -98,17 +115,18 @@ export const hero = defineKind('hero', {
     const colors = artColors(ctx.theme)
     const sky = colors.sky || ctx.theme.colors.anchor
     const ground = colors.ground || mix(sky, '#000000', 0.2)
-    const r = ctx.theme.card.radius * Math.min(1.2, ctx.scale)
+    // a hero from edge to edge (the stack layout) has square corners
+    const r = ctx.heroBleed ? 0 : ctx.theme.card.radius * Math.min(1.2, ctx.scale)
     const sceneId = mode === 'vector' ? data.sceneId || ctx.sceneFor?.(data.concept) : null
     const scene = sceneId ? ctx.scenes?.[sceneId] : null
     const parts = []
     const panel = shapePart({
       slot: 'panel', index: 0, role: 'hero', layer: LAYER.art, x: box.x, y: box.y, w: box.w, h,
-      shape: roundedShape(box.w, h, scene && ctx.support.artwork ? Math.min(r, 10) : r, 'ig-hero'),
+      shape: r > 0 ? roundedShape(box.w, h, scene && ctx.support.artwork ? Math.min(r, 10) : r, 'ig-hero') : 'rectangle',
       style: {
         backgroundColor: sky,
         fillGradient: { type: 'linear', angle: 90, stops: [{ offset: 0, color: mix(sky, '#000000', 0.12) }, { offset: 0.62, color: sky }, { offset: 1, color: mix(sky, colors.accent3 || ctx.theme.colors.accents[0], 0.45) }] },
-        elevation: ctx.theme.card.elevation || 'e2',
+        elevation: ctx.heroBleed ? 'e0' : ctx.theme.card.elevation || 'e2',
       },
     })
     parts.push(panel)
@@ -116,7 +134,8 @@ export const hero = defineKind('hero', {
     if (scene && ctx.support.artwork && scene.svg) {
       parts.push(shapePart({
         slot: 'art', index: 0, role: 'art', layer: LAYER.art, x: box.x, y: box.y, w: box.w, h, shape: 'rectangle',
-        style: { backgroundColor: sky, opacity: 1, artwork: { svg: scene.svg, fit: 'slice', align: 'xMidYMax', tokens: colors } },
+        // centered: a wide panel crops sky and ground alike (no empty strip of ground under the scene)
+        style: { backgroundColor: sky, opacity: 1, artwork: { svg: scene.svg, fit: 'slice', align: 'xMidYMid', tokens: colors } },
       }))
       return { parts, height: h }
     }
@@ -164,10 +183,15 @@ export function calloutChip(data, box, ctx, n) {
   const m = measure(ctx, data.text, text, inner + 2 * TEXT_PAD)
   const tw = Math.min(inner, Math.ceil(m.width) + 4)
   const value = data.value ? displayOf(ctx, data.value) : ''
+  // a second line under the words: the callout's note, in the caption style
+  const noteStyle = typeOf(ctx, 'caption', { weight: 500 })
+  const nm = data.note ? measure(ctx, data.note, noteStyle, inner + 2 * TEXT_PAD) : null
+  const nw = nm ? Math.min(inner, Math.ceil(nm.width) + 4) : 0
+  const nh = nm ? Math.max(MIN_NOTE, nm.height) - 8 : 0
   const th = Math.max(MIN_NOTE, m.height)
   const vh = value ? Math.ceil(val.size * 1.3 + 14) : 0
-  const h = Math.max(badgeD + 2 * pad - 8, th + (value ? vh - 8 : 0) + 2 * pad - 14)
-  const w = Math.max(tw, value ? measure(ctx, value, val, 2000).width : 0) + pad * 2 + badgeD + 12 * ctx.scale
+  const h = Math.max(badgeD + 2 * pad - 8, th + nh + (value ? vh - 8 : 0) + 2 * pad - 14)
+  const w = Math.max(tw, nw, value ? measure(ctx, value, val, 2000).width : 0) + pad * 2 + badgeD + 12 * ctx.scale
   const x = box.x
   const y = box.y
   const fill = ctx.theme.card.fill
@@ -179,12 +203,17 @@ export function calloutChip(data, box, ctx, n) {
     style: { backgroundColor: color, ...textStyle({ ...typeOf(ctx, 'item', { weight: 800, size: Math.round(badgeD * 0.5) }), case: 'none', tracking: 0 }, inkOn(color, ctx.theme), { align: 'center', valign: 'center' }) },
   }))
   const tx = x + pad + badgeD + 12 * ctx.scale
-  const ty = y + (h - th - (value ? vh - 8 : 0)) / 2
+  const ty = y + (h - th - nh - (value ? vh - 8 : 0)) / 2
   const t = textPart(ctx, { slot: 'text', index: 0, role: 'callout', text: data.text, style: text, color: inkOn(fill, ctx.theme), x: tx, y: ty, w: tw })
   t.layer = LAYER.chipText
   parts.push(t)
+  if (nm) {
+    const n2 = textPart(ctx, { slot: 'note', index: 0, role: 'body', text: data.note, style: noteStyle, color: mix(inkOn(fill, ctx.theme), fill, 0.3), x: tx, y: ty + th - 8, w: Math.max(tw, nw) })
+    n2.layer = LAYER.chipText
+    parts.push(n2)
+  }
   if (value) {
-    const v = textPart(ctx, { slot: 'value', index: 0, role: 'stat', text: value, style: val, color: mix(inkOn(fill, ctx.theme), fill, 0.25), x: tx, y: ty + th - 8, w: w - (tx - x) - pad })
+    const v = textPart(ctx, { slot: 'value', index: 0, role: 'stat', text: value, style: val, color: mix(inkOn(fill, ctx.theme), fill, 0.25), x: tx, y: ty + th + nh - 8, w: w - (tx - x) - pad })
     v.layer = LAYER.chipText
     parts.push(v)
     if (needsOk(factOf(ctx, data.value))) parts.push(...flagChip(ctx, { index: 0, x: x + w - 100 * ctx.scale, y: y - 14 * ctx.scale, sectionFill: fill }))
@@ -198,7 +227,7 @@ export const callout = defineKind('callout', {
     return calloutChip(data, box, ctx, ctx.calloutNumber || 1)
   },
   bindings(data) {
-    return { 'text-0': { path: ['text'] }, ...(data.value ? { 'value-0': { fact: data.value.fact } } : {}) }
+    return { 'text-0': { path: ['text'] }, ...(data.note ? { 'note-0': { path: ['note'] } } : {}), ...(data.value ? { 'value-0': { fact: data.value.fact } } : {}) }
   },
   present(section, parts) {
     return [{ layout: 'group', parts, build: parts }]
@@ -294,7 +323,7 @@ export const footer = defineKind('footer', {
       parts.push(n)
       y += n.h - STACK
     }
-    const sources = [data.sources === false ? '' : line, unsourced ? 'Some figures have no source; the author approved them.' : ''].filter(Boolean).map((t) => (/[.!?]$/.test(t) ? t : `${t}.`)).join(' ')
+    const sources = [data.sources === false ? '' : line, unsourced ? '* No source; the author approved these figures.' : ''].filter(Boolean).map((t) => (/[.!?]$/.test(t) ? t : `${t}.`)).join(' ')
     if (sources) {
       const s = textPart(ctx, { slot: 'sources', index: 0, role: 'source', text: sources, style: cap, color: ctx.theme.colors.ink, x: box.x, y, w: left })
       parts.push(s)

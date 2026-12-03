@@ -16,7 +16,8 @@ export const barLength = (value, max, track) => (max > 0 ? (Math.max(0, value) /
 function colors(data, ctx, i) {
   const strong = seriesAt(ctx.theme, ctx.sectionIndex)
   if (Number.isInteger(data.highlight)) {
-    return i === data.highlight ? accentAt(ctx.theme, ctx.sectionIndex) : mix(strong, ctx.cardFill, 0.55)
+    // the other bars in a neutral tint of the words' color (an accent faded into a dark card turns muddy)
+    return i === data.highlight ? accentAt(ctx.theme, ctx.sectionIndex) : mix(ctx.ink, ctx.cardFill, 0.68)
   }
   return strong
 }

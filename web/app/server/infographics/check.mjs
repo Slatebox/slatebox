@@ -36,7 +36,8 @@ export function boxCheck(compiled, { sections = [], minTextSize = 11 } = {}) {
         fix(b.sectionId, minor.has(b.sectionId) ? 'dropMinor' : 'moreSpace')
       } else {
         const gap = Math.min(b.box.x - frame.x, b.box.y - frame.y, frame.x + frame.w - b.box.x - b.box.w, frame.y + frame.h - b.box.y - b.box.h)
-        if (gap < CHECK_LIMITS.border) {
+        // a card may run to the edge on purpose (a page of bands); its words and marks may not
+        if (gap < CHECK_LIMITS.border && b.role !== 'card') {
           problems.push({ sectionId: b.sectionId, message: `${b.noteRef} is tight to the border.` })
           fix(b.sectionId, 'reflow')
         }

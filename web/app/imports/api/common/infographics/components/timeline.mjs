@@ -2,11 +2,24 @@
 // spacing is even, never computed from them); across when there is room, else down.
 import { MIN_NOTE } from './geometry.mjs'
 import { defineKind } from './kind.mjs'
-import { accentAt, displayOf, factOf, flagChip, needsOk, pillShape, shapePart, textPart, typeOf, LAYER, STACK } from './parts.mjs'
+import { accentAt, displayOf, factOf, flagChip, mix, needsOk, pillShape, shapePart, textPart, textStyle, typeOf, LAYER, STACK } from './parts.mjs'
+import { TEXT_PAD, measureText } from './text.mjs'
 
 export const timelineAcross = (data, w, ctx) => {
   const n = (data.events || []).length
   return data.orientation !== 'vertical' && data.orientation !== 'road' && n <= 6 && w / n >= 130 * ctx.scale
+}
+
+/** An event's number as a tinted chip, centered on cx. */
+function valueChip(ctx, { index, text, cx, y, color }) {
+  const style = typeOf(ctx, 'item', { weight: 800, scale: 0.92 })
+  const m = measureText(text, style, 2000)
+  const w = Math.ceil(m.width) + 2 * TEXT_PAD + 20 * ctx.scale
+  const h = Math.max(MIN_NOTE, Math.ceil(style.size * 1.3 + 10))
+  return shapePart({
+    slot: 'value', index, role: 'stat', layer: LAYER.chip, x: cx - w / 2, y, w, h, text, shape: pillShape(w, h),
+    style: { backgroundColor: mix(color, ctx.cardFill, 0.82), ...textStyle({ ...style, case: 'none', tracking: 0 }, ctx.accentText(color), { align: 'center', valign: 'center' }) },
+  })
 }
 
 export default defineKind('timeline', {
@@ -33,15 +46,16 @@ export default defineKind('timeline', {
         parts.push(textPart(ctx, { slot: 'when', index: i, role: 'kicker', text: event.when, style: when, color: ctx.accentText(color), x: cx - step / 2 + 4, y: box.y, w: step - 8, align: 'center' }))
         parts.push(shapePart({ slot: 'dot', index: i, role: 'chart-mark', layer: LAYER.mark, x: cx - dot / 2, y: railY + rail / 2 - dot / 2, w: dot, h: dot, shape: 'circle', style: { backgroundColor: color, borderColor: ctx.cardFill, borderWidth: Math.max(3, Math.round(4 * ctx.scale)) }, geom: { centre: cx, step, index: i } }))
         let y = railY + rail / 2 + dot / 2 + 10 * ctx.scale
-        if (event.value) {
-          const v = textPart(ctx, { slot: 'value', index: i, role: 'stat', text: displayOf(ctx, event.value), style: value, color: ctx.ink, x: cx - step / 2 + 4, y, w: step - 8, align: 'center' })
-          parts.push(v)
-          if (needsOk(factOf(ctx, event.value))) parts.push(...flagChip(ctx, { index: i, x: cx - 50 * ctx.scale, y: y - 22 * ctx.scale, sectionFill: ctx.cardFill }))
-          y += v.h - STACK
-        }
         const l = textPart(ctx, { slot: 'label', index: i, role: 'label', text: event.label, style: label, color: ctx.ink, x: cx - step / 2 + 6, y, w: step - 12, align: 'center' })
         parts.push(l)
         y += l.h - STACK
+        if (event.value) {
+          // the event's number as a chip under its label ("Decision", then a "10 days" chip), never a second heading
+          const v = valueChip(ctx, { index: i, text: displayOf(ctx, event.value), cx, y: y + 2, color })
+          parts.push(v)
+          if (needsOk(factOf(ctx, event.value))) parts.push(...flagChip(ctx, { index: i, x: cx + v.note.width / 2 + 6, y: y + 2, sectionFill: ctx.cardFill }))
+          y += v.note.height + 8 * ctx.scale
+        }
         if (event.note) {
           const t = textPart(ctx, { slot: 'note', index: i, role: 'body', text: event.note, style: note, color: ctx.inkMuted, x: cx - step / 2 + 6, y, w: step - 12, align: 'center' })
           parts.push(t)

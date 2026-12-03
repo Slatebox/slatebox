@@ -57,29 +57,47 @@ export default defineKind('process', {
       })
       return { parts, height }
     }
+    // Down the page: a spine joins the numbered badges; on a wide card each step's words sit on one row (its name,
+    // then its note beside it), so the card is filled across, not a narrow list down its left edge.
     let y = box.y
-    const gap = 14 * ctx.scale
+    const wideRows = box.w >= 560 * ctx.scale
+    const gap = (wideRows ? 12 : 14) * ctx.scale
+    const tops = []
     steps.forEach((step, i) => {
       const top = y
+      tops.push(top)
       parts.push(badge(ctx, i, box.x, top, D, numbered))
-      const tx = box.x + D + 18 * ctx.scale
+      const icon = iconBadge(ctx, { index: i, icon: step.icon, x: box.x + D + 14 * ctx.scale, y: top, size: D, color: ctx.accent, on: ctx.cardFill })
+      parts.push(...icon)
+      const tx = box.x + D + 18 * ctx.scale + (icon.length ? D + 14 * ctx.scale : 0)
       const w = box.w - (tx - box.x)
-      const l = textPart(ctx, { slot: 'label', index: i, role: 'label', text: step.label, style: label, color: ctx.ink, x: tx, y: top + Math.max(0, (D - label.size * 1.3 - 14) / 2) - (step.note ? 6 : 0), w })
-      parts.push(l)
-      let bottom = l.note.y + l.h
-      if (step.note) {
-        const t = textPart(ctx, { slot: 'note', index: i, role: 'body', text: step.note, style: note, color: ctx.inkMuted, x: tx, y: bottom - 8, w })
-        parts.push(t)
-        bottom = t.note.y + t.h
+      let bottom
+      if (wideRows && step.note) {
+        const lw = Math.min(260 * ctx.scale, w * 0.36)
+        const l = textPart(ctx, { slot: 'label', index: i, role: 'label', text: step.label, style: label, color: ctx.ink, x: tx, y: top + Math.max(0, (D - label.size * 1.3 - 14) / 2), w: lw })
+        const t = textPart(ctx, { slot: 'note', index: i, role: 'body', text: step.note, style: note, color: ctx.inkMuted, x: tx + lw + 18 * ctx.scale, y: top + Math.max(0, (D - note.size * 1.3 - 14) / 2) + 1, w: w - lw - 18 * ctx.scale })
+        parts.push(l, t)
+        bottom = Math.max(top + D, l.note.y + l.h - 6, t.note.y + t.h - 6)
+      } else {
+        const l = textPart(ctx, { slot: 'label', index: i, role: 'label', text: step.label, style: label, color: ctx.ink, x: tx, y: top + Math.max(0, (D - label.size * 1.3 - 14) / 2) - (step.note ? 6 : 0), w })
+        parts.push(l)
+        bottom = l.note.y + l.h
+        if (step.note) {
+          const t = textPart(ctx, { slot: 'note', index: i, role: 'body', text: step.note, style: note, color: ctx.inkMuted, x: tx, y: bottom - 8, w })
+          parts.push(t)
+          bottom = t.note.y + t.h
+        }
+        bottom = Math.max(bottom, top + D)
       }
-      bottom = Math.max(bottom, top + D)
-      if (i < steps.length - 1) {
-        const aw = Math.round(MIN_NOTE * 1.2)
-        const ah = MIN_NOTE
-        parts.push(shapePart({ slot: 'arrow', index: i, role: 'divider', x: box.x + (D - aw) / 2, y: bottom + gap / 2 - 4, w: aw, h: ah, shape: { name: 'ig-arrow-down', d: chevronDownPath(aw, ah) }, style: { backgroundColor: arrowColor } }))
-        y = bottom + gap + ah
-      } else y = bottom
+      y = i < steps.length - 1 ? bottom + gap : bottom
     })
+    if (steps.length > 1) {
+      // the spine, behind the badges: from the first badge's middle to the last's
+      const spineW = MIN_NOTE
+      const y0 = tops[0] + D / 2
+      const h = Math.max(MIN_NOTE, tops[tops.length - 1] + D / 2 - y0)
+      parts.push(shapePart({ slot: 'arrow', index: 0, role: 'divider', layer: LAYER.track, x: box.x + (D - spineW) / 2, y: y0, w: spineW, h, shape: 'roundedrectangle', style: { backgroundColor: arrowColor } }))
+    }
     return { parts, height: y - box.y }
   },
   bindings(data) {

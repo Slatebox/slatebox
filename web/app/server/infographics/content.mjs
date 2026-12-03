@@ -4,6 +4,7 @@
 // own rules (AppA's checkContent) hold. Text is never rewritten: a key the schema does not know is left out, and a
 // string that is too long is a problem sent back to the agent, never cut.
 // Pure: no Meteor, no model.
+import { defaultLayoutsFor } from '../../imports/api/common/infographics/compile.mjs'
 import { CONTENT_SCHEMA, KIND_DATA_SCHEMAS } from '../../imports/api/common/infographics/schema.mjs'
 import { CONFIG_DEFAULTS, DEFAULT_VARIANT_THEMES, LAYOUTS, SECTION_KINDS, THEME_IDS, VARIANT_COUNT, EMPHASIS, RECORD_VERSION } from '../../imports/api/common/infographics/contract.mjs'
 import { validate } from '../actions/schema.mjs'
@@ -90,12 +91,14 @@ export function factRefs(value, path = '') {
 }
 
 /** Three variants: the agent's (valid, different), filled from the defaults. */
-export function fillVariants(given = []) {
+export function fillVariants(given = [], sections = []) {
   const out = []
   const key = (v) => `${v.styleId}/${v.layout}`
   for (const v of given) if (THEME_IDS.includes(v?.styleId) && LAYOUTS.includes(v?.layout) && !out.some((o) => key(o) === key(v))) out.push({ styleId: v.styleId, layout: v.layout, ...(typeof v.why === 'string' && v.why.trim() && { why: v.why.trim().slice(0, 120) }) })
   // the defaults: one look per default theme, each in its own layout, then any theme not used yet
-  const defaults = [...DEFAULT_VARIANT_THEMES, ...THEME_IDS.filter((t) => !DEFAULT_VARIANT_THEMES.includes(t))].map((styleId, i) => ({ styleId, layout: LAYOUTS[i % LAYOUTS.length] }))
+  // the compiler's own defaults (stack, bands, then grid, or road for a page led by a process or a timeline)
+  const layouts = defaultLayoutsFor({ sections })
+  const defaults = [...DEFAULT_VARIANT_THEMES, ...THEME_IDS.filter((t) => !DEFAULT_VARIANT_THEMES.includes(t))].map((styleId, i) => ({ styleId, layout: layouts[i] || LAYOUTS[i % LAYOUTS.length] }))
   for (const pick of defaults) {
     if (out.length >= VARIANT_COUNT) break
     if (!out.some((o) => o.styleId === pick.styleId)) out.push(pick)
@@ -119,7 +122,7 @@ export function contentFrom(raw, sheetFacts) {
     keyMessage: typeof raw?.keyMessage === 'string' ? raw.keyMessage.trim() : '',
     facts: sheetFacts.filter((f) => used.has(f.id)),
     sections,
-    variants: fillVariants(raw?.variants),
+    variants: fillVariants(raw?.variants, sections),
     ...(typeof raw?.lang === 'string' && /^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$/.test(raw.lang) && { lang: raw.lang }),
   }
   return content

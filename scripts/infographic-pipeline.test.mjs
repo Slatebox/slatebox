@@ -306,3 +306,16 @@ test('settings: the defaults, the operator\'s, then AI control\'s; out-of-bounds
   assert.equal(infographicsConfig({ infographics: { hero: false } }).heroOn, false)
   assert.equal(infographicsConfig({}).heroOn, true)
 })
+
+test('a percent change is a computed fact code works out again (change: from the first fact to the second)', () => {
+  assert.equal(Math.round(compute('change', [11.2, 8.6])), -23)
+  assert.equal(methodText('change', ['f1', 'f2']), 'percent change from f1 to f2')
+  assert.equal(parseMethod('percent change from f1 to f2'), 'change')
+  const sheet = checkFacts({ facts: [
+    { id: 'f1', text: 'Hours in 2023', value: 11.2, display: '11.2 h', source: 's1', quote: 'Hours in 2023: 11.2 h' },
+    { id: 'f2', text: 'Hours in 2026', value: 8.6, display: '8.6 h', source: 's1', quote: 'Hours in 2026: 8.6 h' },
+    { id: 'f3', text: 'Change in hours', value: -23, display: '-23%', source: 'computed', from: ['f1', 'f2'], method: 'change' },
+  ] }, [{ id: 's1', kind: 'document', title: 'Survey', text: 'Hours in 2023: 11.2 h. Hours in 2026: 8.6 h.' }])
+  assert.deepEqual(sheet.dropped, [])
+  assert.equal(sheet.facts.find((f) => f.id === 'f3').status, 'computed')
+})

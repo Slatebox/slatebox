@@ -1,6 +1,6 @@
 // stat (KPI): one to four big numbers, each with its label and a short note.
 import { defineKind } from './kind.mjs'
-import { displayOf, factOf, flagChip, iconBadge, measure, needsOk, readable, textPart, typeOf, accentAt, STACK } from './parts.mjs'
+import { approvedMark, approvedUnsourced, displayOf, factOf, flagChip, iconBadge, measure, needsOk, readable, textPart, typeOf, accentAt, STACK } from './parts.mjs'
 import { lineWidth } from './text.mjs'
 
 /** The stat size at which `display` fits one line of width w. */
@@ -23,7 +23,9 @@ export default defineKind('stat', {
     const { cols } = cells(items.length, box.w, ctx)
     const gap = 24 * ctx.scale
     const cw = (box.w - gap * (cols - 1)) / cols
-    const big = typeOf(ctx, 'stat', { scale: ctx.emphasis === 'hero' ? 1.2 : ctx.emphasis === 'minor' ? 0.8 : 1 })
+    // a lone number in a wide card is drawn larger (it is the card's whole point)
+    const lone = items.length === 1 && cw >= 380 * ctx.scale ? 1.35 : 1
+    const big = typeOf(ctx, 'stat', { scale: (ctx.emphasis === 'hero' ? 1.2 : ctx.emphasis === 'minor' ? 0.8 : 1) * lone })
     const label = typeOf(ctx, 'item')
     const note = typeOf(ctx, 'caption')
     const parts = []
@@ -51,6 +53,7 @@ export default defineKind('stat', {
       const value = textPart(ctx, { slot: 'value', index: i, role: 'stat', text: display, style: valueStyle, color, x, y, w: cw, h: Math.ceil(size * 1.12 + 14) })
       parts.push(value)
       const fact = factOf(ctx, item.value)
+      if (approvedUnsourced(fact)) parts.push(...approvedMark(ctx, { index: i, x: x + Math.min(cw - 14, measure(ctx, display, valueStyle, cw + 14).width + 2), y, size, color }))
       if (needsOk(fact)) {
         const m = measure(ctx, display, valueStyle, cw + 14)
         parts.push(...flagChip(ctx, { index: i, x: Math.min(x + m.width + 10, x + cw - 110 * ctx.scale), y: y + 4, sectionFill: ctx.cardFill }))

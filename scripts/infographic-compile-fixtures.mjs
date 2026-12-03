@@ -22,13 +22,13 @@ export const REMOTE_WORK = {
   ],
   sections: [
     { id: 'hero', kind: 'hero', data: { concept: 'a calm home desk at sunset with a video call', mode: 'vector' } },
-    { id: 'c1', kind: 'callout', data: { text: 'Flexible hours', number: 1 } },
-    { id: 'c2', kind: 'callout', data: { text: 'Calls go async', number: 2 } },
-    { id: 'c3', kind: 'callout', data: { text: 'Real breaks, zero commute', number: 3 } },
-    { id: 'model', kind: 'ring', heading: 'Work model', data: { items: [{ label: 'now work hybrid', note: 'share of knowledge workers', value: { fact: 'f-hybrid' } }] } },
-    { id: 'office', kind: 'stat', heading: 'Office time', data: { items: [{ label: 'office days a week', note: 'average for hybrid staff', value: { fact: 'f-days' } }] } },
-    { id: 'meetings', kind: 'bar', heading: 'Meetings', data: { highlight: 1, items: [{ label: '2023', value: { fact: 'f-meet23' } }, { label: '2026', value: { fact: 'f-meet26' } }] } },
-    { id: 'savings', kind: 'segmented', heading: 'Savings', data: { total: { fact: 'f-save' }, items: [{ label: 'Commute', value: { fact: 'f-commute' } }, { label: 'Food and gear', value: { fact: 'f-food' } }, { label: 'Other', value: { fact: 'f-other' } }] } },
+    { id: 'c1', kind: 'callout', data: { text: 'Flexible hours', note: 'work when you focus best', number: 1 } },
+    { id: 'c2', kind: 'callout', data: { text: 'Calls go async', note: 'meeting hours since 2023', value: { fact: 'f-meetchange' }, number: 2 } },
+    { id: 'c3', kind: 'callout', data: { text: 'Real breaks', note: 'and no commute', number: 3 } },
+    { id: 'model', kind: 'ring', heading: 'Work model', icon: 'briefcase', data: { items: [{ label: 'now work hybrid', note: 'share of knowledge workers', value: { fact: 'f-hybrid' } }] } },
+    { id: 'office', kind: 'stat', heading: 'Office time', icon: 'building', data: { items: [{ label: 'office days a week', note: 'average for hybrid staff', value: { fact: 'f-days' } }] } },
+    { id: 'meetings', kind: 'bar', heading: 'Meetings', icon: 'calendar', data: { highlight: 1, items: [{ label: '2023', value: { fact: 'f-meet23' } }, { label: '2026', value: { fact: 'f-meet26' } }] } },
+    { id: 'savings', kind: 'segmented', heading: 'Savings', icon: 'wallet', data: { total: { fact: 'f-save' }, items: [{ label: 'Commute', value: { fact: 'f-commute' } }, { label: 'Food and gear', value: { fact: 'f-food' } }, { label: 'Other', value: { fact: 'f-other' } }] } },
     { id: 'footer', kind: 'footer', data: { note: 'Illustrative figures for a design test, not survey results.', sources: true, credit: true } },
   ],
 }
@@ -45,19 +45,19 @@ export const BILL = {
     { id: 'f-override', text: 'Share of both chambers needed to override a veto', value: 66.7, display: 'two-thirds', source: { kind: 'document', title: 'U.S. Constitution, Article I, Section 7' }, status: 'sourced' },
   ],
   sections: [
-    { id: 'steps', kind: 'process', heading: 'The journey', data: { steps: [
-      { label: 'Introduced', note: 'A member of Congress files the bill.' },
-      { label: 'Committee', note: 'Hearings, then a markup vote.' },
-      { label: 'Floor vote', note: 'Debate, amend and vote.' },
-      { label: 'Other chamber', note: 'Steps one to three again.' },
-      { label: 'President', note: 'Signs it or vetoes it.' },
+    { id: 'steps', kind: 'process', heading: 'The journey', icon: 'flag', data: { steps: [
+      { label: 'Introduced', note: 'A member of Congress files the bill.', icon: 'document' },
+      { label: 'Committee', note: 'Hearings, then a markup vote.', icon: 'search' },
+      { label: 'Floor vote', note: 'Debate, amend and vote.', icon: 'check' },
+      { label: 'Other chamber', note: 'Steps one to three again.', icon: 'swap' },
+      { label: 'President', note: 'Signs it or vetoes it.', icon: 'pen' },
     ] } },
-    { id: 'when', kind: 'timeline', heading: 'After it reaches the president', data: { orientation: 'horizontal', events: [
+    { id: 'when', kind: 'timeline', heading: 'After it reaches the president', icon: 'calendar', data: { orientation: 'horizontal', events: [
       { when: 'Day 0', label: 'Presented', note: 'Both chambers passed the same text.' },
-      { when: 'Day 1 to 10', label: 'Decision', note: 'Sign, veto, or wait.', value: { fact: 'f-days' } },
+      { when: 'Day 1 to 10', label: 'Decision', note: 'Sign or veto, Sundays excepted.', value: { fact: 'f-days' } },
       { when: 'After a veto', label: 'Override', note: 'A two-thirds vote of both chambers.' },
     ] } },
-    { id: 'rules', kind: 'stat', heading: 'Numbers that matter', data: { items: [
+    { id: 'rules', kind: 'stat', heading: 'Numbers that matter', icon: 'gavel', data: { items: [
       { label: 'to end Senate debate', value: { fact: 'f-cloture' } },
       { label: 'to override a veto', value: { fact: 'f-override' } },
     ] } },
@@ -78,7 +78,7 @@ export const COMPARE = {
     { id: 'f-share', text: 'Share who joined', value: 45, display: '45%', unit: '%', source: { kind: 'computed', from: ['f-mid', 'f-top'], method: 'share of f-mid in f-top' }, status: 'computed' },
   ],
   sections: [
-    { id: 'table', kind: 'comparison', heading: 'What you get', data: {
+    { id: 'table', kind: 'comparison', heading: 'What you get', icon: 'check', data: {
       columns: [{ label: 'Rented whiteboard' }, { label: 'Slatebox', highlight: true }],
       rows: [
         { label: 'Infinite canvas', cells: [{ mark: 'yes' }, { mark: 'yes' }] },
@@ -87,12 +87,12 @@ export const COMPARE = {
         { label: 'Price', cells: [{ mark: 'text', text: 'Per seat' }, { mark: 'text', text: 'Free' }] },
       ],
     } },
-    { id: 'funnel', kind: 'funnel', heading: 'From invite to shared slate', data: { stages: [
+    { id: 'funnel', kind: 'funnel', heading: 'From invite to shared slate', icon: 'mail', data: { stages: [
       { label: 'Opened the invite', value: { fact: 'f-top' } },
       { label: 'Joined the session', value: { fact: 'f-mid' } },
       { label: 'Shared a slate after', value: { fact: 'f-end' } },
     ] } },
-    { id: 'joined', kind: 'ring', heading: 'Turnout', emphasis: 'minor', data: { items: [{ label: 'of invitees joined', value: { fact: 'f-share' } }] } },
+    { id: 'joined', kind: 'ring', heading: 'Turnout', icon: 'users', emphasis: 'minor', data: { items: [{ label: 'of invitees joined', value: { fact: 'f-share' } }] } },
     { id: 'footer', kind: 'footer', data: { sources: true, credit: true } },
   ],
 }

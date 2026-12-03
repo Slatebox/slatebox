@@ -19,8 +19,9 @@ export const FACT_LIMITS = Object.freeze({
   gaps: 3,
 })
 /** How a computed fact is worked out (source.method starts with one of these words). */
-export const METHODS = Object.freeze(['sum', 'difference', 'share', 'ratio', 'average', 'product'])
-const METHOD_WORDS = Object.freeze({ sum: 'sum of', difference: 'difference of', share: 'share of', ratio: 'ratio of', average: 'average of', product: 'product of' })
+// change: the percent change from the first fact to the second ("percent change from f1 to f2").
+export const METHODS = Object.freeze(['sum', 'difference', 'share', 'ratio', 'average', 'product', 'change'])
+const METHOD_WORDS = Object.freeze({ sum: 'sum of', difference: 'difference of', share: 'share of', ratio: 'ratio of', average: 'average of', product: 'product of', change: 'percent change from' })
 const ID = /^[A-Za-z0-9_-]{1,64}$/
 
 export const FACTS_TOOL = Object.freeze({
@@ -119,6 +120,7 @@ export function compute(method, values) {
     case 'difference': return values.length === 2 ? values[0] - values[1] : null
     case 'share': return values.length === 2 && values[1] !== 0 ? (values[0] / values[1]) * 100 : null
     case 'ratio': return values.length === 2 && values[1] !== 0 ? values[0] / values[1] : null
+    case 'change': return values.length === 2 && values[0] !== 0 ? ((values[1] - values[0]) / values[0]) * 100 : null
     default: return null
   }
 }
@@ -132,9 +134,13 @@ export function sameNumber(stated, computed) {
 }
 
 /** The method words a computed fact's source carries ("sum of f2, f3 and f4"), and back. */
-export const methodText = (method, from) => `${METHOD_WORDS[method]} ${from.length > 1 ? `${from.slice(0, -1).join(', ')} and ${from.at(-1)}` : from[0]}`
+export const methodText = (method, from) => (method === 'change' && from.length === 2
+  ? `${METHOD_WORDS.change} ${from[0]} to ${from[1]}`
+  : `${METHOD_WORDS[method]} ${from.length > 1 ? `${from.slice(0, -1).join(', ')} and ${from.at(-1)}` : from[0]}`)
 export function parseMethod(text) {
-  const match = /^(sum|difference|share|ratio|average|product) of\b/.exec(String(text || '').trim())
+  const t = String(text || '').trim()
+  if (/^percent change from\b/.test(t)) return 'change'
+  const match = /^(sum|difference|share|ratio|average|product) of\b/.exec(t)
   return match ? match[1] : null
 }
 

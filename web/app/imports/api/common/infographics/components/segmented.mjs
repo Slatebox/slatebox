@@ -86,7 +86,7 @@ export default defineKind('segmented', {
       const vw = Math.min(cw * 0.45, Math.max(56, display.length * value.size * 0.62 + 8))
       const l = textPart(ctx, { slot: 'label', index: i, role: 'legend', text: item.label, style: label, color: ctx.ink, x: cx + dot + 10, y: rowY, w: cw - dot - 10 - vw })
       const v = textPart(ctx, { slot: 'value', index: i, role: 'stat', text: display, style: value, color: ctx.ink, x: cx + cw - vw, y: rowY, w: vw, align: 'right' })
-      parts.push(shapePart({ slot: 'dot', index: i, role: 'legend', x: cx, y: rowY + (Math.min(l.h, v.h) - dot) / 2, w: dot, h: dot, shape: 'circle', style: { backgroundColor: seriesAt(ctx.theme, ctx.sectionIndex + i) } }), l, v)
+      parts.push(shapePart({ slot: 'dot', index: i, role: 'legend', x: cx, y: rowY + (Math.min(l.h, v.h) - dot) / 2 - Math.round(label.size * 0.12), w: dot, h: dot, shape: 'circle', style: { backgroundColor: seriesAt(ctx.theme, ctx.sectionIndex + i) } }), l, v)
       if (needsOk(factOf(ctx, item.value))) parts.push(...flagChip(ctx, { index: i, x: cx + cw - vw - 110 * ctx.scale, y: rowY + 2, sectionFill: ctx.cardFill }))
       rowH = Math.max(rowH, l.h, v.h)
     })

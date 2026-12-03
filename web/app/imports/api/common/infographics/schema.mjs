@@ -98,7 +98,7 @@ export const KIND_DATA_SCHEMAS = Object.freeze({
   }, ['columns', 'rows']),
   funnel: object({ stages: list(item({ value: FACT_REF }, ['value']), 7, 2) }, ['stages']),
   title: object({ title: text(90), subtitle: text(160), kicker: text(40) }, ['title']),
-  callout: object({ text: text(160), value: FACT_REF, target: ID, number: { type: 'integer', minimum: 1, maximum: 20 } }, ['text']),
+  callout: object({ text: text(160), note: text(80), value: FACT_REF, target: ID, number: { type: 'integer', minimum: 1, maximum: 20 } }, ['text']),
   legend: object({ items: list(object({ label: text(60), color: { type: 'string', pattern: '^(anchor|accent[1-4]|series[1-8])$' } }, ['label', 'color']), 8, 1) }, ['items']),
   footer: object({ sources: { type: 'boolean' }, note: text(200), credit: { type: 'boolean' } }),
   hero: object({
@@ -116,6 +116,8 @@ export const SECTION_SCHEMA = object({
   kind: { type: 'string', enum: [...DATA_KINDS, ...CHROME_KINDS] },
   /** The section's heading as printed (optional for title, hero, footer). */
   heading: text(80),
+  /** The icon its heading wears: a kit icon key or a word (calendar, users, check); the compiler picks one when none. */
+  icon: text(40),
   emphasis: { type: 'string', enum: EMPHASIS },
   /** Checked against KIND_DATA_SCHEMAS[kind] by the model's validator (model.mjs). */
   data: { type: 'object' },

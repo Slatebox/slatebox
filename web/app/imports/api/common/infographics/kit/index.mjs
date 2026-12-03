@@ -59,6 +59,16 @@ export const findScenes = (concept, limit = 3) => rank(SCENES, concept, limit)
 /** Best spot items for a concept → ids, best first. */
 export const findSpots = (concept, limit = 3) => rank(SPOTS, concept, limit)
 
+/**
+ * Where a scene's parts are, in its own 960 by 480 units, in the order callouts point at them (a callout's leader
+ * ends there). Scenes not named here take their callouts in the hero's corners.
+ */
+export const SCENE_ANCHORS = Object.freeze({
+  'remote-desk': Object.freeze([[150, 318], [580, 214], [839, 356]]),
+  'civic-building': Object.freeze([[480, 116], [300, 336], [660, 336]]),
+  'team-meeting': Object.freeze([[460, 150], [250, 300], [710, 300]]),
+})
+
 /** Other words section data may use for an icon key. */
 export const ICON_ALIASES = Object.freeze({
   people: 'users', team: 'users', group: 'users', user: 'person', member: 'person', partner: 'handshake', deal: 'handshake',

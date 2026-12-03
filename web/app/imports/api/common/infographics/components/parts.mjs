@@ -199,7 +199,7 @@ export function iconBadge(ctx, { slot = 'icon', index = 0, icon, x, y, size, col
   const parts = []
   if (style.badge !== 'none') {
     parts.push(shapePart({
-      slot: 'iconbg', index, role: 'badge', layer: LAYER.badge, x, y, w: disc, h: disc,
+      slot: slot === 'icon' ? 'iconbg' : `${slot}bg`, index, role: 'badge', layer: LAYER.badge, x, y, w: disc, h: disc,
       shape: style.badge === 'rounded' ? roundedShape(disc, disc, disc * 0.28, 'ig-badge') : 'circle',
       style: { backgroundColor: tinted },
     }))
@@ -214,6 +214,16 @@ export function iconBadge(ctx, { slot = 'icon', index = 0, icon, x, y, size, col
     style: { backgroundColor: glyph, borderColor: glyph },
   }))
   return parts
+}
+
+/** A number with no source that the person said yes to: marked on the page, keyed to the footer's note. */
+export const approvedUnsourced = (fact) => Boolean(fact && fact.status === 'unsourced' && fact.approved === true)
+export const APPROVED_MARK = '*'
+
+/** The mark beside such a number (an asterisk in the number's color, keyed to the footer). → parts */
+export function approvedMark(ctx, { index = 0, x, y, size, color }) {
+  const style = { ...typeOf(ctx, 'caption', { weight: 800 }), size: Math.max(ctx.minText ?? 11, Math.round(size * 0.55)) }
+  return [textPart(ctx, { slot: 'mark', index, role: 'source', text: APPROVED_MARK, style, color, x, y, w: Math.max(12, style.size) })]
 }
 
 /**

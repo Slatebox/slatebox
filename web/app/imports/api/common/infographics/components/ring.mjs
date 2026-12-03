@@ -1,7 +1,7 @@
 // ring: one to three donut rings, each sweeping exactly share x 360 degrees from twelve o'clock.
 import { MIN_NOTE, annulusPath, arcBand } from './geometry.mjs'
 import { defineKind } from './kind.mjs'
-import { accentAt, displayOf, factOf, flagChip, iconBadge, needsOk, shapePart, textPart, typeOf, valueOf, LAYER, STACK } from './parts.mjs'
+import { accentAt, approvedMark, approvedUnsourced, displayOf, factOf, flagChip, iconBadge, measure, needsOk, shapePart, textPart, typeOf, valueOf, LAYER, STACK } from './parts.mjs'
 import { statSize } from './stat.mjs'
 
 /** The share (0..1) a ring item shows: a % fact out of 100, else value out of `of`. null if none. */
@@ -59,27 +59,31 @@ export default defineKind('ring', {
     const note = typeOf(ctx, 'caption')
     const big = typeOf(ctx, 'stat', { scale: ctx.emphasis === 'hero' ? 1.15 : 1 })
     if (items.length === 1 && box.w >= 420 * ctx.scale) {
-      // One ring beside its number: the number large on the left, the ring on the right.
+      // One ring with its number beside it: the ring first, the number, label and note right after it (one group,
+      // not two ends of the card).
       const item = items[0]
       const D = Math.max(96, Math.min(150 * ctx.scale, box.w * 0.36))
-      const left = box.w - D - 24 * ctx.scale
+      const gapX = Math.round(28 * ctx.scale)
+      const tx = box.x + D + gapX
+      const left = Math.min(box.w - D - gapX, Math.max(260 * ctx.scale, box.w * 0.5))
       const display = displayOf(ctx, item.value)
       const size = statSize(ctx, display, left, big)
       let y = box.y + Math.max(0, (D - (size * 1.12 + 14) - 60 * ctx.scale) / 2)
       const top = box.y
-      const g = ring(ctx, item, 0, box.x + box.w - D / 2, top, D)
+      const g = ring(ctx, item, 0, box.x + D / 2, top, D)
       parts.push(...g.parts)
-      const icon = iconBadge(ctx, { index: 0, icon: item.icon, x: box.x + box.w - D / 2 - g.r * 0.55, y: top + D / 2 - g.r * 0.55, size: g.r * 1.1, color: g.color, on: ctx.cardFill })
+      const icon = iconBadge(ctx, { index: 0, icon: item.icon, x: box.x + D / 2 - g.r * 0.55, y: top + D / 2 - g.r * 0.55, size: g.r * 1.1, color: g.color, on: ctx.cardFill })
       parts.push(...icon)
-      const v = textPart(ctx, { slot: 'value', index: 0, role: 'stat', text: display, style: { ...big, size }, color: ctx.anchorOnCard, x: box.x, y, w: left, h: Math.ceil(size * 1.12 + 14) })
+      const v = textPart(ctx, { slot: 'value', index: 0, role: 'stat', text: display, style: { ...big, size }, color: ctx.anchorOnCard, x: tx, y, w: left, h: Math.ceil(size * 1.12 + 14) })
       parts.push(v)
-      if (needsOk(factOf(ctx, item.value))) parts.push(...flagChip(ctx, { index: 0, x: box.x, y: y - 26 * ctx.scale, sectionFill: ctx.cardFill }))
+      if (approvedUnsourced(factOf(ctx, item.value))) parts.push(...approvedMark(ctx, { index: 0, x: tx + Math.min(left - 14, measure(ctx, display, { ...big, size }, left + 14).width + 2), y, size, color: ctx.anchorOnCard }))
+      if (needsOk(factOf(ctx, item.value))) parts.push(...flagChip(ctx, { index: 0, x: tx, y: y - 26 * ctx.scale, sectionFill: ctx.cardFill }))
       y += v.h - STACK
-      const l = textPart(ctx, { slot: 'label', index: 0, role: 'label', text: item.label, style: label, color: ctx.ink, x: box.x, y, w: left })
+      const l = textPart(ctx, { slot: 'label', index: 0, role: 'label', text: item.label, style: label, color: ctx.ink, x: tx, y, w: left })
       parts.push(l)
       y += l.h - STACK
       if (item.note) {
-        const n = textPart(ctx, { slot: 'note', index: 0, role: 'body', text: item.note, style: note, color: ctx.inkMuted, x: box.x, y, w: left })
+        const n = textPart(ctx, { slot: 'note', index: 0, role: 'body', text: item.note, style: note, color: ctx.inkMuted, x: tx, y, w: left })
         parts.push(n)
         y += n.h
       }

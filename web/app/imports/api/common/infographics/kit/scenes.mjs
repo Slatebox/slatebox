@@ -120,7 +120,7 @@ const remoteDesk = scene('remote-desk', 'Remote work desk', ['remote', 'work', '
 
 // ─── 2. Civic building ──────────────────────────────────────────────
 
-const civicBuilding = scene('civic-building', 'Civic building', ['government', 'law', 'congress', 'policy', 'civic', 'election', 'vote', 'city hall', 'court', 'public'], () => {
+const civicBuilding = scene('civic-building', 'Civic building', ['government', 'law', 'congress', 'policy', 'civic', 'election', 'vote', 'city hall', 'court', 'public', 'bill', 'senate', 'federal'], () => {
   const b = backdrop({ sun: [480, 170, 96], stars: false, clouds: [[110, 150, 170], [760, 120, 140]], far: 400, near: 432 })
   const cols = (x0, n, gap, y, h, w = 12) => Array.from({ length: n }, (_, i) => rect(x0 + i * gap, y, w, h, { rx: 3, ...fill('paper') })).join('')
   const windows = (x0, y, n) => Array.from({ length: n }, (_, i) => rect(x0 + i * 22, y, 10, 18, { rx: 3, ...fill('accent-3', 0.55) })).join('')
@@ -382,7 +382,7 @@ const moneyGrowth = scene('money-growth', 'Savings that grow', ['money', 'financ
 
 // ─── 9. Team meeting ────────────────────────────────────────────────
 
-const teamMeeting = scene('team-meeting', 'Team around a table', ['team', 'meeting', 'workshop', 'collaboration', 'people', 'planning', 'company', 'staff', 'culture', 'brainstorm'], () => {
+const teamMeeting = scene('team-meeting', 'Team around a table', ['team', 'meeting', 'workshop', 'collaboration', 'people', 'planning', 'company', 'staff', 'culture', 'brainstorm', 'together', 'whiteboard', 'canvas'], () => {
   const b = backdrop({ sun: [700, 210, 56], stars: true, clouds: [[160, 140, 140]], far: 330, near: 360 })
   const notes = [[330, 92, 'sun'], [392, 92, 'accent-1'], [454, 92, 'accent-2'], [330, 150, 'accent-3'], [392, 150, 'sun'], [454, 150, 'accent-1']]
   return {

@@ -60,7 +60,9 @@ test('every fixture, variant and frame compiles to plans the installed engine va
 
 test('the default variants: three themes and layouts, A to C', () => {
   const variants = compileVariants(REMOTE_WORK)
-  assert.deepEqual(variants.map((v) => [v.variantId, v.styleId, v.layout]), [['A', 'editorial', 'grid'], ['B', 'bold-navy', 'stack'], ['C', 'friendly', 'bands']])
+  // the planner's defaults too (content.mjs fillVariants): stack, bands, grid; a page led by a process takes the road
+  assert.deepEqual(variants.map((v) => [v.variantId, v.styleId, v.layout]), [['A', 'editorial', 'stack'], ['B', 'bold-navy', 'bands'], ['C', 'friendly', 'grid']])
+  assert.deepEqual(compileVariants(BILL).map((v) => v.layout), ['stack', 'bands', 'road'])
   const asked = compileVariants({ ...REMOTE_WORK, variants: [{ styleId: 'civic-serif', layout: 'road', why: 'calm' }] })
   assert.deepEqual([asked[0].styleId, asked[0].layout, asked[0].why], ['civic-serif', 'road', 'calm'])
   assert.equal(asked[1].styleId, 'bold-navy')
@@ -132,8 +134,12 @@ test('with every engine feature, notes carry their role, part, paint and type; w
 
 test('a vector hero with no sceneId draws the kit scene that matches its concept; icon words go through the kit aliases', () => {
   const full = compile(REMOTE_WORK, { ...opts, engine: FULL_SUPPORT })
-  const art = full.operations.filter((op) => op.kind === 'add_nodes' && op.style.artwork)
+  const art = full.operations.filter((op) => op.kind === 'add_nodes' && op.style.artwork && op.style.part.section === 'hero')
   assert.equal(art.length, 1, 'one scene note')
+  // each callout's leader to the part of the scene it speaks of is artwork too (a dashed line)
+  const leaders = full.operations.filter((op) => op.kind === 'add_nodes' && /--leader-0$/.test(op.ids[0]))
+  assert.equal(leaders.length, 3)
+  for (const l of leaders) assert.match(l.style.artwork.svg, /stroke-dasharray/)
   assert.equal(art[0].style.part.section, 'hero')
   assert.match(art[0].style.artwork.svg, /^<svg/)
   // An engine without artwork keeps the abstract landscape of notes.
@@ -166,8 +172,11 @@ test('the hero takes 30 to 45% of a portrait page; fixes grow it, drop minor sec
   const c = compile(REMOTE_WORK, opts)
   const share = c.record.sections.hero.box.h / 1350
   assert.ok(share >= 0.3 && share <= 0.45, String(share))
+  // the same layout with and without the fix (stack's hero runs edge to edge, so its height is not grid's)
+  const stack = compile(REMOTE_WORK, { ...opts, layout: 'stack', engine: FULL_SUPPORT })
   const grown = compile(REMOTE_WORK, { ...opts, layout: 'stack', engine: FULL_SUPPORT, fixes: [{ sectionId: 'hero', action: 'growHero', amount: 0.1 }] })
-  assert.ok(grown.record.sections.hero.box.h >= c.record.sections.hero.box.h)
+  assert.ok(grown.record.sections.hero.box.h >= stack.record.sections.hero.box.h)
+  for (const v of [stack, grown]) assert.ok(v.record.sections.hero.box.h / 1350 >= 0.3 && v.record.sections.hero.box.h / 1350 <= 0.45)
   const dropped = compile(COMPARE, { ...opts, fixes: [{ sectionId: 'joined', action: 'dropMinor' }] })
   assert.equal(dropped.record.sections.joined, undefined)
 })
@@ -186,8 +195,11 @@ test('recompile: an edited number redraws its mark; longer words reflow the sect
   assert.equal(ops.find((op) => op.target?.ids?.[0] === `${record.sections.meetings.groupId}--value-1`).changes.text, '11.2 h')
   const after = applyPlanToJSON(slate, { message: 'Edit', operations: ops }, { requireMatches: false }).slate
   assert.ok(Math.abs(after.nodes.find((n) => n.options.id === bar).options.width - track.width) < 0.01)
-  // Nothing else moved: a number edit is not a reflow.
-  assert.ok(ops.every((op) => op.kind !== 'update_nodes' || op.target.ids[0].startsWith(record.sections.meetings.groupId)))
+  // Nothing else moved: a number edit is not a reflow. Only a number worked out from it follows (the callout's
+  // change in meeting hours, from 2023 to 2026, is now 0%), its words and nothing else.
+  const follows = `${record.sections.c2.groupId}--value-0`
+  assert.ok(ops.every((op) => op.kind !== 'update_nodes' || op.target.ids[0].startsWith(record.sections.meetings.groupId) || (op.target.ids[0] === follows && Object.keys(op.changes).join() === 'text')))
+  assert.equal(ops.find((op) => op.target?.ids?.[0] === follows).changes.text, '0%')
   // A long note wraps to more lines: the page is laid out again around it, and still fits.
   const bill = compile(BILL, { ...opts, engine: BASE_SUPPORT })
   const billSlate = land(bill)
@@ -221,4 +233,69 @@ test('recompile keeps hand-placed notes, follows a moved section, and removes no
   const out = reconcile(compile(fewer, { ...opts, engine: BASE_SUPPORT }), slate, { record, support: BASE_SUPPORT })
   assert.ok(out.operations.find((op) => op.kind === 'delete_nodes')?.target.ids.includes(`${g}--bar-1`))
   assert.throws(() => recompileSection(record, 'nope', slate), /not a section/)
+})
+
+// ─── Visual review 2026-12-02: a picture on every page, icons, three structures, readable marks ───
+
+const boxesOf = (c) => Object.entries(c.record.sections).filter(([id]) => !['title', 'footer'].includes(id)).map(([id, s]) => [id, Math.round(s.box.x), Math.round(s.box.w), Math.round(s.box.h)])
+
+test('the three default looks differ in structure, not only in paint', () => {
+  for (const content of [REMOTE_WORK, BILL, COMPARE]) {
+    const [a, b, c] = compileVariants(content, { frame: 'portrait', engine: FULL_SUPPORT })
+    assert.notDeepEqual(boxesOf(a), boxesOf(b), `${content.title}: A and B`)
+    assert.notDeepEqual(boxesOf(b), boxesOf(c), `${content.title}: B and C`)
+    assert.notDeepEqual(boxesOf(a), boxesOf(c), `${content.title}: A and C`)
+    for (const v of [a, b, c]) assert.deepEqual(v.problems, [], `${content.title} ${v.layout}`)
+  }
+  // bands run from edge to edge of the page; stack's hero too
+  const bands = compile(REMOTE_WORK, { ...opts, layout: 'bands', engine: FULL_SUPPORT })
+  const card = bands.operations.find((op) => op.kind === 'add_nodes' && /-model--card-0$/.test(op.ids[0]))
+  assert.equal(card.x, 0)
+  const stack = compile(REMOTE_WORK, { ...opts, layout: 'stack', engine: FULL_SUPPORT })
+  assert.equal(stack.record.sections.hero.box.x, 0)
+  assert.equal(stack.record.sections.hero.box.w, 1080)
+})
+
+test('a page without a hero gets the kit scene that matches it; one that says none gets none', () => {
+  const bill = compile(BILL, { ...opts, engine: FULL_SUPPORT })
+  const scene = bill.operations.find((op) => op.kind === 'add_nodes' && op.style.artwork && op.style.part.section === 'hero')
+  assert.ok(scene, 'a hero is drawn')
+  assert.match(scene.style.artwork.svg, /Civic building/)
+  const none = structuredClone(BILL)
+  none.sections.unshift({ id: 'hero', kind: 'hero', data: { concept: 'nothing', mode: 'none' } })
+  assert.ok(!compile(none, { ...opts, engine: FULL_SUPPORT }).operations.some((op) => op.style?.part?.section === 'hero'))
+})
+
+test('every section heading wears an icon badge; a heading the kit has no word for takes its kind\'s', () => {
+  for (const content of [REMOTE_WORK, BILL, COMPARE]) {
+    const c = compile(content, { ...opts, engine: FULL_SUPPORT })
+    for (const sec of content.sections.filter((s) => s.heading)) {
+      const group = c.record.sections[sec.id]?.groupId
+      if (!group) continue
+      assert.ok(c.operations.some((op) => op.kind === 'add_nodes' && op.ids[0] === `${group}--headicon-0` && op.style.role === 'icon'), `${sec.id} has its icon`)
+    }
+  }
+  const bare = structuredClone(BILL)
+  for (const sec of bare.sections) delete sec.icon
+  const c = compile(bare, { ...opts, engine: FULL_SUPPORT })
+  assert.ok(c.operations.some((op) => op.ids?.[0] === `${c.record.sections.when.groupId}--headicon-0`), 'a timeline takes the calendar')
+})
+
+test('a wrapped title keeps no word alone on its last line', () => {
+  for (const layout of ['stack', 'bands']) {
+    const c = compile(REMOTE_WORK, { ...opts, layout, engine: FULL_SUPPORT })
+    const title = c.operations.find((op) => op.kind === 'add_nodes' && /-title--title-0$/.test(op.ids[0]))
+    // "State of Remote Work" wraps as "State of" / "Remote Work": the column is narrower than "State of Remote"
+    assert.ok(title.width < 900, `${layout}: ${title.width}`)
+  }
+})
+
+test('comparison marks: a check, a cross and a half disc, with a key', () => {
+  const c = compile(COMPARE, { ...opts, engine: FULL_SUPPORT })
+  const g = c.record.sections.table.groupId
+  const notes = c.operations.filter((op) => op.kind === 'add_nodes' && op.ids[0].startsWith(`${g}--`))
+  const glyphs = notes.filter((op) => /--mark-\d+$/.test(op.ids[0]) && op.shape && typeof op.shape === 'object')
+  assert.ok(glyphs.some((op) => op.shape.name === 'ig-half'), 'partly is a half disc')
+  assert.ok(glyphs.filter((op) => op.shape.name !== 'ig-half').length >= 5, 'yes and no are kit glyphs')
+  assert.deepEqual(notes.filter((op) => /--key-\d+$/.test(op.ids[0])).map((op) => op.text), ['Yes', 'Partly', 'No'])
 })
