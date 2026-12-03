@@ -147,8 +147,10 @@ test('every payment and meter path goes through the lock (the paths the docs pas
   // topUpsAvailable / proAvailable: payments only where the lock is open
   const meter = app('server/metering/meteor.js')
   assert.match(meter, /const sold = paymentsOn\(\)/)
-  assert.match(meter, /topUpsAvailable: paymentsOn\(\),/)
-  assert.match(meter, /proAvailable: paymentsOn\(\) && proOnSale\(settings\),/)
+  // (a verified educator is offered neither: the lock first, then the education plan; Business stays on the lock alone)
+  assert.match(meter, /topUpsAvailable: paymentsOn\(\) && !educator,/)
+  assert.match(meter, /proAvailable: paymentsOn\(\) && proOnSale\(settings\) && !educator,/)
+  assert.match(meter, /businessAvailable: paymentsOn\(\) && proOnSale\(settings\),/)
   assert.doesNotMatch(meter, /Boolean\(Meteor\.settings\.stripePrivateKey\)/)
   // every Stripe call: the one client refuses off Cloud
   const wallet = app('server/methods/wallet.js')

@@ -213,6 +213,12 @@ export async function refusalError(user, code, message, details = {}) {
   return new Meteor.Error(code, message, out)
 }
 
+/** When a verified educator's free Pro needs renewing (ISO date), or null. */
+export const educationRenewsBy = (user) => {
+  const at = user?.education?.expiresAt
+  const ms = at instanceof Date ? at.getTime() : Number(at)
+  return Number.isFinite(ms) && ms > 0 ? new Date(ms).toISOString() : null
+}
 // A verified teacher or staff member, now, with no paid Pro (paid Pro wins; the two never add up):
 // free Slatebox Pro for education (entitlement.mjs planSource), where the education plan is on.
 export const educatorNow = (user, settings, now = Date.now()) => Boolean(user) && educationOn(settings)
@@ -706,10 +712,11 @@ Meteor.methods({
     const team = user.orgId ? await walletState('org:' + user.orgId, now, settings) : null
     const keys = settings.ownKeys ? await listKeys('user', user._id) : []
     const label = family => keys.find(k => family === 'daily' ? k.provider === 'daily' : k.provider !== 'daily')?.label ?? null
+    const educator = educatorNow(user, settings, now)
     return {
       metered: true,
       // a verified teacher or staff member: Pro's amounts free, their own key past them, never a payment
-      ...(educatorNow(user, settings, now) && { education: true }),
+      ...(educator && { education: true }),
       ...allowanceSummary({ person: personOf(user, settings, now, pool), usage, wallets: { personal, team }, global, settings: meterSettingsFor(user, settings, now, pool), now, teamId: user.orgId, keys: { ai: label('ai'), daily: label('daily') } }),
       // the free agent allowance today (agent-allowance.mjs): null for anyone with the included amount
       agentAllowance: await agentAllowanceToday({ person: personOf(user, settings, now, pool), usage, global, settings, now }),
@@ -719,13 +726,17 @@ Meteor.methods({
       frozen: Boolean(personal.frozen),
       // own AI and call keys: optional, free to use, and they spend no Slatebox credits (own-keys.mjs)
       ownKeysAvailable: settings.ownKeys,
-      topUpsAvailable: paymentsOn(),
+      // a verified educator has Pro free and pays for nothing (education.mjs educatorFlags): no top-ups, no Get Pro
+      topUpsAvailable: paymentsOn() && !educator,
       marginPercent: settings.marginPercent,
       emailVerified: Boolean(user.emails?.[0]?.verified),
       // Slatebox Pro: what the person holds, and whether it can be bought here
       proState: proSummary(user.pro, now),
       // on sale where Pro is needed (pro-billing.mjs proOnSale: 'now' on Cloud), where payments are configured
-      proAvailable: paymentsOn() && proOnSale(settings),
+      proAvailable: paymentsOn() && proOnSale(settings) && !educator,
+      // Slatebox Business (a team plan) stays on offer to an educator: their team may want seats
+      businessAvailable: paymentsOn() && proOnSale(settings),
+      ...(educator && { educationRenewsBy: educationRenewsBy(user) }),
       // the subscription looks out of date (a missed webhook): the profile asks pro.refresh
       proStale: Boolean(user.pro?.subscriptionId && ['active', 'trialing'].includes(user.pro.status) && now > (user.pro.currentPeriodEnd || 0)),
       // the pay sheet (design §3.2): whether it takes payments here (public.stripe.inApp, computed at

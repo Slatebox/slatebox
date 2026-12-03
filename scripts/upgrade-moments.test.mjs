@@ -149,3 +149,21 @@ test("AccountMenu runs every hook before its signed-out early return (React #310
   const after = body.slice(early, body.indexOf("\n}\n", early))
   assert.doesNotMatch(after, /\buse[A-Z]\w*\(|React\.use\w+\(/, "no hook after the early return")
 })
+
+test('a verified educator is offered no Get Pro and no top-up, in the menu or in Credits (TEST proof 2026-12-03)', () => {
+  const base = { here: true, metered: true, guest: false, priceLabel: '$5 a month' }
+  // the meter answers an educator with proAvailable false, but the row also refuses on education alone
+  assert.equal(menuProItem({ ...base, summary: { metered: true, education: true, proAvailable: true, credits: null } }), null)
+  assert.equal(menuProItem({ ...base, summary: { metered: true, education: true, proAvailable: false } }), null)
+  assert.equal(menuProItem({ ...base, summary: { metered: true, proAvailable: true } })?.action, 'pro', 'a member still sees it')
+  const meter = readFileSync(new URL('../web/app/server/metering/meteor.js', import.meta.url), 'utf8')
+  const summary = meter.slice(meter.indexOf("async 'meter.summary'()"))
+  assert.match(summary, /topUpsAvailable: paymentsOn\(\) && !educator/)
+  assert.match(summary, /proAvailable: paymentsOn\(\) && proOnSale\(settings\) && !educator/)
+  assert.match(summary, /businessAvailable: paymentsOn\(\) && proOnSale\(settings\)/)
+  const panel = readFileSync(new URL('../web/app/imports/ui/components/billing/ProPanel.jsx', import.meta.url), 'utf8')
+  assert.match(panel, /Free Slatebox Pro for educators/)
+  assert.match(panel, /\{!holding && !summary\.education && \(/, 'no Pro pitch for an educator')
+  const balance = readFileSync(new URL('../web/app/imports/ui/components/billing/Balance.jsx', import.meta.url), 'utf8')
+  assert.match(balance, /const canPay = summary\.topUpsAvailable/, 'Top up follows topUpsAvailable')
+})

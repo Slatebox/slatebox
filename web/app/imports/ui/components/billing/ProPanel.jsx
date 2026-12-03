@@ -8,7 +8,7 @@ import { BUSINESS } from '../../../api/business/catalog.mjs'
 import { PRICING_URL } from '../../../api/common/contact.mjs'
 import { AccountActions, AccountNote, AccountSection, FinePrint, SPACE } from '../../common/AccountLayout'
 import { prefetchPaySheet, usePaySheet } from './pay/PaySheetHost'
-import { proStatusText } from './billing-date.mjs'
+import { billingDate, proStatusText } from './billing-date.mjs'
 import { proPriceWords, proPricesInWords } from '../../../api/pro/prices.mjs'
 import { businessMoveLabel } from './pay/pay-copy.mjs'
 
@@ -48,7 +48,12 @@ export default function ProPanel({ summary, onChange = noop }) {
   return (
     <AccountSection title="Slatebox Pro">
       {status && <Typography>{status}</Typography>}
-      {!holding && (
+      {summary.education && (
+        <Typography data-education-pro="">
+          Free Slatebox Pro for educators{summary.educationRenewsBy ? `, renews ${billingDate(summary.educationRenewsBy)}` : ''}.
+        </Typography>
+      )}
+      {!holding && !summary.education && (
         <Typography>
           Slatebox is free. Pro is {proPricesInWords()} (two months free), plus tax where applicable, for you alone, and includes AI on Slatebox, image search and calls you start. Cancel any time.{' '}
           <Link href={PRICING_URL} target="_blank" rel="noopener noreferrer">See pricing</Link>
@@ -76,7 +81,7 @@ export default function ProPanel({ summary, onChange = noop }) {
         For a team: {BUSINESS.name}, paid per member, with a shared agent and call pool.{holding ? ' Your Pro ends with it, and its unused time comes off the team\'s next payment.' : ''}{' '}
         <Link href={PRICING_URL} target="_blank" rel="noopener noreferrer">See pricing</Link>
       </FinePrint>
-      {summary.proAvailable && (
+      {(summary.businessAvailable ?? summary.proAvailable) && (
         <AccountActions>
           <Button variant="outlined" onPointerEnter={prefetchPaySheet} onClick={getBusiness} data-move-business="">{businessMoveLabel({ holding })}</Button>
         </AccountActions>

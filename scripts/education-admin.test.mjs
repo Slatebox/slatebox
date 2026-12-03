@@ -11,7 +11,7 @@ import { CLOUD_SECTIONS } from '../web/app/imports/api/common/server-admin.mjs'
 import { EDUCATION_METHODS } from '../web/app/imports/api/education/methods.mjs'
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8')
-const EVENTS = ['education.verified', 'education.granted', 'education.revoked', 'education.lapsed', 'education.domain.added', 'education.domain.blocked']
+const EVENTS = ['education.verified', 'education.granted', 'education.revoked', 'education.lapsed', 'education.domain.added', 'education.domain.blocked', 'education.review.approved', 'education.review.denied']
 
 test('the activity log names every education change, in its own group', () => {
   assert.equal(AUDIT_GROUPS.education, 'Education')
@@ -71,4 +71,16 @@ test('the old certification is gone: no methods, no constants, no admin buttons,
   assert.doesNotMatch(read('web/app/imports/ui/pages/AdminTools.jsx'), /certif|isEducation/i)
   assert.doesNotMatch(read('web/app/server/methods/organizations.js'), /isEducation/)
   assert.doesNotMatch(read('web/app/client/i18n/en/profile.i18n.json'), /Certif/i)
+})
+
+test('approving or turning down a review writes an activity-log row, like a grant or a revoke (TEST proof 2026-12-03)', () => {
+  const meteor = read('web/app/server/education/meteor.js')
+  const decide = meteor.slice(meteor.indexOf('[M.adminDecide]'), meteor.indexOf('[M.adminSearch]'))
+  assert.match(decide, /audit\.record\(\{ scope: 'server', action: approve \? 'education\.review\.approved' : 'education\.review\.denied', target: \{ type: 'person', id: row\.userId \}, actor: staff\(this\.userId\)/)
+  assert.doesNotMatch(decide.slice(decide.indexOf('audit.record')), /address/, 'never the address')
+  for (const id of ['education.review.approved', 'education.review.denied']) {
+    const entry = buildEntry({ scope: 'server', at: new Date(0), action: id, actor: { kind: 'person', userId: 'admin' }, target: { type: 'person', id: 'ana' }, via: 'app', details: { domain: 'dadeschools.net' } })
+    assert.equal(entry.action, id)
+    assert.equal(entry.details.domain, 'dadeschools.net')
+  }
 })

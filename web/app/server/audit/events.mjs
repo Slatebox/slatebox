@@ -172,6 +172,8 @@ export const AUDIT_ACTIONS = Object.freeze({
   'education.granted': { group: 'education', text: 'gave {target} free access for teachers and staff for a year' },
   'education.revoked': { group: 'education', text: 'turned off free access for teachers and staff for {target}: {reason}' },
   'education.lapsed': { group: 'education', text: 'ended free access for teachers and staff for {target}: not renewed' },
+  'education.review.approved': { group: 'education', text: 'approved a request for free access for teachers and staff ({domain})' },
+  'education.review.denied': { group: 'education', text: 'turned down a request for free access for teachers and staff ({domain})' },
   'education.domain.added': { group: 'education', text: 'added {target} to the recognized schools' },
   'education.domain.blocked': { group: 'education', text: 'blocked {target} from school verification' },
   'feedback.sent': { group: 'feedback', text: 'sent feedback ({kind}) to {to}' },

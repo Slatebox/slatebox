@@ -60,7 +60,7 @@ export default function Credits() {
   return (
     <AccountPanel>
       {/* Slatebox Pro shows where it is needed (Cloud: settings 'now'), on sale, or held */}
-      {(summary.needsPro || summary.proAvailable || summary.proState) && (
+      {(summary.needsPro || summary.proAvailable || summary.proState || summary.education) && (
         <ProPanel summary={summary} onChange={load} />
       )}
       <AccountSection title={heading}>
