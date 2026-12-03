@@ -39,6 +39,11 @@ red ring, the strip says your score and each question's sentence, and Try again 
 cannot edit the slate takes its check this way, and on a course's check step everyone does (the course bar sits
 above the strip). Your chips move only for you, on a view-only slate too; the board everyone else sees never moves.
 
+You can answer with the keyboard too. Tab into the check strip: a row of the question's answer chips shows itself.
+Arrow keys (or Home and End) choose a chip, Enter or Space picks it up, arrow keys choose a column ("Not answered"
+takes a chip back), and Enter or Space puts it there. Escape puts the chip down where it was. A screen reader hears
+each step. The answer is the same one a drag makes, so the canvas moves the chip too.
+
 Agents and scripts take a check with the same actions:
 
 | Tool | Action | What it does |

@@ -7,6 +7,7 @@ import React from 'react'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import { checkStripWords, questionSentence } from '../../../api/common/learn/check-taking.mjs'
+import CheckKeys from './CheckKeys'
 
 export default function CheckBar({ check, top = 12 }) {
   if (!check?.taking) return null
@@ -34,6 +35,8 @@ export default function CheckBar({ check, top = 12 }) {
         </Box>
       )}
       {!attempt && !said && <Box component="span" sx={{ fontSize: 13, color: 'text.secondary' }}>Opening your attempt…</Box>}
+      {/* answering by keyboard: shows itself while it has focus (CheckKeys.jsx) */}
+      <CheckKeys check={check} />
     </Box>
   )
 }
