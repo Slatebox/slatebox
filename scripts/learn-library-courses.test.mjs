@@ -328,10 +328,10 @@ test('a learner passes a knowledge check of a started course, and the course cou
   assert.ok(!JSON.stringify(await t.w.slates.find({ projectId: made.projectId }).toArray()).includes('a reporter asks'))
 })
 
-test("the AI 2010-2026 course is held out of the public library seed until the course player ships (owner, 2026-12-03)", async () => {
+test("both starter courses are held out of the public library seed until the course player ships (owner, 2026-12-03)", async () => {
   const { SEEDED_LIBRARY_COURSES, HELD_LIBRARY_COURSES } = await import("../web/app/imports/api/common/learn/library-courses/index.mjs")
-  assert.ok(HELD_LIBRARY_COURSES.has(AI))
-  assert.deepEqual(SEEDED_LIBRARY_COURSES.map((entry) => entry.slug), [SECURITY])
+  assert.ok(HELD_LIBRARY_COURSES.has(AI) && HELD_LIBRARY_COURSES.has(SECURITY))
+  assert.deepEqual(SEEDED_LIBRARY_COURSES.map((entry) => entry.slug), [])
   const learnMeteor = readFileSync(new URL("../web/app/server/learn/meteor.js", import.meta.url), "utf8")
   assert.match(learnMeteor, /courses: SEEDED_LIBRARY_COURSES/)
   // a held course already published is unpublished by the next start, never deleted
@@ -340,6 +340,6 @@ test("the AI 2010-2026 course is held out of the public library seed until the c
   const newId = () => "h" + ++n
   await seedCoursePack({ ...stores, newId })
   const held = await seedCoursePack({ ...stores, newId, courses: SEEDED_LIBRARY_COURSES })
-  assert.deepEqual(held.unpublished, [COURSE_PACK_PREFIX + AI])
-  assert.equal(stores.items.docs.find((item) => item.slug === AI).status, "unpublished")
+  assert.deepEqual(held.unpublished, [COURSE_PACK_PREFIX + AI, COURSE_PACK_PREFIX + SECURITY])
+  for (const slug of [AI, SECURITY]) assert.equal(stores.items.docs.find((item) => item.slug === slug).status, "unpublished")
 })
