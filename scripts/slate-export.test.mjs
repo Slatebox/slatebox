@@ -414,8 +414,8 @@ test('people: Export has PNG at 1x, 2x and 4x, a PDF of the slate (one page or t
   assert.match(panel, /onPdf=\{\(\) => downloadPdf\('slate'\)\}/)
   assert.match(panel, /onDeckPdf=\{\(\) => downloadPdf\('deck'\)\}/)
   const pdf = app('imports/ui/components/slate/slatePdf.js')
-  // The engine's own picture, framed per page, in the slate's own ink; the one PDF path; the shared page sums.
-  assert.match(pdf, /withNativeInk\(\(\) => engine\.png\(\{ frame, scale, asBinary: true/)
+  // The engine's own drawing, framed per page, in the slate's own ink and faces (slatePicture.mjs); the one PDF path; the shared page sums.
+  assert.match(pdf, /await slatePng\(engine, \{ frame, scale, asBinary: true/)
   assert.match(pdf, /picturesToPdf\(pictures/)
   assert.match(pdf, /slatePages\(bounds, \{ layout, paper \}\)/)
   assert.match(pdf, /slidePage\(\{ box: step\.box, camera: step\.camera \|\| \{ fill: step\.fill \}, deep: step\.deep \}, bounds\)/)
@@ -715,8 +715,8 @@ test('people: the browser caps a PNG by its area too, and an empty picture is sa
   assert.match(panel, /if \(!drawnDataUrl\(dataUrl\)\) \{\s*msg\('The PNG could not be drawn at this size\. Try a smaller size\.'\)/)
   assert.match(panel, /dl\.download = fileName\('png', Number\.isInteger\(scale\) && scale > 1 \? `\$\{scale\}x` : ''\)/, 'named for the scale drawn')
   assert.match(panel, /Saved it at \$\{scaleWord\(scale\)\}/)
-  // The engine's promise reaches the dialog, so a failed picture ends the wait.
-  assert.match(app('imports/ui/pages/Canvas.jsx'), /return withNativeInk\(\(\) => s\[type\]\(opts, cb\)\)/)
+  // The picture's promise reaches the dialog, so a failed picture ends the wait (slatePng always settles).
+  assert.match(app('imports/ui/pages/Canvas.jsx'), /if \(type === 'png'\) return slatePng\(s, opts, cb\)/)
 })
 
 test('people: the dialog labels Paper, says how far a PDF is, and holds every download while one is made', () => {

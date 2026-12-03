@@ -389,6 +389,8 @@ export async function slateSvg(slate, opts = {}, { doc, fetcher } = {}) {
  */
 export async function slatePng(slate, opts = {}, callback) {
   const engine = engineOf(slate)
+  // Where no picture can be drawn here (no page: a test's stand-in engine, a worker), the engine's own.
+  if (typeof document === 'undefined' || typeof engine?.svg !== 'function') return forExport(() => engine.png(opts, callback), { slate: engine })
   const empty = opts.asBinary ? new Blob() : ''
   let result = empty
   try {
