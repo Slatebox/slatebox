@@ -207,3 +207,44 @@ test('Save to Google Drive and Export to Google Docs open the tab with their ste
   assert.ok(save.indexOf('tab?.step(1)') > save.indexOf('await picture()') && save.indexOf('tab?.step(2)') > save.indexOf("google.saveToDrive"), 'each step moves on when the one before is done')
   assert.match(exportPanel, /const show = \(tab, url\) => tab\?\.go\(url\)/)
 })
+
+test('a slow export says it is still working; a closed slate page or a tab that cannot move says so, never spins on', async () => {
+  // Slow: the note shows after slowMs, and not once the export is done.
+  const tab = fakeTab()
+  const handle = openExportWindow({ title: 'Saving to Google Drive…', steps: ['Drawing the picture', 'Uploading', 'Opening in Drive'], win: opener(tab), slowMs: 5 })
+  assert.match(tab.document.querySelector('[data-slow-note]').textContent, /Still working/)
+  assert.equal(tab.document.body.hasAttribute('data-slow'), false)
+  await new Promise((r) => setTimeout(r, 20))
+  assert.equal(tab.document.body.hasAttribute('data-slow'), true)
+  handle.go('https://drive.google.com/file/d/abc/view')
+  const quick = fakeTab()
+  const done = openExportWindow({ title: 't', steps: ['a'], win: opener(quick), slowMs: 5 })
+  done.go('https://docs.google.com/document/d/x/edit')
+  await new Promise((r) => setTimeout(r, 20))
+  assert.equal(quick.document.body.hasAttribute('data-slow'), false, 'no slow note once the result opened')
+
+  // The slate's page closes mid-export: the tab says so.
+  const listeners = {}
+  const page = { location: { origin: 'https://app.slatebox.com' }, open: () => left, addEventListener: (t, f) => { listeners[t] = f }, removeEventListener: (t) => { delete listeners[t] } }
+  const left = fakeTab()
+  openExportWindow({ title: 't', steps: ['a'], win: page, slowMs: 1e6 })
+  assert.equal(typeof listeners.pagehide, 'function')
+  listeners.pagehide()
+  assert.equal(left.document.body.getAttribute('data-state'), 'failed')
+  assert.match(left.document.querySelector('[data-error]').textContent, /page closed before the export finished/)
+  assert.equal(listeners.pagehide, undefined, 'the listener is taken off once settled')
+
+  // The tab cannot be moved on: it links to the result instead of staying on the steps.
+  const stuck = fakeTab()
+  stuck.location.replace = () => { throw new Error('denied') }
+  const h = openExportWindow({ title: 't', steps: ['a'], win: opener(stuck), slowMs: 1e6 })
+  assert.equal(h.go('https://drive.google.com/file/d/abc/view'), false)
+  assert.equal(stuck.document.body.getAttribute('data-state'), 'failed')
+  const link = stuck.document.querySelector('[data-link]')
+  assert.equal(link.getAttribute('href'), 'https://drive.google.com/file/d/abc/view')
+  assert.equal(stuck.document.querySelector('[data-link-row]').hasAttribute('hidden'), false)
+  // A failure without a result shows no link.
+  const plain = fakeTab()
+  openExportWindow({ title: 't', steps: ['a'], win: opener(plain), slowMs: 1e6 }).fail('no')
+  assert.equal(plain.document.querySelector('[data-link-row]').hasAttribute('hidden'), true)
+})

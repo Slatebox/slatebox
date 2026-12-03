@@ -43,6 +43,10 @@ export function pendingPage({ title, steps = [], origin = '' }) {
   body[data-state="failed"] .failed { display: block; }
   .failed p { margin: 0 0 8px; }
   .hint { color: #6b716c; font-size: 14px; }
+  .slow { display: none; margin: 14px 0 0; }
+  body[data-slow] .slow { display: block; }
+  body[data-state="failed"] .slow { display: none; }
+  .failed a { color: inherit; font-weight: 600; word-break: break-all; }
   button { margin-top: 10px; font: inherit; font-weight: 600; padding: 8px 18px; border-radius: 999px; border: 0; background: #44614f; color: #fff; cursor: pointer; }
   @media (prefers-color-scheme: dark) {
     body { background: #18221d; color: #eef0e8; }
@@ -59,9 +63,11 @@ export function pendingPage({ title, steps = [], origin = '' }) {
   <div class="brand"><img src="${esc(logo)}" alt=""><span>Slatebox</span></div>
   <h1 data-title>${esc(title)}</h1>
   <ol>${items}</ol>
+  <p class="slow hint" data-slow-note>Still working. A large slate or a slow connection can take a minute; keep this tab open.</p>
   <div class="failed" role="alert">
     <p data-error></p>
     <p class="hint" data-hint></p>
+    <p data-link-row hidden><a data-link target="_self" rel="noreferrer"></a></p>
     <button type="button" data-close>Close</button>
   </div>
 </main>
@@ -73,7 +79,9 @@ export function pendingPage({ title, steps = [], origin = '' }) {
  * blocks it. The handle moves the steps on (`step(i)`: the steps before i done, i under way), opens
  * the result (`go(url)`: https only), says a failure (`fail(message, hint)`), or closes the tab.
  */
-export function openExportWindow({ title, steps = [], win = globalThis.window } = {}) {
+export const SLOW_MS = 20000
+
+export function openExportWindow({ title, steps = [], win = globalThis.window, slowMs = SLOW_MS } = {}) {
   let tab = null
   try {
     tab = win?.open?.('', '_blank') ?? null
@@ -99,6 +107,23 @@ export function openExportWindow({ title, steps = [], win = globalThis.window } 
   }
   write()
   let finished = false
+  // A slow network or a large slate: the tab says it is still working, not just spin.
+  let slowTimer = null
+  try {
+    slowTimer = setTimeout(() => {
+      const d = doc()
+      if (d && !finished) d.body?.setAttribute('data-slow', '')
+    }, slowMs)
+  } catch { slowTimer = null }
+  // The slate's page closed (or reloaded) mid-export: the export is gone with it, so the tab says so
+  // instead of spinning for ever.
+  const onPageHide = () => handle.fail('The slate\'s page closed before the export finished.', 'Close this tab, open the slate again and choose Export once more.')
+  try { win?.addEventListener?.('pagehide', onPageHide) } catch { /* noop */ }
+  const settle = () => {
+    finished = true
+    if (slowTimer) clearTimeout(slowTimer)
+    try { win?.removeEventListener?.('pagehide', onPageHide) } catch { /* noop */ }
+  }
   const handle = {
     window: tab,
     get closed() { return Boolean(tab.closed) },
@@ -111,7 +136,10 @@ export function openExportWindow({ title, steps = [], win = globalThis.window } 
       })
     },
     go(url) {
-      if (tab.closed) return false
+      if (tab.closed) {
+        settle()
+        return false
+      }
       let target
       try { target = new URL(url) } catch { target = null }
       if (!target || target.protocol !== 'https:') {
@@ -119,18 +147,21 @@ export function openExportWindow({ title, steps = [], win = globalThis.window } 
         return false
       }
       handle.step(steps.length)
-      finished = true
+      settle()
       try {
         tab.location.replace(target.href)
         return true
       } catch {
+        // Never left on the steps: the result is ready, so the tab links to it.
+        finished = false
+        handle.fail('The export finished, but this tab could not open it.', 'Open it from the link below.', target.href)
         return false
       }
     },
-    fail(message, hint = 'Close this tab and try again from Export in the slate menu. Your slate is unchanged.') {
+    fail(message, hint = 'Close this tab and try again from Export in the slate menu. Your slate is unchanged.', link = null) {
       const d = doc()
       if (!d || finished) return
-      finished = true
+      settle()
       d.body?.setAttribute('data-state', 'failed')
       const title = d.querySelector('[data-title]')
       if (title) title.textContent = 'That did not work'
@@ -138,10 +169,18 @@ export function openExportWindow({ title, steps = [], win = globalThis.window } 
       if (error) error.textContent = message || 'The export did not finish.'
       const tip = d.querySelector('[data-hint]')
       if (tip) tip.textContent = hint || ''
+      let href = null
+      try { href = link && new URL(link).protocol === 'https:' ? new URL(link).href : null } catch { href = null }
+      const anchor = d.querySelector('[data-link]')
+      if (anchor && href) {
+        anchor.setAttribute('href', href)
+        anchor.textContent = href
+        d.querySelector('[data-link-row]')?.removeAttribute('hidden')
+      }
       try { d.title = 'That did not work · Slatebox' } catch { /* noop */ }
     },
     close() {
-      finished = true
+      settle()
       try { if (!tab.closed) tab.close() } catch { /* noop */ }
     },
   }
