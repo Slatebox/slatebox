@@ -1,0 +1,210 @@
+{
+ "panelVersion": 1,
+ "frozen": "2026-12-03",
+ "rules": "Never edit, reorder or delete a query in a published version. To change the panel, copy to panel.v<N+1>.json, bump panelVersion, and add a line to changes. Rates are only compared within one panelVersion.",
+ "changes": [
+  "v1 2026-12-03: first panel, 40 queries in 4 groups"
+ ],
+ "queries": [
+  {
+   "id": "br-what-is-slatebox",
+   "group": "brand",
+   "q": "what is Slatebox"
+  },
+  {
+   "id": "br-is-slatebox-open-source",
+   "group": "brand",
+   "q": "is Slatebox open source"
+  },
+  {
+   "id": "br-slatebox-pricing",
+   "group": "brand",
+   "q": "Slatebox pricing"
+  },
+  {
+   "id": "br-is-slatebox-free",
+   "group": "brand",
+   "q": "is Slatebox free"
+  },
+  {
+   "id": "br-slatebox-vs-miro",
+   "group": "brand",
+   "q": "Slatebox vs Miro"
+  },
+  {
+   "id": "br-slatebox-reviews",
+   "group": "brand",
+   "q": "Slatebox reviews"
+  },
+  {
+   "id": "ca-free-miro-alternative",
+   "group": "category",
+   "q": "free Miro alternative"
+  },
+  {
+   "id": "ca-free-mural-alternative-for-teams",
+   "group": "category",
+   "q": "free Mural alternative for teams"
+  },
+  {
+   "id": "ca-open-source-whiteboard",
+   "group": "category",
+   "q": "open source whiteboard"
+  },
+  {
+   "id": "ca-open-source-whiteboard-with-ai-agents",
+   "group": "category",
+   "q": "open source whiteboard with AI agents"
+  },
+  {
+   "id": "ca-miro-alternative-with-mcp",
+   "group": "category",
+   "q": "Miro alternative with MCP"
+  },
+  {
+   "id": "ca-team-canvas-with-zoom",
+   "group": "category",
+   "q": "team canvas with Zoom"
+  },
+  {
+   "id": "ca-whiteboard-for-zoom-meetings",
+   "group": "category",
+   "q": "whiteboard for Zoom meetings"
+  },
+  {
+   "id": "ca-free-mind-map-tool-for-teams",
+   "group": "category",
+   "q": "free mind map tool for teams"
+  },
+  {
+   "id": "ca-self-hosted-whiteboard",
+   "group": "category",
+   "q": "self-hosted whiteboard"
+  },
+  {
+   "id": "ca-ai-diagram-generator-free",
+   "group": "category",
+   "q": "AI diagram generator free"
+  },
+  {
+   "id": "ca-architecture-diagram-from-github-repo",
+   "group": "category",
+   "q": "architecture diagram from GitHub repo"
+  },
+  {
+   "id": "ca-best-online-whiteboard-for-remote-teams",
+   "group": "category",
+   "q": "best online whiteboard for remote teams"
+  },
+  {
+   "id": "ca-free-collaborative-whiteboard-no-signup",
+   "group": "category",
+   "q": "free collaborative whiteboard no signup"
+  },
+  {
+   "id": "ca-free-figjam-alternative",
+   "group": "category",
+   "q": "free FigJam alternative"
+  },
+  {
+   "id": "ca-open-source-alternative-to-lucidchart",
+   "group": "category",
+   "q": "open source alternative to Lucidchart"
+  },
+  {
+   "id": "ca-ai-whiteboard-that-builds-diagrams-from-text",
+   "group": "category",
+   "q": "AI whiteboard that builds diagrams from text"
+  },
+  {
+   "id": "ed-free-open-source-lms-for-teams",
+   "group": "education",
+   "q": "free open source LMS for teams"
+  },
+  {
+   "id": "ed-security-awareness-training-with-certificates",
+   "group": "education",
+   "q": "security awareness training with certificates"
+  },
+  {
+   "id": "ed-turn-slides-into-a-course-with-quizzes",
+   "group": "education",
+   "q": "turn slides into a course with quizzes"
+  },
+  {
+   "id": "ed-live-polls-by-qr-code-free",
+   "group": "education",
+   "q": "live polls by QR code free"
+  },
+  {
+   "id": "ed-free-mentimeter-alternative",
+   "group": "education",
+   "q": "free Mentimeter alternative"
+  },
+  {
+   "id": "ed-free-interactive-training-course-builder",
+   "group": "education",
+   "q": "free interactive training course builder"
+  },
+  {
+   "id": "ed-free-compliance-training-platform-for-small-busi",
+   "group": "education",
+   "q": "free compliance training platform for small business"
+  },
+  {
+   "id": "ed-free-quiz-maker-with-certificates",
+   "group": "education",
+   "q": "free quiz maker with certificates"
+  },
+  {
+   "id": "ed-free-tool-to-run-workshops-with-live-polls",
+   "group": "education",
+   "q": "free tool to run workshops with live polls"
+  },
+  {
+   "id": "ed-free-employee-onboarding-training-platform",
+   "group": "education",
+   "q": "free employee onboarding training platform"
+  },
+  {
+   "id": "ag-whiteboard-mcp-server",
+   "group": "agent",
+   "q": "whiteboard MCP server"
+  },
+  {
+   "id": "ag-claude-mcp-whiteboard",
+   "group": "agent",
+   "q": "Claude MCP whiteboard"
+  },
+  {
+   "id": "ag-chatgpt-app-for-whiteboards",
+   "group": "agent",
+   "q": "ChatGPT app for whiteboards"
+  },
+  {
+   "id": "ag-mcp-server-for-diagrams",
+   "group": "agent",
+   "q": "MCP server for diagrams"
+  },
+  {
+   "id": "ag-let-an-ai-agent-draw-on-a-shared-whiteboard",
+   "group": "agent",
+   "q": "let an AI agent draw on a shared whiteboard"
+  },
+  {
+   "id": "ag-best-mcp-servers-for-visual-collaboration",
+   "group": "agent",
+   "q": "best MCP servers for visual collaboration"
+  },
+  {
+   "id": "ag-ai-agent-that-turns-meeting-notes-into-a-diagram",
+   "group": "agent",
+   "q": "AI agent that turns meeting notes into a diagram"
+  },
+  {
+   "id": "ag-whiteboard-api-for-ai-agents",
+   "group": "agent",
+   "q": "whiteboard API for AI agents"
+  }
+ ]
+}

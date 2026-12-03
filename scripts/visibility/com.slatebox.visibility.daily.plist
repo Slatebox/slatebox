@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>Label</key><string>com.slatebox.visibility.daily</string>
+  <key>ProgramArguments</key><array><string>/bin/bash</string><string>__DAILY__</string></array>
+  <!-- roscoe is on Central time: 04:00 CST = 06:00 AST; 05:00 covers CDT. daily.sh gates on AST and runs once per date. -->
+  <key>StartCalendarInterval</key><array>
+    <dict><key>Hour</key><integer>4</integer><key>Minute</key><integer>0</integer></dict>
+    <dict><key>Hour</key><integer>5</integer><key>Minute</key><integer>0</integer></dict>
+    <dict><key>Hour</key><integer>9</integer><key>Minute</key><integer>0</integer></dict>
+  </array>
+  <key>StandardOutPath</key><string>__LOG__</string>
+  <key>StandardErrorPath</key><string>__LOG__</string>
+</dict></plist>
