@@ -11,7 +11,8 @@ import ChoiceGroup from './ChoiceGroup'
 import PayArea from './PayArea'
 import { CheckList, SheetBody } from './SheetParts'
 import TeamStep from './TeamStep'
-import { BUSINESS_BRINGS, businessChoice, businessFine, moneyIn, proMoveCopy } from './pay-copy.mjs'
+import { businessBrings, businessChoice, businessFine, liveIncluded, moneyIn, proMoveCopy } from './pay-copy.mjs'
+import useLiveStatus from './useLiveStatus'
 
 // Get Slatebox Business for the team: month or year at the amounts the server read from Stripe
 // (business.offer), times the team's members, then pay. No amount is written in the app.
@@ -30,6 +31,8 @@ export default function BusinessPane({ state, summary = null, onChoose, onTeam, 
     })
     return () => { live = false }
   }, [teamId])
+  // Slatebox Live for the team is named where listening to calls is on here (live.status)
+  const liveOn = liveIncluded(useLiveStatus())
   const interval = state.choice?.interval === 'year' ? 'year' : 'month'
   const endPro = state.choice?.endPro !== false
   // alone: counting the buyer changes nothing (nobody else is a seat), so the one-member minimum is paid either way
@@ -76,7 +79,7 @@ export default function BusinessPane({ state, summary = null, onChoose, onTeam, 
           </Box>
         </Box>
       )}
-      <CheckList rows={BUSINESS_BRINGS} />
+      <CheckList rows={businessBrings({ live: liveOn })} />
       <Box sx={{ fontSize: 13, color: 'text.secondary', mb: 2 }}>
         Everyone in your team is included. {pricing}
       </Box>

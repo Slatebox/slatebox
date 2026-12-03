@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { menuProItem } from '../web/app/imports/ui/components/billing/pay/menu-pro.mjs'
-import { proBrings, sheetHeader, BUSINESS_BRINGS } from '../web/app/imports/ui/components/billing/pay/pay-copy.mjs'
+import { proBrings, sheetHeader, BUSINESS_BRINGS, LIVE_BRINGS, businessBrings, liveIncluded } from '../web/app/imports/ui/components/billing/pay/pay-copy.mjs'
 import { proPriceWords } from '../web/app/imports/api/pro/prices.mjs'
 import { proCreditsInWords } from '../web/app/server/metering/policy.mjs'
 
@@ -43,7 +43,8 @@ test('the Pro sheet never shows the price alone: a guest reads what Pro brings f
   const pane = app('imports/ui/components/billing/pay/ProPane.jsx')
   assert.match(pane, /const offer = useProOffer\(!summary\?\.credits\)/)
   assert.match(pane, /const credits = summary\?\.credits \|\| offer\?\.credits \|\| null/)
-  assert.match(pane, /<CheckList rows=\{proBrings\(credits\)\} \/>/)
+  assert.match(pane, /const live = liveIncluded\(useLiveStatus\(\)\)/)
+  assert.match(pane, /<CheckList rows=\{proBrings\(credits, \{ live \}\)\} \/>/)
   const host = app('imports/ui/components/billing/pay/useProOffer.js')
   assert.match(host, /export function useProOffer\(needed = true\)/)
   assert.match(host, /if \(!needed \|\| !paymentsHere\(\)\) return undefined/, 'never asked where no payments are taken')
@@ -54,7 +55,7 @@ test('the Pro sheet never shows the price alone: a guest reads what Pro brings f
 test('the sheet says "agent", never "AI", where it names what Pro brings', () => {
   assert.equal(proBrings(credits)[0].text, `About ${credits.draftsPerMonth} agent drafts a month, up to ${credits.draftsPerDay} a day`)
   assert.equal(sheetHeader({ action: 'pro', from: 'draft' }).title, 'Keep going with Slatebox Pro')
-  for (const row of [...proBrings(credits), ...BUSINESS_BRINGS]) assert.doesNotMatch(row.text, /\bAI\b/, row.text)
+  for (const row of [...proBrings(credits, { live: true }), ...businessBrings({ live: true })]) assert.doesNotMatch(row.text, /\bAI\b/, row.text)
   for (const from of ['draft', 'call', 'pictures', 'image', 'plan', 'agents', 'voice', 'profile']) {
     assert.doesNotMatch(sheetHeader({ action: 'pro', from }).title, /\bAI\b/, from)
   }
@@ -85,4 +86,40 @@ test('account menu: no Pro row on self-host, where Pro is not sold, or before th
   assert.match(menu, /paySheet\.open\(\{ action: pro\.action, from: 'profile', surface: 'menu' \}\)/)
   // the summary is read when the menu opens, not on every page
   assert.match(menu, /if \(!anchorEl \|\| !payable \|\| !user \|\| isGuest \|\| summary\) return/)
+})
+
+// Growth tick 19 (2026-12-03): the sheet named drafts, images and calls, but not the paid things people ask for.
+test('the Pro and Business sheets name Slatebox Live where it is on here, and Business names single sign-on', () => {
+  // Pro: a fourth row for Slatebox Live, only when live.status says listening is on here
+  assert.equal(proBrings(credits, { live: true }).length, 4)
+  assert.deepEqual(proBrings(credits, { live: true })[3], LIVE_BRINGS.pro)
+  assert.match(LIVE_BRINGS.pro.text, /^Slatebox Live: the agent listens to your calls and builds the slate/)
+  assert.equal(proBrings(credits).length, 3, 'no Live row unless asked')
+  assert.deepEqual(proBrings(null, { live: true }), [], 'never the Live row alone, without the credits')
+  // Business: single sign-on, SCIM and the activity log always (Business on Cloud, team-security.mjs); Live for the team where on
+  assert.ok(BUSINESS_BRINGS.some(r => /^Single sign-on, SCIM provisioning and an activity log/.test(r.text)))
+  assert.deepEqual(businessBrings(), [...BUSINESS_BRINGS])
+  assert.deepEqual(businessBrings({ live: true }), [...BUSINESS_BRINGS, LIVE_BRINGS.business])
+  assert.match(LIVE_BRINGS.business.text, /one shared pool of listening minutes/)
+  // live.status → whether Live comes with a plan here
+  assert.equal(liveIncluded(null), false, 'Live is not on this server, or the ask failed')
+  assert.equal(liveIncluded({ available: false, code: 'turned-off', plan: null }), false, 'the server turned listening off')
+  assert.equal(liveIncluded({ available: false, code: 'allowance-off', plan: 'pro' }), false, 'Pro carries no listening minutes')
+  assert.equal(liveIncluded({ available: false, code: 'needs-plan', plan: null }), true, 'a free account: Live comes with Pro')
+  assert.equal(liveIncluded({ available: false, code: 'needs-account', plan: null }), true, 'a guest buying Pro gets it too')
+  assert.equal(liveIncluded({ available: true, plan: 'pro' }), true)
+  assert.equal(liveIncluded({ available: false, code: 'turned-off', plan: 'pro' }), true, 'a person who has Pro and switched Live off still has it')
+  // the panes ask live.status once a page, only where payments are taken, and use it
+  const hook = app('imports/ui/components/billing/pay/useLiveStatus.js')
+  assert.match(hook, /export default function useLiveStatus\(needed = true\)/)
+  assert.match(hook, /if \(!needed \|\| !paymentsHere\(\)\) return undefined/, 'never asked where no payments are taken')
+  assert.match(hook, /Meteor\.callAsync\('live\.status', \{\}\)/)
+  assert.match(hook, /\.catch\(\(\) => \{ liveStatusAsk = null; return null \}\)/, 'a failed ask names no Live row')
+  const business = app('imports/ui/components/billing/pay/BusinessPane.jsx')
+  assert.match(business, /const liveOn = liveIncluded\(useLiveStatus\(\)\)/)
+  assert.match(business, /<CheckList rows=\{businessBrings\(\{ live: liveOn \}\)\} \/>/)
+  // US spelling, "agent", no processor name
+  for (const row of [LIVE_BRINGS.pro, LIVE_BRINGS.business, ...BUSINESS_BRINGS]) {
+    assert.doesNotMatch(row.text, /\bAI\b|Stripe|\b(colour|organis|licence|favour)/i, row.text)
+  }
 })

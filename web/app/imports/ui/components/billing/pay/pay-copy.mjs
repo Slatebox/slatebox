@@ -16,14 +16,36 @@ const wholeMoney = cents => (cents % 100 ? money(cents) : `$${cents / 100}`)
 const halves = hours => (hours % 1 ? `${Math.floor(hours) || ''}½` : String(hours))
 const hoursOf = hours => `${halves(hours)} ${hours === 1 ? 'hour' : 'hours'}`
 
-/** "What Pro brings" and "Now included each month": three rows from meter.summary credits. */
-export function proBrings(credits, { perMonth = true } = {}) {
+// Slatebox Live (enterprise/server/live): the agent listens to a call and builds the slate. On Cloud it
+// is part of Pro (the person's own listening minutes) and Business (minutes pooled for the team).
+export const LIVE_BRINGS = Object.freeze({
+  pro: Object.freeze({ icon: 'live', text: 'Slatebox Live: the agent listens to your calls and builds the slate while you talk' }),
+  business: Object.freeze({ icon: 'live', text: 'Slatebox Live for everyone on the team, with one shared pool of listening minutes' }),
+})
+
+/**
+ * "What Pro brings" and "Now included each month": three rows from meter.summary credits, and a fourth
+ * naming Slatebox Live where listening to calls is on here for Pro (live: liveIncluded(live.status)).
+ */
+export function proBrings(credits, { perMonth = true, live = false } = {}) {
   if (!credits) return []
   return [
     { icon: 'ai', text: `About ${credits.draftsPerMonth} agent drafts${perMonth ? ' a month' : ''}, up to ${credits.draftsPerDay} a day` },
     { icon: 'picture', text: 'Image search and image generation' },
     { icon: 'video', text: `About ${hoursOf(credits.voiceHours)} of four-person voice calls and ${hoursOf(credits.videoHours)} of video` },
+    ...(live ? [LIVE_BRINGS.pro] : []),
   ]
+}
+
+/**
+ * Whether Slatebox Live comes with a paid plan here, from live.status (null when Live is not on this
+ * server or the ask failed). Off when the server turned listening off, or Pro carries no minutes.
+ * An account that already has a plan has it, whatever its own switches say.
+ */
+export function liveIncluded(status) {
+  if (!status || typeof status !== 'object') return false
+  if (status.code === 'allowance-off') return false
+  return Boolean(status.available || status.plan || status.code !== 'turned-off')
 }
 
 // What the person was doing when the sheet opened (usePaySheet().open({ from })).
@@ -170,10 +192,14 @@ export function businessChoice(price, members) {
   }
 }
 
-/** What Business brings, in the sheet and on the team page. */
+/** What Business brings, in the sheet and on the team page. Single sign-on, SCIM and the activity log are Business on Cloud (team-security.mjs). */
 export const BUSINESS_BRINGS = Object.freeze([
   Object.freeze({ icon: 'ai', text: 'A shared agent and call pool for the team: each member adds what Slatebox Pro includes' }),
+  Object.freeze({ icon: 'lock', text: 'Single sign-on, SCIM provisioning and an activity log for the team' }),
 ])
+
+/** The Business sheet's rows: BUSINESS_BRINGS, and Slatebox Live for the team where it is on here. */
+export const businessBrings = ({ live = false } = {}) => [...BUSINESS_BRINGS, ...(live ? [LIVE_BRINGS.business] : [])]
 
 /** The fine print under the Business Pay button. */
 export const businessFine = interval => `Charged ${interval === 'year' ? 'yearly' : 'monthly'} for each member of the team. Members with their own Slatebox Pro are not counted while it runs. Adding or removing a member changes the next payment, prorated. Stop any time from the team page.`
