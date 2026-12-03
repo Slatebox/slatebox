@@ -97,7 +97,7 @@ test('fixed prices, estimates and per-action ceilings', () => {
     // and one hero picture at its estimate (a picture has no token count: chargeProviderCall takes the estimate)
     infographic: 45_000, 'infographic-hero': 80_000,
   })
-  assert.equal(actionCeilingMicros('infographic'), 350_000)
+  assert.equal(actionCeilingMicros('infographic'), 420_000)
   assert.equal(actionCeilingMicros('infographic-hero'), 450_000)
   assert.equal(actionCeilingMicros('walkthrough-listen'), 240_000)
   assert.equal(actionCeilingMicros('architecture'), 500_000)

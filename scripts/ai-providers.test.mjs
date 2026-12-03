@@ -180,6 +180,9 @@ test('the real req(): structured output goes as response_format json_schema with
   ], 'refused once, then the forced tool call, never a third request')
   assert.equal(out.structuredRefused.result.abort, false)
   assert.deepEqual(out.structuredRefused.audits.map((a) => a.status), ['success'])
+  // a route whose model does not say json gets the forced tool call alone, never both (G2: Gemini refused both together)
+  assert.deepEqual(wire(out.toolOnly.seen), [{ responseFormat: null, tools: true, maxTokens: 300, named: 'propose_shapes' }])
+  assert.equal(out.toolOnly.result.abort, false)
   // a request without a cap of its own keeps the connection's, as before
   assert.equal(out.stored.seen[0].maxTokens, 16384)
 })

@@ -97,7 +97,7 @@ export async function run(appRoot) {
   const rules = endpointRules({ hosted: false, level: 'server' })
   const route = (provider, model, apiKey, extra = {}) => ({
     ref: `server:${provider}`, scope: 'server', own: false, feature: 'shape', surface: 'shape', provider, modelId: `${provider}:${model}`, rules, label: `${model} from ${provider}`,
-    connection: { name: provider, type: provider, baseUrl: { stub: `${base}/v1`, busy: `${base}/busy`, hop: `${base}/redirect`, strict: `${base}/strict` }[provider], model, apiKey, capabilities: { tools: true } }, ...extra,
+    connection: { name: provider, type: provider, baseUrl: { stub: `${base}/v1`, busy: `${base}/busy`, hop: `${base}/redirect`, strict: `${base}/strict` }[provider], model, apiKey, capabilities: { tools: true, ...(extra.json && { json: true }) } }, ...(({ json, ...rest }) => rest)(extra),
   })
   const pick = (row) => ({ surface: row.surface, connection: row.connection, attempt: row.attempt, modelId: row.modelId ?? null, model: row.model, status: row.status })
   const out = {}
@@ -120,8 +120,10 @@ export async function run(appRoot) {
   await scenario('redirect', route('hop', 'q-model', KEY), null)
   // structured output (infographics' plan): response_format json_schema in place of the tool, the feature's cap
   const structured = { functions: [tool], function_call: { name: 'propose_shapes' }, responseFormat: { type: 'json_schema', json_schema: { name: 'propose_shapes', schema: tool.parameters } }, allowPlainText: true, maxTokens: 300, capAnswer: true }
-  await scenario('structured', route('stub', 'gemini-3.5-flash', KEY), null, structured)
-  await scenario('structuredRefused', route('strict', 'gemini-3.5-flash', KEY), null, structured)
+  // only a route whose model says json in AI control (answer-mode.mjs, G2); any other takes the forced tool call alone
+  await scenario('structured', route('stub', 'gemini-3.5-flash', KEY, { json: true }), null, structured)
+  await scenario('structuredRefused', route('strict', 'gemini-3.5-flash', KEY, { json: true }), null, structured)
+  await scenario('toolOnly', route('stub', 'gemini-3.5-flash', KEY), null, structured)
   main.server.close()
   other.server.close()
   return { ...out, keys: { KEY, DEFAULT_KEY } }

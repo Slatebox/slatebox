@@ -10,14 +10,14 @@ import { groupPlanErrors, planErrorHints, planErrorsOf } from 'slateboxjs/operat
 import { infographicsHere } from '../../../imports/api/common/infographics/flag.mjs'
 
 const CHAT_METHODS = ['slates.get', 'slates.applyOperations']
-// what the conversation may write besides a plan, where infographics are on (infographics/flag.mjs)
+// what the conversation may write besides a plan, where infographics are on (infographics/flag.mjs; the prompt names
+// how to call them, so their long declarations stay out of every turn)
 export const INFOGRAPHIC_METHODS = Object.freeze(['infographics.create', 'infographics.update'])
-const chatMethods = () => (infographicsHere() ? [...CHAT_METHODS, ...INFOGRAPHIC_METHODS] : CHAT_METHODS)
 
 // The instructions are a prompt an administrator can edit (exec.chat.system,
 // server/ai-control/prompts/exec.mjs); the rules and declarations come from the registry.
 export function chatSystemValues(manifest, shareId) {
-  const methods = manifest.methods.filter((method) => chatMethods().includes(method.name))
+  const methods = manifest.methods.filter((method) => CHAT_METHODS.includes(method.name))
   const types = ['CanvasPlan'].filter((name) => manifest.types[name]).map((name) => manifest.types[name])
   const declarations = [...methods.map((method) => method.dts), manifest.errorDeclaration, ...types]
   return {

@@ -11,6 +11,9 @@
 // Infographics on the canvas-polish/agent-places/multi-team main (2026-12-03): six sites born in the registry
 // (infographic:facts, :plan, :retry, :edit, :critique, images.accent:hero); the start plan offers the infographic kind;
 // the exec sites' typings carry both branches' actions. Every other site kept its bytes.
+// Infographics G2 (2026-12-03): infographic:facts (claims about named products need a source), :plan and :retry (no array
+// counts in the plan schema, the 6,000 cap, shapeRetries 1, comparison cells cite facts) and :edit (its kinds help, no
+// array counts on the wire) were captured again; every other site kept its bytes.
 // A part's own fallback model (2026-12-03): presentation plans carry hedgeAfterMs (20 s) in their request options, so the
 // seven presentation sites were captured again; no prompt, schema or text changed, and every other site kept its bytes.
 // The interview (S2, 2026-11-26) added three sites of its own (interview:start, interview:startKnown, interview:turn): its
