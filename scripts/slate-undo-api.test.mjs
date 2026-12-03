@@ -245,3 +245,34 @@ test("slates.undo and slates.redo are in the action contract with factual descri
   for (const id of ["slates.undo", "slates.redo"]) assert.ok(text.includes(id), id);
   assert.ok(text.includes("never takes back a person"));
 });
+
+// ---------- artwork (infographic notes): slate-wide Undo and Redo put it back with its markup (2026-12-03) ----------
+
+const ART = '<svg viewBox="0 0 24 24"><path d="M2 2h20v20H2z" data-sb-token-fill="accent"/></svg>';
+const nodeOf = async (env, id) => (await stored(env)).find((n) => n.options.id === id);
+
+test("undo and redo of an artwork change put the artwork back as it was, markup and all; a removed artwork note comes back with it", async (t) => {
+  const env = await seeded(t);
+  await edit(env, "owner", { kind: "update_nodes", target: { ids: ["b"] }, changes: { artwork: { svg: ART, tokens: { accent: "#00aa00" } } } });
+  await edit(env, "owner", { kind: "update_nodes", target: { ids: ["b"] }, changes: { artwork: { svg: ART, fit: "slice", tokens: { accent: "#0000ff" } } } });
+  const undone = await undo(env, "owner");
+  assert.equal(undone.status, 200, JSON.stringify(undone.body));
+  assert.deepEqual(undone.body.left, []);
+  let b = await nodeOf(env, "b");
+  assert.equal(b.options.artwork.tokens.accent, "#00aa00");
+  assert.equal(b.options.artwork.fit, "meet");
+  assert.ok(b.options.svgContent.includes("<path"), "the markup is still there");
+  const redone = await redo(env, "owner");
+  assert.equal(redone.status, 200, JSON.stringify(redone.body));
+  b = await nodeOf(env, "b");
+  assert.equal(b.options.artwork.tokens.accent, "#0000ff");
+  assert.equal(b.options.artwork.fit, "slice");
+  // a note with artwork removed, then undone: it comes back with its artwork
+  await edit(env, "owner", { kind: "delete_nodes", target: { ids: ["b"] } });
+  assert.equal(await nodeOf(env, "b"), undefined);
+  const back = await undo(env, "owner");
+  assert.equal(back.status, 200, JSON.stringify(back.body));
+  b = await nodeOf(env, "b");
+  assert.equal(b.options.artwork.tokens.accent, "#0000ff");
+  assert.ok(b.options.svgContent.includes("<path"));
+});

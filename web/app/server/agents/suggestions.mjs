@@ -27,6 +27,7 @@
 import { createHash } from 'node:crypto'
 import { CONNECTOR_STYLE_KEYS, NODE_KEYS, readConnector, readNote, readPhoto, readPhotoValue } from 'slateboxjs/operations'
 import { problem } from '../actions/errors.mjs'
+import { readWritableNote } from '../actions/note-write.mjs'
 import { cleanStepText } from '../../imports/api/common/agent-label.mjs'
 import { EXPIRY_SLACK_MS, uploadKeysIn } from '../common/upload-removal.mjs'
 
@@ -100,11 +101,8 @@ const MEDIA_KEYS = ['url', 'provider', 'id', 'hash', 'start', 'title', 'author',
  * stores. Every other key is readNote's.
  */
 export function writableNote(node) {
-  const note = readNote(node)
-  // Artwork reads as what it is ({fit, align, tokens, viewBox, chars}: no markup), which no edit takes back (2026-12-03:
-  // every Keep of an infographic look was refused, "artwork has an unknown field: viewBox, chars"). Written back it is
-  // the stored markup with its fit, alignment and tokens; a note whose markup is gone lands without it.
-  if (note.artwork) note.artwork = writableArtwork(node?.options, note.artwork)
+  // every key as an edit takes it back: artwork with its markup (note-write.mjs)
+  const note = readWritableNote(node)
   if (typeof note.shape === 'string' && /^custom(:|$)/.test(note.shape)) {
     const options = node?.options || {}
     const d = String(options.vectorPath || '')
@@ -115,14 +113,6 @@ export function writableNote(node) {
     } else note.shape = null
   }
   return note
-}
-
-/** A stored note's artwork as add_nodes and update_nodes take it ({svg, fit?, align?, tokens?}), or null without markup. */
-export function writableArtwork(options, read) {
-  const svg = options?.svgContent
-  if (typeof svg !== 'string' || !svg || !read || typeof read !== 'object') return null
-  const tokens = read.tokens && typeof read.tokens === 'object' && Object.keys(read.tokens).length ? { tokens: { ...read.tokens } } : {}
-  return { svg, ...(read.fit && { fit: read.fit }), ...(read.align && { align: read.align }), ...tokens }
 }
 
 /** The operations that put this stored note on a slate, as it is (with its own id). */

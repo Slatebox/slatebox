@@ -6,7 +6,8 @@
 // plan that puts back the "before" of each of those that still holds the "after"; a part someone else
 // has changed since is left as it is and listed in `left`. It is saved as any canvas plan is (the save
 // core, a receipt, drawn live on every open canvas), so a person watching sees it happen.
-import { NODE_KEYS, NODE_STYLE_KEYS, CONNECTOR_STYLE_KEYS, SLATE_KEYS, backgroundOf, readConnector, readNote } from 'slateboxjs/operations'
+import { NODE_KEYS, NODE_STYLE_KEYS, CONNECTOR_STYLE_KEYS, SLATE_KEYS, backgroundOf, readConnector } from 'slateboxjs/operations'
+import { readWritableNote, writableValue } from './note-write.mjs'
 
 const same = (a, b) => a === b || JSON.stringify(a ?? null) === JSON.stringify(b ?? null)
 const nodesOf = (slate) => (Array.isArray(slate?.nodes) ? slate.nodes : [])
@@ -56,7 +57,8 @@ export function undoRecord(before, after, settingKeys = []) {
   const was = notesById(before), now = notesById(after)
   for (const id of new Set([...was.keys(), ...now.keys()])) {
     const a = was.get(id), b = now.get(id)
-    const ra = a ? readNote(a) : null, rb = b ? readNote(b) : null
+    // read as an edit takes them back (artwork with its markup), so a step can write them again
+    const ra = a ? readWritableNote(a) : null, rb = b ? readWritableNote(b) : null
     if (!same(ra, rb)) record.notes[id] = { before: ra, after: rb }
   }
   const linksWere = connectorsById(before), linksNow = connectorsById(after)
@@ -100,11 +102,11 @@ export function stepPlan(record, current, direction) {
   for (const [id, part] of Object.entries(record?.notes ?? {})) {
     const from = part[fromKey], to = part[toKey]
     const node = notes.get(id)
-    const now = node ? readNote(node) : null
+    const now = node ? readWritableNote(node) : null
     if (!from && to) {
       // The step took this note away: it comes back, unless a note by this id is there again.
       if (now) { if (!same(now, to)) changedSince('note', id); continue }
-      adds.push({ kind: 'add_nodes', count: 1, ids: [id], ...pick(to, ADD_KEYS), style: pick(to, NODE_STYLE_KEYS) })
+      adds.push({ kind: 'add_nodes', count: 1, ids: [id], ...pick(to, ADD_KEYS), style: pick(to, NODE_STYLE_KEYS.filter((key) => writableValue(key, to[key]))) })
     } else if (from && !to) {
       // The step made this note: it goes, unless someone else has changed it since.
       if (!now) continue
@@ -123,6 +125,8 @@ export function stepPlan(record, current, direction) {
         if (!same(now[key], from[key])) { if (!same(now[key], to[key])) changedSince('note', id, key); continue }
         // A value the note did not have before cannot be taken away by a plan: said, and left as it is.
         if (to[key] === null || to[key] === undefined) left.push({ kind: 'note', id, key, reason: 'had no value of its own to put back' })
+        // (an edit recorded before artwork was kept with its markup: it cannot be written back, so it stays)
+        else if (!writableValue(key, to[key])) left.push({ kind: 'note', id, key, reason: 'recorded without its artwork to put back' })
         else changes[key] = to[key]
       }
       if (Object.keys(changes).length) updates.push({ kind: 'update_nodes', target: { ids: [id] }, changes })
