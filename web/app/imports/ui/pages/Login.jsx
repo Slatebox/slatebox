@@ -25,7 +25,9 @@ import { focusOnLoad } from '../passkeys/passkey-request.mjs'
 import usePhoneView from '../common/usePhoneView'
 
 export default function Login() {
-  const history = useNavigate()
+  const navigate = useNavigate()
+  // Join by phone's page (/j/<CODE>) is not the app's: signedIn loads it in full once a guest is handed over.
+  const history = (to) => (outsideApp(to) ? undefined : navigate(to))
 
   const [query] = useSearchParams()
   // A phone views slates and makes none (phoneView.mjs): no "Start a slate" there.
@@ -53,7 +55,8 @@ export default function Login() {
   React.useEffect(() => {
     if (kind === 'member' && outsideApp(destination)) globalThis.location.replace(destination)
   }, [kind, destination])
-  if (kind === 'member') return outsideApp(destination) ? null : <Navigate replace to={destination} />
+  if (kind === 'member' && outsideApp(destination)) return null
+  if (kind === 'member') return <Navigate replace to={destination} />
 
   async function generateLoginToken(eml) {
     const attempt = await Meteor.callAsync(
@@ -96,14 +99,13 @@ export default function Login() {
   // A passkey sign-in (the button or the email field's autofill) lands where a password one does.
   const signedIn = async (token) => {
     rememberSignedIn(globalThis.localStorage)
-    if (outsideApp(destination)) {
-      await handOverGuest(token).catch(() => null)
-      globalThis.location.assign(destination)
-      return
-    }
     history(destination)
     setGlobalMessage({ visible: false })
     const text = await handOverGuest(token)
+    if (outsideApp(destination)) {
+      globalThis.location.assign(destination)
+      return
+    }
     if (text) setGlobalMessage({ visible: true, text, severity: 'success', autoHide: 8000 })
   }
   const passkeySignedIn = () => signedIn(guestSession)

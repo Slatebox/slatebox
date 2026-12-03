@@ -35,6 +35,9 @@ export const ROOMS_HTTP_TIMING = Object.freeze({
 })
 export const ROOMS_BODY_LIMIT = '4kb'
 export const ROOMS_PATH = '/j/api'
+// Feeds one seat may hold open on this pod at once (a second tab, a reconnect racing the old stream). One seat
+// token cannot open streams without end: each holds a socket and a heartbeat that reads the database.
+export const ROOMS_FEEDS_PER_SEAT = 3
 
 /** Whether a path is one of the rooms routes (expressApp leaves their bodies to this router). */
 export const isRoomsPath = (path) => typeof path === 'string' && (path === ROOMS_PATH || path.startsWith(`${ROOMS_PATH}/`))
@@ -84,6 +87,8 @@ export function createRoomsRouter({
 }) {
   const router = express.Router()
   const t = { ...ROOMS_HTTP_TIMING, ...timing }
+  // Open feeds per seat on this pod (ROOMS_FEEDS_PER_SEAT).
+  const feedsOpen = new Map()
 
   router.use((req, res, next) => {
     res.setHeader('Referrer-Policy', 'no-referrer')
@@ -183,6 +188,12 @@ export function createRoomsRouter({
     let token = seatTokenOf(req)
     const { claims } = await store.seatFor(roomId, token)
     let exp = claims.exp
+    const seatKey = `${roomId}:${claims.seat}`
+    if ((feedsOpen.get(seatKey) || 0) >= ROOMS_FEEDS_PER_SEAT) {
+      res.setHeader('Retry-After', '5')
+      throw new RoomError(429, 'too_many_feeds', 'This phone has the room open too many times. Close the other tabs.')
+    }
+    feedsOpen.set(seatKey, (feedsOpen.get(seatKey) || 0) + 1)
     res.status(200)
     res.setHeader('Content-Type', 'text/event-stream; charset=utf-8')
     res.setHeader('Cache-Control', 'no-store, no-transform')
@@ -198,6 +209,9 @@ export function createRoomsRouter({
     const close = () => {
       if (closed) return
       closed = true
+      const left = (feedsOpen.get(seatKey) || 1) - 1
+      if (left > 0) feedsOpen.set(seatKey, left)
+      else feedsOpen.delete(seatKey)
       if (beat) timers.clearInterval(beat)
       unsubscribe?.()
       res.end()

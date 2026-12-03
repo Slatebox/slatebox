@@ -15,7 +15,7 @@ import { mongoUnavailable, openDatabase, roomCollectionsOf } from './rooms-mongo
 import { LOCAL_SHARE_ID, LOCAL_TOKEN, startPod } from './rooms-local-server.mjs'
 import { createRooms, responseId } from '../web/app/server/rooms/core.mjs'
 import { createRoomFeeds, pollWatch } from '../web/app/server/rooms/feed.mjs'
-import { createRoomsRouter, ROOMS_PATH } from '../web/app/server/rooms/http.mjs'
+import { createRoomsRouter, ROOMS_FEEDS_PER_SEAT, ROOMS_PATH } from '../web/app/server/rooms/http.mjs'
 
 const skip = mongoUnavailable()
 // renewBeforeSeconds: a whole token's life (20 minutes), so the first heartbeat renews it.
@@ -228,6 +228,38 @@ test('the SSE feed: the view at once, a heartbeat, a renewed token before exp, a
   const seatId = (await roomCollectionsOf(w.db).seats.findOne({ roomId }))._id
   await w.host(`/rooms/${roomId}/seats/${seatId}/remove`, {})
   await until(/event: gone\ndata: \{"reason":"seat_removed"\}/)
+})
+
+test('one seat holds at most ROOMS_FEEDS_PER_SEAT feeds open on a pod; closing one frees its place', { skip }, async (t) => {
+  const w = await world(t)
+  const roomId = w.opened.body.room.roomId
+  const a = (await w.api('/j/api/join', { method: 'POST', body: joinBody(w.opened) })).body
+  const b = (await w.api('/j/api/join', { method: 'POST', body: joinBody(w.opened) })).body
+  const open = (seat) => {
+    const controller = new AbortController()
+    t.after(() => controller.abort())
+    return fetch(`${w.pods[0].base}/j/api/rooms/${roomId}/feed`, { headers: { authorization: `Seat ${seat}` }, signal: controller.signal }).then((response) => ({ response, controller }))
+  }
+  const held = []
+  for (let i = 0; i < ROOMS_FEEDS_PER_SEAT; i += 1) {
+    const feed = await open(a.seatToken)
+    assert.equal(feed.response.status, 200)
+    held.push(feed)
+  }
+  const over = await open(a.seatToken)
+  assert.equal(over.response.status, 429)
+  assert.equal((await over.response.json()).error, 'too_many_feeds')
+  // Another seat in the same room is not affected.
+  assert.equal((await open(b.seatToken)).response.status, 200)
+  held[0].controller.abort()
+  const deadline = Date.now() + 3000
+  let again = null
+  while (Date.now() < deadline) {
+    again = await open(a.seatToken)
+    if (again.response.status === 200) break
+    await new Promise((resolve) => setTimeout(resolve, 50))
+  }
+  assert.equal(again.response.status, 200)
 })
 
 test('switched off, every /j/api route answers 404 ROOMS_OFF', { skip }, async (t) => {
