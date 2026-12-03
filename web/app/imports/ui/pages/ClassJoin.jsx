@@ -3,7 +3,7 @@
 //   /c/<code>#k=<secret>        a class link or QR (13 and over): pick your name
 //   /c                          type a class code
 //   /c/card/<id>#s=<secret>     a printed sign-in card: signs that student in
-//   /classes/signed-in#ticket=  the end of a Clever or ClassLink sign-in
+//   /classes/signed-in#ticket=  the end of a Clever or ClassLink sign-in (#link=: link an existing account)
 //   /schools/sign-in?problem=   a school sign-in that could not finish, in plain words
 // Shared classroom devices: a card, a name or a school sign-in replaces whoever was signed in.
 import React, { useEffect, useState } from 'react'
@@ -15,7 +15,7 @@ import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
-import { PROVIDER_NAMES, VERIFIER_KEY, itNote, readClassLink, readFragment, signInProblem } from '../classes/school-signin.mjs'
+import { LINK_KEY, PROVIDER_NAMES, VERIFIER_KEY, itNote, readClassLink, readFragment, signInProblem } from '../classes/school-signin.mjs'
 
 const frame = { maxWidth: 480, mx: 'auto', p: 3, mt: 6 }
 const reasonOf = (error, fallback) => error?.reason || error?.message || fallback
@@ -92,17 +92,26 @@ export default function ClassJoin() {
 export function ClassesSignedIn() {
   const navigate = useNavigate()
   const [failed, setFailed] = useState('')
+  const [linking, setLinking] = useState(false)
   useEffect(() => {
-    const { ticket, verifier: launched, next } = readFragment(window.location.hash)
+    const { ticket, verifier: launched, next, link } = readFragment(window.location.hash)
     window.history.replaceState(null, '', '/classes/signed-in')
     const verifier = launched || window.sessionStorage.getItem(VERIFIER_KEY) || ''
     window.sessionStorage.removeItem(VERIFIER_KEY)
+    // the school address already has an account: Classes links the school once the person is signed in to it
+    if (link) { window.sessionStorage.setItem(LINK_KEY, link); setLinking(true); return }
     if (!ticket || !verifier) { setFailed('The sign-in did not finish. Open Slatebox from your school portal again.'); return }
     signInAs({ kind: 'ticket', ticket, verifier }, (error) => (error ? setFailed(reasonOf(error, 'The sign-in did not finish.')) : navigate(next, { replace: true })))
   }, [navigate])
   return (
     <Box component="main" sx={frame}>
-      {failed ? <Alert severity="error">{failed}</Alert> : <Typography role="status">Signing you in…</Typography>}
+      {linking && (
+        <>
+          <Alert severity="info">You already have a Slatebox account with your school address. Sign in to it, then open Classes: your school links there.</Alert>
+          <Button variant="contained" href="/classes" sx={{ mt: 2 }}>Continue</Button>
+        </>
+      )}
+      {!linking && (failed ? <Alert severity="error">{failed}</Alert> : <Typography role="status">Signing you in…</Typography>)}
     </Box>
   )
 }

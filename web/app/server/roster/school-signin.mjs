@@ -9,8 +9,12 @@
 // - Started here (a button): a sealed state cookie names the tab's verifier hash and a nonce.
 //   Started at the vendor (the Clever Portal, Instant Login, a LaunchPad tile): no state, as both
 //   vendors document; the sign-in is still only to the roster identity the code proves.
-// - The code exchange is idempotent: the same code again (a double click, a reload) answers the
-//   first result for a minute, never a second account.
+// - A code is used once. The same code again (a replay from the history of a shared classroom
+//   device, a leaked redirect) is refused, never a second ticket: a remembered answer would hand
+//   the account to whoever replays the code, and the vendors treat codes as single use anyway.
+// - A teacher whose school address already has a Slatebox account gets a sealed, short-lived link
+//   hand-off instead of a refusal: they sign in to that account and Classes links the school
+//   (rosters.linkAccount, which also checks that the account holds the roster's address).
 // - Who signed in is matched to a roster identity by (source, district, roster id), never by an
 //   email (Clever's email_verified is false by default). A new launch replaces whatever session
 //   the browser had (shared classroom devices): the page signs out first, then in.
@@ -28,7 +32,8 @@ export const CLEVER_ENDPOINTS = Object.freeze({
   userinfo: 'https://api.clever.com/userinfo',
   me: `${CLEVER_API}/v3.0/me`,
 })
-const CODE_MEMORY_MS = 60_000
+// a used code is remembered past the vendors' code lifetimes (well under ten minutes)
+const CODE_MEMORY_MS = 10 * 60_000
 
 export const redirectUriOf = (origin, provider) => `${String(origin).replace(/\/+$/, '')}${CALLBACK_PATHS[provider]}`
 
@@ -72,7 +77,7 @@ export async function cleverFinishSignIn({ code, clientId, clientSecret, redirec
  *   issueTicket(userId, binding)  a one-time sign-in ticket (sso/tickets.mjs)
  */
 export function createSchoolSignIn({ apps, fetch, now = () => Date.now(), origin, endpoints = {}, sealState, openState, rosters, issueTicket }) {
-  const seenCodes = new Map()
+  const usedCodes = new Map()
   const appOf = async (provider) => {
     const app = ((await apps()) || {})[provider]
     return app?.clientId && app?.clientSecret ? app : null
@@ -96,7 +101,8 @@ export function createSchoolSignIn({ apps, fetch, now = () => Date.now(), origin
   }
 
   /**
-   * The vendor's redirect: → { ticket, verifier?, next, role, roles } for the finishing page, or a refusal.
+   * The vendor's redirect: → { ticket, verifier?, next, role, roles } for the finishing page,
+   * { link, next } when the school address already has an account (to link once signed in), or a refusal.
    *   query   { code, state? }
    *   cookie  the sealed state cookie, when a button started it
    */
@@ -115,25 +121,33 @@ export function createSchoolSignIn({ apps, fetch, now = () => Date.now(), origin
       binding = opened.binding || null
       next = opened.next || next
     }
-    for (const [key, entry] of seenCodes) if (entry.at + CODE_MEMORY_MS < now()) seenCodes.delete(key)
+    for (const [key, at] of usedCodes) if (at + CODE_MEMORY_MS < now()) usedCodes.delete(key)
     const memoKey = `${provider}:${code}`
-    if (!seenCodes.has(memoKey)) {
-      const pending = (async () => {
-        const redirectUri = redirectUriOf(origin(), provider)
-        const who = provider === 'clever'
-          ? await cleverFinishSignIn({ code, clientId: app.clientId, clientSecret: app.clientSecret, redirectUri, fetch, endpoints: endpoints.clever })
-          : await classlinkFinishSignIn({ code, clientId: app.clientId, clientSecret: app.clientSecret, redirectUri, fetch, endpoints: { ...CLASSLINK_ENDPOINTS, ...(endpoints.classlink || {}) } })
-        return rosters.signInRostered(who)
-      })()
-      seenCodes.set(memoKey, { at: now(), pending })
-      pending.catch(() => seenCodes.delete(memoKey))
+    if (usedCodes.has(memoKey)) throw new RosterError(400, 'code_used', 'This sign-in was already used. Open Slatebox from your school portal again.')
+    usedCodes.set(memoKey, now())
+    const redirectUri = redirectUriOf(origin(), provider)
+    const who = provider === 'clever'
+      ? await cleverFinishSignIn({ code, clientId: app.clientId, clientSecret: app.clientSecret, redirectUri, fetch, endpoints: endpoints.clever })
+      : await classlinkFinishSignIn({ code, clientId: app.clientId, clientSecret: app.clientSecret, redirectUri, fetch, endpoints: { ...CLASSLINK_ENDPOINTS, ...(endpoints.classlink || {}) } })
+    let signedIn
+    try {
+      signedIn = await rosters.signInRostered(who)
+    } catch (error) {
+      // the school address already has an account: a sealed hand-off for that account to link once signed in
+      if (error?.code === 'link_account') return { link: sealState({ kind: 'link', who, at: now() }), next: '/classes' }
+      throw error
     }
-    const signedIn = await seenCodes.get(memoKey).pending
     // a vendor-started launch has no tab to bind: the ticket carries its own verifier in the fragment
     const verifier = binding ? null : randomBytes(32).toString('base64url')
     const ticket = await issueTicket(signedIn.userId, binding, verifier)
     return { ticket, ...(verifier && { verifier }), next: signedIn.roles.length > 1 ? '/classes?choose=1' : next, role: signedIn.role, roles: signedIn.roles }
   }
 
-  return { available, start, callback }
+  /** The roster identity a link hand-off names (sealed by callback; openState refuses an old one), or null. */
+  function openLink(sealed) {
+    const data = typeof sealed === 'string' && sealed.length <= 4096 ? openState(sealed) : null
+    return data?.kind === 'link' && data.who && SCHOOL_PROVIDERS.includes(data.who.source) ? data.who : null
+  }
+
+  return { available, start, callback, openLink }
 }

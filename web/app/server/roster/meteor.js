@@ -239,6 +239,8 @@ for (const provider of SCHOOL_PROVIDERS) {
     const query = Object.fromEntries(new URL(req.url, 'http://x').searchParams)
     try {
       const done = await schoolSignIn.callback(provider, { query, cookie: cookieOf(req) })
+      // the school address already has an account: the page asks the person to sign in to it, then Classes links it
+      if (done.link) return redirect(res, `/classes/signed-in#${new URLSearchParams({ link: done.link })}`, null)
       const fragment = new URLSearchParams({ ticket: done.ticket, next: done.next, ...(done.verifier && { verifier: done.verifier }) })
       return redirect(res, `/classes/signed-in#${fragment}`, null)
     } catch (error) {
@@ -252,6 +254,26 @@ Meteor.methods({
   /** The school sign-in buttons this server offers (only the vendors set up in Admin › Integration apps). */
   async 'classes.signInOptions'() {
     return { providers: await schoolSignIn.available() }
+  },
+  /**
+   * Links the school a Clever or ClassLink launch proved (the sealed hand-off, ten minutes) to the
+   * signed-in account, when that account holds the roster's school address (rosters.linkAccount).
+   */
+  async 'classes.linkSchool'(link) {
+    if (!this.userId) throw new Meteor.Error('unauthorized', 'Sign in first.')
+    const who = stateKey ? schoolSignIn.openLink(link) : null
+    if (!who) throw new Meteor.Error('expired', 'The school sign-in expired. Open Slatebox from your school portal again.')
+    try {
+      const out = await rosters.linkAccount({ userId: this.userId }, who)
+      try {
+        await audit.record({ action: 'roster.linked', actor: { kind: 'person', userId: this.userId }, target: { type: 'connection', id: out.connectionId, name: 'School roster' }, details: { source: who.source } })
+      } catch {
+        // the log never stops a link
+      }
+      return { linked: true, role: out.role }
+    } catch (error) {
+      throw new Meteor.Error(error.code || 'link-failed', error.message || 'The school could not be linked.')
+    }
   },
 })
 

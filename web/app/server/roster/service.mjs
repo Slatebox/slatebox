@@ -366,7 +366,10 @@ export function createRosterService({ stores, io }) {
     }
     const mapped = mapRoster(read, { districtId: connection.districtId, schoolBands: connection.schoolBands || {}, fullNames: connection.fullNames === true })
     if (connection.scope === 'teacher') ownClasses(mapped, connection)
-    const plan = reconcile({ mapped, identities: await identityRows(connection._id), classes: await classes.find({ connectionId: connection._id }).toArray(), ok: true })
+    // a read that skipped part of the source (a list the vendor answered 404 for) is partial: it adds and
+    // changes, but archives nobody and is not a full sync (one missing list would otherwise archive everyone in it)
+    const partial = Number(read.skipped) > 0
+    const plan = reconcile({ mapped, identities: await identityRows(connection._id), classes: await classes.find({ connectionId: connection._id }).toArray(), ok: !partial })
     await applyPeople(connection, plan, mapped, runAt)
     await applyClasses(connection, plan, runAt)
     const counts = {
@@ -374,8 +377,8 @@ export function createRosterService({ stores, io }) {
       changed: plan.people.update.length + plan.classes.update.length, archived: plan.people.archive.length + plan.classes.archive.length,
       restored: plan.people.restore.length + plan.classes.restore.length, blocked: plan.people.blocked.length, noTeacher: mapped.skipped.noTeacher, dropped: mapped.skipped.guardians,
     }
-    await runs.updateOne({ _id: runId }, { $set: { ok: true, finishedAt: at(), counts, mode: mapped.mode } })
-    await connections.updateOne({ _id: connection._id }, { $set: { lastRunAt: runAt, lastError: null, ...(mapped.mode !== 'delta' && { lastFullSyncAt: runAt }), status: 'active' } })
+    await runs.updateOne({ _id: runId }, { $set: { ok: true, finishedAt: at(), counts, mode: partial ? 'partial' : mapped.mode } })
+    await connections.updateOne({ _id: connection._id }, { $set: { lastRunAt: runAt, lastOkAt: runAt, lastError: partial ? 'roster_partial' : null, ...(mapped.mode !== 'delta' && !partial && { lastFullSyncAt: runAt }), status: 'active' } })
     await record({ action: 'roster.synced', actor, target: { type: 'connection', id: connection._id, name: connection.name || SOURCE_LABELS[connection.source] }, details: { source: connection.source, mode: mapped.mode, count: plan.changes, outcome: 'ok' } })
     return { runId, ok: true, changes: plan.changes, counts }
   }
@@ -392,7 +395,10 @@ export function createRosterService({ stores, io }) {
   async function readSource(connection) {
     const secret = connection.secret && io.open ? io.open({ ownerType: 'roster', ownerId: connection._id, provider: connection.source }, connection.secret) : null
     if (connection.source === 'oneroster') {
-      const since = connection.lastFullSyncAt && connection.deltas ? connection.lastRunAt : null
+      // a delta reads from the last run that finished (a failed run's time would skip what changed before it),
+      // and a full read comes at least weekly: a record a server drops without marking it deleted only goes then
+      const fullDue = !connection.lastFullSyncAt || new Date(connection.lastFullSyncAt).valueOf() + 7 * DAY_MS <= now()
+      const since = connection.deltas && !fullDue ? connection.lastOkAt || connection.lastFullSyncAt : null
       return io.readers.oneroster(connection, secret).read({ since })
     }
     if (connection.source === 'clever') return io.readers.clever(connection, secret).read()
@@ -406,6 +412,7 @@ export function createRosterService({ stores, io }) {
   /** A district admin's OneRoster REST feed: probe it, seal the secret, run a full sync. */
   async function connectOneRoster(principal, { baseUrl, clientId, clientSecret, tokenUrl = null, auth = 'oauth2', name = '' }) {
     const user = await person(principal)
+    if (user.classroom?.student) refuse(403, 'forbidden', 'Student accounts cannot connect a school.')
     if (!io.seal) refuse(503, 'unavailable', 'Set SLATEBOX_KEY_ENCRYPTION_KEY on this server to store school connection secrets.')
     if (!['oauth2', 'oauth1'].includes(auth)) refuse(400, 'invalid_request', 'auth is oauth2 or oauth1.')
     const probe = io.readers.oneroster({ credentials: { baseUrl, clientId, tokenUrl, auth } }, clientSecret)
@@ -431,6 +438,8 @@ export function createRosterService({ stores, io }) {
    */
   async function importCsv(principal, { bytes, connectionId = null, scope = 'teacher', name = '' }) {
     const user = await person(principal)
+    // a student account makes no classes (and so no team) from a file either
+    if (user.classroom?.student) refuse(403, 'forbidden', 'Student accounts cannot make classes.')
     const { roster } = io.readers.csv(bytes)
     let connection
     if (connectionId) {
@@ -879,10 +888,14 @@ export function createRosterService({ stores, io }) {
    */
   async function linkAccount(principal, who) {
     const user = await person(principal)
+    if (user.classroom?.student) refuse(403, 'forbidden', 'Student accounts cannot link a school.')
     const connection = await connections.findOne({ source: who?.source, districtId: who?.districtId, status: { $ne: 'disconnected' } })
     const identity = connection && await identities.findOne({ connectionId: connection._id, externalId: who.externalId })
-    if (!identity || identity.role === 'student') refuse(404, 'not_found', 'There is no school roster to link.')
+    if (!identity || identity.role === 'student' || identity.archivedAt || identity.tombstone) refuse(404, 'not_found', 'There is no school roster to link.')
     if (identity.userId && identity.userId !== user._id) refuse(409, 'linked', 'Another account is already linked to this roster.')
+    // only the account that holds the roster's school address: a hand-off opened by anyone else links nothing
+    const addresses = (user.emails || []).map((e) => String(e?.address || '').toLowerCase())
+    if (!identity.email || !addresses.includes(String(identity.email).toLowerCase())) refuse(403, 'wrong_account', 'Sign in to the Slatebox account that uses your school address, then try again.')
     await identities.updateOne({ _id: identity._id }, { $set: { userId: user._id, linkedAt: at(), createdByRoster: false } })
     return signInRostered(who)
   }

@@ -161,6 +161,28 @@ test('a leaver loses access at once, comes back with their work; a tombstone blo
   const failed = await w.service.run({ ...conn, source: 'oneroster' }, {}).catch((e) => e)
   assert.ok(failed.ok === false || failed instanceof RosterError)
   assert.equal((await identity(w, 'u1')).archivedAt, undefined)
+  // a read that skipped part of the source (a vendor list answered 404) adds and changes but archives nobody
+  const before = (await w.stores.connections.findOne({ _id: connectionId })).lastFullSyncAt
+  const partialRoster = { ...readOneRosterZip(sampleZip({ overrides: { 'users.csv': USERS_11.split('\r\n').filter((line) => !line.startsWith('u1,')).join('\r\n') } })).roster, skipped: 1 }
+  w.tick(DAY)
+  const partial = await w.service.run(conn, { roster: partialRoster })
+  assert.equal(partial.ok, true)
+  assert.equal((await identity(w, 'u1')).archivedAt, undefined, 'a partial read archives nobody')
+  const after = await w.stores.connections.findOne({ _id: connectionId })
+  assert.equal(after.lastError, 'roster_partial')
+  assert.equal(String(after.lastFullSyncAt), String(before), 'a partial read is not a full sync')
+})
+
+test('a student account makes no classes or school connections, by file or by feed', async () => {
+  const w = world()
+  const kid = { kind: 'person', userId: 'kid' }
+  await seedPerson(w, 'kid', { classroom: { student: true, ageBand: '13-17' } })
+  await assert.rejects(w.service.importCsv(kid, { bytes: sampleZip(), scope: 'teacher' }), (e) => e.status === 403)
+  await assert.rejects(w.service.importCsv(kid, { bytes: sampleZip(), scope: 'district' }), (e) => e.status === 403)
+  await assert.rejects(w.service.connectOneRoster(kid, { baseUrl: 'https://sis.example.test', clientId: 'a', clientSecret: 'b' }), (e) => e.status === 403)
+  await assert.rejects(w.service.createClass(kid, { name: 'Mine', namesText: 'Ann B', ages: '13+' }), (e) => e.status === 403)
+  assert.equal(await w.stores.organizations.countDocuments({}), 0, 'no team was made')
+  assert.equal(await w.stores.connections.countDocuments({}), 0)
 })
 
 test('a teacher\'s class from typed names: the under-13 attestation, sign-in cards, nothing saved before confirming', async () => {
@@ -304,6 +326,9 @@ test('Clever or ClassLink sign-in: a rostered teacher gets their waiting classes
   const conn = await w.stores.connections.findOne({})
   const who = { source: 'csv', districtId: conn.districtId, externalId: 't1', types: ['teacher'] }
   await assert.rejects(w.service.signInRostered(who), (e) => e.code === 'link_account')
+  // a hand-off opened in someone else's account links nothing: the account must hold the roster's school address
+  await assert.rejects(w.service.linkAccount(admin, who), (e) => e.code === 'wrong_account')
+  assert.equal((await identity(w, 't1')).userId, null)
   // signed in to their own account, they link it explicitly
   const linked = await w.service.linkAccount({ kind: 'person', userId: 'jordan-own' }, who)
   assert.equal(linked.userId, 'jordan-own')

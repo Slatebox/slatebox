@@ -25,7 +25,7 @@ import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
 import AppPage from '../common/AppPage'
 import { qrSvg } from '../../api/common/qr-svg.mjs'
-import { classLine, itNote } from '../classes/school-signin.mjs'
+import { LINK_KEY, classLine, itNote } from '../classes/school-signin.mjs'
 
 const ATTEST = 'My school has authorized using Slatebox for my class.'
 const reasonOf = (error, fallback) => error?.reason || error?.message || fallback
@@ -361,6 +361,7 @@ export default function Classes() {
   const [connecting, setConnecting] = useState(false)
   const [made, setMade] = useState(null)
   const [copied, setCopied] = useState(false)
+  const [linked, setLinked] = useState(null) // { ok } or { problem }: linking a school after a school sign-in
   const load = useCallback(async () => {
     try {
       setData(await Meteor.callAsync('classes.list', {}))
@@ -374,7 +375,15 @@ export default function Classes() {
       setRosters([])
     }
   }, [])
-  useEffect(() => { load() }, [load])
+  useEffect(() => {
+    // a Clever or ClassLink sign-in whose school address already had this account: link the school now
+    const link = window.sessionStorage.getItem(LINK_KEY)
+    window.sessionStorage.removeItem(LINK_KEY)
+    if (!link) { load(); return }
+    Meteor.callAsync('classes.linkSchool', link)
+      .then(() => setLinked({ ok: true }), (error) => setLinked({ problem: reasonOf(error, 'Your school could not be linked. Open Slatebox from your school portal again.') }))
+      .finally(load)
+  }, [load])
 
   const student = data?.student === true
   const teaching = (data?.classes || []).filter((c) => c.role !== 'student')
@@ -388,6 +397,8 @@ export default function Classes() {
   return (
     <AppPage title={student ? 'My classes' : 'Classes'} subtitle={student ? 'The classes your teachers added you to.' : 'Each class is a project in your own team. Students see only their classes, their teachers, and classmates by first name when you turn on group work.'} actions={actions}>
       {failed && <Alert severity="error" sx={{ mb: 2 }}>{failed}</Alert>}
+      {linked?.ok && <Alert severity="success" sx={{ mb: 2 }} onClose={() => setLinked(null)}>Your school is linked. Next time, sign in from your school portal.</Alert>}
+      {linked?.problem && <Alert severity="error" sx={{ mb: 2 }} onClose={() => setLinked(null)}>{linked.problem}</Alert>}
       {!data && !failed && <CircularProgress size={24} />}
       {made && (
         <Alert severity="success" sx={{ mb: 2 }} onClose={() => setMade(null)}>

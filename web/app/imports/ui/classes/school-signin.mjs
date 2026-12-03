@@ -2,6 +2,8 @@
 // and the sign-in buttons share. Pure, so scripts/roster-ui.test.mjs reads them without a browser.
 
 export const VERIFIER_KEY = 'slatebox.school.verifier'
+// a school sign-in whose address already has an account: the sealed hand-off Classes links once signed in
+export const LINK_KEY = 'slatebox.school.link'
 export const PROVIDER_NAMES = Object.freeze({ clever: 'Clever', classlink: 'ClassLink' })
 
 /** A random verifier for the tab that starts a school sign-in (its hash goes into the sign-in's state). */
@@ -12,11 +14,11 @@ export function newVerifier(random = (n) => crypto.getRandomValues(new Uint8Arra
 /** Where a "Log in with Clever" button goes. */
 export const startUrl = (provider, verifier, next = '/classes') => `/oauth/${provider}/start?${new URLSearchParams({ verifier, next })}`
 
-/** The fragment the sign-in route hands /classes/signed-in: { ticket, verifier?, next }. */
+/** The fragment the sign-in route hands /classes/signed-in: { ticket, verifier?, next, link? }. */
 export function readFragment(hash) {
   const params = new URLSearchParams(String(hash || '').replace(/^#/, ''))
   const next = params.get('next') || '/classes'
-  return { ticket: params.get('ticket') || '', verifier: params.get('verifier') || '', next: next.startsWith('/') && !next.startsWith('//') ? next : '/classes' }
+  return { ticket: params.get('ticket') || '', verifier: params.get('verifier') || '', link: params.get('link') || '', next: next.startsWith('/') && !next.startsWith('//') ? next : '/classes' }
 }
 
 /** A class link's path and fragment: { kind: 'card', cardId, secret } or { kind: 'code', code, secret }. */
@@ -33,7 +35,8 @@ export function readClassLink(pathname, hash) {
 export const SIGNIN_PROBLEMS = Object.freeze({
   district_not_connected: 'Your district has not connected its rosters to Slatebox yet. Send your IT team the note below.',
   not_rostered: 'Your school has not added you to a class in Slatebox yet. Ask your teacher.',
-  link_account: 'You already have a Slatebox account with your school address. Sign in to it, open Classes, and link your school.',
+  link_account: 'You already have a Slatebox account with your school address. Sign in to it, then open Classes: your school links there.',
+  code_used: 'This sign-in was already used. Open Slatebox from your school portal again.',
   classlink_no_roster_id: 'Your ClassLink account is not linked to your school roster yet. Ask your school\'s ClassLink admin to sync it, then try again.',
   not_set_up: 'This school sign-in is not set up on this Slatebox server yet.',
   bad_state: 'The sign-in was started in another browser or took too long. Try again.',

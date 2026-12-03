@@ -173,6 +173,7 @@ export const AUDIT_ACTIONS = Object.freeze({
   'roster.ageBandSet': { group: 'classes', text: 'set a school\'s age band in {target} to {to}' },
   'roster.studentDeleted': { group: 'classes', text: 'deleted a student from {target}' },
   'roster.exported': { group: 'classes', text: 'exported the school roster {target}' },
+  'roster.linked': { group: 'classes', text: 'linked their account to {target}' },
   'roster.deleted': { group: 'classes', text: 'deleted {count} accounts and classes of {target} after its retention' },
   'project.created': { group: 'projects', text: 'made the project {target}' },
   'project.renamed': { group: 'projects', text: 'renamed the project {from} to {to}' },

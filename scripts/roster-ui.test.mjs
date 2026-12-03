@@ -16,7 +16,8 @@ test('class links, cards and the sign-in fragment are read from the address; a n
   assert.deepEqual(readClassLink('/c/K7Q4MZ', '#k=abc'), { kind: 'code', code: 'K7Q4MZ', secret: 'abc' })
   assert.deepEqual(readClassLink('/c/card/id123', '#s=xyz'), { kind: 'card', cardId: 'id123', secret: 'xyz' })
   assert.deepEqual(readClassLink('/c', ''), { kind: 'typed' })
-  assert.deepEqual(readFragment('#ticket=t&next=//evil.example'), { ticket: 't', verifier: '', next: '/classes' })
+  assert.deepEqual(readFragment('#ticket=t&next=//evil.example'), { ticket: 't', verifier: '', link: '', next: '/classes' })
+  assert.equal(readFragment('#link=sealed.mac').link, 'sealed.mac')
   assert.equal(readFragment('#ticket=t&verifier=v&next=/classes?choose=1').next, '/classes?choose=1')
   assert.match(newVerifier(), /^[0-9a-f]{64}$/)
   assert.equal(startUrl('clever', 'v'), '/oauth/clever/start?verifier=v&next=%2Fclasses')
@@ -44,7 +45,7 @@ test('school sign-in: no vendor app, no button and a "not set up yet" refusal', 
   setRosterVendorApps(null)
 })
 
-test('Clever sign-in: a button checks its state; a portal launch has none; the same code twice is one sign-in', async () => {
+test('Clever sign-in: a button checks its state; a portal launch has none; a code works once; an existing account gets a link hand-off', async () => {
   let tokenCalls = 0
   const fetch = async (url, init = {}) => {
     const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
@@ -58,13 +59,20 @@ test('Clever sign-in: a button checks its state; a portal launch has none; the s
     return json({}, 404)
   }
   const seen = []
+  let linkNext = false
   const flow = createSchoolSignIn({
     apps: async () => ({ clever: { clientId: 'cid', clientSecret: 'secret' } }),
     fetch,
     origin: () => 'https://app.example.test',
     sealState: (d) => Buffer.from(JSON.stringify(d)).toString('base64url'),
     openState: (t) => JSON.parse(Buffer.from(t, 'base64url').toString()),
-    rosters: { signInRostered: async (who) => { seen.push(who); return { userId: 'acct-u1', role: 'teacher', roles: ['teacher'] } } },
+    rosters: {
+      signInRostered: async (who) => {
+        seen.push(who)
+        if (linkNext) throw Object.assign(new Error('link'), { code: 'link_account' })
+        return { userId: 'acct-u1', role: 'teacher', roles: ['teacher'] }
+      },
+    },
     issueTicket: async (userId, binding, verifier) => `ticket-for-${userId}-${binding || verifier}`,
   })
   const started = await flow.start('clever', { binding: 'b1', next: '/classes' })
@@ -78,9 +86,15 @@ test('Clever sign-in: a button checks its state; a portal launch has none; the s
   // the Clever Portal or Instant Login: no state, a verifier of its own
   const portal = await flow.callback('clever', { query: { code: 'c2' } })
   assert.ok(portal.verifier)
-  const again = await flow.callback('clever', { query: { code: 'c2' } })
-  assert.equal(tokenCalls, 2, 'the same code is exchanged once')
-  assert.ok(again.ticket)
+  // the same code again (a replay from a shared device's history) is refused, never a second ticket
+  await assert.rejects(flow.callback('clever', { query: { code: 'c2' } }), (e) => e.code === 'code_used')
+  assert.equal(tokenCalls, 2, 'a replayed code is never exchanged')
+  // the school address already has an account: a sealed hand-off, no ticket
+  linkNext = true
+  const handoff = await flow.callback('clever', { query: { code: 'c3' } })
+  assert.equal(handoff.ticket, undefined)
+  assert.deepEqual(flow.openLink(handoff.link), seen.at(-1))
+  assert.equal(flow.openLink(started.cookie), null, 'a button state is not a link hand-off')
 })
 
 test('the routes and pages are wired: /classes in the app, the join pages outside it, buttons on the sign-in page', () => {
