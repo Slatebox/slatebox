@@ -40,6 +40,7 @@ import { slateSaveCore, SlateEvents } from '../slate-save'
 import { slateTrail } from '../methods/slate-trail'
 import { trash } from '../trash/meteor'
 import { moveCountsSince } from '../workshop-move-log.mjs'
+import { SEEDED_LIBRARY_COURSES } from '../../imports/api/common/learn/library-courses/index.mjs'
 
 export const LearnKeys = new Mongo.Collection('learnKeys')
 export const LearnAttempts = new Mongo.Collection('learnAttempts')
@@ -202,7 +203,7 @@ learn.connectLibrary = ({ copyPresentation, loadUser }) => setLibraryCourses(cre
 /** The courses Slatebox puts in the library, published or refreshed at every start (server/startup.js). */
 export const seedLibraryCourses = () => seedCoursePack({
   items: LibraryItems.rawCollection(), versions: LibraryVersions.rawCollection(), events: LibraryEvents.rawCollection(),
-  secrets: LearnCoursePacks.rawCollection(), newId: () => Random.id(),
+  secrets: LearnCoursePacks.rawCollection(), newId: () => Random.id(), courses: SEEDED_LIBRARY_COURSES,
 })
 
 // Someone signs in with a verified address that courses were assigned to: the assignments become theirs (the project
