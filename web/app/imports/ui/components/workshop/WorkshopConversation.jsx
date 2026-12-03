@@ -11,7 +11,7 @@ import ConversationPanel, { ConversationComposer } from '../ConversationPanel'
 import { proposeLaneReply } from '../../../api/common/lane-conversation.mjs'
 import { proposeDirectMapEdit } from '../../../api/common/map-direct-edits.mjs'
 import { workshopStarters } from '../../../api/common/workshop-starters.mjs'
-import { FIRST_RUN_GREETING, firstRunStarters } from '../../../api/common/first-slate-starters.mjs'
+import { firstRunGreeting, firstRunStarters } from '../../../api/common/first-slate-starters.mjs'
 import { asksWhatElse, boardSuggestions, editingLabel, focusContext, focusPlaceholder } from '../../../api/common/board-focus.mjs'
 import PayNotice, { isCreditRefusal } from '../PayNotice'
 import GuestSaveTurn, { useRerunWhenSaved } from '../GuestSaveTurn'
@@ -646,7 +646,7 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
     <Box component="ol" role="log" aria-label="Conversation" sx={{ listStyle: 'none', p: 0, my: 1 }}>
       {/* A first-run slate's welcome, until the first message. */}
       {!history.length && creationBrief && <ChatTurn who="you">{'You asked for: ' + creationBrief}</ChatTurn>}
-      {!history.length && firstRun && <ChatTurn who="slatebox">{FIRST_RUN_GREETING}</ChatTurn>}
+      {!history.length && firstRun && <ChatTurn who="slatebox">{firstRunGreeting(firstRun)}</ChatTurn>}
       {history.map((turn, index) => {
         const last = index === history.length - 1
         return turn.role === 'user'

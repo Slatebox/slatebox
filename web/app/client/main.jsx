@@ -19,7 +19,7 @@ import GetStarted from '../imports/ui/pages/GetStarted'
 import FirstSlate from '../imports/ui/pages/FirstSlate'
 import SlateLoading from '../imports/ui/components/SlateLoading'
 import { useTracker } from 'meteor/react-meteor-data'
-import { creationRoute } from '../imports/api/common/first-slate-route.mjs'
+import { WELCOMED_KEY, creationRoute } from '../imports/api/common/first-slate-route.mjs'
 import { STORAGE_KEY } from '../imports/api/common/first-slate.mjs'
 import { rememberProjectForNew } from '../imports/api/client/pendingProject.mjs'
 import CONSTANTS from '../imports/api/common/constants'
@@ -60,6 +60,12 @@ import './i18n/en/chat.i18n.json'
 import './i18n/en/teamSettings.i18n.json'
 
 const storedStart = () => { try { return localStorage.getItem(STORAGE_KEY) } catch { return null } }
+// Where this visit came from, and whether this tab already had a launch-day welcome (first-slate-route.mjs launchWelcome).
+const arrival = () => {
+  let welcomed = false
+  try { welcomed = sessionStorage.getItem(WELCOMED_KEY) === '1' } catch { /* no storage: welcomed once a page load */ }
+  return { referrer: document.referrer, welcomed }
+}
 
 // /new: a brief or a source opens it; a retired source goes back to /new; with no hash, the first run for
 // someone who has not answered it (first-slate-route.mjs), else a blank slate.
@@ -84,9 +90,10 @@ function CreationEntry({ alias = false }) {
   }, [alias, search])
   if (alias) return <Navigate replace to={'/new' + search + hash} />
   if (decided.current?.at !== search + hash) decided.current = null
-  const route = decided.current?.route ?? creationRoute({ hash, search, profileStart: account.profileStart, member: account.member, stored: storedStart(), tiles: account.tiles })
+  const route = decided.current?.route ?? creationRoute({ ...arrival(), hash, search, profileStart: account.profileStart, member: account.member, stored: storedStart(), tiles: account.tiles })
   if (!account.loading && (route === 'first' || route === 'blank')) decided.current ??= { at: search + hash, route }
-  if (route === 'retired') return <Navigate replace to="/new" />
+  // (its tags stay: the site's ref-pass adds them to the old Friday link, and a launch-day welcome reads them)
+  if (route === 'retired') return <Navigate replace to={`/new${search}`} />
   if (route === 'brief') return <GuestStartGate><NewCreativeSlate fromBrief /></GuestStartGate>
   // A session resuming: its answer is read before choosing.
   if (account.loading && !decided.current) return <Box component="main"><SlateLoading /></Box>

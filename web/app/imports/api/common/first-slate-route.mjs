@@ -3,7 +3,8 @@
 //              never "could not be found"
 //   'brief'    a hash with a brief or a source that exists: NewCreativeSlate, as before
 //   'first'    the first run (FirstSlate): nobody here has answered it yet, ?again=1, a ?job= deep link, a link
-//              that says what they want (?say=, linkedWords), or a person who keeps tiles of their own there
+//              that says what they want (?say=, linkedWords), a launch-day welcome (launchWelcome: ?ref=hn or
+//              ?ref=producthunt, or arriving from either), or a person who keeps tiles of their own there
 //              (profile.startTiles: their talks' tiles, under "Yours")
 //   'blank'    a blank slate (GetStarted): they answered before, a member, ?empty=1, or an old template link
 import { nativeDiagramSources } from './native-diagram-brief.mjs'
@@ -32,7 +33,39 @@ export function linkedWords(search = '') {
   return plain.trim().slice(0, LINKED_WORDS_MAX).trim()
 }
 
-export function creationRoute({ hash = '', search = '', profileStart = null, member = false, stored = null, tiles = 0 }) {
+
+// A launch-day welcome (Show HN, Product Hunt): someone arriving from one of them, by our own ?ref= tag or by the
+// site's address as the referrer, who is not a member and has not had one in this tab, gets one friendly line and goes
+// straight to a live example: the team launch plan, built like any first-run job (no agent call, nothing metered).
+export const WELCOMED_KEY = 'slatebox.welcomed'
+export const LAUNCH_WELCOMES = Object.freeze({
+  hn: { name: 'Hacker News', refs: ['hn', 'show-hn', 'showhn', 'hackernews', 'hacker-news'], hosts: ['news.ycombinator.com'] },
+  producthunt: { name: 'Product Hunt', refs: ['producthunt', 'product-hunt', 'ph'], hosts: ['producthunt.com', 'www.producthunt.com'] },
+})
+export const WELCOME_KEYS = Object.freeze(Object.keys(LAUNCH_WELCOMES))
+const WELCOME_JOB = Object.freeze({ job: 'ship', with: 'team' })
+
+const hostOf = (referrer) => { try { return new URL(referrer).hostname.toLowerCase() } catch { return '' } }
+
+/**
+ * The welcome for this arrival, or null: { key, name, job, with, loading }. welcomed: this tab already had one
+ * (sessionStorage WELCOMED_KEY), so a later "Create slate" in the same visit opens the first run as usual.
+ */
+export function launchWelcome({ search = '', referrer = '', member = false, welcomed = false } = {}) {
+  // their own words (?say=) are the point: they are filled in, and nothing is built for them
+  if (member || welcomed || linkedWords(search)) return null
+  let ref = ''
+  try { ref = (new URLSearchParams(search).get('ref') || '').trim().toLowerCase() } catch { /* no tag */ }
+  const host = hostOf(referrer)
+  // the site passes a visit from a site on as ref=<its host> (slatebox-home menu.js ref-pass), so a host counts as a tag
+  const named = (k, value) => LAUNCH_WELCOMES[k].refs.includes(value) || LAUNCH_WELCOMES[k].hosts.includes(value) || LAUNCH_WELCOMES[k].hosts.includes(`www.${value}`)
+  const key = WELCOME_KEYS.find(k => named(k, ref || host))
+  if (!key) return null
+  const { name } = LAUNCH_WELCOMES[key]
+  return { key, name, ...WELCOME_JOB, loading: `Welcome, ${name}. Opening a live launch plan, no sign-up…` }
+}
+
+export function creationRoute({ hash = '', search = '', profileStart = null, member = false, stored = null, tiles = 0, referrer = '', welcomed = false }) {
   if (hash && hash !== '#') {
     const source = new URLSearchParams(hash.replace(/^#/, '')).get('source')
     return source !== null && !knownSources.has(source) ? 'retired' : 'brief'
@@ -40,6 +73,7 @@ export function creationRoute({ hash = '', search = '', profileStart = null, mem
   const params = new URLSearchParams(search)
   if (params.has('template') || params.has('templateId') || params.get('empty') === '1') return 'blank'
   if (params.get('again') === '1' || params.has('job') || params.get('talk') === '1' || linkedWords(search)) return 'first'
+  if (launchWelcome({ search, referrer, member, welcomed })) return 'first'
   if (Number.isInteger(tiles) && tiles > 0) return 'first'
   return member || hasStarted(profileStart, stored) ? 'blank' : 'first'
 }

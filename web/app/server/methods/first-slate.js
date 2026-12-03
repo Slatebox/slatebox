@@ -9,6 +9,7 @@ import { DDPRateLimiter } from 'meteor/ddp-rate-limiter'
 import CONSTANTS from '../../imports/api/common/constants'
 import { FIRST_SLATE_VERSION, FIRST_TEXT_LIMIT, JOBS, briefNote, jobOpening, firstSlatePlan, firstTextPlan, validWith, viaOfAnswer } from '../../imports/api/common/first-slate.mjs'
 import { growthStep } from '../growth/meteor.js'
+import { WELCOME_KEYS } from '../../imports/api/common/first-slate-route.mjs'
 import { textTalkOn } from '../start/text-talk.mjs'
 import { firstSlateContent } from '../first-slate-board.mjs'
 import { createWorkshopSlate } from './creative-slates'
@@ -35,12 +36,15 @@ Meteor.methods({
       text: Match.Optional(Match.OneOf(null, Match.Where(value => typeof value === 'string' && value.length <= FIRST_TEXT_LIMIT))),
       via: Match.OneOf(...VIA),
       requestId: Match.Where(value => typeof value === 'string' && /^[a-zA-Z0-9]{17}$/.test(value)),
+      // a launch-day welcome (?ref=hn, ?ref=producthunt): its first line says hello (first-slate-starters.mjs)
+      welcome: Match.Optional(Match.OneOf(null, ...WELCOME_KEYS)),
     })
     const user = await Meteor.userAsync()
     if (!user) throw new Meteor.Error('sign-in', 'Open Slatebox again to start a board.')
     const plan = planOfAnswer(answer)
     let content
     try { content = firstSlateContent(plan) } catch (error) { throw new Meteor.Error('invalid-answer', error.message) }
+    if (answer.welcome && content.options?.firstRun) content.options.firstRun.welcome = answer.welcome
     const shareId = await createWorkshopSlate(user, content, 'first-' + user._id + '-' + answer.requestId, 'first-run')
     // What they answered, and nothing else about them.
     const start = { job: plan.job ?? null, with: plan.with ?? null, via: viaOfAnswer(answer), resolved: plan.key, at: new Date(), v: FIRST_SLATE_VERSION }

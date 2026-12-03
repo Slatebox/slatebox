@@ -34,7 +34,7 @@ import ArrowBack from '@mui/icons-material/ArrowBack'
 import CONSTANTS from '../../api/common/constants'
 import createAnonymousUser from '../../api/client/createAnonymousUser'
 import { JOBS, STEP_TWO, STORAGE_KEY, asksStepTwo, buildingLine, firstSlatePlan, jobOf, startRecord, textRoute, validWith } from '../../api/common/first-slate.mjs'
-import { linkedWords } from '../../api/common/first-slate-route.mjs'
+import { WELCOMED_KEY, launchWelcome, linkedWords } from '../../api/common/first-slate-route.mjs'
 import { initialPrompt, createSlateWithAIContent } from '../jotai/atoms'
 import SlateLoading from '../components/SlateLoading'
 import StartInterview from '../components/start/StartInterview'
@@ -70,6 +70,9 @@ const cardSx = { display: 'flex', flexDirection: { xs: 'row', sm: 'column' }, al
 const iconBox = { flex: 'none', display: 'grid', placeItems: 'center', width: { xs: 40, sm: 48 }, height: { xs: 40, sm: 48 }, borderRadius: 3, bgcolor: 'action.hover', color: 'primary.main' }
 const cardTitle = { display: 'block', fontWeight: 700, fontSize: { xs: 16, sm: 19 }, lineHeight: 1.25, letterSpacing: '-.01em' }
 const cardLine = { display: 'block', color: 'text.secondary', fontSize: { xs: 14, sm: 15 }, lineHeight: 1.45, mt: { xs: .25, sm: space.hair } }
+
+/** This tab already had a launch-day welcome (sessionStorage), so the first run asks as usual. */
+const welcomedHere = () => { try { return sessionStorage.getItem(WELCOMED_KEY) === '1' } catch { return false } }
 
 /** The answer a deep link names: a job alone (step two, or straight to the board), or a job and its second answer. */
 function linkedAnswer(params) {
@@ -113,6 +116,8 @@ export default function FirstSlate() {
   const talk = params.get('talk') === '1' && !linked
   // a member (not a guest), and whether a guest may talk here (only where the meter runs: the guest allowance)
   const member = useTracker(() => Meteor.user()?.isAnonymous === false, [])
+  // a launch-day welcome (Show HN, Product Hunt): once a tab, straight to the live launch plan
+  const [welcome] = useState(() => (linked || talk ? null : launchWelcome({ search: `?${params.toString()}`, referrer: document.referrer, member, welcomed: welcomedHere() })))
   const [importOpen, setImportOpen] = useState(false)
   const talkNeedsAccount = !member && Meteor.settings.public?.metered !== true
   // the talk opened from the card is an entry of its own in history: its Back goes back to it, not to a second /new
@@ -147,7 +152,9 @@ export default function FirstSlate() {
   async function create(answer) {
     const plan = answer.via === 'text' || answer.via === 'talk' ? null : firstSlatePlan(answer.via === 'skip' ? {} : answer)
     setError('')
-    setBuilding(answer.via === 'talk' ? 'Opening…' : plan ? buildingLine(plan.title) : 'Building your board…')
+    // eslint-disable-next-line no-nested-ternary
+    const label = answer.via === 'talk' ? 'Opening…' : plan ? buildingLine(plan.title) : 'Building your board…'
+    setBuilding(answer.welcome ? welcome.loading : label)
     // The same answer, tried again, names the same request: the server makes its slate once.
     const key = JSON.stringify([answer.job, answer.with, answer.text, answer.via])
     if (!requests.current.has(key)) requests.current.set(key, Random.id())
@@ -159,7 +166,9 @@ export default function FirstSlate() {
         ? await Meteor.callAsync(CONSTANTS.methods.firstSlate.open, { ...(answer.job ? { job: answer.job } : { text: answer.text }), requestId: requests.current.get(key) })
         : await Meteor.callAsync(CONSTANTS.methods.firstSlate.create, {
           job: answer.job ?? null, with: answer.with ?? null, text: answer.text ?? null, via: answer.via, requestId: requests.current.get(key),
+          ...(answer.welcome && { welcome: answer.welcome }),
         })
+      if (answer.welcome) { try { sessionStorage.setItem(WELCOMED_KEY, '1') } catch { /* the route still asks once */ } }
       if (!shareId) throw new Error('Missing share ID')
       try { localStorage.setItem(STORAGE_KEY, JSON.stringify(startRecord({ job: plan?.job, with: plan?.with, via: answer.via === 'talk' ? 'text' : answer.via }))) } catch { /* Private browsing can block storage; the account remembers. */ }
       setPrompt('')
@@ -209,8 +218,11 @@ export default function FirstSlate() {
   }
 
   // A deep link runs its steps by itself, once.
+  // A launch-day welcome does the same with the team launch plan.
   useEffect(() => {
-    if (ran.current || !linked || linked.ask) return
+    if (ran.current) return
+    if (welcome) { ran.current = true; create({ job: welcome.job, with: welcome.with, via: 'deeplink', welcome: welcome.key }); return }
+    if (!linked || linked.ask) return
     ran.current = true
     create({ ...linked, via: 'deeplink' })
   }, [])

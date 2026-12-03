@@ -380,3 +380,64 @@ test('a link that says what they want (?say=) opens the first run with their wor
   assert.match(page, /autoFocus=\{Boolean\(said\)\}/)
   assert.equal((page.match(/\bsaid\b/g) || []).length, 3, 'said is only read into the field and its focus')
 })
+
+test('launch-day welcome: Show HN and Product Hunt arrivals go straight to the live launch plan', async () => {
+  const { creationRoute, launchWelcome, WELCOME_KEYS } = await import('../web/app/imports/api/common/first-slate-route.mjs')
+  const { firstRunGreeting, FIRST_RUN_GREETING } = await import('../web/app/imports/api/common/first-slate-starters.mjs')
+  // our own tags, any case, and the sites as referrers
+  for (const search of ['?ref=hn', '?ref=HN', '?ref=show-hn', '?ref=hn&probe=1']) assert.equal(launchWelcome({ search })?.key, 'hn', search)
+  for (const search of ['?ref=producthunt', '?ref=product-hunt']) assert.equal(launchWelcome({ search })?.key, 'producthunt', search)
+  assert.equal(launchWelcome({ referrer: 'https://news.ycombinator.com/item?id=1' })?.key, 'hn')
+  assert.equal(launchWelcome({ referrer: 'https://www.producthunt.com/posts/slatebox' })?.key, 'producthunt')
+  // the site passes a visit from HN on as ref=news.ycombinator.com
+  assert.equal(launchWelcome({ search: '?ref=news.ycombinator.com&utm_campaign=site-home' })?.key, 'hn')
+  assert.equal(launchWelcome({ search: '?ref=producthunt.com' })?.key, 'producthunt')
+  // the welcome is the team launch plan, a one-click job (no agent call), with its line while it opens
+  const hn = launchWelcome({ search: '?ref=hn' })
+  assert.deepEqual([hn.job, hn.with], ['ship', 'team'])
+  assert.equal(firstSlatePlan({ job: hn.job, with: hn.with }).key, 'ship.team')
+  assert.equal(hn.loading, 'Welcome, Hacker News. Opening a live launch plan, no sign-up…')
+  // nobody else: other tags, other referrers, a tag that is not ours beats the referrer, members, a tab already welcomed
+  assert.equal(launchWelcome({}), null)
+  assert.equal(launchWelcome({ search: '?ref=github' }), null)
+  assert.equal(launchWelcome({ search: '?utm_source=hn' }), null)
+  assert.equal(launchWelcome({ search: '?ref=chatgpt.com', referrer: 'https://news.ycombinator.com/' }), null)
+  assert.equal(launchWelcome({ referrer: 'https://evil.example/news.ycombinator.com' }), null)
+  assert.equal(launchWelcome({ referrer: 'not a url' }), null)
+  assert.equal(launchWelcome({ search: '?ref=hn', member: true }), null)
+  assert.equal(launchWelcome({ search: '?ref=hn', welcomed: true }), null)
+  // a link with their own words fills the field instead (?say=), and builds nothing
+  assert.equal(launchWelcome({ search: '?ref=hn&say=plan%20our%20retro' }), null)
+  assert.deepEqual([...WELCOME_KEYS], ['hn', 'producthunt'])
+  // /new: a guest who answered before still gets it once; members, a brief, a template, a job link keep their routes
+  const started = { profileStart: { job: 'week', v: 1 } }
+  assert.equal(creationRoute({ search: '?ref=hn', ...started }), 'first')
+  assert.equal(creationRoute({ referrer: 'https://news.ycombinator.com/', ...started }), 'first')
+  assert.equal(creationRoute({ search: '?ref=hn', ...started, welcomed: true }), 'blank')
+  assert.equal(creationRoute({ search: '?ref=hn', member: true }), 'blank')
+  assert.equal(creationRoute({ search: '?ref=hn&empty=1' }), 'blank')
+  assert.equal(creationRoute({ search: '?ref=hn', hash: '#brief=Draw%20a%20flow' }), 'brief')
+  assert.equal(creationRoute({ search: '?ref=github', ...started }), 'blank')
+  // its first line on the slate says hello; every other first-run slate keeps the usual line
+  assert.equal(firstRunGreeting({ welcome: 'hn' }), 'Welcome, Hacker News. This slate is live and yours, no sign-up needed. Try a starter, or just say what to change.')
+  assert.match(firstRunGreeting({ welcome: 'producthunt' }), /^Welcome, Product Hunt\. /)
+  assert.equal(firstRunGreeting({ key: 'ship.team' }), FIRST_RUN_GREETING)
+  assert.equal(firstRunGreeting({ welcome: 'other' }), FIRST_RUN_GREETING)
+  assert.equal(firstRunGreeting(null), FIRST_RUN_GREETING)
+  // copy: no "AI", no all-caps tokens
+  for (const line of [hn.loading, firstRunGreeting({ welcome: 'hn' })]) {
+    assert.doesNotMatch(line, /\bAI\b/)
+    assert.doesNotMatch(line, /[A-Z]{3,}/)
+  }
+})
+
+test('launch-day welcome: the server keeps only the welcome key on the first-run slate', async () => {
+  const fs = await import('node:fs')
+  const method = fs.readFileSync(new URL('../web/app/server/methods/first-slate.js', import.meta.url), 'utf8')
+  assert.match(method, /welcome: Match\.Optional\(Match\.OneOf\(null, \.\.\.WELCOME_KEYS\)\)/)
+  assert.match(method, /content\.options\.firstRun\.welcome = answer\.welcome/)
+  const content = firstSlateContent(firstSlatePlan({ job: 'ship', with: 'team' }))
+  assert.ok(content.options.firstRun, 'the launch plan carries options.firstRun for the greeting')
+  const page = fs.readFileSync(new URL('../web/app/imports/ui/components/workshop/WorkshopConversation.jsx', import.meta.url), 'utf8')
+  assert.match(page, /firstRunGreeting\(firstRun\)/)
+})
