@@ -1,41 +1,43 @@
-%% slatebox:222a4f04b3 rev:29 hash:b5b98a26f1349812
+%% slatebox:222a4f04b3 rev:31 hash:20dc4d5e0fb67e15
 flowchart LR
-  ga_53ynn4ypeisi["Modules: Core Server and Methods<br>As of Slatebox/slatebox @ f362231<br>Core Server and Methods: Runs the main Meteor server, its actions, methods, and core app services. Each box is one area of its code, with what it holds, and links to its folder on GitHub.<br>25 smaller folders are shown together as one box.<br>Not drawn: more imports between these folders.<br>Icons from Noun Project (public domain): Cloud by Khulqi Rosyid, Package by zahrotul fuadah, Server by YOSHA, code by BlockSurvey, hierarchy by Stephen Copinger.<br>Up: Components: App server ›"]
+  ga_53ynn4ypeisi["Modules: Core Server and Methods<br>As of Slatebox/slatebox @ e796bbb<br>Core Server and Methods: Runs the main Meteor server with core methods, actions and shared server utilities for boards, projects and everyday app features. Each box is one area of its code, with what it holds, and links to its folder on GitHub.<br>27 smaller folders are shown together as one box.<br>Not drawn: more imports between these folders.<br>Icons from Noun Project (public domain): Cloud by Khulqi Rosyid, Package by zahrotul fuadah, code by BlockSurvey, hierarchy by Stephen Copinger.<br>Up: Components: Application Server ›"]
   subgraph ga_wbw7k6mtdy5v["Core Server and Methods"]
-    ga_65yqnd6r36cv["Core Server<br>Health, images, billing, core services"]
-    ga_67pm7ngw4xiy[/"Metrics<br>Connection and method timing metrics"/]
-    ga_7rdaqtbxmlvz("Mobile Phones<br>Phone discovery, app links, mobile methods")
-    ga_a63tf6nuh52m["Updates<br>Update feed, policy, verification service"]
-    ga_btcvnaaxkgfu["Install Registrations<br>Registration tracking, stats…"]
-    ga_djsavcbrnuw3["+25 more folders"]
-    ga_kesowfaads6x["Infographics<br>Infographic plans, answers, content…"]
-    ga_mukiwp2qtj4t["Shared Code<br>Accounts, signing, CDN, prompts…"]
-    ga_n52f2xmds7j4["Admin<br>Admin dashboard, usage, unlinked…"]
-    ga_tuxgsiq6763n["Instance Identity<br>Instance identity, summary, package version"]
-    ga_yciwpmsgod5l[/"Server Methods<br>Business, canvas, email, Daily, Stripe…"/]
-    ga_yzzmkkfehe3i["Agent API Actions<br>Agent, AI, export, API actions"]
+    ga_3yhfxbalt6gw["Component Library<br>Component editing and counters support"]
+    ga_3zxk6vts7r4q["Shapes<br>Shape generation and library services"]
+    ga_65yqnd6r36cv["Main Server Core<br>Server routes and core operations"]
+    ga_ask36gfqnjf3["Feedback<br>User feedback intake and relay"]
+    ga_djsavcbrnuw3["+27 more folders"]
+    ga_f3kv7loi6yy3["Licenses<br>Enterprise license issuing and verification"]
+    ga_hbjomjwo7mpv[/"Projects<br>Project access and organization"/]
+    ga_johgkfms55ny["Start Experience Core<br>Initial interview talk and tiles"]
+    ga_mukiwp2qtj4t["Shared code<br>Shared server utilities using AWS"]
+    ga_n52f2xmds7j4["Admin<br>Admin dashboard and usage tracking"]
+    ga_yciwpmsgod5l[/"Core Feature Methods<br>Methods for main app features"/]
+    ga_yzzmkkfehe3i["API Agent Actions<br>API, agent, and export actions"]
   end
   ga_65yqnd6r36cv <-->|"uses / reads and writes"| ga_djsavcbrnuw3
   ga_65yqnd6r36cv -->|"uses"| ga_mukiwp2qtj4t
   ga_65yqnd6r36cv <-->|"calls / reads and writes"| ga_yciwpmsgod5l
+  ga_djsavcbrnuw3 -->|"uses"| ga_mukiwp2qtj4t
   ga_n52f2xmds7j4 -->|"reads and writes"| ga_65yqnd6r36cv
   ga_yciwpmsgod5l <-->|"uses / calls"| ga_djsavcbrnuw3
-  ga_yciwpmsgod5l <-->|"uses / calls"| ga_mukiwp2qtj4t
+  ga_yciwpmsgod5l -->|"calls"| ga_hbjomjwo7mpv
+  ga_yciwpmsgod5l <-->|"uses"| ga_mukiwp2qtj4t
   ga_yzzmkkfehe3i -->|"reads and writes"| ga_65yqnd6r36cv
   ga_yzzmkkfehe3i -->|"uses"| ga_djsavcbrnuw3
-  ga_yzzmkkfehe3i <-->|"reads and writes"| ga_kesowfaads6x
+  ga_yzzmkkfehe3i -->|"calls"| ga_hbjomjwo7mpv
   ga_yzzmkkfehe3i -->|"uses"| ga_mukiwp2qtj4t
   ga_yzzmkkfehe3i <-->|"calls"| ga_yciwpmsgod5l
+  click ga_3yhfxbalt6gw "https://github.com/Slatebox/slatebox/tree/main/web/app/server/library" _blank
+  click ga_3zxk6vts7r4q "https://github.com/Slatebox/slatebox/tree/main/web/app/server/shapes" _blank
   click ga_53ynn4ypeisi "https://app.slatebox.com/canvas/376a4b7f2e" _blank
   click ga_65yqnd6r36cv "https://github.com/Slatebox/slatebox/tree/main/web/app/server" _blank
-  click ga_67pm7ngw4xiy "https://github.com/Slatebox/slatebox/tree/main/web/app/server/metrics" _blank
-  click ga_7rdaqtbxmlvz "https://github.com/Slatebox/slatebox/tree/main/web/app/server/mobile" _blank
-  click ga_a63tf6nuh52m "https://github.com/Slatebox/slatebox/tree/main/web/app/server/updates" _blank
-  click ga_btcvnaaxkgfu "https://github.com/Slatebox/slatebox/tree/main/web/app/server/installs" _blank
+  click ga_ask36gfqnjf3 "https://github.com/Slatebox/slatebox/tree/main/web/app/server/feedback" _blank
   click ga_djsavcbrnuw3 "https://github.com/Slatebox/slatebox/tree/main/web/app" _blank
-  click ga_kesowfaads6x "https://github.com/Slatebox/slatebox/tree/main/web/app/server/infographics" _blank
+  click ga_f3kv7loi6yy3 "https://github.com/Slatebox/slatebox/tree/main/web/app/server/licenses" _blank
+  click ga_hbjomjwo7mpv "https://github.com/Slatebox/slatebox/tree/main/web/app/server/projects" _blank
+  click ga_johgkfms55ny "https://github.com/Slatebox/slatebox/tree/main/web/app/server/start" _blank
   click ga_mukiwp2qtj4t "https://github.com/Slatebox/slatebox/tree/main/web/app/server/common" _blank
   click ga_n52f2xmds7j4 "https://github.com/Slatebox/slatebox/tree/main/web/app/server/admin" _blank
-  click ga_tuxgsiq6763n "https://github.com/Slatebox/slatebox/tree/main/web/app/server/instance" _blank
   click ga_yciwpmsgod5l "https://github.com/Slatebox/slatebox/tree/main/web/app/server/methods" _blank
   click ga_yzzmkkfehe3i "https://github.com/Slatebox/slatebox/tree/main/web/app/server/actions" _blank

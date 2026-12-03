@@ -1,12 +1,12 @@
-%% slatebox:83e4f3037c rev:26 hash:c404be1eb7089e35
+%% slatebox:83e4f3037c rev:30 hash:5fa44355eb7b69cb
 flowchart LR
-  ga_53ynn4ypeisi["Modules: Shared API and Client<br>As of Slatebox/slatebox @ f362231<br>Shared API and Client: Contains shared client-side API helpers, common data definitions and security and vendor-icon utilities used across the app. Each box is one area of its code, with what it holds, and links to its folder on GitHub.<br>Icons from Noun Project (public domain): Cloud by Khulqi Rosyid, Server by YOSHA, hierarchy by Stephen Copinger.<br>Up: Components: Browser app ›"]
+  ga_53ynn4ypeisi["Modules: Shared API and Client<br>As of Slatebox/slatebox @ e796bbb<br>Shared API and Client: Common data models and client-side API helpers shared by accounts, boards, billing and integrations. Each box is one area of its code, with what it holds, and links to its folder on GitHub.<br>Icons from Noun Project (public domain): Cloud by Khulqi Rosyid, Server by YOSHA, hierarchy by Stephen Copinger.<br>Up: Components: Browser Application ›"]
   subgraph ga_snuuxnnphijt["Shared API and Client"]
-    ga_65eirssqxsim["Shared Data Definitions<br>Common data definitions used app-wide"]
-    ga_dahqy45yqhlg["Client API Helpers<br>Client-side API helpers and status…"]
-    ga_jmnonce5pwpv("Security<br>Security panel utilities used app-wide")
-    ga_l3cynyetfsbj("Infographics<br>Infographic compilation and model…")
-    ga_y7xiikrvnr6h["Vendor icons<br>Vendor icon definitions, including GitHub"]
+    ga_65eirssqxsim["Shared data models<br>Common data models shared across features"]
+    ga_dahqy45yqhlg["Client API helpers<br>Browser client-side API helper functions"]
+    ga_jmnonce5pwpv("Security<br>Security panel implementation")
+    ga_l3cynyetfsbj("Infographics<br>Infographic compilation and data model")
+    ga_y7xiikrvnr6h["Vendor icons<br>External vendor icon definitions"]
   end
   ga_dahqy45yqhlg -->|"uses"| ga_65eirssqxsim
   click ga_53ynn4ypeisi "https://app.slatebox.com/canvas/c4a1159282" _blank

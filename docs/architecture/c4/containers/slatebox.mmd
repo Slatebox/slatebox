@@ -1,4 +1,4 @@
-%% slatebox:04a0a3993e rev:10 hash:d8329ab3f560b605
+%% slatebox:04a0a3993e rev:13 hash:828a86172130c1a7
 flowchart LR
   ga_346fqiazr2tn["Admins"]
   subgraph ga_53ynn4ypeisi[" "]
@@ -16,7 +16,10 @@ flowchart LR
     ga_kl7cqwgxwwzy["Automation connectors<br>[n8n-nodes-slatebox, zapier-slatebox]<br>5 components ›"]
     ga_m7oufy5n25kc["Command-line tools<br>[create-slatebox, slatebox]<br>7 components ›"]
   end
+  ga_mylzce5ilnka["Slatebox Service<br>[slatebox]"]
   ga_t5qgodsapgam["Outside services<br>5 on System context ›"]
+  ga_vajt3fksazws["Web Service<br>[slatebox]"]
+  ga_wzafgueqy2b7["Smaller Code Parts<br>[n8n-nodes-slatebox, zapier-slatebox]<br>6 components ›"]
   subgraph ga_yz3ig45h6su7["Slatebox"]
     ga_2bvxn4gkzayh["Live collaboration service"]
     ga_3xpww4fulkp3["Keycloak SSO<br>[Keycloak]"]
@@ -74,11 +77,9 @@ flowchart LR
   ga_7raef7lcg7iv -->|"reads and writes [MongoDB]"| ga_jhxn5tqfruyx
   ga_7raef7lcg7iv -->|"uses 5 outside services"| ga_t5qgodsapgam
   ga_bloi6wd4ll5s -->|"works in the browser [HTTPS]"| ga_grdjte5oa7ao
-  ga_fq5strccolt5 -->|"calls tools [MCP]"| ga_fqdnwzaceawh
-  ga_grdjte5oa7ao -->|"routes requests to [HTTPS]"| ga_7raef7lcg7iv
-  ga_kl7cqwgxwwzy -->|"calls the API [HTTPS]"| ga_7raef7lcg7iv
-  ga_rhv4wnbz5f5f -->|"calls methods and subscribes [DDP]"| ga_7raef7lcg7iv
+  ga_grdjte5oa7ao -->|"routes pages and methods [HTTPS]"| ga_7raef7lcg7iv
   ga_rhv4wnbz5f5f -->|"reads code [HTTPS]"| ga_t5qgodsapgam
+  ga_wzafgueqy2b7 -->|"calls the API [HTTPS]"| ga_7raef7lcg7iv
   ga_zpvpufbcnhai -->|"sets up"| ga_jhxn5tqfruyx
   click ga_6n7av7y7zmqf "https://app.slatebox.com/canvas/37dca0bc1c" _blank
   click ga_7qi2wow6xl4l "https://thenounproject.com" _blank
@@ -90,3 +91,4 @@ flowchart LR
   click ga_m7oufy5n25kc "https://app.slatebox.com/canvas/b6a1db0d4f" _blank
   click ga_rhv4wnbz5f5f "https://app.slatebox.com/canvas/c4a1159282" _blank
   click ga_t5qgodsapgam "https://app.slatebox.com/canvas/37dca0bc1c" _blank
+  click ga_wzafgueqy2b7 "https://app.slatebox.com/canvas/0be112d473" _blank

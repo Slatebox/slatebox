@@ -1,0 +1,14 @@
+%% slatebox:b5e4cf670e rev:2 hash:c45aeda32481f9b2
+flowchart LR
+  ga_53ynn4ypeisi["Modules: Usage and Voice<br>As of Slatebox/slatebox @ e796bbb<br>Usage and Voice: Tracks usage and allowances and supports voice metering, relay and walkthrough transcription. Each box is one area of its code, with what it holds, and links to its folder on GitHub.<br>Icons from Noun Project (public domain): code by BlockSurvey, hierarchy by Stephen Copinger.<br>Up: Components: Application Server ›"]
+  subgraph ga_cnlmebgkiuhi["Usage and Voice"]
+    ga_fkwl5k3upjpl[/"Metering<br>methods: keys.*, meter.*"/]
+    ga_hptaq63552pf["Walkthroughs<br>data: slateWalkthroughAudio +1"]
+    ga_x53a4a67tfp7["Voice<br>data: voiceSessions, voiceTickets"]
+  end
+  ga_hptaq63552pf -->|"calls"| ga_fkwl5k3upjpl
+  ga_x53a4a67tfp7 -->|"calls"| ga_fkwl5k3upjpl
+  click ga_53ynn4ypeisi "https://app.slatebox.com/canvas/376a4b7f2e" _blank
+  click ga_fkwl5k3upjpl "https://github.com/Slatebox/slatebox/tree/main/web/app/server/metering" _blank
+  click ga_hptaq63552pf "https://github.com/Slatebox/slatebox/tree/main/web/app/server/walkthroughs" _blank
+  click ga_x53a4a67tfp7 "https://github.com/Slatebox/slatebox/tree/main/web/app/server/voice" _blank
