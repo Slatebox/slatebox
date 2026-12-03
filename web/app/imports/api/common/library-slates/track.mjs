@@ -226,7 +226,7 @@ export function okrDrawing() {
 // The stages a release goes through, each with its shape, icon, status and checks (✓ done, ○ open).
 export const RELEASE_STAGES = Object.freeze([
   { key: 'freeze', title: 'Code freeze', shape: 'folded', iconKey: 'code', color: '#475569', status: 'done', checks: ['✓ release branch cut', '✓ changelog drafted', '✓ feature switches listed'], owner: 'release lead' },
-  { key: 'tests', title: 'Tests pass', shape: 'hexagon', iconKey: 'gear', color: '#4d7c0f', status: 'done', checks: ['✓ unit and browser suites green', '✓ upgrade from 4.1 tested', '✓ load test at 2x peak'], owner: 'quality lead' },
+  { key: 'tests', title: 'Tests pass', shape: 'hexagon', iconKey: 'gear', color: '#4d7c0f', status: 'done', checks: ['✓ unit and browser suites green', '✓ migration from 4.1 tested', '✓ load test at 2x peak'], owner: 'quality lead' },
   { key: 'security', title: 'Security review', shape: 'shield', iconKey: 'padlock', color: '#be185d', status: 'doing', checks: ['✓ dependency scan clean', '○ new token scopes signed off', '○ secrets rotated on staging'], owner: 'security lead' },
   { key: 'staging', title: 'Staging', shape: 'rack', iconKey: 'server', color: '#1d4ed8', status: 'doing', checks: ['✓ migration dry run on a copy', '○ rollback rehearsed end to end', '○ dashboards and alerts in place'], owner: 'platform lead' },
   { key: 'gate', title: 'Go / no-go\nThursday 2 pm', gate: true, color: '#b45309', status: 'todo', checks: ['○ every stage before it is green', '○ no blocker left in Today', '○ support briefed, docs ready'], owner: 'release lead' },
