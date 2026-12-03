@@ -231,6 +231,8 @@ export const learn = {
    */
   async claimGuest(guestId, userId) {
     const moved = await attempts.claimGuest(guestId, userId)
+    // public course builds the guest started (server/learn/public-builder.mjs) become the account's too
+    await (await import('./public-builder-meteor')).claimGuestDrafts(guestId, userId)
     const total = moved + (await progress.claimGuest(guestId, userId))
     const enrolled = await learn.enrollments.claimGuest(guestId, userId)
     if (total) await learn.courses.certifyPending(userId)
@@ -388,6 +390,8 @@ addRemovalHooks({
     await progress.removeLearner(userId)
     await learn.enrollments.removeLearner(userId)
     await assignments.removeLearner(userId)
+    // their public course builds (drafts only; a published course is the library's)
+    await (await import('./public-builder-meteor')).CourseDrafts.rawCollection().deleteMany({ userId })
     // their part in group exercises (counts, a role) goes; the runs stay for everyone else
     await LearnSessions.rawCollection().updateMany({ [`participants.${userId}`]: { $exists: true } }, { $unset: { [`participants.${userId}`]: '', [`roles.${userId}`]: '' } })
   },

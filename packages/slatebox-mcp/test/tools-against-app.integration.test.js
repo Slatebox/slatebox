@@ -1077,6 +1077,30 @@ return slatebox.library.saveDraft({ shareId, title: "Probe triage", summary: "So
     assert.deepEqual([refusedWrite.status, refusedWrite.error.status, refusedWrite.error.code, refusedWrite.error.details?.requiredScope], ["failed", 403, "insufficient_scope", "ai:admin"], call);
   }
 
+  // Public course caps (2026-12-03): the course builder caps are the admin toolset's, refused by scope for this
+  // token at once; what you can build today is everyone's, and this probe server runs no public course
+  // builder, so it answers 501 not_available. (The caps and the ledger: scripts/learn-public-caps.test.mjs.)
+  const refusedCaps = await exec(`return slatebox.learn.publicCourses.caps.get({})`);
+  assert.deepEqual([refusedCaps.error.status, refusedCaps.error.code, refusedCaps.error.details?.requiredScope], [403, "insufficient_scope", "ai:admin:read"]);
+  const refusedCapsSet = await exec(`return slatebox.learn.publicCourses.caps.set({ caps: { guestBuildsPerDay: 1 } })`);
+  assert.deepEqual([refusedCapsSet.status, refusedCapsSet.error.status, refusedCapsSet.error.code, refusedCapsSet.error.details?.requiredScope], ["failed", 403, "insufficient_scope", "ai:admin"]);
+  const noBuilder = await exec(`return slatebox.learn.publicCourses.today({})`);
+  assert.deepEqual([noBuilder.error?.status, noBuilder.error?.code], [501, "not_available"], JSON.stringify(noBuilder).slice(0, 300));
+  // The public course builder (2026-12-03): starting a build, the interview, revising, keeping, discarding and reading
+  // builds are everyone's (a guest too), and this probe server runs no public course builder, so each answers 501
+  // not_available. (The builder itself, with stand-in providers: scripts/learn-public-builder.test.mjs.)
+  for (const call of [
+    "courses.build.start({ topic: \"The race to the Moon\" })",
+    "courses.build.answer({ draftId: \"b1\", skip: true })",
+    "courses.build.revise({ draftId: \"b1\", sectionId: \"s1\", message: \"Shorter please\" })",
+    "courses.build.keep({ draftId: \"b1\", sectionId: \"s1\" })",
+    "courses.build.discard({ draftId: \"b1\", sectionId: \"s1\" })",
+    "courses.build.status({})",
+  ]) {
+    const noCourseBuilder = await exec(`return slatebox.${call}`);
+    assert.deepEqual([noCourseBuilder.error?.status, noCourseBuilder.error?.code], [501, "not_available"], `${call}: ${JSON.stringify(noCourseBuilder).slice(0, 300)}`);
+  }
+
   // About you and For you (2026-11-26) need profile:read / profile:write, which this token was not given:
   // each is refused with that scope named, and nothing about the person is read or written.
   for (const call of [

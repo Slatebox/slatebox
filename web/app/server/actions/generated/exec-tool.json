@@ -1883,6 +1883,295 @@
       "kind": "read"
     },
     {
+      "name": "answer_course_interview",
+      "title": "Answer the course interview",
+      "description": "Say who the course is for, how long, and any angle (or skip): the agent then researches, drafts and reviews the course.\n\nAnswer the course interview. Answer the course interview, or skip it with skip true (\"Just build it\": new to it, 15 minutes when open to you). Then the agent researches the topic on the web, keeps only sources it could confirm (each page fetched and checked), drafts the course from those alone, and reviews it. The answer is the draft: the overview, two to four sections and the finale, each to keep, discard or revise. Three agent calls on the build's spending limit. It can take a minute or two.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "draftId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "The course build, as courses.build.start gives it."
+          },
+          "audience": {
+            "type": "string",
+            "enum": [
+              "new",
+              "some",
+              "deep"
+            ],
+            "description": "new (new to it), some (some background) or deep."
+          },
+          "minutes": {
+            "type": "integer",
+            "enum": [
+              10,
+              15,
+              30
+            ],
+            "description": "How long: one of the lengths the interview offers."
+          },
+          "angle": {
+            "type": "string",
+            "maxLength": 300,
+            "description": "An angle, in plain words (\"the women behind it\"). Optional."
+          },
+          "skip": {
+            "type": "boolean",
+            "description": "Just build it: skip the questions."
+          },
+          "confirm": {
+            "type": "string",
+            "pattern": "^cf_[A-Za-z0-9]{24}$",
+            "description": "The confirmation id from a confirmation_required result, once the person agreed."
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "pattern": "^[!-~]{1,128}$",
+            "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+          }
+        },
+        "required": [
+          "draftId"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Answer the course interview",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "method": "courses.build.answer",
+      "kind": "write"
+    },
+    {
+      "name": "discard_course_section",
+      "title": "Discard a course section",
+      "description": "Undo a section's pending revision, or leave the section out of the course. Nothing is lost.\n\nDiscard a course section. Discard a section's pending revision (the section goes back to how it was), or, with none pending, leave the section out of the course (keep brings it back). Nothing is lost. No agent call.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "draftId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "The course build, as courses.build.start gives it."
+          },
+          "sectionId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 16,
+            "pattern": "^(overview|finale|s[1-4])$",
+            "description": "The section: overview, s1 to s4, or finale."
+          },
+          "confirm": {
+            "type": "string",
+            "pattern": "^cf_[A-Za-z0-9]{24}$",
+            "description": "The confirmation id from a confirmation_required result, once the person agreed."
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "pattern": "^[!-~]{1,128}$",
+            "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+          }
+        },
+        "required": [
+          "draftId",
+          "sectionId"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Discard a course section",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "method": "courses.build.discard",
+      "kind": "write"
+    },
+    {
+      "name": "keep_course_section",
+      "title": "Keep a course section",
+      "description": "Keep a section of a drafted course, or its pending revision.\n\nKeep a course section. Keep a section of a drafted course: its pending revision becomes the section, or a discarded section comes back. No agent call: it works when the build's spending limit is used up.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "draftId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "The course build, as courses.build.start gives it."
+          },
+          "sectionId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 16,
+            "pattern": "^(overview|finale|s[1-4])$",
+            "description": "The section: overview, s1 to s4, or finale."
+          },
+          "confirm": {
+            "type": "string",
+            "pattern": "^cf_[A-Za-z0-9]{24}$",
+            "description": "The confirmation id from a confirmation_required result, once the person agreed."
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "pattern": "^[!-~]{1,128}$",
+            "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+          }
+        },
+        "required": [
+          "draftId",
+          "sectionId"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Keep a course section",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "method": "courses.build.keep",
+      "kind": "write"
+    },
+    {
+      "name": "revise_course_section",
+      "title": "Revise a course section",
+      "description": "Change one section of a drafted course in plain words; the change waits to be kept or discarded.\n\nRevise a course section. Ask the agent to change one section of a drafted course, in plain words (up to 600 characters). The change waits as a pending revision: keep it (courses.build.keep) or discard it to go back (courses.build.discard). One of the build's revisions and one agent call on its spending limit.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "draftId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "The course build, as courses.build.start gives it."
+          },
+          "sectionId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 16,
+            "pattern": "^(overview|finale|s[1-4])$",
+            "description": "The section: overview, s1 to s4, or finale."
+          },
+          "message": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 600,
+            "description": "How the section should change."
+          },
+          "confirm": {
+            "type": "string",
+            "pattern": "^cf_[A-Za-z0-9]{24}$",
+            "description": "The confirmation id from a confirmation_required result, once the person agreed."
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "pattern": "^[!-~]{1,128}$",
+            "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+          }
+        },
+        "required": [
+          "draftId",
+          "sectionId",
+          "message"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Revise a course section",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "method": "courses.build.revise",
+      "kind": "write"
+    },
+    {
+      "name": "start_course_build",
+      "title": "Start a public course",
+      "description": "Start building a public course on a topic. Declines topics that are not courses; then asks who it is for, how long, and any angle.\n\nStart a public course. Start building a public course on a topic with the agent. The topic is checked first (a topic that is not a course, or one Slatebox will not build, gets one plain sentence back and nothing is spent); then one quick agent check marks medical, legal or financial topics, which open with a disclaimer. The answer offers the interview: audience, length and an optional angle (answer with courses.build.answer, or skip it). Takes one of today's builds (learn.publicCourses.today). A guest can build too.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "topic": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "What the course is about, in plain words (\"how vaccines were invented\")."
+          },
+          "url": {
+            "type": "string",
+            "maxLength": 2000,
+            "description": "A page to build it from (https), read first. Optional."
+          },
+          "confirm": {
+            "type": "string",
+            "pattern": "^cf_[A-Za-z0-9]{24}$",
+            "description": "The confirmation id from a confirmation_required result, once the person agreed."
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "pattern": "^[!-~]{1,128}$",
+            "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+          }
+        },
+        "required": [
+          "topic"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Start a public course",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "method": "courses.build.start",
+      "kind": "write"
+    },
+    {
+      "name": "get_course_build",
+      "title": "Read a course build",
+      "description": "Read a public course build (its sections, review and agent time left), or list your recent builds.\n\nCourse builds. One public course build by draftId (where it is, its sections, the quality review and what is left of its agent time in plain words), or your builds of the last 30 days, newest first. No agent call.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "draftId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "The course build, as courses.build.start gives it."
+          }
+        },
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Read a course build",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "method": "courses.build.status",
+      "kind": "read"
+    },
+    {
       "name": "get_education",
       "title": "Read the person's teacher or staff status",
       "description": "Read whether the person is verified as a teacher or school staff member on Slatebox Cloud, their school, and when it renews.\n\nEducation. Slatebox Pro at no cost for verified teachers and school staff: the person's status (none, pending, review, verified, denied, revoked, lapsed), whether it is active, the school type (k12 or higher-ed) and the school's domain, how they verified, when it renews (once a year), and whether a person at Slatebox is checking their school. Past the month's agent use and listening time, only their own key works: nothing is ever paid. Never the school address. Slatebox Cloud only: a self-hosted server answers 404 not_on_this_server.",

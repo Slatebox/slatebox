@@ -32,7 +32,7 @@ export function responsesText(json) {
     .join('')
 }
 
-function requestFor({ connection, system, user, maxTokens, search }) {
+function requestFor({ connection, system, user, maxTokens, search, maxUses }) {
   const base = String(connection.baseUrl).replace(/\/+$/, '')
   const anthropic = protocolOf(connection) === 'anthropic-messages'
   if (search === 'openai-responses') {
@@ -41,7 +41,7 @@ function requestFor({ connection, system, user, maxTokens, search }) {
   if (anthropic) {
     return {
       url: `${base}/messages`, kind: 'anthropic',
-      body: { model: connection.model, max_tokens: maxTokens, system, messages: [{ role: 'user', content: user }], ...(search === 'anthropic-tool' && { tools: [{ ...ANTHROPIC_WEB_SEARCH }] }) },
+      body: { model: connection.model, max_tokens: maxTokens, system, messages: [{ role: 'user', content: user }], ...(search === 'anthropic-tool' && { tools: [{ ...ANTHROPIC_WEB_SEARCH, ...(Number.isInteger(maxUses) && maxUses > 0 && { max_uses: maxUses }) }] }) },
     }
   }
   const model = search === 'openrouter-online' && !String(connection.model).endsWith(':online') ? `${connection.model}:online` : connection.model
@@ -49,14 +49,15 @@ function requestFor({ connection, system, user, maxTokens, search }) {
 }
 
 /**
- * plainChat({ connection, system, user, fetchImpl, timeoutMs, maxTokens, retries, search })
+ * plainChat({ connection, system, user, fetchImpl, timeoutMs, maxTokens, retries, search, maxUses })
  * -> { text, usage } ; throws Error('HTTP 4xx: ...') with the key scrubbed. search: one of
- * SEARCH_MODES to answer with a live web search, or null (the model's own knowledge).
+ * SEARCH_MODES to answer with a live web search, or null (the model's own knowledge). maxUses: how many
+ * searches Anthropic's web search tool may run (default 3; the public course research asks for 6 to 10).
  */
-export async function plainChat({ connection, system, user, fetchImpl = fetch, timeoutMs = 120000, maxTokens = 4096, retries = 1, search = null }) {
+export async function plainChat({ connection, system, user, fetchImpl = fetch, timeoutMs = 120000, maxTokens = 4096, retries = 1, search = null, maxUses = null }) {
   if (search !== null && !SEARCH_MODES.includes(search)) throw new Error(`Unknown web search mode ${search}.`)
   const { headers, query } = authFor(connection)
-  const request = requestFor({ connection, system, user, maxTokens, search })
+  const request = requestFor({ connection, system, user, maxTokens, search, maxUses })
   const { body, kind } = request
   const url = withQuery(request.url, query)
   let lastError = null

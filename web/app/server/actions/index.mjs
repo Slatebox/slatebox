@@ -104,6 +104,7 @@ import learnCredentialActions from './learn-credentials.mjs'
 import learnBuildActions from './learn-build.mjs'
 import learnExerciseActions from './learn-exercise.mjs'
 import learnPublicCapsActions from './learn-public-caps.mjs'
+import learnPublicBuildActions from './learn-public-build.mjs'
 import slateTrailActions from './slate-trail.mjs'
 
 export const actions = [
@@ -241,6 +242,8 @@ export const actions = [
   ...learnExerciseActions,
   // public courses (server/learn/public-caps.mjs): what a person can build and publish today, and the admin caps
   ...learnPublicCapsActions,
+  // public courses (server/learn/public-builder.mjs): build a course by talking with the agent, a guest too
+  ...learnPublicBuildActions,
   // nested slates: the trail above a slate and its parent (a course's drill-ins sit under their overview)
   ...slateTrailActions,
   // Join by phone (server/rooms): the host's side of a room people answer in from their phones

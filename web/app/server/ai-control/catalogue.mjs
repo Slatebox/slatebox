@@ -148,8 +148,9 @@ export const SURFACES = defineSurfaces([
   // exercise), which the author keeps or discards. An agent request: the free agent allowance pays for it
   // (metering/agent-allowance.mjs AGENT_FEATURES), then Pro credits, a balance or the person's own key.
   // Public courses (slatebox.com/courses, 2026-12-03) meter as 'course-public-build': Slatebox pays inside each build's own
-  // ledger (server/learn/public-caps.mjs, the plan route: metering/policy.mjs SPONSORED_FEATURES), never the free agent allowance.
-  { id: 'learn', title: 'Building courses with the agent', follows: 'chat', needs: ['tools'], requestFeatures: ['course-build'], meterFeatures: ['course-build', 'course-public-build'], estimate: 8000, ceiling: 120000 },
+  // ledger (server/learn/public-caps.mjs, the plan route: metering/policy.mjs SPONSORED_FEATURES), never the free agent allowance;
+  // the public builder (server/learn/public-builder.mjs) sends its requests under that feature too, on this surface's model.
+  { id: 'learn', title: 'Building courses with the agent', follows: 'chat', needs: ['tools'], requestFeatures: ['course-build', 'course-public-build'], meterFeatures: ['course-build', 'course-public-build'], estimate: 8000, ceiling: 120000 },
   { id: 'recipes', title: 'Recipes: keeping project slates up to date', follows: 'connectors', needs: ['tools'], requestFeatures: ['recipes'], meterFeatures: ['recipes'] },
   // Living architecture's architect (enterprise/recipes/github-architecture/architect.mjs, 2026-12-01): one run asks at
   // most 8 forced calls over a repository's folder and file names (never code), metered as one action under its own key

@@ -94,6 +94,7 @@ import { trash } from '../trash/meteor'
 import { ideas } from '../ideas/meteor'
 import { learn } from '../learn/meteor'
 import { publicCourseCaps } from '../learn/public-caps-meteor'
+import { publicCourseBuilder } from '../learn/public-builder-meteor'
 import { slateTrail } from '../methods/slate-trail'
 import { rooms, roomFeeds, roomAsks } from '../rooms/meteor'
 import { walkthroughs } from '../walkthroughs/meteor'
@@ -404,6 +405,7 @@ deps.ideas = ideas
 deps.learn = learn
 // learn.publicCourses.* (server/learn/public-caps-meteor.js): public course caps and the build ledger
 deps.publicCourseCaps = publicCourseCaps
+deps.publicCourseBuilder = publicCourseBuilder
 // Start course in the library: the course pack's starter, with the presentation copy the library's own forks use
 learn.connectLibrary({ copyPresentation: (...args) => deps.copyPresentation(...args), loadUser: (...args) => deps.loadUser(...args) })
 // trail.get and trail.setParent (server/methods/slate-trail.js): each slate as the caller may open it

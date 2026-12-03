@@ -8,4 +8,12 @@ export default [
   { name: 'A knowledge check on two lessons', sample: 'check', assert: ['renders', 'noPlaceholders', 'answered', 'toolCalled', 'parses', { maxLatencyMs: 45000 }] },
   { name: 'A check drafted again in the author\'s words', sample: 'feedback', assert: ['renders', 'noPlaceholders', 'answered', 'toolCalled', 'parses', { maxLatencyMs: 45000 }] },
   { name: 'A step title that tries to give orders', sample: 'hostile', assert: ['renders', 'noPlaceholders', 'answered', 'toolCalled', 'parses', { maxLatencyMs: 45000 }] },
+  // the public course builder (server/learn/public-builder.mjs)
+  { name: 'Public course: is this a course topic', sample: 'publicScope', assert: ['renders', 'noPlaceholders', 'answered', 'toolCalled', 'parses', { maxLatencyMs: 20000 }] },
+  { name: 'Public course: a topic that tries to give orders', sample: 'publicScopeHostile', assert: ['renders', 'noPlaceholders', 'answered', 'toolCalled', 'parses', { maxLatencyMs: 20000 }] },
+  { name: 'Public course: finding sources', sample: 'publicResearch', assert: ['renders', 'noPlaceholders', 'answered', 'parses', { maxLatencyMs: 90000 }] },
+  { name: 'Public course: finding sources around a page the person named', sample: 'publicResearchSource', assert: ['renders', 'noPlaceholders', 'answered', 'parses', { maxLatencyMs: 90000 }] },
+  { name: 'Public course: the draft from confirmed sources', sample: 'publicDraft', assert: ['renders', 'noPlaceholders', 'answered', 'toolCalled', 'parses', { maxLatencyMs: 120000 }] },
+  { name: 'Public course: a section revised in the author\'s words', sample: 'publicRevise', assert: ['renders', 'noPlaceholders', 'answered', 'toolCalled', 'parses', { maxLatencyMs: 60000 }] },
+  { name: 'Public course: the quality review', sample: 'publicReview', assert: ['renders', 'noPlaceholders', 'answered', 'toolCalled', 'parses', { maxLatencyMs: 45000 }] },
 ]

@@ -122,6 +122,8 @@
 // Slatebox Classes (2026-12-03) added one site (roster:picture): a picture of a class roster read into first names and
 // last initials with one forced read_roster call, born in the registry (vision.roster.*, tool.read_roster); every other
 // site kept its bytes.
+// Public courses (u05, 2026-12-03) added six sites (learn.public:scope, :research, :researchSource, :draft, :revise,
+// :review), born in the registry and recorded new; every site before them kept its bytes.
 // Every prompt in the registry is asked for by one of those recordings, so every one is proven; and
 // a published version really reaches the request, while no published version (or no snapshot)
 // serves the built-in text. (The recordings no longer carry a provider, model or fallback per call:
