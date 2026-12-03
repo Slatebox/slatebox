@@ -11,6 +11,7 @@ import { slateProjectRoleOf } from '../projects/access-meteor'
 import { projectCan } from '../../imports/api/common/project-roles.mjs'
 import { SlateLinkSecrets } from '../link-protection/meteor'
 import { withMembers } from '../teams/memberships.mjs'
+import { classroomRefusal } from '../../imports/api/common/classroom.mjs'
 
 const method = {}
 
@@ -84,6 +85,12 @@ method[CONSTANTS.methods.slateAccess.configureLink] = async function ({ slateId,
   // The owner, or the owner or a manager of the slate's project (as the owner's change).
   const ownerId = await linkOwnerFor(slateId, this.userId)
   if (!ownerId) throw new Meteor.Error('unavailable', 'Only the owner can change sharing.')
+  // a student account (Slatebox Classes) never opens a slate to a link or to everyone
+  if (!initialize && type !== 'private') {
+    const me = await Meteor.users.findOneAsync({ _id: this.userId }, { fields: { classroom: 1 } })
+    const refusal = classroomRefusal(me, type === 'public' ? 'publish' : 'publicLink')
+    if (refusal) throw new Meteor.Error('classroom-blocked', refusal)
+  }
   await changeSharing(slateId, ownerId, store => configureGeneralLink(store, {
     type, permission, initialize, generateKey: () => Random.id(8),
   }))

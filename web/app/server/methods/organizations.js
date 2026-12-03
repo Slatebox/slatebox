@@ -38,6 +38,7 @@ import { canReadSlate } from '../common/slate-access'
 import { purgeTrashOf } from '../trash/meteor'
 import { MAX_TEAMS, TEAM_LIMIT_MESSAGE, activeMemberships, joinUpdate, leaveUpdate, ownerSelector, withMembers } from '../teams/memberships.mjs'
 import { multiTeam } from '../teams/store'
+import { classroomRefusal } from '../../imports/api/common/classroom.mjs'
 
 const method = {}
 
@@ -50,8 +51,11 @@ const method = {}
 export async function createTeamFor(user, teamName) {
   const name = String(teamName || '').trim().slice(0, 120)
   if (!name) throw new Meteor.Error('team-name', 'Give the team a name.')
-  const person = await Meteor.users.rawCollection().findOne({ _id: user._id }, { projection: { orgId: 1, isOrgOwner: 1, teams: 1 } })
+  const person = await Meteor.users.rawCollection().findOne({ _id: user._id }, { projection: { orgId: 1, isOrgOwner: 1, teams: 1, classroom: 1 } })
   if (!person) throw new Meteor.Error('team-denied', 'Save your account before making a team.')
+  // a student account (Slatebox Classes) makes no teams
+  const classroom = classroomRefusal(person, 'makeTeam')
+  if (classroom) throw new Meteor.Error('classroom-blocked', classroom)
   const first = activeMemberships(person).length === 0
   if (!first && !multiTeam()) return person.orgId
   if (activeMemberships(person).length >= MAX_TEAMS) throw new Meteor.Error('team-limit', TEAM_LIMIT_MESSAGE)

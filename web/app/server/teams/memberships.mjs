@@ -1,7 +1,9 @@
 /* eslint-disable no-underscore-dangle */
 // A person's teams. An account may belong to several teams; `user.teams` lists them:
-//   [{ orgId, owner: boolean, joinedAt: Date, via: 'created'|'invite'|'sso'|'scim'|'import'|'migrated'|'legacy',
-//      disabled?: true }]
+//   [{ orgId, owner: boolean, joinedAt: Date, via: 'created'|'invite'|'sso'|'scim'|'import'|'roster'|'migrated'|'legacy',
+//      disabled?: true, role?: 'student'|'coteacher' }]
+// role (Slatebox Classes, server/roster): a student or co-teacher in a teacher's team, kept out of
+// its team-wide reads (imports/api/common/classroom.mjs). No role is a full member.
 // `user.orgId` and `user.isOrgOwner` are the CURRENT team (the one the app shows and every
 // team-scoped read uses) and whether the person owns it. Only the switch, joining a first team,
 // and leaving or losing the current team move them. The pointer always names an active membership.
@@ -11,6 +13,8 @@
 // selectors match both (memberSelector). Pure: no Meteor, no database.
 
 const text = (value) => (typeof value === 'string' && value ? value : null)
+// The narrow roles a membership may carry (Slatebox Classes); none is a full member.
+export const MEMBER_ROLES = Object.freeze(['student', 'coteacher'])
 
 /** How many teams one person may be in (making, accepting or joining at single sign-on another). */
 export const MAX_TEAMS = 25
@@ -36,6 +40,7 @@ export function membershipsOf(user) {
       via: text(entry.via) || 'legacy',
       ...(entry.joinedAt && { joinedAt: entry.joinedAt }),
       ...(entry.disabled === true && { disabled: true }),
+      ...(MEMBER_ROLES.includes(entry.role) && { role: entry.role }),
     })
   }
   const current = text(user.orgId)
@@ -94,8 +99,9 @@ export function asMemberOf(user, orgId) {
 // ---- updates (Mongo modifiers; each names the selector that keeps it safe under a race) ----
 
 /** The membership entry stored for a team the account joins. */
-export const membershipEntry = ({ orgId, owner = false, via, now = Date.now() }) => ({
+export const membershipEntry = ({ orgId, owner = false, via, role = null, now = Date.now() }) => ({
   orgId, owner: owner === true, joinedAt: new Date(now), via: text(via) || 'invite',
+  ...(owner !== true && MEMBER_ROLES.includes(role) && { role }),
 })
 
 /**
@@ -103,11 +109,11 @@ export const membershipEntry = ({ orgId, owner = false, via, now = Date.now() })
  * first team always is). Matches only while the account is not yet in that team (and, for an
  * account with no `teams` yet, while it still has the orgId it was read with).
  */
-export function joinUpdate(user, { orgId, owner = false, via, current = false, now = Date.now() }) {
+export function joinUpdate(user, { orgId, owner = false, via, role = null, current = false, now = Date.now() }) {
   const id = text(orgId)
   if (!user?._id || !id) return null
   if (membershipsOf(user).some((m) => m.orgId === id)) return null
-  const entry = membershipEntry({ orgId: id, owner, via, now })
+  const entry = membershipEntry({ orgId: id, owner, via, role, now })
   const makeCurrent = current || !text(user.orgId)
   const pointer = makeCurrent ? { orgId: id, isOrgOwner: owner === true } : {}
   const unlisted = unlistedCurrent(user)

@@ -28,6 +28,7 @@ import {
 } from './provider.mjs'
 import { CODE_LIMITS } from '../../ai-control/resolve.mjs'
 import { agentPolicyRefusal, policyFeatureOf, POLICY_BLOCKED, promptWords, providerOfRoute, workshopRoute } from '../../agent-policy/hooks.mjs'
+import { classroomRefusal } from '../../../imports/api/common/classroom.mjs'
 
 // Every request has one route: the part's model in Admin → AI control, with its key from the
 // backend, or a person's or team's own connection (Slatebox Cloud or self-hosted) with their key.
@@ -746,6 +747,10 @@ function hedged(ask) {
 async function policyBlocks(userId, requested, route) {
   if (!userId) return null
   const surface = route?.surface ?? (typeof requested?.feature === 'string' ? surfaceFor(requested.feature) : null) ?? null
+  // A student account (Slatebox Classes): agents are off unless the school switched this one on.
+  const account = await Meteor.users.findOneAsync({ _id: userId }, { fields: { classroom: 1 } })
+  const classroom = classroomRefusal(account, 'agents', { feature: requested?.feature })
+  if (classroom) return { abort: true, abortMessage: classroom, fallbackBlocked: true, disabled: true, failure: 'stop', surface, code: 'classroom_blocked' }
   const feature = policyFeatureOf(surface)
   const refusal = await agentPolicyRefusal(userId, {
     ...(feature && { feature }), surface, provider: providerOfRoute(route), text: promptWords(requested?.prompts),

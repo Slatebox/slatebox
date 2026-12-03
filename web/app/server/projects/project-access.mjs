@@ -10,6 +10,7 @@
 //
 // The answer feeds resolveSlateRole's projectRole (methods/slate-role.mjs) at every door.
 import { resolveProjectRole } from './project-role.mjs'
+import { membershipRoleIn } from '../../imports/api/common/classroom.mjs'
 
 const isId = (value) => typeof value === 'string' && value.length > 0 && value.length <= 128
 const GRANT_FIELDS = { projectId: 1, kind: 1, userId: 1, orgId: 1, role: 1, accessKey: 1 }
@@ -25,10 +26,14 @@ export function createProjectAccess({ projects, projectAccess, users, isTeamAdmi
   }
 
   async function memberOf(user) {
-    if (!user?._id) return { orgIds: [], orgId: null }
+    if (!user?._id) return { orgIds: [], orgId: null, narrow: false }
     // The caller may hand in a partial user ({ _id } from a token): read the team from the account.
-    const orgId = user.orgId !== undefined ? user.orgId : (await users.findOne({ _id: user._id }, { projection: { orgId: 1 } }))?.orgId
-    return { orgIds: orgId ? [orgId] : [], orgId: orgId || null }
+    const account = user.orgId !== undefined && user.teams !== undefined ? user : (await users.findOne({ _id: user._id }, { projection: { orgId: 1, teams: 1 } })) || {}
+    const orgId = user.orgId !== undefined ? user.orgId : account.orgId
+    // A student or co-teacher in a teacher's team (Slatebox Classes) is not reached by the team's
+    // team-wide grants and is never its admin: only their own class grants open projects.
+    const narrow = Boolean(orgId && membershipRoleIn(account, orgId))
+    return { orgIds: orgId && !narrow ? [orgId] : [], orgId: orgId || null, narrow }
   }
 
   /**
@@ -42,9 +47,9 @@ export function createProjectAccess({ projects, projectAccess, users, isTeamAdmi
    */
   async function roleIn(drive, user, { linkKey = null, token = false } = {}) {
     if (!drive) return null
-    const { orgIds, orgId } = await memberOf(user)
+    const { orgIds, orgId, narrow } = await memberOf(user)
     const grants = await projectAccess.find({ projectId: drive._id }, { projection: GRANT_FIELDS }).toArray()
-    const teamAdmin = !token && Boolean(user?._id && drive.orgId && orgId === drive.orgId && await isTeamAdmin(user._id))
+    const teamAdmin = !token && !narrow && Boolean(user?._id && drive.orgId && orgId === drive.orgId && await isTeamAdmin(user._id))
     return resolveProjectRole(drive, user?._id ? user : null, grants, { linkKey: token ? null : linkKey, memberOrgIds: orgIds, teamAdmin })
   }
 
@@ -104,7 +109,8 @@ export function createProjectAccess({ projects, projectAccess, users, isTeamAdmi
     // through their team, and, for a team admin, every drive of the team.
     async readableDriveIds(user) {
       if (!user?._id) return []
-      const { orgId } = await memberOf(user)
+      const { orgId: current, narrow } = await memberOf(user)
+      const orgId = narrow ? null : current
       const ids = new Set()
       for (const drive of await projects.find({ ownerId: user._id, parentId: null }, { projection: { _id: 1 } }).toArray()) ids.add(drive._id)
       const grants = await projectAccess.find({
