@@ -13,6 +13,14 @@ release's highlights.
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-03
+
+### Added
+
+- **rooms:** Join by phone room server, phone routes and host actions (JP2) ([c3d9f0c0](https://github.com/Slatebox/slatebox/commit/c3d9f0c0f56dc4b0286d7eee94702e960e0a3490))
+- **rooms:** Join by phone page at /j (JP3) ([7058fb6c](https://github.com/Slatebox/slatebox/commit/7058fb6cbdcf4f8b851252afaaf444512be32955))
+- **rooms:** Join by phone presenter, Ask the room, join card and reveal into notes (JP4) ([1468e8ed](https://github.com/Slatebox/slatebox/commit/1468e8eda8a8b7808b0d3fcd190cebda06daf47a))
+
 ## [0.9.0] - 2026-12-03
 
 ### Fixed
@@ -382,7 +390,8 @@ First npm release of `slatebox-mcp`: read, add, update, delete, connect and arra
 authenticated Slatebox API (see 1.3.21 in the [app changelog](../../CHANGELOG.md)). It was published
 from history that predates the public repository, so it is not tagged here.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.9.0...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.10.0...HEAD
+[0.10.0]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.9.0...slatebox-mcp%400.10.0
 [0.9.0]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.8.1...slatebox-mcp%400.9.0
 [0.8.1]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.8.0...slatebox-mcp%400.8.1
 [0.8.0]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.7.3...slatebox-mcp%400.8.0
