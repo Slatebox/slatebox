@@ -20,7 +20,7 @@ import { canvasEdit } from './slate-operations.mjs'
 import { exportProblem, runExport } from './slate-export.mjs'
 import { makeDeckFile, playedDeckOf } from './presentations.mjs'
 import { slateViewModel } from '../mcp/slate-view.mjs'
-import { exportSlateFile } from '../common/slate-export.mjs'
+import { ExportError, exportSlateFile, MAX_FILE_BYTES } from '../common/slate-export.mjs'
 import { CANVA_TARGETS } from '../../imports/api/common/infographics/contract.mjs'
 import { exportFileName } from '../../imports/api/common/export-layout.mjs'
 import { recordOf } from '../../imports/ui/components/infographics/infographic-export.mjs'
@@ -67,6 +67,9 @@ export async function canvaFileOf(principal, deps, slate, target, deadline) {
   const frame = notesBox(drawn)
   if (!frame) throw problem(422, 'empty', 'This slate has no notes to send yet.')
   const built = await buildInfographicPptx(drawn, null, null, { ...drawing, frame })
+  // The same 12 MB every other file Slatebox hands out keeps to (pictures in it can add up past it).
+  if (built.bytes.length > MAX_FILE_BYTES)
+    throw new ExportError(413, 'too_large', 'This slate is larger than 12 MB as a PowerPoint file. Save it to Canva as a graphic instead.', { bytes: built.bytes.length, maxBytes: MAX_FILE_BYTES })
   return {
     made: { bytes: built.bytes, mimeType: INFOGRAPHIC_PPTX_MIME, fileName: exportFileName(slate.options?.name, slate.shareId, 'pptx'), pages: 1, width: Math.round(frame.width), height: Math.round(frame.height), warnings: built.warnings },
     what: 'slate',

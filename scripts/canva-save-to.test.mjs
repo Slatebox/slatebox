@@ -222,3 +222,17 @@ test('the file for a slate: its notes framed with a margin; an empty slate is sa
   assert.equal(out.needsConnect, true)
   assert.equal(out.download.url, 'https://app.test/exports/k/a.pptx')
 })
+
+test("a slate whose notes make a PowerPoint file past 12 MB is refused (413), and malformed notes are skipped, not a crash", async () => {
+  const { randomBytes } = await import("node:crypto")
+  // two pictures of ~7 MB each (a PNG header, then bytes no zip shrinks): past 12 MB together
+  const png = () => `data:image/png;base64,${Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), randomBytes(7 * 1024 * 1024)]).toString("base64")}`
+  const slate = { shareId: "big", options: { name: "Big" }, nodes: [
+    { options: { id: "p1", xPos: 0, yPos: 0, width: 200, height: 200, image: png() }, relationships: { associations: [] } },
+    { options: { id: "p2", xPos: 300, yPos: 0, width: 200, height: 200, image: png() }, relationships: { associations: [] } },
+    { options: null },
+    { options: { id: "bad", xPos: "x", yPos: 0, width: -1, height: 0 } },
+  ] }
+  await assert.rejects(canvaFileOf({ userId: "owner" }, { latestPresentation: async () => null }, slate, "design", Date.now() + 30000), (e) => e.status === 413 && e.code === "too_large" && /12 MB/.test(e.message))
+  assert.deepEqual(notesBox({ nodes: [null, { options: null }, { options: { xPos: "x", yPos: 0, width: 10, height: 10 } }] }), null)
+})
