@@ -18,7 +18,10 @@ flowchart LR
     ga_kl7cqwgxwwzy["Automation connectors<br>[n8n-nodes-slatebox, zapier-slatebox]<br>5 components ›"]
     ga_m7oufy5n25kc["Command-line tools<br>[create-slatebox, slatebox]<br>7 components ›"]
   end
+  ga_mylzce5ilnka["Slatebox Service<br>[slatebox]"]
   ga_t5qgodsapgam["Outside services<br>5 on System context ›"]
+  ga_vajt3fksazws["Web Service<br>[slatebox]"]
+  ga_wzafgueqy2b7[/"Smaller Code Parts<br>[slatebox-mcp]<br>7 components ›"/]
   subgraph ga_yz3ig45h6su7["Slatebox"]
     ga_2bvxn4gkzayh["Live collaboration service"]
     ga_3xpww4fulkp3["Keycloak SSO<br>[Keycloak]"]
@@ -76,37 +79,39 @@ flowchart LR
   ga_7raef7lcg7iv -->|"reads and writes [MongoDB]"| ga_jhxn5tqfruyx
   ga_7raef7lcg7iv -->|"uses 5 outside services"| ga_t5qgodsapgam
   ga_bloi6wd4ll5s -->|"works in the browser [HTTPS]"| ga_grdjte5oa7ao
-  ga_fq5strccolt5 -->|"calls tools [MCP]"| ga_fqdnwzaceawh
-  ga_grdjte5oa7ao -->|"routes requests to [HTTPS]"| ga_7raef7lcg7iv
-  ga_kl7cqwgxwwzy -->|"calls the API [HTTPS]"| ga_7raef7lcg7iv
+  ga_fq5strccolt5 -->|"calls tools [MCP]"| ga_wzafgueqy2b7
+  ga_grdjte5oa7ao -->|"routes pages and methods [HTTPS]"| ga_7raef7lcg7iv
   ga_rhv4wnbz5f5f -->|"calls methods and subscribes [DDP]"| ga_7raef7lcg7iv
   ga_rhv4wnbz5f5f -->|"reads code [HTTPS]"| ga_t5qgodsapgam
+  ga_wzafgueqy2b7 -->|"calls the API [HTTPS]"| ga_7raef7lcg7iv
   ga_zpvpufbcnhai -->|"sets up"| ga_jhxn5tqfruyx
 
-  sb-stage-1-highlight ~~~ sb-stage-12-tape ~~~ sb-stage-13-bubble ~~~ sb-stage-15-brace
-  sb-stage-2-kicker ~~~ sb-stage-23-tape ~~~ sb-stage-24-cta ~~~ sb-stage-25-kicker
-  sb-stage-26-caption ~~~ sb-stage-27-kicker ~~~ sb-stage-28-kicker ~~~ sb-stage-29-kicker
-  sb-stage-3-title ~~~ sb-stage-30-caption ~~~ sb-stage-31-kicker ~~~ sb-stage-32-caption
-  sb-stage-33-kicker ~~~ sb-stage-34-kicker ~~~ sb-stage-35-caption ~~~ sb-stage-36-kicker
-  sb-stage-37-caption ~~~ sb-stage-4-brace ~~~ sb-stage-8-tape
+  ga_mylzce5ilnka ~~~ ga_vajt3fksazws ~~~ sb-stage-1-highlight ~~~ sb-stage-12-tape
+  sb-stage-13-bubble ~~~ sb-stage-15-brace ~~~ sb-stage-2-kicker ~~~ sb-stage-23-tape
+  sb-stage-24-cta ~~~ sb-stage-25-kicker ~~~ sb-stage-26-caption ~~~ sb-stage-27-kicker
+  sb-stage-28-kicker ~~~ sb-stage-29-kicker ~~~ sb-stage-3-title ~~~ sb-stage-30-caption
+  sb-stage-31-kicker ~~~ sb-stage-32-caption ~~~ sb-stage-33-kicker ~~~ sb-stage-34-kicker
+  sb-stage-35-caption ~~~ sb-stage-36-kicker ~~~ sb-stage-37-caption ~~~ sb-stage-4-brace
 ```
 
 ## Parts
 
-- **Request router** (caddy): It takes requests in and routes them.
-- **Browser app** (Meteor client): It is what people use in the browser.
-- **App server** (Meteor on Node): It serves the app, its methods and its API.
-- **Live collaboration service**: It provides real-time sync between people and agents.
-- **MongoDB** (mongo): It keeps the data.
-- **Database startup job** (mongo): It runs once at start-up and then exits.
-- **Keycloak SSO** (Keycloak): It provides company sign-in and is off until enabled.
-- **Automation connectors** (n8n-nodes-slatebox, zapier-slatebox): It provides connectors for automation tools.
-- **Command-line tools** (create-slatebox, slatebox): People install and run these command-line tools.
-- **Outside agent server** (slatebox-mcp): It lets outside agents use it through MCP tools.
+- **Request Router** (caddy): It takes requests in and routes them.
+- **Request Router** (caddy): It takes requests in and routes them.
+- **Browser Application** (Meteor client): It is what people use in the browser.
+- **Application Server** (Meteor on Node): It serves the app, its methods and its API.
+- **Live Collaboration Service**: It handles real-time sync between people and agents.
+- **Slatebox Service** (slatebox): It is the Slatebox service.
+- **Web Service** (slatebox): It is the web service.
+- **Main Database** (mongo): It keeps the data.
+- **Database Setup Job** (mongo): It runs once at start-up and then exits.
+- **Company Sign In** (Keycloak): It provides company sign-in and is off until enabled.
+- **Command Line Tools** (create-slatebox, slatebox): They are tools people install and run from the command line.
+- **Smaller Code Parts** (slatebox-mcp): These are smaller parts of the code shown together.
 
 ## Drill into
 
-- [Browser app](components/browser-app.md): It is what people use in the browser.
-- [App server](components/app-server.md): It serves the app, its methods and its API.
-- [Automation connectors](components/automation-connectors.md): It provides connectors for automation tools.
-- [Command-line tools](components/command-line-tools.md): People install and run these command-line tools.
+- [Browser Application](components/browser-application.md): It is what people use in the browser.
+- [Application Server](components/application-server.md): It serves the app, its methods and its API.
+- [Command Line Tools](components/command-line-tools.md): They are tools people install and run from the command line.
+- [Smaller Code Parts](components/smaller-code-parts.md): These are smaller parts of the code shown together.

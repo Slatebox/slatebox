@@ -10,15 +10,15 @@ The routes and operations the system offers.
 
 ```mermaid
 flowchart LR
-  subgraph ga_5dcoje3n7ojv["join"]
-    ga_ijdedqidesjx["POST /join"]
-  end
   subgraph ga_6eibu4o7rnmj["audit-export"]
     ga_smmzp2q3sx5k["GET /audit-export/:ticket"]
   end
   subgraph ga_6srieislnvm3["__vendor"]
     ga_7hxctgdnspnk["POST /__vendor/token"]
     ga_sjiyum2kxllq["POST /__vendor/revoke"]
+  end
+  subgraph ga_apbmnmkpag3y[".well-known"]
+    ga_s4dnjoctzvjv["GET /.well-known/did.json"]
   end
   subgraph ga_crzyrdvfpoi6["device"]
     ga_3oikozwglot3["GET /device"]
@@ -70,25 +70,20 @@ flowchart LR
     ga_mltvshhgqkov["POST /rooms/:id/nickname"]
     ga_vkzdkssylnl4["GET /rooms/:id/feed"]
   end
-  subgraph ga_lisef7cmin3b["sbimages"]
-    ga_mytd6l3wlwur["GET /sbimages/icons/:pack/:file"]
-    ga_pks3dyt3jfac["GET /sbimages/:url"]
-    subgraph ga_x5gu4pkvru53["x"]
-      ga_5mcqskx4uqhf["GET /x"]
-    end
-  end
   subgraph ga_mxgomdtcooc2["openapi.json"]
     ga_mkfm2h3vxvzb["GET /openapi.json"]
   end
-  subgraph ga_pofnpvtag6r7["client.json"]
-    ga_vlovqebq5p5q["GET /client.json"]
+  subgraph ga_qs6sagexi36j["credentials"]
+    ga_2oy2nwcu7e6m["GET /credentials/:id/check.json"]
+    ga_2xaayelxv3nf["GET /credentials/issuer/ob2"]
+    ga_7o2ib7pm2lwr["GET /credentials/:id/ob2/badge"]
+    ga_a64g7lnyv7ie["GET /credentials/:id/ob2"]
+    ga_ljcx6iyxa5ad["GET /credentials/issuer/did.json"]
+    ga_rdbsfghsksrd["GET /credentials/:id"]
+    ga_sxykcfqozypp["GET /credentials/status/:listId"]
   end
   subgraph ga_vhq22wzoq3tn["embed"]
     ga_ftulf3hmau6q["GET /embed/:shareId"]
-  end
-  subgraph ga_wlismme2lodc["j"]
-    ga_dgwy4fx7l43z["GET /j"]
-    ga_s6kjonc5k2ru["GET /j/:code"]
   end
   subgraph ga_yxavbpczd24w["verify"]
     subgraph ga_2xeyheazbi3l["slates"]
@@ -101,10 +96,29 @@ flowchart LR
     subgraph ga_564dqyow42tr["readyz"]
       ga_4wu2wtk7w7ez["GET /readyz"]
     end
+    subgraph ga_5dcoje3n7ojv["join"]
+      ga_ijdedqidesjx["POST /join"]
+    end
     ga_5xuvhpxlcufs["GET /verify/:id.json"]
     ga_dl2zws5jtpms["GET /verify/:id"]
+    ga_ksywxx3d253r["GET /verify/:id/badge.:ext"]
+    subgraph ga_lisef7cmin3b["sbimages"]
+      ga_mytd6l3wlwur["GET /sbimages/icons/:pack/:file"]
+      ga_pks3dyt3jfac["GET /sbimages/:url"]
+      subgraph ga_x5gu4pkvru53["x"]
+        ga_5mcqskx4uqhf["GET /x"]
+      end
+    end
+    subgraph ga_pofnpvtag6r7["client.json"]
+      ga_vlovqebq5p5q["GET /client.json"]
+    end
     subgraph ga_vdjax42mu74i["sbupload"]
       ga_ff5qxlcarddd["POST /sbupload/image"]
+    end
+    ga_wcfgqdm4qb6s["POST /verify/credential"]
+    subgraph ga_wlismme2lodc["j"]
+      ga_dgwy4fx7l43z["GET /j"]
+      ga_s6kjonc5k2ru["GET /j/:code"]
     end
   end
   subgraph ga_zvzhmy6y5mlg["attestations"]
@@ -120,23 +134,24 @@ flowchart LR
   ga_d3vvgpalwtq3 ~~~ ga_gxs577y43qlr
   ga_ifwsytejfy6i ~~~ ga_lyzchmf4ld4v
   ga_mltvshhgqkov ~~~ ga_vkzdkssylnl4
+  ga_2oy2nwcu7e6m ~~~ ga_2xaayelxv3nf
+  ga_7o2ib7pm2lwr ~~~ ga_a64g7lnyv7ie
+  ga_ljcx6iyxa5ad ~~~ ga_rdbsfghsksrd
 ```
 
 ## In words
 
 - **\_\_vendor**: `POST /__vendor/revoke`, `POST /__vendor/token`
+- **.well-known**: `GET /.well-known/did.json`
 - **attestations**: `GET /attestations/:id/:file`
 - **audit-export**: `GET /audit-export/:ticket`
-- **client.json**: `GET /client.json`
+- **credentials**: `GET /credentials/:id`, `GET /credentials/:id/check.json`, `GET /credentials/:id/ob2`, `GET /credentials/:id/ob2/badge`, `GET /credentials/issuer/did.json`, `GET /credentials/issuer/ob2`, `GET /credentials/status/:listId`
 - **device**: `GET /device`, `POST /device/decide`
 - **embed**: `GET /embed/:shareId`
-- **j**: `GET /j`, `GET /j/:code`
-- **join**: `POST /join`
 - **livez**: `GET /livez`
 - **openapi.json**: `GET /openapi.json`
 - **ResourceTypes**: `DELETE /Groups/:id`, `GET /Groups`, `GET /Groups/:id`, `GET /ResourceTypes`, `PATCH /Groups/:id`, `POST /Groups`, `PUT /Groups/:id`
 - **rooms**: `GET /rooms/:id/feed`, `GET /rooms/:id/me`, `GET /rooms/:id/view`, `POST /rooms/:id/ask`, `POST /rooms/:id/nickname`, `POST /rooms/:id/questions/:qid/upvote`, `POST /rooms/:id/react`, `POST /rooms/:id/respond`
-- **sbimages**: `GET /sbimages/:url`, `GET /sbimages/icons/:pack/:file`, `GET /x`
 - **Users**: `DELETE /Users/:id`, `GET /ResourceTypes/:id`, `GET /Schemas`, `GET /Schemas/:id`, `GET /ServiceProviderConfig`, `GET /Users`, `GET /Users/:id`, `GET /__state`, `PATCH /Users/:id`, `POST /Users`, `POST /__control`, `PUT /Users/:id`
-- **verify**: `GET /readyz`, `GET /slates/:file`, `GET /slates/createOrDisplay`, `GET /verify/:id`, `GET /verify/:id.json`, `POST /sbupload/image`, `POST /stripehooks`
+- **verify**: `GET /client.json`, `GET /j`, `GET /j/:code`, `GET /readyz`, `GET /sbimages/:url`, `GET /sbimages/icons/:pack/:file`, `GET /slates/:file`, `GET /slates/createOrDisplay`, `GET /verify/:id`, `GET /verify/:id.json`, `GET /verify/:id/badge.:ext`, `GET /x`, `POST /join`, `POST /sbupload/image`, `POST /stripehooks`, `POST /verify/credential`
 

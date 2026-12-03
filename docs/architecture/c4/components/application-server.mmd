@@ -1,7 +1,7 @@
-%% slatebox:376a4b7f2e rev:41 hash:ccd872a74b68c42e
+%% slatebox:376a4b7f2e rev:47 hash:42917edc82197165
 flowchart LR
   ga_2bvxn4gkzayh["Live Collaboration Service"]
-  ga_53ynn4ypeisi["Components: Application Server<br>As of Slatebox/slatebox @ e796bbb<br>Application Server: It serves the app, its methods and its API. A part with modules opens them; the others link to their folder on GitHub.<br>Not drawn: more links between these parts; single-import links; also used: Main Database.<br>Icons from Noun Project (public domain): Cloud by Khulqi Rosyid, Gear by Max Hancock, Lightning Bolt by Robin Locksley, Network by Noun Project, Package by zahrotul fuadah, Server by YOSHA, Speedometer by Rizalwale, code by BlockSurvey, padlock by HideMaru, website by Selot Lo.<br>Up: Containers: Slatebox ›"]
+  ga_53ynn4ypeisi["Components: Application Server<br>As of Slatebox/slatebox @ 45030ba<br>Application Server: It serves the app, its methods and its API. A part with modules opens them; the others link to their folder on GitHub.<br>Not drawn: more links between these parts; single-import links; also used: Main Database.<br>Icons from Noun Project (public domain): Cloud by Khulqi Rosyid, Gear by Max Hancock, Lightning Bolt by Robin Locksley, Network by Noun Project, Server by YOSHA, Speedometer by Rizalwale, code by BlockSurvey, padlock by HideMaru, website by Selot Lo.<br>Up: Containers: Slatebox ›"]
   subgraph ga_543y6tekcjko["Application Server [Meteor on Node]"]
     ga_dfz526xkxquy["Live Voice and Metering<br>3 modules ›"]
     ga_hwfpbortj3dw[/"Shared API Code"/]
@@ -13,7 +13,7 @@ flowchart LR
     ga_oqp5c77knq3y["Recipes and Templates<br>12 modules ›"]
     ga_sapxdgd2sdxk["Accounts and Identity"]
     ga_wdveqj5iejtf["Diagrams and Architecture<br>7 modules ›"]
-    ga_wyv5vl6vh2pi[/"Core Server and Methods<br>12 modules ›"/]
+    ga_wyv5vl6vh2pi[/"Core Server and Methods"/]
   end
   ga_dt4nsc42i5oy["Work Tools"]
   ga_eqresjlaffil["Model Providers"]
@@ -22,7 +22,7 @@ flowchart LR
   ga_qkdv433onqxk["Video Call Services"]
   ga_rhv4wnbz5f5f["Browser Application<br>[Meteor client]<br>10 components ›"]
   ga_sdgyot4mqbhf["Other Outside Services"]
-  ga_wzafgueqy2b7["Smaller Code Parts<br>[n8n-nodes-slatebox, zapier-slatebox]<br>6 components ›"]
+  ga_wzafgueqy2b7[/"Smaller Code Parts<br>[slatebox-mcp]<br>7 components ›"/]
   ga_543y6tekcjko -->|"routes requests to [HTTPS]"| ga_2bvxn4gkzayh
   ga_grdjte5oa7ao -->|"routes pages and methods [HTTPS]"| ga_543y6tekcjko
   ga_intxbbb2poqb -->|"runs agent features [HTTPS]"| ga_eqresjlaffil
@@ -50,5 +50,5 @@ flowchart LR
   click ga_rhv4wnbz5f5f "https://app.slatebox.com/canvas/c4a1159282" _blank
   click ga_sapxdgd2sdxk "https://github.com/Slatebox/slatebox/tree/main/web/app/server" _blank
   click ga_wdveqj5iejtf "https://app.slatebox.com/canvas/0b1b0fc8b0" _blank
-  click ga_wyv5vl6vh2pi "https://app.slatebox.com/canvas/222a4f04b3" _blank
+  click ga_wyv5vl6vh2pi "https://github.com/Slatebox/slatebox/tree/main/web/app/server" _blank
   click ga_wzafgueqy2b7 "https://app.slatebox.com/canvas/0be112d473" _blank

@@ -1,15 +1,15 @@
-%% slatebox:5a0e8f5c6f rev:6 hash:7bf458f3d942da17
+%% slatebox:5a0e8f5c6f rev:9 hash:830554813903aef6
 flowchart LR
-  ga_53ynn4ypeisi["Modules: Platform Security and Admin<br>As of Slatebox/slatebox @ e796bbb<br>Platform Security and Admin: Covers platform administration, auditing, attestations, link protection, self-hosting, mobile links, updates and team export. Each box is one area of its code, with what it holds, and links to its folder on GitHub.<br>Icons from Noun Project (public domain): Cloud by Khulqi Rosyid, Server by YOSHA, hierarchy by Stephen Copinger.<br>Up: Components: Application Server ›"]
+  ga_53ynn4ypeisi["Modules: Platform Security and Admin<br>As of Slatebox/slatebox @ 45030ba<br>Platform Security and Admin: Covers platform administration, auditing, attestations, link protection, self-hosting, mobile links, updates and team export. Each box is one area of its code, with what it holds, and links to its folder on GitHub.<br>Icons from Noun Project (public domain): Cloud by Khulqi Rosyid, Server by YOSHA, hierarchy by Stephen Copinger.<br>Up: Components: Application Server ›"]
   subgraph ga_fxoykljnlroo["Platform Security and Admin"]
-    ga_5jd623i4lkrb("Self-host setup<br>Self-host setup guard and state")
-    ga_7f26ftklj4go["Attestations<br>Attestation creation verification and routes"]
-    ga_ccuxenvq5nzx["Audit<br>Audit chain events and export"]
-    ga_cdd7gvrfync3["Instance identity<br>Identity description version and account…"]
-    ga_gpp7e4nd5xj5["Link protection<br>Link secrets unlocks and access"]
-    ga_msxl7cwc74gr["Team export<br>Team export import and transfer"]
-    ga_uz3id56jphbv["Updates<br>Update feed policy and verification"]
-    ga_zdhkyvixbor5("Mobile app links<br>Phone discovery and app links")
+    ga_5jd623i4lkrb("Self-host setup<br>Self-hosting setup state and guard")
+    ga_7f26ftklj4go["Attestations<br>Slate attestations, verification, and badges"]
+    ga_ccuxenvq5nzx["Audit trail<br>Audit events, chains, and exports"]
+    ga_cdd7gvrfync3["Instance identity<br>Instance identity and description"]
+    ga_gpp7e4nd5xj5["Link protection<br>Protected slate link access control"]
+    ga_msxl7cwc74gr["Team export<br>Team data export and import"]
+    ga_uz3id56jphbv["Updates<br>GitHub update feed and verification"]
+    ga_zdhkyvixbor5("Mobile app links<br>App links, discovery, and phones")
   end
   ga_7f26ftklj4go -->|"reads and writes"| ga_ccuxenvq5nzx
   ga_msxl7cwc74gr -->|"reads and writes"| ga_cdd7gvrfync3
