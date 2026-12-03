@@ -71,7 +71,7 @@ export class LiveError extends Error {
 // which closing reason a refusal's code ends a session with
 export const REASON_OF = Object.freeze({
   'needs-account': 'plan', 'needs-confirmed-email': 'plan', 'needs-plan': 'plan', 'allowance-off': 'plan', 'allowance-used': 'plan',
-  held: 'budget', budget: 'budget', 'no-edit': 'blocked', 'turned-off': 'blocked', 'no-provider': 'unavailable',
+  held: 'budget', budget: 'budget', 'no-edit': 'blocked', 'turned-off': 'blocked', student: 'blocked', 'no-provider': 'unavailable',
   'team-off': 'blocked', 'not-starter': 'blocked', 'blocked-domain': 'blocked', 'provider-blocked': 'blocked', 'person-off': 'blocked',
 })
 const STATUS_OF = Object.freeze({ 'no-provider': 503, invalid: 400, busy: 429, rate: 429 })

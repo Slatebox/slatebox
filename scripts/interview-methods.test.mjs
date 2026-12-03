@@ -291,7 +291,8 @@ test("the panel: a refusal for credits is the pay notice inside the agent's turn
   // the bare Retry is only for a start that failed for any other reason
   assert.match(panel, /\{startFailed && \(/);
   const notice = read("web/app/imports/ui/components/PayNotice.jsx");
-  assert.match(notice, /inlinePayActions\(refusal, \{ summary, metered: Meteor\.settings\.public\.metered === true, ownKeys: Meteor\.settings\.public\.ownKeys === true, ownKey \}\)/);
+  // Restated (Slatebox Classes, 2026-12-03): a student account is offered nothing to buy (student: studentHere()).
+  assert.match(notice, /inlinePayActions\(refusal, \{ summary, metered: Meteor\.settings\.public\.metered === true, ownKeys: Meteor\.settings\.public\.ownKeys === true, ownKey, student: studentHere\(\) \}\)/);
   assert.match(notice, /inlineRefusalText\(refusal, actions, \{ keepReason \}\)/);
   // a tab of its own: the talk stays where it is (a link in this tab would leave About you and end it)
   assert.match(notice, /href=\{item\.href\} target="_blank" rel="noopener"/);

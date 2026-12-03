@@ -38,7 +38,7 @@ const raw = (name) => MongoInternals.defaultRemoteCollectionDriver().mongo.db.co
 const log = (line) => console.log(`[connect-sign-in] ${line}`) // eslint-disable-line no-console
 
 const USER_FIELDS = {
-  _id: 1, emails: 1, profile: 1, isAnonymous: 1, isDisabled: 1, orgId: 1, pro: 1, signedUpWith: 1, createdAt: 1, signInMethods: 1,
+  _id: 1, emails: 1, profile: 1, isAnonymous: 1, isDisabled: 1, orgId: 1, pro: 1, signedUpWith: 1, createdAt: 1, signInMethods: 1, classroom: 1,
   'services.password': 1, 'services.sso': 1, 'services.google': 1, 'services.github': 1, 'services.microsoft': 1,
 }
 const getUser = (id) => Meteor.users.findOneAsync({ _id: id }, { fields: USER_FIELDS })

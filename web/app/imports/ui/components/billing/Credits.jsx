@@ -5,6 +5,7 @@ import Box from '@mui/material/Box'
 import Typography from '@mui/material/Typography'
 import Button from '@mui/material/Button'
 import CONSTANTS from '../../../api/common/constants'
+import { isStudentAccount } from '../../../api/common/classroom.mjs'
 import { allowance } from '../../jotai/atoms'
 import Balance from './Balance'
 import OwnKeys from './OwnKeys'
@@ -17,6 +18,12 @@ import { AccountActions, AccountNote, AccountPanel, AccountSection, FinePrint, S
 // and a request one of them serves spends no Slatebox credits. Where Pro is never needed (settings.free.proRequiredFrom 'never': self-host), the
 // month's amount is free for everyone signed in and is shown as such.
 export default function Credits() {
+  // a student account (Slatebox Classes) has nothing to buy here: /credits says so plainly, with no offer
+  if (isStudentAccount(Meteor.user())) return <Typography data-student-credits="">Your school looks after this account. There is nothing to pay for.</Typography>
+  return <CreditsPanel />
+}
+
+function CreditsPanel() {
   const [summary, setSummary] = useState(null)
   const [resend, setResend] = useState(null)
   const [shared, setAllowance] = useAtom(allowance)

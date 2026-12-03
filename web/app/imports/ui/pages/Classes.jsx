@@ -25,7 +25,7 @@ import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
 import AppPage from '../common/AppPage'
 import { qrSvg } from '../../api/common/qr-svg.mjs'
-import { LINK_KEY, classLine, itNote } from '../classes/school-signin.mjs'
+import { LINK_KEY, classLine, copyTargets, itNote } from '../classes/school-signin.mjs'
 
 const ATTEST = 'My school has authorized using Slatebox for my class.'
 const reasonOf = (error, fallback) => error?.reason || error?.message || fallback
@@ -212,8 +212,45 @@ function ConnectSchoolDialog({ open, onClose, onDone }) {
   )
 }
 
-function ClassCard({ cls, onChanged }) {
+// Copy forward: the teacher's slates in this class (not students' work) into another class of theirs, usually
+// this term's (classes.copyForward). Only offered when there is a class to copy into.
+function CopyForwardDialog({ cls, targets, onClose, onDone }) {
+  const [to, setTo] = useState(targets[0]?.classId || '')
+  const [busy, setBusy] = useState(false)
+  const [problem, setProblem] = useState('')
+  const copy = async () => {
+    setBusy(true)
+    setProblem('')
+    try {
+      onDone(await Meteor.callAsync('classes.copyForward', { fromClassId: cls.classId, toClassId: to }), targets.find((t) => t.classId === to))
+    } catch (error) {
+      setProblem(reasonOf(error, 'The class could not be copied.'))
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <Dialog open onClose={onClose} fullWidth maxWidth="sm">
+      <DialogTitle>Copy {cls.name} forward</DialogTitle>
+      <DialogContent>
+        <Typography variant="body2" sx={{ mb: 1 }}>Your slates and folders in this class are copied into the class you pick. Students&apos; work stays here, and this class stays as it is.</Typography>
+        <RadioGroup value={to} onChange={(e) => setTo(e.target.value)}>
+          {targets.map((t) => <FormControlLabel key={t.classId} value={t.classId} control={<Radio size="small" />} label={[t.name, t.term?.title].filter(Boolean).join(' · ')} />)}
+        </RadioGroup>
+        {problem && <Alert severity="error" sx={{ mt: 1 }}>{problem}</Alert>}
+      </DialogContent>
+      <DialogActions>
+        <Button onClick={onClose}>Close</Button>
+        <Button variant="contained" onClick={copy} disabled={busy || !to}>{busy ? 'Copying…' : 'Copy'}</Button>
+      </DialogActions>
+    </Dialog>
+  )
+}
+
+function ClassCard({ cls, classes = [], onChanged }) {
   const [open, setOpen] = useState(false)
+  const [copying, setCopying] = useState(false)
+  const [copied, setCopied] = useState(null)
   const [detail, setDetail] = useState(null)
   const [shown, setShown] = useState(null)
   const [problem, setProblem] = useState('')
@@ -236,6 +273,7 @@ function ClassCard({ cls, onChanged }) {
     }
   }
   const teacher = cls.role !== 'student'
+  const targets = copyTargets(classes, cls)
   return (
     <Box sx={card} data-class={cls.classId}>
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
@@ -244,9 +282,13 @@ function ClassCard({ cls, onChanged }) {
         {cls.role === 'coteacher' && <Chip size="small" variant="outlined" label="Co-teacher" />}
         {cls.lastTerm && <Chip size="small" variant="outlined" label="Last term" />}
         {cls.projectId && <Button size="small" component={RouterLink} to={`/projects/${cls.projectId}`}>Open</Button>}
+        {targets.length > 0 && <Button size="small" onClick={() => setCopying(true)}>Copy forward</Button>}
         {teacher && <Button size="small" onClick={() => setOpen(!open)}>{open ? 'Hide' : 'Students'}</Button>}
       </Box>
       <Typography variant="body2" color="text.secondary">{classLine(cls)}</Typography>
+      {cls.lastTerm && teacher && <Typography variant="body2" color="text.secondary" data-class-archive="">This class is from a past term and is read-only.{targets.length ? ' Copy it forward to keep using your slates.' : ' Add this term\'s class, then copy this one forward to keep using your slates.'}</Typography>}
+      {copied && <Alert severity="success" sx={{ mt: 1 }} onClose={() => setCopied(null)}>Copied {copied.copied} {copied.copied === 1 ? 'slate' : 'slates'} into {copied.name}.</Alert>}
+      {copying && <CopyForwardDialog cls={cls} targets={targets} onClose={() => setCopying(false)} onDone={(out, target) => { setCopying(false); setCopied({ copied: out.copied, name: target?.name || 'the class' }); onChanged() }} />}
       {open && detail && (
         <Box sx={{ mt: 1.5 }}>
           <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', mb: 1 }}>
@@ -345,6 +387,7 @@ function RosterCard({ row, onChanged }) {
           <Button size="small" variant="outlined" onClick={exportAll}>Export everything</Button>
           <FormControlLabel control={<Switch size="small" checked={row.policy.groupWork} onChange={(e) => act('policy', () => Meteor.callAsync('rosters.setPolicy', { connectionId: row.connectionId, groupWork: e.target.checked }))} />} label="Allow group work" />
           <FormControlLabel control={<Switch size="small" checked={row.policy.locked} onChange={(e) => act('policy', () => Meteor.callAsync('rosters.setPolicy', { connectionId: row.connectionId, locked: e.target.checked }))} />} label="Teachers cannot loosen this" />
+          {row.scope === 'district' && <FormControlLabel control={<Switch size="small" checked={row.policy.studentSignIn === true} onChange={(e) => act('policy', () => Meteor.callAsync('rosters.setPolicy', { connectionId: row.connectionId, studentSignIn: e.target.checked }))} />} label="Students 13 and over may link Google or Microsoft sign-in" />}
           <Button size="small" color="error" onClick={() => { if (window.confirm('Disconnect this roster? Its students lose access now, and their accounts, classes and work are deleted in 30 days. Teacher accounts stay.')) act('disconnect', () => Meteor.callAsync('rosters.disconnect', { connectionId: row.connectionId })) }}>Disconnect</Button>
         </Box>
       )}
@@ -416,7 +459,7 @@ export default function Classes() {
           </Box>
         </Box>
       )}
-      {teaching.map((cls) => <ClassCard key={cls.classId} cls={cls} onChanged={load} />)}
+      {teaching.map((cls) => <ClassCard key={cls.classId} cls={cls} classes={teaching} onChanged={load} />)}
       {learning.map((cls) => <ClassCard key={cls.classId} cls={cls} onChanged={load} />)}
       {data && student && learning.length === 0 && <Typography color="text.secondary">You are not in a class yet. Ask your teacher.</Typography>}
       {rosters.filter((r) => r.source !== 'manual').length > 0 && (

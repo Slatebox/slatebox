@@ -8,8 +8,8 @@
 // A self-hosted server has it for every signed-in account: what it costs there is its administrator's
 // own speech-to-text provider. Modeled on team-security.mjs teamSecurityOn. Pure.
 //
-// Refused everywhere: no account, a guest (an anonymous account the app made for a visitor) and a
-// disabled account. Refused on Cloud: an account whose email address is not confirmed yet (a
+// Refused everywhere: no account, a guest (an anonymous account the app made for a visitor), a
+// disabled account and a student account (Slatebox Classes: no upsell, no Live). Refused on Cloud: an account whose email address is not confirmed yet (a
 // self-hosted server may run with no mail at all, so it does not ask).
 import { isCloudEdition } from '/imports/api/common/edition.mjs'
 import { businessActive } from '/imports/api/business/membership.mjs'
@@ -20,7 +20,7 @@ import { educationActive } from '/imports/api/education/entitlement.mjs'
 // education: a verified teacher or staff member (free Slatebox Pro for education, owner 2026-12-03)
 export const LIVE_PLANS = Object.freeze(['self-host', 'pro', 'business', 'education'])
 // why liveAccess says no (the words for each: enterprise/common/live/words.mjs refusalText)
-export const ACCESS_CODES = Object.freeze(['needs-account', 'needs-confirmed-email', 'needs-plan'])
+export const ACCESS_CODES = Object.freeze(['needs-account', 'needs-confirmed-email', 'needs-plan', 'student'])
 
 /** Whether the account's email address is confirmed (its first address, as the app's sign-up confirms it). */
 export const emailConfirmed = (user) => user?.emails?.[0]?.verified === true
@@ -40,6 +40,8 @@ const refuse = (code, extra = {}) => ({ on: false, code, ...extra })
  */
 export function liveAccess({ settings, user, org = null, now = Date.now(), members = 1, cloud = isCloudEdition(settings), educationOn = true }) {
   if (!user?._id || user.isAnonymous === true || user.isDisabled === true) return refuse('needs-account')
+  // a student account (Slatebox Classes) never has it, on any server, and is never offered it
+  if (user.classroom?.student === true) return refuse('student')
   if (!cloud) return { on: true, plan: 'self-host', pool: null }
   if (!emailConfirmed(user)) return refuse('needs-confirmed-email')
   if (proActive(user.pro, now)) return { on: true, plan: 'pro', pool: null }

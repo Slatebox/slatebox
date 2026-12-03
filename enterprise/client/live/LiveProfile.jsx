@@ -16,7 +16,8 @@ import LiveCalls from './LiveCalls'
 import ZoomPairings from './ZoomPairings'
 
 export default function LiveProfile() {
-  const signedIn = useTracker(() => Boolean(Meteor.user() && !Meteor.user().isAnonymous), [])
+  // a student account (Slatebox Classes) never has Slatebox Live: nothing of it shows
+  const signedIn = useTracker(() => Boolean(Meteor.user() && !Meteor.user().isAnonymous && Meteor.user().classroom?.student !== true), [])
   const [on, setOn] = useState(null)
   const [note, setNote] = useState('')
   useEffect(() => { if (signedIn) Meteor.callAsync('live.me.get', {}).then((a) => setOn(Boolean(a?.listenInMyCalls)), () => setOn(null)) }, [signedIn])

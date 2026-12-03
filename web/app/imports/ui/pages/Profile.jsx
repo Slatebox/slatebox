@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react'
 import { Meteor } from 'meteor/meteor'
 import { useTracker } from 'meteor/react-meteor-data'
+import { isStudentAccount } from '../../api/common/classroom.mjs'
 import { Link as RouterLink, useSearchParams } from '../router'
 import { Accounts } from 'meteor/accounts-base'
 import { useSetAtom } from 'jotai'
@@ -64,7 +65,11 @@ export default function Profile() {
   const videoElement = useRef(undefined)
 
   const [searchParams, setSearchParams] = useSearchParams()
-  const [tabValue, setTabValue] = React.useState(TABS[searchParams.get('tab')] ?? TABS.profile)
+  // a student account (Slatebox Classes) has nothing to buy: no Credits tab (Pro, top-ups, balances)
+  const student = useTracker(() => isStudentAccount(Meteor.user()), [])
+  const credits = metered && !student
+  const [chosenTab, setTabValue] = React.useState(TABS[searchParams.get('tab')] ?? TABS.profile)
+  const tabValue = chosenTab === 'credits' && !credits ? TABS.profile : chosenTab
   // The account menu's "Credits" can be chosen while the profile is already open.
   useEffect(() => {
     const asked = TABS[searchParams.get('tab')]
@@ -257,7 +262,7 @@ export default function Profile() {
             <Tab label="Profile" value={1} id="scrollable-auto-tab-1" aria-controls="scrollable-auto-tabpanel-1" />
             <Tab label="About you" value="about" id="scrollable-auto-tab-about" aria-controls="scrollable-auto-tabpanel-about" />
             <Tab label="Sign-in" value="sign-in" id="scrollable-auto-tab-sign-in" aria-controls="scrollable-auto-tabpanel-sign-in" />
-            {metered && <Tab label="Credits" value="credits" id="scrollable-auto-tab-credits" aria-controls="scrollable-auto-tabpanel-credits" />}
+            {credits && <Tab label="Credits" value="credits" id="scrollable-auto-tab-credits" aria-controls="scrollable-auto-tabpanel-credits" />}
             {metered && <Tab label="Education" value="education" id="scrollable-auto-tab-education" aria-controls="scrollable-auto-tabpanel-education" />}
             <Tab label="Models" value="ai" id="scrollable-auto-tab-ai" aria-controls="scrollable-auto-tabpanel-ai" />
             <Tab label="Devices" value="devices" id="scrollable-auto-tab-devices" aria-controls="scrollable-auto-tabpanel-devices" />
@@ -475,7 +480,7 @@ export default function Profile() {
             {/* Let the agent listen in my calls (enterprise code, Slatebox Live; nothing elsewhere). */}
             <EnterpriseSlot name="profile.live" />
           </TabPanel>
-          {metered && (
+          {credits && (
             <TabPanel value={tabValue} index="credits">
               <Credits />
             </TabPanel>

@@ -7,7 +7,7 @@ import CONSTANTS from '../../imports/api/common/constants'
 import { GuestViews, SlateAccess, Slates } from '../../imports/api/common/models'
 import { resolveSlateRole, slateVisibility } from '../methods/slate-role.mjs'
 import { canEditNativeSlate } from '../methods/native-slate-save.mjs'
-import { slateProjectRoleOf } from '../projects/access-meteor'
+import { slateInArchive, slateProjectRoleOf } from '../projects/access-meteor'
 import { isLinkUnlocked } from '../link-protection/meteor'
 import { isGuarded, openGuardedRows } from '../link-protection/guard.mjs'
 
@@ -76,6 +76,8 @@ export async function canReadSlate(userId, given, { architectureLink = false } =
 // never plain read access. The owner and whoever may edit always may.
 export async function canCommentSlate(userId, slate) {
   if (!slate) return false
+  // a read-only archive (last term's class) takes no comments either
+  if (await slateInArchive(await withProjectId(slate))) return false
   if (userId && slate.userId === userId) return true
   const user = await viewer(userId)
   if (!user) return false
@@ -87,12 +89,15 @@ export async function canCommentSlate(userId, slate) {
 
 export async function canEditSlate(userId, slate) {
   if (!slate) return false
+  // last term's class is a read-only archive: its slates' owners included, nobody edits them
+  const placed = await withProjectId(slate)
+  if (await slateInArchive(placed)) return false
   if (userId && slate.userId === userId) return true
   const user = await viewer(userId)
   if (!user) return false
   return Boolean(await canEditNativeSlate({
-    access: SlateAccess.rawCollection(), guestViews: GuestViews.rawCollection(), isTeamAdmin, projectRoleOf: slateProjectRoleOf, isLinkUnlocked,
-  }, user, await withProjectId(slate)))
+    access: SlateAccess.rawCollection(), guestViews: GuestViews.rawCollection(), isTeamAdmin, projectRoleOf: slateProjectRoleOf, isLinkUnlocked, inArchive: slateInArchive,
+  }, user, placed))
 }
 
 export async function requireEditableSlate(userId, query) {

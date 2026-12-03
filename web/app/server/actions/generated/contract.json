@@ -21728,6 +21728,89 @@
       }
     },
     {
+      "id": "classes.copyForward",
+      "title": "Copy a class forward",
+      "description": "Copy a class forward to a new term: the teacher's own slates in fromClassId (and its co-teachers'), with their folders, are copied into toClassId, another class they teach. Students' work is never copied, nor the hidden \"Left the class\" folder. Last term's class stays as it was, a read-only archive. Only the class's teacher; a class is copied into the same class once.",
+      "action": "classes.copyForward",
+      "toolset": "classes",
+      "readOnly": false,
+      "destructive": false,
+      "idempotent": false,
+      "openWorld": false,
+      "confirm": false,
+      "principals": [
+        "person",
+        "agent"
+      ],
+      "modes": [
+        "save"
+      ],
+      "idempotency": "optional",
+      "scope": "classes:write",
+      "http": {
+        "method": "POST",
+        "path": "/api/v1/classes/{toClassId}/copy-forward",
+        "pathParams": [
+          "toClassId"
+        ],
+        "queryParams": [],
+        "bodyParams": [
+          "fromClassId"
+        ],
+        "idempotencyKey": "optional"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "fromClassId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$"
+          },
+          "toClassId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$"
+          }
+        },
+        "required": [
+          "fromClassId",
+          "toClassId"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "classId": {
+            "type": "string"
+          },
+          "fromClassId": {
+            "type": "string"
+          },
+          "copied": {
+            "type": "integer"
+          },
+          "folders": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "classId",
+          "copied"
+        ]
+      },
+      "tool": {
+        "name": "copy_class_forward",
+        "title": "Copy a class to a new term",
+        "description": "Copy the teacher's slates from last term's class into this term's class; students' work is not copied.",
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
       "id": "rosters.status",
       "title": "Roster status",
       "description": "The school roster connections the person oversees (Clever, ClassLink, a OneRoster feed, an uploaded file): each one's status, schools, last run with its counts and error code (never anyone's details), the classroom policy, and when a disconnected one's data is deleted.",
@@ -22187,7 +22270,7 @@
     {
       "id": "rosters.setPolicy",
       "title": "Classroom policy",
-      "description": "For whoever oversees a school roster: the classroom policy for its teachers' classes. agents: the agent features students may use (none by default). groupWork: whether classes may show classmates to each other. locked: teachers cannot loosen it. retentionDays: how long last term's classes are kept after the following term ends (30 to 3650).",
+      "description": "For whoever oversees a school roster: the classroom policy for its teachers' classes. agents: the agent features students may use (none by default). groupWork: whether classes may show classmates to each other. locked: teachers cannot loosen it. studentSignIn: students 13 and over may link Google or Microsoft sign-in to their class account (off by default; a district roster only; never under 13). retentionDays: how long last term's classes are kept after the following term ends (30 to 3650).",
       "action": "rosters.setPolicy",
       "toolset": "classes",
       "readOnly": false,
@@ -22215,6 +22298,7 @@
           "agents",
           "groupWork",
           "locked",
+          "studentSignIn",
           "retentionDays"
         ],
         "idempotencyKey": "optional"
@@ -22239,6 +22323,10 @@
           },
           "locked": {
             "type": "boolean"
+          },
+          "studentSignIn": {
+            "type": "boolean",
+            "description": "Students 13 and over may link Google or Microsoft sign-in. Never under 13."
           },
           "retentionDays": {
             "type": "integer",
@@ -33756,6 +33844,7 @@
               "class.studentRemoved",
               "class.joined",
               "class.settingsChanged",
+              "class.copiedForward",
               "roster.connected",
               "roster.synced",
               "roster.disconnected",
@@ -33763,6 +33852,7 @@
               "roster.ageBandSet",
               "roster.studentDeleted",
               "roster.exported",
+              "roster.linked",
               "roster.deleted",
               "project.created",
               "project.renamed",
@@ -34279,6 +34369,7 @@
               "class.studentRemoved",
               "class.joined",
               "class.settingsChanged",
+              "class.copiedForward",
               "roster.connected",
               "roster.synced",
               "roster.disconnected",
@@ -34286,6 +34377,7 @@
               "roster.ageBandSet",
               "roster.studentDeleted",
               "roster.exported",
+              "roster.linked",
               "roster.deleted",
               "project.created",
               "project.renamed",

@@ -4,7 +4,7 @@
 //
 // classes.*   a teacher's classes: list, read one, add one from a reviewed list of names (typed,
 //             pasted or read from a roster picture), add or remove students, a new class code,
-//             sign-in cards, group work.
+//             sign-in cards, group work, copy a class forward to a new term.
 // rosters.*   a district's (or a teacher's own) roster: connect a OneRoster feed, upload a OneRoster
 //             CSV zip, status, sync now, the classroom policy, a school's age band, delete one
 //             student, export everything, disconnect.
@@ -189,6 +189,19 @@ export const classesSetGroupWork = defineAction({
   handler: (principal, input, { deps }) => rosters(deps).setGroupWork(principal, input.classId, input.on),
 })
 
+export const classesCopyForward = defineAction({
+  ...write,
+  id: 'classes.copyForward',
+  title: 'Copy a class forward',
+  description: 'Copy a class forward to a new term: the teacher\'s own slates in fromClassId (and its co-teachers\'), with their folders, are copied into toClassId, another class they teach. Students\' work is never copied, nor the hidden "Left the class" folder. Last term\'s class stays as it was, a read-only archive. Only the class\'s teacher; a class is copied into the same class once.',
+  mounts: { ddp: true, http: { method: 'POST', path: '/classes/{toClassId}/copy-forward', operationId: 'copyClassForward' } },
+  input: { type: 'object', properties: { fromClassId: id, toClassId: id }, required: ['fromClassId', 'toClassId'], additionalProperties: false },
+  output: { type: 'object', properties: { classId: { type: 'string' }, fromClassId: { type: 'string' }, copied: { type: 'integer' }, folders: { type: 'integer' } }, required: ['classId', 'copied'] },
+  audit: INSIDE,
+  tool: { name: 'copy_class_forward', title: 'Copy a class to a new term', description: 'Copy the teacher\'s slates from last term\'s class into this term\'s class; students\' work is not copied.' },
+  handler: (principal, input, { deps }) => rosters(deps).copyForward(principal, input),
+})
+
 export const rostersStatus = defineAction({
   ...read,
   id: 'rosters.status',
@@ -282,7 +295,7 @@ export const rostersSetPolicy = defineAction({
   ...write,
   id: 'rosters.setPolicy',
   title: 'Classroom policy',
-  description: 'For whoever oversees a school roster: the classroom policy for its teachers\' classes. agents: the agent features students may use (none by default). groupWork: whether classes may show classmates to each other. locked: teachers cannot loosen it. retentionDays: how long last term\'s classes are kept after the following term ends (30 to 3650).',
+  description: 'For whoever oversees a school roster: the classroom policy for its teachers\' classes. agents: the agent features students may use (none by default). groupWork: whether classes may show classmates to each other. locked: teachers cannot loosen it. studentSignIn: students 13 and over may link Google or Microsoft sign-in to their class account (off by default; a district roster only; never under 13). retentionDays: how long last term\'s classes are kept after the following term ends (30 to 3650).',
   mounts: { ddp: true, http: { method: 'POST', path: '/rosters/{connectionId}/policy', operationId: 'setRosterPolicy' } },
   input: {
     type: 'object',
@@ -291,6 +304,7 @@ export const rostersSetPolicy = defineAction({
       agents: { type: 'array', maxItems: 20, items: { type: 'string', pattern: '^[a-z][a-z0-9.-]{1,40}$' } },
       groupWork: { type: 'boolean' },
       locked: { type: 'boolean' },
+      studentSignIn: { type: 'boolean', description: 'Students 13 and over may link Google or Microsoft sign-in. Never under 13.' },
       retentionDays: { type: 'integer', minimum: 30, maximum: 3650 },
     },
     required: ['connectionId'],
@@ -347,6 +361,6 @@ export const rostersExport = defineAction({
 })
 
 export default [
-  classesList, classesGet, classesCreate, classesReadPhoto, classesAddStudents, classesRemoveStudent, classesRotateCode, classesCards, classesSetGroupWork,
+  classesList, classesGet, classesCreate, classesReadPhoto, classesAddStudents, classesRemoveStudent, classesRotateCode, classesCards, classesSetGroupWork, classesCopyForward,
   rostersStatus, rostersSync, rostersDisconnect, rostersConnectOneRoster, rostersImportCsv, rostersSetPolicy, rostersSetSchoolBand, rostersDeleteStudent, rostersExport,
 ]

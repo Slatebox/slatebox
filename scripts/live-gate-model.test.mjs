@@ -85,3 +85,15 @@ test('every code the server sends has words in both editions; US spelling and "a
   }
   assert.match(liveWords({ cloud: true }).upgrade, /Slatebox Pro and Business/)
 })
+
+test('a student account (Slatebox Classes): the Listen button hidden, and never an offer, a plan or a price', async () => {
+  const { listenButtonState } = await import('../enterprise/client/live/live-ui-model.mjs')
+  const student = { available: false, code: 'student', plan: null, gate: { manager: true, onTeam: true, proOnSale: true } }
+  for (const cloud of [true, false]) {
+    assert.deepEqual(liveGate({ status: student, cloud, manager: true, onTeam: true, proOnSale: true, billingHere: true }), { code: 'student', text: 'Slatebox Live is off for student accounts.', action: null })
+    assert.deepEqual(listenButtonState({ status: student, cloud, canEdit: true, billingHere: true }), { kind: 'hidden' })
+  }
+  // an agent or a script that asks is told plainly
+  assert.ok(ACCESS_CODES.includes('student') && MESSAGE_CODES.includes('student'))
+  assert.equal(liveMessage('student', { cloud: true }), 'Slatebox Live is off for student accounts.')
+})

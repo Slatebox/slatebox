@@ -15,6 +15,7 @@ import { guardFilter } from '../metering/holds.mjs'
 import { alert, meterOn, meterSettings } from '../metering/meteor'
 import { BILLING_CONTACT_URL } from '../../imports/api/common/contact.mjs'
 import { requireCloudLicense } from '../cloud-lock-meteor'
+import { classroomRefusal } from '../../imports/api/common/classroom.mjs'
 import { growthTopUp } from '../growth/meteor'
 import { probeBuyer, probeMetadata } from '../unlinked-subscriptions.mjs'
 
@@ -115,6 +116,9 @@ export const walletIo = {
 async function walletFor(which, write) {
   const user = await Meteor.userAsync()
   if (!user || user.isAnonymous) throw new Meteor.Error('sign-in', 'Sign in to use a balance.')
+  // a student account (Slatebox Classes) tops up nothing
+  const student = write ? classroomRefusal(user, 'payments') : null
+  if (student) throw new Meteor.Error('classroom_blocked', student)
   if (which === 'team') {
     if (!user.orgId) throw new Meteor.Error('team', 'You are not in a team.')
     if (write && !await Permissions.findOneAsync({ userId: user._id, orgId: user.orgId, claimId: CONSTANTS.claims.admin._id })) {

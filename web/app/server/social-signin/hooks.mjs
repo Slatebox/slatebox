@@ -7,6 +7,7 @@
 //   3. an account: $set services.<service>.*   none: insert a new account (onCreateUser, validateNewUser)
 // So every refusal is decided in 1 and 2, before anything is linked or made.
 import { decideSocialAccount, isSocialService, keepIdentityOnly, socialIdentity, socialIdentityOfNewUser, WORDS } from '../../imports/api/common/social-signin.mjs'
+import { studentSignInRefusal } from '../../imports/api/common/classroom.mjs'
 
 /**
  * deps: {
@@ -41,6 +42,9 @@ export function createSocialHooks({ findUserByEmail, credentialCounts, signInRef
     if (user) {
       if (user.isAnonymous) throw refuse(WORDS.guest)
       if (user.isDisabled) throw refuse(WORDS.disabled)
+      // a student signs in with a linked Google or Microsoft only while their school allows it (and 13 and over)
+      const student = studentSignInRefusal(user, serviceName)
+      if (student) throw refuse(student)
       const refusal = await signInRefusal(user)
       if (refusal) throw refuse(refusal)
       return true

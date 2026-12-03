@@ -5,7 +5,7 @@ import {
   Slates,
 } from '../imports/api/common/models'
 import { createApiTokenService } from './api-token-core.mjs'
-import { slateProjectRoleOf } from './projects/access-meteor'
+import { slateInArchive, slateProjectRoleOf } from './projects/access-meteor'
 
 const apiTokenService = createApiTokenService({
   apiTokens: SlateApiTokens,
@@ -14,6 +14,8 @@ const apiTokenService = createApiTokenService({
   slateAccess: SlateAccess,
   // a token's account in the slate's project: its own and its team's grants only
   projectRoleOf: (slate, user) => slateProjectRoleOf(slate, user, { token: true }),
+  // last term's class: a token reads its slates, never writes them
+  inArchive: slateInArchive,
 })
 
 export default apiTokenService

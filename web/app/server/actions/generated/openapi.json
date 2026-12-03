@@ -4900,6 +4900,7 @@
                 "class.studentRemoved",
                 "class.joined",
                 "class.settingsChanged",
+                "class.copiedForward",
                 "roster.connected",
                 "roster.synced",
                 "roster.disconnected",
@@ -4907,6 +4908,7 @@
                 "roster.ageBandSet",
                 "roster.studentDeleted",
                 "roster.exported",
+                "roster.linked",
                 "roster.deleted",
                 "project.created",
                 "project.renamed",
@@ -5381,6 +5383,7 @@
                       "class.studentRemoved",
                       "class.joined",
                       "class.settingsChanged",
+                      "class.copiedForward",
                       "roster.connected",
                       "roster.synced",
                       "roster.disconnected",
@@ -5388,6 +5391,7 @@
                       "roster.ageBandSet",
                       "roster.studentDeleted",
                       "roster.exported",
+                      "roster.linked",
                       "roster.deleted",
                       "project.created",
                       "project.renamed",
@@ -7131,6 +7135,124 @@
                   "required": [
                     "classId",
                     "name"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Read error.code: 400 invalid_request, 401 unauthorized, 403 insufficient_scope or forbidden, 404 not_found, 409 conflict, 429 rate_limited (see Retry-After).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/classes/{toClassId}/copy-forward": {
+      "post": {
+        "operationId": "copyClassForward",
+        "summary": "Copy a class forward",
+        "description": "Copy a class forward to a new term: the teacher's own slates in fromClassId (and its co-teachers'), with their folders, are copied into toClassId, another class they teach. Students' work is never copied, nor the hidden \"Left the class\" folder. Last term's class stays as it was, a read-only archive. Only the class's teacher; a class is copied into the same class once.",
+        "x-required-scope": "classes:write",
+        "x-slatebox": {
+          "action": "classes.copyForward",
+          "toolset": "classes",
+          "readOnly": false,
+          "destructive": false,
+          "idempotent": false,
+          "openWorld": false,
+          "confirm": false,
+          "principals": [
+            "person",
+            "agent"
+          ],
+          "modes": [
+            "save"
+          ],
+          "idempotency": "optional"
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "toClassId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "description": "Reuse the same key with the same token only to retry one intended write. A different request under a used key answers 409.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[!-~]+$"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Slatebox-Confirm",
+            "required": false,
+            "description": "An agent's save that removes something, changes someone else's notes, rewrites many notes' text or widens access answers 409 confirmation_required. Once the person agrees, send the same request again (same Idempotency-Key) with this header set to details.confirmationId. It works once and expires after 10 minutes.",
+            "schema": {
+              "type": "string",
+              "pattern": "^cf_[A-Za-z0-9]{24}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "fromClassId": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_-]{1,64}$"
+                  }
+                },
+                "required": [
+                  "fromClassId"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "A preview, or the answer to a repeated request with the same key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "classId": {
+                      "type": "string"
+                    },
+                    "fromClassId": {
+                      "type": "string"
+                    },
+                    "copied": {
+                      "type": "integer"
+                    },
+                    "folders": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "classId",
+                    "copied"
                   ]
                 }
               }
@@ -33616,7 +33738,7 @@
       "post": {
         "operationId": "setRosterPolicy",
         "summary": "Classroom policy",
-        "description": "For whoever oversees a school roster: the classroom policy for its teachers' classes. agents: the agent features students may use (none by default). groupWork: whether classes may show classmates to each other. locked: teachers cannot loosen it. retentionDays: how long last term's classes are kept after the following term ends (30 to 3650).",
+        "description": "For whoever oversees a school roster: the classroom policy for its teachers' classes. agents: the agent features students may use (none by default). groupWork: whether classes may show classmates to each other. locked: teachers cannot loosen it. studentSignIn: students 13 and over may link Google or Microsoft sign-in to their class account (off by default; a district roster only; never under 13). retentionDays: how long last term's classes are kept after the following term ends (30 to 3650).",
         "x-required-scope": "classes:write",
         "x-slatebox": {
           "action": "rosters.setPolicy",
@@ -33688,6 +33810,10 @@
                   },
                   "locked": {
                     "type": "boolean"
+                  },
+                  "studentSignIn": {
+                    "type": "boolean",
+                    "description": "Students 13 and over may link Google or Microsoft sign-in. Never under 13."
                   },
                   "retentionDays": {
                     "type": "integer",

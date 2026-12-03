@@ -112,8 +112,10 @@ export default defineAction({
     if (!found?.canRead) throw problem(404, 'not_found', 'Slate not found or unavailable.')
     const presentation = await deps.publishedPresentation(found.slate.shareId)
     // Who may copy: an editor (the owner and team admins included), anyone for a public slate or
-    // a slate whose presentation is public. A view invitation alone has never allowed a copy.
-    if (!found.canEdit && found.slate.options?.isPublic !== true && presentation?.isPublic !== true)
+    // a slate whose presentation is public. A view invitation alone has never allowed a copy. The
+    // owner copies their own slate out of a read-only archive (last term's class) too: it is theirs.
+    const owner = Boolean(principal.userId) && found.slate.userId === principal.userId
+    if (!found.canEdit && !owner && found.slate.options?.isPublic !== true && presentation?.isPublic !== true)
       throw problem(404, 'not_found', 'Slate not found or unavailable.')
     return { source: found.slate, presentation }
   },

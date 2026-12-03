@@ -78,7 +78,11 @@ export function sharedSaveConditions(board, userId) {
 // address carried (?p=<key>).
 // isLinkUnlocked(grant, user): whether this person entered a protected link's password
 // (server/link-protection); without it a password link lets nobody save through it.
-export async function canEditNativeSlate({ access, guestViews, isTeamAdmin, projectRoleOf = null, isLinkUnlocked = null, now = Date.now() }, user, board, guestCollaboratorId, routeKey, { projectKey = null } = {}) {
+//
+// inArchive(board) -> whether the slate sits in a read-only archive (last term's class: projects/project-access.mjs
+// slateInArchive): nobody edits it then, its owner included.
+export async function canEditNativeSlate({ access, guestViews, isTeamAdmin, projectRoleOf = null, isLinkUnlocked = null, inArchive = null, now = Date.now() }, user, board, guestCollaboratorId, routeKey, { projectKey = null } = {}) {
+  if (inArchive && board.projectId && await inArchive(board)) return false
   if (user?._id && board.userId === user._id) return true
   const visibility = slateVisibility(board)
   if (!user?._id && (visibility === 'private' || typeof guestCollaboratorId !== 'string' ||
@@ -109,7 +113,7 @@ const browserActor = (user, request) => user?._id
 // (server/projects/place.mjs checkPlacement); request.projectId names the project (/new?projectId=).
 // isTrashed({ id, shareId }) -> whether a slate in the trash (server/trash) has that id or share id:
 // a first save may take neither, so a deleted slate's address never becomes someone else's slate.
-export async function saveNativeSlate({ slates, saveCore, access, guestViews, isTeamAdmin, projectRoleOf = null, isLinkUnlocked = null, isTrashed = null, placeSlate = null, rememberInvitedEdit, recordGuestEdit, denied, now = Date.now() }, user, request, attempt = 0) {
+export async function saveNativeSlate({ slates, saveCore, access, guestViews, isTeamAdmin, projectRoleOf = null, isLinkUnlocked = null, inArchive = null, isTrashed = null, placeSlate = null, rememberInvitedEdit, recordGuestEdit, denied, now = Date.now() }, user, request, attempt = 0) {
   const snapshot = request?.slate
   const id = snapshot?.options?.id
   if (typeof id !== 'string' || !id.length || !Array.isArray(snapshot.nodes)) throw denied()
@@ -147,7 +151,7 @@ export async function saveNativeSlate({ slates, saveCore, access, guestViews, is
     if (!board || board.userId !== user._id || board.shareId !== snapshot.shareId) throw denied()
   }
 
-  if (!await canEditNativeSlate({ access, guestViews, isTeamAdmin, projectRoleOf, isLinkUnlocked, now }, user, board, request.guestCollaboratorId, request.routeKey,
+  if (!await canEditNativeSlate({ access, guestViews, isTeamAdmin, projectRoleOf, isLinkUnlocked, inArchive, now }, user, board, request.guestCollaboratorId, request.routeKey,
     { projectKey: typeof request.projectKey === 'string' ? request.projectKey : null })) throw denied()
 
   // A workshop slate is edited by people who have joined it. A visitor who has not joined reads it,

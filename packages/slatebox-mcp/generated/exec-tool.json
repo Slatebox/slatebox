@@ -1040,6 +1040,48 @@
       "kind": "write"
     },
     {
+      "name": "copy_class_forward",
+      "title": "Copy a class to a new term",
+      "description": "Copy the teacher's slates from last term's class into this term's class; students' work is not copied.\n\nCopy a class forward. Copy a class forward to a new term: the teacher's own slates in fromClassId (and its co-teachers'), with their folders, are copied into toClassId, another class they teach. Students' work is never copied, nor the hidden \"Left the class\" folder. Last term's class stays as it was, a read-only archive. Only the class's teacher; a class is copied into the same class once.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "fromClassId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$"
+          },
+          "toClassId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$"
+          },
+          "confirm": {
+            "type": "string",
+            "pattern": "^cf_[A-Za-z0-9]{24}$",
+            "description": "The confirmation id from a confirmation_required result, once the person agreed."
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "pattern": "^[!-~]{1,128}$",
+            "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+          }
+        },
+        "required": [
+          "fromClassId",
+          "toClassId"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Copy a class to a new term",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "method": "classes.copyForward",
+      "kind": "write"
+    },
+    {
       "name": "add_class",
       "title": "Add a class",
       "description": "Add a class from a reviewed list of student names; for students under 13 the teacher confirms their school authorized Slatebox.\n\nAdd a class. Add a class without a district: a project in the teacher's own team (made on first use) with the students given (typed, pasted, or read from a roster picture with classes.readPhoto and reviewed). Only first names and last initials are kept. ages is \"under13\" (the default, and what an unknown grade counts as) or \"13+\". For under 13, attest must be true: the teacher confirms \"My school has authorized using Slatebox for my class.\" Answers the class with its class code and QR link, shown once.",
@@ -9667,7 +9709,7 @@
     {
       "name": "set_classroom_policy",
       "title": "Set a school's classroom policy",
-      "description": "Set the classroom policy for a school roster the person looks after.\n\nClassroom policy. For whoever oversees a school roster: the classroom policy for its teachers' classes. agents: the agent features students may use (none by default). groupWork: whether classes may show classmates to each other. locked: teachers cannot loosen it. retentionDays: how long last term's classes are kept after the following term ends (30 to 3650).",
+      "description": "Set the classroom policy for a school roster the person looks after.\n\nClassroom policy. For whoever oversees a school roster: the classroom policy for its teachers' classes. agents: the agent features students may use (none by default). groupWork: whether classes may show classmates to each other. locked: teachers cannot loosen it. studentSignIn: students 13 and over may link Google or Microsoft sign-in to their class account (off by default; a district roster only; never under 13). retentionDays: how long last term's classes are kept after the following term ends (30 to 3650).",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -9688,6 +9730,10 @@
           },
           "locked": {
             "type": "boolean"
+          },
+          "studentSignIn": {
+            "type": "boolean",
+            "description": "Students 13 and over may link Google or Microsoft sign-in. Never under 13."
           },
           "retentionDays": {
             "type": "integer",

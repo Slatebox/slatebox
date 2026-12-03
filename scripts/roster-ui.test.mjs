@@ -6,7 +6,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { classLine, itNote, newVerifier, readClassLink, readFragment, signInProblem, startUrl, SIGNIN_PROBLEMS } from '../web/app/imports/ui/classes/school-signin.mjs'
+import { classLine, copyTargets, itNote, newVerifier, readClassLink, readFragment, signInProblem, startUrl, SIGNIN_PROBLEMS } from '../web/app/imports/ui/classes/school-signin.mjs'
 import { createSchoolSignIn, redirectUriOf } from '../web/app/server/roster/school-signin.mjs'
 import { setRosterVendorApps, rosterVendorApps } from '../web/app/server/roster/vendor-apps.mjs'
 
@@ -108,4 +108,25 @@ test('the routes and pages are wired: /classes in the app, the join pages outsid
   // the empty state offers the three ways in, in plain words
   const page = read('web/app/imports/ui/pages/Classes.jsx')
   for (const words of ['Connect your school (Clever, ClassLink or your SIS)', 'Upload a picture of your roster', 'Type or paste names', 'My school has authorized using Slatebox for my class.']) assert.ok(page.includes(words), words)
+})
+
+test('Copy forward is offered only into the teacher\'s own current classes, and the page says last term is read-only', () => {
+  const classes = [
+    { classId: 'fall', role: 'teacher', projectId: 'p1', lastTerm: true },
+    { classId: 'spring', role: 'teacher', projectId: 'p2' },
+    { classId: 'other-fall', role: 'teacher', projectId: 'p3', lastTerm: true },
+    { classId: 'gone', role: 'teacher', projectId: 'p4', archived: true },
+    { classId: 'co', role: 'coteacher', projectId: 'p5' },
+    { classId: 'waiting', role: 'teacher', projectId: null },
+  ]
+  assert.deepEqual(copyTargets(classes, classes[0]).map((c) => c.classId), ['spring'])
+  assert.deepEqual(copyTargets(classes, classes[4]), [], 'a co-teacher copies nothing forward')
+  assert.deepEqual(copyTargets(classes, { classId: 'x', role: 'student', projectId: 'p9' }), [])
+  assert.deepEqual(copyTargets([classes[0]], classes[0]), [], 'no other class: no button')
+  const page = read('web/app/imports/ui/pages/Classes.jsx')
+  assert.match(page, /\{targets\.length > 0 && <Button size="small" onClick=\{\(\) => setCopying\(true\)\}>Copy forward<\/Button>\}/)
+  assert.match(page, /Meteor\.callAsync\('classes\.copyForward', \{ fromClassId: cls\.classId, toClassId: to \}\)/)
+  assert.match(page, /This class is from a past term and is read-only\./)
+  // the district's switch for students' Google or Microsoft sign-in shows only on a district roster
+  assert.match(page, /\{row\.scope === 'district' && <FormControlLabel[^\n]*studentSignIn: e\.target\.checked/)
 })

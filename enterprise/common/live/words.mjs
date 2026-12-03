@@ -32,6 +32,8 @@ const COMMON = Object.freeze({
   privacy: 'Audio is never stored. The agent never quotes anyone, never guesses at feelings and never learns voices. Slatebox never uses a call to train models.',
   zoomImport: 'Turn a past Zoom meeting into a slate',
   needsAccount: 'Sign up or sign in to let the agent listen to calls.',
+  // a student account (Slatebox Classes): never offered, so this is said only to an agent or a script that asks
+  student: 'Slatebox Live is off for student accounts.',
   needsConfirmedEmail: 'Confirm your email address to let the agent listen to calls.',
   noEdit: 'You need to be able to edit this slate to let the agent build it from a call.',
   mustTell: 'Tell the room first: everyone in the call must know the agent is listening.',
@@ -100,7 +102,7 @@ const SELF_HOST = Object.freeze({
 
 // liveMessage's codes: entitlement.mjs ACCESS_CODES, allowance.mjs admitSession, and the status's own
 export const MESSAGE_CODES = Object.freeze([
-  'needs-account', 'needs-confirmed-email', 'needs-plan', 'held', 'budget', 'allowance-off', 'allowance-used', 'no-provider', 'no-edit', 'turned-off',
+  'needs-account', 'needs-confirmed-email', 'needs-plan', 'student', 'held', 'budget', 'allowance-off', 'allowance-used', 'no-provider', 'no-edit', 'turned-off',
   // the team's, the person's own and the administrator's switches (enterprise/server/live/team-settings.mjs)
   'team-off', 'not-starter', 'blocked-domain', 'provider-blocked', 'person-off',
 ])
@@ -113,6 +115,7 @@ export function liveMessage(code, { cloud = false, plan = null, lapsed = false, 
   const words = cloud ? CLOUD : SELF_HOST
   switch (code) {
     case 'needs-account': return words.needsAccount
+    case 'student': return words.student
     case 'needs-confirmed-email': return words.needsConfirmedEmail
     case 'no-edit': return words.noEdit
     case 'no-provider': return words.noProvider

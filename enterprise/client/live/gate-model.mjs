@@ -52,6 +52,8 @@ export function liveGate({ status, cloud, manager = false, onTeam = false, proOn
   const text = liveMessage(code, { cloud, plan: status.plan ?? null, lapsed: Boolean(status.lapsed) }) || liveWords({ cloud }).noProvider
   let action = null
   let more = null
+  // a student account (Slatebox Classes): the plain sentence only, never an offer (the Listen button is hidden for it)
+  if (code === 'student') return { code, text, action: null }
   if (code === 'needs-account') action = { kind: 'link', to: SIGN_UP_PATH, label: 'Sign up' }
   else if (cloud && code === 'needs-plan') {
     action = upgradeAction({ manager: Boolean(manager), onTeam: Boolean(onTeam), proOnSale: Boolean(proOnSale), billingHere: Boolean(billingHere) })

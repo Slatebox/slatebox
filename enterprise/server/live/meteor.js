@@ -134,7 +134,7 @@ Accounts.onLogin(async (attempt) => {
   } catch { /* signed in; Zoom asks for a code again next time */ }
 })
 Accounts.onLoginFailure((attempt) => pendingPairs.refused(attempt))
-const PERSON_FIELDS = { _id: 1, isAnonymous: 1, isDisabled: 1, emails: 1, orgId: 1, isOrgOwner: 1, pro: 1, profile: 1, liveListenOff: 1, education: 1 }
+const PERSON_FIELDS = { _id: 1, isAnonymous: 1, isDisabled: 1, emails: 1, orgId: 1, isOrgOwner: 1, pro: 1, profile: 1, liveListenOff: 1, education: 1, 'classroom.student': 1 }
 const DAY_MS = 86400_000
 
 // A team's owner, or a member holding the team's admin claim.

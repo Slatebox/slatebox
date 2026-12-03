@@ -451,3 +451,15 @@ test('the page waits for the guest flag before deciding a provider\'s sign-in ma
   const client = read('imports/api/client/social-signin.js')
   assert.match(client, /if \(!user \|\| typeof user\.isAnonymous !== 'boolean'\) return\s+computation\.stop\(\)\s+if \(!isMember\(user\)\) return/)
 })
+
+test('login handler: a student signs in with a linked Google or Microsoft only while the district allows it, 13 and over', async () => {
+  const teen = { _id: 's1', isAnonymous: false, classroom: { student: true, ageBand: '13-17', signIn: true }, services: { google: { id: 'g-s1' } } }
+  const w = world({ users: [teen] })
+  assert.equal((await updateOrCreate(w, 'google', googleData({ id: 'g-s1', email: 'sam@school.example' }))).userId, 's1')
+  // the district turns it off: the linked Google no longer signs in
+  teen.classroom.signIn = false
+  await assert.rejects(updateOrCreate(w, 'google', googleData({ id: 'g-s1', email: 'sam@school.example' })), /has not turned on Google or Microsoft sign-in/)
+  // under 13, never, whatever the district says
+  const young = { _id: 's2', isAnonymous: false, classroom: { student: true, ageBand: 'under13', signIn: true }, services: { microsoft: { id: 'm-s2' } } }
+  await assert.rejects(updateOrCreate(world({ users: [young] }), 'microsoft', { id: 'm-s2', mail: 'kid@school.example' }), /Students under 13/)
+})

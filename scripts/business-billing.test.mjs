@@ -535,3 +535,16 @@ test('sign-ins: only a team billed through Stripe is counted, at most once per w
   assert.match(src, /if \(billedThroughStripe\(org\)\) recountAfterSignIn\(user\.orgId\)/)
   assert.doesNotMatch(src, /Accounts\.onLogin\(\(\{ user \}\) => \{\n\s+if \(user\?\.orgId && !user\.isAnonymous\) membersChanged/)
 })
+
+test('a student account (Slatebox Classes) is never a Business seat, joined or not', () => {
+  const teacher = { emails: [{ address: 't@x.test', verified: true }] }
+  const students = [
+    { classroom: { student: true }, services: { resume: { loginTokens: [{ when: new Date() }] } } }, // signed in with a card
+    { classroom: { student: true }, emails: [{ address: 's@x.test', verified: true }] },
+  ]
+  assert.equal(billableMembers([teacher, ...students]), 1)
+  assert.equal(billableMembers([teacher, { emails: [{ address: 'u@x.test', verified: true }] }]), 2)
+  // the Mongo count reads the flag
+  const source = readFileSync(new URL('../web/app/server/business-billing.mjs', import.meta.url), 'utf8')
+  assert.match(source, /'classroom\.student': 1/)
+})

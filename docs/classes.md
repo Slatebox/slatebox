@@ -18,14 +18,21 @@ Until the Clever or ClassLink app is entered, no Clever or ClassLink button show
 ## How students sign in
 
 - **Under 13 (or grade unknown):** a printed sign-in card with a QR code, one per student. No email. Printing again makes new cards and the old ones stop working.
-- **13 and over:** the class code or QR link, then they pick their name (once). After that, their card.
+- **13 and over:** the class code or QR link, then they pick their name (once). After that, their card. Where the district allows it (Classes › School rosters › "Students 13 and over may link Google or Microsoft sign-in", or `rosters.setPolicy` `studentSignIn`), a student 13 and over may link their Google or Microsoft sign-in to their class account in Profile › Sign-in. Never under 13 (or grade unknown), never another provider, and never from a teacher's own roster (typed names, their own file): only a district roster turns it on. When the district turns it off again, the linked sign-in stops working at once.
 - **Clever and ClassLink districts:** the Clever Portal, Instant Login, "Log in with Clever", or a ClassLink LaunchPad tile. A new launch replaces whoever was signed in on the device.
 
 A teacher adding students under 13 without a district ticks "My school has authorized using Slatebox for my class." The tick is kept with the teacher, the time and the wording's version.
 
 ## What a student account cannot do
 
-Checked on the server today: agents (unless the school switches chosen ones on), publishing a slate or making a link to it, sharing a project or inviting people to it, API, MCP and CLI tokens (a student's token never acts), and making teams. In the teacher's team a student holds no team claims, so the teammates list and team admin rights never reach them, and the team's team-wide project grants are left out for them. The rule is `imports/api/common/classroom.mjs`; payments, Slatebox Live and analytics are listed there and still need their own checks.
+Checked on the server: agents (unless the school switches chosen ones on), publishing a slate or making a link to it, sharing a project or inviting people to it, API, MCP and CLI tokens (a student's token never acts), and making teams. In the teacher's team a student holds no team claims, so the teammates list and team admin rights never reach them, and the team's team-wide project grants are left out for them. The rule is `imports/api/common/classroom.mjs`.
+
+No payments, upgrades, Slatebox Live or pricing, anywhere:
+
+- The app never draws a pay sheet, Get Pro, Business, top-up, upgrade note or Credits tab for a student account (`paymentsHere()` is false for it; its flag comes with the account on every page). A refusal's words show without a pay button.
+- The server refuses every checkout, card and top-up for a student account (`classroom_blocked`).
+- Slatebox Live is off for student accounts on every server (`liveAccess` code `student`): the Listen button and the profile switch are hidden, and nothing offers a plan.
+- A student account is never a Business seat (`billableMember`), and is left out of the growth counts (no visit, step or prompt is recorded for it).
 
 ## What is kept
 
@@ -36,13 +43,15 @@ Checked on the server today: agents (unless the school switches chosen ones on),
 
 ## Syncs
 
-A full sync when a roster connects, then daily, plus Sync now. The same roster twice changes nothing. A sync that cannot read the roster archives nothing. A student who leaves loses access at once; their work waits 30 days and comes back if they return. A district admin may delete one student now, and the next sync never makes them again. When a term ends, the class turns read-only with a "Last term" badge.
+A full sync when a roster connects, then daily, plus Sync now. The same roster twice changes nothing. A sync that cannot read the roster archives nothing. A student who leaves loses access at once; their work waits 30 days and comes back if they return. A district admin may delete one student now, and the next sync never makes them again. When a term ends, the class turns into a read-only archive with a "Last term" badge: nobody edits, comments on, adds to, renames or shares it, its teacher included, on any surface (the canvas, the save, the live room, API and MCP tokens). Its teacher may still open it, copy their own slates out of it, and delete it.
+
+**Copy forward:** on Classes, a past term's class shows Copy forward when the teacher has a current class to copy into. It copies the teacher's and co-teachers' slates, with their folders, into the class they pick (`classes.copyForward`, tool `copy_class_forward`). Students' work and the hidden "Left the class" folder are never copied, and last term's class stays as it was. Only the class's teacher copies it, and a class is copied into the same class once.
 
 Disconnecting a roster ends its students' access at once. 30 days later the sweep deletes every student account, class, slate and attempt it made, and the district admin can download a deletion confirmation. Teacher accounts are kept.
 
 ## Actions (UI, API, CLI and MCP)
 
-`classes.list`, `classes.get`, `classes.create`, `classes.readPhoto`, `classes.addStudents`, `classes.removeStudent`, `classes.rotateCode`, `classes.cards`, `classes.setGroupWork`, `rosters.status`, `rosters.sync`, `rosters.disconnect`, `rosters.importCsv`, `rosters.setPolicy`, `rosters.setSchoolBand`, `rosters.deleteStudent`, `rosters.export`. Token scopes: `classes:read`, `classes:write`. `rosters.connectOneRoster` is in the app only, because a person pastes the feed's secret.
+`classes.list`, `classes.get`, `classes.create`, `classes.readPhoto`, `classes.addStudents`, `classes.removeStudent`, `classes.rotateCode`, `classes.cards`, `classes.setGroupWork`, `classes.copyForward`, `rosters.status`, `rosters.sync`, `rosters.disconnect`, `rosters.importCsv`, `rosters.setPolicy`, `rosters.setSchoolBand`, `rosters.deleteStudent`, `rosters.export`. Token scopes: `classes:read`, `classes:write`. `rosters.connectOneRoster` is in the app only, because a person pastes the feed's secret.
 
 ## Setting up Clever and ClassLink (operator)
 

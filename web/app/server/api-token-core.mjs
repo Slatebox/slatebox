@@ -57,6 +57,8 @@ export function createApiTokenService({
   // (slate, { _id }) -> the account's role in the slate's project (drive) through its own and its
   // team's grants: never a drive link, never a team admin's rights (server/projects/access-meteor.js)
   projectRoleOf = null,
+  // (slate) -> whether the slate sits in a read-only archive (last term's class): a token reads it, never writes it
+  inArchive = null,
   now = Date.now,
   randomBytesImpl = randomBytes,
 }) {
@@ -194,9 +196,11 @@ export function createApiTokenService({
     // slate's project); ordinary public canvases retain their established default role for a
     // signed-in account on the bare URL.
     const projectEdits = projectRoleToSlateRole(projectRole) === 'EDIT'
-    const canEdit =
+    const archived = Boolean(inArchive && slate.projectId && await inArchive(slate))
+    if (archived && role) role = 'READ'
+    const canEdit = !archived && (
       isOwner ||
-      (role === 'EDIT' && Boolean(token.userId) && (slate.creative?.model?.kind !== 'workshop' || Boolean(member) || projectEdits))
+      (role === 'EDIT' && Boolean(token.userId) && (slate.creative?.model?.kind !== 'workshop' || Boolean(member) || projectEdits)))
     const access = { role: role || null, canEdit, isOwner, linkRole, grantKey: member?.accessKey ?? null }
     return { slate, authorized: write ? canEdit : Boolean(role), access }
   }

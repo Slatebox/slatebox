@@ -117,10 +117,13 @@ const movingIntoTeam = (user, orgId) => {
  * own Slatebox Pro is live. Their Pro already pays for their agent and calls, and the team's pool
  * leaves them out while it runs (metering/pool.mjs teamPool), so a seat would buy them nothing:
  * no double billing. A member whose Pro is being moved into this team is a seat from then on.
- * A verified teacher or staff member (free Slatebox Pro for education) is no seat either.
+ * A verified teacher or staff member (free Slatebox Pro for education) is no seat either, and a student account
+ * (Slatebox Classes) is never a seat.
  */
 export function billableMember(user, { orgId = null, now = Date.now() } = {}) {
   if (!acceptedMember(user)) return false
+  // a student account (Slatebox Classes) is never a seat: a school is never billed for its students
+  if (user.classroom?.student === true) return false
   if (movingIntoTeam(user, orgId)) return true
   return !proActive(user.pro, now) && !educationActive(user.education, now)
 }
@@ -138,7 +141,7 @@ export function billableMembers(users, { orgId = null, now = Date.now(), include
 
 // The Mongo fields billableMember reads (methods/business.js countMembers).
 export const MEMBER_FIELDS = Object.freeze({
-  isAnonymous: 1, isDisabled: 1, emails: 1, 'services.password.bcrypt': 1, 'services.password.argon2': 1, 'services.resume.loginTokens.when': 1,
+  isAnonymous: 1, isDisabled: 1, emails: 1, 'classroom.student': 1, 'services.password.bcrypt': 1, 'services.password.argon2': 1, 'services.resume.loginTokens.when': 1,
   'pro.status': 1, 'pro.hold': 1, 'pro.currentPeriodEnd': 1, 'pro.subscriptionId': 1, 'pro.moveToBusiness.orgId': 1, 'pro.moveToBusiness.proSubscriptionId': 1,
   'education.status': 1, 'education.expiresAt': 1,
 })

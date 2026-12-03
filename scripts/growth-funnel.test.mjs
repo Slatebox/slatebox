@@ -567,3 +567,13 @@ test('agent starters: "starter shown" and "starter used" count once per account,
   assert.equal(await funnel.step({ userId: 'g', step: 'agent', kind: 'library-board' }), true)
   assert.equal(count('agent', 'direct', null), 1)
 })
+
+test('a student account (Slatebox Classes) is never counted: no visit, no landing, no step, no people row', async () => {
+  const { funnel, stores } = setup({ accounts: { s1: { createdAt: new Date(T0), isAnonymous: false, classroom: { student: true } } } })
+  const out = await funnel.visit({ userId: 's1', input: { source: 'made-with', first: true, tagged: true, tagSource: 'made-with', since: '2026-11-27' } })
+  assert.deepEqual(out.counted, [])
+  assert.equal(await funnel.step({ userId: 's1', step: 'slate' }), false)
+  assert.equal(stores.people.rows.size, 0)
+  assert.equal(stores.days.rows.size, 0)
+  assert.equal(stores.events.rows.size, 0)
+})

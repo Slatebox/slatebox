@@ -42,6 +42,11 @@ const refuse = (status, code, message) => {
   throw new RosterError(status, code, message)
 }
 const accessId = (userId, projectId) => `user_${userId}_${projectId}`
+// what a school's policy puts on its students' accounts: the agent features they may use, and whether
+// those 13 and over may link Google or Microsoft sign-in (classroom.mjs studentSignInRefusal)
+const studentSwitches = (policy) => ({ agents: Array.isArray(policy?.agents) ? policy.agents : [], signIn: policy?.studentSignIn === true })
+// a copy forward copies at most this many slates and folders
+const COPY_FORWARD_MAX = 500
 const isId = (value) => typeof value === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(value)
 
 export function createRosterService({ stores, io }) {
@@ -170,7 +175,8 @@ export function createRosterService({ stores, io }) {
       first: identity.first,
       last: identity.last,
       email: identity.role === 'student' ? null : identity.email,
-      classroom: identity.role === 'student' ? { student: true, ageBand: identity.ageBand || 'unknown', source: connection.source } : null,
+      // a new student follows the school's switches from the start (setPolicy keeps them in step after)
+      classroom: identity.role === 'student' ? { student: true, ageBand: identity.ageBand || 'unknown', source: connection.source, ...studentSwitches(connection.policy) } : null,
     })
     await identities.updateOne({ connectionId: connection._id, externalId: identity.externalId }, { $set: { userId, createdByRoster: true } })
     return userId
@@ -484,7 +490,7 @@ export function createRosterService({ stores, io }) {
       lastRunAt: row.lastRunAt ? new Date(row.lastRunAt).toISOString() : null,
       lastError: row.lastError || null,
       lastRun: lastRun ? { ok: lastRun.ok === true, counts: lastRun.counts || null, error: lastRun.error || null, finishedAt: lastRun.finishedAt ? new Date(lastRun.finishedAt).toISOString() : null } : null,
-      policy: { agents: row.policy?.agents || [], groupWork: row.policy?.groupWork === true, locked: row.policy?.locked !== false },
+      policy: { agents: row.policy?.agents || [], groupWork: row.policy?.groupWork === true, locked: row.policy?.locked !== false, studentSignIn: row.policy?.studentSignIn === true },
       retentionDays: row.retentionDays || RETENTION_DAYS,
       disconnectedAt: row.disconnectedAt ? new Date(row.disconnectedAt).toISOString() : null,
       deleteAfter: row.disconnectedAt ? new Date(new Date(row.disconnectedAt).valueOf() + RETENTION_DAYS * DAY_MS).toISOString() : null,
@@ -533,20 +539,29 @@ export function createRosterService({ stores, io }) {
   }
 
   /** The classroom policy a district sets for its teachers' classes; locked means teachers cannot loosen it. */
-  async function setPolicy(principal, connectionId, { agents, groupWork, locked, retentionDays }) {
+  async function setPolicy(principal, connectionId, { agents, groupWork, locked, retentionDays, studentSignIn }) {
     const connection = await connectionFor(principal, connectionId)
     const set = {}
     if (agents !== undefined) set['policy.agents'] = [...new Set(agents)].slice(0, 20)
     if (groupWork !== undefined) set['policy.groupWork'] = groupWork === true
     if (locked !== undefined) set['policy.locked'] = locked === true
+    if (studentSignIn !== undefined) {
+      // the district decides: a teacher's own roster (typed names, their own file) never turns it on
+      if (studentSignIn === true && (connection.scope || 'district') !== 'district') refuse(403, 'district_only', 'Only a school district\'s roster can let students link Google or Microsoft sign-in.')
+      set['policy.studentSignIn'] = studentSignIn === true
+    }
     if (retentionDays !== undefined) {
       if (!Number.isInteger(retentionDays) || retentionDays < RETENTION_DAYS || retentionDays > 3650) refuse(400, 'invalid_request', `Retention is ${RETENTION_DAYS} to 3650 days.`)
       set.retentionDays = retentionDays
     }
     await connections.updateOne({ _id: connection._id }, { $set: set })
-    // a student's account follows the district's agent switches
-    if (agents !== undefined) {
-      for (const row of await identityRows(connection._id)) if (row.role === 'student' && row.userId) await users.updateOne({ _id: row.userId }, { $set: { 'classroom.agents': set['policy.agents'] } })
+    // a student's account follows the district's switches: its agent features, and Google or Microsoft sign-in (13 and over)
+    const follow = {
+      ...(agents !== undefined && { 'classroom.agents': set['policy.agents'] }),
+      ...(studentSignIn !== undefined && { 'classroom.signIn': set['policy.studentSignIn'] }),
+    }
+    if (Object.keys(follow).length) {
+      for (const row of await identityRows(connection._id)) if (row.role === 'student' && row.userId) await users.updateOne({ _id: row.userId }, { $set: follow })
     }
     await record({ action: 'roster.policyChanged', actor: { kind: 'person', userId: principal.userId }, target: { type: 'connection', id: connection._id, name: connection.name }, details: { scope: 'classroom' } })
     return connectionView((await connections.findOne({ _id: connection._id })), null)
@@ -788,6 +803,57 @@ export function createRosterService({ stores, io }) {
     return classView(row._id, principal.userId)
   }
 
+  /**
+   * Copy forward: the teacher's slates in one class (last term's, usually) are copied into another class of theirs
+   * (the new term's), folders as they were. Only the teacher's and co-teachers' slates: never a student's work, and
+   * never the hidden "Left the class" folder. The source class is only read, so a read-only archive can be copied.
+   * A class is copied into the same class once. → { classId, fromClassId, copied, folders }
+   */
+  async function copyForward(principal, { fromClassId, toClassId }) {
+    const from = await classOf(principal, fromClassId)
+    const to = await classOf(principal, toClassId)
+    // the copies are the teacher's own slates in their own team: only the class's teacher copies, never a co-teacher
+    if (from.teacherUserId !== principal.userId || to.teacherUserId !== principal.userId) refuse(403, 'teacher_only', 'Only the class\'s teacher can copy it forward.')
+    if (from._id === to._id) refuse(400, 'invalid_request', 'Pick another class to copy into.')
+    if (to.readOnly === true || to.archivedAt) refuse(409, 'read_only', 'That class is from a past term. Copy into this term\'s class.')
+    if (!from.projectId || !to.projectId) refuse(409, 'not_ready', 'That class has no project yet. Try again after the next sync.')
+    if ((to.copiedFrom || []).includes(from._id)) refuse(409, 'already_copied', `${from.name} is already copied into ${to.name}.`)
+    if (!io.copySlate) refuse(503, 'unavailable', 'Copying classes is not available on this server.')
+    const teacher = await users.findOne({ _id: principal.userId }, { projection: { _id: 1, orgId: 1, profile: 1 } })
+    // the folders to copy: every one under the class, less the hidden ones (Left the class) and whatever is inside them
+    const tree = await projects.find({ rootId: from.projectId }).toArray()
+    const skipped = new Set(tree.filter((row) => row._id !== from.projectId && (row.hidden === true || row.managedBy?.key === LEFT_KEY)).map((row) => row._id))
+    const kept = new Map([[from.projectId, to.projectId]])
+    const folders = tree.filter((row) => row._id !== from.projectId).sort((a, b) => (a.depth || 0) - (b.depth || 0))
+    const pending = []
+    for (const row of folders) {
+      if (skipped.has(row._id) || skipped.has(row.parentId) || !kept.has(row.parentId)) {
+        skipped.add(row._id)
+        continue
+      }
+      const _id = io.newId()
+      kept.set(row._id, _id)
+      pending.push({ _id, ownerId: teacher._id, orgId: to.orgId, rootId: to.projectId, parentId: kept.get(row.parentId), depth: row.depth || 1, name: row.name, description: row.description || '', color: row.color ?? null, created: at(), lastSaved: at(), sharingRevision: 0, recipesPaused: false })
+    }
+    // a student's slates stay where they are: only work by people who are not student accounts is copied
+    const inside = await slates.find({ projectId: { $in: [...kept.keys()] } }).toArray()
+    const owners = [...new Set(inside.map((slate) => slate.userId).filter(Boolean))]
+    const studentIds = new Set((await users.find({ _id: { $in: owners }, 'classroom.student': true }, { projection: { _id: 1 } }).toArray()).map((u) => u._id))
+    const copying = inside.filter((slate) => slate.userId && !studentIds.has(slate.userId))
+    if (copying.length + pending.length > COPY_FORWARD_MAX) refuse(409, 'too_many', `A class copies forward at most ${COPY_FORWARD_MAX} slates and folders at once.`)
+    // marked first, so a second copy of the same class (a double click, a retry) is refused, not doubled
+    const marked = await classes.updateOne({ _id: to._id, copiedFrom: { $ne: from._id } }, { $push: { copiedFrom: from._id } })
+    if (!marked.matchedCount) refuse(409, 'already_copied', `${from.name} is already copied into ${to.name}.`)
+    for (const folder of pending) await projects.insertOne(folder)
+    let copied = 0
+    for (const slate of copying) {
+      await io.copySlate({ source: slate, owner: teacher, projectId: kept.get(slate.projectId), orgId: to.orgId })
+      copied += 1
+    }
+    await record({ action: 'class.copiedForward', orgId: to.orgId, actor: { kind: 'person', userId: principal.userId }, target: { type: 'project', id: to.projectId, name: to.name }, details: { from: from.name, count: copied } })
+    return { classId: to._id, fromClassId: from._id, copied, folders: pending.length }
+  }
+
   // ---------- joining (students) ----------
 
   async function classByCode(code) {
@@ -993,7 +1059,7 @@ export function createRosterService({ stores, io }) {
 
   return Object.freeze({
     run, connectOneRoster, importCsv, syncNow, status, disconnect, setPolicy, setSchoolBand, deleteStudent, exportAll, deletionConfirmation,
-    createClass, readPhoto, listClasses, rotateCode, cards, addStudents, removeStudent, setGroupWork,
+    createClass, readPhoto, listClasses, rotateCode, cards, addStudents, removeStudent, setGroupWork, copyForward,
     lookupCode, claimSeat, signInWithCard, signInRostered, linkAccount, upsertVendorDistrict, vendorDropped,
     dueForSync, sweep, teacherTeam,
     classView: (principal, classId) => classOf(principal, classId).then((row) => classView(row._id, principal.userId)),

@@ -7,6 +7,7 @@
 // script) nothing here runs: an agent never connects or removes how its person signs in.
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
 import { PROVIDERS, isSocialService, keepIdentityOnly } from '../../imports/api/common/social-signin.mjs'
+import { studentSignInRefusal } from '../../imports/api/common/classroom.mjs'
 import {
   CONNECT_MS, CONNECT_REFUSALS, CONNECT_WORDS, connectedProviders, countWaysIn, emptyMistakeAccount, isRecent, maskEmail, mayDisconnect, probeAddress, probeIdentityId, waysIn,
 } from '../../imports/api/common/signin-methods.mjs'
@@ -89,6 +90,12 @@ export function createConnectCore(deps) {
     if (refusal) fail('sso', refusal)
   }
 
+  // A student account (Slatebox Classes): Google or Microsoft only, 13 and over, while their school allows it.
+  function studentRules(user, service) {
+    const refusal = studentSignInRefusal(user, service)
+    if (refusal) fail('student', refusal)
+  }
+
   async function ways(user) {
     const tally = await counts(user._id)
     return waysIn(user, { passkeys: tally?.passkeys || 0, emailLink: await emailLink(user) })
@@ -149,7 +156,8 @@ export function createConnectCore(deps) {
       for (const service of Object.keys(PROVIDERS)) {
         const data = user.services?.[service]
         const connected = current.providers.includes(service)
-        const isConfigured = !ssoOnly() && Boolean(await configured(service))
+        // a student is shown only what they may link (no button that would only refuse them)
+        const isConfigured = !ssoOnly() && !studentSignInRefusal(user, service) && Boolean(await configured(service))
         if (!connected && !isConfigured) continue
         providers.push({
           service,
@@ -177,6 +185,7 @@ export function createConnectCore(deps) {
       const user = await member(ctx)
       if (!isSocialService(service)) fail('not-configured')
       await ssoRules(user)
+      studentRules(user, service)
       if (!(await configured(service))) fail('not-configured')
       await requireRecent(ctx, user)
       if (connectedProviders(user).includes(service)) fail('already-connected')
@@ -206,6 +215,7 @@ export function createConnectCore(deps) {
       if (!(await intents.claim(id))) fail('expired')
       if (intent.error) fail('provider-error')
       await ssoRules(user)
+      studentRules(user, intent.service)
       await requireRecent(ctx, user)
       const service = intent.service
       const data = intent.identity
@@ -239,6 +249,7 @@ export function createConnectCore(deps) {
       if (!fits(intent, user, ctx) || !intent.mergeWith || !intent.mergeOfferedAt || intent.mergedAt) fail('expired')
       if (ageOf(intent.mergeOfferedAt, now()) > CONNECT_MS) fail('expired')
       await ssoRules(user)
+      studentRules(user, intent.service)
       await requireRecent(ctx, user)
       if (!(await intents.claimMerge(id))) fail('expired')
       const service = intent.service

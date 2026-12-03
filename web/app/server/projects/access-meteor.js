@@ -22,3 +22,7 @@ export const projectAccess = createProjectAccess({
 //   projectKey: a drive link's key the address carried (?p=<key>); token: an API token's account
 export const slateProjectRoleOf = (board, user, { projectKey = null, token = false, publicView = true } = {}) =>
   projectAccess.slateProjectRole(board, user, { linkKey: typeof projectKey === 'string' ? projectKey : null, token, publicView })
+
+// Whether a slate sits in a read-only archive (last term's class): no door lets anyone edit it, its owner included
+// (methods/native-slate-save.mjs canEditNativeSlate inArchive, common/slate-open-role.mjs, api-token-core.mjs).
+export const slateInArchive = (board) => projectAccess.slateInArchive(board)

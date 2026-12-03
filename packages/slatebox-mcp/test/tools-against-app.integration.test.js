@@ -268,6 +268,8 @@ async function instance(t) {
     readers: { csv: (bytes) => readOneRosterZip(bytes) },
     readPhoto: async () => ({ className: "Room 4", period: "", people: [{ first: "Maya", last: "R" }] }),
     deleteAccount: async (userId) => rosterStore.users.deleteOne({ _id: userId }),
+    // copy forward (classes.copyForward): a slate copied into the new class, as the teacher's
+    async copySlate({ source, owner, projectId, orgId }) { const _id = `copy${(rosterIds += 1)}`; await rosterStore.slates.insertOne({ ...source, _id, userId: owner._id, projectId, orgId }); return { slateId: _id }; },
   } });
   const registry = createAppRegistry({ infographics: true, rooms: true, deps: {
     rooms,
@@ -581,7 +583,7 @@ async function instance(t) {
   };
   const stored = async (shareId) => slates.findOne({ shareId });
   const texts = async () => (await stored("canvas")).nodes.map((n) => n.options.text);
-  return { client, exec, ok, confirmed, called, stored, texts, invites, transfers, deckRow, restyles, planned, comments, deletedSlates, protections, handedOff, projectsWorld, rooms, roomFiles };
+  return { client, exec, ok, confirmed, called, stored, texts, invites, transfers, deckRow, restyles, planned, comments, deletedSlates, protections, handedOff, projectsWorld, rooms, roomFiles, rosterStore };
 }
 
 // Every canvas edit names the revision it was made on (required since release/agentic): the
@@ -633,7 +635,7 @@ test("canvas edits change exactly the notes they name, and only when saved", asy
 });
 
 test("every client method succeeds against the app, and refusals keep status, code and details", async (t) => {
-  const { ok, exec, confirmed, called, stored, texts, invites, transfers, deckRow, restyles, planned, comments, deletedSlates, protections, handedOff, projectsWorld, rooms, roomFiles } = await instance(t);
+  const { ok, exec, confirmed, called, stored, texts, invites, transfers, deckRow, restyles, planned, comments, deletedSlates, protections, handedOff, projectsWorld, rooms, roomFiles, rosterStore } = await instance(t);
 
   const created = await ok(`return slatebox.slates.create({ brief: "Request -> Review", kind: "diagram" })`);
   assert.equal(created.shareId, "created");
@@ -1303,6 +1305,12 @@ return { drawn: revealed.drawn, counts: revealed.results.rows.map((r) => r.count
   assert.match((await done(`return slatebox.classes.rotateCode({ classId: ${ROOM} })`)).code, /^[2-9A-Z]{3}-[2-9A-Z]{3}$/);
   assert.equal((await done(`return slatebox.classes.cards({ classId: ${ROOM} })`)).cards.length, 2);
   assert.equal((await done(`return slatebox.classes.setGroupWork({ classId: ${ROOM}, on: true })`)).groupWork, true);
+  // copy forward (2026-12-03): the teacher's slates in Room 4, not students' work, into another class of theirs
+  const next = await done(`return slatebox.classes.create({ name: "Room 5", ages: "13+" })`);
+  const project = (await rosterStore.classes.findOne({ _id: room.classId })).projectId;
+  await rosterStore.slates.insertOne({ _id: "lesson", userId: "owner", projectId: project, options: { name: "Lesson 1" } });
+  const forward = await done(`return slatebox.classes.copyForward({ fromClassId: ${ROOM}, toClassId: ${JSON.stringify(next.classId)} })`);
+  assert.deepEqual([forward.classId, forward.copied], [next.classId, 1]);
   const upload = await done(`return slatebox.rosters.importCsv({ data: ${JSON.stringify(sampleZip().toString("base64"))}, scope: "teacher" })`);
   assert.equal(upload.ok, true);
   const CONN = JSON.stringify(upload.connectionId);
@@ -1310,6 +1318,9 @@ return { drawn: revealed.drawn, counts: revealed.results.rows.map((r) => r.count
   // a file roster updates by uploading the file again: Sync now answers why, and archives nothing
   assert.deepEqual(await done(`return slatebox.rosters.sync({ connectionId: ${CONN} })`).then((r) => [r.ok, r.error]), [false, "roster_upload"]);
   assert.equal((await done(`return slatebox.rosters.setPolicy({ connectionId: ${CONN}, groupWork: true })`)).policy.groupWork, true);
+  // students 13 and over linking Google or Microsoft sign-in: a district's roster only, never a teacher's own file
+  const signIn = await exec(`return slatebox.rosters.setPolicy({ connectionId: ${CONN}, studentSignIn: true })`);
+  assert.deepEqual([signIn.error?.status, signIn.error?.code], [403, "district_only"], JSON.stringify(signIn).slice(0, 300));
   const ageBand = await exec(`return slatebox.rosters.setSchoolBand({ connectionId: ${CONN}, schoolId: "nope", band: "13-17", reason: "High school only" })`);
   assert.equal(ageBand.error?.status, 404);
   assert.ok((await done(`return slatebox.rosters.export({ connectionId: ${CONN} })`)).classes.length >= 1);

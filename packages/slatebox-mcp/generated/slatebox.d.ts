@@ -934,6 +934,20 @@ declare namespace slatebox.classes {
 }
 
 declare namespace slatebox.classes {
+  /** Copy a class forward. Copy a class forward to a new term: the teacher's own slates in fromClassId (and its co-teachers'), with their folders, are copied into toClassId, another class they teach. Students' work is never copied, nor the hidden "Left the class" folder. Last term's class stays as it was, a read-only archive. Only the class's teacher; a class is copied into the same class once. @scope classes:write */
+  function copyForward(input: {
+    fromClassId: string;
+    toClassId: string;
+  }): Promise<({
+    classId: string;
+    fromClassId?: string;
+    copied: number;
+    folders?: number;
+    [key: string]: unknown;
+  }) & { mode: "save" }>;
+}
+
+declare namespace slatebox.classes {
   /** Add a class. Add a class without a district: a project in the teacher's own team (made on first use) with the students given (typed, pasted, or read from a roster picture with classes.readPhoto and reviewed). Only first names and last initials are kept. ages is "under13" (the default, and what an unknown grade counts as) or "13+". For under 13, attest must be true: the teacher confirms "My school has authorized using Slatebox for my class." Answers the class with its class code and QR link, shown once. @scope classes:write */
   function create(input: {
     /** (1–120 characters) */
@@ -7174,13 +7188,15 @@ declare namespace slatebox.rosters {
 }
 
 declare namespace slatebox.rosters {
-  /** Classroom policy. For whoever oversees a school roster: the classroom policy for its teachers' classes. agents: the agent features students may use (none by default). groupWork: whether classes may show classmates to each other. locked: teachers cannot loosen it. retentionDays: how long last term's classes are kept after the following term ends (30 to 3650). @scope classes:write */
+  /** Classroom policy. For whoever oversees a school roster: the classroom policy for its teachers' classes. agents: the agent features students may use (none by default). groupWork: whether classes may show classmates to each other. locked: teachers cannot loosen it. studentSignIn: students 13 and over may link Google or Microsoft sign-in to their class account (off by default; a district roster only; never under 13). retentionDays: how long last term's classes are kept after the following term ends (30 to 3650). @scope classes:write */
   function setPolicy(input: {
     connectionId: string;
     /** (at most 20 items) */
     agents?: string[];
     groupWork?: boolean;
     locked?: boolean;
+    /** Students 13 and over may link Google or Microsoft sign-in. Never under 13. */
+    studentSignIn?: boolean;
     /** (30 to 3650) */
     retentionDays?: number;
   }): Promise<({

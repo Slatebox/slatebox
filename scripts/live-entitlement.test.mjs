@@ -226,3 +226,9 @@ test('education: a verified teacher or staff member listens on Cloud on their ow
   assert.deepEqual(liveAccess({ settings: cloud, user: confirmed({ education: { status: 'pending' } }), now: NOW }), { on: false, code: 'needs-plan' })
   assert.equal(liveAccess({ settings: selfHost, user: teacher, now: NOW }).plan, 'self-host')
 })
+
+test('a student account (Slatebox Classes) never has Slatebox Live, on any server, and is offered nothing', () => {
+  const student = { _id: 's', emails: [{ address: 's@example.com', verified: true }], classroom: { student: true, ageBand: '13-17' }, pro: { status: 'active', currentPeriodEnd: NOW + 86_400_000 } }
+  assert.deepEqual(liveAccess({ settings: selfHost, user: student, now: NOW }), { on: false, code: 'student' })
+  assert.deepEqual(liveAccess({ settings: cloud, user: student, now: NOW }), { on: false, code: 'student' })
+})

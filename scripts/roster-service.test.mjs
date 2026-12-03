@@ -49,6 +49,12 @@ function world({ start = Date.parse('2026-09-01T12:00:00Z') } = {}) {
       await stores.projects.deleteMany({ rootId: projectId })
       await stores.projectAccess.deleteMany({ projectId })
     },
+    // copy forward: the app copies through the save core (roster/meteor.js copySlate); here, a plain copy
+    async copySlate({ source, owner, projectId, orgId }) {
+      const _id = `copy${(ids += 1)}`
+      await stores.slates.insertOne({ ...structuredClone(source), _id, shareId: `s-${_id}`, userId: owner._id, projectId, orgId, copiedFrom: source._id })
+      return { slateId: _id }
+    },
   }
   const service = createRosterService({ stores, io })
   const access = createProjectAccess({ projects: stores.projects, projectAccess: stores.projectAccess, users: stores.users, isTeamAdmin: async (userId) => Boolean(await stores.permissions.findOne({ userId, claimId: 'admin-claim' })) })
@@ -337,4 +343,87 @@ test('Clever or ClassLink sign-in: a rostered teacher gets their waiting classes
   assert.equal((await w.stores.projects.findOne({ _id: made.projectId })).ownerId, 'jordan-own')
   await assert.rejects(w.service.signInRostered({ source: 'csv', districtId: conn.districtId, externalId: 'nobody', types: ['student'] }), (e) => e.code === 'not_rostered')
   await assert.rejects(w.service.signInRostered({ source: 'clever', districtId: 'unknown', externalId: 'x', types: ['teacher'] }), (e) => e.code === 'district_not_connected')
+})
+
+test('rollover: last term\'s class is a read-only archive for everyone, its teacher included', async () => {
+  const w = world()
+  await seedPerson(w, admin.userId)
+  await w.service.importCsv(admin, { bytes: sampleZip(), scope: 'district' })
+  const bio = await classRow(w, 'k-bio-3')
+  const teacher = (await identity(w, 't1')).userId
+  const aide = (await identity(w, 'a1')).userId
+  await w.stores.slates.insertOne({ _id: 'plan', userId: teacher, projectId: bio.projectId })
+  assert.equal(await w.access.roleFor({ _id: teacher }, bio.projectId), 'owner')
+  assert.equal(await w.access.slateInArchive({ projectId: bio.projectId }), false)
+  w.tick(Date.parse('2027-01-17T00:00:00Z') - w.at())
+  await w.service.sweep()
+  // nobody changes it any more: the project role of each is viewer, and its slates are in an archive
+  assert.equal(await w.access.roleFor({ _id: teacher }, bio.projectId), 'viewer')
+  assert.equal(await w.access.roleFor({ _id: aide }, bio.projectId), 'viewer')
+  assert.equal(await w.access.slateProjectRole({ projectId: bio.projectId }, { _id: teacher }), 'viewer')
+  assert.equal(await w.access.slateInArchive({ projectId: bio.projectId }), true)
+  assert.equal(await w.access.slateInArchive({ projectId: null }), false)
+  // the class says so
+  const list = await w.service.listClasses({ kind: 'person', userId: teacher })
+  assert.equal(list.classes.find((c) => c.classId === bio._id).lastTerm, true)
+})
+
+test('copy forward: the teacher\'s slates and folders into this term\'s class, never students\' work; once; teacher only', async () => {
+  const w = world()
+  await seedPerson(w, admin.userId)
+  await w.service.importCsv(admin, { bytes: sampleZip(), scope: 'district' })
+  const bio = await classRow(w, 'k-bio-3')
+  const teacher = (await identity(w, 't1')).userId
+  const aide = (await identity(w, 'a1')).userId
+  const maya = (await identity(w, 'u1')).userId
+  // the teacher's lesson in the class, a unit folder with another, the aide's rubric, and Maya's own work
+  await w.stores.projects.insertOne({ _id: 'unit1', ownerId: teacher, orgId: bio.orgId, rootId: bio.projectId, parentId: bio.projectId, depth: 1, name: 'Unit 1' })
+  await w.stores.slates.insertOne({ _id: 'lesson', userId: teacher, projectId: bio.projectId, options: { name: 'Lesson' } })
+  await w.stores.slates.insertOne({ _id: 'cells', userId: teacher, projectId: 'unit1', options: { name: 'Cells' } })
+  await w.stores.slates.insertOne({ _id: 'rubric', userId: aide, projectId: bio.projectId, options: { name: 'Rubric' } })
+  await w.stores.slates.insertOne({ _id: 'maya-work', userId: maya, projectId: 'unit1', options: { name: 'My cell' } })
+  w.tick(Date.parse('2027-01-17T00:00:00Z') - w.at())
+  await w.service.sweep()
+  // the new term's class (the teacher's own, typed in)
+  const spring = await w.service.createClass({ kind: 'person', userId: teacher }, { name: 'Biology 1 Spring', ages: '13+' })
+  // a co-teacher does not copy the teacher's class forward
+  await assert.rejects(w.service.copyForward({ kind: 'person', userId: aide }, { fromClassId: bio._id, toClassId: spring.classId }), (e) => e.code === 'not_found' || e.code === 'teacher_only')
+  // nor into last term's class, nor into itself
+  await assert.rejects(w.service.copyForward({ kind: 'person', userId: teacher }, { fromClassId: spring.classId, toClassId: bio._id }), (e) => e.code === 'read_only')
+  await assert.rejects(w.service.copyForward({ kind: 'person', userId: teacher }, { fromClassId: bio._id, toClassId: bio._id }), (e) => e.code === 'invalid_request')
+  const out = await w.service.copyForward({ kind: 'person', userId: teacher }, { fromClassId: bio._id, toClassId: spring.classId })
+  assert.deepEqual([out.copied, out.folders], [3, 1])
+  const copies = w.stores.slates.all().filter((slate) => slate.copiedFrom)
+  assert.deepEqual(copies.map((slate) => slate.copiedFrom).sort(), ['cells', 'lesson', 'rubric'])
+  assert.ok(copies.every((slate) => slate.userId === teacher), 'the copies are the teacher\'s')
+  assert.ok(!copies.some((slate) => slate.copiedFrom === 'maya-work'), 'a student\'s work is never copied')
+  // the folder came along, under the new class, and its slate is in it
+  const unit = await w.stores.projects.findOne({ rootId: spring.projectId, name: 'Unit 1' })
+  assert.ok(unit && unit.parentId === spring.projectId)
+  assert.equal(copies.find((slate) => slate.copiedFrom === 'cells').projectId, unit._id)
+  assert.equal(copies.find((slate) => slate.copiedFrom === 'lesson').projectId, spring.projectId)
+  // last term's class is as it was
+  assert.equal(w.stores.slates.all().filter((slate) => slate.projectId === bio.projectId || slate.projectId === 'unit1').length, 4)
+  assert.equal(await w.access.roleFor({ _id: teacher }, spring.projectId), 'owner')
+  // once: a second copy (a retry, a double click) is refused, not doubled
+  await assert.rejects(w.service.copyForward({ kind: 'person', userId: teacher }, { fromClassId: bio._id, toClassId: spring.classId }), (e) => e.code === 'already_copied')
+  assert.equal(w.stores.slates.all().filter((slate) => slate.copiedFrom).length, 3)
+  assert.ok(w.audit.some((e) => e.action === 'class.copiedForward' && e.details.count === 3))
+})
+
+test('the district lets students 13 and over link Google or Microsoft sign-in; a teacher\'s own roster never does', async () => {
+  const w = world()
+  await seedPerson(w, admin.userId)
+  const { connectionId } = await w.service.importCsv(admin, { bytes: sampleZip(), scope: 'district' })
+  const maya = (await identity(w, 'u1')).userId
+  assert.equal((await w.stores.users.findOne({ _id: maya })).classroom.signIn, false, 'off until the district turns it on')
+  const view = await w.service.setPolicy(admin, connectionId, { studentSignIn: true })
+  assert.equal(view.policy.studentSignIn, true)
+  assert.equal((await w.stores.users.findOne({ _id: maya })).classroom.signIn, true, 'the student account follows the district')
+  await w.service.setPolicy(admin, connectionId, { studentSignIn: false })
+  assert.equal((await w.stores.users.findOne({ _id: maya })).classroom.signIn, false)
+  // a teacher's own file or typed-in class has no district to allow it
+  await seedPerson(w, 'teacher')
+  const own = await w.service.importCsv({ kind: 'person', userId: 'teacher' }, { bytes: sampleZip(), scope: 'teacher' })
+  await assert.rejects(w.service.setPolicy({ kind: 'person', userId: 'teacher' }, own.connectionId, { studentSignIn: true }), (e) => e.code === 'district_only')
 })

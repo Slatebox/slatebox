@@ -632,3 +632,25 @@ test('review of train 25: a recipe\'s folder is marked as it is made, and two ru
   const startup = readFileSync(new URL('../web/app/server/startup.js', import.meta.url), 'utf8')
   assert.match(startup, /createIndex\(\{ rootId: 1, 'managedBy\.key': 1 \}, \{ unique: true, name: 'one_managed_folder_per_key'/)
 })
+
+test('last term\'s class (lastTerm) is a read-only archive: its owner opens it and may delete it, nothing else', async () => {
+  const { w, drive } = await withDrive()
+  await w.core.share(w.person('ana'), drive.projectId, { userId: 'ben', role: 'editor' })
+  const unit = await w.core.create(w.person('ana'), { name: 'Unit 1', parentId: drive.projectId })
+  await w.projects.updateOne({ _id: drive.projectId }, { $set: { lastTerm: true } })
+  // everyone opens it as a viewer, its owner included
+  assert.equal((await w.core.get(w.person('ana'), drive.projectId)).role, 'viewer')
+  assert.equal((await w.core.get(w.person('ben'), drive.projectId)).role, 'viewer')
+  // no one renames it, makes folders in it, shares it or adds slates; the refusal says why
+  for (const attempt of [
+    w.core.update(w.person('ana'), drive.projectId, { name: 'Renamed' }),
+    w.core.update(w.person('ana'), unit.projectId, { name: 'Unit one' }),
+    w.core.create(w.person('ana'), { name: 'More', parentId: drive.projectId }),
+    w.core.share(w.person('ana'), drive.projectId, { userId: 'cy', role: 'viewer' }),
+    w.core.update(w.person('ben'), drive.projectId, { name: 'Renamed' }),
+  ]) await assert.rejects(attempt, (error) => error.status === 403 && /past term and is read-only/.test(error.message))
+  // a co-teacher may not delete it; its owner may (as a person, in the app)
+  await refuses(w.core.remove(w.person('ben'), drive.projectId), 403)
+  const removed = await w.core.remove(w.person('ana'), drive.projectId)
+  assert.equal(removed.deleted, true)
+})

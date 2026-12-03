@@ -170,11 +170,13 @@ test("the server card follows typedTools: exec and describe only when typed tool
 // method, no tool): they paste its secret.
 // Restated (Classes on LTI + Learn + Join + education, 2026-12-03): 223 tools, the 206 above with the seventeen
 // classes and rosters actions.
-test("the app's server card comes from the action registry: 223 tools, 6 prompts, as generated", async () => {
+// Restated (Classes follow-ups, 2026-12-03): 164 tools, copy_class_forward (classes.copyForward) added to the 163.
+// Restated (Classes follow-ups on the combined train, 2026-12-03): 224 tools, copy_class_forward added to the 223.
+test("the app's server card comes from the action registry: 224 tools, 6 prompts, as generated", async () => {
   const tools = renderExecTool(buildClientManifest(createAppRegistry()));
   const card = buildServerCard({ tools, version: "1.0", appOrigin: ORIGIN });
   const generated = JSON.parse(await readFile(new URL("../web/app/server/actions/generated/exec-tool.json", import.meta.url), "utf8"));
-  assert.equal(card.tools.length, 223);
+  assert.equal(card.tools.length, 224);
   assert.equal(card.prompts.length, 6);
   assert.equal(card.resources.length, 3);
   assert.equal(card.resourceTemplates.length, 2);

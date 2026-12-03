@@ -166,6 +166,7 @@ export const AUDIT_ACTIONS = Object.freeze({
   'class.studentRemoved': { group: 'classes', text: 'removed a student from {target}' },
   'class.joined': { group: 'classes', text: 'joined {target}' },
   'class.settingsChanged': { group: 'classes', text: 'turned {mode} for {target}' },
+  'class.copiedForward': { group: 'classes', text: 'copied {count} slates from {from} into {target}' },
   'roster.connected': { group: 'classes', text: 'connected the school roster {target}' },
   'roster.synced': { group: 'classes', text: 'synced the school roster {target}' },
   'roster.disconnected': { group: 'classes', text: 'disconnected the school roster {target}' },

@@ -43,7 +43,7 @@ const io = {
     await Meteor.users.rawCollection().updateOne({ _id: userId }, { $unset: { firstTouch: '' } })
   },
   async account(userId) {
-    return Meteor.users.rawCollection().findOne({ _id: userId }, { projection: { createdAt: 1, isAnonymous: 1 } })
+    return Meteor.users.rawCollection().findOne({ _id: userId }, { projection: { createdAt: 1, isAnonymous: 1, 'classroom.student': 1 } })
   },
   // what an account has done so far: read only, by indexed fields, one row each at most
   async state(userId) {

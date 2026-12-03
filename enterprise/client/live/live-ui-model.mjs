@@ -34,7 +34,8 @@ export function listenButtonState({ status, cloud = false, canEdit = false, serv
   if (!canEdit || !status) return { kind: 'hidden' }
   if (status.available) return { kind: 'button', minutes: minutesLine(status, { cloud }) }
   const code = status.code || 'turned-off'
-  if (code === 'turned-off' || code === 'no-edit') return { kind: 'hidden' }
+  // a student account is never shown Slatebox Live, not even a notice
+  if (code === 'turned-off' || code === 'no-edit' || code === 'student') return { kind: 'hidden' }
   if (code === 'no-provider' && !cloud && !serverAdmin) return { kind: 'hidden' }
   const gate = liveGate({ status, cloud, ...(status.gate || {}), billingHere, serverAdmin })
   return gate ? { kind: 'gate', gate } : { kind: 'hidden' }

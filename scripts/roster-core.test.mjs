@@ -19,7 +19,7 @@ import { canonicalFromClever, cleverSignInOf, createCleverClient } from '../web/
 import { classlinkAuthorizeUrl, classlinkSignInOf, createClassLinkProxy } from '../web/app/server/roster/classlink.mjs'
 import { READ_ROSTER_TOOL, cleanPeople, peopleFromText, photoDraft, photoRequest, photoType } from '../web/app/server/roster/photo.mjs'
 import { createJoinLimiter, hashOf, newClassCode, normalizeCode, showCode, CODE_ALPHABET } from '../web/app/server/roster/class-codes.mjs'
-import { classroomRefusal, classmateName, membershipRoleIn, seesTeamWide, studentSees, teamGrantOrgIds } from '../web/app/imports/api/common/classroom.mjs'
+import { classroomRefusal, classmateName, membershipRoleIn, seesTeamWide, studentSees, studentSignInRefusal, teamGrantOrgIds, STUDENT_SIGN_IN_WORDS } from '../web/app/imports/api/common/classroom.mjs'
 import { joinUpdate, membershipsOf } from '../web/app/server/teams/memberships.mjs'
 import { sampleZip, csv } from './fixtures/roster/oneroster-sample.mjs'
 
@@ -343,4 +343,27 @@ test('classroom mode: what a student may not do; a student or co-teacher is out 
   assert.equal(update.modifier.$push.teams.role, 'student')
   assert.equal(membershipsOf({ teams: [{ orgId: 'T', role: 'student' }, { orgId: 'O', owner: true, role: 'student' }] })[0].role, 'student')
   assert.equal(joinUpdate({ _id: 'x', teams: [] }, { orgId: 'T', owner: true, role: 'student' }).modifier.$push.teams.role, undefined, 'an owner is never narrowed')
+})
+
+test('a student links Google or Microsoft sign-in only at 13 and over, only while the district allows it', () => {
+  const teen = (signIn) => ({ _id: 's', classroom: { student: true, ageBand: '13-17', signIn } })
+  assert.equal(studentSignInRefusal(teen(true), 'google'), null)
+  assert.equal(studentSignInRefusal(teen(true), 'microsoft'), null)
+  assert.equal(studentSignInRefusal(teen(true), 'github'), STUDENT_SIGN_IN_WORDS.service, 'never another service')
+  assert.equal(studentSignInRefusal(teen(false), 'google'), STUDENT_SIGN_IN_WORDS.notAllowed, 'not until the district allows it')
+  assert.equal(studentSignInRefusal(teen(undefined), 'google'), STUDENT_SIGN_IN_WORDS.notAllowed)
+  // under 13, and an unknown age (counted as under 13), never, whatever the district says
+  assert.equal(studentSignInRefusal({ _id: 'k', classroom: { student: true, ageBand: 'under13', signIn: true } }, 'google'), STUDENT_SIGN_IN_WORDS.under13)
+  assert.equal(studentSignInRefusal({ _id: 'u', classroom: { student: true, ageBand: 'unknown', signIn: true } }, 'microsoft'), STUDENT_SIGN_IN_WORDS.under13)
+  assert.equal(studentSignInRefusal({ _id: 'n', classroom: { student: true, signIn: true } }, 'google'), STUDENT_SIGN_IN_WORDS.under13)
+  // anyone who is not a student: the usual rules only
+  assert.equal(studentSignInRefusal({ _id: 'teacher' }, 'github'), null)
+  assert.equal(studentSignInRefusal(null, 'google'), null)
+})
+
+test('a student account buys nothing and is left out of usage counts', () => {
+  const student = { _id: 's', classroom: { student: true, ageBand: '13-17' } }
+  assert.ok(classroomRefusal(student, 'payments'))
+  assert.ok(classroomRefusal(student, 'analytics'))
+  assert.equal(classroomRefusal({ _id: 'teacher' }, 'payments'), null)
 })

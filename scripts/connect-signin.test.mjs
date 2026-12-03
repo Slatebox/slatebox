@@ -618,3 +618,25 @@ test('the activity log knows the new entries', async () => {
   assert.ok(removal.indexOf('projectsCore.personGone') < removal.indexOf('Meteor.users.removeAsync'))
   assert.ok(buildEntry)
 })
+
+test('a student links Google or Microsoft only at 13 and over while their district allows it; nothing else is offered', async () => {
+  const student = (over = {}) => ({ _id: 'a', isAnonymous: false, classroom: { student: true, ageBand: '13-17', signIn: true, ...over }, services: {} })
+  // allowed: Google and Microsoft start; GitHub is refused and not listed
+  const w = world({ users: [student()] })
+  assert.ok((await w.core.start(session(), { service: 'google' })).token)
+  assert.equal(await code(w.core.start(session(), { service: 'github' })), 'student')
+  assert.deepEqual((await w.core.list(session())).providers.map((row) => row.service), ['google', 'microsoft'])
+  // the district has not allowed it, or the student is under 13: nothing to link, nothing listed
+  for (const over of [{ signIn: false }, { ageBand: 'under13' }, { ageBand: undefined }]) {
+    const off = world({ users: [student(over)] })
+    assert.equal(await code(off.core.start(session(), { service: 'google' })), 'student')
+    assert.deepEqual((await off.core.list(session())).providers, [])
+  }
+  // turned off between the start and the answer: finish connects nothing
+  const late = world({ users: [student()] })
+  const { token } = await late.core.start(session(), { service: 'google' })
+  assert.equal(await late.core.capture(token, { serviceName: 'google', serviceData: { id: 'g-9', email: 'sam@school.example', verified_email: true } }, 'secret-1'), true)
+  late.users.get('a').classroom.signIn = false
+  assert.equal(await code(late.core.finish(session(), { token, secret: 'secret-1' })), 'student')
+  assert.equal(late.users.get('a').services.google, undefined)
+})

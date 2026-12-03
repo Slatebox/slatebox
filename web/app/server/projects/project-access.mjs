@@ -14,7 +14,12 @@ import { membershipRoleIn } from '../../imports/api/common/classroom.mjs'
 
 const isId = (value) => typeof value === 'string' && value.length > 0 && value.length <= 128
 const GRANT_FIELDS = { projectId: 1, kind: 1, userId: 1, orgId: 1, role: 1, accessKey: 1 }
-const DRIVE_FIELDS = { _id: 1, ownerId: 1, orgId: 1, rootId: 1, parentId: 1, recipesPaused: 1, sharingRevision: 1 }
+const DRIVE_FIELDS = { _id: 1, ownerId: 1, orgId: 1, rootId: 1, parentId: 1, recipesPaused: 1, sharingRevision: 1, lastTerm: 1 }
+// Last term's class (Slatebox Classes rollover, server/roster/service.mjs sweep) is a read-only archive: whatever
+// role a person had in it, its owner the teacher included, they may open it and nothing more.
+const ARCHIVE_ROLE = 'viewer'
+/** Whether the drive is a read-only archive (last term's class). */
+export const isArchiveDrive = (drive) => drive?.lastTerm === true
 
 export function createProjectAccess({ projects, projectAccess, users, isTeamAdmin = async () => false, publicView = async () => null }) {
   async function driveOf(projectId) {
@@ -50,7 +55,8 @@ export function createProjectAccess({ projects, projectAccess, users, isTeamAdmi
     const { orgIds, orgId, narrow } = await memberOf(user)
     const grants = await projectAccess.find({ projectId: drive._id }, { projection: GRANT_FIELDS }).toArray()
     const teamAdmin = !token && !narrow && Boolean(user?._id && drive.orgId && orgId === drive.orgId && await isTeamAdmin(user._id))
-    return resolveProjectRole(drive, user?._id ? user : null, grants, { linkKey: token ? null : linkKey, memberOrgIds: orgIds, teamAdmin })
+    const role = resolveProjectRole(drive, user?._id ? user : null, grants, { linkKey: token ? null : linkKey, memberOrgIds: orgIds, teamAdmin })
+    return role && isArchiveDrive(drive) ? ARCHIVE_ROLE : role
   }
 
   // The project and, nested, every folder under it: the projects a list of its slates covers.
@@ -97,6 +103,11 @@ export function createProjectAccess({ projects, projectAccess, users, isTeamAdmi
       // agent reads what its person was given.
       if (drive && !token && viaLink && (await publicView(board, drive))) return 'viewer'
       return null
+    },
+    // Whether the slate sits in a read-only archive (last term's class): nobody changes it, its owner included.
+    async slateInArchive(board) {
+      if (!board?.projectId) return false
+      return isArchiveDrive(await driveOf(board.projectId))
     },
     // Whether the slate opens for anyone with its link this way (the viewer bar, the page's robots
     // meta): the recipe's answer, or null.

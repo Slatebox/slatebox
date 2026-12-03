@@ -39,6 +39,8 @@ export const TOOL_ONLY_TOOLSETS = Object.freeze(["feedback", "organize", "drafti
 // bound, 57 came to 40,180.
 // 34 since Learn and Join by phone together (2026-12-03): with the eighteen rooms.* methods bound beside Learn,
 // 54 came to 42,076 (34 gives 39,998). The index is at its floor: the next method needs a structural cut, not a shorter summary.
+// to 40,033. 72 since Classes copy forward (2026-12-03): with copy_class_forward bound and set_classroom_policy's
+// studentSignIn, 74 came to 40,130.
 const SENTENCES = /[^]*?[.!?](?=\s+[A-Z("“]|$)/g;
 export const INDEX_SUMMARY_MAX = 34;
 export function firstSentence(text) {

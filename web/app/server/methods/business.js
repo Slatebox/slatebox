@@ -20,6 +20,7 @@ import { noteUnlinked } from '../admin/unlinked-meteor'
 import { asMethodError, inAppOn, stripeClient } from './wallet'
 import { alert, meterOn } from '../metering/meteor'
 import { paymentsOn, requireCloudLicense } from '../cloud-lock-meteor'
+import { classroomRefusal } from '../../imports/api/common/classroom.mjs'
 import { growthPay } from '../growth/meteor'
 import { memberSelector } from '../teams/memberships.mjs'
 
@@ -175,6 +176,9 @@ const managed = async run => {
 async function teamMember() {
   const user = await Meteor.userAsync()
   if (!user || user.isAnonymous) throw new Meteor.Error('sign-in', 'Sign in to get Slatebox Business for your team.')
+  // a student account (Slatebox Classes) is never offered Business, and never buys it
+  const student = classroomRefusal(user, 'payments')
+  if (student) throw new Meteor.Error('classroom_blocked', student)
   if (!user.orgId) throw new Meteor.Error('business-no-team', BUSINESS_COPY.noTeam)
   const org = await Organizations.findOneAsync({ _id: user.orgId }, { fields: { business: 1, name: 1 } })
   if (!org) throw new Meteor.Error('business-no-team', BUSINESS_COPY.noTeam)

@@ -24,6 +24,9 @@ import { actionEstimateMicros } from '../metering/prices.mjs'
 import { refusalDetails } from '../metering/refusal-pay.mjs'
 import { problem } from '../actions/errors.mjs'
 import { projectsCore } from '../projects/meteor'
+import { generateSlateShareId } from '../methods/slates'
+import { slateSaveCore } from '../slate-save'
+import { copyDocument } from '../actions/slate-copy.mjs'
 import { purgeTrashOf } from '../trash/meteor'
 import { removePersonalData } from '../profile/meteor'
 import { removeAccountRows } from '../methods/account-rows'
@@ -89,6 +92,15 @@ async function deleteAccount(userId) {
   await Meteor.users.removeAsync({ _id: userId })
 }
 
+/** Copy forward (rosters.copyForward): one slate copied into the new term's class, as the teacher's, through the save core. */
+async function copySlate({ source, owner, projectId, orgId }) {
+  const shareId = await generateSlateShareId()
+  const id = Random.id()
+  const row = copyDocument(source, { id, shareId, user: owner, now: Date.now(), placement: { projectId, orgId } })
+  await slateSaveCore.create({ row, actor: { kind: 'person', userId: owner._id }, source: 'copy' })
+  return { slateId: id, shareId }
+}
+
 async function deleteProject(projectId) {
   const drive = await Projects.rawCollection().findOne({ _id: projectId }, { projection: { ownerId: 1 } })
   if (!drive) return
@@ -147,6 +159,7 @@ export const rosters = createRosterService({
     readPhoto,
     deleteAccount,
     deleteProject,
+    copySlate,
     origin,
   },
 })

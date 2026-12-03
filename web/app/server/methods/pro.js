@@ -20,6 +20,7 @@ import { alert, educatorNow, meterOn, meterSettings, setProCardReader } from '..
 import { BILLING_CONTACT_URL } from '../../imports/api/common/contact.mjs'
 import { handleBusiness, membersChanged, setProSync } from './business'
 import { requireCloudLicense } from '../cloud-lock-meteor'
+import { classroomRefusal } from '../../imports/api/common/classroom.mjs'
 import { growthPay, growthStep } from '../growth/meteor'
 import { businessCovers, nudgeArms, nudgeDue } from '../pro-nudge.mjs'
 import { emailLogoUrl } from '../email/setup'
@@ -246,16 +247,24 @@ const readSession = async (stripe, sessionId, params) => {
   }
 }
 
+// A student account (Slatebox Classes) buys nothing: no Pro, no card, no checkout of any kind.
+function notStudent(user) {
+  const refusal = classroomRefusal(user, 'payments')
+  if (refusal) throw new Meteor.Error('classroom_blocked', refusal)
+}
+
 // Whoever is here, a guest included: a guest pays for Pro with no sign-up first (pro-claim.mjs).
 async function buyer() {
   const user = await Meteor.userAsync()
   if (!user) throw new Meteor.Error('sign-in', 'Open Slatebox to get Slatebox Pro.')
+  notStudent(user)
   return user
 }
 
 async function signedIn() {
   const user = await Meteor.userAsync()
   if (!user || user.isAnonymous) throw new Meteor.Error('sign-in', 'Sign in to manage Slatebox Pro.')
+  notStudent(user)
   return user
 }
 

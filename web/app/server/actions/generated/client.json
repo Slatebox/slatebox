@@ -3106,6 +3106,77 @@
       }
     },
     {
+      "name": "classes.copyForward",
+      "id": "classes.copyForward",
+      "title": "Copy a class forward",
+      "summary": "Copy a class forward to a new term: the teacher's own slates in fromClassId (and its co-teachers'), with their folders, are copied into toClassId, another class they teach. Students' work is never copied, nor the hidden \"Left the class\" folder. Last term's class stays as it was, a read-only archive. Only the class's teacher; a class is copied into the same class once.",
+      "kind": "write",
+      "readOnly": false,
+      "destructive": false,
+      "openWorld": false,
+      "confirm": false,
+      "scope": "classes:write",
+      "modes": [
+        "save"
+      ],
+      "idempotency": "optional",
+      "http": {
+        "method": "POST",
+        "path": "/api/v1/classes/{toClassId}/copy-forward",
+        "pathParams": [
+          "toClassId"
+        ],
+        "queryParams": [],
+        "bodyParams": [
+          "fromClassId"
+        ]
+      },
+      "index": "classes.copyForward({fromClassId,toClassId}): Copy a class forward",
+      "toolset": "classes",
+      "types": [],
+      "dts": "declare namespace slatebox.classes {\n  /** Copy a class forward. Copy a class forward to a new term: the teacher's own slates in fromClassId (and its co-teachers'), with their folders, are copied into toClassId, another class they teach. Students' work is never copied, nor the hidden \"Left the class\" folder. Last term's class stays as it was, a read-only archive. Only the class's teacher; a class is copied into the same class once. @scope classes:write */\n  function copyForward(input: {\n    fromClassId: string;\n    toClassId: string;\n  }): Promise<({\n    classId: string;\n    fromClassId?: string;\n    copied: number;\n    folders?: number;\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
+      "tool": {
+        "name": "copy_class_forward",
+        "title": "Copy a class to a new term",
+        "description": "Copy the teacher's slates from last term's class into this term's class; students' work is not copied.\n\nCopy a class forward. Copy a class forward to a new term: the teacher's own slates in fromClassId (and its co-teachers'), with their folders, are copied into toClassId, another class they teach. Students' work is never copied, nor the hidden \"Left the class\" folder. Last term's class stays as it was, a read-only archive. Only the class's teacher; a class is copied into the same class once.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "fromClassId": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            },
+            "toClassId": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            },
+            "confirm": {
+              "type": "string",
+              "pattern": "^cf_[A-Za-z0-9]{24}$",
+              "description": "The confirmation id from a confirmation_required result, once the person agreed."
+            },
+            "idempotencyKey": {
+              "type": "string",
+              "pattern": "^[!-~]{1,128}$",
+              "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+            }
+          },
+          "required": [
+            "fromClassId",
+            "toClassId"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "title": "Copy a class to a new term",
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
       "name": "classes.create",
       "id": "classes.create",
       "title": "Add a class",
@@ -16080,7 +16151,7 @@
       "name": "rosters.setPolicy",
       "id": "rosters.setPolicy",
       "title": "Classroom policy",
-      "summary": "For whoever oversees a school roster: the classroom policy for its teachers' classes. agents: the agent features students may use (none by default). groupWork: whether classes may show classmates to each other. locked: teachers cannot loosen it. retentionDays: how long last term's classes are kept after the following term ends (30 to 3650).",
+      "summary": "For whoever oversees a school roster: the classroom policy for its teachers' classes. agents: the agent features students may use (none by default). groupWork: whether classes may show classmates to each other. locked: teachers cannot loosen it. studentSignIn: students 13 and over may link Google or Microsoft sign-in to their class account (off by default; a district roster only; never under 13). retentionDays: how long last term's classes are kept after the following term ends (30 to 3650).",
       "kind": "write",
       "readOnly": false,
       "destructive": false,
@@ -16102,17 +16173,18 @@
           "agents",
           "groupWork",
           "locked",
+          "studentSignIn",
           "retentionDays"
         ]
       },
-      "index": "rosters.setPolicy({connectionId,agents?,groupWork?,locked?,retentionDays?}): Classroom policy",
+      "index": "rosters.setPolicy({connectionId,agents?,groupWork?,locked?,…}): Classroom policy",
       "toolset": "classes",
       "types": [],
-      "dts": "declare namespace slatebox.rosters {\n  /** Classroom policy. For whoever oversees a school roster: the classroom policy for its teachers' classes. agents: the agent features students may use (none by default). groupWork: whether classes may show classmates to each other. locked: teachers cannot loosen it. retentionDays: how long last term's classes are kept after the following term ends (30 to 3650). @scope classes:write */\n  function setPolicy(input: {\n    connectionId: string;\n    /** (at most 20 items) */\n    agents?: string[];\n    groupWork?: boolean;\n    locked?: boolean;\n    /** (30 to 3650) */\n    retentionDays?: number;\n  }): Promise<({\n    connectionId: string;\n    source: string;\n    sourceLabel?: string;\n    name?: string;\n    scope?: string;\n    status: string;\n    schools?: Array<{\n      schoolId?: string;\n      name?: string;\n      [key: string]: unknown;\n    }>;\n    lastRunAt?: string | null;\n    lastError?: string | null;\n    lastRun?: Record<string, unknown> | null;\n    policy?: Record<string, unknown>;\n    retentionDays?: number;\n    disconnectedAt?: string | null;\n    deleteAfter?: string | null;\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
+      "dts": "declare namespace slatebox.rosters {\n  /** Classroom policy. For whoever oversees a school roster: the classroom policy for its teachers' classes. agents: the agent features students may use (none by default). groupWork: whether classes may show classmates to each other. locked: teachers cannot loosen it. studentSignIn: students 13 and over may link Google or Microsoft sign-in to their class account (off by default; a district roster only; never under 13). retentionDays: how long last term's classes are kept after the following term ends (30 to 3650). @scope classes:write */\n  function setPolicy(input: {\n    connectionId: string;\n    /** (at most 20 items) */\n    agents?: string[];\n    groupWork?: boolean;\n    locked?: boolean;\n    /** Students 13 and over may link Google or Microsoft sign-in. Never under 13. */\n    studentSignIn?: boolean;\n    /** (30 to 3650) */\n    retentionDays?: number;\n  }): Promise<({\n    connectionId: string;\n    source: string;\n    sourceLabel?: string;\n    name?: string;\n    scope?: string;\n    status: string;\n    schools?: Array<{\n      schoolId?: string;\n      name?: string;\n      [key: string]: unknown;\n    }>;\n    lastRunAt?: string | null;\n    lastError?: string | null;\n    lastRun?: Record<string, unknown> | null;\n    policy?: Record<string, unknown>;\n    retentionDays?: number;\n    disconnectedAt?: string | null;\n    deleteAfter?: string | null;\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
       "tool": {
         "name": "set_classroom_policy",
         "title": "Set a school's classroom policy",
-        "description": "Set the classroom policy for a school roster the person looks after.\n\nClassroom policy. For whoever oversees a school roster: the classroom policy for its teachers' classes. agents: the agent features students may use (none by default). groupWork: whether classes may show classmates to each other. locked: teachers cannot loosen it. retentionDays: how long last term's classes are kept after the following term ends (30 to 3650).",
+        "description": "Set the classroom policy for a school roster the person looks after.\n\nClassroom policy. For whoever oversees a school roster: the classroom policy for its teachers' classes. agents: the agent features students may use (none by default). groupWork: whether classes may show classmates to each other. locked: teachers cannot loosen it. studentSignIn: students 13 and over may link Google or Microsoft sign-in to their class account (off by default; a district roster only; never under 13). retentionDays: how long last term's classes are kept after the following term ends (30 to 3650).",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -16133,6 +16205,10 @@
             },
             "locked": {
               "type": "boolean"
+            },
+            "studentSignIn": {
+              "type": "boolean",
+              "description": "Students 13 and over may link Google or Microsoft sign-in. Never under 13."
             },
             "retentionDays": {
               "type": "integer",

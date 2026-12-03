@@ -24,7 +24,7 @@ export const STUDENT_LOCKS = Object.freeze({
   payments: 'Student accounts cannot buy anything.',
   live: 'Slatebox Live is off for student accounts.',
   makeTeam: 'Student accounts cannot make teams.',
-  analytics: '',
+  analytics: 'Student accounts are left out of usage counts.',
 })
 export const CAPABILITIES = Object.freeze(Object.keys(STUDENT_LOCKS))
 
@@ -36,6 +36,28 @@ export const isStudentAccount = (user) => user?.classroom?.student === true
 
 /** The account's age band ('under13' | '13-17' | 'adult' | 'unknown'); unknown for a student with none. */
 export const ageBandOfAccount = (user) => (isStudentAccount(user) ? user.classroom.ageBand || 'unknown' : 'adult')
+
+// The sign-in services a student 13 or over may link to their class account, when their school allows it
+// (rosters.setPolicy studentSignIn, kept on the account as classroom.signIn). Never under 13, never another service.
+export const STUDENT_SIGN_IN_SERVICES = Object.freeze(['google', 'microsoft'])
+export const STUDENT_SIGN_IN_WORDS = Object.freeze({
+  under13: 'Students under 13 sign in with their sign-in card or their school\'s sign-in.',
+  notAllowed: 'Your school has not turned on Google or Microsoft sign-in for students. Use your sign-in card or your school\'s sign-in.',
+  service: 'Student accounts can link only Google or Microsoft sign-in.',
+})
+
+/**
+ * Why a student account may not link (or sign in with) this Google, Microsoft or other sign-in, or null.
+ * Anyone who is not a student: null. A student: only Google or Microsoft, only 13 or over (an unknown age counts
+ * as under 13), and only while their school allows it.
+ */
+export function studentSignInRefusal(user, service) {
+  if (!isStudentAccount(user)) return null
+  if (!STUDENT_SIGN_IN_SERVICES.includes(service)) return STUDENT_SIGN_IN_WORDS.service
+  if (!['13-17', 'adult'].includes(ageBandOfAccount(user))) return STUDENT_SIGN_IN_WORDS.under13
+  if (user.classroom.signIn !== true) return STUDENT_SIGN_IN_WORDS.notAllowed
+  return null
+}
 
 /**
  * Why the account may not do this, or null.

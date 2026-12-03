@@ -7,6 +7,7 @@ import Typography from '@mui/material/Typography'
 import { CREDIT_REFUSALS } from '../../api/common/native-canvas-conversation.mjs'
 import { allowance } from '../jotai/atoms'
 import { dropPendingRetry, prefetchPaySheet, useLoadedAllowance, usePaySheet } from './billing/pay/PaySheetHost'
+import { studentHere } from './billing/pay/pay-env'
 import { inlinePayActions, inlineRefusalText, refusalAction } from './billing/pay/pay-notice.mjs'
 import { isAgentLimitRefusal, offerOfPayAction } from '../../api/billing/next-step.mjs'
 import { reportPrompt } from './billing/report-prompt'
@@ -27,7 +28,7 @@ export function usePayAction() {
   const { open } = usePaySheet()
   const summary = useAtomValue(allowance)
   return useCallback((refusal, { from = 'draft', retry = null, reason: said = null } = {}) => {
-    const pay = refusalAction(refusal, { summary, metered: Meteor.settings.public.metered === true, ownKeys: Meteor.settings.public.ownKeys === true })
+    const pay = refusalAction(refusal, { summary, metered: Meteor.settings.public.metered === true, ownKeys: Meteor.settings.public.ownKeys === true, student: studentHere() })
     if (!pay) return null
     if (pay.action === 'again') return typeof retry === 'function' ? { label: pay.label, action: pay.action, run: retry } : null
     const reason = said ?? refusal.reason ?? ''
@@ -45,7 +46,7 @@ function InlinePay({ refusal, from, retry, ownKey, keepReason: keepOwn }) {
   // What this person can buy, from their own meter (read once if nobody on the page has yet): a second way on is offered
   // only when it is known to be theirs; until then the server's own answer is the one button.
   const summary = useLoadedAllowance()
-  const actions = inlinePayActions(refusal, { summary, metered: Meteor.settings.public.metered === true, ownKeys: Meteor.settings.public.ownKeys === true, ownKey })
+  const actions = inlinePayActions(refusal, { summary, metered: Meteor.settings.public.metered === true, ownKeys: Meteor.settings.public.ownKeys === true, ownKey, student: studentHere() })
   const reason = refusal.reason ?? ''
   // Today's free agent requests used up: the paid funnel counts which way on was chosen (the server counted it shown).
   const agentLimit = isAgentLimitRefusal(refusal)

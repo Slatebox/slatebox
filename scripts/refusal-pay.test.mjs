@@ -294,3 +294,10 @@ test('the new in-place notice never names the processor in what a person reads',
     for (const v of visible) assert.doesNotMatch(v, /stripe|upgrade|AI credits/i, `${file}: ${v}`)
   }
 })
+
+test('a student account (Slatebox Classes) is offered nothing to buy, whatever the refusal says', () => {
+  const refusal = { code: 'pro_required', pay: { action: 'pro' } }
+  assert.ok(refusalAction(refusal, { summary: null }))
+  assert.equal(refusalAction(refusal, { summary: null, student: true }), null)
+  assert.equal(refusalAction({ code: 'credits_exhausted', pay: { action: 'topup', wallet: 'me' } }, { student: true }), null)
+})

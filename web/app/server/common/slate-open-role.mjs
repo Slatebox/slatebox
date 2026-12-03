@@ -11,6 +11,7 @@
 //   or null (server/projects/access-meteor.js); optional.
 // options.projectKey: a drive link's key the address carried (/canvas/<id>?p=<key>): it opens every
 // slate of that drive at the link's role.
+//   inArchive(slate) -> whether the slate sits in a read-only archive (last term's class); optional: it opens READ then
 //   isLinkUnlocked(grant, user) -> whether this person entered a protected link's password
 //   (server/link-protection/core.mjs); optional: without it a password link lets nobody in.
 // A link with a password or an end date (server/link-protection/guard.mjs) gives its role only while it is
@@ -23,7 +24,7 @@ import { resolveSlateRole, slateVisibility } from '../methods/slate-role.mjs'
 import { openGuardedRows } from '../link-protection/guard.mjs'
 import { nextLinkEnd } from '../link-protection/live-recheck.mjs'
 
-export async function openSlateRole({ findSlate, findGrant, listGrants, isTeamAdmin, projectRoleOf = null, isLinkUnlocked = null, now = Date.now }, key, user, { projectKey = null } = {}) {
+export async function openSlateRole({ findSlate, findGrant, listGrants, isTeamAdmin, projectRoleOf = null, isLinkUnlocked = null, inArchive = null, now = Date.now }, key, user, { projectKey = null } = {}) {
   if (typeof key !== 'string' || !key.length) return null
   let invitation
   let slate = await findSlate({ $or: [{ shareId: key }, { 'options.url_name': key }] })
@@ -52,5 +53,7 @@ export async function openSlateRole({ findSlate, findGrant, listGrants, isTeamAd
     accessLevel = resolveSlateRole(slate, user, isAdmin, grants.filter(row => row.userId), undefined, projectRole)
   }
   if (!accessLevel) return null
+  // last term's class (a read-only archive): whoever opens it reads it, its owner included
+  if (accessLevel !== 'READ' && inArchive && slate.projectId && await inArchive(slate)) accessLevel = 'READ'
   return { slate, accessLevel, invitation, linkEnd: nextLinkEnd(listed, now()) }
 }

@@ -234,6 +234,8 @@ export function createGrowthFunnel({ events, days, people, io, on = () => false,
   async function personFor(userId, visit) {
     const account = await io.account(userId)
     if (!account) return null
+    // a student account (Slatebox Classes) is never counted: no people row, so none of its steps is either
+    if (account.classroom?.student === true) return null
     const created = account.createdAt instanceof Date ? account.createdAt.getTime() : Number(account.createdAt) || 0
     const since = Date.parse(`${visit.since || dayOf(now())}T00:00:00Z`)
     const existing = created > 0 && (created < since - EXISTING_AFTER_MS || created < now() - NEW_ACCOUNT_DAYS * DAY)
@@ -291,6 +293,8 @@ export function createGrowthFunnel({ events, days, people, io, on = () => false,
    */
   async function visit({ userId = null, input, headers = {} }) {
     if (!on() || privacySignalFromHeaders(headers)) return { counted: [] }
+    // a student account (Slatebox Classes) is left out of every count, the landing included
+    if (userId && (await io.account(userId))?.classroom?.student === true) return { counted: [] }
     const report = readVisit(input)
     if (probeFromHeaders(headers)) report.probe = true
     const probe = report.probe === true

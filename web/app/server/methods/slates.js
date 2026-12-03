@@ -27,7 +27,7 @@ import AuthManager from '../../imports/api/common/AuthManager'
 import CONSTANTS from '../../imports/api/common/constants'
 import { boardEmbed } from '../../imports/api/common/slate-embed.mjs'
 import { audit } from '../audit/recorder.mjs'
-import { projectAccess, slateProjectRoleOf } from '../projects/access-meteor'
+import { projectAccess, slateInArchive, slateProjectRoleOf } from '../projects/access-meteor'
 import { checkPlacement } from '../projects/place.mjs'
 import { slateSort, slatesByOwnerName } from '../projects/core.mjs'
 import { projectCan } from '../../imports/api/common/project-roles.mjs'
@@ -70,6 +70,8 @@ export const slateOpenStores = {
   isTeamAdmin: userId => AuthManager.userHasClaim(userId, [CONSTANTS.claims.admin._id]),
   // A slate in a project: the project's people get its role (server/projects).
   projectRoleOf: slateProjectRoleOf,
+  // last term's class: its slates open read-only for everyone (projects/project-access.mjs slateInArchive)
+  inArchive: slateInArchive,
 }
 
 const method = {}
@@ -152,6 +154,7 @@ method[CONSTANTS.methods.slates.update] = async function updateSlate(request) {
     guestViews: GuestViews.rawCollection(),
     isTeamAdmin: userId => AuthManager.userHasClaim(userId, [CONSTANTS.claims.admin._id]),
     projectRoleOf: slateProjectRoleOf,
+    inArchive: slateInArchive,
     isLinkUnlocked,
     // a first save never takes the id or the share id of a slate in the trash
     isTrashed: trash.holds,

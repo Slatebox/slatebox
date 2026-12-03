@@ -25,7 +25,8 @@ test('an account is a member only when its guest flag says false', () => {
 })
 
 test('the server sends the guest flag with the signed-in account on every page', () => {
-  assert.deepEqual({ ...SESSION_USER_FIELDS }, { isAnonymous: 1 })
+  // Restated (Slatebox Classes, 2026-12-03): and a student account's flag, so no pay or upgrade prompt is drawn for it.
+  assert.deepEqual({ ...SESSION_USER_FIELDS }, { isAnonymous: 1, 'classroom.student': 1 })
   const publications = app('server/publications.js')
   // A universal publication (null name: every connection has it, and a login waits for it).
   assert.match(publications, /Meteor\.publish\(null, function sessionAccountFlag\(\) \{\n  if \(!this\.userId\) return this\.ready\(\)\n  return Meteor\.users\.find\(\{ _id: this\.userId \}, \{ fields: \{ \.\.\.SESSION_USER_FIELDS \} \}\)/)

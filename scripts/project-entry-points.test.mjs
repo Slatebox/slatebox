@@ -153,12 +153,42 @@ test('door 4: a token\'s account gets its project role on the slate, through its
   assert.equal((await authorize('ben', true)).authorized, true)
 })
 
+test('last term\'s class: at every door its slates are read-only, their owner included; a token reads, never writes', async () => {
+  const { w, drive, slate, stores, share } = await world()
+  await share('ben', 'editor')
+  const archived = { ...stores, inArchive: (board) => w.access.slateInArchive(board) }
+  assert.equal(await canEditNativeSlate(archived, user('ana'), slate), true)
+  assert.equal(await canEditNativeSlate(archived, user('ben'), slate), true)
+  await w.projects.updateOne({ _id: drive.projectId }, { $set: { lastTerm: true } })
+  // door 2: no save, the slate's owner included
+  assert.equal(await canEditNativeSlate(archived, user('ana'), slate), false)
+  assert.equal(await canEditNativeSlate(archived, user('ben'), slate), false)
+  // door 3: it opens, to read
+  assert.equal((await openSlateRole(archived, slate.shareId, user('ana'))).accessLevel, 'READ')
+  assert.equal((await openSlateRole(archived, slate.shareId, user('ben'))).accessLevel, 'READ')
+  // door 4: a token reads it and never writes it, its owner's included
+  const meteorLike = (collection) => ({ findOneAsync: (query) => collection.findOne(query), find: (query) => ({ fetchAsync: () => collection.find(query).toArray() }) })
+  const service = createApiTokenService({
+    apiTokens: meteorLike(fakeCollection()), users: meteorLike(w.users), slates: meteorLike(w.slates), slateAccess: meteorLike(fakeCollection()),
+    projectRoleOf: (board, u) => w.access.slateProjectRole(board, u, { token: true }), inArchive: (board) => w.access.slateInArchive(board),
+  })
+  for (const who of ['ana', 'ben']) {
+    assert.equal((await service.authorizeTokenForSlate({ userId: who }, slate.shareId, true)).authorized, false, who)
+    const read = await service.authorizeTokenForSlate({ userId: who }, slate.shareId, false)
+    assert.deepEqual([read.authorized, read.access.role, read.access.canEdit], [true, 'READ', false], who)
+  }
+})
+
 const source = (path) => readFileSync(new URL(`../web/app/${path}`, import.meta.url), 'utf8')
 const between = (text, from, to) => text.slice(text.indexOf(from), to ? text.indexOf(to, text.indexOf(from)) : undefined)
 
 test('door 1: canReadSlate, canCommentSlate and canEditSlate pass the project role to the rule', () => {
   const text = source('server/common/slate-access.js')
-  assert.match(text, /import \{ slateProjectRoleOf \} from '\.\.\/projects\/access-meteor'/)
+  // Restated (Slatebox Classes, 2026-12-03): with slateInArchive, the read-only archive check (last term's class)
+  assert.match(text, /import \{ slateInArchive, slateProjectRoleOf \} from '\.\.\/projects\/access-meteor'/)
+  assert.match(between(text, 'export async function canCommentSlate', 'export async function canEditSlate'), /if \(await slateInArchive\(await withProjectId\(slate\)\)\) return false\n  if \(userId && slate\.userId === userId\) return true/)
+  assert.match(between(text, 'export async function canEditSlate', 'export async function requireEditableSlate'), /if \(await slateInArchive\(placed\)\) return false\n  if \(userId && slate\.userId === userId\) return true/)
+  assert.match(between(text, 'export async function canEditSlate', 'export async function requireEditableSlate'), /inArchive: slateInArchive/)
   assert.match(between(text, 'export async function canReadSlate', 'export async function canCommentSlate'), /resolveSlateRole\(slate, user, isAdmin, grants, undefined, await projectRoleFor\(slate, user, \{ publicView: architectureLink \}\)\)/)
   assert.match(between(text, 'export async function canCommentSlate', 'export async function canEditSlate'), /resolveSlateRole\(slate, user, isAdmin, grants, undefined, await projectRoleFor\(slate, user\)\)/)
   assert.match(between(text, 'export async function canEditSlate', 'export async function requireEditableSlate'), /projectRoleOf: slateProjectRoleOf/)
@@ -178,6 +208,11 @@ test('every Meteor wiring of the rule hands it the project input', () => {
   assert.match(between(slates, 'method[CONSTANTS.methods.slates.update]', 'method[CONSTANTS.methods.slates.get]'), /projectRoleOf: slateProjectRoleOf[\s\S]*placeSlate/)
   assert.match(slates, /openSlateRole\(slateOpenStores, opts\.shareId, user, \{ projectKey: opts\.projectKey \|\| null \}\)/)
   assert.match(source('server/methods/creative-slates.js'), /projectRoleOf: slateProjectRoleOf/)
+  // last term's class is a read-only archive at every door (Slatebox Classes, 2026-12-03)
+  assert.match(between(slates, 'export const slateOpenStores', 'const method'), /inArchive: slateInArchive/)
+  assert.match(between(slates, 'method[CONSTANTS.methods.slates.update]', 'method[CONSTANTS.methods.slates.get]'), /inArchive: slateInArchive/)
+  assert.match(source('server/methods/creative-slates.js'), /inArchive: slateInArchive/)
+  assert.match(source('server/api-token-auth.mjs'), /inArchive: slateInArchive/)
   assert.match(source('server/api-token-auth.mjs'), /projectRoleOf: \(slate, user\) => slateProjectRoleOf\(slate, user, \{ token: true \}\)/)
   // the relay's stores are the open rule's (collaborators.js and mount.js spread slateOpenStores)
   assert.match(source('server/methods/collaborators.js'), /\.\.\.slateOpenStores/)

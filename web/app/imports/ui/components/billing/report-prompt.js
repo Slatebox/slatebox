@@ -1,13 +1,15 @@
 import { useEffect } from 'react'
 import { Meteor } from 'meteor/meteor'
 import { privacySignal } from '../../../api/common/growth.mjs'
+import { isStudentAccount } from '../../../api/common/classroom.mjs'
 import { OFFER_PARAM, offerFromQuery } from '../../../api/billing/next-step.mjs'
 
 // The paid funnel's reports from the page (growth.prompt, server/actions/growth-prompt.mjs): a next-step offer shown or
 // chosen. Slatebox Cloud only (public.growth.on), never for a browser that asks not to be tracked, never for nobody signed
 // in. Fire and forget: a report never holds up the button it rides on. A moment is said to be shown once per page load.
 const shown = new Set()
-const counting = () => Meteor.settings.public?.growth?.on === true && !privacySignal()
+// A student account (Slatebox Classes) is never counted, nor offered anything to count.
+const counting = () => Meteor.settings.public?.growth?.on === true && !privacySignal() && !isStudentAccount(Meteor.user())
 
 export function reportPrompt(moment, stage, offer = null, via = 'app') {
   try {

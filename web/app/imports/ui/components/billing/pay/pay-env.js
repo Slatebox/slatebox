@@ -1,5 +1,6 @@
 import { Meteor } from 'meteor/meteor'
 import CONSTANTS from '../../../../api/common/constants'
+import { isStudentAccount } from '../../../../api/common/classroom.mjs'
 
 // Where the sheet takes payments, and the server calls that make a payment session. The server
 // computes public.stripe.inApp at startup (pay-settings.mjs): false is today's redirect (the kill
@@ -10,9 +11,14 @@ export function payUi() {
   return { inApp: stripe.inApp === true && Boolean(publishableKey), publishableKey }
 }
 
+// A student account (Slatebox Classes) is never offered anything to buy: no pay sheet, no upgrade, no
+// Slatebox Live or pricing prompt. Its flag comes with the account on every page (account-kind.mjs).
+export const studentHere = () => isStudentAccount(Meteor.user())
+
 // Whether this server takes payments at all: only Slatebox Cloud, proved by its signed Cloud key
-// (server/cloud-lock.mjs writes public.payments.cloud at startup). Elsewhere no billing UI shows.
-export const paymentsHere = () => Meteor.settings.public.payments?.cloud === true
+// (server/cloud-lock.mjs writes public.payments.cloud at startup), and never for a student account.
+// Elsewhere no billing UI shows.
+export const paymentsHere = () => Meteor.settings.public.payments?.cloud === true && !studentHere()
 
 // A payment attempt (design §7.3): a UUID v4, new when the sheet opens and after a change of amount
 // or interval or an expired session. Session creation is idempotent per attempt on the server.

@@ -56,6 +56,15 @@ export function itNote({ origin = 'https://app.slatebox.com' } = {}) {
   ].join('\n')
 }
 
+/**
+ * The classes a class can be copied forward into (classes.copyForward): the person's own other classes, as their
+ * teacher, that are not from a past term or archived. classes: classes.list's; from: the class to copy.
+ */
+export function copyTargets(classes = [], from = null) {
+  if (!from || from.role !== 'teacher' || !from.projectId) return []
+  return classes.filter((cls) => cls.classId !== from.classId && cls.role === 'teacher' && cls.projectId && !cls.lastTerm && !cls.archived)
+}
+
 /** A class's line under its name: "Fall 2026 · 24 students". */
 export function classLine(cls) {
   const parts = []

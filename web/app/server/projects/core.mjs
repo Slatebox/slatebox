@@ -205,6 +205,7 @@ export function createProjectsCore({
     return project
   }
 
+  const ARCHIVE_REFUSAL = 'This class is from a past term and is read-only. Copy it forward from Classes to keep working on it.'
   // The project, its drive and the caller's role in it; refuses when the role is below `need`
   // (a capability from project-roles.mjs). No role at all answers as if it did not exist.
   async function withRole(who, projectId, need, linkKey = null) {
@@ -213,7 +214,15 @@ export function createProjectsCore({
     if (!drive) throw notFound()
     const role = await access.roleFor(who.user, drive._id, { token: who.token, linkKey: who.token ? null : linkKey })
     if (!role) throw notFound()
-    if (need && !projectCan(role, need)) throw forbidden(refusalWords[need] || 'Your role in this project does not allow that.')
+    if (need && !projectCan(role, need)) {
+      if (drive.lastTerm === true) {
+        // last term's class is a read-only archive (access.roleFor answers viewer): its owner may still delete it,
+        // in the app, as a person; nothing else changes it
+        if (need === 'deleteProject' && !who.token && drive.ownerId === who.user._id) return { project, drive, role: 'owner' }
+        throw forbidden(ARCHIVE_REFUSAL)
+      }
+      throw forbidden(refusalWords[need] || 'Your role in this project does not allow that.')
+    }
     return { project, drive, role }
   }
   const refusalWords = {
