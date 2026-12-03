@@ -13,7 +13,14 @@ Both MCP servers serve it the same way: the hosted `/mcp` endpoint and the `slat
   or the color the slate chose. The canvas never takes the host's dark theme, so dark words and lines
   always read.
 - The view opens readable. A slate that fits at a readable size is shown whole. A larger one opens on
-  its center at a readable size: a mind map's root and first branches, or a flow's first steps.
+  its center at a readable size: a mind map's root and first branches, or a flow's first steps. On a
+  very large map, the root opens with the branches nearest it.
+- Inline, the view is as tall as the slate needs, up to the room the host offers (at most 600px): the
+  whole slate when its words read at that width, else its height at a readable size. A short flow
+  gets a short view.
+- Notes keep their own outlines (hexagons, blobs, pills, speech bubbles, hand-drawn strokes): the
+  outline's path data is fitted to the note's box, as the canvas draws it. Pictures in notes are not
+  sent to the view; a note with one is marked "picture".
 - **Live** while the view follows edits. It checks for changes every 5 seconds while it is on screen.
 - Drag to move around. Use the buttons, or pinch, to zoom. **Fit** shows the whole slate.
 - **Full screen** opens the view again for the larger size, until the person moves or zooms.
@@ -106,5 +113,7 @@ read.
   in the header only, CSP blocking, Open in Slatebox, selection and editing. It also opens a
   22-note mind map at Claude's inline size under a dark host theme: white canvas, words at least
   about 9px, the root and its branches in view, a fresh view in full screen, and Fit showing all.
+  A large mind map opens on its root and a branch; a wide inline frame with room shows the whole map;
+  a short flow keeps a short frame; a note's own outline is drawn as a path fitted to its box.
 - `packages/slatebox-mcp/test/apps.test.js`: the package serves the same view the same way, and
   takes view tokens out of its exec results.

@@ -171,9 +171,27 @@ footer { border-top: 1px solid var(--sb-border); padding: 6px 12px; display: fle
     var height = 460;
     if (host.context.displayMode === "fullscreen") height = typeof dims.height === "number" ? dims.height : window.innerHeight;
     else if (typeof dims.height === "number") height = dims.height;
-    else if (typeof dims.maxHeight === "number") height = Math.min(460, dims.maxHeight);
+    else {
+      // Inline, the frame is as tall as the slate needs: whole at this width when its words read
+      // there, else its full height at a readable size; up to the room the host offers (at most INLINE_MAX).
+      var room = typeof dims.maxHeight === "number" ? Math.min(INLINE_MAX, dims.maxHeight) : 460;
+      height = Math.min(room, Math.max(INLINE_MIN, naturalHeight(app)));
+    }
     app.style.height = Math.max(260, Math.round(height)) + "px";
     notify("ui/notifications/size-changed", { width: Math.round(document.documentElement.scrollWidth), height: Math.round(app.getBoundingClientRect().height) });
+  }
+
+  var INLINE_MIN = 300, INLINE_MAX = 600;
+  /** The frame height the slate needs: the whole of it at this width when its words read there, else its height at a readable size. */
+  function naturalHeight(app) {
+    var nodes = state.picture ? state.picture.nodes : [];
+    if (!nodes.length) return 460;
+    var chrome = app.getBoundingClientRect().height - svg.getBoundingClientRect().height;
+    var font = typicalFont(nodes);
+    var all = bounds();
+    var k = Math.min((stageSize().W - PAD * 2) / all.w, Math.min(2, LARGEST_PX / font));
+    if (k < (READABLE_PX / font) * WHOLE_AT) k = READABLE_PX / font;
+    return Math.ceil(all.h * k + PAD * 2 + Math.max(0, chrome));
   }
 
   // ---- what is shown ------------------------------------------------------------------
@@ -325,6 +343,18 @@ footer { border-top: 1px solid var(--sb-border); padding: 6px 12px; display: fle
       paint.cx = x + w / 2; paint.cy = y + h / 2; paint.rx = w / 2; paint.ry = h / 2;
       return el("ellipse", paint, g);
     }
+    if (node.shape === "custom" && typeof node.path === "string") {
+      // The note's own outline, fitted to its box as the canvas fits it (its bounds to the note's).
+      var probe = el("path", { d: node.path }, g);
+      var bb = null;
+      try { bb = probe.getBBox(); } catch (e) {}
+      g.removeChild(probe);
+      if (bb && (bb.width > 0 || bb.height > 0)) {
+        var sx = bb.width > 0 ? w / bb.width : 1, sy = bb.height > 0 ? h / bb.height : 1;
+        var fitted = fitPath(node.path, sx, sy, x - bb.x * sx, y - bb.y * sy);
+        if (fitted) { paint.d = fitted; paint["stroke-linejoin"] = "round"; return el("path", paint, g); }
+      }
+    }
     var points = POLYGONS[node.shape];
     if (points) {
       paint.points = points.map(function (p) { return (x + p[0] * w).toFixed(1) + "," + (y + p[1] * h).toFixed(1); }).join(" ");
@@ -333,6 +363,34 @@ footer { border-top: 1px solid var(--sb-border); padding: 6px 12px; display: fle
     paint.x = x; paint.y = y; paint.width = w; paint.height = h;
     paint.rx = node.shape === "roundedrectangle" ? Math.min(12, w / 4, h / 4) : node.shape === "stickynote" ? 3 : 2;
     return el("rect", paint, g);
+  }
+
+  /** Path data scaled by sx, sy and moved by tx, ty (absolute points move, relative ones only scale); null when it does not parse. */
+  var PATH_ARGS = { M: 2, L: 2, T: 2, H: 1, V: 1, C: 6, S: 4, Q: 4, A: 7, Z: 0 };
+  function fitPath(d, sx, sy, tx, ty) {
+    var tokens = String(d).match(/[A-Za-z]|[-+]?(?:\d*\.\d+|\d+\.?)(?:[eE][-+]?\d+)?/g) || [];
+    var out = [], cmd = null, i = 0, first = true;
+    var r = function (v) { return String(Math.round(v * 100) / 100); };
+    while (i < tokens.length) {
+      var t = tokens[i];
+      if (/^[A-Za-z]$/.test(t)) { cmd = t; out.push(t); i++; continue; }
+      if (!cmd) return null;
+      var U = cmd.toUpperCase(), count = PATH_ARGS[U];
+      if (!count) return null;
+      var args = tokens.slice(i, i + count).map(Number);
+      if (args.length < count) return null;
+      i += count;
+      // A path's first moveto is absolute even when written "m".
+      var rel = cmd !== U && !(first && U === "M");
+      first = false;
+      var ox = rel ? 0 : tx, oy = rel ? 0 : ty;
+      if (U === "H") args[0] = args[0] * sx + ox;
+      else if (U === "V") args[0] = args[0] * sy + oy;
+      else if (U === "A") { args[0] *= Math.abs(sx); args[1] *= Math.abs(sy); args[5] = args[5] * sx + ox; args[6] = args[6] * sy + oy; }
+      else for (var j = 0; j < count; j += 2) { args[j] = args[j] * sx + ox; args[j + 1] = args[j + 1] * sy + oy; }
+      out.push(args.map(r).join(" "));
+    }
+    return out.length ? out.join(" ") : null;
   }
 
   function wrap(text, maxChars, maxLines) {
@@ -487,7 +545,7 @@ footer { border-top: 1px solid var(--sb-border); padding: 6px 12px; display: fle
     if (picture.truncated) say("Showing the first " + nodes.length + " notes. Open it in Slatebox for all of them.");
     if (state.selected && !byId[state.selected]) select(null);
     else if (state.selected) select(state.selected);
-    if (!keepView) { view.touched = false; firstView(); } else apply();
+    if (!keepView) { view.touched = false; size(); firstView(); } else apply();
   }
 
   // The stage is the slate's own canvas: its colour, else white (as a slate looks in Slatebox).
@@ -577,6 +635,22 @@ footer { border-top: 1px solid var(--sb-border); padding: 6px 12px; display: fle
     if (h + PAD * 2 <= size.H) view.y = (size.H - h) / 2 - box.y * view.k;
     else view.y = Math.min(PAD - box.y * view.k, Math.max(size.H - PAD - (box.y + box.h) * view.k, view.y));
   }
+  function fits(box, size) { return box.w * view.k + PAD * 2 <= size.W && box.h * view.k + PAD * 2 <= size.H; }
+  /** The first note and the notes it leads to that fit on the stage with it at view.k, nearest first. */
+  function nearestThatFit(focus, size) {
+    var first = focus[0];
+    var cx = first.x + first.w / 2, cy = first.y + first.h / 2;
+    var rest = focus.slice(1).sort(function (a, b) {
+      return Math.hypot(a.x + a.w / 2 - cx, a.y + a.h / 2 - cy) - Math.hypot(b.x + b.w / 2 - cx, b.y + b.h / 2 - cy);
+    });
+    var shown = [first];
+    for (var i = 0; i < rest.length; i++) if (fits(boxOf(shown.concat([rest[i]])), size)) shown.push(rest[i]);
+    // The first note stays in the middle when every note that fits is still on the stage around it.
+    var box = boxOf(shown);
+    var halfW = (size.W / 2 - 6) / view.k, halfH = (size.H / 2 - 6) / view.k;
+    var around = box.x >= cx - halfW && box.x + box.w <= cx + halfW && box.y >= cy - halfH && box.y + box.h <= cy + halfH;
+    return around ? boxOf([first]) : box;
+  }
   function centreOn(box, size) {
     view.x = size.W / 2 - (box.x + box.w / 2) * view.k;
     view.y = size.H / 2 - (box.y + box.h / 2) * view.k;
@@ -601,8 +675,10 @@ footer { border-top: 1px solid var(--sb-border); padding: 6px 12px; display: fle
       // Readable, and a little smaller still when that shows the whole centre.
       view.k = Math.min(largest, Math.max(Math.min(kFocus, readable), readable * WHOLE_AT));
       view.whole = false;
-      // The centre when it fits; else its first note (a root, a flow's start) in the middle.
-      centreOn(fbox.w * view.k + PAD * 2 <= size.W && fbox.h * view.k + PAD * 2 <= size.H ? fbox : boxOf([focus[0]]), size);
+      // The centre when it fits; else its first note (a root, a flow's start) with as many of the
+      // notes it leads to as fit beside it, nearest first, so a large mind map opens on its root and
+      // a branch or two, never on the root alone with its lines running off the stage.
+      centreOn(fits(fbox, size) ? fbox : nearestThatFit(focus, size), size);
       clampToSlate(size);
     }
     apply();

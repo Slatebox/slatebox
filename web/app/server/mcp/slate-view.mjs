@@ -133,8 +133,18 @@ const text = (value, max = MAX_TEXT) => String(value ?? '').slice(0, max)
 function shapeOf(options) {
   const raw = String(options.shape || options.shapeHint || options.vectorPath || 'rectangle').trim().toLowerCase()
   if (SHAPES.has(raw)) return raw
-  // A custom outline (a path, or "custom"): drawn as its box.
+  // A custom outline (a path, or "custom"): drawn from its path (outlineOf), else as its box.
   return 'custom'
+}
+
+// A custom outline: SVG path data only (command letters, numbers, separators), at most MAX_PATH long.
+const MAX_PATH = 8000
+const PATH_DATA = /^\s*[Mm][MmLlHhVvCcSsQqTtAaZz0-9eE.,+\-\s]*$/
+/** A note's own outline (vectorPath) when it is plain SVG path data; the view fits it to the note's box. */
+function outlineOf(options, shape) {
+  if (shape !== 'custom') return null
+  const path = options.vectorPath ?? options.shape
+  return typeof path === 'string' && path.length <= MAX_PATH && PATH_DATA.test(path) ? path.trim() : null
 }
 
 const anchorOf = (anchor) =>
@@ -172,6 +182,7 @@ export function slateViewModel(slate) {
       h: num(o.height, 80, 1, 20000),
       text: text(o.text),
       shape: shapeOf(o),
+      path: outlineOf(o, shapeOf(o)),
       fill: safeColor(o.backgroundColor),
       stroke: safeColor(o.borderColor),
       strokeWidth: o.borderWidth === undefined ? null : num(o.borderWidth, 1, 0, 100),

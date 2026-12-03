@@ -84,6 +84,21 @@ test("a line's pinned ends and curviness come through as numbers from 0 to 1, an
   assert.deepEqual([ac.fromAnchor, ac.toAnchor, ac.curviness], [null, null, null]);
 });
 
+test("a note's own outline comes through as plain SVG path data only", () => {
+  const note = (id, extra) => ({ options: { id, xPos: 0, yPos: 0, width: 100, height: 50, ...extra } });
+  const picture = slateViewModel({ options: {}, nodes: [
+    note("hex", { vectorPath: "M25 0L75 0L100 43.3L75 86.6L25 86.6L0 43.3Z" }),
+    note("arc", { shape: "custom", vectorPath: "m0,50 a50,50 0 1 1 100,50 z" }),
+    note("named", { vectorPath: "diamond" }),
+    note("script", { vectorPath: "M0 0 L10 10 Z\"/><script>alert(1)</script>" }),
+    note("url", { vectorPath: "M0 0 url(https://evil.test/x)" }),
+    note("long", { vectorPath: "M0 0" + " L1 1".repeat(3000) }),
+  ] });
+  const paths = Object.fromEntries(picture.nodes.map((n) => [n.id, n.path]));
+  assert.deepEqual(paths, { hex: "M25 0L75 0L100 43.3L75 86.6L25 86.6L0 43.3Z", arc: "m0,50 a50,50 0 1 1 100,50 z", named: null, script: null, url: null, long: null });
+  assert.ok(picture.nodes.filter((n) => n.id !== "named").every((n) => n.shape === "custom"));
+});
+
 test("colors: hex, rgb()/hsl() and color words only", () => {
   for (const ok of ["#fff", "#A1B2C3", "#a1b2c3d4", "rgb(1,2,3)", "rgba(1, 2, 3, 0.5)", "hsl(120 50% 50%)", "Tomato", "transparent"])
     assert.ok(safeColor(ok), ok);

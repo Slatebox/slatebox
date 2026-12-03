@@ -279,3 +279,58 @@ test("a slate's own dark canvas is kept with light ink on it; a small slate is s
   assert.match(d, /^M220,40 C/);
   assert.match(d, / 320,40$/);
 });
+
+test("a large mind map opens on its root and the branches beside it, never on the root alone", { timeout: 60000 }, async (t) => {
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const { parseMermaid, diagramPlans, importOrigin } = await import("../web/app/imports/api/common/mermaid/index.mjs");
+  const lines = ["mindmap", "  root((Company plan))"];
+  for (const topic of ["Strategy", "Product", "Marketing", "Sales", "Support", "Engineering", "Design", "Finance"]) {
+    lines.push(`    ${topic}`);
+    for (let i = 1; i <= 6; i++) { lines.push(`      ${topic} goal ${i}`); if (i <= 2) for (let j = 1; j <= 2; j++) lines.push(`        ${topic} step ${i}.${j}`); }
+  }
+  const drawn = diagramPlans(parseMermaid(lines.join("\n")), { origin: importOrigin([]) });
+  let slate = { shareId: "big", revision: 1, options: { name: "Company plan", mindMapMode: true }, nodes: [] };
+  for (const plan of drawn.plans) slate = applyPlanToJSON(slate, plan, { requireMatches: true }).slate;
+  const { frame } = await showIn(t, browser, slateViewModel(slate));
+  const now = await seen(frame);
+  assert.ok(now.notes.every((n) => n.px >= 8.5), "readable");
+  assert.ok(now.shown.includes("Company plan"), now.shown.join("|"));
+  const branches = now.shown.filter((s) => /^(Strategy|Product|Marketing|Sales|Support|Engineering|Design|Finance)$/.test(s));
+  assert.ok(branches.length >= 1, `a branch in view beside the root: ${now.shown.join("|")}`);
+});
+
+test("inline, the frame is as tall as the slate needs: the whole map when the host gives room, a short flow kept short", { timeout: 60000 }, async (t) => {
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  // A wide inline frame with room to grow: the whole Q1 map, readable, no zooming in.
+  let { frame } = await showIn(t, browser, slateViewModel(await mindMapSlate()), { width: 1000, height: 700, theme: "light", dims: { width: 1000, maxHeight: 700 } });
+  await frame.waitForFunction(() => document.getElementById("app").getBoundingClientRect().height > 460);
+  let now = await seen(frame);
+  assert.equal(now.shown.length, 22, now.shown.join("|"));
+  assert.ok(now.notes.every((n) => n.px >= 8.5), now.notes.map((n) => n.px.toFixed(1)).join(","));
+  assert.match(now.detail, /^Select a note/);
+  // A one-row flow too long to read whole: its height at a readable size, not a tall empty stage.
+  const step = (i) => ({ id: `s${i}`, x: i * 300, y: 0, w: 220, h: 76, text: `Step ${i + 1}`, shape: "roundedrectangle", fill: "#d9e7e0", stroke: "#7a8a83", strokeWidth: 2, color: "#243b32", fontSize: 18, alignX: "middle", alignY: "middle" });
+  const flow = { name: "Flow", background: null, nodes: [0, 1, 2, 3, 4, 5, 6].map(step), lines: [] };
+  ({ frame } = await showIn(t, browser, flow, { theme: "light", dims: { width: 620, maxHeight: 700 } }));
+  const app = await frame.evaluate(() => document.getElementById("app").getBoundingClientRect().height);
+  assert.ok(app <= 320, `frame ${app}px tall`);
+  now = await seen(frame);
+  assert.ok(now.shown.includes("Step 1") && now.notes.every((n) => n.px >= 8.5), now.shown.join("|"));
+});
+
+test("a note with its own outline is drawn from it, fitted to the note's box", { timeout: 60000 }, async (t) => {
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const picture = { name: "Shapes", background: null, nodes: [
+    { id: "hex", x: 0, y: 0, w: 200, h: 100, text: "Hex", shape: "custom", path: "M25 0L75 0L100 43.3L75 86.6L25 86.6L0 43.3Z", fill: "#fde68a", stroke: "#92400e", strokeWidth: 2, color: "#1f2328", fontSize: 18, alignX: "middle", alignY: "middle" },
+    { id: "box", x: 300, y: 0, w: 200, h: 100, text: "Box", shape: "custom", path: null, fill: "#bfdbfe", stroke: "#1e3a8a", strokeWidth: 2, color: "#1f2328", fontSize: 18, alignX: "middle", alignY: "middle" },
+  ], lines: [] };
+  const { frame } = await showIn(t, browser, picture, { theme: "light" });
+  const shapes = await frame.evaluate(() => [...document.querySelectorAll("#world .note .shape")].map((s) => {
+    const b = s.getBBox();
+    return { tag: s.tagName, x: Math.round(b.x), y: Math.round(b.y), w: Math.round(b.width), h: Math.round(b.height) };
+  }));
+  assert.deepEqual(shapes, [{ tag: "path", x: 0, y: 0, w: 200, h: 100 }, { tag: "rect", x: 300, y: 0, w: 200, h: 100 }]);
+});
