@@ -260,7 +260,12 @@ async function instance(t) {
         makePicture: async () => { throw new Error("no picture is made in this probe"); },
         newId: (() => { let n = 0; return () => `ig${++n}`; })(),
         themeById: (id) => ({ id }),
-        ...fakeCompiler(),
+        // the stand-in compiler's notes, with a shape the engine's operation check takes
+        ...(() => {
+          const compiler = fakeCompiler();
+          const shaped = (made) => ({ ...made, operations: made.operations.map((op) => (op.kind === "add_nodes" ? { ...op, shape: "rectangle" } : op)) });
+          return { ...compiler, compile: (c, o) => shaped(compiler.compile(c, o)), compileVariants: (c, o) => compiler.compileVariants(c, o).map(shaped) };
+        })(),
         recompileSection: () => [],
         checkContent: () => { throw new Error("infographics: checkContent is not built yet (AppA)"); },
       };
