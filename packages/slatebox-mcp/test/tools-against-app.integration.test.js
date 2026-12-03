@@ -1041,7 +1041,7 @@ return slatebox.library.saveDraft({ shareId, title: "Probe triage", summary: "So
     [`slatebox.infographics.export({ shareId: "canvas", format: "svg" })`, 422, "not_an_infographic"],
   ]) {
     const refused = await exec(`return ${code}`);
-    assert.deepEqual([refused.error?.status, refused.error?.code], [status, problem], code);
+    assert.deepEqual([refused.error?.status, refused.error?.code], [status, problem], `${code}: ${JSON.stringify(refused).slice(0, 400)}`);
   }
 
   assert.deepEqual([...called].sort(), [...defaultGenerated().methods.keys()].sort(), "every client method was called");
