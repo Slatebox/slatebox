@@ -12,7 +12,8 @@
 //
 // Against a running app (fresh contexts each run, every guest deleted after):
 //   cd scripts && SLATEBOX_ORIGIN=http://localhost:18840 npx playwright test phone-create.spec.mjs
-// SLATEBOX_SHOTS=<dir> also saves pictures (390x844 on the iPhone 13).
+// SLATEBOX_SHOTS=<dir> also saves pictures; SLATEBOX_PHONE_SIZE=390x844 sets every phone's viewport to that size (the
+// device profiles leave room for the browser's own bars: the iPhone 13's is 390x664).
 import { devices, expect, test } from '@playwright/test'
 import { deleteDisposableAccounts } from './spec-cleanup.mjs'
 
@@ -24,6 +25,11 @@ test.use(process.env.SLATEBOX_CHROMIUM ? { launchOptions: { executablePath: proc
 test.setTimeout(300000)
 
 const phones = [['iPhone 13', 'iphone13'], ['Pixel 7', 'pixel7']]
+const sized = /^(\d+)x(\d+)$/.exec(process.env.SLATEBOX_PHONE_SIZE || '')
+const phoneProfile = (device) => {
+  const { defaultBrowserType, ...profile } = devices[device]
+  return sized ? { ...profile, viewport: { width: Number(sized[1]), height: Number(sized[2]) } } : profile
+}
 const canvas = page => page.locator('#slateCanvas svg[viewBox]').first()
 const viewBox = page => canvas(page).getAttribute('viewBox')
 const noteCount = page => page.evaluate(() => window.slate?.v2?.nodes?.allNodes?.length ?? -1)
@@ -59,7 +65,7 @@ async function thumbSized(scope, what) {
 
 for (const [device, tag] of phones) {
   test(`${device}: start prompt, a slate, add / edit / delete a note, Ask Slatebox and Share`, async ({ browser }) => {
-    const { defaultBrowserType, ...profile } = devices[device]
+    const profile = phoneProfile(device)
     const shot = (page, name) => (SHOTS ? page.screenshot({ path: `${SHOTS}/${tag}-${name}.png` }) : null)
     const context = await browser.newContext({ ...profile })
     const phone = await context.newPage()
@@ -93,9 +99,13 @@ for (const [device, tag] of phones) {
     const landed = await phone.evaluate(() => {
       const area = document.querySelector('#slateCanvas').getBoundingClientRect()
       const rects = window.slate.v2.nodes.allNodes.map(n => n.svgGroup.node.getBoundingClientRect()).filter(r => r.width > 0)
-      return { wide: rects.filter(r => r.left < area.left - 2 || r.right > area.right + 2).length, seen: rects.filter(r => r.bottom > area.top && r.top < area.bottom).length }
+      // nothing on screen is cut at the sides (a board on a phone fits its width and is read by panning down; a note
+      // set beside it, such as the first run's how-to, is reached by panning)
+      const inView = rects.filter(r => r.bottom > area.top && r.top < area.bottom && r.right > area.left && r.left < area.right)
+      const wide = inView.filter(r => r.left < area.left - 2 || r.right > area.right + 2)
+      return { wide: wide.map(r => `${Math.round(r.left)}..${Math.round(r.right)}`), seen: inView.length }
     })
-    expect(landed.wide, 'the slate fits the screen\'s width on landing').toBe(0)
+    expect(landed.wide, 'the slate fits the screen\'s width on landing').toEqual([])
     expect(landed.seen).toBeGreaterThan(0)
     await phone.locator('.slatebox-zoom-slider').getByRole('button', { name: 'Fit to screen' }).tap()
     await phone.waitForTimeout(1200)
@@ -141,7 +151,54 @@ for (const [device, tag] of phones) {
     await phone.waitForTimeout(600)
     expect(await width(), 'two fingers pinch').not.toBe(wide)
 
-    // 3. "+ Add": the simple tools, and the hint once.
+    // A finger that pans from a board's rule control changes no rule (engine ruleControlsLayer: only a tap is a tap; a
+    // second finger on a control is covered by the engine's unit test rule-control-stray-tap.test.ts).
+    const rules = () => phone.locator('[data-rule-control]').evaluateAll(els => els.map(el => el.getAttribute('aria-label')).join('|'))
+    // A tap on a lane's name shows the board's controls.
+    const lane = await phone.evaluate(() => {
+      const n = window.slate.v2.nodes.allNodes.find(o => /^lane-/.test(o.options?.id || ''))
+      const r = n?.svgGroup.node.getBoundingClientRect()
+      return r ? { x: r.x + r.width / 2, y: r.y + r.height / 2 } : null
+    })
+    if (lane) await phone.touchscreen.tap(lane.x, lane.y)
+    await expect.poll(() => phone.locator('[data-rule-control^="capacity-"]').count(), { timeout: 10000 }).toBeGreaterThan(0)
+    const control = await phone.evaluate(() => {
+      const area = document.querySelector('#slateCanvas').getBoundingClientRect()
+      for (const el of document.querySelectorAll('[data-rule-control^="capacity-"]')) {
+        const r = el.getBoundingClientRect()
+        const at = { x: r.x + r.width / 2, y: r.y + r.height / 2 }
+        if (r.width > 0 && at.y > area.top + 40 && at.y < area.bottom - 140) return at
+      }
+      return null
+    })
+    expect(control, 'a rule control in view').not.toBeNull()
+    {
+      const ruled = await rules()
+      await touch('touchStart', [[control.x, control.y]])
+      for (let i = 1; i <= 8; i++) await touch('touchMove', [[control.x - 12 * i, control.y + 12 * i]])
+      await touch('touchEnd', [])
+      await phone.waitForTimeout(1500)
+      expect(await rules(), 'a pan from a rule control changes no rule').toBe(ruled)
+    }
+
+    // 3. "+ Add": the simple tools, and the hint once. A new note lands in the middle of the view: the view moves to
+    // empty canvas first, so the note is a note (dropped on a board's lane it would become that board's card).
+    await phone.evaluate(async () => {
+      const v2 = window.slate.v2
+      const area = document.querySelector('#slateCanvas').getBoundingClientRect()
+      const clear = () => {
+        const cx = area.left + area.width / 2; const cy = area.top + area.height / 2
+        return !v2.nodes.allNodes.some(n => {
+          const r = n.svgGroup.node.getBoundingClientRect()
+          return r.width > 0 && cx > r.left - 120 && cx < r.right + 120 && cy > r.top - 120 && cy < r.bottom + 120
+        })
+      }
+      for (const step of [{ x: 600, y: 0 }, { x: -1200, y: 0 }, { x: 600, y: 900 }, { x: 0, y: -1800 }]) {
+        if (clear()) return
+        v2.panBy(step)
+        await new Promise(r => setTimeout(r, 200))
+      }
+    })
     const notes = await noteCount(phone)
     await bar.locator('.sb-add').tap()
     const sheet = phone.locator('#sb-add-sheet')
@@ -204,6 +261,7 @@ for (const [device, tag] of phones) {
     expect(Math.round(paper.width)).toBe(profile.viewport.width)
     expect(Math.round(paper.height)).toBeGreaterThanOrEqual(profile.viewport.height - 2)
     expect((await dialog.getByRole('button', { name: 'Done' }).boundingBox()).height).toBeGreaterThanOrEqual(44)
+    await phone.waitForTimeout(500) // the sheet's fade-in, for the picture
     await shot(phone, 'share')
     await dialog.getByRole('button', { name: 'Done' }).tap()
     await expect(dialog).toBeHidden()
