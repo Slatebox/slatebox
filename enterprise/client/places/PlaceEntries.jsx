@@ -10,20 +10,23 @@
 // their own account (owner decision 1), which runs on the click and is audited on the server.
 // No place with nothing in it draws anything (no empty card, no dead row).
 import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { useSetAtom } from 'jotai'
+import { useAtomValue, useSetAtom } from 'jotai'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
+import IconButton from '@mui/material/IconButton'
+import CloseIcon from '@mui/icons-material/Close'
 import ToggleButton from '@mui/material/ToggleButton'
 import ToggleButtonGroup from '@mui/material/ToggleButtonGroup'
 import Typography from '@mui/material/Typography'
 import ExportCard from '/imports/ui/components/slate/ExportCard.jsx'
-import { globalMessage } from '/imports/ui/jotai/atoms'
+import { currentSlate, globalMessage } from '/imports/ui/jotai/atoms'
+import { placeDrawer } from '/imports/ui/components/slate/placeDraw'
 import { openExportWindow } from '/imports/api/client/exportWindow.mjs'
 import IntegrationLogo from '../IntegrationLogo'
 import PlaceCard from './PlaceCard'
 import { placesApi } from './places-api'
 import { clientArgs } from './place-clients'
-import { FORMAT_WORDS, placeEntries, resultOfRun, rowHint } from './place-model.mjs'
+import { connectHref, dismiss, dismissed, FORMAT_WORDS, placeEntries, resultOfRun, rowHint, rowLabel } from './place-model.mjs'
 
 export const PLACES_CHANGED = 'sb-places-changed'
 const errorText = (e) => e?.reason || e?.message || 'That did not work. Try again.'
@@ -34,13 +37,22 @@ function usePlaceList(place, shareId, selection) {
   useEffect(() => {
     const again = () => setTick((n) => n + 1)
     window.addEventListener(PLACES_CHANGED, again)
-    return () => window.removeEventListener(PLACES_CHANGED, again)
+    // Back from connecting an agent in another tab: its entries show at once.
+    window.addEventListener('focus', again)
+    return () => {
+      window.removeEventListener(PLACES_CHANGED, again)
+      window.removeEventListener('focus', again)
+    }
   }, [])
   const selectionKey = (selection || []).join(',')
   useEffect(() => {
     let live = true
     if (!shareId) { setList([]); return undefined }
-    placesApi.list({ shareId, place, selection }).then((raw) => live && setList(placeEntries(raw, place)))
+    placesApi.list({ shareId, place, selection }).then((raw) => {
+      if (!live) return
+      const hidden = dismissed(window.localStorage)
+      setList(placeEntries(raw, place).filter((entry) => entry.state !== 'connect' || !hidden.has(entry.id)))
+    })
     return () => { live = false }
   }, [place, shareId, selectionKey, tick]) // eslint-disable-line react-hooks/exhaustive-deps
   return list
@@ -58,7 +70,8 @@ function useOneClick({ shareId, context }) {
       say(`${entry.label}…`)
       const extra = await clientArgs(entry, { ...context, format })
       tab?.step(1)
-      const result = resultOfRun(await placesApi.run({ entryId: entry.id, shareId, args: { format, ...extra } }))
+      // Its own action, into the person's own account (audited on the server): no card (owner decision 1).
+      const result = resultOfRun(await placesApi.runAction(entry, { shareId, args: extra }))
       tab?.step(2)
       say(result?.say || 'Saved.', result?.link || undefined)
       if (result?.link) tab?.go(result.link)
@@ -73,29 +86,44 @@ function useOneClick({ shareId, context }) {
 export default function PlaceEntries({ place, variant = 'items', shareId, selection = [], onItems, draw }) {
   const entries = usePlaceList(place, shareId, selection)
   const [open, setOpen] = useState(null) // { entry, anchorEl }
-  const context = useMemo(() => ({ draw }), [draw])
+  const slate = useAtomValue(currentSlate)
+  // The host's own drawing (the Export dialog's), else the slate drawn on this page (the Present menu).
+  const context = useMemo(() => ({ draw: draw || placeDrawer({ slate: () => window.slate, shareId, title: slate?.options?.name || 'Slate' }) }), [draw, shareId, slate?.options?.name])
   const oneClick = useOneClick({ shareId, context })
   const [formats, setFormats] = useState({})
   const reported = useRef('')
 
   const pick = (entry, anchorEl, format) => {
+    if (entry.state === 'connect') return connect(entry)
     if (entry.oneClick && entry.state === 'ready') return oneClick(entry, format ?? entry.formats[0])
     setOpen({ entry, anchorEl })
+  }
+  // A Connect row: that agent's page on Integrations, in a new tab (this slate stays open); its entries
+  // show here once it is connected. Dismissed, it stays away in this browser.
+  function connect(entry) {
+    window.open(connectHref(entry), '_blank', 'noopener')
+  }
+  const [, setHidden] = useState(0)
+  const hide = (entry) => {
+    dismiss(window.localStorage, entry.id)
+    setHidden((n) => n + 1)
+    window.dispatchEvent(new Event(PLACES_CHANGED))
   }
 
   // The host's menu rows, reported only when they change.
   useEffect(() => {
     if (variant !== 'items' || !onItems) return
-    const key = entries.map((e) => `${e.id}:${e.state}:${e.label}:${rowHint(e)}`).join('|')
+    const key = entries.map((e) => `${e.id}:${e.state}:${rowLabel(e)}:${rowHint(e)}`).join('|')
     if (key === reported.current) return
     reported.current = key
     onItems(entries.map((entry) => ({
       key: `place-${entry.id}`,
-      label: entry.label,
+      label: rowLabel(entry),
       hint: rowHint(entry) || undefined,
       icon: <Box component="span" sx={{ display: 'inline-flex' }}><IntegrationLogo card={entry.icon} decorative size={22} mark={14} radius="6px" fallback={<Box component="span" sx={{ width: 22, height: 22, borderRadius: '6px', bgcolor: 'action.selected' }} />} /></Box>,
       group: 'agent',
       run: (anchorEl) => pick(entry, anchorEl),
+      ...(entry.state === 'connect' && { dismiss: () => hide(entry), dismissLabel: `Hide ${entry.label}` }),
     })))
   }, [variant, entries]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => { if (variant === 'items') onItems?.([]) }, []) // eslint-disable-line react-hooks/exhaustive-deps
@@ -122,11 +150,14 @@ export default function PlaceEntries({ place, variant = 'items', shareId, select
                   sx={{ justifyContent: 'flex-start', textAlign: 'left', minWidth: 0, gap: 1, py: 0.5 }}
                   onClick={(e) => pick(entry, e.currentTarget, format)} data-place-pick="">
                   <IntegrationLogo card={entry.icon} decorative size={22} mark={14} radius="6px" />
-                  <Box component="span" sx={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', flex: choices.length > 1 ? 1 : '0 1 auto' }}>{entry.label}</Box>
+                  <Box component="span" sx={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', flex: choices.length > 1 ? 1 : '0 1 auto' }}>{rowLabel(entry)}</Box>
                   {choices.length <= 1 && hint && (
                     <Typography component="span" variant="caption" color="text.secondary" sx={{ ml: 'auto', pl: 1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', fontWeight: 400 }}>{hint}</Typography>
                   )}
                 </Button>
+                {entry.state === 'connect' && (
+                  <IconButton size="small" aria-label={`Hide ${rowLabel(entry)}`} title="Hide" data-place-dismiss="" onClick={() => hide(entry)}><CloseIcon fontSize="small" /></IconButton>
+                )}
                 {choices.length > 1 && (
                   <ToggleButtonGroup size="small" exclusive value={format} aria-label={`${entry.label}: format`}
                     onChange={(_, next) => next && setFormats({ ...formats, [entry.id]: next })}>

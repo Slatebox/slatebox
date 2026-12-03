@@ -179,6 +179,25 @@ export async function deckPptxBytes(engine, steps, { title = '', onPage = null }
   return { bytes: picturesToPptx(pictures, { title, date: new Date() }), pages: pictures.length }
 }
 
+const dataUrlOf = (bytes) => {
+  let text = ''
+  for (let i = 0; i < bytes.length; i += 0x8000) text += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
+  return `data:image/png;base64,${btoa(text)}`
+}
+
+/**
+ * The presentation's slides as pictures for a tool that makes a deck of them (a place entry in Export or
+ * the Present menu): one 16:9 picture per step (the same pages as the PDF and PowerPoint), each with a
+ * title from its kicker or caption. At most `max` slides.
+ */
+export async function deckSlideImages(engine, steps, { max = 30, onPage = null } = {}) {
+  const pictures = await deckPictures(engine, steps.slice(0, max), onPage)
+  return pictures.map((picture, i) => ({
+    title: String(picture.kicker || picture.caption || `Slide ${i + 1}`).replace(/\s+/g, ' ').trim().slice(0, 200),
+    image: dataUrlOf(picture.png),
+  }))
+}
+
 /** Save bytes as a file the browser downloads. */
 export function saveFile(bytes, fileName, type) {
   const url = URL.createObjectURL(new Blob([bytes], { type }))

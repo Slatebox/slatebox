@@ -2,9 +2,10 @@
 // Not MIT: see enterprise/README.md.
 //
 // Google in the app (enterprise/server/google): its section on the Integrations page (connect once,
-// what Slatebox may reach in plain words, when the Drive agent joins slates, disconnect), the slate
-// export's "Save to Google Drive" and "Export to Google Docs" (the slate.export.google slot), the +
+// what Slatebox may reach in plain words, when the Drive agent joins slates, disconnect), the +
 // menu's "Import from Google Drive" (addmenu.import), and the Drive agent's "Drive files" on its chip.
+// Saving to Drive, Docs and Slides are Agent places entries now (the googledrive card's places, drawn by
+// places/PlaceEntries in Export > Save to and the Present menu), like every other agent's.
 // Free for everyone; where enterprise code is not running none of this exists (empty slots).
 import React, { useEffect, useRef, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
@@ -16,10 +17,8 @@ import MenuItem from '@mui/material/MenuItem'
 import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
 import IntegrationLogo from './IntegrationLogo'
-import ExportCard from '/imports/ui/components/slate/ExportCard.jsx'
 import { currentSlate, globalMessage } from '/imports/ui/jotai/atoms'
 import { enterpriseSlots } from '/imports/api/client/enterprise-slots.mjs'
-import { openExportWindow } from '/imports/api/client/exportWindow.mjs'
 import { connectGoogle, pickFiles, preloadGoogle } from './google'
 import { sectionSx, useSheet } from './sheet'
 import { dockLinkSx } from '/imports/ui/components/library/dockLink.mjs'
@@ -116,14 +115,11 @@ function useGoogleAction() {
   const setMessage = useSetAtom(globalMessage)
   const say = (text, line2, severity = 'info') => setMessage({ visible: true, text, line2, severity, autoHide: 6000 })
   const [status, refresh] = useGoogleStatus()
-  const run = async (fn, { tab = null } = {}) => {
-    if (!status?.enabled) return tab?.close()
+  const run = async (fn) => {
+    if (!status?.enabled) return
     // No Google client on this server (Integrations says "Google is not set up on this server yet"):
     // nothing to connect to, so say that instead of Google's own "Missing required parameter client_id".
-    if (!status.configured) {
-      tab?.fail(GOOGLE_NOT_SET_UP, 'An admin of this server connects Google under Integrations.')
-      return say(GOOGLE_NOT_SET_UP, undefined, 'warning')
-    }
+    if (!status.configured) return say(GOOGLE_NOT_SET_UP, undefined, 'warning')
     try {
       if (!status.connected) {
         await connectGoogle(status.clientId)
@@ -131,75 +127,10 @@ function useGoogleAction() {
       }
       await fn()
     } catch (e) {
-      // The tab says what went wrong (never a blank page); the slate's page says it too.
-      tab?.fail(errorText(e))
       say(errorText(e), undefined, 'error')
     }
   }
-  // A tab for the result, opened inside the click (a tab opened after waiting is blocked as a pop-up),
-  // showing Slatebox's steps until the result opens in it (api/client/exportWindow.mjs); only when Google
-  // is connected already (otherwise Google's own window comes first).
-  const tabNow = (title, steps) => (status?.connected ? openExportWindow({ title, steps }) : null)
-  return { status, run, say, tabNow }
-}
-
-/** slate.export.google: "Save to Google Drive" and "Export to Google Docs" in the slate's export panel. */
-export function GoogleExport({ onExport }) {
-  const slate = useAtomValue(currentSlate)
-  const { status, run, say, tabNow } = useGoogleAction()
-  const [last, setLast] = useState(null)
-  useEffect(() => { if (status?.enabled) preloadGoogle().catch(() => {}) }, [status?.enabled])
-  useEffect(() => {
-    if (!status?.connected || !slate?.shareId) return
-    Meteor.callAsync('google.lastDoc', { shareId: slate.shareId }).then((answer) => setLast(answer?.url ? answer : null)).catch(() => {})
-  }, [status?.connected, slate?.shareId])
-  // Shown only where Google can be used: on, and set up on this server (a client id and secret).
-  if (!status?.enabled || !status?.configured || !slate?.shareId) return null
-  const png = () => new Promise((resolve) => onExport('png', { base64: true }, resolve))
-  // The picture is drawn first; an empty one is not sent.
-  const picture = async () => {
-    const data = await png()
-    if (!data) throw new Error('The picture of the slate could not be drawn.')
-    return data
-  }
-  const show = (tab, url) => tab?.go(url)
-  const saveToDrive = () => {
-    const tab = tabNow('Saving to Google Drive…', ['Drawing the picture', 'Uploading', 'Opening in Drive'])
-    run(async () => {
-      say('Saving to Google Drive…')
-      const data = await picture()
-      tab?.step(1)
-      const saved = await Meteor.callAsync('google.saveToDrive', { shareId: slate.shareId, format: 'png', data })
-      tab?.step(2)
-      say('Saved to Google Drive.', saved.webViewLink)
-      show(tab, saved.webViewLink)
-    }, { tab })
-  }
-  const exportDoc = (update) => {
-    const tab = tabNow(update ? 'Updating your Google Doc…' : 'Exporting to Google Docs…', ['Drawing the picture', update ? 'Updating the Doc' : 'Making the Doc', 'Opening in Docs'])
-    run(async () => {
-      say(update ? 'Updating your Google Doc…' : 'Exporting to Google Docs…')
-      const image = await png()
-      tab?.step(1)
-      const made = await Meteor.callAsync('google.exportDoc', { shareId: slate.shareId, image, ...(update && { update: true }) })
-      setLast({ url: made.url, documentId: made.documentId })
-      const done = update ? 'Google Doc updated' : 'Exported to Google Docs'
-      say(made.picture === false && image ? `${done}, without the slate's picture (Google couldn't fetch it from this server).` : `${done}.`, made.url)
-      tab?.step(2)
-      show(tab, made.url)
-    }, { tab })
-  }
-  // Its own card in the Export dialog (ExportCard: the same look as the dialog's other groups).
-  return (
-    <ExportCard title="Save to" description="A picture of the slate in your Google Drive, or a Google Doc of its notes and picture." data-export-card="google">
-      <Box sx={{ mt: 'auto' }} />
-      <Button variant="outlined" color="secondary" fullWidth data-google-save-drive="" onClick={saveToDrive}>Save to Google Drive</Button>
-      <Box sx={{ display: 'grid', gridTemplateColumns: last ? '1fr 1fr' : '1fr', gap: 1 }}>
-        <Button variant="outlined" color="secondary" fullWidth data-google-export-doc="" onClick={() => exportDoc(false)}>Export to Google Docs</Button>
-        {last && <Button variant="outlined" color="secondary" fullWidth data-google-update-doc="" onClick={() => exportDoc(true)}>Update this Doc</Button>}
-      </Box>
-    </ExportCard>
-  )
+  return { status, run, say }
 }
 
 /** addmenu.import: "Import from Google Drive" in the + menu: the Picker, then one suggestion on the slate. */

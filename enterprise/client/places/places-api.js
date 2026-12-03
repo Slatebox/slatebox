@@ -10,7 +10,7 @@
 //   - landResult(card, context): how a finished card lands on the slate. Today the card's own note is
 //     the linked note (its link set when it was made). A richer landing (a note showing the result in
 //     place) replaces this one function.
-//   - addAsStep: one presentation step for a note on this slate.
+//   - addAsStep: one presentation step for a note on this slate (places.addStep).
 import { Meteor } from 'meteor/meteor'
 import { enterpriseSlots } from '/imports/api/client/enterprise-slots.mjs'
 
@@ -23,23 +23,28 @@ export const placesApi = {
   /** The entries for one place on this slate (places.list). A server without places shows none. */
   async list({ shareId, place, selection }) {
     try {
-      const answer = await call('places.list', { shareId, place, ...(selection?.length && { selection }) })
+      // discover: up to the place's count of "Connect X" rows for agents not connected yet.
+      const answer = await call('places.list', { shareId, place, discover: true })
       return Array.isArray(answer) ? answer : Array.isArray(answer?.entries) ? answer.entries : []
     } catch {
       return []
     }
   },
   /**
-   * Run one entry (places.run): a card waiting for Approve ({ cards }), or, for the person's own
-   * one-click save, its result. args: { sees, format, data, selection } as the entry needs.
+   * Run one entry (places.run): a card waiting for Approve ({ cards }); nothing is sent before.
+   * sees: what its agent may see, chosen on purpose by the person (inviting it, or a needs-see entry).
    */
-  run({ entryId, shareId, args = {} }) {
-    const { selection, format, ...rest } = args
-    return call('places.run', { entryId, shareId, ...(selection?.length && { selection }), ...(format && { format }), ...(Object.keys(rest).length && { args: rest }) })
+  run({ entryId, shareId, selection, format, sees }) {
+    return call('places.run', { entryId, shareId, ...(selection?.length && { selection }), ...(format && { format }), ...(sees && { sees }) })
   },
-  /** What an invited agent may see on this slate (its inviter's choice alone). */
-  setSees({ connectionId, sees }) {
-    return call('connectors.setActing', { connectionId, sees })
+  /**
+   * A built-in action into the person's own account (runs 'action': Google Drive, Docs, Slides), from
+   * their own click: the action the server named for this entry, with what the browser drew for it.
+   * The server records it (its audit row) and refuses it from a token.
+   */
+  runAction(entry, { shareId, args = {} }) {
+    if (entry?.runs !== 'action' || !entry.action) return Promise.reject(new Error('That runs only from its card.'))
+    return call(entry.action, { shareId, ...args })
   },
   approve(cardId) {
     return call('connectors.approve', { cardId })

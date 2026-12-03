@@ -390,10 +390,16 @@ Linear issue, a GitHub comment), as much as its server allows. Nothing changes w
 
 Connect Google on the Integrations page, then:
 
-- **Save to Google Drive** (the slate's export panel): the slate's picture goes into a *Slatebox*
-  folder in your Drive.
-- **Export to Google Docs**: the slate's title, each branch as a heading with its notes as bullets
-  (links kept), and its picture. **Update this Doc** writes over the last Doc you made from that slate.
+- **Google Drive** (Export > Save to): the slate's picture (PNG), a PDF or the slate file goes into a
+  *Slatebox* folder in your Drive, in one click: your own account, your own click, recorded in the
+  activity log. An agent's save (exec, MCP, the API: `run_place_action` with `googledrive.drive`)
+  waits on a card only you approve; `google.saveToDrive` itself refuses a token (`needs_card`).
+- **Google Docs** (Export > Save to): the slate's title, each branch as a heading with its notes as
+  bullets (links kept), and its picture. Its card says what goes and asks, when you made a Doc from
+  this slate before, whether to make a new one or update that one. Approve makes it.
+- **Google Slides** (Export > Save to, or Present > Make Google Slides): one slide per step of the
+  slate's presentation, each its picture and title, after its card. Docs and Slides take pictures drawn
+  in your browser, so they run from your click in the app; a token is refused (`runs_in_app`).
   Docs and Slides export need edit rights on the slate. Google fetches the picture from this server
   once, and the server's copy is removed straight after. If Google can't reach it (for example a
   self-hosted install on a private network), the Doc is made without the picture and the app says so.
@@ -524,6 +530,7 @@ they are Slatebox's own OAuth clients. See [Zapier and Make: the server side](za
 | `connectors.decline` | `POST /api/v1/agent-changes/{cardId}/decline` | `decline_agent_change` |
 | `places.list` | `GET /api/v1/slates/{shareId}/places/{place}` | `list_place_actions` |
 | `places.run` | `POST /api/v1/slates/{shareId}/places/run` | `run_place_action` |
+| `places.addStep` | `POST /api/v1/slates/{shareId}/places/step` | `add_presentation_step` |
 | `google.status` | `GET /api/v1/google` | |
 | `google.saveToDrive` | `POST /api/v1/slates/{shareId}/google/drive` | |
 | `google.exportDoc` / `lastDoc` | `POST`/`GET /api/v1/slates/{shareId}/google/doc` | |
@@ -537,7 +544,10 @@ Export > Save to (`export.saveTo`), Ask Slatebox's suggestions (`ask.suggest`) a
 what each sends and what approving costs; `places.run` never sends anything: it makes the entry's
 action card, which waits for approval like every change outside Slatebox. A token never widens what
 an agent may see (`needs_see` says how a person does it), and entries that draw the slate's pictures
-in the browser (Google Docs and Slides) run from a person's click in the app (`runs_in_app`).
+in the browser (Google Docs and Slides) run from a person's click in the app (`runs_in_app`). A
+finished result lands as a linked note; `places.addStep` adds that note as the last step of your own
+presentation of the slate. Where nothing is connected yet, `discover: true` lists up to two Connect
+rows; the app opens that agent's page on Integrations from them, and a person can hide them.
 
 Connecting, pasting a key, setting a standing rule and disconnecting (`integrations.connect`,
 `integrations.useKey`, `integrations.setRule`, `integrations.disconnect`) are for people in their own

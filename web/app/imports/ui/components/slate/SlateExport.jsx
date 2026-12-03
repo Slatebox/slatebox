@@ -24,6 +24,7 @@ import { contentBounds, deckPdfBytes, deckPptxBytes, drawableScale, drawnDataUrl
 import { slateToDiagram } from '../../../api/common/diagram-export/index.mjs'
 import { PPTX_MIME } from '../../../api/common/export-pptx.mjs'
 import ExportCards from './ExportCards.jsx'
+import { placeDrawer } from './placeDraw'
 
 // A hosted link stores the image in the hosted service's S3 bucket (anyone with the link opens it).
 // A self-hosted instance offers it only when its operator configured one.
@@ -238,24 +239,15 @@ export default function SlateExport({ onExport, slate: canvasSlate }) {
     }
   }
 
-  // A picture of the slate drawn here, for a Save to entry that sends one (a data URL): the PNG at 2x, or the
-  // PDF as the PDF card makes it. Drawn only when the person picks that entry.
-  const draw = async (format) => {
-    if (format === 'png') {
-      const data = await new Promise((resolve) => { onExport('png', { base64: true }, resolve) })
-      if (!data) throw new Error('The picture of the slate could not be drawn.')
-      return data
-    }
-    if (format === 'pdf') {
-      if (!engine()) throw new Error('The slate is not drawn yet.')
-      const made = await slatePdfBytes(engine(), { layout, paper, title: slate?.options?.name || 'Slate' })
-      const bytes = made.bytes instanceof Uint8Array ? made.bytes : new Uint8Array(made.bytes)
-      let text = ''
-      for (let i = 0; i < bytes.length; i += 0x8000) text += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
-      return `data:application/pdf;base64,${btoa(text)}`
-    }
-    return null
-  }
+  // What a Save to entry sends, drawn here only when the person picks it (placeDraw.js): the PNG at 2x, the
+  // PDF as the PDF card makes it, or the presentation's slides.
+  const draw = placeDrawer({
+    slate: () => canvasSlate,
+    shareId: slate?.shareId,
+    title: slate?.options?.name || 'Slate',
+    pdf: { layout, paper },
+    png: () => new Promise((resolve) => { onExport('png', { base64: true }, resolve) }),
+  })
 
   return (
     <ExportCards

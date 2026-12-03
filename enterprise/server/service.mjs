@@ -1357,7 +1357,13 @@ export function createConnectorService({
 
   // The plain words a place entry shows: what it sends, and what approving spends.
   function sendsWords(card, entry, doc) {
-    if (entry.sends === 'slateFile') return 'This slate, as a file'
+    if (entry.sends === 'slateFile') {
+      // A built-in action drawn from the slate: what it takes, by what it makes (words only).
+      if (entry.action && entry.verb === 'doc') return 'The text of this slate\'s notes and a picture of it'
+      if (entry.action && entry.verb === 'deck') return 'A picture of each step of this slate\'s presentation, with its titles'
+      if (entry.formats) return 'This slate, as the file you pick'
+      return 'This slate, as a file'
+    }
     if (entry.sends === 'maySee') {
       const level = doc?.contextLevel
       if (level === 'slate') return 'The text of every note on this slate'
@@ -1415,6 +1421,10 @@ export function createConnectorService({
         state,
         runs,
         ...(runs === 'action' && { action: entry.action }),
+        // The one entry a person's click runs with no card at all (owner decision 1, 2026-12-03): a save
+        // into their own account that an agent's run of would wait on a card (Google Drive). Other
+        // actions into their own account (Docs, Slides) show the card in the app first, then run.
+        ...(runs === 'action' && entry.write && card.ownAccount && { oneClick: true }),
         sends: entry.sends,
         sendsWords: sendsWords(card, entry, doc),
         costWords: plainText(write?.cost || card.cost || '', 100),

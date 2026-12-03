@@ -449,3 +449,52 @@ test('the handlers call the service with the principal and input as given (the s
   assert.deepEqual(await runIt.handler({ kind: 'person', userId: 'ada' }, { shareId: 'shareP', entryId: 'gamma.gamma-deck' }), { status: 200, body: { cards: [] } })
   assert.deepEqual(seen.map((s) => s.slice(0, 2)), [['list', 'agent'], ['run', 'person']])
 })
+
+// ---------- slice 1 integration (U5): Google on the list, one click only for the person's own Drive ----------
+
+test('Save to for a person: Google Drive is the one-click save; Docs and Slides run their action after the card shown in the app; agents get none one-click', async () => {
+  const w = world()
+  const person = await w.service.placesList(w.ada, { shareId: 'shareP', place: 'export.saveTo' })
+  const google = (list) => list.entries.filter((e) => e.cardId === 'googledrive').map((e) => [e.entryId, e.runs, e.action || null, Boolean(e.oneClick), e.lands, e.sendsWords])
+  assert.deepEqual(google(person), [
+    ['googledrive.drive', 'action', 'google.saveToDrive', true, 'file', 'This slate, as the file you pick'],
+    ['googledrive.gdocs', 'action', 'google.exportDoc', false, 'file', 'The text of this slate\'s notes and a picture of it'],
+    ['googledrive.gslides', 'action', 'google.exportSlides', false, 'file', 'A picture of each step of this slate\'s presentation, with its titles'],
+  ])
+  const agent = await w.service.placesList(w.adaToken, { shareId: 'shareP', place: 'export.saveTo' })
+  assert.ok(agent.entries.every((e) => !e.oneClick && !e.action), 'an agent never runs an action from the list: its Drive save is a card')
+  // Gamma never runs at once, for anyone
+  assert.ok(person.entries.filter((e) => e.cardId === 'gamma').every((e) => e.runs === 'card' && !e.oneClick))
+})
+
+test('places.addStep: a landed note becomes the last step of the person\'s own deck (and of its kept deck), once; no deck, no note: said plainly', async () => {
+  const { createAppRegistry } = await import('../web/app/server/actions/index.mjs')
+  const { withNoteStep } = await import('../enterprise/server/place-step.mjs')
+  const registry = createAppRegistry({ extraActions: placeActions(() => ({})) })
+  const action = registry.get('places.addStep')
+  assert.deepEqual([action.kind, action.tool.name, action.mounts.http.path, action.principals], ['write', 'add_presentation_step', '/slates/{shareId}/places/step', ['person', 'agent']])
+  assert.ok(action.mounts.ddp)
+  const slate = { shareId: 'shareP', nodes: [{ options: { id: 'n1', xPos: 0, yPos: 0, width: 100, height: 60 } }, { options: { id: 'gammaNote', xPos: 400, yPos: 50, width: 220, height: 90 } }] }
+  const row = { _id: 'p1', userId: 'ada', viewpoints: [{ nodeIds: ['n1'], narrative: 'Intro' }], speakerNotes: ['Say hi'] }
+  const made = withNoteStep(row, slate, 'gammaNote')
+  assert.deepEqual([made.step, made.set.viewpoints.length, made.set.viewpoints[1].nodeIds], [2, 2, ['gammaNote']])
+  assert.equal(made.set.deck, undefined, 'a camera deck is made from its steps when played')
+  assert.equal(made.set.speakerNotes, undefined, 'the notes stay with their steps')
+  // a kept deck (one that wears a style) gets the step too, framing the note
+  const baked = { ...row, deck: { version: 5, style: null, decor: [], steps: [{ nodeIds: ['n1'], box: { x: 0, y: 0, width: 100, height: 60 } }] } }
+  const kept = withNoteStep(baked, slate, 'gammaNote')
+  assert.equal(kept.set.deck.steps.length, 2)
+  assert.deepEqual(kept.set.deck.steps[1].nodeIds, ['gammaNote'])
+  assert.equal(kept.set.deck.steps[1].box.x, 400)
+  assert.deepEqual(withNoteStep({ ...row, viewpoints: [...row.viewpoints, { nodeIds: ['gammaNote'] }] }, slate, 'gammaNote'), { already: 2 })
+  assert.deepEqual(withNoteStep(row, slate, 'nope'), { missing: true })
+  // the handler: the caller's own latest deck, saved once
+  const saved = []
+  const deps = { latestPresentation: async (shareId, userId) => (userId === 'ada' ? row : null), savePresentation: async (id, set) => saved.push([id, set]) }
+  const answer = await action.handler({ kind: 'person', userId: 'ada' }, { shareId: 'shareP', nodeId: 'gammaNote' }, { deps, resource: slate })
+  assert.deepEqual(answer.body, { presentationId: 'p1', step: 2, steps: 2, already: false })
+  assert.equal(saved.length, 1)
+  await assert.rejects(action.handler({ kind: 'person', userId: 'sam' }, { shareId: 'shareP', nodeId: 'gammaNote' }, { deps, resource: slate }), (e) => e.code === 'no_presentation')
+  await assert.rejects(action.handler({ kind: 'person', userId: 'ada' }, { shareId: 'shareP', nodeId: 'gone' }, { deps, resource: slate }), (e) => e.code === 'not_found')
+  assert.ok(!/\bAI\b/.test(JSON.stringify([action.description, action.tool])), 'agent, not AI')
+})

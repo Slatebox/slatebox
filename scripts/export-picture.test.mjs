@@ -193,19 +193,29 @@ test('only an https result is opened; a blocked pop-up gives no tab; words are w
   assert.match(page, /&lt;img src=x onerror=alert\(1\)&gt;/)
 })
 
-test('Save to Google Drive and Export to Google Docs open the tab with their steps, move it on, and fail into it', () => {
-  const source = read('enterprise/client/GoogleIntegration.jsx')
-  assert.match(source, /import \{ openExportWindow \} from '\/imports\/api\/client\/exportWindow\.mjs'/)
-  assert.doesNotMatch(source, /window\.open\(/, 'no bare blank tab')
-  assert.match(source, /tabNow\('Saving to Google Drive…', \['Drawing the picture', 'Uploading', 'Opening in Drive'\]\)/)
-  assert.match(source, /'Drawing the picture', update \? 'Updating the Doc' : 'Making the Doc', 'Opening in Docs'/)
-  const action = source.slice(source.indexOf('function useGoogleAction'), source.indexOf('export function GoogleExport'))
-  assert.match(action, /catch \(e\) \{[\s\S]*?tab\?\.fail\(errorText\(e\)\)/)
-  assert.match(action, /tab\?\.fail\(GOOGLE_NOT_SET_UP/)
-  const exportPanel = source.slice(source.indexOf('export function GoogleExport'), source.indexOf('export function GoogleImport'))
-  const save = exportPanel.slice(exportPanel.indexOf('const saveToDrive'), exportPanel.indexOf('const exportDoc'))
-  assert.ok(save.indexOf('tab?.step(1)') > save.indexOf('await picture()') && save.indexOf('tab?.step(2)') > save.indexOf("google.saveToDrive"), 'each step moves on when the one before is done')
-  assert.match(exportPanel, /const show = \(tab, url\) => tab\?\.go\(url\)/)
+// Agent places (2026-12-03): Save to Google Drive, Docs and Slides are place entries now, drawn by the one
+// renderer (enterprise/client/places): the person's own one-click save and an own-account action's card
+// both open the result tab inside the click, move it on step by step, and fail into it.
+test('the one-click save and an own-account card open the tab with their steps, move it on, and fail into it', () => {
+  for (const file of ['enterprise/client/places/PlaceEntries.jsx', 'enterprise/client/places/PlaceCard.jsx']) {
+    const source = read(file)
+    assert.match(source, /import \{ openExportWindow \} from '\/imports\/api\/client\/exportWindow\.mjs'/, file)
+    assert.doesNotMatch(source, /window\.open\(\s*['"`]{2}|window\.open\(\)/, `${file}: no bare blank tab`)
+  }
+  const entries = read('enterprise/client/places/PlaceEntries.jsx')
+  const once = entries.slice(entries.indexOf('function useOneClick'), entries.indexOf('export default function PlaceEntries'))
+  // the tab is opened first, inside the click, before anything is awaited
+  assert.ok(once.indexOf('openExportWindow(') < once.indexOf('await '), 'the tab opens inside the click')
+  assert.match(once, /steps: \[picture \? 'Drawing the picture' : 'Getting the slate', 'Sending', 'Opening it'\]/)
+  assert.ok(once.indexOf('tab?.step(1)') > once.indexOf('await clientArgs(') && once.indexOf('tab?.step(2)') > once.indexOf('placesApi.runAction('), 'each step moves on when the one before is done')
+  assert.match(once, /if \(result\?\.link\) tab\?\.go\(result\.link\)/)
+  assert.match(once, /catch \(e\) \{\n\s+tab\?\.fail\(errorText\(e\)\)/)
+  const card = read('enterprise/client/places/PlaceCard.jsx')
+  const local = card.slice(card.indexOf('const runLocal = '), card.indexOf('const decline = '))
+  assert.ok(local.indexOf('openExportWindow(') < local.indexOf('await '), 'the tab opens inside the Approve click')
+  assert.ok(local.indexOf('tab?.step(1)') > local.indexOf('await clientArgs(') && local.indexOf('tab?.step(2)') > local.indexOf('placesApi.runAction('))
+  assert.match(local, /if \(result\?\.link\) tab\?\.go\(result\.link\)/)
+  assert.match(local, /catch \(e\) \{\n\s+tab\?\.fail\(errorText\(e\)\)/)
 })
 
 test('a slow export says it is still working; a closed slate page or a tab that cannot move says so, never spins on', async () => {

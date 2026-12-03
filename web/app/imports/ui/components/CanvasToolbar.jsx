@@ -8,6 +8,7 @@ import { firstShareLabel } from '../../api/common/first-slate.mjs'
 import { Box, Button, ButtonBase, ButtonGroup, Dialog, Divider, IconButton, InputBase, ListItemIcon, ListItemText,
   ListSubheader, MenuItem, Popover, Snackbar, Tooltip, Typography, useMediaQuery, useTheme } from '@mui/material'
 import MenuIcon from '@mui/icons-material/Menu'
+import CloseIcon from '@mui/icons-material/Close'
 import PlayArrow from '@mui/icons-material/PlayArrow'
 import ArrowDropDown from '@mui/icons-material/ArrowDropDown'
 import AutoAwesome from '@mui/icons-material/AutoAwesome'
@@ -250,6 +251,8 @@ export default function CanvasToolbar({ slate, title, privacy, user, manage, bus
     sx={item.danger ? { color: 'error.main' } : undefined}>
     <ListItemIcon sx={{ color: 'inherit', '& svg': { fontSize: 20 } }}>{item.icon}</ListItemIcon>
     <ListItemText primary={item.label} secondary={item.hint} secondaryTypographyProps={{ variant: 'caption' }} />
+    {item.dismiss && <IconButton size="small" edge="end" aria-label={item.dismissLabel || 'Hide'} title="Hide" sx={{ ml: 1 }}
+      onClick={(e) => { e.stopPropagation(); item.dismiss() }}><CloseIcon fontSize="small" /></IconButton>}
   </MenuItem>
 
   const peerList = <>

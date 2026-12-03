@@ -1069,11 +1069,13 @@ export const NATIVE_CARDS = Object.freeze([
     // Where Google shows in Slatebox (enterprise/common/places.mjs). The person's own click on Save to
     // runs the action at once, into their own Drive (owner decision, 2026-12-03), with an audit row;
     // an agent's run of the Drive entry waits on the save's card (write), which only its inviter approves.
-    // Docs and Slides take the slate's pictures, drawn in the browser (client 'render').
+    // Docs and Slides take the slate's pictures, drawn in the browser (client 'render'): a person's click
+    // shows their card first (what goes, where it lands), then runs the action into their own Google;
+    // a token never runs them (runs_in_app).
     places: [
       { place: 'export.saveTo', key: 'drive', action: 'google.saveToDrive', write: 'save', verb: 'save', label: 'Google Drive', formats: ['png', 'pdf', 'slate'], client: 'render', lands: 'file' },
-      { place: 'export.saveTo', key: 'gdocs', action: 'google.exportDoc', verb: 'doc', label: 'Google Docs', client: 'render', lands: 'link-note' },
-      { place: 'export.saveTo', key: 'gslides', action: 'google.exportSlides', verb: 'deck', label: 'Google Slides', client: 'render', lands: 'link-note' },
+      { place: 'export.saveTo', key: 'gdocs', action: 'google.exportDoc', verb: 'doc', label: 'Google Docs', client: 'render', lands: 'file' },
+      { place: 'export.saveTo', key: 'gslides', action: 'google.exportSlides', verb: 'deck', label: 'Google Slides', client: 'render', lands: 'file' },
       { place: 'present.menu', key: 'gslides-p', action: 'google.exportSlides', verb: 'deck', label: 'Make Google Slides', client: 'render', lands: 'link-note' },
     ],
   },

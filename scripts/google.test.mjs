@@ -377,9 +377,16 @@ test('a token (API, exec, MCP) gets its account\'s own rights only: never a slat
   await refusedWith(world.google.lastDoc(world.token('lin'), { shareId: 'shareA' }), 'not_found')
   await refusedWith(world.google.attachFiles(world.token('lin'), { shareId: 'shareA', files: [] }), 'not_found')
   assert.equal(google.state.uploads.length, uploads)
-  // Ada's own token keeps her own rights
+  // Ada's own token reaches her slate, but never writes into her Google account directly (owner,
+  // 2026-12-03, Agent places): an agent's Drive save waits on a card (run_place_action), and Docs and
+  // Slides run from her own click in the app. Her own click still saves at once.
   await world.google.connect(world.ada, { code: 'good-code' })
-  assert.ok((await world.google.saveToDrive(world.token('ada'), { shareId: 'shareA', format: 'slatebox' })).fileId)
+  const before = google.state.uploads.length
+  await refusedWith(world.google.saveToDrive(world.token('ada'), { shareId: 'shareA', format: 'slatebox' }), 'needs_card')
+  await refusedWith(world.google.exportDoc(world.token('ada'), { shareId: 'shareA' }), 'runs_in_app')
+  await refusedWith(world.google.exportSlides(world.token('ada'), { shareId: 'shareA', slides: [{ title: 'One' }] }), 'runs_in_app')
+  assert.equal(google.state.uploads.length, before, 'nothing reached her Drive from a token')
+  assert.ok((await world.google.saveToDrive(world.ada, { shareId: 'shareA', format: 'slatebox' })).fileId)
 })
 
 test('Docs and Slides export: only people who can edit; every published picture removed right after; an hourly picture budget and a size cap', async () => {
@@ -519,12 +526,18 @@ test('a Doc is read with only the fields that become notes; a sheet\'s quoted ce
   assert.deepEqual(groupsFromCsv('Item,Note\n"Paint, white","Two coats\nthen dry"\n"Say ""hi""",x\n')[0].notes.map((n) => n.text), ['Paint, white · Two coats then dry', 'Say "hi" · x'])
 })
 
-test('Google not set up on this server (no client id and secret): the export panel offers no Google buttons, and a Google action says it is not set up instead of Google\'s "Missing required parameter client_id"', async () => {
+test('Google not set up on this server (no client id and secret): Save to offers no Google entries, and a Google action says it is not set up instead of Google\'s "Missing required parameter client_id"', async () => {
   const { readFileSync } = await import('node:fs')
   const source = readFileSync(new URL('../enterprise/client/GoogleIntegration.jsx', import.meta.url), 'utf8')
-  const exportPanel = source.slice(source.indexOf('export function GoogleExport'), source.indexOf('export function GoogleImport'))
-  assert.match(exportPanel, /if \(!status\?\.enabled \|\| !status\?\.configured \|\| !slate\?\.shareId\) return null/)
-  const action = source.slice(source.indexOf('function useGoogleAction'), source.indexOf('export function GoogleExport'))
+  // Save to is the Agent places entries now: the googledrive card shows only where Google is usable here
+  // (connectors' nativeOn is google.usable(): the card on, a client id and secret, the vault key).
+  assert.doesNotMatch(source, /export function GoogleExport/)
+  const meteor = readFileSync(new URL('../enterprise/server/meteor.js', import.meta.url), 'utf8')
+  assert.match(meteor, /nativeOn: \(address\) => \(address === GOOGLE_ADDRESS \? googleService\.usable\(\)/)
+  const service = readFileSync(new URL('../enterprise/server/service.mjs', import.meta.url), 'utf8')
+  const placeCards = service.slice(service.indexOf('async function placeCards()'), service.indexOf('const sameCard = '))
+  assert.match(placeCards, /if \(!\(await nativeOn\(card\.url\)\.catch\(\(\) => false\)\)\) continue/)
+  const action = source.slice(source.indexOf('function useGoogleAction'), source.indexOf('export function GoogleImport'))
   assert.ok(action.indexOf('if (!status.configured)') > 0 && action.indexOf('if (!status.configured)') < action.indexOf('connectGoogle(status.clientId)'), 'checked before Google is asked')
   assert.match(source, /export const GOOGLE_NOT_SET_UP = 'Google is not set up on this server yet\.'/)
   // without a client id and secret the server's configuration says no client

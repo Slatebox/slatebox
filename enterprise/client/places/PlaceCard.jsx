@@ -20,7 +20,8 @@ import CircularProgress from '@mui/material/CircularProgress'
 import IntegrationLogo from '../IntegrationLogo'
 import { cardLines, cardOfRun, firstStep, nextStep, resultOfRun } from './place-model.mjs'
 import { landResult, placesApi } from './places-api'
-import { clientArgs } from './place-clients'
+import { clientArgs, clientChoices } from './place-clients'
+import { openExportWindow } from '/imports/api/client/exportWindow.mjs'
 
 const POLL_MS = 3000
 const POLL_FOR_MS = 10 * 60 * 1000
@@ -33,15 +34,26 @@ export default function PlaceCard({ entry, shareId, anchorEl = null, selection =
   const live = useRef(true)
   useEffect(() => () => { live.current = false }, [])
   const send = (event) => live.current && dispatch(event)
+  // A choice the entry's card asks before Approve (a new Doc, or update the last one): the first is chosen.
+  const [choices, setChoices] = useState([])
+  const [choice, setChoice] = useState(null)
+  useEffect(() => {
+    if (!state.local) return
+    clientChoices(entry, { ...context, shareId }).then((list) => {
+      if (!live.current || !list.length) return
+      setChoices(list)
+      setChoice(list[0].value)
+    })
+  }, [state.local]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Ask the server for the card (nothing is sent anywhere yet), once what it may see is settled.
   useEffect(() => {
     if (state.step !== 'making') return
     ;(async () => {
       try {
-        if (state.sees && entry.state === 'needs-see' && entry.connectionId) await placesApi.setSees({ connectionId: entry.connectionId, sees: state.sees })
-        const extra = await clientArgs(entry, context)
-        const answer = await placesApi.run({ entryId: entry.id, shareId, args: { ...extra, ...(state.sees && { sees: state.sees }), ...(selection.length && { selection }) } })
+        // Nothing leaves Slatebox here: the server makes the card (and, when the person chose what its agent
+        // may see, invites it or changes It may see on purpose, audited), which waits for Approve.
+        const answer = await placesApi.run({ entryId: entry.id, shareId, selection, sees: state.sees || undefined })
         const card = cardOfRun(answer)
         if (card) send({ type: 'carded', card })
         else send({ type: 'result', result: resultOfRun(answer) })
@@ -77,8 +89,28 @@ export default function PlaceCard({ entry, shareId, anchorEl = null, selection =
     const card = await placesApi.approve(state.card.cardId)
     send({ type: 'card', card: card?.cardId ? card : { ...state.card, ...card } })
   })
+  // A built-in action into the person's own account: this card is shown here (nothing was asked of the
+  // server yet); Approve draws what it takes and runs it, its result opening in a tab opened in the click.
+  const runLocal = () => {
+    const tab = openExportWindow({ title: `${entry.label}…`, steps: ['Drawing the slate', 'Sending', 'Opening it'] })
+    return act(async () => {
+      dispatch({ type: 'approve' })
+      try {
+        const extra = await clientArgs(entry, { ...context, choice })
+        tab?.step(1)
+        const result = resultOfRun(await placesApi.runAction(entry, { shareId, args: extra }))
+        tab?.step(2)
+        if (result?.link) tab?.go(result.link)
+        else tab?.close()
+        send({ type: 'result', result })
+      } catch (e) {
+        tab?.fail(errorText(e))
+        throw e
+      }
+    })()
+  }
   const decline = act(async () => {
-    await placesApi.decline(state.card.cardId)
+    if (!state.local) await placesApi.decline(state.card.cardId)
     send({ type: 'decline' })
   })
   const landed = state.step === 'done' ? (state.card ? landResult(state.card) : state.result || {}) : null
@@ -137,10 +169,16 @@ export default function PlaceCard({ entry, shareId, anchorEl = null, selection =
               )}
             </Box>
           )}
-          {!mayApprove && <Typography variant="caption" color="text.secondary">Only the person who invited it can approve it. It waits on the slate for them.</Typography>}
+          {state.local && choices.length > 0 && (
+            <RadioGroup value={choice || ''} onChange={(e) => setChoice(e.target.value)} aria-label={entry.label} data-place-choice="">
+              {choices.map((c) => <FormControlLabel key={c.value} value={c.value} control={<Radio size="small" />} label={c.label} />)}
+            </RadioGroup>
+          )}
+          {!mayApprove && !state.local && <Typography variant="caption" color="text.secondary">Only the person who invited it can approve it. It waits on the slate for them.</Typography>}
           <Box sx={{ display: 'flex', justifyContent: 'flex-end', gap: 1 }}>
             <Button disabled={busy} data-place-decline="" onClick={decline}>Decline</Button>
             {mayApprove && <Button variant="contained" disabled={busy} data-place-approve="" onClick={approve}>Approve and make</Button>}
+            {state.local && <Button variant="contained" disabled={busy} data-place-approve="" onClick={runLocal}>Approve and make</Button>}
           </Box>
         </>
       )}
@@ -152,7 +190,7 @@ export default function PlaceCard({ entry, shareId, anchorEl = null, selection =
       {state.step === 'done' && (
         <>
           <Typography variant="body2" role="status" data-place-done="">
-            {state.result?.say || (landed.nodeId ? 'Made. It is on the slate as a linked note.' : 'Done.')}
+            {state.result?.say || (landed.nodeId ? 'Made. It is on the slate as a linked note.' : landed.link ? 'Done. It is open in a new tab.' : 'Done.')}
           </Typography>
           <Box sx={{ display: 'flex', justifyContent: 'flex-end', gap: 1, flexWrap: 'wrap' }}>
             {landed.link && <Button href={landed.link} target="_blank" rel="noopener noreferrer" data-place-open="">Open it</Button>}

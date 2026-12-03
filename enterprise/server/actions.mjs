@@ -8,6 +8,8 @@
 // and input validation.
 import { defineAction } from '/server/actions/registry.mjs'
 import { shareIdInput } from '/server/actions/slate-schemas.mjs'
+import { problem } from '/server/actions/errors.mjs'
+import { loadSlate } from '/server/actions/slate-access.mjs'
 import { PLACE_FORMATS, PLACE_IDS } from '../common/places.mjs'
 
 const id = (description) => ({ type: 'string', minLength: 1, maxLength: 40, pattern: '^[A-Za-z0-9_-]+$', description })
@@ -626,6 +628,45 @@ export function placeActions(service) {
       tool: { name: 'run_place_action', title: 'Run an entry from a Slatebox menu (it waits on a card)', description: 'Run an entry from a Slatebox menu, such as "Make a Gamma version": it makes an action card that waits for approval; nothing is sent before.' },
       audit: { action: 'integration.proposed', target: (input) => ({ type: 'slate', id: input.shareId }), details: (input) => ({ actionId: 'places.run', source: input.entryId }) },
       handler: run('placesRun'),
+    }),
+    defineAction({
+      id: 'places.addStep',
+      title: 'Add a note to your presentation as a step',
+      description: 'Add one note on a slate (such as the linked note a place entry\'s result landed as: "Make a Gamma version") as the last step of your own latest presentation of that slate. The step frames that note. A note that is a step of its own already is not added twice (already: true). Needs a presentation: press Present first (or presentations.create).',
+      toolset: 'connectors',
+      kind: 'write',
+      scope: 'slates:write',
+      principals: ['person', 'agent'],
+      idempotent: true,
+      idempotency: 'optional',
+      replay: 'rerun',
+      // A step on the caller's own deck: the slate itself does not change.
+      changesNoSlate: true,
+      audit: { off: 'a step on the presenter\'s own deck; the slate does not change' },
+      successStatus: 200,
+      mounts: { ddp: true, http: { method: 'POST', path: '/slates/{shareId}/places/step', operationId: 'addPlaceStep' } },
+      input: {
+        type: 'object',
+        properties: { shareId: shareIdInput, nodeId: { type: 'string', minLength: 1, maxLength: 128, description: 'The note to add as a step.' } },
+        required: ['shareId', 'nodeId'],
+        additionalProperties: false,
+      },
+      output: obj({ presentationId: { type: 'string' }, step: { type: 'integer', description: 'The step\'s number, from 1.' }, steps: { type: 'integer' }, already: { type: 'boolean' } }),
+      load: loadSlate(true),
+      tool: { name: 'add_presentation_step', title: 'Add a note to your presentation as a step', description: 'Add a note (such as a made deck\'s linked note) as the last step of your presentation of a slate.' },
+      async handler(principal, input, { deps, resource }) {
+        const row = await deps.latestPresentation?.(input.shareId, principal.userId)
+        if (!row) throw problem(404, 'no_presentation', 'You have no presentation of this slate yet. Press Present to make one, then add this note as a step.')
+        // Loaded when used: it frames the step with the presentation code (and so the engine's shapes).
+        const { withNoteStep } = await import('./place-step.mjs')
+        const made = withNoteStep(row, resource, input.nodeId)
+        if (made.missing) throw problem(404, 'not_found', 'That note is not on this slate.')
+        if (made.full) throw problem(409, 'conflict', 'This presentation has as many steps as it can hold.')
+        const steps = Array.isArray(row.viewpoints) ? row.viewpoints.length : 0
+        if (made.already) return { status: 200, body: { presentationId: row._id, step: made.already, steps, already: true } }
+        await deps.savePresentation(row._id, made.set)
+        return { status: 200, body: { presentationId: row._id, step: made.step, steps: made.steps, already: false } }
+      },
     }),
   ]
 }

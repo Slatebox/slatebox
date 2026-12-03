@@ -6,16 +6,23 @@
 // Pure (no Meteor, no React), so the tests drive it directly.
 //
 // An entry, as this file hands it on:
-//   { id, place, label, icon, agentId, connectionId, state, cost, hint, sends, lands, then, formats,
-//     oneClick, client }
+//   { id, place, label, icon, agentId, cardId, system, connectionId, state, cost, hint, sends, lands, then,
+//     formats, runs, action, oneClick, client }
 //   state: 'ready' | 'needs-see' | 'invite' | 'connect' | 'paused'
+//   runs: 'card' (places.run makes a card that waits for Approve), 'action' (a built-in action into the
+//     person's own account, run from their own click: action names it), 'person' (only a person's click)
 //   oneClick: the person's own save to their own account (owner decision 1): runs on the click, with an
-//     audit row on the server, no card. Every other entry opens a card and waits for Approve.
+//     audit row on the server, no card. Every other entry opens a card and waits for Approve: a 'card'
+//     entry's card is the server's record; an 'action' entry's card is shown here, and Approve runs it.
+
+import { hrefFor, tileIdOf } from '../../common/integrations-overview.mjs'
 
 export const STATES = Object.freeze(['ready', 'needs-see', 'invite', 'connect', 'paused'])
-// Which states slice 1 shows. 'connect' rows (Connect X) come with the discover rows; 'paused' bindings
-// with custom servers. Neither has a control here yet, so neither shows (no dead controls).
-export const SHOWN = Object.freeze(['ready', 'needs-see', 'invite'])
+// Which states show. 'connect' rows ("Connect Gamma": at most the place's discover count, from the server)
+// open that agent's page on Integrations and can be dismissed; 'paused' bindings come with custom servers
+// and have no control here yet, so they do not show (no dead controls).
+export const SHOWN = Object.freeze(['ready', 'needs-see', 'invite', 'connect'])
+export const RUNS = Object.freeze(['card', 'action', 'person'])
 const ORDER = { ready: 0, 'needs-see': 1, invite: 2, connect: 3, paused: 4 }
 export const LABEL_MAX = 40
 export const SEES = Object.freeze(['selection', 'slate'])
@@ -45,6 +52,8 @@ export function readEntry(raw) {
     label,
     icon: text(raw.icon ?? raw.card ?? raw.agentId, 60) || null,
     agentId: text(raw.agentId, 60) || null,
+    cardId: text(raw.cardId ?? raw.icon ?? raw.agentId, 60) || null,
+    system: text(raw.system, 40),
     connectionId: text(raw.connectionId, 60) || null,
     state,
     cost: text(raw.costWords ?? raw.cost, 160),
@@ -53,6 +62,8 @@ export function readEntry(raw) {
     lands,
     then: text(raw.then, 30) || null,
     formats: Array.isArray(raw.formats) ? raw.formats.map((v) => text(v, 20)).filter(Boolean) : [],
+    runs: RUNS.includes(raw.runs) ? raw.runs : 'card',
+    action: typeof raw.action === 'string' && /^[a-z][A-Za-z0-9]*(\.[a-z][A-Za-z0-9]*){1,3}$/.test(raw.action) ? raw.action : null,
     oneClick: raw.oneClick === true,
     client: text(raw.client, 40) || null,
   }
@@ -61,21 +72,36 @@ export function readEntry(raw) {
 /** The entries one place shows, in the order it shows them: ready, then needs-see, then invite; the server's order within each. */
 export function placeEntries(list, place) {
   const read = (Array.isArray(list) ? list : []).map(readEntry).filter(Boolean)
+  const connecting = new Set()
   return read
     .map((entry, i) => ({ entry, i }))
     .filter(({ entry }) => entry.place === place && SHOWN.includes(entry.state))
     .sort((a, b) => ORDER[a.entry.state] - ORDER[b.entry.state] || a.i - b.i)
     .map(({ entry }) => entry)
+    // One Connect row per agent, however many of its entries this place has.
+    .filter((entry) => {
+      if (entry.state !== 'connect') return true
+      const who = entry.cardId || entry.id
+      if (connecting.has(who)) return false
+      connecting.add(who)
+      return true
+    })
 }
+
+/** A row's words: its label, or "Connect Gamma" for an agent not connected yet. */
+export const rowLabel = (entry) => (entry.state === 'connect' ? `Connect ${entry.system || entry.label}`.slice(0, LABEL_MAX + 8) : entry.label)
 
 /** The small grey words under a row: what it costs, else the server's hint, else what it needs first. */
 export function rowHint(entry) {
+  if (entry.state === 'connect') return entry.system ? `Not connected yet: ${entry.label}` : 'Not connected yet'
   if (entry.state === 'needs-see' || entry.state === 'invite') return entry.cost || 'Asks what it may see first'
   return entry.cost || entry.hint || ''
 }
 
 /** Where the result lands, in the card's words. */
 export function landsWords(entry) {
+  // A built-in action into the person's own account (a Google Doc, a deck): it opens there.
+  if (entry.runs === 'action') return 'A file in your own account there, opened in a new tab.'
   const step = entry.then === 'present-step' || entry.lands.includes('present-step')
   if (entry.lands.includes('embed-note')) return `A note on the slate showing it in place${step ? ', which you can add as a step' : ''}.`
   if (entry.lands.includes('link-note')) return `A linked note beside the slate${step ? ', which you can add as a step' : ''}.`
@@ -101,7 +127,10 @@ export function cardLines(entry, card = null) {
 export const STEPS = Object.freeze(['see', 'making', 'card', 'sending', 'done', 'failed', 'declined', 'added'])
 
 export function firstStep(entry) {
-  return entry.state === 'needs-see' || entry.state === 'invite' ? { step: 'see', sees: null } : { step: 'making' }
+  if (entry.state === 'needs-see' || entry.state === 'invite') return { step: 'see', sees: null }
+  // A built-in action into the person's own account: the card is shown here first, and Approve runs it.
+  if (entry.runs === 'action' && !entry.oneClick) return { step: 'card', local: true }
+  return { step: 'making' }
 }
 
 /**
@@ -127,7 +156,7 @@ export function nextStep(state, event) {
     case 'result':
       return { ...state, step: 'done', result: event.result }
     case 'approve':
-      return state.step === 'card' ? { ...state, step: 'sending' } : state
+      return state.step === 'card' && (state.card || state.local) ? { ...state, step: 'sending' } : state
     case 'card': {
       const card = event.card
       if (!card) return state
@@ -166,3 +195,22 @@ export function resultOfRun(answer) {
 
 /** The format words a one-click save's picker shows. */
 export const FORMAT_WORDS = Object.freeze({ png: 'PNG', pdf: 'PDF', slate: 'Slate file', slatebox: 'Slate file', svg: 'SVG' })
+
+/** Where a Connect row goes: that agent's page on Integrations, which connects it. */
+export const connectHref = (entry) => hrefFor({ open: tileIdOf(entry.cardId || '') })
+
+// A Connect row a person dismissed stays dismissed in this browser (per entry).
+export const DISMISS_KEY = 'sb-place-dismissed'
+export function dismissed(storage) {
+  try {
+    const list = JSON.parse(storage?.getItem(DISMISS_KEY) || '[]')
+    return new Set(Array.isArray(list) ? list.filter((id) => typeof id === 'string').slice(0, 200) : [])
+  } catch {
+    return new Set()
+  }
+}
+export function dismiss(storage, id) {
+  const all = dismissed(storage)
+  all.add(id)
+  try { storage?.setItem(DISMISS_KEY, JSON.stringify([...all].slice(-200))) } catch { /* private mode: shown again next time */ }
+}

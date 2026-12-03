@@ -1,0 +1,46 @@
+// What a place entry that sends a picture of the slate takes, drawn here in the browser when the person
+// picks it (Agent places: Export > Save to, and the Present menu): the PNG at 2x, the PDF as the PDF card
+// makes it, or one picture per step of the slate's presentation. The app names no tool that takes them;
+// which entries ask for which is data from the server.
+import { Meteor } from 'meteor/meteor'
+import { slatePng } from '../../common/slatePicture.mjs'
+import { deckSlideImages, presentationSteps, slatePdfBytes } from './slatePdf'
+
+/**
+ * draw(format) for a place entry: 'png' (a data URL), 'pdf' (a data URL), 'slides' ([{ title, image }]).
+ *   slate()  the slate drawn on this page (the engine), or null while it is not drawn
+ *   shareId, title, pdf ({ layout, paper }: the Export dialog's choices)
+ *   png()    the host's own PNG drawing, when it has one (the Export dialog's)
+ */
+export function placeDrawer({ slate, shareId, title = 'Slate', pdf = {}, png = null }) {
+  const engineOf = () => {
+    const drawn = slate?.()
+    return drawn?.v2 ?? drawn ?? null
+  }
+  const json = (engine) => {
+    const out = engine?.exportJSON?.()
+    return typeof out === 'string' ? JSON.parse(out) : out ?? null
+  }
+  return async (format) => {
+    const engine = engineOf()
+    if (!engine) throw new Error('The slate is not drawn yet.')
+    if (format === 'png') {
+      const data = png ? await png() : await slatePng(slate(), { base64: true })
+      if (!data) throw new Error('The picture of the slate could not be drawn.')
+      return data
+    }
+    if (format === 'pdf') {
+      const made = await slatePdfBytes(engine, { layout: pdf.layout || 'fit', paper: pdf.paper || 'letter', title })
+      const bytes = made.bytes instanceof Uint8Array ? made.bytes : new Uint8Array(made.bytes)
+      let text = ''
+      for (let i = 0; i < bytes.length; i += 0x8000) text += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
+      return `data:application/pdf;base64,${btoa(text)}`
+    }
+    if (format === 'slides') {
+      const steps = await presentationSteps({ shareId, slateJSON: json(engine), call: (...args) => Meteor.callAsync(...args) })
+      if (!steps.length) throw new Error('This slate has no presentation yet. Press Present to make one.')
+      return deckSlideImages(engine, steps)
+    }
+    return null
+  }
+}

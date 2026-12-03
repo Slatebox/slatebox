@@ -8,7 +8,7 @@ import assert from 'node:assert/strict'
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import {
-  cardLines, cardOfRun, firstStep, landsWords, LABEL_MAX, nextStep, placeEntries, readEntry, resultOfRun, rowHint,
+  cardLines, cardOfRun, connectHref, dismiss, dismissed, firstStep, landsWords, LABEL_MAX, nextStep, placeEntries, readEntry, resultOfRun, rowHint, rowLabel,
 } from '../enterprise/client/places/place-model.mjs'
 import { GALLERY, NATIVE_CARDS } from '../enterprise/common/gallery.mjs'
 
@@ -36,7 +36,7 @@ test('an entry reads the same from the spec shape and the first wire shape; anyt
   assert.equal(readEntry({ ...gamma, oneClick: 'yes' }).oneClick, false, 'one click only when the server says true')
 })
 
-test('a place shows its own ready entries first, then the ones that ask what they may see; connect and paused rows wait for their slices', () => {
+test('a place shows its own ready entries first, then the ones that ask what they may see, then one Connect row per agent; paused rows wait for their slice', () => {
   const list = [
     { ...gamma, entryId: 'a', state: 'invite' },
     { ...gamma, entryId: 'b', state: 'needs-see' },
@@ -45,9 +45,11 @@ test('a place shows its own ready entries first, then the ones that ask what the
     { ...gamma, entryId: 'e', state: 'paused' },
     { ...gamma, entryId: 'f', place: 'export.saveTo' },
     { ...gamma, entryId: 'g', state: 'ready' },
+    { ...gamma, entryId: 'h', state: 'connect' },
+    { ...gamma, entryId: 'i', state: 'connect', cardId: 'pitch', system: 'Pitch' },
     { junk: true },
   ]
-  assert.deepEqual(placeEntries(list, 'present.menu').map((e) => e.id), ['c', 'g', 'b', 'a'])
+  assert.deepEqual(placeEntries(list, 'present.menu').map((e) => e.id), ['c', 'g', 'b', 'a', 'd', 'i'], 'one Connect row per agent (d and h are both Gamma\'s)')
   assert.deepEqual(placeEntries(list, 'export.saveTo').map((e) => e.id), ['f'])
   assert.deepEqual(placeEntries(null, 'present.menu'), [])
 })
@@ -211,3 +213,81 @@ function walk(dir) {
 function uiFiles() {
   return walk(join(root, 'web/app/imports/ui')).filter((f) => /\.(m?js|jsx)$/.test(f)).map((f) => f.slice(root.length))
 }
+
+// ---------- slice 1 integration: the server's entries, Connect rows, own-account actions (U5) ----------
+
+const drive = { entryId: 'googledrive.drive', place: 'export.saveTo', cardId: 'googledrive', system: 'Google Drive', label: 'Google Drive', icon: 'googledrive', state: 'ready', runs: 'action', action: 'google.saveToDrive', oneClick: true, sendsWords: 'This slate, as the file you pick', lands: 'file', formats: ['png', 'pdf', 'slate'], client: 'render' }
+const docs = { ...drive, entryId: 'googledrive.gdocs', label: 'Google Docs', action: 'google.exportDoc', oneClick: undefined, formats: undefined }
+
+test('the server\'s entry shape reads whole: how it runs, the action it names (checked), one click only when the server says so', () => {
+  const d = readEntry(drive)
+  assert.deepEqual([d.id, d.runs, d.action, d.oneClick, d.cardId, d.system], ['googledrive.drive', 'action', 'google.saveToDrive', true, 'googledrive', 'Google Drive'])
+  const g = readEntry(docs)
+  assert.deepEqual([g.runs, g.action, g.oneClick], ['action', 'google.exportDoc', false])
+  assert.equal(readEntry({ ...docs, action: 'Meteor.call("x")' }).action, null, 'an action id is checked before the browser calls it')
+  assert.equal(readEntry({ ...gamma, runs: 'anything' }).runs, 'card', 'unknown: it waits on a card')
+})
+
+test('an own-account action that is not the one-click save shows its card here first; Approve runs it, Decline sends nothing', () => {
+  const g = readEntry(docs)
+  let s = firstStep(g)
+  assert.deepEqual(s, { step: 'card', local: true })
+  assert.equal(landsWords(g), 'A file in your own account there, opened in a new tab.')
+  assert.deepEqual(cardLines(g).map((l) => l.key), ['sends', 'lands'])
+  s = nextStep(s, { type: 'approve' })
+  assert.equal(s.step, 'sending')
+  assert.equal(nextStep(s, { type: 'result', result: { link: 'https://docs.google.com/document/d/x/edit' } }).step, 'done')
+  assert.equal(nextStep(firstStep(g), { type: 'decline' }).step, 'declined')
+  // a card entry (Gamma) still asks the server first, and its Approve waits for the server's card
+  assert.deepEqual(firstStep(readEntry(gamma)), { step: 'making' })
+  assert.equal(nextStep({ step: 'card' }, { type: 'approve' }).step, 'card', 'no server card, nothing to approve')
+  const card = read('enterprise/client/places/PlaceCard.jsx')
+  const local = card.slice(card.indexOf('const runLocal = '), card.indexOf('const decline = '))
+  assert.match(local, /placesApi\.runAction\(entry, \{ shareId, args: extra \}\)/)
+  assert.match(card, /if \(!state\.local\) await placesApi\.decline\(state\.card\.cardId\)/)
+})
+
+test('Connect rows: "Connect Gamma", what it would offer, its Integrations page in a new tab, and dismissed for good in this browser', () => {
+  const c = readEntry({ ...gamma, state: 'connect', cardId: 'gamma', system: 'Gamma' })
+  assert.equal(rowLabel(c), 'Connect Gamma')
+  assert.equal(rowHint(c), 'Not connected yet: Make a Gamma version')
+  assert.equal(rowLabel(readEntry(gamma)), 'Make a Gamma version')
+  assert.equal(connectHref(c), '/integrations?tab=connected&open=gamma')
+  assert.equal(connectHref(readEntry({ ...drive, state: 'connect' })), '/integrations?tab=connected&open=google', 'the Drive card is the Google tile')
+  const store = new Map()
+  const storage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) }
+  assert.equal(dismissed(storage).size, 0)
+  dismiss(storage, 'gamma.gamma-deck')
+  assert.ok(dismissed(storage).has('gamma.gamma-deck'))
+  assert.equal(dismissed({ getItem: () => '{bad' }).size, 0)
+  const entries = read('enterprise/client/places/PlaceEntries.jsx')
+  assert.match(entries, /if \(entry\.state === 'connect'\) return connect\(entry\)/)
+  assert.match(entries, /window\.open\(connectHref\(entry\), '_blank', 'noopener'\)/)
+  assert.match(entries, /entry\.state !== 'connect' \|\| !hidden\.has\(entry\.id\)/)
+  assert.match(read('enterprise/client/places/places-api.js'), /call\('places\.list', \{ shareId, place, discover: true \}\)/)
+})
+
+test('the one-click save and an own-account card call the entry\'s own action; a card entry never does', async () => {
+  const api = read('enterprise/client/places/places-api.js')
+  assert.match(api, /if \(entry\?\.runs !== 'action' \|\| !entry\.action\) return Promise\.reject/)
+  assert.match(read('enterprise/client/places/PlaceEntries.jsx'), /placesApi\.runAction\(entry, \{ shareId, args: extra \}\)/)
+  assert.match(api, /addAsStep\(\{ shareId, nodeId \}\) \{\n\s+return call\('places\.addStep', \{ shareId, nodeId \}\)/)
+})
+
+test('GoogleExport and its vendor-named slot are gone; Drive, Docs and Slides draw what they take through the one render hook', async () => {
+  assert.doesNotMatch(read('enterprise/client/GoogleIntegration.jsx'), /GoogleExport|slate\.export\.google|data-google-save-drive/)
+  for (const file of walk(join(root, 'enterprise/client'))) assert.doesNotMatch(readFileSync(file, 'utf8'), /slate\.export\.google|GoogleExport/, file)
+  const hooks = read('enterprise/client/places/place-clients.js')
+  assert.match(hooks, /if \(entry\.action === 'google\.exportDoc'\) return \{ image: await drawn\(draw, 'png'\) \}/)
+  assert.match(hooks, /if \(entry\.action === 'google\.exportSlides'\) return \{ slides: await drawn\(draw, 'slides'\) \}/)
+  assert.match(hooks, /if \(!format \|\| format === 'slate' \|\| format === 'slatebox'\) return \{ format: 'slatebox' \}/)
+  // "Update this Doc" stays: the Docs card asks new or update when a Doc was made from this slate before
+  assert.match(hooks, /\.\.\.\(choice === 'update' && \{ update: true \}\)/)
+  assert.match(hooks, /Meteor\.callAsync\('google\.lastDoc', \{ shareId \}\)/)
+  assert.match(read('enterprise/client/places/PlaceCard.jsx'), /const extra = await clientArgs\(entry, \{ \.\.\.context, choice \}\)/)
+  // The Present menu has no dialog of its own: the renderer draws from the slate on the page.
+  assert.match(read('enterprise/client/places/PlaceEntries.jsx'), /draw: draw \|\| placeDrawer\(\{ slate: \(\) => window\.slate, shareId/)
+  const drawer = read('web/app/imports/ui/components/slate/placeDraw.js')
+  assert.match(drawer, /if \(format === 'slides'\)/)
+  assertNoVendor(drawer, 'placeDraw.js')
+})

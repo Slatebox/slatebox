@@ -129,6 +129,15 @@ export function createGoogleService({
   async function requirePerson(principal) {
     if (!principal?.userId || principal.kind === 'guest' || principal.kind === 'visitor') refuse(401, 'sign_in', 'Save your account to connect Google.')
   }
+  // A write into the person's own Google account runs from their own click in the app only (owner,
+  // 2026-12-03, Agent places): an API token, exec or MCP never writes there directly. An agent's Drive
+  // save waits on its card (run_place_action googledrive.drive, which only its inviter approves); Docs
+  // and Slides take the slate's pictures, drawn in the browser, so they run from a person's click.
+  function requireOwnClick(principal, what) {
+    if (principal?.kind === 'person' && !principal.tokenId) return
+    if (what === 'drive') refuse(409, 'needs_card', 'A save to Google Drive from an agent waits on a card its inviter approves. Run the Google Drive entry with run_place_action (googledrive.drive) instead.')
+    refuse(409, 'runs_in_app', `Google ${what === 'doc' ? 'Docs' : 'Slides'} runs from your own click in Slatebox (Export > Save to): it takes the slate's pictures, drawn in the browser.`)
+  }
   async function requireOn(principal) {
     await requirePerson(principal)
     if (!(await enabled())) refuse(403, 'disabled', 'Google integration is turned off on this server.')
@@ -335,6 +344,7 @@ export function createGoogleService({
     // The slate first: someone who can't open it learns nothing else.
     await requirePerson(principal)
     const slate = await slateFor(principal, shareId)
+    requireOwnClick(principal, 'drive')
     await requireOn(principal)
     const kind = FORMATS[format]
     if (!kind) refuse(400, 'invalid_request', 'Choose PNG, PDF, SVG or the slate file.')
@@ -477,6 +487,7 @@ export function createGoogleService({
     // The slate first: someone who can't open it learns nothing else.
     await requirePerson(principal)
     const slate = await slateFor(principal, shareId, { edit: true })
+    requireOwnClick(principal, 'doc')
     await requireOn(principal)
     const outline = slateOutline(slate)
     const [buffer] = decodePictures([image])
@@ -525,6 +536,7 @@ export function createGoogleService({
     // The slate first: someone who can't open it learns nothing else.
     await requirePerson(principal)
     const slate = await slateFor(principal, shareId, { edit: true })
+    requireOwnClick(principal, 'slides')
     await requireOn(principal)
     if (!Array.isArray(slides) || !slides.length) refuse(400, 'invalid_request', 'This slate has no frames to make slides from.')
     const chosen = slides.slice(0, DOC_LIMITS.slides)
