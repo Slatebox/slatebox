@@ -148,7 +148,7 @@ export function pathTrack({ content = null, script = null, progress = null } = {
         when: content?.steps?.[step.stepId]?.when || null,
         optional: step.required === false,
         state,
-        best: own?.best ? own.best.percent : null,
+        best: own?.best ? (own.best.percent ?? (own.best.max ? Math.round((own.best.score / own.best.max) * 100) : null)) : null,
       }
     }),
   }))
