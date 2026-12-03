@@ -94,8 +94,17 @@ deleted, because each is chained to the course's others.
 A manager asks a person (by email address or account), their own team, or an address with no account yet to take the
 course, with a due date and, if wanted, their own `recertMonths`. Anyone who cannot open the project is let in as a
 viewer through the project's Share, so its limits and activity log entries apply. An address with no account gets a
-project invitation (Slatebox sends no email: send them the project's address); when they sign in with that address
-verified, the invitation becomes their access and the assignment becomes theirs. A role someone already has is never lowered.
+project invitation; when they sign in with that address verified, the invitation becomes their access and the
+assignment becomes theirs. A role someone already has is never lowered.
+
+Assigned by email address, the address gets one plain invite through the server's mail: the course's name, who
+assigned it, its due date, a link to the course, and a link to stop course emails or say "this is not me" (which also
+takes back that course's pending invitation). `learn.assign` answers `emailed`. Slatebox sends at most one email per
+course and address, at most 3 course emails a day to one address, and at most 20 an hour (100 a day) from one person.
+No email goes when the person assigning is a K-12 teacher, when the address is at a K-12 school or looks like a
+student's, or when the address stopped course emails. A test server (`settings.public.env` not `prod` or `selfhost`)
+mails only the addresses listed in `settings.learn.testInboxes` (exact addresses, or `@domain`).
+`settings.learn.assignmentMail: false` turns course emails off.
 
 The Course tab shows managers and the owner a Learners table: everyone assigned and everyone who started, with their
 status (not started, in progress, finished, certified, certificate lapsed), steps done, highest score of their own on
@@ -106,7 +115,10 @@ learners never see anyone else's progress.
 
 For a team's owners and admins, in `enterprise/server/learn` (team admins only):
 
-- `learn.teamReport` (`team_learning_report`): every course of the team's projects and every member;
+- `learn.teamReport` (`team_learning_report`): every course of the team's projects and every member: who is
+  assigned, started and finished, their scores on each knowledge check, and their certificates. Team settings › Data ›
+  Team learning report shows it, filtered by course, with Download CSV. On Slatebox Cloud it comes with Business;
+  on a self-hosted server it is free;
 - `learn.teamRules.get` and `learn.teamRules.set` (`get_team_course_rules`, `set_team_course_rules`): courses the team
   assigns to every member and to everyone who joins later, with a due date, how often they are taken again, and a
   reminder before a certificate lapses;

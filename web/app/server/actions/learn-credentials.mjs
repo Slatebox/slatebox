@@ -104,7 +104,7 @@ export const learnAssign = defineAction({
   id: 'learn.assign',
   title: 'Assign a course',
   description:
-    'Ask someone to take a project\'s course: a person (userId, or email when they have an account), your team (teamId) or an address with no account yet (email: they are invited to the project, and the course is theirs once they sign in with that address verified). Anyone who cannot open the project yet is let in as a viewer (a role they have is never lowered). dueAt: when it is due; recertMonths: how often it must be taken again (0, 6, 12 or 24), for this assignment. Assigning the same person again changes the due date. A manager of the project.',
+    'Ask someone to take a project\'s course: a person (userId, or email when they have an account), your team (teamId) or an address with no account yet (email: they are invited to the project, and the course is theirs once they sign in with that address verified). Anyone who cannot open the project yet is let in as a viewer (a role they have is never lowered). dueAt: when it is due; recertMonths: how often it must be taken again (0, 6, 12 or 24), for this assignment. Assigning the same person again changes the due date. Assigned by email, the address gets one plain invite with a link to the course and a way to stop course emails (emailed says whether it went). A manager of the project.',
   toolset: TOOLSET,
   kind: 'write',
   scope: 'projects:write',
@@ -134,6 +134,7 @@ export const learnAssign = defineAction({
       granted: { type: 'boolean', description: 'They could not open the project, and were let in as a viewer.' },
       invited: { type: 'boolean', description: 'An address with no account: invited to the project.' },
       updated: { type: 'boolean', description: 'They were assigned already: the due date and recertMonths changed.' },
+      emailed: { type: 'boolean', description: 'Assigned by email: the address got one plain invite with a link to the course (one per course and address; never on a test server, to a K-12 school or student address, or to an address that stopped course emails).' },
     },
     required: ['assignment', 'granted', 'invited'],
   },

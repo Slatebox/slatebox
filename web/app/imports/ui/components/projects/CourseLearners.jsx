@@ -68,7 +68,9 @@ export default function CourseLearners({ projectId }) {
       const who = form.team ? 'Your team' : form.email.trim()
       setNotice([
         `${who} ${done.updated ? 'was assigned already: the due date changed.' : 'is assigned the course.'}`,
-        done.granted ? (done.invited ? 'They can open the project once they sign up with that address. Send them the project’s address.' : 'They can open the project now, as viewers.') : '',
+        done.granted ? (done.invited ? 'They can open the project once they sign up with that address.' : 'They can open the project now, as viewers.') : '',
+        done.emailed ? 'We emailed them a link to the course.' : '',
+        done.granted && done.invited && !done.emailed ? 'Send them the project’s address.' : '',
       ].filter(Boolean).join(' '))
       setForm({ email: '', team: false, dueAt: '', recertMonths: '' })
       await load()
