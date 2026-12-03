@@ -51,9 +51,10 @@ export function openSignInWindow() {
  * server's word decides, not the window handle, which sign-in pages with Cross-Origin-Opener-Policy
  * cut off). onWindowClosed: the window reads closed while the server still says pending (the person
  * may have closed it, or the browser only cut it off); the page can say so, and we keep waiting.
+ * Without it, a closed window while this page holds focus for 12 s (server still pending) is a cancel.
  * → { promise: Promise<{ ok: true } | { ok: false, code, message }>, cancel() }
  */
-export function followSignIn(win, { flowId }, { timeoutMs, closedGraceMs, onWindowClosed } = {}) {
+export function followSignIn(win, { flowId }, { timeoutMs, closedGraceMs, focusedGraceMs, onWindowClosed } = {}) {
   if (!win) return { promise: Promise.resolve({ ok: false, code: 'blocked', message: FAILURES.blocked }), cancel() {} }
   const listen = (deliver) => {
     let channel = null
@@ -76,10 +77,14 @@ export function followSignIn(win, { flowId }, { timeoutMs, closedGraceMs, onWind
     flowId,
     check: () => Meteor.callAsync('connectors.signInStatus', { flowId }),
     isClosed: () => win.closed,
+    // A real close hands focus back here, so it ends soon. A page that shows its own "Sign in again"
+    // line (onWindowClosed) waits for the person instead.
+    isFocused: onWindowClosed ? null : () => document.visibilityState !== 'hidden' && document.hasFocus(),
     listen,
     onWindowClosed,
     ...(timeoutMs && { timeoutMs }),
     ...(closedGraceMs && { closedGraceMs }),
+    ...(focusedGraceMs && { focusedGraceMs }),
   })
   // Back on this page (the person closed the popup, or switched back): ask the server now.
   const poke = () => { if (document.visibilityState !== 'hidden') watch.poke() }

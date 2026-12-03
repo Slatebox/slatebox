@@ -7,7 +7,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { CLOSED_GRACE_MS, FAILURES, watchSignIn } from '../enterprise/client/signin-watch.mjs'
+import { CLOSED_GRACE_MS, FAILURES, FOCUSED_GRACE_MS, watchSignIn } from '../enterprise/client/signin-watch.mjs'
 import { resultPage } from '../enterprise/server/routes.mjs'
 
 const FLOW = 'f' + 'A'.repeat(32)
@@ -129,6 +129,66 @@ test('a window really closed: canceled only after the grace period, with the ser
   assert.deepEqual(await settled(watch.promise), { ok: false, code: 'closed', message: FAILURES.closed })
 })
 
+test('a real close is a cancel soon: focus came back to this page and stayed, server still pending', async () => {
+  const c = clock()
+  const s = server()
+  const watch = watchSignIn({ flowId: FLOW, check: s.check, isClosed: () => true, isFocused: () => true, ...c })
+  await c.advance(FOCUSED_GRACE_MS - 1000)
+  assert.equal(await settled(watch.promise), 'unsettled')
+  await c.advance(2000)
+  assert.deepEqual(await settled(watch.promise), { ok: false, code: 'closed', message: FAILURES.closed })
+  assert.ok(FOCUSED_GRACE_MS <= 15000, 'a real close is said within seconds, not minutes')
+})
+
+test('a cut-off popup the person is still in keeps focus away from this page: no early cancel', async () => {
+  const c = clock()
+  const s = server()
+  let focused = false
+  const watch = watchSignIn({ flowId: FLOW, check: s.check, isClosed: () => true, isFocused: () => focused, ...c })
+  await c.advance(90_000)
+  assert.equal(await settled(watch.promise), 'unsettled')
+  // A glance back at this page shorter than the grace, then back to the popup: still waiting.
+  focused = true
+  await c.advance(FOCUSED_GRACE_MS - 3000)
+  focused = false
+  await c.advance(30_000)
+  focused = true
+  await c.advance(FOCUSED_GRACE_MS - 3000)
+  assert.equal(await settled(watch.promise), 'unsettled', 'focus has to be held, not added up')
+  s.status = 'done'
+  await c.advance(1500)
+  assert.deepEqual(await settled(watch.promise), { ok: true })
+})
+
+test('focus back here but the server already says done: Connected, never canceled', async () => {
+  const c = clock()
+  const s = server()
+  const watch = watchSignIn({ flowId: FLOW, check: s.check, isClosed: () => true, isFocused: () => true, ...c })
+  await c.advance(5000)
+  s.status = 'done'
+  await c.advance(FOCUSED_GRACE_MS)
+  assert.deepEqual(await settled(watch.promise), { ok: true })
+})
+
+test('a closed window does not ask the server every window tick', async () => {
+  const c = clock()
+  const s = server()
+  watchSignIn({ flowId: FLOW, check: s.check, isClosed: () => true, ...c })
+  await c.advance(60_000)
+  // The 1.5 s poll (40) plus the one question when it first read closed; not the 600 ms tick (100).
+  assert.ok(s.asked <= 42, `asked ${s.asked} times in a minute`)
+})
+
+test('spoofed channel messages cannot finish it: a matching ok message while the server says failed ends failed', async () => {
+  const c = clock()
+  const s = server('failed')
+  const ch = channel()
+  const watch = watchSignIn({ flowId: FLOW, check: s.check, listen: ch.listen, ...c })
+  ch.send({ type: 'agent-sign-in', ok: true, flowId: FLOW })
+  await c.advance(0)
+  assert.equal((await settled(watch.promise)).ok, false)
+})
+
 test('an open window is never canceled by the window watch; the overall timeout ends it', async () => {
   const c = clock()
   const s = server()
@@ -194,6 +254,7 @@ test('signin.js decides by the watcher, not by win.closed', () => {
   assert.match(source, /watchSignIn\(\{/)
   assert.match(source, /Meteor\.callAsync\('connectors\.signInStatus', \{ flowId \}\)/)
   assert.match(source, /isClosed: \(\) => win\.closed/)
+  assert.match(source, /isFocused: onWindowClosed \? null : \(\) => document\.visibilityState !== 'hidden' && document\.hasFocus\(\)/, 'a real close ends soon where the page shows no hint of its own')
   assert.doesNotMatch(source, /if \(!win\.closed\) return/, 'no closed poll of its own that cancels')
   assert.doesNotMatch(source, /window\.opener|postMessage/)
 })

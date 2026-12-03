@@ -10,6 +10,9 @@
 //     popup off from the opener (win.closed reads true while the person is still on that page).
 // Case 1 asserts the cut is real, the dialog keeps waiting through it, and Allow ends in "Connected".
 // Case 2 closes the popup and opens the callback in a new tab with noopener (no opener at all): "Connected".
+// Case 4: a real close on a page with no hint of its own ends "Sign-in was canceled." within seconds.
+// Case 6: a provider with no opener policy (the window stays reachable) ends Connected, no hint shown.
+// Case 5: another tab of the same origin posting a forged "ok" for this flow does not connect it.
 // Run (roscoe or any machine with Chrome):
 //   cd scripts && NODE_OPTIONS="--import $PWD/enterprise-resolve.mjs" npx playwright test -c playwright.config.mjs signin-popup-severed.spec.mjs
 // (the resolver lets it import the real resultPage). Checked: with the old cancel-on-closed behavior
@@ -42,7 +45,11 @@ document.getElementById('go').addEventListener('click', async () => {
   const status = document.getElementById('status')
   status.dataset.status = 'waiting'
   status.textContent = 'Finish signing in in the window that opened.'
-  const started = await (await fetch('/start', { method: 'POST' })).json()
+  const started = await (await fetch('/start' + (new URLSearchParams(location.search).has('nocoop') ? '?nocoop' : ''), { method: 'POST' })).json()
+  window.__flowId = started.flowId
+  // ?focus: as signin.js wires pages with no hint of their own (Slack, Linear, Miro, ...): a real close
+  // hands focus back here, and that ends it soon.
+  const focusMode = new URLSearchParams(location.search).has('focus')
   const listen = (deliver) => {
     let channel = null
     try { channel = new BroadcastChannel('slatebox-agent-sign-in'); channel.onmessage = (event) => { window.__messages = (window.__messages || 0) + 1; deliver(event.data) } } catch {}
@@ -55,7 +62,9 @@ document.getElementById('go').addEventListener('click', async () => {
     check: async () => { const r = await fetch('/status?flow=' + encodeURIComponent(started.flowId)); window.__lastStatus = (await r.clone().json()).status; return r.json() },
     isClosed: () => { const closed = win.closed; if (closed && window.__lastStatus !== 'done') window.__closedSeen = true; return closed },
     listen,
-    onWindowClosed: () => { document.getElementById('hint').hidden = false },
+    ...(focusMode
+      ? { isFocused: () => document.visibilityState !== 'hidden' && document.hasFocus() }
+      : { onWindowClosed: () => { document.getElementById('hint').hidden = false } }),
   })
   document.getElementById('cancel').onclick = () => watch.cancel()
   window.addEventListener('focus', () => watch.poke())
@@ -92,7 +101,7 @@ async function servers() {
       const state = token()
       flows.set(flowId, { user, status: 'pending' })
       states.set(state, flowId)
-      const authorizeUrl = `${b}/authorize?state=${encodeURIComponent(state)}&redirect_uri=${encodeURIComponent(a + '/connectors/oauth/callback')}`
+      const authorizeUrl = `${b}/authorize?state=${encodeURIComponent(state)}&redirect_uri=${encodeURIComponent(a + '/connectors/oauth/callback')}${url.searchParams.has('nocoop') ? '&nocoop=1' : ''}`
       return res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ flowId, authorizeUrl }))
     }
     if (url.pathname === '/status') {
@@ -125,7 +134,7 @@ async function servers() {
     back.searchParams.set('state', url.searchParams.get('state'))
     back.searchParams.set('iss', b)
     // What cuts the popup off: the provider's own opener policy (auth.gamma.app, Cloudflare-fronted, sends one).
-    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cross-origin-opener-policy': 'same-origin' })
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', ...(!url.searchParams.has('nocoop') && { 'cross-origin-opener-policy': 'same-origin' }) })
     res.end(`<!DOCTYPE html><title>Provider sign-in</title><h1>Test provider wants access</h1><a id="allow" href="${back.href.replace(/&/g, '&amp;').replace(/"/g, '&quot;')}">Allow</a>`)
   })
   a = `http://127.0.0.1:${await listen(slatebox, '127.0.0.1')}`
@@ -191,4 +200,62 @@ test('probe: the status route answers only the flow\'s own browser (another pers
   const answer = await page.evaluate(async (id) => (await fetch('/status?flow=' + encodeURIComponent(id))).json(), flowId)
   expect(answer.status).toBe('unknown')
   await stranger.close()
+})
+
+test('probe: a real close, where the page shows no hint of its own, is said as canceled within seconds', async ({ browser }) => {
+  const context = await browser.newContext()
+  const page = await context.newPage()
+  await page.goto(world.a + '/opener?focus')
+  const popupOpened = context.waitForEvent('page')
+  await page.click('#go')
+  const popup = await popupOpened
+  await popup.waitForURL(/\/authorize\?/)
+  const closedAt = Date.now()
+  await popup.close()
+  await page.bringToFront()
+  await expect(page.locator('#status')).toHaveText('Sign-in was canceled.', { timeout: 20000 })
+  const took = Date.now() - closedAt
+  expect(took, `canceled ${took} ms after the close`).toBeLessThan(20000)
+  await context.close()
+})
+
+test('probe: a forged "ok" for this flow from another same-origin tab does not connect it', async ({ browser }) => {
+  const context = await browser.newContext()
+  const page = await context.newPage()
+  await page.goto(world.a + '/opener')
+  const popupOpened = context.waitForEvent('page')
+  await page.click('#go')
+  const popup = await popupOpened
+  await popup.waitForURL(/\/authorize\?/)
+  const flowId = await page.evaluate(() => window.__flowId)
+  const other = await context.newPage()
+  await other.goto(world.a + '/opener')
+  await other.evaluate((id) => {
+    const m = { type: 'agent-sign-in', ok: true, flowId: id, code: null }
+    const c = new BroadcastChannel('slatebox-agent-sign-in'); c.postMessage(m); c.close()
+    localStorage.setItem('slatebox-agent-sign-in', JSON.stringify({ at: Date.now(), ...m }))
+  }, flowId)
+  await expect.poll(() => page.evaluate(() => window.__messages || 0), { timeout: 5000 }).toBeGreaterThan(0)
+  await page.waitForTimeout(3000)
+  await expect(page.locator('#status')).toHaveAttribute('data-status', 'waiting')
+  // The real Allow still finishes it.
+  await popup.click('#allow')
+  await expect(page.locator('#status')).toHaveText('Connected', { timeout: 15000 })
+  await context.close()
+})
+
+test('probe: a provider with no opener policy: the window stays open to us, no hint, and Allow ends Connected', async ({ browser }) => {
+  const context = await browser.newContext()
+  const page = await context.newPage()
+  await page.goto(world.a + '/opener?nocoop')
+  const popupOpened = context.waitForEvent('page')
+  await page.click('#go')
+  const popup = await popupOpened
+  await popup.waitForURL(/\/authorize\?.*nocoop=1/)
+  await page.waitForTimeout(2000)
+  expect(await page.evaluate(() => window.__closedSeen)).toBe(false)
+  await expect(page.locator('#hint')).toBeHidden()
+  await popup.click('#allow')
+  await expect(page.locator('#status')).toHaveText('Connected', { timeout: 15000 })
+  await context.close()
 })

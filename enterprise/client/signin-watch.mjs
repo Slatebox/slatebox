@@ -15,9 +15,15 @@
 //     server sooner, it never decides by itself;
 //   - a window that reads closed is only "maybe canceled": onWindowClosed lets the page say so softly,
 //     and we keep listening; it ends as canceled only when the server still says pending after
-//     closedGraceMs (or the person presses Cancel).
+//     closedGraceMs (or the person presses Cancel);
+//   - a real close is still noticed soon: closing the popup hands focus back to this page, while a
+//     cut-off popup the person is still signing in on keeps it. So with isFocused given, a window that
+//     reads closed while this page has held focus for focusedGraceMs, and the server still says
+//     pending, is a cancel. (Pages that show their own "Sign in again" line, the walkthrough, leave it
+//     off: someone reading that line with the popup still behind it is not canceled under them.)
 
 export const CLOSED_GRACE_MS = 3 * 60000
+export const FOCUSED_GRACE_MS = 12000
 export const TIMEOUT_MS = 10 * 60000
 
 export const FAILURES = Object.freeze({
@@ -32,19 +38,21 @@ export const FAILURES = Object.freeze({
  *                  (null: could not ask; asked again on the next tick)
  * isClosed()     → whether the window handle reads closed (true also when the browser cut it off)
  * listen(fn)     subscribes fn(message) to the same-origin channels; → unsubscribe
+ * isFocused()    → whether this page has focus now (document.hasFocus()); null: never cancel early
  * onWindowClosed called once, the first time the window reads closed while still pending
  * → { promise: Promise<{ ok: true } | { ok: false, code, message }>, cancel(), poke(), fail(code, message) }
  *   poke(): ask the server now (the page got focus back, say). fail(): the start itself failed.
  */
 export function watchSignIn({
-  flowId, check, isClosed = () => false, listen = () => () => {}, onWindowClosed = null,
-  timeoutMs = TIMEOUT_MS, closedGraceMs = CLOSED_GRACE_MS, pollMs = 1500, closedPollMs = 600,
+  flowId, check, isClosed = () => false, isFocused = null, listen = () => () => {}, onWindowClosed = null,
+  timeoutMs = TIMEOUT_MS, closedGraceMs = CLOSED_GRACE_MS, focusedGraceMs = FOCUSED_GRACE_MS, pollMs = 1500, closedPollMs = 600,
   now = Date.now, setInterval: every = globalThis.setInterval, clearInterval: stop = globalThis.clearInterval,
 }) {
   let done = false
   let finish = () => {}
   let asking = null
   let closedSince = null
+  let focusedSince = null
   const promise = new Promise((resolve) => {
     const timers = []
     let unsubscribe = () => {}
@@ -91,14 +99,27 @@ export function watchSignIn({
     let closed = false
     try { closed = Boolean(isClosed()) } catch { closed = false }
     if (!closed) return
+    const at = now()
     if (closedSince === null) {
-      closedSince = now()
+      closedSince = at
       try { onWindowClosed?.() } catch {}
+      // Ask once now; after that the regular poll asks (not a question every tick), and once more below.
+      await ask()
+      if (done) return
     }
+    let focused = false
+    if (typeof isFocused === 'function') {
+      try { focused = Boolean(isFocused()) } catch { focused = false }
+    }
+    if (!focused) focusedSince = null
+    else if (focusedSince === null) focusedSince = at
+    const longGone = at - closedSince >= closedGraceMs
+    const backHere = focusedSince !== null && at - focusedSince >= focusedGraceMs
+    if (!longGone && !backHere) return
+    // Still pending: the person closed it (or walked away). One last word from the server first.
     const status = await ask()
     if (done) return
-    // Still pending well after the window went: the person closed it (or walked away).
-    if (now() - closedSince >= closedGraceMs && (!status || status.status === 'pending')) finish({ ok: false, code: 'closed', message: FAILURES.closed })
+    if (!status || status.status === 'pending') finish({ ok: false, code: 'closed', message: FAILURES.closed })
   }
 
   return {
