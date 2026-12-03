@@ -27,7 +27,7 @@ import IntegrationLogo from '../IntegrationLogo'
 import PlaceCard from './PlaceCard'
 import { placesApi } from './places-api'
 import { clientArgs } from './place-clients'
-import { connectHref, FORMAT_WORDS, placeEntries, resultOfRun, resumeEntryOf, rowHint, rowLabel, showHiddenLabel, withoutResumeEntry } from './place-model.mjs'
+import { connectHref, FORMAT_WORDS, listStep, placeEntries, resultOfRun, resumeEntryOf, rowHint, rowLabel, showHiddenLabel, withoutResumeEntry } from './place-model.mjs'
 
 export const PLACES_CHANGED = 'sb-places-changed'
 const errorText = (e) => e?.reason || e?.message || 'That did not work. Try again.'
@@ -45,14 +45,23 @@ function usePlaceList(place, shareId) {
       window.removeEventListener('focus', again)
     }
   }, [])
+  const notReady = useRef(0)
+  useEffect(() => { notReady.current = 0 }, [place, shareId])
   useEffect(() => {
     let live = true
+    let again = null
     if (!shareId) { setList({ entries: [], hidden: 0 }); return undefined }
     // Connect rows the person hid are left out by the server (on every device); hidden says how many.
-    placesApi.list({ shareId, place }).then(({ entries, hidden }) => {
-      if (live) setList({ entries: placeEntries(entries, place), hidden })
+    placesApi.list({ shareId, place }).then((answer) => {
+      if (!live) return
+      // a new slate before its first save answers "not ready yet": keep what shows, ask again shortly
+      const step = listStep(answer, notReady.current)
+      if (answer?.notReady) notReady.current += 1
+      else notReady.current = 0
+      if (step.set) setList({ entries: placeEntries(step.set.entries, place), hidden: step.set.hidden })
+      if (step.retryInMs != null) again = setTimeout(() => { if (live) setTick((n) => n + 1) }, step.retryInMs)
     })
-    return () => { live = false }
+    return () => { live = false; if (again) clearTimeout(again) }
   }, [place, shareId, tick])
   return list
 }

@@ -235,3 +235,24 @@ export function withoutResumeEntry(href) {
 }
 /** How many hidden Connect rows a place's Show hidden offers: "Show 2 hidden". */
 export const showHiddenLabel = (n) => (n > 0 ? `Show ${n} hidden` : '')
+
+// A brand-new slate exists on the server only after the page's first save (about half a second after it
+// opens). A place asked for in that moment answers "Slate not found" (404 not_found): that is "not ready
+// yet", never an error to show and never an answer to keep. The list is asked again shortly, a few times.
+export const NOT_READY_WAIT_MS = 700
+export const NOT_READY_TRIES = 8
+
+/** Whether a places.list refusal is the new slate not saved yet (404 not_found). */
+export function slateNotReady(error) {
+  const code = error?.error
+  return code === 'not_found' || code === 404 || code === '404'
+}
+
+/**
+ * What the place list does with one answer: { set } is the list to show (null: keep what is shown),
+ * { retryInMs } asks again after that wait (null: not again). tries: how many not-ready answers so far.
+ */
+export function listStep(answer, tries = 0) {
+  if (answer?.notReady) return { set: null, retryInMs: tries < NOT_READY_TRIES ? NOT_READY_WAIT_MS : null }
+  return { set: { entries: answer?.entries || [], hidden: Number.isInteger(answer?.hidden) ? answer.hidden : 0 }, retryInMs: null }
+}

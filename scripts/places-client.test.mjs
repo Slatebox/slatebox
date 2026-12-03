@@ -9,7 +9,7 @@ import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   cardLines, cardOfRun, connectHref, firstStep, landsWords, LABEL_MAX, nextStep, placeEntries, readEntry, resultOfRun, resumeEntryOf, resumeTokenOf, rowHint, rowLabel,
-  showHiddenLabel, slateResumeHref, withoutResumeEntry,
+  showHiddenLabel, slateResumeHref, withoutResumeEntry, listStep, slateNotReady, NOT_READY_TRIES, NOT_READY_WAIT_MS,
 } from '../enterprise/client/places/place-model.mjs'
 import { GALLERY, NATIVE_CARDS } from '../enterprise/common/gallery.mjs'
 
@@ -356,4 +356,41 @@ test('Connect opens Integrations on this origin (http too) with its own words; a
 test('Hide on a menu row closes the menu, so its Undo message can be reached', () => {
   const toolbar = read('web/app/imports/ui/components/CanvasToolbar.jsx')
   assert.match(toolbar, /onClick=\{\(e\) => \{ e\.stopPropagation\(\); close\(\); item\.dismiss\(\) \}\}/)
+})
+
+// ---------- a brand-new slate: not ready yet ----------
+
+test('a new slate before its first save: "Slate not found" is not ready yet, never an error, never kept; asked again until it answers', () => {
+  // the server's refusal for a slate not saved yet (404 not_found), as DDP hands it over
+  assert.equal(slateNotReady({ error: 'not_found', reason: 'Slate not found or unavailable.' }), true)
+  assert.equal(slateNotReady({ error: 404 }), true)
+  // any other refusal is not "not ready": it takes the usual path
+  for (const error of [{ error: 'forbidden' }, { error: 403 }, { error: 'too-many-requests' }, new Error('network'), null]) assert.equal(slateNotReady(error), false)
+  // not ready: nothing replaces what shows, and the list is asked again shortly
+  const first = listStep({ entries: [], hidden: 0, notReady: true }, 0)
+  assert.equal(first.set, null)
+  assert.equal(first.retryInMs, NOT_READY_WAIT_MS)
+  // a few times, then it stops asking (a slate that never appears is not polled forever)
+  assert.equal(listStep({ notReady: true }, NOT_READY_TRIES - 1).retryInMs, NOT_READY_WAIT_MS)
+  assert.equal(listStep({ notReady: true }, NOT_READY_TRIES).retryInMs, null)
+  assert.equal(listStep({ notReady: true }, NOT_READY_TRIES).set, null)
+  // once saved: the answer is kept as before, nothing more is asked
+  const saved = listStep({ entries: [gamma], hidden: 2 }, 3)
+  assert.deepEqual(saved.set, { entries: [gamma], hidden: 2 })
+  assert.equal(saved.retryInMs, null)
+  // another failure (the api's empty answer, as before): shown as empty, not retried as "not ready"
+  assert.deepEqual(listStep({ entries: [], hidden: 0 }, 0), { set: { entries: [], hidden: 0 }, retryInMs: null })
+})
+
+test('the browser asks places.list again for a not-ready slate and never shows an error for it', () => {
+  const api = read('enterprise/client/places/places-api.js')
+  assert.match(api, /if \(slateNotReady\(error\)\) return \{ entries: \[\], hidden: 0, notReady: true \}/)
+  const host = read('enterprise/client/places/PlaceEntries.jsx')
+  assert.match(host, /const step = listStep\(answer, notReady\.current\)/)
+  assert.match(host, /if \(step\.set\) setList\(/, 'a not-ready answer keeps what shows')
+  assert.match(host, /setTimeout\(\(\) => \{ if \(live\) setTick\(\(n\) => n \+ 1\) \}, step\.retryInMs\)/)
+  assert.match(host, /clearTimeout\(again\)/, 'no retry after the menu closes')
+  // the list host never turns a list answer into an error message
+  const usePlaceList = host.slice(host.indexOf('function usePlaceList'), host.indexOf('function useOneClick'))
+  assert.doesNotMatch(usePlaceList, /severity|errorText|say\(/)
 })

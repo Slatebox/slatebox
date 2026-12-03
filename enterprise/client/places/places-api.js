@@ -13,6 +13,7 @@
 //   - addAsStep: one presentation step for a note on this slate (places.addStep).
 import { Meteor } from 'meteor/meteor'
 import { enterpriseSlots } from '/imports/api/client/enterprise-slots.mjs'
+import { slateNotReady } from './place-model.mjs'
 
 const call = (name, args) => Meteor.callAsync(name, args).catch((error) => {
   enterpriseSlots.lockIfRefused(error)
@@ -30,7 +31,9 @@ export const placesApi = {
       const answer = await call('places.list', { shareId, place, discover: true })
       const entries = Array.isArray(answer) ? answer : Array.isArray(answer?.entries) ? answer.entries : []
       return { entries, hidden: Number.isInteger(answer?.hidden) ? answer.hidden : 0 }
-    } catch {
+    } catch (error) {
+      // a new slate before its first save: not ready yet (asked again), not "no entries"
+      if (slateNotReady(error)) return { entries: [], hidden: 0, notReady: true }
       return { entries: [], hidden: 0 }
     }
   },
