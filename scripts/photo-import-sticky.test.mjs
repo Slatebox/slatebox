@@ -60,7 +60,7 @@ const overlaps = (a, b) => a.xPos < b.xPos + b.width && b.xPos < a.xPos + a.widt
 
 test('the sticky colors are the palette\'s swatches, yellow the + menu\'s Sticky Note', () => {
   assert.deepEqual(STICKY_COLOR_NAMES, ['yellow', 'orange', 'pink', 'purple', 'blue', 'green'])
-  assert.deepEqual(STICKY_COLORS, { yellow: swatch('Lemon'), orange: swatch('Peach'), pink: swatch('Blush'), purple: swatch('Lilac'), blue: swatch('Sky'), green: swatch('Mint') })
+  assert.deepEqual(STICKY_COLORS, { yellow: swatch('Lemon'), orange: swatch('Peach'), pink: swatch('Blush'), purple: swatch('Lilac'), blue: swatch('Sky'), green: swatch('Sage') })
   assert.equal(DEFAULT_STICKY_COLOR, 'yellow')
   assert.equal(STICKY_COLORS.yellow, STICKY_NOTE.backgroundColor, 'the dock\'s Sticky Note paper')
   // The look is note-look.mjs's sticky (the one every default note and mind map uses), words centered.
@@ -70,6 +70,38 @@ test('the sticky colors are the palette\'s swatches, yellow the + menu\'s Sticky
     assert.equal(stickyNoteStyle(name).foregroundColor, STICKY_NOTE.foregroundColor)
   }
   assert.equal(stickyNoteStyle('teal').backgroundColor, STICKY_COLORS.yellow, 'an unknown name is yellow')
+})
+
+// CIE Lab distance and WCAG contrast, to hold the sticky colors to being told apart and read.
+function lab(hex) {
+  const lin = (c) => (c > 0.04045 ? ((c + 0.055) / 1.055) ** 2.4 : c / 12.92)
+  const [r, g, b] = hex.slice(1).match(/../g).map((h) => lin(parseInt(h, 16) / 255))
+  const f = (v) => (v > 0.008856 ? Math.cbrt(v) : 7.787 * v + 16 / 116)
+  const X = f((r * 0.4124 + g * 0.3576 + b * 0.1805) / 0.95047)
+  const Y = f(r * 0.2126 + g * 0.7152 + b * 0.0722)
+  const Z = f((r * 0.0193 + g * 0.1192 + b * 0.9505) / 1.08883)
+  return [116 * Y - 16, 500 * (X - Y), 200 * (Y - Z)]
+}
+function contrast(a, b) {
+  const lum = (hex) => {
+    const [r, g, b2] = hex.slice(1).match(/../g).map((h) => parseInt(h, 16) / 255).map((c) => (c > 0.03928 ? ((c + 0.055) / 1.055) ** 2.4 : c / 12.92))
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b2
+  }
+  const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x)
+  return (hi + 0.05) / (lo + 0.05)
+}
+
+test('the sticky colors can be told apart, and their words read on every one (WCAG AAA)', () => {
+  const names = STICKY_COLOR_NAMES
+  for (let i = 0; i < names.length; i += 1) {
+    assert.ok(contrast(STICKY_COLORS[names[i]], DARK_TEXT) >= 7, `${names[i]}: dark words on it`)
+    for (let j = i + 1; j < names.length; j += 1) {
+      const d = Math.hypot(...lab(STICKY_COLORS[names[i]]).map((v, k) => v - lab(STICKY_COLORS[names[j]])[k]))
+      assert.ok(d >= 9, `${names[i]} / ${names[j]}: ${d.toFixed(1)} apart`)
+    }
+  }
+  // Green and blue, the pair a board most often leans on, are well apart.
+  assert.ok(Math.hypot(...lab(STICKY_COLORS.green).map((v, k) => v - lab(STICKY_COLORS.blue)[k])) >= 15)
 })
 
 test('a sticky\'s color: the name the agent gave, else the nearest to the fill it saw, else yellow', () => {
@@ -217,6 +249,26 @@ test('always, whatever the agent answered: no source, no roles, no color names, 
     assert.equal(color('No-meeting Wednesdays'), STICKY_COLORS.green)
     assert.equal(color('Too many meetings'), STICKY_COLORS.yellow, 'no color seen: yellow')
   }
+})
+
+test('stickies stacked on the board (drawn on top of one another) are set side by side without blowing the drawing up', () => {
+  const draft = draftOf({
+    source: 'whiteboard', layout: 'as drawn',
+    shapes: [
+      { id: 'a', text: 'One', role: 'sticky', x: 100, y: 100, width: 60, height: 60 },
+      { id: 'b', text: 'Two', role: 'sticky', x: 100, y: 100, width: 60, height: 60 },
+      { id: 'c', text: 'Three', role: 'sticky', x: 102, y: 101, width: 60, height: 60 },
+      { id: 'd', text: 'Far', role: 'sticky', x: 800, y: 600, width: 60, height: 60 },
+    ],
+    lines: [],
+  }, { format: 'picture' })
+  const nodes = drawnNotes(importPlans(modelOf(draft), { label: 'picture' })).nodes.map((n) => n.options)
+  assert.equal(nodes.length, 4)
+  for (let i = 0; i < nodes.length; i += 1) for (let j = i + 1; j < nodes.length; j += 1) assert.ok(!overlaps(nodes[i], nodes[j]), `${nodes[i].text} / ${nodes[j].text}`)
+  // The far note keeps its distance from the cluster as drawn (700,500 on the grid at twice its scale), not four times it.
+  const far = nodes.find((o) => o.text === 'Far')
+  const one = nodes.find((o) => o.text === 'One')
+  assert.deepEqual([far.xPos - one.xPos, far.yPos - one.yPos], [1400, 1000])
 })
 
 test('on a slate that already has notes the stickies keep their look (the slate\'s last note look does not win), and the plan counts them as notes', () => {

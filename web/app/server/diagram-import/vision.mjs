@@ -367,15 +367,28 @@ function spread(notes, draft, looks, side) {
       const dy = Math.abs(stickies[i].y - stickies[j].y)
       if (dx >= need || dy >= need) continue
       const apart = Math.min(dx > 0 ? need / dx : Infinity, dy > 0 ? need / dy : Infinity)
-      if (Number.isFinite(apart)) factor = Math.max(factor, apart)
+      // Stickies stacked on one another (a cluster on the board) are set side by side below, not by
+      // blowing the whole drawing up: only a pair a modest spread can part sets the factor.
+      if (apart <= MAX_SPREAD) factor = Math.max(factor, apart)
     }
   }
-  factor = Math.min(MAX_SPREAD, factor)
   const moved = notes.map((n) => {
     if (n.frame) return { ...n, x: Math.round(n.x * factor), y: Math.round(n.y * factor), width: Math.round(n.width * factor), height: Math.round(n.height * factor) }
     const c = center(n)
     return { ...n, x: Math.round(c.x * factor - n.width / 2), y: Math.round(c.y * factor - n.height / 2) }
   })
+  // A sticky still on top of another (stacked where it was drawn) goes beside it, in reading order.
+  const covers = (a, b) => a.x < b.x + b.width + STICKY_SIZE.gap && b.x < a.x + a.width + STICKY_SIZE.gap && a.y < b.y + b.height + STICKY_SIZE.gap && b.y < a.y + a.height + STICKY_SIZE.gap
+  const order = moved.filter((n) => looks.get(n.key) === 'sticky').sort((a, b) => a.y - b.y || a.x - b.x)
+  const settled = []
+  for (const n of order) {
+    for (let tries = 0; tries <= order.length; tries += 1) {
+      const under = settled.find((m) => covers(n, m))
+      if (!under) break
+      n.x = under.x + under.width + STICKY_SIZE.gap
+    }
+    settled.push(n)
+  }
   // Each frame holds what is inside it (inner frames first: twice, so a frame in a frame is held too).
   const byKey = new Map(moved.map((n) => [n.key, n]))
   for (let pass = 0; pass < 2; pass += 1) {

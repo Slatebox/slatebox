@@ -17,14 +17,17 @@ import { DEFAULT_SWATCHES } from '../../imports/api/common/note-style.mjs'
 
 const swatch = (name) => DEFAULT_SWATCHES.find((s) => s.name === name).colour
 
-/** The sticky colors the agent may name, each the palette's swatch a sticky of that color is drawn in. */
+/**
+ * The sticky colors the agent may name, each the palette's swatch a sticky of that color is drawn in. Green is
+ * Sage, not Mint: Mint sits too close to Sky for a board's green and blue notes to be told apart at a glance.
+ */
 export const STICKY_COLORS = Object.freeze({
   yellow: swatch('Lemon'),
   orange: swatch('Peach'),
   pink: swatch('Blush'),
   purple: swatch('Lilac'),
   blue: swatch('Sky'),
-  green: swatch('Mint'),
+  green: swatch('Sage'),
 })
 export const STICKY_COLOR_NAMES = Object.freeze(Object.keys(STICKY_COLORS))
 export const DEFAULT_STICKY_COLOR = 'yellow'
