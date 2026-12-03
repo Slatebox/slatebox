@@ -1,0 +1,186 @@
+// The one source checker for courses. Every fact, artifact, quote and video a course cites is fetched again and confirmed
+// by its own page before it may reach a course: the library's courses through scripts/learn-course-sources.mjs, and the
+// public course builder's research candidates (server/learn/public-builder.mjs) through verifySources.
+//
+//   page      fetched over safeFetch (https, public addresses only, 2 MB, 15 s), up to 3 tries when it answers a bot
+//             check (anything but a 200 with real text), its words normalized (tags, scripts, entities, curly quotes)
+//   fact      { source, check }: the page holds `check`
+//   artifact  { url, check, ... }: the page answers 200 and holds `check`
+//   quote     { text, source, check? }: 25 words or fewer, and the source page holds the text verbatim (and `check`)
+//   video     { url, title, publisher }: YouTube or Vimeo; the provider's oEmbed answers with the same title and
+//             publisher, the watch page answers 200, and the publisher is an organization a confirmed artifact of the
+//             same course names, or one on the allowlist (COURSE_VIDEO_PUBLISHERS, settings.learn.courseVideoPublishers)
+//
+// Confirmed items are stamped { status: 'verified', verifiedAt }; anything not confirmed is dropped with its reason, so
+// nothing unconfirmed reaches a draft. No Meteor: the fetch is injected (tests pass a fake, the server and the CLI use
+// safeFetch).
+import { parseMediaUrl } from 'slateboxjs/operations'
+import { FetchRefused, safeFetch } from '../common/safe-fetch.mjs'
+
+export const SOURCE_LIMITS = Object.freeze({ pageBytes: 2 * 1024 * 1024, pageMs: 15_000, tries: 3, retryMs: 1500, minText: 600, quoteWords: 25 })
+// The browser's own words: a few publishers answer anything else with a bot check. The same as the CLI always sent.
+export const SOURCE_USER_AGENT = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131 Safari/537.36'
+const PAGE_TYPES = ['text/html', 'application/xhtml+xml', 'text/plain', 'text/markdown', 'application/xml', 'text/xml']
+const OEMBED = Object.freeze({
+  youtube: { host: 'www.youtube.com', at: (url) => `https://www.youtube.com/oembed?format=json&url=${encodeURIComponent(url)}` },
+  vimeo: { host: 'vimeo.com', at: (url) => `https://vimeo.com/api/oembed.json?url=${encodeURIComponent(url)}` },
+})
+
+// Official channels that publish talks and lectures about many subjects, so a course may embed them even when no
+// artifact names them. Add more in settings.learn.courseVideoPublishers (a list of channel names, exactly as oEmbed
+// gives them).
+export const COURSE_VIDEO_PUBLISHERS = Object.freeze(['TED', 'TED-Ed', 'TEDx Talks', 'Nobel Prize', 'Royal Institution', 'Smithsonian', 'NASA', 'Khan Academy', 'MIT OpenCourseWare', 'Stanford', 'Harvard University', 'Computer History Museum'])
+
+/** The allowlist: the defaults and the settings' own (settings.learn.courseVideoPublishers), each once. */
+export function videoPublishersFrom(settings) {
+  const extra = settings?.learn?.courseVideoPublishers
+  return [...new Set([...COURSE_VIDEO_PUBLISHERS, ...(Array.isArray(extra) ? extra.filter((name) => typeof name === 'string' && name.trim()).map((name) => name.trim()) : [])])]
+}
+
+/** A page's words as a reader sees them: no tags, scripts, styles or footnote marks; entities and curly quotes made plain. */
+export const pageWords = (html) => String(html ?? '')
+  .replace(/<script[\s\S]*?<\/script>/gi, ' ').replace(/<style[\s\S]*?<\/style>/gi, ' ')
+  .replace(/<sup[^>]*class="reference[\s\S]*?<\/sup>/gi, '').replace(/<[^>]+>/g, ' ')
+  .replace(/&nbsp;|&#160;/g, ' ').replace(/&amp;/g, '&').replace(/&#39;|&#x27;|&#8217;|&rsquo;|’/g, "'").replace(/&quot;|&#8220;|&#8221;|“|”/g, '"')
+  .replace(/&#8211;|&ndash;|–/g, '-').replace(/\s+/g, ' ')
+/** A phrase written by hand, made plain the same way (curly quotes, runs of spaces). */
+export const plainPhrase = (text) => String(text ?? '').replace(/[’‘]/g, "'").replace(/[“”]/g, '"').replace(/\s+/g, ' ').trim()
+const wordsIn = (text) => (String(text ?? '').match(/\S+/g) || []).length
+
+const STOP = new Set(['the', 'inc', 'ltd', 'llc', 'official', 'channel'])
+const SUFFIX = new Set(['research', 'ai', 'labs', 'lab', 'news', 'team', 'blog', 'tv', 'videos', 'live'])
+const tokens = (name) => plainPhrase(name).toLowerCase().replace(/[^a-z0-9]+/g, ' ').split(' ').filter((word) => word && !STOP.has(word))
+/** The organizations an artifact's `org` names ("EMBL-EBI and Google DeepMind" names two). */
+export const orgNames = (org) => String(org ?? '').split(/\s*(?:,|;|&|\band\b|\bwith\b)\s*/i).map((name) => name.trim()).filter(Boolean)
+/**
+ * The same organization: the same words, or one is the other plus words like Research, AI or Labs ("IBM" and "IBM
+ * Research"). Never a looser contains: "IBM Research Fans" is not IBM.
+ */
+export function sameOrganization(a, b) {
+  const x = tokens(a)
+  const y = tokens(b)
+  if (!x.length || !y.length) return false
+  const [short, long] = x.length <= y.length ? [x, y] : [y, x]
+  return short.every((word, i) => long[i] === word) && long.slice(short.length).every((word) => SUFFIX.has(word))
+}
+
+/**
+ * The fetch the checker uses unless one is injected: safeFetch, answering { status, text, contentType } or
+ * { status, error } (never throwing). A body over the byte cap still says the status it answered.
+ */
+export function safeFetchUrl({ userAgent = SOURCE_USER_AGENT, lookup, ca } = {}) {
+  return async (url, { accept, allowHosts, contentTypes, maxBytes = SOURCE_LIMITS.pageBytes, timeoutMs = SOURCE_LIMITS.pageMs } = {}) => {
+    try {
+      const got = await safeFetch(url, { accept, allowHosts, contentTypes, maxBytes, timeoutMs, userAgent, ...(lookup && { lookup }), ...(ca && { ca }) })
+      return { status: got.status || 200, text: got.bytes.toString('utf8'), contentType: got.contentType }
+    } catch (error) {
+      return { status: error instanceof FetchRefused && error.status ? error.status : 0, text: '', error: error.message }
+    }
+  }
+}
+
+/**
+ * A checker. fetchUrl(url, { accept, allowHosts, contentTypes, maxBytes, timeoutMs }) answers { status, text, error? };
+ * pages are cached for the checker's life, so a page many facts cite is fetched once.
+ */
+export function createSourceVerifier({ fetchUrl = safeFetchUrl(), sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)), now = () => new Date(), videoPublishers = COURSE_VIDEO_PUBLISHERS } = {}) {
+  const pages = new Map()
+  const fetchPage = async (url) => {
+    let got = { status: 0, text: '' }
+    for (let i = 0; i < SOURCE_LIMITS.tries; i += 1) {
+      const raw = await fetchUrl(url, { accept: 'text/html,application/xhtml+xml,text/plain;q=0.9,*/*;q=0.5', contentTypes: PAGE_TYPES })
+      got = { status: raw?.status || 0, text: pageWords(raw?.text), ...(raw?.error && { error: raw.error }) }
+      // a page behind a bot check now and then answers with a challenge: it is fetched again
+      if (got.status === 200 && got.text.length > SOURCE_LIMITS.minText) return got
+      if (i < SOURCE_LIMITS.tries - 1) await sleep(SOURCE_LIMITS.retryMs)
+    }
+    return got
+  }
+  const page = (url) => {
+    if (!pages.has(url)) pages.set(url, fetchPage(url))
+    return pages.get(url)
+  }
+  const holds = (got, phrase) => Boolean(plainPhrase(phrase)) && got.text.includes(plainPhrase(phrase))
+
+  /** A fact: its source page holds its check phrase. */
+  async function checkFact(fact) {
+    const got = await page(fact.source)
+    const confirmed = holds(got, fact.check)
+    return { status: got.status, confirmed, ...(!confirmed && { reason: got.status === 200 ? 'check_missing' : 'page_unavailable' }) }
+  }
+
+  /** An artifact: its page answers 200 and holds its check phrase. */
+  async function checkArtifact(artifact) {
+    const got = await page(artifact.url)
+    const confirmed = got.status === 200 && holds(got, artifact.check)
+    return { status: got.status, confirmed, ...(!confirmed && { reason: got.status === 200 ? 'check_missing' : 'page_unavailable' }) }
+  }
+
+  /** A quote: 25 words or fewer, found verbatim on its source page (and its check phrase too, when it has one). */
+  async function checkQuote(quote) {
+    if (wordsIn(quote.text) > SOURCE_LIMITS.quoteWords) return { status: 0, confirmed: false, reason: 'quote_long' }
+    const got = await page(quote.source)
+    const confirmed = holds(got, quote.text) && (quote.check === undefined || holds(got, quote.check))
+    return { status: got.status, confirmed, ...(!confirmed && { reason: got.status === 200 ? 'quote_missing' : 'page_unavailable' }) }
+  }
+
+  /**
+   * A video: the provider's oEmbed answers with the same title and publisher, its watch page answers 200, and the
+   * publisher is one of `citedOrgs` (organizations confirmed artifacts of the same course name) or on the allowlist.
+   */
+  async function checkVideo(media, { citedOrgs = [] } = {}) {
+    const parsed = parseMediaUrl(media?.url)
+    const provider = OEMBED[parsed?.provider]
+    if (!provider) return { status: 0, title: null, publisher: null, confirmed: false, reason: 'video_provider' }
+    const answer = await fetchUrl(provider.at(media.url), { accept: 'application/json', allowHosts: [provider.host], maxBytes: 64 * 1024 })
+    let said = null
+    try { said = answer?.status === 200 ? JSON.parse(answer.text) : null } catch { said = null }
+    const watch = (await fetchUrl(media.url, { accept: 'text/html' }))?.status || 0
+    const title = typeof said?.title === 'string' ? said.title : null
+    const publisher = typeof said?.author_name === 'string' ? said.author_name : null
+    const same = Boolean(title && publisher) && plainPhrase(title) === plainPhrase(media.title) && publisher === media.publisher
+    const known = Boolean(publisher) && [...citedOrgs.flatMap(orgNames), ...videoPublishers].some((name) => sameOrganization(name, publisher))
+    const reason = !said ? 'oembed_missing' : !same ? 'oembed_mismatch' : watch !== 200 ? 'watch_unavailable' : !known ? 'publisher_unknown' : null
+    return { status: watch, title, publisher, confirmed: !reason, ...(reason && { reason }) }
+  }
+
+  const stamp = (item) => ({ ...item, status: 'verified', verifiedAt: now().toISOString() })
+
+  /**
+   * The builder's research, checked: candidates are { kind: 'artifact', artifact, quote? } or { kind: 'video', media }
+   * (a quote's source defaults to its artifact's address). Artifacts first, so a video's publisher can match an
+   * organization they name. Answers { artifacts, quotes, videos } (confirmed and stamped) and dropped [{ candidate, reason }].
+   */
+  async function verifySources(candidates = []) {
+    const artifacts = []
+    const quotes = []
+    const videos = []
+    const dropped = []
+    const list = Array.isArray(candidates) ? candidates : []
+    for (const candidate of list.filter((c) => c?.kind === 'artifact')) {
+      const artifact = candidate.artifact
+      if (!artifact?.url || !artifact?.check) { dropped.push({ candidate, reason: 'artifact_incomplete' }); continue }
+      const seen = await checkArtifact(artifact)
+      if (!seen.confirmed) { dropped.push({ candidate, reason: seen.reason }); continue }
+      artifacts.push(stamp(artifact))
+      if (candidate.quote) {
+        const quote = { ...candidate.quote, source: candidate.quote.source || artifact.url }
+        const heard = await checkQuote(quote)
+        if (heard.confirmed) quotes.push(stamp({ ...quote, artifactUrl: artifact.url }))
+        else dropped.push({ candidate: { kind: 'quote', quote }, reason: heard.reason })
+      }
+    }
+    const citedOrgs = artifacts.map((artifact) => artifact.org).filter(Boolean)
+    for (const candidate of list.filter((c) => c?.kind === 'video')) {
+      const media = candidate.media
+      if (!media?.url || !media?.title || !media?.publisher) { dropped.push({ candidate, reason: 'video_incomplete' }); continue }
+      const seen = await checkVideo(media, { citedOrgs })
+      if (seen.confirmed) videos.push(stamp(media))
+      else dropped.push({ candidate, reason: seen.reason })
+    }
+    for (const candidate of list.filter((c) => c?.kind !== 'artifact' && c?.kind !== 'video')) dropped.push({ candidate, reason: 'unknown_kind' })
+    return { artifacts, quotes, videos, dropped }
+  }
+
+  return { page, checkFact, checkArtifact, checkQuote, checkVideo, verifySources }
+}

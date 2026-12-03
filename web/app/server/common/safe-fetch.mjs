@@ -72,7 +72,13 @@ export function isPublicAddress(address) {
   return false
 }
 
-export class FetchRefused extends Error {}
+// status: the HTTP status the address answered, when it answered one (a non-2xx answer, or a 2xx whose body was too large).
+export class FetchRefused extends Error {
+  constructor(message, status) {
+    super(message)
+    if (status) this.status = status
+  }
+}
 
 // allowHosts: when set, the only host names this fetch may reach, on the first request and on
 // every redirect (an outside service's fixed endpoints, such as a video host's oEmbed).
@@ -128,7 +134,7 @@ function requestOnce(url, { maxBytes, deadline, lookup, accept, userAgent, ca })
       }
       if (res.statusCode < 200 || res.statusCode >= 300) {
         res.resume()
-        return reject(new FetchRefused(`The address answered ${res.statusCode}.`))
+        return reject(new FetchRefused(`The address answered ${res.statusCode}.`, res.statusCode))
       }
       const declared = Number(res.headers['content-length'])
       if (declared > maxBytes) {
@@ -146,7 +152,7 @@ function requestOnce(url, { maxBytes, deadline, lookup, accept, userAgent, ca })
         }
         chunks.push(chunk)
       })
-      res.on('end', () => resolve({ bytes: Buffer.concat(chunks), contentType: String(res.headers['content-type'] || '').split(';')[0].trim().toLowerCase() }))
+      res.on('end', () => resolve({ status: res.statusCode, bytes: Buffer.concat(chunks), contentType: String(res.headers['content-type'] || '').split(';')[0].trim().toLowerCase() }))
       res.on('error', reject)
     })
     // The whole request in time, however the bytes arrive (the socket timeout only sees silence).
@@ -161,6 +167,7 @@ function requestOnce(url, { maxBytes, deadline, lookup, accept, userAgent, ca })
 }
 
 // ca: extra certificate authorities to trust (tests only; certificates are always checked).
+// Answers { status, bytes, contentType } (status: the 2xx the address answered).
 export async function safeFetch(raw, { maxBytes = DEFAULT_MAX_BYTES, timeoutMs = DEFAULT_TIMEOUT_MS, contentTypes, lookup = publicLookup(), accept, allowHosts, userAgent, ca } = {}) {
   const deadline = Date.now() + timeoutMs
   let url = checkUrl(raw, allowHosts)

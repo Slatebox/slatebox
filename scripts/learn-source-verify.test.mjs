@@ -1,0 +1,220 @@
+// The one source checker (web/app/server/learn/source-verify.mjs), with an injected fetch: no network.
+//   - a fact or artifact is confirmed only by its own page holding its check phrase (an artifact's page must answer 200);
+//   - a bot check is fetched again, up to three tries, and a page many items cite is fetched once;
+//   - a quote is 25 words or fewer and found verbatim on its source page;
+//   - a video needs the provider's oEmbed with the same title and publisher (fetched only from the provider's host), a
+//     watch page that answers 200, and a publisher a confirmed artifact names or the allowlist holds;
+//   - the builder's candidates come back stamped { status: 'verified', verifiedAt }, and anything unconfirmed is dropped;
+//   - scripts/learn-course-sources.mjs checks through this same module.
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import {
+  COURSE_VIDEO_PUBLISHERS, SOURCE_LIMITS, createSourceVerifier, orgNames, pageWords, plainPhrase, safeFetchUrl, sameOrganization, videoPublishersFrom,
+} from '../web/app/server/learn/source-verify.mjs'
+
+const filler = ' '.repeat(10) + 'Lorem ipsum dolor sit amet. '.repeat(40)
+const html = (body) => `<!doctype html><html><head><style>p{}</style><script>var x = "not words"</script></head><body><p>${body}</p>${filler}</body></html>`
+const PAPER = 'https://example.org/paper'
+const VIDEO = 'https://www.youtube.com/watch?v=d95J8yzvjbQ'
+const OEMBED_AT = `https://www.youtube.com/oembed?format=json&url=${encodeURIComponent(VIDEO)}`
+
+/** A fake web: address → answer, or a list of answers given in turn. Every call is kept. */
+function fakeWeb(routes) {
+  const calls = []
+  const left = new Map(Object.entries(routes).map(([url, answer]) => [url, Array.isArray(answer) ? [...answer] : [answer]]))
+  const fetchUrl = async (url, options) => {
+    calls.push({ url, options })
+    const queue = left.get(url)
+    if (!queue) return { status: 404, text: '' }
+    return queue.length > 1 ? queue.shift() : queue[0]
+  }
+  return { fetchUrl, calls }
+}
+const ok = (body) => ({ status: 200, text: html(body) })
+const oembed = (title, author_name) => ({ status: 200, text: JSON.stringify({ title, author_name }) })
+const verifier = (routes, extra = {}) => {
+  const web = fakeWeb(routes)
+  const sleeps = []
+  const v = createSourceVerifier({ fetchUrl: web.fetchUrl, sleep: async (ms) => { sleeps.push(ms) }, now: () => new Date('2026-12-03T12:00:00Z'), ...extra })
+  return { v, web, sleeps }
+}
+
+test('page words: tags, scripts, styles and footnote marks out; entities and curly quotes plain', () => {
+  const words = pageWords('<p>It&#8217;s &ldquo;x&rdquo; &amp; &quot;y&quot;<sup class="reference">[1]</sup></p><script>secret()</script>')
+  assert.equal(words.trim(), 'It\'s &ldquo;x&rdquo; & "y"')
+  assert.equal(plainPhrase(' the  “model’s”  words '), 'the "model\'s" words')
+})
+
+test('the limits are the ones the design names', () => {
+  assert.equal(SOURCE_LIMITS.pageBytes, 2 * 1024 * 1024)
+  assert.equal(SOURCE_LIMITS.pageMs, 15_000)
+  assert.equal(SOURCE_LIMITS.tries, 3)
+  assert.equal(SOURCE_LIMITS.quoteWords, 25)
+})
+
+test('a fact is confirmed only when its page holds its check phrase', async () => {
+  const { v } = verifier({ [PAPER]: ok('We trained a large, deep network.') })
+  assert.deepEqual(await v.checkFact({ source: PAPER, check: 'a large, deep network' }), { status: 200, confirmed: true })
+  assert.deepEqual(await v.checkFact({ source: PAPER, check: 'a small network' }), { status: 200, confirmed: false, reason: 'check_missing' })
+  assert.equal((await v.checkFact({ source: PAPER, check: '' })).confirmed, false, 'an empty check confirms nothing')
+})
+
+test('an artifact needs a 200 and its check phrase; a missing page is unavailable', async () => {
+  const { v } = verifier({ [PAPER]: ok('Attention is all you need.'), 'https://example.org/gone': { status: 404, text: '' } })
+  assert.equal((await v.checkArtifact({ url: PAPER, check: 'Attention is all you need' })).confirmed, true)
+  assert.deepEqual(await v.checkArtifact({ url: 'https://example.org/gone', check: 'x' }), { status: 404, confirmed: false, reason: 'page_unavailable' })
+})
+
+test('a 2xx that is not a 200 (a WAF challenge answers 202) does not confirm an artifact', async () => {
+  const { v } = verifier({ [PAPER]: { status: 202, text: html('Attention is all you need.') } })
+  assert.equal((await v.checkArtifact({ url: PAPER, check: 'Attention is all you need' })).confirmed, false)
+})
+
+test('a bot check is fetched again, three tries at most, and a page is fetched once for every item that cites it', async () => {
+  const challenge = { status: 200, text: '<html><script>challenge()</script></html>' }
+  const { v, web, sleeps } = verifier({ [PAPER]: [challenge, challenge, ok('the real words')] })
+  assert.equal((await v.checkArtifact({ url: PAPER, check: 'the real words' })).confirmed, true)
+  assert.equal((await v.checkFact({ source: PAPER, check: 'the real words' })).confirmed, true)
+  assert.equal(web.calls.length, 3)
+  assert.deepEqual(sleeps, [SOURCE_LIMITS.retryMs, SOURCE_LIMITS.retryMs])
+
+  const stuck = verifier({ [PAPER]: challenge })
+  assert.equal((await stuck.v.checkArtifact({ url: PAPER, check: 'the real words' })).confirmed, false)
+  assert.equal(stuck.web.calls.length, 3, 'never a fourth try')
+  assert.equal(stuck.sleeps.length, 2)
+})
+
+test('pages are asked for as text, never through a host allowlist', async () => {
+  const { v, web } = verifier({ [PAPER]: ok('words') })
+  await v.checkFact({ source: PAPER, check: 'words' })
+  assert.ok(web.calls[0].options.contentTypes.includes('text/html'))
+  assert.equal(web.calls[0].options.allowHosts, undefined)
+})
+
+test('a quote is found verbatim, curly quotes and all, and is 25 words or fewer', async () => {
+  const { v, web } = verifier({ [PAPER]: ok('Our goal is to advance digital intelligence in the way that&#8217;s most likely to benefit humanity.') })
+  assert.equal((await v.checkQuote({ text: 'advance digital intelligence in the way that’s most likely', source: PAPER })).confirmed, true)
+  assert.equal((await v.checkQuote({ text: 'advance digital intelligence', source: PAPER, check: 'not on the page' })).confirmed, false, 'its check phrase too')
+  assert.deepEqual(await v.checkQuote({ text: 'advance analog intelligence', source: PAPER }), { status: 200, confirmed: false, reason: 'quote_missing' })
+  const before = web.calls.length
+  const long = Array.from({ length: 26 }, (_, i) => `w${i}`).join(' ')
+  assert.deepEqual(await v.checkQuote({ text: long, source: PAPER }), { status: 0, confirmed: false, reason: 'quote_long' })
+  assert.equal(web.calls.length, before, 'a long quote is refused before any fetch')
+})
+
+test('a video: same title and publisher from oEmbed, the provider host only, a 200 watch page, a cited publisher', async () => {
+  const { v, web } = verifier({ [OEMBED_AT]: oembed('AlphaGo - The Movie', 'Google DeepMind'), [VIDEO]: { status: 200, text: '' } })
+  const media = { url: VIDEO, title: 'AlphaGo - The Movie', publisher: 'Google DeepMind' }
+  assert.deepEqual(await v.checkVideo(media, { citedOrgs: ['Google DeepMind'] }), { status: 200, title: 'AlphaGo - The Movie', publisher: 'Google DeepMind', confirmed: true })
+  const asked = web.calls.find((call) => call.url === OEMBED_AT)
+  assert.deepEqual(asked.options.allowHosts, ['www.youtube.com'])
+  // the same video with no artifact naming its publisher, and the publisher not on the allowlist
+  assert.equal((await v.checkVideo(media, { citedOrgs: [] })).reason, 'publisher_unknown')
+  // an org named alongside another ("EMBL-EBI and Google DeepMind") counts
+  assert.equal((await v.checkVideo(media, { citedOrgs: ['EMBL-EBI and Google DeepMind'] })).confirmed, true)
+})
+
+test('a video on the allowlist needs no citing artifact; settings add to the allowlist', async () => {
+  const ted = 'https://www.youtube.com/watch?v=40riCqvRoMs'
+  const routes = { [`https://www.youtube.com/oembed?format=json&url=${encodeURIComponent(ted)}`]: oembed('How we teach computers', 'TED'), [ted]: { status: 200, text: '' } }
+  const { v } = verifier(routes)
+  assert.equal((await v.checkVideo({ url: ted, title: 'How we teach computers', publisher: 'TED' })).confirmed, true)
+  assert.ok(COURSE_VIDEO_PUBLISHERS.includes('TED'))
+
+  const city = { [`https://www.youtube.com/oembed?format=json&url=${encodeURIComponent(ted)}`]: oembed('How we teach computers', 'City Museum'), [ted]: { status: 200, text: '' } }
+  const before = verifier(city)
+  assert.equal((await before.v.checkVideo({ url: ted, title: 'How we teach computers', publisher: 'City Museum' })).reason, 'publisher_unknown')
+  const after = verifier(city, { videoPublishers: videoPublishersFrom({ learn: { courseVideoPublishers: ['City Museum', '', 7] } }) })
+  assert.equal((await after.v.checkVideo({ url: ted, title: 'How we teach computers', publisher: 'City Museum' })).confirmed, true)
+  assert.deepEqual(videoPublishersFrom({}), [...COURSE_VIDEO_PUBLISHERS])
+})
+
+test('a video is dropped when oEmbed disagrees, is silent, the watch page fails, or the host is not YouTube or Vimeo', async () => {
+  const media = { url: VIDEO, title: 'AlphaGo - The Movie', publisher: 'Google DeepMind' }
+  const cited = { citedOrgs: ['Google DeepMind'] }
+  assert.equal((await verifier({ [OEMBED_AT]: oembed('Another title', 'Google DeepMind'), [VIDEO]: { status: 200 } }).v.checkVideo(media, cited)).reason, 'oembed_mismatch')
+  assert.equal((await verifier({ [OEMBED_AT]: oembed('AlphaGo - The Movie', 'DeepMind Fan Clips'), [VIDEO]: { status: 200 } }).v.checkVideo(media, cited)).reason, 'oembed_mismatch')
+  assert.equal((await verifier({ [OEMBED_AT]: { status: 200, text: 'not json' }, [VIDEO]: { status: 200 } }).v.checkVideo(media, cited)).reason, 'oembed_missing')
+  assert.equal((await verifier({ [OEMBED_AT]: oembed('AlphaGo - The Movie', 'Google DeepMind'), [VIDEO]: { status: 410 } }).v.checkVideo(media, cited)).reason, 'watch_unavailable')
+  const elsewhere = verifier({})
+  assert.equal((await elsewhere.v.checkVideo({ url: 'https://videos.example.com/watch/1', title: 't', publisher: 'p' }, cited)).reason, 'video_provider')
+  assert.equal(elsewhere.web.calls.length, 0)
+})
+
+test('Vimeo is checked through its own oEmbed host', async () => {
+  const url = 'https://vimeo.com/76979871'
+  const at = `https://vimeo.com/api/oembed.json?url=${encodeURIComponent(url)}`
+  const { v, web } = verifier({ [at]: oembed('The New Vimeo Player', 'Vimeo Staff'), [url]: { status: 200 } }, { videoPublishers: ['Vimeo Staff'] })
+  assert.equal((await v.checkVideo({ url, title: 'The New Vimeo Player', publisher: 'Vimeo Staff' })).confirmed, true)
+  assert.deepEqual(web.calls.find((call) => call.url === at).options.allowHosts, ['vimeo.com'])
+})
+
+test('the same organization: the same words, or one plus Research, AI or Labs; never a looser contains', () => {
+  assert.equal(sameOrganization('IBM', 'IBM Research'), true)
+  assert.equal(sameOrganization('The Linux Foundation', 'Linux Foundation'), true)
+  assert.equal(sameOrganization('OpenAI', 'openai'), true)
+  assert.equal(sameOrganization('IBM', 'IBM Research Fans'), false)
+  assert.equal(sameOrganization('Google', 'Google DeepMind'), false)
+  assert.equal(sameOrganization('', 'IBM'), false)
+  assert.deepEqual(orgNames('EMBL-EBI and Google DeepMind'), ['EMBL-EBI', 'Google DeepMind'])
+  assert.deepEqual(orgNames('Computer History Museum, with Google'), ['Computer History Museum', 'Google'])
+})
+
+test('the builder\'s candidates: confirmed items stamped, everything else dropped with its reason', async () => {
+  const NEWS = 'https://news.example.org/story'
+  const { v } = verifier({
+    [PAPER]: ok('We present AlphaGo, a program by Google DeepMind. It beat a champion in 2016.'),
+    [NEWS]: ok('This page says something else.'),
+    [OEMBED_AT]: oembed('AlphaGo - The Movie', 'Google DeepMind'),
+    [VIDEO]: { status: 200 },
+  })
+  const result = await v.verifySources([
+    { kind: 'video', media: { url: VIDEO, title: 'AlphaGo - The Movie', publisher: 'Google DeepMind', credit: 'Google DeepMind' } },
+    { kind: 'artifact', artifact: { id: 'a1', url: PAPER, title: 'AlphaGo', org: 'Google DeepMind', check: 'We present AlphaGo' }, quote: { text: 'It beat a champion in 2016.', by: 'DeepMind' } },
+    { kind: 'artifact', artifact: { id: 'a2', url: NEWS, title: 'News', org: 'News Org', check: 'AlphaGo' } },
+    { kind: 'artifact', artifact: { id: 'a3', url: PAPER, title: 'No check' } },
+    { kind: 'artifact', artifact: { id: 'a4', url: PAPER, org: 'Google DeepMind', check: 'We present AlphaGo' }, quote: { text: 'A sentence that is not there.', by: 'x' } },
+    { kind: 'tweet', url: 'https://example.org' },
+  ])
+  const stamp = { status: 'verified', verifiedAt: '2026-12-03T12:00:00.000Z' }
+  assert.deepEqual(result.artifacts.map((a) => a.id), ['a1', 'a4'])
+  assert.deepEqual({ status: result.artifacts[0].status, verifiedAt: result.artifacts[0].verifiedAt }, stamp)
+  assert.deepEqual(result.quotes, [{ text: 'It beat a champion in 2016.', by: 'DeepMind', source: PAPER, artifactUrl: PAPER, ...stamp }])
+  assert.equal(result.videos.length, 1, 'the video counts the publisher of an artifact confirmed in the same run, whatever the order given')
+  assert.equal(result.videos[0].verifiedAt, stamp.verifiedAt)
+  assert.deepEqual(result.dropped.map((d) => d.reason).sort(), ['artifact_incomplete', 'check_missing', 'quote_missing', 'unknown_kind'])
+})
+
+test('a video\'s publisher counts only when the artifact naming it was confirmed', async () => {
+  const { v } = verifier({ [PAPER]: { status: 404, text: '' }, [OEMBED_AT]: oembed('AlphaGo - The Movie', 'Google DeepMind'), [VIDEO]: { status: 200 } })
+  const result = await v.verifySources([
+    { kind: 'artifact', artifact: { url: PAPER, org: 'Google DeepMind', check: 'AlphaGo' } },
+    { kind: 'video', media: { url: VIDEO, title: 'AlphaGo - The Movie', publisher: 'Google DeepMind' } },
+  ])
+  assert.deepEqual(result.artifacts, [])
+  assert.deepEqual(result.videos, [])
+  assert.deepEqual(result.dropped.map((d) => d.reason), ['page_unavailable', 'publisher_unknown'])
+  assert.deepEqual(await v.verifySources('not a list'), { artifacts: [], quotes: [], videos: [], dropped: [] })
+})
+
+test('the safeFetch adapter never throws: a refused address answers status 0 and why', async () => {
+  const got = await safeFetchUrl()('http://example.org/plain-http', {})
+  assert.equal(got.status, 0)
+  assert.match(got.error, /https/)
+  const local = await safeFetchUrl()('https://localhost/x', {})
+  assert.equal(local.status, 0)
+})
+
+test('scripts/learn-course-sources.mjs checks through this module and has no fetcher of its own', () => {
+  const cli = readFileSync(new URL('./learn-course-sources.mjs', import.meta.url), 'utf8')
+  assert.match(cli, /import \{ createSourceVerifier \} from '\.\.\/web\/app\/server\/learn\/source-verify\.mjs'/)
+  assert.doesNotMatch(cli, /\bfetch\(/)
+  assert.doesNotMatch(cli, /oembed\.json|youtube\.com\/oembed/)
+})
+
+test('the checker module needs no Meteor', () => {
+  const source = readFileSync(new URL('../web/app/server/learn/source-verify.mjs', import.meta.url), 'utf8')
+  assert.doesNotMatch(source, /from 'meteor\//)
+  assert.match(source, /from '\.\.\/common\/safe-fetch\.mjs'/)
+})
