@@ -6,6 +6,7 @@
 //   node scripts/visibility/run.mjs --data ~/slatebox-visibility [--date YYYY-MM-DD]
 //        [--steps regrade,aeo,serp,crawlers,rum,prod,inbox,score,report] [--engines gemini,openai,anthropic]
 //        [--max-usd 1] [--full] [--limit N] [--backfill 7] [--dry]
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -39,10 +40,31 @@ export function parseArgs(argv) {
   return a;
 }
 
-export function loadPanel() {
-  const files = fs.readdirSync(here).filter((f) => /^panel\.v\d+\.json$/.test(f));
-  const latest = files.sort((x, y) => +x.match(/\d+/)[0] - +y.match(/\d+/)[0]).pop();
-  return JSON.parse(fs.readFileSync(path.join(here, latest), 'utf8'));
+function latestPanelFile(dir = here) {
+  const files = fs.readdirSync(dir).filter((f) => /^panel\.v\d+\.json$/.test(f));
+  return path.join(dir, files.sort((x, y) => +x.match(/\d+/)[0] - +y.match(/\d+/)[0]).pop());
+}
+
+export function loadPanel(dir = here) {
+  const file = latestPanelFile(dir);
+  const bytes = fs.readFileSync(file);
+  const panel = JSON.parse(bytes.toString('utf8'));
+  Object.defineProperty(panel, 'sha256', { value: crypto.createHash('sha256').update(bytes).digest('hex'), enumerable: false });
+  return panel;
+}
+
+// A published panel version must never change under the time series. The data
+// folder keeps the hash each version had the first time it ran; a later run
+// with the same version number but different bytes stops before any call or
+// score (copy to panel.v<N+1>.json instead).
+export function checkPanelLedger(dataDir, panel) {
+  const file = path.join(dataDir, 'panels.jsonl');
+  const seen = readJsonl(file).find((r) => r.panelVersion === panel.panelVersion);
+  if (!seen) {
+    appendJsonl(file, [{ panelVersion: panel.panelVersion, sha256: panel.sha256, queries: panel.queries.length, at: new Date().toISOString() }]);
+    return;
+  }
+  if (seen.sha256 !== panel.sha256) throw new Error(`panel v${panel.panelVersion} changed since ${seen.at} (sha ${seen.sha256.slice(0, 12)} -> ${panel.sha256.slice(0, 12)}); never edit a published panel, copy it to v${panel.panelVersion + 1}`);
 }
 
 // Which queries an engine answers on a date: a stable third of the panel, so
@@ -286,6 +308,7 @@ async function main() {
   }
   try {
     const panel = loadPanel();
+    checkPanelLedger(args.data, panel);
     const F = FILES(args.data);
     log(`run ${args.date} panel v${panel.panelVersion} steps=${[...args.steps].join(',')} cap=$${args.maxUsd} host=${os.hostname()}`);
     if (args.steps.has('regrade')) stepRegrade(args, panel, F, log);

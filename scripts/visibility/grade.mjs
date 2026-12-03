@@ -5,7 +5,7 @@ import fs from 'node:fs';
 
 const here = new URL('.', import.meta.url);
 // Bump when grading rules or lexicon change; `run.mjs --steps regrade` re-grades stored raw answers.
-export const GRADER_VERSION = 2;
+export const GRADER_VERSION = 3;
 export const LEXICON = JSON.parse(fs.readFileSync(new URL('lexicon.json', here), 'utf8'));
 
 const SLATEBOX_RE = /\bslate\s?box\b/i;
@@ -50,14 +50,20 @@ export function namedProducts(text) {
 }
 
 // Sentences (and list lines) that talk about Slatebox: where correctness is judged.
-export function slateboxPassages(text) {
+// On a brand query the whole answer is about Slatebox, so a sentence that names
+// no other product counts too ("they offer paid tiers from $6 to $8" after a
+// Slatebox heading). Elsewhere only sentences that name Slatebox count.
+export function slateboxPassages(text, { about = false } = {}) {
   const out = [];
   const lines = String(text || '').split(/\n+/);
   for (const line of lines) {
-    if (!SLATEBOX_RE.test(line)) continue;
+    if (!about && !SLATEBOX_RE.test(line)) continue;
     // Judge sentence by sentence, so "Miro is not open source" next to a
     // Slatebox sentence is not read as a claim about Slatebox.
-    for (const s of line.split(/(?<=[.!?])\s+(?=[A-Z*\[(])/)) if (SLATEBOX_RE.test(s)) out.push(s);
+    for (const s of line.split(/(?<=[.!?])\s+(?=[A-Z*\[(])/)) {
+      if (SLATEBOX_RE.test(s)) out.push(s);
+      else if (about && !namedProducts(s).some((p) => !p.self)) out.push(s);
+    }
   }
   return out;
 }
@@ -66,9 +72,11 @@ const OPEN_RE = /\bopen[- ]source\b|\bMIT[- ]licen[cs]ed\b|\bAGPL\b|\bApache[- ]
 const CLOSED_RE = /\b(?:not|isn't|is not|no longer)\s+open[- ]source\b|\bclosed[- ]source\b|\bproprietary\b/i;
 const FREE_RE = /\bfree\b|\bno cost\b|\$0\b/i;
 const PAID_ONLY_RE = /\b(?:no free (?:plan|tier|version)|paid[- ]only|requires a (?:paid )?subscription|not free)\b/i;
-const REPORTED_RE = /\b(?:one|some|other|several|older|outdated|third[- ]party)\s+(?:\w+\s+){0,2}(?:says?|claims?|lists?|describes?|reports?)\b|\b(?:out of date|outdated|predate|no longer accurate)\b/i;
+const REPORTED_RE = /\b(?:one|some|others?|several|older|outdated|third[- ]party)\s+(?:\w+\s+){0,2}(?:says?|claims?|lists?|describes?|reports?)\b|\b(?:out of date|outdated|predate|no longer accurate)\b/i;
 // Prices Slatebox used to charge; any of these in a Slatebox passage is stale.
 const STALE_PRICE_RE = /\$\s?(?:6|8)(?:\.00)?(?:\s?(?:\/|per)\s?(?:user|seat|month|mo)\b|\b)/i;
+// Plan names Slatebox no longer sells.
+const STALE_PLAN_RE = /\b(?:Solo|Team)[- ]Pro\b/i;
 
 export function grade(answer, query = {}) {
   const text = String(answer?.text || '');
@@ -76,19 +84,25 @@ export function grade(answer, query = {}) {
   const selfIdx = products.findIndex((p) => p.self);
   const mentioned = SLATEBOX_RE.test(proseOf(text)) || selfIdx >= 0;
   const rank = selfIdx >= 0 ? selfIdx + 1 : null;
-  const cited = [...new Set((answer?.citations || []).map((c) => c.url).filter((u) => SLATEBOX_HOST_RE.test(hostOf(u)) || SLATEBOX_HOST_RE.test(hostOf(decodeRedirect(u)))))];
+  // Cited = the answer itself points at a Slatebox page. Anthropic also returns
+  // every search result it fetched (source 'result'); those are "retrieved",
+  // not cited, or a page the model read and ignored would count.
+  const isSb = (u) => SLATEBOX_HOST_RE.test(hostOf(u)) || SLATEBOX_HOST_RE.test(hostOf(decodeRedirect(u)));
+  const cites = (answer?.citations || []).filter((c) => c.source !== 'result');
+  const cited = [...new Set(cites.map((c) => c.url).filter(isSb))];
+  const retrievedSlatebox = (answer?.citations || []).some((c) => isSb(c.url));
   const inlineSlatebox = [...new Set((text.match(/https?:\/\/[^\s)\]]+/g) || []).filter((u) => SLATEBOX_HOST_RE.test(hostOf(u))))];
   const slateboxUrls = [...new Set([...cited, ...inlineSlatebox])];
   // Sentences that report someone else's (often outdated) claim are not the
   // engine's own claim: "One directory says Slatebox has no free plan, but...".
-  const passages = slateboxPassages(text).filter((p) => !REPORTED_RE.test(p));
+  const passages = slateboxPassages(text, { about: query.group === 'brand' }).filter((p) => !REPORTED_RE.test(p));
   const blob = passages.join('\n');
   const flags = {
     saysOpenSource: mentioned && OPEN_RE.test(blob) && !CLOSED_RE.test(blob),
     saysClosed: mentioned && CLOSED_RE.test(blob),
     saysFree: mentioned && FREE_RE.test(blob) && !PAID_ONLY_RE.test(blob),
     saysPaidOnly: mentioned && PAID_ONLY_RE.test(blob),
-    stalePricing: mentioned && STALE_PRICE_RE.test(blob),
+    stalePricing: mentioned && (STALE_PRICE_RE.test(blob) || STALE_PLAN_RE.test(blob)),
   };
   // Correct = named, and nothing it says about Slatebox is known-wrong.
   const correct = mentioned ? !(flags.saysClosed || flags.saysPaidOnly || flags.stalePricing) : null;
@@ -101,6 +115,7 @@ export function grade(answer, query = {}) {
     competitors: products.filter((p) => !p.self).map((p) => p.name),
     slateboxUrls,
     citedSlatebox: slateboxUrls.length > 0,
+    retrievedSlatebox,
     flags,
     correct,
   };
@@ -130,7 +145,7 @@ export function citationHosts(citations = []) {
 
 export function gradeWithHosts(answer, query) {
   const g = grade(answer, query);
-  const hosts = citationHosts(answer?.citations || []);
+  const hosts = citationHosts((answer?.citations || []).filter((c) => c.source !== 'result'));
   if (!g.citedSlatebox && hosts.some((h) => SLATEBOX_HOST_RE.test(h))) {
     g.citedSlatebox = true;
     g.slateboxUrls = [...new Set([...g.slateboxUrls, ...hosts.filter((h) => SLATEBOX_HOST_RE.test(h)).map((h) => `https://${h}/`)])];
