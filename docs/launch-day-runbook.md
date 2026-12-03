@@ -38,6 +38,9 @@ them (as real browsers do). A pod runs on one core, so before this release a pod
   page loads get a small "busy" page (503, `Retry-After: 10`) that reloads by itself in 10-20 s.
   Open slates, the live connection, the API, MCP, sign-in and health checks are never turned away.
   The log says `[busy] on` / `[busy] off`. Tune with `SLATEBOX_BUSY_LAG_MS` (0 turns it off).
+  The ingress sticky cookie comes back with the busy page, so its reload returns to the same pod:
+  added pods take visitors who have not arrived yet, not the ones already waiting (proposal 4 below
+  ends that, since the page would no longer get the cookie).
 - **Guests per address**: 60 a minute per visitor address (plus the existing 10 per connection).
 - **Indexes (launch-indexes-001, at boot, idempotent)**: `slates.shareId` (Cloud has it already; test
   and self-hosted servers scanned every slate about ten times per public slate visit: 12,341 slates,
