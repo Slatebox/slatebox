@@ -13,12 +13,15 @@
 //                                 Lightsail, Google Compute Engine, Azure, OVHcloud, Scaleway,
 //                                 Akamai/Linode, Vultr, DigitalOcean without the 1-Click image)
 //      vm/linode-stackscript.sh   an Akamai/Linode StackScript
-//      vm/vultr-vendor-data.sh    Vultr Marketplace "vendor data" (an imageless app)
+//      vm/vultr-vendor-data.sh    Vultr Marketplace "vendor data" (an imageless app); also an
+//                                 AWS Lightsail launch script
+//      vm/aws/slatebox.cfn.yaml   an AWS CloudFormation stack ("Launch Stack") with cloud-init.yaml
+//                                 as its user data
 //
 //   node self-host/one-click/render.mjs           rewrite whatever is out of date
 //   node self-host/one-click/render.mjs --check   exit 1 if anything is (scripts/one-click.test.mjs)
 // Run it after every installer release.
-import { readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -88,8 +91,109 @@ function cloudInit() {
   return `${out.join('\n')}\n`
 }
 
+// AWS: a CloudFormation stack (the "Launch Stack" link) of one EC2 server in the account's default
+// VPC, with cloud-init.yaml as its user data, a fixed public address (an Elastic IP, so your own
+// domain's DNS stays right) and an encrypted disk. Log in with EC2 Instance Connect from the
+// console, or SSH with a key pair, and the first-login prompt takes over.
+function cloudFormation(userData) {
+  const block = userData.replace(/\n$/, '').split('\n').map(l => (l ? `          ${l}` : '')).join('\n')
+  return `AWSTemplateFormatVersion: '2010-09-09'
+# ${GENERATED}
+Description: >-
+  Slatebox, the open-source whiteboard for your team and agents, on one EC2 server (Ubuntu 24.04).
+  After the stack is created, connect to the server (EC2 Instance Connect or SSH) and answer the
+  prompt: your team gets a free https://<name>.slatebox.team address, or uses your own domain.
+Metadata:
+  AWS::CloudFormation::Interface:
+    ParameterGroups:
+      - Label: { default: Server }
+        Parameters: [InstanceType, DiskSize]
+      - Label: { default: Access }
+        Parameters: [KeyName, SSHFrom]
+    ParameterLabels:
+      InstanceType: { default: Server size }
+      DiskSize: { default: Disk size (GB) }
+      KeyName: { default: SSH key pair (optional) }
+      SSHFrom: { default: Who may connect over SSH }
+Parameters:
+  InstanceType:
+    Type: String
+    Default: t3.small
+    AllowedValues: [t3.small, t3.medium, t3.large, t3.xlarge, m6i.large, m6i.xlarge]
+    Description: 2 GB of memory (t3.small) suits a small team; t3.medium for 20 people or more.
+  DiskSize:
+    Type: Number
+    Default: 30
+    MinValue: 20
+    MaxValue: 1000
+    Description: Slates, files, the database and local backups live on this disk.
+  KeyName:
+    Type: String
+    Default: ''
+    Description: An EC2 key pair for SSH. Leave empty to connect with EC2 Instance Connect in the console.
+  SSHFrom:
+    Type: String
+    Default: 0.0.0.0/0
+    AllowedPattern: '^(\\d{1,3}\\.){3}\\d{1,3}/\\d{1,2}$'
+    Description: The addresses allowed to connect on port 22 (EC2 Instance Connect in the console needs the default).
+  ImageId:
+    Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
+    Default: /aws/service/canonical/ubuntu/server/24.04/stable/current/amd64/hvm/ebs-gp3/ami-id
+    Description: Ubuntu 24.04 from Canonical, the newest build in this region.
+Conditions:
+  HasKey: !Not [!Equals [!Ref KeyName, '']]
+Resources:
+  Firewall:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Slatebox - SSH, and HTTP and HTTPS for your own domain
+      SecurityGroupIngress:
+        - { IpProtocol: tcp, FromPort: 22, ToPort: 22, CidrIp: !Ref SSHFrom }
+        - { IpProtocol: tcp, FromPort: 80, ToPort: 80, CidrIp: 0.0.0.0/0 }
+        - { IpProtocol: tcp, FromPort: 443, ToPort: 443, CidrIp: 0.0.0.0/0 }
+        - { IpProtocol: tcp, FromPort: 80, ToPort: 80, CidrIpv6: '::/0' }
+        - { IpProtocol: tcp, FromPort: 443, ToPort: 443, CidrIpv6: '::/0' }
+      Tags:
+        - { Key: Name, Value: slatebox }
+  Server:
+    Type: AWS::EC2::Instance
+    Properties:
+      ImageId: !Ref ImageId
+      InstanceType: !Ref InstanceType
+      KeyName: !If [HasKey, !Ref KeyName, !Ref AWS::NoValue]
+      SecurityGroupIds: [!GetAtt Firewall.GroupId]
+      MetadataOptions: { HttpTokens: required, HttpEndpoint: enabled }
+      BlockDeviceMappings:
+        - DeviceName: /dev/sda1
+          Ebs: { VolumeSize: !Ref DiskSize, VolumeType: gp3, Encrypted: true }
+      Tags:
+        - { Key: Name, Value: slatebox }
+      UserData:
+        Fn::Base64: |
+${block}
+  Address:
+    Type: AWS::EC2::EIP
+    Properties:
+      Domain: vpc
+      InstanceId: !Ref Server
+      Tags:
+        - { Key: Name, Value: slatebox }
+Outputs:
+  PublicAddress:
+    Description: The server's fixed public address (point your own domain here, if you use one).
+    Value: !Ref Address
+  Connect:
+    Description: Open this, press Connect, and answer "Set up Slatebox now?" (give it two minutes to finish preparing).
+    Value: !Sub 'https://console.aws.amazon.com/ec2/home?region=\${AWS::Region}#ConnectToInstance:instanceId=\${Server}'
+  SSH:
+    Description: Or connect with your key pair.
+    Value: !Sub 'ssh ubuntu@\${Address}'
+`
+}
+
 const after = ['Installs Docker, Node.js and the slatebox installer, and pulls the Slatebox image. Then log in']
 outputs.set('vm/cloud-init.yaml', cloudInit())
+outputs.set('vm/aws/slatebox.cfn.yaml', cloudFormation(outputs.get('vm/cloud-init.yaml')))
 outputs.set('vm/linode-stackscript.sh', bashScript([
   'Slatebox StackScript for Akamai Cloud (Linode): Ubuntu 22.04/24.04 or Debian 12, 2 GB or more.',
   ...after, '(SSH or Lish): you are asked where your team opens Slatebox, a free https://<name>.slatebox.team', 'or your own domain.',
@@ -108,6 +212,6 @@ for (const [name, text] of outputs) {
   if (current === text) continue
   stale++
   if (check) console.error(`self-host/one-click/${name} is out of date: run node self-host/one-click/render.mjs`) // eslint-disable-line no-console
-  else writeFileSync(path, text)
+  else { mkdirSync(dirname(path), { recursive: true }); writeFileSync(path, text) }
 }
 if (check && stale) process.exitCode = 1

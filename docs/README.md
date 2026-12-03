@@ -18,6 +18,7 @@ Welcome! This documentation provides technical details, architectural insights, 
   - [The architecture GitHub Action](architecture-action.md) (a diagram of each pull request's architecture change, with an optional review check)
   - [Zapier and Make: the server side](zapier.md) (how Zapier and Make sign in, and the API they call)
   - [Security architecture on a slate](security-architecture.md) (typed notes and lines, trust boundaries, STRIDE, the threat model, CRA Annex VII and FDA templates)
+  - [One-click Slatebox](self-host-one-click.md) (cloud servers, DigitalOcean, AWS, Akamai, Vultr, hosting platforms and home server stores: each target, its checks, and the owner steps to make it live)
   - [Install registration](install-registration.md) (opt-in: what the installer sends, the Cloud endpoint, removal, retention)
   - [Dot voting and the shared timer](voting.md) (Vote and timer on the canvas, the rules agents vote by too, hidden until the reveal, `votes.*` and `set_timer`)
   - [Private ideas](private-ideas.md) (Private ideas on the canvas: everyone writes alone, ideas revealed together as notes, without names by default; `ideas.*`, `start_private_round`, `reveal_private_round`)

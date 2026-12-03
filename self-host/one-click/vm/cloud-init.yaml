@@ -165,7 +165,7 @@ write_files:
       say "Opening SSH, HTTP and HTTPS in the firewall"
       # A team address needs no open port (the tunnel connects out). Your own domain needs 80 and 443
       # for its certificate. Docker publishes its ports past ufw either way; this keeps the rest closed.
-      ufw allow OpenSSH >/dev/null
+      ufw allow 22/tcp >/dev/null
       ufw allow 80/tcp >/dev/null
       ufw allow 443/tcp >/dev/null
       ufw --force enable >/dev/null

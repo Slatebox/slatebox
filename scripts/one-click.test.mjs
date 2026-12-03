@@ -69,3 +69,16 @@ test('the server scripts never print a secret or skip the firewall', () => {
   assert.doesNotMatch(host, /set -x/)
   assert.doesNotMatch(read('vm/digitalocean/slatebox.pkr.hcl'), /api_token\s*=\s*"/)
 })
+
+test('the AWS stack boots the same cloud-init file, on an encrypted disk with IMDSv2', () => {
+  const cfn = read('vm/aws/slatebox.cfn.yaml')
+  const at = cfn.indexOf('        Fn::Base64: |\n')
+  assert.ok(at > 0, 'no Fn::Base64 user data block')
+  const body = cfn.slice(at).split('\n').slice(1)
+  const userData = body.slice(0, body.findIndex(l => l && !l.startsWith('          '))).map(l => l.slice(10)).join('\n')
+  assert.equal(`${userData.replace(/\n+$/, '')}\n`, read('vm/cloud-init.yaml'))
+  assert.ok(Buffer.byteLength(userData) < 16384, 'EC2 user data is limited to 16 KB')
+  assert.match(cfn, /Encrypted: true/)
+  assert.match(cfn, /HttpTokens: required/)
+  assert.match(cfn, /ubuntu\/server\/24\.04\/stable\/current\/amd64/)
+})
