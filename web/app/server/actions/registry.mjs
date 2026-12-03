@@ -270,6 +270,9 @@ export function createRegistry({
   // audit), and the recorder its entries go to.
   auditSpecs = {},
   audit = auditRecorder,
+  // A feature this server has not turned on (createAppRegistry: infographics.* while SLATEBOX_INFOGRAPHICS is off):
+  // the action's refusal, or null. Asked on every call, so a flag read at start and one read later agree.
+  gate = () => null,
 }) {
   const byId = new Map()
   const routes = new Set()
@@ -292,6 +295,14 @@ export function createRegistry({
     for (const action of list) byId.set(action.id, action)
   }
   accept(actions)
+  // A gated action answers its refusal before anything else is read (no caller, input or slate).
+  function refuseGated(action) {
+    const off = gate(action)
+    if (off) throw problem(off.status || 501, off.code || 'not_available', off.message)
+  }
+  // Whether an action is turned on here (the gated ones are left out of what a surface lists).
+  const turnedOn = (action) => !gate(action)
+
   function admit(action, caller) {
     // No session and no token: a read open to visitors runs as one (over HTTP, http.mjs has
     // already made one that carries the address it is counted by).
@@ -410,6 +421,7 @@ export function createRegistry({
     if (!action) throw problem(404, 'unknown_action', 'There is no such action.')
     const meta = {}
     try {
+      refuseGated(action)
       const principal = admit(action, caller)
       context.principal = principal
       // Tokens and visitors are always counted; anything that reaches an outside address
@@ -521,6 +533,7 @@ export function createRegistry({
   function admits(caller, id, input = {}) {
     const action = byId.get(id)
     if (!action) throw problem(404, 'unknown_action', 'There is no such action.')
+    refuseGated(action)
     const principal = admit(action, caller)
     const checked = action.precheck ? action.precheck(principal, input && typeof input === 'object' ? input : {}, { deps }) : null
     return checked && typeof checked.then === 'function' ? checked.then(() => principal) : principal
@@ -531,6 +544,7 @@ export function createRegistry({
   async function peek(caller, id, rawInput = {}) {
     const action = byId.get(id)
     if (!action?.peek) return null
+    refuseGated(action)
     const principal = admit(action, caller)
     const { mode: _ignored, ...input } = rawInput && typeof rawInput === 'object' ? rawInput : {}
     for (const [name, schema] of Object.entries(action.input.properties))
@@ -554,6 +568,9 @@ export function createRegistry({
     neededScopes,
     get: (id) => byId.get(id),
     list: () => [...byId.values()],
+    // What a surface lists as callable here: every action this server has turned on.
+    available: () => [...byId.values()].filter(turnedOn),
+    turnedOn: (id) => (byId.has(id) ? turnedOn(byId.get(id)) : false),
     admits,
     peek,
     components,

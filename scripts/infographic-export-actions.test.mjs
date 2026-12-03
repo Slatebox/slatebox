@@ -59,7 +59,7 @@ function makeWorld() {
     exportLane: createExportLane(),
     renderSvgToPng: async () => ({ png: PNG, width: 10, height: 10 }),
   }
-  const registry = createAppRegistry({ deps, now: () => 3000, idempotency: createIdempotencyStore({ collection: memoryDriverCollection(), now: () => 3000 }) })
+  const registry = createAppRegistry({ deps, infographics: true, now: () => 3000, idempotency: createIdempotencyStore({ collection: memoryDriverCollection(), now: () => 3000 }) })
   const mint = (scopes = ['slates:read'], userId = 'owner') => service.createApiToken({ userId, name: 'Agent', scopes })
   return { registry, service, mint, exportFiles, fileRows }
 }

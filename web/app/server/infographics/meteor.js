@@ -32,6 +32,11 @@ import { infographicsConfig } from './config.mjs'
 import { InfographicError } from './pipeline.mjs'
 import { HERO_WORDS } from './hero.mjs'
 import { snapshotHolder } from '../ai-control/index.mjs'
+import { infographicsOn } from '../../imports/api/common/infographics/flag.mjs'
+
+// Infographics are off unless the operator turns them on (flag.mjs); the page reads the same answer.
+Meteor.settings.public = Meteor.settings.public || {}
+Meteor.settings.public.infographics = { ...(Meteor.settings.public.infographics || {}), on: infographicsOn(process.env, Meteor.settings) }
 
 const PLAN_MINUTES = 30
 const PAGE_TYPES = ['text/html', 'application/xhtml+xml', 'text/plain', 'text/markdown']

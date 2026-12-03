@@ -49,11 +49,11 @@ const sample = (id, title, { facts = '', history = [], message, planNow = false,
 const talkSample = (id, title, { site = '', siteNote = '', history = [], message, planNow = false, expect = {} }) => ({
   id, title, slate: true, site, siteNote, history, message, planNow, expect,
   values: {
-    'start.talk.system': talkValues({ site, siteNote }),
+    'start.talk.system': { ...talkValues({ site, siteNote }), infographics: true },
     'start.interview.first': {},
-    'start.talk.plan': { maxBoards: START_LIMITS.talkBoards },
+    'start.talk.plan': { maxBoards: START_LIMITS.talkBoards, infographics: true },
     'tool.talk_ask': {},
-    'tool.talk_plan': { icons: TILE_ICON_IDS.join(', '), maxBoards: START_LIMITS.talkBoards, kinds: SLATE_BOARD_KINDS.join(', ') },
+    'tool.talk_plan': { icons: TILE_ICON_IDS.join(', '), maxBoards: START_LIMITS.talkBoards, kinds: SLATE_BOARD_KINDS.join(', '), infographics: true },
     'start.interview.retry': { planOnly: mustPlan(history, planNow, { slateMode: true }), problem: 'Ask one question at a time, not two.' },
   },
 })

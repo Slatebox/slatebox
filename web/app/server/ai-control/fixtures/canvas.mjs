@@ -10,7 +10,7 @@ const SHARE = 'sample1'
 const sample = (id, title, message) => ({
   id, title, message,
   values: {
-    'exec.chat.system': async () => chatSystemValues((await execWorld()).manifest, SHARE),
+    'exec.chat.system': async () => ({ ...chatSystemValues((await execWorld()).manifest, SHARE), infographics: true }),
     'exec.chat.fix': { why: 'invalid_request: expectedRevision is required (line 2)', shareId: SHARE },
   },
 })

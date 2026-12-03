@@ -12,6 +12,7 @@
 // can later drive the same turns from the same composer.
 import { tidyText } from './personal-facts.mjs'
 import { sensitive, questionCount } from './interview.mjs'
+import { infographicsHere } from './infographics/flag.mjs'
 
 export const START_LIMITS = Object.freeze({
   // what the person writes in one answer, and what the agent asks in one question
@@ -54,6 +55,8 @@ export const BOARD_KINDS = Object.freeze(['component', 'grid'])
 export const SLATE_BOARD_KINDS = Object.freeze(['component', 'grid', 'slate', 'infographic'])
 /** The kinds that are the slate's one drawing. */
 export const DRAWING_KINDS = Object.freeze(['slate', 'infographic'])
+/** The slate board kinds a plan may hold here: infographic only where infographics are turned on (infographics/flag.mjs). */
+export const slateBoardKinds = (on = infographicsHere()) => (on ? SLATE_BOARD_KINDS : SLATE_BOARD_KINDS.filter((kind) => kind !== 'infographic'))
 export const BOARD_KIND_LABELS = Object.freeze({ component: 'Smart component', grid: 'Printable page', slate: 'Drawing', infographic: 'Infographic' })
 
 /**
@@ -165,7 +168,7 @@ const oneLine = (value, max) => tidyText(typeof value === 'string' ? value.repla
  */
 export function readPlan(args, { slateMode = false } = {}) {
   const raw = readJSON(args)
-  const kinds = slateMode ? SLATE_BOARD_KINDS : BOARD_KINDS
+  const kinds = slateMode ? slateBoardKinds() : BOARD_KINDS
   const maxBoards = slateMode ? START_LIMITS.talkBoards : START_LIMITS.boards
   const problems = []
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { plan: null, summary: '', problems: ['The plan was not an object.'] }

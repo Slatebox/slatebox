@@ -28,6 +28,7 @@ import { PPTX_MIME } from '../../../api/common/export-pptx.mjs'
 import ExportCards from './ExportCards.jsx'
 import { placeDrawer } from './placeDraw'
 import InfographicExportCard from '../infographics/InfographicExportCard.jsx'
+import { infographicsHere } from '../../../api/common/infographics/flag.mjs'
 
 // A hosted link stores the image in the hosted service's S3 bucket (anyone with the link opens it).
 // A self-hosted instance offers it only when its operator configured one.
@@ -254,7 +255,8 @@ export default function SlateExport({ onExport, slate: canvasSlate }) {
 
   return (
     <>
-    {slate?.options?.infographic && (
+    {/* only where infographics are turned on (infographics/flag.mjs); off, an infographic slate exports as any slate */}
+    {infographicsHere() && slate?.options?.infographic && (
       <InfographicExportCard
         slateJSON={() => slateJSONOf(engine())}
         shareId={slate?.shareId}

@@ -10,7 +10,7 @@ const sample = (id, title, task, notes) => ({
   id, title,
   values: {
     'agent.request.notes': { request: oneLine(task, 500), notes: JSON.stringify(notes) },
-    'exec.chat.system': async () => chatSystemValues((await execWorld()).manifest, SHARE),
+    'exec.chat.system': async () => ({ ...chatSystemValues((await execWorld()).manifest, SHARE), infographics: true }),
   },
 })
 

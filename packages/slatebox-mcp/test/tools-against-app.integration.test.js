@@ -226,7 +226,8 @@ async function instance(t) {
     deck: { name: "Tour", viewpoints: [{ nodeIds: ["a"], narrative: "" }] }, transcript: { state: "done" }, summary: "A short tour.",
     chapters: [{ index: 0, step: 0, t0: 0, t1: 30000, title: "Start", text: "Hello there." }],
   }]]);
-  const registry = createAppRegistry({ deps: {
+  // infographics turned on here (SLATEBOX_INFOGRAPHICS): every client method is called, infographics.* too
+  const registry = createAppRegistry({ infographics: true, deps: {
     walkthroughs: {
       read: async (id) => walkthroughRows.get(id) || null,
       list: async (slateId) => [...walkthroughRows.values()].filter((row) => row.slateId === slateId),

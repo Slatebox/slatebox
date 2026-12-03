@@ -10,6 +10,7 @@
 // Once the boards are on the slate the talk is over (startTalk.state 'built'): Ask Slatebox is its usual self, with
 // the talk kept above it.
 import { StartError } from '../../imports/api/common/start-interview.mjs'
+import { infographicsHere } from '../../imports/api/common/infographics/flag.mjs'
 import { TILE_WORDS } from '../../imports/api/common/personal-tiles.mjs'
 import { repairComponent } from '../../imports/api/common/builder-freeform.mjs'
 import { buildProblems } from '../personal/core.mjs'
@@ -45,7 +46,8 @@ export async function draftBoards({ draft, library }, { principal, user, boards,
  * sheet and sources, then the preview the person keeps or not; prompts/exec.mjs).
  */
 export function drawBriefOf(plan) {
-  const board = (plan?.boards || []).find((item) => item.kind === 'slate' || item.kind === 'infographic')
+  // an infographic board only where infographics are turned on (a plan made before they were turned off draws nothing)
+  const board = (plan?.boards || []).find((item) => item.kind === 'slate' || (item.kind === 'infographic' && infographicsHere()))
   if (!board) return null
   const brief = String(board.brief || '').replace(/[<>]/g, '').trim()
   if (!brief) return null

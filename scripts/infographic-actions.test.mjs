@@ -102,7 +102,7 @@ function world({ answers = [], suggestions = false, slateOptions = {}, nodes = [
       presence: { identify: async (principal) => ({ agentId: principal.tokenId, name: principal.tokenName }), saved: async () => {} },
     }),
   }
-  return { registry: createAppRegistry({ deps }), slate, saves, made, suggested, model, compiler, metered, kept }
+  return { registry: createAppRegistry({ deps, infographics: true }), slate, saves, made, suggested, model, compiler, metered, kept }
 }
 
 test('plan: the fact sheet, the numbers to ask about, three looks; kept for create', async () => {

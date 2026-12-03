@@ -7,6 +7,7 @@ import { nativeDrawingContext } from '../../../imports/api/common/native-graph-d
 import { selectedNotesContext } from '../../../imports/api/common/chat-selection.mjs'
 import { promptText } from '../../ai-control/prompts/index.mjs'
 import { groupPlanErrors, planErrorHints, planErrorsOf } from 'slateboxjs/operations'
+import { infographicsHere } from '../../../imports/api/common/infographics/flag.mjs'
 
 const CHAT_METHODS = ['slates.get', 'slates.applyOperations']
 
@@ -21,6 +22,8 @@ export function chatSystemValues(manifest, shareId) {
     shareId: String(shareId),
     hasDeclarations: declarations.length > 0,
     declarations: declarations.join('\n\n'),
+    // the infographic line only where infographics are turned on (infographics/flag.mjs)
+    infographics: infographicsHere(),
   }
 }
 export const chatSystemPrompt = (manifest, shareId) => promptText('exec.chat.system', chatSystemValues(manifest, shareId))

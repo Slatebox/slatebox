@@ -154,6 +154,7 @@ import { reloadPage } from '../voice/voiceReload'
 import MadeWithSlatebox from '../components/MadeWithSlatebox'
 import { canvasSurface, showMadeWith } from '../../api/common/made-with.mjs'
 import useInfographicSections from '../components/infographics/useInfographicSections'
+import { infographicsHere } from '../../api/common/infographics/flag.mjs'
 
 // With no connection after this long, a slate kept on this device opens from its copy (at once when the
 // browser knows it is offline).
@@ -598,7 +599,9 @@ export default function Canvas() {
         }
 
         if (pkg.type && !viewEvents.has(pkg.type)) pendingEdit = pkg
-        if (pkg.type && !viewEvents.has(pkg.type)) infographicSections.onPackage(pkg)
+        // an infographic's sections follow edits only where infographics are turned on (infographics/flag.mjs);
+        // off, its notes are ordinary notes
+        if (pkg.type && !viewEvents.has(pkg.type) && infographicsHere()) infographicSections.onPackage(pkg)
         async function save() {
           // A pan can debounce a note edit into the same save. Clear only the edit this snapshot includes.
           const edit = pendingEdit

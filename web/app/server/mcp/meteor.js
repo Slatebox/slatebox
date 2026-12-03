@@ -8,7 +8,7 @@ import { join } from 'node:path'
 import apiTokenService from '../api-token-auth.mjs'
 import { principalFromToken } from '../actions/principal.mjs'
 import { CONTRACT_VERSION } from '../actions/registry.mjs'
-import { renderExecTool } from '../actions/client-render.mjs'
+import { listedManifest, renderExecTool } from '../actions/client-render.mjs'
 import { typedToolsEnabled } from '../actions/agent-surface.mjs'
 import { deps, exec, registry } from '../actions/mount'
 import { drawnSlate } from '../actions/slate-view.mjs'
@@ -41,8 +41,10 @@ export function mountMcp(app) {
     express,
     sdk,
     registry,
-    manifest: exec.manifest,
-    tools: renderExecTool(exec.manifest),
+    // what describe and the typed tools list: the methods this server has turned on (an action turned off, such as
+    // infographics.* while SLATEBOX_INFOGRAPHICS is off, is not offered; a script that calls it hears its refusal)
+    manifest: listedManifest(exec.manifest, registry.turnedOn),
+    tools: renderExecTool(listedManifest(exec.manifest, registry.turnedOn)),
     // A personal token, or a connected app's token issued for this endpoint (server/oauth).
     authenticate: async (req) => principalFromToken(await apiTokenService.authenticateApiRequest(req, { audience: oauth.urls.resource })),
     resourceMetadata: oauth.urls.resourceMetadata,

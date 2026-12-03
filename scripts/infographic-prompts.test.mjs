@@ -2,6 +2,9 @@
 // AI control and follow an existing choice while unbound (no model named in code), the prompts are versioned in the
 // registry in lowercase prose with the person's words and the sources as data, and the entry points know the kind:
 // the start page's plan (kind infographic), Ask Slatebox's instructions, and More on selected notes.
+// The start plan's kind and the Ask Slatebox line are the feature turned on (SLATEBOX_INFOGRAPHICS); off is in
+// scripts/infographics-flag.test.mjs.
+process.env.SLATEBOX_INFOGRAPHICS = '1'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'

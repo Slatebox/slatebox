@@ -21,8 +21,9 @@ import { factsForIdeas } from '../../imports/api/common/personal-ideas.mjs'
 import { toolLines } from '../../imports/api/common/interview.mjs'
 import { personalizationOn } from '../../imports/api/common/personal-facts.mjs'
 import {
-  ASK_TOOL_NAME, BOARD_KINDS, PLAN_TOOL_NAME, SLATE_BOARD_KINDS, START_LIMITS, START_OPENING, START_WORDS, StartError, TILE_ICON_IDS, checkStartHistory, iconLines, mustPlan, readStartTurn, talkWords,
+  ASK_TOOL_NAME, BOARD_KINDS, PLAN_TOOL_NAME, SLATE_BOARD_KINDS, slateBoardKinds, START_LIMITS, START_OPENING, START_WORDS, StartError, TILE_ICON_IDS, checkStartHistory, iconLines, mustPlan, readStartTurn, talkWords,
 } from '../../imports/api/common/start-interview.mjs'
+import { infographicsHere } from '../../imports/api/common/infographics/flag.mjs'
 import { siteHostsFromTurns } from '../common/site-reader.mjs'
 import { chipFor, guessLines, nameCandidates } from '../common/site-guess.mjs'
 import { TILE_WORDS, validTileId } from '../../imports/api/common/personal-tiles.mjs'
@@ -77,7 +78,8 @@ export const TALK_ASK_PARAMETERS = Object.freeze({
     suggestions: { type: 'array', maxItems: START_LIMITS.suggestions, items: { type: 'string', minLength: 1, maxLength: START_LIMITS.suggestion } },
   },
 })
-export const TALK_PLAN_PARAMETERS = Object.freeze({
+/** Slate mode's plan parameters with the board kinds this server offers (slateBoardKinds). */
+export const talkPlanParameters = (kinds = SLATE_BOARD_KINDS) => Object.freeze({
   ...PLAN_PARAMETERS,
   properties: {
     ...PLAN_PARAMETERS.properties,
@@ -86,10 +88,11 @@ export const TALK_PLAN_PARAMETERS = Object.freeze({
     boards: {
       ...PLAN_PARAMETERS.properties.boards,
       maxItems: START_LIMITS.talkBoards,
-      items: { ...PLAN_PARAMETERS.properties.boards.items, properties: { ...PLAN_PARAMETERS.properties.boards.items.properties, kind: { type: 'string', enum: [...SLATE_BOARD_KINDS] } } },
+      items: { ...PLAN_PARAMETERS.properties.boards.items, properties: { ...PLAN_PARAMETERS.properties.boards.items.properties, kind: { type: 'string', enum: [...kinds] } } },
     },
   },
 })
+export const TALK_PLAN_PARAMETERS = talkPlanParameters()
 
 /** The two tools as a request sends them: their descriptions the published tool.ask and tool.propose_plan, read now. */
 export const startTools = (text = promptText) => ({
@@ -100,8 +103,13 @@ export const startTools = (text = promptText) => ({
 /** Slate mode's two tools: their descriptions tool.talk_ask and tool.talk_plan. */
 export const talkTools = (text = promptText) => ({
   ask: { name: ASK_TOOL_NAME, description: text('tool.talk_ask'), parameters: TALK_ASK_PARAMETERS },
-  plan: { name: PLAN_TOOL_NAME, description: text('tool.talk_plan', { icons: TILE_ICON_IDS.join(', '), maxBoards: START_LIMITS.talkBoards, kinds: SLATE_BOARD_KINDS.join(', ') }), parameters: TALK_PLAN_PARAMETERS },
+  plan: talkPlanTool(text),
 })
+// infographic is a kind only where infographics are turned on (infographics/flag.mjs)
+function talkPlanTool(text, on = infographicsHere()) {
+  const kinds = slateBoardKinds(on)
+  return { name: PLAN_TOOL_NAME, description: text('tool.talk_plan', { icons: TILE_ICON_IDS.join(', '), maxBoards: START_LIMITS.talkBoards, kinds: kinds.join(', '), infographics: on }), parameters: talkPlanParameters(kinds) }
+}
 
 /**
  * The values start.talk.system renders with: the bounds, the icons, what Slatebox read on the site (outside data), or
@@ -112,7 +120,7 @@ export function talkValues({ site = '', siteNote = '', guesses = [] } = {}) {
   const note = typeof siteNote === 'string' ? siteNote.trim() : ''
   const maybe = Array.isArray(guesses) && guesses.length ? guessLines(guesses) : ''
   return {
-    maxBoards: START_LIMITS.talkBoards, planBy: START_LIMITS.talkPlanBy, icons: iconLines(),
+    maxBoards: START_LIMITS.talkBoards, planBy: START_LIMITS.talkPlanBy, icons: iconLines(), infographics: infographicsHere(),
     hasSite: Boolean(read), hasSiteNote: Boolean(note), hasGuesses: Boolean(maybe),
     ...(read && { site: read }), ...(note && { siteNote: note }), ...(maybe && { guesses: maybe }),
   }
@@ -143,7 +151,7 @@ export function talkRequest({ site = '', siteNote = '', guesses = [], history = 
   const planOnly = mustPlan(history, planNow, { slateMode: true })
   const { ask, plan } = talkTools(text)
   const first = history.length === 0
-  const tail = planOnly ? text('start.talk.plan', { maxBoards: START_LIMITS.talkBoards }) : first ? text('start.interview.first') : ''
+  const tail = planOnly ? text('start.talk.plan', { maxBoards: START_LIMITS.talkBoards, infographics: infographicsHere() }) : first ? text('start.interview.first') : ''
   // sites found for a name in their words: the first turn asks which one (ask only); a plan comes after a site is read
   const guessing = !planOnly && Array.isArray(guesses) && guesses.length > 0
   return {

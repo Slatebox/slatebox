@@ -558,6 +558,15 @@ export function renderExecTool(manifest) {
   }
 }
 
+// The manifest a surface lists from when this server has turned some actions off (registry.turnedOn: infographics.*
+// while SLATEBOX_INFOGRAPHICS is off): those methods are left out of describe, the declarations and the typed tools.
+// The runner's client keeps them, so a script that calls one hears the action's own refusal.
+export function listedManifest(manifest, turnedOn) {
+  if (typeof turnedOn !== 'function') return manifest
+  const methods = manifest.methods.filter((method) => turnedOn(method.id))
+  return methods.length === manifest.methods.length ? manifest : { ...manifest, methods }
+}
+
 // What tools/list, prompts/list and resources/templates/list answer, from renderExecTool's output.
 export function listedTools(tools, { typed = true } = {}) {
   return [

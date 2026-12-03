@@ -19,6 +19,10 @@
 import { register } from 'node:module'
 import { pathToFileURL } from 'node:url'
 
+// Every feature on while recording, so the goldens hold every prompt's full text: infographics are off on a server
+// by default (SLATEBOX_INFOGRAPHICS, imports/api/common/infographics/flag.mjs), which leaves their lines out.
+process.env.SLATEBOX_INFOGRAPHICS ??= '1'
+
 const TARGETS = ['server/methods/workshops.js', 'server/methods/canvas-conversation.js', 'server/methods/presentations.js']
 
 // A callable proxy that answers any property with itself: the stand-in for whatever a stubbed

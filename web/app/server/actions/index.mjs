@@ -4,6 +4,7 @@ import { slateComponents } from './slate-schemas.mjs'
 import { API_TOKEN_SCOPES } from '../api-token-core.mjs'
 import slatesGet from './slate-get.mjs'
 import infographicActions from './infographics/index.mjs'
+import { INFOGRAPHICS_OFF, infographicsHere } from '../../imports/api/common/infographics/flag.mjs'
 import embedsGet from './embeds-get.mjs'
 import slatesLive from './slate-live.mjs'
 import slatesView from './slate-view.mjs'
@@ -200,5 +201,12 @@ export const actions = [
 export const components = { ...slateComponents }
 
 // extraActions: the enterprise actions (server/enterprise-loader.mjs), empty where enterprise code is locked.
-export const createAppRegistry = ({ extraActions = [], ...options } = {}) =>
-  createRegistry({ actions: [...actions, ...extraActions], components, scopes: API_TOKEN_SCOPES, auditSpecs: ACTION_AUDIT, ...options })
+// infographics: whether infographics.* run here (true or false, or a function asked on every call); by default this
+// server's flag (SLATEBOX_INFOGRAPHICS or settings.infographics.on, flag.mjs). Off, they refuse with INFOGRAPHICS_OFF
+// and are not available; the generated contract and clients still describe them (list() is every action).
+export const infographicsGate = (on) => {
+  const isOn = typeof on === 'function' ? on : typeof on === 'boolean' ? () => on : infographicsHere
+  return (action) => (action.id.startsWith('infographics.') && !isOn() ? { status: 501, code: 'not_available', message: INFOGRAPHICS_OFF } : null)
+}
+export const createAppRegistry = ({ extraActions = [], infographics, ...options } = {}) =>
+  createRegistry({ actions: [...actions, ...extraActions], components, scopes: API_TOKEN_SCOPES, auditSpecs: ACTION_AUDIT, gate: infographicsGate(infographics), ...options })

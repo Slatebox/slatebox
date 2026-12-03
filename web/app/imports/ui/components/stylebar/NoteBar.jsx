@@ -1,6 +1,7 @@
 import React from 'react'
 import { forExport, slatePng } from '../../common/slatePicture.mjs'
 import { Meteor } from 'meteor/meteor'
+import { infographicsHere } from '../../../api/common/infographics/flag.mjs'
 import { Slatebox } from 'slateboxjs'
 import { useAtom, useSetAtom } from 'jotai'
 import FormatAlignLeftIcon from '@mui/icons-material/FormatAlignLeft'
@@ -254,7 +255,8 @@ export default function NoteBar({
   // to infographics.create as noteIds), so the person sees the preview and keeps it or not.
   const setStarterRun = useSetAtom(agentStarterRun)
   const setConversationOpen = useSetAtom(conversationOpen)
-  const infographic = Boolean(slate?.shareId) && Boolean(Meteor.userId())
+  // only where infographics are turned on (SLATEBOX_INFOGRAPHICS, infographics/flag.mjs)
+  const infographic = infographicsHere() && Boolean(slate?.shareId) && Boolean(Meteor.userId())
   const rows = moreRows(options, { copiedStyle: copied, template, phone: mode === 'phone', animations: slate?.filters?.availableAnimations ?? {}, security, infographic })
     .filter((r) => !locked || ['locked', 'copy-picture', 'selection-svg', 'order'].includes(r.key))
     .filter((r) => r.key !== 'line' || canLine)

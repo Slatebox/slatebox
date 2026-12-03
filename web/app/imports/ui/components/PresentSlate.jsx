@@ -61,6 +61,7 @@ import { hasStyleOriginal, isBakedDeck, ownNotesOf, playsLook, revertToOriginal,
 import { layoutOfNodes } from '../../api/common/slate-layout-core.mjs'
 import { missingNotes, stageCopy } from './presentations/stageCopy.mjs'
 import { composeInfographicDeck } from './presentations/presentationInfographic.mjs'
+import { infographicsHere } from '../../api/common/infographics/flag.mjs'
 import StyleSheet from './presentations/StyleSheet'
 import SpeakerNotes from './presentations/SpeakerNotes'
 import PayNotice from './PayNotice'
@@ -337,7 +338,8 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
         // play over the slate's SVG instead.
         const styledOK = !scenes.length && !isTrivialLayout(preziData)
         // An infographic plays section by section over its own notes (presentationInfographic.mjs).
-        const graphic = infographicDeck(slate)
+        // Only where infographics are turned on (infographics/flag.mjs): off, it plays as any slate does.
+        const graphic = infographicsHere() ? infographicDeck(slate) : null
         const local = !graphic && styledOK ? deckRecord({ layout: preziData, name: slate.options.name, scenes }) : null
         const localLook = graphic ? { deck: graphic, direction: null, style: graphic.style } : local ? { direction: local.direction, style: local.style } : null
         // A kept deck plays in its kept style, boards or not: a style the slate wears is on the
