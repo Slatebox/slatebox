@@ -21,7 +21,7 @@ const call = (name, args) => Meteor.callAsync(name, args).catch((error) => {
 
 export const placesApi = {
   /** The entries for one place on this slate (places.list). A server without places shows none. */
-  async list({ shareId, place, selection }) {
+  async list({ shareId, place }) {
     try {
       // discover: up to the place's count of "Connect X" rows for agents not connected yet.
       const answer = await call('places.list', { shareId, place, discover: true })

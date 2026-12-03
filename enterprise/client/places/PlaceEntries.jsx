@@ -31,7 +31,7 @@ import { connectHref, dismiss, dismissed, FORMAT_WORDS, placeEntries, resultOfRu
 export const PLACES_CHANGED = 'sb-places-changed'
 const errorText = (e) => e?.reason || e?.message || 'That did not work. Try again.'
 
-function usePlaceList(place, shareId, selection) {
+function usePlaceList(place, shareId) {
   const [list, setList] = useState([])
   const [tick, setTick] = useState(0)
   useEffect(() => {
@@ -44,17 +44,16 @@ function usePlaceList(place, shareId, selection) {
       window.removeEventListener('focus', again)
     }
   }, [])
-  const selectionKey = (selection || []).join(',')
   useEffect(() => {
     let live = true
     if (!shareId) { setList([]); return undefined }
-    placesApi.list({ shareId, place, selection }).then((raw) => {
+    placesApi.list({ shareId, place }).then((raw) => {
       if (!live) return
       const hidden = dismissed(window.localStorage)
       setList(placeEntries(raw, place).filter((entry) => entry.state !== 'connect' || !hidden.has(entry.id)))
     })
     return () => { live = false }
-  }, [place, shareId, selectionKey, tick]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [place, shareId, tick])
   return list
 }
 
@@ -84,7 +83,7 @@ function useOneClick({ shareId, context }) {
 }
 
 export default function PlaceEntries({ place, variant = 'items', shareId, selection = [], onItems, draw }) {
-  const entries = usePlaceList(place, shareId, selection)
+  const entries = usePlaceList(place, shareId)
   const [open, setOpen] = useState(null) // { entry, anchorEl }
   const slate = useAtomValue(currentSlate)
   // The host's own drawing (the Export dialog's), else the slate drawn on this page (the Present menu).
