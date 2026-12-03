@@ -452,6 +452,8 @@ export function createLibraryCore(deps) {
       const thread = await events.find(selectorFor, { sort: { at: -1, _id: -1 }, limit: LIBRARY_LIMITS.mineEvents }).toArray()
       out.push({ ...detail(item, true), events: threadFor(thread.reverse(), reviewer) })
     }
+    // Before publishing a slate (the publish dialog, an agent): what its presentation would be.
+    if (input.shareId) return { items: out, presentation: (await presentationOffer(principal, input)).presentation }
     return { items: out }
   }
 
@@ -944,14 +946,17 @@ export function createLibraryCore(deps) {
       if (input.kind === 'infographic' && !readRecord(slate))
         throw fail(409, 'not_infographic', 'This slate is not an infographic. Publish it as a slate, or make an infographic in Ask Slatebox first.')
       content = { kind: input.kind, slate: snapshotSlate(slate) }
-      const deck = (await publishedPresentation(slate.shareId)) || (await latestPresentation(slate.shareId, principal.userId))
+      const published = await publishedPresentation(slate.shareId)
+      const deck = published || (await latestPresentation(slate.shareId, principal.userId))
       if (input.kind === 'presentation') {
         if (!deck) throw fail(409, 'no_presentation', 'This slate has no presentation yet. Press Present to make one, then publish it.')
         content.deck = snapshotDeck(deck)
-      } else if (deck && input.withPresentation !== false) {
-        // A slate or infographic goes with its presentation, unless its author leaves it out: people can play it, and a
-        // copy brings it along.
-        content.deck = snapshotDeck(deck)
+      } else {
+        // A slate or infographic goes with its presentation only when that deck is already published, or its author
+        // asks for it (withPresentation true): an unpublished deck is never sent by default (privacy, 2026-12-03).
+        // withPresentation false leaves it out either way.
+        const sent = input.withPresentation === true ? deck : input.withPresentation === false ? null : published
+        if (sent) content.deck = snapshotDeck(sent)
       }
       item = await items.findOne({ kind: input.kind, sourceShareId: slate.shareId, authorId: principal.userId })
       if (!item) {
@@ -1404,6 +1409,22 @@ export function createLibraryCore(deps) {
     await log(item, type, await reviewerActor(principal), { message, ...(item.pendingVersion && { version: item.pendingVersion }) })
     await notify({ item: { ...item, ...set }, type, message })
     return { itemId: item._id, status: next.status, reviewStatus: next.reviewStatus }
+  }
+
+  /**
+   * What the publish dialog offers for a slate's presentation (library.mine with shareId): the deck that would go with
+   * it, its step count, and whether it is already published (then it is ticked by default; an unpublished deck is
+   * offered unticked). The same owner-or-admin rule as library.submit. → { presentation: { steps, published } | null }
+   */
+  async function presentationOffer(principal, input = {}) {
+    if (!input.shareId) throw fail(400, 'invalid_request', 'Name the slate (shareId).', { field: 'shareId' })
+    const found = await resolveSlateForUser(input.shareId, principal.userId)
+    if (!found?.canRead) throw fail(404, 'not_found', 'Slate not found or unavailable.')
+    if (!(await ownsOrAdmins(principal, found.slate))) throw fail(403, 'owner_required', 'Only the slate’s owner, or an admin of its team, can publish it to the library.')
+    const published = await publishedPresentation(found.slate.shareId)
+    const deck = published || (await latestPresentation(found.slate.shareId, principal.userId))
+    if (!deck) return { presentation: null }
+    return { presentation: { steps: deckSteps(deck), published: Boolean(published) } }
   }
 
   // ---------- board adds from the catalogue ----------

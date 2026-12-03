@@ -13,7 +13,7 @@ import { LIBRARY_KINDS, PRESENTATION_BADGE, hasPresentation, listedKinds } from 
 import { previewOf } from '../web/app/server/library/core.mjs'
 import { snapshotDeck, snapshotSlate } from '../web/app/server/library/snapshot.mjs'
 import { countLine, emptyTabText, kindTabsFor, playPath, presentationBadge, previewLabel, readGalleryQuery, tabsShown } from '../web/app/imports/ui/components/library/gallery/galleryCopy.mjs'
-import { kindFiltersFor, offersPresentation, publishDefaults, publishInput, publishKindFor } from '../web/app/imports/ui/components/library/libraryCopy.mjs'
+import { kindFiltersFor, offersPresentation, presentationChoice, publishDefaults, publishInput, publishKindFor } from '../web/app/imports/ui/components/library/libraryCopy.mjs'
 import { libraryItemHead } from '../web/app/server/library/item-meta.mjs'
 
 const visitor = { kind: 'visitor', userId: null, scopes: [] }
@@ -111,7 +111,9 @@ test('a review copy that lost its infographic is not published as one', async (t
 })
 
 test('a slate or infographic sent with its presentation says so, plays it, and a copy brings it along; leaving it out is a choice', async (t) => {
-  const decks = new Map([['remote:owner', DECK], ['demo:owner', { ...DECK, _id: 'deck2', name: 'Welcome' }]])
+  // The infographic's presentation is published (isPublished: true), so it goes by default (privacy rule: only a
+  // published deck goes without withPresentation).
+  const decks = new Map([['remote:owner', DECK], ['remote:published', DECK], ['demo:owner', { ...DECK, _id: 'deck2', name: 'Welcome' }]])
   const env = await setup(t, { decks })
   const itemId = await publish(env, { kind: 'infographic', shareId: 'remote' })
   const listed = (await env.run(visitor, 'library.list', { kind: 'infographic' })).items[0]
@@ -199,6 +201,74 @@ test('the gallery words: the Infographics tab sits between Presentations and Rec
   const fields = { ...publishDefaults({ kind: 'infographic', name: 'Remote work' }), summary: 'Hybrid now' }
   assert.equal(publishInput(fields, { shareId: 'remote' }).withPresentation, undefined)
   assert.equal(publishInput({ ...fields, withPresentation: false }, { shareId: 'remote' }).withPresentation, false)
+  assert.equal(publishInput({ ...fields, withPresentation: true }, { shareId: 'remote' }).withPresentation, true)
+})
+
+// Privacy (coordinator 2026-12-03): library.submit never sends an unpublished deck unless asked.
+const UNPUBLISHED = { ...DECK, _id: 'deck-draft', name: 'Draft deck', isPublished: false, isPublic: false }
+
+test('privacy: a slate or infographic goes with its presentation only when that deck is published, or when asked', async (t) => {
+  const sentDeck = async (env, input) => {
+    const { itemId } = await env.run(env.person('owner'), 'library.submit', { summary: 'Hybrid work', category: 'make', ...input })
+    const { reviewShareId } = await env.run(env.person('admin'), 'library.review.open', { itemId })
+    await env.run(env.person('admin'), 'library.review.approve', { itemId })
+    return { itemId, reviewShareId, deck: (await env.run(visitor, 'library.get', { itemId })).version.content.deck }
+  }
+  // Unpublished deck, no flag: not sent.
+  {
+    const env = await setup(t, { decks: new Map([['remote:owner', UNPUBLISHED]]) })
+    const { deck } = await sentDeck(env, { kind: 'infographic', shareId: 'remote' })
+    assert.equal(deck, undefined, 'an unpublished deck is never sent by default')
+  }
+  // Published deck, no flag: sent.
+  {
+    const env = await setup(t, { decks: new Map([['remote:owner', UNPUBLISHED], ['remote:published', DECK]]) })
+    const { deck } = await sentDeck(env, { kind: 'infographic', shareId: 'remote' })
+    assert.equal(deck?.name, 'Remote work, in five steps', 'the published deck goes by default')
+  }
+  // Unpublished deck, explicit true: sent (the author's own latest deck).
+  {
+    const env = await setup(t, { decks: new Map([['remote:owner', UNPUBLISHED]]) })
+    const { deck } = await sentDeck(env, { kind: 'infographic', shareId: 'remote', withPresentation: true })
+    assert.equal(deck?.name, 'Draft deck')
+    assert.equal(deck?.isPublished, undefined, 'nothing of its owner goes with it')
+  }
+  // Published deck, explicit false: not sent.
+  {
+    const env = await setup(t, { decks: new Map([['remote:owner', DECK], ['remote:published', DECK]]) })
+    const { deck } = await sentDeck(env, { kind: 'infographic', shareId: 'remote', withPresentation: false })
+    assert.equal(deck, undefined)
+  }
+})
+
+test('privacy: an agent (exec / MCP) submitting without the flag never sends an unpublished deck; the offer says what would go', async (t) => {
+  const env = await setup(t, { decks: new Map([['remote:owner', UNPUBLISHED]]) })
+  // An agent's token for the owner, as exec and the MCP server's submit_to_library act.
+  const agent = await env.world.principalFor(['slates:read', 'slates:write', 'slates:share'], 'owner')
+  // The offer (library.mine with shareId): a deck of 3 steps (its direction), not published; only the owner (or a team admin) may ask.
+  assert.deepEqual((await env.run(env.person('owner'), 'library.mine', { shareId: 'remote' })).presentation, { steps: 3, published: false })
+  assert.deepEqual((await env.run(agent, 'library.mine', { shareId: 'remote' })).presentation, { steps: 3, published: false }, 'an agent asks the same way')
+  await assert.rejects(env.run(env.person('other'), 'library.mine', { shareId: 'remote' }), (error) => [403, 404].includes(error.status))
+  assert.equal((await env.run(env.person('owner'), 'library.mine', { shareId: 'demo' })).presentation, null)
+  assert.equal('presentation' in (await env.run(env.person('owner'), 'library.mine', {})), false, 'without shareId, mine is as before')
+  // As submit_to_library sends it: no withPresentation, so no deck.
+  const { itemId } = await env.run(agent, 'library.submit', { kind: 'infographic', shareId: 'remote', summary: 'Hybrid work', category: 'make' })
+  await env.run(env.person('admin'), 'library.review.open', { itemId })
+  await env.run(env.person('admin'), 'library.review.approve', { itemId })
+  assert.equal((await env.run(visitor, 'library.get', { itemId })).version.content.deck, undefined)
+  // The declaration tells agents so.
+  assert.match(app('server/actions/library-author.mjs'), /an unpublished deck is never sent unless you pass true/)
+})
+
+test('the publish dialog: an unpublished presentation is offered unticked, a published one ticked, none is not offered', () => {
+  assert.deepEqual(presentationChoice({ presentation: { steps: 3, published: false } }), { label: 'Include your presentation (3 steps)', checked: false })
+  assert.deepEqual(presentationChoice({ presentation: { steps: 1, published: true } }), { label: 'Include your presentation (1 step)', checked: true })
+  assert.equal(presentationChoice({ presentation: null }), null)
+  assert.equal(presentationChoice(null), null)
+  const dialog = app('imports/ui/components/library/PublishDialog.jsx')
+  assert.match(dialog, /libraryApi\.presentationOffer\(\{ shareId \}\)/)
+  assert.match(dialog, /checked=\{fields\.withPresentation === true\}/, 'ticked only when chosen (or published by default)')
+  assert.match(dialog, /offersPresentation\(kind\) && deckChoice && \(/, 'no checkbox when there is no presentation')
 })
 
 test('an infographic item page names its kind and is its own canonical page; with infographics off it says nothing', () => {

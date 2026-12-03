@@ -176,10 +176,20 @@ export const PUBLISH_LINE = 'Once approved, anyone can find, copy and change it.
  */
 export const publishKindFor = (slate, infographicsOn = false) => (infographicsOn && slate?.options?.infographic?.v === 1 ? 'infographic' : 'slate')
 /**
- * Whether the publish dialog offers "Include its presentation": a slate or an infographic (a presentation is one). It is
- * on unless the person turns it off (fields.withPresentation false).
+ * Whether the publish dialog offers "Include your presentation": a slate or an infographic (a presentation is one).
  */
 export const offersPresentation = (kind) => kind === 'slate' || kind === 'infographic'
+/**
+ * The publish dialog's presentation checkbox, from library.presentationOffer: null when there is none to send; ticked
+ * by default only when the presentation is already published (an unpublished deck is never sent unless ticked).
+ * → { label, checked } | null
+ */
+export function presentationChoice(offer) {
+  const deck = offer?.presentation
+  if (!deck) return null
+  const steps = Number(deck.steps) || 0
+  return { label: `Include your presentation (${steps} ${steps === 1 ? 'step' : 'steps'})`, checked: deck.published === true }
+}
 
 /** The publish dialog's starting fields for a slate or presentation. */
 export function publishDefaults({ kind, name = '', description = '', libraryOrigin = null } = {}) {
@@ -200,7 +210,7 @@ export function publishInput(fields, { shareId }) {
     title: fields.title.trim(), summary: fields.summary.trim(),
     ...(fields.description.trim() && { description: fields.description.trim() }),
     ...(fields.note.trim() && { note: fields.note.trim() }),
-    ...(offersPresentation(fields.kind) && fields.withPresentation === false && { withPresentation: false }),
+    ...(offersPresentation(fields.kind) && typeof fields.withPresentation === 'boolean' && { withPresentation: fields.withPresentation }),
   }
 }
 

@@ -17,7 +17,7 @@ import { useTracker } from 'meteor/react-meteor-data'
 import libraryApi from '../../../api/client/library'
 import { CREDIT_HELP, CREDIT_QUESTION, needsCreditName, readCreditName } from '../../../api/common/library-model.mjs'
 import LibraryPreview from './LibraryPreview'
-import { PUBLISH_LINE, kindLabel, offersPresentation, publishDefaults, publishInput } from './libraryCopy.mjs'
+import { PUBLISH_LINE, kindLabel, offersPresentation, presentationChoice, publishDefaults, publishInput } from './libraryCopy.mjs'
 
 // "Publish to the library" for a slate (Share) or a presentation (its settings): a preview of what
 // goes, the details people find it by, and a note for the reviewer. A category is a smart component's
@@ -29,6 +29,7 @@ export default function PublishDialog({ open = false, onClose, onSubmitted = nul
   const [fields, setFields] = React.useState(() => publishDefaults({ kind, name, description, libraryOrigin }))
   const [busy, setBusy] = React.useState(false)
   const [problem, setProblem] = React.useState('')
+  const [deckChoice, setDeckChoice] = React.useState(null)
   // Signed in with no name: asked how to credit them, saved to their profile before the item is sent.
   const askName = useTracker(() => needsCreditName(Meteor.user()), [])
   const [credit, setCredit] = React.useState('')
@@ -39,6 +40,18 @@ export default function PublishDialog({ open = false, onClose, onSubmitted = nul
     if (existing) Object.assign(start, { title: existing.title || start.title, summary: existing.summary || start.summary, description: existing.description || '' })
     setFields(start)
     setProblem('')
+    setDeckChoice(null)
+    // The slate's presentation, if any: offered ticked only when it is already published.
+    let live = true
+    if (offersPresentation(kind) && shareId) {
+      libraryApi.presentationOffer({ shareId }).then((offer) => {
+        if (!live) return
+        const choice = presentationChoice(offer)
+        setDeckChoice(choice)
+        if (choice) setFields((now) => ({ ...now, withPresentation: choice.checked }))
+      }, () => {})
+    }
+    return () => { live = false }
   }, [open, kind, shareId])
   const set = (field) => (event) => setFields((now) => ({ ...now, [field]: event.target.value }))
   const what = kindLabel(kind)
@@ -80,10 +93,10 @@ export default function PublishDialog({ open = false, onClose, onSubmitted = nul
             helperText="What it is and what it holds, in one line." fullWidth />
           <TextField label="Description (optional)" value={fields.description} onChange={set('description')} multiline minRows={2}
             inputProps={{ maxLength: 2000 }} InputLabelProps={{ shrink: true }} fullWidth />
-          {offersPresentation(kind) && (
+          {offersPresentation(kind) && deckChoice && (
             <FormControlLabel
-              control={<Checkbox checked={fields.withPresentation !== false} onChange={(event) => setFields((now) => ({ ...now, withPresentation: event.target.checked }))} inputProps={{ 'data-publish-with-presentation': '' }} />}
-              label={`If this ${what} has a presentation, include it so people can play it`}
+              control={<Checkbox checked={fields.withPresentation === true} onChange={(event) => setFields((now) => ({ ...now, withPresentation: event.target.checked }))} inputProps={{ 'data-publish-with-presentation': '' }} />}
+              label={deckChoice.label}
             />
           )}
           <TextField label="Note for the reviewer (optional)" value={fields.note} onChange={set('note')} multiline minRows={2}

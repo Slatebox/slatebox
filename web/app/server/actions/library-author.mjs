@@ -88,7 +88,7 @@ export const librarySubmit = defineAction({
   id: 'library.submit',
   title: 'Submit to the library',
   description:
-    'Send something of yours for review, to be published in the shared library: a smart component or a recipe you saved (itemId; recipes: 3 a day), a slate you own or administer (shareId; kind presentation sends its deck too; a slate or infographic sends its presentation along when it has one, unless withPresentation is false; kind infographic, where infographics are turned on, takes a slate that holds an infographic, else 409 not_infographic), or a custom MCP server you connected (kind integration, integrationId: approved, it is offered to everyone in Connect an integration; its address and words become public, never your sign-in). Once approved anyone can find, use and change it, shared under CC BY 4.0. Sending a published item again proposes an update; the published version stays until the update is approved. Up to 10 a day. A guest must sign up first (403 sign_in_to_publish). The person agrees first.',
+    'Send something of yours for review, to be published in the shared library: a smart component or a recipe you saved (itemId; recipes: 3 a day), a slate you own or administer (shareId; kind presentation sends its deck too; a slate or infographic sends its presentation along only when it is already published, or when withPresentation is true; an unpublished deck is never sent by default; kind infographic, where infographics are turned on, takes a slate that holds an infographic, else 409 not_infographic), or a custom MCP server you connected (kind integration, integrationId: approved, it is offered to everyone in Connect an integration; its address and words become public, never your sign-in). Once approved anyone can find, use and change it, shared under CC BY 4.0. Sending a published item again proposes an update; the published version stays until the update is approved. Up to 10 a day. A guest must sign up first (403 sign_in_to_publish). The person agrees first.',
   scope: 'slates:share',
   principals: ['person', 'guest', 'agent'],
   confirm: true,
@@ -99,7 +99,7 @@ export const librarySubmit = defineAction({
     shareId: shareIdInput,
     ...metaInputs,
     ...integrationInputs,
-    withPresentation: { type: 'boolean', description: 'kind slate or infographic: send the slate\'s presentation along when it has one (default true), so people can play it and a copy brings it.' },
+    withPresentation: { type: 'boolean', description: 'kind slate or infographic: true sends the slate\'s presentation along (your latest deck, or its published one), so people can play it and a copy brings it; false leaves it out. Left out, only a presentation that is already published goes; an unpublished deck is never sent unless you pass true. library.mine with shareId says whether there is one and whether it is published.' },
     note: { ...messageInput, description: 'A note for the reviewer: the first message of the item\'s thread.' },
   }, ['kind']),
   output: statusOutput,

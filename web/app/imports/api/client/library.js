@@ -47,6 +47,10 @@ const libraryApi = {
   /** @param {{status?: LibraryStatus}} [input]
    *  @returns {Promise<{items: Array<LibraryItemDetail & {events: object[]}>}>} the caller's own items */
   mine: (input) => call('library.mine', input),
+  /** Before publishing a slate or infographic: its presentation, if any, and whether it is already published (library.mine with shareId).
+   *  @param {{shareId: string}} input
+   *  @returns {Promise<{presentation: {steps: number, published: boolean}|null}>} */
+  presentationOffer: ({ shareId }) => call('library.mine', { shareId }).then((answer) => ({ presentation: answer.presentation ?? null })),
   /** Use an item: a slate or presentation as a new private slate; a component on a new slate or beside a slate's boards.
    *  @param {{itemId: string, version?: number, name?: string, targetShareId?: string, expectedRevision?: number, topic?: string, mode?: 'save'|'preview'}} input
    *  @returns {Promise<{shareId: string|null, revision?: number, boardId?: string, itemId: string, version: number, canvas?: {workshop: object, origin: {x: number, y: number}}}>} */

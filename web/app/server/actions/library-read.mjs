@@ -1,5 +1,6 @@
 // The library's reads: public (published items, for anyone, cached) and the caller's own items.
 import { defineAction } from './registry.mjs'
+import { shareIdInput } from './slate-schemas.mjs'
 import { categoryInput, cursorInput, itemDetail, itemRef, itemSummary, kindInput, object, versionInput, versionOutput } from './library-schemas.mjs'
 import { LIBRARY_CATEGORIES, LIBRARY_STATUSES } from '../../imports/api/common/library-model.mjs'
 
@@ -56,8 +57,18 @@ export const libraryMine = defineAction({
   scope: 'slates:read',
   principals: ['person', 'guest', 'agent'],
   mounts: { ddp: true, http: { method: 'GET', path: '/library/mine', operationId: 'listMyLibrary' } },
-  input: object({ status: { type: 'string', enum: [...LIBRARY_STATUSES] } }),
-  output: { type: 'object', properties: { items: { type: 'array', items: { type: 'object' } } }, required: ['items'] },
+  input: object({
+    status: { type: 'string', enum: [...LIBRARY_STATUSES] },
+    shareId: { ...shareIdInput, description: 'A slate or infographic of yours you are about to publish: the answer also says whether it has a presentation (presentation), its steps and whether it is published. Only a published one goes with library.submit unless withPresentation is true.' },
+  }),
+  output: {
+    type: 'object',
+    properties: {
+      items: { type: 'array', items: { type: 'object' } },
+      presentation: { type: ['object', 'null'], properties: { steps: { type: 'integer', minimum: 0 }, published: { type: 'boolean' } }, description: 'With shareId: the slate\'s presentation that would go with it, or null when it has none.' },
+    },
+    required: ['items'],
+  },
   tool: { name: 'list_my_library', title: 'List my library items', description: 'List the smart components, slates and presentations you saved or submitted to the shared library, with where each stands in review.' },
   handler: (principal, input, { deps }) => deps.library.mine(principal, input),
 })
