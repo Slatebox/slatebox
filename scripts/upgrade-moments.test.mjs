@@ -140,3 +140,12 @@ test('the Pro and Business sheets name Slatebox Live where it is on here, and Bu
     assert.doesNotMatch(row.text, /\bAI\b|Stripe|\b(colour|organis|licence|favour)/i, row.text)
   }
 })
+
+test("AccountMenu runs every hook before its signed-out early return (React #310 on reload, 2026-12-03)", () => {
+  const src = readFileSync(new URL("../web/app/imports/ui/components/AccountMenu.jsx", import.meta.url), "utf8")
+  const body = src.slice(src.indexOf("export default function AccountMenu"))
+  const early = body.indexOf("if (!user) return null")
+  assert.ok(early > 0, "the early return is there")
+  const after = body.slice(early, body.indexOf("\n}\n", early))
+  assert.doesNotMatch(after, /\buse[A-Z]\w*\(|React\.use\w+\(/, "no hook after the early return")
+})

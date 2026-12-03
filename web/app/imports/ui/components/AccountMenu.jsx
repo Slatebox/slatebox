@@ -99,13 +99,15 @@ export default function AccountMenu({ sheet = false }) {
     if (!anchorEl || !payable || !user || isGuest || summary) return
     Meteor.callAsync(CONSTANTS.methods.meter.summary).then(next => { if (next) setSummary(next) }).catch(() => {})
   }, [anchorEl, payable, user?._id, isGuest, summary])
-  if (!user) return null
   const guest = isGuest
   const pro = menuProItem({ here: paymentsHere(), metered: metered(), guest, summary, offer, priceLabel: proPriceWords('month').label })
   // The paid funnel (growth tick 21): the menu open with its Get Slatebox Pro row is shown (once a page load), the row chosen clicked.
+  // Every hook runs before the early return below (rules of hooks: a signed-out first render then a resumed login
+  // rendered more hooks and React threw #310, blanking the app on every reload, 2026-12-03).
   const proMoment = menuProMoment(pro)
   const menuOpen = Boolean(anchorEl)
   React.useEffect(() => { if (menuOpen && proMoment) reportPrompt(proMoment, 'shown') }, [menuOpen, proMoment])
+  if (!user) return null
   const dark = (mode === 'system' ? systemMode : mode) === 'dark'
   const close = () => setAnchorEl(null)
   const go = (action) => () => { close(); action() }
