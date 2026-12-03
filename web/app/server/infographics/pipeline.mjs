@@ -1,21 +1,193 @@
 // The infographic agent pipeline (owner AppC, A4 and P2-6). See docs/infographics-contract.md §5.
-// Stub from the contract commit: signatures only.
 //
-// 1. facts:   brief + sources (URLs through the existing safe reader, pasted text, selected
-//             notes) → fact sheet (surface `infographic`, prompt infographic.facts).
-// 2. plan:    fact sheet → content JSON (prompt infographic.plan). Words and facts only.
+// 1. facts:   brief + sources (URLs through the existing safe reader, pasted text, selected notes, a slate) → fact
+//             sheet (surface `infographic`, prompt infographic.facts), checked in code (facts.mjs).
+// 2. plan:    fact sheet → content JSON (prompt infographic.plan). Words and facts only; checked (content.mjs).
 // 3. compile: compileVariants (AppA) → 3 variants.
-// 4. check:   bounding boxes (overflow, collisions, text under minTextSize, tight to the border)
-//             then one vision critique per variant (surface infographic.critique), at most
-//             CONFIG_DEFAULTS.critiqueRounds fix rounds, as Fix lists back into compile.
-// 5. land:    the picked variant as agent edits the person keeps or discards (write mode propose).
+// 4. check:   bounding boxes (check.mjs), then one vision critique per variant (surface infographic.critique), at
+//             most config.critiqueRounds fix rounds, as Fix lists back into compile.
+// 5. land:    the picked variant as agent edits the person keeps or discards (land.mjs, the create action).
+// One plan is one metered agent request (deps.metered, meter feature infographic): the fact sheet, the plan, the
+// retries and the critiques inside it. A hero picture is another (makeHero, meter feature infographic-hero).
+//
+// Pure apart from what deps brings: the tests drive it with injected models (no live provider).
+import { CONFIG_DEFAULTS, DEFAULT_FRAME, FRAME_PRESETS } from '../../imports/api/common/infographics/contract.mjs'
+import { promptRef } from '../ai-control/prompts/index.mjs'
+import { abortOf, toolArgs } from './answer.mjs'
+import { checkFacts, factsRequest, FACTS_TOOL, needsApproval } from './facts.mjs'
+import { contentFrom, contentProblems, PLAN_TOOL, planRequest, retryTurns } from './content.mjs'
+import { boxCheck, critiqueRequest, mergeFixes, readFixes, CRITIQUE_TOOL } from './check.mjs'
+import { applyPatch, editRequest, EDIT_TOOL } from './edit.mjs'
+import { gatherSources, sourceList } from './sources.mjs'
+import { heroAllowed, heroNotesOn, heroOperations, heroPrompt, heroBox } from './hero.mjs'
 
-/** → { planId, factSheet, content, unsourced: string[], variants: Array<{ variantId, themeId, layout, previewOps, problems }> } */
-export async function planInfographic(_context, _input) {
-  throw new Error('infographics: planInfographic is not built yet (AppC)')
+/** A refusal the actions turn into an API problem: status, code and a plain sentence. */
+export class InfographicError extends Error {
+  constructor(status, code, message, details) {
+    super(message)
+    this.status = status
+    this.code = code
+    if (details !== undefined) this.details = details
+  }
+}
+const fail = (status, code, message, details) => { throw new InfographicError(status, code, message, details) }
+
+export const PLAN_PROMPTS = Object.freeze(['infographic.facts', 'infographic.plan', 'infographic.critique'])
+
+async function ask(deps, principal, request, which) {
+  const response = await deps.ask(principal, request, which)
+  const stopped = abortOf(response)
+  if (stopped) fail(stopped.status, stopped.code, stopped.message)
+  return response
 }
 
-/** The optional image hero (P2-6): → { noteOps, record.hero } or a refusal ({ refused: 'cap' | 'off' | 'allowance' }). */
-export async function makeHero(_context, _input) {
-  throw new Error('infographics: makeHero is not built yet (AppC)')
+/** The fact sheet: one request, and one retry when the check dropped facts the agent can fix. */
+async function factSheet(deps, principal, { brief, sources, config }) {
+  const request = factsRequest({ brief, sources, maxFacts: config.maxFacts })
+  let args = toolArgs(await ask(deps, principal, request, 'plan'), 'facts')
+  let sheet = checkFacts(args, sources, { maxFacts: config.maxFacts })
+  if (sheet.dropped.length && args) {
+    args = toolArgs(await ask(deps, principal, retryTurns(request, args, sheet.problems, FACTS_TOOL.name), 'plan'), 'facts') || args
+    sheet = checkFacts(args, sources, { maxFacts: config.maxFacts })
+  }
+  return sheet
 }
+
+/** The content: one request, and one retry with what the checks found. */
+async function planContent(deps, principal, { brief, facts, config }) {
+  const request = planRequest({ brief, facts, config })
+  let args = toolArgs(await ask(deps, principal, request, 'plan'), 'sections')
+  let content = contentFrom(args, facts)
+  let problems = args ? contentProblems(content, { checkContent: deps.checkContent, maxSections: config.maxSections }) : ['The agent did not plan the infographic.']
+  if (problems.length) {
+    args = toolArgs(await ask(deps, principal, retryTurns(request, args, problems, PLAN_TOOL.name), 'plan'), 'sections') || args
+    content = contentFrom(args, facts)
+    problems = args ? contentProblems(content, { checkContent: deps.checkContent, maxSections: config.maxSections }) : problems
+  }
+  if (problems.length) fail(422, 'plan_unusable', 'The agent could not plan an infographic from this. Try again, or say more about what it should show.', { problems: problems.slice(0, 12) })
+  return content
+}
+
+/**
+ * The check loop for one compiled variant: the bounding boxes, then one look at the rendered page (when the server
+ * can render and the vision surface is on), at most config.critiqueRounds rounds of fixes compiled again.
+ * → { compiled, fixes, problems }
+ */
+export async function checkVariant(deps, principal, content, compiled, options, config) {
+  let fixes = []
+  let current = compiled
+  let looked = false
+  const sectionIds = content.sections.map((s) => s.id)
+  for (let round = 0; round < config.critiqueRounds; round += 1) {
+    const boxes = boxCheck(current, { sections: content.sections, minTextSize: config.minTextSize })
+    let more = boxes.fixes
+    if (!more.length && !looked && deps.render) {
+      looked = true
+      const png = await deps.render(current.operations, current.record).catch(() => null)
+      if (png) {
+        try {
+          more = readFixes(toolArgs(await ask(deps, principal, critiqueRequest({ png, sectionIds }), 'critique'), 'fixes'), sectionIds)
+        } catch (error) {
+          // the look is a help, never a gate: a refusal or a broken answer keeps the page as the box check left it
+          if (!(error instanceof InfographicError)) throw error
+          more = []
+        }
+      }
+    }
+    const merged = mergeFixes(fixes, more)
+    if (!more.length || merged.length === fixes.length && more.every((f) => fixes.some((o) => o.sectionId === f.sectionId && o.action === f.action && o.amount === f.amount))) break
+    fixes = merged
+    current = deps.compile(content, { ...options, fixes })
+  }
+  const left = boxCheck(current, { sections: content.sections, minTextSize: config.minTextSize })
+  return { compiled: current, fixes, problems: left.problems }
+}
+
+const frameOf = (id) => FRAME_PRESETS[id] ? id : DEFAULT_FRAME
+
+/**
+ * Plans an infographic. context: { principal, deps, config }. input: { brief?, text?, urls?, notes?, slate?, frame?,
+ * origin?, content? (skip facts and plan: lay out this content) }.
+ * → { planId, factSheet: { facts, checks, dropped, gaps, sources }, content, unsourced, variants: [{ variantId,
+ *     themeId, layout, why?, previewOps, fixes, problems }], warnings, prompts }
+ */
+export async function planInfographic(context, input) {
+  const { principal, deps } = context
+  const config = context.config || CONFIG_DEFAULTS
+  const frame = frameOf(input.frame)
+  let sources = []
+  let warnings = []
+  let sheet = { facts: [], checks: {}, dropped: [], gaps: [] }
+  let content = input.content
+  if (!content) {
+    ;({ sources, warnings } = await gatherSources(input, deps))
+    if (!sources.length) fail(400, 'nothing_to_read', 'Say what the infographic is about, or give a page, a document or notes to make it from.')
+    sheet = await factSheet(deps, principal, { brief: input.brief, sources, config })
+    content = await planContent(deps, principal, { brief: input.brief, facts: sheet.facts, config })
+  } else {
+    const problems = contentProblems(content, { checkContent: deps.checkContent, maxSections: config.maxSections })
+    if (problems.length) fail(422, 'invalid_content', 'That content cannot be laid out.', { problems: problems.slice(0, 12) })
+    sheet = { ...sheet, facts: content.facts }
+  }
+  const seed = Number.isInteger(input.seed) ? input.seed : 1
+  const base = { frame, origin: input.origin || { x: 0, y: 0 }, seed, ...(input.existingIds && { existingIds: input.existingIds }) }
+  const compiled = deps.compileVariants(content, base)
+  const variants = []
+  for (const [i, v] of compiled.entries()) {
+    const options = { ...base, themeId: v.themeId, layout: v.layout }
+    const checked = await checkVariant(deps, principal, content, v, options, config)
+    variants.push({
+      variantId: v.variantId || `v${i + 1}`, themeId: v.themeId, layout: v.layout,
+      ...(content.variants?.[i]?.why && { why: content.variants[i].why }),
+      previewOps: checked.compiled.operations, fixes: checked.fixes, problems: checked.problems.map((p) => p.message),
+    })
+  }
+  const prompts = (input.content ? [] : PLAN_PROMPTS).map((id) => promptRef(id))
+  const plan = {
+    content, frame, seed, brief: String(input.brief || '').slice(0, 4000),
+    factSheet: { facts: sheet.facts, checks: sheet.checks, dropped: sheet.dropped, gaps: sheet.gaps, sources: sourceList(sources) },
+    variants: variants.map(({ variantId, themeId, layout, fixes }) => ({ variantId, themeId, layout, fixes })),
+    prompts,
+  }
+  const planId = deps.plans ? await deps.plans.put(principal.userId, plan, input.planKey || null) : null
+  return { planId, factSheet: plan.factSheet, content, unsourced: needsApproval(content.facts), variants, warnings, prompts }
+}
+
+/**
+ * A change to an infographic in the person's words: the agent answers with a patch (edit_infographic), applied to
+ * the content as data. → { patch, summary }
+ */
+export async function patchFromWords(context, { content, instructions }) {
+  const { principal, deps } = context
+  const args = toolArgs(await ask(deps, principal, editRequest({ content, instructions }), 'plan'), 'summary')
+  if (!args) fail(422, 'edit_unusable', 'The agent could not tell what to change. Say it another way, or name the section.')
+  const { summary, ...patch } = args
+  return { patch, summary: String(summary || '').slice(0, 200) }
+}
+
+export { applyPatch }
+
+/**
+ * The optional image hero (P2-6) for an infographic on a slate. context: { principal, deps, config, now }.
+ * input: { slate, record, credit? }. → { operations, record (with hero) } or a refusal { refused: 'cap' | 'off' |
+ * 'allowance', message, status }.
+ */
+export async function makeHero(context, input) {
+  const { principal, deps } = context
+  const config = context.config || CONFIG_DEFAULTS
+  const { slate, record } = input
+  if (!record) return { refused: 'none', status: 404, message: 'This slate has no infographic to add a picture to.' }
+  const allowed = heroAllowed(record, config)
+  if (allowed.refused) return { ...allowed, status: allowed.refused === 'cap' ? 409 : 403 }
+  const theme = deps.themeById?.(record.themeId) || null
+  const box = heroBox(record)
+  const made = await deps.makePicture(principal, { prompt: heroPrompt(record.content, theme), width: Math.round(box.w), height: Math.round(box.h) })
+  if (made?.refused) return { refused: made.refused, status: made.status || (made.refused === 'allowance' ? 402 : 403), message: made.message, ...(made.details && { details: made.details }) }
+  const now = context.now ? context.now() : Date.now()
+  const ids = { image: deps.newId(), label: deps.newId(), credit: deps.newId() }
+  const { operations, hero } = heroOperations({ record, photo: made, model: made.model, now, ids, old: heroNotesOn(slate, record), credit: input.credit !== false, theme })
+  const next = { ...record, hero: { ...hero, regenerations: allowed.regenerations } }
+  return { operations: [...operations, { kind: 'update_slate', changes: { infographic: next } }], record: next, stored: made.key || null }
+}
+
+export { CRITIQUE_TOOL, EDIT_TOOL, PLAN_TOOL, FACTS_TOOL }
