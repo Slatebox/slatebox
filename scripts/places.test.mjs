@@ -150,6 +150,8 @@ test('an administrator\'s places are checked by the same code: a bad entry is re
 })
 
 // ---------- U2: proposeKnownWrite, shared by asking and places.run ----------
+// Gamma's known changes send fixed values too (feat/gamma-embed: 16:9 slides, anyone with the link can view;
+// dotted keys nested by nestArgs), so a place entry's card carries them as well.
 
 test('proposeKnownWrite: the notes the agent may see, fixed arguments over the entry\'s, nothing when it sees no notes', () => {
   const slate = { _id: 's', shareId: 'sh', nodes: [{ options: { id: 'n1', text: 'Launch plan', xPos: 0, yPos: 0, width: 200, height: 80 }, relationships: { associations: [] } }] }
@@ -157,7 +159,7 @@ test('proposeKnownWrite: the notes the agent may see, fixed arguments over the e
   const tool = { name: 'generate', title: 'Generate', hash: 'a'.repeat(64) }
   const doc = { name: 'Gamma', contextLevel: 'slate' }
   const made = proposeKnownWrite({ doc, write, tool, packed: packContext({ slate, level: 'slate', request: 'x' }), extra: { title: 'Q1 plan', format: 'social', inputText: 'mine' } })
-  assert.deepEqual(made.proposal.args, { title: 'Q1 plan', format: 'presentation', inputText: 'Launch plan' }, 'the entry never replaces the notes or a fixed argument')
+  assert.deepEqual(made.proposal.args, { title: 'Q1 plan', format: 'presentation', inputText: 'Launch plan', cardOptions: { dimensions: '16x9' }, sharingOptions: { externalAccess: 'view' } }, 'the entry never replaces the notes or a fixed argument')
   assert.equal(made.proposal.destructive, false)
   assert.equal(made.proposal.content.key, 'inputText')
   const none = proposeKnownWrite({ doc: { name: 'Gamma', contextLevel: 'request' }, write, tool, packed: packContext({ slate, level: 'request', request: 'x' }) })
@@ -305,7 +307,7 @@ test('places.run "Make a Gamma version": one waiting card from the slate\'s note
   assert.deepEqual(w.calls, [], 'no credits spent before approval')
   const card = w.outside.rows.find((r) => r.kind === 'card')
   assert.equal(card.state, 'waiting')
-  assert.deepEqual(card.args, { title: 'Q1 plan', format: 'presentation', inputText: 'Launch plan\n\nPricing: free for teams' })
+  assert.deepEqual(card.args, { title: 'Q1 plan', format: 'presentation', inputText: 'Launch plan\n\nPricing: free for teams', cardOptions: { dimensions: '16x9' }, sharingOptions: { externalAccess: 'view' } })
   assert.deepEqual([card.origin, card.entryId, card.place], ['place', 'gamma.gamma-deck', 'present.menu'])
   assert.equal(card.label, 'Make Gamma presentation')
   assert.match(cardText(card), /Approving uses your Gamma credits/)
@@ -324,7 +326,7 @@ test('a run with the selection sends the selected notes only, when the agent may
   const w = world({ contextLevel: 'selection' })
   await w.service.placesRun(w.ada, { shareId: 'shareP', entryId: 'gamma.gamma-doc', selection: ['n2'] })
   const card = w.outside.rows.find((r) => r.kind === 'card')
-  assert.deepEqual(card.args, { title: 'Q1 plan', format: 'document', inputText: 'Pricing: free for teams' })
+  assert.deepEqual(card.args, { title: 'Q1 plan', format: 'document', inputText: 'Pricing: free for teams', sharingOptions: { externalAccess: 'view' } })
   assert.match(card.preview.more.join(' '), /the selected note/)
 })
 

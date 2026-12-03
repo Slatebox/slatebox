@@ -252,8 +252,9 @@ test('Connect rows: "Connect Gamma", what it would offer, its Integrations page 
   assert.equal(rowLabel(c), 'Connect Gamma')
   assert.equal(rowHint(c), 'Not connected yet')
   assert.equal(rowLabel(readEntry(gamma)), 'Make a Gamma version')
-  assert.equal(connectHref(c), '/integrations?tab=connected&open=gamma')
-  assert.equal(connectHref(readEntry({ ...drive, state: 'connect' })), '/integrations?tab=connected&open=google', 'the Drive card is the Google tile')
+  // no tab: /integrations picks its opening tab (fix/integrations-default-tab); open= opens the tile's sheet
+  assert.equal(connectHref(c), '/integrations?open=gamma')
+  assert.equal(connectHref(readEntry({ ...drive, state: 'connect' })), '/integrations?open=google', 'the Drive card is the Google tile')
   const store = new Map()
   const storage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) }
   assert.equal(dismissed(storage).size, 0)
