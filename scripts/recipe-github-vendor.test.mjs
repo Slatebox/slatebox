@@ -10,7 +10,8 @@ import { test } from 'node:test'
 import { githubSignature, verifyGithubSignature } from '../enterprise/server/recipes/vendors/github/verify.mjs'
 import { githubRoutes, openState, signState, triggerOf } from '../enterprise/server/recipes/vendors/github/routes.mjs'
 import { appJwt, createInstallationTokens } from '../enterprise/server/recipes/vendors/github/app.mjs'
-import { createGithubClient, createInstallationGate } from '../enterprise/server/recipes/vendors/github/client.mjs'
+import { createGithubClient, createInstallationGate, GITHUB_LIMITS } from '../enterprise/server/recipes/vendors/github/client.mjs'
+import { isRetryable } from '../enterprise/server/recipes/queue.mjs'
 import { createGithubStores, memoryCollection } from '../enterprise/server/recipes/vendors/github/store.mjs'
 import { createVendor, READ_CALLS } from '../enterprise/server/recipes/vendors/github/index.mjs'
 import { appManifest } from '../enterprise/server/recipes/vendors/github/app-settings.mjs'
@@ -330,6 +331,63 @@ test('the client: the installation gate, GitHub\'s own remaining count, a token 
   await c3.repo('acme/api')
   await assert.rejects(c3.repo('acme/api'), (e) => e.code === 'budget')
   await assert.rejects(client.repo('not a repo'), (e) => e.code === 'invalid_repo')
+})
+
+test('the client: a body read that times out is a retryable GitHub error (not a raw TimeoutError), the tarball gets its own longer limit, a stopped run is 499', async () => {
+  const timedOut = () => new DOMException('The operation was aborted due to timeout', 'TimeoutError')
+  // The headers arrive; the body never finishes (a slow ~20 MB tarball).
+  const slowBody = async () => ({
+    status: 200, ok: true, headers: new Headers(),
+    arrayBuffer: async () => { throw timedOut() },
+    json: async () => { throw timedOut() },
+  })
+  const client = createGithubClient({ fetch: slowBody, installationId: '1', token: async () => 't' })
+  for (const attempt of [() => client.tarball('acme/api', 'main'), () => client.repo('acme/api')]) {
+    const error = await attempt().then(() => null, (e) => e)
+    assert.equal(error?.name, 'GithubError', 'never the raw DOMException')
+    assert.equal(error.status, 503)
+    assert.equal(error.code, 'timeout')
+    assert.equal(error.retryable, true)
+    assert.equal(isRetryable(error), true, 'the queue retries it instead of counting it toward the pause')
+  }
+  // The raw DOMException is what used to leak, and the queue would not retry it.
+  assert.equal(isRetryable(timedOut()), false)
+  // A connection dropped mid-body is a retryable network error.
+  const dropped = async () => ({ status: 200, ok: true, headers: new Headers(), json: async () => { throw new TypeError('terminated') } })
+  await assert.rejects(createGithubClient({ fetch: dropped, installationId: '1', token: async () => 't' }).repo('acme/api'),
+    (e) => e.name === 'GithubError' && e.status === 503 && e.code === 'network' && e.retryable === true && isRetryable(e))
+
+  // The tarball's own limit: 120 s, every other call 20 s.
+  const github = createFakeGithub()
+  github.addRepo('acme/api', { files: { 'a.ts': 'export const a = 1\n' } })
+  const asked = []
+  const realTimeout = AbortSignal.timeout
+  AbortSignal.timeout = (ms) => { asked.push(ms); return realTimeout.call(AbortSignal, ms) }
+  try {
+    const c = createGithubClient({ fetch: github.fetch, installationId: '1', token: async () => 't' })
+    await c.repo('acme/api')
+    await c.tarball('acme/api', 'main')
+  } finally {
+    AbortSignal.timeout = realTimeout
+  }
+  assert.equal(GITHUB_LIMITS.timeoutMs, 20000)
+  assert.equal(GITHUB_LIMITS.tarballTimeoutMs, 120000)
+  assert.deepEqual(asked, [GITHUB_LIMITS.timeoutMs, GITHUB_LIMITS.tarballTimeoutMs])
+
+  // The run stopped while the body was downloading: 499, not retried.
+  const run = new AbortController()
+  const stopping = async () => ({
+    status: 200, ok: true, headers: new Headers(),
+    arrayBuffer: async () => { run.abort(); throw new DOMException('This operation was aborted', 'AbortError') },
+  })
+  await assert.rejects(createGithubClient({ fetch: stopping, installationId: '1', token: async () => 't', signal: run.signal }).tarball('acme/api', 'main'),
+    (e) => e.name === 'GithubError' && e.status === 499 && e.code === 'aborted' && e.retryable === false)
+  // ...and stopped before the request: still 499.
+  const stopped = new AbortController()
+  stopped.abort()
+  const refuses = async (url, init) => { init.signal.throwIfAborted(); return github.fetch(url, init) }
+  await assert.rejects(createGithubClient({ fetch: refuses, installationId: '1', token: async () => 't', signal: stopped.signal }).repo('acme/api'),
+    (e) => e.status === 499 && e.code === 'aborted')
 })
 
 function vendorWorld({ master = loadMasterKey({ SLATEBOX_KEY_ENCRYPTION_KEY: randomBytes(32).toString('base64') }) } = {}) {

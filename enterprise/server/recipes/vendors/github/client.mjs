@@ -5,14 +5,14 @@
 //   - counts against the run's vendor budget (budget.spend('vendorCalls', 1) === false ends it: code budget)
 //   - passes the per-installation gate: 5,000 calls an hour shared by every recipe on that
 //     installation, and what GitHub says is left (x-ratelimit-remaining) with a reserve of 100
-//   - takes the run's AbortSignal and a 20 s timeout
+//   - takes the run's AbortSignal and a 20 s timeout (the tarball: 120 s), over the request AND the body read
 //   - refreshes the token once on a 401
 // Errors carry { status, code, retryable } and never a token, a body or file contents.
 import { readTarball } from './tar.mjs'
 import { GITHUB_API, USER_AGENT } from './app.mjs'
 
 export const GITHUB_LIMITS = Object.freeze({
-  perInstallationHour: 5000, reserve: 100, timeoutMs: 20000, tarballBytes: 300 * 1024 * 1024,
+  perInstallationHour: 5000, reserve: 100, timeoutMs: 20000, tarballTimeoutMs: 120000, tarballBytes: 300 * 1024 * 1024,
   filePages: 30, commentPages: 10, pageSize: 100, compareFiles: 300,
 })
 const REPO = /^[A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100}$/
@@ -54,6 +54,16 @@ export function createInstallationGate({ now = () => Date.now(), limit = GITHUB_
   }
 }
 
+/**
+ * A failed request or body read, as a GithubError: the run stopping is 499 (not retried); a timeout or a
+ * dropped connection is 503 and retryable. Never the raw DOMException TimeoutError (code 23), which the
+ * queue does not retry and so counts toward pausing the recipe.
+ */
+function unreachable(error, signal) {
+  if (signal?.aborted) return new GithubError('The run was stopped.', { status: 499, code: 'aborted' })
+  return new GithubError('GitHub could not be reached.', { status: 503, code: error?.name === 'TimeoutError' ? 'timeout' : 'network', retryable: true })
+}
+
 const seg = (path) => `${path}`.split('/').map(encodeURIComponent).join('/')
 const checkRepo = (repo) => {
   if (!REPO.test(`${repo}`)) throw new GithubError('That is not a repository name (owner/name).', { status: 400, code: 'invalid_repo' })
@@ -66,13 +76,13 @@ const checkRepo = (repo) => {
 export function createGithubClient({ fetch = globalThis.fetch, apiBase = GITHUB_API, installationId, token, refresh = token, gate, budget = null, signal = null }) {
   const stats = { calls: 0 }
 
-  async function call(method, path, { query, body, accept = 'application/vnd.github+json', raw = false, allow404 = false, retried = false } = {}) {
+  async function call(method, path, { query, body, accept = 'application/vnd.github+json', raw = false, allow404 = false, retried = false, timeoutMs = GITHUB_LIMITS.timeoutMs } = {}) {
     if (budget?.spend && budget.spend('vendorCalls', 1) === false) throw new GithubError('This run used its GitHub calls.', { status: 429, code: 'budget' })
     if (gate && !gate.take(installationId)) throw new GithubError('GitHub calls for this installation are used up for the hour.', { status: 429, code: 'rate_limited', retryable: true })
     stats.calls += 1
     const url = new URL(`${apiBase}${path}`)
     for (const [k, v] of Object.entries(query || {})) if (v !== undefined && v !== null) url.searchParams.set(k, String(v))
-    const timeout = AbortSignal.timeout(GITHUB_LIMITS.timeoutMs)
+    const timeout = AbortSignal.timeout(timeoutMs)
     const signals = signal ? AbortSignal.any([signal, timeout]) : timeout
     let res
     try {
@@ -90,18 +100,23 @@ export function createGithubClient({ fetch = globalThis.fetch, apiBase = GITHUB_
         ...(body !== undefined && { body: JSON.stringify(body) }),
       })
     } catch (error) {
-      if (signal?.aborted) throw new GithubError('The run was stopped.', { status: 499, code: 'aborted' })
-      throw new GithubError('GitHub could not be reached.', { status: 503, code: error?.name === 'TimeoutError' ? 'timeout' : 'network', retryable: true })
+      throw unreachable(error, signal)
     }
     gate?.observe?.(installationId, res.headers)
-    if (res.status === 401 && !retried) return call(method, path, { query, body, accept, raw, allow404, retried: true })
+    if (res.status === 401 && !retried) return call(method, path, { query, body, accept, raw, allow404, retried: true, timeoutMs })
     if (res.status === 404 && allow404) return null
     if ((res.status === 403 || res.status === 429) && (res.headers.get('x-ratelimit-remaining') === '0' || res.headers.get('retry-after')))
       throw new GithubError('GitHub asked Slatebox to slow down.', { status: 429, code: 'rate_limited', retryable: true })
     if (res.status === 401) throw Object.assign(new GithubError('The GitHub App installation no longer answers. Install Slatebox on GitHub again.', { status: 401, code: 'sign_in_needed' }), { name: 'SignInNeeded' })
     if (!res.ok) throw new GithubError(`GitHub answered ${res.status}.`, { status: res.status, code: res.status === 404 ? 'not_found' : res.status === 422 ? 'github_refused' : 'github_failed', retryable: res.status >= 500 })
-    if (raw) return new Uint8Array(await res.arrayBuffer())
-    return res.status === 204 ? null : res.json()
+    if (res.status === 204 && !raw) return null
+    // The same signal (and timeout) covers the body: a slow download times out here, not in fetch().
+    try {
+      return raw ? new Uint8Array(await res.arrayBuffer()) : await res.json()
+    } catch (error) {
+      if (error?.name === 'SyntaxError') throw error // a body that is not JSON is not a dropped connection
+      throw unreachable(error, signal)
+    }
   }
 
   const paged = async (path, query, pages, pick = (d) => d) => {
@@ -149,7 +164,7 @@ export function createGithubClient({ fetch = globalThis.fetch, apiBase = GITHUB_
     },
     /** The repository at a ref, only the paths want() keeps (1 call). */
     async tarball(repo, ref, { want, maxFileBytes } = {}) {
-      const bytes = await call('GET', `/repos/${seg(checkRepo(repo))}/tarball/${encodeURIComponent(ref)}`, { raw: true, accept: 'application/vnd.github+json' })
+      const bytes = await call('GET', `/repos/${seg(checkRepo(repo))}/tarball/${encodeURIComponent(ref)}`, { raw: true, accept: 'application/vnd.github+json', timeoutMs: GITHUB_LIMITS.tarballTimeoutMs })
       if (bytes.length > GITHUB_LIMITS.tarballBytes) throw new GithubError('The repository is too large to read at once.', { status: 413, code: 'too_large' })
       return readTarball(bytes, { want, maxFileBytes })
     },
