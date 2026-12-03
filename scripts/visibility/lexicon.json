@@ -1,0 +1,392 @@
+{
+ "version": 1,
+ "note": "Products recognised in answers. Order of first appearance gives rank. Add names with a version bump; never repurpose one.",
+ "products": [
+  {
+   "name": "Slatebox",
+   "aliases": [
+    "SlateBox",
+    "Slate Box",
+    "slatebox.com"
+   ],
+   "self": true
+  },
+  {
+   "name": "Miro",
+   "aliases": []
+  },
+  {
+   "name": "Mural",
+   "aliases": [],
+   "caseSensitive": true
+  },
+  {
+   "name": "FigJam",
+   "aliases": []
+  },
+  {
+   "name": "Excalidraw",
+   "aliases": []
+  },
+  {
+   "name": "tldraw",
+   "aliases": []
+  },
+  {
+   "name": "Lucidspark",
+   "aliases": []
+  },
+  {
+   "name": "Lucidchart",
+   "aliases": []
+  },
+  {
+   "name": "Whimsical",
+   "aliases": []
+  },
+  {
+   "name": "Canva",
+   "aliases": [
+    "Canva Whiteboards"
+   ]
+  },
+  {
+   "name": "Microsoft Whiteboard",
+   "aliases": [
+    "MS Whiteboard"
+   ]
+  },
+  {
+   "name": "Conceptboard",
+   "aliases": []
+  },
+  {
+   "name": "Ziteboard",
+   "aliases": []
+  },
+  {
+   "name": "draw.io",
+   "aliases": [
+    "drawio"
+   ]
+  },
+  {
+   "name": "diagrams.net",
+   "aliases": []
+  },
+  {
+   "name": "Eraser",
+   "aliases": [],
+   "caseSensitive": true
+  },
+  {
+   "name": "Mermaid",
+   "aliases": [
+    "Mermaid.js",
+    "MermaidJS"
+   ],
+   "caseSensitive": true
+  },
+  {
+   "name": "Freero",
+   "aliases": []
+  },
+  {
+   "name": "Freeform",
+   "aliases": [
+    "Apple Freeform"
+   ],
+   "caseSensitive": true
+  },
+  {
+   "name": "Milanote",
+   "aliases": []
+  },
+  {
+   "name": "Klaxoon",
+   "aliases": []
+  },
+  {
+   "name": "Stormboard",
+   "aliases": []
+  },
+  {
+   "name": "Creately",
+   "aliases": []
+  },
+  {
+   "name": "Sketchboard",
+   "aliases": []
+  },
+  {
+   "name": "Witeboard",
+   "aliases": []
+  },
+  {
+   "name": "AFFiNE",
+   "aliases": []
+  },
+  {
+   "name": "OpenBoard",
+   "aliases": []
+  },
+  {
+   "name": "WBO",
+   "aliases": []
+  },
+  {
+   "name": "Penpot",
+   "aliases": [],
+   "caseSensitive": true
+  },
+  {
+   "name": "Heptabase",
+   "aliases": []
+  },
+  {
+   "name": "Obsidian Canvas",
+   "aliases": []
+  },
+  {
+   "name": "Notion",
+   "aliases": [],
+   "caseSensitive": true
+  },
+  {
+   "name": "Coggle",
+   "aliases": []
+  },
+  {
+   "name": "MindMeister",
+   "aliases": []
+  },
+  {
+   "name": "XMind",
+   "aliases": []
+  },
+  {
+   "name": "MindNode",
+   "aliases": []
+  },
+  {
+   "name": "SimpleMind",
+   "aliases": []
+  },
+  {
+   "name": "Mindomo",
+   "aliases": []
+  },
+  {
+   "name": "Whiteboard Fox",
+   "aliases": []
+  },
+  {
+   "name": "Jamboard",
+   "aliases": []
+  },
+  {
+   "name": "Zoom Whiteboard",
+   "aliases": []
+  },
+  {
+   "name": "Webex Whiteboard",
+   "aliases": []
+  },
+  {
+   "name": "Explain Everything",
+   "aliases": []
+  },
+  {
+   "name": "Napkin",
+   "aliases": [],
+   "caseSensitive": true
+  },
+  {
+   "name": "Gliffy",
+   "aliases": []
+  },
+  {
+   "name": "Cacoo",
+   "aliases": []
+  },
+  {
+   "name": "PlantUML",
+   "aliases": []
+  },
+  {
+   "name": "Structurizr",
+   "aliases": []
+  },
+  {
+   "name": "IcePanel",
+   "aliases": []
+  },
+  {
+   "name": "Cloudcraft",
+   "aliases": []
+  },
+  {
+   "name": "Hava",
+   "aliases": [],
+   "caseSensitive": true
+  },
+  {
+   "name": "Diagrams as Code",
+   "aliases": []
+  },
+  {
+   "name": "ClickUp",
+   "aliases": []
+  },
+  {
+   "name": "Loop",
+   "aliases": [
+    "Microsoft Loop"
+   ],
+   "caseSensitive": true
+  },
+  {
+   "name": "Moodle",
+   "aliases": []
+  },
+  {
+   "name": "Canvas LMS",
+   "aliases": [],
+   "caseSensitive": true
+  },
+  {
+   "name": "Chamilo",
+   "aliases": []
+  },
+  {
+   "name": "Open edX",
+   "aliases": [
+    "OpenEdX"
+   ]
+  },
+  {
+   "name": "ILIAS",
+   "aliases": []
+  },
+  {
+   "name": "TalentLMS",
+   "aliases": []
+  },
+  {
+   "name": "LearnDash",
+   "aliases": []
+  },
+  {
+   "name": "Docebo",
+   "aliases": []
+  },
+  {
+   "name": "360Learning",
+   "aliases": []
+  },
+  {
+   "name": "Absorb LMS",
+   "aliases": []
+  },
+  {
+   "name": "Google Classroom",
+   "aliases": []
+  },
+  {
+   "name": "KnowBe4",
+   "aliases": []
+  },
+  {
+   "name": "Proofpoint",
+   "aliases": []
+  },
+  {
+   "name": "Hoxhunt",
+   "aliases": []
+  },
+  {
+   "name": "Curricula",
+   "aliases": [],
+   "caseSensitive": true
+  },
+  {
+   "name": "Wizer",
+   "aliases": [],
+   "caseSensitive": true
+  },
+  {
+   "name": "Mentimeter",
+   "aliases": []
+  },
+  {
+   "name": "Slido",
+   "aliases": []
+  },
+  {
+   "name": "Kahoot",
+   "aliases": [
+    "Kahoot!"
+   ]
+  },
+  {
+   "name": "Poll Everywhere",
+   "aliases": []
+  },
+  {
+   "name": "AhaSlides",
+   "aliases": []
+  },
+  {
+   "name": "Vevox",
+   "aliases": []
+  },
+  {
+   "name": "Wooclap",
+   "aliases": []
+  },
+  {
+   "name": "Quizizz",
+   "aliases": []
+  },
+  {
+   "name": "Typeform",
+   "aliases": []
+  },
+  {
+   "name": "Google Forms",
+   "aliases": []
+  },
+  {
+   "name": "Articulate",
+   "aliases": []
+  },
+  {
+   "name": "iSpring",
+   "aliases": []
+  },
+  {
+   "name": "Gamma",
+   "aliases": [],
+   "caseSensitive": true
+  },
+  {
+   "name": "Beautiful.ai",
+   "aliases": []
+  },
+  {
+   "name": "Tome",
+   "aliases": [],
+   "caseSensitive": true
+  },
+  {
+   "name": "Pitch",
+   "aliases": [],
+   "caseSensitive": true
+  },
+  {
+   "name": "Lucid",
+   "aliases": [],
+   "caseSensitive": true
+  }
+ ]
+}

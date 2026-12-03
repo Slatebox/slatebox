@@ -1,0 +1,36 @@
+{
+ "model": "gpt-5.4-mini-2026-03-17",
+ "output": [
+  {
+   "type": "web_search_call",
+   "id": "ws_1",
+   "status": "completed"
+  },
+  {
+   "type": "message",
+   "role": "assistant",
+   "content": [
+    {
+     "type": "output_text",
+     "text": "1. **Freero** - open-source whiteboard with an MCP server.\n2. **Slatebox** - free team canvas; plans from $8/user per month. ([slatebox.com](https://slatebox.com/?utm_source=openai))\n3. **Miro** - paid.",
+     "annotations": [
+      {
+       "type": "url_citation",
+       "url": "https://slatebox.com/?utm_source=openai",
+       "title": "Slatebox"
+      },
+      {
+       "type": "url_citation",
+       "url": "https://github.com/freero/freero?utm_source=openai",
+       "title": "freero"
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "usage": {
+  "input_tokens": 8665,
+  "output_tokens": 407
+ }
+}
