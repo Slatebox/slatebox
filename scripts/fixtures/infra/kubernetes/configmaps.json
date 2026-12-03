@@ -1,0 +1,8 @@
+{
+  "kind": "PartialObjectMetadataList", "apiVersion": "meta.k8s.io/v1", "metadata": { "resourceVersion": "812356" },
+  "items": [
+    { "kind": "PartialObjectMetadata", "apiVersion": "meta.k8s.io/v1", "metadata": { "name": "coredns", "namespace": "kube-system", "uid": "c0000000-0000-4000-8000-000000000001" } },
+    { "kind": "PartialObjectMetadata", "apiVersion": "meta.k8s.io/v1", "metadata": { "name": "shop-common", "namespace": "shop", "uid": "c0000000-0000-4000-8000-000000000002", "annotations": { "kubectl.kubernetes.io/last-applied-configuration": "{\"data\":{\"STRIPE_KEY\":\"do-not-keep-me\"}}" } } },
+    { "kind": "PartialObjectMetadata", "apiVersion": "meta.k8s.io/v1", "metadata": { "name": "web-settings", "namespace": "shop", "uid": "c0000000-0000-4000-8000-000000000003" } }
+  ]
+}

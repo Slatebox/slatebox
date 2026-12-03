@@ -1,0 +1,8 @@
+{
+  "kind": "DaemonSetList", "apiVersion": "apps/v1", "metadata": { "resourceVersion": "812352" },
+  "items": [
+    { "metadata": { "name": "aws-node", "namespace": "kube-system", "labels": { "k8s-app": "aws-node" } },
+      "spec": { "selector": { "matchLabels": { "k8s-app": "aws-node" } }, "template": { "metadata": { "labels": { "k8s-app": "aws-node" } }, "spec": { "containers": [{ "name": "aws-node", "image": "602401143452.dkr.ecr.eu-west-1.amazonaws.com/amazon-k8s-cni:v1.18.5" }] } } },
+      "status": { "desiredNumberScheduled": 3, "numberReady": 3 } }
+  ]
+}

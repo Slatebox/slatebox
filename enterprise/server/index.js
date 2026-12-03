@@ -29,6 +29,7 @@ import { slackRecipeIngest } from './recipes/vendors/slack/hand-off.mjs'
 import { signInRoutes } from './routes.mjs'
 import { registerTeamAddresses } from '../team-addresses/index.mjs'
 import { registerRecipes } from './recipes/index.mjs'
+import { registerInfraKubernetes } from './infra/kubernetes/index.mjs'
 import { registerLive } from './live/index.mjs'
 import { registerConnectHub, registerConnectInstall } from './connect-hub/index.mjs'
 import { registerAgentPolicy } from './agent-policy/index.mjs'
@@ -53,6 +54,9 @@ export function register(api, context) {
   registerTeamLearning(api)
   // Recipes: agents that keep a project's slates up to date (./recipes). Their own switches.
   registerRecipes(api, context)
+  // Kubernetes clusters for Living architecture's infrastructure view (./infra/kubernetes): a read-only
+  // reporter in the cluster posts snapshots out. Off unless settings.infra.kubernetes.enabled.
+  registerInfraKubernetes(api, context)
   // the connector service once it runs (null while invited agents are off: their kill switch)
   let started = null
   // Slatebox Live: the agent that builds a slate from a call (./live). Its own switch (settings.live.enabled).

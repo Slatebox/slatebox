@@ -1,0 +1,10 @@
+{
+  "kind": "StatefulSetList", "apiVersion": "apps/v1", "metadata": { "resourceVersion": "812351" },
+  "items": [
+    { "metadata": { "name": "postgres", "namespace": "data", "labels": { "app": "postgres" } },
+      "spec": { "replicas": 1, "serviceName": "postgres", "selector": { "matchLabels": { "app": "postgres" } },
+        "template": { "metadata": { "labels": { "app": "postgres" } }, "spec": { "containers": [{ "name": "postgres", "image": "postgres:16.4", "ports": [{ "containerPort": 5432 }], "env": [{ "name": "POSTGRES_PASSWORD", "valueFrom": { "secretKeyRef": { "name": "pg", "key": "password" } } }] }] } },
+        "volumeClaimTemplates": [{ "metadata": { "name": "data-postgres-0" }, "spec": { "accessModes": ["ReadWriteOnce"], "resources": { "requests": { "storage": "50Gi" } } } }] },
+      "status": { "replicas": 1, "readyReplicas": 1 } }
+  ]
+}

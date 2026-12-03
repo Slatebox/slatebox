@@ -1,0 +1,8 @@
+{
+  "kind": "DeploymentList", "apiVersion": "apps/v1", "metadata": { "resourceVersion": "812350" },
+  "items": [
+    { "metadata": { "name": "api", "namespace": "shop", "labels": { "app.kubernetes.io/name": "api" } },
+      "spec": { "replicas": 2, "selector": { "matchLabels": { "app.kubernetes.io/name": "api" } }, "template": { "metadata": { "labels": { "app.kubernetes.io/name": "api" } }, "spec": { "containers": [{ "name": "api", "image": "ghcr.io/example/shop-api:5.0.0", "ports": [{ "containerPort": 8080 }], "envFrom": [{ "configMapRef": { "name": "shop-common" } }] }] } } },
+      "status": { "replicas": 2, "readyReplicas": 1 } }
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "kind": "ServiceList", "apiVersion": "v1", "metadata": { "resourceVersion": "812353" },
+  "items": [
+    { "metadata": { "name": "kubernetes", "namespace": "default", "labels": { "component": "apiserver", "provider": "kubernetes" } }, "spec": { "type": "ClusterIP", "clusterIP": "172.20.0.1", "ports": [{ "name": "https", "port": 443, "targetPort": 443, "protocol": "TCP" }] } },
+    { "metadata": { "name": "web", "namespace": "shop" }, "spec": { "type": "LoadBalancer", "clusterIP": "172.20.10.4", "selector": { "app.kubernetes.io/name": "web" }, "ports": [{ "name": "http", "port": 80, "targetPort": 3000, "protocol": "TCP", "nodePort": 31080 }] },
+      "status": { "loadBalancer": { "ingress": [{ "hostname": "a1b2c3d4e5f6-123456789.eu-west-1.elb.amazonaws.com" }] } } },
+    { "metadata": { "name": "api", "namespace": "shop" }, "spec": { "type": "ClusterIP", "clusterIP": "172.20.10.5", "selector": { "app.kubernetes.io/name": "api" }, "ports": [{ "name": "http", "port": 8080, "targetPort": "http", "protocol": "TCP" }] } },
+    { "metadata": { "name": "postgres", "namespace": "data" }, "spec": { "type": "ClusterIP", "clusterIP": "None", "selector": { "app": "postgres" }, "ports": [{ "port": 5432, "targetPort": 5432 }] } },
+    { "metadata": { "name": "kube-dns", "namespace": "kube-system", "labels": { "k8s-app": "kube-dns" } }, "spec": { "type": "ClusterIP", "selector": { "k8s-app": "kube-dns" }, "ports": [{ "name": "dns", "port": 53, "protocol": "UDP" }] } }
+  ]
+}

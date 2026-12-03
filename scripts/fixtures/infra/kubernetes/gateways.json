@@ -1,0 +1,6 @@
+{
+  "kind": "GatewayList", "apiVersion": "gateway.networking.k8s.io/v1", "metadata": { "resourceVersion": "812355" },
+  "items": [
+    { "metadata": { "name": "public", "namespace": "shop" }, "spec": { "gatewayClassName": "amazon-vpc-lattice", "listeners": [{ "name": "https", "protocol": "HTTPS", "port": 443, "hostname": "*.example.com", "tls": { "certificateRefs": [{ "name": "wildcard-tls" }] } }] } }
+  ]
+}

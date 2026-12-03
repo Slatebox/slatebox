@@ -1,0 +1,7 @@
+# Copyright (c) 2026 Slatebox LLC. Licensed under the Slatebox Enterprise License (enterprise/LICENSE).
+apiVersion: v2
+name: slatebox-agent
+description: Slatebox read-only cluster reporter. Reads names, workloads, services and routing (never Secrets, never ConfigMap contents) and posts snapshots out to Slatebox.
+type: application
+version: 0.1.0
+appVersion: "0.1.0"

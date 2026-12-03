@@ -1,0 +1,24 @@
+# Copyright (c) 2026 Slatebox LLC. Licensed under the Slatebox Enterprise License (enterprise/LICENSE).
+# Install (the token comes from Slatebox: Connect a cluster, then "Install with Helm"):
+#   helm install slatebox-agent enterprise/infra-agent/kubernetes/chart \
+#     --namespace slatebox-agent --create-namespace \
+#     --set slatebox.snapshotUrl=https://app.slatebox.com/infra/k8s/snapshots \
+#     --set slatebox.clusterName=prod-eu --set-file slatebox.token=./slatebox-token.txt
+slatebox:
+  snapshotUrl: ""
+  clusterName: ""
+  # the reporter token Slatebox showed once; or name an existing Secret (key "token") instead
+  token: ""
+  existingSecret: ""
+  intervalSeconds: 300
+image:
+  repository: ghcr.io/slatebox/k8s-reporter
+  tag: "0.1.0"
+  pullPolicy: IfNotPresent
+resources:
+  requests:
+    cpu: 10m
+    memory: 48Mi
+  limits:
+    cpu: 200m
+    memory: 192Mi

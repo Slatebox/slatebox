@@ -1,0 +1,9 @@
+{
+  "kind": "NamespaceList", "apiVersion": "v1", "metadata": { "resourceVersion": "812345" },
+  "items": [
+    { "metadata": { "name": "default", "uid": "6b1c0d1e-0000-4000-8000-000000000001", "labels": { "kubernetes.io/metadata.name": "default" } }, "spec": { "finalizers": ["kubernetes"] }, "status": { "phase": "Active" } },
+    { "metadata": { "name": "kube-system", "uid": "6b1c0d1e-0000-4000-8000-000000000002", "labels": { "kubernetes.io/metadata.name": "kube-system" } }, "status": { "phase": "Active" } },
+    { "metadata": { "name": "shop", "uid": "6b1c0d1e-0000-4000-8000-000000000003", "labels": { "kubernetes.io/metadata.name": "shop", "app.kubernetes.io/part-of": "shop" }, "annotations": { "owner": "team-shop@example.com" } }, "status": { "phase": "Active" } },
+    { "metadata": { "name": "data", "uid": "6b1c0d1e-0000-4000-8000-000000000004", "labels": { "kubernetes.io/metadata.name": "data" } }, "status": { "phase": "Active" } }
+  ]
+}

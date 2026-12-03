@@ -1,0 +1,6 @@
+{
+  "kind": "PersistentVolumeClaimList", "apiVersion": "v1", "metadata": { "resourceVersion": "812357" },
+  "items": [
+    { "metadata": { "name": "data-postgres-0", "namespace": "data" }, "spec": { "accessModes": ["ReadWriteOnce"], "storageClassName": "gp3", "resources": { "requests": { "storage": "50Gi" } }, "volumeName": "pvc-0001" }, "status": { "phase": "Bound", "capacity": { "storage": "50Gi" } } }
+  ]
+}
