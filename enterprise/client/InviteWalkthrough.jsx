@@ -226,6 +226,8 @@ export default function InviteWalkthrough({ open, onClose, shareId = null, slate
   const [orgDomain, setOrgDomain] = useState('')
   const [orgProblem, setOrgProblem] = useState('')
   const pending = useRef(null)
+  // The sign-in window reads closed while the server still waits: maybe closed, maybe only cut off by its page.
+  const [windowGone, setWindowGone] = useState(false)
   const [address, setAddress] = useState('')
   const [found, setFound] = useState(null)
   const [name, setName] = useState('')
@@ -408,18 +410,22 @@ export default function InviteWalkthrough({ open, onClose, shareId = null, slate
   // The popup is opened inside the click, before the server is asked, so the browser allows it.
   async function signIn() {
     setError('')
+    setWindowGone(false)
     const win = openSignInWindow()
     setStep('waiting')
     try {
       const started = await Meteor.callAsync('connectors.signIn', { ...(shareId && { shareId }), address: found.address, ...(clientId.trim() && { clientId: clientId.trim() }) })
       if (!live.current) return win?.close()
-      const follow = followSignIn(win, started)
+      const follow = followSignIn(win, started, { onWindowClosed: () => { if (live.current) setWindowGone(true) } })
       pending.current = follow
       const outcome = await follow.promise
       pending.current = null
       if (!live.current) return
+      setWindowGone(false)
       try { if (!win?.closed) win.close() } catch {}
       if (outcome.ok) return discover(found.address)
+      // Back, Cancel or Sign in again: whoever pressed it already chose the next step.
+      if (outcome.code === 'cancelled') return
       setStep('signin')
       setError(outcome.message || 'Sign-in didn\'t finish. Try again.')
     } catch (e) {
@@ -778,6 +784,12 @@ export default function InviteWalkthrough({ open, onClose, shareId = null, slate
               <Box aria-live="polite" sx={section}>
                 <Typography variant="body2">Finish signing in in the window that opened. Slatebox carries on here by itself.</Typography>
                 <LinearProgress sx={{ mt: 1.5, height: 6, borderRadius: 3 }} />
+                {windowGone && (
+                  <Typography variant="body2" color="text.secondary" sx={{ mt: 1.5 }} data-invite-window-gone="">
+                    Still waiting for {plan.authHost || found.host}. Closed its window before finishing?{' '}
+                    <Button size="small" data-invite-sign-in-again="" onClick={() => { pending.current?.cancel(); setStep('signin'); setError('') }} sx={{ verticalAlign: 'baseline', p: 0, minWidth: 0 }}>Sign in again</Button>
+                  </Typography>
+                )}
               </Box>
             )}
             {step === 'signin' && card?.orgSetup && (

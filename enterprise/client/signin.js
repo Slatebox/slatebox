@@ -5,10 +5,13 @@
 // browser allows it). Once the server has made the flow, this page (signed in) claims it at
 // Slatebox's start route with its login token, which ties the flow to this browser and answers the
 // server's sign-in address; the window is cut off from this page (opener = null) and sent there.
-// The callback page tells us how it went over a BroadcastChannel (and localStorage, for browsers
-// without one); we also ask the server every 1.5 s, and notice when the window is closed.
+// How it went comes from the server (its flow status, polled) and the callback page's same-origin
+// message (BroadcastChannel, and localStorage for browsers without one), never from the window handle:
+// a sign-in page with Cross-Origin-Opener-Policy cuts the window off, and it then reads closed
+// (signin-watch.mjs).
 import { Meteor } from 'meteor/meteor'
 import { Accounts } from 'meteor/accounts-base'
+import { FAILURES, watchSignIn } from './signin-watch.mjs'
 
 export const CHANNEL = 'slatebox-agent-sign-in'
 
@@ -25,12 +28,6 @@ export async function claimFlow(flowId) {
   const body = await response.json().catch(() => ({}))
   if (!response.ok || typeof body.authorizeUrl !== 'string') throw { code: body.error || 'failed', message: body.message || 'Sign-in didn\'t start. Try again.' }
   return body.authorizeUrl
-}
-
-const FAILURES = {
-  blocked: 'Your browser blocked the sign-in window. Allow pop-ups for Slatebox, then sign in again.',
-  closed: 'Sign-in was canceled.',
-  timeout: 'That sign-in took too long. Sign in again.',
 }
 
 /** Opens the window now (inside the click). → the window, or null when the browser blocked it. */
@@ -50,71 +47,59 @@ export function openSignInWindow() {
 }
 
 /**
- * Sends the window to Slatebox's start address and waits for the outcome.
- * → Promise<{ ok: true } | { ok: false, code, message }>; cancel() stops waiting.
+ * Sends the window to Slatebox's start address and waits for the outcome (signin-watch.mjs: the
+ * server's word decides, not the window handle, which sign-in pages with Cross-Origin-Opener-Policy
+ * cut off). onWindowClosed: the window reads closed while the server still says pending (the person
+ * may have closed it, or the browser only cut it off); the page can say so, and we keep waiting.
+ * → { promise: Promise<{ ok: true } | { ok: false, code, message }>, cancel() }
  */
-export function followSignIn(win, { flowId }, { timeoutMs = 10 * 60000 } = {}) {
-  let cancel = () => {}
-  const promise = new Promise((resolve) => {
-    let done = false
-    const timers = []
+export function followSignIn(win, { flowId }, { timeoutMs, closedGraceMs, onWindowClosed } = {}) {
+  if (!win) return { promise: Promise.resolve({ ok: false, code: 'blocked', message: FAILURES.blocked }), cancel() {} }
+  const listen = (deliver) => {
     let channel = null
-    const finish = (outcome) => {
-      if (done) return
-      done = true
-      timers.forEach(clearInterval)
-      try { channel?.close() } catch {}
-      window.removeEventListener('storage', onStorage)
-      resolve(outcome)
-    }
-    cancel = () => finish({ ok: false, code: 'cancelled', message: FAILURES.closed })
-    const onMessage = (data) => {
-      if (!data || data.type !== 'agent-sign-in' || (data.flowId && data.flowId !== flowId)) return
-      if (data.ok) finish({ ok: true })
-      else if (data.flowId === flowId) check()
-    }
-    const onStorage = (event) => {
-      if (event.key !== CHANNEL || !event.newValue) return
-      try { onMessage(JSON.parse(event.newValue)) } catch {}
-    }
-    async function check() {
-      try {
-        const status = await Meteor.callAsync('connectors.signInStatus', { flowId })
-        if (status.status === 'done') finish({ ok: true })
-        else if (status.status === 'failed' || status.status === 'unknown') finish({ ok: false, code: status.code || 'failed', message: status.message })
-        return status
-      } catch {
-        return null
-      }
-    }
-    if (!win) return finish({ ok: false, code: 'blocked', message: FAILURES.blocked })
-    claimFlow(flowId).then((authorizeUrl) => {
-      if (done) return
-      try {
-        // From here on the outside page cannot reach this one.
-        win.opener = null
-        win.location.replace(authorizeUrl)
-      } catch {
-        finish({ ok: false, code: 'blocked', message: FAILURES.blocked })
-      }
-    }, (problem) => {
-      try { win.close() } catch {}
-      finish({ ok: false, code: problem?.code || 'failed', message: problem?.message || 'Sign-in didn\'t start. Try again.' })
-    })
     try {
       channel = new BroadcastChannel(CHANNEL)
-      channel.onmessage = (event) => onMessage(event.data)
+      channel.onmessage = (event) => deliver(event.data)
     } catch {}
+    // Browsers without BroadcastChannel: the callback page also leaves the message in localStorage.
+    const onStorage = (event) => {
+      if (event.key !== CHANNEL || !event.newValue) return
+      try { deliver(JSON.parse(event.newValue)) } catch {}
+    }
     window.addEventListener('storage', onStorage)
-    timers.push(setInterval(check, 1500))
-    timers.push(setInterval(async () => {
-      if (!win.closed) return
-      // Closed: one last look, then cancelled.
-      const status = await check()
-      if (!done && (!status || status.status === 'pending')) finish({ ok: false, code: 'closed', message: FAILURES.closed })
-    }, 600))
-    const started = Date.now()
-    timers.push(setInterval(() => Date.now() - started > timeoutMs && finish({ ok: false, code: 'timeout', message: FAILURES.timeout }), 5000))
+    return () => {
+      try { channel?.close() } catch {}
+      window.removeEventListener('storage', onStorage)
+    }
+  }
+  const watch = watchSignIn({
+    flowId,
+    check: () => Meteor.callAsync('connectors.signInStatus', { flowId }),
+    isClosed: () => win.closed,
+    listen,
+    onWindowClosed,
+    ...(timeoutMs && { timeoutMs }),
+    ...(closedGraceMs && { closedGraceMs }),
   })
-  return { promise, cancel: () => cancel() }
+  // Back on this page (the person closed the popup, or switched back): ask the server now.
+  const poke = () => { if (document.visibilityState !== 'hidden') watch.poke() }
+  window.addEventListener('focus', poke)
+  document.addEventListener('visibilitychange', poke)
+  watch.promise.finally(() => {
+    window.removeEventListener('focus', poke)
+    document.removeEventListener('visibilitychange', poke)
+  })
+  claimFlow(flowId).then((authorizeUrl) => {
+    try {
+      // From here on the outside page cannot reach this one.
+      win.opener = null
+      win.location.replace(authorizeUrl)
+    } catch {
+      watch.fail('blocked', FAILURES.blocked)
+    }
+  }, (problem) => {
+    try { win.close() } catch {}
+    watch.fail(problem?.code || 'failed', problem?.message || 'Sign-in didn\'t start. Try again.')
+  })
+  return { promise: watch.promise, cancel: () => watch.cancel() }
 }
