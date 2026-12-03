@@ -20,12 +20,16 @@
 //                                code is not running: then no integration is taken, listed or opened
 //   recipes()                  → the banked-recipe hooks (recipe-hooks.mjs), or null where recipes do not run:
 //                                then no recipe is taken, listed or opened (404 recipes_off)
+//   infographics()             → whether infographics are turned on here (infographics/flag.mjs); off (the default),
+//                                no infographic is taken, listed, counted or opened (404 infographics_off)
 import {
   BUILTIN_AUTHOR, INTEGRATION_CATEGORIES, KIND_LABELS, LIBRARY_CATEGORIES, LIBRARY_KINDS, LIBRARY_LICENSE, LIBRARY_LIMITS, LISTED_KINDS, QUEUE_STATUSES, QUEUE_WAITING,
   UNNAMED_AUTHOR, canReadItem, categoryLabel, categoryLockSentence, libraryError, readIntegrationFields, readMessage, readMeta, reviewStateOf, slugify, transition,
   secretInPath, secretInPathSentence, audienceOf, listedKinds, LIBRARY_AUDIENCES, TEAM_STATUSES,
 } from '../../imports/api/common/library-model.mjs'
 import { recipeRepeat } from '../../imports/api/common/recipe-spec.mjs'
+import { INFOGRAPHICS_OFF } from '../../imports/api/common/infographics/flag.mjs'
+import { readRecord } from '../../imports/api/common/infographics/model.mjs'
 import { checkSize, contentHash, snapshotDeck, snapshotRecipe, snapshotSlate, snapshotWorkshop } from './snapshot.mjs'
 import { checkProposal, localRefinement } from './refine.mjs'
 import { personalDataChecks } from './refine-ai.mjs'
@@ -72,8 +76,17 @@ export function previewOf(content) {
   // a course's card: its overview's notes, and how many steps and checks its path holds
   if (content.kind === 'course') return { kind: 'course', notes: content.slate?.nodes?.length ?? 0, steps: content.course?.path?.length ?? 0, checks: (content.course?.path || []).filter((step) => step.kind === 'check').length }
   const board = slateBoards(content.slate)[0]
-  return { kind: content.kind, ...(board && { boardKind: boardKindOf(board.model.workshop) }), notes: content.slate?.nodes?.length ?? 0 }
+  const steps = deckSteps(content.deck)
+  return {
+    kind: content.kind, ...(board && { boardKind: boardKindOf(board.model.workshop) }), notes: content.slate?.nodes?.length ?? 0,
+    // A slate or infographic sent with its presentation: its card says "Has a presentation" and offers Play.
+    ...(content.deck && content.kind !== 'presentation' && { presentation: true, ...(steps && { steps }) }),
+  }
 }
+// How many steps a deck plays, when it says.
+const deckSteps = (deck) => (Array.isArray(deck?.direction?.steps) && deck.direction.steps.length) || (Array.isArray(deck?.viewpoints) && deck.viewpoints.length) || 0
+// The kinds a slate is published as (its notes, and for a presentation its deck): everything but a board, a recipe and an integration.
+const SLATE_KINDS = new Set(['slate', 'presentation', 'infographic'])
 
 // What a version's metadata records (and an approve's diff compares).
 const metaOf = (item) => ({
@@ -140,6 +153,7 @@ export function createLibraryCore(deps) {
     recipes = () => null,
     // Courses (kind course): course-hooks.mjs, filled by the learn code at start; until then a course is not started.
     courses = () => null,
+    infographics = () => false,
     // Whether people on a slate paused its agents (agents.control): an agent's call that changes that slate is refused,
     // as its slates.applyOperations is (423 agents_paused).
     agentsPaused = async () => false,
@@ -149,6 +163,10 @@ export function createLibraryCore(deps) {
   const isReviewer = async (userId) => Boolean(userId && (await isLibraryReviewer(userId)))
   const integrationsOff = () => fail(404, 'integrations_off', 'Integrations are not available on this server.')
   const recipesOff = () => fail(404, 'recipes_off', 'Recipes are not available on this server.')
+  const infographicsOn = () => Boolean(infographics())
+  const infographicsOff = () => fail(404, 'infographics_off', INFOGRAPHICS_OFF)
+  // Off, an infographic item is nowhere: not listed, counted, exported, opened or reviewed.
+  const hiddenKinds = () => [...(recipes() ? [] : ['recipe']), ...(infographicsOn() ? [] : ['infographic'])]
   const recipeHooks = () => {
     const hooks = recipes()
     if (!hooks) throw recipesOff()
@@ -181,6 +199,7 @@ export function createLibraryCore(deps) {
     if (!canReadItem(item, { userId: principal?.userId, reviewer, orgId })) throw notFound()
     if (item.kind === 'integration' && !integrations()) throw notFound()
     if (item.kind === 'recipe' && !recipes()) throw notFound()
+    if (item.kind === 'infographic' && !infographicsOn()) throw notFound()
     // teamMember: the caller is in the team the item is shared with, so its team version is theirs to read
     const teamMember = Boolean(orgId && orgId === item.team?.orgId && TEAM_STATUSES.concat('published').includes(item.status))
     return { item, reviewer, teamMember, privileged: reviewer || Boolean(principal?.userId && item.authorId === principal.userId) }
@@ -339,13 +358,14 @@ export function createLibraryCore(deps) {
     // An integration is listed only when asked for by name, and only where integrations run; a recipe only where recipes run.
     if (input.kind === 'integration' && !integrations()) return { items: [], total: 0 }
     if (input.kind === 'recipe' && !recipes()) return { items: [], total: 0 }
+    if (input.kind === 'infographic' && !infographicsOn()) return { items: [], total: 0 }
     // Public (published) items, and the ones shared with the caller's team. audience narrows to one.
     const orgId = await orgOf(principal)
     const team = orgId ? { 'team.orgId': orgId, 'team.version': { $exists: true }, status: { $in: [...TEAM_STATUSES] } } : null
     const seen = input.audience === 'team' ? (team ? [team] : []) : input.audience === 'public' || !team ? [{ status: 'published' }] : [{ status: 'published' }, team]
     if (!seen.length) return { items: [], total: 0 }
     const selector = { $and: [{ $or: seen }] }
-    selector.kind = input.kind || { $in: listedKinds({ recipesOn: Boolean(recipes()) }) }
+    selector.kind = input.kind || { $in: listedKinds({ recipesOn: Boolean(recipes()), infographicsOn: infographicsOn() }) }
     if (input.category) selector.category = input.category
     if (input.origin) selector.origin = input.origin
     const q = typeof input.q === 'string' ? input.q.trim().slice(0, 100) : ''
@@ -380,8 +400,9 @@ export function createLibraryCore(deps) {
   }
 
   async function stats() {
-    // where recipes do not run here, no count or date says one is in the library
-    const hidden = recipes() ? {} : { kind: { $ne: 'recipe' } }
+    // where recipes do not run here (or infographics are off), no count or date says one is in the library
+    const hiddenNow = hiddenKinds()
+    const hidden = hiddenNow.length ? { kind: { $nin: hiddenNow } } : {}
     const count = (selector) => items.countDocuments({ status: 'published', ...hidden, ...selector })
     const [builtin, community, slatesN, presentations] = await Promise.all([
       count({ kind: 'component', origin: 'builtin' }), count({ kind: 'component', origin: 'user' }),
@@ -392,8 +413,11 @@ export function createLibraryCore(deps) {
     const [latest] = await items.find({ status: 'published', ...hidden }, { sort: { publishedAt: -1 }, limit: 1 }).toArray()
     // Recipes are counted, and their tab shown, only where recipes run here.
     const recipesN = recipes() ? await count({ kind: 'recipe' }) : null
+    // Infographics too, and their tab, only where they are turned on.
+    const infographicsN = infographicsOn() ? await count({ kind: 'infographic' }) : null
     return {
       components: { builtin, community, total: builtin + community }, slates: slatesN, presentations, categories,
+      ...(infographicsN !== null && { infographics: infographicsN }),
       ...(recipesN !== null && { recipes: recipesN }),
       ...(latest?.publishedAt && { updatedAt: new Date(latest.publishedAt).toISOString() }),
     }
@@ -404,6 +428,7 @@ export function createLibraryCore(deps) {
     // enterprise/server/cloud-library.mjs); without it, what the public gallery is built from.
     if (input.kind === 'integration' && !integrations()) return { items: [] }
     if (input.kind === 'recipe' && !recipes()) return { items: [] }
+    if (input.kind === 'infographic' && !infographicsOn()) return { items: [] }
     const selector = { status: 'published', kind: input.kind || { $in: [...LISTED_KINDS] } }
     const { rows, next } = await page(selector, { _id: 1 }, input.cursor, LIBRARY_LIMITS.exportPage)
     const out = []
@@ -417,6 +442,7 @@ export function createLibraryCore(deps) {
   async function mine(principal, input = {}) {
     if (!principal?.userId) throw fail(401, 'unauthorized', 'Sign in to see your library.')
     const selector = { authorId: principal.userId }
+    if (!infographicsOn()) selector.kind = { $ne: 'infographic' }
     if (input.status) selector.$or = [{ status: input.status }, { reviewStatus: input.status }]
     const rows = await items.find(selector, { sort: { updatedAt: -1 }, limit: 200 }).toArray()
     const reviewer = await isReviewer(principal.userId)
@@ -472,14 +498,16 @@ export function createLibraryCore(deps) {
     // Kept on the copy and every later copy: the credit its licence asks for (whose it is, and where from).
     const origin = { itemId: item._id, version: version.n, kind: item.kind, title: item.title, ...(item.authorName && { authorName: item.authorName }) }
     if (item.kind !== 'component') {
-      if (input.targetShareId) throw fail(400, 'invalid_request', 'Only a smart component is added to a slate. A slate or presentation opens as a copy of its own.', { field: 'targetShareId' })
+      if (input.targetShareId) throw fail(400, 'invalid_request', 'Only a smart component is added to a slate. A slate, infographic or presentation opens as a copy of its own.', { field: 'targetShareId' })
       const name = input.name || version.meta?.title || item.title
       if (mode === 'preview') return { shareId: null, itemId: item._id, version: version.n, name, notes: version.content.slate?.nodes?.length ?? 0 }
       await spend(principal, 'fork')
+      // An infographic's copy is an infographic still: its record (look, sections, facts and their sources) is on the slate.
       const made = await newSlate(principal, version.content, { name, libraryOrigin: origin })
       // The deck comes along as the copier's own private presentation, marked as a library copy: Present plays it as
-      // it was published (presentationPlan.mjs needsPlan keeps it) instead of planning the slate again.
-      if (item.kind === 'presentation' && version.content.deck)
+      // it was published (presentationPlan.mjs needsPlan keeps it) instead of planning the slate again. A slate or
+      // infographic sent with its presentation brings it the same way.
+      if (SLATE_KINDS.has(item.kind) && version.content.deck)
         await copyPresentation({ ...version.content.deck, isPublished: false, isPublic: false, libraryCopy: true }, { shareId: made.shareId, sourceShareId: null, user: made.user, now: now() })
       await bump(item, 'copies', principal)
       return { shareId: made.shareId, revision: made.revision, itemId: item._id, version: version.n }
@@ -738,6 +766,7 @@ export function createLibraryCore(deps) {
     const item = await authoredItem(principal, input.itemId)
     if (item.kind === 'integration') throw fail(400, 'invalid_request', 'A suggested integration is for everyone once approved; it has no team audience.', { field: 'itemId' })
     if (item.kind === 'recipe') recipeHooks()
+    if (item.kind === 'infographic' && !infographicsOn()) throw infographicsOff()
     if (input.audience === 'public') return submit(principal, { kind: item.kind, itemId: item._id, ...(item.sourceShareId && item.kind !== 'component' && { shareId: item.sourceShareId }), ...(input.note && { note: input.note }) })
     if (input.audience === 'private') {
       if (item.status === 'published') throw fail(409, 'invalid_transition', 'It is in the public library. Withdraw it to take it out.')
@@ -845,8 +874,9 @@ export function createLibraryCore(deps) {
 
   async function submit(principal, input) {
     if (principal.kind === 'guest') throw fail(403, 'sign_in_to_publish', 'Sign up to publish to the library (/signup). Your slates come with you.')
-    if (!LIBRARY_KINDS.includes(input.kind)) throw fail(400, 'invalid_request', 'kind is component, slate, presentation, recipe or integration.', { field: 'kind' })
+    if (!LIBRARY_KINDS.includes(input.kind)) throw fail(400, 'invalid_request', 'kind is component, slate, presentation, infographic, recipe or integration.', { field: 'kind' })
     if (input.kind === 'course') throw fail(400, 'invalid_request', 'The library\'s courses come from Slatebox for now. Share a course by sharing its project.', { field: 'kind' })
+    if (input.kind === 'infographic' && !infographicsOn()) throw infographicsOff()
     const note = readMessage(input.note, { required: false })
     const actor = await authorActor(principal)
     let item, content, created = false
@@ -911,10 +941,16 @@ export function createLibraryCore(deps) {
       const slate = found.slate
       if (!(await ownsOrAdmins(principal, slate))) throw fail(403, 'owner_required', 'Only the slate’s owner, or an admin of its team, can publish it to the library.')
       if (slate.library?.mode) throw fail(409, 'not_publishable', 'A builder or review slate is published from its own panel.')
+      if (input.kind === 'infographic' && !readRecord(slate))
+        throw fail(409, 'not_infographic', 'This slate is not an infographic. Publish it as a slate, or make an infographic in Ask Slatebox first.')
       content = { kind: input.kind, slate: snapshotSlate(slate) }
+      const deck = (await publishedPresentation(slate.shareId)) || (await latestPresentation(slate.shareId, principal.userId))
       if (input.kind === 'presentation') {
-        const deck = (await publishedPresentation(slate.shareId)) || (await latestPresentation(slate.shareId, principal.userId))
         if (!deck) throw fail(409, 'no_presentation', 'This slate has no presentation yet. Press Present to make one, then publish it.')
+        content.deck = snapshotDeck(deck)
+      } else if (deck && input.withPresentation !== false) {
+        // A slate or infographic goes with its presentation, unless its author leaves it out: people can play it, and a
+        // copy brings it along.
         content.deck = snapshotDeck(deck)
       }
       item = await items.findOne({ kind: input.kind, sourceShareId: slate.shareId, authorId: principal.userId })
@@ -1028,6 +1064,8 @@ export function createLibraryCore(deps) {
       integrations: Boolean(integrations()),
       // Whether recipes run here: the Recipes chip shows only then.
       recipes: Boolean(recipes()),
+      // Whether infographics are on here: the Infographics chip shows only then.
+      infographics: infographicsOn(),
     }
   }
 
@@ -1038,6 +1076,7 @@ export function createLibraryCore(deps) {
     if (item.origin === 'builtin') throw builtinRefusal(item)
     if (item.kind === 'integration' && !integrations()) throw integrationsOff()
     if (item.kind === 'recipe' && !recipes()) throw recipesOff()
+    if (item.kind === 'infographic' && !infographicsOn()) throw infographicsOff()
     return item
   }
   // A second person reviews what someone publishes: an administrator never opens, refines, edits or
@@ -1082,7 +1121,7 @@ export function createLibraryCore(deps) {
       const made = await newSlate(principal, content, { name: item.title, library })
       // The deck comes along as the copier's own private presentation, marked as a library copy: Present plays it as
       // it was published (presentationPlan.mjs needsPlan keeps it) instead of planning the slate again.
-      if (item.kind === 'presentation' && version.content.deck)
+      if (SLATE_KINDS.has(item.kind) && version.content.deck)
         await copyPresentation({ ...version.content.deck, isPublished: false, isPublic: false, libraryCopy: true }, { shareId: made.shareId, sourceShareId: null, user: made.user, now: now() })
       reviewShareId = made.shareId
     }
@@ -1311,11 +1350,16 @@ export function createLibraryCore(deps) {
       const failing = listingGate ? listingGate(content.workshop) : null
       if (failing) throw fail(409, 'listing_gate', `"${failing}" does not work on this board yet. Change the board or its rules, then approve.`)
     } else {
+      if (item.kind === 'infographic' && !readRecord(slate)) throw fail(409, 'not_infographic', 'The review copy is no longer an infographic. Turn it down, or ask its author to send it as a slate.')
       content = { kind: item.kind, slate: snapshotSlate(slate) }
       if (item.kind === 'presentation') {
         const deck = (await latestPresentation(slate.shareId, principal.userId)) || null
         content.deck = deck ? snapshotDeck(deck) : pending?.content?.deck ?? null
         if (!content.deck) throw fail(409, 'no_presentation', 'The review copy has no presentation to publish.')
+      } else if (pending?.content?.deck) {
+        // A slate or infographic sent with its presentation: published with the deck as the reviewer left it.
+        const deck = (await latestPresentation(slate.shareId, principal.userId)) || null
+        content.deck = deck ? snapshotDeck(deck) : pending.content.deck
       }
     }
     const meta = metaOf(withPending(item))

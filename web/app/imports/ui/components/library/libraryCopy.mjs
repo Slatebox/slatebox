@@ -13,10 +13,15 @@ export const KIND_FILTERS = Object.freeze([
   { id: 'component', label: 'Smart components' },
   { id: 'slate', label: 'Slates' },
   { id: 'presentation', label: 'Presentations' },
+  { id: 'infographic', label: 'Infographics' },
   { id: 'integration', label: 'Integrations' },
 ])
-/** The queue's kind chips: Integrations only where this server takes them (the queue says so; a locked install does not). */
-export const kindFiltersFor = ({ integrations = false } = {}) => KIND_FILTERS.filter((entry) => entry.id !== 'integration' || integrations)
+/**
+ * The queue's kind chips: Integrations only where this server takes them, Infographics only where they are turned on
+ * (the queue says each; a locked install does not).
+ */
+export const kindFiltersFor = ({ integrations = false, infographics = false } = {}) =>
+  KIND_FILTERS.filter((entry) => (entry.id !== 'integration' || integrations) && (entry.id !== 'infographic' || infographics))
 export const CATEGORY_CHIPS = Object.freeze(LIBRARY_CATEGORIES.map((id) => ({ id, label: CATEGORY_LABELS[id] })))
 // A suggested integration's categories: the agent gallery's chips.
 export const INTEGRATION_CHIPS = Object.freeze(INTEGRATION_CATEGORIES.map((id) => ({ id, label: INTEGRATION_CATEGORY_LABELS[id] })))
@@ -165,6 +170,17 @@ export function diffLines(diff = {}) {
 /** The sentence under a publish dialog: what the author agrees to. */
 export const PUBLISH_LINE = 'Once approved, anyone can find, copy and change it. Shared under CC BY 4.0.'
 
+/**
+ * What a slate is published as from Share: an infographic where infographics are on and the slate holds an infographic
+ * record (options.infographic), else a slate.
+ */
+export const publishKindFor = (slate, infographicsOn = false) => (infographicsOn && slate?.options?.infographic?.v === 1 ? 'infographic' : 'slate')
+/**
+ * Whether the publish dialog offers "Include its presentation": a slate or an infographic (a presentation is one). It is
+ * on unless the person turns it off (fields.withPresentation false).
+ */
+export const offersPresentation = (kind) => kind === 'slate' || kind === 'infographic'
+
 /** The publish dialog's starting fields for a slate or presentation. */
 export function publishDefaults({ kind, name = '', description = '', libraryOrigin = null } = {}) {
   return {
@@ -184,6 +200,7 @@ export function publishInput(fields, { shareId }) {
     title: fields.title.trim(), summary: fields.summary.trim(),
     ...(fields.description.trim() && { description: fields.description.trim() }),
     ...(fields.note.trim() && { note: fields.note.trim() }),
+    ...(offersPresentation(fields.kind) && fields.withPresentation === false && { withPresentation: false }),
   }
 }
 

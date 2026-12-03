@@ -15,19 +15,23 @@ export function librarySlugOf(pathname) {
   return slug === 'mine' || !/^[a-z0-9-]{1,120}$/.test(slug) ? null : slug
 }
 
-const KIND_NAME = { component: 'Smart component', slate: 'Slate', presentation: 'Presentation' }
+const KIND_NAME = { component: 'Smart component', slate: 'Slate', presentation: 'Presentation', infographic: 'Infographic' }
+// Kinds the marketing site has no copy of yet (its gallery is built from library.export's default kinds): their own page is canonical.
+const APP_CANONICAL = new Set(['infographic'])
 
 /**
  * The tags for an item page. `item` is the published row or null; `appOrigin` the app's address; `siteOrigin` the
  * marketing site's (null on a self-hosted install).
  */
-export function libraryItemHead(item, { appOrigin, siteOrigin }) {
+export function libraryItemHead(item, { appOrigin, siteOrigin, infographicsOn = false }) {
   if (!item || item.status !== 'published') return '<meta name="robots" content="noindex">'
+  // Where infographics are off, an infographic item is not there at all.
+  if (item.kind === 'infographic' && !infographicsOn) return '<meta name="robots" content="noindex">'
   const app = String(appOrigin || '').replace(/\/$/, '')
   const author = item.origin === 'builtin' ? 'Slatebox' : item.authorName || 'A Slatebox user'
   const title = `${item.title} · ${KIND_NAME[item.kind] ?? 'Library'} · Slatebox library`
   const description = item.summary || ''
-  const canonical = siteOrigin ? `${String(siteOrigin).replace(/\/$/, '')}/gallery/${item.slug}/` : `${app}/library/${item.slug}`
+  const canonical = siteOrigin && !APP_CANONICAL.has(item.kind) ? `${String(siteOrigin).replace(/\/$/, '')}/gallery/${item.slug}/` : `${app}/library/${item.slug}`
   return [
     presentationMeta({ description, author }, 'name'),
     presentationMeta({

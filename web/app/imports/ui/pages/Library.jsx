@@ -21,7 +21,7 @@ import AddToProjectDialog, { useEditableProjects } from '../components/projects/
 import { canAddToProject } from '../../api/common/project-items.mjs'
 import ForYou from '../components/personal/ForYou'
 import usePhoneView from '../common/usePhoneView'
-import { categoryChipsFor, chipAriaLabel, countLine, emptyCategory, facetScope, galleryQuery, kindTabsFor, listInput, readGalleryQuery, SORTS } from '../components/library/gallery/galleryCopy.mjs'
+import { categoryChipsFor, chipAriaLabel, countLine, emptyCategory, emptyTabText, facetScope, galleryQuery, kindTabsFor, listInput, readGalleryQuery, SORTS, tabsShown } from '../components/library/gallery/galleryCopy.mjs'
 
 /**
  * The shared library (library spec §7.1), open to everyone, signed in or not: the smart components, slates and
@@ -102,7 +102,7 @@ export default function Library() {
       title="Library"
       subtitle={<>
         <Box component="span" sx={{ display: 'block', maxWidth: 720 }}>
-          Smart components, slates and presentations anyone can use{stats && Number.isInteger(stats.recipes) ? ', and recipes that keep your slates up to date' : ''}. Open a copy to make it yours, or add a component to one of your slates. Everything here is free.
+          Smart components, slates{stats && Number.isInteger(stats.infographics) ? ', presentations and infographics' : ' and presentations'} anyone can use{stats && Number.isInteger(stats.recipes) ? ', and recipes that keep your slates up to date' : ''}. Open a copy to make it yours, or add a component to one of your slates. Everything here is free.
         </Box>
         {stats && <Typography variant="body2" color="text.primary" sx={{ mt: 1 }} data-library-count-line>{countLine(stats)}</Typography>}
       </>}
@@ -110,7 +110,7 @@ export default function Library() {
     >
       <Box sx={{ borderBottom: 1, borderColor: 'divider', mb: 2 }}>
         <Tabs value={filters.kind ?? 'all'} onChange={(_e, value) => setFilters({ kind: value === 'all' ? null : value })} variant="scrollable" allowScrollButtonsMobile aria-label="Kind">
-          {kindTabsFor({ recipes: Number.isInteger(stats?.recipes) }).map(tab => <Tab key={tab.label} value={tab.id ?? 'all'} label={tab.label} />)}
+          {kindTabsFor(tabsShown(stats)).map(tab => <Tab key={tab.label} value={tab.id ?? 'all'} label={tab.label} />)}
         </Tabs>
       </Box>
 
@@ -150,9 +150,11 @@ export default function Library() {
         <Box sx={{ py: 6, textAlign: 'center' }} data-library-empty>
           <Typography variant="h6">Nothing here yet</Typography>
           <Typography color="text.secondary" sx={{ mb: 2 }}>
-            {filters.q ? `Nothing matches “${filters.q}”.` : 'Nothing has been published in this part of the library yet.'}
+            {emptyTabText(filters)}
           </Typography>
-          <Button onClick={() => { setQuery(''); navigate({ search: '' }, { replace: true }) }}>Show everything</Button>
+          {filters.kind === 'infographic' && !filters.q
+            ? <Button component={RouterLink} to="/new" variant="outlined">Open Ask Slatebox</Button>
+            : <Button onClick={() => { setQuery(''); navigate({ search: '' }, { replace: true }) }}>Show everything</Button>}
         </Box>
       )}
 

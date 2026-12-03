@@ -8,6 +8,8 @@ import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
 import Box from '@mui/material/Box'
 import Alert from '@mui/material/Alert'
+import Checkbox from '@mui/material/Checkbox'
+import FormControlLabel from '@mui/material/FormControlLabel'
 import useMediaQuery from '@mui/material/useMediaQuery'
 import { useTheme } from '@mui/material/styles'
 import { Meteor } from 'meteor/meteor'
@@ -15,7 +17,7 @@ import { useTracker } from 'meteor/react-meteor-data'
 import libraryApi from '../../../api/client/library'
 import { CREDIT_HELP, CREDIT_QUESTION, needsCreditName, readCreditName } from '../../../api/common/library-model.mjs'
 import LibraryPreview from './LibraryPreview'
-import { PUBLISH_LINE, kindLabel, publishDefaults, publishInput } from './libraryCopy.mjs'
+import { PUBLISH_LINE, kindLabel, offersPresentation, publishDefaults, publishInput } from './libraryCopy.mjs'
 
 // "Publish to the library" for a slate (Share) or a presentation (its settings): a preview of what
 // goes, the details people find it by, and a note for the reviewer. A category is a smart component's
@@ -71,13 +73,19 @@ export default function PublishDialog({ open = false, onClose, onSubmitted = nul
           <Typography variant="body2" color="text.secondary">
             An administrator reviews everything before it is public. People can then open a copy of your {what} and change it as their own.
           </Typography>
-          {previewSlate && <LibraryPreview content={{ kind: 'slate', slate: previewSlate }} title={fields.title} height={phone ? 140 : 180} />}
+          {previewSlate && <LibraryPreview content={{ kind: kind === 'infographic' ? 'infographic' : 'slate', slate: previewSlate }} title={fields.title} height={phone ? 140 : 180} />}
           {fields.basedOn && <Typography variant="body2" data-testid="publish-based-on">Based on {fields.basedOn}</Typography>}
           <TextField label="Title" value={fields.title} onChange={set('title')} required inputProps={{ maxLength: 80 }} fullWidth autoFocus />
           <TextField label="One line about it" value={fields.summary} onChange={set('summary')} required inputProps={{ maxLength: 160 }}
             helperText="What it is and what it holds, in one line." fullWidth />
           <TextField label="Description (optional)" value={fields.description} onChange={set('description')} multiline minRows={2}
             inputProps={{ maxLength: 2000 }} InputLabelProps={{ shrink: true }} fullWidth />
+          {offersPresentation(kind) && (
+            <FormControlLabel
+              control={<Checkbox checked={fields.withPresentation !== false} onChange={(event) => setFields((now) => ({ ...now, withPresentation: event.target.checked }))} inputProps={{ 'data-publish-with-presentation': '' }} />}
+              label={`If this ${what} has a presentation, include it so people can play it`}
+            />
+          )}
           <TextField label="Note for the reviewer (optional)" value={fields.note} onChange={set('note')} multiline minRows={2}
             inputProps={{ maxLength: 2000 }} InputLabelProps={{ shrink: true }} fullWidth />
           {askName && <TextField label={CREDIT_QUESTION} value={credit} onChange={(event) => setCredit(event.target.value)} required fullWidth

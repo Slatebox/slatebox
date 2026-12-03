@@ -18,6 +18,7 @@ import { applyPlanToJSON } from 'slateboxjs/operations'
 import { LibraryCounters } from './counters'
 import { migrateCommunity, retireReplacedTemplates } from './migrate.mjs'
 import { createRefineAI } from './refine-ai.mjs'
+import { infographicsHere } from '../../imports/api/common/infographics/flag.mjs'
 import { createLibraryNotifier } from './notify.mjs'
 import { libraryIntegrations } from './integration-hooks.mjs'
 import { libraryRecipes } from './recipe-hooks.mjs'
@@ -100,6 +101,8 @@ export function createAppLibrary(shared) {
     recipes: libraryRecipes,
     // Courses: filled by the learn code at start (course-hooks.mjs).
     courses: libraryCourses,
+    // Infographics: listed, published and opened only where the operator turned them on (SLATEBOX_INFOGRAPHICS).
+    infographics: infographicsHere,
     agentsPaused: async (slateId) => Boolean(shared.suggestions && (await shared.suggestions.controlsOf(slateId))?.paused),
   })
 }

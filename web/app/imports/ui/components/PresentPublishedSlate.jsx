@@ -36,7 +36,10 @@ function publishedLook(row) {
   }
 }
 
-export default function PresentPublishedSlate({ slateShareId, surfaceId = 'presentMain' }) {
+// load: where the deck comes from (default: the slate's published presentation); a library item's Play hands in its own.
+const publishedDeck = (slateShareId) => Meteor.callAsync(CONSTANTS.methods.presentations.get, { slateShareId, asPublished: true })
+
+export default function PresentPublishedSlate({ slateShareId, surfaceId = 'presentMain', load = publishedDeck }) {
   const refMethods = useRef(null)
   const containerRef = useRef(null)
   const [curPresentation, setCurPresentation] = useAtom(currentPresentation)
@@ -59,13 +62,7 @@ export default function PresentPublishedSlate({ slateShareId, surfaceId = 'prese
     setUnavailable(false)
     async function fetchPresentations() {
       const startTime = Date.now()
-      const pinned = await Meteor.callAsync(
-        CONSTANTS.methods.presentations.get,
-        {
-          slateShareId,
-          asPublished: true,
-        }
-      )
+      const pinned = await load(slateShareId)
       console.log('ms taken to fetch presentation', Date.now() - startTime)
       if (!active) return
       const pinnedPrezi = pinned?.presentation

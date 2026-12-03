@@ -120,7 +120,7 @@ export default function LibraryReview() {
         {QUEUE_TABS.map((entry) => <Tab key={entry.id} value={entry.id} label={entry.label} data-testid={`queue-tab-${entry.id}`} />)}
       </AccountTabs>
       <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.75, mt: SPACE.group }} role="group" aria-label="Kind">
-        {kindFiltersFor({ integrations: answer?.integrations ?? knownIntegrations }).map((entry) => (
+        {kindFiltersFor({ integrations: answer?.integrations ?? knownIntegrations, infographics: Boolean(answer?.infographics) }).map((entry) => (
           <Chip key={entry.id || 'all'} label={entry.label} clickable color={kind === entry.id ? 'primary' : 'default'}
             variant={kind === entry.id ? 'filled' : 'outlined'} onClick={() => setKind(entry.id)} aria-pressed={kind === entry.id} />
         ))}

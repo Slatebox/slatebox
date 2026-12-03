@@ -9,7 +9,7 @@ export const libraryStats = defineAction({
   id: 'library.stats',
   title: 'Library counts',
   description:
-    'How many published items the shared library holds: smart components (built in and from the community, and the total), slates, presentations, and items per category. Open to anyone.',
+    'How many published items the shared library holds: smart components (built in and from the community, and the total), slates, presentations, infographics (where they are turned on), recipes (where recipes run), and items per category. Open to anyone.',
   toolset: 'library',
   kind: 'read',
   scope: 'slates:read',
@@ -22,6 +22,7 @@ export const libraryStats = defineAction({
     properties: {
       components: { type: 'object', properties: { builtin: { type: 'integer' }, community: { type: 'integer' }, total: { type: 'integer' } } },
       slates: { type: 'integer' }, presentations: { type: 'integer' }, categories: { type: 'object' }, updatedAt: { type: 'string' },
+      infographics: { type: 'integer', description: 'Only where infographics are turned on.' }, recipes: { type: 'integer', description: 'Only where recipes run.' },
     },
     required: ['components', 'slates', 'presentations', 'categories'],
   },
@@ -65,7 +66,7 @@ export const libraryList = defineAction({
   id: 'library.list',
   title: 'Library',
   description:
-    `Published items of the shared library: smart components (boards that keep their rules: the ones built into Slatebox and the ones people built), slates and presentations anyone can copy, and recipes (agents that keep a project's slates up to date: kind recipe, where recipes run), plus the items your team shared with you (audience team). Filter by kind, category (${LIBRARY_CATEGORIES.join(', ')}), origin (builtin or user), audience (public or team) or words (q); sort new or popular. 24 per page by default (at most 48); pass next as cursor for more. Open to anyone.`,
+    `Published items of the shared library: smart components (boards that keep their rules: the ones built into Slatebox and the ones people built), slates and presentations anyone can copy, infographics (kind infographic, where they are turned on: a copy stays an infographic, its facts and sources kept), and recipes (agents that keep a project's slates up to date: kind recipe, where recipes run), plus the items your team shared with you (audience team). Filter by kind, category (${LIBRARY_CATEGORIES.join(', ')}), origin (builtin or user), audience (public or team) or words (q); sort new or popular. A slate or infographic published with its presentation says so (preview.presentation). 24 per page by default (at most 48); pass next as cursor for more. Open to anyone.`,
   toolset: 'library',
   kind: 'read',
   scope: 'slates:read',
@@ -96,7 +97,7 @@ export const libraryList = defineAction({
     },
     required: ['items', 'total'],
   },
-  tool: { name: 'list_library', title: 'Browse the library of boards, slates, decks and recipes', description: 'Browse the shared Slatebox library: smart components (boards with rules, such as retro, planning and pipeline boards), slates and presentations anyone can copy, recipes that keep slates up to date, and what your team shared, by kind, category or words.' },
+  tool: { name: 'list_library', title: 'Browse the library of boards, slates, decks and recipes', description: 'Browse the shared Slatebox library: smart components (boards with rules, such as retro, planning and pipeline boards), slates, presentations and infographics anyone can copy, recipes that keep slates up to date, and what your team shared, by kind, category or words.' },
   handler: (principal, input, { deps }) => deps.library.list(principal, input),
 })
 
@@ -104,7 +105,7 @@ export const libraryGet = defineAction({
   id: 'library.get',
   title: 'Library item',
   description:
-    'One library item by id or slug, with a version\'s content: a smart component\'s board (workshop, with its rules), or a slate\'s notes (and a presentation\'s deck). Anyone reads published items; an item\'s author and reviewers also read its drafts, every version and its review thread.',
+    'One library item by id or slug, with a version\'s content: a smart component\'s board (workshop, with its rules), or a slate\'s notes (and a presentation\'s deck; an infographic\'s record is on its slate, options.infographic). Anyone reads published items; an item\'s author and reviewers also read its drafts, every version and its review thread.',
   toolset: 'library',
   kind: 'read',
   scope: 'slates:read',

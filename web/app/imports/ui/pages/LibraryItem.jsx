@@ -13,6 +13,7 @@ import ArrowBackIcon from '@mui/icons-material/ArrowBack'
 import ContentCopyIcon from '@mui/icons-material/ContentCopy'
 import AddIcon from '@mui/icons-material/Add'
 import CallSplitIcon from '@mui/icons-material/CallSplit'
+import PlayArrowIcon from '@mui/icons-material/PlayArrow'
 import libraryApi from '../../api/client/library'
 import { categoryLabel } from '../../api/common/library-model.mjs'
 import LibraryStill, { rememberContent } from '../components/library/gallery/LibraryStill'
@@ -27,7 +28,7 @@ import MadeWithSlatebox from '../components/MadeWithSlatebox'
 import { recipeInstallPath } from '../../api/common/login-return.mjs'
 import { RecipeFace } from '../components/library/gallery/LibraryCard'
 import {
-  authorLine, forkErrorText, KIND_NAMES, licenseLine, previewLabel, provenanceLine, readCopyRequest, actionLabel, usesLine, versionLine,
+  authorLine, forkErrorText, KIND_NAMES, licenseLine, presentationBadge, previewLabel, provenanceLine, readCopyRequest, actionLabel, usesLine, versionLine,
 } from '../components/library/gallery/galleryCopy.mjs'
 
 /** The phrases a component's board answers in chat ("Say it like this"), each checked on the board by the chat's own parser. */
@@ -151,6 +152,8 @@ export default function LibraryItem() {
 
   const from = item && provenanceLine(item)
   const uses = item && usesLine(item)
+  // A slate or infographic published with its presentation: say so, and Play it as published (no copy made).
+  const deck = item && presentationBadge(item)
   return (
     <AppPage
       titleId="item-title"
@@ -173,6 +176,12 @@ export default function LibraryItem() {
             <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
               {content?.deck?.viewpoints?.length ? `${content.deck.viewpoints.length} steps. ` : ''}Open a copy to play it, change it and present it as your own.
             </Typography>
+          )}
+          {deck && (
+            <Box sx={{ mt: 1, display: 'flex', gap: 1, alignItems: 'center', flexWrap: 'wrap' }} data-library-has-presentation="">
+              <Typography variant="body2" color="text.secondary">{deck.ariaLabel}. A copy brings it along.</Typography>
+              <Button size="small" variant="outlined" component={RouterLink} to={deck.play} startIcon={<PlayArrowIcon aria-hidden />} aria-label={deck.playLabel} data-library-play="">Play</Button>
+            </Box>
           )}
         </Box>
 
@@ -214,7 +223,9 @@ export default function LibraryItem() {
                   ? 'You pick where it goes and connect your own; nothing of its author\'s comes along. You see what it makes before anything is saved.'
                   : item.kind === 'component'
                     ? 'Branch off to change how it works by chatting with Slatebox, then share your version with the library.'
-                    : 'Your copy is private to you until you share it.'}
+                    : item.kind === 'infographic'
+                      ? 'Your copy is an infographic you can edit: its look, sections and facts with their sources come along. It is private to you until you share it.'
+                      : 'Your copy is private to you until you share it.'}
               </Typography>
               </>)}
 

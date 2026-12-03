@@ -6,6 +6,8 @@ import CardContent from '@mui/material/CardContent'
 import CardActions from '@mui/material/CardActions'
 import Button from '@mui/material/Button'
 import LibraryAddOutlinedIcon from '@mui/icons-material/LibraryAddOutlined'
+import PlayArrowIcon from '@mui/icons-material/PlayArrow'
+import SlideshowIcon from '@mui/icons-material/Slideshow'
 import Typography from '@mui/material/Typography'
 import Stack from '@mui/material/Stack'
 import Chip from '@mui/material/Chip'
@@ -18,7 +20,7 @@ import TouchAppIcon from '@mui/icons-material/TouchApp'
 import { categoryLabel } from '../../../../api/common/library-model.mjs'
 import VendorLogo from '../../VendorLogo.jsx'
 import LibraryStill from './LibraryStill'
-import { authorLine, KIND_NAMES, previewLabel, provenanceLine, recipeFace, recipeTrigger, usesLine } from './galleryCopy.mjs'
+import { authorLine, KIND_NAMES, presentationBadge, previewLabel, provenanceLine, recipeFace, recipeTrigger, usesLine } from './galleryCopy.mjs'
 
 // manual: a recipe run by hand never shows the cycle (repeat) icon
 const TRIGGER_ICONS = { schedule: ScheduleIcon, vendor: BoltIcon, inbound: WebhookIcon, manual: TouchAppIcon }
@@ -46,6 +48,8 @@ export function RecipeFace({ item, height = 168 }) {
 export default function LibraryCard({ item, onAddToProject = null }) {
   const from = provenanceLine(item)
   const uses = usesLine(item)
+  // A slate or infographic published with its presentation: a badge, and Play (outside the card's link: no link in a link).
+  const deck = presentationBadge(item)
   return (
     <Card variant="outlined" component="article" data-library-card={item.slug} sx={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
       <CardActionArea component={RouterLink} to={`/library/${item.slug}`} sx={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'stretch' }}>
@@ -54,6 +58,7 @@ export default function LibraryCard({ item, onAddToProject = null }) {
           <Stack direction="row" spacing={0.75} sx={{ flexWrap: 'wrap', rowGap: 0.5 }}>
             <Chip size="small" label={KIND_NAMES[item.kind]} />
             {item.category && <Chip size="small" variant="outlined" label={categoryLabel(item.category)} />}
+            {deck && <Chip size="small" color="secondary" variant="outlined" icon={<SlideshowIcon aria-hidden />} label={deck.label} aria-label={deck.ariaLabel} data-library-has-presentation="" />}
           </Stack>
           <Typography variant="h6" component="h3" sx={{ fontSize: '1.05rem', lineHeight: 1.3 }}>{item.title}</Typography>
           <Typography variant="body2" color="text.secondary">{item.summary}</Typography>
@@ -67,6 +72,11 @@ export default function LibraryCard({ item, onAddToProject = null }) {
       {onAddToProject && (
         <CardActions sx={{ pt: 0, px: 1.5, pb: 1.5 }}>
           <Button size="small" startIcon={<LibraryAddOutlinedIcon />} onClick={() => onAddToProject(item)} data-library-add-project={item.slug}>Add to project</Button>
+        </CardActions>
+      )}
+      {deck && (
+        <CardActions sx={{ px: 2, pt: 0, pb: 1.5 }}>
+          <Button size="small" component={RouterLink} to={deck.play} startIcon={<PlayArrowIcon aria-hidden />} aria-label={deck.playLabel} data-library-play="">Play</Button>
         </CardActions>
       )}
     </Card>

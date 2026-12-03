@@ -59,7 +59,7 @@ const isId = (value) => typeof value === 'string' && /^[A-Za-z0-9_:.-]{1,80}$/.t
 const shortText = (value, max) => (typeof value === 'string' ? value.slice(0, max) : '')
 const EMAIL = /^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{1,60}$/
 const CONNECTION_NAME = /^[a-z0-9][a-z0-9-]{0,39}$/
-const LIBRARY_KINDS = ['component', 'slate', 'presentation']
+const LIBRARY_KINDS = ['component', 'slate', 'presentation', 'infographic']
 const MEMBER_FIELDS = new Set(['_id', 'email', 'emailVerified', 'firstName', 'lastName', 'owner', 'roles', 'createdAt'])
 const ROLES = ['NONE', 'READ', 'COMMENT', 'EDIT']
 const VISIBILITY = ['private', 'unlisted', 'public']

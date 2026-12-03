@@ -6,6 +6,7 @@ import CssBaseline from '@mui/material/CssBaseline'
 import { createTheme, ThemeProvider } from '@mui/material/styles'
 import NotFound from './NotFound'
 import PresentPublishedSlate from '../components/PresentPublishedSlate'
+import libraryApi from '../../api/client/library'
 
 const palette = {
   primary: {
@@ -88,10 +89,20 @@ const theme = createTheme({
   },
 })
 
-export default function Present() {
-  const { slateShareId } = useParams()
+/**
+ * A library item's presentation, as it was published (/library/<slug>/play): the deck in its published version, played
+ * as a published presentation is, with no copy made. → the presentations.get shape the player reads, or null.
+ */
+async function libraryDeck(slug) {
+  const answer = await libraryApi.get({ itemId: slug })
+  const deck = answer?.version?.content?.deck
+  return deck ? { presentation: { ...deck, isPublic: true, isEmbedded: false } } : null
+}
 
-  if (!slateShareId) {
+export default function Present() {
+  const { slateShareId, slug } = useParams()
+
+  if (!slateShareId && !slug) {
     return <NotFound />
   }
 
@@ -123,7 +134,7 @@ export default function Present() {
             overflow: 'hidden',
           }}
         >
-          <PresentPublishedSlate slateShareId={slateShareId} />
+          {slug ? <PresentPublishedSlate slateShareId={slug} load={libraryDeck} /> : <PresentPublishedSlate slateShareId={slateShareId} />}
         </Container>
       </ThemeProvider>
     </Box>

@@ -1,7 +1,7 @@
 // The library gallery's words and URL state (library spec §7.1), pure so node tests read them: the kind tabs and
 // category chips, the count line, a card's author, provenance and use lines, the license line, the query string the
 // list keeps its filters in, and the ?copy=1 deep link from slatebox.com, which runs once.
-import { CATEGORY_LABELS, LIBRARY_CATEGORIES, LIBRARY_KINDS } from '../../../../api/common/library-model.mjs'
+import { CATEGORY_LABELS, LIBRARY_CATEGORIES, LIBRARY_KINDS, PRESENTATION_BADGE, hasPresentation } from '../../../../api/common/library-model.mjs'
 import { minutesText } from '../../../../api/common/learn/course-model.mjs'
 
 export const KIND_TABS = Object.freeze([
@@ -33,9 +33,40 @@ export const emptyCategory = (filters, facets) => Boolean(filters?.category && !
 /** Which list a set of facets counts (its kind and words): another tab's counts never drop this tab's category. */
 export const facetScope = ({ kind, q } = {}) => `${kind || ''}|${(q || '').trim()}`
 export const SORTS = Object.freeze([{ id: 'new', label: 'New' }, { id: 'popular', label: 'Most used' }])
-export const KIND_NAMES = Object.freeze({ component: 'Smart component', slate: 'Slate', presentation: 'Presentation', recipe: 'Recipe', course: 'Course' })
-/** The kind tabs: Recipes only where recipes run here (library.stats says so), so a locked install never shows a dead tab. */
-export const kindTabsFor = ({ recipes = false } = {}) => (recipes ? [...KIND_TABS, { id: 'recipe', label: 'Recipes' }] : [...KIND_TABS])
+export const KIND_NAMES = Object.freeze({ component: 'Smart component', slate: 'Slate', presentation: 'Presentation', recipe: 'Recipe', course: 'Course', infographic: 'Infographic' })
+/**
+ * The kind tabs: Infographics (after Presentations) only where infographics are turned on, and Recipes only where
+ * recipes run here (library.stats counts each only then), so a locked install never shows a dead tab.
+ */
+export const kindTabsFor = ({ recipes = false, infographics = false } = {}) => [
+  ...KIND_TABS,
+  ...(infographics ? [{ id: 'infographic', label: 'Infographics' }] : []),
+  ...(recipes ? [{ id: 'recipe', label: 'Recipes' }] : []),
+]
+/** What the library page reads from library.stats: which optional tabs this server shows. */
+export const tabsShown = (stats) => ({ recipes: Number.isInteger(stats?.recipes), infographics: Number.isInteger(stats?.infographics) })
+
+/** "Has a presentation" on a slate or infographic card published with its deck, or null. → { label, ariaLabel, play } */
+export function presentationBadge(item) {
+  if (!hasPresentation(item)) return null
+  const steps = Number.isInteger(item.preview?.steps) && item.preview.steps > 0 ? item.preview.steps : 0
+  const what = item.kind === 'infographic' ? 'infographic' : 'slate'
+  return {
+    label: PRESENTATION_BADGE,
+    ariaLabel: `This ${what} has a presentation${steps ? ` of ${plural(steps, 'step')}` : ''}`,
+    play: playPath(item),
+    playLabel: `Play the presentation of ${item.title || `this ${what}`}`,
+  }
+}
+/** Where Play opens a library item's presentation: full screen, no copy made. */
+export const playPath = (item) => `/library/${encodeURIComponent(item?.slug ?? '')}/play`
+
+/** The words a tab shows when it holds nothing yet (no search, no category): the Infographics tab says how to add one. */
+export function emptyTabText(filters = {}) {
+  if (filters.q) return `Nothing matches “${filters.q}”.`
+  if (filters.kind === 'infographic') return 'Make an infographic in Ask Slatebox, then publish it here.'
+  return 'Nothing has been published in this part of the library yet.'
+}
 const VENDOR_NAMES = Object.freeze({ github: 'GitHub', linear: 'Linear', slack: 'Slack', google: 'Google' })
 /**
  * A recipe card's face: "Reads Linear · Keeps a Triage board · Posts to Slack (asks first)", from its
@@ -66,10 +97,11 @@ export function recipeTrigger(item) {
 const plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`
 const times = n => (n === 1 ? 'once' : n === 2 ? 'twice' : `${n} times`)
 
-/** "19 smart components, 2 slates, 1 presentation": what the library holds (library.stats). */
+/** "19 smart components, 2 slates, 1 presentation, 3 infographics": what the library holds (library.stats; infographics only where they are on). */
 export function countLine(stats) {
   if (!stats) return ''
-  return [plural(stats.components?.total ?? 0, 'smart component'), plural(stats.slates ?? 0, 'slate'), plural(stats.presentations ?? 0, 'presentation')].join(', ')
+  return [plural(stats.components?.total ?? 0, 'smart component'), plural(stats.slates ?? 0, 'slate'), plural(stats.presentations ?? 0, 'presentation'),
+    ...(Number.isInteger(stats.infographics) ? [plural(stats.infographics, 'infographic')] : [])].join(', ')
 }
 
 /** Who made it: "Built by Slatebox" for a built-in, otherwise "By <name>". */
@@ -117,7 +149,7 @@ export function previewLabel(item) {
   const p = item?.preview ?? {}
   if (item?.kind === 'recipe') return `The recipe ${item?.title ?? ''}: ${recipeTrigger(item)}. ${recipeFace(item)}`.trim()
   if (item?.kind === 'course') return `The overview of the course ${item?.title ?? ''}${p.steps ? `, ${plural(p.steps, 'step')}` : ''}`.trim()
-  const what = item?.kind === 'component' ? 'board' : item?.kind === 'presentation' ? 'presentation' : 'slate'
+  const what = item?.kind === 'component' ? 'board' : item?.kind === 'presentation' ? 'presentation' : item?.kind === 'infographic' ? 'infographic' : 'slate'
   return `A picture of the ${what} ${item?.title ?? ''}${p.notes ? `, ${plural(p.notes, item?.kind === 'component' ? 'card' : 'note')}` : ''}`.trim()
 }
 

@@ -13,7 +13,7 @@ import { decodeUseKeys } from '../methods/ai/connection-store.mjs'
 import { activeMemberships, asMemberOf, withMembers } from '../teams/memberships.mjs'
 
 const BATCH = 500
-const LIBRARY_KINDS = ['component', 'slate', 'presentation']
+const LIBRARY_KINDS = ['component', 'slate', 'presentation', 'infographic']
 const chunks = (list, size = BATCH) => {
   const out = []
   for (let i = 0; i < list.length; i += size) out.push(list.slice(i, i + size))

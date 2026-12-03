@@ -9,6 +9,7 @@ import app from './expressApp'
 import { presentationMeta } from './common/presentationMeta.mjs'
 import { slateShareImage, slateShareText } from './common/share-image.mjs'
 import { libraryItemHead, librarySlugOf } from './library/item-meta.mjs'
+import { infographicsHere } from '../imports/api/common/infographics/flag.mjs'
 import { marketingCanonicalHead } from './seo/marketing-redirects.mjs'
 import { deckSlateFields, oembed } from './oembed/meteor'
 import { publishedDeckOf } from './methods/presentations'
@@ -242,7 +243,7 @@ onPageLoad(async (sink) => {
         { fields: { slug: 1, status: 1, kind: 1, origin: 1, title: 1, summary: 1, authorName: 1, publishedAt: 1 } })
       const appOrigin = Meteor.settings.public.baseUrl || Meteor.absoluteUrl().replace(/\/$/, '')
       const siteOrigin = Meteor.settings.public.env === 'selfhost' ? null : (Meteor.settings.public.marketingOrigin || 'https://slatebox.com')
-      sink.appendToHead(libraryItemHead(item, { appOrigin, siteOrigin }))
+      sink.appendToHead(libraryItemHead(item, { appOrigin, siteOrigin, infographicsOn: infographicsHere() }))
     } catch {
       sink.appendToHead('<meta name="robots" content="noindex">')
     }

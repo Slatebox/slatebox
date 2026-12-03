@@ -166,6 +166,8 @@ function AppWrapper() {
         <Routes>
           <Route path="/workshops" element={<Workshops />} />
           <Route path="/present/:slateShareId" element={<Present />} />
+          {/* A library item's presentation (Play on its card): full screen, as a published one plays. */}
+          <Route path="/library/:slug/play" element={<Present />} />
           {/* Making a slate: on a phone, a note instead (PhoneViewGate), before any guest is made. */}
           <Route path="/start" element={<PhoneViewGate><CreationEntry alias /></PhoneViewGate>} />
           <Route path="/canvas/new" element={<PhoneViewGate><CreationEntry alias /></PhoneViewGate>} />
