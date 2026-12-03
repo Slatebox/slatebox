@@ -1050,6 +1050,11 @@ export function createLibraryCore(deps) {
     else if (status === 'published') selector.status = 'published'
     else if (QUEUE_STATUSES.includes(status)) selector.reviewStatus = status
     if (input.kind) selector.kind = input.kind
+    // Where infographics are off, the queue holds none either (they cannot be opened or approved here).
+    if (!infographicsOn()) {
+      if (input.kind === 'infographic') return { items: [], total: 0, integrations: Boolean(integrations()), recipes: Boolean(recipes()), infographics: false }
+      if (!input.kind) selector.kind = { $ne: 'infographic' }
+    }
     if (input.source === 'migration') selector.migrationPristine = true
     const sort = status === 'published' ? { publishedAt: -1, _id: 1 } : { submittedAt: 1, _id: 1 }
     const { rows, next, total } = await page(selector, sort, input.cursor, LIBRARY_LIMITS.listLimit)

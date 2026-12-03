@@ -11,7 +11,7 @@ import { API_TOKEN_SCOPES } from '../web/app/server/api-token-core.mjs'
 import { REMOTE_WORK } from './infographic-compile-fixtures.mjs'
 import { LIBRARY_KINDS, PRESENTATION_BADGE, hasPresentation, listedKinds } from '../web/app/imports/api/common/library-model.mjs'
 import { previewOf } from '../web/app/server/library/core.mjs'
-import { snapshotDeck } from '../web/app/server/library/snapshot.mjs'
+import { snapshotDeck, snapshotSlate } from '../web/app/server/library/snapshot.mjs'
 import { countLine, emptyTabText, kindTabsFor, playPath, presentationBadge, previewLabel, readGalleryQuery, tabsShown } from '../web/app/imports/ui/components/library/gallery/galleryCopy.mjs'
 import { kindFiltersFor, offersPresentation, publishDefaults, publishInput, publishKindFor } from '../web/app/imports/ui/components/library/libraryCopy.mjs'
 import { libraryItemHead } from '../web/app/server/library/item-meta.mjs'
@@ -167,8 +167,10 @@ test('with infographics off nothing changes: no kind, tab, count, listing, item,
   assert.deepEqual(await env.run(visitor, 'library.export', { kind: 'infographic' }), { items: [] })
   await assert.rejects(env.run(env.person('owner'), 'library.submit', { kind: 'infographic', shareId: 'remote', summary: 'x' }), { status: 404, code: 'infographics_off' })
   assert.ok(!(await env.run(env.person('owner'), 'library.mine', {})).items.some((item) => item.id === itemId))
-  const queue = await env.run(env.person('admin'), 'library.review.queue', {})
+  const queue = await env.run(env.person('admin'), 'library.review.queue', { status: 'published' })
   assert.equal(queue.infographics, false)
+  assert.ok(!queue.items.some((item) => item.id === itemId), 'the review queue lists no infographic')
+  assert.deepEqual((await env.run(env.person('admin'), 'library.review.queue', { status: 'published', kind: 'infographic' })).items, [])
   await assert.rejects(env.run(env.person('admin'), 'library.review.unpublish', { itemId, message: 'x' }), { status: 404, code: 'infographics_off' })
   // An infographic slate published from Share goes as a slate while the flag is off.
   assert.equal(publishKindFor({ options: { infographic: { v: 1 } } }, false), 'slate')
@@ -219,4 +221,21 @@ test('the pages: the card shows the badge and Play outside its link; Play opens 
   assert.match(app('imports/ui/components/slate/SlateSharing.jsx'), /publishKindFor\(ownSlate, infographicsHere\(\)\)/)
   assert.match(app('imports/ui/pages/Library.jsx'), /kindTabsFor\(tabsShown\(stats\)\)/)
   assert.match(app('server/library/meteor.js'), /infographics: infographicsHere,/)
+})
+
+test("a published infographic never names its author's slates: a fact drawn from a slate keeps its title, not its shareId", () => {
+  const ig = record()
+  ig.content.facts.push(
+    { id: 'f-own', text: 'Notes on the team slate', display: '12', source: { kind: 'slate', ref: 'privateShareId1', title: 'Team plan' }, status: 'sourced' },
+    { id: 'f-untitled', text: 'Selected notes', display: '3', source: { kind: 'slate', ref: 'privateShareId2' }, status: 'sourced' },
+  )
+  const row = { _id: 's1', shareId: 'remote', userId: 'owner', options: { name: 'State of Remote Work', infographic: ig }, nodes: [] }
+  const snap = snapshotSlate(row)
+  const facts = Object.fromEntries(snap.options.infographic.content.facts.map((fact) => [fact.id, fact]))
+  assert.deepEqual(facts['f-own'].source, { kind: 'slate', title: 'Team plan' })
+  assert.deepEqual(facts['f-untitled'].source, { kind: 'slate', title: 'A slate' })
+  assert.ok(!JSON.stringify(snap).includes('privateShareId'))
+  // Other sources are kept as they are, and the author's own slate is not changed.
+  assert.deepEqual(facts['f-hybrid'].source, REMOTE_WORK.facts.find((fact) => fact.id === 'f-hybrid').source)
+  assert.equal(row.options.infographic.content.facts.find((fact) => fact.id === 'f-own').source.ref, 'privateShareId1')
 })

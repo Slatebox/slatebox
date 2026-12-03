@@ -51,7 +51,21 @@ export function snapshotSlate(row) {
     copy.boards = Object.fromEntries(Object.entries(copy.boards).map(([id, record]) => [id, stripBoard(record)]))
   }
   if (copy.boardsRevision !== undefined) copy.boardsRevision = 0
+  withoutSlateSourceRefs(copy.options.infographic)
   return scrubSecrets(copy)
+}
+
+// An infographic fact drawn from a slate names that slate by its shareId (infographics/sources.mjs): the author's own,
+// often private, slate. A library version keeps the source's title (what the source line prints) and drops the link.
+function withoutSlateSourceRefs(record) {
+  const facts = record?.content?.facts
+  if (!Array.isArray(facts)) return
+  for (const fact of facts) {
+    const source = fact?.source
+    if (!source || source.kind !== 'slate' || !('ref' in source)) continue
+    delete source.ref
+    if (!source.title) source.title = 'A slate'
+  }
 }
 
 /** A deck's look as a library version keeps it: from a stored presentation row. */
