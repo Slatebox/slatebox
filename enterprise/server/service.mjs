@@ -62,8 +62,10 @@ import { SignInProblem } from './oauth.mjs'
 import { KEY_PATTERN } from './signin.mjs'
 import { asksForChange, asksToSendSlate, capabilitySummary, defaultPolicy, destructiveArgs, normalizeTools, plainText, POLICIES, reconcile, sendSlatePointer } from './tools.mjs'
 import { quarantine, safeLink } from './results.mjs'
-import { actsWithoutAsking as actsByChoice, APPROVERS, CARD_LIMITS, cardLabel, cardText, failureOf, fitsOnCard, isApiToken, linkOf, notesContent, previewOf, publicCard } from './outside.mjs'
+import { actsWithoutAsking as actsByChoice, APPROVERS, CARD_LIMITS, cardLabel, cardText, failureOf, isApiToken, linkOf, previewOf, publicCard } from './outside.mjs'
 import { CONTEXT_LEVELS, packContext } from './context.mjs'
+import { knownWriteArgs, proposalOf, proposeKnownWrite, slateContent } from './write-proposal.mjs'
+import { entriesFor, entryTitle, parseEntryId, PLACES } from '../common/places.mjs'
 // The plan and layout words: the registry's (a version an administrator published, else the code's).
 import { promptText } from '/server/ai-control/prompts/index.mjs'
 import { refusalDetails } from '/server/metering/refusal-pay.mjs'
@@ -73,7 +75,7 @@ import {
 } from './translate.mjs'
 import { excalidrawGroup } from './excalidraw.mjs'
 import {
-  checkAgentPlan, cutWords, dedupeGroups, extract, FOLLOW_LIMITS, interleave, isReferenceTool, LOOK_LIMITS, matchIntent, matchWrite, outputNotes, pick, planLimits, rawData, rawText, AGENT_PLAN_LIMITS, requestBudget, requestValues,
+  checkAgentPlan, checkPlaces, cutWords, dedupeGroups, extract, FOLLOW_LIMITS, interleave, isReferenceTool, LOOK_LIMITS, matchIntent, matchWrite, outputNotes, pick, planLimits, rawData, rawText, AGENT_PLAN_LIMITS, requestBudget, requestValues,
   nestArgs, stepCalls, stepTool, trimToBudget,
 } from './agent-plans.mjs'
 
@@ -241,28 +243,9 @@ export const connectorPrincipal = (connection, runId) => ({
   ...answerPolicy(connection.address),
 })
 
-/**
- * The notes a change made from the slate sends (a recipe's write.content: Gamma's deck from this
- * slate): those this agent may see (its context level), the selected ones when the person selected
- * some. → { text, words } (words: what its card says it sends), or { missing } (plain words: how to
- * give it notes) when there are none.
- */
-export function slateContent(packed, selection = [], doc = {}) {
-  const name = plainText(doc?.name, 40) || 'This agent'
-  const level = CONTEXT_LEVELS.includes(doc?.contextLevel) ? doc.contextLevel : 'request'
-  const notes = Array.isArray(packed?.notes) ? packed.notes : []
-  const wanted = new Set((Array.isArray(selection) ? selection : []).filter((id) => typeof id === 'string'))
-  const chosen = notes.filter((note) => wanted.has(packed?.aliases?.[note.ref]))
-  const { text, notes: count } = notesContent(chosen.length ? chosen : notes)
-  if (!count) {
-    if (level === 'request') return { missing: `${name} sees only what you type, so it has no notes to work from. Open ${name} in Agents under the canvas, set It may see to the notes you select or every note on this slate, then ask again.` }
-    if (level === 'selection') return { missing: `Select the notes for ${name} to use, then ask again.` }
-    return { missing: `This slate has no notes with words for ${name} to use yet.` }
-  }
-  const where = chosen.length ? (count === 1 ? 'the selected note' : `${count} selected notes`) : `${count === 1 ? 'one note' : `${count} notes`} on this slate`
-  // Frozen when asked: the card sends these words, not the notes as they read when it is approved.
-  return { text, words: `the text of ${where} as they read when this was asked (${text.length.toLocaleString('en-US')} characters)` }
-}
+// The notes a change made from the slate sends (a recipe's write.content: Gamma's deck from this
+// slate): write-proposal.mjs, shared by asking and places.run.
+export { slateContent }
 
 // readOwnTools: the calls one read may make, and the text kept of each answer (a meeting's transcript fits)
 export const READ_LIMITS = Object.freeze({ calls: 6, chars: 1_500_000 })
@@ -1194,7 +1177,7 @@ export function createConnectorService({
           const content = known?.write.content ? slateContent(packed, ids, doc) : null
           if (content?.missing) say = content.missing
           else {
-            const fixed = known?.write.args || content ? { ...nestArgs(known?.write.args || {}), ...(content && { [known.write.content]: content.text }) } : null
+            const fixed = knownWriteArgs(known?.write, content)
             const { system, user } = writePlanPrompt({ serverName: doc.name, tools, packed, text: promptOf, calls: content ? 1 : limit, history: said, hint })
             const planned = checkWrites(await model({ feature: 'connectors', tool: planTool(promptOf), system, user, userId: principal.userId, shareId: slate.shareId }), tools, { limit: content ? 1 : limit, fixed })
             // A known change whose tool needs nothing it was not given ("save this slate to my drive"):
@@ -1225,12 +1208,13 @@ export function createConnectorService({
               }
               // Shown in full or not proposed: a card never sends what it does not show (the notes
               // Slatebox filled in are named by count: they are the notes the person sees here).
-              if (!fitsOnCard(call.args, write?.fields || {}, filled)) {
+              // Destructive by its tool, or by its own arguments (an update that closes or cancels).
+              const made = proposalOf({ tool, args: call.args, write, filled })
+              if (made.refused) {
                 say = say || `${doc.name}'s change was too long to show on a card in full, so it was not proposed. Ask for a shorter one.`
                 continue
               }
-              // Destructive by its tool, or by its own arguments (an update that closes or cancels).
-              proposals.push({ tool: call.tool, args: call.args, hash: tool.hash, title: tool.title, destructive: Boolean(tool.destructive) || destructiveArgs(call.args), write, ...(filled && { content: filled }) })
+              proposals.push(made.proposal)
             }
             if (!proposals.length) say = say || planned.say || `${doc.name} needs more to make that change. Say what it should be called and where it goes.`
           }
@@ -1345,16 +1329,218 @@ export function createConnectorService({
     }
   }
 
+  // ---------- places: connected agents in Slatebox's menus (enterprise/common/places.mjs) ----------
+
+  // Every card that may show somewhere: the live gallery's, and the built-in native ones (Google
+  // Drive is not in the invite gallery). Only those ready on this server (their vendor app set up,
+  // offered at this origin), each with its entries checked again as served.
+  async function placeCards() {
+    const listed = await gallery()
+    const all = [...listed, ...NATIVE_CARDS.filter((native) => !listed.some((card) => card.id === native.id))]
+    const apps = typeof oauthApps === 'function' ? await oauthApps() : oauthApps
+    const here = typeof origin === 'function' ? origin() : null
+    const out = []
+    for (const card of all) {
+      if (!Array.isArray(card.places) || !card.places.length || !card.url) continue
+      if (card.needsApp && !apps?.[card.needsApp]?.clientId && card.kind !== 'native') continue
+      if (Array.isArray(card.origins) && !card.origins.includes(here)) continue
+      if (!(await nativeOn(card.url).catch(() => false))) continue
+      const { places } = checkPlaces(card.places, card)
+      if (places.length) out.push({ ...card, places })
+    }
+    return out
+  }
+
+  // What one person has of a card: its agent on this slate (theirs), and their integration for it.
+  const sameCard = (doc, card) => doc.galleryId === card.id || canonicalAddress(doc.address) === canonicalAddress(card.url)
+  const writeOf = (card, entry) => (entry.write ? (checkAgentPlan(card.recipe)?.writes || []).find((w) => w.key === entry.write) || null : null)
+
+  // The plain words a place entry shows: what it sends, and what approving spends.
+  function sendsWords(card, entry, doc) {
+    if (entry.sends === 'slateFile') return 'This slate, as a file'
+    if (entry.sends === 'maySee') {
+      const level = doc?.contextLevel
+      if (level === 'slate') return 'The text of every note on this slate'
+      if (level === 'selection') return 'The text of the notes you select'
+      return `The notes ${plainText(card.name, 32)} may see`
+    }
+    return 'Nothing from this slate'
+  }
+
+  /**
+   * places.list: the entries one place shows for this person on this slate, in order (ready ones,
+   * then ones that invite an agent they connected, then Connect rows when discover is asked for).
+   * Agents see exactly what a person sees, from the same code. Nothing shows for someone who cannot
+   * edit, on a slate whose owner turned outside agents off, or for an outside agent itself.
+   */
+  async function placesList(principal, { shareId, place, discover = false }) {
+    const at = PLACES[place]
+    if (!at) refuse(400, 'invalid_request', 'That is not a place in Slatebox.')
+    const found = await requireReader(principal, shareId)
+    const empty = { place, where: at.where, entries: [] }
+    if (!signedInPerson(principal) || !found.canEdit || principal.connector) return empty
+    const slate = found.slate
+    const setting = await outsideAgentsOf(slate)
+    if (setting === 'off' || (setting === 'owner' && slate.userId !== principal.userId)) return empty
+    if (await suggestions.paused?.(slate)) return empty
+    const live = (await connections.find({ slateId: slate._id, status: { $ne: 'removed' } })).filter((doc) => doc.ownerId === principal.userId)
+    const mine = await integrations.find({ ownerId: principal.userId })
+    const person = principal.kind === 'person'
+    const rows = []
+    for (const { card, entry, entryId } of entriesFor(await placeCards(), place)) {
+      // The person's team policy: an entry for a server it blocks is not offered.
+      if (await policy(principal.userId, { feature: 'outsideAgents', server: card.url }).catch(() => null)) continue
+      const doc = live.find((d) => sameCard(d, card)) || null
+      const integration = mine.find((i) => sameCard(i, card)) || null
+      const write = writeOf(card, entry)
+      // How a run goes: a person's own click on a built-in action into their own account (Drive)
+      // runs it at once (owner, 2026-12-03); everything else waits on a card. An action with no
+      // card (Docs, Slides: pictures drawn in the browser) runs from a person's click only.
+      const runs = entry.action && person && (card.ownAccount || card.kind === 'native') ? 'action' : write ? 'card' : 'person'
+      let state
+      if (runs === 'action' || (runs === 'person' && entry.action)) state = integration?.status === 'active' ? 'ready' : integration?.status === 'paused' ? 'paused' : 'connect'
+      else if (doc) state = doc.status === 'paused' ? 'paused' : doc.status !== 'active' ? 'connect' : entry.sends === 'maySee' && (doc.contextLevel || 'request') === 'request' ? 'needs-see' : 'ready'
+      else if (integration) state = integration.status === 'active' ? 'invite' : integration.status === 'paused' ? 'paused' : 'connect'
+      else state = 'connect'
+      if (state === 'connect' && !discover) continue
+      rows.push({
+        entryId,
+        place,
+        cardId: card.id,
+        system: plainText(card.name, 40),
+        label: entry.label,
+        icon: card.id,
+        ...(entry.verb && { verb: entry.verb }),
+        kind: entry.kind,
+        state,
+        runs,
+        ...(runs === 'action' && { action: entry.action }),
+        sends: entry.sends,
+        sendsWords: sendsWords(card, entry, doc),
+        costWords: plainText(write?.cost || card.cost || '', 100),
+        lands: entry.lands,
+        ...(entry.then && { then: entry.then }),
+        ...(entry.formats && { formats: entry.formats }),
+        ...(entry.client && { client: entry.client }),
+        ...(doc && { connectionId: doc._id, sees: doc.contextLevel || 'request' }),
+        ...(integration && { integrationId: integration._id }),
+      })
+    }
+    const rank = (row) => (row.state === 'invite' ? 1 : row.state === 'connect' ? 2 : 0)
+    const sorted = rows.map((row, index) => ({ row, index })).sort((a, b) => rank(a.row) - rank(b.row) || a.index - b.index).map(({ row }) => row)
+    const shown = sorted.filter((row) => row.state !== 'connect').slice(0, at.max)
+    const connect = sorted.filter((row) => row.state === 'connect').slice(0, at.discover)
+    return { ...empty, entries: [...shown, ...connect] }
+  }
+
+  // The agent notes for cards an agent's run made: placed on the slate as one suggestion, so the
+  // person sees each card there (Approve and Decline on its note), as an ask's cards are.
+  async function landCards(doc, slate, cards, { message, view = null }) {
+    const agent = connectorPrincipal(doc, newId('r'))
+    const busy = ((await suggestions.waiting?.(slate).catch(() => [])) || []).flatMap((action) => action.boxes || [])
+    const groups = [{ label: 'For approval', layout: 'column', notes: await cardNotes(doc, cards), lines: [] }]
+    const items = itemsFromLayout({ groups, slate, aliases: {}, selection: [], serverName: doc.name, view: viewOf(view), message, busy })
+    for (const item of items) {
+      const current = await access.reload(slate.shareId).catch(() => null)
+      const answer = await applyOperations(agent, { shareId: slate.shareId, plan: item.plan, expectedRevision: current?.revision ?? slate.revision ?? 0 }, 'save').catch(() => null)
+      const actionId = answer?.body?.suggestion?.actionId || null
+      const created = item.groups.at(-1)?.created || []
+      for (const [index, card] of cards.entries()) {
+        if (!actionId) continue
+        const set = { nodeId: created[index] || null, actionId, updatedAt: new Date(now()) }
+        await outside.update(card._id, set)
+        Object.assign(card, set)
+        await retextCard(card, doc, slate)
+      }
+    }
+  }
+
+  /**
+   * places.run: one place entry run for this person on this slate. It never sends anything: it makes
+   * the entry's action card (origin 'place') from the entry's known change, filled by Slatebox (the
+   * notes its agent may see, the slate's name as its title), which waits for its approver like any
+   * card (connectors.approve: the inviter, or editors when allowed; a token never for Gamma or Slack;
+   * only the inviter for their own Drive). The same entry waiting already is returned, not made twice.
+   *   sees      a person only: invite the agent with what it may see, or change It may see here on
+   *             purpose (needs-see), never raised silently and never by an agent
+   *   format    for an entry that offers formats (Drive: png, pdf or slate)
+   *   selection the selected notes, when the agent may see the selection
+   */
+  async function placesRun(principal, { shareId, entryId, selection = [], format = null, sees = null, view = null }) {
+    if (principal?.connector) refuse(403, 'not_allowed', 'An outside agent cannot run Slatebox\'s menus.')
+    const slate = await requireEditor(principal, shareId)
+    await checkOutsideAgents(principal, slate)
+    if (await suggestions.paused?.(slate)) refuse(423, 'agents_paused', 'Agents are paused on this slate. Resume agents first.')
+    const parsed = parseEntryId(entryId)
+    const card = parsed ? (await placeCards()).find((c) => c.id === parsed.cardId) : null
+    const entry = card?.places.find((e) => e.key === parsed.key) || null
+    if (!entry) refuse(404, 'not_found', 'That is not something Slatebox offers here.')
+    await checkPolicy(principal, card.url)
+    const person = principal.kind === 'person'
+    if (sees !== null && sees !== undefined) {
+      if (!person) refuse(403, 'person_required', 'Only a person chooses what an agent may see.')
+      if (!['selection', 'slate'].includes(sees)) refuse(400, 'invalid_request', 'Choose selection or slate.')
+    }
+    const write = writeOf(card, entry)
+    // A built-in action with no card (Docs, Slides) draws the slate's pictures in the browser: it runs
+    // from a person's own click in the app, never as a waiting card.
+    if (!write) refuse(409, 'runs_in_app', `${entry.label} runs from a person's own click in the ${PLACES[entry.place].where}, in the app.`)
+    if (entry.formats && format && !entry.formats.includes(format)) refuse(400, 'invalid_request', `Choose ${entry.formats.join(', ')}.`)
+    if (format && !entry.formats) refuse(400, 'invalid_request', `${entry.label} takes no format.`)
+    const live = await connections.find({ slateId: slate._id, status: { $ne: 'removed' } })
+    let doc = live.find((d) => d.ownerId === principal.userId && sameCard(d, card)) || null
+    if (!doc) {
+      const integration = (await integrations.find({ ownerId: principal.userId })).find((i) => sameCard(i, card))
+      if (!integration) refuse(409, 'needs_connect', `Connect ${plainText(card.name, 40)} first, on the Integrations page.`, { cardId: card.id })
+      // Invited here now, with what it may see chosen by the person (else their integration's default).
+      doc = await placeOnSlate(principal, slate, integration, { by: 'place', contextLevel: sees || null, view })
+    } else if (sees && sees !== doc.contextLevel) {
+      // Changed on purpose, as its chip does it (audited, in its activity): the inviter's alone.
+      await setActing(principal, { connectionId: doc._id, sees })
+      doc = await connections.findOne({ _id: doc._id })
+    }
+    if (!(await nativeOn(doc.address))) refuse(403, 'disabled', `${doc.name} is turned off on this server.`)
+    if (doc.status === 'paused') refuse(409, 'tools_changed', `${doc.name}'s tools changed since you invited it. Invite it again from + Invite agent to look at them.`)
+    if (doc.status === 'needs_sign_in') refuse(401, 'needs_sign_in', `${doc.name} needs you to sign in to ${doc.host} again.`)
+    // Its change, by the tool its inviter allowed (the hash they consented to; approving checks it again).
+    const allowed = (doc.tools || []).filter((tool) => tool.policy === 'allow' && tool.group !== 'lookup')
+    const name = stepTool(write, new Set(allowed.map((tool) => tool.name)))
+    const tool = name ? allowed.find((t) => t.name === name) : null
+    if (!tool) refuse(403, 'not_allowed', `${doc.name} may not make that change. Allow it on its chip, then try again.`)
+    if (tool.destructive) refuse(403, 'destructive', 'Slatebox never offers a change that deletes or closes something here.')
+    // The same entry already waiting for this person here: that card, not a second one.
+    const waiting = (await outside.find({ slateId: slate._id, kind: 'card' })).find((c) => c.origin === 'place' && c.entryId === entryId && c.requestedById === principal.userId && c.state === 'waiting')
+    if (waiting) return { cards: [publicCard(waiting, principal.userId)], repeated: true, say: `${waiting.label} is already waiting for approval.` }
+    const ids = Array.isArray(selection) ? selection.filter((id) => typeof id === 'string').slice(0, 60) : []
+    const packed = packContext({ slate, level: doc.contextLevel, selection: ids, request: entry.label, viewerId: principal.userId })
+    const extra = {}
+    const title = entryTitle(entry, slate.options?.name)
+    const titleArg = write.fields?.title?.[0]
+    if (title && titleArg) extra[titleArg] = title
+    if (format) extra.format = format === 'slate' ? 'slatebox' : format
+    const made = proposeKnownWrite({ doc, write, tool, packed, ids, extra })
+    if (made.missing) refuse(409, 'needs_see', made.missing, { connectionId: doc._id, sees: doc.contextLevel || 'request' })
+    if (made.refused === 'destructive') refuse(403, 'destructive', 'Slatebox never offers a change that deletes or closes something here.')
+    if (made.refused) refuse(409, 'too_long', `That is too long to show on a card in full, so it was not proposed. Select fewer notes and try again.`)
+    const cards = await cardsFor(doc, slate, [made.proposal], principal, { place: { entryId, place: entry.place } })
+    // A person sees the card where they clicked (its popover); an agent's lands on the slate for them.
+    if (!person) await landCards(doc, slate, cards, { message: `${plainText(doc.name, 40)}: ${entry.label}`, view })
+    audit({ kind: 'place_run', userId: principal.userId, entryId, connectionId: doc._id, cardId: cards[0]?._id || null, ...(principal.tokenId && { tokenId: principal.tokenId }) })
+    const approver = approversOf(doc) === 'editors' ? 'anyone who can edit this slate' : doc.inviterName || 'its inviter'
+    return { cards: cards.map((c) => publicCard(c, principal.userId)), say: `${cards[0].label} waits for approval by ${approver}.` }
+  }
+
   // ---------- action cards: changes outside Slatebox ----------
 
   const cardRow = (id) => (typeof id === 'string' && /^o[A-Za-z0-9_-]{6,40}$/.test(id) ? outside.findOne({ _id: id }) : null)
   const integrationOf = (doc) => (doc.integrationId ? integrations.findOne({ _id: doc.integrationId }) : null)
 
   // The cards for one answer's proposed changes: kept (waiting), or made at once when the agent
-  // acts without asking here (never a destructive change).
-  async function cardsFor(doc, slate, proposals, principal) {
+  // acts without asking here (never a destructive change). place: the place entry a card was made
+  // from (places.run), which always waits on its card: a click never sends anything by itself.
+  async function cardsFor(doc, slate, proposals, principal, { place = null } = {}) {
     if (!proposals.length) return []
-    const acting = actsWithoutAsking(doc, await integrationOf(doc), slate)
+    const acting = !place && actsWithoutAsking(doc, await integrationOf(doc), slate)
     const at = new Date(now())
     const cards = []
     for (const proposal of proposals.slice(0, CARD_LIMITS.perAsk)) {
@@ -1382,6 +1568,7 @@ export function createConnectorService({
         // What its fixed values do, said before it is approved (Gamma's: shared by link, so it shows here).
         ...(proposal.write?.notice && { notice: proposal.write.notice }),
         destructive: proposal.destructive,
+        ...(place && { origin: 'place', entryId: place.entryId, place: place.place }),
         state: 'waiting',
         nodeId: null,
         actionId: null,
@@ -1392,7 +1579,7 @@ export function createConnectorService({
         expiresAt: new Date(at.getTime() + Math.min(answerPolicy(doc.address).pendingMs || Infinity, CARD_LIMITS.keepDays * 86400000)),
       }
       await outside.insert(card)
-      audit({ kind: 'outside_proposed', userId: principal.userId, host: doc.host, connectionId: doc._id, cardId: card._id, tool: card.tool, destructive: card.destructive })
+      audit({ kind: 'outside_proposed', userId: principal.userId, host: doc.host, connectionId: doc._id, cardId: card._id, tool: card.tool, destructive: card.destructive, ...(place && { entryId: place.entryId }) })
       if (acting && !card.destructive) await performNow(card, doc, { acted: true, by: null, approver: principal, slate })
       cards.push(card)
     }
@@ -1506,6 +1693,13 @@ export function createConnectorService({
     // Started, not yet made (Gamma's generate): asked after in the background, so the approval
     // answers now; the link lands on the slate as the agent's note when it is ready.
     if (made?.followId) later(() => followUp(card, doc, made.followId).catch(() => {}), 0)
+    // A place entry's change made at once (Drive's save): its link lands beside the slate's work as
+    // a note, as a started one's does when it is ready. A card in an answer already has its note.
+    else if (card.origin === 'place' && set.state === 'done' && !card.nodeId) {
+      const name = plainText(doc.name, 32) || 'The agent'
+      const what = card.preview?.title || card.label
+      later(() => landResult(card, doc, made.link ? `Ready in ${name}: ${what}` : `${what}: done in ${name}.`, made.link).catch(() => {}), 0)
+    }
     return card
   }
 
@@ -1615,8 +1809,13 @@ export function createConnectorService({
     const fresh = await connections.findOne({ _id: doc._id })
     const found = fresh ? await Promise.resolve(access.forUser?.(fresh.shareId, fresh.ownerId)).catch(() => null) : null
     if (found?.slate) await retextCard(card, fresh, found.slate)
-    await placeNote(card, doc, text, link, media)
+    await landResult(card, doc, text, link, media)
   }
+
+  // Where a finished change's result lands on the slate: ONE function. A made thing shown in place (media:
+  // a finished gamma, feat/gamma-embed) lands as that note; otherwise one linked note from the agent near
+  // its card (placeNote). A place entry's result is the same note; the app offers "Add as step".
+  const landResult = (card, doc, text, link, media = null) => placeNote(card, doc, text, link, media)
 
   // One note from the agent near its card (a suggestion like any of its answers), when it may still
   // work here: the made thing itself when it is shown in place (media), else a note with its link.
@@ -2602,6 +2801,8 @@ export function createConnectorService({
   }
 
   return {
+    placesList,
+    placesRun,
     lookAround,
     readOwnTools,
     disconnectRef,

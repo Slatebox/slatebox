@@ -1,0 +1,101 @@
+// Copyright (c) 2026 Slatebox LLC. Licensed under the Slatebox Enterprise License (enterprise/LICENSE).
+// Not MIT: see enterprise/README.md.
+//
+// Agent places (owner, 2026-12-03: "gamma should be an option when clicking present"; "any MCP
+// connection may need to be labeled and bound to certain parts of the Slatebox UI"): a fixed list of
+// places in Slatebox where a connected agent can show up, such as the Present menu or Export > Save to.
+// The places are code and never change at run time; which agent shows where is data: each gallery card
+// declares its entries (card.places), checked by agent-plans.mjs checkPlaces before it is offered.
+//
+// Each place says what may show there:
+//   kinds   what an entry there may be: write (a known change made from the slate, on a card),
+//           read (a known lookup), native (a built-in Slatebox action), embed, recipe
+//   sends   what an entry there may send out: maySee (the notes its agent may see, frozen when
+//           asked), slateFile (the slate itself, as a file), selection, none
+//   lands   where its result may land: link-note (a note with the link), embed-note, present-step,
+//           file, notes, linked-notes, image-note, recipe ('*': anything)
+//   max     at most this many entries shown there
+//   discover  at most this many "Connect X" rows when nothing is connected (0: none)
+// Shared by the server (places.list, places.run) and the app (the one renderer).
+
+const freeze = (place) => Object.freeze({ ...place, kinds: Object.freeze(place.kinds), sends: Object.freeze(place.sends), lands: Object.freeze(place.lands) })
+
+export const PLACES = Object.freeze({
+  'present.menu': freeze({ where: 'Present menu', kinds: ['write', 'native'], sends: ['maySee', 'slateFile'], lands: ['link-note', 'embed-note', 'present-step'], max: 3, discover: 2 }),
+  'present.step': freeze({ where: 'Presentation step picker', kinds: ['embed'], sends: ['none'], lands: ['present-step'], max: 4, discover: 0 }),
+  'export.saveTo': freeze({ where: 'Export > Save to', kinds: ['write', 'native'], sends: ['slateFile', 'maySee'], lands: ['link-note', 'file'], max: 6, discover: 2 }),
+  'import.from': freeze({ where: '+ menu > Import; Import a diagram', kinds: ['read', 'native'], sends: ['none'], lands: ['notes', 'linked-notes'], max: 6, discover: 2 }),
+  'make.picture': freeze({ where: 'Make infographic / picture', kinds: ['write', 'native'], sends: ['selection', 'maySee'], lands: ['image-note', 'link-note'], max: 3, discover: 1 }),
+  'note.menu': freeze({ where: 'Note menu (stylebar)', kinds: ['write', 'read'], sends: ['selection'], lands: ['link-note', 'notes'], max: 4, discover: 0 }),
+  'ask.suggest': freeze({ where: 'Ask Slatebox suggestions', kinds: ['write', 'read'], sends: ['maySee', 'selection', 'none'], lands: ['*'], max: 3, discover: 1 }),
+  'library.recipe': freeze({ where: 'Library > Recipes', kinds: ['recipe'], sends: ['none'], lands: ['recipe'], max: 6, discover: 1 }),
+})
+export const PLACE_IDS = Object.freeze(Object.keys(PLACES))
+
+// What an entry does, in one word: used to suggest places for a custom server's tools and to match
+// Ask Slatebox's words, never to route a call (an entry names its own change, lookup or action).
+export const PLACE_VERBS = Object.freeze(['deck', 'doc', 'save', 'import', 'picture', 'lookup', 'embed'])
+
+// An entry's state for one person on one slate (places.list), in the order they are shown:
+//   ready      its agent is on this slate, invited by this person, and may run it now
+//   needs-see  ready, but its agent may see only what is typed and the entry sends notes: It may see
+//              must be changed first, on purpose (never silently)
+//   paused     its agent's tools changed since they were allowed: look at them again first
+//   invite     this person connected the agent, but it is not on this slate yet: running it invites it
+//   connect    nothing connected yet (only with discover: true; at most the place's discover count)
+export const PLACE_STATES = Object.freeze(['ready', 'needs-see', 'paused', 'invite', 'connect'])
+
+// Files an entry may offer (Drive's picture, PDF or slate file; a design or graphic for a picture).
+export const PLACE_FORMATS = Object.freeze(['png', 'pdf', 'svg', 'slate', 'design', 'graphic'])
+
+export const PLACE_LIMITS = Object.freeze({ label: 40, entriesPerCard: 12, formats: 4 })
+
+// Words an entry's title may be filled from (a click has no planner words: Gamma's title is the slate's name).
+export const PLACE_TITLES = Object.freeze(['{slate}'])
+
+// Small browser-only steps an entry may name (drawing the PNG, Google's Picker), registered once by
+// the app's enterprise code: the only per-vendor code in the app, behind the one renderer.
+export const PLACE_CLIENT_HOOKS = Object.freeze(['render', 'google.picker', 'miro.picker'])
+
+/** One entry's id across every surface: the card's id and the entry's key ("gamma.gamma-deck"). */
+export const entryIdOf = (cardId, key) => `${cardId}.${key}`
+
+/** { cardId, key } from an entry id, or null when it is not one. */
+export function parseEntryId(entryId) {
+  const match = typeof entryId === 'string' ? /^([a-z0-9]{1,40})\.([a-z0-9-]{1,40})$/.exec(entryId) : null
+  return match ? { cardId: match[1], key: match[2] } : null
+}
+
+/** What an entry is, by what it names: a native action, a known change, or a known lookup. */
+export const entryKind = (entry) => (entry?.action ? 'native' : entry?.write ? 'write' : entry?.intent ? 'read' : null)
+
+/**
+ * What an entry sends out, by the change it names: the notes its agent may see (a change made from
+ * them: write.content), the slate itself (write.sends 'slate', or a native action on the slate), or
+ * nothing (a lookup). null: a change whose arguments only a planner could fill, which no click has.
+ */
+export function entrySends(entry, write = null) {
+  if (entry?.intent && !entry.write && !entry.action) return 'none'
+  if (write?.content) return 'maySee'
+  if (write?.sends === 'slate') return 'slateFile'
+  if (entry?.action && !entry.write) return 'slateFile'
+  return null
+}
+
+/** The cards' checked entries for one place, in the cards' order: [{ card, entry, entryId }]. */
+export function entriesFor(cards = [], place) {
+  const out = []
+  for (const card of cards) {
+    for (const entry of Array.isArray(card?.places) ? card.places : []) {
+      if (entry.place === place) out.push({ card, entry, entryId: entryIdOf(card.id, entry.key) })
+    }
+  }
+  return out
+}
+
+/** An entry's title from its template and the slate's name ('{slate}'), or null. */
+export function entryTitle(entry, slateName) {
+  if (entry?.title !== '{slate}') return null
+  const name = String(slateName ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120)
+  return name || 'Untitled slate'
+}

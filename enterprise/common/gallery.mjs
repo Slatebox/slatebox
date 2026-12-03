@@ -746,6 +746,14 @@ const LISTED = [
       },
       lookAround: { steps: [{ tool: 'get_gammas', args: { createdByMe: true, limit: 5 } }] },
     },
+    // Where Gamma shows in Slatebox (enterprise/common/places.mjs): each entry runs one of its known
+    // makes above, titled with the slate's name (a click has no planner words), and waits on its card.
+    places: [
+      { place: 'present.menu', key: 'gamma-deck', write: 'deck', verb: 'deck', label: 'Make a Gamma version', title: '{slate}', lands: 'link-note', then: 'present-step' },
+      { place: 'export.saveTo', key: 'gamma-doc', write: 'doc', verb: 'doc', label: 'Gamma doc', title: '{slate}', lands: 'link-note' },
+      { place: 'export.saveTo', key: 'gamma-web', write: 'webpage', verb: 'doc', label: 'Gamma webpage', title: '{slate}', lands: 'link-note' },
+      { place: 'ask.suggest', key: 'gamma-ask', write: 'deck', verb: 'deck', label: 'Make a Gamma deck', title: '{slate}', lands: 'link-note' },
+    ],
   },
   {
     id: 'pitch', needsApp: 'pitch', group: 'design', name: 'Pitch', url: 'https://mcp.pitch.com/mcp', job: 'Presentations',
@@ -1058,6 +1066,16 @@ export const NATIVE_CARDS = Object.freeze([
         { key: 'save', label: 'Save to Google Drive', tool: ['save_slate_to_drive'], keywords: ['^(save|export|upload|back|send|put|store|copy)\\b'], sends: 'slate', fields: { title: ['format'] } },
       ],
     },
+    // Where Google shows in Slatebox (enterprise/common/places.mjs). The person's own click on Save to
+    // runs the action at once, into their own Drive (owner decision, 2026-12-03), with an audit row;
+    // an agent's run of the Drive entry waits on the save's card (write), which only its inviter approves.
+    // Docs and Slides take the slate's pictures, drawn in the browser (client 'render').
+    places: [
+      { place: 'export.saveTo', key: 'drive', action: 'google.saveToDrive', write: 'save', verb: 'save', label: 'Google Drive', formats: ['png', 'pdf', 'slate'], client: 'render', lands: 'file' },
+      { place: 'export.saveTo', key: 'gdocs', action: 'google.exportDoc', verb: 'doc', label: 'Google Docs', client: 'render', lands: 'link-note' },
+      { place: 'export.saveTo', key: 'gslides', action: 'google.exportSlides', verb: 'deck', label: 'Google Slides', client: 'render', lands: 'link-note' },
+      { place: 'present.menu', key: 'gslides-p', action: 'google.exportSlides', verb: 'deck', label: 'Make Google Slides', client: 'render', lands: 'link-note' },
+    ],
   },
   {
     id: 'slack',

@@ -273,6 +273,10 @@ export function publicCard(doc, viewerId = null) {
     state: doc.state,
     ...(doc.result?.link && { link: doc.result.link }),
     ...(doc.error && { error: doc.error }),
+    // What approving spends elsewhere ("Approving uses your Gamma credits"), said before it is approved.
+    ...(doc.cost && { cost: doc.cost }),
+    // A card made from a place entry (places.run: "Make a Gamma version" in the Present menu).
+    ...(doc.origin === 'place' && { origin: 'place', entryId: doc.entryId || null, place: doc.place || null }),
     decidedBy: doc.decidedBy || null,
     actedWithoutAsking: Boolean(doc.actedWithoutAsking),
     mine: Boolean(viewerId && doc.ownerId === viewerId),

@@ -8,6 +8,7 @@
 // and input validation.
 import { defineAction } from '/server/actions/registry.mjs'
 import { shareIdInput } from '/server/actions/slate-schemas.mjs'
+import { PLACE_FORMATS, PLACE_IDS } from '../common/places.mjs'
 
 const id = (description) => ({ type: 'string', minLength: 1, maxLength: 40, pattern: '^[A-Za-z0-9_-]+$', description })
 const connectionId = id('The invited agent\'s id, as connectors.list gives it.')
@@ -558,6 +559,73 @@ export function integrationActions(service) {
       input: { type: 'object', properties: { shareId: shareIdInput, outsideAgents: { type: 'string', enum: ['editors', 'owner', 'off'] } }, required: ['shareId', 'outsideAgents'], additionalProperties: false },
       output: INT_OUT.setting,
       handler: run('slateSetting'),
+    }),
+  ]
+}
+
+// ---------- places: connected agents in Slatebox's menus (enterprise/common/places.mjs) ----------
+
+const placeEntryOut = {
+  type: 'object',
+  description: 'One entry: entryId (run it with run_place_action), place, cardId, system (the agent\'s name), label ("Make a Gamma version"), icon (the card id), verb, kind (write, read or native), state (ready; needs-see: its agent may see only what is typed and the entry sends notes, so It may see must change first; paused: its tools changed; invite: you connected it, running it invites it here; connect: nothing connected yet), runs (card: running it makes an action card that waits for approval; action: a person\'s own click runs the named action at once, into their own account; person: only a person\'s click in the app runs it), sends and sendsWords (what it sends out), costWords (what approving spends), lands (where its result lands), then, formats, client, connectionId, sees, integrationId.',
+}
+
+/** places.list and places.run, over a getter for the running service: the same entries on every surface. */
+export function placeActions(service) {
+  const run = (name) => async (principal, input) => ({ status: 200, body: await service()[name](principal, input) })
+  return [
+    defineAction({
+      id: 'places.list',
+      title: 'List what connected agents offer in a Slatebox menu',
+      description: 'The entries one place in Slatebox shows for you on a slate: the Present menu (present.menu), Export > Save to (export.saveTo), Ask Slatebox\'s suggestions (ask.suggest) and the others, such as "Make a Gamma version" or "Google Drive", each with its state, what it sends and what approving costs. Agents see exactly the entries a person sees. Nothing is listed for someone who cannot edit the slate, or where its owner turned outside agents off. discover: true adds up to two "Connect" rows for agents not connected yet.',
+      toolset: 'connectors',
+      kind: 'read',
+      scope: 'slates:read',
+      principals: ['person', 'agent'],
+      mounts: { ddp: true, http: { method: 'GET', path: '/slates/{shareId}/places/{place}', operationId: 'listPlaceActions' } },
+      input: {
+        type: 'object',
+        properties: {
+          shareId: shareIdInput,
+          place: { type: 'string', enum: [...PLACE_IDS], description: 'The place: present.menu, export.saveTo, ask.suggest, import.from, make.picture, note.menu, present.step or library.recipe.' },
+          discover: { type: 'boolean', description: 'Also list up to two Connect rows for agents that would show here once connected.' },
+        },
+        required: ['shareId', 'place'],
+        additionalProperties: false,
+      },
+      output: obj({ place: { type: 'string' }, where: { type: 'string' }, entries: { type: 'array', items: placeEntryOut } }),
+      tool: { name: 'list_place_actions', title: 'List what connected agents offer in a Slatebox menu', description: 'See the entries a Slatebox menu offers on a slate (Present menu, Save to), such as "Make a Gamma version", with what each sends and costs.' },
+      handler: run('placesList'),
+    }),
+    defineAction({
+      id: 'places.run',
+      title: 'Run an entry from a Slatebox menu',
+      description: 'Run one entry places.list gave (entryId) on a slate. Nothing is sent: it makes the entry\'s action card, filled by Slatebox (the notes its agent may see, the slate\'s name as the title), which waits for approval like every change outside Slatebox (approve_agent_change, or Approve on its card). An API token never approves a card for an agent that always asks (Gamma, Slack), and only its inviter approves a save into their own account (Google Drive). When you connected the agent but it is not on this slate, running the entry invites it. A person may set sees to let the agent see the selection or the slate on purpose; an agent never widens what an agent sees (needs_see says how). Entries that draw pictures in the browser (Google Docs, Slides) run from a person\'s click in the app (runs_in_app).',
+      toolset: 'connectors',
+      kind: 'write',
+      idempotency: 'optional',
+      changesNoSlate: true,
+      openWorld: true,
+      scope: 'slates:write',
+      principals: ['person', 'agent'],
+      mounts: { ddp: true, http: { method: 'POST', path: '/slates/{shareId}/places/run', operationId: 'runPlaceAction' } },
+      input: {
+        type: 'object',
+        properties: {
+          shareId: shareIdInput,
+          entryId: { type: 'string', minLength: 3, maxLength: 81, pattern: '^[a-z0-9]{1,40}\\.[a-z0-9-]{1,40}$', description: 'The entry, as places.list gives it (gamma.gamma-deck).' },
+          selection: { type: 'array', maxItems: 60, items: { type: 'string', minLength: 1, maxLength: 128 }, description: 'Selected note ids, when its agent may see your selection.' },
+          format: { type: 'string', enum: [...PLACE_FORMATS], description: 'For an entry that offers formats (its formats): Google Drive takes png, pdf or slate.' },
+          sees: { type: 'string', enum: ['selection', 'slate'], description: 'A person only: what its agent may see here, chosen on purpose (inviting it, or changing It may see).' },
+          view: { type: 'object', properties: { x: { type: 'number' }, y: { type: 'number' }, width: { type: 'number', minimum: 40 }, height: { type: 'number', minimum: 40 } }, required: ['x', 'y', 'width', 'height'], additionalProperties: false, description: 'The part of the canvas you can see now: an agent\'s card note lands there.' },
+        },
+        required: ['shareId', 'entryId'],
+        additionalProperties: false,
+      },
+      output: obj({ cards: { type: 'array', items: cardOut }, repeated: { type: 'boolean', description: 'true: the same entry\'s card was already waiting, so it is the answer.' }, say: { type: 'string' } }),
+      tool: { name: 'run_place_action', title: 'Run an entry from a Slatebox menu (it waits on a card)', description: 'Run an entry from a Slatebox menu, such as "Make a Gamma version": it makes an action card that waits for approval; nothing is sent before.' },
+      audit: { action: 'integration.proposed', target: (input) => ({ type: 'slate', id: input.shareId }), details: (input) => ({ actionId: 'places.run', source: input.entryId }) },
+      handler: run('placesRun'),
     }),
   ]
 }

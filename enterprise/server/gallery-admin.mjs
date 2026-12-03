@@ -15,6 +15,9 @@
 //     change planner, and every change is an action card a person approves (outside.mjs), unless
 //     the inviter lets the agent act without asking. Its tools word (lookup, change, destructive)
 //     corrects how a tool is grouped: an administrator's call, audited like every edit.
+//   - Its places (where it shows in Slatebox: enterprise/common/places.mjs) are checked by checkPlaces,
+//     the same code that checks the built-in cards; an action entry may only name an action the card's
+//     own built-in entries already name, and nothing destructive is ever offered.
 //   - Only a person saves or reorders (an agent may read). The hint the planner gets for a card is a
 //     prompt (connectors.recipe.<id>) in the Prompts tab, versioned and published there; a card with
 //     none yet (promptIdOf: null) is planned from its tools' own descriptions.
@@ -23,7 +26,7 @@ import { requireAIControlAdmin } from '/server/actions/ai-control-get.mjs'
 import { guardControlWrite } from '/server/actions/ai-providers.mjs'
 import { GALLERY, GROUPS, NATIVE_CARDS, RETIRED, RETIRED_WORDS, canonicalAddress, cardFor } from '../common/gallery.mjs'
 import { checkMcpUrl } from './mcp-fetch.mjs'
-import { checkAgentPlan } from './agent-plans.mjs'
+import { checkAgentPlan, checkPlaces } from './agent-plans.mjs'
 import { plainText } from './tools.mjs'
 import { PROMPT_IDS } from '/server/ai-control/prompts/index.mjs'
 import { secretInPath } from '/imports/api/common/library-model.mjs'
@@ -121,6 +124,7 @@ export function liveGallery(docs = [], builtin = GALLERY, { all = false, extra =
       ...text,
       url: card.url, // never edited
       recipe: doc.recipe ? checkAgentPlan(doc.recipe) || card.recipe : card.recipe,
+      ...(Array.isArray(doc.places) && { places: savedPlaces(doc, card) }),
       enabled: doc.enabled !== false,
       order: Number.isFinite(doc.order) ? doc.order : index,
       edited: true,
@@ -130,7 +134,17 @@ export function liveGallery(docs = [], builtin = GALLERY, { all = false, extra =
   return all ? sorted : sorted.filter((card) => card.enabled)
 }
 
-/** One card's edit, checked: plain text within limits, an agent plan that reads, enabled a boolean. */
+// The actions a card's built-in entries name: the only ones an administrator's entries may name.
+const builtinActions = (card) => new Map((Array.isArray(card?.places) ? card.places : []).filter((e) => typeof e?.action === 'string').map((e) => [e.action, { destructive: false }]))
+
+// A saved edit's places, checked again against the card as served (its plan may have changed since):
+// only the entries that still pass are offered.
+function savedPlaces(doc, card) {
+  const recipe = doc.recipe ? checkAgentPlan(doc.recipe) || card.recipe : card.recipe
+  return checkPlaces(doc.places, { ...card, recipe }, { actions: builtinActions(card) }).places
+}
+
+/** One card's edit, checked: plain text within limits, an agent plan that reads, places that pass, enabled a boolean. */
 export function checkCardEdit(id, changes = {}, builtin = GALLERY) {
   const card = builtin.find((c) => c.id === id)
   if (!card) throw Object.assign(new Error('That is not a card in the gallery.'), { status: 404, code: 'not_found' })
@@ -149,6 +163,11 @@ export function checkCardEdit(id, changes = {}, builtin = GALLERY) {
     const asked = (Array.isArray(changes.recipe?.intents) ? changes.recipe.intents : []).length
     if (recipe.intents.length !== asked) throw Object.assign(new Error('An ask in that agent plan is missing its key, its words or its steps.'), { status: 400, code: 'invalid_request' })
     out.recipe = recipe
+  }
+  if (changes.places !== undefined) {
+    const { places, problems } = checkPlaces(changes.places, { ...card, recipe: out.recipe || card.recipe }, { actions: builtinActions(card) })
+    if (problems.length) throw Object.assign(new Error(`Those places could not be saved. ${problems.slice(0, 3).join(' ')}`.slice(0, 500)), { status: 400, code: 'invalid_request' })
+    out.places = places
   }
   if ('url' in changes || 'address' in changes) throw Object.assign(new Error('A card\'s address cannot change: people consented to it.'), { status: 400, code: 'invalid_request' })
   return out
@@ -244,6 +263,7 @@ export function galleryActions(finder, configured = null, community = async () =
             properties: {
               enabled: { type: 'boolean' }, name: { type: 'string', maxLength: 40 }, job: { type: 'string', maxLength: 40 }, lands: { type: 'string', maxLength: 200 },
               try: { type: 'string', maxLength: 120 }, cost: { type: 'string', maxLength: 60 }, keyHint: { type: 'string', maxLength: 120 }, recipe: { type: 'object' },
+              places: { type: 'array', maxItems: 12, items: { type: 'object' }, description: 'Where the card shows in Slatebox (places.list): each entry a place, a key, a label and the known change, lookup or action it runs. Checked like the built-in cards; nothing destructive.' },
             },
             additionalProperties: false,
           },

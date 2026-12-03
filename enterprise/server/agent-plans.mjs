@@ -11,8 +11,9 @@
 //              extraction (short ids and names only, never the server's words), so the planner
 //              never reads what the server said; and a fixed way to turn the answer into notes.
 //   dedupe     notes with the same words in one group are one note.
-import { changeClauses, plainText, requestClauses } from './tools.mjs'
+import { changeClauses, classifyTool, destructiveArgs, plainText, requestClauses } from './tools.mjs'
 import { safeLink } from './results.mjs'
+import { entryKind, entrySends, PLACE_CLIENT_HOOKS, PLACE_FORMATS, PLACE_LIMITS, PLACE_TITLES, PLACE_VERBS, PLACES } from '../common/places.mjs'
 
 export const AGENT_PLAN_LIMITS = Object.freeze({ steps: 4, calls: 5, runCalls: 6, each: 3, rounds: 3, notes: 12, valueChars: 100, rawBytes: 400000, patternChars: 200, patternText: 20000 })
 // Asks with no agent plan: one planning round of two calls (a read-me tool never counts).
@@ -607,4 +608,154 @@ export function matchWrite(recipe, request, writableNames) {
     if (!best || end < best.end) best = { write, tool, end }
   }
   return best ? { write: best.write, tool: best.tool } : null
+}
+
+/**
+ * A card's place entries (card.places, enterprise/common/places.mjs), checked by the same code for the
+ * built-in cards, an administrator's saved edit, and at every list and run: -> { places, problems }.
+ * Each entry names one place and exactly what it runs, never a raw tool:
+ *   place    a PLACES id ('present.menu', 'export.saveTo', ...)
+ *   key      its id on the card (a-z, 0-9, -), once per card
+ *   write    a recipe.writes key: a known change, made from the notes the agent may see (content) or
+ *            sending the slate itself (sends 'slate'); one a planner would have to fill is refused
+ *   intent   a recipe.intents key: a known lookup
+ *   action   a registry action id (a built-in change such as google.saveToDrive): it must be one the
+ *            registry has (actions: Map id -> { destructive }) and never destructive. With write too
+ *            (Google Drive's save): the person's own click runs the action, an agent's runs the card
+ *   label    plain words, at most 40 characters, no address
+ *   verb     PLACE_VERBS; lands: one the place allows (default its first); title: '{slate}' only;
+ *            then: 'present-step' (Present menu only); formats: PLACE_FORMATS; client: a hook name
+ * Refused (problems, in plain words): an unknown place or reference, a kind, a send or a landing the
+ * place does not take, and anything destructive: by the change's tool name, its recipe word, the
+ * server's own word, or its fixed arguments. No administrator setting lets one through.
+ */
+export function checkPlaces(raw, card = {}, { actions = null } = {}) {
+  const places = []
+  const problems = []
+  if (raw === undefined || raw === null) return { places, problems }
+  if (!Array.isArray(raw)) return { places, problems: ['Places must be a list of entries.'] }
+  const recipe = checkAgentPlan(card?.recipe) || { writes: [], intents: [] }
+  const keys = new Set()
+  for (const entry of raw.slice(0, PLACE_LIMITS.entriesPerCard)) {
+    const key = typeof entry?.key === 'string' && /^[a-z0-9-]{1,40}$/.test(entry.key) ? entry.key : null
+    const say = (why) => problems.push(`${key || 'An entry'}: ${why}`)
+    if (!key) {
+      say('it needs a key (a-z, 0-9 and -).')
+      continue
+    }
+    if (keys.has(key)) {
+      say('that key is used twice on this card.')
+      continue
+    }
+    const place = PLACES[entry.place]
+    if (!place) {
+      say('that is not a place in Slatebox.')
+      continue
+    }
+    if (!entry.write && !entry.intent && !entry.action) {
+      say('it must name a known change (write), lookup (intent) or action.')
+      continue
+    }
+    if (entry.intent && (entry.write || entry.action)) {
+      say('a lookup entry names nothing else.')
+      continue
+    }
+    if (typeof entry.tool === 'string' || entry.args !== undefined) {
+      say('an entry names a known change, lookup or action, never a tool or its arguments.')
+      continue
+    }
+    const write = entry.write ? (recipe.writes || []).find((w) => w.key === entry.write) : null
+    if (entry.write && !write) {
+      say(`this card has no known change called ${String(entry.write).slice(0, 40)}.`)
+      continue
+    }
+    if (entry.intent && !(recipe.intents || []).some((i) => i.key === entry.intent)) {
+      say(`this card has no known lookup called ${String(entry.intent).slice(0, 40)}.`)
+      continue
+    }
+    if (entry.action) {
+      const known = typeof entry.action === 'string' && /^[a-z][A-Za-z0-9]*(\.[a-z][A-Za-z0-9]*){1,3}$/.test(entry.action)
+      const action = known && actions ? actions.get(entry.action) : null
+      if (!known || (actions && !action)) {
+        say('that action is not one Slatebox has.')
+        continue
+      }
+      if (action?.destructive) {
+        say('it deletes or closes something, so it is never offered.')
+        continue
+      }
+    }
+    if (write) {
+      const tools = [].concat(write.tool)
+      const named = tools.some((name) => classifyTool({ name }) === 'destructive' || recipe.tools?.[name] === 'destructive')
+      if (named || destructiveArgs(write.args || {})) {
+        say('it deletes or closes something, so it is never offered.')
+        continue
+      }
+    }
+    const kind = entryKind(entry)
+    if (!place.kinds.includes(kind)) {
+      say(`the ${place.where} does not take that kind of entry.`)
+      continue
+    }
+    const sends = entrySends(entry, write)
+    if (!sends) {
+      say('a click has no words for that change: name one made from the slate\'s notes or that sends the slate.')
+      continue
+    }
+    if (!place.sends.includes(sends)) {
+      say(`the ${place.where} does not send ${sends === 'maySee' ? 'the notes an agent may see' : sends === 'slateFile' ? 'the slate itself' : sends}.`)
+      continue
+    }
+    const lands = entry.lands === undefined ? place.lands[0] : entry.lands
+    if (!place.lands.includes('*') && !place.lands.includes(lands)) {
+      say(`its result cannot land as ${String(lands).slice(0, 40)} from the ${place.where}.`)
+      continue
+    }
+    const label = plainText(entry.label, 200)
+    if (!label || label.length > PLACE_LIMITS.label || /\bhttps?:\/\/|www\./i.test(label)) {
+      say(`it needs a label of at most ${PLACE_LIMITS.label} characters, with no web address.`)
+      continue
+    }
+    if (entry.verb !== undefined && !PLACE_VERBS.includes(entry.verb)) {
+      say('that verb is not one Slatebox knows.')
+      continue
+    }
+    if (entry.title !== undefined && !PLACE_TITLES.includes(entry.title)) {
+      say('its title can only be the slate\'s name ({slate}).')
+      continue
+    }
+    if (entry.then !== undefined && !(entry.then === 'present-step' && entry.place === 'present.menu')) {
+      say('only a Present menu entry may go on to a presentation step.')
+      continue
+    }
+    const formats = entry.formats === undefined ? null : Array.isArray(entry.formats) ? [...new Set(entry.formats)] : []
+    if (formats && (!formats.length || formats.length > PLACE_LIMITS.formats || !formats.every((f) => PLACE_FORMATS.includes(f)))) {
+      say('its formats are not ones Slatebox offers.')
+      continue
+    }
+    if (entry.client !== undefined && !PLACE_CLIENT_HOOKS.includes(entry.client)) {
+      say('that browser step is not one Slatebox has.')
+      continue
+    }
+    keys.add(key)
+    places.push({
+      place: entry.place,
+      key,
+      kind,
+      sends,
+      lands,
+      label,
+      ...(entry.write && { write: entry.write }),
+      ...(entry.intent && { intent: entry.intent }),
+      ...(entry.action && { action: entry.action }),
+      ...(entry.verb && { verb: entry.verb }),
+      ...(entry.title && { title: entry.title }),
+      ...(entry.then && { then: entry.then }),
+      ...(formats && { formats }),
+      ...(entry.client && { client: entry.client }),
+    })
+  }
+  if (raw.length > PLACE_LIMITS.entriesPerCard) problems.push(`A card shows in at most ${PLACE_LIMITS.entriesPerCard} places.`)
+  return { places, problems }
 }

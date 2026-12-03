@@ -83,6 +83,8 @@ export const AUDIT_ACTIONS = Object.freeze({
   'integration.removed': { group: 'agents', text: 'took an outside agent off a slate' },
   'integration.approved': { group: 'agents', text: 'kept what an outside agent suggested' },
   'integration.changed': { group: 'agents', text: 'changed an integration ({actionId})' },
+  // A place entry run (places.run: "Make a Gamma version"): its action card made, nothing sent yet
+  'integration.proposed': { group: 'agents', text: 'asked an outside agent for a change from a Slatebox menu ({source})' },
   // Synced work cards (enterprise/server/synced-cards): a card bound to an issue outside Slatebox
   // (the issue's id only, never its title or the card's words), and which side won a conflict
   'cards.bound': { group: 'agents', text: 'bound a card on {target} to {vendor} issue {to} ({mode})' },

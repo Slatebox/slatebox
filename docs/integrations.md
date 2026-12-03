@@ -522,12 +522,22 @@ they are Slatebox's own OAuth clients. See [Zapier and Make: the server side](za
 | `connectors.outsideActions` | `GET /api/v1/slates/{shareId}/agent-changes` | `list_agent_changes` |
 | `connectors.approve` | `POST /api/v1/agent-changes/{cardId}/approve` | `approve_agent_change` |
 | `connectors.decline` | `POST /api/v1/agent-changes/{cardId}/decline` | `decline_agent_change` |
+| `places.list` | `GET /api/v1/slates/{shareId}/places/{place}` | `list_place_actions` |
+| `places.run` | `POST /api/v1/slates/{shareId}/places/run` | `run_place_action` |
 | `google.status` | `GET /api/v1/google` | |
 | `google.saveToDrive` | `POST /api/v1/slates/{shareId}/google/drive` | |
 | `google.exportDoc` / `lastDoc` | `POST`/`GET /api/v1/slates/{shareId}/google/doc` | |
 | `google.exportSlides` | `POST /api/v1/slates/{shareId}/google/slides` | |
 | `google.importFile` | `POST /api/v1/slates/{shareId}/google/import` | `import_google_file` |
 | `google.slateFiles` / `attachFiles` | `GET`/`POST /api/v1/slates/{shareId}/google/files` | |
+
+Places are what connected agents offer in Slatebox's own menus: the Present menu (`present.menu`),
+Export > Save to (`export.saveTo`), Ask Slatebox's suggestions (`ask.suggest`) and others, such as
+"Make a Gamma version" or "Google Drive". `places.list` gives the same entries a person sees, with
+what each sends and what approving costs; `places.run` never sends anything: it makes the entry's
+action card, which waits for approval like every change outside Slatebox. A token never widens what
+an agent may see (`needs_see` says how a person does it), and entries that draw the slate's pictures
+in the browser (Google Docs and Slides) run from a person's click in the app (`runs_in_app`).
 
 Connecting, pasting a key, setting a standing rule and disconnecting (`integrations.connect`,
 `integrations.useKey`, `integrations.setRule`, `integrations.disconnect`) are for people in their own

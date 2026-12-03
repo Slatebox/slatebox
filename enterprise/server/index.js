@@ -14,7 +14,7 @@
 // where agentInvite is true unless the server-side kill switch settings.connectors.off is set, and
 // isUnlocked() says whether enterprise code may still run (Cloud's key, checked hourly; always true
 // on a self-hosted install; actions, methods and routes are already guarded by the app).
-import { connectorActions, integrationActions } from './actions.mjs'
+import { connectorActions, integrationActions, placeActions } from './actions.mjs'
 import { galleryActions } from './gallery-admin.mjs'
 import { integrationAppActions } from './integration-apps.mjs'
 import { googleActions } from './google/actions.mjs'
@@ -66,6 +66,9 @@ export function register(api, context) {
   api.addActions(connectorActions(running))
   // Integrations: connect once, invite onto any slate, standing rules (integrations.*).
   api.addActions(integrationActions(running))
+  // Places: what connected agents offer in Slatebox's menus (places.list, places.run), the same entries
+  // on every surface (enterprise/common/places.mjs).
+  api.addActions(placeActions(running))
   // Google, native: connect once, save to Drive, export to Docs and Slides, bring files in (google.*).
   api.addActions(googleActions(() => {
     if (!started) throw starting()

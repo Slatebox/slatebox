@@ -3,7 +3,7 @@
 // app's own (scripts/audit-coverage.test.mjs). Run with --import ./scripts/enterprise-resolve.mjs.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { connectorActions, integrationActions } from '../enterprise/server/actions.mjs'
+import { connectorActions, integrationActions, placeActions } from '../enterprise/server/actions.mjs'
 import { galleryActions } from '../enterprise/server/gallery-admin.mjs'
 import { integrationAppActions } from '../enterprise/server/integration-apps.mjs'
 import { googleActions } from '../enterprise/server/google/actions.mjs'
@@ -19,7 +19,7 @@ import { createEnterpriseHost } from '../web/app/server/enterprise-loader.mjs'
 import { audit } from '../web/app/server/audit/recorder.mjs'
 
 const none = () => ({})
-const enterprise = () => [...connectorActions(none), ...integrationActions(none), ...googleActions(none), ...miroActions(none), ...galleryActions(none, none, none), ...integrationAppActions(none), ...recipeActions(none), ...installActions(none), ...liveActions(none), ...evidenceActions(none), ...syncedCardActions(none)]
+const enterprise = () => [...connectorActions(none), ...integrationActions(none), ...placeActions(none), ...googleActions(none), ...miroActions(none), ...galleryActions(none, none, none), ...integrationAppActions(none), ...recipeActions(none), ...installActions(none), ...liveActions(none), ...evidenceActions(none), ...syncedCardActions(none)]
 
 test('every enterprise write says what the activity log keeps of it', () => {
   const registry = createAppRegistry({ extraActions: enterprise() })
