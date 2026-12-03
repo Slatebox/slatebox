@@ -4,7 +4,8 @@
 //
 // One guest, made on a desktop window, owns the slate; the same guest (its storage) opens it on an iPhone 15:
 //   - the banner: "Tap Edit to make changes", no "coming soon" and no store link while none is set;
-//   - view mode: the bar under the canvas has Ask Slatebox (closed) and Edit, no "+ Add"; no Undo/Redo, no Share;
+//   - view mode: the bar under the canvas has Ask Slatebox (closed) and Edit, no "+ Add"; no Undo/Redo; the owner's
+//     Share (2026-12-03: sharing is the step after making a slate on a phone);
 //     the slate menu has no Rename, Slate settings or Delete;
 //   - a double tap on empty canvas adds no note; a finger on a note leaves it where it is and pans the canvas;
 //   - a pinch, the zoom control's + and "Fit to screen" change the view;
@@ -12,7 +13,8 @@
 //   - Done: view mode again, and a finger on the note pans the canvas;
 //   - a note the desktop adds shows on the phone within 15 seconds;
 //   - the banner, dismissed, stays gone after a reload;
-//   - a fresh phone that opens /new gets the note about a bigger screen, and no guest is made;
+//   - a fresh phone that opens /new#build (a smart component) gets the note about a larger screen, and no guest is
+//     made (every other way to make a slate works on a phone since 2026-12-03: phone-create.spec.mjs);
 //   - the desktop window still adds notes and shows Share.
 //
 // Against a running app (fresh contexts each run, every guest deleted after):
@@ -92,7 +94,7 @@ test('a phone views the slate a desktop edits: no editing, pan and zoom, live up
   await expect(phone.locator('aside[aria-label="Ask Slatebox"]')).toBeHidden()
   await expect(bar.locator('.sb-add')).toHaveCount(0)
   await expect(phone.getByRole('group', { name: 'Undo and redo' })).toHaveCount(0)
-  await expect(phone.locator('.sb-board-share')).toHaveCount(0)
+  await expect(phone.locator('.sb-board-share')).toBeVisible()
   const editTarget = await bar.locator('[data-phone-mode]').boundingBox()
   expect(editTarget.height).toBeGreaterThanOrEqual(44)
   expect(editTarget.y).toBeGreaterThan(iPhone.viewport.height * 0.75)
@@ -215,13 +217,13 @@ test('a phone views the slate a desktop edits: no editing, pan and zoom, live up
   await expect(banner(phone)).toHaveCount(0)
   expect(errors).toEqual([])
 
-  // 5. A fresh phone that opens /new: the note about a bigger screen, and no guest.
+  // 5. A fresh phone that opens /new#build (a smart component): the note about a larger screen, and no guest.
   const fresh = await browser.newContext({ ...iPhone })
   const visitor = await fresh.newPage()
-  await visitor.goto(ORIGIN + '/new')
+  await visitor.goto(ORIGIN + '/new#build')
   await expect(visitor.getByTestId('phone-view-gate')).toBeVisible({ timeout: 60000 })
-  await expect(visitor.getByTestId('phone-view-gate')).toContainText('Creating slates needs a bigger screen.')
-  await expect(visitor.getByRole('link', { name: 'Browse the library' })).toBeVisible()
+  await expect(visitor.getByTestId('phone-view-gate')).toContainText('Building smart components needs a larger screen.')
+  await expect(visitor.getByRole('link', { name: 'Start a slate instead' })).toBeVisible()
   await visitor.waitForTimeout(3000)
   expect(visitor.url()).not.toMatch(/\/canvas\//)
   expect(await visitor.evaluate(() => window.Meteor?.userId?.() ?? null)).toBeNull()

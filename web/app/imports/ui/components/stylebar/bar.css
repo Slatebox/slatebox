@@ -257,7 +257,7 @@
 .sb-maintained-actions { display: flex; align-items: center; gap: 4px; justify-content: flex-end; }
 
 /* A phone's Edit text sheet (PhoneTextSheet.jsx): 16px text so the phone does not zoom in, 44px buttons. */
-.sb-text-sheet textarea { width: 100%; box-sizing: border-box; min-height: 120px; resize: vertical; font: 500 16px/1.4 'Manrope', system-ui, sans-serif; color: var(--sb-ink); background: var(--sb-offset); border: 1px solid var(--sb-edge, #819786); border-radius: 10px; padding: 10px 12px; }
+.sb-text-sheet textarea { width: 100%; box-sizing: border-box; min-height: 88px; resize: vertical; font: 500 16px/1.4 'Manrope', system-ui, sans-serif; color: var(--sb-ink); background: var(--sb-offset); border: 1px solid var(--sb-edge, #819786); border-radius: 10px; padding: 10px 12px; }
 .sb-text-sheet textarea:focus-visible { outline: 3px solid var(--sb-focus); outline-offset: 1px; }
 .sb-text-sheet-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 10px; }
 .sb-text-sheet-actions button { min-height: 44px; min-width: 88px; font-size: 15px; }

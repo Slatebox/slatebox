@@ -226,7 +226,7 @@ export default function CanvasToolbar({ slate, title, privacy, user, manage, bus
   }
 
   const closeSlateMenu = () => setSlateMenu(null)
-  const slateItems = [
+  const allSlateItems = [
     manage && { key: 'rename', label: 'Rename', icon: <Edit />, run: () => { afterSlateMenu.current = startRename } },
     manage && { key: 'settings', label: 'Slate settings', icon: <SettingsOutlined />, run: () => onSettings('settingsPanel'), disabled: busy },
     manage && { key: 'colors', label: 'Slate style', icon: <Brush />, run: () => onSettings('colorPanel'), disabled: busy },
@@ -256,11 +256,16 @@ export default function CanvasToolbar({ slate, title, privacy, user, manage, bus
     // A read-only link is for looking; it does not hand over the owner's slate.
     user && (manage || privacy.isPublic) && !overlayKind && { key: 'copy', label: 'Make a copy', icon: <ContentCopy />, run: makeCopy },
     owner && manage && { key: 'delete', label: 'Delete slate…', icon: <Delete />, run: deleteSlate, danger: true },
-  ].filter(Boolean).filter((item) => desk || !LARGER_SCREEN_ITEMS.has(item.key))
+  ].filter(Boolean)
+  // On a phone the hint shows only when the menu really left something off for this person.
+  const slateMenuLeftOff = !desk && allSlateItems.some((item) => LARGER_SCREEN_ITEMS.has(item.key))
+  const slateItems = allSlateItems.filter((item) => desk || !LARGER_SCREEN_ITEMS.has(item.key))
     .filter((item, i, list) => item !== 'divider' || (i > 0 && list[i - 1] !== 'divider' && i < list.length - 1))
 
   // Join by phone is for people who may present the slate (edit it), on a canvas slate, while this server has it on.
+  // (on a phone rooms are a larger-screen tool: roomsLeftOff says the hint has something to stand for)
   const rooms = Boolean(route && slate && manage && desk && user && !user.isAnonymous && !overlayKind && roomsHere())
+  const roomsLeftOff = Boolean(!desk && route && slate && manage && user && !user.isAnonymous && !overlayKind && roomsHere())
   const presentItems = [
     { key: 'here', label: 'Present on this screen', icon: <PlayArrow />, run: startPresentation },
     live.canStart && { key: 'everyone', label: 'Present to everyone here',
@@ -272,6 +277,7 @@ export default function CanvasToolbar({ slate, title, privacy, user, manage, bus
     ...walkthroughs.items.filter((item) => desk || item.key !== 'walkthrough'),
     ...(desk ? placeItems.items : []),
   ].filter(Boolean)
+  const presentLeftOff = !desk && (roomsLeftOff || placeItems.items.length > 0 || walkthroughs.items.some((item) => item.key === 'walkthrough'))
 
   // Hide (a row's dismiss) closes the menu too: its Undo message sits outside the menu, which a menu left open
   // keeps out of reach (the open menu hides the rest of the page from keyboards and screen readers).
@@ -398,7 +404,7 @@ export default function CanvasToolbar({ slate, title, privacy, user, manage, bus
     <AccountMenu sheet={narrow} />
 
     <HeaderMenu label="Slate" sheet={narrow} anchorEl={slateMenu} open={Boolean(slateMenu)} onClose={closeSlateMenu} width={240}
-      footer={phoneView && manage ? PHONE_MORE_TOOLS : null}
+      footer={slateMenuLeftOff ? PHONE_MORE_TOOLS : null}
       onExited={() => { const next = afterSlateMenu.current; afterSlateMenu.current = null; next?.() }}
       heading={narrow ? <Box sx={{ pb: .5 }}>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, flexWrap: 'wrap' }}>
@@ -412,7 +418,7 @@ export default function CanvasToolbar({ slate, title, privacy, user, manage, bus
     </HeaderMenu>
     {syncedCards && <EnterpriseSlot name="canvas.syncedCards" shareId={route} boards={draftBoards} onClose={() => setSyncedCards(false)} />}
     <HeaderMenu label="Present" sheet={narrow} anchorEl={presentMenu} open={Boolean(presentMenu)} onClose={() => setPresentMenu(null)}
-      footer={phoneView && manage ? PHONE_MORE_TOOLS : null}
+      footer={presentLeftOff ? PHONE_MORE_TOOLS : null}
       align="right" width={290} heading={narrow ? <Typography component="h2" sx={{ fontWeight: 800, fontSize: 18 }}>Present</Typography> : null}>
       {presentItems.flatMap((item, i) => {
         const close = () => setPresentMenu(null)

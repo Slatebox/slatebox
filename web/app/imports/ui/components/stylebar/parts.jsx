@@ -220,11 +220,13 @@ export function Pop({ id, open, onClose, anchor, layer, note, label, children, c
 }
 
 /** A phone sheet from the bottom edge. */
-export function Sheet({ title, onClose, children, id }) {
+export function Sheet({ title, onClose, children, id, style }) {
   const ref = React.useRef(null)
   React.useLayoutEffect(() => { groupStops(ref.current) })
+  // Focus goes to the sheet's first control, or to the one marked data-autofocus (a text box that already took the
+  // keyboard in the tap that opened it: moving focus to Close would put the phone's keyboard away again).
   React.useEffect(() => {
-    requestAnimationFrame(() => ref.current?.querySelector(focusable)?.focus({ preventScroll: true }))
+    requestAnimationFrame(() => (ref.current?.querySelector('[data-autofocus]') ?? ref.current?.querySelector(focusable))?.focus({ preventScroll: true }))
   }, [])
   // On the page itself, above everything beside the canvas (the conversation, the zoom control).
   return createPortal(
@@ -232,6 +234,7 @@ export function Sheet({ title, onClose, children, id }) {
       ref={ref}
       id={id}
       className="sb-sheet"
+      style={style}
       role="dialog"
       aria-label={title}
       onKeyDown={(event) => { if (event.key === 'Escape') { event.stopPropagation(); onClose(); return } groupKeys(event) }}

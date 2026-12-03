@@ -1,0 +1,263 @@
+// A phone makes a slate (the owner's decision, 2026-12-03: "let's allow simple slate creation"; web/app/imports/ui/
+// common/phoneView.mjs). On an iPhone 13 and a Pixel 7, each a fresh visitor:
+//   - /new is the start page (no "bigger screen" note), and a first-run tile builds a slate;
+//   - the slate opens editing, fitted to the screen; a finger pans it and two fingers pinch it;
+//   - "+ Add" adds a note (the simple tools: no Line, Draw, Custom shape or boards, and one quiet hint);
+//   - the note bar's Text opens a sheet sized for the phone; Save changes the words, saved;
+//   - Delete removes the note, saved; no line grows from a note's handles on a phone;
+//   - Ask Slatebox opens over the canvas; Share opens the share sheet, filling the screen;
+//   - the controls a thumb uses are at least 44px tall;
+//   - /new#build (a smart component) still says it needs a larger screen, and makes no guest.
+// A desktop window (and a narrow desktop window, a fine pointer) keeps the full tools.
+//
+// Against a running app (fresh contexts each run, every guest deleted after):
+//   cd scripts && SLATEBOX_ORIGIN=http://localhost:18840 npx playwright test phone-create.spec.mjs
+// SLATEBOX_SHOTS=<dir> also saves pictures (390x844 on the iPhone 13).
+import { devices, expect, test } from '@playwright/test'
+import { deleteDisposableAccounts } from './spec-cleanup.mjs'
+
+deleteDisposableAccounts(test)
+
+const ORIGIN = process.env.SLATEBOX_ORIGIN || 'http://127.0.0.1:3911'
+const SHOTS = process.env.SLATEBOX_SHOTS
+test.use(process.env.SLATEBOX_CHROMIUM ? { launchOptions: { executablePath: process.env.SLATEBOX_CHROMIUM } } : {})
+test.setTimeout(300000)
+
+const phones = [['iPhone 13', 'iphone13'], ['Pixel 7', 'pixel7']]
+const canvas = page => page.locator('#slateCanvas svg[viewBox]').first()
+const viewBox = page => canvas(page).getAttribute('viewBox')
+const noteCount = page => page.evaluate(() => window.slate?.v2?.nodes?.allNodes?.length ?? -1)
+const gotIt = page => page.locator('[data-cookie-notice] button').click({ timeout: 3000 }).catch(() => {})
+const shareIdOf = page => page.url().split('/').pop().split('?')[0]
+const saved = (page, check) => page.evaluate(async ({ shareId, check }) => {
+  const found = await window.Meteor.callAsync('slates.get', { shareId }).catch(() => null)
+  const nodes = found?.slateBase?.nodes ?? []
+  if (check.text) return nodes.some(n => n.options?.text === check.text)
+  if (check.gone) return nodes.length > 0 && !nodes.some(n => n.options?.id === check.gone)
+  return false
+}, { shareId: shareIdOf(page), check })
+
+/** A finger taps a note (in the canvas's own area). */
+async function tapNote(page, id) {
+  const at = await page.evaluate((nid) => {
+    const r = window.slate.v2.getNode(nid).svgGroup.node.getBoundingClientRect()
+    return { x: r.x + r.width / 2, y: r.y + r.height / 2 }
+  }, id)
+  await page.touchscreen.tap(at.x, at.y)
+  await page.waitForTimeout(400)
+}
+
+/** Every visible control in `scope` is at least 44px tall (and wide). */
+async function thumbSized(scope, what) {
+  const boxes = await scope.locator('button:visible, [role="button"]:visible, a:visible').evaluateAll(els => els.map(el => {
+    const r = el.getBoundingClientRect()
+    return { name: el.getAttribute('aria-label') || el.textContent.trim().slice(0, 30), w: Math.round(r.width), h: Math.round(r.height) }
+  }))
+  expect(boxes.length, what).toBeGreaterThan(0)
+  for (const b of boxes) expect(Math.min(b.w, b.h), `${what}: ${b.name} ${b.w}x${b.h}`).toBeGreaterThanOrEqual(44)
+}
+
+for (const [device, tag] of phones) {
+  test(`${device}: start prompt, a slate, add / edit / delete a note, Ask Slatebox and Share`, async ({ browser }) => {
+    const { defaultBrowserType, ...profile } = devices[device]
+    const shot = (page, name) => (SHOTS ? page.screenshot({ path: `${SHOTS}/${tag}-${name}.png` }) : null)
+    const context = await browser.newContext({ ...profile })
+    const phone = await context.newPage()
+    const errors = []
+    phone.on('pageerror', e => errors.push(e.message))
+    const cdp = await context.newCDPSession(phone)
+    const touch = (type, points) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points.map(([x, y], id) => ({ x: Math.round(x), y: Math.round(y), id })) })
+
+    // 1. /new: the start page, not the old note.
+    await phone.goto(ORIGIN + '/new')
+    await expect(phone.getByRole('heading', { name: 'What should your first slate do?' })).toBeVisible({ timeout: 90000 })
+    await expect(phone.getByTestId('phone-view-gate')).toHaveCount(0)
+    await expect(phone.getByText(/bigger screen/)).toHaveCount(0)
+    await gotIt(phone)
+    await shot(phone, 'start')
+
+    // 2. A first-run tile builds the slate; it opens editing, fitted to the screen.
+    await phone.getByRole('button', { name: /^Track deals to a target/ }).tap()
+    await phone.waitForURL(/\/canvas\/[A-Za-z0-9]{10}$/, { timeout: 90000 })
+    await phone.waitForFunction(() => (window.slate?.v2?.nodes?.allNodes?.length ?? 0) > 3, null, { timeout: 90000 })
+    await gotIt(phone)
+    const bar = phone.locator('.sb-canvas-bar')
+    await expect(bar.locator('[data-phone-mode="edit"]')).toHaveText('Done', { timeout: 30000 })
+    expect(await phone.evaluate(() => window.slate.v2.isReadOnly())).toBe(false)
+    await expect(bar.locator('.sb-add')).toBeVisible()
+    // Ask Slatebox may open beside a new slate; the canvas gets the screen back to check the fit.
+    const chat = phone.locator('aside[aria-label="Ask Slatebox"]')
+    if (await chat.isVisible().catch(() => false)) await bar.locator('[data-conversation-toggle]').tap()
+    await expect(chat).toBeHidden()
+    await phone.locator('.slatebox-zoom-slider').getByRole('button', { name: 'Fit to screen' }).tap()
+    await phone.waitForTimeout(1200)
+    const fit = await phone.evaluate(() => {
+      const area = document.querySelector('#slateCanvas').getBoundingClientRect()
+      const out = window.slate.v2.nodes.allNodes.filter(n => {
+        const r = n.svgGroup.node.getBoundingClientRect()
+        return r.width > 0 && (r.left < area.left - 2 || r.right > area.right + 2 || r.top < area.top - 2 || r.bottom > area.bottom + 2)
+      })
+      return { out: out.length, all: window.slate.v2.nodes.allNodes.length }
+    })
+    expect(fit.out, 'every note on screen after Fit to screen').toBe(0)
+    // The engine hears the phone's limits per note: no lines from its handles, no turning.
+    expect(await phone.evaluate(() => {
+      const caps = window.slate.v2.capabilitiesOf(window.slate.v2.nodes.allNodes[0])
+      return { connect: caps.canConnect, rotate: caps.canRotate, move: caps.canMove }
+    })).toEqual({ connect: false, rotate: false, move: true })
+    await shot(phone, 'slate')
+    await thumbSized(bar, 'the bar under the canvas')
+
+    // A finger on empty canvas pans; two fingers pinch.
+    const box = await canvas(phone).boundingBox()
+    const empty = await phone.evaluate(({ x, y, w, h }) => {
+      for (let fy = 0.92; fy > 0.1; fy -= 0.04) for (let fx = 0.08; fx < 0.95; fx += 0.06) {
+        const px = x + w * fx; const py = y + h * fy
+        const hit = document.elementFromPoint(px, py)
+        if (hit && hit.closest('#slateCanvas') && !hit.closest('[id^="node_"], g[data-node-id], .slatebox-node, text') && hit.tagName.toLowerCase() === 'svg') return { x: px, y: py }
+      }
+      return { x: x + w * 0.5, y: y + h - 40 }
+    }, { x: box.x, y: box.y, w: box.width, h: box.height })
+    const before = await viewBox(phone)
+    await touch('touchStart', [[empty.x, empty.y]])
+    for (let i = 1; i <= 10; i++) await touch('touchMove', [[empty.x - 6 * i, empty.y - 8 * i]])
+    await touch('touchEnd', [])
+    await phone.waitForTimeout(600)
+    expect(await viewBox(phone), 'a finger pans').not.toBe(before)
+    const width = async () => Number((await viewBox(phone)).split(/\s+/)[2])
+    const wide = await width()
+    const mid = { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+    await touch('touchStart', [[mid.x - 40, mid.y], [mid.x + 40, mid.y]])
+    for (let i = 1; i <= 10; i++) await touch('touchMove', [[mid.x - 40 - 10 * i, mid.y], [mid.x + 40 + 10 * i, mid.y]])
+    await touch('touchEnd', [])
+    await phone.waitForTimeout(600)
+    expect(await width(), 'two fingers pinch').not.toBe(wide)
+
+    // 3. "+ Add": the simple tools, and the hint once.
+    const notes = await noteCount(phone)
+    await bar.locator('.sb-add').tap()
+    const sheet = phone.locator('#sb-add-sheet')
+    await expect(sheet).toBeVisible()
+    for (const name of ['Note', 'Text']) await expect(sheet.getByRole('button', { name, exact: true })).toBeVisible()
+    for (const name of ['Line', 'Draw', 'Custom shape']) await expect(sheet.getByRole('button', { name, exact: true })).toHaveCount(0)
+    await expect(sheet.locator('.sb-hint')).toHaveText('More tools on a larger screen.')
+    await thumbSized(sheet.getByRole('group', { name: 'Add' }), 'the add sheet')
+    await shot(phone, 'add')
+    await sheet.getByRole('button', { name: 'Note', exact: true }).tap()
+    await expect.poll(() => noteCount(phone), { timeout: 15000 }).toBe(notes + 1)
+    // An inline editor may open on the new note: Escape keeps whatever it holds.
+    if (await phone.locator('.sb-inline-editor').isVisible().catch(() => false)) await phone.keyboard.press('Escape')
+    const added = await phone.evaluate(() => {
+      const all = window.slate.v2.nodes.allNodes
+      return all[all.length - 1].id
+    })
+
+    // 4. Text: a tap on the note selects it; its bar's Text opens the words in a sheet sized for the phone.
+    await tapNote(phone, added)
+    const noteBar = phone.locator('.sb-style-bar[data-mode="phone"][data-simple="true"]')
+    await expect(noteBar).toBeVisible({ timeout: 15000 })
+    await expect(noteBar.getByRole('button', { name: 'More' })).toHaveCount(0)
+    await thumbSized(noteBar, 'the note bar')
+    await noteBar.getByRole('button', { name: 'Edit text' }).tap()
+    const textSheet = phone.getByRole('dialog', { name: 'Edit text' })
+    await expect(textSheet).toBeVisible({ timeout: 15000 })
+    const words = `From my phone ${tag}`
+    await textSheet.getByLabel('Note text').fill(words)
+    await shot(phone, 'text')
+    await thumbSized(textSheet.locator('.sb-text-sheet-actions'), 'the text sheet')
+    await textSheet.getByRole('button', { name: 'Save' }).tap()
+    await expect(textSheet).toHaveCount(0)
+    await expect.poll(() => phone.evaluate((id) => window.slate.v2.getNode(id)?.options?.text, added), { timeout: 15000 }).toBe(words)
+    await expect.poll(() => saved(phone, { text: words }), { timeout: 30000 }).toBe(true)
+
+    // 5. Delete.
+    await tapNote(phone, added)
+    await expect(noteBar).toBeVisible({ timeout: 15000 })
+    await noteBar.getByRole('button', { name: 'Delete' }).tap()
+    await expect.poll(() => phone.evaluate((id) => Boolean(window.slate.v2.getNode(id)), added), { timeout: 15000 }).toBe(false)
+    await expect.poll(() => saved(phone, { gone: added }), { timeout: 30000 }).toBe(true)
+
+    // 6. Ask Slatebox, through the existing chat.
+    await bar.locator('[data-conversation-toggle]').tap()
+    await expect(chat).toBeVisible({ timeout: 30000 })
+    await expect(chat.getByRole('textbox').first()).toBeVisible({ timeout: 30000 })
+    await shot(phone, 'ask')
+    await bar.locator('[data-conversation-toggle]').tap()
+    await expect(chat).toBeHidden()
+
+    // 7. Share: the existing share sheet, filling the phone's screen.
+    const share = phone.locator('.sb-board-share')
+    await expect(share).toBeVisible()
+    expect((await share.boundingBox()).height).toBeGreaterThanOrEqual(36)
+    await share.tap()
+    const dialog = phone.getByRole('dialog', { name: 'Share this slate' })
+    await expect(dialog).toBeVisible({ timeout: 15000 })
+    const paper = await dialog.boundingBox()
+    expect(Math.round(paper.width)).toBe(profile.viewport.width)
+    expect(Math.round(paper.height)).toBeGreaterThanOrEqual(profile.viewport.height - 2)
+    expect((await dialog.getByRole('button', { name: 'Done' }).boundingBox()).height).toBeGreaterThanOrEqual(44)
+    await shot(phone, 'share')
+    await dialog.getByRole('button', { name: 'Done' }).tap()
+    await expect(dialog).toBeHidden()
+
+    // The slate menu leaves off the larger-screen tools and says so once.
+    await phone.getByRole('button', { name: 'Slate settings and actions' }).first().tap()
+    const menu = phone.getByRole('dialog', { name: 'Slate' })
+    await expect(menu.getByText('Rename', { exact: true })).toBeVisible({ timeout: 10000 })
+    for (const name of ['Vote and timer', 'Private ideas', 'Embed', 'Import a diagram']) await expect(menu.getByText(name, { exact: true })).toHaveCount(0)
+    await expect(menu.locator('[data-menu-footer]')).toHaveText('More tools on a larger screen.')
+    await phone.keyboard.press('Escape')
+
+    expect(errors).toEqual([])
+    await context.close()
+  })
+}
+
+test('a phone: building a smart component still waits for a larger screen, and makes no guest', async ({ browser }) => {
+  const { defaultBrowserType, ...profile } = devices['iPhone 13']
+  const context = await browser.newContext({ ...profile })
+  const visitor = await context.newPage()
+  await visitor.goto(ORIGIN + '/new#build')
+  await expect(visitor.getByTestId('phone-view-gate')).toContainText('Building smart components needs a larger screen.', { timeout: 60000 })
+  await expect(visitor.getByRole('link', { name: 'Start a slate instead' })).toBeVisible()
+  await visitor.waitForTimeout(3000)
+  expect(visitor.url()).not.toMatch(/\/canvas\//)
+  expect(await visitor.evaluate(() => window.Meteor?.userId?.() ?? null)).toBeNull()
+  if (SHOTS) await visitor.screenshot({ path: `${SHOTS}/iphone13-build-gate.png` })
+  await context.close()
+})
+
+test('a desktop window, wide or narrow (a fine pointer), keeps the full tools', async ({ browser }) => {
+  for (const viewport of [{ width: 1280, height: 800 }, { width: 390, height: 844 }]) {
+    const context = await browser.newContext({ viewport })
+    const page = await context.newPage()
+    await page.goto(ORIGIN + '/new?empty=1')
+    await page.waitForURL(/\/canvas\/[A-Za-z0-9]+$/, { timeout: 120000 })
+    await page.waitForFunction(() => Boolean(window.slate?.v2?.canvas), null, { timeout: 60000 })
+    await gotIt(page)
+    expect(await page.evaluate(() => window.slate.v2.isReadOnly())).toBe(false)
+    await expect(page.locator('[data-phone-mode]')).toHaveCount(0)
+    await expect(page.locator('.sb-board-share')).toBeVisible()
+    if (viewport.width > 600) {
+      await expect(page.locator('.sb-add-dock')).toBeVisible()
+      await expect(page.locator('.sb-canvas-bar .sb-add')).toHaveCount(0)
+    } else {
+      // A narrow desktop window: "+ Add" in the bar with every tool, as before.
+      const chat = page.locator('aside[aria-label="Ask Slatebox"]')
+      if (await chat.isVisible().catch(() => false)) await page.locator('.sb-canvas-bar [data-conversation-toggle]').click()
+      await page.locator('.sb-canvas-bar .sb-add').click()
+      const sheet = page.locator('#sb-add-sheet')
+      for (const name of ['Note', 'Line', 'Draw', 'Custom shape']) await expect(sheet.getByRole('button', { name, exact: true })).toBeVisible()
+      await expect(sheet.locator('.sb-hint')).toHaveCount(0)
+      await sheet.getByRole('button', { name: 'Close' }).click()
+    }
+    // A note made with a double-click may still grow lines and turn.
+    const box = await canvas(page).boundingBox()
+    await page.mouse.dblclick(box.x + box.width * 0.3, box.y + box.height * 0.3)
+    await expect.poll(() => noteCount(page), { timeout: 15000 }).toBeGreaterThan(0)
+    await page.keyboard.press('Escape')
+    const caps = await page.evaluate(() => window.slate.v2.capabilitiesOf(window.slate.v2.nodes.allNodes[0]))
+    expect({ connect: caps.canConnect, rotate: caps.canRotate }).toEqual({ connect: true, rotate: true })
+    await context.close()
+  }
+})

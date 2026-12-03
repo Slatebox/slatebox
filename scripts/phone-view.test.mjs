@@ -106,6 +106,9 @@ test('banner: each store page set is one button and points to the app; http and 
 test('banner: never on the sign-in pages the phone app opens', () => {
   for (const path of ['/login', '/login/a@b.co', '/oauth/consent', '/device', '/sso/done']) assert.equal(bannerHiddenOn(path), true, path)
   for (const path of ['/', '/canvas/abc', '/library', '/profile', '/loginx', '/devices']) assert.equal(bannerHiddenOn(path), false, path)
+  // nor over the pages that start a slate (2026-12-03): the start is the first thing a phone visitor meets
+  for (const path of ['/new', '/new/incident-timeline', '/start', '/canvas/new']) assert.equal(bannerHiddenOn(path), true, path)
+  for (const path of ['/newsletter', '/started', '/canvas/newid12345']) assert.equal(bannerHiddenOn(path), false, path)
   assert.match(ui('components/PhoneAppBanner.jsx'), /!bannerHiddenOn\(location\.pathname\)/)
 })
 
@@ -124,7 +127,7 @@ test('banner: dismissed stays dismissed; blocked storage still shows it and dism
 test('the phone copy says agent, never AI, and uses US spelling', () => {
   const banner = phoneBanner({ storage: memory() })
   const words = [banner.text, banner.editLine, ...banner.stores.map((s) => s.label),
-    PHONE_GATE_COPY.line, PHONE_GATE_COPY.action.label, PHONE_CANVAS_WELCOME, PHONE_MORE_TOOLS,
+    PHONE_GATE_COPY.line, PHONE_GATE_COPY.kindLine, PHONE_GATE_COPY.action.label, PHONE_CANVAS_WELCOME, PHONE_MORE_TOOLS,
     PHONE_CANVAS_EDIT_WELCOME, ...Object.values(PHONE_MODE_COPY), ui('components/PhoneModeButton.jsx'),
     ui('components/PhoneAppBanner.jsx'), ui('components/PhoneViewGate.jsx'), ui('components/stylebar/PhoneTextSheet.jsx'),
   ].join('\n')
@@ -181,11 +184,15 @@ test('the slate header on a phone: Share, Invite people and Make a copy; larger-
   assert.match(bar, /\{ key: 'link', label: 'Copy link'/, 'Copy link stays')
   // The menu and Present leave off what is built for a larger screen, and say so once at the sheet's foot.
   assert.match(bar, /const LARGER_SCREEN_ITEMS = new Set\(\['vote', 'ideas', 'linear', 'import', 'embed'\]\)/)
-  assert.match(bar, /\.filter\(\(item\) => desk \|\| !LARGER_SCREEN_ITEMS\.has\(item\.key\)\)/)
+  assert.match(bar, /const slateItems = allSlateItems\.filter\(\(item\) => desk \|\| !LARGER_SCREEN_ITEMS\.has\(item\.key\)\)/)
   assert.match(bar, /const rooms = Boolean\(route && slate && manage && desk && /)
   assert.match(bar, /\.\.\.walkthroughs\.items\.filter\(\(item\) => desk \|\| item\.key !== 'walkthrough'\)/)
   assert.match(bar, /\.\.\.\(desk \? placeItems\.items : \[\]\)/)
-  assert.equal(bar.match(/footer=\{phoneView && manage \? PHONE_MORE_TOOLS : null\}/g).length, 2)
+  // The hint only where this person really lost something there (no hint over a menu that left nothing off).
+  assert.match(bar, /const slateMenuLeftOff = !desk && allSlateItems\.some\(\(item\) => LARGER_SCREEN_ITEMS\.has\(item\.key\)\)/)
+  assert.match(bar, /const presentLeftOff = !desk && \(roomsLeftOff \|\| placeItems\.items\.length > 0 \|\| walkthroughs\.items\.some\(\(item\) => item\.key === 'walkthrough'\)\)/)
+  assert.match(bar, /footer=\{slateMenuLeftOff \? PHONE_MORE_TOOLS : null\}/)
+  assert.match(bar, /footer=\{presentLeftOff \? PHONE_MORE_TOOLS : null\}/)
   const menu = ui('components/HeaderMenu.jsx')
   assert.match(menu, /\{footer && <Box data-menu-footer=""/)
   assert.equal(menu.match(/\{footer && /g).length, 1, 'the sheet only: a desktop dropdown is unchanged')
@@ -216,8 +223,11 @@ test('making a slate on a phone (2026-12-03): every create route is open; buildi
   assert.doesNotMatch(gate, /import[^\n]*(GuestStartGate|createSlate|guest)|loginAsGuest|createSlate\(/i)
   assert.deepEqual(PHONE_GATE_COPY, {
     line: 'Building smart components needs a larger screen. Open Slatebox on a computer or tablet to build one.',
+    kindLine: 'This kind of slate needs a larger screen. Open Slatebox on a computer or tablet to make one.',
     action: { label: 'Start a slate instead', to: '/new' },
   })
+  // A creative slate (its own full-screen editor) waits too, before the page that would make a guest; starters open.
+  assert.match(ui('pages/NewCreativeSlate.jsx'), /if \(phone && !fromBrief && creativeSlates\.has\(creativeKind\)\) return <PhoneViewGate line=\{PHONE_GATE_COPY\.kindLine\} \/>/)
 })
 
 test('a slate made on a phone opens editing: every way to make one marks it, and a new id is saved as a new slate', () => {
@@ -260,7 +270,9 @@ test('editing on a phone is the simple tools: add, text, color, style, ask, dele
   assert.match(style, /const phone = useMediaQuery\('\(max-width:599\.95px\)'\) \|\| simple\n/)
   assert.match(style, /simple=\{simple && mode === 'phone'\}/)
   const bar = ui('components/stylebar/NoteBar.jsx')
-  assert.match(bar, /const PhoneTextSheet = React\.lazy\(\(\) => import\('\.\/PhoneTextSheet'\)\)/, 'its own chunk')
+  // Loaded with the bar, not lazily: the box takes focus in the tap that opens it (iOS opens the keyboard only then).
+  assert.match(bar, /\nimport PhoneTextSheet from '\.\/PhoneTextSheet'\n/)
+  assert.doesNotMatch(bar, /React\.lazy\(\(\) => import\('\.\/PhoneTextSheet'\)\)/)
   assert.match(bar, /const saveText = \(words\) => send\(\[\{ type: 'onNodeTextChanged', data: \{ text: words \} \}\]\)/)
   assert.match(bar, /\{canText && \(\n\s*<BarButton className="sb-phone-btn" tip=\{false\} label="Edit text"/)
   assert.match(bar, /\{!simple && <BarButton className="sb-phone-btn" tip=\{false\} label="More"/)
@@ -269,7 +281,12 @@ test('editing on a phone is the simple tools: add, text, color, style, ask, dele
   assert.match(bar, /\{simple && <p className="sb-hint">\{PHONE_MORE_TOOLS\}<\/p>\}/)
   const sheet = ui('components/stylebar/PhoneTextSheet.jsx')
   assert.match(sheet, /<Sheet title="Edit text"/)
-  assert.match(sheet, /aria-label="Note text"/)
+  assert.match(sheet, /data-autofocus="" aria-label="Note text"/)
+  // focus in the tap's own turn (no frame later), and the sheet rides above the keyboard (visualViewport)
+  assert.match(sheet, /React\.useLayoutEffect\(\(\) => \{\n\s*box\.current\?\.focus\(\)/)
+  assert.match(sheet, /win\.innerHeight - \(view\.height \+ view\.offsetTop\)/)
+  assert.match(sheet, /style=\{lift \? \{ bottom: lift,/)
+  assert.match(ui('components/stylebar/parts.jsx'), /querySelector\('\[data-autofocus\]'\) \?\? ref\.current\?\.querySelector\(focusable\)/)
   const css = ui('components/stylebar/bar.css')
   assert.match(css, /\.sb-text-sheet textarea \{[^}]*font: 500 16px/, '16px: the phone does not zoom in')
   assert.match(css, /\.sb-text-sheet-actions button \{ min-height: 44px;/)

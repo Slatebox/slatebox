@@ -48,9 +48,7 @@ import { SHAPE_PACKS, searchPackShapes } from '../../../api/common/shape-packs.m
 import { VENDOR_PACK_INFO } from '../../../api/common/vendor-icons/info.mjs'
 import { noteIconCredit } from './iconCredits'
 import { deleteNotes } from './deleteNotes.mjs'
-
-// A phone's Edit text sheet: its own chunk, loaded the first time Text is tapped.
-const PhoneTextSheet = React.lazy(() => import('./PhoneTextSheet'))
+import PhoneTextSheet from './PhoneTextSheet'
 
 const ALIGN_X = [
   { key: 'left', name: 'Left', icon: <FormatAlignLeftIcon /> },
@@ -503,9 +501,7 @@ export default function NoteBar({
           )}
         </div>
         {phoneSheet === 'text' && canText && (
-          <React.Suspense fallback={null}>
-            <PhoneTextSheet text={options[0]?.text ?? ''} onSave={saveText} onClose={() => setPhoneSheet(null)} />
-          </React.Suspense>
+          <PhoneTextSheet text={options[0]?.text ?? ''} onSave={saveText} onClose={() => setPhoneSheet(null)} />
         )}
         {phoneSheet === 'colour' && (
           <Sheet title="Color" onClose={() => setPhoneSheet(null)}>

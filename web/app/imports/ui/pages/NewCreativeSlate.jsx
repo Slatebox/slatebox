@@ -3,7 +3,9 @@ import { Meteor } from 'meteor/meteor'
 import { Random } from 'meteor/random'
 import { useTracker } from 'meteor/react-meteor-data'
 import { Link, useLocation, useNavigate, useParams } from '../router'
-import { openMadeSlateEditing } from '../common/phoneView.mjs'
+import { PHONE_GATE_COPY, openMadeSlateEditing } from '../common/phoneView.mjs'
+import usePhoneView from '../common/usePhoneView'
+import PhoneViewGate from '../components/PhoneViewGate'
 import { Box, Button, Typography } from '@mui/material'
 import { readWorkshopFragment } from '../../api/common/portableWorkshopSlate.mjs'
 import { createBudgetWorkshop, encodeWorkshopFragment } from 'slateboxjs/workshops/model'
@@ -47,8 +49,14 @@ function OpenBuilder({ itemId }) {
 }
 
 export default function NewCreativeSlate(props) {
+  const { fromBrief } = props
   const { hash } = useLocation()
-  const build = props.fromBrief ? readBuildHash(hash) : null
+  const { creativeKind } = useParams()
+  // A creative slate (its own full-screen editor, creativeSlates.mjs) is made on a larger screen: on a phone, the
+  // note instead, before any guest is made. Starters and boards open on a phone (phoneView.mjs, 2026-12-03).
+  const phone = usePhoneView()
+  const build = fromBrief ? readBuildHash(hash) : null
+  if (phone && !fromBrief && creativeSlates.has(creativeKind)) return <PhoneViewGate line={PHONE_GATE_COPY.kindLine} />
   if (build) return <OpenBuilder itemId={build.itemId} />
   return <NewSlateFromRoute {...props} />
 }

@@ -76,8 +76,9 @@ export function phoneBanner({ settings, storage } = {}) {
   }
 }
 
-// Pages the phone app opens in its sign-in browser: the app is already there, so no banner.
-export const NO_BANNER_PATHS = [/^\/login(\/|$)/, /^\/oauth\//, /^\/device$/, /^\/sso\//]
+// Pages the phone app opens in its sign-in browser: the app is already there, so no banner. And the pages that
+// start a slate (/new, /start, /canvas/new): a visitor making their first slate meets the start, not a banner.
+export const NO_BANNER_PATHS = [/^\/login(\/|$)/, /^\/oauth\//, /^\/device$/, /^\/sso\//, /^\/new(\/|$)/, /^\/start$/, /^\/canvas\/new$/]
 
 export function bannerHiddenOn(pathname = '') {
   return NO_BANNER_PATHS.some((re) => re.test(pathname))
@@ -96,6 +97,7 @@ export function dismissPhoneBanner(storage) {
 // Building a smart component (/new#build) stays on larger screens: a phone gets this note instead.
 export const PHONE_GATE_COPY = {
   line: 'Building smart components needs a larger screen. Open Slatebox on a computer or tablet to build one.',
+  kindLine: 'This kind of slate needs a larger screen. Open Slatebox on a computer or tablet to make one.',
   action: { label: 'Start a slate instead', to: '/new' },
 }
 
