@@ -14,7 +14,7 @@ const walk = d => readdirSync(join(dir, d)).flatMap(n => (statSync(join(dir, d, 
 // The files that run the container (the Railway notes and Umbrel's store manifest only describe it).
 const templates = walk('apps').filter(p => !p.endsWith('README.md') && !p.endsWith('umbrel-app.yml'))
 const { SETTINGS } = await import(join(root, 'self-host/rootfs/opt/slatebox/lib/settings.mjs'))
-const { PINNED_TAG } = await import(join(root, 'packages/slatebox/src/image.mjs'))
+const { PINNED_TAG, PINNED_DIGEST } = await import(join(root, 'packages/slatebox/src/image.mjs'))
 
 test('generated scripts and version stamps are up to date (run self-host/one-click/render.mjs)', () => {
   execFileSync(process.execPath, [join(dir, 'render.mjs'), '--check'], { stdio: 'pipe' })
@@ -26,6 +26,7 @@ test('every template runs the image the installer pins', () => {
     const text = read(path)
     const tags = [...text.matchAll(/ghcr\.io\/slatebox\/slatebox:([^\s"'<]+)/g)].map(m => m[1])
     if (path.includes('caprover')) assert.match(text, new RegExp(`defaultValue: "${PINNED_TAG.replace(/\./g, '\\.')}"`), path)
+    else if (/docker-compose\.yml$/.test(path)) assert.deepEqual([...new Set(tags)], [`${PINNED_TAG}@${PINNED_DIGEST}`], `${path}: pinned by digest`)
     else assert.deepEqual([...new Set(tags)], [PINNED_TAG], path)
   }
 })

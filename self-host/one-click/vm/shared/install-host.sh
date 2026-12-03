@@ -73,6 +73,15 @@ IMAGE="$(node --input-type=module -e "
 say "Pulling ${IMAGE}"
 docker pull --quiet "$IMAGE" >/dev/null
 
+say "Turning on automatic security updates for the system"
+# Ubuntu has them on already; Debian cloud images may not. Slatebox itself updates through its own
+# signed releases once installed (sudo slatebox updates).
+apt-get -qqy install unattended-upgrades >/dev/null
+if [ ! -s /etc/apt/apt.conf.d/20auto-upgrades ]; then
+  printf "%s\n" "APT::Periodic::Update-Package-Lists \"1\";" "APT::Periodic::Unattended-Upgrade \"1\";" \
+    > /etc/apt/apt.conf.d/20auto-upgrades
+fi
+
 say "Opening SSH, HTTP and HTTPS in the firewall"
 # A team address needs no open port (the tunnel connects out). Your own domain needs 80 and 443
 # for its certificate. Docker publishes its ports past ufw either way; this keeps the rest closed.

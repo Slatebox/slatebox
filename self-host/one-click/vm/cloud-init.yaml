@@ -23,11 +23,13 @@ write_files:
       [ -t 0 ] && [ -t 1 ] || exit 0
       [ -n "${SLATEBOX_SKIP_FIRST_LOGIN:-}" ] && exit 0
 
-      if [ "$(id -u)" = 0 ]; then as_root() { "$@"; }; else as_root() { sudo -H "$@"; }; fi
+      if [ "$(id -u)" = 0 ]; then as_root() { "$@"; }; quiet_root() { "$@"; }
+      else as_root() { sudo -H "$@"; }; quiet_root() { sudo -n -H "$@"; }; fi
 
-      # Installed by hand already (`slatebox install` run directly): remember, and stay quiet.
-      if [ "$(as_root docker inspect -f '{{.State.Running}}' slatebox 2>/dev/null)" = true ]; then
-        as_root touch "$DONE"
+      # Installed by hand already (`slatebox install` run directly): remember, and stay quiet. Never asks
+      # for a sudo password just to check.
+      if [ "$(quiet_root docker inspect -f '{{.State.Running}}' slatebox 2>/dev/null)" = true ]; then
+        quiet_root touch "$DONE" 2>/dev/null
         exit 0
       fi
 
@@ -161,6 +163,15 @@ write_files:
         process.stdout.write(DEFAULT_IMAGE)")"
       say "Pulling ${IMAGE}"
       docker pull --quiet "$IMAGE" >/dev/null
+
+      say "Turning on automatic security updates for the system"
+      # Ubuntu has them on already; Debian cloud images may not. Slatebox itself updates through its own
+      # signed releases once installed (sudo slatebox updates).
+      apt-get -qqy install unattended-upgrades >/dev/null
+      if [ ! -s /etc/apt/apt.conf.d/20auto-upgrades ]; then
+        printf "%s\n" "APT::Periodic::Update-Package-Lists \"1\";" "APT::Periodic::Unattended-Upgrade \"1\";" \
+          > /etc/apt/apt.conf.d/20auto-upgrades
+      fi
 
       say "Opening SSH, HTTP and HTTPS in the firewall"
       # A team address needs no open port (the tunnel connects out). Your own domain needs 80 and 443

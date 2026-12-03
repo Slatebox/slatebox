@@ -13,11 +13,13 @@ DONE=/var/lib/slatebox-host/installed
 [ -t 0 ] && [ -t 1 ] || exit 0
 [ -n "${SLATEBOX_SKIP_FIRST_LOGIN:-}" ] && exit 0
 
-if [ "$(id -u)" = 0 ]; then as_root() { "$@"; }; else as_root() { sudo -H "$@"; }; fi
+if [ "$(id -u)" = 0 ]; then as_root() { "$@"; }; quiet_root() { "$@"; }
+else as_root() { sudo -H "$@"; }; quiet_root() { sudo -n -H "$@"; }; fi
 
-# Installed by hand already (`slatebox install` run directly): remember, and stay quiet.
-if [ "$(as_root docker inspect -f '{{.State.Running}}' slatebox 2>/dev/null)" = true ]; then
-  as_root touch "$DONE"
+# Installed by hand already (`slatebox install` run directly): remember, and stay quiet. Never asks
+# for a sudo password just to check.
+if [ "$(quiet_root docker inspect -f '{{.State.Running}}' slatebox 2>/dev/null)" = true ]; then
+  quiet_root touch "$DONE" 2>/dev/null
   exit 0
 fi
 

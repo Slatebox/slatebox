@@ -28,10 +28,15 @@ import { fileURLToPath } from 'node:url'
 const here = dirname(fileURLToPath(import.meta.url))
 const repo = join(here, '..', '..')
 const cliVersion = JSON.parse(readFileSync(join(repo, 'packages/slatebox/package.json'), 'utf8')).version
-const { PINNED_TAG: imageTag } = await import(join(repo, 'packages/slatebox/src/image.mjs'))
+const { PINNED_TAG: imageTag, PINNED_DIGEST: imageDigest } = await import(join(repo, 'packages/slatebox/src/image.mjs'))
 if (!/^\d+\.\d+\.\d+$/.test(cliVersion) || !/^\d+\.\d+\.\d+$/.test(imageTag)) throw new Error(`unexpected versions ${cliVersion} / ${imageTag}`)
 
 const IMAGE = /ghcr\.io\/slatebox\/slatebox:\d+\.\d+\.\d+/g
+// Compose files (umbrelOS requires it, CasaOS gets it too) name the tag and the digest: Docker pulls
+// the digest, so the bytes cannot change under an install, and the tag stays readable.
+const IMAGE_PINNED = /ghcr\.io\/slatebox\/slatebox:\d+\.\d+\.\d+(@sha256:[a-f0-9]{64})?/g
+if (!/^sha256:[a-f0-9]{64}$/.test(imageDigest || '')) throw new Error('packages/slatebox/src/image.mjs has no PINNED_DIGEST')
+const pinned = `ghcr.io/slatebox/slatebox:${imageTag}@${imageDigest}`
 const stamps = {
   'vm/shared/install-host.sh': t => t.replace(/SLATEBOX_CLI_VERSION:-\d+\.\d+\.\d+/, `SLATEBOX_CLI_VERSION:-${cliVersion}`),
   'vm/digitalocean/slatebox.pkr.hcl': t => t.replace(/(variable "cli_version" \{\n {2}type {4}= string\n {2}default = ")\d+\.\d+\.\d+"/, `$1${cliVersion}"`),
@@ -39,8 +44,8 @@ const stamps = {
   'apps/fly/fly.toml': t => t.replace(IMAGE, `ghcr.io/slatebox/slatebox:${imageTag}`),
   'apps/caprover/slatebox.yml': t => t.replace(/(defaultValue: ")\d+\.\d+\.\d+"/, `$1${imageTag}"`),
   'apps/coolify/slatebox.yaml': t => t.replace(IMAGE, `ghcr.io/slatebox/slatebox:${imageTag}`),
-  'apps/casaos/docker-compose.yml': t => t.replace(IMAGE, `ghcr.io/slatebox/slatebox:${imageTag}`),
-  'apps/umbrel/slatebox/docker-compose.yml': t => t.replace(IMAGE, `ghcr.io/slatebox/slatebox:${imageTag}`),
+  'apps/casaos/docker-compose.yml': t => t.replace(IMAGE_PINNED, pinned),
+  'apps/umbrel/slatebox/docker-compose.yml': t => t.replace(IMAGE_PINNED, pinned),
   'apps/umbrel/slatebox/umbrel-app.yml': t => t.replace(/^version: "\d+\.\d+\.\d+"$/m, `version: "${imageTag}"`),
   'apps/portainer/templates.json': t => t.replace(IMAGE, `ghcr.io/slatebox/slatebox:${imageTag}`),
   'apps/unraid/slatebox.xml': t => t.replace(IMAGE, `ghcr.io/slatebox/slatebox:${imageTag}`),

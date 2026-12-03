@@ -125,7 +125,8 @@ first admin: run `slatebox setup-link` in the platform's shell.
 - Unraid: submit at <https://ca.unraid.net/submit> (a repository holding the XML and a
   `ca_profile.xml`).
 - CasaOS: pull request to the CasaOS AppStore repository.
-- umbrelOS: pin the image by digest, add 3 screenshots, pull request to `getumbrel/umbrel-apps`.
+- umbrelOS: add 3 screenshots, pull request to `getumbrel/umbrel-apps` (the image is already
+  pinned by digest, as the store requires).
 - CapRover: pull request to `caprover/one-click-apps` (`public/v4/apps/slatebox.yml` and a logo).
 - Portainer: nothing to submit; people add the template URL in Settings › App Templates once
   `apps/portainer/templates.json` is served from a stable URL.
@@ -138,6 +139,29 @@ Its service catalog needs 1,000 GitHub stars first. The template is ready for th
 
 PikaPods and Elestio host open-source apps for their own customers. Optional: email them
 (hello@pikapods.com; Elestio's contact form).
+
+## Security, updates and backups on a cloud server
+
+- **No shared passwords or keys in any image.** The server images and scripts only install Docker,
+  Node.js, the installer and the image. Every secret (database passwords, the key that encrypts
+  saved keys, API keys) is made on that server when Slatebox first starts, kept in its data and in
+  `/root/.slatebox/installs/slatebox/secrets.env` (mode 0600), and never printed. Nobody can sign up
+  until the one-time setup link is used; the installer prints it only to the terminal.
+- **Firewall.** Only 22 (SSH), 80 and 443 are open. With a team address Slatebox listens on
+  127.0.0.1 only and the tunnel connects out, so 80 and 443 matter only for your own domain.
+- **A team address can't be taken over.** The image never claims a name. A claim needs a person
+  signed in to Slatebox Cloud to approve a code, a name has one live claim at a time, and a released
+  name stays with the account that held it.
+- **Updates.** The system installs its own security updates (unattended-upgrades). Slatebox starts
+  on the image the installer pins by digest, then updates itself from signed releases each night
+  (04:00 to 06:00 UTC, minor and patch releases, after a backup, rolled back if the new version
+  fails). `sudo slatebox updates` changes that; `sudo slatebox upgrade` updates now.
+- **Backups.** A backup each night at 03:00, the last 14 kept, in
+  `/root/.slatebox/installs/slatebox/backups` on the same disk. Copy them off the server: install
+  with `--backups s3://bucket/prefix`, or turn on your cloud's server backups or snapshots. Backups
+  do not hold the key in `secrets.env`, so keep that file somewhere safe as well.
+- **Running the script again** is safe: it skips what is already in place. The login prompt stops
+  once Slatebox runs.
 
 ## Kubernetes
 
