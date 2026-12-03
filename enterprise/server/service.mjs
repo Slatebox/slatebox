@@ -51,6 +51,7 @@
 // everyone who can read the slate sees its cursor and ghosts; the person who keeps must be able
 // to edit the slate.
 import { createHash, randomBytes } from 'node:crypto'
+import { parseMediaUrl } from 'slateboxjs/operations'
 import { sameAgentName } from '/imports/api/common/agent-mention.mjs'
 import { secretInPath, secretInPathSentence } from '/imports/api/common/library-model.mjs'
 import { safeVendorLinks } from '/imports/api/common/vendor-links.mjs'
@@ -1378,6 +1379,8 @@ export function createConnectorService({
         ...(proposal.write?.follow && { follow: proposal.write.follow }),
         // Approving spends the person's credits there: the card says so before it is approved.
         ...(proposal.write?.cost && { cost: proposal.write.cost }),
+        // What its fixed values do, said before it is approved (Gamma's: shared by link, so it shows here).
+        ...(proposal.write?.notice && { notice: proposal.write.notice }),
         destructive: proposal.destructive,
         state: 'waiting',
         nodeId: null,
@@ -1506,16 +1509,21 @@ export function createConnectorService({
     return card
   }
 
-  // What a made change's answer gives: its link (a follow's link path first: what was made, not a
-  // help page the answer mentions), else the id of the work it only started (write.follow).
+  // What a made change's answer gives: the id of the work it only started (write.follow), followed
+  // until its lookup says it is done; or, when the answer already says done (or names no id), its link
+  // (a follow's link path first: what was made, not a help page the answer mentions). A started
+  // change's own link is never taken while it is still being made: Gamma's generate answers its
+  // generation page, which spins until the gamma exists.
   function madeOf(raw, card) {
     const follow = card.follow
     if (!follow) return { link: linkOf(raw, card.args) }
     const data = rawData(raw)
     const direct = pick(data, follow.link).map((value) => (typeof value === 'string' ? safeLink(value) : null)).find(Boolean)
-    if (direct) return { link: direct.url }
+    const done = follow.done.includes(String(pick(data, follow.status)[0] ?? ''))
+    if (direct && done) return { link: direct.url }
     const id = pick(data, follow.id).map((value) => (typeof value === 'number' ? String(value) : value)).find((value) => typeof value === 'string' && /^[A-Za-z0-9_-]{1,100}$/.test(value))
-    return id ? { link: null, followId: id } : { link: linkOf(raw, card.args) }
+    if (id) return { link: null, followId: id }
+    return direct ? { link: direct.url } : { link: linkOf(raw, card.args) }
   }
 
   /**
@@ -1528,7 +1536,7 @@ export function createConnectorService({
   async function followUp(card, doc, id) {
     const follow = card.follow
     const name = plainText(doc.name, 32) || 'The agent'
-    const what = card.preview?.title || card.label
+    let what = card.preview?.title || card.label
     const started = now()
     let link = null
     let reason = null
@@ -1565,6 +1573,9 @@ export function createConnectorService({
           if (follow.done.includes(status)) {
             link = pick(data, follow.link).map((value) => (typeof value === 'string' ? safeLink(value) : null)).find(Boolean)?.url || null
             if (!link) reason = `${name} says it is done but sent no link. Look for it in ${name}.`
+            // Its saved title, when the lookup names one (the person may have renamed it there).
+            const saved = follow.title ? plainText(pick(data, follow.title).find((value) => typeof value === 'string') || '', 200) : ''
+            if (saved) what = saved
             return
           }
           if (follow.failed.includes(status)) {
@@ -1584,20 +1595,32 @@ export function createConnectorService({
       await outside.update(card._id, { result, updatedAt: new Date(now()) }).catch(() => {})
       card.result = result
       audit({ kind: 'outside_followed', userId: doc.ownerId, host: doc.host, connectionId: doc._id, cardId: card._id, tool: card.tool, made: Boolean(link) })
-      // The card's own note says how it ended, and one note from the agent lands beside it.
-      await finishFollow(card, doc, link ? `Ready in ${name}: ${what}` : `${what}: ${result.reason}`, link).catch(() => {})
+      // The card's own note says how it ended, and one note from the agent lands beside it: what was
+      // made, shown in place when the engine can show it (a gamma: its embed, 16:9), else its link.
+      const media = link ? shownInPlace(link, what) : null
+      await finishFollow(card, doc, link ? `Ready in ${name}: ${what}` : `${what}: ${result.reason}`, link, media).catch(() => {})
     }
   }
 
-  async function finishFollow(card, doc, text, link) {
+  // What was made, as a media note the slate shows in place (the engine's parseMediaUrl: a gamma's
+  // own address, never its generation page), or null when it is only a link.
+  function shownInPlace(link, title) {
+    const media = parseMediaUrl(link)
+    if (!media) return null
+    const words = plainText(title || '', 300)
+    return { url: media.url, ...(words && { title: words }) }
+  }
+
+  async function finishFollow(card, doc, text, link, media = null) {
     const fresh = await connections.findOne({ _id: doc._id })
     const found = fresh ? await Promise.resolve(access.forUser?.(fresh.shareId, fresh.ownerId)).catch(() => null) : null
     if (found?.slate) await retextCard(card, fresh, found.slate)
-    await placeNote(card, doc, text, link)
+    await placeNote(card, doc, text, link, media)
   }
 
-  // One note from the agent near its card (a suggestion like any of its answers), when it may still work here.
-  async function placeNote(card, doc, text, link) {
+  // One note from the agent near its card (a suggestion like any of its answers), when it may still
+  // work here: the made thing itself when it is shown in place (media), else a note with its link.
+  async function placeNote(card, doc, text, link, media = null) {
     const fresh = await connections.findOne({ _id: doc._id })
     if (!fresh || fresh.status === 'removed') return
     const found = await Promise.resolve(access.forUser?.(fresh.shareId, fresh.ownerId)).catch(() => null)
@@ -1606,7 +1629,8 @@ export function createConnectorService({
     if (await suggestions.paused?.(slate)) return
     const agent = connectorPrincipal(fresh, newId('r'))
     const busy = ((await suggestions.waiting?.(slate).catch(() => [])) || []).flatMap((action) => action.boxes || [])
-    const groups = [{ label: `From ${plainText(fresh.name, 32)}`, layout: 'column', notes: [{ key: 'made', wide: true, text: plainText(text, CARD_LIMITS.body), ...(link && { link }) }], lines: [], ...(card.nodeId && { near: 'card' }) }]
+    const note = media ? { key: 'made', media, text: plainText(text, CARD_LIMITS.body) } : { key: 'made', wide: true, text: plainText(text, CARD_LIMITS.body), ...(link && { link }) }
+    const groups = [{ label: `From ${plainText(fresh.name, 32)}`, layout: 'column', notes: [note], lines: [], ...(card.nodeId && { near: 'card' }) }]
     const items = itemsFromLayout({ groups, slate, aliases: card.nodeId ? { card: card.nodeId } : {}, selection: [], serverName: fresh.name, view: null, message: `${plainText(fresh.name, 40)}: ${plainText(text, 120)}`, busy })
     for (const item of items) {
       const current = await access.reload(slate.shareId).catch(() => null)

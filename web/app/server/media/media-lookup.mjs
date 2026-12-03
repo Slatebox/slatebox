@@ -205,6 +205,9 @@ export function createMediaLookup({ storePoster, fetch = safeFetch, cache = crea
     const { start, ...video } = parsed
     const key = `${video.provider}:${video.id}:${video.hash || ''}`
     const withStart = (value) => ({ ...value, ...(start ? { start } : {}) })
+    // A gamma (a Gamma deck, doc or page shown in place): Gamma offers no oEmbed and answers servers
+    // with a challenge, so nothing is fetched: the note shows its card and opens Gamma's embed when pressed.
+    if (!MEDIA_HOSTS[video.provider]) return { media: video, found: true }
     const cached = cache.get(key)
     if (cached) {
       // eslint-disable-next-line no-unused-vars

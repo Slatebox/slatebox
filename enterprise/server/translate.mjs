@@ -25,7 +25,7 @@ import { resultsEnvelope, resultsSummary, safeLink } from './results.mjs'
 
 export const PLAN_LIMITS = Object.freeze({ calls: 3, writes: 3, rounds: 2, groups: 6, notesPerGroup: 12, linesPerGroup: 24, noteChars: 400, labelChars: 60, sayChars: 240 })
 export const SHAPES = ['rectangle', 'roundedrectangle', 'ellipse', 'diamond']
-const NOTE = Object.freeze({ width: 200, wideWidth: 360, height: 90, gap: 40, columns: 3, groupGap: 120 })
+const NOTE = Object.freeze({ width: 200, wideWidth: 360, height: 90, gap: 40, columns: 3, groupGap: 120, mediaWidth: 640, mediaHeight: 360 })
 
 export class TranslateProblem extends Error {
   constructor(code, message) {
@@ -331,8 +331,9 @@ function placeNotes(group) {
   const columns = group.layout === 'row' || group.layout === 'flow' ? group.notes.length : group.layout === 'column' ? 1 : Math.min(NOTE.columns, group.notes.length)
   // Taller notes for longer text (about 24 characters a line at the default size), rows as tall as their tallest note.
   // An action card (wide) is wider and as tall as its words need: it shows everything its change sends.
-  const widthOf = (n) => (n.wide ? NOTE.wideWidth : NOTE.width)
-  const heightOf = (n) => (n.wide
+  // A made thing shown in place (media: a gamma's embed) is 16:9, large enough to read its cards.
+  const widthOf = (n) => (n.media ? NOTE.mediaWidth : n.wide ? NOTE.wideWidth : NOTE.width)
+  const heightOf = (n) => n.media ? NOTE.mediaHeight : (n.wide
     ? Math.min(1400, Math.max(NOTE.height, 30 + 26 * String(n.text).split('\n').reduce((sum, line) => sum + Math.max(1, Math.ceil(line.length / 40)), 0)))
     : Math.min(400, Math.max(NOTE.height, 30 + 28 * Math.ceil(n.text.length / 24))))
   const rows = []
@@ -392,15 +393,21 @@ export function itemsFromLayout({ groups, slate, aliases = {}, selection = [], s
     for (const note of placed) {
       const id = newId()
       idOf.set(note.key, id)
-      operations.push({
-        kind: 'add_nodes',
-        count: 1,
-        ids: [id],
-        text: note.text,
+      const at = {
         x: Math.round(originX + note.at.x),
         y: Math.round(originY + y + note.at.y),
         width: Math.round(Math.min(5000, Math.max(20, note.at.width))),
         height: Math.round(Math.min(5000, Math.max(20, note.at.height))),
+      }
+      // A made thing shown in place (a gamma): a media note, which takes no words or shape (its
+      // caption is its title). Only the server sets media: checkLayout never passes a model's.
+      if (note.media) operations.push({ kind: 'add_nodes', count: 1, ids: [id], media: note.media, ...at })
+      else operations.push({
+        kind: 'add_nodes',
+        count: 1,
+        ids: [id],
+        text: note.text,
+        ...at,
         shape: note.shape || 'roundedrectangle',
         ...(note.link && { style: { link: note.link } }),
       })

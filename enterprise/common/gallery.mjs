@@ -73,8 +73,17 @@ const ask = (key, label, keywords, tool) => ({ key, label, keywords, steps: [{ t
 // matchWrite takes the earliest match of writes with clauses 'any').
 const GAMMA_MAKE = '^(turn|make|create|generate|build|convert|export|send|put|draft|design|publish)\\b'
 const GAMMA_AS = '\\b(into|as|a|an|the|some)\\s+(gamma\\s+)?'
-// get_generation_status until it says completed (or failed): its gammaUrl is the link.
-const GAMMA_FOLLOW = Object.freeze({ tool: 'get_generation_status', id: 'generationId', status: 'status', link: 'gammaUrl', done: Object.freeze(['completed']), failed: Object.freeze(['failed', 'not_found']) })
+// get_generation_status until it says completed (or failed): its gammaUrl is the link (the gamma
+// itself, gamma.app/docs/...). generate's own gammaUrl is the generation's page, which spins until
+// the gamma is made: never the result (madeOf follows the id while no done state is named).
+const GAMMA_FOLLOW = Object.freeze({ tool: 'get_generation_status', id: 'generationId', status: 'status', link: 'gammaUrl', title: 'title', done: Object.freeze(['completed']), failed: Object.freeze(['failed', 'not_found']) })
+// What a made gamma is shared as: viewable by anyone with its link, so its embed shows on the slate
+// (Gamma's embed shows only gammas shared by link; nobody's Gamma sign-in is assumed in the frame).
+// The card says so before it is approved.
+const GAMMA_SHARE = Object.freeze({ externalAccess: 'view' })
+const GAMMA_SHARE_NOTICE = 'Anyone with its link can view it, so it shows on this slate.'
+// A deck is slides: 16:9 cards, not one long page.
+const GAMMA_SLIDES = Object.freeze({ dimensions: '16x9' })
 
 const LISTED = [
   {
@@ -714,7 +723,7 @@ const LISTED = [
   // person's Gamma credits, so each waits on a card. Reading, searching and exporting are free.
   {
     id: 'gamma', group: 'design', name: 'Gamma', url: 'https://mcp.gamma.app/mcp', job: 'Decks, docs and webpages',
-    lands: 'Turn a slate into a Gamma deck, doc or webpage: it sends the notes you select, or the whole slate, when you approve, and adds the link. It also finds your gammas as linked notes.',
+    lands: 'Turn a slate into a Gamma deck, doc or webpage: it sends the notes you select, or the whole slate, when you approve, and shows the finished gamma right on the slate. It also finds your gammas as linked notes.',
     try: 'Turn this slate into a Gamma deck', signIn: 'oauth', cost: 'Uses your Gamma credits',
     // Every deck, doc or webpage spends the person's Gamma credits: it always waits on a card they
     // approve (acting without asking is refused for it), so credits are never spent unseen.
@@ -724,9 +733,9 @@ const LISTED = [
       rounds: 1, calls: 2,
       intents: [ask('gammas', 'From Gamma', [ASK_WORDS], ['search_gammas', 'get_gammas'])],
       writes: [
-        { key: 'doc', label: 'Make Gamma document', tool: ['generate'], clauses: 'any', keywords: [`${GAMMA_MAKE}.*?${GAMMA_AS}(docs?|document|report|memo|one-pager|brief)\\b`], args: { format: 'document' }, content: 'inputText', cost: 'Approving uses your Gamma credits (more with pictures).', fields: { title: ['title'], body: ['additionalInstructions'] }, follow: GAMMA_FOLLOW },
-        { key: 'webpage', label: 'Make Gamma webpage', tool: ['generate'], clauses: 'any', keywords: [`${GAMMA_MAKE}.*?${GAMMA_AS}(web ?page|website|site|landing page)\\b`], args: { format: 'webpage' }, content: 'inputText', cost: 'Approving uses your Gamma credits (more with pictures).', fields: { title: ['title'], body: ['additionalInstructions'] }, follow: GAMMA_FOLLOW },
-        { key: 'deck', label: 'Make Gamma presentation', tool: ['generate'], clauses: 'any', keywords: [`${GAMMA_MAKE}.*?${GAMMA_AS}(deck|presentation|slides?|slideshow|pitch)\\b`, `${GAMMA_MAKE}.*?\\b(in|to|with|on|into|using) gamma\\b`, '^(make|create|generate|build|draft|design)\\s+(gamma\\s+)?(slides|decks?|presentations?)\\b'], args: { format: 'presentation' }, content: 'inputText', cost: 'Approving uses your Gamma credits (more with pictures).', fields: { title: ['title'], body: ['additionalInstructions'] }, follow: GAMMA_FOLLOW },
+        { key: 'doc', label: 'Make Gamma document', tool: ['generate'], clauses: 'any', keywords: [`${GAMMA_MAKE}.*?${GAMMA_AS}(docs?|document|report|memo|one-pager|brief)\\b`], args: { format: 'document', sharingOptions: GAMMA_SHARE }, content: 'inputText', cost: 'Approving uses your Gamma credits (more with pictures).', notice: GAMMA_SHARE_NOTICE, fields: { title: ['title'], body: ['additionalInstructions'] }, follow: GAMMA_FOLLOW },
+        { key: 'webpage', label: 'Make Gamma webpage', tool: ['generate'], clauses: 'any', keywords: [`${GAMMA_MAKE}.*?${GAMMA_AS}(web ?page|website|site|landing page)\\b`], args: { format: 'webpage', sharingOptions: GAMMA_SHARE }, content: 'inputText', cost: 'Approving uses your Gamma credits (more with pictures).', notice: GAMMA_SHARE_NOTICE, fields: { title: ['title'], body: ['additionalInstructions'] }, follow: GAMMA_FOLLOW },
+        { key: 'deck', label: 'Make Gamma presentation', tool: ['generate'], clauses: 'any', keywords: [`${GAMMA_MAKE}.*?${GAMMA_AS}(deck|presentation|slides?|slideshow|pitch)\\b`, `${GAMMA_MAKE}.*?\\b(in|to|with|on|into|using) gamma\\b`, '^(make|create|generate|build|draft|design)\\s+(gamma\\s+)?(slides|decks?|presentations?)\\b'], args: { format: 'presentation', cardOptions: GAMMA_SLIDES, sharingOptions: GAMMA_SHARE }, content: 'inputText', cost: 'Approving uses your Gamma credits (more with pictures).', notice: GAMMA_SHARE_NOTICE, fields: { title: ['title'], body: ['additionalInstructions'] }, follow: GAMMA_FOLLOW },
       ],
       // Its names say what each does; these make sure: making, editing and moving use credits or
       // change a gamma, so each waits on a card, and the status checks are lookups.

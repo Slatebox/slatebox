@@ -126,6 +126,16 @@ test("lookup: any address that is not a YouTube, Vimeo or Loom video is refused 
   assert.equal(host.calls.length, 0);
 });
 
+test("lookup: a gamma (a Gamma deck, doc or page shown in place) reaches nobody; its generation page is refused", async () => {
+  const host = fakeHost();
+  const lookup = createMediaLookup({ fetch: host.fetch, storePoster: host.storePoster });
+  const found = await lookup("https://gamma.app/docs/Quarterly-roadmap-July-to-September-lg9f1v9utl0f2pj", { subject: "ada" });
+  assert.deepEqual(found, { media: { provider: "gamma", id: "lg9f1v9utl0f2pj", url: "https://gamma.app/docs/Quarterly-roadmap-July-to-September-lg9f1v9utl0f2pj" }, found: true });
+  assert.equal(host.calls.length, 0, "Gamma offers no oEmbed: nothing is fetched");
+  await assert.rejects(lookup("https://gamma.app/generations/gen_3EX2nj3PC9WxuD9LndXHT?source=mcp", { subject: "ada" }), (e) => e.code === "not_a_video");
+  assert.equal(host.calls.length, 0);
+});
+
 test("lookup: a host that shares nothing still gives a playable video, with a notice", async () => {
   const host = fakeHost({ failOembed: true });
   const lookup = createMediaLookup({ fetch: host.fetch, storePoster: host.storePoster, log: { warn() {} } });

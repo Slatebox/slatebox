@@ -167,14 +167,17 @@ export function cardText(card, options) {
   const p = card.preview || {}
   const what = [card.label, p.item].filter(Boolean).join(' ') + (p.title ? `: ${p.title}` : '')
   const parts = []
-  if (card.state === 'done') {
-    // A change the server only started (write.follow): the link lands when it is made.
+  const approved = card.actedWithoutAsking ? `${card.system} did this without asking.` : `Approved by ${card.decidedBy || 'someone'}.`
+  if (card.state === 'done' && card.result?.following) {
+    // A change the server only started (write.follow): not done until its lookup says so. It lands
+    // on the slate when it is made (or the wait ends with why).
+    parts.push(`Making it in ${card.system}... · ${what}`, p.target, `It lands on the slate when ${card.system} finishes it.`, approved)
+  } else if (card.state === 'done') {
     // Once the wait is over without a link: why (the server's reason), or where to look.
     const making = card.result?.link ? null
-      : card.result?.following ? `${card.system} is making it now. Its link lands on the slate when it is ready, or find it in ${card.system}.`
       : card.follow ? (card.result?.reason || `No link came back from ${card.system}: look for it in ${card.system}.`)
       : null
-    parts.push(`Done · ${what}`, p.target, card.result?.link, making, card.actedWithoutAsking ? `${card.system} did this without asking.` : `Approved by ${card.decidedBy || 'someone'}.`)
+    parts.push(`${card.follow && !card.result?.link ? 'Stopped waiting' : 'Done'} · ${what}`, p.target, card.result?.link, making, approved)
   } else if (card.state === 'running') parts.push(`Sending · ${what}`, p.target)
   else if (card.state === 'failed') parts.push(`Couldn't do · ${what}`, card.error || 'The server refused it.', 'Approve to try again, Decline to drop it.')
   else if (card.state === 'unclear')
@@ -186,6 +189,8 @@ export function cardText(card, options) {
     // Approving spends the person's credits elsewhere (a recipe's write.cost: Gamma's decks). Where
     // its editors approve, the credits are still its inviter's, by name, not the approver's own.
     if (card.cost) parts.push(options?.approvers === 'editors' ? card.cost.replace(/\byour\b/i, `${plainText(options?.inviter, 40) || 'its inviter'}'s`) : card.cost)
+    // What its fixed values do (Gamma's: shared by link, so it shows on this slate).
+    if (card.notice) parts.push(card.notice)
     parts.push(options?.approvers === 'editors' ? 'Approve or Decline it here.' : `Waiting for ${options?.inviter || 'its inviter'} to approve: Approve or Decline it here.`)
   }
   return parts.filter(Boolean).map((part) => plainText(part, CARD_LIMITS.body + 20)).join('\n').slice(0, CARD_LIMITS.text)

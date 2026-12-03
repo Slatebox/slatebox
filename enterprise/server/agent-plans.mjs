@@ -480,6 +480,9 @@ const toolNameOk = (name) => typeof name === 'string' && /^[A-Za-z0-9_.-]{1,64}$
 //   id      the id's path in the change's answer, and the lookup's argument of the same name
 //   status  the state's path in the lookup's answer; done and failed: its values that end the wait
 //   link    the path of the link to what was made, in the lookup's answer
+//   title   optional: the path of what was made's saved title, in the lookup's answer
+// A started change's own answer may carry a link already (Gamma's generate answers its generation
+// page, which spins until the gamma is made): while it names an id and no done state, it is followed.
 export const FOLLOW_LIMITS = Object.freeze({ everyMs: 6000, firstMs: 8000, maxMs: 4 * 60 * 1000 })
 const PATH = /^[A-Za-z0-9_.[\]*-]{1,80}$/
 const STATE_WORD = /^[A-Za-z0-9_-]{1,40}$/
@@ -489,7 +492,7 @@ export function checkFollow(raw) {
   if (!toolNameOk(raw.tool) || !/^[A-Za-z0-9_-]{1,40}$/.test(String(raw.id || '')) || !PATH.test(String(raw.status || '')) || !PATH.test(String(raw.link || ''))) return null
   const done = list(raw.done)
   if (!done.length) return null
-  return { tool: raw.tool, id: raw.id, status: raw.status, link: raw.link, done, failed: list(raw.failed) }
+  return { tool: raw.tool, id: raw.id, status: raw.status, link: raw.link, done, failed: list(raw.failed), ...(PATH.test(String(raw.title || '')) && { title: raw.title }) }
 }
 
 /**
@@ -510,7 +513,14 @@ export function checkFollow(raw) {
  *             follow   the lookup asked until a started change is done (checkFollow)
  *             cost     one plain line its card shows before approval when approving spends the
  *                      person's credits elsewhere ("Approving uses your Gamma credits")
+ *             notice   one plain line its card shows before approval about what its fixed values
+ *                      do ("Anyone with its link can view it, so it shows on this slate")
+ *           Fixed values (args) are strings, numbers and booleans, or one level of an object of those
+ *           (Gamma's sharingOptions: { externalAccess: 'view' }).
  */
+const KEY = /^[A-Za-z0-9_.-]{1,40}$/
+const fixedValue = (v) => typeof v === 'boolean' || (typeof v === 'number' && Number.isFinite(v)) || (typeof v === 'string' && v.length <= AGENT_PLAN_LIMITS.valueChars)
+const fixedObject = (v) => Boolean(v) && typeof v === 'object' && !Array.isArray(v) && Object.keys(v).length > 0 && Object.keys(v).length <= 8 && Object.entries(v).every(([k, inner]) => KEY.test(k) && fixedValue(inner))
 export function checkWriteParts(raw) {
   const out = {}
   if (raw?.tools && typeof raw.tools === 'object' && !Array.isArray(raw.tools)) {
@@ -528,9 +538,10 @@ export function checkWriteParts(raw) {
       const names = [].concat(write.fields?.[field] || []).filter((n) => typeof n === 'string' && /^[A-Za-z0-9_.-]{1,40}$/.test(n)).slice(0, 6)
       if (names.length) fields[field] = names
     }
-    // Fixed values (strings, numbers, booleans) the planner's arguments never override.
+    // Fixed values (strings, numbers, booleans, or one level of an object of those) the planner's
+    // arguments never override.
     const args = write.args && typeof write.args === 'object' && !Array.isArray(write.args)
-      ? Object.fromEntries(Object.entries(write.args).filter(([k, v]) => /^[A-Za-z0-9_.-]{1,40}$/.test(k) && (typeof v === 'boolean' || (typeof v === 'number' && Number.isFinite(v)) || (typeof v === 'string' && v.length <= AGENT_PLAN_LIMITS.valueChars))).slice(0, 8))
+      ? Object.fromEntries(Object.entries(write.args).filter(([k, v]) => KEY.test(k) && (fixedValue(v) || fixedObject(v))).slice(0, 8))
       : {}
     writes.push({
       key, tool, keywords, label: plainText(write.label || '', 60) || null, ...(Object.keys(fields).length && { fields }), ...(Object.keys(args).length && { args }),
@@ -539,6 +550,7 @@ export function checkWriteParts(raw) {
       ...(toolNameOk(write.content) && { content: write.content }),
       ...(checkFollow(write.follow) && { follow: checkFollow(write.follow) }),
       ...(plainText(write.cost || '', 100) && { cost: plainText(write.cost, 100) }),
+      ...(plainText(write.notice || '', 140) && { notice: plainText(write.notice, 140) }),
     })
   }
   if (writes.length) out.writes = writes
