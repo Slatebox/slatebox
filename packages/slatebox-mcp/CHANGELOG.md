@@ -13,6 +13,17 @@ release's highlights.
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-03
+
+### Added
+
+- **infographics:** plan, create, get, update, themes and hero actions (AppC) ([20db99ef](https://github.com/Slatebox/slatebox/commit/20db99ef47eb3b49161c9cd248f5f7a67c51373d))
+- **infographics:** ship dark behind SLATEBOX_INFOGRAPHICS (off by default) ([6935bdfe](https://github.com/Slatebox/slatebox/commit/6935bdfe2700f052e44aadd138038da9a801af44))
+
+### Fixed
+
+- **infographics:** integrate sections, styles, agent and export ([1148661d](https://github.com/Slatebox/slatebox/commit/1148661df17b808d89eb7d9f41c6aa3a384079d6))
+
 ## [0.6.15] - 2026-12-03
 
 No user-facing changes are recorded in Conventional Commits for this release.
@@ -333,7 +344,8 @@ First npm release of `slatebox-mcp`: read, add, update, delete, connect and arra
 authenticated Slatebox API (see 1.3.21 in the [app changelog](../../CHANGELOG.md)). It was published
 from history that predates the public repository, so it is not tagged here.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.6.15...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.7.0...HEAD
+[0.7.0]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.6.15...slatebox-mcp%400.7.0
 [0.6.15]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.6.14...slatebox-mcp%400.6.15
 [0.6.14]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.6.13...slatebox-mcp%400.6.14
 [0.6.13]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.6.12...slatebox-mcp%400.6.13
