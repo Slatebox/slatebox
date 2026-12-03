@@ -8,6 +8,7 @@
 // Against a running app (a fresh guest per run: no cookies, no storage):
 //   cd scripts && SLATEBOX_ORIGIN=http://127.0.0.1:3911 npx playwright test library-nest.spec.mjs
 import { expect, test } from '@playwright/test'
+import { askBox } from './ask-box.mjs'
 
 const ORIGIN = process.env.SLATEBOX_ORIGIN || 'http://127.0.0.1:3911'
 test.use({
@@ -18,7 +19,7 @@ test.setTimeout(420000)
 
 const panel = page => page.locator('aside[aria-label="Ask Slatebox"]')
 async function say(page, text) {
-  const box = panel(page).getByRole('textbox', { name: 'Message Slatebox' })
+  const box = askBox(panel(page))
   await box.fill(text)
   await box.press('Enter')
 }

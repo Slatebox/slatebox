@@ -22,6 +22,7 @@
 import { execFileSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import { expect, test } from '@playwright/test'
+import { askBox } from './ask-box.mjs'
 
 const ORIGIN = process.env.SLATEBOX_ORIGIN || 'http://127.0.0.1:3630'
 const SHOTS = process.env.SLATEBOX_SHOTS || ''
@@ -56,7 +57,7 @@ const canvasId = page => new URL(page.url()).pathname.split('/')[2]
 const shared = {}
 
 async function say(page, text) {
-  const box = panel(page).getByRole('textbox', { name: 'Message Slatebox' })
+  const box = askBox(panel(page))
   await box.fill(text)
   await box.press('Enter')
 }

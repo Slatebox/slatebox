@@ -14,6 +14,7 @@
 // SLATEBOX_SHOTS is a folder for screenshots. SLATEBOX_CHROMIUM may name a Chromium executable.
 import { execFileSync } from 'node:child_process'
 import { expect, test } from '@playwright/test'
+import { askBox } from './ask-box.mjs'
 
 const ORIGIN = process.env.SLATEBOX_ORIGIN || 'http://127.0.0.1:3620'
 const SHOTS = process.env.SLATEBOX_SHOTS || ''
@@ -51,7 +52,7 @@ async function person(browser, { first, last, reviewer = false, viewport = DESK 
 async function addBoard(page) {
   if (!(await panel(page).isVisible().catch(() => false))) await page.locator('[data-conversation-toggle]').first().click()
   await expect(panel(page)).toBeVisible()
-  const box = panel(page).getByRole('textbox', { name: 'Message Slatebox' })
+  const box = askBox(panel(page))
   await box.fill('Add a launch plan')
   await box.press('Enter')
   await panel(page).getByRole('button', { name: 'Keep changes' }).click({ timeout: 90000 })

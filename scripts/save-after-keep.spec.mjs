@@ -7,6 +7,7 @@
 // It prints the guest's id ("guest: <id>") so the run's disposable guest can be removed afterwards.
 // SLATEBOX_CHROMIUM names a Chromium executable (else the installed Chrome).
 import { expect, test } from '@playwright/test'
+import { askBox } from './ask-box.mjs'
 
 const ORIGIN = process.env.SLATEBOX_ORIGIN || 'http://127.0.0.1:3911'
 
@@ -34,7 +35,7 @@ test('a guest keeps a change from Ask Slatebox and is asked once to save their w
   await expect(panel(page)).toBeVisible()
   // The message box: a combobox while it offers @mentions, a plain textbox once a Keep has changed the panel (seen on
   // test, train 66h). Either is the same box.
-  const box = panel(page).getByRole('combobox', { name: 'Message Slatebox' }).or(panel(page).getByRole('textbox', { name: 'Message Slatebox' })).first()
+  const box = askBox(panel(page)).first()
   await box.fill('Add a launch plan')
   await box.press('Enter')
   await panel(page).getByRole('button', { name: 'Keep changes' }).click({ timeout: 90000 })

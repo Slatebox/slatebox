@@ -19,6 +19,7 @@ import { join } from 'node:path'
 import { parseArgs } from 'node:util'
 import { chromium } from 'playwright'
 import { DDP } from './ddp.mjs'
+import { askBox } from '../../ask-box.mjs'
 
 const { values: args } = parseArgs({ options: {
   origin: { type: 'string', default: process.env.SLATEBOX_ORIGIN || 'http://127.0.0.1:3660' },
@@ -63,7 +64,7 @@ async function run(name, login) {
     if (!(await panel(page).isVisible().catch(() => false))) await page.locator('[data-conversation-toggle]').first().click()
     await until('the Ask Slatebox panel', () => panel(page).isVisible())
     await shot(page, `${name}-1-builder`)
-    const box = panel(page).getByRole('textbox', { name: 'Message Slatebox' })
+    const box = askBox(panel(page))
     await box.fill(OWNER)
     const asked = Date.now()
     await box.press('Enter')

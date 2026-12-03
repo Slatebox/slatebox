@@ -24,6 +24,7 @@ import { parseArgs } from 'node:util'
 import { chromium, devices } from 'playwright'
 import { createRequire } from 'node:module'
 import { DDP } from './ddp.mjs'
+import { askBox } from '../../ask-box.mjs'
 
 // pdf-lib is the app's (web/app), read the way the page reads it.
 const { PDFDocument } = createRequire(new URL('../../../web/app/package.json', import.meta.url))('pdf-lib')
@@ -163,7 +164,7 @@ async function run(name, login) {
     await page.getByRole('button', { name: 'Got it' }).click({ timeout: 4000 }).catch(() => {})
     if (!(await panel(page).isVisible().catch(() => false))) await page.locator('[data-conversation-toggle]').first().click()
     await until('the Ask Slatebox panel', () => panel(page).isVisible())
-    const box = panel(page).getByRole('textbox', { name: 'Message Slatebox' })
+    const box = askBox(panel(page))
     await box.fill(args.message)
     const asked = Date.now()
     await box.press('Enter')
@@ -278,7 +279,7 @@ async function run(name, login) {
     if (toCols === fromCols) throw new Error(`the reply suggests ${toCols} columns, which the page already has`)
     const beforeReflow = Object.fromEntries((await drawn(page)).cards.map((card) => [card.id, card.box]))
     const tilesBefore = Object.keys(beforeReflow).length
-    const ask = panel(page).getByRole('textbox', { name: 'Message Slatebox' })
+    const ask = askBox(panel(page))
     await ask.fill(`make it ${toCols} columns`)
     await ask.press('Enter')
     await until('the reflow proposal', () => panel(page).getByRole('button', { name: 'Keep changes' }).isVisible(), 60000)
@@ -365,7 +366,7 @@ async function keptAsGuest(context, message, name) {
   await page.getByRole('button', { name: 'Got it' }).click({ timeout: 4000 }).catch(() => {})
   if (!(await panel(page).isVisible().catch(() => false))) await page.locator('[data-conversation-toggle]').first().click()
   await until('the Ask Slatebox panel', () => panel(page).isVisible())
-  const box = panel(page).getByRole('textbox', { name: 'Message Slatebox' })
+  const box = askBox(panel(page))
   await box.fill(message)
   await box.press('Enter')
   await until('the preview (Keep changes)', () => panel(page).getByRole('button', { name: 'Keep changes' }).isVisible(), 150000)

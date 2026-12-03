@@ -15,6 +15,7 @@ import { expect, test } from '@playwright/test'
 import { deleteDisposableAccounts } from './spec-cleanup.mjs'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
+import { askBox } from './ask-box.mjs'
 
 // Every guest this spec makes is deleted before its page closes, here or on staging.
 deleteDisposableAccounts(test)
@@ -27,7 +28,7 @@ test.setTimeout(300000)
 
 const panel = page => page.locator('aside[aria-label="Ask Slatebox"]')
 async function say(page, text) {
-  const box = panel(page).getByRole('textbox', { name: 'Message Slatebox' })
+  const box = askBox(panel(page))
   await box.fill(text)
   await box.press('Enter')
 }

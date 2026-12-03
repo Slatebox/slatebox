@@ -18,6 +18,7 @@
 // Chromium executable (else the installed Chrome).
 import { randomBytes } from 'node:crypto'
 import { expect, test } from '@playwright/test'
+import { askBox } from './ask-box.mjs'
 
 const ORIGIN = process.env.SLATEBOX_ORIGIN || 'http://127.0.0.1:3911'
 const SHOTS = process.env.SLATEBOX_SHOTS || ''
@@ -27,7 +28,7 @@ test.use({ ...(process.env.SLATEBOX_CHROMIUM ? { launchOptions: { executablePath
 test.setTimeout(300000)
 
 const panel = (page) => page.locator('aside[aria-label="Ask Slatebox"]')
-const messageBox = (page) => panel(page).getByRole('combobox', { name: 'Message Slatebox' }).or(panel(page).getByRole('textbox', { name: 'Message Slatebox' })).first()
+const messageBox = (page) => askBox(panel(page)).first()
 const call = (page, method, args) => page.evaluate(async ([m, a]) => {
   try { return await window.Meteor.callAsync(m, ...(a === undefined ? [] : [a])) } catch (e) { return { thrown: true, error: e.error, reason: e.reason || e.message } }
 }, [method, args])
