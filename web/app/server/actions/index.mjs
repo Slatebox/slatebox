@@ -3,6 +3,7 @@ import { createRegistry } from './registry.mjs'
 import { slateComponents } from './slate-schemas.mjs'
 import { API_TOKEN_SCOPES } from '../api-token-core.mjs'
 import slatesGet from './slate-get.mjs'
+import infographicActions from './infographics/index.mjs'
 import embedsGet from './embeds-get.mjs'
 import slatesLive from './slate-live.mjs'
 import slatesView from './slate-view.mjs'
@@ -160,6 +161,8 @@ export const actions = [
   ...profileActions,
   // For you: ideas made for the person, from About you (server/personal)
   ...personalActions,
+  // infographics: plan, make, read, change, export and send to Canva (docs/infographics-contract.md)
+  ...infographicActions,
   // the start page's tiles, made by its use-case interview (server/start)
   ...startTileActions,
   // the activity log: the team page, the server admin's page and a SIEM's pull (server/audit)

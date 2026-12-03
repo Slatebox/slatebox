@@ -60,6 +60,7 @@ import { carryImages, composeDeck, deckRecord, pictureSlots, remixDirection } fr
 import { hasStyleOriginal, isBakedDeck, ownNotesOf, playsLook, revertToOriginal, revertedPresentation, wearStyle } from './presentations/presentationBake.mjs'
 import { layoutOfNodes } from '../../api/common/slate-layout-core.mjs'
 import { missingNotes, stageCopy } from './presentations/stageCopy.mjs'
+import { composeInfographicDeck } from './presentations/presentationInfographic.mjs'
 import StyleSheet from './presentations/StyleSheet'
 import SpeakerNotes from './presentations/SpeakerNotes'
 import PayNotice from './PayNotice'
@@ -88,6 +89,15 @@ function styledDeck(saved, layout) {
     return { viewpoints: deck.steps, look: { direction: saved.direction, style: deck.style } }
   } catch (error) {
     console.error('The styled deck could not be composed:', error)
+    return null
+  }
+}
+// An infographic slate's own deck (its sections, marks built in order), or null.
+function infographicDeck(live) {
+  try {
+    return composeInfographicDeck(null, JSON.parse(stageCopy(live) || 'null'))
+  } catch (error) {
+    console.error('The infographic deck could not be composed:', error)
     return null
   }
 }
@@ -326,8 +336,10 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
         // workshop (its lanes are drawn by the host, not notes) and a slate of one or two notes
         // play over the slate's SVG instead.
         const styledOK = !scenes.length && !isTrivialLayout(preziData)
-        const local = styledOK ? deckRecord({ layout: preziData, name: slate.options.name, scenes }) : null
-        const localLook = local ? { direction: local.direction, style: local.style } : null
+        // An infographic plays section by section over its own notes (presentationInfographic.mjs).
+        const graphic = infographicDeck(slate)
+        const local = !graphic && styledOK ? deckRecord({ layout: preziData, name: slate.options.name, scenes }) : null
+        const localLook = graphic ? { deck: graphic, direction: null, style: graphic.style } : local ? { direction: local.direction, style: local.style } : null
         // A kept deck plays in its kept style, boards or not: a style the slate wears is on the
         // slate itself, so its deck is the camera over the slate's notes, lanes and cards included.
         const styledDeckOf = (saved) => (playsLook(saved, { boards: scenes.length > 0, trivial: isTrivialLayout(preziData) }) ? styledDeck(saved, preziData) : null)
@@ -344,11 +356,11 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
           isAnalyzing: false,
           orientData: surface.orient,
           slateSVG: surface.svg,
-          slateJSON: styledOK ? stageCopy(slate) : null,
+          slateJSON: styledOK || graphic ? stageCopy(slate) : null,
           presentationData: preziData,
           presentationName: fallback.name,
           deckLook: localLook,
-          viewpoints: local ? local.viewpoints : processViewpoints(fallback.viewpoints, preziData),
+          viewpoints: graphic ? graphic.steps : local ? local.viewpoints : processViewpoints(fallback.viewpoints, preziData),
         }))
 
         if (resume) {
@@ -411,7 +423,7 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
             if (!isMounted) return
             setPlanning(false)
           }
-          const viewpoints = deck.length ? deck : local ? local.viewpoints : fallback.viewpoints
+          const viewpoints = deck.length ? deck : graphic ? graphic.steps : local ? local.viewpoints : fallback.viewpoints
           if (!deck.length) look = localLook
           if (deck.length) {
             // The deck replaces the local sequence (see arrive).

@@ -1,0 +1,234 @@
+// Shared builders for section kinds (owner AppA, A1): text, shapes, cards, pills, icon badges and
+// the fact helpers every kind uses. A Part is one note a section owns:
+//   { slot, index, role, layer, note: { text?, preset?, shape?, x, y, width, height, style }, geom? }
+// note.style holds engine note keys only (docs/infographics-engine-contract.md); compile.mjs drops
+// the keys the running engine does not have yet. geom is never sent to the engine: it is the exact
+// numbers behind a mark (a bar's length, a ring's sweep), for tests and the bbox check.
+import { MIN_NOTE, outlineFits, roundedRectPath } from './geometry.mjs'
+import { TEXT_PAD, measureText } from './text.mjs'
+
+/**
+ * How far a text note overlaps the one above it: their 7-unit paddings meet, the words keep a small
+ * gap. Text notes are transparent, so only the words show.
+ */
+export const STACK = 2 * TEXT_PAD - 2
+
+/** Paint order: lower layers are drawn first (the slate's note list is its z-order). */
+export const LAYER = Object.freeze({ frame: 0, glow: 1, art: 2, card: 3, track: 4, mark: 5, badge: 6, icon: 7, text: 8, chip: 9, chipText: 10 })
+
+// ─── colors ──────────────────────────────────────────────────────────
+
+const hex = (c) => {
+  const m = /^#?([0-9a-f]{6})$/i.exec(String(c || ''))
+  if (!m) return null
+  const n = parseInt(m[1], 16)
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255]
+}
+const toHex = (rgb) => `#${rgb.map((v) => Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2, '0')).join('').toUpperCase()}`
+
+/** a mixed toward b by t (0 = a, 1 = b). */
+export function mix(a, b, t) {
+  const A = hex(a)
+  const B = hex(b)
+  if (!A || !B) return a
+  return toHex(A.map((v, i) => v + (B[i] - v) * t))
+}
+
+/** Relative luminance (WCAG). */
+export function luminance(c) {
+  const rgb = hex(c)
+  if (!rgb) return 1
+  const [r, g, b] = rgb.map((v) => {
+    const s = v / 255
+    return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4
+  })
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b
+}
+export const contrast = (a, b) => {
+  const [x, y] = [luminance(a), luminance(b)].sort((p, q) => q - p)
+  return (x + 0.05) / (y + 0.05)
+}
+/** The theme's ink or paper, whichever reads on `fill`. */
+export const inkOn = (fill, theme) => (contrast(theme.colors.ink, fill) >= contrast(theme.colors.paper, fill) ? theme.colors.ink : theme.colors.paper)
+
+/** The accent for the section or item at index i. */
+export const accentAt = (theme, i) => theme.colors.accents[((i % theme.colors.accents.length) + theme.colors.accents.length) % theme.colors.accents.length]
+export const seriesAt = (theme, i) => theme.colors.series[((i % theme.colors.series.length) + theme.colors.series.length) % theme.colors.series.length]
+
+/** A color that reads on the card: the given one, else ink. */
+export const readable = (color, fill, theme, min = 3) => (contrast(color, fill) >= min ? color : inkOn(fill, theme))
+
+// ─── facts ───────────────────────────────────────────────────────────
+
+/** The fact a FACT_REF names, or null. */
+export const factOf = (ctx, ref) => (ref && typeof ref.fact === 'string' ? ctx.facts.get(ref.fact) || null : null)
+/** What is printed for a FACT_REF: the fact's display exactly, or '' when it names no fact. */
+export const displayOf = (ctx, ref) => factOf(ctx, ref)?.display ?? ''
+/** The number a FACT_REF stands for, or null. */
+export const valueOf = (ctx, ref) => {
+  const v = factOf(ctx, ref)?.value
+  return Number.isFinite(v) ? v : null
+}
+/** Whether a fact needs the person's OK before it may be trusted (unsourced, not approved). */
+export const needsOk = (fact) => Boolean(fact && fact.status === 'unsourced' && fact.approved !== true)
+
+// ─── type ────────────────────────────────────────────────────────────
+
+/**
+ * A theme type style at the compile scale: { family, size, weight, tracking, lineHeight, case,
+ * numeric }. key: display, h2, kicker, item, body, caption, stat.
+ */
+export function typeOf(ctx, key, { scale = 1, size = null, weight = null } = {}) {
+  const t = ctx.theme.type[key] || ctx.theme.type.body
+  // Big numbers and the title shrink first (statScale) when a page is full; words never go under
+  // the smallest size (CONFIG_DEFAULTS.minTextSize).
+  const big = key === 'stat' || key === 'display' ? ctx.statScale ?? 1 : 1
+  const scaled = size ?? Math.max(ctx.minText ?? 11, t.size * ctx.scale * scale * big)
+  return {
+    family: t.family,
+    size: Math.round(scaled * 10) / 10,
+    weight: weight ?? t.weight ?? 400,
+    tracking: t.tracking ?? 0,
+    lineHeight: t.lineHeight ?? 1.3,
+    case: t.case ?? 'none',
+    numeric: t.numeric ?? 'proportional',
+  }
+}
+
+/** The line height the engine will draw `style` with (its own 1.3 until E3 lands). */
+export const lineHeightOf = (ctx, style) => (ctx.support.lineHeight ? style.lineHeight : 1.3)
+
+/** Measure text in a type style the way the engine will draw it. */
+export const measure = (ctx, text, style, maxWidth) =>
+  measureText(text, drawnStyle(ctx, style), maxWidth, { lineHeight: lineHeightOf(ctx, style), measure: ctx.measureLine })
+
+/** The style as the running engine draws it: without the typography keys it has not got yet. */
+export const drawnStyle = (ctx, style) => ({
+  ...style,
+  case: ctx.support.textTransform ? style.case : 'none',
+  tracking: ctx.support.letterSpacing ? style.tracking : 0,
+})
+
+/** Text note style keys from a type style. */
+export function textStyle(style, color, { align = 'left', valign = 'top' } = {}) {
+  return {
+    fontFamily: style.family,
+    fontSize: style.size,
+    fontWeight: style.weight,
+    letterSpacing: style.tracking,
+    lineHeight: style.lineHeight,
+    textTransform: style.case,
+    numeric: style.numeric,
+    foregroundColor: color,
+    textXAlign: align === 'center' ? 'middle' : align,
+    textYAlign: valign === 'center' ? 'middle' : valign,
+  }
+}
+
+// ─── parts ───────────────────────────────────────────────────────────
+
+/**
+ * A text part whose words sit in the column x..x+w (the engine pads a note by 7, so the note is
+ * 7 wider on each side). → the part, with `h` (the note's height) for the caller's flow.
+ */
+export function textPart(ctx, { slot, index = 0, role, text, style, color, x, y, w, align = 'left', valign = 'top', h = null }) {
+  const m = measure(ctx, text, style, w + 2 * TEXT_PAD)
+  const height = Math.max(MIN_NOTE, h ?? m.height)
+  const note = {
+    preset: 'text',
+    text: String(text ?? ''),
+    x: x - TEXT_PAD,
+    y,
+    width: Math.max(MIN_NOTE, w + 2 * TEXT_PAD),
+    height,
+    style: textStyle(style, color, { align, valign }),
+  }
+  return { slot, index, role, layer: LAYER.text, note, h: height, measured: m }
+}
+
+/** The height a text part takes in a column of width w. */
+export const textHeight = (ctx, text, style, w) => (String(text ?? '').trim() ? Math.max(MIN_NOTE, measure(ctx, text, style, w + 2 * TEXT_PAD).height) : 0)
+
+/** A shape part. shape: an engine shape name or { name, d, fillRule }. */
+export function shapePart({ slot, index = 0, role, layer = LAYER.mark, x, y, w, h, shape, style, text = '', geom = null }) {
+  const note = { shape, text, x, y, width: Math.max(MIN_NOTE, w), height: Math.max(MIN_NOTE, h), style: { borderWidth: 0, ...style } }
+  return { slot, index, role, layer, note, ...(geom ? { geom } : {}) }
+}
+
+/**
+ * A rounded box: a custom outline at exactly w x h when the engine takes its proportions, else the
+ * engine's rounded rectangle (radius 10, a pill at 20 high).
+ */
+export function roundedShape(w, h, r, name = 'ig-round', corners) {
+  if (outlineFits(w, h) && r > 0) return { name, d: roundedRectPath(w, h, r, corners), fillRule: 'nonzero' }
+  return r > 0 ? 'roundedrectangle' : 'rectangle'
+}
+
+/** A pill (track, bar, chip): fully round ends. */
+export const pillShape = (w, h) => (Math.min(w, h) === MIN_NOTE ? 'roundedrectangle' : roundedShape(w, h, Math.min(w, h) / 2, 'ig-pill'))
+
+/** The theme's card as a part. */
+export function cardPart(ctx, { slot = 'card', index = 0, x, y, w, h, fill = null, elevation = null, radius = null, role = 'card' }) {
+  const card = ctx.theme.card
+  const f = fill || card.fill
+  const r = (radius ?? card.radius) * Math.min(1.2, ctx.scale)
+  return shapePart({
+    slot, index, role, layer: LAYER.card, x, y, w, h,
+    shape: roundedShape(w, h, r, 'ig-card'),
+    style: {
+      backgroundColor: f,
+      borderWidth: card.border?.width ?? 0,
+      ...(card.border ? { borderColor: card.border.color } : {}),
+      elevation: elevation ?? card.elevation ?? 'e0',
+    },
+  })
+}
+
+/**
+ * An icon badge: a tinted disc with the kit icon in it (AppB ICONS, pinned Noun Project outlines;
+ * never drawn by hand). No icon in the kit → no badge (an empty disc says nothing). → parts.
+ */
+export function iconBadge(ctx, { slot = 'icon', index = 0, icon, x, y, size, color, on }) {
+  const kit = icon ? ctx.icons?.[icon] : null
+  if (!kit || !kit.d) return []
+  const style = ctx.theme.icon || { style: 'line-in-tint', badge: 'circle', tint: 0.16 }
+  const disc = Math.max(MIN_NOTE, size)
+  const tinted = style.style === 'filled' ? color : mix(on, color, Math.max(0.08, style.tint ?? 0.16))
+  const glyph = style.style === 'filled' ? inkOn(color, ctx.theme) : color
+  const parts = []
+  if (style.badge !== 'none') {
+    parts.push(shapePart({
+      slot: 'iconbg', index, role: 'badge', layer: LAYER.badge, x, y, w: disc, h: disc,
+      shape: style.badge === 'rounded' ? roundedShape(disc, disc, disc * 0.28, 'ig-badge') : 'circle',
+      style: { backgroundColor: tinted },
+    }))
+  }
+  const aspect = kit.aspect || 1
+  const inner = disc * 0.56
+  const iw = Math.max(MIN_NOTE, aspect >= 1 ? inner : inner * aspect)
+  const ih = Math.max(MIN_NOTE, aspect >= 1 ? inner / aspect : inner)
+  parts.push(shapePart({
+    slot, index, role: 'icon', layer: LAYER.icon, x: x + (disc - iw) / 2, y: y + (disc - ih) / 2, w: iw, h: ih,
+    shape: { name: kit.name || icon, d: kit.d, fillRule: kit.fillRule === 'evenodd' ? 'evenodd' : 'nonzero' },
+    style: { backgroundColor: glyph, borderColor: glyph },
+  }))
+  return parts
+}
+
+/**
+ * The "no source yet" chip beside a number whose fact the person has not said yes to. Never
+ * hidden: every number carries its source or this flag until the person decides.
+ */
+export function flagChip(ctx, { index = 0, x, y, sectionFill }) {
+  const style = typeOf(ctx, 'caption', { weight: 700, scale: 0.92 })
+  const text = 'No source yet'
+  const m = measure(ctx, text, style, 400)
+  const w = Math.ceil(m.width) + 2 * TEXT_PAD + 12
+  const h = Math.max(MIN_NOTE, Math.ceil(style.size * 1.3) + 10)
+  const fill = '#FFF1C2'
+  return [shapePart({
+    slot: 'flag', index, role: 'badge', layer: LAYER.chip, x, y, w, h, text,
+    shape: pillShape(w, h),
+    style: { ...textStyle(style, '#6B4A00', { align: 'center', valign: 'center' }), backgroundColor: fill, borderColor: mix('#E0A800', sectionFill || '#FFFFFF', 0.2), borderWidth: 1 },
+  })]
+}
