@@ -33,7 +33,7 @@ import { registerLive } from './live/index.mjs'
 import { registerConnectHub, registerConnectInstall } from './connect-hub/index.mjs'
 import { registerAgentPolicy } from './agent-policy/index.mjs'
 import { createCanvaHandoff } from './canva-handoff.mjs'
-import { setCanvaHandoff } from '/server/infographics/export.mjs'
+import { setCanvaHandoff } from '/server/canva/send.mjs'
 
 // library.cloud: a self-hosted install receives Slatebox Cloud's approved Community integrations (cloud-library.mjs).
 export const manifest = Object.freeze({ name: 'slatebox-enterprise', features: ['agents.invite', 'library.cloud'] })
@@ -62,8 +62,9 @@ export function register(api, context) {
     if (!started) throw starting()
     return started.service
   }
-  // Send to Canva (infographics.sendToCanva): the person's own Canva connection imports the
-  // editable PPTX as a design, or uploads the SVG as a graphic (./canva-handoff.mjs).
+  // Send to Canva (infographics.sendToCanva) and Save to > Canva for any slate (slates.saveToCanva):
+  // the person's own Canva connection imports the PowerPoint file as a design, or uploads the SVG as a
+  // graphic (./canva-handoff.mjs).
   setCanvaHandoff(createCanvaHandoff(() => started?.service ?? null, { audit: (entry) => console.log('[connectors]', JSON.stringify(entry)) }))
   // Outside agents: open servers (S2a) and servers that need sign-in (S2b):
   // connectors.list/discover/signIn/signInStatus/useKey/connect/disconnect/call. Keeping and

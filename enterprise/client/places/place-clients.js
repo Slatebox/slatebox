@@ -33,7 +33,8 @@ export async function clientChoices(entry, context) {
 
 /** The args a client step adds to the entry's run ({} when the entry names none). */
 export async function clientArgs(entry, context) {
-  if (!entry.client) return {}
+  // No browser step: an entry offering one format (Canva's design or graphic) runs with it.
+  if (!entry.client) return entry.formats?.length === 1 ? { format: entry.formats[0] } : {}
   const fn = CLIENTS.get(entry.client)
   if (!fn) throw new Error('This needs a part of Slatebox this page does not have. Reload the page and try again.')
   return (await fn(entry, context)) || {}

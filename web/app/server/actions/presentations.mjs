@@ -434,6 +434,28 @@ export const presentationsSetNotes = defineAction({
   },
 })
 
+/**
+ * One deck's PDF or PowerPoint file (export_presentation, and Save to > Canva for a slate with a
+ * presentation): each page where the player's camera comes to rest on its step, the step's whole
+ * camera (fill, cover, roll) and its zoom, as the player frames it (presentationCamera.mjs).
+ * speakerNotes false: no speaker notes in the file (one sent outside Slatebox, such as to Canva).
+ * The caller runs it inside runExport. → exportDeckFile's { bytes, mimeType, fileName, pages, ... }
+ */
+export function makeDeckFile(principal, deps, slate, row, format, deadline, { speakerNotes = true } = {}) {
+  const { steps: summary } = deckSummary(row, slate, { withNotes: speakerNotes && format === 'pptx' && ownDeck(row, principal) })
+  const frames = framesOf(row, slate)
+  const steps = summary.map((step, i) => ({ ...step, camera: frames[i]?.camera || { fill: step.fill }, deep: Boolean(frames[i]?.deep) }))
+  return exportDeckFile(slateViewModel(drawnSlate(slate)), steps, {
+    format,
+    captionAsText: !row.style?.id,
+    name: row.name || slate.options?.name,
+    shareId: slate.shareId,
+    date: Number.isFinite(slate.lastSaved) ? new Date(slate.lastSaved) : null,
+    deadline,
+    ...(deps.renderSvgToPng && { render: deps.renderSvgToPng }),
+  })
+}
+
 // export_presentation: the deck as a PDF or a PowerPoint file, a 16:9 page (a slide) per step framing
 // what the step's camera frames (a style's title cards and captions are notes on the slate, so they
 // are on their pages), the same pages a person downloads from Export. In a PowerPoint file each
@@ -466,22 +488,7 @@ export const presentationsExport = defineAction({
     const format = input.format ?? 'pdf'
     // The deck the browser's Download presentation takes: the newest one with steps.
     const row = await playedDeckOf(deps, input.shareId, principal, slate, { withSteps: true })
-    const { steps: summary } = deckSummary(row, slate, { withNotes: format === 'pptx' && ownDeck(row, principal) })
-    // Each page is where the player's camera comes to rest on its step: the step's whole camera
-    // (fill, cover, roll) and its zoom, as the player frames it (presentationCamera.mjs).
-    const frames = framesOf(row, slate)
-    const steps = summary.map((step, i) => ({ ...step, camera: frames[i]?.camera || { fill: step.fill }, deep: Boolean(frames[i]?.deep) }))
-    const made = await runExport(principal, deps, (deadline) =>
-      exportDeckFile(slateViewModel(drawnSlate(slate)), steps, {
-        format,
-        captionAsText: !row.style?.id,
-        name: row.name || slate.options?.name,
-        shareId: slate.shareId,
-        date: Number.isFinite(slate.lastSaved) ? new Date(slate.lastSaved) : null,
-        deadline,
-        ...(deps.renderSvgToPng && { render: deps.renderSvgToPng }),
-      })
-    )
+    const made = await runExport(principal, deps, (deadline) => makeDeckFile(principal, deps, slate, row, format, deadline))
     try {
       return await deliverExport(principal, deps, slate, made, format)
     } catch (error) {

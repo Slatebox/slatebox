@@ -65,7 +65,7 @@ import { quarantine, safeLink } from './results.mjs'
 import { actsWithoutAsking as actsByChoice, APPROVERS, CARD_LIMITS, cardLabel, cardText, failureOf, isApiToken, linkOf, previewOf, publicCard } from './outside.mjs'
 import { CONTEXT_LEVELS, packContext } from './context.mjs'
 import { knownWriteArgs, proposalOf, proposeKnownWrite, slateContent } from './write-proposal.mjs'
-import { entriesFor, entryTitle, parseEntryId, PLACE_IDS, PLACES } from '../common/places.mjs'
+import { entriesFor, entryTitle, parseEntryId, PLACE_FORMAT_SENDS, PLACE_IDS, PLACES } from '../common/places.mjs'
 import { tileIdOf } from '../common/integrations-overview.mjs'
 import { createPlaceMemory, hiddenMemoryStore } from './place-memory.mjs'
 // The plan and layout words: the registry's (a version an administrator published, else the code's).
@@ -1363,7 +1363,9 @@ export function createConnectorService({
     if (entry.sends === 'slateFile') {
       // A built-in action drawn from the slate: what it takes, by what it makes (words only).
       if (entry.action && entry.verb === 'doc') return 'The text of this slate\'s notes and a picture of it'
-      if (entry.action && entry.verb === 'deck') return 'A picture of each step of this slate\'s presentation, with its titles'
+      if (entry.action && entry.verb === 'deck' && !entry.formats) return 'A picture of each step of this slate\'s presentation, with its titles'
+      // One format, named by the entry (Canva's design or graphic): what that file holds.
+      if (entry.formats?.length === 1 && PLACE_FORMAT_SENDS[entry.formats[0]]) return PLACE_FORMAT_SENDS[entry.formats[0]]
       if (entry.formats) return 'This slate, as the file you pick'
       return 'This slate, as a file'
     }
@@ -1446,7 +1448,10 @@ export function createConnectorService({
     // them, so the place can offer Show hidden.
     const hiddenIds = discover ? await placeMemory.hiddenOf(principal.userId) : new Set()
     const offered = sorted.filter((row) => row.state === 'connect')
-    const connect = offered.filter((row) => !hiddenIds.has(row.entryId)).slice(0, at.discover)
+    // One Connect row per agent ("Connect Canva" once, however many of its entries this place has),
+    // so a second agent's row is not crowded out by the first one's other entries.
+    const agents = new Set()
+    const connect = offered.filter((row) => !hiddenIds.has(row.entryId)).filter((row) => !agents.has(row.cardId) && agents.add(row.cardId)).slice(0, at.discover)
     const hidden = offered.filter((row) => hiddenIds.has(row.entryId)).length
     return { ...empty, entries: [...shown, ...connect], ...(discover && { hidden }) }
   }

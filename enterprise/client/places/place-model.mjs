@@ -102,6 +102,9 @@ export function rowHint(entry) {
 /** Where the result lands, in the card's words. */
 export function landsWords(entry) {
   // A built-in action into the person's own account (a Google Doc, a deck): it opens there.
+  // Saved to Export > Save to with its link noted back here (Canva): no file of its own there.
+  if (entry.runs === 'action' && entry.place === 'export.saveTo' && entry.lands.includes('link-note'))
+    return `In your own ${entry.system || 'account'}, opened in a new tab, with its link in a note on this slate.`
   if (entry.runs === 'action') return 'A file in your own account there, opened in a new tab.'
   const step = entry.then === 'present-step' || entry.lands.includes('present-step')
   // Shown in place: named by the entry's own data (its system and verb, e.g. a deck), never by vendor code.

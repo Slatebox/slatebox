@@ -47,7 +47,7 @@ test('design: the PPTX is kept under a download address and handed to Canva\'s i
   assert.equal(kept[0].fileName, 'Plans-that-stay-current.pptx')
   assert.equal(kept[0].userId, 'ana')
   assert.equal(kept[0].shareId, 'ig-sample')
-  assert.deepEqual(asked[0], { principal, target: 'design', tool: 'import-design-from-url', url: `https://app.example/exports/${'T'.repeat(43)}/Plans-that-stay-current.pptx`, title: 'Plans that stay current' })
+  assert.deepEqual(asked[0], { principal, target: 'design', tool: 'import-design-from-url', url: `https://app.example/exports/${'T'.repeat(43)}/Plans-that-stay-current.pptx`, title: 'Plans that stay current', what: 'infographic' })
   assert.equal(out.url, 'https://www.canva.com/design/DAF1/view')
   assert.equal(out.editUrl, 'https://www.canva.com/design/DAF1/edit')
   assert.equal(out.returnUrl, 'https://app.example/canvas/ig-sample', 'the way back to the slate')

@@ -48,6 +48,12 @@ export const PLACE_STATES = Object.freeze(['ready', 'needs-see', 'paused', 'invi
 // Files an entry may offer (Drive's picture, PDF or slate file; a design or graphic for a picture).
 export const PLACE_FORMATS = Object.freeze(['png', 'pdf', 'svg', 'slate', 'design', 'graphic'])
 
+// What an entry offering one format sends, in its card's words (Canva's design and graphic).
+export const PLACE_FORMAT_SENDS = Object.freeze({
+  design: 'This slate\'s notes as a PowerPoint file (its presentation\'s slides, when it has one)',
+  graphic: 'A picture of this slate',
+})
+
 export const PLACE_LIMITS = Object.freeze({ label: 40, entriesPerCard: 12, formats: 4 })
 
 // Words an entry's title may be filled from (a click has no planner words: Gamma's title is the slate's name).

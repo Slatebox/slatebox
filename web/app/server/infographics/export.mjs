@@ -23,7 +23,8 @@ import { existsSync, readFileSync } from 'node:fs'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
-import { CANVA_TARGETS, CANVA_TOOLS, EXPORT_FORMATS, PNG_SCALES, THEME_FONTS } from '../../imports/api/common/infographics/contract.mjs'
+import { CANVA_TARGETS, EXPORT_FORMATS, PNG_SCALES, THEME_FONTS } from '../../imports/api/common/infographics/contract.mjs'
+import { canvaHandoffSet, sendFileToCanva, setCanvaHandoff } from '../canva/send.mjs'
 import { slateToEditablePptx, INFOGRAPHIC_PPTX_MIME } from '../../imports/api/common/infographics/pptx-native.mjs'
 import { a11yOf, artworkSvgOf, CANVA_LABELS, exportNameOf, frameOf, notesInFrame, recordOf, unapprovedFacts } from '../../imports/ui/components/infographics/infographic-export.mjs'
 
@@ -306,10 +307,11 @@ export async function picturesOf(slate, frame, { render, fetchImage = async () =
 /**
  * The editable PPTX of an infographic slate. theme: the record's theme (themes.mjs themeById), for
  * the document's title only; every note already carries its own fonts and colors.
- * deps: { render, fetchImage, date }. → { bytes, warnings, width, height, shapes, pictures }
+ * deps: { render, fetchImage, date, frame? } (frame: the box to make the slide from, else the infographic's).
+ * → { bytes, warnings, width, height, shapes, pictures }
  */
 export async function buildInfographicPptx(slateJSON, record = recordOf(slateJSON), _theme = null, deps = {}) {
-  const frame = frameOf(slateJSON)
+  const frame = deps.frame ?? frameOf(slateJSON)
   if (!frame) throw new InfographicExportError(422, 'no_frame', 'This slate has no infographic frame to export.')
   const { pictures, warnings: pictureWarnings } = await picturesOf(slateJSON, frame, deps)
   const title = record?.content?.title || slateJSON?.options?.name || 'Infographic'
@@ -412,12 +414,8 @@ export function checkGraphicSvg(svg) {
 
 // ─── Send to Canva ───────────────────────────────────────────────────
 
-let canvaHandoff = null
-/** Enterprise code (canva-handoff.mjs) sets the Canva call when the connectors run: ({ principal, target, tool, url, title }) → { url, editUrl?, name? } | { needsConnect: true }. */
-export function setCanvaHandoff(fn) {
-  canvaHandoff = typeof fn === 'function' ? fn : null
-}
-export const canvaHandoffSet = () => Boolean(canvaHandoff)
+// The Canva call is set once for every Canva path (server/canva/send.mjs); re-exported for the tests and the enterprise wiring.
+export { setCanvaHandoff, canvaHandoffSet }
 
 /**
  * Send to Canva (Stage A).
@@ -443,17 +441,8 @@ export async function sendToCanva(context, input = {}) {
   } else {
     made = await exportInfographicFile(slate, { format: 'svg-design' }, deps)
   }
-  const { ticket, expiresAt } = await deps.exportFiles.put({ userId: principal?.userId ?? null, tokenId: principal?.tokenId ?? null, shareId: slate.shareId, fileName: made.fileName, mimeType: made.mimeType, bytes: made.bytes })
-  const fileUrl = new URL(`/exports/${ticket}/${encodeURIComponent(made.fileName)}`, deps.appOrigin()).href
-  const download = { url: fileUrl, fileName: made.fileName, expiresAt }
-  // The way back: the slate this came from (Canva keeps the design; the slate stays the source).
-  const returnUrl = slate.shareId ? new URL(`/canvas/${encodeURIComponent(slate.shareId)}`, deps.appOrigin()).href : null
-  const base = { target, label: CANVA_LABELS[target], download, ...(returnUrl && { returnUrl }), warnings: made.warnings }
-  const handoff = deps.handoff ?? canvaHandoff
-  if (!handoff) return { ...base, needsConnect: true }
-  const sent = await handoff({ principal, target, tool: CANVA_TOOLS[target], url: fileUrl, title })
-  if (!sent || sent.needsConnect) return { ...base, needsConnect: true, ...(sent?.reason && { reason: sent.reason }) }
-  return { ...base, ...(sent.url && { url: sent.url }), ...(sent.editUrl && { editUrl: sent.editUrl }), ...(sent.name && { name: sent.name }) }
+  const sent = await sendFileToCanva({ principal, slate, made, target, title, what: 'infographic', deps })
+  return { ...sent, label: CANVA_LABELS[target], warnings: made.warnings }
 }
 
 /** The accessible title and description an export carries (re-exported for the action and the menu). */

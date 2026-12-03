@@ -680,11 +680,20 @@ const LISTED = [
     id: 'canva', group: 'design', name: 'Canva', url: 'https://mcp.canva.com/mcp', job: 'Designs',
     lands: 'Finds your Canva designs and folders and adds them as linked notes, and makes designs or exports you approve.',
     try: 'Find our launch social posts in Canva', signIn: 'oauth', cost: 'Uses your Canva account',
+    // What it makes lands in its inviter's own Canva: only they approve it (service.mjs approversOf).
+    ownAccount: true,
     recipe: {
       rounds: 1, calls: 2,
       intents: [ask('designs', 'Canva designs', [ASK_WORDS], ['search-designs', 'search_designs'])],
       lookAround: { steps: [{ tool: ['search-designs', 'search_designs'], args: { query: '' } }] },
     },
+    // Save to > Canva for any slate (enterprise/common/places.mjs): the person's own click shows the card
+    // first (what is sent, that it uses their Canva, where it lands), and Approve runs slates.saveToCanva
+    // into their own Canva, its link noted back on the slate. An agent's run is refused (runs_in_app).
+    places: [
+      { place: 'export.saveTo', key: 'canva-design', action: 'slates.saveToCanva', verb: 'deck', label: 'Canva design', formats: ['design'], lands: 'link-note' },
+      { place: 'export.saveTo', key: 'canva-graphic', action: 'slates.saveToCanva', verb: 'picture', label: 'Canva graphic', formats: ['graphic'], lands: 'link-note' },
+    ],
   },
   {
     id: 'lucid', group: 'design', name: 'Lucid', url: 'https://mcp.lucid.app/mcp', job: 'Diagrams',
