@@ -126,7 +126,8 @@ test('the Present menu spreads the place\'s rows into its own items, under "Make
   const toolbar = read('web/app/imports/ui/components/CanvasToolbar.jsx')
   assert.match(toolbar, /const placeItems = usePlaceItems\('present\.menu', \{ enabled: Boolean\(route && slate && !overlayKind && user && !user\.isAnonymous\), shareId: route \}\)/)
   const items = toolbar.slice(toolbar.indexOf('const presentItems = ['), toolbar.indexOf('].filter(Boolean)', toolbar.indexOf('const presentItems = [')))
-  assert.match(items, /\.\.\.placeItems\.items,/)
+  // a phone's Present menu leaves the place rows out (phone-create: agents' cards are larger-screen tools); a desk spreads them
+  assert.match(items, /\.\.\.\(desk \? placeItems\.items : \[\]\),/)
   assert.match(toolbar, /item\.run\(presentAnchor\.current\)/)
   assert.match(toolbar, /\{PLACE_GROUP_HEADING\}<\/ListSubheader>/)
   assert.match(toolbar, /\{placeItems\.view\}/)
