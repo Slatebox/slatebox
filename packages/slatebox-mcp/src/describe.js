@@ -105,7 +105,10 @@ export function describeClient(manifest, input = {}, { instance } = {}) {
       kind: method.kind,
       // The index leaves out a method's flags when it has none beyond its kind; a query or methods always give them.
       ...((detailed || describedFlags(method, detailed).length) && { flags: describedFlags(method, detailed) }),
-      scope: method.scope,
+      // A tool-only method leaves its scope out of the index too: its typed tool states it and a refusal names it (patch2,
+      // 2026-12-03: Google Classroom beside Learn, Join, education, LTI and Classes took the index to 40,249 at the summary
+      // floor; this cut, not a shorter summary or a bigger budget, keeps it in). A query or methods give it as for every method.
+      ...((detailed || !TOOL_ONLY_TOOLSETS.includes(method.toolset)) && { scope: method.scope }),
       // The index names modes only where a write does more than save (preview); a query or methods always do.
       ...((detailed || method.modes.some((mode) => mode !== "save")) && { modes: method.modes }),
       // The index gives each method's inputs; a query or methods give its declaration.
