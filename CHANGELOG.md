@@ -37,7 +37,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
   "Reconnecting…" that clears itself. If nothing answers at all, it says "Can't reach Slatebox". After a
   notice, "All changes saved" confirms that your waiting edits went through, and a save that failed says
   so with Retry. The servers now finish a deploy gently: they keep serving until they are out of rotation,
-  then hand their connections over a few at a time, so reconnects succeed on the first try.
+  then hand their connections over a few at a time, so reconnects succeed on the first try. While a
+  server is away the page tries every second for the first ten seconds, so a short restart is never seen.
 - **Gamma:** turn a slate into a Gamma deck, doc or webpage. Gamma is back in the Integrations
   gallery (Design) on Slatebox Cloud, one click to connect. Ask "@Gamma turn this slate into a deck":
   one card sends the text of the notes Gamma may see (the selected ones when you selected some), and

@@ -66,6 +66,7 @@ test('a server restart on a good network (a deploy): nothing is shown, and one r
   const p = await page(t)
   assert.equal(p.retry.minTimeout, 500, 'Meteor\'s retry timing is set (connection-notice.mjs RETRY)')
   assert.equal(p.retry.maxTimeout, 30000)
+  assert.equal(p.retry._timeout(2) >= 900 && p.retry._timeout(2) <= 1100, true, 'then a try every second (retryDelay)')
   p.drop()
   await p.tick(4900)
   assert.equal(p.now().kind, 'none')
@@ -103,6 +104,47 @@ test('a server that takes longer: "Reconnecting…" after 5 s, never "offline"; 
   assert.equal(p.now().after, 'none', 'it clears itself')
   assert.ok(!p.seen.some(s => s.kind === 'offline' || s.kind === 'unreachable'), 'never offline')
   assert.equal(p.calls[0].payload.notice, 'reconnecting')
+})
+
+test('edits a starting live document held back: their save goes out just after the reconnect and still ends in "All changes saved"', async (t) => {
+  // TEST 2026-12-02 (connection-notice.spec, 12 s cut on a slate just opened): the slate's changes wait for
+  // its live document, so the note made while cut off was saved 0.6 s after the reconnect, and nothing said so.
+  const p = await page(t)
+  p.drop()
+  await p.tick(6000)
+  assert.equal(p.now().kind, 'reconnecting')
+  p.back()
+  await p.settle()
+  assert.equal(p.now().after, 'none', 'no save is known yet')
+  await p.tick(600)
+  let answer
+  const save = p.watch.trackSave(new Promise((resolve) => { answer = resolve }), () => {})
+  assert.equal(p.now().after, 'saving')
+  answer(true)
+  await save
+  await p.tick(300)
+  assert.equal(p.now().after, 'saved')
+  await p.tick(3000)
+  assert.equal(p.now().after, 'none')
+})
+
+test('a save long after the reconnect, or after a disconnect nobody saw, is not announced', async (t) => {
+  const p = await page(t)
+  p.drop()
+  await p.tick(6000)
+  p.back()
+  await p.settle()
+  await p.tick(4000)
+  await p.watch.trackSave(Promise.resolve(true), () => {})
+  await p.tick(300)
+  assert.equal(p.now().after, 'none', 'past LATE_SAVE_MS: an ordinary save')
+  p.drop()
+  await p.tick(2000)
+  p.back()
+  await p.settle()
+  await p.watch.trackSave(Promise.resolve(true), () => {})
+  await p.tick(300)
+  assert.deepEqual(p.seen.filter(s => s.after !== 'none' && s.after !== undefined).map(s => s.after), [], 'a quiet restart stays quiet')
 })
 
 test('a notice with nothing waiting clears without a word', async (t) => {

@@ -6,7 +6,7 @@
 import { strict as assert } from 'node:assert'
 import test from 'node:test'
 import {
-  connectionNotice, probeReach, afterReconnect, disconnectCause, RETRY, WORDS,
+  connectionNotice, probeReach, afterReconnect, disconnectCause, RETRY, retryDelay, WORDS,
   QUIET_MS, TRY_NOW_MS, OFFLINE_AFTER_MS,
 } from '../web/app/imports/api/common/connection-notice.mjs'
 
@@ -94,15 +94,38 @@ function retryTimes(options, fuzzFraction) {
 }
 const cumulative = list => list.reduce((out, ms) => [...out, (out.at(-1) ?? 0) + ms], [])
 
-test('reconnect timing: the quick tries wait for the replacement server, and the third try comes before the notice', () => {
-  // Before: two tries 10 ms apart (still the stopping server in the proxy's list), then 2.4 to 7.3 s.
-  const before = cumulative(retryTimes({}, 1))
-  assert.ok(before[1] < 100 && before[2] > QUIET_MS, 'the old timing: the third try could land after the 5 s quiet time')
-  for (const fuzz of [0, 0.5, 1]) {
-    const times = cumulative(retryTimes({ ...RETRY, fuzz: 0.5 }, fuzz))
-    assert.equal(times[0], 500)
-    assert.equal(times[1], 1000)
-    assert.ok(times[2] < QUIET_MS, `three tries inside the quiet time (fuzz ${fuzz}: ${Math.round(times[2])} ms)`)
-    assert.ok(retryTimes({ ...RETRY }, fuzz).every(ms => ms <= RETRY.maxTimeout * 1.25), 'never past 30 s (+25%)')
+// The tries a page makes, in ms after the disconnect, with each try's spread drawn by `random`.
+const triesAt = (random, upTo = 60000) => {
+  const out = []
+  for (let count = 0, t = 0; t <= upTo; count++) { t += retryDelay(count, random); out.push(t) }
+  return out
+}
+const firstTryFrom = (tries, back) => tries.find(t => t >= back)
+
+test('reconnect timing: a server back within 3.5 s is reached before the 5 s quiet time ends; then it backs off', () => {
+  // Before (TEST 2026-12-02, a 3 s cut through Cloudflare): 1 s x 1.6^n from the third try. Its third try
+  // could come just before the server was back, and the fourth 3 to 5 s later: "Reconnecting…" at 7.3 s.
+  const before = cumulative(retryTimes({ minCount: 2, minTimeout: 500, baseTimeout: 1000, exponent: 1.6, maxTimeout: 30000 }, 0))
+  assert.ok(before[2] < 3000 && before[3] > QUIET_MS, `the old timing: back at 3 s, next try at ${Math.round(before[3])} ms`)
+  assert.equal(RETRY.minTimeout, 500)
+  assert.equal(RETRY._timeout(0), 500)
+  assert.equal(RETRY._timeout(1), 500)
+  const spreads = [() => 0, () => 1, () => 0.5, (() => { let i = 0; return () => (i++ % 2 ? 1 : 0) })()]
+  for (const random of spreads) {
+    const tries = triesAt(random)
+    assert.deepEqual(tries.slice(0, 2), [500, 1000], 'two tries half a second apart')
+    // a server back at any moment in the first 10 s is tried within 1.1 s
+    for (let back = 1000; back <= 10000; back += 50) {
+      assert.ok(firstTryFrom(tries, back) - back <= 1100, `back at ${back} ms, tried at ${Math.round(firstTryFrom(tries, back))} ms`)
+    }
+    for (let back = 0; back <= 3500; back += 50) {
+      // + a few hundred ms for the handshake through the edge (TEST: 150 to 300 ms)
+      assert.ok(firstTryFrom(tries, back) <= QUIET_MS - 400, `back at ${back} ms, tried at ${Math.round(firstTryFrom(tries, back))} ms`)
+    }
+    assert.ok(tries.filter(t => t <= 11000).length <= 12, 'at most 12 tries in the first 11 s')
+    const later = tries.slice(1).map((t, i) => t - tries[i]).slice(11)
+    assert.ok(later[0] >= 1200, 'backing off after the steady tries')
+    assert.ok(later.every(ms => ms <= 30000 * 1.25), 'never past 30 s (+25%)')
   }
+  assert.ok(retryDelay(40, () => 1) <= 37500)
 })

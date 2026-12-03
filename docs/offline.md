@@ -29,8 +29,12 @@ normal browser tab: nothing to install. It is free on Slatebox Cloud and on ever
 - **"All changes saved"** after a notice, once every save that waited is answered (and the slate's live document
   is back, for a few seconds at most). A save the server did not take says **"Some changes couldn't be saved"**
   with **Retry**, which saves the slate as the page holds it then.
-- Reconnect timing: two tries half a second apart, then 1 s × 1.6ⁿ up to 30 s (Meteor's default was 10 ms,
-  then up to 5 minutes).
+  Edits made while the slate's live document was still starting are saved just after the reconnect, and
+  that save counts too.
+- Reconnect timing: two tries half a second apart, then a try every second to about 11 s, then 1.6 s × 1.6ⁿ
+  up to 30 s (Meteor's default was 10 ms, then up to 5 minutes). Measured on test through Cloudflare: a try
+  is answered in 150 to 300 ms, so a server back within about 3.5 s is reached before the 5 s quiet time
+  ends and nothing shows.
 - On a rollout the server keeps serving for 5 s while `/readyz` answers 503 and the proxy takes it out of
   rotation, then closes its connections over 2 s and exits after 1 s more (`server/shutdown.mjs`).
 - Each disconnect sends one anonymous report once connected again (how long, how many tries, the cause the page

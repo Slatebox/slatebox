@@ -102,9 +102,25 @@ export function disconnectCause({ sawOffline, hidden, slept }) {
   return 'server'
 }
 
-// Meteor's reconnect timing (the `retry` package's Retry, set on Meteor.connection._stream._retry): two
-// quick tries half a second apart (a restarted server's replacement is answering by then), then 1 s x
-// 1.6^n with Meteor's own +-25% spread, at most 30 s. The defaults were 10 ms, then 1 s x 2.2^n up to 5 min.
-export const RETRY = Object.freeze({ minCount: 2, minTimeout: 500, baseTimeout: 1000, exponent: 1.6, maxTimeout: 30000 })
+// Meteor's reconnect timing (the `retry` package's Retry, set on Meteor.connection._stream._retry; its
+// _timeout(count) is the wait before try count + 1). Two tries half a second apart (on a rollout the
+// replacement server is answering by then), then ten tries a second apart (+-10%, to about 11 s), and only then
+// backing off: 1.6 s x 1.6^n with +-25% spread, at most 30 s.
+// Why steady first (TEST 2026-12-02, through Cloudflare and traefik, a 3 s cut): with 1 s x 1.6^n from the
+// third try, the third try could land just before the server was back and the fourth 3 to 5 s later, so a
+// 3 s restart showed "Reconnecting…" at 7.3 s. A try every second reaches a server within 1.1 s of its return
+// (a try costs one small GET /sockjs/info, refused at once while the server is away), so a restart that is
+// back within about 3.5 s is never seen. The defaults were 10 ms, then 1 s x 2.2^n up to 5 min.
+export const STEADY_TRIES = 10
+export function retryDelay(count, random = Math.random) {
+  if (count < 2) return 500
+  if (count < 2 + STEADY_TRIES) return 1000 * (0.9 + 0.2 * random())
+  return Math.min(30000, 1000 * 1.6 ** (count - 1 - STEADY_TRIES)) * (0.75 + 0.5 * random())
+}
+export const RETRY = Object.freeze({ minCount: 2, minTimeout: 500, maxTimeout: 30000, _timeout: count => retryDelay(count) })
+// After a reconnect that followed a notice, a save that starts within this long carries edits made while
+// disconnected: a page whose live document was still starting holds its changes until that is done, then
+// saves them half a second later (TEST 2026-12-02: the save went out 0.6 s after the reconnect).
+export const LATE_SAVE_MS = 3000
 // After a disconnect, how long "All changes saved" waits for the slate's live document to be back too.
 export const COLLAB_WAIT_MS = 8000

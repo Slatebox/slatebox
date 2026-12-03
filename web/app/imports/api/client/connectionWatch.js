@@ -3,11 +3,12 @@
 //
 // - Retries: Meteor's defaults tried twice 10 ms apart (both landing while a restarted server was still
 //   in the proxy's list) and then waited 2.4 to 7.3 s, 10 s, 23 s, up to 5 min. RETRY tries twice after
-//   half a second, then backs off to at most 30 s.
+//   half a second, then every second to about 11 s, then backs off to at most 30 s.
 // - A tab that comes back into view, or the window back into focus, tries at once when it is not connected
 //   (a laptop that woke, a background tab the browser froze), and its quiet time starts again.
 // - Saves (trackSave, from saveSlateLite.js): after a notice, "All changes saved" once every save that
-//   waited is answered; a save the server did not take says so, with Retry.
+//   waited is answered; a save the server did not take says so, with Retry. A save that starts just after
+//   the reconnect (LATE_SAVE_MS) counts too: edits a starting live document held back go out then.
 // - After each disconnect, one anonymous line goes to the server (connection.report): how long, how
 //   many tries, what kind (offline, asleep, hidden tab, server) and what was shown. No user, no slate.
 import { Meteor } from 'meteor/meteor'
@@ -15,7 +16,7 @@ import { Tracker } from 'meteor/tracker'
 import CONSTANTS from '../common/constants'
 import {
   connectionNotice, probeReach, afterReconnect, disconnectCause, RETRY,
-  PROBE_EVERY_MS, SAVED_SHOW_MS, COLLAB_WAIT_MS, QUIET_MS, OFFLINE_AFTER_MS,
+  PROBE_EVERY_MS, SAVED_SHOW_MS, COLLAB_WAIT_MS, QUIET_MS, OFFLINE_AFTER_MS, LATE_SAVE_MS,
 } from '../common/connection-notice.mjs'
 
 const now = () => Date.now()
@@ -35,6 +36,8 @@ const state = {
   afterSince: 0,
   pendingSaves: 0,
   failed: null,
+  // after a reconnect that followed a notice with no save waiting: until when a new save is one that waited
+  lateSavesUntil: 0,
 }
 let snapshot = { kind: 'none', tryNow: false, after: 'none' }
 let waitingCheck = null
@@ -130,6 +133,7 @@ function statusChanged(status) {
     state.probe = null
     clearTimeout(afterTimer)
     state.after = 'none'
+    state.lateSavesUntil = 0
   } else if (!was && state.connected) {
     const { episode } = state
     state.episode = null
@@ -141,6 +145,10 @@ function statusChanged(status) {
         state.after = 'saving'
         state.afterSince = now()
         settleAfter()
+      } else if (episode.shown) {
+        // Edits made meanwhile may not have reached a save yet (a page whose live document was still
+        // starting holds them until it is): a save that starts in the next moments is theirs.
+        state.lateSavesUntil = now() + LATE_SAVE_MS
       }
     }
     state.everConnected = true
@@ -243,6 +251,12 @@ export function reconnectNow() {
 export function trackSave(promise, retry) {
   state.pendingSaves += 1
   if (state.episode) state.episode.edited = true
+  else if (state.after === 'none' && now() < state.lateSavesUntil) {
+    state.lateSavesUntil = 0
+    state.after = 'saving'
+    state.afterSince = now()
+    settleAfter()
+  }
   return Promise.resolve(promise).then((value) => {
     state.pendingSaves -= 1
     state.failed = null
