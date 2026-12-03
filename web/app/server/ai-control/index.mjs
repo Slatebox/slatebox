@@ -21,7 +21,7 @@ import { checkRealtime } from '../voice/check.mjs'
 import { createCatalogOps, createWriteLimit, dbPriceFor } from './models.mjs'
 import { SURFACES, surface as surfaceById } from './catalogue.mjs'
 import { createAdminOps, createStatusHub, surfacesStatus } from './admin.mjs'
-import { defaultRoute, promptFor, resolveModel } from './resolve.mjs'
+import { defaultRoute, fallbackRouteOf, promptFor, resolveModel } from './resolve.mjs'
 import { BUILTIN_PROVIDERS, mergeProviders } from './providers.mjs'
 import { CODE_PROMPTS, promptText, prompts as promptRegistry } from './prompts/index.mjs'
 import { createPromptOps } from './prompt-ops.mjs'
@@ -155,9 +155,11 @@ async function aiReady() {
 
 // Every AI request asks AI control for its part (ai-settings-core.mjs resolveFor): on or off, and
 // which model with which provider; the key is opened from the backend for each request.
-aiSettings.setRouteSource(async ({ surface, useDefault }) => {
+aiSettings.setRouteSource(async ({ surface, useDefault, useFallback }) => {
   const snapshot = await aiReady()
   if (useDefault) return { enabled: true, disabledMessage: null, source: 'default', followed: null, route: defaultRoute(snapshot) }
+  // the part's own fallback model (its binding's): the one retry after its model failed (req.js)
+  if (useFallback) return { enabled: true, disabledMessage: null, source: 'fallback', followed: null, route: fallbackRouteOf(snapshot, surface) }
   return resolveModel(snapshot, { surface })
 })
 aiSettings.setKeySource(keyStore)

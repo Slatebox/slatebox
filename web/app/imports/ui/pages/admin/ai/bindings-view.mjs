@@ -83,9 +83,44 @@ export function defaultChoiceText(surface, rows = [], defaultRoute = null) {
 /** A row's choice as the dropdown's value: 'default', 'off' or a model id. */
 export const choiceValue = (binding) => (!binding || binding.use === 'default' ? 'default' : binding.use === 'off' ? 'off' : binding.model)
 
-/** What a Save sends: only the rows whose choice changed. saved/draft: { [surface]: value } */
-export function changesOf(saved = {}, draft = {}) {
+/** A row's fallback model as its dropdown's value: a model id, or '' (none). Only a part that uses a model has one. */
+export const fallbackValue = (binding) => (binding?.use === 'model' && binding.fallback ? binding.fallback : '')
+
+/**
+ * The options of a part's fallback dropdown: the part's own choices (choiceGroups), less the model it already uses.
+ * → the same groups, without that model
+ */
+export function fallbackGroups(groups = [], chosen = null) {
+  return groups.map((g) => ({ ...g, items: g.items.filter((item) => item.value !== chosen) })).filter((g) => g.items.length)
+}
+
+/**
+ * What a Save sends: only the rows whose choice changed. saved/draft: { [surface]: value }. savedFallback/fallbacks:
+ * { [surface]: model id or '' } (a part on a model only). kept: { [surface]: the saved binding }, so a row whose
+ * model stays keeps the voice and reasoning effort it was saved with when only its fallback changes.
+ */
+export function changesOf(saved = {}, draft = {}, savedFallback = {}, fallbacks = {}, kept = {}) {
   return Object.entries(draft)
-    .filter(([surface, value]) => (saved[surface] ?? 'default') !== value)
-    .map(([surface, value]) => (value === 'default' || value === 'off' ? { surface, use: value } : { surface, use: 'model', model: value }))
+    .filter(([surface, value]) => {
+      if ((saved[surface] ?? 'default') !== value) return true
+      return value !== 'default' && value !== 'off' && (savedFallback[surface] ?? '') !== (fallbacks[surface] ?? '')
+    })
+    .map(([surface, value]) => {
+      if (value === 'default' || value === 'off') return { surface, use: value }
+      const before = kept[surface]
+      const same = before?.use === 'model' && before.model === value
+      const fallback = fallbacks[surface] && fallbacks[surface] !== value ? fallbacks[surface] : null
+      return {
+        surface, use: 'model', model: value,
+        ...(same && before.voice && { voice: before.voice }), ...(same && before.reasoningEffort && { reasoningEffort: before.reasoningEffort }),
+        ...(fallback && { fallback }),
+      }
+    })
+}
+
+/** "If it fails, it asks …": a bound part's fallback in words, for the row's caption. models: snapshot models. */
+export function fallbackText(binding, models = []) {
+  if (binding?.use !== 'model' || !binding.fallback) return ''
+  const model = models.find((m) => m._id === binding.fallback)
+  return `If it fails, it asks ${model ? model.label || model.model : binding.fallback}`
 }

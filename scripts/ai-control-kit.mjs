@@ -10,7 +10,7 @@ import { createCatalogOps } from '../web/app/server/ai-control/models.mjs'
 import { createBindingOps } from '../web/app/server/ai-control/bindings.mjs'
 import { createAIControl } from '../web/app/server/ai-control/facade.mjs'
 import { BUILTIN_PROVIDERS, mergeProviders } from '../web/app/server/ai-control/providers.mjs'
-import { defaultRoute, resolveModel } from '../web/app/server/ai-control/resolve.mjs'
+import { defaultRoute, fallbackRouteOf, resolveModel } from '../web/app/server/ai-control/resolve.mjs'
 import { createConnectionStore } from '../web/app/server/methods/ai/connection-store.mjs'
 import { createAISettings } from '../web/app/server/methods/ai/ai-settings-core.mjs'
 import { setProviderSource } from '../web/app/server/methods/ai/connections.mjs'
@@ -229,9 +229,10 @@ export async function aiControlWorld({ master = fakeMaster(), settings = { publi
     isTeamAdmin: async () => false,
     check,
   })
-  aiSettings.setRouteSource(async ({ surface, useDefault }) => {
+  aiSettings.setRouteSource(async ({ surface, useDefault, useFallback }) => {
     const snapshot = await holder.ready()
     if (useDefault) return { enabled: true, source: 'default', route: defaultRoute(snapshot) }
+    if (useFallback) return { enabled: true, source: 'fallback', route: fallbackRouteOf(snapshot, surface) }
     return resolveModel(snapshot, { surface })
   })
   aiSettings.setKeySource(keyStore)

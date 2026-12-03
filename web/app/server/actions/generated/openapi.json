@@ -1062,7 +1062,7 @@
       "put": {
         "operationId": "setAIBindings",
         "summary": "Set AI bindings",
-        "description": "Sets which model each named part of Slatebox uses: use model (a model id from the Models list, <provider>:<model>), default (the default model), or off (that part answers \"turned off by your administrator\"). A model that cannot do what the part needs is refused. Only the rows that change are written, each with its own line in the change history; note is optional. Every server picks it up within seconds. Administrators only.",
+        "description": "Sets which model each named part of Slatebox uses: use model (a model id from the Models list, <provider>:<model>), default (the default model), or off (that part answers \"turned off by your administrator\"). With use model, fallback names a second model the part asks once when its own fails. A model that cannot do what the part needs is refused. Only the rows that change are written, each with its own line in the change history; note is optional. Every server picks it up within seconds. Administrators only.",
         "x-required-scope": "ai:admin",
         "x-slatebox": {
           "action": "ai.bindings.set",
@@ -1188,6 +1188,11 @@
                             "max"
                           ],
                           "description": "With use model, on a chat model of an OpenAI-style provider: how hard the model thinks for this part only. Left out: the model's own effort."
+                        },
+                        "fallback": {
+                          "type": "string",
+                          "maxLength": 260,
+                          "description": "With use model: a second model (<provider>:<model>) this part asks once when its own model fails or its answer cannot be used, and that a slow presentation plan is hedged with. It must do what the part needs and be another model. Left out: no fallback (a failing service still retries the default model once)."
                         }
                       },
                       "required": [

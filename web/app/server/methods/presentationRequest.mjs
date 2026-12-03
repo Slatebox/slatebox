@@ -35,6 +35,13 @@ export const PLAN_OUTPUT_TOKENS = 4000
  * little longer, PLAN_TIMEOUT_MS in PresentSlate, so the server's answer reaches it).
  */
 export const PLAN_TIME_LIMIT_MS = 30_000
+/**
+ * When the presentation part's binding names a fallback model (AI control), the fallback is started beside a plan
+ * that has not answered by then, and the first usable plan wins (req.js hedged). A retry after the 30 s limit could
+ * never finish before the presenter stops waiting (33 s), so a slow plan is hedged instead of retried; 20 s is past
+ * the model's usual answer (p90 about 15 s) and leaves the fallback 10 s.
+ */
+export const PLAN_HEDGE_MS = 20_000
 export const PLAN_TOO_SLOW = 'Slatebox took too long to plan this slate.'
 
 const finite = (value) => (Number.isFinite(Number(value)) ? Number(value) : null)

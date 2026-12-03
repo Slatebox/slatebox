@@ -11,6 +11,7 @@ import { connectionRequest } from './connection-request.mjs'
 import { carriesImages, featureTitle, surfaceFor } from './connections.mjs'
 import { chosenShapeAbort } from './shape-abort.mjs'
 import { aiDeadlineMessage } from './ai-deadline.mjs'
+import { fallbackFits, ownFallback } from './ai-fallback.mjs'
 import utils from '../../../imports/api/common/utils'
 import {
   AI_PROVIDERS,
@@ -75,6 +76,9 @@ async function recordProviderTelemetry({
       surface: aiOpts?.surface ?? surfaceFor(aiOpts?.feature) ?? null,
       connection: aiOpts?.connectionRef ?? null,
       attempt: aiOpts?.chainIndex ?? 0,
+      // which route this call was: the part's model ('primary'), its binding's fallback after a failure ('fallback'),
+      // or its fallback started beside a slow first call ('hedge'); the default model's retry is attempt 1 without a role
+      ...(aiOpts?.routeRole && { routeRole: aiOpts.routeRole }),
       ...(aiOpts?.modelId && { modelId: aiOpts.modelId }),
       ...(aiOpts?.promptVersions && { promptVersions: aiOpts.promptVersions }),
       levelOfDetail: aiOpts?.detailLevel,
@@ -235,7 +239,11 @@ async function requestFromProvider({ prompts, system, maxSize, userId: askedFor,
       // past it: whoever asked has stopped waiting.
       const left = aiOpts.deadline ? aiOpts.deadline - Date.now() : Infinity
       if (left <= 0) return { abort: true, abortMessage: 'The request ran out of time.', fallbackBlocked: true, provider, model }
+      // the caller stopped waiting for this call (a hedge whose other call answered first): nothing more is sent
+      if (aiOpts.signal?.aborted) return { abort: true, abortMessage: 'The request was cancelled.', cancelled: true, fallbackBlocked: true, provider, model }
       const abortController = new AbortController()
+      const onCancel = () => abortController.abort()
+      aiOpts.signal?.addEventListener('abort', onCancel, { once: true })
       // our own deadline: when it fires, the call took too long (it was not unreachable)
       const deadlineMs = Math.min(timeoutMs, left)
       let deadlineHit = false
@@ -263,6 +271,11 @@ async function requestFromProvider({ prompts, system, maxSize, userId: askedFor,
             : await fetchResponse.json()
         }
       } catch (err) {
+        if (aiOpts.signal?.aborted && !deadlineHit) {
+          await recordProviderTelemetry({ aiOpts, user, provider, model, status: 'cancelled', duration: Date.now() - requestStartedAt, errCount: errs, error: 'cancelled: the other call answered first' })
+          await chargeUnansweredAttempt({ provider, model, unpaid: aiOpts.unpaid })
+          return { abort: true, abortMessage: 'The request was cancelled.', cancelled: true, fallbackBlocked: true, provider, model }
+        }
         const timedOut = err.name === 'AbortError'
         const label = chosenLabel || (localWorkshop ? 'Workshop provider' : sdkPath ? 'Chat provider' : provider)
         // our deadline stopped it: it took too long (logged as a deadline), never "could not be reached"
@@ -314,9 +327,12 @@ async function requestFromProvider({ prompts, system, maxSize, userId: askedFor,
           provider,
           model,
           failure: 'infra',
+          // our own deadline stopped it (the model was slow, not unreachable): req() falls back only with time left
+          ...(deadlineHit && { deadline: true }),
         }
       } finally {
         clearTimeout(timeout)
+        aiOpts.signal?.removeEventListener('abort', onCancel)
       }
 
       const responseError =
@@ -613,6 +629,71 @@ async function requestFromProvider({ prompts, system, maxSize, userId: askedFor,
   return named
 }
 
+// The part's fallback model, asked once with the original prompts. → its answer (marked fallbackFrom), or null when
+// it has none to give (unavailable, refused by policy, or it failed too).
+async function askFallback({ requested, route, original, request, userId }, { first = null, role, signal = null } = {}) {
+  let fallback = null
+  try {
+    fallback = await resolveRequestConnection({ feature: requested.feature, request, userId, useFallback: true, forRequest: true })
+  } catch {
+    fallback = null
+  }
+  if (!fallback?.connection || fallback.error || fallback.gap || fallback.modelId === route.modelId) return null
+  if (await policyBlocks(userId, requested, fallback)) return null
+  const second = await requestFromProvider({
+    ...requested, prompts: JSON.parse(JSON.stringify(original)), route: fallback, chainIndex: 1, routeRole: role, ...(signal && { signal }),
+    fallbackFromProvider: route.provider, fallbackReason: first?.abortMessage ?? `${role}: the first call had not answered`,
+  })
+  if (second?.abort) return null
+  return { ...second, fallbackFrom: { provider: route.provider, model: first?.model ?? route.connection?.model ?? null, reason: first?.abortMessage ?? null, role } }
+}
+
+/**
+ * Hedged: the part's model is asked; when it has not answered within requested.hedgeAfterMs, its fallback is asked
+ * beside it, and the first usable answer wins (the other call is cancelled). The first call failing before then goes
+ * to the fallback as usual (fallbackFits). → the winning answer, else the first call's failure.
+ */
+function hedged(ask) {
+  const { requested, route, original } = ask
+  const primaryCancel = new AbortController()
+  const hedgeCancel = new AbortController()
+  return new Promise((resolve) => {
+    let settled = false
+    let primary = null
+    let hedge = null
+    let hedging = false
+    const finish = (result) => {
+      if (settled) return
+      settled = true
+      clearTimeout(timer)
+      primaryCancel.abort()
+      hedgeCancel.abort()
+      resolve(result)
+    }
+    const decide = () => {
+      if (settled) return
+      if (primary && !primary.abort) return finish(primary)
+      if (hedge && !hedge.none) return finish(hedge)
+      if (primary && !hedging) {
+        if (fallbackFits(primary, requested)) return startFallback('fallback', primary)
+        return finish(primary)
+      }
+      if (primary && hedge) return finish(primary)
+    }
+    const startFallback = (role, first = null) => {
+      if (hedging || settled) return
+      hedging = true
+      askFallback(ask, { first, role, signal: hedgeCancel.signal })
+        .then((answer) => { hedge = answer ?? { none: true } }, () => { hedge = { none: true } })
+        .finally(decide)
+    }
+    const timer = setTimeout(() => { if (!primary) startFallback('hedge') }, requested.hedgeAfterMs)
+    requestFromProvider({ ...requested, prompts: JSON.parse(JSON.stringify(original)), route, routeRole: 'primary', signal: primaryCancel.signal })
+      .then((result) => { primary = result }, (error) => { primary = { abort: true, abortMessage: `Sorry, I ran into a problem. ${error?.message || error}.`, failure: 'other' } })
+      .finally(decide)
+  })
+}
+
 async function policyBlocks(userId, requested, route) {
   if (!userId) return null
   const surface = route?.surface ?? (typeof requested?.feature === 'string' ? surfaceFor(requested.feature) : null) ?? null
@@ -642,6 +723,15 @@ export default async function req(requested, localWorkshop) {
   const blocked = await policyBlocks(forUser, requested, route)
   if (blocked) return blocked
   const original = JSON.parse(JSON.stringify(requested.prompts || []))
+  // The part's binding names its own fallback model (AI control): asked once when this model fails, or started beside
+  // it when the caller hedges (hedgeAfterMs). The default model's retry below is for parts without one, as before.
+  if (ownFallback(route)) {
+    const ask = { requested, route, original, request, userId: forUser }
+    if (Number.isFinite(requested.hedgeAfterMs) && requested.hedgeAfterMs >= 0) return hedged(ask)
+    const first = await requestFromProvider({ ...requested, route, routeRole: 'primary' })
+    if (!first?.abort || !fallbackFits(first, requested)) return first
+    return (await askFallback(ask, { first, role: 'fallback' })) ?? first
+  }
   const first = await requestFromProvider({ ...requested, route })
   // The one built-in fallback: when the part's own server model fails as a service (5xx, 429,
   // timeout) after its retries, the default model is asked once, if it is another model.

@@ -103,6 +103,7 @@ function builtinRoute(snapshot) {
 /**
  * The route of one part of Slatebox.
  * → { surface, builtinOnly, enabled, disabledMessage, disabledBy, source, followed, route }
+ *   (+ fallbackModelId, fallbackRoute when the binding names a usable fallback model)
  *   source: 'off-global' | 'off' | 'part' | 'followed' | 'stability' | 'default' | 'builtin' | 'unset' (a voice or listen part with nothing bound)
  *           | 'service' (a listen part on the Deepgram key under Services)
  *   route: { provider, providerLabel, preset, model, modelId, label, protocol, baseUrl, toolChoice,
@@ -130,7 +131,11 @@ export function resolveModel(snapshot, { surface } = {}) {
     }
     const route = withEffort(fromModelId(snap, doc.model), doc)
     const voiced = isVoiceSurface(id) && !route.error ? { ...route, voice: doc.voice ?? null } : route
-    return { ...base, enabled: true, disabledMessage: null, source: followed ? 'followed' : 'part', followed, route: voiced }
+    // the binding's own fallback model (bindings.mjs), asked once when this route fails (req.js); a fallback that is
+    // gone or unusable now is simply not offered
+    const second = doc.fallback ? fromModelId(snap, doc.fallback) : null
+    const fallback = second && !second.error ? { fallbackModelId: doc.fallback, fallbackRoute: second } : {}
+    return { ...base, enabled: true, disabledMessage: null, source: followed ? 'followed' : 'part', followed, route: voiced, ...fallback }
   }
   if (isVoiceSurface(id)) return { ...base, enabled: true, disabledMessage: null, source: 'unset', route: null }
   if (isListenSurface(id)) {
@@ -142,6 +147,11 @@ export function resolveModel(snapshot, { surface } = {}) {
   const fallback = snap.bindings.default
   if (fallback?.use === 'model') return { ...base, enabled: true, disabledMessage: null, source: 'default', route: withEffort(fromModelId(snap, fallback.model), fallback) }
   return { ...base, enabled: true, disabledMessage: null, source: 'builtin', route: builtinRoute(snap) }
+}
+
+/** A part's fallback route (its binding's, or the binding it follows): for the one retry after it fails. → route | null */
+export function fallbackRouteOf(snapshot, surface) {
+  return resolveModel(snapshot, { surface }).fallbackRoute ?? null
 }
 
 /** The default route ("Everything not set"), for the one retry after a failing service. */

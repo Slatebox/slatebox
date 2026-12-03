@@ -160,10 +160,10 @@ export function createAISettings({
 
   // AI control's answer for a part: on or off, and the route. Never throws: a broken read is
   // reported as an error of that request.
-  async function controlFor(surface, { useDefault = false } = {}) {
+  async function controlFor(surface, { useDefault = false, useFallback = false } = {}) {
     if (!routeSource) return null
     try {
-      return await routeSource({ surface, useDefault })
+      return await routeSource({ surface, useDefault, useFallback })
     } catch (error) {
       console.warn(`ai-settings: the AI control route for ${surface} could not be read: ${error.message}`)
       return { enabled: true, route: { error: 'The AI settings could not be read. Try again in a minute.' } }
@@ -507,7 +507,8 @@ export function createAISettings({
     const admin = Boolean(user && await isAdmin(user._id))
     const label = serverLabel(route, admin)
     const ref = `server:${route.provider}`
-    const base = { ref, scope: 'server', own: false, feature, provider: route.provider, modelId: route.modelId, source: control.source, label }
+    const base = { ref, scope: 'server', own: false, feature, provider: route.provider, modelId: route.modelId, source: control.source, label,
+      ...(control.fallbackModelId && { fallbackModelId: control.fallbackModelId }) }
     // a key opened for a request that is sent counts as its last use; an availability check does not
     const key = keySource ? await keySource.keyFor(route.provider, { use: forRequest }) : { error: `${route.providerLabel} has no active key. An administrator adds one in Admin → AI control.` }
     if (key.error) return { ...base, connection: null, rules: null, error: key.error }
@@ -534,21 +535,22 @@ export function createAISettings({
   /**
    * feature: the name an AI path uses (welcome, workshop, generation, vision, image-generation…).
    * request: { images?, tools? } what this request carries. useDefault: the default model instead
-   * of the part's (the one retry after a failing service, req.js). forRequest: the route is for a
+   * of the part's (the one retry after a failing service, req.js). useFallback: the part's own fallback model
+   * (its binding's), for that retry when the binding names one. forRequest: the route is for a
    * request about to be sent (its key's last use is noted), not an availability check.
    * → null for a feature that is not a model choice, else { ref, scope, own, connection (with its
    *   key) | null, rules, label?, gap?, error?, disabled?, message? }
    */
-  async function resolveFor({ userId, feature, request = {}, useDefault = false, forRequest = false }) {
+  async function resolveFor({ userId, feature, request = {}, useDefault = false, useFallback = false, forRequest = false }) {
     const surface = surfaceFor(feature)
     if (!surface) return null
-    const control = await controlFor(surface, { useDefault })
+    const control = await controlFor(surface, { useDefault, useFallback })
     // an administrator turned this part (or AI for everyone) off: nothing else is read
     if (control && control.enabled === false) {
       return { ref: 'disabled', scope: 'disabled', connection: null, own: false, feature: surface, rules: null, disabled: true, message: control.disabledMessage, surface }
     }
     const user = userId ? await loadUser(userId) : null
-    if (!useDefault) {
+    if (!useDefault && !useFallback) {
       const server = await serverState()
       const { person, team, meOwner, teamOwner } = await holders(user, server)
       const choice = resolveAIChoice({ feature: surface, person, team, ownProviders: server.ownProviders })

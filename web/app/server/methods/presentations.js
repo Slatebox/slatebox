@@ -19,7 +19,7 @@ import {
 import { PLAN_VERSION, isTrivialLayout, needsPlan, planFailureReason, planKey } from '../../imports/ui/components/presentations/presentationPlan.mjs'
 import {
   EMPTY_SLATE, MAX_REFINEMENT_CHARS, TOO_MANY_NOTES,
-  PLAN_OUTPUT_TOKENS, planEstimateMicros, planFunctions, planModels, planWithAI, presentationPrompts, reusableDeck, sanitizeLayout, singleFlight,
+  PLAN_HEDGE_MS, PLAN_OUTPUT_TOKENS, planEstimateMicros, planFunctions, planModels, planWithAI, presentationPrompts, reusableDeck, sanitizeLayout, singleFlight,
 } from './presentationRequest.mjs'
 import { FIXED_PRICES, actionCeilingMicros, aiPrice } from '../metering/prices.mjs'
 import { workshopScenes } from '../../imports/ui/components/presentations/workshopScenes.mjs'
@@ -580,7 +580,7 @@ async function analyzePresentation(args, user, stored, layout, counted, { brief 
     run: tooLong
       ? async () => { throw new Error(TOO_MANY_NOTES) }
       : counted(estimateMicros),
-    request: ({ deadline } = {}) => req({ ...reqOpts, deadline, timeoutMs: deadline ? Math.max(1000, deadline - Date.now()) : undefined }),
+    request: ({ deadline } = {}) => req({ ...reqOpts, deadline, timeoutMs: deadline ? Math.max(1000, deadline - Date.now()) : undefined, hedgeAfterMs: PLAN_HEDGE_MS }),
     layout,
     name: slate.name,
     scenes,
