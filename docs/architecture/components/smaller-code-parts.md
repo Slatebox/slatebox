@@ -34,7 +34,6 @@ flowchart LR
   ga_pon6omvpq2js -->|"reads code [HTTPS]"| ga_sdgyot4mqbhf
   ga_rm4m4mvxlqth -->|"uses"| ga_a2xrebidavkc
   ga_rm4m4mvxlqth -->|"uses"| ga_gd773lbe36m5
-  ga_rm4m4mvxlqth -->|"runs automations [HTTPS]"| ga_sdgyot4mqbhf
 ```
 
 ## Parts
