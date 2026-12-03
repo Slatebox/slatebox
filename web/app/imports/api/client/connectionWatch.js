@@ -60,7 +60,7 @@ function probe() {
     if (state.connected) return
     if (state.episode && answer === 'unreachable') state.episode.sawUnreachable = true
     state.probe = answer
-    recompute()
+    recompute() // eslint-disable-line no-use-before-define
   })
 }
 
