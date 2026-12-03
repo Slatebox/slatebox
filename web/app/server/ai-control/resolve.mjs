@@ -82,7 +82,12 @@ function routeOf(snapshot, model, provider) {
 
 // A binding's own reasoning effort over its model row's (bindings.mjs): the one part is asked at that effort,
 // every other part on the same model keeps the row's.
-const withEffort = (route, doc) => (doc?.reasoningEffort && !route.error ? { ...route, reasoningEffort: doc.reasoningEffort } : route)
+// A binding's image quality (bindings.mjs) rides on its route the same way: the one part's pictures at that quality.
+const withEffort = (route, doc) => (route.error ? route : {
+  ...route,
+  ...(doc?.reasoningEffort && { reasoningEffort: doc.reasoningEffort }),
+  ...(doc?.imageQuality && { imageQuality: doc.imageQuality }),
+})
 
 function fromModelId(snapshot, id) {
   const model = snapshot.models[id]

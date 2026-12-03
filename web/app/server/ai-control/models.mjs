@@ -16,6 +16,9 @@ export const VOICE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/
 export const MAX_VOICES = 64
 /** The reasoning efforts a model may be set to (sent as reasoning_effort; none is left out: some models refuse it). */
 export const REASONING_EFFORTS = Object.freeze(['minimal', 'low', 'medium', 'high', 'xhigh', 'max'])
+// The qualities a picture model takes, set per part on its binding (bindings.mjs imageQuality; methods/ai/image-connection.mjs
+// sends it to OpenAI's GPT Image models only).
+export const IMAGE_QUALITIES = Object.freeze(['low', 'medium', 'high', 'auto'])
 const PRICE_FIELDS = ['inputPerM', 'outputPerM', 'imageEach', 'audioInputPerM', 'audioOutputPerM', 'cachedAudioInputPerM', 'perMinute', 'currency']
 
 /** Checks a voice model's voices list: distinct names, at most 64. → the list, or throws ModelError. */

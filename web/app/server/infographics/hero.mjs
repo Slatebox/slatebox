@@ -9,6 +9,9 @@
 import { promptText } from '../ai-control/prompts/index.mjs'
 
 export const HERO_LABEL = 'Agent-drawn image'
+// A hero picture's quality on a GPT Image model when its binding names none (owner, 2026-12-03: low): one picture
+// behind a page's words, at about $0.025 a picture (meteor.js makePictureWith).
+export const HERO_QUALITY = 'low'
 export const HERO_SLOTS = Object.freeze({ image: 'image', label: 'accent-label', credit: 'credit' })
 
 /** The plain sentences a hero refusal answers with. Self-host wording names no payment. */

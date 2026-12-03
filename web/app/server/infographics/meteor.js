@@ -30,7 +30,7 @@ import { checkContent } from '../../imports/api/common/infographics/model.mjs'
 import { themeById } from '../../imports/api/common/infographics/themes.mjs'
 import { infographicsConfig } from './config.mjs'
 import { InfographicError } from './pipeline.mjs'
-import { HERO_WORDS } from './hero.mjs'
+import { HERO_QUALITY, HERO_WORDS } from './hero.mjs'
 import { capsFor, costWords, runEstimate } from './cost.mjs'
 import { snapshotHolder } from '../ai-control/index.mjs'
 import { infographicsOn } from '../../imports/api/common/infographics/flag.mjs'
@@ -109,11 +109,19 @@ async function makePictureWith(storePicture, principal, { prompt, width, height 
   const feature = METER_FEATURES.hero
   try {
     return await runAIAction({ feature, kind: 'ai', estimateMicros: actionEstimateMicros(feature), userId }, async (action) => {
-      const bytes = chosen?.connection
-        ? (await generateImages(chosen.connection, { prompt, width, height }, { fetch: guardedFetch(chosen.rules) }))[0]
-        : await stabilityPicture(builtin.apiKey, { prompt, width, height })
-      // a picture has no token count: the meter takes the surface's estimate for it (context.mjs chargeProviderCall)
-      if (!chosen?.own) await chargeProviderCall({ ref: `infographic_hero_${Random.id()}`, provider: chosen?.connection?.provider || 'images', model })
+      // the binding's image quality, else low: a hero is one picture behind a page's words (GPT Image models only)
+      const made = chosen?.connection
+        ? await generateImages(chosen.connection, { prompt, width, height, quality: chosen.connection.imageQuality || HERO_QUALITY }, { fetch: guardedFetch(chosen.rules) })
+        : [await stabilityPicture(builtin.apiKey, { prompt, width, height })]
+      const bytes = made[0]
+      // a picture priced from the tokens its answer reports (GPT Image models: the model's prices in AI control);
+      // a picture with no token count takes the surface's estimate (context.mjs chargeProviderCall)
+      const usage = made.usage || null
+      if (!chosen?.own) {
+        await chargeProviderCall(usage
+          ? { ref: `infographic_hero_${Random.id()}`, provider: chosen.provider || chosen.connection.type || 'images', model, usage, connection: chosen.ref ?? null }
+          : { ref: `infographic_hero_${Random.id()}`, provider: chosen?.connection?.provider || 'images', model })
+      }
       // written again from its pixels as every photo is (no metadata), at its true size
       const cleaned = await cleanPhoto(bytes)
       const stored = await storePicture({ userId, bytes: cleaned.bytes, type: cleaned.type, ext: cleaned.ext })

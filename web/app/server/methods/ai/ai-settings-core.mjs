@@ -516,6 +516,8 @@ export function createAISettings({
       name: route.provider, type: route.provider, baseUrl: route.baseUrl, model: route.model, apiKey: key.apiKey,
       capabilities: route.capabilities || {}, toolChoice: route.toolChoice, ...(route.maxOutput && { maxTokens: route.maxOutput }),
       ...(route.reasoningEffort && { reasoningEffort: route.reasoningEffort }),
+      // a picture part's quality (its binding's imageQuality; image-connection.mjs sends it to GPT Image models)
+      ...(route.imageQuality && { imageQuality: route.imageQuality }),
       // a voice part's route: its protocol, the binding's voice and the model's transcription model (server/voice)
       ...(route.voice !== undefined && { protocol: route.protocol, voice: route.voice, ...(route.transcriptionModel && { transcriptionModel: route.transcriptionModel }), prices: route.prices ?? null }),
       // a listen part's route: its protocol, how its key is sent and its price per minute (enterprise/server/live)

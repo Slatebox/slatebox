@@ -19,6 +19,7 @@ export const AGENT_KINDS = Object.freeze(['builtin-agent', 'inbound-mcp', 'outbo
 export const BINDING_USES = Object.freeze(['model', 'off'])
 // a binding's own reasoning effort (bindings.mjs); the same list as models.mjs REASONING_EFFORTS (models.mjs imports this file)
 const BINDING_EFFORTS = Object.freeze(['minimal', 'low', 'medium', 'high', 'xhigh', 'max'])
+const BINDING_QUALITIES = Object.freeze(['low', 'medium', 'high', 'auto'])
 export const POLL_MS = 5000
 const MAX_BACKOFF_MS = 60000
 const PROMPT_ID = /^[a-z0-9][a-z0-9_.-]{0,95}$/
@@ -126,6 +127,7 @@ function bindingProblem(doc, { models }) {
   const gap = capabilityGap(doc.surface, model)
   if (gap) return `${doc.model} cannot do ${gap}, which ${at.title.toLowerCase()} needs`
   if (doc.reasoningEffort != null && !BINDING_EFFORTS.includes(doc.reasoningEffort)) return `reasoningEffort ${doc.reasoningEffort} is not an effort this build knows`
+  if (doc.imageQuality != null && !BINDING_QUALITIES.includes(doc.imageQuality)) return `imageQuality ${doc.imageQuality} is not a quality this build knows`
   return voiceProblem(doc.surface, model, doc.voice)
 }
 

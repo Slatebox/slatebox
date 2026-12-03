@@ -54,7 +54,7 @@ async function imagesFromChoice(user, opts) {
 
 async function imagesFromConnection(chosen, opts, userId) {
   try {
-    const buffers = await generateImages(chosen.connection, { prompt: opts.prompts.join('\n'), width: side(opts.width), height: side(opts.height) }, { fetch: guardedFetch(chosen.rules) })
+    const buffers = await generateImages(chosen.connection, { prompt: opts.prompts.join('\n'), width: side(opts.width), height: side(opts.height), quality: chosen.connection.imageQuality || null }, { fetch: guardedFetch(chosen.rules) })
     return Promise.all(buffers.map((buffer) => uploadImage(buffer, userId)))
   } catch (error) {
     return [{ error: true, message: `${chosen.connection.model || chosen.connection.name}: ${error.message}` }]

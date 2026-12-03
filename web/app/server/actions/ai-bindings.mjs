@@ -60,6 +60,7 @@ export const aiBindingsSet = defineAction({
             model: { type: 'string', maxLength: 260, description: 'With use model: <provider>:<model>.' },
             voice: { type: 'string', pattern: '^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$', description: 'A voice part with use model: one of the model\'s voices. Left out: the provider\'s own default voice.' },
             reasoningEffort: { type: 'string', enum: ['minimal', 'low', 'medium', 'high', 'xhigh', 'max'], description: 'With use model, on a chat model of an OpenAI-style provider: how hard the model thinks for this part only. Left out: the model\'s own effort.' },
+            imageQuality: { type: 'string', enum: ['low', 'medium', 'high', 'auto'], description: 'With use model, on a picture model: the quality its pictures are made at for this part only (OpenAI GPT Image models). Left out: the part\'s own default (low for infographic hero images).' },
             fallback: { type: 'string', maxLength: 260, description: 'With use model: a second model (<provider>:<model>) this part asks once when its own model fails or its answer cannot be used, and that a slow presentation plan is hedged with. It must do what the part needs and be another model. Left out: no fallback (a failing service still retries the default model once).' },
           },
           required: ['surface', 'use'],

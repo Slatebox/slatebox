@@ -6,6 +6,46 @@ import { authFor, withQuery } from './connection-request.mjs'
 const SIZES = [256, 512, 1024]
 const nearest = (value) => SIZES.reduce((best, size) => (Math.abs(size - value) < Math.abs(best - value) ? size : best), 512)
 
+// OpenAI's GPT Image models (gpt-image-1, gpt-image-2, gpt-image-2.6-flare, ...) take a different body from the
+// older images API (2026-12-03, a real call): no response_format (they always answer b64_json, and refuse the field
+// with "Unknown parameter"), sizes of 1024x1024, 1536x1024 or 1024x1536 only (256 and 512 are "below the current
+// minimum pixel budget"), and a quality (low, medium, high or auto; OpenAI's default is auto, the dearest it picks).
+// They answer with token usage, so a picture is priced from its tokens (the model's prices in AI control). Every
+// other image endpoint keeps the body it always had.
+const GPT_IMAGE = /^gpt-image(?:-|$)/i
+/** The qualities a GPT Image model takes. */
+export const IMAGE_QUALITIES = Object.freeze(['low', 'medium', 'high', 'auto'])
+/** Whether a connection's model is one of OpenAI's GPT Image models (its name, after any vendor prefix). */
+export const isGptImage = (connection) => GPT_IMAGE.test(String(connection?.model || '').split('/').pop())
+/** A GPT Image size for a picture of this shape: wide (3:2) or tall (2:3) when it is clearly so, else square. */
+export function gptImageSize(width = 1024, height = 1024) {
+  const w = Number(width) > 0 ? Number(width) : 1024
+  const h = Number(height) > 0 ? Number(height) : 1024
+  const ratio = w / h
+  if (ratio >= 1.25) return '1536x1024'
+  if (ratio <= 0.8) return '1024x1536'
+  return '1024x1024'
+}
+
+/** The request body for one picture on this connection. quality: one of IMAGE_QUALITIES (GPT Image models only). */
+export function imageRequestBody(connection, { prompt, width = 512, height = 512, quality = null } = {}) {
+  const base = { model: connection.model, prompt: String(prompt).slice(0, 2000), n: 1 }
+  if (isGptImage(connection)) return { ...base, size: gptImageSize(width, height), ...(IMAGE_QUALITIES.includes(quality) && { quality }) }
+  const side = nearest(Math.max(width, height))
+  return { ...base, size: `${side}x${side}`, response_format: 'b64_json' }
+}
+
+/** The token usage an images answer reports (GPT Image models), as the meter reads usage; null when it has none. */
+export function imageUsage(json) {
+  const u = json?.usage
+  if (!u || typeof u !== 'object') return null
+  const count = (value) => (Number.isInteger(value) && value >= 0 ? value : 0)
+  const inputTokens = count(u.input_tokens ?? u.prompt_tokens)
+  const outputTokens = count(u.output_tokens ?? u.completion_tokens)
+  if (!inputTokens && !outputTokens) return null
+  return { inputTokens, outputTokens, totalTokens: count(u.total_tokens) || inputTokens + outputTokens, imageInputTokens: count(u.input_tokens_details?.image_tokens) }
+}
+
 export class ImageConnectionError extends Error {}
 
 /** The largest image stored from an endpoint: a 1024px picture fits well inside it. */
@@ -23,11 +63,11 @@ export function imageKind(buffer) {
 export const IMAGE_TYPES = { png: 'image/png', jpeg: 'image/jpeg', webp: 'image/webp' }
 
 /**
- * connection: { baseUrl, model, apiKey? }; request: { prompt, width, height };
- * options: { fetch (one that applies the endpoint rules), timeoutMs }. → Buffer[] of images.
+ * connection: { baseUrl, model, apiKey? }; request: { prompt, width, height, quality? } (quality: GPT Image models only);
+ * options: { fetch (one that applies the endpoint rules), timeoutMs }. → Buffer[] of images, with .usage (the
+ * answer's token usage, or null) on the array.
  */
-export async function generateImages(connection, { prompt, width = 512, height = 512 }, { fetch: fetcher, timeoutMs = 120000 }) {
-  const side = nearest(Math.max(width, height))
+export async function generateImages(connection, { prompt, width = 512, height = 512, quality = null }, { fetch: fetcher, timeoutMs = 120000 }) {
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), timeoutMs)
   let response
@@ -43,7 +83,7 @@ export async function generateImages(connection, { prompt, width = 512, height =
         // the key as the provider wants it: a bearer key unless an administrator's provider says otherwise
         ...headers,
       },
-      body: JSON.stringify({ model: connection.model, prompt: String(prompt).slice(0, 2000), n: 1, size: `${side}x${side}`, response_format: 'b64_json' }),
+      body: JSON.stringify(imageRequestBody(connection, { prompt, width, height, quality })),
     })
   } catch (error) {
     if (error.name === 'ResponseTooLarge') throw new ImageConnectionError(error.message)
@@ -63,5 +103,8 @@ export async function generateImages(connection, { prompt, width = 512, height =
   // only a real picture of a picture's size is stored: an endpoint cannot use Slatebox as file hosting
   if (buffer.length > MAX_IMAGE_BYTES) throw new ImageConnectionError('The image endpoint sent an image that is too large.')
   if (!imageKind(buffer)) throw new ImageConnectionError('The image endpoint answered with something that is not a PNG, JPEG or WebP image.')
-  return [buffer]
+  const out = [buffer]
+  // the answer's token usage, for a picture priced from its tokens (not an element: callers store out[0])
+  Object.defineProperty(out, 'usage', { value: imageUsage(json), enumerable: false })
+  return out
 }

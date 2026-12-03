@@ -193,6 +193,8 @@ declare namespace slatebox.ai.bindings {
       voice?: string;
       /** With use model, on a chat model of an OpenAI-style provider: how hard the model thinks for this part only. Left out: the model's own effort. */
       reasoningEffort?: "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
+      /** With use model, on a picture model: the quality its pictures are made at for this part only (OpenAI GPT Image models). Left out: the part's own default (low for infographic hero images). */
+      imageQuality?: "low" | "medium" | "high" | "auto";
       /** With use model: a second model (<provider>:<model>) this part asks once when its own model fails or its answer cannot be used, and that a slow presentation plan is hedged with. It must do what the part needs and be another model. Left out: no fallback (a failing service still retries the default model once). (at most 260 characters) */
       fallback?: string;
     }>;

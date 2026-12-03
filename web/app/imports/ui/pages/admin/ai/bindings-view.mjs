@@ -8,7 +8,7 @@ export function routeText(route) {
   if (route.error) return route.error
   if (route.aux) return route.label || 'Built-in image service'
   // the effort it is asked at (the part's binding's, else the model's), so a part bound at its own effort says so
-  return `${route.providerLabel || route.provider} · ${route.label || route.model}${route.reasoningEffort ? ` (${route.reasoningEffort} effort)` : ''}`
+  return `${route.providerLabel || route.provider} · ${route.label || route.model}${route.reasoningEffort ? ` (${route.reasoningEffort} effort)` : ''}${route.imageQuality ? ` (${route.imageQuality} quality)` : ''}`
 }
 
 /** Where a part's model comes from, in words. titles: { [surfaceId]: title } */
@@ -112,7 +112,7 @@ export function changesOf(saved = {}, draft = {}, savedFallback = {}, fallbacks 
       const fallback = fallbacks[surface] && fallbacks[surface] !== value ? fallbacks[surface] : null
       return {
         surface, use: 'model', model: value,
-        ...(same && before.voice && { voice: before.voice }), ...(same && before.reasoningEffort && { reasoningEffort: before.reasoningEffort }),
+        ...(same && before.voice && { voice: before.voice }), ...(same && before.reasoningEffort && { reasoningEffort: before.reasoningEffort }), ...(same && before.imageQuality && { imageQuality: before.imageQuality }),
         ...(fallback && { fallback }),
       }
     })

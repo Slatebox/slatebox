@@ -15605,6 +15605,16 @@
                   ],
                   "description": "With use model, on a chat model of an OpenAI-style provider: how hard the model thinks for this part only. Left out: the model's own effort."
                 },
+                "imageQuality": {
+                  "type": "string",
+                  "enum": [
+                    "low",
+                    "medium",
+                    "high",
+                    "auto"
+                  ],
+                  "description": "With use model, on a picture model: the quality its pictures are made at for this part only (OpenAI GPT Image models). Left out: the part's own default (low for infographic hero images)."
+                },
                 "fallback": {
                   "type": "string",
                   "maxLength": 260,

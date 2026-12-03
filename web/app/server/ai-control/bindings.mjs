@@ -7,7 +7,7 @@
 // Pure apart from the injected store (store.mjs) and snapshot.
 import { isListenSurface, isVoiceSurface, surface as surfaceById, SURFACES } from './catalogue.mjs'
 import { capabilityGap, voiceProblem } from './snapshot.mjs'
-import { ModelError, REASONING_EFFORTS } from './models.mjs'
+import { IMAGE_QUALITIES, ModelError, REASONING_EFFORTS } from './models.mjs'
 import { resolveModel } from './resolve.mjs'
 
 export const BINDING_CHOICES = Object.freeze(['default', 'model', 'off'])
@@ -29,7 +29,8 @@ export const BINDABLE_SURFACES = Object.freeze(SURFACES.filter((s) => s.bindable
 const CANNOT = Object.freeze({ tools: 'call tools', vision: 'read images', images: 'make images', voice: 'talk in real time', listen: 'turn speech into text', text: 'answer in text' })
 
 /**
- * Checks one change: { surface, use: 'default' | 'model' | 'off', model?, voice?, reasoningEffort?, fallback? }. fallback: a
+ * Checks one change: { surface, use: 'default' | 'model' | 'off', model?, voice?, reasoningEffort?, imageQuality?, fallback? }. imageQuality:
+ * a picture model's quality for this part only (low, medium, high or auto; the infographic hero sends low when none is set). fallback: a
  * second model this part asks once when its own model fails (an error, an answer it cannot use, or, for a caller with
  * time left, its deadline; req.js), checked like model and never the same model. voice: for a
  * voice part, one of the model's voices (none: the provider's own default voice). reasoningEffort: how hard
@@ -46,6 +47,9 @@ export function normalizeBindingChange(change, snapshot) {
   const effort = change.reasoningEffort === undefined || change.reasoningEffort === null || change.reasoningEffort === '' ? null : change.reasoningEffort
   if (use !== 'model' && effort) fail('Only a part that uses a model takes a reasoning effort.')
   if (effort && !REASONING_EFFORTS.includes(effort)) fail(`reasoningEffort is one of ${REASONING_EFFORTS.join(', ')}.`)
+  const quality = change.imageQuality === undefined || change.imageQuality === null || change.imageQuality === '' ? null : change.imageQuality
+  if (use !== 'model' && quality) fail('Only a part that uses a model takes an image quality.')
+  if (quality && !IMAGE_QUALITIES.includes(quality)) fail(`imageQuality is one of ${IMAGE_QUALITIES.join(', ')}.`)
   const fallbackId = change.fallback === undefined || change.fallback === null || change.fallback === '' ? null : change.fallback
   if (use !== 'model' && fallbackId) fail('Only a part that uses a model takes a fallback model.')
   if (use === 'default') {
@@ -69,8 +73,9 @@ export function normalizeBindingChange(change, snapshot) {
   const wrongVoice = voiceProblem(surface, model, voice)
   if (wrongVoice) fail(`${wrongVoice[0].toUpperCase()}${wrongVoice.slice(1)}.`, 409, { voice: true })
   if (effort && !takesEffort(provider)) fail(`${model.label || model.model} is not a chat model of an OpenAI-style provider, so it takes no reasoning effort.`, 409)
+  if (quality && !model.capabilities?.images) fail(`${model.label || model.model} does not make images, so it takes no image quality.`, 409)
   const fallback = fallbackId ? checkFallback(surface, snapshot, fallbackId, model, title) : null
-  return { surface, use: 'model', model: model._id, ...(voice && { voice }), ...(effort && { reasoningEffort: effort }), ...(fallback && { fallback }) }
+  return { surface, use: 'model', model: model._id, ...(voice && { voice }), ...(effort && { reasoningEffort: effort }), ...(quality && { imageQuality: quality }), ...(fallback && { fallback }) }
 }
 
 // A part's fallback model: a stored model that is on, of a provider that is not archived, able to do what the part
@@ -94,7 +99,7 @@ export const takesEffort = (provider) => provider?.protocol === 'openai-chat' ||
 
 /** A binding as the page and the actions read it. */
 const shown = (doc) => (doc
-  ? { use: doc.use, model: doc.model ?? null, ...(doc.voice && { voice: doc.voice }), ...(doc.reasoningEffort && { reasoningEffort: doc.reasoningEffort }), ...(doc.fallback && { fallback: doc.fallback }), version: doc.version ?? 1, updatedAt: doc.updatedAt ?? null, updatedBy: doc.updatedBy ?? null }
+  ? { use: doc.use, model: doc.model ?? null, ...(doc.voice && { voice: doc.voice }), ...(doc.reasoningEffort && { reasoningEffort: doc.reasoningEffort }), ...(doc.imageQuality && { imageQuality: doc.imageQuality }), ...(doc.fallback && { fallback: doc.fallback }), version: doc.version ?? 1, updatedAt: doc.updatedAt ?? null, updatedBy: doc.updatedBy ?? null }
   : { use: 'default', model: null })
 
 /**
@@ -119,7 +124,7 @@ export function createBindingOps({ store, snapshot }) {
 
   /**
    * Saves the changed rows: each change is checked first (nothing is written unless all pass), then
-   * written with its own audit row. changes: [{ surface, use, model?, voice?, reasoningEffort?, fallback? }]. note: optional, kept in the
+   * written with its own audit row. changes: [{ surface, use, model?, voice?, reasoningEffort?, imageQuality?, fallback? }]. note: optional, kept in the
    * audit trail. → { changed: [surface ids], generation }
    */
   async function set({ actor, changes, note = null }) {
@@ -136,7 +141,7 @@ export function createBindingOps({ store, snapshot }) {
     let generation = snap.generation
     for (const { surface, doc } of prepared) {
       const before = snap.bindings[surface] ?? null
-      const same = (before?.use ?? 'default') === (doc?.use ?? 'default') && (before?.model ?? null) === (doc?.model ?? null) && (before?.voice ?? null) === (doc?.voice ?? null) && (before?.reasoningEffort ?? null) === (doc?.reasoningEffort ?? null) && (before?.fallback ?? null) === (doc?.fallback ?? null)
+      const same = (before?.use ?? 'default') === (doc?.use ?? 'default') && (before?.model ?? null) === (doc?.model ?? null) && (before?.voice ?? null) === (doc?.voice ?? null) && (before?.reasoningEffort ?? null) === (doc?.reasoningEffort ?? null) && (before?.imageQuality ?? null) === (doc?.imageQuality ?? null) && (before?.fallback ?? null) === (doc?.fallback ?? null)
       if (same) continue
       const result = await store.write({
         kind: 'bindings', id: surface, doc: doc && { ...doc, version: (before?.version ?? 0) + 1 },
