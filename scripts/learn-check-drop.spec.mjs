@@ -112,7 +112,9 @@ test('a dropped chip stays put: while its answer is on the way, after a redraw a
     await page.waitForTimeout(3500)
     expect(await columnOf(page, first)).toBe('c1')
     expect(await columnOf(page, second)).toBe('c2')
-    await expect(page.locator('[data-check-said]')).not.toContainText(/another tab|did not go through/)
+    // [data-check-said] is drawn only when there is something to say: absent, or present without a refusal.
+    const said = page.locator('[data-check-said]')
+    if (await said.count()) await expect(said).not.toContainText(/another tab|did not go through/)
 
     // 3. Redrawn from the attempt: question 2, then back.
     await page.locator('[data-check-next]').click()

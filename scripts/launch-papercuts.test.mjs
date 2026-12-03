@@ -38,7 +38,8 @@ test('Create an account on the sign-in page keeps where signing in would have go
 
 test('a new account made on the way to an app\'s consent, or the pay sheet, goes back there', () => {
   const signUp = read('imports/ui/pages/SignUp.jsx')
-  assert.match(signUp, /const place = loginDestination\(query\)\n\s*const back = place !== '\/' \? place : loginReturn\(query\)\n\s*return back && !outsideApp\(back\) \? back : null/)
+  assert.match(read('imports/ui/pages/signup-return.mjs'), /const place = loginDestination\(query\)\n\s*const back = place !== '\/' \? place : loginReturn\(query\)\n\s*return back && !outsideApp\(back\) \? back : null/)
+  assert.match(signUp, /import \{ signupReturn \} from '\.\/signup-return\.mjs'/)
   assert.match(signUp, /\.\.\.\(back && \{ returnAfterSave: true, loginReturn: back, loginQuery: query\.toString\(\), savedNote: 'Your account is ready\.' \}\)/)
   assert.match(signUp, /if \(hasAccount\) return <Navigate replace to=\{back \|\| '\/'\} \/>/)
   assert.match(signUp, /if \(ready\) return <Navigate replace to="\/" \/>/)
@@ -72,4 +73,27 @@ test('an unlisted slate shows a link, not the lock a private slate shows', () =>
   const toolbar = read('imports/ui/components/CanvasToolbar.jsx')
   assert.equal(toolbar.match(/privacy\.isPublic \? <Public \/> : privacy\.isUnlisted \? <InsertLink \/> : <Lock \/>/g)?.length, 3)
   assert.doesNotMatch(toolbar, /privacy\.isPublic \? <Public \/> : <Lock \/>/)
+})
+
+test('a pay link survives Create an account, an address that already has an account, and Sign in (launch sweep 2026-12-03)', async () => {
+  const { signupReturn } = await import('../web/app/imports/ui/pages/signup-return.mjs')
+  // /login?pay=business&plan=monthly -> Create an account -> /signup?pay=business&plan=monthly: the account comes back to the sheet
+  const query = new URLSearchParams('pay=business&plan=monthly')
+  assert.equal(signupPath(query), '/signup?pay=business&plan=monthly')
+  assert.equal(signupReturn(query), '/team?pay=business&plan=monthly')
+  assert.equal(signupReturn(new URLSearchParams('pay=pro')), '/profile?tab=credits&pay=pro')
+  assert.equal(signupReturn(new URLSearchParams('')), null)
+  // SignUp keeps the sign-in page's whole query for an address that already exists
+  assert.match(read('imports/ui/pages/SignUp.jsx'), /loginQuery: query\.toString\(\)/)
+  // Register: Sign in goes to /login/<email>?<that query> as the guest, never signing out first (signing out made the root
+  // route send a signed-out visitor to the start page before the navigation ran: no sign-in form, no pay sheet)
+  const register = read('imports/ui/common/Register.jsx')
+  const existing = register.slice(register.indexOf('const handleExistingUser'), register.indexOf('const set = (prop, value)'))
+  assert.ok(existing.includes("label: 'Sign in', return: `/login/${email}${backQuery ? `?${backQuery}` : ''}`"))
+  assert.doesNotMatch(existing, /Meteor\.logout/)
+  assert.match(existing, /handleClose\(\)\n\s*(\/\/[^\n]*\n\s*)*history\(nextPath\)/)
+  // and the sign-in page sends the signed-in account on to the sheet that query names
+  assert.equal(loginReturn(query), '/team?pay=business&plan=monthly')
+  const login = read('imports/ui/pages/Login.jsx')
+  assert.ok(login.includes("const destination = signedInPlace !== '/' ? signedInPlace : loginReturn(query) || '/'"))
 })

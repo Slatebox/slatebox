@@ -300,7 +300,11 @@ export default function Register({ user = null }) {
     if (nextPath) {
       setMainDrawerOpen(false)
       handleClose()
-      Meteor.logout(() => history(nextPath))
+      // Straight to the sign-in page as the guest: it signs a guest in (and brings the guest's slates along), and
+      // keeps the query (the pay sheet, a room, a consent page). Signing out first made the root route redirect a
+      // signed-out visitor to the start page before the navigation ran, so the sign-in form and the pay sheet were
+      // lost (launch sweep, 2026-12-03).
+      history(nextPath)
     } else {
       setFormVals((current) => ({
         ...current,
