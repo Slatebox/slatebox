@@ -1,10 +1,10 @@
-%% slatebox:98d8683c5d rev:2 hash:c131706198c6bfd9
+%% slatebox:98d8683c5d rev:6 hash:c647b673bbbfa2a1
 flowchart LR
   ga_53ynn4ypeisi["Modules: Live Voice and Metering<br>As of Slatebox/slatebox @ e796bbb<br>Live Voice and Metering: Supports enterprise live collaboration sessions, Zoom integration, speech transcription and synced cards. Each box is one area of its code, with what it holds, and links to its folder on GitHub.<br>Icons from Noun Project (public domain): Cloud by Khulqi Rosyid, Server by YOSHA, hierarchy by Stephen Copinger.<br>Up: Components: Application Server ›"]
   subgraph ga_hkyuh24zwwsk["Live Voice and Metering"]
-    ga_5ynnjrpqlxot("Enterprise live")
-    ga_6zhscxwec3nf["Synced cards<br>data: syncedCardBoards, syncedCards"]
-    ga_txgy5sfvfjdw["Live<br>calls Zoom"]
+    ga_5ynnjrpqlxot("Live Session Core<br>Shared live listening and session logic")
+    ga_6zhscxwec3nf["Synced cards<br>Server synced card boards and cards"]
+    ga_txgy5sfvfjdw["Live Metering Entitlements<br>Metering entitlements and Zoom integration…"]
   end
   ga_txgy5sfvfjdw -->|"uses"| ga_5ynnjrpqlxot
   click ga_53ynn4ypeisi "https://app.slatebox.com/canvas/376a4b7f2e" _blank

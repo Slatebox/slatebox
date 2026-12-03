@@ -1,15 +1,15 @@
-%% slatebox:5a0e8f5c6f rev:2 hash:117cc557cd8a43b1
+%% slatebox:5a0e8f5c6f rev:6 hash:7bf458f3d942da17
 flowchart LR
   ga_53ynn4ypeisi["Modules: Platform Security and Admin<br>As of Slatebox/slatebox @ e796bbb<br>Platform Security and Admin: Covers platform administration, auditing, attestations, link protection, self-hosting, mobile links, updates and team export. Each box is one area of its code, with what it holds, and links to its folder on GitHub.<br>Icons from Noun Project (public domain): Cloud by Khulqi Rosyid, Server by YOSHA, hierarchy by Stephen Copinger.<br>Up: Components: Application Server ›"]
   subgraph ga_fxoykljnlroo["Platform Security and Admin"]
-    ga_5jd623i4lkrb("Self-host setup")
-    ga_7f26ftklj4go["Attestations<br>data: attestationKeys, slateAttestations"]
-    ga_ccuxenvq5nzx["Audit<br>data: auditChains, auditCheckpoints +4"]
-    ga_cdd7gvrfync3["Instance<br>data: instanceIdentity"]
-    ga_gpp7e4nd5xj5["Link protection<br>data: slateLinkSecrets, slateLinkUnlocks"]
-    ga_msxl7cwc74gr["Team export<br>data: teamExportKeys, teamImportMap +2"]
-    ga_uz3id56jphbv["Updates<br>calls GitHub"]
-    ga_zdhkyvixbor5("Mobile")
+    ga_5jd623i4lkrb("Self-host setup<br>Self-host setup guard and state")
+    ga_7f26ftklj4go["Attestations<br>Attestation creation verification and routes"]
+    ga_ccuxenvq5nzx["Audit<br>Audit chain events and export"]
+    ga_cdd7gvrfync3["Instance identity<br>Identity description version and account…"]
+    ga_gpp7e4nd5xj5["Link protection<br>Link secrets unlocks and access"]
+    ga_msxl7cwc74gr["Team export<br>Team export import and transfer"]
+    ga_uz3id56jphbv["Updates<br>Update feed policy and verification"]
+    ga_zdhkyvixbor5("Mobile app links<br>Phone discovery and app links")
   end
   ga_7f26ftklj4go -->|"reads and writes"| ga_ccuxenvq5nzx
   ga_msxl7cwc74gr -->|"reads and writes"| ga_cdd7gvrfync3

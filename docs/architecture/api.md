@@ -10,6 +10,9 @@ The routes and operations the system offers.
 
 ```mermaid
 flowchart LR
+  subgraph ga_5dcoje3n7ojv["join"]
+    ga_ijdedqidesjx["POST /join"]
+  end
   subgraph ga_6eibu4o7rnmj["audit-export"]
     ga_smmzp2q3sx5k["GET /audit-export/:ticket"]
   end
@@ -57,6 +60,16 @@ flowchart LR
       ga_xsy3p6xbelut["DELETE /Groups/:id"]
     end
   end
+  subgraph ga_l3ibav3v7p33["rooms"]
+    ga_at32vh4vmazt["GET /rooms/:id/me"]
+    ga_bvszckshfb3r["GET /rooms/:id/view"]
+    ga_d3vvgpalwtq3["POST /rooms/:id/questions/:qid/upvote"]
+    ga_gxs577y43qlr["POST /rooms/:id/ask"]
+    ga_ifwsytejfy6i["POST /rooms/:id/react"]
+    ga_lyzchmf4ld4v["POST /rooms/:id/respond"]
+    ga_mltvshhgqkov["POST /rooms/:id/nickname"]
+    ga_vkzdkssylnl4["GET /rooms/:id/feed"]
+  end
   subgraph ga_lisef7cmin3b["sbimages"]
     ga_mytd6l3wlwur["GET /sbimages/icons/:pack/:file"]
     ga_pks3dyt3jfac["GET /sbimages/:url"]
@@ -72,6 +85,10 @@ flowchart LR
   end
   subgraph ga_vhq22wzoq3tn["embed"]
     ga_ftulf3hmau6q["GET /embed/:shareId"]
+  end
+  subgraph ga_wlismme2lodc["j"]
+    ga_dgwy4fx7l43z["GET /j"]
+    ga_s6kjonc5k2ru["GET /j/:code"]
   end
   subgraph ga_yxavbpczd24w["verify"]
     subgraph ga_2xeyheazbi3l["slates"]
@@ -99,6 +116,10 @@ flowchart LR
   ga_h6bejl3osqio ~~~ ga_qtp2fgd46spk
   ga_eu7gdcg6qcgn ~~~ ga_rbb6i77hmwvq ~~~ ga_sqxklwmqkkp7 ~~~ ga_ubhouvbd4vmy
   ga_xkbjtqvhqorl ~~~ ga_xsy3p6xbelut
+  ga_at32vh4vmazt ~~~ ga_bvszckshfb3r
+  ga_d3vvgpalwtq3 ~~~ ga_gxs577y43qlr
+  ga_ifwsytejfy6i ~~~ ga_lyzchmf4ld4v
+  ga_mltvshhgqkov ~~~ ga_vkzdkssylnl4
 ```
 
 ## In words
@@ -109,9 +130,12 @@ flowchart LR
 - **client.json**: `GET /client.json`
 - **device**: `GET /device`, `POST /device/decide`
 - **embed**: `GET /embed/:shareId`
+- **j**: `GET /j`, `GET /j/:code`
+- **join**: `POST /join`
 - **livez**: `GET /livez`
 - **openapi.json**: `GET /openapi.json`
 - **ResourceTypes**: `DELETE /Groups/:id`, `GET /Groups`, `GET /Groups/:id`, `GET /ResourceTypes`, `PATCH /Groups/:id`, `POST /Groups`, `PUT /Groups/:id`
+- **rooms**: `GET /rooms/:id/feed`, `GET /rooms/:id/me`, `GET /rooms/:id/view`, `POST /rooms/:id/ask`, `POST /rooms/:id/nickname`, `POST /rooms/:id/questions/:qid/upvote`, `POST /rooms/:id/react`, `POST /rooms/:id/respond`
 - **sbimages**: `GET /sbimages/:url`, `GET /sbimages/icons/:pack/:file`, `GET /x`
 - **Users**: `DELETE /Users/:id`, `GET /ResourceTypes/:id`, `GET /Schemas`, `GET /Schemas/:id`, `GET /ServiceProviderConfig`, `GET /Users`, `GET /Users/:id`, `GET /__state`, `PATCH /Users/:id`, `POST /Users`, `POST /__control`, `PUT /Users/:id`
 - **verify**: `GET /readyz`, `GET /slates/:file`, `GET /slates/createOrDisplay`, `GET /verify/:id`, `GET /verify/:id.json`, `POST /sbupload/image`, `POST /stripehooks`

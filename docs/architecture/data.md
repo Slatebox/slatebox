@@ -10,27 +10,27 @@ Where the system keeps its data, and who reads and writes it.
 
 ```mermaid
 flowchart LR
-  subgraph ga_eublbgxc7fo2["MongoDB [mongo]"]
-    ga_4c6vo5ethcq7["Audit Security and Licensing<br>16 collections ›"]
-    ga_dwgekpwp3n6b["Components and AI Agents<br>1 collection ›"]
-    ga_ellhm6nr5efj["Enterprise Platform and Integrations<br>26 collections ›"]
-    ga_equ52kdlczzj["Canvas and Editing<br>2 collections ›"]
+  subgraph ga_eublbgxc7fo2["Main Database [mongo]"]
+    ga_afx566utyt6n["Platform Security and Admin<br>15 collections ›"]
+    ga_flr6gjth64gi["Enterprise Integrations<br>26 collections ›"]
     ga_kappaalpgckj["Live Voice and Metering<br>2 collections ›"]
-    ga_loxrqsbz3ele["Boards Library and Content<br>9 collections ›"]
-    ga_pu2qklffeqbd["Core Server and Methods<br>25 collections ›"]
+    ga_pu2qklffeqbd["Core Server and Methods<br>36 collections ›"]
+    ga_qu7sxt3qoijo["AI Agents and Integrations<br>3 collections ›"]
     ga_r3xrkuvtudl6["AI Agents and Control<br>8 collections ›"]
-    ga_tweuqi2jrbzt["Enterprise and Admin<br>3 collections ›"]
-    ga_vgdhlhjejskj["Accounts and Identity<br>23 collections ›"]
+    ga_vgdhlhjejskj["Accounts and Identity<br>24 collections ›"]
+    ga_xagvj2fqs7er["Canvas and Boards<br>4 collections ›"]
     ga_xuc6olmgaohf["Shared API and Client<br>3 collections ›"]
+    ga_ycbuzzqio2qw["Diagrams and Architecture<br>2 collections ›"]
     ga_ynlo6etgdohk["Shared API Code<br>69 collections ›"]
+    ga_zuobm7zf7tud["Usage and Voice<br>4 collections ›"]
   end
 
-  ga_4c6vo5ethcq7 ~~~ ga_dwgekpwp3n6b ~~~ ga_ellhm6nr5efj
-  ga_equ52kdlczzj ~~~ ga_kappaalpgckj ~~~ ga_loxrqsbz3ele
-  ga_pu2qklffeqbd ~~~ ga_r3xrkuvtudl6 ~~~ ga_tweuqi2jrbzt
-  ga_vgdhlhjejskj ~~~ ga_xuc6olmgaohf ~~~ ga_ynlo6etgdohk
+  ga_afx566utyt6n ~~~ ga_flr6gjth64gi ~~~ ga_kappaalpgckj
+  ga_pu2qklffeqbd ~~~ ga_qu7sxt3qoijo ~~~ ga_r3xrkuvtudl6
+  ga_vgdhlhjejskj ~~~ ga_xagvj2fqs7er ~~~ ga_xuc6olmgaohf
+  ga_ycbuzzqio2qw ~~~ ga_ynlo6etgdohk ~~~ ga_zuobm7zf7tud
 ```
 
 ## Parts
 
-- **MongoDB** (mongo): It keeps the data.
+- **Main Database** (mongo): It keeps the data.
