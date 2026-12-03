@@ -13667,7 +13667,7 @@
         "save"
       ],
       "idempotency": "optional",
-      "scope": "slates:read",
+      "scope": "slates:write",
       "http": {
         "method": "POST",
         "path": "/api/v1/classroom/courses/{courseId}/posts",
@@ -13863,7 +13863,7 @@
         "save"
       ],
       "idempotency": "optional",
-      "scope": "projects:read",
+      "scope": "projects:write",
       "http": {
         "method": "POST",
         "path": "/api/v1/classroom/posts/{postId}/grades",

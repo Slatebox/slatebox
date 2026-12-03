@@ -153,7 +153,7 @@ export default [
     idempotency: 'optional',
     openWorld: true,
     confirm: true,
-    scope: 'slates:read',
+    scope: 'slates:write',
     principals: ['person', 'agent'],
     mounts: { ddp: true, http: { method: 'POST', path: '/classroom/courses/{courseId}/posts', operationId: 'postToClassroom' } },
     input: {
@@ -207,7 +207,7 @@ export default [
     idempotency: 'optional',
     openWorld: true,
     confirm: true,
-    scope: 'projects:read',
+    scope: 'projects:write',
     principals: ['person', 'agent'],
     mounts: { ddp: true, http: { method: 'POST', path: '/classroom/posts/{postId}/grades', operationId: 'sendClassroomGrades' } },
     input: { type: 'object', properties: { postId: postIdInput }, required: ['postId'], additionalProperties: false },

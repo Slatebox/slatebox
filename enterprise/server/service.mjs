@@ -346,6 +346,10 @@ export function createConnectorService({
   // (Canva keeps its connection in its own account row: enterprise/server/canva/canva.mjs placeState).
   nativeState = async () => null,
   forget = async () => {}, // async (integration): what a native integration kept per slate, forgotten when it is disconnected
+  // async ({ ownerId, address }) -> whether another sign-in stands on the same vendor grant (Google Drive and
+  // Google Classroom share one Google app, and Google ends the whole grant on any revoke): forgotten here,
+  // not revoked at the vendor. A failed lookup counts as shared (never revoke on doubt).
+  sharedGrant = async () => false,
   outside = memoryStore(), // { insert, findOne, find, update, claim?(id, fromStates, set) -> bool }: action cards (kind 'card') and act-without-asking changes (kind 'setting')
   onAccount = () => {}, // ({ ref, userId, address, account: { uid, aid } }): whose vendor account a sign-in is, as discovery learns it (vendor-accounts.mjs)
   policy = async () => null, // async (userId, { feature, server }) -> null | { rule, reason }: the person's team's agent policy (web/app/server/agent-policy/hooks.mjs)
@@ -2325,7 +2329,8 @@ export function createConnectorService({
       const owned = await Promise.resolve().then(() => hasAccount(row)).catch(() => null)
       if (owned !== false) continue
       if (await inUse(row)) continue
-      await vault.remove(row.ownerId, row.address).catch(() => {})
+      const shared = await Promise.resolve().then(() => sharedGrant(row)).catch(() => true)
+      await vault.remove(row.ownerId, row.address, { revoke: !shared }).catch(() => {})
       removed++
       try {
         onRemoved(row)
@@ -2529,7 +2534,8 @@ export function createConnectorService({
     let signedOut = false
     let note = null
     if (vault) {
-      const out = await tidy('sign_in', () => vault.remove(doc.ownerId, doc.address))
+      const shared = await Promise.resolve().then(() => sharedGrant(doc)).catch(() => true)
+      const out = await tidy('sign_in', () => vault.remove(doc.ownerId, doc.address, { revoke: !shared }))
       signedOut = Boolean(out?.removed)
       // Forgotten here either way; its server may still list Slatebox as allowed until revoked there.
       if (doc.auth && (!out || out.revokeFailed))

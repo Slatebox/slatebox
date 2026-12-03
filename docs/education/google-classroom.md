@@ -19,7 +19,7 @@ Google asks once per job, only when the job is first used:
 | Bring a class in | `classroom.rosters.readonly` |
 | Post assignments, set draft grades | `classroom.coursework.students` |
 
-Slatebox never asks for `classroom.profile.emails`, guardians, or anything in Drive for Classroom. The grant is kept encrypted for the teacher alone (vault address `google://classroom`), apart from Google Drive's. Google ends the whole grant to the app when any token is revoked, so disconnecting Classroom revokes at Google only when Google Drive is not connected too.
+Slatebox never asks for `classroom.profile.emails`, guardians, or anything in Drive for Classroom. The grant is kept encrypted for the teacher alone (vault address `google://classroom`), apart from Google Drive's. Google ends the whole grant to the app when any token is revoked, so disconnecting Classroom revokes at Google only when Google Drive is not connected too, and disconnecting Google Drive (or the hourly clean-up of a sign-in left behind) leaves the grant at Google while Classroom is still connected.
 
 ## Turning it on
 
@@ -42,7 +42,7 @@ Admin › AI control › Integration apps shows whether it is on, under Google.
 | `classroom.sendGrades` | `POST /api/v1/classroom/posts/{postId}/grades` | `send_classroom_grades` |
 | `classroom.disconnect` | `POST /api/v1/classroom/disconnect` | `disconnect_classroom` |
 
-Posting, sending grades and disconnecting wait for the person's confirmation when an agent runs them.
+Posting, sending grades and disconnecting wait for the person's confirmation when an agent runs them. A token needs `slates:write` to post (a read-only token cannot put work in front of a class) and `projects:write` to send grades.
 
 ## Disconnecting
 

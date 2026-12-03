@@ -9,7 +9,7 @@ import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { createConnectorService, memoryStore, AGENT_LIMITS } from '../enterprise/server/service.mjs'
-import { createAccountRecords, credentialKind, EVIDENCE_PREFIX, LINEAR_ACCOUNT_ADDRESS, MIRO_ACCOUNT_ADDRESS, VANTA_ACCOUNT_ADDRESS } from '../enterprise/server/credential-accounts.mjs'
+import { createAccountRecords, credentialKind, CLASSROOM_ACCOUNT_ADDRESS, EVIDENCE_PREFIX, LINEAR_ACCOUNT_ADDRESS, MIRO_ACCOUNT_ADDRESS, VANTA_ACCOUNT_ADDRESS } from '../enterprise/server/credential-accounts.mjs'
 import { LINEAR_ADDRESS } from '../enterprise/server/linear/linear.mjs'
 import { MIRO_ADDRESS } from '../enterprise/server/miro/miro.mjs'
 import { VANTA_ADDRESS } from '../enterprise/server/vanta/vanta.mjs'
@@ -195,7 +195,40 @@ test('every sign-in address the vault is given is a kind credential-accounts.mjs
 
 test('the server wires the account records into the hourly sweep, and no longer by a Miro-only exception', () => {
   const src = readFileSync(new URL('../enterprise/server/meteor.js', import.meta.url), 'utf8')
-  assert.match(src, /createAccountRecords\(\{ linear: linearAccountsStore, miro: miroAccountsStore, canva: canvaAccountsStore, vanta: vantaAccountsStore, evidence: evidenceAccountsStore \}\)/)
+  assert.match(src, /createAccountRecords\(\{ linear: linearAccountsStore, miro: miroAccountsStore, canva: canvaAccountsStore, vanta: vantaAccountsStore, evidence: evidenceAccountsStore, classroom: classroomAccountsStore \}\)/)
   assert.match(src, /service\.sweep\([^\n]*\{ inUse: credentialInUse, hasAccount: owned, onRemoved \}\)/)
   assert.doesNotMatch(src, /addCredentialUser\(async \(row\) => row\.address === MIRO_ADDRESS/)
+})
+
+// 2026-12-03 (Google Classroom): Drive and Classroom share one Google app, and Google ends the person's
+// whole grant to it when any token is revoked. Sweeping (or disconnecting) one must not end the other.
+test('Google Classroom: kept while its classroomLinks row is; an orphan is forgotten without revoking when Drive shares the grant', async () => {
+  const links = new Map([['ada', { _id: 'ada' }]])
+  const integrations = memoryStore()
+  await integrations.insert(integrationFor('bo', GOOGLE_ADDRESS, { kind: 'google' }))
+  const removed = []
+  const vault = { available: () => true, remove: async (userId, address, options) => removed.push([userId, address, options?.revoke]) }
+  const sharedGrant = async ({ ownerId, address }) => (address === CLASSROOM_ACCOUNT_ADDRESS ? Boolean(await integrations.findOne({ ownerId, address: GOOGLE_ADDRESS })) : false)
+  const service = createConnectorService({ vault, integrations, now: () => NOW, sharedGrant })
+  const hasAccount = createAccountRecords({ linear: { get: async () => null }, miro: { get: async () => null }, vanta: { get: async () => null }, evidence: { get: async () => null }, classroom: { get: async (userId) => links.get(userId) || null } })
+  assert.equal(credentialKind(CLASSROOM_ACCOUNT_ADDRESS), 'classroom')
+  const rows = ['ada', 'bo', 'cy'].map((ownerId) => ({ ownerId, address: CLASSROOM_ACCOUNT_ADDRESS, createdAt: old }))
+  assert.deepEqual(await service.sweep(async () => rows, { hasAccount }), { removed: 2 })
+  // ada still connected: kept; bo's orphan stands on Drive's grant: forgotten, not revoked; cy's: revoked
+  assert.deepEqual(removed, [['bo', CLASSROOM_ACCOUNT_ADDRESS, false], ['cy', CLASSROOM_ACCOUNT_ADDRESS, true]])
+})
+
+test('a shared-grant lookup that fails never revokes (forgotten here only)', async () => {
+  const removed = []
+  const vault = { available: () => true, remove: async (userId, address, options) => removed.push([userId, address, options?.revoke]) }
+  const service = createConnectorService({ vault, integrations: memoryStore(), now: () => NOW, sharedGrant: async () => { throw new Error('mongo down') } })
+  assert.deepEqual(await service.sweep(async () => [{ ownerId: 'ada', address: GOOGLE_ADDRESS, createdAt: old }], { hasAccount: async () => false }), { removed: 1 })
+  assert.deepEqual(removed, [['ada', GOOGLE_ADDRESS, false]])
+})
+
+test('the server tells the connector service when Drive and Classroom share a grant, for disconnect and the sweep', () => {
+  const src = readFileSync(new URL('../enterprise/server/meteor.js', import.meta.url), 'utf8')
+  assert.match(src, /sharedGrant: async \(\{ ownerId, address \}\) => \{/)
+  const service = readFileSync(new URL('../enterprise/server/service.mjs', import.meta.url), 'utf8')
+  assert.match(service, /vault\.remove\(doc\.ownerId, doc\.address, \{ revoke: !shared \}\)/)
 })

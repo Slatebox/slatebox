@@ -7590,7 +7590,7 @@
         "operationId": "postToClassroom",
         "summary": "Post to Google Classroom",
         "description": "Post a slate (kind slate, shareId) or a Learn course (kind course, projectId) to one of your Google Classroom classes as an assignment, with a link students open in Slatebox: the slate's unlisted or public link, or the course project's link (make one first; needs_link says how). Optional title, instructions, due date (YYYY-MM-DD) and points (a course gets 100 unless you choose). Students see it at once in Classroom.",
-        "x-required-scope": "slates:read",
+        "x-required-scope": "slates:write",
         "x-slatebox": {
           "action": "classroom.post",
           "toolset": "education",
@@ -7967,7 +7967,7 @@
         "operationId": "sendClassroomGrades",
         "summary": "Send scores to Google Classroom",
         "description": "For a Learn course Slatebox posted with points: each student's knowledge-check score goes to Google Classroom as a draft grade (the share of check points earned, times the assignment's points). The teacher reviews and returns grades in Classroom. Only on assignments Slatebox posted; a student with no answered check, or not signed in to Slatebox with that Google account, is left alone. Off until this server turns it on (grades_off).",
-        "x-required-scope": "projects:read",
+        "x-required-scope": "projects:write",
         "x-slatebox": {
           "action": "classroom.sendGrades",
           "toolset": "education",

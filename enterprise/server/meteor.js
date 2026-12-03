@@ -52,14 +52,14 @@ import { connectHost } from '/server/cloud-connect/host.mjs'
 import { installConnectOn } from '/imports/api/common/connect-protocol.mjs'
 import { vendorAccountSeen } from './vendor-accounts.mjs'
 import { credentialInUse } from './credential-users.mjs'
-import { createAccountRecords, credentialKind } from './credential-accounts.mjs'
+import { createAccountRecords, credentialKind, CLASSROOM_ACCOUNT_ADDRESS } from './credential-accounts.mjs'
 import { createSignIn, probe } from './signin.mjs'
 import { createZoomInstall } from './zoom-install.mjs'
 import { migrateIntegrations, resumeLapsedIntegrations, retireSlackMcp } from './integrations-migrate.mjs'
 import { itemsFromLayout } from './translate.mjs'
 import { createGoogleService, googleConfiguration, googleSettings, GOOGLE_ADDRESS } from './google/google.mjs'
 import { createClassroomGrant } from './google/classroom-grant.mjs'
-import { startClassroom } from '/server/classroom/meteor.js'
+import { ClassroomLinks, startClassroom } from '/server/classroom/meteor.js'
 import { createSlackService, slackOnlyFetch, slackSettings, SLACK_ADDRESS } from './slack/slack.mjs'
 import { setRecipeConnectors } from './recipes/vendors/connectors-hand-off.mjs'
 import { createLinearService, linearOnlyFetch } from './linear/linear.mjs'
@@ -404,6 +404,8 @@ const storeOf = (collection) => ({
   remove: (id) => collection.removeAsync({ _id: id }),
 })
 const integrationsStore = storeOf(Integrations)
+// Google Classroom's account record (the app's server/classroom keeps one classroomLinks row per teacher)
+const classroomAccountsStore = { get: (userId) => ClassroomLinks.rawCollection().findOne({ _id: userId }, { projection: { _id: 1 } }) }
 const slateSettingsStore = storeOf(IntegrationSlateSettings)
 
 // The slates an integration is on, as its owner may still open them: name and address only.
@@ -787,6 +789,13 @@ export function startConnectors({ via = null, isUnlocked = () => true } = {}) {
     nativeState: (address, userId) => (address === CANVA_ADDRESS ? canvaService.placeState(userId) : null),
     // Async for every integration: the service awaits it (a plain null here once failed every non-Google disconnect).
     forget: async (integration) => (integration.address === GOOGLE_ADDRESS ? googleService.forget(integration.ownerId) : null),
+    // Google Drive and Google Classroom share one Google app, and Google ends the whole grant on any
+    // revoke: disconnecting (or sweeping) one while the other is connected forgets it here only.
+    sharedGrant: async ({ ownerId, address }) => {
+      if (address === GOOGLE_ADDRESS) return Boolean(await classroomAccountsStore.get(ownerId))
+      if (address === CLASSROOM_ACCOUNT_ADDRESS) return Boolean(await integrationsStore.findOne({ ownerId, address: GOOGLE_ADDRESS }))
+      return false
+    },
     outside: outsideStore,
     placeMemory,
   })
@@ -909,7 +918,7 @@ export function startConnectors({ via = null, isUnlocked = () => true } = {}) {
   // Hourly: forget (and revoke) only true orphans: a sign-in never finished (no integration) or tokens
   // with no account record. Linear, Miro, Vanta and compliance-tool sign-ins have no integration row:
   // their own account rows keep them (credential-accounts.mjs) until the person disconnects or the grant fails.
-  const hasAccount = createAccountRecords({ linear: linearAccountsStore, miro: miroAccountsStore, canva: canvaAccountsStore, vanta: vantaAccountsStore, evidence: evidenceAccountsStore })
+  const hasAccount = createAccountRecords({ linear: linearAccountsStore, miro: miroAccountsStore, canva: canvaAccountsStore, vanta: vantaAccountsStore, evidence: evidenceAccountsStore, classroom: classroomAccountsStore })
   const sweep = () => {
     if (!isUnlocked()) return Promise.resolve()
     const kinds = {}

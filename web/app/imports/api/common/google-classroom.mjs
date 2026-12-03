@@ -93,7 +93,8 @@ export function gradeOf(row, maxPoints) {
 
 export const CLASSROOM_WORDS = Object.freeze({
   name: 'Google Classroom',
-  lede: 'Bring a class in from Google Classroom, post slates and Learn courses as assignments, and send knowledge-check scores back as draft grades.',
+  // only what works everywhere Classroom is on: bringing a class in and sending grades say so where offered
+  lede: 'See the Google Classroom classes you teach, and post slates and Learn courses to them as assignments.',
   connect: 'Connect Google Classroom',
   consent: Object.freeze({
     classes: 'Google asks you to let Slatebox see your classes.',

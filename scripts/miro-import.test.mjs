@@ -447,7 +447,8 @@ test('the server runs the sweep daily, keeps a connected person\'s Miro sign-in 
   const src = readFileSync(new URL('../enterprise/server/meteor.js', import.meta.url), 'utf8')
   // The hourly connector sweep keeps a Miro sign-in while its account row is (credential-accounts.mjs;
   // behaviour in scripts/connector-sweep.test.mjs).
-  assert.match(src, /createAccountRecords\(\{ linear: linearAccountsStore, miro: miroAccountsStore, canva: canvaAccountsStore, vanta: vantaAccountsStore, evidence: evidenceAccountsStore \}\)/)
+  // Restated 2026-12-03 (Google Classroom): its classroomLinks rows keep its sign-in from the sweep too.
+  assert.match(src, /createAccountRecords\(\{ linear: linearAccountsStore, miro: miroAccountsStore, canva: canvaAccountsStore, vanta: vantaAccountsStore, evidence: evidenceAccountsStore, classroom: classroomAccountsStore \}\)/)
   assert.match(src, /Meteor\.setInterval\(sweepMiro, MIRO_RETENTION\.sweepHours \* 3600000\)/)
   assert.match(src, /limits: resolveMiroLimits\(Meteor\.settings\.connectors\?\.miroLimits\)/)
   assert.match(src, /quota,\n/)

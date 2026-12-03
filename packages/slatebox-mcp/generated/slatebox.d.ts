@@ -1214,7 +1214,7 @@ declare namespace slatebox.classroom {
 }
 
 declare namespace slatebox.classroom {
-  /** Post to Google Classroom. Post a slate (kind slate, shareId) or a Learn course (kind course, projectId) to one of your Google Classroom classes as an assignment, with a link students open in Slatebox: the slate's unlisted or public link, or the course project's link (make one first; needs_link says how). Optional title, instructions, due date (YYYY-MM-DD) and points (a course gets 100 unless you choose). Students see it at once in Classroom. @scope slates:read @openWorld @confirm */
+  /** Post to Google Classroom. Post a slate (kind slate, shareId) or a Learn course (kind course, projectId) to one of your Google Classroom classes as an assignment, with a link students open in Slatebox: the slate's unlisted or public link, or the course project's link (make one first; needs_link says how). Optional title, instructions, due date (YYYY-MM-DD) and points (a course gets 100 unless you choose). Students see it at once in Classroom. @scope slates:write @openWorld @confirm */
   function post(input: {
     /** A Google Classroom class id, as list_classroom_classes gives it. (1–64 characters) */
     courseId: string;
@@ -1254,7 +1254,7 @@ declare namespace slatebox.classroom {
 }
 
 declare namespace slatebox.classroom {
-  /** Send scores to Google Classroom. For a Learn course Slatebox posted with points: each student's knowledge-check score goes to Google Classroom as a draft grade (the share of check points earned, times the assignment's points). The teacher reviews and returns grades in Classroom. Only on assignments Slatebox posted; a student with no answered check, or not signed in to Slatebox with that Google account, is left alone. Off until this server turns it on (grades_off). @scope projects:read @openWorld @confirm */
+  /** Send scores to Google Classroom. For a Learn course Slatebox posted with points: each student's knowledge-check score goes to Google Classroom as a draft grade (the share of check points earned, times the assignment's points). The teacher reviews and returns grades in Classroom. Only on assignments Slatebox posted; a student with no answered check, or not signed in to Slatebox with that Google account, is left alone. Off until this server turns it on (grades_off). @scope projects:write @openWorld @confirm */
   function sendGrades(input: {
     /** An assignment Slatebox posted, as list_classroom_posts gives it. (1–64 characters) */
     postId: string;

@@ -3832,7 +3832,7 @@
       "destructive": false,
       "openWorld": true,
       "confirm": true,
-      "scope": "slates:read",
+      "scope": "slates:write",
       "modes": [
         "save"
       ],
@@ -3857,7 +3857,7 @@
       "index": "classroom.post({courseId,kind,shareId?,projectId?,title?,…}): Post to Google Classroom",
       "toolset": "education",
       "types": [],
-      "dts": "declare namespace slatebox.classroom {\n  /** Post to Google Classroom. Post a slate (kind slate, shareId) or a Learn course (kind course, projectId) to one of your Google Classroom classes as an assignment, with a link students open in Slatebox: the slate's unlisted or public link, or the course project's link (make one first; needs_link says how). Optional title, instructions, due date (YYYY-MM-DD) and points (a course gets 100 unless you choose). Students see it at once in Classroom. @scope slates:read @openWorld @confirm */\n  function post(input: {\n    /** A Google Classroom class id, as list_classroom_classes gives it. (1–64 characters) */\n    courseId: string;\n    kind: \"slate\" | \"course\";\n    /** kind slate: the slate to post. (1–80 characters) */\n    shareId?: string;\n    /** kind course: the course's project. (1–64 characters) */\n    projectId?: string;\n    /** The assignment's title (else the slate's or course's name). (at most 120 characters) */\n    title?: string;\n    /** (at most 2000 characters) */\n    instructions?: string;\n    /** Due that day (23:59 UTC). */\n    dueDate?: string;\n    /** (1 to 1000) */\n    maxPoints?: number;\n  }): Promise<({\n    postId?: string;\n    courseWorkId?: string;\n    /** The assignment in Classroom. */\n    link?: string | null;\n    title?: string;\n    maxPoints?: number | null;\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
+      "dts": "declare namespace slatebox.classroom {\n  /** Post to Google Classroom. Post a slate (kind slate, shareId) or a Learn course (kind course, projectId) to one of your Google Classroom classes as an assignment, with a link students open in Slatebox: the slate's unlisted or public link, or the course project's link (make one first; needs_link says how). Optional title, instructions, due date (YYYY-MM-DD) and points (a course gets 100 unless you choose). Students see it at once in Classroom. @scope slates:write @openWorld @confirm */\n  function post(input: {\n    /** A Google Classroom class id, as list_classroom_classes gives it. (1–64 characters) */\n    courseId: string;\n    kind: \"slate\" | \"course\";\n    /** kind slate: the slate to post. (1–80 characters) */\n    shareId?: string;\n    /** kind course: the course's project. (1–64 characters) */\n    projectId?: string;\n    /** The assignment's title (else the slate's or course's name). (at most 120 characters) */\n    title?: string;\n    /** (at most 2000 characters) */\n    instructions?: string;\n    /** Due that day (23:59 UTC). */\n    dueDate?: string;\n    /** (1 to 1000) */\n    maxPoints?: number;\n  }): Promise<({\n    postId?: string;\n    courseWorkId?: string;\n    /** The assignment in Classroom. */\n    link?: string | null;\n    title?: string;\n    maxPoints?: number | null;\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
       "tool": {
         "name": "post_to_classroom",
         "title": "Post a slate or Learn course to a Google Classroom class",
@@ -4000,7 +4000,7 @@
       "destructive": false,
       "openWorld": true,
       "confirm": true,
-      "scope": "projects:read",
+      "scope": "projects:write",
       "modes": [
         "save"
       ],
@@ -4017,7 +4017,7 @@
       "index": "classroom.sendGrades({postId}): Send scores to Google Classroom",
       "toolset": "education",
       "types": [],
-      "dts": "declare namespace slatebox.classroom {\n  /** Send scores to Google Classroom. For a Learn course Slatebox posted with points: each student's knowledge-check score goes to Google Classroom as a draft grade (the share of check points earned, times the assignment's points). The teacher reviews and returns grades in Classroom. Only on assignments Slatebox posted; a student with no answered check, or not signed in to Slatebox with that Google account, is left alone. Off until this server turns it on (grades_off). @scope projects:read @openWorld @confirm */\n  function sendGrades(input: {\n    /** An assignment Slatebox posted, as list_classroom_posts gives it. (1–64 characters) */\n    postId: string;\n  }): Promise<({\n    sent?: number;\n    unchanged?: number;\n    noScore?: number;\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
+      "dts": "declare namespace slatebox.classroom {\n  /** Send scores to Google Classroom. For a Learn course Slatebox posted with points: each student's knowledge-check score goes to Google Classroom as a draft grade (the share of check points earned, times the assignment's points). The teacher reviews and returns grades in Classroom. Only on assignments Slatebox posted; a student with no answered check, or not signed in to Slatebox with that Google account, is left alone. Off until this server turns it on (grades_off). @scope projects:write @openWorld @confirm */\n  function sendGrades(input: {\n    /** An assignment Slatebox posted, as list_classroom_posts gives it. (1–64 characters) */\n    postId: string;\n  }): Promise<({\n    sent?: number;\n    unchanged?: number;\n    noScore?: number;\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
       "tool": {
         "name": "send_classroom_grades",
         "title": "Send a Learn course's scores to Google Classroom as draft grades",

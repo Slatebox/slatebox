@@ -12,8 +12,7 @@
 //   mcp        https://…        an agent server (GitHub, HubSpot, Asana, Box, Dropbox, Zoom, Notion,
 //                               Microsoft, Salesforce, pasted keys, Cloud Connect): its integration row
 //   google     google://drive   its integration row (google.mjs makes it with the sign-in)
-//   classroom  google://classroom  its classroomLinks row (the app's server/classroom; kept on doubt
-//                               while no store for it is given)
+//   classroom  google://classroom  its classroomLinks row (the app's server/classroom)
 //   slack      slack://workspace its integration row (slack.mjs keep makes it with the sign-in)
 //   linear     linear://workspace  its linearAccounts row (no integration row)
 //   miro       miro://account   its miroAccounts row (no integration row)

@@ -282,7 +282,7 @@ export function educationTiles({ signIn = [], google = false, classroom = false 
   if (classroom) {
     tiles.push({
       id: 'edu:google-classroom', name: 'Google Classroom', logoCard: null,
-      job: 'Bring a class in, post slates and Learn courses as assignments, and send scores back as draft grades. Google asks once per job.',
+      job: 'See your classes and post slates and Learn courses to them as assignments. Google asks once per job.',
       keywords: ['google classroom', 'class', 'roster', 'assignment', 'grades', 'coursework'],
       action: { label: 'Open', kind: 'href', href: '/classroom' },
     })
