@@ -4,24 +4,27 @@
 // through diagram-import/vision.mjs modelOf, and so through diagram-import/sticky.mjs:
 //   - the agent says what each thing is (role: sticky, frame, label, shape) and each sticky's color by name; arrows
 //     are lines; the layout code applies the look, so a look never depends on the agent getting it right
-//   - a sticky is the + menu's Sticky Note (rounded, no border, the post-it shadow, dark Manrope words) in the
-//     palette's swatch for its color (yellow when none is named), one size for the picture, words centered
-//   - frames stay frames, labels are words on the canvas, lines stay lines
+//   - a sticky is the + menu's Sticky Note (its own definition, noteStyle.mjs stickyNoteLook: rounded, no border, the
+//     post-it shadow, dark Manrope words) in a vivid sticky color (yellow when none is named), one size for the
+//     picture (as big as the photo drew them, or their columns have room for), words centered
+//   - frames stay frames with their heading at the top, labels are words on the canvas (the title larger than the
+//     headings, both sized from the stickies), lines stay lines with their labels, around the notes in their way
 // The end-to-end cases use a photo fixture and the agent's answer for it (scripts/fixtures/photo-import).
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import {
-  DEFAULT_STICKY_COLOR, LABEL_STYLE, PICTURE_SOURCES, SHAPE_ROLES, STICKY_COLORS, STICKY_COLOR_NAMES, STICKY_SIZE,
-  lookOf, stickyColorOf, stickyColorOfHex, stickyNoteStyle, stickySide, stickySideFor,
+  DEFAULT_STICKY_COLOR, LABEL_STYLE, MENU_STICKY, PICTURE_SOURCES, SHAPE_ROLES, STICKY_COLORS, STICKY_COLOR_NAMES, STICKY_SHAPE, STICKY_SIZE,
+  headingSize, labelBox, lookOf, stickyColorOf, stickyColorOfHex, stickyFits, stickyFontFor, stickyNoteStyle, stickySide, stickySideFor, titleSize,
 } from '../web/app/server/diagram-import/sticky.mjs'
 import { DRAW_TOOL, draftOf, modelOf, planOf, readAnswer, readRequest, sourceOf } from '../web/app/server/diagram-import/vision.mjs'
 import { importPlans } from '../web/app/server/diagram-import/index.mjs'
 import { createAppRegistry } from '../web/app/server/actions/index.mjs'
-import { DARK_TEXT, NOTE_FONT, stickyStyle } from '../web/app/imports/api/common/note-look.mjs'
+import { DARK_TEXT, NOTE_FONT } from '../web/app/imports/api/common/note-look.mjs'
 import { DEFAULT_SWATCHES } from '../web/app/imports/api/common/note-style.mjs'
-import { STICKY_EFFECT, STICKY_NOTE } from '../web/app/imports/ui/common/noteStyle.mjs'
+import { FRAME_STYLE } from '../web/app/imports/api/common/mermaid/plan.mjs'
+import { STICKY_EFFECT, STICKY_NOTE, stickyNoteLook } from '../web/app/imports/ui/common/noteStyle.mjs'
 import { capsPlaceholders } from '../web/app/server/ai-control/lint.mjs'
 import { promptText } from '../web/app/server/ai-control/prompts/index.mjs'
 
@@ -31,7 +34,6 @@ const answerOf = (name) => JSON.parse(fixture(`${name}.answer.json`)).response
 const PHOTO = fixture('whiteboard-retro.jpg')
 const RETRO = answerOf('whiteboard-retro')
 const UNLABELLED = answerOf('whiteboard-unlabelled')
-const swatch = (name) => DEFAULT_SWATCHES.find((s) => s.name === name).colour
 
 /** The plans drawn on an empty slate (or the one given): its notes' options. */
 function drawnNotes(drawn, slate = { options: { name: 'x' }, nodes: [] }) {
@@ -41,14 +43,16 @@ function drawnNotes(drawn, slate = { options: { name: 'x' }, nodes: [] }) {
 
 /** Whether a drawn note is the + menu's Sticky Note (in one of the sticky colors), its words centered. */
 function assertSticky(o, what = o.text) {
+  // The + menu's Sticky Note as the dock makes it (addNote.js: stickyNoteLook), field for field, but its paper.
+  const menu = stickyNoteLook(null)
   assert.ok(Object.values(STICKY_COLORS).includes(o.backgroundColor), `${what}: sticky paper, not ${o.backgroundColor}`)
-  assert.equal(o.foregroundColor, DARK_TEXT, what)
-  assert.equal(o.vectorPath, 'roundedrectangle', what)
-  assert.equal(o.borderWidth, 0, what)
-  assert.equal(o.borderOpacity, 0, what)
-  assert.equal(o.filters?.vect, STICKY_EFFECT, what)
+  assert.equal(o.foregroundColor, menu.foregroundColor, what)
+  assert.equal(o.vectorPath, menu.vectorPath, what)
+  assert.equal(o.borderWidth, menu.borderWidth, what)
+  assert.equal(o.borderOpacity, menu.borderOpacity, what)
+  assert.equal(o.filters?.vect, menu.filters.vect, what)
   assert.equal(o.fontFamily, NOTE_FONT, what)
-  assert.equal(o.fontSize, STICKY_SIZE.fontSize, what)
+  assert.ok(o.fontSize >= STICKY_SIZE.fontSize && o.fontSize <= STICKY_SIZE.maxFontSize, `${what}: ${o.fontSize}px words`)
   assert.equal(o.textXAlign, 'middle', what)
   assert.equal(o.textYAlign, 'middle', what)
   assert.equal(o.width, o.height, `${what}: square paper`)
@@ -58,15 +62,21 @@ const overlaps = (a, b) => a.xPos < b.xPos + b.width && b.xPos < a.xPos + a.widt
 
 // ------------------------------------------------------------------ the mapping
 
-test('the sticky colors are the palette\'s swatches, yellow the + menu\'s Sticky Note', () => {
+test('a sticky is the + menu\'s Sticky Note, from the definition the + menu uses, in a vivid sticky color', () => {
   assert.deepEqual(STICKY_COLOR_NAMES, ['yellow', 'orange', 'pink', 'purple', 'blue', 'green'])
-  assert.deepEqual(STICKY_COLORS, { yellow: swatch('Lemon'), orange: swatch('Peach'), pink: swatch('Blush'), purple: swatch('Lilac'), blue: swatch('Sky'), green: swatch('Sage') })
   assert.equal(DEFAULT_STICKY_COLOR, 'yellow')
-  assert.equal(STICKY_COLORS.yellow, STICKY_NOTE.backgroundColor, 'the dock\'s Sticky Note paper')
-  // The look is note-look.mjs's sticky (the one every default note and mind map uses), words centered.
+  // The dock's own Sticky Note (addNote.js: stickyNoteLook), not a copy of it: shape, no border, its effect, its words.
+  const menu = stickyNoteLook(null)
+  assert.deepEqual(MENU_STICKY, menu)
+  assert.equal(STICKY_SHAPE, menu.vectorPath)
+  assert.equal(menu.filters.vect, STICKY_EFFECT)
   for (const name of STICKY_COLOR_NAMES) {
-    assert.deepEqual(stickyNoteStyle(name), { ...stickyStyle(STICKY_COLORS[name]), fontSize: 18, textXAlign: 'middle', textYAlign: 'middle' })
-    assert.equal(stickyNoteStyle(name).effect, STICKY_EFFECT)
+    assert.deepEqual(stickyNoteStyle(name, 24), {
+      backgroundColor: STICKY_COLORS[name], foregroundColor: menu.foregroundColor, fontFamily: NOTE_FONT,
+      borderWidth: menu.borderWidth, borderOpacity: menu.borderOpacity, effect: menu.filters.vect,
+      fontSize: 24, textXAlign: 'middle', textYAlign: 'middle',
+    })
+    assert.equal(stickyNoteStyle(name).fontSize, STICKY_SIZE.fontSize)
     assert.equal(stickyNoteStyle(name).foregroundColor, STICKY_NOTE.foregroundColor)
   }
   assert.equal(stickyNoteStyle('teal').backgroundColor, STICKY_COLORS.yellow, 'an unknown name is yellow')
@@ -91,15 +101,20 @@ function contrast(a, b) {
   return (hi + 0.05) / (lo + 0.05)
 }
 
-test('the sticky colors can be told apart, and their words read on every one (WCAG AAA)', () => {
+const chroma = (hex) => Math.hypot(lab(hex)[1], lab(hex)[2])
+
+test('the sticky colors are vivid, can be told apart, and their words read on every one (WCAG AAA)', () => {
   const names = STICKY_COLOR_NAMES
   for (let i = 0; i < names.length; i += 1) {
     assert.ok(contrast(STICKY_COLORS[names[i]], DARK_TEXT) >= 7, `${names[i]}: dark words on it`)
+    // Vivid as a real sticky pad (CIELAB chroma 40 or more), not the palette's pastels (all under 40).
+    assert.ok(chroma(STICKY_COLORS[names[i]]) >= 40, `${names[i]}: chroma ${chroma(STICKY_COLORS[names[i]]).toFixed(1)}`)
     for (let j = i + 1; j < names.length; j += 1) {
       const d = Math.hypot(...lab(STICKY_COLORS[names[i]]).map((v, k) => v - lab(STICKY_COLORS[names[j]])[k]))
-      assert.ok(d >= 9, `${names[i]} / ${names[j]}: ${d.toFixed(1)} apart`)
+      assert.ok(d >= 30, `${names[i]} / ${names[j]}: ${d.toFixed(1)} apart`)
     }
   }
+  for (const pastel of ['Lemon', 'Peach', 'Blush', 'Lilac', 'Sky', 'Sage']) assert.ok(chroma(DEFAULT_SWATCHES.find((s) => s.name === pastel).colour) < 40, pastel)
   // Green and blue, the pair a board most often leans on, are well apart.
   assert.ok(Math.hypot(...lab(STICKY_COLORS.green).map((v, k) => v - lab(STICKY_COLORS.blue)[k])) >= 15)
 })
@@ -131,6 +146,28 @@ test('one size for every sticky of a picture: square, from 180 up to fit the wor
   assert.equal(stickySideFor(['a', 'b']), STICKY_SIZE.min)
   assert.equal(stickySideFor(['a', 'Quarantine every flaky end-to-end test by Friday and tell the team in the channel']), long)
   assert.equal(stickySideFor([]), STICKY_SIZE.min)
+  // As big as the board gives them (the photo's size, or the room in their columns), to a step, at most the largest.
+  assert.equal(stickySideFor(['a'], 220), 220)
+  assert.equal(stickySideFor(['a'], 229), 220)
+  assert.equal(stickySideFor(['a'], 120), STICKY_SIZE.min, 'never under the smallest')
+  assert.equal(stickySideFor(['a'], 900), STICKY_SIZE.max)
+  assert.equal(stickySideFor(['word '.repeat(40)], 200), stickySide('word '.repeat(40)), 'the words win when they need more')
+})
+
+test('the words on a board\'s stickies: a tenth of the side (18 to 28), smaller until every sticky\'s words fit', () => {
+  assert.equal(stickyFontFor(['Ship it'], 180), 18)
+  assert.equal(stickyFontFor(['Ship it'], 260), 26)
+  assert.equal(stickyFontFor(['Ship it'], 320), 28)
+  const long = 'Quarantine every flaky end-to-end test by Friday and tell the team'
+  const side = stickySideFor([long])
+  const size = stickyFontFor([long], side)
+  assert.ok(stickyFits(long, side, size) || size === STICKY_SIZE.fontSize)
+  assert.ok(!stickyFits(long, side, size + 1) || size === Math.min(STICKY_SIZE.maxFontSize, Math.round(side / 10)))
+  // The heading and the title written on the board, sized from the stickies: the title clearly the larger.
+  assert.equal(headingSize(260), 42)
+  assert.equal(titleSize(260), 62)
+  assert.ok(titleSize(180) >= headingSize(180) * 1.4 && headingSize(180) > stickyFontFor(['a'], 180))
+  assert.deepEqual(labelBox('Sprint 14 retro', 62), { width: Math.ceil(15 * 62 * 0.62) + 32, height: Math.round(62 * 1.35) + 16 })
 })
 
 test('what each shape is drawn as: on a whiteboard every note a sticky; elsewhere only what the agent called one', () => {
@@ -194,7 +231,7 @@ test('the answer is checked: roles and colors only from their lists; what the pi
 
 // ------------------------------------------------------------------ end to end: photo fixture -> slate
 
-test('the whiteboard photo fixture: every note a sticky in the photo\'s colors, one size, none covering another; frames, the label and the lines kept', () => {
+test('the whiteboard photo fixture: every note a sticky in the photo\'s colors, one size as the photo drew them, none covering another; frames, the headings and the lines kept', () => {
   const draft = draftOf(readAnswer(RETRO), { format: 'picture' })
   const slate = drawnNotes(importPlans(modelOf(draft), { label: 'picture' }))
   const notes = new Map(slate.nodes.map((n) => [n.options.text, n.options]))
@@ -202,6 +239,11 @@ test('the whiteboard photo fixture: every note a sticky in the photo\'s colors, 
   assert.equal(stickies.length, 8)
   for (const o of stickies) assertSticky(o)
   assert.equal(new Set(stickies.map((o) => `${o.width}x${o.height}`)).size, 1, 'one size')
+  assert.equal(new Set(stickies.map((o) => o.fontSize)).size, 1, 'one size of words')
+  // As big as the photo drew them (110 on its 1000 grid, 220 on the slate) or bigger: 260, as the columns have room for.
+  const side = stickies[0].width
+  assert.equal(side, 260)
+  assert.equal(stickies[0].fontSize, 26)
   for (let i = 0; i < stickies.length; i += 1) for (let j = i + 1; j < stickies.length; j += 1) assert.ok(!overlaps(stickies[i], stickies[j]), `${stickies[i].text} / ${stickies[j].text}`)
   // The photo's colors, mapped to the palette (a2 had only a hex fill: yellow).
   const color = (text) => notes.get(text).backgroundColor
@@ -217,22 +259,43 @@ test('the whiteboard photo fixture: every note a sticky in the photo\'s colors, 
   assert.ok(notes.get('Fewer pages at night').yPos > notes.get('Shipped the new onboarding on time').yPos)
   for (const [frame, members] of [['Went well', ['Shipped the new onboarding on time', 'Pairing on reviews', 'Fewer pages at night']], ['To improve', ['Flaky end-to-end tests', 'Too many meetings', 'Specs late']], ['Actions', ['Quarantine flaky tests by Friday', 'No-meeting Wednesdays']]]) {
     const f = notes.get(frame)
-    assert.equal(f.backgroundColor, '#f3f6fa', `${frame} keeps the frame look`)
+    assert.equal(f.backgroundColor, FRAME_STYLE.backgroundColor, `${frame} keeps the frame look`)
+    assert.equal(f.borderStyle, FRAME_STYLE.borderStyle, frame)
     assert.notEqual(f.filters?.vect, STICKY_EFFECT)
+    // Its heading as the board wrote it: at the top of the frame, a heading's size from the stickies, in the note font.
+    assert.equal(f.fontSize, headingSize(side), `${frame}: heading size`)
+    assert.ok(f.fontSize > stickies[0].fontSize * 1.5, `${frame}: larger than a sticky's words`)
+    assert.equal(f.textYAlign, 'top', frame)
+    assert.equal(f.fontFamily, NOTE_FONT, frame)
+    // Its stickies fill it as on the board: two side by side take most of its width (on the photo, 110 of 300 each).
+    assert.ok(side * 2 >= f.width * 0.66, `${frame}: ${side} stickies in ${f.width}`)
+    // Room above its stickies for its heading.
+    assert.ok(Math.min(...members.map((t) => notes.get(t).yPos)) - f.yPos >= f.fontSize * 1.5, `${frame}: heading clear of its stickies`)
     for (const m of members.map((t) => notes.get(t))) assert.ok(m.xPos >= f.xPos && m.yPos >= f.yPos && m.xPos + m.width <= f.xPos + f.width && m.yPos + m.height <= f.yPos + f.height, `${m.text} in ${frame}`)
   }
-  // The heading written on the board is words on the canvas, not a sticky.
+  // The board's title written on it is words on the canvas, not a sticky: clearly larger than the column headings,
+  // above the columns and over the middle one, where the photo has it.
   const title = notes.get('Sprint 14 retro')
   assert.equal(title.opacity, LABEL_STYLE.opacity)
   assert.equal(title.borderWidth, 0)
-  assert.equal(title.fontSize, LABEL_STYLE.fontSize)
+  assert.equal(title.fontSize, titleSize(side))
+  assert.ok(title.fontSize >= notes.get('Went well').fontSize * 1.4, 'the title clearly larger than the headings')
   assert.notEqual(title.filters?.vect, STICKY_EFFECT)
+  assert.ok(title.yPos + title.height <= notes.get('Went well').yPos, 'above the columns')
+  const middle = notes.get('To improve')
+  assert.ok(Math.abs(title.xPos + title.width / 2 - (middle.xPos + middle.width / 2)) < middle.width / 4, 'over the middle column')
+  assert.ok(title.width >= labelBox('Sprint 14 retro', title.fontSize).width, 'room for its words at its size')
   // The arrows are lines between the stickies, with their label.
   const id = (text) => slate.nodes.find((n) => n.options.text === text).options.id
-  const lines = slate.nodes.flatMap((n) => (n.relationships?.associations || []).map((a) => ({ from: a.parentId, to: a.childId, label: a.lineLabel ?? a.label })))
-  const joined = (a, b) => lines.some((l) => l.from === id(a) && l.to === id(b))
-  assert.ok(joined('Flaky end-to-end tests', 'Quarantine flaky tests by Friday'))
-  assert.ok(joined('Too many meetings', 'No-meeting Wednesdays'))
+  const lines = slate.nodes.flatMap((n) => (n.relationships?.associations || []).map((a) => ({ from: a.parentId, to: a.childId, label: a.lineLabel ?? a.label, type: a.lineType })))
+  const line = (a, b) => lines.find((l) => l.from === id(a) && l.to === id(b))
+  assert.ok(line('Flaky end-to-end tests', 'Quarantine flaky tests by Friday'))
+  assert.ok(line('Too many meetings', 'No-meeting Wednesdays'))
+  // The photo's "fix" stays on its line, and each line goes around the sticky in its straight way (Too many meetings,
+  // Quarantine), as the marker curved round them: never read as joining that sticky, its label never under one.
+  assert.equal(line('Flaky end-to-end tests', 'Quarantine flaky tests by Friday').label, 'fix')
+  assert.equal(line('Flaky end-to-end tests', 'Quarantine flaky tests by Friday').type, 'orthogonal')
+  assert.equal(line('Too many meetings', 'No-meeting Wednesdays').type, 'orthogonal')
   assert.equal(slate.nodes.length, 12, '8 stickies, 3 frames, 1 label: no line became a note')
 })
 
@@ -249,6 +312,11 @@ test('always, whatever the agent answered: no source, no roles, no color names, 
     assert.equal(color('No-meeting Wednesdays'), STICKY_COLORS.green)
     assert.equal(color('Too many meetings'), STICKY_COLORS.yellow, 'no color seen: yellow')
   }
+  // A line with nothing in its straight way keeps the slate's own line (no routing forced on it).
+  const asDrawn = drawnNotes(importPlans(modelOf(draft), { label: 'picture' }))
+  const types = asDrawn.nodes.flatMap((n) => n.relationships?.associations ?? []).map((a) => a.lineType)
+  assert.equal(types.length, 2)
+  for (const type of types) assert.notEqual(type, 'orthogonal')
 })
 
 test('stickies stacked on the board (drawn on top of one another) are set side by side without blowing the drawing up', () => {

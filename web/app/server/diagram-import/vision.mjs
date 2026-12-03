@@ -16,7 +16,7 @@ import { decodeEntities } from './xml.mjs'
 import { withBudget } from './budget.mjs'
 import { promptText } from '../ai-control/prompts/index.mjs'
 import { textOf, toolCallOf } from '../ai-control/fixtures/answer.mjs'
-import { LABEL_STYLE, PICTURE_SOURCES, SHAPE_ROLES, STICKY_COLOR_NAMES, STICKY_SHAPE, STICKY_SIZE, lookOf, stickyColorOf, stickyNoteStyle, stickySideFor } from './sticky.mjs'
+import { PICTURE_SOURCES, SHAPE_ROLES, STICKY_COLOR_NAMES, STICKY_SHAPE, STICKY_SIZE, boardFrameStyle, headingSize, labelBox, labelStyle, lookOf, stickyColorOf, stickyFontFor, stickyNoteStyle, stickySideFor, titleSize } from './sticky.mjs'
 import { noteSize } from '../../imports/api/common/mermaid/layout.mjs'
 
 export const PICTURE_FEATURE = 'picture-diagram'
@@ -341,6 +341,15 @@ export function draftOf(raw, { format } = {}) {
   }
 }
 
+const linesOf = (draft) => draft.lines.map((l) => ({
+  from: l.from,
+  to: l.to,
+  ...(l.label && { label: l.label }),
+  ...(l.dashed && { dashed: true }),
+  endArrow: l.arrow !== 'none',
+  startArrow: l.arrow === 'both',
+}))
+
 // How far apart a picture's stickies may be pushed so that, all one size, none covers another.
 const MAX_SPREAD = 4
 
@@ -354,9 +363,9 @@ function centeredOn(note, width, height) {
 /**
  * A positioned picture's notes once its stickies are one size: moved apart from the drawing's top left
  * (one factor for the whole drawing, so it keeps its shape) until no two stickies overlap, then each frame
- * grown to hold what is inside it.
+ * grown to hold what is inside it, with room at its top for its heading (head).
  */
-function spread(notes, draft, looks, side) {
+function spread(notes, draft, looks, side, head) {
   const center = (n) => ({ x: n.x + n.width / 2, y: n.y + n.height / 2 })
   const stickies = notes.filter((n) => looks.get(n.key) === 'sticky').map(center)
   const need = side + STICKY_SIZE.gap
@@ -389,14 +398,14 @@ function spread(notes, draft, looks, side) {
     }
     settled.push(n)
   }
-  // Each frame holds what is inside it (inner frames first: twice, so a frame in a frame is held too).
+  // Each frame holds what is inside it below its heading (inner frames first: twice, so a frame in a frame is held too).
   const byKey = new Map(moved.map((n) => [n.key, n]))
   for (let pass = 0; pass < 2; pass += 1) {
     for (const frame of moved.filter((n) => n.frame)) {
       const inside = draft.shapes.filter((s) => s.in === frame.key).map((s) => byKey.get(s.id)).filter(Boolean)
       if (!inside.length) continue
       const left = Math.min(frame.x, ...inside.map((m) => m.x - STICKY_SIZE.gap))
-      const top = Math.min(frame.y, ...inside.map((m) => m.y - STICKY_SIZE.gap * 2))
+      const top = Math.min(frame.y, ...inside.map((m) => m.y - STICKY_SIZE.gap - head))
       const right = Math.max(frame.x + frame.width, ...inside.map((m) => m.x + m.width + STICKY_SIZE.gap))
       const bottom = Math.max(frame.y + frame.height, ...inside.map((m) => m.y + m.height + STICKY_SIZE.gap))
       Object.assign(frame, { x: left, y: top, width: right - left, height: bottom - top })
@@ -406,31 +415,116 @@ function spread(notes, draft, looks, side) {
 }
 
 /**
- * Each note in its look (sticky.mjs): a sticky as the + menu's Sticky Note in its color, every sticky of
- * the picture one size; a label as words on the canvas; a frame and a drawn shape as they were. A
- * positioned drawing keeps each note's middle where it was drawn and moves its stickies apart.
+ * The board's title among its labels: the label that reads as the draft's title, else the one written highest
+ * when it sits on no frame and above everything else on the board. Undefined when there is none.
  */
-function wearLooks(draft, notes, positioned) {
+function titleOf(draft, looks) {
+  const labels = draft.shapes.filter((s) => looks.get(s.id) === 'label')
+  const same = (a, b) => String(a ?? '').trim().toLowerCase() === String(b ?? '').trim().toLowerCase()
+  const named = labels.find((s) => same(s.text, draft.title))
+  if (named) return named.id
+  const top = labels.filter((s) => !s.in && s.y !== undefined).sort((a, b) => a.y - b.y)[0]
+  if (!top) return undefined
+  const below = draft.shapes.filter((s) => s.id !== top.id && s.y !== undefined)
+  return below.every((s) => s.y >= top.y + (top.height || 0)) ? top.id : undefined
+}
+
+/** Whether the segment from a to b passes through the box (grown by pad on every side; a negative pad shrinks it). */
+function crosses(a, b, box, pad) {
+  const [x0, y0, x1, y1] = [box.x - pad, box.y - pad, box.x + box.width + pad, box.y + box.height + pad]
+  const d = { x: b.x - a.x, y: b.y - a.y }
+  // Liang-Barsky: the part of the segment (0 to 1) inside each of the box's four sides, narrowed side by side.
+  const sides = [[-d.x, a.x - x0], [d.x, x1 - a.x], [-d.y, a.y - y0], [d.y, y1 - a.y]]
+  const kept = sides.reduce((span, [p, q]) => {
+    if (!span) return null
+    if (p === 0) return q < 0 ? null : span
+    const t = q / p
+    const next = p < 0 ? { lo: Math.max(span.lo, t), hi: span.hi } : { lo: span.lo, hi: Math.min(span.hi, t) }
+    return next.lo > next.hi ? null : next
+  }, { lo: 0, hi: 1 })
+  return Boolean(kept)
+}
+
+/**
+ * A positioned board's lines, kept with their labels: a line whose straight way runs through the middle of another note (a sticky
+ * between the two it joins, as on a board where the marker curved round it) goes around the notes in its way (the
+ * engine's orthogonal line), so it never reads as joining that note and its label is never hidden under one.
+ */
+function routedLines(lines, notes) {
+  const byKey = new Map(notes.map((n) => [n.key, n]))
+  const middle = (n) => ({ x: n.x + n.width / 2, y: n.y + n.height / 2 })
+  return lines.map((line) => {
+    const [from, to] = [byKey.get(line.from), byKey.get(line.to)]
+    if (!from || !to || from.frame || to.frame) return line
+    // In its way: through the middle of another note (its middle half each way), not grazing a corner.
+    const inWay = notes.some((n) => !n.frame && n !== from && n !== to && crosses(middle(from), middle(to), n, -Math.min(n.width, n.height) / 4))
+    return inWay ? { ...line, lineType: 'orthogonal' } : line
+  })
+}
+
+/**
+ * The side the stickies come in at on a positioned board: their typical (middle) side as the picture drew them, or
+ * larger when their frames have room, so a column's stickies fill it: in each frame, its widest row of stickies
+ * shares its width with a gap between and round them; the tightest frame sets the size. 0 when nothing says.
+ */
+function boardSide(notes, draft, looks) {
+  const stickies = notes.filter((n) => looks.get(n.key) === 'sticky' && n.width && n.height)
+  const sides = stickies.map((n) => (n.width + n.height) / 2).sort((a, b) => a - b)
+  const drawn = sides.length ? sides[Math.floor(sides.length / 2)] : 0
+  const byKey = new Map(stickies.map((n) => [n.key, n]))
+  const rooms = notes.filter((n) => n.frame && n.width).map((frame) => {
+    const inside = draft.shapes.filter((s) => s.in === frame.key).map((s) => byKey.get(s.id)).filter(Boolean)
+    if (!inside.length) return Infinity
+    // A row: the stickies whose middles sit within half a sticky of one another, top to bottom.
+    const rows = [...inside].sort((a, b) => a.y + a.height / 2 - (b.y + b.height / 2)).reduce((all, n) => {
+      const row = all.at(-1)
+      if (row && Math.abs(n.y + n.height / 2 - row.middle) < n.height / 2) row.count += 1
+      else all.push({ middle: n.y + n.height / 2, count: 1 })
+      return all
+    }, [])
+    const across = Math.max(...rows.map((r) => r.count))
+    return (frame.width - (across + 1) * STICKY_SIZE.gap) / across
+  })
+  const room = Math.min(...rooms)
+  return Number.isFinite(room) ? Math.max(drawn, Math.floor(room / STICKY_SIZE.step) * STICKY_SIZE.step) : drawn
+}
+
+/**
+ * Each note in its look (sticky.mjs): a sticky as the + menu's Sticky Note in its color, every sticky of the
+ * picture one size (as big as the photo drew them, or their words need); a label as words on the canvas, the
+ * board's title larger than its headings; on a whiteboard, a frame's heading as large as the board's other
+ * headings; a drawn shape as it was. A positioned drawing keeps each note's middle where it was drawn, moves its
+ * stickies apart and routes a line around the notes in its way. → { notes, lines }
+ */
+function wearLooks(draft, notes, lines, positioned) {
   const shapes = new Map(draft.shapes.map((s) => [s.id, s]))
   const looks = new Map(draft.shapes.map((s) => [s.id, lookOf(s, draft.source)]))
-  if (![...looks.values()].some((look) => look === 'sticky' || look === 'label')) return notes
-  const side = stickySideFor(notes.filter((n) => looks.get(n.key) === 'sticky').map((n) => n.text))
+  if (![...looks.values()].some((look) => look === 'sticky' || look === 'label')) return { notes, lines }
+  const texts = notes.filter((n) => looks.get(n.key) === 'sticky').map((n) => n.text)
+  const side = stickySideFor(texts, positioned ? boardSide(notes, draft, looks) : 0)
+  const fontSize = stickyFontFor(texts, side)
+  const heading = headingSize(side)
+  const title = titleOf(draft, looks)
+  const board = draft.source === 'whiteboard'
   const dressed = notes.map((note) => {
     const look = looks.get(note.key)
+    if (look === 'frame' && board && positioned) return { ...note, slateStyle: boardFrameStyle(heading) }
     if (look !== 'sticky' && look !== 'label') return note
     // The paper is the sticky color, so the fill the picture showed is not kept as a fill of its own.
     const rest = { ...note }
     delete rest.fill
-    const size = look === 'sticky' ? { width: side, height: side } : noteSize(note.text, 'rectangle')
-    const slateStyle = look === 'sticky' ? stickyNoteStyle(stickyColorOf(shapes.get(note.key))) : { ...LABEL_STYLE }
+    const wordSize = note.key === title ? titleSize(side) : heading
+    const size = look === 'sticky' ? { width: side, height: side } : labelBox(note.text, wordSize)
+    const slateStyle = look === 'sticky' ? stickyNoteStyle(stickyColorOf(shapes.get(note.key)), fontSize) : labelStyle(wordSize)
     const shape = look === 'sticky' ? STICKY_SHAPE : 'rectangle'
     if (!positioned) return { ...rest, shape, slateStyle, size }
     return { ...rest, shape, slateStyle, ...size, ...centeredOn(note, size.width, size.height) }
   })
-  if (!positioned) return dressed
+  if (!positioned) return { notes: dressed, lines }
   // A positioned note the drawing gave no size keeps the size graph.mjs fits to its words: measured here to move it.
   const sized = dressed.map((n) => (n.width && n.height ? n : { ...n, ...noteSize(n.text, n.shape) }))
-  return spread(sized, draft, looks, side)
+  const placed = spread(sized, draft, looks, side, board ? Math.round(heading * 1.5) : STICKY_SIZE.gap)
+  return { notes: placed, lines: routedLines(lines, placed) }
 }
 
 /**
@@ -471,10 +565,10 @@ export function modelOf(draft) {
         ...(s.frame && { frame: true }),
       }
     })
-    return { type: 'graph', title: draft.title, positioned: true, notes: wearLooks(draft, notes, true), lines: linesOf(draft), warnings }
+    return { type: 'graph', title: draft.title, positioned: true, ...wearLooks(draft, notes, linesOf(draft), true), warnings }
   }
   const frames = draft.shapes.filter((s) => s.frame)
-  const notes = wearLooks(draft, draft.shapes.filter((s) => !s.frame).map((s) => ({ key: s.id, text: s.text.trim(), shape: s.shape, ...(s.fill && { fill: s.fill }) })), false)
+  const { notes } = wearLooks(draft, draft.shapes.filter((s) => !s.frame).map((s) => ({ key: s.id, text: s.text.trim(), shape: s.shape, ...(s.fill && { fill: s.fill }) })), [], false)
   const groups = frames.map((f) => ({ key: f.id, title: f.text, members: draft.shapes.filter((s) => s.in === f.id).map((s) => s.id) })).filter((g) => g.members.length)
   const frameIds = new Set(frames.map((f) => f.id))
   return {
@@ -482,15 +576,6 @@ export function modelOf(draft) {
     notes, lines: linesOf(draft).filter((l) => !frameIds.has(l.from) && !frameIds.has(l.to)), groups, warnings,
   }
 }
-
-const linesOf = (draft) => draft.lines.map((l) => ({
-  from: l.from,
-  to: l.to,
-  ...(l.label && { label: l.label }),
-  ...(l.dashed && { dashed: true }),
-  endArrow: l.arrow !== 'none',
-  startArrow: l.arrow === 'both',
-}))
 
 /** The plan a person reads before anything is drawn: what it is, how big, and the agent's questions. */
 export function planOf(draft) {

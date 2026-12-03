@@ -34,13 +34,16 @@ function lineStyle(line) {
   if (line.label) style.label = String(line.label).slice(0, 500)
   if (line.dashed) style.lineDash = 'dashed'
   else if (line.dotted) style.lineDash = 'dotted'
+  // A reader that routes a line (a picture's line around the notes in its way, diagram-import/vision.mjs) keeps it.
+  if (line.lineType === 'orthogonal') style.lineType = 'orthogonal'
   return style
 }
 
 function noteLook(note) {
-  if (note.frame) return { ...FRAME_STYLE }
-  // A reader that names the whole look (a picture's sticky notes and labels, diagram-import/sticky.mjs) gets it as it is.
+  // A reader that names the whole look (a picture's sticky notes, labels and board frames, diagram-import/sticky.mjs)
+  // gets it as it is; any other frame the frame look.
   if (note.slateStyle) return { ...note.slateStyle }
+  if (note.frame) return { ...FRAME_STYLE }
   if (note.textOnly) return { backgroundColor: '#ffffff', borderWidth: 0, foregroundColor: note.color || '#1f2933', opacity: 0 }
   return {
     // A shape with a border or font color but no fill is white, as its tool drew it; one with neither takes the new-note look.
