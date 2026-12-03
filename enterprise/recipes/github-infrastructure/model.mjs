@@ -63,6 +63,10 @@ export function buildInfraModel({ repo, sha = null, facts }) {
       region: b.attrs?.region || b.attrs?.location || b.attrs?.zone || b.attrs?.datacenter || null,
       size: b.attrs?.size || b.attrs?.server_type || b.attrs?.plan || b.attrs?.instance_type || b.attrs?.machine_type || b.attrs?.flavor_name || null,
       ...(b.attrs?.engine && { engine: b.attrs.engine }),
+      // a name Terraform fills in (drift matches it as a pattern, never by the block's label), and a
+      // block that makes any number of resources (count, for_each)
+      ...(b.namePattern && { namePattern: b.namePattern }),
+      ...(b.many && { many: true }),
     }
     // a managed Redis or Valkey is a cache, not a database
     if (r.kind === 'database' && /redis|valkey|memcache/i.test(`${r.engine || ''} ${r.type}`)) Object.assign(r, { kind: 'cache', role: 'cache' })

@@ -586,6 +586,8 @@ export function recipeActions(service) {
       ...people,
       ...write,
       id: 'recipes.clouds.connect',
+      // no idempotency record: its request fingerprint would keep a trace of the key for 24 hours
+      idempotency: 'none',
       title: 'Connect a cloud with a read-only key',
       description: 'For Living architecture: infrastructure, a cloud read with an API key instead of a sign-in (Hetzner Cloud: a token with Read permission). The key is checked with one read, kept sealed, and never shown again. In the app only.',
       scope: 'recipes:write',

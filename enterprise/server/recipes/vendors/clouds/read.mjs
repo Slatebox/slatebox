@@ -146,13 +146,26 @@ function listIn(answer) {
   return find(dataOf(answer), 0) || []
 }
 
+// What a cloud makes on its own for something else (never drift, drift.mjs): a managed Kubernetes
+// cluster's nodes (DigitalOcean tags them k8s), the volumes and load balancers a cluster asks for
+// (pvc-<uuid>, DigitalOcean's a<32 hex>, Hetzner's hcloud-ccm labels), autoscaled node groups.
+const AUTO_NAME = /^(pvc-[0-9a-f]{8}-|a[0-9a-f]{31}$)/i
+const AUTO_TAG = /^(k8s(:|$)|kubernetes(:|$)|vke(-|:|$))/i
+const AUTO_LABEL = /hcloud-ccm|node-group|cluster-autoscaler|kubernetes|k8s/i
+export function madeByCloud(o) {
+  if (!o || typeof o !== 'object') return false
+  if (AUTO_NAME.test(`${o.name ?? o.label ?? ''}`)) return true
+  if (Array.isArray(o.tags) && o.tags.some((t) => AUTO_TAG.test(`${typeof t === 'object' ? t?.name ?? '' : t}`))) return true
+  return Boolean(o.labels && typeof o.labels === 'object' && !Array.isArray(o.labels) && Object.keys(o.labels).some((k) => AUTO_LABEL.test(k)))
+}
+
 /** The resources an answer holds: the first list of objects found (at most 3 deep), as names only. */
 export function resourcesIn(answer, kind) {
   return listIn(answer).slice(0, READ_LIMITS.resourcesPerKind).map((o) => {
     if (!o || typeof o !== 'object') return null
     const name = clean(o.name ?? o.label ?? o.hostname ?? o.display_name ?? o.displayName ?? o.id ?? o.uuid)
     const id = clean(o.id ?? o.uuid ?? o.urn ?? name)
-    return name ? { id, kind: o.engine && /redis|valkey/i.test(o.engine) ? 'cache' : kind, name, region: regionOf(o), status: clean(o.status ?? o.state) } : null
+    return name ? { id, kind: o.engine && /redis|valkey/i.test(o.engine) ? 'cache' : kind, name, region: regionOf(o), status: clean(o.status ?? o.state), ...(madeByCloud(o) && { auto: true }) } : null
   }).filter(Boolean)
 }
 
@@ -267,7 +280,9 @@ export async function readHetzner(get, { regions = [] } = {}) {
         const region = `${o.datacenter?.location?.name ?? o.location?.name ?? o.home_location?.name ?? o.assignee_type ?? ''}` || null
         if (regions.length && region && !regions.includes(region)) continue
         const name = clean(o.name ?? o.ip ?? o.id)
-        if (name) resources.push({ id: clean(o.id), kind, name, region: clean(region), status: clean(o.status) })
+        // a primary IP made with its server (auto_delete) is the server's, never drift
+        const auto = madeByCloud(o) || (path === 'primary_ips' && o.auto_delete === true)
+        if (name) resources.push({ id: clean(o.id), kind, name, region: clean(region), status: clean(o.status), ...(auto && { auto: true }) })
       }
       if (!body?.meta?.pagination?.next_page) break
     }

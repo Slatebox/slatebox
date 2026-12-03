@@ -38,6 +38,8 @@ export function infraPath(path) {
 // ---- Terraform ---------------------------------------------------------------------------------
 
 // the plain attributes that say what and where (never a value that could be a secret)
+// the attributes a resource is named by in its cloud, first found wins (model.mjs labels it so)
+export const TF_NAME_ATTRS = Object.freeze(['name', 'cluster_name', 'bucket', 'domain'])
 const TF_ATTRS = ['name', 'region', 'location', 'zone', 'size', 'server_type', 'plan', 'instance_type', 'machine_type', 'image', 'engine', 'version', 'cluster_name', 'node_count', 'datacenter', 'flavor_name', 'service_name', 'domain', 'bucket', 'project']
 
 /** The body of the block whose opening brace is at `open`, by brace depth (strings skipped). */
@@ -79,14 +81,31 @@ export function terraformFacts(path, text) {
     const body = blockBody(source, m.index + m[0].length - 1)
     const id = m[1] === 'module' ? `module.${m[2]}` : `${m[2]}.${m[3]}`
     const attrs = {}
+    // a name the cloud sees only once Terraform fills it in ("${var.env}-web", var.name): kept as a
+    // pattern of its plain parts ("*-web", "*"), so drift never takes the block's own label for it
+    let namePattern = null
+    let named = false
+    let many = false
     for (const line of topLines(body)) {
+      if (/^\s*(count|for_each)\s*=/.test(line)) many = true
       const a = line.match(/^\s*([a-z_]+)\s*=\s*"([^"$]*)"\s*$/)
-      if (a && TF_ATTRS.includes(a[1]) && plain(a[2])) attrs[a[1]] = a[2]
+      if (a && TF_ATTRS.includes(a[1]) && plain(a[2])) {
+        attrs[a[1]] = a[2]
+        if (!named && TF_NAME_ATTRS.includes(a[1])) named = true
+        continue
+      }
+      const v = line.match(/^\s*([a-z_]+)\s*=\s*(.+?)\s*$/)
+      if (v && !named && TF_NAME_ATTRS.includes(v[1])) {
+        named = true
+        const quoted = v[2].match(/^"(.*)"$/)
+        const parts = quoted ? quoted[1].split(/\$\{[^}]*\}/) : null
+        namePattern = parts && parts.every((p) => p === '' || NAME.test(p)) ? parts.join('*').replace(/\*+/g, '*') : '*'
+      }
     }
     const refs = new Set()
     for (const r of body.matchAll(/\b(module\.[\w-]+|[a-z][a-z0-9]*_[\w]+\.[\w-]+)\./g)) if (!/^(var|local|data)\./.test(r[1])) refs.add(r[1])
     const from = m[1] === 'module' ? body.match(/^\s*source\s*=\s*"([^"]+)"/m)?.[1] ?? null : null
-    blocks.push({ id, type: m[1] === 'module' ? 'module' : m[2], name: m[1] === 'module' ? m[2] : m[3], attrs, refs: [...refs].filter((r) => r !== id).sort(), ...(from && plain(from) && { source: from }), file: path })
+    blocks.push({ id, type: m[1] === 'module' ? 'module' : m[2], name: m[1] === 'module' ? m[2] : m[3], attrs, refs: [...refs].filter((r) => r !== id).sort(), ...(from && plain(from) && { source: from }), ...(namePattern && { namePattern }), ...(many && { many: true }), file: path })
   }
   return blocks.length ? { terraform: blocks } : {}
 }
