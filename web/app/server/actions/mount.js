@@ -82,7 +82,7 @@ import { auditService, mountAuditExport } from '../audit/meteor'
 import { signOutUrl as ssoSignOutUrl, startTry as startSsoTry, teamSso } from '../sso'
 import { teamPerson } from '../common/team-person'
 import { projectOrganizer, projectsCore } from '../projects/meteor'
-import { projectAccess } from '../projects/access-meteor'
+import { projectAccess, slateInArchive } from '../projects/access-meteor'
 import { checkPlacement } from '../projects/place.mjs'
 import { attestations, mountAttestationRoutes } from '../attestations/meteor'
 import { feedbackService } from '../feedback/meteor'
@@ -156,6 +156,8 @@ export const deps = {
       users: Meteor.users.rawCollection(),
       generateKey: () => Random.id(8),
       appOrigin,
+      // last term's class: no new invitation for its slates (a read-only archive)
+      inArchive: slateInArchive,
     }),
     createPrivateSlate: createPrivateSlateOperation({
       ...store,

@@ -835,11 +835,15 @@ export function createRosterService({ stores, io }) {
       kept.set(row._id, _id)
       pending.push({ _id, ownerId: teacher._id, orgId: to.orgId, rootId: to.projectId, parentId: kept.get(row.parentId), depth: row.depth || 1, name: row.name, description: row.description || '', color: row.color ?? null, created: at(), lastSaved: at(), sharingRevision: 0, recipesPaused: false })
     }
-    // a student's slates stay where they are: only work by people who are not student accounts is copied
+    // only the teacher's and the class's co-teachers' own slates are copied: never a student's, nor anyone else's
+    // (a guest, a deleted account, someone the class was shared with), so a student account is never even looked up
+    const coTeachers = (from.coTeacherIds || []).length
+      ? (await identities.find({ connectionId: from.connectionId, externalId: { $in: from.coTeacherIds } }).toArray()).map((row) => row.userId).filter(Boolean)
+      : []
+    const staff = new Set([principal.userId, ...coTeachers])
+    const notStudents = new Set((await users.find({ _id: { $in: [...staff] }, 'classroom.student': { $ne: true } }, { projection: { _id: 1 } }).toArray()).map((u) => u._id))
     const inside = await slates.find({ projectId: { $in: [...kept.keys()] } }).toArray()
-    const owners = [...new Set(inside.map((slate) => slate.userId).filter(Boolean))]
-    const studentIds = new Set((await users.find({ _id: { $in: owners }, 'classroom.student': true }, { projection: { _id: 1 } }).toArray()).map((u) => u._id))
-    const copying = inside.filter((slate) => slate.userId && !studentIds.has(slate.userId))
+    const copying = inside.filter((slate) => slate.userId && staff.has(slate.userId) && notStudents.has(slate.userId))
     if (copying.length + pending.length > COPY_FORWARD_MAX) refuse(409, 'too_many', `A class copies forward at most ${COPY_FORWARD_MAX} slates and folders at once.`)
     // marked first, so a second copy of the same class (a double click, a retry) is refused, not doubled
     const marked = await classes.updateOne({ _id: to._id, copiedFrom: { $ne: from._id } }, { $push: { copiedFrom: from._id } })

@@ -382,6 +382,8 @@ test('copy forward: the teacher\'s slates and folders into this term\'s class, n
   await w.stores.slates.insertOne({ _id: 'cells', userId: teacher, projectId: 'unit1', options: { name: 'Cells' } })
   await w.stores.slates.insertOne({ _id: 'rubric', userId: aide, projectId: bio.projectId, options: { name: 'Rubric' } })
   await w.stores.slates.insertOne({ _id: 'maya-work', userId: maya, projectId: 'unit1', options: { name: 'My cell' } })
+  // a slate by someone who is neither the teacher nor a co-teacher (no account any more, or a guest): never copied
+  await w.stores.slates.insertOne({ _id: 'stranger', userId: 'gone-account', projectId: bio.projectId, options: { name: 'Not ours' } })
   w.tick(Date.parse('2027-01-17T00:00:00Z') - w.at())
   await w.service.sweep()
   // the new term's class (the teacher's own, typed in)
@@ -397,13 +399,14 @@ test('copy forward: the teacher\'s slates and folders into this term\'s class, n
   assert.deepEqual(copies.map((slate) => slate.copiedFrom).sort(), ['cells', 'lesson', 'rubric'])
   assert.ok(copies.every((slate) => slate.userId === teacher), 'the copies are the teacher\'s')
   assert.ok(!copies.some((slate) => slate.copiedFrom === 'maya-work'), 'a student\'s work is never copied')
+  assert.ok(!copies.some((slate) => slate.copiedFrom === 'stranger'), 'only the teacher\'s and co-teachers\' slates are copied')
   // the folder came along, under the new class, and its slate is in it
   const unit = await w.stores.projects.findOne({ rootId: spring.projectId, name: 'Unit 1' })
   assert.ok(unit && unit.parentId === spring.projectId)
   assert.equal(copies.find((slate) => slate.copiedFrom === 'cells').projectId, unit._id)
   assert.equal(copies.find((slate) => slate.copiedFrom === 'lesson').projectId, spring.projectId)
   // last term's class is as it was
-  assert.equal(w.stores.slates.all().filter((slate) => slate.projectId === bio.projectId || slate.projectId === 'unit1').length, 4)
+  assert.equal(w.stores.slates.all().filter((slate) => slate.projectId === bio.projectId || slate.projectId === 'unit1').length, 5)
   assert.equal(await w.access.roleFor({ _id: teacher }, spring.projectId), 'owner')
   // once: a second copy (a retry, a double click) is refused, not doubled
   await assert.rejects(w.service.copyForward({ kind: 'person', userId: teacher }, { fromClassId: bio._id, toClassId: spring.classId }), (e) => e.code === 'already_copied')

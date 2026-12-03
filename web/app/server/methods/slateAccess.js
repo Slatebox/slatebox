@@ -7,7 +7,7 @@ import { Random } from 'meteor/random'
 import { MongoInternals } from 'meteor/mongo'
 import { Meteor } from 'meteor/meteor'
 import { audit } from '../audit/recorder.mjs'
-import { slateProjectRoleOf } from '../projects/access-meteor'
+import { slateInArchive, slateProjectRoleOf } from '../projects/access-meteor'
 import { projectCan } from '../../imports/api/common/project-roles.mjs'
 import { SlateLinkSecrets } from '../link-protection/meteor'
 import { withMembers } from '../teams/memberships.mjs'
@@ -63,6 +63,14 @@ async function logSharing(slateId, entry) {
   })
 }
 
+// Last term's class is a read-only archive (projects/project-access.mjs): its slates are opened to nobody new, its
+// owner included; sharing may only be taken away.
+const ARCHIVE_SHARING = 'This slate is in a class from a past term and is read-only. Copy it forward from Classes to share it.'
+async function refuseInArchive(slateId) {
+  const board = await Slates.findOneAsync({ _id: slateId }, { fields: { _id: 1, projectId: 1 } })
+  if (board?.projectId && await slateInArchive(board)) throw new Meteor.Error('read-only', ARCHIVE_SHARING)
+}
+
 async function changeSharing(slateId, userId, change) {
   const boards = Slates.rawCollection()
   const grants = SlateAccess.rawCollection()
@@ -85,6 +93,7 @@ method[CONSTANTS.methods.slateAccess.configureLink] = async function ({ slateId,
   // The owner, or the owner or a manager of the slate's project (as the owner's change).
   const ownerId = await linkOwnerFor(slateId, this.userId)
   if (!ownerId) throw new Meteor.Error('unavailable', 'Only the owner can change sharing.')
+  if (!initialize && type !== 'private') await refuseInArchive(slateId)
   // a student account (Slatebox Classes) never opens a slate to a link or to everyone
   if (!initialize && type !== 'private') {
     const me = await Meteor.users.findOneAsync({ _id: this.userId }, { fields: { classroom: 1 } })
@@ -106,6 +115,7 @@ method[CONSTANTS.methods.slateAccess.configureMember] = async function ({ slateI
       !Object.values(CONSTANTS.slateAccessPermissions).some(entry => entry.id === permission)) {
     throw new Meteor.Error('invalid-member', 'Choose a teammate and an access level.')
   }
+  if (permission !== 'NONE') await refuseInArchive(slateId)
   await changeSharing(slateId, ownerId, async ({ board, grants, session }) => {
     const users = Meteor.users.rawCollection()
     const account = await users.findOne({ _id: ownerId }, { projection: { orgId: 1 }, session })

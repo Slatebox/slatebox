@@ -51,6 +51,27 @@ test('invite commands and published schema require explicit role, generation and
   assert.equal(del.parameters.find((p) => p.name === 'inviteId').in, 'path')
 })
 
+test('last term\'s class (a read-only archive): no new invitation for its slates, its owner included', async () => {
+  const touched = []
+  const board = { _id: 'slate', shareId, userId: 'owner', projectId: 'class-fall', options: { isPrivate: true } }
+  const run = createSlateInviteOperation({
+    users: { findOne: async () => ({ _id: 'owner' }) },
+    slates: {
+      findOne: async (query) => (query.shareId === shareId && query.userId === 'owner' ? board : null),
+      updateOne: async () => { touched.push('slates'); return { matchedCount: 1 } },
+    },
+    grants: new Proxy({}, { get: () => async () => { touched.push('grants'); return null } }),
+    runs: { findOne: async () => null, insertOne: async () => { touched.push('runs') } },
+    withTransaction: (f) => f(null),
+    generateKey: () => 'k',
+    appOrigin: () => 'https://operator.example',
+    inArchive: async (slate) => slate.projectId === 'class-fall',
+  })
+  await assert.rejects(run(issue), { status: 409, code: 'read_only' })
+  await assert.rejects(run({ ...issue, body: { role: 'edit' }, key: 'edit' }), { code: 'read_only' })
+  assert.deepEqual(touched, [], 'nothing is written for an archived slate')
+})
+
 // Restated (P02): the route is mounted from the registry, and a token without slates:share
 // now gets 403 insufficient_scope (it was 401, when the scope was checked as authentication).
 test('a token with read and write only cannot reach invite handling; DELETE rejects bodies', async (t) => {

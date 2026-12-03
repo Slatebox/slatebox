@@ -28,6 +28,9 @@ export function createSlateInviteOperation({
   withTransaction,
   generateKey,
   appOrigin,
+  // (board) -> whether the slate sits in a read-only archive (last term's class, projects/access-meteor.js
+  // slateInArchive): an invitation is never made for it, only withdrawn
+  inArchive = null,
   now = Date.now,
 }) {
   return async function manage({
@@ -85,10 +88,16 @@ export function createSlateInviteOperation({
         )
       const owner = { shareId, userId: token.userId }
       const board = await slates.findOne(owner, {
-        projection: { orgId: 1, options: 1 },
+        projection: { orgId: 1, options: 1, projectId: 1 },
         session,
       })
       if (!board) throw unavailable()
+      if (!revoke && inArchive && board.projectId && (await inArchive(board)))
+        throw problem(
+          409,
+          'read_only',
+          'This slate is in a class from a past term and is read-only. Copy it forward from Classes to share it.'
+        )
       const prior = await runs.findOne(receiptKey, { session })
       const visibility = sharingVisibility(board)
       const identity = { slateId: board._id, type: 'unlisted', userId: null }
