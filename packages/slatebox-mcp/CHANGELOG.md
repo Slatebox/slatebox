@@ -13,6 +13,13 @@ release's highlights.
 
 ## [Unreleased]
 
+## [0.6.11] - 2026-12-03
+
+### Fixed
+
+- **mcp-apps:** show_slate opens readable; mind maps drawn on both sides of the root ([d117379c](https://github.com/Slatebox/slatebox/commit/d117379c8849e2875ed3428a40887736da2179a4))
+- **mcp-apps:** show_slate opens large maps on a branch, sizes its inline frame to the slate, draws notes' own outlines ([62187872](https://github.com/Slatebox/slatebox/commit/621878725f258a8fa37f79f854045bd48221bdcc))
+
 ## [0.6.10] - 2026-12-03
 
 ### Fixed
@@ -306,7 +313,8 @@ First npm release of `slatebox-mcp`: read, add, update, delete, connect and arra
 authenticated Slatebox API (see 1.3.21 in the [app changelog](../../CHANGELOG.md)). It was published
 from history that predates the public repository, so it is not tagged here.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.6.10...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.6.11...HEAD
+[0.6.11]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.6.10...slatebox-mcp%400.6.11
 [0.6.10]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.6.9...slatebox-mcp%400.6.10
 [0.6.9]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.6.8...slatebox-mcp%400.6.9
 [0.6.8]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.6.7...slatebox-mcp%400.6.8
