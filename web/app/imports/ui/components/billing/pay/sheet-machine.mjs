@@ -51,6 +51,7 @@ export const initialSheet = Object.freeze({
   job: null, // Manage: the action running ('to-year' | 'to-month' | 'keep-year' | 'stop' | 'keep' | 'bank')
   notice: null, // Manage: what the last action did, in words
   bank: null, // Manage: a payment waiting for the bank's confirmation ('card'), run when the pane opens
+  touched: false, // something was typed in the card field (the pay funnel's close stage, pay-funnel.mjs); never the card itself
 })
 
 /** Whether close, Esc, the backdrop and a swipe may close the sheet. */
@@ -138,6 +139,10 @@ export function sheetReducer(state = initialSheet, event = {}) {
     case 'change':
       if (!['ready', 'preparing', 'blocked'].includes(state.stage) || !state.request) return state
       return fresh(state, { stage: state.hosted ? 'ready' : 'preparing', choice: event.choice, attemptId: event.attemptId, session: state.hosted ? state.session : null, blocked: null, renewed: false })
+    case 'card-touched':
+      // the card field is no longer empty: said once per pane, for the pay funnel only
+      if (state.touched || !['ready', 'confirming'].includes(state.stage)) return state
+      return { ...state, touched: true }
     case 'pay':
       if (state.stage !== 'ready') return state
       return fresh(state, { stage: 'confirming' })

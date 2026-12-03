@@ -306,6 +306,8 @@ const CONSTANTS = {
       forget: 'growth.forget',
       // agent starters shown or used on a slate (imports/api/common/agent-starters.mjs)
       starter: 'growth.starter',
+      // the pay sheet shown or closed without paying (pay funnel; imports/api/common/growth.mjs PAY_STEPS)
+      pay: 'growth.pay',
     },
     // The consent page for an app connecting over OAuth (server/oauth/meteor.js)
     oauth: {
@@ -534,6 +536,10 @@ const CONSTANTS = {
       cardConfirm: 'pro.cardConfirm',
       actionSecret: 'pro.actionSecret',
       invoices: 'pro.invoices',
+      // the note after a closed Get Pro sheet (server/pro-nudge.mjs): closed, due, not now
+      sheetClosed: 'pro.sheetClosed',
+      nudge: 'pro.nudge',
+      nudgeOff: 'pro.nudgeOff',
     },
     // Slatebox Business bought in the app for a team (server/methods/business.js)
     business: {

@@ -145,6 +145,44 @@ export const ARCH_STEP_LABELS = Object.freeze({
   'arch-join-requested': 'Asked to join a team',
 })
 
+// The pay sheet's own steps (growth pay funnel, 2026-12-02), for Pro and Business: the sheet shown (with where it was
+// opened), a Checkout session made for it (checkout-started; the sheet makes one as soon as it opens a payable pane),
+// the payment completed, a session that ran out unpaid (checkout-expired, from the processor's webhook), and the sheet
+// closed without paying (with how far the person got: before-card, after-card, after-error). Counted once per account
+// per day per step and kind (payStep in funnel-core.mjs), never per click, so a reload or a quick change of mind is one.
+// kind: '<plan>.<surface>', and '<plan>.<surface>.<stage>' for a close. No card data, no email, no account id in a row.
+export const PAY_STEPS = Object.freeze(['pay-sheet-shown', 'checkout-started', 'checkout-completed', 'checkout-expired', 'pay-sheet-closed'])
+export const PAY_PLANS = Object.freeze(['pro', 'business'])
+// Where the sheet was opened: the account menu, the profile's Pro panel, the team page, the site's /pro and
+// /business links (site), any other ?pay= link (link), Your Pro inside the sheet (manage), the reminder after a
+// closed sheet (recovery), and the in-place refusals by what the person was doing (draft, call, image, …).
+export const PAY_SURFACES = Object.freeze(['menu', 'profile', 'team', 'site', 'link', 'manage', 'recovery', 'draft', 'call', 'image', 'pictures', 'plan', 'agents', 'voice', 'other'])
+export const PAY_CLOSE_STAGES = Object.freeze(['before-card', 'after-card', 'after-error'])
+export const PAY_STEP_LABELS = Object.freeze({
+  'pay-sheet-shown': 'Opened the pay sheet',
+  'checkout-started': 'A payment session was made',
+  'checkout-completed': 'Paid',
+  'checkout-expired': 'A payment session ran out unpaid',
+  'pay-sheet-closed': 'Closed the pay sheet without paying',
+})
+/** A surface as counted: one of PAY_SURFACES, else 'other'. */
+export const paySurface = (surface) => (PAY_SURFACES.includes(surface) && surface !== 'other' ? surface : 'other')
+/** A pay step's kind as stored, or null when the step, plan or stage is not one counted. */
+export function payKind(step, { plan, surface = null, stage = null } = {}) {
+  if (!PAY_STEPS.includes(step) || !PAY_PLANS.includes(plan)) return null
+  const where = paySurface(surface)
+  if (step !== 'pay-sheet-closed') return `${plan}.${where}`
+  return PAY_CLOSE_STAGES.includes(stage) ? `${plan}.${where}.${stage}` : null
+}
+/** A stored pay kind read back: { plan, surface, stage|null }, or null. */
+export function readPayKind(kind) {
+  if (typeof kind !== 'string') return null
+  const [plan, surface, stage = null, ...rest] = kind.split('.')
+  if (rest.length || !PAY_PLANS.includes(plan) || !PAY_SURFACES.includes(surface)) return null
+  if (stage !== null && !PAY_CLOSE_STAGES.includes(stage)) return null
+  return { plan, surface, stage }
+}
+
 /** Every side step beside the funnel. */
 export const SIDE_STEPS = Object.freeze([...AGENT_STEPS, ...STARTER_STEPS, ...PROMPT_STEPS, ...START_STEPS, ...ARCH_STEPS])
 export const PAID_LABELS = Object.freeze({

@@ -36,6 +36,8 @@ const SESSIONS = ['wallet.createTopUp', 'pro.checkout', 'pro.cardSession']
 const CONFIRM = ['pro.confirm', 'wallet.confirmTopUp', 'pro.cardConfirm']
 // saving a key: a few tries to fix a typo; asking for the confirmation email again; a first password after paying
 const KEYS = ['keys.save', 'users.sendVerification', 'pro.setPassword']
+// the note after a closed Get Pro sheet (server/pro-nudge.mjs): a close, one ask per page load, Not now
+const NUDGE = ['pro.sheetClosed', 'pro.nudge', 'pro.nudgeOff']
 
 const rules = (methods, perUser, perAddress) => methods.flatMap(method => [
   { method, per: 'user', count: perUser, intervalMs: 60_000 },
@@ -63,6 +65,7 @@ export const METER_RATE_LIMITS = Object.freeze([
   ...rules(MANAGE_READS, 20, 60),
   ...rules(CONFIRM, 20, 60),
   ...rules(KEYS, 6, 20),
+  ...rules(NUDGE, 6, 30),
 ])
 
 // The DDPRateLimiter matcher for one rule. The per-person rule counts signed-in people only:

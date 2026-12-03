@@ -133,7 +133,7 @@ export default function AccountMenu({ sheet = false }) {
       {guest && <MenuItem onClick={go(() => setLeaving(true))}>
         <ListItemIcon><Login fontSize="small" /></ListItemIcon><ListItemText>Sign in</ListItemText>
       </MenuItem>}
-      {pro && <MenuItem onClick={go(() => paySheet.open({ action: pro.action, from: 'profile' }))} onPointerEnter={paySheet.prefetch} data-account-pro={pro.action}>
+      {pro && <MenuItem onClick={go(() => paySheet.open({ action: pro.action, from: 'profile', surface: 'menu' }))} onPointerEnter={paySheet.prefetch} data-account-pro={pro.action}>
         <ListItemIcon><AutoAwesome fontSize="small" /></ListItemIcon>
         <ListItemText primary={pro.label} secondary={pro.hint} secondaryTypographyProps={{ sx: { whiteSpace: 'normal' } }} />
       </MenuItem>}

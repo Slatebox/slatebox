@@ -5,7 +5,8 @@ import { handleBilling, handleSetup } from './methods/pro'
 import app from './expressApp'
 import { StripeEvents } from '../imports/api/common/models'
 import { cloudOn } from './cloud-lock-meteor'
-import { growthTopUp } from './growth/meteor'
+import { growthPay, growthTopUp } from './growth/meteor'
+import { checkoutProduct, payFunnelStep } from './pay-funnel.mjs'
 
 // Slatebox Pro subscriptions, then top-up payments, refunds and disputes, then card changes (setup sessions). The inbound
 // body supplies only the event id: the event is read back from this installation's Stripe account
@@ -44,7 +45,12 @@ app.post('/stripehooks', async (req, res) => {
     // a top-up credited to a person's own balance: the growth funnel may count a prompt it followed as converted
     if (wallet.credited) growthTopUp(stripeEvent.data?.object?.metadata?.walletId)
     const result = wallet.handled ? wallet : await handleSetup(stripeEvent)
-    await recordOnce(StripeEvents, { type: stripeEvent.type, created: stripeEvent.created, handled: result.handled })
+    // the pay funnel: a Pro or Business session paid, or run out unpaid (pay-funnel.mjs)
+    const funnel = payFunnelStep(stripeEvent)
+    if (funnel) growthPay(funnel.userId, funnel.step, funnel.plan)
+    // a Checkout session's event keeps what it was for (pro, business, topup, card), so an expired one can be told apart
+    const product = /^checkout\.session\./.test(stripeEvent.type) ? checkoutProduct(stripeEvent.data?.object) : null
+    await recordOnce(StripeEvents, { type: stripeEvent.type, created: stripeEvent.created, handled: result.handled, ...(product && { product }) })
   } catch (err) {
     console.error('Stripe event handling failed', id, err.message)
     return res.status(503).json({ ok: false })

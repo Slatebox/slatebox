@@ -25,8 +25,8 @@
 // - for an account with no people row (one only the browser beacon makes, so an account whose
 //   browser asked not to be tracked is never counted by the server either).
 import {
-  AGENT_STEPS, ARCH_STEPS, CONVERSION_OFFER, MOMENT_OFFERS, PAID_KINDS, PROMPT_CONVERT_DAYS, PROMPT_MOMENTS, PROMPT_STEPS, SIDE_STEPS, STARTER_STEPS, STEPS, DIRECT, EXISTING, OTHER,
-  cleanLabel, dayOf, privacySignalFromHeaders, probeFromHeaders, promptKind, promptStep, readPromptKind, weekOf,
+  AGENT_STEPS, ARCH_STEPS, CONVERSION_OFFER, MOMENT_OFFERS, PAID_KINDS, PAY_PLANS, PAY_STEPS, PROMPT_CONVERT_DAYS, PROMPT_MOMENTS, PROMPT_STEPS, SIDE_STEPS, STARTER_STEPS, STEPS, DIRECT, EXISTING, OTHER,
+  cleanLabel, dayOf, payKind, paySurface, privacySignalFromHeaders, probeFromHeaders, promptKind, promptStep, readPromptKind, weekOf,
 } from '../../imports/api/common/growth.mjs'
 
 /**
@@ -85,6 +85,13 @@ const PROMPT_FIELDS = Object.freeze({
 export const promptMark = (step, kind) => `${step}:${String(kind).replace(/\./g, '~')}`
 // the day a moment was last shown (by either door), for the conversion window: promptLast.<moment>
 export const promptLastField = (moment) => `promptLast.${moment}`
+// where a pay step's once-a-day mark lives on the people row: payDay.<step>:<kind>, a dot-free field name
+export const payMark = (step, kind) => `payDay.${step}:${String(kind).replace(/\./g, '~')}`
+// the surface the account last opened the sheet from, per plan, so the server's own steps (a session made, paid,
+// ran out) are counted under it: paySurface.<plan>
+export const paySurfaceField = (plan) => `paySurface.${plan}`
+// the steps the page reports; the rest the server sees itself (the checkout method, the processor's webhook)
+const PAGE_PAY_STEPS = new Set(['pay-sheet-shown', 'pay-sheet-closed'])
 
 /** What a browser's visit report may carry, cleaned; anything else is dropped. */
 export function readVisit(input) {
@@ -349,6 +356,29 @@ export function createGrowthFunnel({ events, days, people, io, on = () => false,
     return true
   }
 
+  /**
+   * A pay sheet step (PAY_STEPS): { userId, step, plan, surface?, stage? }. Once per account per day per step and kind.
+   * The page says where the sheet was opened (shown, closed); a step the server sees (checkout-started, -completed,
+   * -expired) is counted under the surface the account last opened that plan's sheet from. Every account with a people
+   * row counts, one from before the funnel too (like the paid prompts). → whether it was counted.
+   */
+  async function payStep({ userId, step: name, plan, surface = null, stage = null }) {
+    if (!on() || typeof userId !== 'string' || !userId) return false
+    if (!PAY_STEPS.includes(name) || !PAY_PLANS.includes(plan)) return false
+    const person = await people.findOne({ _id: userId })
+    if (!person) return false
+    const where = PAGE_PAY_STEPS.has(name) ? paySurface(surface) : paySurface(person.paySurface?.[plan])
+    if (name === 'pay-sheet-shown') await people.updateOne({ _id: userId }, { $set: { [paySurfaceField(plan)]: where } })
+    const kind = payKind(name, { plan, surface: where, stage })
+    if (!kind) return false
+    const day = dayOf(now())
+    const field = payMark(name, kind)
+    const result = await people.updateOne({ _id: userId, [field]: { $ne: day } }, { $set: { [field]: day } })
+    if ((result?.modifiedCount ?? 0) !== 1) return false
+    await bump({ step: name, kind, source: person.source, campaign: person.campaign, probe: person.probe === true })
+    return true
+  }
+
   /** After a payment or a new key: read this account's state again at its next report. */
   function recheck(userId) {
     checked.delete(userId)
@@ -367,6 +397,7 @@ export function createGrowthFunnel({ events, days, people, io, on = () => false,
     step: safely(step, false),
     anonymousStep: safely(anonymousStep, false),
     prompt: safely(prompt, false),
+    payStep: safely(payStep, false),
     forget: safely(forget, false),
     recheck,
   }

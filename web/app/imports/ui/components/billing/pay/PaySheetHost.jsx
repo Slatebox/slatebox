@@ -9,7 +9,9 @@ import { POLL_DELAYS_MS, initialSheet, sheetReducer } from './sheet-machine.mjs'
 import { PAY_PARAMS, payRequestFromQuery } from './pay-url.mjs'
 import { newAttempt, payUi, paymentsHere } from './pay-env'
 import { BILLING_CONTACT_URL } from '../../../../api/common/contact.mjs'
-import { useOfferLinkReport } from '../report-prompt'
+import { reportPay, useOfferLinkReport } from '../report-prompt'
+import { payTransitions } from './pay-funnel.mjs'
+import ProNudge, { proSheetClosed } from './ProNudge'
 
 // The one pay sheet (design §2): mounted once at the app root (App.jsx), it renders nothing until a
 // surface opens it with usePaySheet().open({ action, wallet, reason, retry, from }). The sheet and
@@ -61,12 +63,13 @@ export function usePaySheet() {
   useEffect(() => () => {
     if (pending.owner === owner.current) { pending.retry = null; pending.owner = null }
   }, [])
-  const open = useCallback(({ action, wallet = null, reason = '', retry = null, from = 'profile', choice = null } = {}) => {
+  // surface: where it was opened, for the pay funnel (pay-funnel.mjs); from says it when not given
+  const open = useCallback(({ action, wallet = null, reason = '', retry = null, from = 'profile', surface = null, choice = null } = {}) => {
     if (!paymentsHere()) return
     pending.retry = typeof retry === 'function' ? retry : null
     pending.owner = pending.retry ? owner.current : null
     prefetchPaySheet()
-    dispatch({ type: 'open', request: { action, wallet: action === 'topup' ? wallet || 'me' : null, reason, from }, attemptId: newAttempt(), choice: choice || defaultChoice(action, summary), inApp: payUi().inApp })
+    dispatch({ type: 'open', request: { action, wallet: action === 'topup' ? wallet || 'me' : null, reason, from, ...(surface && { surface }) }, attemptId: newAttempt(), choice: choice || defaultChoice(action, summary), inApp: payUi().inApp })
   }, [dispatch, summary])
   return { open, prefetch: prefetchPaySheet }
 }
@@ -104,6 +107,7 @@ export default function PaySheetHost({ children = null }) {
   const setAllowance = useSetAtom(allowance)
   const setMessage = useSetAtom(globalMessage)
   const [query, setQuery] = useSearchParams()
+  const paySheet = usePaySheet()
   const userId = useTracker(() => Meteor.userId(), [])
   // who is here, once their account's own fields (isAnonymous) have loaded
   const account = useTracker(() => {
@@ -138,8 +142,20 @@ export default function PaySheetHost({ children = null }) {
     setQuery(next, { replace: true })
     prefetchPaySheet()
     if (asked.back) dispatch({ type: 'return', ...asked.back })
-    else dispatch({ type: 'open', request: { action: asked.open.action, wallet: asked.open.wallet, from: asked.open.from, reason: '' }, attemptId: newAttempt(), choice: asked.open.choice || defaultChoice(asked.open.action, null), inApp: payUi().inApp })
+    else dispatch({ type: 'open', request: { action: asked.open.action, wallet: asked.open.wallet, from: asked.open.from, reason: '', surface: asked.open.from === 'site' ? 'site' : 'link' }, attemptId: newAttempt(), choice: asked.open.choice || defaultChoice(asked.open.action, null), inApp: payUi().inApp })
   }, [query, userId, account])
+
+  // The pay funnel: a Pro or Business pane shown, or closed without paying (pay-funnel.mjs). A member who closed Get Pro
+  // may see one note about it in a later session (ProNudge.jsx).
+  const lastState = useRef(state)
+  useEffect(() => {
+    const prev = lastState.current
+    lastState.current = state
+    for (const change of payTransitions(prev, state)) {
+      reportPay(change.step, change)
+      if (change.step === 'closed' && change.plan === 'pro' && account === 'member') proSheetClosed()
+    }
+  }, [state])
 
   // the summary the sheet reads (credits, amounts, balances): fetched when it opens if nobody has
   useEffect(() => {
@@ -215,6 +231,7 @@ export default function PaySheetHost({ children = null }) {
   return (
     <>
       {children}
+      <ProNudge account={account} sheetOpen={state.stage !== 'closed'} onGetPro={() => paySheet.open({ action: 'pro', from: 'profile', surface: 'recovery' })} />
       {opened.current && (
         <Suspense fallback={null}>
           <PaySheet state={state} dispatch={dispatch} reset={() => setState(initialSheet)} />

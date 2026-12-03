@@ -37,6 +37,7 @@ export default function PayArea({ state, pay, before = null, lines, payLabel, ho
       onResult={pay.onResult}
       onThrew={pay.onThrew}
       onExpired={pay.onExpired}
+      onTouched={pay.onTouched}
       announce={pay.announce}
       phone={pay.phone}
       askEmail={askEmail}

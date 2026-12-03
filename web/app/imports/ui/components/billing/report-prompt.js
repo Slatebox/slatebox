@@ -22,6 +22,19 @@ export function reportPrompt(moment, stage, offer = null, via = 'app') {
   }
 }
 
+/**
+ * The pay funnel (pay-funnel.mjs): a Pro or Business pane shown, with where it was opened, or closed without paying, with
+ * how far the person got (before-card, after-card, after-error). Only that, never the card, the amount or an address.
+ */
+export function reportPay(step, { plan, surface, stage = null }) {
+  try {
+    if (!counting() || !Meteor.userId()) return
+    Meteor.callAsync('growth.pay', { step, plan, surface, ...(stage && { stage }) }).catch(() => {})
+  } catch {
+    /* never in the way */
+  }
+}
+
 /** Says a moment's offer was shown, once, while `when` is true. */
 export function usePromptShown(moment, when = true) {
   useEffect(() => {

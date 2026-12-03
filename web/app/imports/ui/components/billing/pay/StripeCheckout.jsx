@@ -73,7 +73,7 @@ function EmailField({ checkout, disabled, onState }) {
   )
 }
 
-function CheckoutBody({ mode, before = null, lines, payLabel, fine = null, confirming, error = null, onPay, onResult, onThrew, onExpired, announce, phone, askEmail = false }) {
+function CheckoutBody({ mode, before = null, lines, payLabel, fine = null, confirming, error = null, onPay, onResult, onThrew, onExpired, onTouched = null, announce, phone, askEmail = false }) {
   const state = useCheckoutElements()
   const [wallets, setWallets] = useState(false)
   const [fieldReady, setFieldReady] = useState(false)
@@ -139,7 +139,7 @@ function CheckoutBody({ mode, before = null, lines, payLabel, fine = null, confi
           {!fieldReady && <Box sx={{ mx: 0, mt: -2 }}><FieldSkeleton /></Box>}
           {checkout && (
             <Box sx={{ display: fieldReady ? 'block' : 'none', minHeight: 44 }}>
-              <PaymentElement options={{ layout: phone ? 'accordion' : 'tabs', readOnly: confirming }} onReady={() => setFieldReady(true)} />
+              <PaymentElement options={{ layout: phone ? 'accordion' : 'tabs', readOnly: confirming }} onReady={() => setFieldReady(true)} onChange={e => { if (e && e.empty === false && onTouched) onTouched() }} />
             </Box>
           )}
           {state.type === 'error' && !expired && <PayAlert>Payment is not available just now. Nothing was charged. Close this and try again.</PayAlert>}

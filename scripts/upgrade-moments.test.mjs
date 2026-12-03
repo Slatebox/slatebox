@@ -81,7 +81,8 @@ test('account menu: no Pro row on self-host, where Pro is not sold, or before th
   assert.equal(menuProItem({ here: true, metered: true, guest: true, offer: null }), null)
   const menu = app('imports/ui/components/AccountMenu.jsx')
   assert.match(menu, /menuProItem\(\{ here: paymentsHere\(\), metered: metered\(\), guest, summary, offer, priceLabel: proPriceWords\('month'\)\.label \}\)/)
-  assert.match(menu, /paySheet\.open\(\{ action: pro\.action, from: 'profile' \}\)/)
+  // surface: the pay funnel counts the menu apart from the profile (pay-funnel.mjs); the sheet reads from as before
+  assert.match(menu, /paySheet\.open\(\{ action: pro\.action, from: 'profile', surface: 'menu' \}\)/)
   // the summary is read when the menu opens, not on every page
   assert.match(menu, /if \(!anchorEl \|\| !payable \|\| !user \|\| isGuest \|\| summary\) return/)
 })

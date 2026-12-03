@@ -1,0 +1,288 @@
+// The pay funnel (growth, 2026-12-02): the Pro and Business pay sheet shown (by where it was opened), a Checkout session
+// made, paid, run out unpaid, and the sheet closed without paying (with how far the person got); and the one in-app note
+// after a closed Get Pro sheet. Privacy: no card data, no email, no account id in a counted row.
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { readFileSync } from 'node:fs'
+import { PAY_CLOSE_STAGES, PAY_STEPS, PAY_SURFACES, SIDE_STEPS, payKind, paySurface, readPayKind } from '../web/app/imports/api/common/growth.mjs'
+import { createGrowthFunnel, growthSummary, payMark } from '../web/app/server/growth/funnel-core.mjs'
+import { checkoutProduct, payFunnelStep } from '../web/app/server/pay-funnel.mjs'
+import { NUDGE_EVERY_DAYS, businessCovers, nudgeArms, nudgeDue } from '../web/app/server/pro-nudge.mjs'
+import { initialSheet, sheetReducer } from '../web/app/imports/ui/components/billing/pay/sheet-machine.mjs'
+import { CLOSED_THIS_SESSION_KEY, PRO_NUDGE, closeStage, nudgeQuiet, payTransitions, surfaceOf } from '../web/app/imports/ui/components/billing/pay/pay-funnel.mjs'
+
+const read = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf8')
+const DAY = 86_400_000
+const T0 = Date.parse('2026-12-02T12:00:00Z')
+
+// --- a small in-memory stand-in for the raw collections ($exists, $ne and equality) -----------
+const get = (doc, path) => path.split('.').reduce((v, k) => (v == null ? undefined : v[k]), doc)
+function set(doc, path, value) {
+  const keys = path.split('.')
+  let at = doc
+  for (const k of keys.slice(0, -1)) at = at[k] ??= {}
+  at[keys.at(-1)] = value
+}
+const matches = (doc, filter) => Object.entries(filter).every(([path, want]) => {
+  const have = get(doc, path)
+  if (want && typeof want === 'object' && '$exists' in want) return (have !== undefined) === want.$exists
+  if (want && typeof want === 'object' && '$ne' in want) return have !== want.$ne
+  return have === want
+})
+function collection() {
+  const rows = new Map()
+  let next = 0
+  return {
+    rows,
+    async insertOne(doc) { const _id = doc._id ?? `r${++next}`; rows.set(_id, { ...structuredClone(doc), _id }); return { insertedId: _id } },
+    async findOne(filter) { return [...rows.values()].find((d) => matches(d, filter)) ?? null },
+    async updateOne(filter, update, options = {}) {
+      let doc = [...rows.values()].find((d) => matches(d, filter))
+      if (!doc) {
+        if (!options.upsert) return { matchedCount: 0, modifiedCount: 0 }
+        doc = { _id: filter._id ?? `r${++next}` }
+        for (const [k, v] of Object.entries(update.$setOnInsert || {})) set(doc, k, structuredClone(v))
+        rows.set(doc._id, doc)
+      }
+      for (const [k, v] of Object.entries(update.$set || {})) set(doc, k, v)
+      for (const [k, v] of Object.entries(update.$inc || {})) set(doc, k, (get(doc, k) || 0) + v)
+      return { matchedCount: 1, modifiedCount: 1 }
+    },
+    async deleteOne() { return { deletedCount: 0 } },
+  }
+}
+
+function setup({ on = true, now = T0 } = {}) {
+  const clock = { at: now }
+  const stores = { events: collection(), days: collection(), people: collection() }
+  const io = { account: async () => ({ createdAt: new Date(now - DAY), isAnonymous: false }), state: async () => ({ paid: {} }) }
+  const funnel = createGrowthFunnel({ ...stores, io, on: () => on, now: () => clock.at, log: { warn() {} } })
+  const count = (step, kind) => [...stores.days.rows.values()].filter((r) => r.step === step && r.kind === kind).reduce((n, r) => n + r.n, 0)
+  const person = (id, extra = {}) => stores.people.rows.set(id, { _id: id, source: 'direct', campaign: null, firstDay: '2026-12-01', steps: {}, ...extra })
+  return { funnel, stores, clock, count, person }
+}
+
+// --- the shared rules --------------------------------------------------------------------------
+test('pay steps, plans, surfaces and stages: a kind is said one way and read back the same', () => {
+  assert.deepEqual([...PAY_STEPS], ['pay-sheet-shown', 'checkout-started', 'checkout-completed', 'checkout-expired', 'pay-sheet-closed'])
+  assert.deepEqual([...PAY_CLOSE_STAGES], ['before-card', 'after-card', 'after-error'])
+  for (const step of PAY_STEPS) assert.ok(!SIDE_STEPS.includes(step), 'counted by payStep only, never once for good like a side step')
+  assert.equal(payKind('pay-sheet-shown', { plan: 'pro', surface: 'menu' }), 'pro.menu')
+  assert.equal(payKind('checkout-started', { plan: 'business', surface: 'team' }), 'business.team')
+  assert.equal(payKind('pay-sheet-closed', { plan: 'pro', surface: 'draft', stage: 'after-card' }), 'pro.draft.after-card')
+  assert.equal(payKind('pay-sheet-closed', { plan: 'pro', surface: 'draft' }), null, 'a close says how far')
+  assert.equal(payKind('pay-sheet-shown', { plan: 'topup', surface: 'menu' }), null, 'Pro and Business only')
+  assert.equal(payKind('pay-sheet-shown', { plan: 'pro', surface: 'https://evil.example/?email=a@b.c' }), 'pro.other', 'a made-up surface is "other"')
+  assert.equal(paySurface(undefined), 'other')
+  assert.ok(PAY_SURFACES.includes('recovery'))
+  assert.deepEqual(readPayKind('pro.draft.after-card'), { plan: 'pro', surface: 'draft', stage: 'after-card' })
+  assert.deepEqual(readPayKind('business.team'), { plan: 'business', surface: 'team', stage: null })
+  assert.equal(readPayKind('pro.nowhere'), null)
+  assert.equal(readPayKind('pro.menu.typed-4242'), null)
+})
+
+// --- the recorder -----------------------------------------------------------------------------
+test('each pay step counts once per account per day per kind; a new day counts again', async () => {
+  const { funnel, clock, count, person, stores } = setup()
+  person('u1')
+  assert.equal(await funnel.payStep({ userId: 'u1', step: 'pay-sheet-shown', plan: 'pro', surface: 'menu' }), true)
+  assert.equal(await funnel.payStep({ userId: 'u1', step: 'pay-sheet-shown', plan: 'pro', surface: 'menu' }), false, 'a reopen the same day')
+  assert.equal(await funnel.payStep({ userId: 'u1', step: 'pay-sheet-shown', plan: 'pro', surface: 'profile' }), true, 'another surface is another kind')
+  assert.equal(count('pay-sheet-shown', 'pro.menu'), 1)
+  clock.at += DAY
+  assert.equal(await funnel.payStep({ userId: 'u1', step: 'pay-sheet-shown', plan: 'pro', surface: 'menu' }), true)
+  assert.equal(count('pay-sheet-shown', 'pro.menu'), 2)
+  // the mark is a dot-free field on the people row, the day as its value
+  assert.equal(stores.people.rows.get('u1').payDay[payMark('pay-sheet-shown', 'pro.menu').slice('payDay.'.length)], '2026-12-03')
+})
+
+test('the server\'s own steps count under the surface the account last opened that plan\'s sheet from', async () => {
+  const { funnel, count, person } = setup()
+  person('u2')
+  assert.equal(await funnel.payStep({ userId: 'u2', step: 'checkout-started', plan: 'pro' }), true)
+  assert.equal(count('checkout-started', 'pro.other'), 1, 'no sheet seen yet (a hosted page, an old tab)')
+  await funnel.payStep({ userId: 'u2', step: 'pay-sheet-shown', plan: 'pro', surface: 'draft' })
+  await funnel.payStep({ userId: 'u2', step: 'pay-sheet-shown', plan: 'business', surface: 'team' })
+  // a surface sent by the page for a server step is never believed
+  assert.equal(await funnel.payStep({ userId: 'u2', step: 'checkout-expired', plan: 'pro', surface: 'menu' }), true)
+  assert.equal(count('checkout-expired', 'pro.draft'), 1)
+  assert.equal(await funnel.payStep({ userId: 'u2', step: 'checkout-completed', plan: 'business' }), true)
+  assert.equal(count('checkout-completed', 'business.team'), 1)
+  assert.equal(await funnel.payStep({ userId: 'u2', step: 'pay-sheet-closed', plan: 'pro', surface: 'draft', stage: 'before-card' }), true)
+  assert.equal(count('pay-sheet-closed', 'pro.draft.before-card'), 1)
+})
+
+test('no account id, card or address in a counted row; nothing off Cloud, without a people row, or for a bad step', async () => {
+  const { funnel, stores, person } = setup()
+  person('u3')
+  await funnel.payStep({ userId: 'u3', step: 'pay-sheet-shown', plan: 'pro', surface: 'menu' })
+  for (const row of [...stores.events.rows.values(), ...stores.days.rows.values()]) {
+    assert.ok(!JSON.stringify(row).includes('u3'), 'no account id')
+    assert.deepEqual(Object.keys(row).filter((k) => !['_id', 'step', 'kind', 'source', 'campaign', 'day', 'week', 'at', 'n'].includes(k)), [])
+  }
+  assert.equal(await funnel.payStep({ userId: 'nobody', step: 'pay-sheet-shown', plan: 'pro', surface: 'menu' }), false, 'its browser never reported (Do Not Track)')
+  assert.equal(await funnel.payStep({ userId: 'u3', step: 'pay-sheet-opened', plan: 'pro' }), false)
+  assert.equal(await funnel.payStep({ userId: 'u3', step: 'pay-sheet-closed', plan: 'pro', surface: 'menu', stage: 'card-4242' }), false)
+  const off = setup({ on: false })
+  off.person('u4')
+  assert.equal(await off.funnel.payStep({ userId: 'u4', step: 'pay-sheet-shown', plan: 'pro', surface: 'menu' }), false)
+  assert.equal(off.stores.events.rows.size, 0)
+})
+
+test('our own probes are recorded but marked, never in the counts; an account from before the funnel still counts', async () => {
+  const { funnel, stores, count, person } = setup()
+  person('p1', { probe: true })
+  person('old', { source: 'existing' })
+  await funnel.payStep({ userId: 'p1', step: 'pay-sheet-shown', plan: 'pro', surface: 'menu' })
+  assert.equal(count('pay-sheet-shown', 'pro.menu'), 0)
+  assert.equal([...stores.events.rows.values()].filter((r) => r.probe).length, 1)
+  assert.equal(await funnel.payStep({ userId: 'old', step: 'pay-sheet-shown', plan: 'pro', surface: 'profile' }), true)
+  // the Growth page's summary reads the funnel's own steps only: pay steps never move its shares
+  const summary = growthSummary([...stores.days.rows.values()], { now: T0 })
+  assert.equal(summary.totals.steps.paid, 0)
+})
+
+// --- the processor's events -------------------------------------------------------------------
+test('a Checkout session says what it was for; Pro and Business sessions are funnel steps when paid or run out', () => {
+  assert.equal(checkoutProduct({ metadata: { product: 'pro', userId: 'u' } }), 'pro')
+  assert.equal(checkoutProduct({ metadata: { product: 'business', orgId: 'o', userId: 'u' } }), 'business')
+  assert.equal(checkoutProduct({ metadata: { walletId: 'user:u', ledgerKey: 'k' } }), 'topup')
+  assert.equal(checkoutProduct({ metadata: { purpose: 'pro-card', userId: 'u' } }), 'card')
+  assert.equal(checkoutProduct({ metadata: {} }), null)
+  const ev = (type, object) => ({ type, data: { object } })
+  const pro = { metadata: { product: 'pro', userId: 'u1' }, status: 'complete', payment_status: 'paid' }
+  assert.deepEqual(payFunnelStep(ev('checkout.session.completed', pro)), { userId: 'u1', step: 'checkout-completed', plan: 'pro' })
+  assert.equal(payFunnelStep(ev('checkout.session.completed', { ...pro, payment_status: 'unpaid' })), null, 'an async method still processing')
+  assert.deepEqual(payFunnelStep(ev('checkout.session.async_payment_succeeded', pro)), { userId: 'u1', step: 'checkout-completed', plan: 'pro' })
+  assert.deepEqual(payFunnelStep(ev('checkout.session.expired', { metadata: { product: 'business', userId: 'u2' }, status: 'expired' })), { userId: 'u2', step: 'checkout-expired', plan: 'business' })
+  assert.equal(payFunnelStep(ev('checkout.session.expired', { metadata: { walletId: 'user:u3' } })), null, 'a top-up is not in the pay funnel')
+  assert.equal(payFunnelStep(ev('customer.subscription.updated', pro)), null)
+})
+
+test('the webhook keeps each Checkout event\'s product beside its id, and hands Pro and Business steps to the funnel', () => {
+  const hooks = read('web/app/server/stripeHooks.js')
+  assert.match(hooks, /const funnel = payFunnelStep\(stripeEvent\)\n\s*if \(funnel\) growthPay\(funnel\.userId, funnel\.step, funnel\.plan\)/)
+  assert.match(hooks, /checkoutProduct\(stripeEvent\.data\?\.object\) : null/)
+  assert.match(hooks, /handled: result\.handled, \.\.\.\(product && \{ product \}\)/)
+  // a session made: counted where it is made, only once it was
+  assert.match(read('web/app/server/methods/pro.js'), /const session = await managed\(\(\) => startProCheckout[\s\S]*?growthPay\(user\._id, 'checkout-started', 'pro'\)\n\s*return session/)
+  assert.match(read('web/app/server/methods/business.js'), /const session = await managed\(async \(\) => startBusinessCheckout[\s\S]*?growthPay\(user\._id, 'checkout-started', 'business'\)\n\s*return session/)
+  const meteor = read('web/app/server/growth/meteor.js')
+  assert.match(meteor, /async \[CONSTANTS\.methods\.growth\.pay\]\(input\) \{\n\s*if \(!on\(\) \|\| !this\.userId/)
+  assert.match(meteor, /name: CONSTANTS\.methods\.growth\.pay, connectionId: \(\) => true \}, 10, 60000/)
+})
+
+// --- the page ---------------------------------------------------------------------------------
+const A1 = '11111111-1111-4111-8111-111111111111'
+const A2 = '22222222-2222-4222-8222-222222222222'
+const openPro = (surface) => sheetReducer(initialSheet, { type: 'open', request: { action: 'pro', from: 'profile', ...(surface && { surface }) }, attemptId: A1, choice: { interval: 'month' }, inApp: true })
+
+test('the card field marks a pane touched (never what was typed); a new open starts untouched', () => {
+  const ready = sheetReducer(openPro('menu'), { type: 'session', attemptId: A1, ui: 'elements', clientSecret: 'cs_secret', sessionId: 'cs_1' })
+  assert.equal(ready.touched, false)
+  const touched = sheetReducer(ready, { type: 'card-touched' })
+  assert.equal(touched.touched, true)
+  assert.equal(sheetReducer(touched, { type: 'card-touched' }), touched, 'said once')
+  assert.equal(sheetReducer(openPro('menu'), { type: 'card-touched' }).touched, false, 'no field while preparing')
+  assert.equal(sheetReducer(touched, { type: 'change', choice: { interval: 'year' }, attemptId: A2 }).touched, true, 'a change of interval keeps it')
+  assert.equal(sheetReducer(touched, { type: 'close' }).touched, false)
+  const checkout = read('web/app/imports/ui/components/billing/pay/StripeCheckout.jsx')
+  assert.match(checkout, /onChange=\{e => \{ if \(e && e\.empty === false && onTouched\) onTouched\(\) \}\}/)
+})
+
+test('shown and closed: once per pane, with where it was opened and how far the person got', () => {
+  const opened = openPro('menu')
+  assert.deepEqual(payTransitions(initialSheet, opened), [{ step: 'shown', plan: 'pro', surface: 'menu' }])
+  const ready = sheetReducer(opened, { type: 'session', attemptId: A1, ui: 'elements', clientSecret: 'cs_secret', sessionId: 'cs_1' })
+  assert.deepEqual(payTransitions(opened, ready), [], 'the session arriving is the same pane')
+  const year = sheetReducer(ready, { type: 'change', choice: { interval: 'year' }, attemptId: A2 })
+  assert.deepEqual(payTransitions(ready, year), [], 'a change of interval is the same pane')
+  assert.deepEqual(payTransitions(ready, sheetReducer(ready, { type: 'close' })), [{ step: 'closed', plan: 'pro', surface: 'menu', stage: 'before-card' }])
+  const touched = sheetReducer(ready, { type: 'card-touched' })
+  assert.equal(payTransitions(touched, sheetReducer(touched, { type: 'close' }))[0].stage, 'after-card')
+  const paying = sheetReducer(touched, { type: 'pay' })
+  const declined = sheetReducer(paying, { type: 'confirmed', result: { error: { code: 'paymentFailed', message: 'Your card was declined.' } } })
+  assert.equal(closeStage(declined), 'after-error')
+  // paid: the Welcome, then its close, is never a close without paying
+  const paid = sheetReducer(paying, { type: 'confirmed', result: { type: 'success', session: { id: 'cs_1', status: { type: 'complete', paymentStatus: 'paid' } } } })
+  assert.deepEqual(payTransitions(paying, paid), [])
+  assert.deepEqual(payTransitions(paid, sheetReducer(paid, { type: 'close' })), [])
+  // top-ups and Your Pro are not in this funnel; the surface falls back to from (draft, call, …)
+  const topup = sheetReducer(initialSheet, { type: 'open', request: { action: 'topup', wallet: 'me' }, attemptId: A1, choice: { amountCents: 1000 }, inApp: true })
+  assert.deepEqual(payTransitions(initialSheet, topup), [])
+  assert.equal(surfaceOf({ from: 'draft' }), 'draft')
+  assert.equal(surfaceOf({ from: 'profile', surface: 'recovery' }), 'recovery')
+  // a refusal while preparing (an unconfirmed address): shown, then closed before the card
+  const blocked = sheetReducer(opened, { type: 'refused', attemptId: A1, code: 'verify', reason: 'Confirm your email address.' })
+  assert.equal(payTransitions(blocked, sheetReducer(blocked, { type: 'close' }))[0].stage, 'before-card')
+})
+
+test('every surface that opens Pro or Business says which, and the host reports through growth.pay', () => {
+  assert.match(read('web/app/imports/ui/components/AccountMenu.jsx'), /paySheet\.open\(\{ action: pro\.action, from: 'profile', surface: 'menu' \}\)/)
+  assert.match(read('web/app/imports/ui/components/teams/BusinessPanel.jsx'), /open\(\{ action: 'business', surface: 'team', choice: \{ interval: 'month' \} \}\)/)
+  const host = read('web/app/imports/ui/components/billing/pay/PaySheetHost.jsx')
+  assert.match(host, /surface: asked\.open\.from === 'site' \? 'site' : 'link'/)
+  assert.match(host, /for \(const change of payTransitions\(prev, state\)\) \{\n\s*reportPay\(change\.step, change\)\n\s*if \(change\.step === 'closed' && change\.plan === 'pro' && account === 'member'\) proSheetClosed\(\)/)
+  assert.match(host, /surface: 'recovery'/)
+  assert.match(read('web/app/imports/ui/components/billing/pay/PaySheet.jsx'), /surface: 'manage' \}/)
+  const report = read('web/app/imports/ui/components/billing/report-prompt.js')
+  assert.match(report, /export function reportPay\(step, \{ plan, surface, stage = null \}\) \{\n\s*try \{\n\s*if \(!counting\(\) \|\| !Meteor\.userId\(\)\) return\n\s*Meteor\.callAsync\('growth\.pay', \{ step, plan, surface, \.\.\.\(stage && \{ stage \}\) \}\)/)
+})
+
+// --- the note after a closed Get Pro sheet ----------------------------------------------------
+const member = (extra = {}) => ({ isAnonymous: false, pro: null, ...extra })
+
+test('the note: once per closed sheet, at most once in 7 days, never for guests, Pro, Business members or where Pro is not sold', () => {
+  const armed = member({ proNudge: { armedAt: T0 - DAY } })
+  assert.equal(NUDGE_EVERY_DAYS, 7)
+  assert.equal(nudgeDue({ user: armed, onSale: true, now: T0 }), true)
+  assert.equal(nudgeDue({ user: armed, onSale: false, now: T0 }), false, 'self-host, or the meter off')
+  assert.equal(nudgeDue({ user: { ...armed, isAnonymous: true }, onSale: true, now: T0 }), false, 'a guest')
+  assert.equal(nudgeDue({ user: { ...armed, pro: { status: 'active' } }, onSale: true, now: T0 }), false, 'Pro')
+  assert.equal(nudgeDue({ user: { ...armed, pro: { status: 'past_due' } }, onSale: true, now: T0 }), false, 'a Pro still held')
+  assert.equal(nudgeDue({ user: armed, covered: true, onSale: true, now: T0 }), false, 'their team\'s Business covers them')
+  assert.equal(nudgeDue({ user: member(), onSale: true, now: T0 }), false, 'never closed a sheet')
+  assert.equal(nudgeDue({ user: member({ proNudge: { armedAt: T0 - DAY, off: true } }), onSale: true, now: T0 }), false, 'Not now')
+  // shown for this close: not again, even after a week, until another close
+  assert.equal(nudgeDue({ user: member({ proNudge: { armedAt: T0 - 10 * DAY, shownAt: T0 - 9 * DAY } }), onSale: true, now: T0 }), false)
+  // closed again within the week it was shown: waits out the week
+  assert.equal(nudgeDue({ user: member({ proNudge: { armedAt: T0 - DAY, shownAt: T0 - 3 * DAY } }), onSale: true, now: T0 }), false)
+  assert.equal(nudgeDue({ user: member({ proNudge: { armedAt: T0 - DAY, shownAt: T0 - 8 * DAY } }), onSale: true, now: T0 }), true)
+  assert.equal(nudgeArms(member()), true)
+  assert.equal(nudgeArms({ isAnonymous: true }), false)
+  assert.equal(nudgeArms(member({ proNudge: { off: true } })), false)
+  assert.equal(businessCovers({ business: { status: 'active' } }), true)
+  assert.equal(businessCovers({ business: { status: 'canceled' } }), false)
+})
+
+test('the note\'s words: what Pro adds as the pricing page says it, nothing charged, Get Pro and Not now', () => {
+  assert.equal(PRO_NUDGE.lead, 'Slatebox Pro adds Pro credits each month for agent work and calls, from $5 a month.')
+  assert.equal(PRO_NUDGE.charged, "Your card wasn't charged.")
+  assert.equal(PRO_NUDGE.action, 'Get Pro')
+  assert.equal(PRO_NUDGE.later, 'Not now')
+  for (const text of Object.values(PRO_NUDGE)) {
+    assert.doesNotMatch(text, /\bAI\b|upgrade|unlock|colour|cancell/i)
+  }
+})
+
+test('the note is in the app only: asked once a load after a quiet moment, never in the tab that closed the sheet, never on a call', () => {
+  assert.equal(nudgeQuiet({}), true)
+  for (const busy of ['huddle', 'presenting', 'liveBar', 'embedded', 'sheetOpen', 'installOffer']) assert.equal(nudgeQuiet({ [busy]: true }), false, busy)
+  const note = read('web/app/imports/ui/components/billing/pay/ProNudge.jsx')
+  assert.match(note, /if \(asked\.current \|\| account !== 'member' \|\| !paymentsHere\(\) \|\| !quiet\) return undefined/)
+  assert.match(note, /if \(tabStore\(\)\?\.getItem\(CLOSED_THIS_SESSION_KEY\)\) return undefined/)
+  assert.match(note, /onPage\('\[data-live-bar\]'\)/)
+  assert.match(note, /<Snackbar open=\{show && quiet\}/)
+  assert.match(note, /Meteor\.callAsync\(CONSTANTS\.methods\.pro\.nudgeOff\)/)
+  // never an email: nothing here or in the server's nudge sends one
+  for (const text of [note, read('web/app/server/pro-nudge.mjs')]) assert.doesNotMatch(text, /Email\.send|sendEmail|meteor\/email|email\/templates/)
+  assert.equal(CLOSED_THIS_SESSION_KEY, 'sb-pro-sheet-closed')
+  const pro = read('web/app/server/methods/pro.js')
+  // showing it is claimed at once (two tabs never both show it); Not now is for good; only where Pro is sold
+  assert.match(pro, /\{ _id: this\.userId, 'proNudge\.armedAt': armedAt, 'proNudge\.shownAt': shownAt, 'proNudge\.off': \{ \$ne: true \} \}/)
+  assert.match(pro, /\$set: \{ 'proNudge\.off': true \}/)
+  assert.match(pro, /async function nudgeHere\(\) \{\n\s*try \{\n\s*requireCloud\(\)/)
+  // users.proNudge is never published
+  assert.doesNotMatch(read('web/app/server/publications.js'), /proNudge/)
+  assert.match(read('web/app/server/metering/limits.mjs'), /const NUDGE = \['pro\.sheetClosed', 'pro\.nudge', 'pro\.nudgeOff'\]/)
+})

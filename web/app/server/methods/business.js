@@ -18,6 +18,7 @@ import { HELD_STATUSES, proActive } from '../pro-billing.mjs'
 import { asMethodError, inAppOn, stripeClient } from './wallet'
 import { alert, meterOn } from '../metering/meteor'
 import { paymentsOn, requireCloudLicense } from '../cloud-lock-meteor'
+import { growthPay } from '../growth/meteor'
 
 const orgs = () => Organizations.rawCollection()
 
@@ -250,11 +251,14 @@ Meteor.methods({
     const stripe = stripeClient()
     const price = await businessPrice(stripe, interval)
     const ending = endPro && proActive(user.pro) && HELD_STATUSES.has(user.pro.status) ? user.pro.subscriptionId : null
-    return managed(async () => startBusinessCheckout({ stripe }, {
+    const session = await managed(async () => startBusinessCheckout({ stripe }, {
       orgId: org._id, userId: user._id, email: user.emails?.[0]?.address, customerId: org.business?.customerId ?? null,
       price, interval, members: await businessStore.countMembers(org._id, { include: ending ? user._id : null }),
       baseUrl: Meteor.settings.public.baseUrl, ui, attemptId, inApp: inAppOn(), endPro: ending, now: Date.now(),
     }))
+    // the pay funnel: a session was made (the sheet makes one as soon as it opens Get Business)
+    growthPay(user._id, 'checkout-started', 'business')
+    return session
   },
 
   // The return page asks until the subscription is on the team (the webhook usually arrives first). → { status }

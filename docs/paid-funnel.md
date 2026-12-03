@@ -100,3 +100,41 @@ opened, and converted, by offer, with the app's click rate and the conversion ra
 - Tests: `scripts/growth-prompts.test.mjs`, `scripts/growth-prompt-action.test.mjs` (in `npm run test:growth`),
   `scripts/meter-refusal-action-error.test.mjs` (in `npm run test:exec`) and `scripts/live-gate-prompt.test.mjs` (in
   `npm run test:slatebox-live`).
+
+## The pay sheet itself (Pro and Business)
+
+When does a payment session start? The pay sheet makes a Checkout Session as soon as it opens a Pro or Business pane
+(`sheet-machine.mjs`: `open` → `preparing`, then `pro.checkout` / `business.checkout` 250 ms later). It does so
+because the card field, the wallet buttons and the processor's tax and totals need that session. It makes another
+session for each change of month or year, and one more, silently, after an expiry. Sessions run in-app
+(`ui_mode: 'elements'`, the Payment Element inside the sheet). The hosted page is used only where in-app payments are
+off. Each session expires about 31 minutes after it is made (`expires_at`: the start of the minute plus 31 minutes). So
+`checkout.session.expired` usually means that the sheet was opened, or its interval changed, and nobody paid. It is
+not a failed payment, and nothing was charged. Top-ups and card changes make sessions the same way. Since this change,
+`stripeEvents` keeps `product` (`pro`, `business`, `topup`, `card`) beside each Checkout event, so you can tell them
+apart.
+
+Steps, counted once per account per day per step and kind (`PAY_STEPS` in `growth.mjs`, `payStep` in
+`funnel-core.mjs`):
+
+| Step | Reported by | kind |
+| --- | --- | --- |
+| `pay-sheet-shown` | the page (`growth.pay`) | `<plan>.<surface>` |
+| `checkout-started` | `pro.checkout`, `business.checkout` | `<plan>.<surface>` (the surface last shown) |
+| `checkout-completed` | the webhook (`pay-funnel.mjs`) | `<plan>.<surface>` |
+| `checkout-expired` | the webhook | `<plan>.<surface>` |
+| `pay-sheet-closed` | the page | `<plan>.<surface>.<stage>`: `before-card`, `after-card` (something was typed in the card field), `after-error` (a payment was refused) |
+
+`plan` is `pro` or `business`. `surface` is `menu`, `profile`, `team`, `site` (the site's /pro and /business links),
+`link` (any other `?pay=` link), `manage` (Your Pro), `recovery` (the note below), the in-place refusals by what the
+person was doing (`draft`, `call`, `image`, …), or `other`. No card data, no email and no account id are stored in a
+counted row. The card field reports only that it is no longer empty.
+
+### The note after a closed Get Pro sheet
+
+A signed-in person who closes Get Pro without paying may see one small note in a later session. It says what Pro adds,
+"Your card wasn't charged.", and offers **Get Pro** and **Not now**. **Not now** turns the note off for good. The note
+shows once per closed sheet and at most once in 7 days. It never shows to guests, to Pro, to members whose team's
+Business covers them, where Pro is not sold (self-host), on a call, over a presentation or over the sheet. It is never
+sent by email. The rules are in `web/app/server/pro-nudge.mjs`. They read `users.proNudge`, which is never published.
+The page is `billing/pay/ProNudge.jsx`. Tests: `scripts/pay-funnel.test.mjs` (in `npm run test:billing`).

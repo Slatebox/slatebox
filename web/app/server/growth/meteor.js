@@ -8,7 +8,7 @@ import { Mongo } from 'meteor/mongo'
 import { DDPRateLimiter } from 'meteor/ddp-rate-limiter'
 import CONSTANTS from '../../imports/api/common/constants'
 import { Organizations, ProviderKeys, SlateAccess, SlatePresentations, Slates, WalletLedger } from '../../imports/api/common/models'
-import { STARTER_STEPS, cleanLabel, growthOn } from '../../imports/api/common/growth.mjs'
+import { PAY_CLOSE_STAGES, PAY_PLANS, STARTER_STEPS, cleanLabel, growthOn, paySurface } from '../../imports/api/common/growth.mjs'
 import { cloudOn } from '../cloud-lock-meteor'
 import { isInstanceAdmin } from '../permissions'
 import { createDailyOnce, createGrowthFunnel, ensureGrowthIndexes, growthSummary, SUMMARY_WEEKS } from './funnel-core.mjs'
@@ -96,6 +96,15 @@ export function growthTopUp(walletId) {
   if (match) growthStep(match[1], 'paid', 'topup')
 }
 
+/**
+ * A pay sheet step the server sees (pay funnel: 'checkout-started' when a Pro or Business session is made,
+ * 'checkout-completed' and 'checkout-expired' from the processor's webhook), plan 'pro' | 'business'. Counted under the
+ * surface the account last opened that sheet from, once a day. Never throws, never waits the caller.
+ */
+export function growthPay(userId, step, plan) {
+  growth.payStep({ userId, step, plan }).catch(() => {})
+}
+
 /** What the growth.prompt action reads (server/actions/growth-prompt.mjs): whether the funnel runs, and the recorder. */
 export const growthPrompts = {
   on,
@@ -120,6 +129,16 @@ Meteor.methods({
     if (!STARTER_STEPS.includes(step)) return false
     return growth.step({ userId: this.userId, step, kind: cleanLabel(input.kind) })
   },
+  // The pay sheet (pay funnel): shown, with where it was opened, or closed without paying, with how far the person got
+  // (before-card, after-card, after-error). Pro and Business only; once per account per day per kind (funnel-core).
+  async [CONSTANTS.methods.growth.pay](input) {
+    if (!on() || !this.userId || !input || typeof input !== 'object') return false
+    const step = { shown: 'pay-sheet-shown', closed: 'pay-sheet-closed' }[input.step]
+    if (!step || !PAY_PLANS.includes(input.plan)) return false
+    const stage = step === 'pay-sheet-closed' ? (PAY_CLOSE_STAGES.includes(input.stage) ? input.stage : null) : null
+    if (step === 'pay-sheet-closed' && !stage) return false
+    return growth.payStep({ userId: this.userId, step, plan: input.plan, surface: paySurface(input.surface), stage })
+  },
   // The browser sends Do Not Track or Global Privacy Control: forget this account's row.
   async [CONSTANTS.methods.growth.forget]() {
     if (!this.userId) return false
@@ -141,6 +160,8 @@ DDPRateLimiter.addRule({ type: 'method', name: CONSTANTS.methods.growth.visit, c
 // and per address, so opening many connections does not multiply it
 DDPRateLimiter.addRule({ type: 'method', name: CONSTANTS.methods.growth.visit, clientAddress: () => true }, 60, 60000)
 DDPRateLimiter.addRule({ type: 'method', name: CONSTANTS.methods.growth.forget, connectionId: () => true }, 5, 60000)
+// the pay sheet opened and closed: a few a minute is plenty
+DDPRateLimiter.addRule({ type: 'method', name: CONSTANTS.methods.growth.pay, connectionId: () => true }, 10, 60000)
 // a starter shown and one used per slate opened: a few a minute is plenty
 DDPRateLimiter.addRule({ type: 'method', name: CONSTANTS.methods.growth.starter, connectionId: () => true }, 10, 60000)
 

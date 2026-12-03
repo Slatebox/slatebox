@@ -108,8 +108,8 @@ export default function BusinessPanel() {
     fine = <>{BUSINESS.summary} You pay for the {offer.members} {offer.members === 1 ? 'member who has' : 'members who have'} joined; invitations not yet accepted are not counted until they are, nor members with their own Slatebox Pro while it runs. {pricing}</>
     actions = (
       <>
-        <Button variant="contained" size="small" disableElevation onPointerEnter={prefetchPaySheet} onClick={() => open({ action: 'business', choice: { interval: 'month' } })}>Get Business monthly</Button>
-        <Button variant="outlined" size="small" onPointerEnter={prefetchPaySheet} onClick={() => open({ action: 'business', choice: { interval: 'year' } })}>Get Business yearly</Button>
+        <Button variant="contained" size="small" disableElevation onPointerEnter={prefetchPaySheet} onClick={() => open({ action: 'business', surface: 'team', choice: { interval: 'month' } })}>Get Business monthly</Button>
+        <Button variant="outlined" size="small" onPointerEnter={prefetchPaySheet} onClick={() => open({ action: 'business', surface: 'team', choice: { interval: 'year' } })}>Get Business yearly</Button>
       </>
     )
   } else if (onSale) {

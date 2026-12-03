@@ -6,7 +6,7 @@ import { Accounts } from 'meteor/accounts-base'
 import { Email } from 'meteor/email'
 import { Random } from 'meteor/random'
 import CONSTANTS from '../../imports/api/common/constants'
-import { Audit, LibraryItems, LoginLinks, PersonalTiles, Slates } from '../../imports/api/common/models'
+import { Audit, LibraryItems, LoginLinks, Organizations, PersonalTiles, Slates } from '../../imports/api/common/models'
 import { verificationMailAvailable } from '../instance/meteor'
 import { PRO_LOOKUP_KEYS, PRO_PRICES } from '../../imports/api/pro/catalog.mjs'
 import { HELD_STATUSES, PRO_COPY, checkProPrice, handleBillingEvent, proActiveFlipped, proOnSale, startProCheckout, syncSubscription } from '../pro-billing.mjs'
@@ -18,7 +18,8 @@ import { alert, meterOn, meterSettings, setProCardReader } from '../metering/met
 import { BILLING_CONTACT_URL } from '../../imports/api/common/contact.mjs'
 import { handleBusiness, membersChanged, setProSync } from './business'
 import { requireCloudLicense } from '../cloud-lock-meteor'
-import { growthStep } from '../growth/meteor'
+import { growthPay, growthStep } from '../growth/meteor'
+import { businessCovers, nudgeArms, nudgeDue } from '../pro-nudge.mjs'
 import { emailLogoUrl } from '../email/setup'
 import { firstNameOf, proMergeLink as proMergeLinkEmail } from '../email/templates.mjs'
 
@@ -278,6 +279,17 @@ export async function endProForRemoval(user) {
 
 const recentRefresh = new Map()
 
+// The note after a closed Get Pro sheet (pro-nudge.mjs): only where Pro is sold, never thrown at the page.
+async function nudgeHere() {
+  try {
+    requireCloud()
+  } catch {
+    return false
+  }
+  return proOnSale(await meterSettings())
+}
+const NUDGE_FIELDS = { projection: { isAnonymous: 1, orgId: 1, 'pro.status': 1, proNudge: 1 } }
+
 Meteor.methods({
   // ui 'elements' (the pay sheet) → { ui, clientSecret, sessionId }; 'hosted', or the sheet switched
   // off (public.stripe.inApp false) → { ui:'hosted', url, sessionId }. attemptId: the sheet's UUID v4.
@@ -295,10 +307,13 @@ Meteor.methods({
     if (!proOnSale(settings)) throw new Meteor.Error('pro-not-yet', PRO_COPY.notYet)
     const stripe = stripeClient()
     const price = await proPrice(stripe, interval)
-    return managed(() => startProCheckout({ stripe }, {
+    const session = await managed(() => startProCheckout({ stripe }, {
       userId: user._id, email: guest ? null : user.emails?.[0]?.address, customerId: user.pro?.customerId ?? null, price, interval,
       baseUrl: Meteor.settings.public.baseUrl, ui, attemptId, inApp: inAppOn(), guest, now: Date.now(),
     }))
+    // the pay funnel: a session was made (the sheet makes one as soon as it opens Get Pro)
+    growthPay(user._id, 'checkout-started', 'pro')
+    return session
   },
 
   // What switching to the other interval costs: { interval, atRenewal, todayCents, taxCents, nextAmountCents, nextDate }.
@@ -420,6 +435,40 @@ Meteor.methods({
       customer: user.pro.customerId, return_url: `${Meteor.settings.public.baseUrl}/profile?tab=credits`, ...(configuration && { configuration }),
     })
     return { url: session.url }
+  },
+
+  // The Get Pro pane was closed without paying: the note may follow in a later session (pro-nudge.mjs). A member only.
+  async [CONSTANTS.methods.pro.sheetClosed]() {
+    if (!this.userId || !(await nudgeHere())) return false
+    const users = Meteor.users.rawCollection()
+    const user = await users.findOne({ _id: this.userId }, NUDGE_FIELDS)
+    if (!nudgeArms(user)) return false
+    const result = await users.updateOne({ _id: this.userId, 'proNudge.off': { $ne: true } }, { $set: { 'proNudge.armedAt': Date.now() } })
+    return result.modifiedCount === 1
+  },
+
+  // Whether the note shows now (the page asks once a load, never on a call). → { show }. Showing it is recorded at
+  // once, so two tabs never both show it, and it is not shown again for NUDGE_EVERY_DAYS.
+  async [CONSTANTS.methods.pro.nudge]() {
+    if (!this.userId || !(await nudgeHere())) return { show: false }
+    const users = Meteor.users.rawCollection()
+    const user = await users.findOne({ _id: this.userId }, NUDGE_FIELDS)
+    const org = user?.orgId ? await Organizations.rawCollection().findOne({ _id: user.orgId }, { projection: { 'business.status': 1 } }) : null
+    const now = Date.now()
+    if (!nudgeDue({ user, covered: businessCovers(org), onSale: true, now })) return { show: false }
+    const { armedAt, shownAt = null } = user.proNudge
+    const result = await users.updateOne(
+      { _id: this.userId, 'proNudge.armedAt': armedAt, 'proNudge.shownAt': shownAt, 'proNudge.off': { $ne: true } },
+      { $set: { 'proNudge.shownAt': now } },
+    )
+    return { show: result.modifiedCount === 1 }
+  },
+
+  // Not now: the note never shows again.
+  async [CONSTANTS.methods.pro.nudgeOff]() {
+    if (!this.userId) return false
+    await Meteor.users.rawCollection().updateOne({ _id: this.userId }, { $set: { 'proNudge.off': true } })
+    return true
   },
 
   // Reads the subscription again when the account looks out of date (a missed webhook):

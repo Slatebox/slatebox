@@ -84,6 +84,8 @@ export default function PaySheet({ state, dispatch }) {
     onResult: (result, seen) => dispatch({ type: 'confirmed', result, wallets: Boolean(seen?.wallets), nextAttemptId: newAttempt() }),
     onThrew: err => { console.error('pay sheet: confirm failed', err?.message) /* eslint-disable-line no-console */; dispatch({ type: 'threw' }) },
     onExpired: () => dispatch({ type: 'expired', attemptId: newAttempt() }),
+    // the card field has something in it: only that it does, for the pay funnel's close stage (pay-funnel.mjs)
+    onTouched: () => dispatch({ type: 'card-touched' }),
     // in-app payments off: the same server method, ui 'hosted', then today's redirect
     onHostedPay: async () => {
       dispatch({ type: 'pay' })
@@ -106,7 +108,7 @@ export default function PaySheet({ state, dispatch }) {
     if (action === 'business') return { interval: summary?.proState?.interval === 'year' ? 'year' : 'month', endPro: true }
     return null
   }
-  const openPane = action => dispatch({ type: 'open', request: { action, from: action === 'card' ? 'manage' : 'profile' }, attemptId: newAttempt(), choice: paneChoice(action), inApp: payUi().inApp })
+  const openPane = action => dispatch({ type: 'open', request: { action, from: action === 'card' ? 'manage' : 'profile', surface: 'manage' }, attemptId: newAttempt(), choice: paneChoice(action), inApp: payUi().inApp })
   const refresh = async () => {
     const fresh = await Meteor.callAsync(CONSTANTS.methods.meter.summary).catch(() => null)
     if (fresh) setAllowance(fresh)
