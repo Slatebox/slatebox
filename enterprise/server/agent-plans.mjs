@@ -506,6 +506,8 @@ export function checkFollow(raw) {
  *             content  the argument Slatebox fills with the text of the notes the agent may see (the
  *                      selection when there is one), never the planner; the card says how many notes
  *             follow   the lookup asked until a started change is done (checkFollow)
+ *             cost     one plain line its card shows before approval when approving spends the
+ *                      person's credits elsewhere ("Approving uses your Gamma credits")
  */
 export function checkWriteParts(raw) {
   const out = {}
@@ -533,6 +535,7 @@ export function checkWriteParts(raw) {
       ...(write.clauses === 'any' && { clauses: 'any' }),
       ...(toolNameOk(write.content) && { content: write.content }),
       ...(checkFollow(write.follow) && { follow: checkFollow(write.follow) }),
+      ...(plainText(write.cost || '', 100) && { cost: plainText(write.cost, 100) }),
     })
   }
   if (writes.length) out.writes = writes

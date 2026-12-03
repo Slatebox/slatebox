@@ -169,7 +169,11 @@ export function cardText(card, options) {
   const parts = []
   if (card.state === 'done') {
     // A change the server only started (write.follow): the link lands when it is made.
-    const making = !card.result?.link && card.result?.following ? `${card.system} is making it now. Its link lands on the slate when it is ready, or find it in ${card.system}.` : null
+    // Once the wait is over without a link: why (the server's reason), or where to look.
+    const making = card.result?.link ? null
+      : card.result?.following ? `${card.system} is making it now. Its link lands on the slate when it is ready, or find it in ${card.system}.`
+      : card.follow ? (card.result?.reason || `No link came back from ${card.system}: look for it in ${card.system}.`)
+      : null
     parts.push(`Done · ${what}`, p.target, card.result?.link, making, card.actedWithoutAsking ? `${card.system} did this without asking.` : `Approved by ${card.decidedBy || 'someone'}.`)
   } else if (card.state === 'running') parts.push(`Sending · ${what}`, p.target)
   else if (card.state === 'failed') parts.push(`Couldn't do · ${what}`, card.error || 'The server refused it.', 'Approve to try again, Decline to drop it.')
@@ -179,6 +183,8 @@ export function cardText(card, options) {
     // Everything the change sends, in full: what is approved is what is sent.
     parts.push(what, p.target, p.body, ...(p.more || []))
     if (card.destructive) parts.push('This deletes, closes or merges something; Slatebox cannot undo it.')
+    // Approving spends the person's credits elsewhere (a recipe's write.cost: Gamma's decks).
+    if (card.cost) parts.push(card.cost)
     parts.push(options?.approvers === 'editors' ? 'Approve or Decline it here.' : `Waiting for ${options?.inviter || 'its inviter'} to approve: Approve or Decline it here.`)
   }
   return parts.filter(Boolean).map((part) => plainText(part, CARD_LIMITS.body + 20)).join('\n').slice(0, CARD_LIMITS.text)

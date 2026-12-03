@@ -78,7 +78,7 @@ test('the notes sent: top to bottom then left to right, scrubbed, capped; the se
   const all = packContext({ slate, level: 'slate', request: 'turn this slate into a Gamma deck' })
   const sent = slateContent(all, [], { name: 'Gamma', contextLevel: 'slate' })
   assert.equal(sent.text, 'First: launch plan\n\nMail [email removed]\n\nSecond: pricing')
-  assert.match(sent.words, /^the text of 3 notes on this slate \(\d+ characters\)$/)
+  assert.match(sent.words, /^the text of 3 notes on this slate as they read when this was asked \(\d+ characters\)$/)
   const picked = slateContent(all, ['b'], { name: 'Gamma', contextLevel: 'slate' })
   assert.equal(picked.text, 'Second: pricing')
   assert.match(picked.words, /^the text of the selected note/)
@@ -113,7 +113,7 @@ const GAMMA_RAW = [
 ]
 const json = (value) => ({ content: [{ type: 'text', text: JSON.stringify(value) }] })
 
-function gammaWorld({ contextLevel = 'slate', statuses = ['pending', 'completed'], origin = 'https://test.slatebox.com' } = {}) {
+function gammaWorld({ contextLevel = 'slate', statuses = ['pending', 'completed'], origin = 'https://test.slatebox.com', clock = null } = {}) {
   const slate = { _id: 'slateG', shareId: 'shareG', userId: 'ada', revision: 1, nodes: [
     { options: { id: 'n1', text: 'Launch plan', xPos: 0, yPos: 0, width: 200, height: 80 }, relationships: { associations: [] } },
     { options: { id: 'n2', text: 'Pricing: free for teams', xPos: 0, yPos: 160, width: 200, height: 80 }, relationships: { associations: [] } },
@@ -166,7 +166,11 @@ function gammaWorld({ contextLevel = 'slate', statuses = ['pending', 'completed'
     vault: { available: () => true, describe: async () => null, tokenFor: async () => null, remove: async () => ({ removed: true }) },
     gallery: async () => INVITE_CARDS,
     origin: () => origin,
-    sleep: async () => {},
+    // clock: { at } moved by each sleep, so a wait can run to its limit
+    ...(clock && { now: () => clock.at }),
+    sleep: async (ms) => {
+      if (clock) clock.at += ms
+    },
     later: (fn) => queued.push(fn),
     audit: (entry) => audits.push(entry),
   })
@@ -184,7 +188,10 @@ test('"turn this slate into a Gamma deck": one card that sends the slate\'s note
   assert.equal(card.state, 'waiting')
   assert.equal(card.label, 'Make Gamma presentation')
   assert.deepEqual(card.args, { inputText: 'Launch plan\n\nPricing: free for teams', title: 'Q3 launch', format: 'presentation' })
-  assert.deepEqual(card.preview.more, ['Input text: the text of 2 notes on this slate (36 characters)', 'Format: presentation'])
+  assert.deepEqual(card.preview.more, ['Input text: the text of 2 notes on this slate as they read when this was asked (36 characters)', 'Format: presentation'])
+  // what approving costs, on the card before it is approved
+  assert.equal(card.cost, 'Approving uses your Gamma credits (more with pictures).')
+  assert.match(cardText(card), /Approving uses your Gamma credits/)
   assert.equal(card.follow.tool, 'get_generation_status')
   assert.equal(asked.cards.length, 1)
   assert.match(asked.say, /One change waits for your approval/)
@@ -224,9 +231,10 @@ test('a generation Gamma could not finish: the card keeps no link and the slate 
   await w.queued.shift()()
   const stored = w.outside.rows.find((r) => r._id === card._id)
   assert.equal(stored.result.link, null)
-  assert.match(stored.result.reason, /Insufficient credits/)
+  assert.equal(stored.result.reason, 'Gamma couldn\'t make it. It said: Insufficient credits')
+  assert.match(cardText(stored), /Gamma couldn't make it\. It said: Insufficient credits/)
   const items = (await w.live.store.list('slateG')).flatMap((a) => a.items)
-  assert.ok(items.some((i) => i.kind === 'add' && /^Gamma couldn't make Q3 launch\. The server said: .*Insufficient credits/.test(i.node.options.text)))
+  assert.ok(items.some((i) => i.kind === 'add' && i.node.options.text === 'Q3 launch: Gamma couldn\'t make it. It said: Insufficient credits'))
 })
 
 test('nothing it may see: no planner, no card, and the person hears how to share notes', async () => {
@@ -262,4 +270,41 @@ test('the gallery offers Gamma on Slatebox Cloud\'s addresses only; elsewhere it
   const own = await gammaWorld({ origin: 'https://slates.example.com' }).service.gallery({ kind: 'person', userId: 'ada' })
   assert.ok(!own.cards.some((c) => c.id === 'gamma'))
   assert.ok(own.notSetUp.some((c) => c.id === 'gamma'))
+})
+
+test('Gamma always asks first: every make spends credits, so acting without asking is refused for it', async () => {
+  assert.equal(GAMMA.alwaysAsk, true)
+  const w = gammaWorld()
+  await assert.rejects(w.service.setActing(w.ada, { connectionId: 'cg', actWithoutAsking: 'on' }), (e) => e.code === 'always_asks')
+  const listed = await w.service.gallery({ kind: 'person', userId: 'ada' })
+  assert.equal(listed.cards.find((c) => c.id === 'gamma').alwaysAsk, true, 'its chip says it always asks')
+})
+
+test('a generation still going after the wait: no link, and the card and a note say where to look, in plain words', async () => {
+  const w = gammaWorld({ statuses: ['pending'], clock: { at: Date.UTC(2026, 11, 2) } })
+  await w.service.call(w.ada, { connectionId: 'cg', request: 'turn this slate into a Gamma deck' })
+  const card = w.outside.rows.find((r) => r.kind === 'card')
+  await w.service.approve(w.ada, { cardId: card._id })
+  await w.queued.shift()()
+  assert.ok(w.calls.filter((c) => c.name === 'get_generation_status').length > 10, 'it kept asking until the limit')
+  const stored = w.outside.rows.find((r) => r._id === card._id)
+  assert.equal(stored.result.link, null)
+  assert.equal(stored.result.following, false)
+  assert.match(stored.result.reason, /^Gamma was still making it after 4 minutes\. Look for it in Gamma soon\.$/)
+  assert.match(cardText(stored), /still making it after 4 minutes/)
+  assert.doesNotMatch(cardText(stored), /is making it now/)
+  const items = (await w.live.store.list('slateG')).flatMap((a) => a.items)
+  assert.ok(items.some((i) => i.kind === 'add' && /^Q3 launch: Gamma was still making it/.test(i.node.options.text)))
+})
+
+test('a lost sign-in during the wait: the card and a note say so instead of waiting silently', async () => {
+  const w = gammaWorld()
+  await w.service.call(w.ada, { connectionId: 'cg', request: 'turn this slate into a Gamma deck' })
+  const card = w.outside.rows.find((r) => r.kind === 'card')
+  await w.service.approve(w.ada, { cardId: card._id })
+  w.connections.rows[0].tools = w.connections.rows[0].tools.filter((t) => t.name !== 'get_generation_status')
+  await w.queued.shift()()
+  const stored = w.outside.rows.find((r) => r._id === card._id)
+  assert.equal(stored.result.link, null)
+  assert.match(stored.result.reason, /tools changed since they were allowed, so Slatebox stopped checking\. Look for it in Gamma\./)
 })

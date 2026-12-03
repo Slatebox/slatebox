@@ -168,10 +168,12 @@ Notes on some of them:
   Gamma's own approval of its callback first (Gamma's MCP access request form), and until then its card
   says it is not set up. Ask it "turn this slate into a Gamma deck" (or "a doc", or "a webpage"):
   Slatebox sends the text of the notes Gamma may see, the selected ones when you selected some, as
-  one card you approve; it never sends the planner's words as the content. Making one uses your Gamma
-  credits (Gamma charges per card, and more for pictures), so it always waits on a card unless you let
-  Gamma act without asking. Gamma answers with a generation id; Slatebox asks Gamma
-  how it is going (free) for up to four minutes and adds the link as Gamma's note when it is ready.
+  one card you approve; it never sends the planner's words as the content. The card sends the notes as
+  they read when you asked, and says so. Making one uses your Gamma credits (Gamma charges per card,
+  and more for pictures), so the card says so and Gamma always waits on a card you approve: it cannot
+  be set to act without asking. Gamma answers with a generation id; Slatebox asks Gamma how it is going
+  (free) for up to four minutes and adds the link as Gamma's note when it is ready. If no link comes
+  (Gamma failed, took longer, or its sign-in lapsed), the note and the card say why and where to look.
   Gamma sees only what you type until you choose otherwise: on its chip, set **It may see** to the
   notes you select or every note on this slate.
 - **Not listed yet, and why**: **Figma**, **Adobe Experience Manager**, **Intercom** and

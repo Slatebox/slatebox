@@ -692,14 +692,17 @@ const LISTED = [
     id: 'gamma', group: 'design', name: 'Gamma', url: 'https://mcp.gamma.app/mcp', job: 'Decks, docs and webpages',
     lands: 'Turn a slate into a Gamma deck, doc or webpage: it sends the notes you select, or the whole slate, when you approve, and adds the link. It also finds your gammas as linked notes.',
     try: 'Turn this slate into a Gamma deck', signIn: 'oauth', cost: 'Uses your Gamma credits',
+    // Every deck, doc or webpage spends the person's Gamma credits: it always waits on a card they
+    // approve (acting without asking is refused for it), so credits are never spent unseen.
+    alwaysAsk: true,
     origins: Object.freeze(['https://app.slatebox.com', 'https://test.slatebox.com']),
     recipe: {
       rounds: 1, calls: 2,
       intents: [ask('gammas', 'From Gamma', [ASK_WORDS], ['search_gammas', 'get_gammas'])],
       writes: [
-        { key: 'doc', label: 'Make Gamma document', tool: ['generate'], clauses: 'any', keywords: [`${GAMMA_MAKE}.*?${GAMMA_AS}(docs?|document|report|memo|one-pager|brief)\\b`], args: { format: 'document' }, content: 'inputText', fields: { title: ['title'], body: ['additionalInstructions'] }, follow: GAMMA_FOLLOW },
-        { key: 'webpage', label: 'Make Gamma webpage', tool: ['generate'], clauses: 'any', keywords: [`${GAMMA_MAKE}.*?${GAMMA_AS}(web ?page|website|site|landing page)\\b`], args: { format: 'webpage' }, content: 'inputText', fields: { title: ['title'], body: ['additionalInstructions'] }, follow: GAMMA_FOLLOW },
-        { key: 'deck', label: 'Make Gamma presentation', tool: ['generate'], clauses: 'any', keywords: [`${GAMMA_MAKE}.*?${GAMMA_AS}(deck|presentation|slides?|slideshow|pitch)\\b`, `${GAMMA_MAKE}.*?\\b(in|to|with|on|into|using) gamma\\b`, '^(make|create|generate|build|draft|design)\\s+(gamma\\s+)?(slides|decks?|presentations?)\\b'], args: { format: 'presentation' }, content: 'inputText', fields: { title: ['title'], body: ['additionalInstructions'] }, follow: GAMMA_FOLLOW },
+        { key: 'doc', label: 'Make Gamma document', tool: ['generate'], clauses: 'any', keywords: [`${GAMMA_MAKE}.*?${GAMMA_AS}(docs?|document|report|memo|one-pager|brief)\\b`], args: { format: 'document' }, content: 'inputText', cost: 'Approving uses your Gamma credits (more with pictures).', fields: { title: ['title'], body: ['additionalInstructions'] }, follow: GAMMA_FOLLOW },
+        { key: 'webpage', label: 'Make Gamma webpage', tool: ['generate'], clauses: 'any', keywords: [`${GAMMA_MAKE}.*?${GAMMA_AS}(web ?page|website|site|landing page)\\b`], args: { format: 'webpage' }, content: 'inputText', cost: 'Approving uses your Gamma credits (more with pictures).', fields: { title: ['title'], body: ['additionalInstructions'] }, follow: GAMMA_FOLLOW },
+        { key: 'deck', label: 'Make Gamma presentation', tool: ['generate'], clauses: 'any', keywords: [`${GAMMA_MAKE}.*?${GAMMA_AS}(deck|presentation|slides?|slideshow|pitch)\\b`, `${GAMMA_MAKE}.*?\\b(in|to|with|on|into|using) gamma\\b`, '^(make|create|generate|build|draft|design)\\s+(gamma\\s+)?(slides|decks?|presentations?)\\b'], args: { format: 'presentation' }, content: 'inputText', cost: 'Approving uses your Gamma credits (more with pictures).', fields: { title: ['title'], body: ['additionalInstructions'] }, follow: GAMMA_FOLLOW },
       ],
       // Its names say what each does; these make sure: making, editing and moving use credits or
       // change a gamma, so each waits on a card, and the status checks are lookups.

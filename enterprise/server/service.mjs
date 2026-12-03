@@ -250,7 +250,8 @@ export function slateContent(packed, selection = [], doc = {}) {
     return { missing: `This slate has no notes with words for ${name} to use yet.` }
   }
   const where = chosen.length ? (count === 1 ? 'the selected note' : `${count} selected notes`) : `${count === 1 ? 'one note' : `${count} notes`} on this slate`
-  return { text, words: `the text of ${where} (${text.length.toLocaleString('en-US')} characters)` }
+  // Frozen when asked: the card sends these words, not the notes as they read when it is approved.
+  return { text, words: `the text of ${where} as they read when this was asked (${text.length.toLocaleString('en-US')} characters)` }
 }
 
 // readOwnTools: the calls one read may make, and the text kept of each answer (a meeting's transcript fits)
@@ -1327,6 +1328,8 @@ export function createConnectorService({
         ...(proposal.content && { content: proposal.content }),
         // A change the server only starts (Gamma's generate): the lookup asked until it is made.
         ...(proposal.write?.follow && { follow: proposal.write.follow }),
+        // Approving spends the person's credits there: the card says so before it is approved.
+        ...(proposal.write?.cost && { cost: proposal.write.cost }),
         destructive: proposal.destructive,
         state: 'waiting',
         nodeId: null,
@@ -1469,23 +1472,33 @@ export function createConnectorService({
 
   /**
    * A started change, asked after until it is made (FOLLOW_LIMITS): only with the lookup its inviter
-   * allowed (the hash they consented to), as its inviter, never past maxMs. Its card gets the link;
-   * the slate gets one note from the agent with the link (or why it was not made). A restart loses
-   * the wait: the card already says where to find it.
+   * allowed (the hash they consented to), as its inviter, never past maxMs. However the wait ends, its
+   * card is retexted and the slate gets one note from the agent: the link, or in plain words why there
+   * is none and where to look (the change may still be made there). A restart loses the wait: the card
+   * already says where to find it.
    */
   async function followUp(card, doc, id) {
     const follow = card.follow
+    const name = plainText(doc.name, 32) || 'The agent'
+    const what = card.preview?.title || card.label
     const started = now()
     let link = null
-    let refused = null
+    let reason = null
     try {
       const reached = await discoverAs(doc.ownerId, doc.address)
-      if (reached.needsSignIn) return
+      if (reached.needsSignIn) {
+        reason = `Slatebox lost its sign-in to ${name} before it was ready, so it stopped checking. Look for it in ${name}, and sign in to ${name} again on its chip.`
+        return
+      }
       const recipe = checkAgentPlan(cardFor(doc.address, await gallery())?.recipe)
       const allowedNow = (listed) => reconcile(doc.tools, normalizeTools(listed, recipe?.tools || null)).allowed.some((tool) => tool.name === follow.tool)
-      if (!allowedNow(reached.found.tools)) return
+      const changed = `${name}'s tools changed since they were allowed, so Slatebox stopped checking. Look for it in ${name}.`
+      if (!allowedNow(reached.found.tools)) {
+        reason = changed
+        return
+      }
       const check = (listed) => {
-        if (!allowedNow(listed)) throw new ConnectorRefused(409, 'tools_changed', `${doc.name}'s tools changed since they were allowed.`)
+        if (!allowedNow(listed)) throw new ConnectorRefused(409, 'tools_changed', changed)
       }
       await sleep(FOLLOW_LIMITS.firstMs)
       while (now() - started < FOLLOW_LIMITS.maxMs) {
@@ -1493,31 +1506,46 @@ export function createConnectorService({
         try {
           raw = await session.callTool(doc.address, fetch, { name: follow.tool, args: { [follow.id]: id }, check }, { token: reached.token, ownerId: doc.ownerId, slateId: doc.slateId })
         } catch (error) {
-          if (error?.code === 'tools_changed') return
+          if (error?.code === 'tools_changed') {
+            reason = changed
+            return
+          }
         }
         if (raw && raw.isError !== true) {
           const data = rawData(raw)
           const status = String(pick(data, follow.status)[0] ?? '')
           if (follow.done.includes(status)) {
             link = pick(data, follow.link).map((value) => (typeof value === 'string' ? safeLink(value) : null)).find(Boolean)?.url || null
-            break
+            if (!link) reason = `${name} says it is done but sent no link. Look for it in ${name}.`
+            return
           }
           if (follow.failed.includes(status)) {
-            refused = failureOf(raw)
-            break
+            // The server's own reason when it gives one in a known place (not its whole answer).
+            const said = ['error.message', 'message', 'error', 'reason'].flatMap((path) => pick(data, path)).find((value) => typeof value === 'string' && value.trim())
+            reason = said ? `${name} couldn't make it. It said: ${plainText(said, 200)}` : `${name} couldn't make it and did not say why.`
+            return
           }
         }
         await sleep(FOLLOW_LIMITS.everyMs)
       }
+      reason = `${name} was still making it after ${Math.round(FOLLOW_LIMITS.maxMs / 60000)} minutes. Look for it in ${name} soon.`
+    } catch {
+      reason = reason || `Slatebox couldn't reach ${name} to check on it. Look for it in ${name}.`
     } finally {
-      const result = { link, following: false, ...(refused && { reason: plainText(refused, CARD_LIMITS.reason) }) }
+      const result = { link, following: false, ...(!link && { reason: plainText(reason || `No link came back from ${name}. Look for it in ${name}.`, CARD_LIMITS.reason) }) }
       await outside.update(card._id, { result, updatedAt: new Date(now()) }).catch(() => {})
       card.result = result
-      audit({ kind: 'outside_followed', userId: doc.ownerId, host: doc.host, connectionId: doc._id, cardId: card._id, tool: card.tool, made: Boolean(link), refused: Boolean(refused) })
+      audit({ kind: 'outside_followed', userId: doc.ownerId, host: doc.host, connectionId: doc._id, cardId: card._id, tool: card.tool, made: Boolean(link) })
+      // The card's own note says how it ended, and one note from the agent lands beside it.
+      await finishFollow(card, doc, link ? `Ready in ${name}: ${what}` : `${what}: ${result.reason}`, link).catch(() => {})
     }
-    const what = card.preview?.title || card.label
-    if (link) await placeNote(card, doc, `Ready in ${plainText(doc.name, 32)}: ${what}`, link)
-    else if (refused) await placeNote(card, doc, `${plainText(doc.name, 32)} couldn't make ${what}. ${refused}`, null)
+  }
+
+  async function finishFollow(card, doc, text, link) {
+    const fresh = await connections.findOne({ _id: doc._id })
+    const found = fresh ? await Promise.resolve(access.forUser?.(fresh.shareId, fresh.ownerId)).catch(() => null) : null
+    if (found?.slate) await retextCard(card, fresh, found.slate)
+    await placeNote(card, doc, text, link)
   }
 
   // One note from the agent near its card (a suggestion like any of its answers), when it may still work here.
