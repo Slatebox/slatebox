@@ -46,10 +46,10 @@ async function ask(deps, principal, request, which) {
 async function factSheet(deps, principal, { brief, sources, config }) {
   const request = factsRequest({ brief, sources, maxFacts: config.maxFacts, maxTokens: config.factsMaxTokens })
   let args = toolArgs(await ask(deps, principal, request, 'plan'), 'facts')
-  let sheet = checkFacts(args, sources, { maxFacts: config.maxFacts })
+  let sheet = checkFacts(args, sources, { maxFacts: config.maxFacts, brief })
   if (sheet.dropped.length && args) {
     args = toolArgs(await ask(deps, principal, retryTurns(request, args, sheet.problems, FACTS_TOOL.name), 'plan'), 'facts') || args
-    sheet = checkFacts(args, sources, { maxFacts: config.maxFacts })
+    sheet = checkFacts(args, sources, { maxFacts: config.maxFacts, brief })
   }
   return sheet
 }

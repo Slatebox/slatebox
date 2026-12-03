@@ -26,7 +26,18 @@ export function groupBox(group) {
  * person's zoom kept when it fits), or null when it is in view already. view: { x, y, width, height, zoom }.
  */
 export function suggestionView(group, view) {
-  return previewView(groupBox(group), view)
+  return previewView(withBottomRoom(groupBox(group)), view)
+}
+
+/**
+ * Room kept under the group's Keep all / Discard all, so they clear the canvas's zoom bar and the window's edge
+ * (PROD 2026-12-03: after "Use this one" they sat at 977-999 px of a 1000 px window). Slate units.
+ */
+export const BOTTOM_ROOM = 96
+
+/** A box with BOTTOM_ROOM added under it (null stays null). */
+export function withBottomRoom(box) {
+  return box ? { ...box, height: box.height + BOTTOM_ROOM } : box
 }
 
 /** Where one action stands, for the conversation: 'pending' (any item waits), 'kept', 'discarded', 'mixed', or null. */

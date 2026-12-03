@@ -91,6 +91,31 @@ export const numbersIn = (display) => (String(display ?? '').match(/\d[\d,]*(?:\
 
 const stripCommas = (text) => text.replace(/(\d),(?=\d{3}\b)/g, '$1')
 
+const NUMBER_WORDS = Object.freeze({ zero: 0, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19, twenty: 20, dozen: 12 })
+const WORD_RE = new RegExp(`\\b(${Object.keys(NUMBER_WORDS).join('|')})\\b`, 'g')
+
+/** The numbers a text names, as digits or as the words zero to twenty ("five steps", "top 3"). */
+export function numbersNamed(text) {
+  const t = stripCommas(loose(text))
+  const out = (t.match(/\d+(?:\.\d+)?/g) || []).map(Number)
+  for (const m of t.matchAll(WORD_RE)) out.push(NUMBER_WORDS[m[1]])
+  return out.filter((n) => Number.isFinite(n))
+}
+
+/**
+ * Whether a fact's number is the person's own, written in their brief ("in five steps", "the top 3"): every number
+ * it prints, or its value when it prints only words, is one the brief names. Such a number is sourced from the
+ * person (kind person), never an unsourced claim they must approve (PROD 2026-12-03: "five steps" asked for an OK).
+ */
+export function fromBrief(fact, brief) {
+  if (!brief) return false
+  const named = new Set(numbersNamed(brief))
+  if (!named.size) return false
+  const printed = numbersNamed(fact.display)
+  const wanted = printed.length ? printed : (typeof fact.value === 'number' ? [fact.value] : [])
+  return wanted.length > 0 && wanted.every((n) => named.has(n))
+}
+
 /** Whether every number printed in `display` is in `quote`, and `quote` is in `text`: the fact is where it says. */
 export function quoteHolds({ display, quote, text }) {
   const q = loose(quote)
@@ -159,7 +184,7 @@ const hasNumber = (fact) => typeof fact.value === 'number' || /\d/.test(fact.dis
  *   gaps:     what no source answers,
  * }
  */
-export function checkFacts(raw, sources, { maxFacts = 40 } = {}) {
+export function checkFacts(raw, sources, { maxFacts = 40, brief = '' } = {}) {
   const byId = new Map(sources.map((s) => [s.id, s]))
   const rows = Array.isArray(raw?.facts) ? raw.facts : []
   const facts = []
@@ -186,13 +211,18 @@ export function checkFacts(raw, sources, { maxFacts = 40 } = {}) {
       continue
     }
     const source = byId.get(cited)
-    if (!source) {
+    if (!source && fromBrief(fact, brief)) {
+      // a number the person wrote in their own brief is theirs: sourced from them, never an OK to ask for
+      fact.source = { kind: 'person', title: 'Your request' }
+      fact.status = 'sourced'
+    } else if (!source) {
       fact.source = { kind: 'none' }
       fact.status = 'unsourced'
       checks[id] = cited && cited !== 'none' ? 'It names a source that was not given.' : 'No source given says it.'
     } else {
       fact.source = { kind: source.kind, ...(source.ref && { ref: source.ref.slice(0, 2000) }), title: source.title.slice(0, 200) }
       if (hasNumber(fact) && !quoteHolds({ display, quote: clean(item.quote, FACT_LIMITS.quoteChars), text: source.text })) {
+        if (fromBrief(fact, brief)) { fact.source = { kind: 'person', title: 'Your request' }; fact.status = 'sourced'; facts.push(fact); continue }
         fact.source = { kind: 'none', title: `Not found in ${source.title}`.slice(0, 200) }
         fact.status = 'unsourced'
         checks[id] = `The number was not found in ${source.title}.`

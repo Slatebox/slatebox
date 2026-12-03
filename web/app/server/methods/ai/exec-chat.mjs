@@ -144,6 +144,23 @@ export class ChatUnavailable extends Error {
   }
 }
 
+/**
+ * A model's answer as the plain text the conversation shows: Markdown emphasis and code marks taken out, words kept
+ * ("**Two numbers** have no source" -> "Two numbers have no source"). The reply is shown as text, never as HTML, so
+ * the marks would print as-is (PROD 2026-12-03). Bullets and line breaks stay.
+ */
+export function plainReply(text) {
+  return String(text ?? '')
+    .replace(/\*\*([^*\n]+?)\*\*/g, '$1')
+    .replace(/__([^_\n]+?)__/g, '$1')
+    .replace(/(^|[\s(])\*([^*\s][^*\n]*?)\*(?=[\s).,;:!?]|$)/gm, '$1$2')
+    .replace(/(^|[\s(])_([^_\s][^_\n]*?)_(?=[\s).,;:!?]|$)/gm, '$1$2')
+    .replace(/`([^`\n]+)`/g, '$1')
+    .replace(/^#{1,6}\s+/gm, '')
+    .replace(/^(\s*)[*+]\s+/gm, '$1- ')
+    .trim()
+}
+
 // model({system, prompts, tool}) -> {toolCall: {name, arguments} | null, text?, abort?}
 // run(intent, code) -> the exec output of a preview run limited to shareId
 // attempts: programs that may fail or change nothing (the first and its repairs, each sent back with
@@ -179,7 +196,7 @@ export async function execChat({ model, manifest, tool, shareId, board, message,
     if (!turn || turn.abort) throw Object.assign(new ChatUnavailable(turn?.message || 'The model could not prepare a change.'), { said: Boolean(turn?.message) })
     if (!turn.toolCall) {
       const text = typeof turn.text === 'string' ? turn.text.trim() : ''
-      if (text && text.length <= 1200) return { reply: text }
+      if (text && text.length <= 1200) return { reply: plainReply(text) }
       throw new ChatUnavailable('The model could not prepare a change.', 'no_answer')
     }
     const args = turn.toolCall.arguments || {}
