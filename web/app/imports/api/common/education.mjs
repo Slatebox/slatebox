@@ -249,11 +249,12 @@ export function itMessage(service, { clientId = '', origin = 'https://app.slateb
 /**
  * The Education tiles: only what works on this server today, each with a real action. signIn: the
  * sign-in services set up here ('google', 'microsoft'); google: the Google Drive and Docs tile is on
- * this server (Integrations page, google.enabled and configured). Share to Classroom needs nothing
+ * this server (Integrations page, google.enabled and configured); classroom: Google Classroom is set up
+ * here for this person (classroom.status available: server/classroom). Share to Classroom needs nothing
  * set up. Each tile: { id, name, logoCard, job, keywords, action }.
  * action.kind 'href' (an address in the app) or 'tile' (opens that tile's sheet).
  */
-export function educationTiles({ signIn = [], google = false } = {}) {
+export function educationTiles({ signIn = [], google = false, classroom = false } = {}) {
   const on = new Set(Array.isArray(signIn) ? signIn : [])
   const tiles = []
   if (on.has('google')) {
@@ -278,6 +279,14 @@ export function educationTiles({ signIn = [], google = false } = {}) {
     keywords: ['google classroom', 'class', 'assignment', 'students', 'share'],
     action: { label: 'How to share', kind: 'href', href: '/schools#classroom' },
   })
+  if (classroom) {
+    tiles.push({
+      id: 'edu:google-classroom', name: 'Google Classroom', logoCard: null,
+      job: 'Bring a class in, post slates and Learn courses as assignments, and send scores back as draft grades. Google asks once per job.',
+      keywords: ['google classroom', 'class', 'roster', 'assignment', 'grades', 'coursework'],
+      action: { label: 'Open', kind: 'href', href: '/classroom' },
+    })
+  }
   if (google) {
     tiles.push({
       id: 'edu:google-drive', name: 'Google Drive, Docs and Slides', logoCard: 'googledrive',

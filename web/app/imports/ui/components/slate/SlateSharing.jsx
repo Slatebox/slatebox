@@ -43,6 +43,7 @@ import { CLASSROOM_WORDS, classroomShareUrl, slateClassroomLink } from '../../..
 import { EDUCATION_METHODS } from '../../../api/education/methods.mjs'
 import { educationActive } from '../../../api/education/entitlement.mjs'
 import { MORE_WAYS_WORDS, classroomPlacement } from '../../../api/education/classroom-scope.mjs'
+import ClassroomPostButton from '../../classroom/ClassroomPostButton'
 
 import {
   isShareDialogOpen,
@@ -491,6 +492,8 @@ export default function SlateSharing({ slate }) {
               <Button variant="outlined" component="a" href={classroomUrl} target="_blank" rel="noopener noreferrer" data-share-classroom="">
                 {CLASSROOM_WORDS.button}
               </Button>
+              {/* Google Classroom connected: post it as an assignment (shows only where Classroom is set up, for a teacher) */}
+              <ClassroomPostButton active={Boolean(openShareDialog)} kind="slate" shareId={slate?.shareId} title={slate?.options?.name || ''} />
             </> : <Typography variant="body2" color="text.secondary" data-share-classroom-needs-link="">{CLASSROOM_WORDS.needsLink}</Typography>}
           </Box>
         )}

@@ -181,7 +181,7 @@ function finish(tile) {
  * integrations: integrations.list rows; google, linear, vanta: their status answers (null: off or
  * unknown); compliance: evidence.destinations; catalog: { state, recipes } (useCatalog);
  * mine: recipes.mine ({ paused, count }); gallery: connectors.gallery ({ cards, notSetUp });
- * education: { signIn: the sign-in services set up here } (null: no Education tiles).
+ * education: { signIn: the sign-in services set up here, classroom: Google Classroom set up here for this person } (null: no Education tiles).
  * A member never gets a tile (or a part) that is not set up on this server: only an admin can do
  * anything about it. On a self-hosted install no tile carries a cost line.
  */
@@ -275,7 +275,7 @@ export function buildTiles({ integrations = [], google = null, linear = null, ca
   // Education: what works here today, each a way in (never a connection of its own)
   if (education) {
     const googleOn = tiles.get('google')?.parts.some((p) => p.kind === 'native' && p.state !== 'unset') || false
-    for (const edu of educationTiles({ signIn: education.signIn, google: googleOn })) {
+    for (const edu of educationTiles({ signIn: education.signIn, google: googleOn, classroom: education.classroom === true })) {
       tile(edu.id, { name: edu.name, logoCard: edu.logoCard, category: 'education', education: true, job: edu.job, keywords: edu.keywords, action: edu.action })
         .parts.push({ kind: 'guide', state: 'available' })
     }

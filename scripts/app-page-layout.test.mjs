@@ -36,6 +36,7 @@ const LAYOUT = {
   AdminFeedback: ['pages/admin/Feedback.jsx'],
   AdminEducation: ['pages/admin/AdminEducation.jsx'],
   EducationVerify: ['pages/EducationVerify.jsx'],
+  Classroom: ['pages/Classroom.jsx'],
   SignInProviders: ['pages/admin/SignInProviders.jsx'],
   Library: ['pages/Library.jsx'],
   MyLibrary: ['pages/MyLibrary.jsx'],

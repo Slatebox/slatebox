@@ -14,6 +14,7 @@ import { ReasonDialog } from './ReasonDialog'
 import GithubAppCard from './GithubAppCard'
 import LtiPlatforms from './LtiPlatforms'
 import { clientIdProblem, normalizeClientId, sameClientId } from '/imports/api/common/integration-client-ids.mjs'
+import { ALL_CLASSROOM_SCOPES } from '../../../../api/common/google-classroom.mjs'
 
 // Admin › AI control › Integration apps: the OAuth app this server signs people in to outside tools
 // with, for each vendor that offers no automatic registration (Slack, Asana, HubSpot, ...). An
@@ -190,7 +191,9 @@ function AppRow({ app, secretsAvailable, onChanged }) {
             : 'This app is set in the settings file.'}
           {app.clientId ? <> Client id in use: <Box component="span" sx={mono}>{app.clientId}</Box>.</> : ''}
         </Typography>
-      ) : (
+      ) : null}
+      {app.provider === 'google' && !app.editable ? <ClassroomSetup /> : null}
+      {app.editable && (
         <Box sx={{ mt: 1.5, display: 'grid', gap: 1.5, gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' } }}>
           <TextField size="small" label="Client id" value={clientId} onChange={(e) => setClientId(e.target.value)}
             inputProps={{ spellCheck: false, autoComplete: 'off', 'data-integration-app-client-id': app.provider }}
@@ -279,6 +282,31 @@ export default function IntegrationApps() {
       {!data.secretsAvailable && <Alert severity="warning" sx={{ mb: 2 }}>SLATEBOX_KEY_ENCRYPTION_KEY is not set on this server, so client secrets cannot be stored and tools that need sign-in are not offered.</Alert>}
       {data.apps.map((app) => <AppRow key={app.provider} app={app} secretsAvailable={data.secretsAvailable} onChanged={load} />)}
       <LtiPlatforms />
+    </Box>
+  )
+}
+
+// Google Classroom on the same Google app (server/classroom): whether it is on here, how to turn it on,
+// and the scopes the Google Cloud console must list (sensitive scopes: Google verifies the app first).
+function ClassroomSetup() {
+  const [on, setOn] = useState(null)
+  useEffect(() => {
+    let live = true
+    Meteor.callAsync('classroom.status', {}).then((answer) => live && setOn(answer?.available === true), () => live && setOn(false))
+    return () => { live = false }
+  }, [])
+  return (
+    <Box data-integration-app-classroom="" sx={{ mt: 1.5 }}>
+      <Typography variant="subtitle2" sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
+        Google Classroom
+        {on !== null && <Chip size="small" variant={on ? 'filled' : 'outlined'} color={on ? 'primary' : 'default'} label={on ? 'On' : 'Off'} data-integration-app-classroom-state={on ? 'on' : 'off'} />}
+      </Typography>
+      <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+        Teachers bring classes in, post slates and Learn courses as assignments, and (with classroom.gradePassback) send scores back as draft grades.
+        It uses the Google Drive app above (googleDocs.web) and is turned on with classroom.enabled in the settings file. In the Google Cloud console,
+        turn on the Google Classroom API and add these scopes to the OAuth consent screen: {ALL_CLASSROOM_SCOPES.map((scope) => scope.replace('https://www.googleapis.com/auth/', '')).join(', ')}.
+        Google treats them as sensitive: until it verifies the app, only test users you list there can connect.
+      </Typography>
     </Box>
   )
 }

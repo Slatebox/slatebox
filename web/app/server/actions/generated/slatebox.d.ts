@@ -1172,6 +1172,125 @@ declare namespace slatebox.classes {
   }) & { mode: "save" }>;
 }
 
+declare namespace slatebox.classroom {
+  /** Your Google Classroom classes. The active Google Classroom classes you teach: id, name, section, room, its Classroom link, and whether you brought it into Slatebox. Needs Google Classroom connected. @scope slates:read */
+  function courses(input: Record<string, unknown>): Promise<{
+    courses?: Array<{
+      id?: string;
+      name?: string;
+      section?: string;
+      room?: string;
+      link?: string | null;
+      imported?: boolean;
+      [key: string]: unknown;
+    }>;
+    [key: string]: unknown;
+  }>;
+}
+
+declare namespace slatebox.classroom {
+  /** Disconnect Google Classroom. Forget Google Classroom: Slatebox lets go of its access, the classes you brought in (their student accounts are deleted on Slatebox Classes' usual schedule) and its record of the assignments it posted. Assignments already in Classroom stay there. @scope slates:write @destructive @openWorld @confirm */
+  function disconnect(input: Record<string, unknown>): Promise<({
+    ok?: boolean;
+    classes?: number;
+    posts?: number;
+    [key: string]: unknown;
+  }) & { mode: "save" }>;
+}
+
+declare namespace slatebox.classroom {
+  /** Bring a Google Classroom class in. Bring one of your Google Classroom classes into Slatebox as a class: its students become classroom-mode student accounts in your class, matched by their Google account (never by email). Students under 13, or of unknown age, get the school rules for young students. Only a teacher of that class. Needs Slatebox Classes on this server (classroom.status offers.roster). @scope projects:write @openWorld */
+  function importClass(input: {
+    /** A Google Classroom class id, as list_classroom_classes gives it. (1–64 characters) */
+    courseId: string;
+  }): Promise<({
+    courseId?: string;
+    name?: string;
+    students?: number;
+    classId?: string | null;
+    counts?: Record<string, unknown>;
+    [key: string]: unknown;
+  }) & { mode: "save" }>;
+}
+
+declare namespace slatebox.classroom {
+  /** Post to Google Classroom. Post a slate (kind slate, shareId) or a Learn course (kind course, projectId) to one of your Google Classroom classes as an assignment, with a link students open in Slatebox: the slate's unlisted or public link, or the course project's link (make one first; needs_link says how). Optional title, instructions, due date (YYYY-MM-DD) and points (a course gets 100 unless you choose). Students see it at once in Classroom. @scope slates:read @openWorld @confirm */
+  function post(input: {
+    /** A Google Classroom class id, as list_classroom_classes gives it. (1–64 characters) */
+    courseId: string;
+    kind: "slate" | "course";
+    /** kind slate: the slate to post. (1–80 characters) */
+    shareId?: string;
+    /** kind course: the course's project. (1–64 characters) */
+    projectId?: string;
+    /** The assignment's title (else the slate's or course's name). (at most 120 characters) */
+    title?: string;
+    /** (at most 2000 characters) */
+    instructions?: string;
+    /** Due that day (23:59 UTC). */
+    dueDate?: string;
+    /** (1 to 1000) */
+    maxPoints?: number;
+  }): Promise<({
+    postId?: string;
+    courseWorkId?: string;
+    /** The assignment in Classroom. */
+    link?: string | null;
+    title?: string;
+    maxPoints?: number | null;
+    [key: string]: unknown;
+  }) & { mode: "save" }>;
+}
+
+declare namespace slatebox.classroom {
+  /** Assignments Slatebox posted to Google Classroom. The assignments Slatebox posted to Google Classroom for you (newest first), optionally for one class: the slate or course, its title, points, its Classroom link, and when grades were last sent. @scope slates:read */
+  function posts(input: {
+    /** A Google Classroom class id, as list_classroom_classes gives it. (1–64 characters) */
+    courseId?: string;
+  }): Promise<{
+    posts?: Array<Record<string, unknown>>;
+    [key: string]: unknown;
+  }>;
+}
+
+declare namespace slatebox.classroom {
+  /** Send scores to Google Classroom. For a Learn course Slatebox posted with points: each student's knowledge-check score goes to Google Classroom as a draft grade (the share of check points earned, times the assignment's points). The teacher reviews and returns grades in Classroom. Only on assignments Slatebox posted; a student with no answered check, or not signed in to Slatebox with that Google account, is left alone. Off until this server turns it on (grades_off). @scope projects:read @openWorld @confirm */
+  function sendGrades(input: {
+    /** An assignment Slatebox posted, as list_classroom_posts gives it. (1–64 characters) */
+    postId: string;
+  }): Promise<({
+    sent?: number;
+    unchanged?: number;
+    noScore?: number;
+    [key: string]: unknown;
+  }) & { mode: "save" }>;
+}
+
+declare namespace slatebox.classroom {
+  /** Google Classroom connection. Whether Google Classroom works on this server and for you: connected or not, which jobs you allowed (see your classes, bring a class in, post assignments), and which jobs this server offers (bringing a class in needs Slatebox Classes; sending grades is turned on by the server). Never a token, never an email address. @scope slates:read */
+  function status(input: Record<string, unknown>): Promise<{
+    available?: boolean;
+    /** The Google OAuth client id the page asks Google with (public by nature). */
+    clientId?: string | null;
+    connected?: boolean;
+    capabilities?: {
+      classes?: boolean;
+      roster?: boolean;
+      coursework?: boolean;
+      [key: string]: unknown;
+    };
+    offers?: {
+      roster?: boolean;
+      grades?: boolean;
+      [key: string]: unknown;
+    };
+    /** Per job, the Google scopes the page asks for (what is granted plus what the job needs). */
+    consent?: Record<string, unknown>;
+    connectedAt?: string | null;
+    [key: string]: unknown;
+  }>;
+}
+
 declare namespace slatebox.comments {
   /** Comment. Comment on a note, as yourself, the way the comment drawer does; needs the slate's comment role. The comment is shown with your name to everyone who opens the slate. "@Slatebox ..." asks the Slatebox agent (if you may edit). @scope slates:write */
   function add(input: {

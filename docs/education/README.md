@@ -8,6 +8,8 @@ Slatebox works for classes today with school Google and Microsoft accounts, for 
 - [Data processing agreement (draft)](dpa-template.md): a template for districts, under legal review.
 - [IT guide: sites to allow and approving Slatebox](school-it-allowlist.md): the domains to allow,
   the Google Admin steps to mark Slatebox Trusted for students under 18, and Microsoft admin consent.
+- [Google Classroom for teachers](google-classroom.md): bring classes in, post slates and Learn courses as
+  assignments, send scores back as draft grades; one Google consent per job, and how to turn it on.
 
 ## Free for teachers and staff
 

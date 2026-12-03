@@ -104,6 +104,11 @@
       "redirect_uris": ["http://localhost:3000"]
     }
   },
+  "classroom": {
+    "//": "Google Classroom for teachers (server/classroom): classes in, slates and Learn courses out as assignments, scores back as draft grades. Uses the googleDocs.web client above; in the Google Cloud console turn on the Google Classroom API and add classroom.courses.readonly, classroom.rosters.readonly and classroom.coursework.students to the consent screen (sensitive scopes: Google verifies the app before anyone outside its test users can connect). enabled: offer it here. gradePassback: offer sending knowledge-check scores as draft grades. Server only.",
+    "enabled": false,
+    "gradePassback": false
+  },
   "google": {
     "//": "apiBase: one fake Google for every Google API (tests). Honored only on a development server, and only at 127.0.0.1 or localhost.",
     "apiBase": ""

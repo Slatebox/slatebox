@@ -1220,6 +1220,26 @@ return { parent: set.parent, trail: trail.trail.map((e) => e.shareId), links: tr
     assert.equal(refused.status, "failed", JSON.stringify(refused));
     assert.deepEqual([refused.error?.status, refused.error?.code], expected);
   }
+  // Google Classroom (classroom.*): this app world has no Google set up, so status says available false and every
+  // other call answers 422 not_configured with its own status and code (the service: scripts/google-classroom.test.mjs).
+  const classroom = await ok(`return slatebox.classroom.status({})`);
+  assert.deepEqual([classroom.available, classroom.connected], [false, false]);
+  // Posting, sending grades and disconnecting are held for the person first (confirm), then refused the same way.
+  for (const [code, held] of [
+    [`return slatebox.classroom.courses({})`, false],
+    [`return slatebox.classroom.posts({})`, false],
+    [`return slatebox.classroom.importClass({ courseId: "c1" })`, false],
+    [`return slatebox.classroom.post({ courseId: "c1", kind: "slate", shareId: "canvas" })`, true],
+    [`return slatebox.classroom.sendGrades({ postId: "p1" })`, true],
+    [`return slatebox.classroom.disconnect({})`, true],
+  ]) {
+    let refused = await exec(code);
+    if (held) {
+      assert.equal(refused.status, "confirmation_required", code);
+      refused = await exec(code, { confirm: refused.confirmation.id, idempotencyKey: refused.idempotencyKey });
+    }
+    assert.deepEqual([refused.status, refused.error?.status, refused.error?.code], ["failed", 422, "not_configured"], code);
+  }
   // Join by phone (rooms.*): open a room on the slate (the code and QR link answered once), ask the room a poll, a
   // phone answers it (the store's own join and respond: the phones' routes are not on /api/v1), read the counts,
   // lock and unlock, a new code, moderate a question, close answers (the recount), and take a seat out and end the

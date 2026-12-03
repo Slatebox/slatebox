@@ -407,10 +407,15 @@ export default function IntegrationsPage() {
   const selfHost = !isCloudEdition(Meteor.settings)
   // Education's sign-in tiles: only the providers set up here (none under SSO only)
   const signInServices = useSocialProviders().map((p) => p.service).join(',')
+  // Google Classroom's tile: only where it is set up here and offered to this person (server/classroom)
+  const [classroomOn, setClassroomOn] = useState(false)
+  useEffect(() => {
+    Meteor.callAsync('classroom.status', {}).then((answer) => live.current && setClassroomOn(answer?.available === true), () => {})
+  }, [])
   const model = useMemo(() => buildTiles({
     integrations: state.integrations || [], google, linear: linear.status, canva: canva.status, vanta: vanta.status, compliance: compliance.state,
-    catalog, mine, gallery, education: { signIn: signInServices ? signInServices.split(',') : [] }, selfHost, isAdmin: admin === true,
-  }), [state.integrations, google, linear.status, canva.status, vanta.status, compliance.state, catalog, mine, gallery, signInServices, selfHost, admin])
+    catalog, mine, gallery, education: { signIn: signInServices ? signInServices.split(',') : [], classroom: classroomOn }, selfHost, isAdmin: admin === true,
+  }), [state.integrations, google, linear.status, canva.status, vanta.status, compliance.state, catalog, mine, gallery, signInServices, classroomOn, selfHost, admin])
   const loading = state.integrations === null || gallery === null
   const complianceOn = Boolean((compliance.state?.enabled && compliance.state.ready && compliance.state.destinations?.length) || (vanta.status?.enabled && vanta.status.configured && vanta.status.sendable))
   const tabs = visibleTabs({ recipesOn: catalog.state === 'on', complianceOn })

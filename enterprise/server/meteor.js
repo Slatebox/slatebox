@@ -58,6 +58,8 @@ import { createZoomInstall } from './zoom-install.mjs'
 import { migrateIntegrations, resumeLapsedIntegrations, retireSlackMcp } from './integrations-migrate.mjs'
 import { itemsFromLayout } from './translate.mjs'
 import { createGoogleService, googleConfiguration, googleSettings, GOOGLE_ADDRESS } from './google/google.mjs'
+import { createClassroomGrant } from './google/classroom-grant.mjs'
+import { startClassroom } from '/server/classroom/meteor.js'
 import { createSlackService, slackOnlyFetch, slackSettings, SLACK_ADDRESS } from './slack/slack.mjs'
 import { setRecipeConnectors } from './recipes/vendors/connectors-hand-off.mjs'
 import { createLinearService, linearOnlyFetch } from './linear/linear.mjs'
@@ -606,6 +608,15 @@ export function startConnectors({ via = null, isUnlocked = () => true } = {}) {
     appOrigin,
     itemsFromLayout,
     audit: (entry) => console.log('[google]', JSON.stringify({ ...entry, at: new Date().toISOString() })),
+  })
+  // Google Classroom (the MIT app's server/classroom) on the same Google app, with its own grant per
+  // person (google://classroom), offered once settings.classroom.enabled is on.
+  startClassroom({
+    google: createClassroomGrant({ vault, integrations: integrationsStore, fetch: googleFetch, config: google }),
+    fetch: googleFetch,
+    // a development server's one fake Google (settings.google.apiBase) answers Classroom too
+    base: () => (google().devOrigins.length ? google().bases.drive : 'https://classroom.googleapis.com'),
+    audit: (entry) => console.log('[classroom]', JSON.stringify(entry)),
   })
   // Slack tells the connector service when it is connected again, and moves an MCP Slack integration
   // in place (both set once the service exists).

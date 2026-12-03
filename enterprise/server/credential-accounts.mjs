@@ -12,6 +12,8 @@
 //   mcp        https://…        an agent server (GitHub, HubSpot, Asana, Box, Dropbox, Zoom, Notion,
 //                               Microsoft, Salesforce, pasted keys, Cloud Connect): its integration row
 //   google     google://drive   its integration row (google.mjs makes it with the sign-in)
+//   classroom  google://classroom  its classroomLinks row (the app's server/classroom; kept on doubt
+//                               while no store for it is given)
 //   slack      slack://workspace its integration row (slack.mjs keep makes it with the sign-in)
 //   linear     linear://workspace  its linearAccounts row (no integration row)
 //   miro       miro://account   its miroAccounts row (no integration row)
@@ -27,6 +29,7 @@ export const MIRO_ACCOUNT_ADDRESS = 'miro://account'
 export const CANVA_ACCOUNT_ADDRESS = 'canva://account'
 export const VANTA_ACCOUNT_ADDRESS = 'vanta://documents'
 export const EVIDENCE_PREFIX = 'evidence://'
+export const CLASSROOM_ACCOUNT_ADDRESS = 'google://classroom'
 
 /** The kind of sign-in an address is (see above): 'mcp', 'google', …, or 'unknown'. */
 export function credentialKind(address) {
@@ -34,6 +37,7 @@ export function credentialKind(address) {
   if (/^https?:\/\//i.test(value)) return 'mcp'
   if (value === NATIVE_ADDRESSES.googledrive) return 'google'
   if (value === NATIVE_ADDRESSES.slack) return 'slack'
+  if (value === CLASSROOM_ACCOUNT_ADDRESS) return 'classroom'
   if (value === LINEAR_ACCOUNT_ADDRESS) return 'linear'
   if (value === MIRO_ACCOUNT_ADDRESS) return 'miro'
   if (value === CANVA_ACCOUNT_ADDRESS) return 'canva'
@@ -46,7 +50,7 @@ export function credentialKind(address) {
 const INTEGRATION_ONLY = new Set(['mcp', 'google', 'slack'])
 
 /**
- * accounts: { linear: { get(userId) }, miro: { get(userId) }, vanta: { get(userId) },
+ * accounts: { linear: { get(userId) }, miro: { get(userId) }, vanta: { get(userId) }, classroom?: { get(userId) },
  *             evidence: { get(userId, destination) } } (the account stores meteor.js keeps)
  * → hasAccount(row: { ownerId, address }) → Promise<true | false | null>
  *   true   the person's account record for this sign-in exists: keep it
@@ -62,6 +66,7 @@ export function createAccountRecords(accounts) {
     if (kind === 'linear') return Boolean(await accounts.linear.get(row.ownerId))
     if (kind === 'miro') return Boolean(await accounts.miro.get(row.ownerId))
     if (kind === 'canva') return accounts.canva ? Boolean(await accounts.canva.get(row.ownerId)) : null
+    if (kind === 'classroom') return accounts.classroom ? Boolean(await accounts.classroom.get(row.ownerId)) : null
     if (kind === 'vanta') return Boolean(await accounts.vanta.get(row.ownerId))
     if (kind === 'evidence') return Boolean(await accounts.evidence.get(row.ownerId, row.address.slice(EVIDENCE_PREFIX.length)))
     return null

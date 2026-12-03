@@ -23,6 +23,7 @@ import { SignInNeeded } from '../credentials.mjs'
 import { SCOPE_WRONG, tokenResult } from '../oauth.mjs'
 import { normalizeTools, plainText } from '../tools.mjs'
 import { safeLink } from '../results.mjs'
+import { ALL_CLASSROOM_SCOPES } from '/imports/api/common/google-classroom.mjs'
 import { slateOutline, docRequests, replaceRequests, slideRequests, groupsFromDoc, groupsFromCsv, groupsFromText, DOC_LIMITS } from './docs.mjs'
 
 export const GOOGLE_ADDRESS = 'google://drive'
@@ -32,7 +33,9 @@ export const DRIVE_FILE_SCOPE = 'https://www.googleapis.com/auth/drive.file'
 /** Exactly what Slatebox asks Google for. */
 export const GOOGLE_SCOPES = Object.freeze([DRIVE_FILE_SCOPE])
 // Granted alongside by Google itself when a person already allowed them to this client; harmless.
-const TOLERATED = new Set([DRIVE_FILE_SCOPE, 'openid', 'email', 'profile', 'https://www.googleapis.com/auth/userinfo.email', 'https://www.googleapis.com/auth/userinfo.profile'])
+// Google Classroom's own scopes too: they are asked for on Classroom's own consent, under the same Google
+// app (/server/classroom), and Google may report them alongside; refusing them would revoke both.
+const TOLERATED = new Set([DRIVE_FILE_SCOPE, 'openid', 'email', 'profile', 'https://www.googleapis.com/auth/userinfo.email', 'https://www.googleapis.com/auth/userinfo.profile', ...ALL_CLASSROOM_SCOPES])
 export const GOOGLE_LIMITS = Object.freeze({ uploadBytes: 20 * 1024 * 1024, downloadBytes: 2 * 1024 * 1024, files: 20, readChars: 6000, pictureBytesPerCall: 30 * 1024 * 1024, picturesPerHour: 60 })
 const FOLDER_MIME = 'application/vnd.google-apps.folder'
 

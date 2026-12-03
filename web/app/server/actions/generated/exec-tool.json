@@ -1372,6 +1372,262 @@
       "kind": "write"
     },
     {
+      "name": "list_classroom_classes",
+      "title": "List the person's Google Classroom classes",
+      "description": "List the Google Classroom classes the person teaches.\n\nYour Google Classroom classes. The active Google Classroom classes you teach: id, name, section, room, its Classroom link, and whether you brought it into Slatebox. Needs Google Classroom connected.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "List the person's Google Classroom classes",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "method": "classroom.courses",
+      "kind": "read"
+    },
+    {
+      "name": "disconnect_classroom",
+      "title": "Disconnect Google Classroom",
+      "description": "Disconnect Google Classroom and forget the classes and assignments Slatebox kept from it.\n\nDisconnect Google Classroom. Forget Google Classroom: Slatebox lets go of its access, the classes you brought in (their student accounts are deleted on Slatebox Classes' usual schedule) and its record of the assignments it posted. Assignments already in Classroom stay there.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "confirm": {
+            "type": "string",
+            "pattern": "^cf_[A-Za-z0-9]{24}$",
+            "description": "The confirmation id from a confirmation_required result, once the person agreed."
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "pattern": "^[!-~]{1,128}$",
+            "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+          }
+        },
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Disconnect Google Classroom",
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "method": "classroom.disconnect",
+      "kind": "write"
+    },
+    {
+      "name": "import_classroom_class",
+      "title": "Bring a Google Classroom class into Slatebox",
+      "description": "Bring one of the person's Google Classroom classes in as a Slatebox class with its students.\n\nBring a Google Classroom class in. Bring one of your Google Classroom classes into Slatebox as a class: its students become classroom-mode student accounts in your class, matched by their Google account (never by email). Students under 13, or of unknown age, get the school rules for young students. Only a teacher of that class. Needs Slatebox Classes on this server (classroom.status offers.roster).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "courseId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "A Google Classroom class id, as list_classroom_classes gives it."
+          },
+          "confirm": {
+            "type": "string",
+            "pattern": "^cf_[A-Za-z0-9]{24}$",
+            "description": "The confirmation id from a confirmation_required result, once the person agreed."
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "pattern": "^[!-~]{1,128}$",
+            "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+          }
+        },
+        "required": [
+          "courseId"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Bring a Google Classroom class into Slatebox",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "method": "classroom.importClass",
+      "kind": "write"
+    },
+    {
+      "name": "post_to_classroom",
+      "title": "Post a slate or Learn course to a Google Classroom class",
+      "description": "Post a slate or a Learn course to one of the person's Google Classroom classes as an assignment with a link.\n\nPost to Google Classroom. Post a slate (kind slate, shareId) or a Learn course (kind course, projectId) to one of your Google Classroom classes as an assignment, with a link students open in Slatebox: the slate's unlisted or public link, or the course project's link (make one first; needs_link says how). Optional title, instructions, due date (YYYY-MM-DD) and points (a course gets 100 unless you choose). Students see it at once in Classroom.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "courseId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "A Google Classroom class id, as list_classroom_classes gives it."
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "slate",
+              "course"
+            ]
+          },
+          "shareId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "kind slate: the slate to post."
+          },
+          "projectId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "kind course: the course's project."
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 120,
+            "description": "The assignment's title (else the slate's or course's name)."
+          },
+          "instructions": {
+            "type": "string",
+            "maxLength": 2000
+          },
+          "dueDate": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "description": "Due that day (23:59 UTC)."
+          },
+          "maxPoints": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000
+          },
+          "confirm": {
+            "type": "string",
+            "pattern": "^cf_[A-Za-z0-9]{24}$",
+            "description": "The confirmation id from a confirmation_required result, once the person agreed."
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "pattern": "^[!-~]{1,128}$",
+            "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+          }
+        },
+        "required": [
+          "courseId",
+          "kind"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Post a slate or Learn course to a Google Classroom class",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "method": "classroom.post",
+      "kind": "write"
+    },
+    {
+      "name": "list_classroom_posts",
+      "title": "List assignments Slatebox posted to Google Classroom",
+      "description": "List the assignments Slatebox posted to Google Classroom for the person.\n\nAssignments Slatebox posted to Google Classroom. The assignments Slatebox posted to Google Classroom for you (newest first), optionally for one class: the slate or course, its title, points, its Classroom link, and when grades were last sent.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "courseId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "A Google Classroom class id, as list_classroom_classes gives it."
+          }
+        },
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "List assignments Slatebox posted to Google Classroom",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "method": "classroom.posts",
+      "kind": "read"
+    },
+    {
+      "name": "send_classroom_grades",
+      "title": "Send a Learn course's scores to Google Classroom as draft grades",
+      "description": "Send knowledge-check scores for a posted Learn course to Google Classroom as draft grades.\n\nSend scores to Google Classroom. For a Learn course Slatebox posted with points: each student's knowledge-check score goes to Google Classroom as a draft grade (the share of check points earned, times the assignment's points). The teacher reviews and returns grades in Classroom. Only on assignments Slatebox posted; a student with no answered check, or not signed in to Slatebox with that Google account, is left alone. Off until this server turns it on (grades_off).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "postId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "An assignment Slatebox posted, as list_classroom_posts gives it."
+          },
+          "confirm": {
+            "type": "string",
+            "pattern": "^cf_[A-Za-z0-9]{24}$",
+            "description": "The confirmation id from a confirmation_required result, once the person agreed."
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "pattern": "^[!-~]{1,128}$",
+            "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+          }
+        },
+        "required": [
+          "postId"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Send a Learn course's scores to Google Classroom as draft grades",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "method": "classroom.sendGrades",
+      "kind": "write"
+    },
+    {
+      "name": "get_classroom_status",
+      "title": "Read the Google Classroom connection",
+      "description": "Read whether Google Classroom is connected for the person and which jobs they allowed.\n\nGoogle Classroom connection. Whether Google Classroom works on this server and for you: connected or not, which jobs you allowed (see your classes, bring a class in, post assignments), and which jobs this server offers (bringing a class in needs Slatebox Classes; sending grades is turned on by the server). Never a token, never an email address.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Read the Google Classroom connection",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "method": "classroom.status",
+      "kind": "read"
+    },
+    {
       "name": "add_comment",
       "title": "Comment on a note",
       "description": "Leave a comment on a note of a shared slate, under the person's name, where the team sees it live.\n\nComment. Comment on a note, as yourself, the way the comment drawer does; needs the slate's comment role. The comment is shown with your name to everyone who opens the slate. \"@Slatebox ...\" asks the Slatebox agent (if you may edit).",
