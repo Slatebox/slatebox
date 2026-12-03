@@ -89,6 +89,7 @@ import { voting } from '../voting/meteor'
 import { linkProtection, SlateLinkSecrets } from '../link-protection/meteor'
 import { trash } from '../trash/meteor'
 import { ideas } from '../ideas/meteor'
+import { rooms, roomFeeds } from '../rooms/meteor'
 import { walkthroughs } from '../walkthroughs/meteor'
 import { createInfographicsService } from '../infographics/meteor'
 
@@ -385,6 +386,9 @@ deps.growthPrompts = growthPrompts
 deps.voting = voting
 // ideas.* (server/ideas): private rounds on a slate, revealed together
 deps.ideas = ideas
+// rooms.* (server/rooms): Join by phone, the host's side; roomFeeds shows a host's change on this pod at once
+deps.rooms = rooms
+deps.roomFeeds = roomFeeds
 // walkthroughs.* (server/walkthroughs): recorded walkthroughs of a slate's presentation
 deps.walkthroughs = walkthroughs
 

@@ -5,6 +5,8 @@ import { API_TOKEN_SCOPES } from '../api-token-core.mjs'
 import slatesGet from './slate-get.mjs'
 import infographicActions from './infographics/index.mjs'
 import { INFOGRAPHICS_OFF, infographicsHere } from '../../imports/api/common/infographics/flag.mjs'
+import roomActions from './rooms.mjs'
+import { ROOMS_OFF, roomsHere } from '../../imports/api/common/rooms/flag.mjs'
 import embedsGet from './embeds-get.mjs'
 import slatesLive from './slate-live.mjs'
 import slatesView from './slate-view.mjs'
@@ -199,6 +201,8 @@ export const actions = [
   ...ideaActions,
   // walkthroughs on a slate (server/walkthroughs): a voice over the presentation, played back on the canvas
   ...walkthroughActions,
+  // Join by phone (server/rooms): the host's side of a room people answer in from their phones
+  ...roomActions,
 ]
 
 export const components = { ...slateComponents }
@@ -211,5 +215,13 @@ export const infographicsGate = (on) => {
   const isOn = typeof on === 'function' ? on : typeof on === 'boolean' ? () => on : infographicsHere
   return (action) => (action.id.startsWith('infographics.') && !isOn() ? { status: 501, code: 'not_available', message: INFOGRAPHICS_OFF } : null)
 }
-export const createAppRegistry = ({ extraActions = [], infographics, ...options } = {}) =>
-  createRegistry({ actions: [...actions, ...extraActions], components, scopes: API_TOKEN_SCOPES, auditSpecs: ACTION_AUDIT, gate: infographicsGate(infographics), ...options })
+// rooms: whether rooms.* (Join by phone) run here, the same way; by default SLATEBOX_ROOMS or settings.rooms.on
+// (imports/api/common/rooms/flag.mjs). Off, they refuse with ROOMS_OFF and are left out of every tool list.
+export const roomsGate = (on) => {
+  const isOn = typeof on === 'function' ? on : typeof on === 'boolean' ? () => on : roomsHere
+  return (action) => (action.id.startsWith('rooms.') && !isOn() ? { status: 501, code: 'not_available', message: ROOMS_OFF } : null)
+}
+export const createAppRegistry = ({ extraActions = [], infographics, rooms, ...options } = {}) => {
+  const gates = [infographicsGate(infographics), roomsGate(rooms)]
+  return createRegistry({ actions: [...actions, ...extraActions], components, scopes: API_TOKEN_SCOPES, auditSpecs: ACTION_AUDIT, gate: (action) => gates.reduce((off, gate) => off || gate(action), null), ...options })
+}

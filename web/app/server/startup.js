@@ -21,6 +21,8 @@ import { projectAccess } from './projects/access-meteor'
 import { wearStyledDecks } from './migrations/slate-style-001.mjs'
 import { normalizeSlateCreated } from './migrations/slate-created-001.mjs'
 import { isStopping } from './shutdown.mjs'
+import { roomsRouter } from './rooms/meteor'
+import { ROOMS_PATH } from './rooms/http.mjs'
 import './bootstrap/all'
 import {
   IconPacks,
@@ -362,6 +364,9 @@ Meteor.startup(async () => {
       res.status(503).json({ ok: false, service: 'slatebox-app' })
     }
   })
+
+  // Join by phone: the phones' routes (server/rooms/http.mjs), 404 ROOMS_OFF while the switch is off.
+  app.use(ROOMS_PATH, roomsRouter())
 
   // Use WebApp to handle the requests through Express
   WebApp.connectHandlers.use(app)

@@ -142,11 +142,14 @@ test("the server card follows typedTools: exec and describe only when typed tool
 // good, held for the person to agree; it was 138).
 // Restated (infographics, 2026-12-02): 146 tools, seven infographics actions (plan, create, get, update, themes, hero and
 // export) added to the 139. Send to Canva is the person's alone (a Meteor method, no tool): it writes into their Canva.
-test("the app's server card comes from the action registry: 146 tools, 6 prompts, as generated", async () => {
+// Restated (Join by phone, 2026-12-03): 157 tools, the eleven rooms.* host actions (open_room, get_room_results and
+// the rest) added to the 146. The card is the generated contract, as with infographics: a server with the switch off
+// leaves them out of its tool list (scripts/rooms-server.test.mjs).
+test("the app's server card comes from the action registry: 157 tools, 6 prompts, as generated", async () => {
   const tools = renderExecTool(buildClientManifest(createAppRegistry()));
   const card = buildServerCard({ tools, version: "1.0", appOrigin: ORIGIN });
   const generated = JSON.parse(await readFile(new URL("../web/app/server/actions/generated/exec-tool.json", import.meta.url), "utf8"));
-  assert.equal(card.tools.length, 146);
+  assert.equal(card.tools.length, 157);
   assert.equal(card.prompts.length, 6);
   assert.equal(card.resources.length, 3);
   assert.equal(card.resourceTemplates.length, 2);

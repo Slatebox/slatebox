@@ -10385,6 +10385,843 @@
       }
     },
     {
+      "name": "rooms.closeActivity",
+      "id": "rooms.closeActivity",
+      "title": "Close answers",
+      "summary": "Stop answers to the open question and count them again from every seat's answer: that count is the result.",
+      "kind": "write",
+      "readOnly": false,
+      "destructive": false,
+      "openWorld": false,
+      "confirm": false,
+      "scope": "slates:write",
+      "modes": [
+        "save"
+      ],
+      "idempotency": "optional",
+      "http": {
+        "method": "POST",
+        "path": "/api/v1/rooms/{roomId}/activity/close",
+        "pathParams": [
+          "roomId"
+        ],
+        "queryParams": [],
+        "bodyParams": []
+      },
+      "index": "rooms.closeActivity({roomId}): Close answers",
+      "toolset": "presenting",
+      "types": [],
+      "dts": "declare namespace slatebox.rooms {\n  /** Close answers. Stop answers to the open question and count them again from every seat's answer: that count is the result. @scope slates:write */\n  function closeActivity(input: {\n    /** The room, as rooms.open answered. */\n    roomId: string;\n  }): Promise<({\n    room: {\n      roomId: string;\n      shareId?: string;\n      /** open: people join and answer. locked: no new seats; seats already in keep answering. ended: nothing more. */\n      status: \"open\" | \"locked\" | \"ended\";\n      mode?: \"present\" | \"workshop\";\n      classroom?: boolean;\n      settings?: Record<string, unknown>;\n      /** The live presentation the room follows: it ends 10 minutes after that session ends. */\n      sessionId?: string | null;\n      seatCount: number;\n      activity?: {\n        id?: string;\n        kind?: \"poll\" | \"rating\" | \"pulse\";\n        stepIndex?: number;\n        /** What every phone sees: the question, and the options of a poll. */\n        publicPart?: Record<string, unknown>;\n        status?: \"open\" | \"closed\" | \"revealed\";\n        closesAt?: number | null;\n        [key: string]: unknown;\n      } | null;\n      createdAt?: number;\n      endedAt?: number | null;\n      [key: string]: unknown;\n    };\n    results: {\n      responders?: number;\n      rows?: Array<{\n        label?: string;\n        count?: number;\n        percent?: number;\n        [key: string]: unknown;\n      }>;\n      average?: number | null;\n      [key: string]: unknown;\n    } | null;\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
+      "tool": {
+        "name": "close_room_activity",
+        "title": "Close answers",
+        "description": "Stop answers to the open question and count them again from every seat's answer: that count is the result.\n\nClose answers. Stop answers to the open question and count them again from every seat's answer: that count is the result.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "roomId": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{8,64}$",
+              "description": "The room, as rooms.open answered."
+            },
+            "confirm": {
+              "type": "string",
+              "pattern": "^cf_[A-Za-z0-9]{24}$",
+              "description": "The confirmation id from a confirmation_required result, once the person agreed."
+            },
+            "idempotencyKey": {
+              "type": "string",
+              "pattern": "^[!-~]{1,128}$",
+              "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+            }
+          },
+          "required": [
+            "roomId"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "title": "Close answers",
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
+      "name": "rooms.end",
+      "id": "rooms.end",
+      "title": "End a room",
+      "summary": "End a room: no more answers, the code stops working, phones show that it ended. Its answers and questions are deleted a day later (at once in classroom mode).",
+      "kind": "write",
+      "readOnly": false,
+      "destructive": true,
+      "openWorld": false,
+      "confirm": false,
+      "scope": "slates:write",
+      "modes": [
+        "save"
+      ],
+      "idempotency": "optional",
+      "http": {
+        "method": "POST",
+        "path": "/api/v1/rooms/{roomId}/end",
+        "pathParams": [
+          "roomId"
+        ],
+        "queryParams": [],
+        "bodyParams": []
+      },
+      "index": "rooms.end({roomId}): End a room",
+      "toolset": "presenting",
+      "types": [],
+      "dts": "declare namespace slatebox.rooms {\n  /** End a room. End a room: no more answers, the code stops working, phones show that it ended. Its answers and questions are deleted a day later (at once in classroom mode). @scope slates:write @destructive */\n  function end(input: {\n    /** The room, as rooms.open answered. */\n    roomId: string;\n  }): Promise<({\n    roomId: string;\n    shareId?: string;\n    /** open: people join and answer. locked: no new seats; seats already in keep answering. ended: nothing more. */\n    status: \"open\" | \"locked\" | \"ended\";\n    mode?: \"present\" | \"workshop\";\n    classroom?: boolean;\n    settings?: Record<string, unknown>;\n    /** The live presentation the room follows: it ends 10 minutes after that session ends. */\n    sessionId?: string | null;\n    seatCount: number;\n    activity?: {\n      id?: string;\n      kind?: \"poll\" | \"rating\" | \"pulse\";\n      stepIndex?: number;\n      /** What every phone sees: the question, and the options of a poll. */\n      publicPart?: Record<string, unknown>;\n      status?: \"open\" | \"closed\" | \"revealed\";\n      closesAt?: number | null;\n      [key: string]: unknown;\n    } | null;\n    createdAt?: number;\n    endedAt?: number | null;\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
+      "tool": {
+        "name": "end_room",
+        "title": "End a room",
+        "description": "End a room: no more answers, the code stops working, phones show that it ended. Its answers and questions are deleted a day later (at once in classroom mode).\n\nEnd a room. End a room: no more answers, the code stops working, phones show that it ended. Its answers and questions are deleted a day later (at once in classroom mode).",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "roomId": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{8,64}$",
+              "description": "The room, as rooms.open answered."
+            },
+            "confirm": {
+              "type": "string",
+              "pattern": "^cf_[A-Za-z0-9]{24}$",
+              "description": "The confirmation id from a confirmation_required result, once the person agreed."
+            },
+            "idempotencyKey": {
+              "type": "string",
+              "pattern": "^[!-~]{1,128}$",
+              "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+            }
+          },
+          "required": [
+            "roomId"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "title": "End a room",
+          "readOnlyHint": false,
+          "destructiveHint": true,
+          "idempotentHint": false,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
+      "name": "rooms.get",
+      "id": "rooms.get",
+      "title": "Read a room",
+      "summary": "A room you opened: its status, seats, settings and the open activity. Never the code (rooms.rotateCode makes a new one) and never who answered what.",
+      "kind": "read",
+      "readOnly": true,
+      "destructive": false,
+      "openWorld": false,
+      "confirm": false,
+      "scope": "slates:read",
+      "modes": [],
+      "idempotency": "none",
+      "http": {
+        "method": "GET",
+        "path": "/api/v1/rooms/{roomId}",
+        "pathParams": [
+          "roomId"
+        ],
+        "queryParams": [],
+        "bodyParams": []
+      },
+      "index": "rooms.get({roomId}): Read a room",
+      "toolset": "presenting",
+      "types": [],
+      "dts": "declare namespace slatebox.rooms {\n  /** Read a room. A room you opened: its status, seats, settings and the open activity. Never the code (rooms.rotateCode makes a new one) and never who answered what. @scope slates:read */\n  function get(input: {\n    /** The room, as rooms.open answered. */\n    roomId: string;\n  }): Promise<{\n    roomId: string;\n    shareId?: string;\n    /** open: people join and answer. locked: no new seats; seats already in keep answering. ended: nothing more. */\n    status: \"open\" | \"locked\" | \"ended\";\n    mode?: \"present\" | \"workshop\";\n    classroom?: boolean;\n    settings?: Record<string, unknown>;\n    /** The live presentation the room follows: it ends 10 minutes after that session ends. */\n    sessionId?: string | null;\n    seatCount: number;\n    activity?: {\n      id?: string;\n      kind?: \"poll\" | \"rating\" | \"pulse\";\n      stepIndex?: number;\n      /** What every phone sees: the question, and the options of a poll. */\n      publicPart?: Record<string, unknown>;\n      status?: \"open\" | \"closed\" | \"revealed\";\n      closesAt?: number | null;\n      [key: string]: unknown;\n    } | null;\n    createdAt?: number;\n    endedAt?: number | null;\n    [key: string]: unknown;\n  }>;\n}",
+      "tool": {
+        "name": "get_room",
+        "title": "Read a room",
+        "description": "Read a Join by phone room you opened: status, seat count and the open activity.\n\nRead a room. A room you opened: its status, seats, settings and the open activity. Never the code (rooms.rotateCode makes a new one) and never who answered what.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "roomId": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{8,64}$",
+              "description": "The room, as rooms.open answered."
+            }
+          },
+          "required": [
+            "roomId"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "title": "Read a room",
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
+      "name": "rooms.lock",
+      "id": "rooms.lock",
+      "title": "Lock a room",
+      "summary": "No new seats; people already in keep answering. rooms.unlock opens it again.",
+      "kind": "write",
+      "readOnly": false,
+      "destructive": false,
+      "openWorld": false,
+      "confirm": false,
+      "scope": "slates:write",
+      "modes": [
+        "save"
+      ],
+      "idempotency": "optional",
+      "http": {
+        "method": "POST",
+        "path": "/api/v1/rooms/{roomId}/lock",
+        "pathParams": [
+          "roomId"
+        ],
+        "queryParams": [],
+        "bodyParams": []
+      },
+      "index": "rooms.lock({roomId}): Lock a room",
+      "toolset": "presenting",
+      "types": [],
+      "dts": "declare namespace slatebox.rooms {\n  /** Lock a room. No new seats; people already in keep answering. rooms.unlock opens it again. @scope slates:write */\n  function lock(input: {\n    /** The room, as rooms.open answered. */\n    roomId: string;\n  }): Promise<({\n    roomId: string;\n    shareId?: string;\n    /** open: people join and answer. locked: no new seats; seats already in keep answering. ended: nothing more. */\n    status: \"open\" | \"locked\" | \"ended\";\n    mode?: \"present\" | \"workshop\";\n    classroom?: boolean;\n    settings?: Record<string, unknown>;\n    /** The live presentation the room follows: it ends 10 minutes after that session ends. */\n    sessionId?: string | null;\n    seatCount: number;\n    activity?: {\n      id?: string;\n      kind?: \"poll\" | \"rating\" | \"pulse\";\n      stepIndex?: number;\n      /** What every phone sees: the question, and the options of a poll. */\n      publicPart?: Record<string, unknown>;\n      status?: \"open\" | \"closed\" | \"revealed\";\n      closesAt?: number | null;\n      [key: string]: unknown;\n    } | null;\n    createdAt?: number;\n    endedAt?: number | null;\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
+      "tool": {
+        "name": "lock_room",
+        "title": "Lock a room",
+        "description": "No new seats; people already in keep answering. rooms.unlock opens it again.\n\nLock a room. No new seats; people already in keep answering. rooms.unlock opens it again.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "roomId": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{8,64}$",
+              "description": "The room, as rooms.open answered."
+            },
+            "confirm": {
+              "type": "string",
+              "pattern": "^cf_[A-Za-z0-9]{24}$",
+              "description": "The confirmation id from a confirmation_required result, once the person agreed."
+            },
+            "idempotencyKey": {
+              "type": "string",
+              "pattern": "^[!-~]{1,128}$",
+              "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+            }
+          },
+          "required": [
+            "roomId"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "title": "Lock a room",
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
+      "name": "rooms.moderateQuestion",
+      "id": "rooms.moderateQuestion",
+      "title": "Moderate a question",
+      "summary": "Show a question from the room to everyone (shown), mark it answered, or hide it. In a moderated room (the default) questions wait as pending until you show them.",
+      "kind": "write",
+      "readOnly": false,
+      "destructive": false,
+      "openWorld": false,
+      "confirm": false,
+      "scope": "slates:write",
+      "modes": [
+        "save"
+      ],
+      "idempotency": "optional",
+      "http": {
+        "method": "POST",
+        "path": "/api/v1/rooms/{roomId}/questions/{questionId}",
+        "pathParams": [
+          "roomId",
+          "questionId"
+        ],
+        "queryParams": [],
+        "bodyParams": [
+          "status"
+        ]
+      },
+      "index": "rooms.moderateQuestion({roomId,questionId,status}): Moderate a question",
+      "toolset": "presenting",
+      "types": [],
+      "dts": "declare namespace slatebox.rooms {\n  /** Moderate a question. Show a question from the room to everyone (shown), mark it answered, or hide it. In a moderated room (the default) questions wait as pending until you show them. @scope slates:write */\n  function moderateQuestion(input: {\n    /** The room, as rooms.open answered. */\n    roomId: string;\n    questionId: string;\n    status: \"shown\" | \"answered\" | \"hidden\";\n  }): Promise<({\n    id: string;\n    status: string;\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
+      "tool": {
+        "name": "moderate_room_question",
+        "title": "Moderate a question",
+        "description": "Show a question from the room to everyone (shown), mark it answered, or hide it. In a moderated room (the default) questions wait as pending until you show them.\n\nModerate a question. Show a question from the room to everyone (shown), mark it answered, or hide it. In a moderated room (the default) questions wait as pending until you show them.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "roomId": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{8,64}$",
+              "description": "The room, as rooms.open answered."
+            },
+            "questionId": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{8,64}$"
+            },
+            "status": {
+              "type": "string",
+              "enum": [
+                "shown",
+                "answered",
+                "hidden"
+              ]
+            },
+            "confirm": {
+              "type": "string",
+              "pattern": "^cf_[A-Za-z0-9]{24}$",
+              "description": "The confirmation id from a confirmation_required result, once the person agreed."
+            },
+            "idempotencyKey": {
+              "type": "string",
+              "pattern": "^[!-~]{1,128}$",
+              "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+            }
+          },
+          "required": [
+            "roomId",
+            "questionId",
+            "status"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "title": "Moderate a question",
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
+      "name": "rooms.open",
+      "id": "rooms.open",
+      "title": "Open a room for phones",
+      "summary": "Open Join by phone on a slate: people scan the QR or type the short code and answer polls, ratings and pace checks, ask questions and react from their phones, with no account. Answers the code and the QR link once (keep them; rooms.rotateCode makes new ones). One room per slate: 409 room_open when it has one (details.roomId). Only someone who may edit (present) the slate opens one. A room opened while the slate is presented live follows that session and ends 10 minutes after it ends; otherwise after 2 idle hours (12 at most).",
+      "kind": "write",
+      "readOnly": false,
+      "destructive": false,
+      "openWorld": false,
+      "confirm": false,
+      "scope": "slates:write",
+      "modes": [
+        "save"
+      ],
+      "idempotency": "optional",
+      "http": {
+        "method": "POST",
+        "path": "/api/v1/rooms",
+        "pathParams": [],
+        "queryParams": [],
+        "bodyParams": [
+          "shareId",
+          "settings",
+          "caption"
+        ]
+      },
+      "index": "rooms.open({shareId,settings?,caption?}): Open a room for phones",
+      "toolset": "presenting",
+      "types": [],
+      "dts": "declare namespace slatebox.rooms {\n  /** Open a room for phones. Open Join by phone on a slate: people scan the QR or type the short code and answer polls, ratings and pace checks, ask questions and react from their phones, with no account. Answers the code and the QR link once (keep them; rooms.rotateCode makes new ones). One room per slate: 409 room_open when it has one (details.roomId). Only someone who may edit (present) the slate opens one. A room opened while the slate is presented live follows that session and ends 10 minutes after it ends; otherwise after 2 idle hours (12 at most). @scope slates:write */\n  function open(input: {\n    /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */\n    shareId: string;\n    settings?: {\n      /** presentation (the default): anonymous seats. workshop: nicknames. */\n      use?: \"presentation\" | \"workshop\";\n      /** How seats are named; by default anonymous for a presentation and a nickname for a workshop. */\n      identity?: \"anonymous\" | \"nickname\" | \"signedIn\";\n      /** Most seats (500 by default). (1 to 2000) */\n      maxSeats?: number;\n      /** Questions wait for the host before the room sees them (true by default; always in classroom mode). */\n      moderated?: boolean;\n      /** Take questions from the room (true by default). */\n      qa?: boolean;\n      /** Take reactions from the room (true by default). */\n      reactions?: boolean;\n      /** Classroom mode (under 13): made-up nicknames only, typed text waits for the teacher, data deleted when the room ends. */\n      classroom?: boolean;\n    };\n    /** A line the phones show while nothing is open. (at most 140 characters) */\n    caption?: string;\n  }): Promise<({\n    room: {\n      roomId: string;\n      shareId?: string;\n      /** open: people join and answer. locked: no new seats; seats already in keep answering. ended: nothing more. */\n      status: \"open\" | \"locked\" | \"ended\";\n      mode?: \"present\" | \"workshop\";\n      classroom?: boolean;\n      settings?: Record<string, unknown>;\n      /** The live presentation the room follows: it ends 10 minutes after that session ends. */\n      sessionId?: string | null;\n      seatCount: number;\n      activity?: {\n        id?: string;\n        kind?: \"poll\" | \"rating\" | \"pulse\";\n        stepIndex?: number;\n        /** What every phone sees: the question, and the options of a poll. */\n        publicPart?: Record<string, unknown>;\n        status?: \"open\" | \"closed\" | \"revealed\";\n        closesAt?: number | null;\n        [key: string]: unknown;\n      } | null;\n      createdAt?: number;\n      endedAt?: number | null;\n      [key: string]: unknown;\n    };\n    /** The short code people type, like K7Q-4MZ. Shown once: only its hash is kept. */\n    code: string;\n    /** The link the QR carries (…/j/CODE#k=…). Shown once. */\n    link: string;\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
+      "tool": {
+        "name": "open_room",
+        "title": "Open a room for phones",
+        "description": "Open Join by phone on a slate: answers a short code and a QR link people use to answer from their phones.\n\nOpen a room for phones. Open Join by phone on a slate: people scan the QR or type the short code and answer polls, ratings and pace checks, ask questions and react from their phones, with no account. Answers the code and the QR link once (keep them; rooms.rotateCode makes new ones). One room per slate: 409 room_open when it has one (details.roomId). Only someone who may edit (present) the slate opens one. A room opened while the slate is presented live follows that session and ends 10 minutes after it ends; otherwise after 2 idle hours (12 at most).",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "shareId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "description": "The slate ID from its address: /canvas/<shareId>."
+            },
+            "settings": {
+              "type": "object",
+              "properties": {
+                "use": {
+                  "type": "string",
+                  "enum": [
+                    "presentation",
+                    "workshop"
+                  ],
+                  "description": "presentation (the default): anonymous seats. workshop: nicknames."
+                },
+                "identity": {
+                  "type": "string",
+                  "enum": [
+                    "anonymous",
+                    "nickname",
+                    "signedIn"
+                  ],
+                  "description": "How seats are named; by default anonymous for a presentation and a nickname for a workshop."
+                },
+                "maxSeats": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 2000,
+                  "description": "Most seats (500 by default)."
+                },
+                "moderated": {
+                  "type": "boolean",
+                  "description": "Questions wait for the host before the room sees them (true by default; always in classroom mode)."
+                },
+                "qa": {
+                  "type": "boolean",
+                  "description": "Take questions from the room (true by default)."
+                },
+                "reactions": {
+                  "type": "boolean",
+                  "description": "Take reactions from the room (true by default)."
+                },
+                "classroom": {
+                  "type": "boolean",
+                  "description": "Classroom mode (under 13): made-up nicknames only, typed text waits for the teacher, data deleted when the room ends."
+                }
+              },
+              "additionalProperties": false
+            },
+            "caption": {
+              "type": "string",
+              "maxLength": 140,
+              "description": "A line the phones show while nothing is open."
+            },
+            "confirm": {
+              "type": "string",
+              "pattern": "^cf_[A-Za-z0-9]{24}$",
+              "description": "The confirmation id from a confirmation_required result, once the person agreed."
+            },
+            "idempotencyKey": {
+              "type": "string",
+              "pattern": "^[!-~]{1,128}$",
+              "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+            }
+          },
+          "required": [
+            "shareId"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "title": "Open a room for phones",
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
+      "name": "rooms.openActivity",
+      "id": "rooms.openActivity",
+      "title": "Ask the room",
+      "summary": "Open a question on the phones: a poll (2 to 10 options, one or several picks), a rating (1 to 5) or a pace check (too slow, just right, too fast). The one open before it closes. Answers stay hidden from the room until you reveal them; rooms.results shows you the counts.",
+      "kind": "write",
+      "readOnly": false,
+      "destructive": false,
+      "openWorld": false,
+      "confirm": false,
+      "scope": "slates:write",
+      "modes": [
+        "save"
+      ],
+      "idempotency": "optional",
+      "http": {
+        "method": "POST",
+        "path": "/api/v1/rooms/{roomId}/activity",
+        "pathParams": [
+          "roomId"
+        ],
+        "queryParams": [],
+        "bodyParams": [
+          "kind",
+          "publicPart",
+          "activityId",
+          "stepIndex",
+          "seconds",
+          "caption"
+        ]
+      },
+      "index": "rooms.openActivity({roomId,kind,publicPart?,activityId?,stepIndex?,…}): Ask the room",
+      "toolset": "presenting",
+      "types": [],
+      "dts": "declare namespace slatebox.rooms {\n  /** Ask the room. Open a question on the phones: a poll (2 to 10 options, one or several picks), a rating (1 to 5) or a pace check (too slow, just right, too fast). The one open before it closes. Answers stay hidden from the room until you reveal them; rooms.results shows you the counts. @scope slates:write */\n  function openActivity(input: {\n    /** The room, as rooms.open answered. */\n    roomId: string;\n    kind: \"poll\" | \"rating\" | \"pulse\";\n    publicPart?: {\n      /** (at most 200 characters) */\n      question?: string;\n      /** (2–10 items) */\n      options?: string[];\n      /** A poll where people may pick more than one option. */\n      multi?: boolean;\n      /** A rating: what 1 means. (at most 40 characters) */\n      low?: string;\n      /** A rating: what 5 means. (at most 40 characters) */\n      high?: string;\n    };\n    /** Your own id for it (the same id opens it again rather than a new one). */\n    activityId?: string;\n    /** The presentation step it belongs to. (at least 0) */\n    stepIndex?: number;\n    /** Close answers after this many seconds. (5 to 3600) */\n    seconds?: number;\n    /** (at most 140 characters) */\n    caption?: string;\n  }): Promise<({\n    roomId: string;\n    shareId?: string;\n    /** open: people join and answer. locked: no new seats; seats already in keep answering. ended: nothing more. */\n    status: \"open\" | \"locked\" | \"ended\";\n    mode?: \"present\" | \"workshop\";\n    classroom?: boolean;\n    settings?: Record<string, unknown>;\n    /** The live presentation the room follows: it ends 10 minutes after that session ends. */\n    sessionId?: string | null;\n    seatCount: number;\n    activity?: {\n      id?: string;\n      kind?: \"poll\" | \"rating\" | \"pulse\";\n      stepIndex?: number;\n      /** What every phone sees: the question, and the options of a poll. */\n      publicPart?: Record<string, unknown>;\n      status?: \"open\" | \"closed\" | \"revealed\";\n      closesAt?: number | null;\n      [key: string]: unknown;\n    } | null;\n    createdAt?: number;\n    endedAt?: number | null;\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
+      "tool": {
+        "name": "open_room_activity",
+        "title": "Ask the room",
+        "description": "Open a question on the phones: a poll (2 to 10 options, one or several picks), a rating (1 to 5) or a pace check (too slow, just right, too fast). The one open before it closes. Answers stay hidden from the room until you reveal them; rooms.results shows you the counts.\n\nAsk the room. Open a question on the phones: a poll (2 to 10 options, one or several picks), a rating (1 to 5) or a pace check (too slow, just right, too fast). The one open before it closes. Answers stay hidden from the room until you reveal them; rooms.results shows you the counts.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "roomId": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{8,64}$",
+              "description": "The room, as rooms.open answered."
+            },
+            "kind": {
+              "type": "string",
+              "enum": [
+                "poll",
+                "rating",
+                "pulse"
+              ]
+            },
+            "publicPart": {
+              "type": "object",
+              "properties": {
+                "question": {
+                  "type": "string",
+                  "maxLength": 200
+                },
+                "options": {
+                  "type": "array",
+                  "minItems": 2,
+                  "maxItems": 10,
+                  "items": {
+                    "type": "string",
+                    "maxLength": 80
+                  }
+                },
+                "multi": {
+                  "type": "boolean",
+                  "description": "A poll where people may pick more than one option."
+                },
+                "low": {
+                  "type": "string",
+                  "maxLength": 40,
+                  "description": "A rating: what 1 means."
+                },
+                "high": {
+                  "type": "string",
+                  "maxLength": 40,
+                  "description": "A rating: what 5 means."
+                }
+              },
+              "additionalProperties": false
+            },
+            "activityId": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$",
+              "description": "Your own id for it (the same id opens it again rather than a new one)."
+            },
+            "stepIndex": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "The presentation step it belongs to."
+            },
+            "seconds": {
+              "type": "integer",
+              "minimum": 5,
+              "maximum": 3600,
+              "description": "Close answers after this many seconds."
+            },
+            "caption": {
+              "type": "string",
+              "maxLength": 140
+            },
+            "confirm": {
+              "type": "string",
+              "pattern": "^cf_[A-Za-z0-9]{24}$",
+              "description": "The confirmation id from a confirmation_required result, once the person agreed."
+            },
+            "idempotencyKey": {
+              "type": "string",
+              "pattern": "^[!-~]{1,128}$",
+              "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+            }
+          },
+          "required": [
+            "roomId",
+            "kind"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "title": "Ask the room",
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
+      "name": "rooms.removeSeat",
+      "id": "rooms.removeSeat",
+      "title": "Remove someone from a room",
+      "summary": "Take one seat out of a room: its next answer, question or reaction is refused. Seat ids come from the presenter's room panel.",
+      "kind": "write",
+      "readOnly": false,
+      "destructive": true,
+      "openWorld": false,
+      "confirm": false,
+      "scope": "slates:write",
+      "modes": [
+        "save"
+      ],
+      "idempotency": "optional",
+      "http": {
+        "method": "POST",
+        "path": "/api/v1/rooms/{roomId}/seats/{seatId}/remove",
+        "pathParams": [
+          "roomId",
+          "seatId"
+        ],
+        "queryParams": [],
+        "bodyParams": []
+      },
+      "index": "rooms.removeSeat({roomId,seatId}): Remove someone from a room",
+      "toolset": "presenting",
+      "types": [],
+      "dts": "declare namespace slatebox.rooms {\n  /** Remove someone from a room. Take one seat out of a room: its next answer, question or reaction is refused. Seat ids come from the presenter's room panel. @scope slates:write @destructive */\n  function removeSeat(input: {\n    /** The room, as rooms.open answered. */\n    roomId: string;\n    seatId: string;\n  }): Promise<({\n    removed: boolean;\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
+      "tool": {
+        "name": "remove_room_seat",
+        "title": "Remove someone from a room",
+        "description": "Take one seat out of a room: its next answer, question or reaction is refused. Seat ids come from the presenter's room panel.\n\nRemove someone from a room. Take one seat out of a room: its next answer, question or reaction is refused. Seat ids come from the presenter's room panel.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "roomId": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{8,64}$",
+              "description": "The room, as rooms.open answered."
+            },
+            "seatId": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{8,64}$"
+            },
+            "confirm": {
+              "type": "string",
+              "pattern": "^cf_[A-Za-z0-9]{24}$",
+              "description": "The confirmation id from a confirmation_required result, once the person agreed."
+            },
+            "idempotencyKey": {
+              "type": "string",
+              "pattern": "^[!-~]{1,128}$",
+              "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+            }
+          },
+          "required": [
+            "roomId",
+            "seatId"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "title": "Remove someone from a room",
+          "readOnlyHint": false,
+          "destructiveHint": true,
+          "idempotentHint": false,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
+      "name": "rooms.results",
+      "id": "rooms.results",
+      "title": "Room results",
+      "summary": "The counts for the open (or last) question in a room you opened: live while answers are open, the final count once closed. Never who answered what.",
+      "kind": "read",
+      "readOnly": true,
+      "destructive": false,
+      "openWorld": false,
+      "confirm": false,
+      "scope": "slates:read",
+      "modes": [],
+      "idempotency": "none",
+      "http": {
+        "method": "GET",
+        "path": "/api/v1/rooms/{roomId}/results",
+        "pathParams": [
+          "roomId"
+        ],
+        "queryParams": [],
+        "bodyParams": []
+      },
+      "index": "rooms.results({roomId}): Room results",
+      "toolset": "presenting",
+      "types": [],
+      "dts": "declare namespace slatebox.rooms {\n  /** Room results. The counts for the open (or last) question in a room you opened: live while answers are open, the final count once closed. Never who answered what. @scope slates:read */\n  function results(input: {\n    /** The room, as rooms.open answered. */\n    roomId: string;\n  }): Promise<{\n    room: {\n      roomId: string;\n      shareId?: string;\n      /** open: people join and answer. locked: no new seats; seats already in keep answering. ended: nothing more. */\n      status: \"open\" | \"locked\" | \"ended\";\n      mode?: \"present\" | \"workshop\";\n      classroom?: boolean;\n      settings?: Record<string, unknown>;\n      /** The live presentation the room follows: it ends 10 minutes after that session ends. */\n      sessionId?: string | null;\n      seatCount: number;\n      activity?: {\n        id?: string;\n        kind?: \"poll\" | \"rating\" | \"pulse\";\n        stepIndex?: number;\n        /** What every phone sees: the question, and the options of a poll. */\n        publicPart?: Record<string, unknown>;\n        status?: \"open\" | \"closed\" | \"revealed\";\n        closesAt?: number | null;\n        [key: string]: unknown;\n      } | null;\n      createdAt?: number;\n      endedAt?: number | null;\n      [key: string]: unknown;\n    };\n    results: {\n      responders?: number;\n      rows?: Array<{\n        label?: string;\n        count?: number;\n        percent?: number;\n        [key: string]: unknown;\n      }>;\n      average?: number | null;\n      [key: string]: unknown;\n    } | null;\n    [key: string]: unknown;\n  }>;\n}",
+      "tool": {
+        "name": "get_room_results",
+        "title": "Read room results",
+        "description": "Read the counts for the question open in a Join by phone room.\n\nRoom results. The counts for the open (or last) question in a room you opened: live while answers are open, the final count once closed. Never who answered what.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "roomId": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{8,64}$",
+              "description": "The room, as rooms.open answered."
+            }
+          },
+          "required": [
+            "roomId"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "title": "Read room results",
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
+      "name": "rooms.rotateCode",
+      "id": "rooms.rotateCode",
+      "title": "New room code",
+      "summary": "A new short code and QR link for a room: the old ones stop working at once (a code that got out), and people already in keep their seats. Answers the new code and link once.",
+      "kind": "write",
+      "readOnly": false,
+      "destructive": false,
+      "openWorld": false,
+      "confirm": false,
+      "scope": "slates:write",
+      "modes": [
+        "save"
+      ],
+      "idempotency": "optional",
+      "http": {
+        "method": "POST",
+        "path": "/api/v1/rooms/{roomId}/code",
+        "pathParams": [
+          "roomId"
+        ],
+        "queryParams": [],
+        "bodyParams": []
+      },
+      "index": "rooms.rotateCode({roomId}): New room code",
+      "toolset": "presenting",
+      "types": [],
+      "dts": "declare namespace slatebox.rooms {\n  /** New room code. A new short code and QR link for a room: the old ones stop working at once (a code that got out), and people already in keep their seats. Answers the new code and link once. @scope slates:write */\n  function rotateCode(input: {\n    /** The room, as rooms.open answered. */\n    roomId: string;\n  }): Promise<({\n    room: {\n      roomId: string;\n      shareId?: string;\n      /** open: people join and answer. locked: no new seats; seats already in keep answering. ended: nothing more. */\n      status: \"open\" | \"locked\" | \"ended\";\n      mode?: \"present\" | \"workshop\";\n      classroom?: boolean;\n      settings?: Record<string, unknown>;\n      /** The live presentation the room follows: it ends 10 minutes after that session ends. */\n      sessionId?: string | null;\n      seatCount: number;\n      activity?: {\n        id?: string;\n        kind?: \"poll\" | \"rating\" | \"pulse\";\n        stepIndex?: number;\n        /** What every phone sees: the question, and the options of a poll. */\n        publicPart?: Record<string, unknown>;\n        status?: \"open\" | \"closed\" | \"revealed\";\n        closesAt?: number | null;\n        [key: string]: unknown;\n      } | null;\n      createdAt?: number;\n      endedAt?: number | null;\n      [key: string]: unknown;\n    };\n    /** The short code people type, like K7Q-4MZ. Shown once: only its hash is kept. */\n    code: string;\n    /** The link the QR carries (…/j/CODE#k=…). Shown once. */\n    link: string;\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
+      "tool": {
+        "name": "rotate_room_code",
+        "title": "New room code",
+        "description": "A new short code and QR link for a room: the old ones stop working at once (a code that got out), and people already in keep their seats. Answers the new code and link once.\n\nNew room code. A new short code and QR link for a room: the old ones stop working at once (a code that got out), and people already in keep their seats. Answers the new code and link once.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "roomId": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{8,64}$",
+              "description": "The room, as rooms.open answered."
+            },
+            "confirm": {
+              "type": "string",
+              "pattern": "^cf_[A-Za-z0-9]{24}$",
+              "description": "The confirmation id from a confirmation_required result, once the person agreed."
+            },
+            "idempotencyKey": {
+              "type": "string",
+              "pattern": "^[!-~]{1,128}$",
+              "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+            }
+          },
+          "required": [
+            "roomId"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "title": "New room code",
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
+      "name": "rooms.unlock",
+      "id": "rooms.unlock",
+      "title": "Unlock a room",
+      "summary": "Let new people join a locked room again.",
+      "kind": "write",
+      "readOnly": false,
+      "destructive": false,
+      "openWorld": false,
+      "confirm": false,
+      "scope": "slates:write",
+      "modes": [
+        "save"
+      ],
+      "idempotency": "optional",
+      "http": {
+        "method": "POST",
+        "path": "/api/v1/rooms/{roomId}/unlock",
+        "pathParams": [
+          "roomId"
+        ],
+        "queryParams": [],
+        "bodyParams": []
+      },
+      "index": "rooms.unlock({roomId}): Unlock a room",
+      "toolset": "presenting",
+      "types": [],
+      "dts": "declare namespace slatebox.rooms {\n  /** Unlock a room. Let new people join a locked room again. @scope slates:write */\n  function unlock(input: {\n    /** The room, as rooms.open answered. */\n    roomId: string;\n  }): Promise<({\n    roomId: string;\n    shareId?: string;\n    /** open: people join and answer. locked: no new seats; seats already in keep answering. ended: nothing more. */\n    status: \"open\" | \"locked\" | \"ended\";\n    mode?: \"present\" | \"workshop\";\n    classroom?: boolean;\n    settings?: Record<string, unknown>;\n    /** The live presentation the room follows: it ends 10 minutes after that session ends. */\n    sessionId?: string | null;\n    seatCount: number;\n    activity?: {\n      id?: string;\n      kind?: \"poll\" | \"rating\" | \"pulse\";\n      stepIndex?: number;\n      /** What every phone sees: the question, and the options of a poll. */\n      publicPart?: Record<string, unknown>;\n      status?: \"open\" | \"closed\" | \"revealed\";\n      closesAt?: number | null;\n      [key: string]: unknown;\n    } | null;\n    createdAt?: number;\n    endedAt?: number | null;\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
+      "tool": {
+        "name": "unlock_room",
+        "title": "Unlock a room",
+        "description": "Let new people join a locked room again.\n\nUnlock a room. Let new people join a locked room again.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "roomId": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{8,64}$",
+              "description": "The room, as rooms.open answered."
+            },
+            "confirm": {
+              "type": "string",
+              "pattern": "^cf_[A-Za-z0-9]{24}$",
+              "description": "The confirmation id from a confirmation_required result, once the person agreed."
+            },
+            "idempotencyKey": {
+              "type": "string",
+              "pattern": "^[!-~]{1,128}$",
+              "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+            }
+          },
+          "required": [
+            "roomId"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "title": "Unlock a room",
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
       "name": "security.draw",
       "id": "security.draw",
       "title": "Draw a security slate",

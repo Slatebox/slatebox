@@ -3862,6 +3862,401 @@ declare namespace slatebox.projects.view {
   }) & { mode: "save" }>;
 }
 
+declare namespace slatebox.rooms {
+  /** Close answers. Stop answers to the open question and count them again from every seat's answer: that count is the result. @scope slates:write */
+  function closeActivity(input: {
+    /** The room, as rooms.open answered. */
+    roomId: string;
+  }): Promise<({
+    room: {
+      roomId: string;
+      shareId?: string;
+      /** open: people join and answer. locked: no new seats; seats already in keep answering. ended: nothing more. */
+      status: "open" | "locked" | "ended";
+      mode?: "present" | "workshop";
+      classroom?: boolean;
+      settings?: Record<string, unknown>;
+      /** The live presentation the room follows: it ends 10 minutes after that session ends. */
+      sessionId?: string | null;
+      seatCount: number;
+      activity?: {
+        id?: string;
+        kind?: "poll" | "rating" | "pulse";
+        stepIndex?: number;
+        /** What every phone sees: the question, and the options of a poll. */
+        publicPart?: Record<string, unknown>;
+        status?: "open" | "closed" | "revealed";
+        closesAt?: number | null;
+        [key: string]: unknown;
+      } | null;
+      createdAt?: number;
+      endedAt?: number | null;
+      [key: string]: unknown;
+    };
+    results: {
+      responders?: number;
+      rows?: Array<{
+        label?: string;
+        count?: number;
+        percent?: number;
+        [key: string]: unknown;
+      }>;
+      average?: number | null;
+      [key: string]: unknown;
+    } | null;
+    [key: string]: unknown;
+  }) & { mode: "save" }>;
+}
+
+declare namespace slatebox.rooms {
+  /** End a room. End a room: no more answers, the code stops working, phones show that it ended. Its answers and questions are deleted a day later (at once in classroom mode). @scope slates:write @destructive */
+  function end(input: {
+    /** The room, as rooms.open answered. */
+    roomId: string;
+  }): Promise<({
+    roomId: string;
+    shareId?: string;
+    /** open: people join and answer. locked: no new seats; seats already in keep answering. ended: nothing more. */
+    status: "open" | "locked" | "ended";
+    mode?: "present" | "workshop";
+    classroom?: boolean;
+    settings?: Record<string, unknown>;
+    /** The live presentation the room follows: it ends 10 minutes after that session ends. */
+    sessionId?: string | null;
+    seatCount: number;
+    activity?: {
+      id?: string;
+      kind?: "poll" | "rating" | "pulse";
+      stepIndex?: number;
+      /** What every phone sees: the question, and the options of a poll. */
+      publicPart?: Record<string, unknown>;
+      status?: "open" | "closed" | "revealed";
+      closesAt?: number | null;
+      [key: string]: unknown;
+    } | null;
+    createdAt?: number;
+    endedAt?: number | null;
+    [key: string]: unknown;
+  }) & { mode: "save" }>;
+}
+
+declare namespace slatebox.rooms {
+  /** Read a room. A room you opened: its status, seats, settings and the open activity. Never the code (rooms.rotateCode makes a new one) and never who answered what. @scope slates:read */
+  function get(input: {
+    /** The room, as rooms.open answered. */
+    roomId: string;
+  }): Promise<{
+    roomId: string;
+    shareId?: string;
+    /** open: people join and answer. locked: no new seats; seats already in keep answering. ended: nothing more. */
+    status: "open" | "locked" | "ended";
+    mode?: "present" | "workshop";
+    classroom?: boolean;
+    settings?: Record<string, unknown>;
+    /** The live presentation the room follows: it ends 10 minutes after that session ends. */
+    sessionId?: string | null;
+    seatCount: number;
+    activity?: {
+      id?: string;
+      kind?: "poll" | "rating" | "pulse";
+      stepIndex?: number;
+      /** What every phone sees: the question, and the options of a poll. */
+      publicPart?: Record<string, unknown>;
+      status?: "open" | "closed" | "revealed";
+      closesAt?: number | null;
+      [key: string]: unknown;
+    } | null;
+    createdAt?: number;
+    endedAt?: number | null;
+    [key: string]: unknown;
+  }>;
+}
+
+declare namespace slatebox.rooms {
+  /** Lock a room. No new seats; people already in keep answering. rooms.unlock opens it again. @scope slates:write */
+  function lock(input: {
+    /** The room, as rooms.open answered. */
+    roomId: string;
+  }): Promise<({
+    roomId: string;
+    shareId?: string;
+    /** open: people join and answer. locked: no new seats; seats already in keep answering. ended: nothing more. */
+    status: "open" | "locked" | "ended";
+    mode?: "present" | "workshop";
+    classroom?: boolean;
+    settings?: Record<string, unknown>;
+    /** The live presentation the room follows: it ends 10 minutes after that session ends. */
+    sessionId?: string | null;
+    seatCount: number;
+    activity?: {
+      id?: string;
+      kind?: "poll" | "rating" | "pulse";
+      stepIndex?: number;
+      /** What every phone sees: the question, and the options of a poll. */
+      publicPart?: Record<string, unknown>;
+      status?: "open" | "closed" | "revealed";
+      closesAt?: number | null;
+      [key: string]: unknown;
+    } | null;
+    createdAt?: number;
+    endedAt?: number | null;
+    [key: string]: unknown;
+  }) & { mode: "save" }>;
+}
+
+declare namespace slatebox.rooms {
+  /** Moderate a question. Show a question from the room to everyone (shown), mark it answered, or hide it. In a moderated room (the default) questions wait as pending until you show them. @scope slates:write */
+  function moderateQuestion(input: {
+    /** The room, as rooms.open answered. */
+    roomId: string;
+    questionId: string;
+    status: "shown" | "answered" | "hidden";
+  }): Promise<({
+    id: string;
+    status: string;
+    [key: string]: unknown;
+  }) & { mode: "save" }>;
+}
+
+declare namespace slatebox.rooms {
+  /** Open a room for phones. Open Join by phone on a slate: people scan the QR or type the short code and answer polls, ratings and pace checks, ask questions and react from their phones, with no account. Answers the code and the QR link once (keep them; rooms.rotateCode makes new ones). One room per slate: 409 room_open when it has one (details.roomId). Only someone who may edit (present) the slate opens one. A room opened while the slate is presented live follows that session and ends 10 minutes after it ends; otherwise after 2 idle hours (12 at most). @scope slates:write */
+  function open(input: {
+    /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */
+    shareId: string;
+    settings?: {
+      /** presentation (the default): anonymous seats. workshop: nicknames. */
+      use?: "presentation" | "workshop";
+      /** How seats are named; by default anonymous for a presentation and a nickname for a workshop. */
+      identity?: "anonymous" | "nickname" | "signedIn";
+      /** Most seats (500 by default). (1 to 2000) */
+      maxSeats?: number;
+      /** Questions wait for the host before the room sees them (true by default; always in classroom mode). */
+      moderated?: boolean;
+      /** Take questions from the room (true by default). */
+      qa?: boolean;
+      /** Take reactions from the room (true by default). */
+      reactions?: boolean;
+      /** Classroom mode (under 13): made-up nicknames only, typed text waits for the teacher, data deleted when the room ends. */
+      classroom?: boolean;
+    };
+    /** A line the phones show while nothing is open. (at most 140 characters) */
+    caption?: string;
+  }): Promise<({
+    room: {
+      roomId: string;
+      shareId?: string;
+      /** open: people join and answer. locked: no new seats; seats already in keep answering. ended: nothing more. */
+      status: "open" | "locked" | "ended";
+      mode?: "present" | "workshop";
+      classroom?: boolean;
+      settings?: Record<string, unknown>;
+      /** The live presentation the room follows: it ends 10 minutes after that session ends. */
+      sessionId?: string | null;
+      seatCount: number;
+      activity?: {
+        id?: string;
+        kind?: "poll" | "rating" | "pulse";
+        stepIndex?: number;
+        /** What every phone sees: the question, and the options of a poll. */
+        publicPart?: Record<string, unknown>;
+        status?: "open" | "closed" | "revealed";
+        closesAt?: number | null;
+        [key: string]: unknown;
+      } | null;
+      createdAt?: number;
+      endedAt?: number | null;
+      [key: string]: unknown;
+    };
+    /** The short code people type, like K7Q-4MZ. Shown once: only its hash is kept. */
+    code: string;
+    /** The link the QR carries (…/j/CODE#k=…). Shown once. */
+    link: string;
+    [key: string]: unknown;
+  }) & { mode: "save" }>;
+}
+
+declare namespace slatebox.rooms {
+  /** Ask the room. Open a question on the phones: a poll (2 to 10 options, one or several picks), a rating (1 to 5) or a pace check (too slow, just right, too fast). The one open before it closes. Answers stay hidden from the room until you reveal them; rooms.results shows you the counts. @scope slates:write */
+  function openActivity(input: {
+    /** The room, as rooms.open answered. */
+    roomId: string;
+    kind: "poll" | "rating" | "pulse";
+    publicPart?: {
+      /** (at most 200 characters) */
+      question?: string;
+      /** (2–10 items) */
+      options?: string[];
+      /** A poll where people may pick more than one option. */
+      multi?: boolean;
+      /** A rating: what 1 means. (at most 40 characters) */
+      low?: string;
+      /** A rating: what 5 means. (at most 40 characters) */
+      high?: string;
+    };
+    /** Your own id for it (the same id opens it again rather than a new one). */
+    activityId?: string;
+    /** The presentation step it belongs to. (at least 0) */
+    stepIndex?: number;
+    /** Close answers after this many seconds. (5 to 3600) */
+    seconds?: number;
+    /** (at most 140 characters) */
+    caption?: string;
+  }): Promise<({
+    roomId: string;
+    shareId?: string;
+    /** open: people join and answer. locked: no new seats; seats already in keep answering. ended: nothing more. */
+    status: "open" | "locked" | "ended";
+    mode?: "present" | "workshop";
+    classroom?: boolean;
+    settings?: Record<string, unknown>;
+    /** The live presentation the room follows: it ends 10 minutes after that session ends. */
+    sessionId?: string | null;
+    seatCount: number;
+    activity?: {
+      id?: string;
+      kind?: "poll" | "rating" | "pulse";
+      stepIndex?: number;
+      /** What every phone sees: the question, and the options of a poll. */
+      publicPart?: Record<string, unknown>;
+      status?: "open" | "closed" | "revealed";
+      closesAt?: number | null;
+      [key: string]: unknown;
+    } | null;
+    createdAt?: number;
+    endedAt?: number | null;
+    [key: string]: unknown;
+  }) & { mode: "save" }>;
+}
+
+declare namespace slatebox.rooms {
+  /** Remove someone from a room. Take one seat out of a room: its next answer, question or reaction is refused. Seat ids come from the presenter's room panel. @scope slates:write @destructive */
+  function removeSeat(input: {
+    /** The room, as rooms.open answered. */
+    roomId: string;
+    seatId: string;
+  }): Promise<({
+    removed: boolean;
+    [key: string]: unknown;
+  }) & { mode: "save" }>;
+}
+
+declare namespace slatebox.rooms {
+  /** Room results. The counts for the open (or last) question in a room you opened: live while answers are open, the final count once closed. Never who answered what. @scope slates:read */
+  function results(input: {
+    /** The room, as rooms.open answered. */
+    roomId: string;
+  }): Promise<{
+    room: {
+      roomId: string;
+      shareId?: string;
+      /** open: people join and answer. locked: no new seats; seats already in keep answering. ended: nothing more. */
+      status: "open" | "locked" | "ended";
+      mode?: "present" | "workshop";
+      classroom?: boolean;
+      settings?: Record<string, unknown>;
+      /** The live presentation the room follows: it ends 10 minutes after that session ends. */
+      sessionId?: string | null;
+      seatCount: number;
+      activity?: {
+        id?: string;
+        kind?: "poll" | "rating" | "pulse";
+        stepIndex?: number;
+        /** What every phone sees: the question, and the options of a poll. */
+        publicPart?: Record<string, unknown>;
+        status?: "open" | "closed" | "revealed";
+        closesAt?: number | null;
+        [key: string]: unknown;
+      } | null;
+      createdAt?: number;
+      endedAt?: number | null;
+      [key: string]: unknown;
+    };
+    results: {
+      responders?: number;
+      rows?: Array<{
+        label?: string;
+        count?: number;
+        percent?: number;
+        [key: string]: unknown;
+      }>;
+      average?: number | null;
+      [key: string]: unknown;
+    } | null;
+    [key: string]: unknown;
+  }>;
+}
+
+declare namespace slatebox.rooms {
+  /** New room code. A new short code and QR link for a room: the old ones stop working at once (a code that got out), and people already in keep their seats. Answers the new code and link once. @scope slates:write */
+  function rotateCode(input: {
+    /** The room, as rooms.open answered. */
+    roomId: string;
+  }): Promise<({
+    room: {
+      roomId: string;
+      shareId?: string;
+      /** open: people join and answer. locked: no new seats; seats already in keep answering. ended: nothing more. */
+      status: "open" | "locked" | "ended";
+      mode?: "present" | "workshop";
+      classroom?: boolean;
+      settings?: Record<string, unknown>;
+      /** The live presentation the room follows: it ends 10 minutes after that session ends. */
+      sessionId?: string | null;
+      seatCount: number;
+      activity?: {
+        id?: string;
+        kind?: "poll" | "rating" | "pulse";
+        stepIndex?: number;
+        /** What every phone sees: the question, and the options of a poll. */
+        publicPart?: Record<string, unknown>;
+        status?: "open" | "closed" | "revealed";
+        closesAt?: number | null;
+        [key: string]: unknown;
+      } | null;
+      createdAt?: number;
+      endedAt?: number | null;
+      [key: string]: unknown;
+    };
+    /** The short code people type, like K7Q-4MZ. Shown once: only its hash is kept. */
+    code: string;
+    /** The link the QR carries (…/j/CODE#k=…). Shown once. */
+    link: string;
+    [key: string]: unknown;
+  }) & { mode: "save" }>;
+}
+
+declare namespace slatebox.rooms {
+  /** Unlock a room. Let new people join a locked room again. @scope slates:write */
+  function unlock(input: {
+    /** The room, as rooms.open answered. */
+    roomId: string;
+  }): Promise<({
+    roomId: string;
+    shareId?: string;
+    /** open: people join and answer. locked: no new seats; seats already in keep answering. ended: nothing more. */
+    status: "open" | "locked" | "ended";
+    mode?: "present" | "workshop";
+    classroom?: boolean;
+    settings?: Record<string, unknown>;
+    /** The live presentation the room follows: it ends 10 minutes after that session ends. */
+    sessionId?: string | null;
+    seatCount: number;
+    activity?: {
+      id?: string;
+      kind?: "poll" | "rating" | "pulse";
+      stepIndex?: number;
+      /** What every phone sees: the question, and the options of a poll. */
+      publicPart?: Record<string, unknown>;
+      status?: "open" | "closed" | "revealed";
+      closesAt?: number | null;
+      [key: string]: unknown;
+    } | null;
+    createdAt?: number;
+    endedAt?: number | null;
+    [key: string]: unknown;
+  }) & { mode: "save" }>;
+}
+
 declare namespace slatebox.security {
   /** Draw a security slate. Draw typed security notes and lines (real notes everyone edits). what: "threat-model" (a data-flow diagram with trust boundaries and a STRIDE sticky note for each part), "cra-annex-vii" (the EU Cyber Resilience Act's technical documentation: the system architecture for point 2(a) and a note for each point), "fda-views" (the FDA premarket security architecture views: global system, multi-patient harm, updateability/patchability and a security use case), "architecture" (the component view of a repository, from its architecture model or from its files: one boundary around what the code runs, a frame per tier, protocols from the code; data and encryption are left for people) or "stride" (STRIDE prompts as sticky notes beside a slate's typed parts; needs shareId). With shareId the drawing goes beside what that slate holds (edit access); without, it becomes a new private slate of yours named name. Each template cites the official text it follows. mode "preview" answers what would be drawn without saving. @scope slates:write @modes save|preview */
   function draw(input: {

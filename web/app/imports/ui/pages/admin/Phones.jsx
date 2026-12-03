@@ -1,6 +1,8 @@
 // Admin › Phones (/admin/phones), on a self-hosted server: whether people may use the Slatebox phone
 // app with this server, the QR code that pairs a phone, every phone signed in, and Sign out (one, or
 // all). Turning phones off ends every phone's access at its next request (server/mobile/phones.mjs).
+// Where Join by phone is on (SLATEBOX_ROOMS), its one setting too: whether people without an account may join rooms
+// (server/rooms/meteor.js; on unless turned off here).
 import React, { useCallback, useEffect, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
 import { Link as RouterLink } from '../../router'
@@ -19,6 +21,37 @@ import PairCode from '../../components/phones/PairCode'
 import PhoneList from '../../components/phones/PhoneList'
 
 const M = CONSTANTS.methods.phones
+
+// Join by phone: "People without an account may join rooms". Shown only where Join by phone is turned on.
+function JoinByPhone() {
+  const [state, setState] = useState(null)
+  const [error, setError] = useState(null)
+  const [busy, setBusy] = useState(false)
+  useEffect(() => { Meteor.callAsync('rooms.adminSettings').then(setState).catch((e) => setError(e.reason || e.message)) }, [])
+  const set = async (guests) => {
+    setBusy(true)
+    setError(null)
+    try {
+      setState(await Meteor.callAsync('rooms.setGuests', guests))
+    } catch (e) {
+      setError(e.reason || e.message)
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <AccountSection title="Join by phone">
+      {error && <Alert severity="error" sx={{ mb: 1 }}>{error}</Alert>}
+      {state && (
+        <FormControlLabel
+          control={<Switch checked={state.guests} disabled={busy} onChange={(e) => set(e.target.checked)} inputProps={{ 'data-rooms-guests-switch': '' }} />}
+          label="People without an account may join rooms"
+        />
+      )}
+      <FinePrint>A presenter shows a QR code and a short code; people answer polls and ask questions from their phones. Turned off, only people with an account here can join.</FinePrint>
+    </AccountSection>
+  )
+}
 
 export default function Phones() {
   const [view, setView] = useState(null)
@@ -68,6 +101,7 @@ export default function Phones() {
               <PairCode url={view.pairUrl} />
             </AccountSection>
           )}
+          {Meteor.settings.public?.rooms?.on === true && <JoinByPhone />}
           <AccountSection title={`Signed-in phones (${view.devices.length})`}>
             <PhoneList devices={view.devices} busy={busy} showPerson onSignOut={(id) => act(M.revoke, id)} />
             {view.devices.length > 1 && (

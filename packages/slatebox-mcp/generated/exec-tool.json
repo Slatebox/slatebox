@@ -6034,6 +6034,537 @@
       "kind": "write"
     },
     {
+      "name": "close_room_activity",
+      "title": "Close answers",
+      "description": "Stop answers to the open question and count them again from every seat's answer: that count is the result.\n\nClose answers. Stop answers to the open question and count them again from every seat's answer: that count is the result.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "roomId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{8,64}$",
+            "description": "The room, as rooms.open answered."
+          },
+          "confirm": {
+            "type": "string",
+            "pattern": "^cf_[A-Za-z0-9]{24}$",
+            "description": "The confirmation id from a confirmation_required result, once the person agreed."
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "pattern": "^[!-~]{1,128}$",
+            "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+          }
+        },
+        "required": [
+          "roomId"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Close answers",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "method": "rooms.closeActivity",
+      "kind": "write"
+    },
+    {
+      "name": "end_room",
+      "title": "End a room",
+      "description": "End a room: no more answers, the code stops working, phones show that it ended. Its answers and questions are deleted a day later (at once in classroom mode).\n\nEnd a room. End a room: no more answers, the code stops working, phones show that it ended. Its answers and questions are deleted a day later (at once in classroom mode).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "roomId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{8,64}$",
+            "description": "The room, as rooms.open answered."
+          },
+          "confirm": {
+            "type": "string",
+            "pattern": "^cf_[A-Za-z0-9]{24}$",
+            "description": "The confirmation id from a confirmation_required result, once the person agreed."
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "pattern": "^[!-~]{1,128}$",
+            "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+          }
+        },
+        "required": [
+          "roomId"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "End a room",
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "method": "rooms.end",
+      "kind": "write"
+    },
+    {
+      "name": "get_room",
+      "title": "Read a room",
+      "description": "Read a Join by phone room you opened: status, seat count and the open activity.\n\nRead a room. A room you opened: its status, seats, settings and the open activity. Never the code (rooms.rotateCode makes a new one) and never who answered what.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "roomId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{8,64}$",
+            "description": "The room, as rooms.open answered."
+          }
+        },
+        "required": [
+          "roomId"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Read a room",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "method": "rooms.get",
+      "kind": "read"
+    },
+    {
+      "name": "lock_room",
+      "title": "Lock a room",
+      "description": "No new seats; people already in keep answering. rooms.unlock opens it again.\n\nLock a room. No new seats; people already in keep answering. rooms.unlock opens it again.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "roomId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{8,64}$",
+            "description": "The room, as rooms.open answered."
+          },
+          "confirm": {
+            "type": "string",
+            "pattern": "^cf_[A-Za-z0-9]{24}$",
+            "description": "The confirmation id from a confirmation_required result, once the person agreed."
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "pattern": "^[!-~]{1,128}$",
+            "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+          }
+        },
+        "required": [
+          "roomId"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Lock a room",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "method": "rooms.lock",
+      "kind": "write"
+    },
+    {
+      "name": "moderate_room_question",
+      "title": "Moderate a question",
+      "description": "Show a question from the room to everyone (shown), mark it answered, or hide it. In a moderated room (the default) questions wait as pending until you show them.\n\nModerate a question. Show a question from the room to everyone (shown), mark it answered, or hide it. In a moderated room (the default) questions wait as pending until you show them.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "roomId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{8,64}$",
+            "description": "The room, as rooms.open answered."
+          },
+          "questionId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{8,64}$"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "shown",
+              "answered",
+              "hidden"
+            ]
+          },
+          "confirm": {
+            "type": "string",
+            "pattern": "^cf_[A-Za-z0-9]{24}$",
+            "description": "The confirmation id from a confirmation_required result, once the person agreed."
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "pattern": "^[!-~]{1,128}$",
+            "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+          }
+        },
+        "required": [
+          "roomId",
+          "questionId",
+          "status"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Moderate a question",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "method": "rooms.moderateQuestion",
+      "kind": "write"
+    },
+    {
+      "name": "open_room",
+      "title": "Open a room for phones",
+      "description": "Open Join by phone on a slate: answers a short code and a QR link people use to answer from their phones.\n\nOpen a room for phones. Open Join by phone on a slate: people scan the QR or type the short code and answer polls, ratings and pace checks, ask questions and react from their phones, with no account. Answers the code and the QR link once (keep them; rooms.rotateCode makes new ones). One room per slate: 409 room_open when it has one (details.roomId). Only someone who may edit (present) the slate opens one. A room opened while the slate is presented live follows that session and ends 10 minutes after it ends; otherwise after 2 idle hours (12 at most).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "shareId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "The slate ID from its address: /canvas/<shareId>."
+          },
+          "settings": {
+            "type": "object",
+            "properties": {
+              "use": {
+                "type": "string",
+                "enum": [
+                  "presentation",
+                  "workshop"
+                ],
+                "description": "presentation (the default): anonymous seats. workshop: nicknames."
+              },
+              "identity": {
+                "type": "string",
+                "enum": [
+                  "anonymous",
+                  "nickname",
+                  "signedIn"
+                ],
+                "description": "How seats are named; by default anonymous for a presentation and a nickname for a workshop."
+              },
+              "maxSeats": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 2000,
+                "description": "Most seats (500 by default)."
+              },
+              "moderated": {
+                "type": "boolean",
+                "description": "Questions wait for the host before the room sees them (true by default; always in classroom mode)."
+              },
+              "qa": {
+                "type": "boolean",
+                "description": "Take questions from the room (true by default)."
+              },
+              "reactions": {
+                "type": "boolean",
+                "description": "Take reactions from the room (true by default)."
+              },
+              "classroom": {
+                "type": "boolean",
+                "description": "Classroom mode (under 13): made-up nicknames only, typed text waits for the teacher, data deleted when the room ends."
+              }
+            },
+            "additionalProperties": false
+          },
+          "caption": {
+            "type": "string",
+            "maxLength": 140,
+            "description": "A line the phones show while nothing is open."
+          },
+          "confirm": {
+            "type": "string",
+            "pattern": "^cf_[A-Za-z0-9]{24}$",
+            "description": "The confirmation id from a confirmation_required result, once the person agreed."
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "pattern": "^[!-~]{1,128}$",
+            "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+          }
+        },
+        "required": [
+          "shareId"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Open a room for phones",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "method": "rooms.open",
+      "kind": "write"
+    },
+    {
+      "name": "open_room_activity",
+      "title": "Ask the room",
+      "description": "Open a question on the phones: a poll (2 to 10 options, one or several picks), a rating (1 to 5) or a pace check (too slow, just right, too fast). The one open before it closes. Answers stay hidden from the room until you reveal them; rooms.results shows you the counts.\n\nAsk the room. Open a question on the phones: a poll (2 to 10 options, one or several picks), a rating (1 to 5) or a pace check (too slow, just right, too fast). The one open before it closes. Answers stay hidden from the room until you reveal them; rooms.results shows you the counts.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "roomId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{8,64}$",
+            "description": "The room, as rooms.open answered."
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "poll",
+              "rating",
+              "pulse"
+            ]
+          },
+          "publicPart": {
+            "type": "object",
+            "properties": {
+              "question": {
+                "type": "string",
+                "maxLength": 200
+              },
+              "options": {
+                "type": "array",
+                "minItems": 2,
+                "maxItems": 10,
+                "items": {
+                  "type": "string",
+                  "maxLength": 80
+                }
+              },
+              "multi": {
+                "type": "boolean",
+                "description": "A poll where people may pick more than one option."
+              },
+              "low": {
+                "type": "string",
+                "maxLength": 40,
+                "description": "A rating: what 1 means."
+              },
+              "high": {
+                "type": "string",
+                "maxLength": 40,
+                "description": "A rating: what 5 means."
+              }
+            },
+            "additionalProperties": false
+          },
+          "activityId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "description": "Your own id for it (the same id opens it again rather than a new one)."
+          },
+          "stepIndex": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "The presentation step it belongs to."
+          },
+          "seconds": {
+            "type": "integer",
+            "minimum": 5,
+            "maximum": 3600,
+            "description": "Close answers after this many seconds."
+          },
+          "caption": {
+            "type": "string",
+            "maxLength": 140
+          },
+          "confirm": {
+            "type": "string",
+            "pattern": "^cf_[A-Za-z0-9]{24}$",
+            "description": "The confirmation id from a confirmation_required result, once the person agreed."
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "pattern": "^[!-~]{1,128}$",
+            "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+          }
+        },
+        "required": [
+          "roomId",
+          "kind"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Ask the room",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "method": "rooms.openActivity",
+      "kind": "write"
+    },
+    {
+      "name": "remove_room_seat",
+      "title": "Remove someone from a room",
+      "description": "Take one seat out of a room: its next answer, question or reaction is refused. Seat ids come from the presenter's room panel.\n\nRemove someone from a room. Take one seat out of a room: its next answer, question or reaction is refused. Seat ids come from the presenter's room panel.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "roomId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{8,64}$",
+            "description": "The room, as rooms.open answered."
+          },
+          "seatId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{8,64}$"
+          },
+          "confirm": {
+            "type": "string",
+            "pattern": "^cf_[A-Za-z0-9]{24}$",
+            "description": "The confirmation id from a confirmation_required result, once the person agreed."
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "pattern": "^[!-~]{1,128}$",
+            "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+          }
+        },
+        "required": [
+          "roomId",
+          "seatId"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Remove someone from a room",
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "method": "rooms.removeSeat",
+      "kind": "write"
+    },
+    {
+      "name": "get_room_results",
+      "title": "Read room results",
+      "description": "Read the counts for the question open in a Join by phone room.\n\nRoom results. The counts for the open (or last) question in a room you opened: live while answers are open, the final count once closed. Never who answered what.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "roomId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{8,64}$",
+            "description": "The room, as rooms.open answered."
+          }
+        },
+        "required": [
+          "roomId"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Read room results",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "method": "rooms.results",
+      "kind": "read"
+    },
+    {
+      "name": "rotate_room_code",
+      "title": "New room code",
+      "description": "A new short code and QR link for a room: the old ones stop working at once (a code that got out), and people already in keep their seats. Answers the new code and link once.\n\nNew room code. A new short code and QR link for a room: the old ones stop working at once (a code that got out), and people already in keep their seats. Answers the new code and link once.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "roomId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{8,64}$",
+            "description": "The room, as rooms.open answered."
+          },
+          "confirm": {
+            "type": "string",
+            "pattern": "^cf_[A-Za-z0-9]{24}$",
+            "description": "The confirmation id from a confirmation_required result, once the person agreed."
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "pattern": "^[!-~]{1,128}$",
+            "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+          }
+        },
+        "required": [
+          "roomId"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "New room code",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "method": "rooms.rotateCode",
+      "kind": "write"
+    },
+    {
+      "name": "unlock_room",
+      "title": "Unlock a room",
+      "description": "Let new people join a locked room again.\n\nUnlock a room. Let new people join a locked room again.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "roomId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{8,64}$",
+            "description": "The room, as rooms.open answered."
+          },
+          "confirm": {
+            "type": "string",
+            "pattern": "^cf_[A-Za-z0-9]{24}$",
+            "description": "The confirmation id from a confirmation_required result, once the person agreed."
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "pattern": "^[!-~]{1,128}$",
+            "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+          }
+        },
+        "required": [
+          "roomId"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Unlock a room",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "method": "rooms.unlock",
+      "kind": "write"
+    },
+    {
       "name": "draw_security_slate",
       "title": "Draw a threat model or security architecture",
       "description": "Draw a threat model (data-flow diagram with STRIDE prompts), an EU Cyber Resilience Act Annex VII technical documentation slate, the FDA premarket security architecture views, a component architecture from a repository's model, or STRIDE prompts beside an existing slate's parts.\n\nDraw a security slate. Draw typed security notes and lines (real notes everyone edits). what: \"threat-model\" (a data-flow diagram with trust boundaries and a STRIDE sticky note for each part), \"cra-annex-vii\" (the EU Cyber Resilience Act's technical documentation: the system architecture for point 2(a) and a note for each point), \"fda-views\" (the FDA premarket security architecture views: global system, multi-patient harm, updateability/patchability and a security use case), \"architecture\" (the component view of a repository, from its architecture model or from its files: one boundary around what the code runs, a frame per tier, protocols from the code; data and encryption are left for people) or \"stride\" (STRIDE prompts as sticky notes beside a slate's typed parts; needs shareId). With shareId the drawing goes beside what that slate holds (edit access); without, it becomes a new private slate of yours named name. Each template cites the official text it follows. mode \"preview\" answers what would be drawn without saving.",

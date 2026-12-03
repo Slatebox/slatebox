@@ -38015,6 +38015,1781 @@
           "openWorldHint": false
         }
       }
+    },
+    {
+      "id": "rooms.open",
+      "title": "Open a room for phones",
+      "description": "Open Join by phone on a slate: people scan the QR or type the short code and answer polls, ratings and pace checks, ask questions and react from their phones, with no account. Answers the code and the QR link once (keep them; rooms.rotateCode makes new ones). One room per slate: 409 room_open when it has one (details.roomId). Only someone who may edit (present) the slate opens one. A room opened while the slate is presented live follows that session and ends 10 minutes after it ends; otherwise after 2 idle hours (12 at most).",
+      "action": "rooms.open",
+      "toolset": "presenting",
+      "readOnly": false,
+      "destructive": false,
+      "idempotent": false,
+      "openWorld": false,
+      "confirm": false,
+      "principals": [
+        "person",
+        "agent"
+      ],
+      "modes": [
+        "save"
+      ],
+      "idempotency": "optional",
+      "scope": "slates:write",
+      "http": {
+        "method": "POST",
+        "path": "/api/v1/rooms",
+        "pathParams": [],
+        "queryParams": [],
+        "bodyParams": [
+          "shareId",
+          "settings",
+          "caption"
+        ],
+        "idempotencyKey": "optional"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "shareId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "The slate ID from its address: /canvas/<shareId>."
+          },
+          "settings": {
+            "type": "object",
+            "properties": {
+              "use": {
+                "type": "string",
+                "enum": [
+                  "presentation",
+                  "workshop"
+                ],
+                "description": "presentation (the default): anonymous seats. workshop: nicknames."
+              },
+              "identity": {
+                "type": "string",
+                "enum": [
+                  "anonymous",
+                  "nickname",
+                  "signedIn"
+                ],
+                "description": "How seats are named; by default anonymous for a presentation and a nickname for a workshop."
+              },
+              "maxSeats": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 2000,
+                "description": "Most seats (500 by default)."
+              },
+              "moderated": {
+                "type": "boolean",
+                "description": "Questions wait for the host before the room sees them (true by default; always in classroom mode)."
+              },
+              "qa": {
+                "type": "boolean",
+                "description": "Take questions from the room (true by default)."
+              },
+              "reactions": {
+                "type": "boolean",
+                "description": "Take reactions from the room (true by default)."
+              },
+              "classroom": {
+                "type": "boolean",
+                "description": "Classroom mode (under 13): made-up nicknames only, typed text waits for the teacher, data deleted when the room ends."
+              }
+            },
+            "additionalProperties": false
+          },
+          "caption": {
+            "type": "string",
+            "maxLength": 140,
+            "description": "A line the phones show while nothing is open."
+          }
+        },
+        "required": [
+          "shareId"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "room": {
+            "type": "object",
+            "properties": {
+              "roomId": {
+                "type": "string"
+              },
+              "shareId": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "open",
+                  "locked",
+                  "ended"
+                ],
+                "description": "open: people join and answer. locked: no new seats; seats already in keep answering. ended: nothing more."
+              },
+              "mode": {
+                "type": "string",
+                "enum": [
+                  "present",
+                  "workshop"
+                ]
+              },
+              "classroom": {
+                "type": "boolean"
+              },
+              "settings": {
+                "type": "object"
+              },
+              "sessionId": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The live presentation the room follows: it ends 10 minutes after that session ends."
+              },
+              "seatCount": {
+                "type": "integer"
+              },
+              "activity": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "poll",
+                      "rating",
+                      "pulse"
+                    ]
+                  },
+                  "stepIndex": {
+                    "type": "integer"
+                  },
+                  "publicPart": {
+                    "type": "object",
+                    "description": "What every phone sees: the question, and the options of a poll."
+                  },
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "open",
+                      "closed",
+                      "revealed"
+                    ]
+                  },
+                  "closesAt": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  }
+                }
+              },
+              "createdAt": {
+                "type": "number"
+              },
+              "endedAt": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "roomId",
+              "status",
+              "seatCount"
+            ]
+          },
+          "code": {
+            "type": "string",
+            "description": "The short code people type, like K7Q-4MZ. Shown once: only its hash is kept."
+          },
+          "link": {
+            "type": "string",
+            "description": "The link the QR carries (…/j/CODE#k=…). Shown once."
+          }
+        },
+        "required": [
+          "room",
+          "code",
+          "link"
+        ]
+      },
+      "tool": {
+        "name": "open_room",
+        "title": "Open a room for phones",
+        "description": "Open Join by phone on a slate: answers a short code and a QR link people use to answer from their phones.",
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
+      "id": "rooms.get",
+      "title": "Read a room",
+      "description": "A room you opened: its status, seats, settings and the open activity. Never the code (rooms.rotateCode makes a new one) and never who answered what.",
+      "action": "rooms.get",
+      "toolset": "presenting",
+      "readOnly": true,
+      "destructive": false,
+      "idempotent": true,
+      "openWorld": false,
+      "confirm": false,
+      "principals": [
+        "person",
+        "agent"
+      ],
+      "scope": "slates:read",
+      "http": {
+        "method": "GET",
+        "path": "/api/v1/rooms/{roomId}",
+        "pathParams": [
+          "roomId"
+        ],
+        "queryParams": [],
+        "bodyParams": [],
+        "idempotencyKey": "none"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "roomId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{8,64}$",
+            "description": "The room, as rooms.open answered."
+          }
+        },
+        "required": [
+          "roomId"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "roomId": {
+            "type": "string"
+          },
+          "shareId": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "open",
+              "locked",
+              "ended"
+            ],
+            "description": "open: people join and answer. locked: no new seats; seats already in keep answering. ended: nothing more."
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "present",
+              "workshop"
+            ]
+          },
+          "classroom": {
+            "type": "boolean"
+          },
+          "settings": {
+            "type": "object"
+          },
+          "sessionId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The live presentation the room follows: it ends 10 minutes after that session ends."
+          },
+          "seatCount": {
+            "type": "integer"
+          },
+          "activity": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "poll",
+                  "rating",
+                  "pulse"
+                ]
+              },
+              "stepIndex": {
+                "type": "integer"
+              },
+              "publicPart": {
+                "type": "object",
+                "description": "What every phone sees: the question, and the options of a poll."
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "open",
+                  "closed",
+                  "revealed"
+                ]
+              },
+              "closesAt": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              }
+            }
+          },
+          "createdAt": {
+            "type": "number"
+          },
+          "endedAt": {
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "roomId",
+          "status",
+          "seatCount"
+        ]
+      },
+      "tool": {
+        "name": "get_room",
+        "title": "Read a room",
+        "description": "Read a Join by phone room you opened: status, seat count and the open activity.",
+        "annotations": {
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
+      "id": "rooms.lock",
+      "title": "Lock a room",
+      "description": "No new seats; people already in keep answering. rooms.unlock opens it again.",
+      "action": "rooms.lock",
+      "toolset": "presenting",
+      "readOnly": false,
+      "destructive": false,
+      "idempotent": false,
+      "openWorld": false,
+      "confirm": false,
+      "principals": [
+        "person",
+        "agent"
+      ],
+      "modes": [
+        "save"
+      ],
+      "idempotency": "optional",
+      "scope": "slates:write",
+      "http": {
+        "method": "POST",
+        "path": "/api/v1/rooms/{roomId}/lock",
+        "pathParams": [
+          "roomId"
+        ],
+        "queryParams": [],
+        "bodyParams": [],
+        "idempotencyKey": "optional"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "roomId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{8,64}$",
+            "description": "The room, as rooms.open answered."
+          }
+        },
+        "required": [
+          "roomId"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "roomId": {
+            "type": "string"
+          },
+          "shareId": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "open",
+              "locked",
+              "ended"
+            ],
+            "description": "open: people join and answer. locked: no new seats; seats already in keep answering. ended: nothing more."
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "present",
+              "workshop"
+            ]
+          },
+          "classroom": {
+            "type": "boolean"
+          },
+          "settings": {
+            "type": "object"
+          },
+          "sessionId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The live presentation the room follows: it ends 10 minutes after that session ends."
+          },
+          "seatCount": {
+            "type": "integer"
+          },
+          "activity": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "poll",
+                  "rating",
+                  "pulse"
+                ]
+              },
+              "stepIndex": {
+                "type": "integer"
+              },
+              "publicPart": {
+                "type": "object",
+                "description": "What every phone sees: the question, and the options of a poll."
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "open",
+                  "closed",
+                  "revealed"
+                ]
+              },
+              "closesAt": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              }
+            }
+          },
+          "createdAt": {
+            "type": "number"
+          },
+          "endedAt": {
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "roomId",
+          "status",
+          "seatCount"
+        ]
+      },
+      "tool": {
+        "name": "lock_room",
+        "title": "Lock a room",
+        "description": "No new seats; people already in keep answering. rooms.unlock opens it again.",
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
+      "id": "rooms.unlock",
+      "title": "Unlock a room",
+      "description": "Let new people join a locked room again.",
+      "action": "rooms.unlock",
+      "toolset": "presenting",
+      "readOnly": false,
+      "destructive": false,
+      "idempotent": false,
+      "openWorld": false,
+      "confirm": false,
+      "principals": [
+        "person",
+        "agent"
+      ],
+      "modes": [
+        "save"
+      ],
+      "idempotency": "optional",
+      "scope": "slates:write",
+      "http": {
+        "method": "POST",
+        "path": "/api/v1/rooms/{roomId}/unlock",
+        "pathParams": [
+          "roomId"
+        ],
+        "queryParams": [],
+        "bodyParams": [],
+        "idempotencyKey": "optional"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "roomId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{8,64}$",
+            "description": "The room, as rooms.open answered."
+          }
+        },
+        "required": [
+          "roomId"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "roomId": {
+            "type": "string"
+          },
+          "shareId": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "open",
+              "locked",
+              "ended"
+            ],
+            "description": "open: people join and answer. locked: no new seats; seats already in keep answering. ended: nothing more."
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "present",
+              "workshop"
+            ]
+          },
+          "classroom": {
+            "type": "boolean"
+          },
+          "settings": {
+            "type": "object"
+          },
+          "sessionId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The live presentation the room follows: it ends 10 minutes after that session ends."
+          },
+          "seatCount": {
+            "type": "integer"
+          },
+          "activity": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "poll",
+                  "rating",
+                  "pulse"
+                ]
+              },
+              "stepIndex": {
+                "type": "integer"
+              },
+              "publicPart": {
+                "type": "object",
+                "description": "What every phone sees: the question, and the options of a poll."
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "open",
+                  "closed",
+                  "revealed"
+                ]
+              },
+              "closesAt": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              }
+            }
+          },
+          "createdAt": {
+            "type": "number"
+          },
+          "endedAt": {
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "roomId",
+          "status",
+          "seatCount"
+        ]
+      },
+      "tool": {
+        "name": "unlock_room",
+        "title": "Unlock a room",
+        "description": "Let new people join a locked room again.",
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
+      "id": "rooms.rotateCode",
+      "title": "New room code",
+      "description": "A new short code and QR link for a room: the old ones stop working at once (a code that got out), and people already in keep their seats. Answers the new code and link once.",
+      "action": "rooms.rotateCode",
+      "toolset": "presenting",
+      "readOnly": false,
+      "destructive": false,
+      "idempotent": false,
+      "openWorld": false,
+      "confirm": false,
+      "principals": [
+        "person",
+        "agent"
+      ],
+      "modes": [
+        "save"
+      ],
+      "idempotency": "optional",
+      "scope": "slates:write",
+      "http": {
+        "method": "POST",
+        "path": "/api/v1/rooms/{roomId}/code",
+        "pathParams": [
+          "roomId"
+        ],
+        "queryParams": [],
+        "bodyParams": [],
+        "idempotencyKey": "optional"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "roomId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{8,64}$",
+            "description": "The room, as rooms.open answered."
+          }
+        },
+        "required": [
+          "roomId"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "room": {
+            "type": "object",
+            "properties": {
+              "roomId": {
+                "type": "string"
+              },
+              "shareId": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "open",
+                  "locked",
+                  "ended"
+                ],
+                "description": "open: people join and answer. locked: no new seats; seats already in keep answering. ended: nothing more."
+              },
+              "mode": {
+                "type": "string",
+                "enum": [
+                  "present",
+                  "workshop"
+                ]
+              },
+              "classroom": {
+                "type": "boolean"
+              },
+              "settings": {
+                "type": "object"
+              },
+              "sessionId": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The live presentation the room follows: it ends 10 minutes after that session ends."
+              },
+              "seatCount": {
+                "type": "integer"
+              },
+              "activity": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "poll",
+                      "rating",
+                      "pulse"
+                    ]
+                  },
+                  "stepIndex": {
+                    "type": "integer"
+                  },
+                  "publicPart": {
+                    "type": "object",
+                    "description": "What every phone sees: the question, and the options of a poll."
+                  },
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "open",
+                      "closed",
+                      "revealed"
+                    ]
+                  },
+                  "closesAt": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  }
+                }
+              },
+              "createdAt": {
+                "type": "number"
+              },
+              "endedAt": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "roomId",
+              "status",
+              "seatCount"
+            ]
+          },
+          "code": {
+            "type": "string",
+            "description": "The short code people type, like K7Q-4MZ. Shown once: only its hash is kept."
+          },
+          "link": {
+            "type": "string",
+            "description": "The link the QR carries (…/j/CODE#k=…). Shown once."
+          }
+        },
+        "required": [
+          "room",
+          "code",
+          "link"
+        ]
+      },
+      "tool": {
+        "name": "rotate_room_code",
+        "title": "New room code",
+        "description": "A new short code and QR link for a room: the old ones stop working at once (a code that got out), and people already in keep their seats. Answers the new code and link once.",
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
+      "id": "rooms.removeSeat",
+      "title": "Remove someone from a room",
+      "description": "Take one seat out of a room: its next answer, question or reaction is refused. Seat ids come from the presenter's room panel.",
+      "action": "rooms.removeSeat",
+      "toolset": "presenting",
+      "readOnly": false,
+      "destructive": true,
+      "idempotent": false,
+      "openWorld": false,
+      "confirm": false,
+      "principals": [
+        "person",
+        "agent"
+      ],
+      "modes": [
+        "save"
+      ],
+      "idempotency": "optional",
+      "scope": "slates:write",
+      "http": {
+        "method": "POST",
+        "path": "/api/v1/rooms/{roomId}/seats/{seatId}/remove",
+        "pathParams": [
+          "roomId",
+          "seatId"
+        ],
+        "queryParams": [],
+        "bodyParams": [],
+        "idempotencyKey": "optional"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "roomId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{8,64}$",
+            "description": "The room, as rooms.open answered."
+          },
+          "seatId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{8,64}$"
+          }
+        },
+        "required": [
+          "roomId",
+          "seatId"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "removed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "removed"
+        ]
+      },
+      "tool": {
+        "name": "remove_room_seat",
+        "title": "Remove someone from a room",
+        "description": "Take one seat out of a room: its next answer, question or reaction is refused. Seat ids come from the presenter's room panel.",
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": true,
+          "idempotentHint": false,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
+      "id": "rooms.end",
+      "title": "End a room",
+      "description": "End a room: no more answers, the code stops working, phones show that it ended. Its answers and questions are deleted a day later (at once in classroom mode).",
+      "action": "rooms.end",
+      "toolset": "presenting",
+      "readOnly": false,
+      "destructive": true,
+      "idempotent": false,
+      "openWorld": false,
+      "confirm": false,
+      "principals": [
+        "person",
+        "agent"
+      ],
+      "modes": [
+        "save"
+      ],
+      "idempotency": "optional",
+      "scope": "slates:write",
+      "http": {
+        "method": "POST",
+        "path": "/api/v1/rooms/{roomId}/end",
+        "pathParams": [
+          "roomId"
+        ],
+        "queryParams": [],
+        "bodyParams": [],
+        "idempotencyKey": "optional"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "roomId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{8,64}$",
+            "description": "The room, as rooms.open answered."
+          }
+        },
+        "required": [
+          "roomId"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "roomId": {
+            "type": "string"
+          },
+          "shareId": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "open",
+              "locked",
+              "ended"
+            ],
+            "description": "open: people join and answer. locked: no new seats; seats already in keep answering. ended: nothing more."
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "present",
+              "workshop"
+            ]
+          },
+          "classroom": {
+            "type": "boolean"
+          },
+          "settings": {
+            "type": "object"
+          },
+          "sessionId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The live presentation the room follows: it ends 10 minutes after that session ends."
+          },
+          "seatCount": {
+            "type": "integer"
+          },
+          "activity": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "poll",
+                  "rating",
+                  "pulse"
+                ]
+              },
+              "stepIndex": {
+                "type": "integer"
+              },
+              "publicPart": {
+                "type": "object",
+                "description": "What every phone sees: the question, and the options of a poll."
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "open",
+                  "closed",
+                  "revealed"
+                ]
+              },
+              "closesAt": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              }
+            }
+          },
+          "createdAt": {
+            "type": "number"
+          },
+          "endedAt": {
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "roomId",
+          "status",
+          "seatCount"
+        ]
+      },
+      "tool": {
+        "name": "end_room",
+        "title": "End a room",
+        "description": "End a room: no more answers, the code stops working, phones show that it ended. Its answers and questions are deleted a day later (at once in classroom mode).",
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": true,
+          "idempotentHint": false,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
+      "id": "rooms.openActivity",
+      "title": "Ask the room",
+      "description": "Open a question on the phones: a poll (2 to 10 options, one or several picks), a rating (1 to 5) or a pace check (too slow, just right, too fast). The one open before it closes. Answers stay hidden from the room until you reveal them; rooms.results shows you the counts.",
+      "action": "rooms.openActivity",
+      "toolset": "presenting",
+      "readOnly": false,
+      "destructive": false,
+      "idempotent": false,
+      "openWorld": false,
+      "confirm": false,
+      "principals": [
+        "person",
+        "agent"
+      ],
+      "modes": [
+        "save"
+      ],
+      "idempotency": "optional",
+      "scope": "slates:write",
+      "http": {
+        "method": "POST",
+        "path": "/api/v1/rooms/{roomId}/activity",
+        "pathParams": [
+          "roomId"
+        ],
+        "queryParams": [],
+        "bodyParams": [
+          "kind",
+          "publicPart",
+          "activityId",
+          "stepIndex",
+          "seconds",
+          "caption"
+        ],
+        "idempotencyKey": "optional"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "roomId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{8,64}$",
+            "description": "The room, as rooms.open answered."
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "poll",
+              "rating",
+              "pulse"
+            ]
+          },
+          "publicPart": {
+            "type": "object",
+            "properties": {
+              "question": {
+                "type": "string",
+                "maxLength": 200
+              },
+              "options": {
+                "type": "array",
+                "minItems": 2,
+                "maxItems": 10,
+                "items": {
+                  "type": "string",
+                  "maxLength": 80
+                }
+              },
+              "multi": {
+                "type": "boolean",
+                "description": "A poll where people may pick more than one option."
+              },
+              "low": {
+                "type": "string",
+                "maxLength": 40,
+                "description": "A rating: what 1 means."
+              },
+              "high": {
+                "type": "string",
+                "maxLength": 40,
+                "description": "A rating: what 5 means."
+              }
+            },
+            "additionalProperties": false
+          },
+          "activityId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "description": "Your own id for it (the same id opens it again rather than a new one)."
+          },
+          "stepIndex": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "The presentation step it belongs to."
+          },
+          "seconds": {
+            "type": "integer",
+            "minimum": 5,
+            "maximum": 3600,
+            "description": "Close answers after this many seconds."
+          },
+          "caption": {
+            "type": "string",
+            "maxLength": 140
+          }
+        },
+        "required": [
+          "roomId",
+          "kind"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "roomId": {
+            "type": "string"
+          },
+          "shareId": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "open",
+              "locked",
+              "ended"
+            ],
+            "description": "open: people join and answer. locked: no new seats; seats already in keep answering. ended: nothing more."
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "present",
+              "workshop"
+            ]
+          },
+          "classroom": {
+            "type": "boolean"
+          },
+          "settings": {
+            "type": "object"
+          },
+          "sessionId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The live presentation the room follows: it ends 10 minutes after that session ends."
+          },
+          "seatCount": {
+            "type": "integer"
+          },
+          "activity": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "poll",
+                  "rating",
+                  "pulse"
+                ]
+              },
+              "stepIndex": {
+                "type": "integer"
+              },
+              "publicPart": {
+                "type": "object",
+                "description": "What every phone sees: the question, and the options of a poll."
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "open",
+                  "closed",
+                  "revealed"
+                ]
+              },
+              "closesAt": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              }
+            }
+          },
+          "createdAt": {
+            "type": "number"
+          },
+          "endedAt": {
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "roomId",
+          "status",
+          "seatCount"
+        ]
+      },
+      "tool": {
+        "name": "open_room_activity",
+        "title": "Ask the room",
+        "description": "Open a question on the phones: a poll (2 to 10 options, one or several picks), a rating (1 to 5) or a pace check (too slow, just right, too fast). The one open before it closes. Answers stay hidden from the room until you reveal them; rooms.results shows you the counts.",
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
+      "id": "rooms.closeActivity",
+      "title": "Close answers",
+      "description": "Stop answers to the open question and count them again from every seat's answer: that count is the result.",
+      "action": "rooms.closeActivity",
+      "toolset": "presenting",
+      "readOnly": false,
+      "destructive": false,
+      "idempotent": false,
+      "openWorld": false,
+      "confirm": false,
+      "principals": [
+        "person",
+        "agent"
+      ],
+      "modes": [
+        "save"
+      ],
+      "idempotency": "optional",
+      "scope": "slates:write",
+      "http": {
+        "method": "POST",
+        "path": "/api/v1/rooms/{roomId}/activity/close",
+        "pathParams": [
+          "roomId"
+        ],
+        "queryParams": [],
+        "bodyParams": [],
+        "idempotencyKey": "optional"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "roomId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{8,64}$",
+            "description": "The room, as rooms.open answered."
+          }
+        },
+        "required": [
+          "roomId"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "room": {
+            "type": "object",
+            "properties": {
+              "roomId": {
+                "type": "string"
+              },
+              "shareId": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "open",
+                  "locked",
+                  "ended"
+                ],
+                "description": "open: people join and answer. locked: no new seats; seats already in keep answering. ended: nothing more."
+              },
+              "mode": {
+                "type": "string",
+                "enum": [
+                  "present",
+                  "workshop"
+                ]
+              },
+              "classroom": {
+                "type": "boolean"
+              },
+              "settings": {
+                "type": "object"
+              },
+              "sessionId": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The live presentation the room follows: it ends 10 minutes after that session ends."
+              },
+              "seatCount": {
+                "type": "integer"
+              },
+              "activity": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "poll",
+                      "rating",
+                      "pulse"
+                    ]
+                  },
+                  "stepIndex": {
+                    "type": "integer"
+                  },
+                  "publicPart": {
+                    "type": "object",
+                    "description": "What every phone sees: the question, and the options of a poll."
+                  },
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "open",
+                      "closed",
+                      "revealed"
+                    ]
+                  },
+                  "closesAt": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  }
+                }
+              },
+              "createdAt": {
+                "type": "number"
+              },
+              "endedAt": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "roomId",
+              "status",
+              "seatCount"
+            ]
+          },
+          "results": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "responders": {
+                "type": "integer"
+              },
+              "rows": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "label": {
+                      "type": "string"
+                    },
+                    "count": {
+                      "type": "integer"
+                    },
+                    "percent": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              },
+              "average": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              }
+            }
+          }
+        },
+        "required": [
+          "room",
+          "results"
+        ]
+      },
+      "tool": {
+        "name": "close_room_activity",
+        "title": "Close answers",
+        "description": "Stop answers to the open question and count them again from every seat's answer: that count is the result.",
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
+      "id": "rooms.results",
+      "title": "Room results",
+      "description": "The counts for the open (or last) question in a room you opened: live while answers are open, the final count once closed. Never who answered what.",
+      "action": "rooms.results",
+      "toolset": "presenting",
+      "readOnly": true,
+      "destructive": false,
+      "idempotent": true,
+      "openWorld": false,
+      "confirm": false,
+      "principals": [
+        "person",
+        "agent"
+      ],
+      "scope": "slates:read",
+      "http": {
+        "method": "GET",
+        "path": "/api/v1/rooms/{roomId}/results",
+        "pathParams": [
+          "roomId"
+        ],
+        "queryParams": [],
+        "bodyParams": [],
+        "idempotencyKey": "none"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "roomId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{8,64}$",
+            "description": "The room, as rooms.open answered."
+          }
+        },
+        "required": [
+          "roomId"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "room": {
+            "type": "object",
+            "properties": {
+              "roomId": {
+                "type": "string"
+              },
+              "shareId": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "open",
+                  "locked",
+                  "ended"
+                ],
+                "description": "open: people join and answer. locked: no new seats; seats already in keep answering. ended: nothing more."
+              },
+              "mode": {
+                "type": "string",
+                "enum": [
+                  "present",
+                  "workshop"
+                ]
+              },
+              "classroom": {
+                "type": "boolean"
+              },
+              "settings": {
+                "type": "object"
+              },
+              "sessionId": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The live presentation the room follows: it ends 10 minutes after that session ends."
+              },
+              "seatCount": {
+                "type": "integer"
+              },
+              "activity": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "poll",
+                      "rating",
+                      "pulse"
+                    ]
+                  },
+                  "stepIndex": {
+                    "type": "integer"
+                  },
+                  "publicPart": {
+                    "type": "object",
+                    "description": "What every phone sees: the question, and the options of a poll."
+                  },
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "open",
+                      "closed",
+                      "revealed"
+                    ]
+                  },
+                  "closesAt": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  }
+                }
+              },
+              "createdAt": {
+                "type": "number"
+              },
+              "endedAt": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "roomId",
+              "status",
+              "seatCount"
+            ]
+          },
+          "results": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "responders": {
+                "type": "integer"
+              },
+              "rows": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "label": {
+                      "type": "string"
+                    },
+                    "count": {
+                      "type": "integer"
+                    },
+                    "percent": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              },
+              "average": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              }
+            }
+          }
+        },
+        "required": [
+          "room",
+          "results"
+        ]
+      },
+      "tool": {
+        "name": "get_room_results",
+        "title": "Read room results",
+        "description": "Read the counts for the question open in a Join by phone room.",
+        "annotations": {
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
+      "id": "rooms.moderateQuestion",
+      "title": "Moderate a question",
+      "description": "Show a question from the room to everyone (shown), mark it answered, or hide it. In a moderated room (the default) questions wait as pending until you show them.",
+      "action": "rooms.moderateQuestion",
+      "toolset": "presenting",
+      "readOnly": false,
+      "destructive": false,
+      "idempotent": false,
+      "openWorld": false,
+      "confirm": false,
+      "principals": [
+        "person",
+        "agent"
+      ],
+      "modes": [
+        "save"
+      ],
+      "idempotency": "optional",
+      "scope": "slates:write",
+      "http": {
+        "method": "POST",
+        "path": "/api/v1/rooms/{roomId}/questions/{questionId}",
+        "pathParams": [
+          "roomId",
+          "questionId"
+        ],
+        "queryParams": [],
+        "bodyParams": [
+          "status"
+        ],
+        "idempotencyKey": "optional"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "roomId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{8,64}$",
+            "description": "The room, as rooms.open answered."
+          },
+          "questionId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{8,64}$"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "shown",
+              "answered",
+              "hidden"
+            ]
+          }
+        },
+        "required": [
+          "roomId",
+          "questionId",
+          "status"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "status"
+        ]
+      },
+      "tool": {
+        "name": "moderate_room_question",
+        "title": "Moderate a question",
+        "description": "Show a question from the room to everyone (shown), mark it answered, or hide it. In a moderated room (the default) questions wait as pending until you show them.",
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": false
+        }
+      }
     }
   ]
 }

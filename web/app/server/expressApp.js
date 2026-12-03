@@ -3,6 +3,7 @@ import { isApiPath } from './actions/http.mjs'
 import { isMcpPath } from './mcp/endpoint.mjs'
 import { isScimPath } from './scim/routes.mjs'
 import { isRawBodyPath } from './raw-body-paths.mjs'
+import { isRoomsPath } from './rooms/http.mjs'
 
 const app = express()
 
@@ -11,8 +12,9 @@ const app = express()
 const json = express.json()
 // /mcp parses its own too (server/mcp/endpoint.mjs), with room for a 64 KiB script, and /scim/v2
 // its application/scim+json (server/scim/routes.mjs). Signed webhooks read their raw body
-// themselves, to check the signature over it (server/raw-body-paths.mjs).
-app.use((req, res, next) => (isApiPath(req.path) || isMcpPath(req.path) || isScimPath(req.path) || isRawBodyPath(req.path) ? next() : json(req, res, next)))
+// themselves, to check the signature over it (server/raw-body-paths.mjs). Join by phone's /j/api parses its own,
+// at most 4 KB (server/rooms/http.mjs).
+app.use((req, res, next) => (isApiPath(req.path) || isMcpPath(req.path) || isScimPath(req.path) || isRawBodyPath(req.path) || isRoomsPath(req.path) ? next() : json(req, res, next)))
 
 const nonCacheableHttpCodes = process.env.SB_NON_CACHEABLE_HTTP_CODES?.split(
   ','

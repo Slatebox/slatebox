@@ -1,0 +1,157 @@
+/* eslint-disable no-underscore-dangle */
+// Join by phone, the Meteor side: the collections and their indexes, the server key, the store (core.mjs), this
+// pod's feeds (feed.mjs) watching rooms with observeChanges, the lifetime sweep, the presenter's publications, the
+// Admin setting "People without an account may join rooms" and the published switch. The phone's HTTP routes
+// (http.mjs) are mounted in server/startup.js; the host actions (rooms.*) in server/actions/rooms.mjs.
+import { Meteor } from 'meteor/meteor'
+import { Mongo } from 'meteor/mongo'
+import { randomBytes } from 'node:crypto'
+import { Slates, SystemSettings } from '../../imports/api/common/models'
+import { roomsOn, roomsHere } from '../../imports/api/common/rooms/flag.mjs'
+import { isInstanceAdmin } from '../permissions'
+import { addRemovalHooks } from '../removal-hooks.mjs'
+import { visibleLiveSession } from '../methods/live-presentation.mjs'
+import { createRooms } from './core.mjs'
+import { createRoomFeeds } from './feed.mjs'
+import { createRoomsRouter } from './http.mjs'
+
+// Join by phone is off unless the operator turns it on (flag.mjs); the page reads the same answer.
+Meteor.settings.public = Meteor.settings.public || {}
+Meteor.settings.public.rooms = { ...(Meteor.settings.public.rooms || {}), on: roomsOn(process.env, Meteor.settings) }
+
+export const Rooms = new Mongo.Collection('rooms')
+export const RoomSeats = new Mongo.Collection('roomSeats')
+export const RoomResponses = new Mongo.Collection('roomResponses')
+export const RoomTallies = new Mongo.Collection('roomTallies')
+export const RoomQuestions = new Mongo.Collection('roomQuestions')
+
+// One key per server, shared by every pod: SLATEBOX_ROOMS_KEY or settings.private.roomsKey, else made once and kept
+// in the database (the agent presence key's pattern). Codes are hashed and seat tokens signed with it.
+const RoomKeys = new Mongo.Collection('roomKeys')
+async function roomsKey() {
+  const fromSettings = process.env.SLATEBOX_ROOMS_KEY || Meteor.settings.private?.roomsKey
+  if (fromSettings) return fromSettings
+  await RoomKeys.rawCollection().updateOne({ _id: 'roomsKey' }, { $setOnInsert: { key: randomBytes(32).toString('hex'), createdAt: new Date() } }, { upsert: true })
+  return (await RoomKeys.rawCollection().findOne({ _id: 'roomsKey' })).key
+}
+
+// Admin › Phones › Join by phone: whether people without an account may join rooms (on unless an admin turns it off).
+export const ROOMS_SETTING_ID = 'rooms'
+const FRESH_MS = 5000
+let guestsCache = null
+export async function guestsMayJoin({ fresh = false } = {}) {
+  if (!fresh && guestsCache && Date.now() - guestsCache.at < FRESH_MS) return guestsCache.on
+  const stored = await SystemSettings.findOneAsync({ _id: ROOMS_SETTING_ID }, { fields: { guests: 1 } })
+  const on = stored?.guests !== false
+  guestsCache = { at: Date.now(), on }
+  return on
+}
+
+const blocklist = () => (Array.isArray(Meteor.settings.rooms?.blocklist) ? Meteor.settings.rooms.blocklist.filter((w) => typeof w === 'string') : [])
+
+async function sessionOf(slateId) {
+  const board = await Slates.findOneAsync({ _id: slateId }, { fields: { livePresentation: 1 } })
+  return visibleLiveSession(board)
+}
+
+export const rooms = createRooms({
+  collections: {
+    rooms: Rooms.rawCollection(),
+    seats: RoomSeats.rawCollection(),
+    responses: RoomResponses.rawCollection(),
+    tallies: RoomTallies.rawCollection(),
+    questions: RoomQuestions.rawCollection(),
+  },
+  serverKey: roomsKey,
+  guestsAllowed: () => guestsMayJoin(),
+  blocklist,
+  sessionOf,
+  origin: () => String(Meteor.settings.public?.baseUrl || Meteor.absoluteUrl()).replace(/\/+$/, ''),
+})
+
+// This pod's feeds: one observer per followed room, on its rev only.
+export const roomFeeds = createRoomFeeds({
+  store: rooms,
+  watch: (roomId, onChange) =>
+    Rooms.find({ _id: roomId }, { fields: { rev: 1 } }).observeChangesAsync({ added: onChange, changed: onChange, removed: onChange }),
+  onError: (error) => console.error('[rooms] feed', error?.message), // eslint-disable-line no-console
+})
+
+/** The phone routes, for server/startup.js to mount at /j/api. */
+export const roomsRouter = () =>
+  createRoomsRouter({
+    store: rooms,
+    feeds: roomFeeds,
+    on: roomsHere,
+    forwardedCount: Number.parseInt(process.env.HTTP_FORWARDED_COUNT, 10) || 0,
+    onError: (error) => console.error('[rooms] http', error?.message), // eslint-disable-line no-console
+  })
+
+// A deleted slate's rooms end and go with it; a deleted account's rooms end.
+addRemovalHooks({
+  async slatesRemoved(ids) {
+    const live = await Rooms.rawCollection().find({ slateId: { $in: ids } }, { projection: { _id: 1, hostUserId: 1 } }).toArray()
+    await Promise.all(live.map((room) => rooms.end(room._id, room.hostUserId).catch(() => {})))
+  },
+  async accountRemoved(userId) {
+    const live = await Rooms.rawCollection().find({ hostUserId: userId, live: true }, { projection: { _id: 1 } }).toArray()
+    await Promise.all(live.map((room) => rooms.end(room._id, userId).catch(() => {})))
+  },
+})
+
+// The presenter's view of their room: the room (never its hashes), the live tally, the questions (pending ones
+// too, never who asked or who voted). Only the host who opened it.
+const HOST_ROOM_FIELDS = { codeHash: 0, linkSecretHash: 0, 'activity.privatePart': 0 }
+Meteor.publish('rooms.forHost', async function (roomId) {
+  if (!this.userId || typeof roomId !== 'string' || !/^[A-Za-z0-9_-]{8,64}$/.test(roomId) || !roomsHere()) return this.ready()
+  const room = await Rooms.findOneAsync({ _id: roomId, hostUserId: this.userId }, { fields: { _id: 1 } })
+  if (!room) return this.ready()
+  return [
+    Rooms.find({ _id: roomId, hostUserId: this.userId }, { fields: HOST_ROOM_FIELDS }),
+    RoomTallies.find({ roomId }),
+    RoomQuestions.find({ roomId, status: { $ne: 'hidden' } }, { fields: { seatId: 0, voters: 0 } }),
+  ]
+})
+
+// The room's reactions as they come in (this pod's count of them), for the presenter's screen.
+Meteor.publish('rooms.reactionsForHost', async function (roomId) {
+  if (!this.userId || typeof roomId !== 'string' || !/^[A-Za-z0-9_-]{8,64}$/.test(roomId) || !roomsHere()) return this.ready()
+  const room = await Rooms.findOneAsync({ _id: roomId, hostUserId: this.userId }, { fields: { _id: 1 } })
+  if (!room) return this.ready()
+  let shown = false
+  const unsubscribe = await roomFeeds.subscribe(roomId, {
+    send: (event, data) => {
+      if (event !== 'reactions') return
+      if (!shown) this.added('roomReactions', roomId, data)
+      else this.changed('roomReactions', roomId, data)
+      shown = true
+    },
+  })
+  this.onStop(() => unsubscribe?.())
+  this.ready()
+  return undefined
+})
+
+Meteor.methods({
+  /** Admin › Phones › Join by phone: the setting, for this server's admins. */
+  'rooms.adminSettings': async function adminSettings() {
+    if (!this.userId || !(await isInstanceAdmin(this.userId))) throw new Meteor.Error('forbidden', 'Only this server\'s admins see this.')
+    return { on: roomsHere(), guests: await guestsMayJoin({ fresh: true }) }
+  },
+  'rooms.setGuests': async function setGuests(guests) {
+    if (typeof guests !== 'boolean') throw new Meteor.Error('invalid_request', 'On or off.')
+    if (!this.userId || !(await isInstanceAdmin(this.userId))) throw new Meteor.Error('forbidden', 'Only this server\'s admins change this.')
+    await SystemSettings.rawCollection().updateOne({ _id: ROOMS_SETTING_ID }, { $set: { guests, by: this.userId, at: new Date() } }, { upsert: true })
+    guestsCache = null
+    return { on: roomsHere(), guests }
+  },
+})
+
+Meteor.startup(async () => {
+  await rooms.ensureIndexes().catch((error) => console.error('[rooms] indexes', error?.message)) // eslint-disable-line no-console
+  // Rooms whose time is up end within a minute, on whichever pod looks first.
+  Meteor.setInterval(() => {
+    if (!roomsHere()) return
+    rooms.sweep().catch((error) => console.error('[rooms] sweep', error?.message)) // eslint-disable-line no-console
+  }, 60 * 1000)
+})

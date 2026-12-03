@@ -18070,6 +18070,2934 @@
         }
       }
     },
+    "/rooms": {
+      "post": {
+        "operationId": "openRoom",
+        "summary": "Open a room for phones",
+        "description": "Open Join by phone on a slate: people scan the QR or type the short code and answer polls, ratings and pace checks, ask questions and react from their phones, with no account. Answers the code and the QR link once (keep them; rooms.rotateCode makes new ones). One room per slate: 409 room_open when it has one (details.roomId). Only someone who may edit (present) the slate opens one. A room opened while the slate is presented live follows that session and ends 10 minutes after it ends; otherwise after 2 idle hours (12 at most).",
+        "x-required-scope": "slates:write",
+        "x-slatebox": {
+          "action": "rooms.open",
+          "toolset": "presenting",
+          "readOnly": false,
+          "destructive": false,
+          "idempotent": false,
+          "openWorld": false,
+          "confirm": false,
+          "principals": [
+            "person",
+            "agent"
+          ],
+          "modes": [
+            "save"
+          ],
+          "idempotency": "optional"
+        },
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "description": "Reuse the same key with the same token only to retry one intended write. A different request under a used key answers 409.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[!-~]+$"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Slatebox-Confirm",
+            "required": false,
+            "description": "An agent's save that removes something, changes someone else's notes, rewrites many notes' text or widens access answers 409 confirmation_required. Once the person agrees, send the same request again (same Idempotency-Key) with this header set to details.confirmationId. It works once and expires after 10 minutes.",
+            "schema": {
+              "type": "string",
+              "pattern": "^cf_[A-Za-z0-9]{24}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "shareId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80,
+                    "pattern": "^[A-Za-z0-9_-]+$",
+                    "description": "The slate ID from its address: /canvas/<shareId>."
+                  },
+                  "settings": {
+                    "type": "object",
+                    "properties": {
+                      "use": {
+                        "type": "string",
+                        "enum": [
+                          "presentation",
+                          "workshop"
+                        ],
+                        "description": "presentation (the default): anonymous seats. workshop: nicknames."
+                      },
+                      "identity": {
+                        "type": "string",
+                        "enum": [
+                          "anonymous",
+                          "nickname",
+                          "signedIn"
+                        ],
+                        "description": "How seats are named; by default anonymous for a presentation and a nickname for a workshop."
+                      },
+                      "maxSeats": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 2000,
+                        "description": "Most seats (500 by default)."
+                      },
+                      "moderated": {
+                        "type": "boolean",
+                        "description": "Questions wait for the host before the room sees them (true by default; always in classroom mode)."
+                      },
+                      "qa": {
+                        "type": "boolean",
+                        "description": "Take questions from the room (true by default)."
+                      },
+                      "reactions": {
+                        "type": "boolean",
+                        "description": "Take reactions from the room (true by default)."
+                      },
+                      "classroom": {
+                        "type": "boolean",
+                        "description": "Classroom mode (under 13): made-up nicknames only, typed text waits for the teacher, data deleted when the room ends."
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  "caption": {
+                    "type": "string",
+                    "maxLength": 140,
+                    "description": "A line the phones show while nothing is open."
+                  }
+                },
+                "required": [
+                  "shareId"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "A preview, or the answer to a repeated request with the same key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "room": {
+                      "type": "object",
+                      "properties": {
+                        "roomId": {
+                          "type": "string"
+                        },
+                        "shareId": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "open",
+                            "locked",
+                            "ended"
+                          ],
+                          "description": "open: people join and answer. locked: no new seats; seats already in keep answering. ended: nothing more."
+                        },
+                        "mode": {
+                          "type": "string",
+                          "enum": [
+                            "present",
+                            "workshop"
+                          ]
+                        },
+                        "classroom": {
+                          "type": "boolean"
+                        },
+                        "settings": {
+                          "type": "object"
+                        },
+                        "sessionId": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "description": "The live presentation the room follows: it ends 10 minutes after that session ends."
+                        },
+                        "seatCount": {
+                          "type": "integer"
+                        },
+                        "activity": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "id": {
+                              "type": "string"
+                            },
+                            "kind": {
+                              "type": "string",
+                              "enum": [
+                                "poll",
+                                "rating",
+                                "pulse"
+                              ]
+                            },
+                            "stepIndex": {
+                              "type": "integer"
+                            },
+                            "publicPart": {
+                              "type": "object",
+                              "description": "What every phone sees: the question, and the options of a poll."
+                            },
+                            "status": {
+                              "type": "string",
+                              "enum": [
+                                "open",
+                                "closed",
+                                "revealed"
+                              ]
+                            },
+                            "closesAt": {
+                              "type": [
+                                "number",
+                                "null"
+                              ]
+                            }
+                          }
+                        },
+                        "createdAt": {
+                          "type": "number"
+                        },
+                        "endedAt": {
+                          "type": [
+                            "number",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "roomId",
+                        "status",
+                        "seatCount"
+                      ]
+                    },
+                    "code": {
+                      "type": "string",
+                      "description": "The short code people type, like K7Q-4MZ. Shown once: only its hash is kept."
+                    },
+                    "link": {
+                      "type": "string",
+                      "description": "The link the QR carries (…/j/CODE#k=…). Shown once."
+                    }
+                  },
+                  "required": [
+                    "room",
+                    "code",
+                    "link"
+                  ]
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "room": {
+                      "type": "object",
+                      "properties": {
+                        "roomId": {
+                          "type": "string"
+                        },
+                        "shareId": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "open",
+                            "locked",
+                            "ended"
+                          ],
+                          "description": "open: people join and answer. locked: no new seats; seats already in keep answering. ended: nothing more."
+                        },
+                        "mode": {
+                          "type": "string",
+                          "enum": [
+                            "present",
+                            "workshop"
+                          ]
+                        },
+                        "classroom": {
+                          "type": "boolean"
+                        },
+                        "settings": {
+                          "type": "object"
+                        },
+                        "sessionId": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "description": "The live presentation the room follows: it ends 10 minutes after that session ends."
+                        },
+                        "seatCount": {
+                          "type": "integer"
+                        },
+                        "activity": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "id": {
+                              "type": "string"
+                            },
+                            "kind": {
+                              "type": "string",
+                              "enum": [
+                                "poll",
+                                "rating",
+                                "pulse"
+                              ]
+                            },
+                            "stepIndex": {
+                              "type": "integer"
+                            },
+                            "publicPart": {
+                              "type": "object",
+                              "description": "What every phone sees: the question, and the options of a poll."
+                            },
+                            "status": {
+                              "type": "string",
+                              "enum": [
+                                "open",
+                                "closed",
+                                "revealed"
+                              ]
+                            },
+                            "closesAt": {
+                              "type": [
+                                "number",
+                                "null"
+                              ]
+                            }
+                          }
+                        },
+                        "createdAt": {
+                          "type": "number"
+                        },
+                        "endedAt": {
+                          "type": [
+                            "number",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "roomId",
+                        "status",
+                        "seatCount"
+                      ]
+                    },
+                    "code": {
+                      "type": "string",
+                      "description": "The short code people type, like K7Q-4MZ. Shown once: only its hash is kept."
+                    },
+                    "link": {
+                      "type": "string",
+                      "description": "The link the QR carries (…/j/CODE#k=…). Shown once."
+                    }
+                  },
+                  "required": [
+                    "room",
+                    "code",
+                    "link"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Read error.code: 400 invalid_request, 401 unauthorized, 403 insufficient_scope or forbidden, 404 not_found, 409 conflict, 429 rate_limited (see Retry-After).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/rooms/{roomId}": {
+      "get": {
+        "operationId": "getRoom",
+        "summary": "Read a room",
+        "description": "A room you opened: its status, seats, settings and the open activity. Never the code (rooms.rotateCode makes a new one) and never who answered what.",
+        "x-required-scope": "slates:read",
+        "x-slatebox": {
+          "action": "rooms.get",
+          "toolset": "presenting",
+          "readOnly": true,
+          "destructive": false,
+          "idempotent": true,
+          "openWorld": false,
+          "confirm": false,
+          "principals": [
+            "person",
+            "agent"
+          ]
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "roomId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{8,64}$",
+              "description": "The room, as rooms.open answered."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "roomId": {
+                      "type": "string"
+                    },
+                    "shareId": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "open",
+                        "locked",
+                        "ended"
+                      ],
+                      "description": "open: people join and answer. locked: no new seats; seats already in keep answering. ended: nothing more."
+                    },
+                    "mode": {
+                      "type": "string",
+                      "enum": [
+                        "present",
+                        "workshop"
+                      ]
+                    },
+                    "classroom": {
+                      "type": "boolean"
+                    },
+                    "settings": {
+                      "type": "object"
+                    },
+                    "sessionId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "The live presentation the room follows: it ends 10 minutes after that session ends."
+                    },
+                    "seatCount": {
+                      "type": "integer"
+                    },
+                    "activity": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "poll",
+                            "rating",
+                            "pulse"
+                          ]
+                        },
+                        "stepIndex": {
+                          "type": "integer"
+                        },
+                        "publicPart": {
+                          "type": "object",
+                          "description": "What every phone sees: the question, and the options of a poll."
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "open",
+                            "closed",
+                            "revealed"
+                          ]
+                        },
+                        "closesAt": {
+                          "type": [
+                            "number",
+                            "null"
+                          ]
+                        }
+                      }
+                    },
+                    "createdAt": {
+                      "type": "number"
+                    },
+                    "endedAt": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "roomId",
+                    "status",
+                    "seatCount"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Read error.code: 400 invalid_request, 401 unauthorized, 403 insufficient_scope or forbidden, 404 not_found, 409 conflict, 429 rate_limited (see Retry-After).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/rooms/{roomId}/activity": {
+      "post": {
+        "operationId": "openRoomActivity",
+        "summary": "Ask the room",
+        "description": "Open a question on the phones: a poll (2 to 10 options, one or several picks), a rating (1 to 5) or a pace check (too slow, just right, too fast). The one open before it closes. Answers stay hidden from the room until you reveal them; rooms.results shows you the counts.",
+        "x-required-scope": "slates:write",
+        "x-slatebox": {
+          "action": "rooms.openActivity",
+          "toolset": "presenting",
+          "readOnly": false,
+          "destructive": false,
+          "idempotent": false,
+          "openWorld": false,
+          "confirm": false,
+          "principals": [
+            "person",
+            "agent"
+          ],
+          "modes": [
+            "save"
+          ],
+          "idempotency": "optional"
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "roomId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{8,64}$",
+              "description": "The room, as rooms.open answered."
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "description": "Reuse the same key with the same token only to retry one intended write. A different request under a used key answers 409.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[!-~]+$"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Slatebox-Confirm",
+            "required": false,
+            "description": "An agent's save that removes something, changes someone else's notes, rewrites many notes' text or widens access answers 409 confirmation_required. Once the person agrees, send the same request again (same Idempotency-Key) with this header set to details.confirmationId. It works once and expires after 10 minutes.",
+            "schema": {
+              "type": "string",
+              "pattern": "^cf_[A-Za-z0-9]{24}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "poll",
+                      "rating",
+                      "pulse"
+                    ]
+                  },
+                  "publicPart": {
+                    "type": "object",
+                    "properties": {
+                      "question": {
+                        "type": "string",
+                        "maxLength": 200
+                      },
+                      "options": {
+                        "type": "array",
+                        "minItems": 2,
+                        "maxItems": 10,
+                        "items": {
+                          "type": "string",
+                          "maxLength": 80
+                        }
+                      },
+                      "multi": {
+                        "type": "boolean",
+                        "description": "A poll where people may pick more than one option."
+                      },
+                      "low": {
+                        "type": "string",
+                        "maxLength": 40,
+                        "description": "A rating: what 1 means."
+                      },
+                      "high": {
+                        "type": "string",
+                        "maxLength": 40,
+                        "description": "A rating: what 5 means."
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  "activityId": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_-]{1,64}$",
+                    "description": "Your own id for it (the same id opens it again rather than a new one)."
+                  },
+                  "stepIndex": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "The presentation step it belongs to."
+                  },
+                  "seconds": {
+                    "type": "integer",
+                    "minimum": 5,
+                    "maximum": 3600,
+                    "description": "Close answers after this many seconds."
+                  },
+                  "caption": {
+                    "type": "string",
+                    "maxLength": 140
+                  }
+                },
+                "required": [
+                  "kind"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "A preview, or the answer to a repeated request with the same key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "roomId": {
+                      "type": "string"
+                    },
+                    "shareId": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "open",
+                        "locked",
+                        "ended"
+                      ],
+                      "description": "open: people join and answer. locked: no new seats; seats already in keep answering. ended: nothing more."
+                    },
+                    "mode": {
+                      "type": "string",
+                      "enum": [
+                        "present",
+                        "workshop"
+                      ]
+                    },
+                    "classroom": {
+                      "type": "boolean"
+                    },
+                    "settings": {
+                      "type": "object"
+                    },
+                    "sessionId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "The live presentation the room follows: it ends 10 minutes after that session ends."
+                    },
+                    "seatCount": {
+                      "type": "integer"
+                    },
+                    "activity": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "poll",
+                            "rating",
+                            "pulse"
+                          ]
+                        },
+                        "stepIndex": {
+                          "type": "integer"
+                        },
+                        "publicPart": {
+                          "type": "object",
+                          "description": "What every phone sees: the question, and the options of a poll."
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "open",
+                            "closed",
+                            "revealed"
+                          ]
+                        },
+                        "closesAt": {
+                          "type": [
+                            "number",
+                            "null"
+                          ]
+                        }
+                      }
+                    },
+                    "createdAt": {
+                      "type": "number"
+                    },
+                    "endedAt": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "roomId",
+                    "status",
+                    "seatCount"
+                  ]
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "roomId": {
+                      "type": "string"
+                    },
+                    "shareId": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "open",
+                        "locked",
+                        "ended"
+                      ],
+                      "description": "open: people join and answer. locked: no new seats; seats already in keep answering. ended: nothing more."
+                    },
+                    "mode": {
+                      "type": "string",
+                      "enum": [
+                        "present",
+                        "workshop"
+                      ]
+                    },
+                    "classroom": {
+                      "type": "boolean"
+                    },
+                    "settings": {
+                      "type": "object"
+                    },
+                    "sessionId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "The live presentation the room follows: it ends 10 minutes after that session ends."
+                    },
+                    "seatCount": {
+                      "type": "integer"
+                    },
+                    "activity": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "poll",
+                            "rating",
+                            "pulse"
+                          ]
+                        },
+                        "stepIndex": {
+                          "type": "integer"
+                        },
+                        "publicPart": {
+                          "type": "object",
+                          "description": "What every phone sees: the question, and the options of a poll."
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "open",
+                            "closed",
+                            "revealed"
+                          ]
+                        },
+                        "closesAt": {
+                          "type": [
+                            "number",
+                            "null"
+                          ]
+                        }
+                      }
+                    },
+                    "createdAt": {
+                      "type": "number"
+                    },
+                    "endedAt": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "roomId",
+                    "status",
+                    "seatCount"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Read error.code: 400 invalid_request, 401 unauthorized, 403 insufficient_scope or forbidden, 404 not_found, 409 conflict, 429 rate_limited (see Retry-After).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/rooms/{roomId}/activity/close": {
+      "post": {
+        "operationId": "closeRoomActivity",
+        "summary": "Close answers",
+        "description": "Stop answers to the open question and count them again from every seat's answer: that count is the result.",
+        "x-required-scope": "slates:write",
+        "x-slatebox": {
+          "action": "rooms.closeActivity",
+          "toolset": "presenting",
+          "readOnly": false,
+          "destructive": false,
+          "idempotent": false,
+          "openWorld": false,
+          "confirm": false,
+          "principals": [
+            "person",
+            "agent"
+          ],
+          "modes": [
+            "save"
+          ],
+          "idempotency": "optional"
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "roomId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{8,64}$",
+              "description": "The room, as rooms.open answered."
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "description": "Reuse the same key with the same token only to retry one intended write. A different request under a used key answers 409.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[!-~]+$"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Slatebox-Confirm",
+            "required": false,
+            "description": "An agent's save that removes something, changes someone else's notes, rewrites many notes' text or widens access answers 409 confirmation_required. Once the person agrees, send the same request again (same Idempotency-Key) with this header set to details.confirmationId. It works once and expires after 10 minutes.",
+            "schema": {
+              "type": "string",
+              "pattern": "^cf_[A-Za-z0-9]{24}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {},
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "A preview, or the answer to a repeated request with the same key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "room": {
+                      "type": "object",
+                      "properties": {
+                        "roomId": {
+                          "type": "string"
+                        },
+                        "shareId": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "open",
+                            "locked",
+                            "ended"
+                          ],
+                          "description": "open: people join and answer. locked: no new seats; seats already in keep answering. ended: nothing more."
+                        },
+                        "mode": {
+                          "type": "string",
+                          "enum": [
+                            "present",
+                            "workshop"
+                          ]
+                        },
+                        "classroom": {
+                          "type": "boolean"
+                        },
+                        "settings": {
+                          "type": "object"
+                        },
+                        "sessionId": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "description": "The live presentation the room follows: it ends 10 minutes after that session ends."
+                        },
+                        "seatCount": {
+                          "type": "integer"
+                        },
+                        "activity": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "id": {
+                              "type": "string"
+                            },
+                            "kind": {
+                              "type": "string",
+                              "enum": [
+                                "poll",
+                                "rating",
+                                "pulse"
+                              ]
+                            },
+                            "stepIndex": {
+                              "type": "integer"
+                            },
+                            "publicPart": {
+                              "type": "object",
+                              "description": "What every phone sees: the question, and the options of a poll."
+                            },
+                            "status": {
+                              "type": "string",
+                              "enum": [
+                                "open",
+                                "closed",
+                                "revealed"
+                              ]
+                            },
+                            "closesAt": {
+                              "type": [
+                                "number",
+                                "null"
+                              ]
+                            }
+                          }
+                        },
+                        "createdAt": {
+                          "type": "number"
+                        },
+                        "endedAt": {
+                          "type": [
+                            "number",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "roomId",
+                        "status",
+                        "seatCount"
+                      ]
+                    },
+                    "results": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "responders": {
+                          "type": "integer"
+                        },
+                        "rows": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "label": {
+                                "type": "string"
+                              },
+                              "count": {
+                                "type": "integer"
+                              },
+                              "percent": {
+                                "type": "integer"
+                              }
+                            }
+                          }
+                        },
+                        "average": {
+                          "type": [
+                            "number",
+                            "null"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  "required": [
+                    "room",
+                    "results"
+                  ]
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "room": {
+                      "type": "object",
+                      "properties": {
+                        "roomId": {
+                          "type": "string"
+                        },
+                        "shareId": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "open",
+                            "locked",
+                            "ended"
+                          ],
+                          "description": "open: people join and answer. locked: no new seats; seats already in keep answering. ended: nothing more."
+                        },
+                        "mode": {
+                          "type": "string",
+                          "enum": [
+                            "present",
+                            "workshop"
+                          ]
+                        },
+                        "classroom": {
+                          "type": "boolean"
+                        },
+                        "settings": {
+                          "type": "object"
+                        },
+                        "sessionId": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "description": "The live presentation the room follows: it ends 10 minutes after that session ends."
+                        },
+                        "seatCount": {
+                          "type": "integer"
+                        },
+                        "activity": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "id": {
+                              "type": "string"
+                            },
+                            "kind": {
+                              "type": "string",
+                              "enum": [
+                                "poll",
+                                "rating",
+                                "pulse"
+                              ]
+                            },
+                            "stepIndex": {
+                              "type": "integer"
+                            },
+                            "publicPart": {
+                              "type": "object",
+                              "description": "What every phone sees: the question, and the options of a poll."
+                            },
+                            "status": {
+                              "type": "string",
+                              "enum": [
+                                "open",
+                                "closed",
+                                "revealed"
+                              ]
+                            },
+                            "closesAt": {
+                              "type": [
+                                "number",
+                                "null"
+                              ]
+                            }
+                          }
+                        },
+                        "createdAt": {
+                          "type": "number"
+                        },
+                        "endedAt": {
+                          "type": [
+                            "number",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "roomId",
+                        "status",
+                        "seatCount"
+                      ]
+                    },
+                    "results": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "responders": {
+                          "type": "integer"
+                        },
+                        "rows": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "label": {
+                                "type": "string"
+                              },
+                              "count": {
+                                "type": "integer"
+                              },
+                              "percent": {
+                                "type": "integer"
+                              }
+                            }
+                          }
+                        },
+                        "average": {
+                          "type": [
+                            "number",
+                            "null"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  "required": [
+                    "room",
+                    "results"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Read error.code: 400 invalid_request, 401 unauthorized, 403 insufficient_scope or forbidden, 404 not_found, 409 conflict, 429 rate_limited (see Retry-After).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/rooms/{roomId}/code": {
+      "post": {
+        "operationId": "rotateRoomCode",
+        "summary": "New room code",
+        "description": "A new short code and QR link for a room: the old ones stop working at once (a code that got out), and people already in keep their seats. Answers the new code and link once.",
+        "x-required-scope": "slates:write",
+        "x-slatebox": {
+          "action": "rooms.rotateCode",
+          "toolset": "presenting",
+          "readOnly": false,
+          "destructive": false,
+          "idempotent": false,
+          "openWorld": false,
+          "confirm": false,
+          "principals": [
+            "person",
+            "agent"
+          ],
+          "modes": [
+            "save"
+          ],
+          "idempotency": "optional"
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "roomId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{8,64}$",
+              "description": "The room, as rooms.open answered."
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "description": "Reuse the same key with the same token only to retry one intended write. A different request under a used key answers 409.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[!-~]+$"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Slatebox-Confirm",
+            "required": false,
+            "description": "An agent's save that removes something, changes someone else's notes, rewrites many notes' text or widens access answers 409 confirmation_required. Once the person agrees, send the same request again (same Idempotency-Key) with this header set to details.confirmationId. It works once and expires after 10 minutes.",
+            "schema": {
+              "type": "string",
+              "pattern": "^cf_[A-Za-z0-9]{24}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {},
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "A preview, or the answer to a repeated request with the same key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "room": {
+                      "type": "object",
+                      "properties": {
+                        "roomId": {
+                          "type": "string"
+                        },
+                        "shareId": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "open",
+                            "locked",
+                            "ended"
+                          ],
+                          "description": "open: people join and answer. locked: no new seats; seats already in keep answering. ended: nothing more."
+                        },
+                        "mode": {
+                          "type": "string",
+                          "enum": [
+                            "present",
+                            "workshop"
+                          ]
+                        },
+                        "classroom": {
+                          "type": "boolean"
+                        },
+                        "settings": {
+                          "type": "object"
+                        },
+                        "sessionId": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "description": "The live presentation the room follows: it ends 10 minutes after that session ends."
+                        },
+                        "seatCount": {
+                          "type": "integer"
+                        },
+                        "activity": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "id": {
+                              "type": "string"
+                            },
+                            "kind": {
+                              "type": "string",
+                              "enum": [
+                                "poll",
+                                "rating",
+                                "pulse"
+                              ]
+                            },
+                            "stepIndex": {
+                              "type": "integer"
+                            },
+                            "publicPart": {
+                              "type": "object",
+                              "description": "What every phone sees: the question, and the options of a poll."
+                            },
+                            "status": {
+                              "type": "string",
+                              "enum": [
+                                "open",
+                                "closed",
+                                "revealed"
+                              ]
+                            },
+                            "closesAt": {
+                              "type": [
+                                "number",
+                                "null"
+                              ]
+                            }
+                          }
+                        },
+                        "createdAt": {
+                          "type": "number"
+                        },
+                        "endedAt": {
+                          "type": [
+                            "number",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "roomId",
+                        "status",
+                        "seatCount"
+                      ]
+                    },
+                    "code": {
+                      "type": "string",
+                      "description": "The short code people type, like K7Q-4MZ. Shown once: only its hash is kept."
+                    },
+                    "link": {
+                      "type": "string",
+                      "description": "The link the QR carries (…/j/CODE#k=…). Shown once."
+                    }
+                  },
+                  "required": [
+                    "room",
+                    "code",
+                    "link"
+                  ]
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "room": {
+                      "type": "object",
+                      "properties": {
+                        "roomId": {
+                          "type": "string"
+                        },
+                        "shareId": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "open",
+                            "locked",
+                            "ended"
+                          ],
+                          "description": "open: people join and answer. locked: no new seats; seats already in keep answering. ended: nothing more."
+                        },
+                        "mode": {
+                          "type": "string",
+                          "enum": [
+                            "present",
+                            "workshop"
+                          ]
+                        },
+                        "classroom": {
+                          "type": "boolean"
+                        },
+                        "settings": {
+                          "type": "object"
+                        },
+                        "sessionId": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "description": "The live presentation the room follows: it ends 10 minutes after that session ends."
+                        },
+                        "seatCount": {
+                          "type": "integer"
+                        },
+                        "activity": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "id": {
+                              "type": "string"
+                            },
+                            "kind": {
+                              "type": "string",
+                              "enum": [
+                                "poll",
+                                "rating",
+                                "pulse"
+                              ]
+                            },
+                            "stepIndex": {
+                              "type": "integer"
+                            },
+                            "publicPart": {
+                              "type": "object",
+                              "description": "What every phone sees: the question, and the options of a poll."
+                            },
+                            "status": {
+                              "type": "string",
+                              "enum": [
+                                "open",
+                                "closed",
+                                "revealed"
+                              ]
+                            },
+                            "closesAt": {
+                              "type": [
+                                "number",
+                                "null"
+                              ]
+                            }
+                          }
+                        },
+                        "createdAt": {
+                          "type": "number"
+                        },
+                        "endedAt": {
+                          "type": [
+                            "number",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "roomId",
+                        "status",
+                        "seatCount"
+                      ]
+                    },
+                    "code": {
+                      "type": "string",
+                      "description": "The short code people type, like K7Q-4MZ. Shown once: only its hash is kept."
+                    },
+                    "link": {
+                      "type": "string",
+                      "description": "The link the QR carries (…/j/CODE#k=…). Shown once."
+                    }
+                  },
+                  "required": [
+                    "room",
+                    "code",
+                    "link"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Read error.code: 400 invalid_request, 401 unauthorized, 403 insufficient_scope or forbidden, 404 not_found, 409 conflict, 429 rate_limited (see Retry-After).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/rooms/{roomId}/end": {
+      "post": {
+        "operationId": "endRoom",
+        "summary": "End a room",
+        "description": "End a room: no more answers, the code stops working, phones show that it ended. Its answers and questions are deleted a day later (at once in classroom mode).",
+        "x-required-scope": "slates:write",
+        "x-slatebox": {
+          "action": "rooms.end",
+          "toolset": "presenting",
+          "readOnly": false,
+          "destructive": true,
+          "idempotent": false,
+          "openWorld": false,
+          "confirm": false,
+          "principals": [
+            "person",
+            "agent"
+          ],
+          "modes": [
+            "save"
+          ],
+          "idempotency": "optional"
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "roomId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{8,64}$",
+              "description": "The room, as rooms.open answered."
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "description": "Reuse the same key with the same token only to retry one intended write. A different request under a used key answers 409.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[!-~]+$"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Slatebox-Confirm",
+            "required": false,
+            "description": "An agent's save that removes something, changes someone else's notes, rewrites many notes' text or widens access answers 409 confirmation_required. Once the person agrees, send the same request again (same Idempotency-Key) with this header set to details.confirmationId. It works once and expires after 10 minutes.",
+            "schema": {
+              "type": "string",
+              "pattern": "^cf_[A-Za-z0-9]{24}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {},
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "A preview, or the answer to a repeated request with the same key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "roomId": {
+                      "type": "string"
+                    },
+                    "shareId": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "open",
+                        "locked",
+                        "ended"
+                      ],
+                      "description": "open: people join and answer. locked: no new seats; seats already in keep answering. ended: nothing more."
+                    },
+                    "mode": {
+                      "type": "string",
+                      "enum": [
+                        "present",
+                        "workshop"
+                      ]
+                    },
+                    "classroom": {
+                      "type": "boolean"
+                    },
+                    "settings": {
+                      "type": "object"
+                    },
+                    "sessionId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "The live presentation the room follows: it ends 10 minutes after that session ends."
+                    },
+                    "seatCount": {
+                      "type": "integer"
+                    },
+                    "activity": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "poll",
+                            "rating",
+                            "pulse"
+                          ]
+                        },
+                        "stepIndex": {
+                          "type": "integer"
+                        },
+                        "publicPart": {
+                          "type": "object",
+                          "description": "What every phone sees: the question, and the options of a poll."
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "open",
+                            "closed",
+                            "revealed"
+                          ]
+                        },
+                        "closesAt": {
+                          "type": [
+                            "number",
+                            "null"
+                          ]
+                        }
+                      }
+                    },
+                    "createdAt": {
+                      "type": "number"
+                    },
+                    "endedAt": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "roomId",
+                    "status",
+                    "seatCount"
+                  ]
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "roomId": {
+                      "type": "string"
+                    },
+                    "shareId": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "open",
+                        "locked",
+                        "ended"
+                      ],
+                      "description": "open: people join and answer. locked: no new seats; seats already in keep answering. ended: nothing more."
+                    },
+                    "mode": {
+                      "type": "string",
+                      "enum": [
+                        "present",
+                        "workshop"
+                      ]
+                    },
+                    "classroom": {
+                      "type": "boolean"
+                    },
+                    "settings": {
+                      "type": "object"
+                    },
+                    "sessionId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "The live presentation the room follows: it ends 10 minutes after that session ends."
+                    },
+                    "seatCount": {
+                      "type": "integer"
+                    },
+                    "activity": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "poll",
+                            "rating",
+                            "pulse"
+                          ]
+                        },
+                        "stepIndex": {
+                          "type": "integer"
+                        },
+                        "publicPart": {
+                          "type": "object",
+                          "description": "What every phone sees: the question, and the options of a poll."
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "open",
+                            "closed",
+                            "revealed"
+                          ]
+                        },
+                        "closesAt": {
+                          "type": [
+                            "number",
+                            "null"
+                          ]
+                        }
+                      }
+                    },
+                    "createdAt": {
+                      "type": "number"
+                    },
+                    "endedAt": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "roomId",
+                    "status",
+                    "seatCount"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Read error.code: 400 invalid_request, 401 unauthorized, 403 insufficient_scope or forbidden, 404 not_found, 409 conflict, 429 rate_limited (see Retry-After).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/rooms/{roomId}/lock": {
+      "post": {
+        "operationId": "lockRoom",
+        "summary": "Lock a room",
+        "description": "No new seats; people already in keep answering. rooms.unlock opens it again.",
+        "x-required-scope": "slates:write",
+        "x-slatebox": {
+          "action": "rooms.lock",
+          "toolset": "presenting",
+          "readOnly": false,
+          "destructive": false,
+          "idempotent": false,
+          "openWorld": false,
+          "confirm": false,
+          "principals": [
+            "person",
+            "agent"
+          ],
+          "modes": [
+            "save"
+          ],
+          "idempotency": "optional"
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "roomId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{8,64}$",
+              "description": "The room, as rooms.open answered."
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "description": "Reuse the same key with the same token only to retry one intended write. A different request under a used key answers 409.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[!-~]+$"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Slatebox-Confirm",
+            "required": false,
+            "description": "An agent's save that removes something, changes someone else's notes, rewrites many notes' text or widens access answers 409 confirmation_required. Once the person agrees, send the same request again (same Idempotency-Key) with this header set to details.confirmationId. It works once and expires after 10 minutes.",
+            "schema": {
+              "type": "string",
+              "pattern": "^cf_[A-Za-z0-9]{24}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {},
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "A preview, or the answer to a repeated request with the same key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "roomId": {
+                      "type": "string"
+                    },
+                    "shareId": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "open",
+                        "locked",
+                        "ended"
+                      ],
+                      "description": "open: people join and answer. locked: no new seats; seats already in keep answering. ended: nothing more."
+                    },
+                    "mode": {
+                      "type": "string",
+                      "enum": [
+                        "present",
+                        "workshop"
+                      ]
+                    },
+                    "classroom": {
+                      "type": "boolean"
+                    },
+                    "settings": {
+                      "type": "object"
+                    },
+                    "sessionId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "The live presentation the room follows: it ends 10 minutes after that session ends."
+                    },
+                    "seatCount": {
+                      "type": "integer"
+                    },
+                    "activity": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "poll",
+                            "rating",
+                            "pulse"
+                          ]
+                        },
+                        "stepIndex": {
+                          "type": "integer"
+                        },
+                        "publicPart": {
+                          "type": "object",
+                          "description": "What every phone sees: the question, and the options of a poll."
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "open",
+                            "closed",
+                            "revealed"
+                          ]
+                        },
+                        "closesAt": {
+                          "type": [
+                            "number",
+                            "null"
+                          ]
+                        }
+                      }
+                    },
+                    "createdAt": {
+                      "type": "number"
+                    },
+                    "endedAt": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "roomId",
+                    "status",
+                    "seatCount"
+                  ]
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "roomId": {
+                      "type": "string"
+                    },
+                    "shareId": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "open",
+                        "locked",
+                        "ended"
+                      ],
+                      "description": "open: people join and answer. locked: no new seats; seats already in keep answering. ended: nothing more."
+                    },
+                    "mode": {
+                      "type": "string",
+                      "enum": [
+                        "present",
+                        "workshop"
+                      ]
+                    },
+                    "classroom": {
+                      "type": "boolean"
+                    },
+                    "settings": {
+                      "type": "object"
+                    },
+                    "sessionId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "The live presentation the room follows: it ends 10 minutes after that session ends."
+                    },
+                    "seatCount": {
+                      "type": "integer"
+                    },
+                    "activity": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "poll",
+                            "rating",
+                            "pulse"
+                          ]
+                        },
+                        "stepIndex": {
+                          "type": "integer"
+                        },
+                        "publicPart": {
+                          "type": "object",
+                          "description": "What every phone sees: the question, and the options of a poll."
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "open",
+                            "closed",
+                            "revealed"
+                          ]
+                        },
+                        "closesAt": {
+                          "type": [
+                            "number",
+                            "null"
+                          ]
+                        }
+                      }
+                    },
+                    "createdAt": {
+                      "type": "number"
+                    },
+                    "endedAt": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "roomId",
+                    "status",
+                    "seatCount"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Read error.code: 400 invalid_request, 401 unauthorized, 403 insufficient_scope or forbidden, 404 not_found, 409 conflict, 429 rate_limited (see Retry-After).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/rooms/{roomId}/questions/{questionId}": {
+      "post": {
+        "operationId": "moderateRoomQuestion",
+        "summary": "Moderate a question",
+        "description": "Show a question from the room to everyone (shown), mark it answered, or hide it. In a moderated room (the default) questions wait as pending until you show them.",
+        "x-required-scope": "slates:write",
+        "x-slatebox": {
+          "action": "rooms.moderateQuestion",
+          "toolset": "presenting",
+          "readOnly": false,
+          "destructive": false,
+          "idempotent": false,
+          "openWorld": false,
+          "confirm": false,
+          "principals": [
+            "person",
+            "agent"
+          ],
+          "modes": [
+            "save"
+          ],
+          "idempotency": "optional"
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "roomId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{8,64}$",
+              "description": "The room, as rooms.open answered."
+            }
+          },
+          {
+            "in": "path",
+            "name": "questionId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{8,64}$"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "description": "Reuse the same key with the same token only to retry one intended write. A different request under a used key answers 409.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[!-~]+$"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Slatebox-Confirm",
+            "required": false,
+            "description": "An agent's save that removes something, changes someone else's notes, rewrites many notes' text or widens access answers 409 confirmation_required. Once the person agrees, send the same request again (same Idempotency-Key) with this header set to details.confirmationId. It works once and expires after 10 minutes.",
+            "schema": {
+              "type": "string",
+              "pattern": "^cf_[A-Za-z0-9]{24}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "shown",
+                      "answered",
+                      "hidden"
+                    ]
+                  }
+                },
+                "required": [
+                  "status"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "A preview, or the answer to a repeated request with the same key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "status"
+                  ]
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "status"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Read error.code: 400 invalid_request, 401 unauthorized, 403 insufficient_scope or forbidden, 404 not_found, 409 conflict, 429 rate_limited (see Retry-After).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/rooms/{roomId}/results": {
+      "get": {
+        "operationId": "getRoomResults",
+        "summary": "Room results",
+        "description": "The counts for the open (or last) question in a room you opened: live while answers are open, the final count once closed. Never who answered what.",
+        "x-required-scope": "slates:read",
+        "x-slatebox": {
+          "action": "rooms.results",
+          "toolset": "presenting",
+          "readOnly": true,
+          "destructive": false,
+          "idempotent": true,
+          "openWorld": false,
+          "confirm": false,
+          "principals": [
+            "person",
+            "agent"
+          ]
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "roomId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{8,64}$",
+              "description": "The room, as rooms.open answered."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "room": {
+                      "type": "object",
+                      "properties": {
+                        "roomId": {
+                          "type": "string"
+                        },
+                        "shareId": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "open",
+                            "locked",
+                            "ended"
+                          ],
+                          "description": "open: people join and answer. locked: no new seats; seats already in keep answering. ended: nothing more."
+                        },
+                        "mode": {
+                          "type": "string",
+                          "enum": [
+                            "present",
+                            "workshop"
+                          ]
+                        },
+                        "classroom": {
+                          "type": "boolean"
+                        },
+                        "settings": {
+                          "type": "object"
+                        },
+                        "sessionId": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "description": "The live presentation the room follows: it ends 10 minutes after that session ends."
+                        },
+                        "seatCount": {
+                          "type": "integer"
+                        },
+                        "activity": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "id": {
+                              "type": "string"
+                            },
+                            "kind": {
+                              "type": "string",
+                              "enum": [
+                                "poll",
+                                "rating",
+                                "pulse"
+                              ]
+                            },
+                            "stepIndex": {
+                              "type": "integer"
+                            },
+                            "publicPart": {
+                              "type": "object",
+                              "description": "What every phone sees: the question, and the options of a poll."
+                            },
+                            "status": {
+                              "type": "string",
+                              "enum": [
+                                "open",
+                                "closed",
+                                "revealed"
+                              ]
+                            },
+                            "closesAt": {
+                              "type": [
+                                "number",
+                                "null"
+                              ]
+                            }
+                          }
+                        },
+                        "createdAt": {
+                          "type": "number"
+                        },
+                        "endedAt": {
+                          "type": [
+                            "number",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "roomId",
+                        "status",
+                        "seatCount"
+                      ]
+                    },
+                    "results": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "responders": {
+                          "type": "integer"
+                        },
+                        "rows": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "label": {
+                                "type": "string"
+                              },
+                              "count": {
+                                "type": "integer"
+                              },
+                              "percent": {
+                                "type": "integer"
+                              }
+                            }
+                          }
+                        },
+                        "average": {
+                          "type": [
+                            "number",
+                            "null"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  "required": [
+                    "room",
+                    "results"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Read error.code: 400 invalid_request, 401 unauthorized, 403 insufficient_scope or forbidden, 404 not_found, 409 conflict, 429 rate_limited (see Retry-After).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/rooms/{roomId}/seats/{seatId}/remove": {
+      "post": {
+        "operationId": "removeRoomSeat",
+        "summary": "Remove someone from a room",
+        "description": "Take one seat out of a room: its next answer, question or reaction is refused. Seat ids come from the presenter's room panel.",
+        "x-required-scope": "slates:write",
+        "x-slatebox": {
+          "action": "rooms.removeSeat",
+          "toolset": "presenting",
+          "readOnly": false,
+          "destructive": true,
+          "idempotent": false,
+          "openWorld": false,
+          "confirm": false,
+          "principals": [
+            "person",
+            "agent"
+          ],
+          "modes": [
+            "save"
+          ],
+          "idempotency": "optional"
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "roomId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{8,64}$",
+              "description": "The room, as rooms.open answered."
+            }
+          },
+          {
+            "in": "path",
+            "name": "seatId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{8,64}$"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "description": "Reuse the same key with the same token only to retry one intended write. A different request under a used key answers 409.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[!-~]+$"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Slatebox-Confirm",
+            "required": false,
+            "description": "An agent's save that removes something, changes someone else's notes, rewrites many notes' text or widens access answers 409 confirmation_required. Once the person agrees, send the same request again (same Idempotency-Key) with this header set to details.confirmationId. It works once and expires after 10 minutes.",
+            "schema": {
+              "type": "string",
+              "pattern": "^cf_[A-Za-z0-9]{24}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {},
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "A preview, or the answer to a repeated request with the same key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "removed": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "removed"
+                  ]
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "removed": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "removed"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Read error.code: 400 invalid_request, 401 unauthorized, 403 insufficient_scope or forbidden, 404 not_found, 409 conflict, 429 rate_limited (see Retry-After).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/rooms/{roomId}/unlock": {
+      "post": {
+        "operationId": "unlockRoom",
+        "summary": "Unlock a room",
+        "description": "Let new people join a locked room again.",
+        "x-required-scope": "slates:write",
+        "x-slatebox": {
+          "action": "rooms.unlock",
+          "toolset": "presenting",
+          "readOnly": false,
+          "destructive": false,
+          "idempotent": false,
+          "openWorld": false,
+          "confirm": false,
+          "principals": [
+            "person",
+            "agent"
+          ],
+          "modes": [
+            "save"
+          ],
+          "idempotency": "optional"
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "roomId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{8,64}$",
+              "description": "The room, as rooms.open answered."
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "description": "Reuse the same key with the same token only to retry one intended write. A different request under a used key answers 409.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[!-~]+$"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Slatebox-Confirm",
+            "required": false,
+            "description": "An agent's save that removes something, changes someone else's notes, rewrites many notes' text or widens access answers 409 confirmation_required. Once the person agrees, send the same request again (same Idempotency-Key) with this header set to details.confirmationId. It works once and expires after 10 minutes.",
+            "schema": {
+              "type": "string",
+              "pattern": "^cf_[A-Za-z0-9]{24}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {},
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "A preview, or the answer to a repeated request with the same key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "roomId": {
+                      "type": "string"
+                    },
+                    "shareId": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "open",
+                        "locked",
+                        "ended"
+                      ],
+                      "description": "open: people join and answer. locked: no new seats; seats already in keep answering. ended: nothing more."
+                    },
+                    "mode": {
+                      "type": "string",
+                      "enum": [
+                        "present",
+                        "workshop"
+                      ]
+                    },
+                    "classroom": {
+                      "type": "boolean"
+                    },
+                    "settings": {
+                      "type": "object"
+                    },
+                    "sessionId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "The live presentation the room follows: it ends 10 minutes after that session ends."
+                    },
+                    "seatCount": {
+                      "type": "integer"
+                    },
+                    "activity": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "poll",
+                            "rating",
+                            "pulse"
+                          ]
+                        },
+                        "stepIndex": {
+                          "type": "integer"
+                        },
+                        "publicPart": {
+                          "type": "object",
+                          "description": "What every phone sees: the question, and the options of a poll."
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "open",
+                            "closed",
+                            "revealed"
+                          ]
+                        },
+                        "closesAt": {
+                          "type": [
+                            "number",
+                            "null"
+                          ]
+                        }
+                      }
+                    },
+                    "createdAt": {
+                      "type": "number"
+                    },
+                    "endedAt": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "roomId",
+                    "status",
+                    "seatCount"
+                  ]
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "roomId": {
+                      "type": "string"
+                    },
+                    "shareId": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "open",
+                        "locked",
+                        "ended"
+                      ],
+                      "description": "open: people join and answer. locked: no new seats; seats already in keep answering. ended: nothing more."
+                    },
+                    "mode": {
+                      "type": "string",
+                      "enum": [
+                        "present",
+                        "workshop"
+                      ]
+                    },
+                    "classroom": {
+                      "type": "boolean"
+                    },
+                    "settings": {
+                      "type": "object"
+                    },
+                    "sessionId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "The live presentation the room follows: it ends 10 minutes after that session ends."
+                    },
+                    "seatCount": {
+                      "type": "integer"
+                    },
+                    "activity": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "poll",
+                            "rating",
+                            "pulse"
+                          ]
+                        },
+                        "stepIndex": {
+                          "type": "integer"
+                        },
+                        "publicPart": {
+                          "type": "object",
+                          "description": "What every phone sees: the question, and the options of a poll."
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "open",
+                            "closed",
+                            "revealed"
+                          ]
+                        },
+                        "closesAt": {
+                          "type": [
+                            "number",
+                            "null"
+                          ]
+                        }
+                      }
+                    },
+                    "createdAt": {
+                      "type": "number"
+                    },
+                    "endedAt": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "roomId",
+                    "status",
+                    "seatCount"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Read error.code: 400 invalid_request, 401 unauthorized, 403 insufficient_scope or forbidden, 404 not_found, 409 conflict, 429 rate_limited (see Retry-After).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/shapes": {
       "get": {
         "operationId": "listShapes",

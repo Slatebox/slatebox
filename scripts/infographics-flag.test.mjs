@@ -63,8 +63,10 @@ test('off: every infographics.* action refuses plainly and is not available; on:
   // A caller an action does not admit hears that first, as for any other action.
   await assert.rejects(off.run(ana, 'infographics.get', {}), (error) => error.status === 403 && error.message !== INFOGRAPHICS_OFF)
   assert.equal(INFOGRAPHICS_OFF, 'Infographics are not turned on on this server.')
-  const on = createAppRegistry({ infographics: true })
+  // Restated (Join by phone, 2026-12-03): rooms.* have their own switch (roomsGate); turned on too, every action is available.
+  const on = createAppRegistry({ infographics: true, rooms: true })
   assert.equal(on.available().length, on.list().length)
+  assert.equal(createAppRegistry({ infographics: true, rooms: false }).available().length, on.list().length - 11)
   const themes = await on.run(ana, 'infographics.themes', {})
   assert.equal(themes.status, 200)
   assert.ok(themes.body.themes.length >= 4)
