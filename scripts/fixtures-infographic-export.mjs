@@ -17,7 +17,7 @@ export function sampleSlate() {
   const record = {
     v: 1,
     content: { v: 1, title: 'Plans that stay current', subtitle: 'What changed when the team moved planning onto one canvas', keyMessage: 'Fewer meetings, one living plan.', facts, sections: [] },
-    themeId: 'editorial', layout: 'stack', seed: 7,
+    styleId: 'editorial', layout: 'stack', seed: 7,
     frame: { preset: 'portrait', box: { x: X, y: Y, width: 1080, height: 1350 }, noteId: 'frame' },
     sections: {},
   }

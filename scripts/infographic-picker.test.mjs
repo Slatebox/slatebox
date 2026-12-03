@@ -9,13 +9,13 @@ import { FRAME_IDS } from '../web/app/imports/api/common/infographics/contract.m
 import { sampleSlate } from './fixtures-infographic-export.mjs'
 
 const variants = [
-  { themeId: 'editorial', layout: 'stack', operations: [] },
-  { themeId: 'bold-navy', layout: 'bands', operations: [] },
-  { themeId: 'friendly', layout: 'grid', operations: [] },
-  { themeId: 'civic-serif', layout: 'road', operations: [] },
+  { styleId: 'editorial', layout: 'stack', operations: [] },
+  { styleId: 'bold-navy', layout: 'bands', operations: [] },
+  { styleId: 'friendly', layout: 'grid', operations: [] },
+  { styleId: 'civic-serif', layout: 'road', operations: [] },
 ]
 
-test('three variants at most, lettered A, B, C, named by theme and layout', () => {
+test('three variants at most, lettered A, B, C, named by style and layout', () => {
   assert.equal(variantsShown(variants).length, 3)
   assert.deepEqual([0, 1, 2].map(letterOf), ['A', 'B', 'C'])
   assert.equal(variantTitle(variants[1], 1), 'B · Bold navy, in bands')
@@ -23,7 +23,7 @@ test('three variants at most, lettered A, B, C, named by theme and layout', () =
 })
 
 test('"more like B, but warmer" keeps the person\'s words and names the variant to start from', () => {
-  assert.deepEqual(moreLike(variants, 1, '  warmer  '), { basedOn: { index: 1, letter: 'B', themeId: 'bold-navy', layout: 'bands' }, request: 'More like B, but warmer' })
+  assert.deepEqual(moreLike(variants, 1, '  warmer  '), { basedOn: { index: 1, letter: 'B', styleId: 'bold-navy', layout: 'bands' }, request: 'More like B, but warmer' })
   assert.equal(moreLike(variants, 1, 'but with bigger numbers').request, 'More like B, but with bigger numbers')
   assert.equal(moreLike(variants, 1, '   '), null)
   assert.equal(moreLike(variants, 5, 'warmer'), null)

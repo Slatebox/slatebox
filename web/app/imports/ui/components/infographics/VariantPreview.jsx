@@ -66,7 +66,7 @@ export default function VariantPreview({ variant, previewId, label, ratio = 1080
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [containerId])
 
-  const key = variant ? JSON.stringify([variant.themeId, variant.layout, variant.operations?.length, variant.slate?.nodes?.length, variant.seed]) : ''
+  const key = variant ? JSON.stringify([variant.styleId, variant.layout, variant.operations?.length, variant.slate?.nodes?.length, variant.seed]) : ''
   useEffect(() => {
     if (!ready || !slateRef.current || !variant) return undefined
     let live = true

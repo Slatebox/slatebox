@@ -6,7 +6,7 @@
 //     transforms: what the server subsets (server/infographics/export.mjs subsetFonts). The engine's
 //     own fontsUsed does the same once it ships; until then nothing here imports a new engine name.
 //   a11yOf: the picture's title and description: the key message and every number with its source.
-//   artworkSvgOf: an artwork note's markup as a standalone SVG at the note's size, its theme tokens
+//   artworkSvgOf: an artwork note's markup as a standalone SVG at the note's size, its color tokens
 //     painted in (the PPTX writer's svgBlip and its PNG fallback).
 //   exportNameOf / CANVA_LABELS: file names and the words the menu uses.
 // Pure: no Meteor, no engine import.

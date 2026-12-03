@@ -3,7 +3,7 @@
 // warmer" sends the person's words back to the agent (infographics.update through the caller's
 // onMoreLike); the frame preset switch re-lays the variants for a portrait post, widescreen, A4 or
 // a story. Picking lands the variant as an agent edit the person keeps or discards.
-//   variants: [{ themeId, layout, operations | slate, why? }] (compileVariants' answer)
+//   variants: [{ styleId, layout, operations | slate, why? }] (compileVariants' answer)
 //   content: the content (its facts for the card)
 //   frame: the preset id; onFrame(id); onPick(index); onMoreLike({ basedOn, request }); onApprove(factId)
 import React, { useState } from 'react'
@@ -41,7 +41,7 @@ export default function VariantPicker({ variants, content, frame = 'portrait', o
       </Box>
       <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', md: `repeat(${Math.max(1, shown.length)}, minmax(0, 1fr))` } }}>
         {shown.map((variant, index) => (
-          <Box key={`${variant.themeId}-${variant.layout}-${index}`} component="figure" sx={{ m: 0, display: 'grid', gap: 1 }}>
+          <Box key={`${variant.styleId}-${variant.layout}-${index}`} component="figure" sx={{ m: 0, display: 'grid', gap: 1 }}>
             <VariantPreview variant={variant} previewId={`${pickId}-${index}`} label={variantTitle(variant, index)} ratio={ratio} />
             <Box component="figcaption" sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1 }}>
               <Box>

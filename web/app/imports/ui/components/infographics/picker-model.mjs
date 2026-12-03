@@ -10,14 +10,14 @@ export const MORE_LIKE_MAX = 200
 /** The variant's letter (A, B, C). */
 export const letterOf = (index) => LETTERS[index] ?? String(index + 1)
 
-const THEME_WORDS = Object.freeze({ editorial: 'Editorial', 'bold-navy': 'Bold navy', friendly: 'Friendly', 'civic-serif': 'Civic serif' })
+const STYLE_WORDS = Object.freeze({ editorial: 'Editorial', 'bold-navy': 'Bold navy', friendly: 'Friendly', 'civic-serif': 'Civic serif' })
 const LAYOUT_WORDS = Object.freeze({ stack: 'stacked', bands: 'in bands', grid: 'on a grid', road: 'along a road' })
 
-/** "A · Editorial, stacked" */
+/** "A · Editorial, stacked": the variant's style and layout. */
 export function variantTitle(variant, index) {
-  const theme = THEME_WORDS[variant?.themeId] || variant?.themeId || 'Theme'
+  const style = STYLE_WORDS[variant?.styleId] || variant?.styleId || 'Style'
   const layout = LAYOUT_WORDS[variant?.layout] || variant?.layout || ''
-  return `${letterOf(index)} · ${theme}${layout ? `, ${layout}` : ''}`
+  return `${letterOf(index)} · ${style}${layout ? `, ${layout}` : ''}`
 }
 
 /** At most VARIANT_COUNT variants, in order. */
@@ -26,13 +26,13 @@ export const variantsShown = (variants) => (Array.isArray(variants) ? variants.s
 /**
  * "More like B but warmer": the request the picker sends back to the agent (infographics.update):
  * the variant to start from, and the person's words exactly as they typed them (trimmed, capped).
- * → { basedOn: { index, letter, themeId, layout }, request } | null when there are no words
+ * → { basedOn: { index, letter, styleId, layout }, request } | null when there are no words
  */
 export function moreLike(variants, index, words) {
   const request = String(words ?? '').trim().slice(0, MORE_LIKE_MAX)
   const variant = variantsShown(variants)[index]
   if (!request || !variant) return null
-  return { basedOn: { index, letter: letterOf(index), themeId: variant.themeId, layout: variant.layout }, request: `More like ${letterOf(index)}, but ${request.replace(/^but\s+/i, '')}` }
+  return { basedOn: { index, letter: letterOf(index), styleId: variant.styleId, layout: variant.layout }, request: `More like ${letterOf(index)}, but ${request.replace(/^but\s+/i, '')}` }
 }
 
 /** The frame presets as menu items: [{ id, label, w, h, ratio }], the default first. */
