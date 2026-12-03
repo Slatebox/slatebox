@@ -139,5 +139,13 @@ test('the router is the engine\'s: the golden route matches, and the copy is the
   if (!existsSync(engine)) return // (an engine without the router: the golden route above still holds the copy to it)
   const copy = readFileSync(new URL('../web/app/imports/api/common/architecture/ortho-route.mjs', import.meta.url), 'utf8')
   const body = copy.slice(copy.indexOf('// ---- engine copy below ----\n') + '// ---- engine copy below ----\n'.length)
-  assert.equal(body, readFileSync(engine, 'utf8'), 'ortho-route.mjs is the engine\'s orthoRoute.js below its header')
+  // the one difference: the module name of the elbows (ortho-elbows.mjs here, orthoElbows.js in the engine)
+  assert.equal(body.replace('from "./ortho-elbows.mjs";', 'from "./orthoElbows.js";'), readFileSync(engine, 'utf8'), 'ortho-route.mjs is the engine\'s orthoRoute.js below its header')
+  // the engine keeps the elbows and constants in a file of their own (orthoElbows.js, the canvas entry's first load);
+  // the copy keeps it beside ortho-route.mjs as ortho-elbows.mjs (a plain .js here would load as CommonJS)
+  const elbows = new URL('../node_modules/slateboxjs/src/vendor/svg-connectable/utils/orthoElbows.js', import.meta.url)
+  if (existsSync(elbows)) {
+    const elbowsCopy = readFileSync(new URL('../web/app/imports/api/common/architecture/ortho-elbows.mjs', import.meta.url), 'utf8')
+    assert.equal(elbowsCopy.slice(elbowsCopy.indexOf('// ---- engine copy below ----\n') + '// ---- engine copy below ----\n'.length), readFileSync(elbows, 'utf8'), 'orthoElbows.js is the engine\'s file below its header')
+  }
 })
