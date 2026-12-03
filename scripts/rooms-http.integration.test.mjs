@@ -372,3 +372,86 @@ test('the load test: join-by-phone with 60 phones on two pods passes its own gat
   assert.equal(report.questions.upvotes.accepted, 60)
   assert.equal(report.streamsAtEnd.toldRoomEnded, 60)
 })
+
+// The load test run with its own flags against pods; answers { code, out, err, report }.
+async function runLoadTest(pods, extra = []) {
+  const script = new URL('./load/join-by-phone.mjs', import.meta.url).pathname
+  const args = ['--base', pods[0].base, '--bases', pods.map((p) => p.base).join(','), '--token', LOCAL_TOKEN, '--share', LOCAL_SHARE_ID, '--seats', '20', '--burst-seconds', '1', '--askers', '4', '--show', '2', '--max-minutes', '2', '--json', ...extra]
+  return new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, [script, ...args], { stdio: ['ignore', 'pipe', 'pipe'] })
+    let out = ''
+    let err = ''
+    child.stdout.on('data', (chunk) => { out += chunk })
+    child.stderr.on('data', (chunk) => { err += chunk })
+    child.on('error', reject)
+    child.on('close', (code) => {
+      let report = null
+      try {
+        report = JSON.parse(out.trim().split('\n').at(-1))
+      } catch {}
+      resolve({ code, out, err, report })
+    })
+  })
+}
+
+// TEST's run (2026-12-03, 1867b792c) reported 100 lost answers: all 100 were questions the host's list "did not have",
+// because the token had slates:write only and GET /rooms/:id/questions (slates:read) answered 403 insufficient_scope,
+// which the script read as an empty list. A token the server refuses is a run that could not be checked (exit 2), named
+// before any room opens, never lost answers.
+test('the load test: a host token without slates:read cannot run it (exit 2 naming the scope), never lost answers', { skip, timeout: 120_000 }, async (t) => {
+  const { db, close } = await openDatabase()
+  const pods = [await startPod(db, { scopes: ['slates:write'] })]
+  t.after(async () => {
+    for (const pod of pods) await pod.close()
+    await close()
+  })
+  const run = await runLoadTest(pods)
+  assert.equal(run.code, 2, `exit ${run.code}: ${run.err}\n${run.out.slice(-2000)}`)
+  assert.match(run.err, /lacks slates:read/)
+  assert.match(run.err, /slates:read and slates:write/)
+  assert.doesNotMatch(run.out, /"lostAsks"/)
+  assert.equal(await roomCollectionsOf(db).rooms.countDocuments({}), 0, 'no room is opened for a run that cannot be checked')
+})
+
+test('the load test: a host token without slates:write cannot run it (exit 2 naming the scope)', { skip, timeout: 120_000 }, async (t) => {
+  const { db, close } = await openDatabase()
+  const pods = [await startPod(db, { scopes: ['slates:read'] })]
+  t.after(async () => {
+    for (const pod of pods) await pod.close()
+    await close()
+  })
+  const run = await runLoadTest(pods)
+  assert.equal(run.code, 2, `exit ${run.code}: ${run.err}`)
+  assert.match(run.err, /lacks slates:write/)
+  assert.equal(await roomCollectionsOf(db).rooms.countDocuments({}), 0)
+})
+
+// The same run left its room open on TEST: Cloud holds an API token's rooms.end for a yes (409 confirmation_required),
+// and the script never sent the yes. And --end-existing read the room_open id from body.details (it is
+// body.error.details), so a room left open could not be ended either.
+test('the load test: ends a room left open (--end-existing) and its own room where ending waits for a yes', { skip, timeout: 180_000 }, async (t) => {
+  const { db, close } = await openDatabase()
+  const pods = [await startPod(db, { holdEnds: true }), await startPod(db, { holdEnds: true })]
+  t.after(async () => {
+    for (const pod of pods) await pod.close()
+    await close()
+  })
+  const left = await fetch(`${pods[0].base}/api/v1/rooms`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', authorization: `Bearer ${LOCAL_TOKEN}` },
+    body: JSON.stringify({ shareId: LOCAL_SHARE_ID }),
+  })
+  assert.equal(left.status, 201)
+  const leftId = (await left.json()).room.roomId
+  const run = await runLoadTest(pods, ['--end-existing'])
+  assert.equal(run.code, 0, `exit ${run.code}: ${run.err}\n${JSON.stringify(run.report?.gate)}`)
+  assert.equal(run.report.pass, true)
+  assert.equal(run.report.gate.lost, 0)
+  assert.equal(run.report.questions.listed, 4)
+  assert.ok([200, 201].includes(run.report.room.ended), `ended ${run.report.room.ended}`)
+  assert.deepEqual(run.report.errors?.byCode?.['409 confirmation_required'], undefined)
+  const rooms = await roomCollectionsOf(db).rooms.find({}).toArray()
+  assert.equal(rooms.length, 2)
+  assert.ok(rooms.every((r) => r.status === 'ended'), JSON.stringify(rooms.map((r) => [r._id, r.status])))
+  assert.ok(rooms.some((r) => r._id === leftId))
+})

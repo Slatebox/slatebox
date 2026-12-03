@@ -16,6 +16,8 @@
 //          --share <shareId of a slate the token may edit> [--seats 1000] [--json] [--out report.json]
 //        see scripts/load/README.md for every flag and the pass criteria.
 // Node 22+ (fetch). Exit 0: passed. 1: ran, failed the gate. 2: could not run. 3: stopped early (safety).
+// The host's token needs slates:read AND slates:write (TOKEN_SCOPES); the preflight checks both before a room opens.
+// A host call the server refuses for the token (401, 403) means the run could not be checked: exit 2, never lost answers.
 import { execFile } from 'node:child_process'
 import { writeFileSync } from 'node:fs'
 
@@ -68,6 +70,10 @@ const REVEAL = flag('reveal')
 const END_EXISTING = flag('end-existing')
 const ALLOW_HOSTS = (opt('allow-host', '') || '').split(',').map((h) => h.trim().toLowerCase()).filter(Boolean)
 
+// The scopes the host's token needs: slates:write opens the room, runs each step and ends the room; slates:read
+// lists the room's questions (the question recount). A token with one of them only cannot check the run.
+const TOKEN_SCOPES = ['slates:read', 'slates:write']
+
 // ── Safety checks before anything is sent ────────────────────────────────────────────────────────────────────
 
 const ALLOWED = new Set(['test.slatebox.com', 'localhost', '127.0.0.1', '::1', '[::1]'])
@@ -80,7 +86,7 @@ const isProduction = (host) =>
 
 function checkTargets() {
   if (!BASES.length) fatal('--base is required (https://test.slatebox.com, or a local server)')
-  if (!TOKEN) fatal('--token (or SLATEBOX_API_TOKEN) is the host\'s API token (scope slates:write)')
+  if (!TOKEN) fatal(`--token (or SLATEBOX_API_TOKEN) is the host's API token (scopes ${TOKEN_SCOPES.join(' and ')})`)
   if (!SHARE) fatal('--share is the shareId of a slate the token may edit (use a slate made for load runs)')
   for (const base of [BASE || BASES[0], ...BASES]) {
     let url
@@ -137,7 +143,7 @@ const stop = (reason) => {
   }
 }
 
-async function call(base, path, { method = 'GET', body, seat, bearer, timeoutMs = 20_000 } = {}) {
+async function call(base, path, { method = 'GET', body, seat, bearer, headers = {}, timeoutMs = 20_000 } = {}) {
   if (stopping && !bearer) return { status: 0, body: { error: 'stopping' } }
   let response
   try {
@@ -147,6 +153,7 @@ async function call(base, path, { method = 'GET', body, seat, bearer, timeoutMs 
         ...(body !== undefined && { 'content-type': 'application/json' }),
         ...(seat && { authorization: `Seat ${seat}` }),
         ...(bearer && { authorization: `Bearer ${bearer}` }),
+        ...headers,
         'user-agent': 'slatebox-load/1',
       },
       body: body === undefined ? undefined : JSON.stringify(body),
@@ -186,8 +193,53 @@ async function retried(fn, ok = (r) => r.status >= 200 && r.status < 300) {
   return last
 }
 
+/** The run cannot be checked, through no fault of the server under test (a token it refuses): exit 2, not a failed gate. */
+class CannotRun extends Error {}
+
+/** Why the server refused the host's token for `doing`, or null when it did not. */
+function tokenRefusal(r, doing) {
+  if (r.status === 401) return `${doing}: the server did not accept the token (401). Use a live API token for an account that may edit the load slate.`
+  if (r.status !== 403) return null
+  const scope = r.body?.error?.details?.requiredScope
+  if (r.body?.error?.code === 'insufficient_scope')
+    return `${doing}: the token lacks the ${scope || 'needed'} scope (403 insufficient_scope). The host's token needs ${TOKEN_SCOPES.join(' and ')}; create one that has both.`
+  return `${doing}: the server refused the token (403 ${r.body?.error?.code || ''}). Use a token for an account that may edit the load slate.`.replace(' )', ')')
+}
+
+/**
+ * A host call (/api/v1) that must succeed. A refusal of the token throws CannotRun, so a host read the token may not
+ * make is never counted as answers that went missing (an empty list read as "nothing arrived"); any other failure
+ * throws, which stops the run early.
+ */
+async function hostOk(doing, path, body, method) {
+  const r = await host(path, body, method)
+  const refused = tokenRefusal(r, doing)
+  if (refused) throw new CannotRun(refused)
+  if (r.status < 200 || r.status >= 300) throw new Error(`${doing}: ${r.status} ${JSON.stringify(r.body)}`)
+  return r
+}
+
 const host = (path, body, method = body === undefined ? 'GET' : 'POST') =>
   retried(() => call(BASE || BASES[0], '/api/v1' + path, { method, body, bearer: TOKEN, timeoutMs: 60_000 }))
+
+/**
+ * Ends a room. Ending is destructive, so on Cloud an API token's call is held for a yes (409 confirmation_required,
+ * server/exec/gate.mjs directCall). Running this script is that yes, for the room it opened, or the room on the load
+ * slate it was told to end (--end-existing): it sends the same call again once with the confirmation (Slatebox-Confirm),
+ * as the self-host Cloud client does (server/selfhost-options/cloud-client.mjs). The hold is bound to the call, not to
+ * a key, and a key would need an idempotency store the local test server does not have.
+ */
+async function hostEnd(id) {
+  const send = (headers = {}) =>
+    retried(() => call(BASE || BASES[0], `/api/v1/rooms/${id}/end`, { method: 'POST', body: {}, bearer: TOKEN, headers, timeoutMs: 30_000 }))
+  const first = await send()
+  const confirmationId = first.status === 409 && first.body?.error?.code === 'confirmation_required' ? first.body.error.details?.confirmationId : null
+  if (!confirmationId) return first
+  // The 409 was the hold, not a failure of the run.
+  errors.byCode['409 confirmation_required'] -= 1
+  if (!errors.byCode['409 confirmation_required']) delete errors.byCode['409 confirmation_required']
+  return send({ 'slatebox-confirm': confirmationId })
+}
 
 async function pool(items, n, fn) {
   const out = new Array(items.length)
@@ -309,6 +361,7 @@ const report = {
   seats: SEATS,
   startedAt: new Date(started).toISOString(),
   room: null,
+  couldNotRun: null, // why the run could not be checked (the server refused the host's token); exit 2
   join: null,
   streams: null,
   activities: [],
@@ -344,19 +397,47 @@ async function preflight() {
     if (probe.status === 404 && probe.body?.error === 'ROOMS_OFF') fatal(`Join by phone is off on ${base} (SLATEBOX_ROOMS / settings.rooms.on). Turn it on there first.`)
     if (probe.status !== 400) fatal(`${base}/j/api/join answered ${probe.status} ${JSON.stringify(probe.body)}; expected 400 invalid_request (is this build the Join by phone train?)`)
   }
+  await checkTokenScopes()
   // The probes' own 400s are not the run's.
   errors.byCode = {}
+}
+
+/**
+ * The token holds every scope the run uses (TOKEN_SCOPES), checked before a room opens. Each scope is probed with a
+ * host call of the run on a room that does not exist: the server checks the token's scope before it looks for the
+ * room, so 403 insufficient_scope means the token lacks it, and 404 means it has it. Nothing is changed.
+ */
+async function checkTokenScopes() {
+  const probeRoom = 'loadScopeProbe0000'
+  const probes = [
+    { scope: 'slates:read', doing: 'listing the room\'s questions (the question recount)', path: `/rooms/${probeRoom}/questions` },
+    { scope: 'slates:write', doing: 'running the room\'s steps', path: `/rooms/${probeRoom}/activity/close`, body: {} },
+  ]
+  const lacking = []
+  for (const probe of probes) {
+    const r = await host(probe.path, probe.body)
+    if (r.status === 401) fatal(tokenRefusal(r, 'checking the token'))
+    // Any other answer (404 not_found for the made-up room) means the scope is there; the run's own calls judge the rest.
+    if (r.status === 403 && r.body?.error?.code === 'insufficient_scope') lacking.push(`${r.body.error.details?.requiredScope || probe.scope} (${probe.doing})`)
+  }
+  if (lacking.length)
+    fatal(`the host's token lacks ${lacking.join(' and ')}. It needs ${TOKEN_SCOPES.join(' and ')}: create a token that has both, for an account that may edit the load slate.`)
 }
 
 async function openRoom() {
   const body = { shareId: SHARE, settings: { use: 'presentation', maxSeats: Math.min(SEATS + 10, 2000) }, caption: 'Load test: please wait' }
   let opened = await host('/rooms', body)
-  if (opened.status === 409 && opened.body?.details?.roomId) {
-    if (!END_EXISTING) fatal(`the slate already has room ${opened.body.details.roomId} open. Pass --end-existing to end it (only on a slate made for load runs).`)
-    log('ending the room already open on the slate', opened.body.details.roomId)
-    await host(`/rooms/${opened.body.details.roomId}/end`, {})
+  // Errors answer {error: {code, message, details}} (server/actions/errors.mjs).
+  const openId = opened.status === 409 && opened.body?.error?.code === 'room_open' ? opened.body.error.details?.roomId : null
+  if (openId) {
+    if (!END_EXISTING) fatal(`the slate already has room ${openId} open. Pass --end-existing to end it (only on a slate made for load runs).`)
+    log('ending the room already open on the slate', openId)
+    const ended = await hostEnd(openId)
+    if (ended.status !== 200 && ended.status !== 201) fatal(`ending room ${openId}: ${ended.status} ${JSON.stringify(ended.body)}`)
     opened = await host('/rooms', body)
   }
+  const refused = tokenRefusal(opened, 'opening the room')
+  if (refused) fatal(refused)
   if (opened.status !== 201 && opened.status !== 200) fatal(`opening the room: ${opened.status} ${JSON.stringify(opened.body)}`)
   roomId = opened.body.room.roomId
   const code = opened.body.code
@@ -449,8 +530,7 @@ async function runActivity(joined, def, stepIndex) {
   const live = joined.filter((s) => !s.stream.done)
   // The presenter moves on: a new step with a question. Follow lag = the host's call sent -> each phone shows it.
   const openedAt = Date.now()
-  const opened = await host(`/rooms/${roomId}/activity`, { kind: def.kind, activityId, stepIndex, caption, publicPart: def.publicPart })
-  if (opened.status !== 201 && opened.status !== 200) throw new Error(`opening the ${def.kind}: ${opened.status} ${JSON.stringify(opened.body)}`)
+  await hostOk(`opening the ${def.kind}`, `/rooms/${roomId}/activity`, { kind: def.kind, activityId, stepIndex, caption, publicPart: def.publicPart })
   const followLag = await seenBy(live.map((s) => s.stream), openedAt, (v) => v.activityId === activityId)
   const result = { kind: def.kind, activityId, followLag: stats(followLag.filter((v) => v !== null)), followMissed: followLag.filter((v) => v === null).length }
 
@@ -508,8 +588,7 @@ async function runActivity(joined, def, stepIndex) {
   result.neverSeen = viewLag.filter((v) => v === null).length
 
   // The recount: closing counts every seat's answer again, and that count is the result.
-  const closed = await host(`/rooms/${roomId}/activity/close`, {})
-  if (closed.status !== 201 && closed.status !== 200) throw new Error(`closing the ${def.kind}: ${closed.status} ${JSON.stringify(closed.body)}`)
+  const closed = await hostOk(`closing the ${def.kind} (its recount)`, `/rooms/${roomId}/activity/close`, {})
   const counted = closed.body.results.rows.map((r) => r.count)
   const expected = counted.map(() => 0)
   for (const rows of final.values()) for (const r of rows) expected[r] += 1
@@ -542,8 +621,10 @@ async function runQuestions(joined) {
     else if (res.status === 0 || res.status >= 500) askAmbiguous += 1
   }))
   // A moderated room (the default): every question waits for the host.
-  const listed = await host(`/rooms/${roomId}/questions`)
-  const pending = (listed.body?.questions || []).filter((q) => asked.has(q.id))
+  // The host's list is the recount: a list the server would not give is an unchecked run, never 100 lost questions.
+  const listed = await hostOk('listing the room\'s questions (the question recount)', `/rooms/${roomId}/questions`)
+  if (!Array.isArray(listed.body?.questions)) throw new Error(`listing the room's questions: no list in ${JSON.stringify(listed.body)}`)
+  const pending = listed.body.questions.filter((q) => asked.has(q.id))
   const result = { asked: askers.length, accepted: asked.size, ambiguous: askAmbiguous, listed: pending.length, lostAsks: asked.size - pending.length }
 
   // The host shows the first few; follow lag = the last show sent -> each phone has them all.
@@ -551,8 +632,7 @@ async function runQuestions(joined) {
   let showAt = Date.now()
   for (const id of toShow) {
     showAt = Date.now()
-    const moved = await host(`/rooms/${roomId}/questions/${id}`, { status: 'shown' })
-    if (moved.status !== 200 && moved.status !== 201) throw new Error(`showing a question: ${moved.status} ${JSON.stringify(moved.body)}`)
+    await hostOk('showing a question', `/rooms/${roomId}/questions/${id}`, { status: 'shown' })
   }
   if (toShow.length) {
     const shownLag = await seenBy(live.map((s) => s.stream), showAt, (v) => toShow.every((id) => v.questions.includes(id)))
@@ -571,8 +651,9 @@ async function runQuestions(joined) {
       else if (res.status === 0 || res.status >= 500) upAmbiguous += 1
       else upFailed += 1
     }))
-    const after = await host(`/rooms/${roomId}/questions`)
-    const votes = new Map((after.body?.questions || []).map((q) => [q.id, q.upvotes]))
+    const after = await hostOk('listing the room\'s questions (the upvote recount)', `/rooms/${roomId}/questions`)
+    if (!Array.isArray(after.body?.questions)) throw new Error(`listing the room's questions: no list in ${JSON.stringify(after.body)}`)
+    const votes = new Map(after.body.questions.map((q) => [q.id, q.upvotes]))
     const upMismatch = toShow.map((id) => ({ id, accepted: accepted.get(id), counted: votes.get(id) ?? null })).filter((r) => r.accepted !== r.counted)
     result.upvotes = { accepted: [...accepted.values()].reduce((a, b) => a + b, 0), failed: upFailed, ambiguous: upAmbiguous, mismatch: upMismatch }
   }
@@ -582,9 +663,13 @@ async function runQuestions(joined) {
 
 async function endRoom() {
   if (!roomId) return
-  const ended = await call(BASE || BASES[0], `/api/v1/rooms/${roomId}/end`, { method: 'POST', body: {}, bearer: TOKEN, timeoutMs: 30_000 })
+  const ended = await hostEnd(roomId)
   log('room ended', ended.status)
   report.room.ended = ended.status
+  if (ended.status !== 200 && ended.status !== 201) {
+    report.room.endError = ended.body?.error || ended.body
+    log(`THE ROOM IS STILL OPEN (${roomId}): ending it answered ${ended.status}. End it in the app, or run again with --end-existing.`)
+  }
 }
 
 function gate() {
@@ -624,7 +709,8 @@ function finish(code) {
   const text = JSON.stringify(report, null, JSON_OUT ? 0 : 2)
   if (OUT) writeFileSync(OUT, JSON.stringify(report, null, 2) + '\n')
   console.log(text)
-  if (!JSON_OUT) log(report.pass ? 'PASS' : stopping ? `STOPPED EARLY: ${stopping}` : 'FAIL', report.gate ? JSON.stringify(report.gate.checks) : '')
+  if (!JSON_OUT) log(report.couldNotRun ? `COULD NOT RUN: ${report.couldNotRun}` : report.pass ? 'PASS' : stopping ? `STOPPED EARLY: ${stopping}` : 'FAIL', report.gate ? JSON.stringify(report.gate.checks) : '')
+  else if (report.couldNotRun) console.error(`join-by-phone: could not run: ${report.couldNotRun}`)
   // Open sockets would keep the process alive.
   setTimeout(() => process.exit(code), 200).unref()
   process.exitCode = code
@@ -674,6 +760,12 @@ async function main() {
       log('reveal', revealed.status, `${report.reveal.ms} ms`)
     }
   } catch (error) {
+    // The server refused the host's token mid-run: nothing was checked, so no gate is judged (exit 2).
+    if (error instanceof CannotRun) {
+      report.couldNotRun = error.message
+      report.pass = null
+      return cleanup(2)
+    }
     stop(error.message)
   }
   if (stopping) {

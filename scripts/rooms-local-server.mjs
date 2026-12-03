@@ -12,19 +12,53 @@ import { createRooms } from '../web/app/server/rooms/core.mjs'
 import { createRoomFeeds, pollWatch } from '../web/app/server/rooms/feed.mjs'
 import { createRoomsRouter, ROOMS_PATH } from '../web/app/server/rooms/http.mjs'
 import { readFileSync } from 'node:fs'
+import { randomBytes } from 'node:crypto'
+import { problem } from '../web/app/server/actions/errors.mjs'
 import { mountPhonePage, phoneScript, PHONE_SCRIPT_FILES } from '../web/app/server/rooms/phone-page.mjs'
 import { openDatabase, roomCollectionsOf } from './rooms-mongo.mjs'
 
 export const LOCAL_TOKEN = 'sbx_local_rooms_host'
 export const LOCAL_SHARE_ID = 'load'
 const HOST = 'local-host'
+/** The scopes the load test's host token needs (scripts/load/join-by-phone.mjs TOKEN_SCOPES). */
+export const LOCAL_TOKEN_SCOPES = Object.freeze(['slates:read', 'slates:write'])
+
+/**
+ * Cloud's hold on an API token's destructive save (server/exec/gate.mjs directCall), for the one destructive call the
+ * load test makes (rooms.end): 409 confirmation_required with a confirmation id, then the same call again with
+ * Slatebox-Confirm. A person's calls and every other action go straight through, as on Cloud.
+ */
+function holdingEnds(registry) {
+  const held = new Map() // confirmation id -> the call it was given for
+  return {
+    ...registry,
+    async run(principal, id, input, options = {}) {
+      const { confirm, ...rest } = options
+      if (id === 'rooms.end' && principal?.kind === 'agent') {
+        const call = JSON.stringify([id, input])
+        if (confirm === undefined) {
+          const confirmationId = 'cf_' + randomBytes(18).toString('base64url').replace(/[^A-Za-z0-9]/g, 'x').slice(0, 24)
+          held.set(confirmationId, call)
+          throw problem(409, 'confirmation_required', 'This change needs the person to agree first.', { details: { confirmationId, reasons: ['removes'] } })
+        }
+        if (held.get(confirm) !== call) throw problem(409, 'confirmation_invalid', 'That confirmation is used, or for a different change.')
+        held.delete(confirm)
+      } else if (confirm !== undefined) {
+        throw problem(400, 'invalid_request', 'Send Slatebox-Confirm only to save a change an agent was asked to confirm.')
+      }
+      return registry.run(principal, id, input, rest)
+    },
+  }
+}
 
 /** The phone page's script as the server serves it, from web/app/private (what Meteor reads as Assets). */
 export const localPhoneScript = () =>
   phoneScript(...PHONE_SCRIPT_FILES.map((file) => readFileSync(new URL(`../web/app/private/${file}`, import.meta.url), 'utf8')))
 
 /** One pod on a database: { base, close() }. */
-export async function startPod(db, { port = 0, timing, feedTiming, limits } = {}) {
+// scopes: the host token's (LOCAL_TOKEN_SCOPES by default; fewer to test a token that lacks one).
+// holdEnds: hold the token's rooms.end for a confirmation, as Cloud does (holdingEnds).
+export async function startPod(db, { port = 0, timing, feedTiming, limits, scopes = LOCAL_TOKEN_SCOPES, holdEnds = false } = {}) {
   const collections = roomCollectionsOf(db)
   let base = ''
   const rooms = createRooms({ collections, serverKey: 'local-rooms-key', origin: () => base, ...(limits && { limits }) })
@@ -36,7 +70,7 @@ export async function startPod(db, { port = 0, timing, feedTiming, limits } = {}
     ...(feedTiming && { timing: feedTiming }),
   })
   const slate = { _id: 'load-slate', shareId: LOCAL_SHARE_ID, orgId: null, nodes: [] }
-  const registry = createAppRegistry({
+  const appRegistry = createAppRegistry({
     rooms: true,
     deps: {
       rooms,
@@ -47,6 +81,7 @@ export async function startPod(db, { port = 0, timing, feedTiming, limits } = {}
       },
     },
   })
+  const registry = holdEnds ? holdingEnds(appRegistry) : appRegistry
   const app = express()
   app.use(ROOMS_PATH, createRoomsRouter({ store: rooms, feeds, on: () => true, ...(timing && { timing }) }))
   mountPhonePage(app, { on: () => true, script: localPhoneScript })
@@ -54,7 +89,7 @@ export async function startPod(db, { port = 0, timing, feedTiming, limits } = {}
     express,
     authenticate: async (req) =>
       req.get('authorization') === `Bearer ${LOCAL_TOKEN}`
-        ? { kind: 'agent', userId: HOST, tokenId: 'local-token', tokenName: 'local', scopes: ['slates:read', 'slates:write'] }
+        ? { kind: 'agent', userId: HOST, tokenId: 'local-token', tokenName: 'local', scopes: [...scopes] }
         : null,
   })
   const server = app.listen(port, '127.0.0.1')

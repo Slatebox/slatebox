@@ -25,8 +25,16 @@ The script needs Node 22 or later and has no dependencies.
 - The train is deployed on TEST (`https://test.slatebox.com`), and Join by phone is switched on **there only**
   (`SLATEBOX_ROOMS=1` / `settings.rooms.on`). Leave "People without an account may join rooms" (Admin > Phones) on.
   The script checks the switch first and stops if it is off.
-- There is a slate on TEST made for load runs, and an API token for an account that may edit it (scope
-  `slates:write`). Never use a real person's slate: `--end-existing` ends any room already open on the slate.
+- There is a slate on TEST made for load runs, and an API token for an account that may edit it, with **both
+  scopes `slates:read` and `slates:write`**. `slates:write` opens the room, opens and closes each step (the recount
+  of each step's answers comes back from closing it), shows questions and ends the room. `slates:read` lists the
+  room's questions, which is the recount of the questions and their upvotes. A token with only one of them cannot
+  check the run: the script probes both scopes before it opens a room and stops with exit 2, naming the missing
+  scope. Never use a real person's slate: `--end-existing` ends any room already open on the slate.
+- Ending a room is a destructive call, so Cloud holds an API token's `rooms.end` for a yes (409
+  `confirmation_required`). Running the script is that yes for the room it opened (and, with `--end-existing`, for
+  the room already open on the load slate): it sends the call again once with `Slatebox-Confirm`. If the room still
+  could not be ended, the script says so (`THE ROOM IS STILL OPEN`) and `report.room.endError` has the answer.
 - On roscoe, raise the open-file limit in the same shell. The default there is 256, and 1,000 phones need about
   2,100. The script refuses to start below that.
 
@@ -48,7 +56,10 @@ The script prints its progress and a JSON report (`--json` prints only the repor
 
 - `0`: passed
 - `1`: ran but failed the gate
-- `2`: could not run (bad flag, refused host, switch off, room already open)
+- `2`: could not run (bad flag, refused host, switch off, room already open, or the server refused the host's
+  token: 401, or 403 such as `insufficient_scope`). A refusal mid-run ends the room and puts the reason in
+  `report.couldNotRun` with `pass: null`. It is never counted as lost answers: a list the server would not give is
+  not an empty list
 - `3`: stopped early for safety
 
 A full run takes about 90 seconds.
