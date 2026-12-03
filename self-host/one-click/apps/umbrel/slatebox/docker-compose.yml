@@ -1,0 +1,16 @@
+# Slatebox for umbrelOS. Before submitting, pin the image by digest (umbrel-apps requires it):
+#   docker buildx imagetools inspect ghcr.io/slatebox/slatebox:2.2.1
+services:
+  app_proxy:
+    environment:
+      APP_HOST: slatebox_web_1
+      APP_PORT: 7070
+
+  web:
+    image: ghcr.io/slatebox/slatebox:2.2.1
+    restart: on-failure
+    environment:
+      SLATEBOX_URL: http://${DEVICE_DOMAIN_NAME}:7070
+      SLATEBOX_UPDATES: notify
+    volumes:
+      - ${APP_DATA_DIR}/data:/data

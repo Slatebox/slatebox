@@ -1,0 +1,23 @@
+# documentation: https://docs.slatebox.com/installation/self-hosting/
+# slogan: The open-source whiteboard for your team and agents.
+# category: productivity
+# tags: whiteboard, diagrams, mind map, collaboration, sso, ai, agents
+# logo: svgs/slatebox.svg
+# port: 7070
+
+services:
+  slatebox:
+    image: ghcr.io/slatebox/slatebox:2.2.1
+    environment:
+      - SERVICE_URL_SLATEBOX_7070
+      - SLATEBOX_URL=${SERVICE_URL_SLATEBOX}
+      - SLATEBOX_HTTPS=off
+      - SLATEBOX_UPDATES=notify
+    volumes:
+      - slatebox-data:/data
+    healthcheck:
+      test: ["CMD", "/opt/slatebox/bin/slatebox", "health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 600s

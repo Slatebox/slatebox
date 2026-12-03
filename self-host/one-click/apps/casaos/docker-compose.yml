@@ -1,0 +1,55 @@
+# Slatebox for CasaOS (and ZimaOS): App Store > Custom install > Import, paste this file.
+# Open it at http://<this device>:7070 after it starts, then in the app's terminal run
+#   slatebox setup-link
+# and open the link it prints to create the first admin. Change SLATEBOX_URL if you open
+# CasaOS by another name or address.
+name: slatebox
+services:
+  slatebox:
+    image: ghcr.io/slatebox/slatebox:2.2.1
+    restart: unless-stopped
+    ports:
+      - target: 7070
+        published: "7070"
+        protocol: tcp
+    environment:
+      SLATEBOX_URL: http://casaos.local:7070
+      SLATEBOX_UPDATES: notify
+    volumes:
+      - type: bind
+        source: /DATA/AppData/slatebox/data
+        target: /data
+    x-casaos:
+      envs:
+        - container: SLATEBOX_URL
+          description:
+            en_us: The address people type to open Slatebox, with the port.
+      ports:
+        - container: "7070"
+          description:
+            en_us: Web
+      volumes:
+        - container: /data
+          description:
+            en_us: Your slates, accounts and the database.
+x-casaos:
+  architectures: [amd64, arm64]
+  main: slatebox
+  author: Slatebox LLC
+  developer: Slatebox LLC
+  category: Productivity
+  index: /
+  port_map: "7070"
+  icon: https://app.slatebox.com/images/app/icon-512.png
+  title:
+    en_us: Slatebox
+  tagline:
+    en_us: The open-source whiteboard for your team and agents
+  description:
+    en_us: >-
+      Slates, diagrams and mind maps your team and your agents build together, live. One container
+      with the app, live collaboration and its database; single sign-on included. Needs 2 GB of
+      memory and a 64-bit processor (x86-64 with AVX, or ARMv8.2: Raspberry Pi 5, not 4).
+  tips:
+    before_install:
+      en_us: After it starts, run "slatebox setup-link" in the app's terminal and open the link to create the first admin.

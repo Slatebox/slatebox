@@ -1,0 +1,23 @@
+{
+  "version": "3",
+  "templates": [
+    {
+      "type": 1,
+      "title": "Slatebox",
+      "name": "slatebox",
+      "description": "The open-source whiteboard for your team and agents: the app, live collaboration and its database in one container. After it starts, run 'slatebox setup-link' in its console and open the link to create the first admin.",
+      "note": "Set SLATEBOX_URL to the address people type, with the port, for example http://server.lan:7070. Allow 2 GB of memory.",
+      "categories": ["productivity"],
+      "platform": "linux",
+      "logo": "https://app.slatebox.com/images/app/icon-512.png",
+      "image": "ghcr.io/slatebox/slatebox:2.2.1",
+      "restart_policy": "unless-stopped",
+      "ports": ["7070:7070/tcp"],
+      "volumes": [{ "container": "/data" }],
+      "env": [
+        { "name": "SLATEBOX_URL", "label": "Address people type (with the port)", "default": "http://localhost:7070" },
+        { "name": "SLATEBOX_UPDATES", "label": "Updates", "default": "notify", "preset": true }
+      ]
+    }
+  ]
+}

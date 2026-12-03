@@ -1,0 +1,35 @@
+# Slatebox for CapRover (one-click app format v4). Add it in CapRover: Apps > One-Click Apps >
+# "TEMPLATE" at the bottom, paste this file. After it starts, turn on HTTPS for the app, then run
+# in the app's container:  slatebox setup-link
+captainVersion: 4
+services:
+  $$cap_appname:
+    image: ghcr.io/slatebox/slatebox:$$cap_slatebox_version
+    restart: unless-stopped
+    environment:
+      SLATEBOX_URL: https://$$cap_appname.$$cap_root_domain
+      SLATEBOX_HTTPS: "off"
+      SLATEBOX_UPDATES: notify
+    volumes:
+      - $$cap_appname-data:/data
+    caproverExtra:
+      containerHttpPort: "7070"
+caproverOneClickApp:
+  variables:
+    - id: $$cap_slatebox_version
+      label: Slatebox version
+      defaultValue: "2.2.1"
+      description: The image tag. Releases are listed at https://github.com/Slatebox/slatebox/pkgs/container/slatebox
+      validRegex: /^([^\s^\/])+$/
+  instructions:
+    start: >-
+      Slatebox is the open-source whiteboard for your team and agents: one container with the app,
+      live collaboration and its database. Allow 2 GB of memory.
+    end: >-
+      Slatebox is starting (the first start takes about a minute). Turn on HTTPS for $$cap_appname,
+      then open the app's container terminal and run "slatebox setup-link": open the link it prints
+      to create the first admin.
+  displayName: Slatebox
+  isOfficial: true
+  description: The open-source whiteboard for your team and agents, with live collaboration and single sign-on.
+  documentation: https://docs.slatebox.com/installation/self-hosting/

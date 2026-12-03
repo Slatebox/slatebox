@@ -1,0 +1,21 @@
+<?xml version="1.0"?>
+<Container version="2">
+  <Name>Slatebox</Name>
+  <Repository>ghcr.io/slatebox/slatebox:2.2.1</Repository>
+  <Registry>https://github.com/Slatebox/slatebox/pkgs/container/slatebox</Registry>
+  <Network>bridge</Network>
+  <Shell>bash</Shell>
+  <Privileged>false</Privileged>
+  <Support>https://github.com/Slatebox/slatebox/issues</Support>
+  <Project>https://slatebox.com</Project>
+  <Overview>The open-source whiteboard for your team and agents: slates, diagrams and mind maps built together, live. One container with the app, live collaboration and its database; single sign-on included. After it starts, open its console and run "slatebox setup-link", then open the link to create the first admin. Needs 2 GB of memory and an x86-64 processor with AVX.</Overview>
+  <Category>Productivity: Tools:</Category>
+  <WebUI>http://[IP]:[PORT:7070]/</WebUI>
+  <TemplateURL>https://raw.githubusercontent.com/Slatebox/slatebox/main/self-host/one-click/apps/unraid/slatebox.xml</TemplateURL>
+  <Icon>https://app.slatebox.com/images/app/icon-512.png</Icon>
+  <Requires>2 GB of memory. An x86-64 processor with AVX (2011 or newer).</Requires>
+  <Config Name="Web port" Target="7070" Default="7070" Mode="tcp" Description="Slatebox's web port." Type="Port" Display="always" Required="true" Mask="false">7070</Config>
+  <Config Name="Data" Target="/data" Default="/mnt/user/appdata/slatebox" Mode="rw" Description="Your slates, accounts and the database." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/slatebox</Config>
+  <Config Name="Address" Target="SLATEBOX_URL" Default="http://tower.local:7070" Mode="" Description="The address people type to open Slatebox, with the port." Type="Variable" Display="always" Required="true" Mask="false">http://tower.local:7070</Config>
+  <Config Name="Updates" Target="SLATEBOX_UPDATES" Default="notify" Mode="" Description="notify: admins are told about releases; update the container from Unraid." Type="Variable" Display="advanced" Required="false" Mask="false">notify</Config>
+</Container>

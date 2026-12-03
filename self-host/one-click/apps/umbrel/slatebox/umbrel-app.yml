@@ -1,0 +1,31 @@
+manifestVersion: 1
+id: slatebox
+category: productivity
+name: Slatebox
+version: "2.2.1"
+tagline: The open-source whiteboard for your team and agents
+description: >-
+  Slates, diagrams and mind maps your team and your agents build together, live.
+
+
+  One container with the app, live collaboration and its database. Single sign-on
+  (Keycloak) is included and off until you turn it on. Connect your own models,
+  on this Umbrel or anywhere, in Admin.
+
+
+  After it starts, open the app's terminal (Settings > Advanced settings > Terminal >
+  Slatebox) and run "slatebox setup-link", then open the link it prints to create the
+  first admin.
+releaseNotes: ""
+developer: Slatebox LLC
+website: https://slatebox.com
+dependencies: []
+repo: https://github.com/Slatebox/slatebox
+support: https://github.com/Slatebox/slatebox/issues
+port: 7070
+gallery: []
+path: ""
+defaultUsername: ""
+defaultPassword: ""
+submitter: Slatebox LLC
+submission: ""
