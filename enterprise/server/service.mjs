@@ -1344,7 +1344,7 @@ export function createConnectorService({
       if (!Array.isArray(card.places) || !card.places.length || !card.url) continue
       if (card.needsApp && !apps?.[card.needsApp]?.clientId && card.kind !== 'native') continue
       if (Array.isArray(card.origins) && !card.origins.includes(here)) continue
-      if (!(await nativeOn(card.url).catch(() => false))) continue
+      if (!(await Promise.resolve().then(() => nativeOn(card.url)).catch(() => false))) continue
       const { places } = checkPlaces(card.places, card)
       if (places.length) out.push({ ...card, places })
     }

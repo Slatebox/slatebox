@@ -177,7 +177,7 @@ const GAMMA_RAW = [
 const json = (value) => ({ content: [{ type: 'text', text: JSON.stringify(value) }] })
 const consent = (raw, kinds) => normalizeTools(raw, kinds).map(({ name, title, description, group, destructive, hash }) => ({ name, title, description, group, ...(destructive && { destructive }), hash, policy: destructive ? 'off' : 'allow' }))
 
-function world({ contextLevel = 'slate', origin = 'https://test.slatebox.com', gammaHere = true, gammaConnected = true, driveHere = true, roles = { ada: 'edit', sam: 'edit', viv: 'read' }, outsideAgents = null } = {}) {
+function world({ contextLevel = 'slate', origin = 'https://test.slatebox.com', gammaHere = true, gammaConnected = true, driveHere = true, roles = { ada: 'edit', sam: 'edit', viv: 'read' }, outsideAgents = null, nativeOn } = {}) {
   const slate = { _id: 'slateP', shareId: 'shareP', userId: 'ada', revision: 1, options: { name: 'Q1 plan' }, nodes: [
     { options: { id: 'n1', text: 'Launch plan', xPos: 0, yPos: 0, width: 200, height: 80 }, relationships: { associations: [] } },
     { options: { id: 'n2', text: 'Pricing: free for teams', xPos: 0, yPos: 160, width: 200, height: 80 }, relationships: { associations: [] } },
@@ -209,6 +209,7 @@ function world({ contextLevel = 'slate', origin = 'https://test.slatebox.com', g
   const slateSettings = memoryStore()
   if (outsideAgents) slateSettings.rows.push({ _id: 'slateP', outsideAgents })
   const service = createConnectorService({
+    ...(nativeOn && { nativeOn }),
     connections,
     outside,
     integrations,
@@ -539,4 +540,14 @@ test('invite from places.run never defaults to the whole slate: only a person ch
   const ran = await v.service.placesRun(v.adaToken, { shareId: 'shareP', entryId: 'gamma.gamma-deck', selection: ['n2'] })
   assert.equal(v.connections.rows.find((r) => r.galleryId === 'gamma').contextLevel, 'selection')
   assert.equal(v.outside.rows.find((r) => r._id === ran.cards[0].cardId).args.inputText, 'Pricing: free for teams')
+})
+
+// 2026-12-03 TEST: the server wires nativeOn as a plain (sync) function; places.list must not call .catch on its result.
+test('places.list works when the server wires nativeOn as a plain function, not a promise', async () => {
+  const w = world({ nativeOn: () => true })
+  const listed = await w.service.placesList(w.ada, { shareId: 'shareP', place: 'present.menu' })
+  assert.ok(listed.entries.some((e) => e.cardId === 'gamma'), 'Make a Gamma version is listed')
+  const off = world({ nativeOn: () => false })
+  const saveTo = await off.service.placesList(off.ada, { shareId: 'shareP', place: 'export.saveTo' })
+  assert.ok(Array.isArray(saveTo.entries), 'a native integration turned off is left out, not an error')
 })
