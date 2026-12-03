@@ -13,7 +13,7 @@
 //             (the console schema's Query.viewer): a good token, and an address that is Probo's
 // The person enters their Probo address (Probo Cloud's or their own) and an internal control's id.
 import { multipart, refuse } from '../http.mjs'
-import { PDF, bearer, hostOf, keyField, originOf } from './common.mjs'
+import { PDF, bearer, hostOf, keyField, originOf, link } from './common.mjs'
 
 const CONTROL = /^[A-Za-z0-9_=:-]{4,200}$/
 export const PROBO_MUTATION = 'mutation EvidenceUpload($input: UploadInternalControlEvidenceInput!) { uploadInternalControlEvidence(input: $input) { evidenceEdge { node { id state type } } } }'
@@ -23,9 +23,14 @@ export const probo = Object.freeze({
   name: 'Probo',
   auth: 'apiKey',
   fields: [
-    { id: 'address', label: 'Probo address', placeholder: 'https://probo.example.com', help: 'Where you open Probo: Probo Cloud\'s address or your own server\'s.' },
-    keyField('API token', 'In Probo: your profile › API tokens.'),
+    { id: 'address', label: 'Probo address', placeholder: 'https://us.probo.com', help: 'Probo Cloud is https://us.probo.com or https://eu.probo.com; a self-hosted Probo is your own server\'s address.' },
+    keyField('API token', 'In Probo: your account menu › tokens › Create token. Probo shows it once.'),
   ],
+  // The token page is on the person's own Probo host (us, eu or self-hosted): its docs, no deep link.
+  links: Object.freeze([
+    link('Probo: making a token', 'https://www.probo.com/docs/api/mcp/authentication'),
+    link('Probo API overview', 'https://www.probo.com/docs/developers/api-overview'),
+  ]),
   accept: [PDF],
   maxBytes: null,
   target: { label: 'Internal control', hint: 'Paste the internal control\'s id from Probo.', parse: (raw) => (typeof raw === 'string' && CONTROL.test(raw.trim()) ? raw.trim() : null) },

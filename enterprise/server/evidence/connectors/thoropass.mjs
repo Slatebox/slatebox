@@ -14,7 +14,7 @@
 // The grant is sealed in the vault (evidence://thoropass) and renewed there like any other.
 import { SignInProblem, tokenResult } from '../../oauth.mjs'
 import { multipart } from '../http.mjs'
-import { PDF, bearer } from './common.mjs'
+import { PDF, bearer, link } from './common.mjs'
 
 const HTTPS = /^https:\/\/[A-Za-z0-9.-]+(\/[A-Za-z0-9/_.{}-]*)?$/
 const TARGET = /^[A-Za-z0-9_-]{1,100}$/
@@ -35,6 +35,9 @@ export const thoropass = Object.freeze({
   unconfirmed: 'Thoropass\'s Partner API comes with its partner program.',
   configure: thoropassConfig,
   fields: [],
+  links: Object.freeze([
+    link('Thoropass partner program', 'https://www.thoropass.com/tipp'),
+  ]),
   accept: [PDF],
   maxBytes: null,
   target: { label: 'Evidence request', hint: 'Paste the evidence request\'s id from Thoropass.', parse: (raw) => (typeof raw === 'string' && TARGET.test(raw.trim()) ? raw.trim() : null) },

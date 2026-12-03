@@ -11,7 +11,7 @@
 //             controlId, upload (the file)                               → 201 { id, … }
 //   types     PDF, Office, images, text (no ZIP)
 import { UUID, idFrom, multipart, refuse } from '../http.mjs'
-import { PDF, bearer, describe, keyField, titleOf } from './common.mjs'
+import { PDF, bearer, describe, keyField, titleOf, link } from './common.mjs'
 
 const API = 'https://api.oneleet.com/api/v1'
 
@@ -20,9 +20,14 @@ export const oneleet = Object.freeze({
   name: 'Oneleet',
   auth: 'apiKey',
   fields: [
-    keyField('Service key', 'In Oneleet (a Tenant Admin): Settings › Service keys, with Write evidence and Read controls.'),
+    keyField('Service key', 'In Oneleet (a Tenant Admin): Settings › API › Manage API keys › New service key, with Write evidence and Read controls. Oneleet shows it once.'),
     { id: 'tenantId', label: 'Tenant id', required: false, help: 'Optional: the key names its own workspace. The id in your Oneleet address (a long id with dashes).' },
   ],
+  links: Object.freeze([
+    link('Open Oneleet', 'https://app.oneleet.com/'),
+    link('Oneleet: service keys', 'https://docs.oneleet.com/api-and-mcp/service-keys-and-mcp/'),
+    link('Oneleet API reference', 'https://api.oneleet.com/api/v1/public/api-reference'),
+  ]),
   accept: [PDF],
   maxBytes: null,
   target: { label: 'Control', hint: 'Pick a control in Oneleet, or paste its id.', parse: (raw) => idFrom(raw, UUID, { hosts: ['oneleet.com'] }) },

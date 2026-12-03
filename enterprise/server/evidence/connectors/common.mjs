@@ -3,6 +3,11 @@
 //
 // Pieces the connectors share: the file types, field shapes and a client-credentials token request.
 import { refuse } from '../http.mjs'
+import { vendorLink } from '/imports/api/common/vendor-links.mjs'
+
+// links: where in the tool a person makes the key, and the tool's own page about it ({ label, href },
+// https only; rendered by VendorLinks in a new tab). Read on each vendor's site 2026-12-02.
+export const link = vendorLink
 
 export const PDF = 'application/pdf'
 export const ZIP = 'application/zip'

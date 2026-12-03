@@ -30,6 +30,18 @@
 // destructive) over its annotations. Administrators edit the recipe in
 // /admin/ai › Gallery (aiAgents); this list is the built-in copy and the fallback.
 
+// Links in a card's Connect steps (rendered by web/app/imports/ui/components/VendorLinks.jsx, each in a
+// new tab with rel="noopener noreferrer"; https only, checked by scripts/connect-links.test.mjs):
+// keyLinks, beside "paste a key instead", go to the vendor's page where that key is made and its docs;
+// accessLinks, under the sign-in step, to where the person sees or ends what they allowed. Every
+// address was read on the vendor's own site (2026-12-02); none is guessed.
+const link = (label, href) => Object.freeze({ label, href })
+const GOOGLE_ACCESS = Object.freeze([
+  link('Your Google third-party connections', 'https://myaccount.google.com/connections'),
+  link('About Google third-party access', 'https://support.google.com/accounts/answer/13533235'),
+])
+const DROPBOX_ACCESS = Object.freeze([link('Dropbox: connected apps', 'https://help.dropbox.com/integrations/third-party-apps')])
+
 // Commits from every repository asked, newest first across them (not the first repository's only).
 const COMMIT_NOTE = { list: '[*]', text: '{repo} · {sha7} · {commit.message}', link: 'html_url', maxNotes: 5, label: 'Latest commits', newest: 'commit.author.date' }
 const REPO = 'Try naming the repository (owner/name).'
@@ -88,6 +100,11 @@ const LISTED = [
     featured: true,
     signIn: 'oauth',
     keyHint: 'Or paste a GitHub personal access token.',
+    keyLinks: Object.freeze([
+      link('Make a fine-grained token on GitHub', 'https://github.com/settings/personal-access-tokens/new'),
+      link('About GitHub tokens', 'https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens'),
+    ]),
+    accessLinks: Object.freeze([link('GitHub: your authorized apps', 'https://docs.github.com/en/apps/oauth-apps/using-oauth-apps/reviewing-your-authorized-oauth-apps')]),
     cost: 'Uses your GitHub account',
     recipe: {
       rounds: 1,
@@ -219,6 +236,7 @@ const LISTED = [
     id: 'notion', group: 'workspace', name: 'Notion', url: 'https://mcp.notion.com/mcp', job: 'Docs and wikis',
     lands: 'Brings your team\'s Notion pages, wikis and database rows onto the slate, and creates or updates pages and comments you approve.',
     try: 'Bring in the onboarding wiki page, grouped by section', signIn: 'oauth', cost: 'Uses your Notion account',
+    accessLinks: Object.freeze([link('Notion: managing connections', 'https://www.notion.com/help/add-and-manage-connections-with-the-api')]),
     recipe: {
       rounds: 1, calls: 2,
       intents: [
@@ -352,6 +370,7 @@ const LISTED = [
     id: 'airtable', group: 'work', name: 'Airtable', url: 'https://mcp.airtable.com/mcp', job: 'Team databases',
     lands: 'Brings records from your Airtable bases onto the slate, such as content calendars and trackers, and adds or edits records you approve.',
     try: 'Put this month\'s content calendar on the slate', signIn: 'oauth', keyHint: 'Or paste an Airtable personal access token.', cost: 'Uses your Airtable account',
+    keyLinks: Object.freeze([link('Make a token on Airtable', 'https://airtable.com/create/tokens'), link('About Airtable tokens', 'https://support.airtable.com/docs/creating-personal-access-tokens')]),
     recipe: {
       rounds: 1, calls: 3,
       intents: [ask('records', 'Airtable records', [ASK_WORDS], ['list_records', 'search_records'])],
@@ -382,6 +401,7 @@ const LISTED = [
     id: 'stripe', group: 'business', name: 'Stripe', url: 'https://mcp.stripe.com', job: 'Revenue and billing',
     lands: 'Brings customers, subscriptions, invoices and payments onto the slate for business reviews, and creates invoices or payment links you approve.',
     try: 'List our ten largest customers by revenue', signIn: 'oauth', keyHint: 'Or paste a Stripe restricted key.', cost: 'Uses your Stripe account',
+    keyLinks: Object.freeze([link('Stripe API keys (Create restricted key)', 'https://dashboard.stripe.com/apikeys'), link('About restricted keys', 'https://docs.stripe.com/keys/restricted-api-keys')]),
     recipe: {
       rounds: 1, calls: 2,
       intents: [
@@ -403,6 +423,8 @@ const LISTED = [
     id: 'posthog', group: 'business', name: 'PostHog', url: 'https://mcp.posthog.com/mcp', job: 'Product numbers',
     lands: 'Brings product trends, funnels, feature flags and experiments onto the slate, and changes flags or insights you approve.',
     try: 'Show the onboarding funnel and where people drop off', signIn: 'oauth', keyHint: 'Or paste a PostHog personal API key.', cost: 'Uses your PostHog account',
+    // PostHog prints its US Cloud page; on EU Cloud the same page is at eu.posthog.com (the docs say so).
+    keyLinks: Object.freeze([link('Make a key on PostHog US Cloud', 'https://us.posthog.com/settings/user-api-keys'), link('About PostHog keys (EU too)', 'https://posthog.com/docs/api/personal-api-keys')]),
     recipe: {
       rounds: 1, calls: 2,
       intents: [
@@ -597,6 +619,7 @@ const LISTED = [
     id: 'postman', group: 'dev', name: 'Postman', url: 'https://mcp.postman.com/mcp', job: 'APIs and collections',
     lands: 'Brings your Postman workspaces, collections and API specs onto the slate for API maps and reviews.',
     try: 'Map the endpoints in our Payments collection', signIn: 'oauth', keyHint: 'Or paste a Postman API key.', cost: 'Uses your Postman account',
+    keyLinks: Object.freeze([link('Make a key on Postman', 'https://go.postman.co/settings/me/api-keys'), link('About Postman API keys', 'https://learning.postman.com/docs/reference/postman-api/authentication')]),
     recipe: {
       rounds: 1, calls: 2,
       intents: [ask('collections', 'Collections', [ASK_WORDS], ['getCollections', 'getCollection', 'getWorkspaces'])],
@@ -658,6 +681,7 @@ const LISTED = [
     id: 'lucid', group: 'design', name: 'Lucid', url: 'https://mcp.lucid.app/mcp', job: 'Diagrams',
     lands: 'Finds your Lucidchart and Lucidspark documents and brings their contents onto the slate as linked notes.',
     try: 'Bring in the system architecture diagram', signIn: 'oauth', keyHint: 'Or paste a Lucid API key.', cost: 'Uses your Lucid account',
+    keyLinks: Object.freeze([link('Make a key on Lucid', 'https://lucid.app/developer#/apikeys'), link('About Lucid API keys', 'https://developer.lucid.co/docs/api-keys')]),
     recipe: { rounds: 1, calls: 2, intents: [ask('documents', 'Lucid documents', [ASK_WORDS], ['search_documents', 'searchDocuments'])] },
   },
   {
@@ -741,6 +765,7 @@ const LISTED = [
     id: 'microsoft365', needsApp: 'microsoft', group: 'workspace', name: 'Microsoft 365', url: 'https://workiq.svc.cloud.microsoft/mcp', job: 'Mail, Teams and files',
     lands: 'Brings your Outlook mail and calendar, Teams chats and SharePoint and OneDrive files onto the slate as linked notes. Changes start off. Your Microsoft 365 admin turns it on.',
     try: 'What did my team decide in Teams about the launch?', signIn: 'oauth', cost: 'Uses your Microsoft work account',
+    accessLinks: Object.freeze([link('Microsoft: apps you allowed', 'https://support.microsoft.com/en-US/accounts-billing/work-school/edit-or-revoke-application-permissions-in-the-my-apps-portal')]),
     recipe: {
       rounds: 1, calls: 2,
       intents: [
@@ -759,42 +784,49 @@ const LISTED = [
     id: 'gmail', needsApp: 'google', signInFirst: true, group: 'workspace', name: 'Gmail', url: 'https://gmailmcp.googleapis.com/mcp/v1', job: 'Email',
     lands: 'Finds the email threads you ask about and adds their subjects and gist as linked notes. It only reads, unless your administrator allows drafts.',
     try: 'What did the vendor say about the contract renewal?', signIn: 'oauth', cost: 'Uses your Google account',
+    accessLinks: GOOGLE_ACCESS,
     recipe: { rounds: 1, calls: 2, intents: [ask('threads', 'Email threads', [ASK_WORDS], ['search_threads'])] },
   },
   {
     id: 'googlecalendar', needsApp: 'google', signInFirst: true, group: 'workspace', name: 'Google Calendar', url: 'https://calendarmcp.googleapis.com/mcp/v1', job: 'Calendar',
     lands: 'Brings the events on your Google Calendar onto the slate, for week plans and meeting maps. It only reads, unless your administrator allows changes.',
     try: 'Lay out my meetings for next week', signIn: 'oauth', cost: 'Uses your Google account',
+    accessLinks: GOOGLE_ACCESS,
     recipe: { rounds: 1, calls: 2, intents: [ask('events', 'Events', [ASK_WORDS], ['list_events', 'search_events'])] },
   },
   {
     id: 'googledocs', needsApp: 'google', signInFirst: true, group: 'workspace', name: 'Google Docs', url: 'https://docsmcp.googleapis.com/mcp/v1', job: 'Docs',
     lands: 'Reads the Google Docs you name and adds their sections as linked notes.',
     try: 'Bring in the sections of the Q3 planning doc', signIn: 'oauth', cost: 'Uses your Google account',
+    accessLinks: GOOGLE_ACCESS,
     recipe: { rounds: 1, calls: 2, intents: [ask('doc', 'Google Doc', [ASK_WORDS], ['read_doc'])] },
   },
   {
     id: 'googlesheets', needsApp: 'google', signInFirst: true, group: 'workspace', name: 'Google Sheets', url: 'https://sheetsmcp.googleapis.com/mcp/v1', job: 'Spreadsheets',
     lands: 'Reads the rows of a Google Sheet you name and adds them as notes, such as a tracker or a content calendar.',
     try: 'Put the rows of the launch tracker sheet on the slate', signIn: 'oauth', cost: 'Uses your Google account',
+    accessLinks: GOOGLE_ACCESS,
     recipe: { rounds: 1, calls: 2, intents: [ask('values', 'Sheet rows', [ASK_WORDS], ['get_values', 'get_spreadsheet'])] },
   },
   {
     id: 'googlechat', needsApp: 'google', signInFirst: true, group: 'workspace', name: 'Google Chat', url: 'https://chatmcp.googleapis.com/mcp/v1', job: 'Team chat',
     lands: 'Brings messages from your Google Chat spaces onto the slate so decisions made in chat become notes.',
     try: 'What did the design space decide this week?', signIn: 'oauth', cost: 'Uses your Google account',
+    accessLinks: GOOGLE_ACCESS,
     recipe: { rounds: 1, calls: 2, intents: [ask('messages', 'Chat messages', [ASK_WORDS], ['search_messages', 'search_conversations', 'list_messages'])] },
   },
   {
     id: 'dropbox', needsApp: 'dropbox', group: 'workspace', name: 'Dropbox', url: 'https://mcp.dropbox.com/mcp', job: 'Files',
     lands: 'Finds the Dropbox files and folders you ask about and adds them as linked notes. In beta at Dropbox.',
     try: 'Find the signed contracts from last month', signIn: 'oauth', cost: 'Uses your Dropbox account',
+    accessLinks: DROPBOX_ACCESS,
     recipe: { rounds: 1, calls: 2, intents: [ask('files', 'Dropbox files', [ASK_WORDS], ['search', 'search_files', 'list_folder'])] },
   },
   {
     id: 'dropboxdash', needsApp: 'dropbox', group: 'workspace', name: 'Dropbox Dash', url: 'https://mcp.dropbox.com/dash', job: 'Search across apps',
     lands: 'Searches everything your team connected to Dropbox Dash and adds what it finds as linked notes. Needs a Dash plan.',
     try: 'Find everything about the Acme renewal', signIn: 'oauth', cost: 'Uses your Dropbox account',
+    accessLinks: DROPBOX_ACCESS,
     recipe: { rounds: 1, calls: 2, intents: [ask('search', 'From Dash', [ASK_WORDS], ['search', 'dash_search'])] },
   },
   {
@@ -1059,6 +1091,7 @@ export const OWN_ADDRESS_CARDS = Object.freeze([
     try: 'Send each note to our feedback workflow',
     signIn: 'key',
     keyHint: 'Paste the token you set under Bearer auth on the trigger.',
+    keyLinks: Object.freeze([link('n8n: MCP Server Trigger', 'https://docs.n8n.io/integrations/builtin/core-nodes/n8n-nodes-langchain.mcptrigger/'), link('n8n: instance-level MCP', 'https://docs.n8n.io/advanced-ai/accessing-n8n-mcp-server/')]),
     cost: 'Uses your n8n instance',
     alwaysAsk: true,
     ownAddress: Object.freeze({
@@ -1068,6 +1101,8 @@ export const OWN_ADDRESS_CARDS = Object.freeze([
       hosts: Object.freeze(['n8n.cloud']),
       paths: Object.freeze(['^/mcp(-test)?/[^/]+(/sse)?$', '^/mcp-server/http$']),
       anyHost: Object.freeze([`^/mcp(-test)?/${UUID}(/sse)?$`, '^/mcp-server/http$']),
+      // Each instance has its own host, so the docs, never a deep link.
+      links: Object.freeze([link('n8n: MCP Server Trigger', 'https://docs.n8n.io/integrations/builtin/core-nodes/n8n-nodes-langchain.mcptrigger/'), link('n8n: instance-level MCP', 'https://docs.n8n.io/advanced-ai/accessing-n8n-mcp-server/')]),
     }),
     recipe: { rounds: 1, calls: 2, intents: [] },
   },

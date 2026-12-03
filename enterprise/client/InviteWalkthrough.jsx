@@ -61,6 +61,7 @@ import LightbulbOutlined from '@mui/icons-material/LightbulbOutlined'
 import LockOutlined from '@mui/icons-material/LockOutlined'
 import WarningAmberRounded from '@mui/icons-material/WarningAmberRounded'
 import Hexagon from '/imports/ui/components/AgentMark.jsx'
+import VendorLinks from '/imports/ui/components/VendorLinks.jsx'
 import IntegrationLogo from './IntegrationLogo'
 import { enterpriseSlots } from '/imports/api/client/enterprise-slots.mjs'
 import { GALLERY, addressProblem, cardFor, filterCards, groupsIn, lookalikeHost, orgAddressFor, settingsLinkOf } from '../common/gallery.mjs'
@@ -722,6 +723,7 @@ export default function InviteWalkthrough({ open, onClose, shareId = null, slate
               <Box role="tabpanel" id="connect-panel-custom" aria-labelledby="connect-tab-custom" data-invite-panel="custom" sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 2 }}>
                 <Typography variant="body2" color="text.secondary" sx={{ lineHeight: 1.5 }} data-invite-tab-line="custom">{CONNECT_TABS.find((t) => t.id === 'custom').line}</Typography>
                 {ownCard?.ownAddress?.help && <Typography variant="body2" sx={{ lineHeight: 1.5 }} data-invite-own-address={ownCard.id}><b>{ownCard.name}:</b> {ownCard.ownAddress.help}</Typography>}
+                {ownCard?.ownAddress?.links && <VendorLinks links={ownCard.ownAddress.links} vendor={ownCard.id} />}
                 <Box component="form" onSubmit={(e) => { e.preventDefault(); discover(undefined, { fromCustom: true }) }} sx={(t) => ({ ...section(t), display: 'grid', gap: 1.5 })} data-invite-custom="">
                   <TextField size="small" fullWidth label={ownCard?.ownAddress?.label || 'Paste an MCP address'} placeholder={ownCard?.ownAddress?.example || 'https://example.com/mcp'} value={address} autoFocus
                     error={Boolean(addressError)} helperText={addressError || undefined}
@@ -801,6 +803,7 @@ export default function InviteWalkthrough({ open, onClose, shareId = null, slate
                       {plan.reach ? ` ${plan.reach}` : ''}
                       {' '}What it gives Slatebox is kept encrypted for you alone, never shown to anyone on the slate, and removed when you remove the agent.
                     </Typography>
+                    {card?.accessLinks && <VendorLinks links={card.accessLinks} vendor={card.id} lead="See or end this access later:" sx={{ mt: 0.5 }} />}
                   </Box>
                 )}
                 {plan.method === 'oauth' && card?.orgDomain && (
@@ -827,6 +830,7 @@ export default function InviteWalkthrough({ open, onClose, shareId = null, slate
                         <Button type="submit" variant={plan.method === 'key' ? 'contained' : 'outlined'} disabled={!key.trim()} data-invite-use-key="" sx={{ flexShrink: 0, px: 2 }}>Use key</Button>
                       </Box>
                     )}
+                    {showKey && card?.keyLinks && <VendorLinks links={card.keyLinks} vendor={card.id} sx={{ mt: 0.75 }} />}
                   </Box>
                 )}
               </Box>

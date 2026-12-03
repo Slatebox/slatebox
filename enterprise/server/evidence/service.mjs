@@ -17,6 +17,9 @@
 //   fields                    what the person enters to connect: [{ id, label, secret?, required?,
 //                             help?, options?: [{ id, name }], placeholder? }]. Secret fields are
 //                             sealed in the vault (address evidence://<id>) and never leave the server.
+//   links                     where in the tool the key is made and the tool's own page about it:
+//                             [{ label, href }], https only (api/common/vendor-links.mjs); shown
+//                             beside Connect, each in a new tab
 //   accept, maxBytes          the file types the tool takes, best first, and its size limit
 //   target                    { label, list (whether listTargets exists), hint, parse(raw) → id|null }
 //   hosts(config)             the only hostnames the server calls for this connection
@@ -42,6 +45,7 @@
 import { randomBytes } from 'node:crypto'
 import { DestinationRefused, refuse, vendorWords } from './http.mjs'
 import { EvidenceRefused, evidenceBundleFor, evidenceBundlesReady } from '/server/evidence/bundles.mjs'
+import { safeVendorLinks } from '/imports/api/common/vendor-links.mjs'
 
 export const EVIDENCE_LIMITS = Object.freeze({ timeoutMs: 30000, uploadTimeoutMs: 90000, targets: 500, sentRows: 50 })
 const ID = /^[a-z][a-z0-9-]{1,30}$/
@@ -63,6 +67,7 @@ export function publicShape(c) {
     maxBytes: c.maxBytes || null,
     target: { label: c.target?.label || 'Control', list: Boolean(c.listTargets), hint: c.target?.hint || '' },
     checks: c.auth !== 'apiKey' && c.auth !== 'clientCredentials' ? true : Boolean(c.verify),
+    links: safeVendorLinks(c.links),
     ...(c.setup && { setup: c.setup }),
   }
 }

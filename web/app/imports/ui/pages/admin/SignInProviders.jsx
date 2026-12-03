@@ -84,7 +84,7 @@ function Provider({ provider, canStoreSecrets, onChanged }) {
         <Typography variant="body2" color="text.secondary">{SOURCE[provider.source]}</Typography>
       </Box>
       <Typography variant="body2" color="text.secondary">
-        Register the app at <Link href={provider.console.url} target="_blank" rel="noopener">{provider.console.label}</Link>. {NOTES[provider.service]}
+        Register the app at <Link href={provider.console.url} target="_blank" rel="noopener noreferrer">{provider.console.label}</Link>. {NOTES[provider.service]}
       </Typography>
       <Box>
         <Typography variant="body2" sx={{ fontWeight: 600 }}>Redirect address to register</Typography>

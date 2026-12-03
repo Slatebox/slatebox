@@ -14,6 +14,7 @@ import MenuItem from '@mui/material/MenuItem'
 import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
 import VendorLogo from '/imports/ui/components/VendorLogo.jsx'
+import VendorLinks from '/imports/ui/components/VendorLinks.jsx'
 import { enterpriseSlots } from '/imports/api/client/enterprise-slots.mjs'
 import { followSignIn, openSignInWindow } from './signin'
 
@@ -74,6 +75,7 @@ function ConnectForm({ tool, onDone, onCancel }) {
           value={values[f.id]} helperText={f.help} onChange={(e) => setValues((v) => ({ ...v, [f.id]: e.target.value }))}
           inputProps={{ spellCheck: false, 'data-compliance-field': f.id }} />
       )))}
+      <VendorLinks links={tool.links} vendor={tool.id} />
       <Typography variant="caption" color="text.secondary">
         {tool.checks ? `Slatebox checks it with ${tool.name}, then keeps it sealed on the server.` : `Slatebox keeps it sealed on the server; ${tool.name} has no way to check it ahead of time, so your first send does.`} It is never shown again.
       </Typography>
@@ -150,6 +152,7 @@ function ToolRow({ tool, onChanged }) {
         </Box>
       )}
       {note && <Typography role="status" variant="body2" sx={{ mt: 0.75 }}>{note}</Typography>}
+      {note && (tool.auth === 'delegate' || tool.auth === 'oauth') && !tool.connected && <VendorLinks links={tool.links} vendor={tool.id} sx={{ mt: 0.5 }} />}
     </Box>
   )
 }

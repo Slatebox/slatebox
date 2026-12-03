@@ -14,7 +14,7 @@
 // implementation are not in OneTrust's public reference, and there is no documented list of
 // control implementations to pick from (the person pastes the implementation's id).
 import { UUID, idFrom, multipart, refuse } from '../http.mjs'
-import { MB, PDF, ZIP, bearer, clientCredentials, clientIdField, clientSecretField, describe, hostOf, originOf } from './common.mjs'
+import { MB, PDF, ZIP, bearer, clientCredentials, clientIdField, clientSecretField, describe, hostOf, originOf, link } from './common.mjs'
 
 const HOSTS = ['onetrust.com', 'onetrust.eu']
 
@@ -26,9 +26,14 @@ export const onetrust = Object.freeze({
   configure: (s) => s || {},
   fields: [
     { id: 'host', label: 'OneTrust address', placeholder: 'app.onetrust.com', help: 'The address you open OneTrust at.' },
-    clientIdField('In OneTrust: Settings › Access Management › Client Credentials (scopes Attachment and Control).'),
+    clientIdField('In OneTrust: Global Settings › Access Management › Client Credentials (scopes Attachment and Control).'),
     clientSecretField(),
   ],
+  // The OneTrust address is each customer's own (app, app-eu, app-uk, app-apac, …): its docs, no deep link.
+  links: Object.freeze([
+    link('OneTrust API quick start', 'https://developer.onetrust.com/onetrust/reference/quick-start-guide'),
+    link('OneTrust client credentials', 'https://developer.onetrust.com/onetrust/reference/oauth-20'),
+  ]),
   accept: [PDF, ZIP],
   maxBytes: 64 * MB,
   target: { label: 'Control implementation', hint: 'Paste the control implementation\'s id (or its address) from OneTrust.', parse: (raw) => idFrom(raw, UUID, { hosts: HOSTS }) },

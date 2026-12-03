@@ -21,13 +21,15 @@ export const auditboard = Object.freeze({
   name: 'AuditBoard',
   auth: 'clientCredentials',
   unconfirmed: 'AuditBoard\'s API reference is not public.',
+  // No links: AuditBoard publishes no API page to link, and its address is each customer's own.
+  links: Object.freeze([]),
   configure(s) {
     if (!s || !PATH.test(s.tokenPath || '') || !PATH.test(s.attachmentsPath || '')) return null
     return { tokenPath: s.tokenPath, attachmentsPath: s.attachmentsPath, attachableType: typeof s.attachableType === 'string' && /^[A-Za-z]{1,40}$/.test(s.attachableType) ? s.attachableType : 'Control' }
   },
   fields: [
     { id: 'host', label: 'AuditBoard address', placeholder: 'yourcompany.auditboardapp.com' },
-    clientIdField('In AuditBoard (an admin): API settings › OAuth clients.'),
+    clientIdField('In AuditBoard (an admin): API settings › OAuth clients. AuditBoard\'s API docs are not public: ask your AuditBoard admin.'),
     clientSecretField(),
   ],
   accept: [PDF],

@@ -11,7 +11,7 @@
 // monitor's address or details in Sprinto). Sprinto documents no read call either, so nothing can
 // check the token before the first send: the connection shows as not checked until then.
 import { idFrom, multipart, refuse } from '../http.mjs'
-import { MB, PDF, ZIP, keyField } from './common.mjs'
+import { MB, PDF, ZIP, keyField, link } from './common.mjs'
 
 const PK = /^[A-Za-z0-9_-]{1,64}$/
 export const SPRINTO_UPLOAD = 'https://app.sprinto.com/api/v1/uploadEvidence'
@@ -20,7 +20,12 @@ export const sprinto = Object.freeze({
   id: 'sprinto',
   name: 'Sprinto',
   auth: 'apiKey',
-  fields: [keyField('API token', 'In Sprinto: Settings › Developer API › generate a token (an Admin\'s).')],
+  fields: [keyField('API token', 'In Sprinto (an Admin): Settings › Developer API › Generate API key.')],
+  links: Object.freeze([
+    link('Open Sprinto', 'https://app.sprinto.com'),
+    link('Sprinto: Developer API', 'https://docs.sprinto.com/settings/developer-api'),
+    link('Sprinto API docs', 'https://developer.sprinto.com/'),
+  ]),
   accept: [PDF, ZIP],
   maxBytes: 10 * MB,
   target: { label: 'Control or check', hint: 'Paste the PK of the control or workflow check (from its address or its details in Sprinto).', parse: (raw) => idFrom(raw, PK, { hosts: ['sprinto.com'] }) },

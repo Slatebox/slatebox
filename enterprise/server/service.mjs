@@ -53,6 +53,7 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { sameAgentName } from '/imports/api/common/agent-mention.mjs'
 import { secretInPath, secretInPathSentence } from '/imports/api/common/library-model.mjs'
+import { safeVendorLinks } from '/imports/api/common/vendor-links.mjs'
 import { canonicalAddress, cardFor, DEAD_HOSTS, GALLERY, INVITE_CARDS, lookalikeHost, retiredFor, writesAddress } from '../common/gallery.mjs'
 import { checkMcpUrl, McpFetchRefused } from './mcp-fetch.mjs'
 import { SignInNeeded } from './credentials.mjs'
@@ -852,7 +853,7 @@ export function createConnectorService({
         id, name, url: url || null, job, lands, try: tryThis, featured: Boolean(featured), signIn: signIn || null, keyHint: keyHint || null, cost: cost || '', group: group || null,
         ...(Array.isArray(keywords) && keywords.length && { keywords: keywords.slice(0, 12) }),
         // A card each team runs at its own address (n8n): what to paste under Custom, never a pattern.
-        ...(ownAddress && { ownAddress: { label: ownAddress.label, example: ownAddress.example, help: ownAddress.help } }),
+        ...(ownAddress && { ownAddress: { label: ownAddress.label, example: ownAddress.example, help: ownAddress.help, links: safeVendorLinks(ownAddress.links) } }),
         ...(alwaysAsk && { alwaysAsk: true }),
         // A card someone suggested and an administrator approved (the library's review queue): the dialog marks it Community.
         ...(origin === 'community' && { origin, ...(homepage && { homepage }), ...(sharedBy && { sharedBy }) }),

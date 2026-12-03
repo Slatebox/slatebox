@@ -12,7 +12,7 @@
 // list call: the person copies the evidence item's API Route (Evidence Repository › API Route).
 import { randomUUID } from 'node:crypto'
 import { idFrom } from '../http.mjs'
-import { MB, PDF, bearer, clientCredentials, clientIdField, clientSecretField } from './common.mjs'
+import { MB, PDF, bearer, clientCredentials, clientIdField, clientSecretField, link } from './common.mjs'
 
 const EXTERNAL_ID = /^[A-Za-z0-9_-]{1,100}$/
 export const STRIKE_GRAPH = Object.freeze({ token: 'https://login.grc.strikegraph.com/oauth/token', api: 'https://api.grc.strikegraph.com', audience: 'urn:sg:public-api' })
@@ -22,9 +22,13 @@ export const strikegraph = Object.freeze({
   name: 'Strike Graph',
   auth: 'clientCredentials',
   fields: [
-    clientIdField('In Strike Graph: Integration Manager › Public Evidence API.'),
+    clientIdField('In Strike Graph: Integration Manager › Public Evidence API › Connect. The secret is shown once.'),
     clientSecretField(),
   ],
+  // Strike Graph prints no deep link to its Integration Manager: its help page.
+  links: Object.freeze([
+    link('Strike Graph: Evidence API', 'https://help.strikegraph.com/en/articles/12239042-evidence-api'),
+  ]),
   accept: [PDF],
   maxBytes: 10 * MB,
   target: { label: 'Evidence item', hint: 'In Strike Graph, open the evidence item, click API Route and paste it here (or its id).', parse: (raw) => idFrom(raw, EXTERNAL_ID, { hosts: ['strikegraph.com'], after: 'evidence' }) },

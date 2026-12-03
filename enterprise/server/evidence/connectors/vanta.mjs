@@ -10,6 +10,7 @@
 //                        document's link or id (Vanta's API has no call that lists documents)
 //   sent               → vanta.sent: Vanta's own history (vantaDeliveries), so a send is kept once
 // Connecting stays on the Vanta card (Connect Vanta opens Vanta's page in the person's region).
+import { link } from './common.mjs'
 
 export function vantaDestination(service) {
   return Object.freeze({
@@ -17,6 +18,11 @@ export function vantaDestination(service) {
     name: 'Vanta',
     auth: 'delegate',
     fields: [],
+    // Vanta has app.vanta.com, app.eu.vanta.com and app.aus.vanta.com; it prints no page to end an app's access.
+    links: Object.freeze([
+      link('Vanta regions and sign-in', 'https://help.vanta.com/en/articles/14667543-vanta-eu-and-aus-regions-sign-in-integrations-and-data-residency'),
+      link('How Vanta connects apps', 'https://developer.vanta.com/docs/oauth-flow'),
+    ]),
     accept: ['application/pdf'],
     maxBytes: null,
     target: { label: 'Document', hint: 'Paste the link to the document in Vanta (open it in Vanta and copy the address), or its id.' },

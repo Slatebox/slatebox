@@ -12,6 +12,8 @@ import ToggleButtonGroup from '@mui/material/ToggleButtonGroup'
 import Typography from '@mui/material/Typography'
 import Alert from '@mui/material/Alert'
 import CONSTANTS from '../../../api/common/constants'
+import { modelKeyLinks } from '../../../api/common/vendor-links.mjs'
+import VendorLinks from '../VendorLinks'
 
 // Own AI and Daily keys, for a person or (admins) their team. Keys are encrypted on the
 // server and only the last four characters come back.
@@ -89,6 +91,7 @@ export default function OwnKeys({ owner = 'me', onChange }) {
             </>
           )}
           <TextField fullWidth margin="dense" type="password" autoComplete="off" label={provider === 'openai-compatible' ? 'Key (if your model needs one)' : 'Key'} value={key} onChange={e => setKey(e.target.value)} />
+          <VendorLinks links={modelKeyLinks(provider)} vendor={provider} />
           {error && <Alert severity="warning" sx={{ mt: 1 }}>{error}</Alert>}
         </DialogContent>
         <DialogActions>

@@ -16,6 +16,8 @@ import Stack from '@mui/material/Stack'
 import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
 import { ReasonDialog } from './ReasonDialog'
+import VendorLinks from '../../../components/VendorLinks'
+import { modelKeyLinks } from '../../../../api/common/vendor-links.mjs'
 import { addablePresets, checkResultText, keyAddedText, keyFormDefaults, keyStatusText, lastTestText, lastUsedText, parseHeaders, priceText, providerFormDefaults, providerSubtitle } from './catalog-view.mjs'
 
 // Admin › AI control › Providers and keys: every model provider this server talks to (Meta (Muse),
@@ -80,6 +82,7 @@ function AddProvider({ open, presets, onClose, onDone }) {
           />
           {other && <TextField label="Extra headers (nothing secret)" value={form.headers} onChange={set('headers')} multiline minRows={2} placeholder="x-client: slatebox" />}
           <TextField label="Key" type="password" autoComplete="new-password" value={form.apiKey} onChange={set('apiKey')} helperText="Stored encrypted on this server. Slatebox never shows it again. It is tested after saving." />
+          <VendorLinks links={modelKeyLinks(form.preset)} vendor={form.preset} />
           {(preset.models || []).length > 0 && (
             <Box>
               <Typography variant="body2" color="text.secondary">Models to add</Typography>
@@ -163,6 +166,7 @@ function KeyDialog({ open, onClose, onDone }) {
         <Stack spacing={2} sx={{ mt: 1 }}>
           <Typography variant="body2">1. Paste the new key</Typography>
           <TextField label={provider.keyLabel || 'Key'} type="password" autoComplete="new-password" value={form.apiKey} onChange={set('apiKey')} autoFocus />
+          <VendorLinks links={modelKeyLinks(provider.preset || provider.id)} vendor={provider.preset || provider.id} />
           {needsModel && <TextField label={provider.modelLabel} value={form.model} onChange={set('model')} />}
           <Box>
             <Typography variant="body2">2. Test it</Typography>

@@ -7,9 +7,9 @@
 //             evidenceDate (yyyy/mm/dd), description
 //   headers   Authorization: <API key> (most of TrustCloud's examples send the key alone, some with
 //             Bearer: a 401 is tried once with Bearer), x-trustcloud-api-version: 1
-// The key comes from TrustCloud's API Access page (or its support).
+// The key comes from TrustCloud's Integrations › API Access page (Compliance Admins; getting-started guide, read 2026-12-02).
 import { UUID, multipart, idFrom } from '../http.mjs'
-import { PDF, describe, keyField } from './common.mjs'
+import { PDF, describe, keyField, link } from './common.mjs'
 
 const API = 'https://api.trustcloud.ai'
 const day = (at) => new Date(at).toISOString().slice(0, 10).replace(/-/g, '/')
@@ -18,7 +18,12 @@ export const trustcloud = Object.freeze({
   id: 'trustcloud',
   name: 'TrustCloud',
   auth: 'apiKey',
-  fields: [keyField('API key', 'In TrustCloud: Settings › API Access (or ask TrustCloud support for one).')],
+  fields: [keyField('API key', 'In TrustCloud (a Compliance Admin): Integrations › API Access › Begin Setup › Configure API Key.')],
+  links: Object.freeze([
+    link('Open TrustCloud', 'https://app.trustcloud.ai/'),
+    link('TrustCloud: API getting started', 'https://community.trustcloud.ai/docs/trustcloud-api/guides/getting-started/'),
+    link('TrustCloud API docs', 'https://api.trustcloud.ai/documentation'),
+  ]),
   accept: [PDF],
   maxBytes: null,
   // The test's id (a UUID), not its slug (testId, such as change-management): the address needs the id.

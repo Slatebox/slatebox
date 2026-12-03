@@ -73,12 +73,16 @@ only when you send one. It reads nothing else there and changes nothing else.
    Vanta's API has no way for an integration to list your documents.
 4. In Vanta, check the file and submit the document.
 
+Links: [Vanta regions and sign-in](https://help.vanta.com/en/articles/14667543-vanta-eu-and-aus-regions-sign-in-integrations-and-data-residency)
+(app.vanta.com, app.eu.vanta.com, app.aus.vanta.com) · [How Vanta connects apps](https://developer.vanta.com/docs/oauth-flow).
+
 **Integrations › Vanta evidence › Disconnect** ends Slatebox's access at Vanta at once. Files you
 sent stay in Vanta.
 
 ### Drata
 
-1. In Drata: **Settings › API Keys › Create API Key**, with access to evidence and controls. Someone
+1. In [Drata](https://app.drata.com) (an admin): **Settings › API Keys › Create API Key**, with
+   access to evidence and controls. Drata shows the key once. Someone
    in your company must have accepted Drata's API terms; until then Drata refuses every call and
    Slatebox says so.
 2. In Slatebox: paste the key and pick the region your Drata account is in (North America, Europe or
@@ -86,44 +90,55 @@ sent stay in Vanta.
 3. Slatebox uploads the file, then adds it to Drata's evidence library linked to the control you
    picked, renewed yearly.
 
+Links: [Drata: making an API key](https://help.drata.com/en/articles/6695964-drata-public-api) ·
+[Drata API docs](https://developers.drata.com/docs/). Drata publishes no Europe or Asia-Pacific app
+address: open Drata where you always do.
+
 ### Sprinto
 
-1. In Sprinto (as an Admin): **Settings › Developer API**, generate a token.
+1. In [Sprinto](https://app.sprinto.com) (as an Admin): **Settings › Developer API › Generate API
+   key** ([Sprinto's guide](https://docs.sprinto.com/settings/developer-api), [API docs](https://developer.sprinto.com/)).
 2. In Slatebox: paste the token. Sprinto offers no call to check it, so the first send does.
 3. To send, paste the PK of the control or workflow check (from its address or its details in
    Sprinto). A workflow check must be active, with no reviewer assigned.
 
 ### Strike Graph
 
-1. In Strike Graph: **Integration Manager › Public Evidence API** gives a client id and secret (your
-   plan must include it). It needs permission to create attachments.
+1. In Strike Graph: **Integration Manager › Public Evidence API › Connect** gives a client id and
+   secret (your plan must include it; the secret is shown once). It needs permission to create
+   attachments. [Strike Graph's guide](https://help.strikegraph.com/en/articles/12239042-evidence-api).
 2. To send, open the evidence item in **Evidence Repository**, click **API Route** and paste it.
    Strike Graph takes PDFs, not ZIP files, and 50 requests a minute.
 
 ### Oneleet
 
-1. In Oneleet (a Tenant Admin): make a service key with **Write evidence** and **Read controls**. It
-   lasts 90 days by default; connect again with a new one when it ends.
+1. In [Oneleet](https://app.oneleet.com/) (a Tenant Admin): **Settings › API › Manage API keys ›
+   New service key**, with **Write evidence** and **Read controls**. It lasts 90 days by default;
+   connect again with a new one when it ends. [Oneleet's guide](https://docs.oneleet.com/api-and-mcp/service-keys-and-mcp/).
 2. In Slatebox: paste the key. Slatebox reads its workspace and checks it may add evidence (the
    tenant id is optional).
 3. Pick the control from the list. The file is added as evidence on it.
 
 ### TrustCloud
 
-1. Get an API key from TrustCloud's **API Access** page (or TrustCloud support).
+1. In [TrustCloud](https://app.trustcloud.ai/) (a Compliance Admin): **Integrations › API Access ›
+   Begin Setup › Configure API Key** ([TrustCloud's guide](https://community.trustcloud.ai/docs/trustcloud-api/guides/getting-started/)).
 2. Pick the test from the list (or paste its id, the long id with dashes, not its short name). The
    file is added as its evidence, dated the day the version was signed off.
 
 ### Comp AI
 
-1. In Comp AI: **Settings › API keys**, with evidence create (and task read, for the list). Comp AI
+1. In Comp AI: **Settings › API keys** ([Comp AI's guide](https://www.trycomp.ai/docs/api-reference/organization/create-api-key)),
+   with evidence create (and task read, for the list). Comp AI
    records an upload as a person, so also paste your own user id (`usr_…`).
 2. To send, pick the task from the list, or paste its id (`tsk_…`) or its address.
 
 ### Probo
 
-Probo runs as Probo Cloud or on your own server. Paste the address you open Probo at and an API
-token from your profile. Slatebox checks both with Probo. To send, paste the internal control's id.
+Probo runs as Probo Cloud (`https://us.probo.com` or `https://eu.probo.com`) or on your own server.
+Paste the address you open Probo at and a token from your account menu in Probo (**Create token**;
+Probo shows it once: [Probo's guide](https://www.probo.com/docs/api/mcp/authentication)). Slatebox
+checks both with Probo. To send, paste the internal control's id.
 
 ### Hyperproof, OneTrust and AuditBoard (turned on by your server's admin)
 
@@ -132,15 +147,18 @@ address, OneTrust leaves out how a file is tied to a control implementation, and
 its reference only to customers. They show once your server's admin has checked them against a real
 account and turned them on (see [For admins](#for-admins)).
 
-- **Hyperproof:** an admin turns on M2M API access, then **Settings › API Clients › New**. Paste
+- **Hyperproof:** an admin turns on M2M API access, then **Settings › API clients › Service account
+  › New** ([Hyperproof's guide](https://help.hyperproof.app/en/articles/14303587-enabling-m2m-api-authentication)). Paste
   the client id and secret and pick the region (United States, Europe or Hyperproof Gov). Files go
   to the control as proof. Until it is turned on, attach the PDF by hand, or save it to a Google
   Drive, Dropbox or Box folder and use Zapier's "new file in folder → **Hyperproof › Upload Proof to
   Control**" Zap.
-- **OneTrust:** **Settings › Access Management › Client Credentials**, with the Attachment and
+- **OneTrust:** **Global Settings › Access Management › Client Credentials**
+  ([OneTrust's guide](https://developer.onetrust.com/onetrust/reference/quick-start-guide)), with the Attachment and
   Control scopes. Paste your OneTrust address, the client id and secret. To send, paste the control
   implementation's id; the file is uploaded and attached to it.
-- **AuditBoard:** an admin makes an OAuth client. Paste your AuditBoard address
+- **AuditBoard:** an admin makes an OAuth client (AuditBoard's API docs are not public: ask your
+  AuditBoard admin). Paste your AuditBoard address
   (`<company>.auditboardapp.com`), the client id and secret, and the control's id to send.
 
 ### Thoropass (one click, coming with its partner program)

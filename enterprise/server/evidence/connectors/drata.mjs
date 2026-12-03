@@ -14,7 +14,7 @@
 //             required; S3_FILE is the type for a fileKey from /evidence-files)   → { id }
 //   limits    50 MB a file (PDF, ZIP and more); 500 requests a minute per address.
 import { idFrom, isoDay, multipart, refuse } from '../http.mjs'
-import { MB, PDF, ZIP, bearer, describe, keyField, titleOf } from './common.mjs'
+import { MB, PDF, ZIP, bearer, describe, keyField, link, titleOf } from './common.mjs'
 
 export const DRATA_REGIONS = Object.freeze({
   na: Object.freeze({ name: 'North America', host: 'public-api.drata.com' }),
@@ -29,10 +29,17 @@ export const drata = Object.freeze({
   name: 'Drata',
   auth: 'apiKey',
   fields: [
-    keyField('API key', 'In Drata: Settings › API Keys › Create API Key, with access to evidence and controls.'),
+    keyField('API key', 'In Drata (an admin): Settings › API Keys › Create API Key, with access to evidence and controls. Drata shows it once.'),
     { id: 'region', label: 'Region', options: Object.entries(DRATA_REGIONS).map(([id, r]) => ({ id, name: r.name })), help: 'Where your Drata account is. A key works only in its own region.' },
     { id: 'workspaceId', label: 'Workspace id', required: false, help: 'Leave empty to use your first workspace.' },
   ],
+  // Drata prints no deep link to API Keys, and its Europe and Asia-Pacific app addresses are not
+  // published: the app home (North America) and the docs.
+  links: Object.freeze([
+    link('Open Drata', 'https://app.drata.com'),
+    link('Drata: making an API key', 'https://help.drata.com/en/articles/6695964-drata-public-api'),
+    link('Drata API docs', 'https://developers.drata.com/docs/'),
+  ]),
   accept: [PDF, ZIP],
   maxBytes: 50 * MB,
   target: { label: 'Control', hint: 'Pick a control in Drata, or paste its id or its address.', parse: (raw) => idFrom(raw, NUMBER, { hosts: ['drata.com'], after: 'controls' }) },

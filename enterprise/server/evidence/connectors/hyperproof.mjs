@@ -13,7 +13,7 @@
 // address. The one used here is Hyperproof's accounts host for each region; an operator may enter
 // another (settings.connectors.evidence.hyperproof.tokenUrl.<region>).
 import { multipart, refuse } from '../http.mjs'
-import { PDF, ZIP, bearer, clientCredentials, clientIdField, clientSecretField } from './common.mjs'
+import { PDF, ZIP, bearer, clientCredentials, clientIdField, clientSecretField, link } from './common.mjs'
 
 export const HYPERPROOF_REGIONS = Object.freeze({
   us: Object.freeze({ name: 'United States', api: 'https://api.hyperproof.app', token: 'https://accounts.hyperproof.app/oauth/token' }),
@@ -34,10 +34,15 @@ export const hyperproof = Object.freeze({
   unconfirmed: 'Hyperproof\'s public pages do not name the token address or the proof upload\'s fields.',
   configure: (s) => s || {},
   fields: [
-    clientIdField('In Hyperproof: an admin turns on M2M API access, then Settings › API Clients › New (with access to controls and proof).'),
+    clientIdField('In Hyperproof: an admin turns on M2M API access, then Settings › API clients › Service account › New (with access to controls and proof). The secret is shown once.'),
     clientSecretField(),
     { id: 'region', label: 'Region', options: Object.entries(HYPERPROOF_REGIONS).map(([id, r]) => ({ id, name: r.name })) },
   ],
+  // Hyperproof prints no deep link to API clients, nor app addresses per region: its docs.
+  links: Object.freeze([
+    link('Hyperproof: turning on API clients', 'https://help.hyperproof.app/en/articles/14303587-enabling-m2m-api-authentication'),
+    link('Hyperproof API docs', 'https://developer.hyperproof.app/'),
+  ]),
   accept: [PDF, ZIP],
   maxBytes: null,
   target: { label: 'Control', hint: 'Pick a control in Hyperproof, or paste its id.', parse: (raw) => (typeof raw === 'string' && CONTROL.test(raw.trim()) ? raw.trim() : null) },
