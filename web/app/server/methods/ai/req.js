@@ -8,7 +8,7 @@ import { aiRequestGate, chargeProviderCall, currentAIAction } from '../../meteri
 import { resolveRequestConnection } from './ai-settings'
 import { connectionFetch } from './endpoint-policy.mjs'
 import { connectionRequest } from './connection-request.mjs'
-import { answerShape, answersAsJson, chargesUnanswered } from './answer-mode.mjs'
+import { answerShape, answersAsJson } from './answer-mode.mjs'
 import { carriesImages, featureTitle, surfaceFor } from './connections.mjs'
 import { chosenShapeAbort } from './shape-abort.mjs'
 import { aiDeadlineMessage } from './ai-deadline.mjs'
@@ -349,8 +349,8 @@ async function requestFromProvider({ prompts, system, maxSize, userId: askedFor,
       if (!responseError) break
 
       const errorCode = responseError.code
-      // no answer (or a gateway's upstream timeout) may still have been billed; an error status was not (answer-mode.mjs)
-      if (chargesUnanswered(responseStatus)) {
+      // a 5xx (or no status) after the request went out may still have been billed
+      if (typeof responseStatus !== 'number' || responseStatus >= 500) {
         const charged = await chargeUnansweredAttempt({ provider, model, unpaid: aiOpts.unpaid })
         if (charged.stop) return { abort: true, abortMessage: charged.abortMessage, fallbackBlocked: true, provider, model }
       }

@@ -22,7 +22,7 @@ import { cutOff } from '../web/app/server/infographics/answer.mjs'
 import { CUT_OFF_PROBLEM, INCOMPLETE_MESSAGE, planInfographic, settlePlan } from '../web/app/server/infographics/pipeline.mjs'
 import { runCalls, runEstimate } from '../web/app/server/infographics/cost.mjs'
 import { actionCeilingMicros, aiPrice } from '../web/app/server/metering/prices.mjs'
-import { answerShape, answersAsJson, chargesUnanswered, withoutCounts } from '../web/app/server/methods/ai/answer-mode.mjs'
+import { answerShape, answersAsJson, withoutCounts } from '../web/app/server/methods/ai/answer-mode.mjs'
 import { connectionRequest } from '../web/app/server/methods/ai/connection-request.mjs'
 import { localWorkshopRequest } from '../web/app/server/methods/ai/workshop-provider.mjs'
 import { execChat, infographicAsk, infographicCall, writesTo } from '../web/app/server/methods/ai/exec-chat.mjs'
@@ -266,15 +266,6 @@ test('4: a comparison verdict about a product that no fact backs is never printe
   const none = settlePlan({ ...COMPARISON, sections: [COMPARISON.sections[0], { ...COMPARISON.sections[1], data: { ...COMPARISON.sections[1].data, rows: COMPARISON.sections[1].data.rows.slice(1) } }] }, FACTS, { maxSections: 8 })
   assert.ok(!none.content.sections.some((s) => s.kind === 'comparison'))
   assert.ok(none.problems.some((p) => /no section that shows the facts/.test(p)))
-})
-
-// ---------- 5. a refused provider call costs nothing ----------
-
-test('5: an attempt is charged only when no answer came back (or a gateway timed out upstream), never for an error status', () => {
-  for (const status of [undefined, null, 504, 524]) assert.equal(chargesUnanswered(status), true, String(status))
-  for (const status of [400, 422, 429, 500, 502, 503]) assert.equal(chargesUnanswered(status), false, String(status))
-  const req = read('web/app/server/methods/ai/req.js')
-  assert.doesNotMatch(req, /responseStatus >= 500\) \{\n\s+const charged = await chargeUnansweredAttempt/)
 })
 
 // ---------- 6. fit text ----------

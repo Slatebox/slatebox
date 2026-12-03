@@ -34,17 +34,3 @@ export function withoutCounts(schema) {
   if (!schema || typeof schema !== 'object') return schema
   return Object.fromEntries(Object.entries(schema).filter(([key]) => !COUNT_KEYS.has(key)).map(([key, value]) => [key, withoutCounts(value)]))
 }
-
-// Gateways that answer for an upstream that timed out after it may have generated (504, Cloudflare's 524).
-const UPSTREAM_TIMEOUTS = new Set([504, 524])
-
-/**
- * Whether an attempt that got no usage back is charged one call's worth (context.mjs chargeProviderCall). Only one
- * that got no answer at all (a timeout, a dropped connection) or a gateway's upstream timeout may have been billed: a
- * provider that answered with an error status refused the request and billed nothing. G1 run 2 (2026-12-03): Gemini's
- * schema refusals came back as HTTP 500 and each was charged about $0.045 (cost, no charge) into the spend totals,
- * until the Pro member's next run could not be held.
- */
-export function chargesUnanswered(responseStatus) {
-  return typeof responseStatus !== 'number' || UPSTREAM_TIMEOUTS.has(responseStatus)
-}
