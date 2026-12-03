@@ -83,6 +83,9 @@ export function contentHeld(content) {
   return words.length > 1 ? `${words.slice(0, -1).join(', ')} and ${words.at(-1)}` : words[0] || ''
 }
 
+/** What the conversation's reply and the picker say was left out to fit one page ('' when nothing was). */
+export const leftOutLine = (picker) => (typeof picker?.leftOut === 'string' ? picker.leftOut.trim() : '')
+
 /** The card's heading and the line under it. content: the plan's, for a page with no numbers (what it will use instead). */
 export function factSheetWords(rows, content = null) {
   const flagged = rows.filter((row) => row.flagged).length

@@ -41,17 +41,52 @@ function steps(content) {
 
 function apply(content, step) {
   const s = content.sections[step.drop ?? step.trim]
-  if (step.drop !== undefined) return { content: { ...content, sections: content.sections.filter((_, i) => i !== step.drop) }, said: `section ${s.id}` }
-  const list = s.data[step.key]
-  const label = String(list[list.length - 1]?.label ?? '').slice(0, 40)
-  const trimmed = { ...s, data: { ...s.data, [step.key]: list.slice(0, -1) } }
-  return { content: { ...content, sections: content.sections.map((x, i) => (i === step.trim ? trimmed : x)) }, said: `${label ? `"${label}"` : 'an item'} from ${s.id}` }
+  if (step.drop !== undefined) return { content: { ...content, sections: content.sections.filter((_, i) => i !== step.drop) }, left: { section: s } }
+  const trimmed = { ...s, data: { ...s.data, [step.key]: s.data[step.key].slice(0, -1) } }
+  return { content: { ...content, sections: content.sections.map((x, i) => (i === step.trim ? trimmed : x)) }, left: { from: s.id, key: step.key } }
+}
+
+// ---------- what was left out, in plain words (never an id) ----------
+
+// A section with no heading is named by what it shows; an item by what its list holds.
+const SECTION_WORDS = Object.freeze({
+  stat: 'a set of figures', bar: 'a bar chart', ring: 'a ring chart', segmented: 'a breakdown', process: 'a list of steps',
+  timeline: 'a timeline', comparison: 'a comparison', funnel: 'a funnel', callout: 'a side note', legend: 'the legend',
+})
+const ITEM_WORDS = Object.freeze({ steps: ['step', 'steps'], events: ['event', 'events'], stages: ['stage', 'stages'], rows: ['row', 'rows'], items: ['item', 'items'] })
+const clean = (words) => String(words ?? '').replace(/\s+/g, ' ').trim().slice(0, 80)
+/** A section in the person's words: its heading as written, else what it shows. */
+export const sectionWords = (section) => clean(section?.heading) || SECTION_WORDS[section?.kind] || 'a section'
+
+/**
+ * What fit left out, in page order: whole sections by their headings, and the items cut from a section that stays as
+ * a count ("2 steps from The steps"). → [phrase] ([] when nothing was left out)
+ */
+export function leftOutList(original, left, kept) {
+  const order = new Map((original?.sections || []).map((s, i) => [s.id, i]))
+  const keptIds = new Set((kept?.sections || []).map((s) => s.id))
+  const phrases = []
+  for (const s of left.filter((l) => l.section).map((l) => l.section)) phrases.push({ at: order.get(s.id) ?? 0, words: sectionWords(s) })
+  const cut = new Map()
+  for (const l of left) if (l.from && keptIds.has(l.from)) cut.set(l.from, { key: l.key, n: (cut.get(l.from)?.n || 0) + 1 })
+  for (const [id, { key, n }] of cut) {
+    const section = original.sections[order.get(id)]
+    const [one, many] = ITEM_WORDS[key] || ITEM_WORDS.items
+    phrases.push({ at: order.get(id) ?? 0, words: `${n === 1 ? `one ${one}` : `${n} ${many}`} from ${sectionWords(section)}` })
+  }
+  return phrases.sort((a, b) => a.at - b.at).map((p) => p.words)
+}
+
+/** The line the person reads when fit left something out; '' when nothing was. */
+export function leftOutWords(list) {
+  if (!list?.length) return ''
+  return `Left out: ${list.join(', ')}. Ask for a second page to include ${list.length === 1 ? 'it' : 'them'}.`
 }
 
 /**
  * The content, made small enough that every look compiles to at most `max` operations.
  * compileVariants: the compiler's (compile.mjs, or a test's); base: its options; check: { checkContent, maxSections }.
- * → { content, fixed: [what was left out, in plain words], fits, operations }
+ * → { content, fixed: [what was left out, in plain words], leftOut: [phrase], fits, operations }
  */
 export function fitOperations(content, compileVariants, base, { max = PLAN_OPERATIONS, checkContent, maxSections } = {}) {
   let current = content
@@ -67,9 +102,10 @@ export function fitOperations(content, compileVariants, base, { max = PLAN_OPERA
     }
     if (!next) break
     current = next.content
-    left.push(next.said)
+    left.push(next.left)
     needed = operationsNeeded(compileVariants, current, base)
   }
-  const fixed = left.length ? [`Left out ${left.join(', ')} so the page fits in ${max} notes.`] : []
-  return { content: current, fixed, fits: needed <= max, operations: needed }
+  const leftOut = leftOutList(content, left, current)
+  const fixed = leftOut.length ? [`${leftOutWords(leftOut)} The page holds ${max} notes.`] : []
+  return { content: current, fixed, leftOut, fits: needed <= max, operations: needed }
 }

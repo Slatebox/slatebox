@@ -14,7 +14,7 @@ import DialogTitle from '@mui/material/DialogTitle'
 import Typography from '@mui/material/Typography'
 import { compile } from '../../../api/common/infographics/compile.mjs'
 import VariantPicker from './VariantPicker.jsx'
-import { drawLooks, useLookInput, withApproved } from './picker-model.mjs'
+import { drawLooks, leftOutLine, useLookInput, withApproved } from './picker-model.mjs'
 
 export default function InfographicLooks({ picker, onUsed, disabled = false }) {
   const [open, setOpen] = useState(false)
@@ -49,6 +49,7 @@ export default function InfographicLooks({ picker, onUsed, disabled = false }) {
           <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
             Every look has the same words and numbers. Use this one places it on the slate as a suggestion you keep or discard.
           </Typography>
+          {leftOutLine(picker) && <Typography variant="body2" role="note" sx={{ mb: 2 }} data-left-out="">{leftOutLine(picker)}</Typography>}
           <VariantPicker
             variants={variants}
             content={content}

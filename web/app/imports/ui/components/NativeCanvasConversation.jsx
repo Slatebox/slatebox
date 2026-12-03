@@ -27,7 +27,7 @@ import FeedbackChatCard from './feedback/FeedbackChatCard'
 import {markAgentKept} from './GuestSaveNudge'
 import {FEEDBACK_WORDS,KINDS as FEEDBACK_KINDS,feedbackDraft,isFeedbackRequest} from '../../api/common/feedback.mjs'
 import {infographicsHere} from '../../api/common/infographics/flag.mjs'
-import {usedLookWords} from './infographics/picker-model.mjs'
+import {leftOutLine,usedLookWords} from './infographics/picker-model.mjs'
 
 // The library (a view inside this conversation) and its cards: the library chunk, loaded on demand.
 const LibraryView=lazy(loadLibrary)
@@ -527,6 +527,8 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
       {!draft.said && (draft.component || draft.mode==='play') && previewKeepSentence(draft) && <Typography variant="body2">{previewKeepSentence(draft)}</Typography>}
       {draft.warnings?.map(w=><Typography variant="body2" key={w.rule} role="note" color="warning.main">{WARNINGS[w.rule]?.(w.count,w)}</Typography>)}
       {/* An infographic's three looks: compare them and use another (placed as a suggestion), only where infographics are on. */}
+      {/* What fitting the infographic on one page left out, never silently (fit.mjs). */}
+      {draft.picker && infographicsHere() && !stale && leftOutLine(draft.picker) && <Typography variant="body2" role="note" data-left-out="">{leftOutLine(draft.picker)}</Typography>}
       {draft.picker && infographicsHere() && !stale && <Suspense fallback={null}><Box sx={{mt:1}}>
         <InfographicLooks picker={draft.picker} disabled={Boolean(busy)} onUsed={index=>{remember({id:draft.id,message:draft.message,reply:usedLookWords(index)});discard()}} />
       </Box></Suspense>}

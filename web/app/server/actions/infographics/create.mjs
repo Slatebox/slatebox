@@ -80,6 +80,7 @@ export default defineAction({
       suggestions: { type: 'array', items: { type: 'object' } },
       operations: { type: 'array', items: { type: 'object' }, description: 'mode preview: the operations it would place.' },
       cost: costOutput,
+      leftOut: { type: 'string', description: 'What was left out so the page fits on one page, in plain words ("Left out: ... Ask for a second page to include them."). Tell the person. Absent when nothing was.' },
       message: { type: 'string' },
     },
     required: ['ok', 'mode', 'shareId', 'outcome', 'notes', 'message'],
@@ -109,10 +110,13 @@ export default defineAction({
     let prompts = []
     let planId = input.planId ?? null
     let cost = null
+    // what fitting the page into one plan left out (pipeline.mjs), said with the result, never silently
+    let leftOut = ''
     if (input.planId !== undefined) {
       const kept = await service.plans.get(principal.userId, input.planId)
       if (!kept) throw problem(404, 'plan_expired', 'That plan is gone (plans are kept 30 minutes). Plan it again.')
       ;({ content, variants, prompts } = kept)
+      leftOut = typeof kept.leftOut === 'string' ? kept.leftOut : ''
       frame ??= kept.frame
     } else if (input.content !== undefined) {
       content = input.content
@@ -125,6 +129,7 @@ export default defineAction({
       planId = made.plan.planId
       prompts = made.plan.prompts
       cost = made.cost
+      leftOut = typeof made.plan.leftOut === 'string' ? made.plan.leftOut : ''
       variants = made.plan.variants.map(({ variantId, styleId, layout, fixes }) => ({ variantId, styleId, layout, fixes }))
     }
     // the person's yes on numbers no source holds; without it they never land. An agent's own content carries no
@@ -153,6 +158,7 @@ export default defineAction({
     const said = landed.body.outcome === 'suggested'
       ? `Suggested "${content.title}" on the slate (${notes} notes) for people to keep or discard.`
       : landed.body.outcome === 'preview' ? `"${content.title}" would place ${notes} notes.` : `Made "${content.title}" (${notes} notes).`
+    const told = leftOut ? `${said} ${leftOut}` : said
     return {
       status: landed.status,
       body: {
@@ -160,7 +166,7 @@ export default defineAction({
         title: content.title, variant: { variantId: picked.variantId, ...look }, notes, planId,
         // the other looks of the plan, so a person can compare them and use another (the conversation's picker)
         ...(planId && variants.length > 1 && { looks: variants.map(({ variantId, styleId, layout, fixes }) => ({ variantId, styleId, layout, fixes: fixes || [] })) }),
-        ...(landed.body.suggestions && { suggestions: landed.body.suggestions }), ...(ctx.mode === 'preview' && { operations }), ...(cost && { cost }), message: said,
+        ...(landed.body.suggestions && { suggestions: landed.body.suggestions }), ...(ctx.mode === 'preview' && { operations }), ...(cost && { cost }), ...(leftOut && { leftOut }), message: told,
       },
     }
   },

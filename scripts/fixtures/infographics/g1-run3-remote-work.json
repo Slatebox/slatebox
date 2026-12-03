@@ -1,0 +1,413 @@
+{
+ "v": 1,
+ "title": "The Hybrid Norm: Remote Work Trends in 2026",
+ "subtitle": "Insights from knowledge workers across North America and Europe in 2026.",
+ "kicker": "The State of Workspace Flexibility",
+ "keyMessage": "Remote work is now deeply entrenched as a primary mode of operation, with hybrid setups dominating and workers valuing flexibility highly.",
+ "facts": [
+  {
+   "id": "f1",
+   "text": "Number of knowledge workers surveyed in North America and Europe.",
+   "display": "1,240",
+   "value": 1240,
+   "unit": "people",
+   "source": {
+    "kind": "document",
+    "title": "Pasted text"
+   },
+   "status": "sourced"
+  },
+  {
+   "id": "f4",
+   "text": "Share of workers who are fully remote.",
+   "display": "23%",
+   "value": 23,
+   "unit": "%",
+   "source": {
+    "kind": "document",
+    "title": "Pasted text"
+   },
+   "status": "sourced"
+  },
+  {
+   "id": "f5",
+   "text": "Share of workers who have a hybrid schedule.",
+   "display": "58%",
+   "value": 58,
+   "unit": "%",
+   "source": {
+    "kind": "document",
+    "title": "Pasted text"
+   },
+   "status": "sourced"
+  },
+  {
+   "id": "f6",
+   "text": "Share of workers who are fully on-site.",
+   "display": "19%",
+   "value": 19,
+   "unit": "%",
+   "source": {
+    "kind": "document",
+    "title": "Pasted text"
+   },
+   "status": "sourced"
+  },
+  {
+   "id": "f7",
+   "text": "Average days spent in the office per week.",
+   "display": "2.4",
+   "value": 2.4,
+   "unit": "days",
+   "source": {
+    "kind": "document",
+    "title": "Pasted text"
+   },
+   "status": "sourced"
+  },
+  {
+   "id": "f8",
+   "text": "Average hours of deep-focus time per week for remote workers.",
+   "display": "11.2",
+   "value": 11.2,
+   "unit": "hours",
+   "source": {
+    "kind": "document",
+    "title": "Pasted text"
+   },
+   "status": "sourced"
+  },
+  {
+   "id": "f9",
+   "text": "Average hours of deep-focus time per week for on-site workers.",
+   "display": "8.6",
+   "value": 8.6,
+   "unit": "hours",
+   "source": {
+    "kind": "document",
+    "title": "Pasted text"
+   },
+   "status": "sourced"
+  },
+  {
+   "id": "f10",
+   "text": "Share of workers who name video meetings as their biggest time drain.",
+   "display": "41%",
+   "value": 41,
+   "unit": "%",
+   "source": {
+    "kind": "document",
+    "title": "Pasted text"
+   },
+   "status": "sourced"
+  },
+  {
+   "id": "f11",
+   "text": "Average hours spent in meetings per week.",
+   "display": "9.5",
+   "value": 9.5,
+   "unit": "hours",
+   "source": {
+    "kind": "document",
+    "title": "Pasted text"
+   },
+   "status": "sourced"
+  },
+  {
+   "id": "f12",
+   "text": "Average home-office spending per remote worker on equipment in 2026.",
+   "display": "$4.2k",
+   "value": 4200,
+   "unit": "$",
+   "source": {
+    "kind": "document",
+    "title": "Pasted text"
+   },
+   "status": "sourced"
+  },
+  {
+   "id": "f13",
+   "text": "Average home-office spending per remote worker on space and utilities in 2026.",
+   "display": "$5.1k",
+   "value": 5100,
+   "unit": "$",
+   "source": {
+    "kind": "document",
+    "title": "Pasted text"
+   },
+   "status": "sourced"
+  },
+  {
+   "id": "f14",
+   "text": "Average home-office spending per remote worker on software and services in 2026.",
+   "display": "$1.7k",
+   "value": 1700,
+   "unit": "$",
+   "source": {
+    "kind": "document",
+    "title": "Pasted text"
+   },
+   "status": "sourced"
+  },
+  {
+   "id": "f16",
+   "text": "Share of workers who would accept a pay cut of up to 5% to maintain remote flexibility.",
+   "display": "71%",
+   "value": 71,
+   "unit": "%",
+   "source": {
+    "kind": "document",
+    "title": "Pasted text"
+   },
+   "status": "sourced"
+  },
+  {
+   "id": "f17",
+   "text": "Share of workers who list team rituals as a top reason to go to the office.",
+   "display": "48%",
+   "value": 48,
+   "unit": "%",
+   "source": {
+    "kind": "document",
+    "title": "Pasted text"
+   },
+   "status": "sourced"
+  },
+  {
+   "id": "f18",
+   "text": "Share of workers who list mentoring as a top reason to go to the office.",
+   "display": "37%",
+   "value": 37,
+   "unit": "%",
+   "source": {
+    "kind": "document",
+    "title": "Pasted text"
+   },
+   "status": "sourced"
+  },
+  {
+   "id": "f19",
+   "text": "Share of workers who list focus rooms as a top reason to go to the office.",
+   "display": "21%",
+   "value": 21,
+   "unit": "%",
+   "source": {
+    "kind": "document",
+    "title": "Pasted text"
+   },
+   "status": "sourced"
+  }
+ ],
+ "sections": [
+  {
+   "data": {
+    "concept": "An illustration depicting a hybrid work setting: a home office desk splitting into a corporate office skyscraper, representing flexible, split workspaces."
+   },
+   "id": "hero_artwork",
+   "kind": "hero"
+  },
+  {
+   "data": {
+    "items": [
+     {
+      "icon": "users",
+      "label": "Professionals Surveyed",
+      "note": "Knowledge workers in NA and EU",
+      "value": {
+       "fact": "f1"
+      }
+     },
+     {
+      "label": "Value Flexibility",
+      "note": "Would take 5% pay cut to keep it",
+      "value": {
+       "fact": "f16"
+      }
+     },
+     {
+      "icon": "calendar",
+      "label": "Weekly Office Visits",
+      "note": "Average days in the office",
+      "value": {
+       "fact": "f7"
+      }
+     }
+    ]
+   },
+   "heading": "The New Work Landscape",
+   "icon": "target",
+   "id": "landscape_stats",
+   "kind": "stat"
+  },
+  {
+   "data": {
+    "items": [
+     {
+      "label": "Fully Remote",
+      "value": {
+       "fact": "f4"
+      }
+     },
+     {
+      "label": "Hybrid Schedule",
+      "value": {
+       "fact": "f5"
+      }
+     },
+     {
+      "label": "Fully On-site",
+      "value": {
+       "fact": "f6"
+      }
+     }
+    ]
+   },
+   "heading": "Where Are People Working?",
+   "id": "work_segments",
+   "kind": "segmented",
+   "icon": "house"
+  },
+  {
+   "data": {
+    "columns": [
+     {
+      "label": "Remote Workers"
+     },
+     {
+      "label": "On-Site Workers"
+     }
+    ],
+    "rows": [
+     {
+      "cells": [
+       {
+        "mark": "text",
+        "text": "11.2 hours",
+        "value": {
+         "fact": "f8"
+        }
+       },
+       {
+        "mark": "text",
+        "text": "8.6 hours",
+        "value": {
+         "fact": "f9"
+        }
+       }
+      ],
+      "label": "Deep-Focus Time per Weekmulti-line"
+     },
+     {
+      "cells": [
+       {
+        "mark": "text",
+        "text": "9.5 hours (Avg)",
+        "value": {
+         "fact": "f11"
+        }
+       },
+       {
+        "mark": "text",
+        "text": "41% see meetings as heavy drain",
+        "value": {
+         "fact": "f10"
+        }
+       }
+      ],
+      "label": "Meeting & Video Overhead"
+     }
+    ]
+   },
+   "heading": "Productivity & Collaboration Costs",
+   "icon": "clock",
+   "id": "productivity_comparison",
+   "kind": "comparison"
+  },
+  {
+   "data": {
+    "items": [
+     {
+      "label": "Space & Utilities",
+      "value": {
+       "fact": "f13"
+      },
+      "icon": "house"
+     },
+     {
+      "label": "Equipment",
+      "value": {
+       "fact": "f12"
+      }
+     },
+     {
+      "icon": "code",
+      "label": "Software & Services",
+      "value": {
+       "fact": "f14"
+      }
+     }
+    ],
+    "orientation": "horizontal"
+   },
+   "heading": "Home-Office Spend Categories (2026)",
+   "id": "home_spend_bars",
+   "kind": "bar",
+   "icon": "dollar"
+  },
+  {
+   "data": {
+    "items": [
+     {
+      "icon": "users",
+      "label": "Team rituals and socializing",
+      "value": {
+       "fact": "f17"
+      }
+     },
+     {
+      "icon": "users",
+      "label": "Mentoring & professional growth",
+      "value": {
+       "fact": "f18"
+      }
+     },
+     {
+      "icon": "search",
+      "label": "Focus rooms and quiet spaces",
+      "value": {
+       "fact": "f19"
+      }
+     }
+    ]
+   },
+   "heading": "Top Reasons to Visit the Office",
+   "icon": "building",
+   "id": "office_drivers",
+   "kind": "bar"
+  },
+  {
+   "data": {
+    "sources": true
+   },
+   "id": "footer_sec",
+   "kind": "footer"
+  }
+ ],
+ "variants": [
+  {
+   "styleId": "editorial",
+   "layout": "stack",
+   "why": "A clean, professional editorial report style using structured blocks for deep desk analysis."
+  },
+  {
+   "styleId": "bold-navy",
+   "layout": "grid",
+   "why": "A corporate, dashboard-like grid feel with high density and clear focus on key metrics."
+  },
+  {
+   "styleId": "friendly",
+   "layout": "bands",
+   "why": "An approachable, modern layout with high contrast and readable typography."
+  }
+ ]
+}

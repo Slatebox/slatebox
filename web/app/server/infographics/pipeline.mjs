@@ -20,7 +20,7 @@ import { boxCheck, critiqueRequest, mergeFixes, readFixes, CRITIQUE_TOOL } from 
 import { applyPatch, editRequest, EDIT_TOOL } from './edit.mjs'
 import { gatherSources, sourceList } from './sources.mjs'
 import { HERO_WORDS, heroAllowed, heroNotesOn, heroOperations, heroPrompt, heroBox } from './hero.mjs'
-import { fitOperations, PLAN_OPERATIONS } from './fit.mjs'
+import { fitOperations, leftOutWords, PLAN_OPERATIONS } from './fit.mjs'
 
 /** A refusal the actions turn into an API problem: status, code and a plain sentence. */
 export class InfographicError extends Error {
@@ -174,9 +174,13 @@ export async function planInfographic(context, input) {
   // every look must land as one engine plan (at most 50 operations): what is too big loses its least important parts
   // here, never refused after the run was paid for (fit.mjs; G1 run 3's remote-work page compiled to 88)
   let compiled = deps.compileVariants(content, base)
+  // what fit left out is never silent: the plan carries it in plain words ("Left out: ... Ask for a second page ...")
+  // for the picker and the conversation's reply
+  let leftOut = ''
   if (compiled.some((v) => (v.operations || []).length > PLAN_OPERATIONS)) {
     const fitted = fitOperations(content, deps.compileVariants, base, { checkContent: deps.checkContent, maxSections: config.maxSections })
     content = fitted.content
+    leftOut = leftOutWords(fitted.leftOut)
     if (fitted.fixed.length) warnings = [...warnings, ...fitted.fixed]
     compiled = deps.compileVariants(content, base)
   }
@@ -196,9 +200,10 @@ export async function planInfographic(context, input) {
     factSheet: { facts: sheet.facts, checks: sheet.checks, dropped: sheet.dropped, gaps: sheet.gaps, sources: sourceList(sources) },
     variants: variants.map(({ variantId, styleId, layout, fixes }) => ({ variantId, styleId, layout, fixes })),
     prompts,
+    ...(leftOut && { leftOut }),
   }
   const planId = deps.plans ? await deps.plans.put(principal.userId, plan, input.planKey || null) : null
-  return { planId, factSheet: plan.factSheet, content, unsourced: needsApproval(content.facts), variants, warnings, prompts }
+  return { planId, factSheet: plan.factSheet, content, unsourced: needsApproval(content.facts), variants, warnings, prompts, ...(leftOut && { leftOut }) }
 }
 
 /**

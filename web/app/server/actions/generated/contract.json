@@ -28837,6 +28837,10 @@
               }
             }
           },
+          "leftOut": {
+            "type": "string",
+            "description": "What was left out so the page fits on one page, in plain words (\"Left out: ... Ask for a second page to include them.\"). Tell the person. Absent when nothing was."
+          },
           "message": {
             "type": "string"
           }
@@ -29380,6 +29384,10 @@
                 "type": "integer"
               }
             }
+          },
+          "leftOut": {
+            "type": "string",
+            "description": "What was left out so the page fits on one page, in plain words (\"Left out: ... Ask for a second page to include them.\"). Tell the person. Absent when nothing was."
           },
           "message": {
             "type": "string"

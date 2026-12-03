@@ -108,6 +108,7 @@ export default defineAction({
       variants: { type: 'array', items: { type: 'object', properties: { variantId: { type: 'string' }, styleId: { type: 'string' }, layout: { type: 'string' }, why: { type: 'string' }, notes: { type: 'integer' }, problems: { type: 'array', items: { type: 'string' } }, previewOps: { type: 'array', items: { type: 'object' } } } } },
       warnings: { type: 'array', items: { type: 'string' } },
       cost: costOutput,
+      leftOut: { type: 'string', description: 'What was left out so the page fits on one page, in plain words ("Left out: ... Ask for a second page to include them."). Tell the person. Absent when nothing was.' },
       message: { type: 'string' },
     },
     required: ['ok', 'planId', 'title', 'variants', 'message'],
@@ -137,7 +138,8 @@ export default defineAction({
         variants,
         warnings: plan.warnings,
         ...(cost && { cost }),
-        message: `Planned "${plan.content.title}": ${plan.content.facts.length} ${plan.content.facts.length === 1 ? 'fact' : 'facts'}, ${plan.content.sections.length} sections, ${variants.length} looks.${unsourced.length ? ` ${unsourced.length} ${unsourced.length === 1 ? 'number has' : 'numbers have'} no source: ask the person before using ${unsourced.length === 1 ? 'it' : 'them'}.` : ''} Land one with infographics.create({ planId, variant }).`,
+        ...(plan.leftOut && { leftOut: plan.leftOut }),
+        message: `Planned "${plan.content.title}": ${plan.content.facts.length} ${plan.content.facts.length === 1 ? 'fact' : 'facts'}, ${plan.content.sections.length} sections, ${variants.length} looks.${unsourced.length ? ` ${unsourced.length} ${unsourced.length === 1 ? 'number has' : 'numbers have'} no source: ask the person before using ${unsourced.length === 1 ? 'it' : 'them'}.` : ''} Land one with infographics.create({ planId, variant }).${plan.leftOut ? ` ${plan.leftOut}` : ''}`,
       },
     }
   },

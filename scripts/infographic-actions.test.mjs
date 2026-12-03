@@ -378,3 +378,16 @@ test('create: a preview made from a plan answers with its looks; Use this one la
   const typed = await w.registry.run(ana, 'infographics.create', { content: picker.content, shareId: 'board', mode: 'preview' })
   assert.equal(typed.body.looks, undefined)
 })
+
+test('create from a plan fit left parts out of: the answer and its message say what (G3), and the conversation\'s picker carries it', async () => {
+  const w = world({ answers: [sheetAnswer, planAnswer(false)] })
+  const { body: plan } = await w.registry.run(ana, 'infographics.plan', { brief: 'Remote work', text: SURVEY })
+  assert.equal(plan.leftOut, undefined, 'nothing left out, nothing said')
+  const said = 'Left out: Top Reasons to Visit the Office. Ask for a second page to include it.'
+  w.kept.get(plan.planId).plan.leftOut = said
+  const out = await w.registry.run(ana, 'infographics.create', { planId: plan.planId, shareId: 'board', mode: 'preview' })
+  assert.equal(out.body.leftOut, said)
+  assert.ok(out.body.message.endsWith(said), out.body.message)
+  const picker = infographicPicker([{ method: 'infographics.create', input: { shareId: 'board' }, body: { ...out.body, looks: [{ variantId: 'v1' }, { variantId: 'v2' }] } }], 'board')
+  assert.equal(picker.leftOut, said)
+})

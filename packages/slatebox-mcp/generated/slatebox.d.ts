@@ -1487,6 +1487,8 @@ declare namespace slatebox.infographics {
       micros?: number;
       [key: string]: unknown;
     };
+    /** What was left out so the page fits on one page, in plain words ("Left out: ... Ask for a second page to include them."). Tell the person. Absent when nothing was. */
+    leftOut?: string;
     message: string;
     [key: string]: unknown;
   }) & { mode: "save" | "preview" }>;
@@ -1662,6 +1664,8 @@ declare namespace slatebox.infographics {
       micros?: number;
       [key: string]: unknown;
     };
+    /** What was left out so the page fits on one page, in plain words ("Left out: ... Ask for a second page to include them."). Tell the person. Absent when nothing was. */
+    leftOut?: string;
     message: string;
     [key: string]: unknown;
   }) & { mode: "save" }>;

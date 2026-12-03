@@ -17,13 +17,14 @@ import { checkContent } from '../web/app/imports/api/common/infographics/model.m
 import { contrastRatio } from '../web/app/imports/api/common/infographics/theme-check.mjs'
 import { themeById } from '../web/app/imports/api/common/infographics/themes.mjs'
 import { contentProblems } from '../web/app/server/infographics/content.mjs'
-import { fitOperations, operationsNeeded, PLAN_OPERATIONS } from '../web/app/server/infographics/fit.mjs'
+import { fitOperations, leftOutWords, operationsNeeded, PLAN_OPERATIONS } from '../web/app/server/infographics/fit.mjs'
+import { infographicPicker } from '../web/app/server/exec/conversation.mjs'
 import { planInfographic } from '../web/app/server/infographics/pipeline.mjs'
 import { promptText } from '../web/app/server/ai-control/prompts/index.mjs'
 import { ChatUnavailable, execChat, infographicAsk, infographicStop, INFOGRAPHIC_ONLY, INFOGRAPHIC_WALL_MS } from '../web/app/server/methods/ai/exec-chat.mjs'
 import { EXEC_LIMITS } from '../web/app/server/exec/limits.mjs'
 import { createRunnerPool } from '../web/app/server/exec/runner-pool.mjs'
-import { contentHeld, factSheetWords, previewOperations } from '../web/app/imports/ui/components/infographics/picker-model.mjs'
+import { contentHeld, factSheetWords, leftOutLine, previewOperations } from '../web/app/imports/ui/components/infographics/picker-model.mjs'
 import { applyPlanToJSON, validatePlan } from 'slateboxjs/operations'
 import { CHILD_PATH, RUN_ENTRY } from './exec-test-world.mjs'
 
@@ -62,7 +63,7 @@ test('1: a page past one engine plan loses its least important parts, whole, unt
   // the minor callout goes first; the title's frame (hero, footer) and at least one data section always stay
   assert.ok(!fitted.content.sections.some((s) => s.id === 'aside'))
   for (const id of ['hero', 'steps', 'footer']) assert.ok(fitted.content.sections.some((s) => s.id === id), id)
-  assert.match(fitted.fixed[0], /^Left out section aside, .* so the page fits in 50 notes\.$/)
+  assert.match(fitted.fixed[0], /^Left out: .*\. Ask for a second page to include (it|them)\. The page holds 50 notes\.$/)
   // nothing is rewritten: what stays is the agent's own words
   const kept = fitted.content.sections.find((s) => s.id === 'steps')
   assert.deepEqual(kept.data.steps, BIG.sections[1].data.steps.slice(0, kept.data.steps.length))
@@ -79,7 +80,8 @@ test('1: the pipeline fits the page before it draws any look, and says what it l
   const out = await planInfographic({ principal: { userId: 'ana' }, deps: { compileVariants, compile, checkContent, plans: null, ask: async () => { throw new Error('no model for given content') } } }, { content: BIG, frame: 'portrait' })
   assert.equal(out.variants.length, 3)
   for (const v of out.variants) assert.ok(v.previewOps.length <= PLAN_OPERATIONS, `${v.styleId} ${v.previewOps.length}`)
-  assert.ok(out.warnings.some((w) => /so the page fits in 50 notes/.test(w)))
+  assert.ok(out.warnings.some((w) => /The page holds 50 notes/.test(w)))
+  assert.match(out.leftOut, /^Left out: .*a side note.*\. Ask for a second page to include them\.$/)
   assert.ok(!out.content.sections.some((s) => s.id === 'aside'))
   const plan = promptText('infographic.plan', { minSections: 2, maxSections: 8, kinds: 'k', themes: 't', layouts: 'l' })
   assert.match(plan, /at most 50 notes/)
@@ -212,4 +214,53 @@ test('4: a page with no numbers says what it will use ("6 steps"), never "No num
   assert.equal(factSheetWords([], { sections: [{ kind: 'callout', data: { text: 'x' } }] }).note, 'Words only. No numbers to check.')
   assert.doesNotMatch(JSON.stringify(factSheetWords([], null)), /No numbers yet/)
   assert.match(read('web/app/imports/ui/components/infographics/FactSheetCard.jsx'), /factSheetWords\(rows, content\)/)
+})
+
+// ---------- 1b. what fit leaves out is said, never silent (coordinator, after G3 review) ----------
+
+const REMOTE = JSON.parse(read('scripts/fixtures/infographics/g1-run3-remote-work.json'))
+
+test('1b: the run 3 remote-work page names the three data sections it left out, by their headings, in the plan, the reply and the picker', async () => {
+  const out = await planInfographic({ principal: { userId: 'ana' }, deps: { compileVariants, compile, checkContent, plans: null, ask: async () => { throw new Error('no model for given content') } } }, { content: REMOTE, frame: 'portrait' })
+  assert.equal(out.leftOut, 'Left out: Productivity & Collaboration Costs, Home-Office Spend Categories (2026), Top Reasons to Visit the Office. Ask for a second page to include them.')
+  for (const v of out.variants) assert.ok(v.previewOps.length <= PLAN_OPERATIONS)
+  // the conversation's preview carries it from infographics.create's answer to the reply and the picker
+  const record = { content: out.content, frame: { preset: 'portrait' } }
+  const body = { planId: 'p1', variant: { variantId: 'A' }, looks: out.variants.map(({ variantId, styleId, layout }) => ({ variantId, styleId, layout })), leftOut: out.leftOut,
+    operations: [{ kind: 'update_slate', changes: { infographic: record } }] }
+  const picker = infographicPicker([{ method: 'infographics.create', input: { shareId: 'board' }, body }], 'board')
+  assert.equal(leftOutLine(picker), out.leftOut)
+  const conversation = read('web/app/imports/ui/components/NativeCanvasConversation.jsx')
+  assert.match(conversation, /data-left-out="">\{leftOutLine\(draft\.picker\)\}/)
+  assert.match(read('web/app/imports/ui/components/infographics/InfographicLooks.jsx'), /data-left-out="">\{leftOutLine\(picker\)\}/)
+  // infographics.create and infographics.plan say it with their answer (and in their message, for an agent's reply)
+  const create = read('web/app/server/actions/infographics/create.mjs')
+  assert.match(create, /const told = leftOut \? `\$\{said\} \$\{leftOut\}` : said/)
+  assert.match(create, /\.\.\.\(leftOut && \{ leftOut \}\), message: told/)
+  assert.match(read('web/app/server/actions/infographics/plan.mjs'), /\.\.\.\(plan\.leftOut && \{ leftOut: plan\.leftOut \}\)/)
+})
+
+test('1b: nothing left out, nothing said: no "Left out" line anywhere', async () => {
+  const out = await planInfographic({ principal: { userId: 'ana' }, deps: { compileVariants, compile, checkContent, plans: null, ask: async () => { throw new Error('no model') } } }, { content: BILL, frame: 'portrait' })
+  assert.equal(out.leftOut, undefined)
+  assert.ok(!out.warnings.some((w) => /Left out/.test(w)))
+  assert.equal(leftOutWords([]), '')
+  const body = { planId: 'p1', variant: { variantId: 'A' }, looks: [{ variantId: 'A' }, { variantId: 'B' }], operations: [{ kind: 'update_slate', changes: { infographic: { content: BILL, frame: { preset: 'portrait' } } } }] }
+  const picker = infographicPicker([{ method: 'infographics.create', input: { shareId: 'board' }, body }], 'board')
+  assert.equal('leftOut' in picker, false)
+  assert.equal(leftOutLine(picker), '')
+})
+
+test('1b: a callout and the tails of lists are summed up in plain words, never by their ids', () => {
+  const fitted = fitOperations(BIG, compileVariants, BASE, check)
+  const said = leftOutWords(fitted.leftOut)
+  // the callout has no heading: it is named by what it is; a list cut short says how many and from where
+  assert.ok(fitted.leftOut.includes('a side note'), said)
+  for (const phrase of fitted.leftOut) assert.match(phrase, /^(a side note|The steps|Years|Who speaks|After the vote|(one \w+|\d+ \w+) from (The steps|Years|Who speaks|After the vote))$/, phrase)
+  // the ids that are not also words in a heading never show (aside, voices, more)
+  assert.doesNotMatch(said, /\b(aside|voices|more)\b/)
+  assert.equal(said, 'Left out: 5 steps from The steps, 5 events from Years, Who speaks, a side note, After the vote. Ask for a second page to include them.')
+  // a trimmed list in words: counts and nouns
+  const trimmed = fitOperations({ ...BILL, sections: [BILL.sections[0], { ...BILL.sections[1], data: { numbered: true, steps: steps(8) } }, { id: 'years', kind: 'timeline', heading: 'Milestones', data: { events: events(9) } }, BILL.sections[2]] }, compileVariants, BASE, check)
+  if (trimmed.leftOut.length) for (const phrase of trimmed.leftOut) assert.match(phrase, /^(one (step|event)|\d+ (steps|events)) from (a list of steps|Milestones)$|^(a list of steps|Milestones)$/, phrase)
 })
