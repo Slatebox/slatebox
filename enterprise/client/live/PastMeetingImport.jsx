@@ -19,6 +19,7 @@ import { Link } from '/imports/ui/router'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import ButtonBase from '@mui/material/ButtonBase'
+import { dockLinkSx } from '/imports/ui/components/library/dockLink.mjs'
 import Dialog from '@mui/material/Dialog'
 import DialogActions from '@mui/material/DialogActions'
 import DialogContent from '@mui/material/DialogContent'
@@ -211,7 +212,7 @@ export function PastMeetingSection({ shareId }) {
 }
 
 /** addmenu.import: "Turn a past Zoom meeting into a slate" in the + menu, where it can run. */
-export function ZoomImportEntry({ onDone, variant = 'row' }) {
+export function ZoomImportEntry({ onDone, variant = 'row', dark = false }) {
   const { cloud } = liveContext()
   const slate = useAtomValue(currentSlate)
   const ready = useZoomImportReady(Boolean(slate?.shareId))
@@ -221,7 +222,7 @@ export function ZoomImportEntry({ onDone, variant = 'row' }) {
   if (!ready?.on || (!gate && !ready.connected) || !slate?.shareId) return null
   const openIt = () => { onDone?.(); setOpen(true) }
   const button = variant === 'dock'
-    ? <ButtonBase onClick={openIt} data-import-zoom-open="" sx={{ whiteSpace: 'nowrap', fontSize: 13, px: 1, py: 0.5, fontWeight: 'fontWeightBold', color: 'primary.main', borderRadius: 1 }}>{ZOOM_WORDS.importTitle}</ButtonBase>
+    ? <ButtonBase onClick={openIt} data-import-zoom-open="" sx={dockLinkSx(dark)}>{ZOOM_WORDS.importTitle}</ButtonBase>
     : <button type="button" className="sb-btn" data-import-zoom-open="" onClick={openIt} style={{ marginTop: 6, marginLeft: 6, height: 'auto' }}>{ZOOM_WORDS.importTitle}</button>
   return (
     <>

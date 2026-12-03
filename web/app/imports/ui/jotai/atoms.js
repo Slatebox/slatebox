@@ -213,6 +213,10 @@ export const huddleSpeaking = atom(null)
 export const recentColoursBySlate = atom({})
 export const copiedNoteStyle = atom(null)
 export const askAboutNotes = atom(null)
+// The ids of the open slate's notes a recipe keeps up to date (enterprise/ fills it from recipes.notesOn;
+// empty where enterprise code is locked). Such a note is not edited on the canvas: its style bar is the
+// "updates automatically" notice with Stop updating, Open and Ask Slatebox, until a person stops it.
+export const maintainedNoteIds = atom(new Set())
 
 
 // The invited agents on the open slate that Ask Slatebox can reach by "@name" (enterprise/ fills it;

@@ -10,8 +10,11 @@
 // (useCanvasReserve), so a fitted diagram is never under it. Then the Undo
 // after Stop updating in the note bar (StoppedUndo) and, right after the person a recipe runs for keeps
 // its suggestions, "Apply future updates automatically?" once (AutoApplyAsk).
-import React from 'react'
+import React, { useEffect } from 'react'
 import Box from '@mui/material/Box'
+import { useSetAtom } from 'jotai'
+import { maintainedNoteIds } from '/imports/ui/jotai/atoms'
+import { useMaintained } from './useMaintained'
 import useCanvasReserve from '/imports/ui/common/useCanvasReserve'
 import { CornerDockItem, DOCK_ORDER } from '/imports/ui/components/CanvasCornerDock'
 import MaintainedNotes from './MaintainedNotes'
@@ -21,8 +24,23 @@ import StoppedUndo from './StoppedUndo'
 
 export const DOCK_PLACE = { position: 'fixed', left: 16, bottom: 'calc(var(--sb-canvas-bottom, 0px) + 184px)', zIndex: 1200 }
 
+/**
+ * Tells the canvas which notes the recipes keep (maintainedNoteIds): those take no edits there until a
+ * person chooses Stop updating, which drops them from the store, and so from here, at once.
+ */
+export function useMaintainedIds(shareId) {
+  const { recipes } = useMaintained(shareId)
+  const setIds = useSetAtom(maintainedNoteIds)
+  const key = recipes.map((r) => (r.noteIds || []).join(',')).join(';')
+  useEffect(() => {
+    setIds(new Set(recipes.flatMap((r) => r.noteIds || [])))
+  }, [key]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => setIds(new Set()), [setIds])
+}
+
 export default function CanvasRecipes(props) {
   const dock = useCanvasReserve()
+  useMaintainedIds(props.slate?.shareId)
   return (
     <>
       <CornerDockItem order={DOCK_ORDER.recipes} fallback={DOCK_PLACE}>

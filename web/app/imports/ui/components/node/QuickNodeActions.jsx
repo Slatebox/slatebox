@@ -32,6 +32,7 @@ export default function QuickNodeActions({
   onNodeCreated,
   selectedNotes,
   onShapeNotes,
+  onDraw,
 }) {
 
   const [actionMenuOpen, setActionMenuOpen] = React.useState(false)
@@ -91,6 +92,13 @@ export default function QuickNodeActions({
   const createNode = (shape) => addNote(slate, shape)
 
   const addNode = (shape) => {
+    // Draw: the Pen (InkTools) opens at the left of the canvas, its tools, colors and sizes; the dock closes.
+    if (shape.key === 'draw') {
+      setActionMenuPinned(false)
+      setActionMenuOpen(false)
+      onDraw?.()
+      return
+    }
     if (shape.key === 'searchCustom') {
       setShapeTargets(selectedNotes?.() ?? [])
       setShapeMakerOpen(true)
@@ -123,6 +131,15 @@ export default function QuickNodeActions({
     customActions.push({
       key: 'comment',
       text: 'Comment',
+      type: 'button',
+    })
+  }
+
+  // The Pen lives here, beside the other ways to add, not floating at the canvas's left (owner 2026-12-02).
+  if (onDraw) {
+    customActions.push({
+      key: 'draw',
+      text: 'Draw',
       type: 'button',
     })
   }
@@ -258,6 +275,13 @@ export default function QuickNodeActions({
             width: '400px',
             height: '50px',
           },
+          // The boards row wraps inside the panel (pictures, then See all and the imports): its height is its own.
+          '& .MuiFab-sizeSmall.sb-boards-fab': {
+            height: 'auto',
+            minHeight: '50px',
+            padding: '6px 4px',
+            justifyContent: 'flex-start',
+          },
           '& .MuiSpeedDial-actions': {
             paddingBottom: '24px',
           },
@@ -355,7 +379,7 @@ export default function QuickNodeActions({
             icon={<React.Suspense fallback={null}><BoardsDock onDone={handleActionMenuClose} dark /></React.Suspense>}
             sx={speedDialActionStyles}
             // A group of real buttons, not a button holding buttons: the action's own Fab is drawn as a plain group.
-            slotProps={{ fab: { component: 'div', role: 'group', tabIndex: -1, 'aria-label': 'Boards and starters', disableRipple: true, disableFocusRipple: true,
+            slotProps={{ fab: { component: 'div', role: 'group', tabIndex: -1, 'aria-label': 'Boards and starters', className: 'sb-boards-fab', disableRipple: true, disableFocusRipple: true,
               sx: { backgroundColor: 'transparent', boxShadow: 'none', width: 'auto', borderRadius: 1, cursor: 'default', '&:hover': { backgroundColor: 'transparent' } } } }}
           />
         )}

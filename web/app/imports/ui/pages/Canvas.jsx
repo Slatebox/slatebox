@@ -61,6 +61,7 @@ import {
   signOffCount,
   importDiagramDialog,
   agentStarterRun,
+  maintainedNoteIds,
 } from '../jotai/atoms'
 
 // global models
@@ -70,6 +71,7 @@ import { sheetBackAfterDrop, watchNoteDrag } from '../../api/common/sheet-drag.m
 import KeepNativeSlate from '../components/KeepNativeSlate'
 import useCanvasTheme from '../common/useCanvasTheme'
 import useDrillLinks from '../common/useDrillLinks'
+import { opensOnClick } from '../../api/common/drill-links.mjs'
 import useFitClear from '../common/useFitClear'
 import { forExport, slatePng, slateSvg } from '../common/slatePicture.mjs'
 import { registerCapture } from '../components/feedback/capture.mjs'
@@ -188,6 +190,10 @@ export function visibleCanvasArea(slate, area) {
     return null
   }
 }
+
+
+// What the engine takes away from a note a recipe keeps up to date (events.nodeCapabilities).
+const MAINTAINED_NOTE = Object.freeze({ canEditText: false, canResize: false, canRotate: false })
 
 export default function Canvas() {
   const history = useNavigate()
@@ -377,6 +383,13 @@ export default function Canvas() {
   // Whether linked slates open in place here (not in an embed, a creative slate or an overlay): when
   // off, the engine follows a link as before (a new tab), so an embedded slate never turns into the app.
   const trailOnRef = React.useRef(false)
+  // The notes a recipe keeps up to date (enterprise/ fills it): the engine takes no edits on them
+  // (events.nodeCapabilities), and a click on one that opens another slate opens it (followLinkOnClick).
+  const maintainedIds = useAtomValue(maintainedNoteIds)
+  const maintainedRef = React.useRef(maintainedIds)
+  maintainedRef.current = maintainedIds
+  // Stop updating (or a recipe taking a note) while it is selected: its resize and turn handles follow.
+  React.useEffect(() => { slate.current?.v2?.updateSelectionResizeRotate?.() }, [maintainedIds])
   // The line tool is drawing (see LineToolStatus).
   const [drawingLine, setDrawingLine] = React.useState(false)
   // The Pen (InkTools): what the engine says is on ({tool, color, size}), null when off; and a phone's "+ Add" → Draw.
@@ -916,6 +929,14 @@ export default function Canvas() {
         return name ? `Open slate: ${name}` : 'Open slate'
       },
       linkHitRadius: () => (window.matchMedia?.('(pointer: coarse)').matches ? 22 : 12),
+      // A note a recipe keeps is not edited here (words, size, turn) until a person chooses Stop updating
+      // in its bar; it still selects, moves, connects and opens (owner 2026-12-02).
+      nodeCapabilities: (node) => (maintainedRef.current.has(node?.options?.id ?? node?.id) ? MAINTAINED_NOTE : null),
+      // A click on such a note that drills to another slate here opens it (a part's "10 containers ›"), as
+      // the nested-slate trail does; Shift or Cmd/Ctrl still select it (drill-links.mjs opensOnClick).
+      followLinkOnClick: (node, link) => Boolean(trailOnRef.current) && opensOnClick({
+        text: node?.options?.text, link, kept: maintainedRef.current.has(node?.options?.id ?? node?.id), origin: window.location.origin,
+      }),
     }
 
     // Destroy any prior slate before creating a new one (a canvas switch that re-runs
@@ -1948,6 +1969,8 @@ export default function Canvas() {
             onShapeNotes={shapeNotes}
             isMU={accessLevel.current.isMU}
             commentAccessOnly={commentOnly}
+            // Draw (the Pen) is in the + menu where the Pen can open: a board loaded, and edit access.
+            onDraw={boardLoaded && !commentOnly && slate.current?.v2 ? () => setDrawAsked(true) : null}
           />
         )}
       <CommentDrawer {...commentDrawerOpts} />

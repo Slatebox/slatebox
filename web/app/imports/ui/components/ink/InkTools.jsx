@@ -18,8 +18,9 @@ const ICONS = { pen: <DrawIcon />, highlighter: <BorderColorIcon />, eraser: <Er
 
 /**
  * The Pen: draw freehand on the slate with a pen, a highlighter or the eraser, and tidy ink into shapes.
- * Free for everyone who may edit. Closed, it is one Draw button at the left of the canvas (on a phone,
- * "+ Add" → Draw opens it); open, it lists the tools, colors and sizes, Tidy ink and Done. The drawing
+ * Free for everyone who may edit. Closed, nothing shows: Draw in the + menu opens it (on a phone, "+ Add" →
+ * Draw), never a button floating at the canvas's left (owner 2026-12-02); open, it lists the tools, colors
+ * and sizes, Tidy ink and Done, at the left of the canvas. The drawing
  * is the engine's (slateboxjs startInkTool): each stroke is a note, saved, shared live and undone like
  * any note. `current` is what the engine says is on (events.onInkToolChanged), null when off.
  */
@@ -41,7 +42,7 @@ export default function InkTools({ engine, current, phone = false, open: openWan
     engine?._inkTool?.stop()
     onClosed?.()
   }
-  // "+ Add" → Draw on a phone asks for the pen.
+  // Draw in the + menu (the desktop dock, a phone's "+ Add") asks for the pen.
   React.useEffect(() => {
     if (openWanted && engine && !engine._inkTool) choose({ tool: 'pen' })
   }, [openWanted, engine])
@@ -61,19 +62,8 @@ export default function InkTools({ engine, current, phone = false, open: openWan
       anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }} ContentProps={{ role: 'status' }} />
   )
 
-  if (!on) {
-    if (phone) return snackbar
-    return (
-      <div className="sb-ink" data-ink-tools="closed">
-        <Tooltip title="Draw: pen, highlighter and eraser" placement="right">
-          <button type="button" className="sb-ink__btn" aria-label="Draw" onClick={() => choose({ tool: 'pen' })}>
-            <DrawIcon />
-          </button>
-        </Tooltip>
-        {snackbar}
-      </div>
-    )
-  }
+  // Closed: only Tidy ink's message, if one is still showing.
+  if (!on) return snackbar
 
   const tool = current.tool ?? 'pen'
   const sizes = INK_SIZES[tool]

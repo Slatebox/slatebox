@@ -250,3 +250,7 @@
    bar and of the zoom slider under it. */
 .sb-line-tool-status[data-mode='phone'] { top: auto; bottom: 52px; border-radius: 16px; font-size: 12.5px; padding: 6px 6px 6px 12px; }
 .sb-line-tool-status[data-mode='phone'] .sb-line-tool-status__cancel { min-height: 40px; }
+
+/* Notes a recipe keeps up to date (MaintainedBar): the notice on top, Open and Ask Slatebox under it. */
+.sb-style-bar.sb-maintained-bar { flex-direction: column; align-items: stretch; gap: 6px; padding: 8px; white-space: normal; max-width: min(400px, calc(100vw - 24px)); }
+.sb-maintained-actions { display: flex; align-items: center; gap: 4px; justify-content: flex-end; }

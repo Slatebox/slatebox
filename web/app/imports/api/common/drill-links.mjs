@@ -112,6 +112,19 @@ export function drillTarget(v2, target, point, { touch = false, readOnly = false
   return onDrillLine(point, boxes, touch ? 12 : 6) ? path : null
 }
 
+/**
+ * Whether a click anywhere on a note opens its linked slate (owner 2026-12-02: "shouldn't they be embedded
+ * in the node and then linked directly to the new slate?"): a note a recipe keeps (`kept`) that drills
+ * down, its last line ending in "›" ("Slatebox / 10 containers ›"), linking to a slate of this app. Not
+ * the legend card's "Up: … ›" (the card selects; its Up line alone opens the view above), and never a
+ * person's own note (it selects, as any note does).
+ */
+export function opensOnClick({ text, link, kept, origin }) {
+  if (!kept || !slatePathOf(link, origin)) return false
+  const line = drillLineOf(text)
+  return Boolean(line) && !/^Up:/.test(line)
+}
+
 /** A press that moved this far (px) is a drag or a pan, never a click on the link. */
 export const CLICK_SLOP = 6
 

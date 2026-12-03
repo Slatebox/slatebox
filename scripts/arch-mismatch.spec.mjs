@@ -53,6 +53,8 @@ test('a page fetched through the worker with another User-Agent opens /projects,
   await opens('/library', page.getByRole('heading', { name: 'Library', level: 1 }))
 
   await page.goto(slateUrl)
-  await page.getByRole('button', { name: 'Draw' }).click({ timeout: 90000 })
+  // Draw is in the + menu (owner 2026-12-02: not a button floating at the canvas's left).
+  await page.locator('.MuiSpeedDial-fab').click({ timeout: 90000 })
+  await page.getByRole('button', { name: 'Draw', exact: true }).click({ timeout: 90000 })
   await opens('the Pen', page.getByRole('toolbar', { name: 'Draw' }))
 })

@@ -9,6 +9,7 @@ import { Meteor } from 'meteor/meteor'
 import { useTracker } from 'meteor/react-meteor-data'
 import EnterpriseSlot from '../../common/EnterpriseSlot'
 import { importDiagramDialog } from '../../jotai/atoms'
+import { dockAccent, dockLinkSx } from './dockLink.mjs'
 
 // The + menu's "Boards and starters" rows (library final.md §2.2): the desktop dock's and the phone
 // sheet's. A chunk of their own, out of the eager bundle: fetched when the + menu first draws.
@@ -16,30 +17,38 @@ import { importDiagramDialog } from '../../jotai/atoms'
 // Import a diagram is for saved accounts, as on the slate menu: a guest's import is refused.
 const useCanImport = () => useTracker(() => { const user = Meteor.user(); return Boolean(user && !user.isAnonymous) }, [])
 
-/** "Boards and starters" in the desktop dock: three pictures (stills: nothing here moves on its own) and See all (library final.md §2.2). */
+/**
+ * "Boards and starters" in the desktop dock: three pictures (stills: nothing here moves on its own) on the
+ * first line, then See all and the imports, wrapping inside the dock's panel so every one is whole (owner
+ * 2026-12-02: one long line ran off both edges, "Import from Google Drive" cut off). Library final.md §2.2.
+ */
 export function BoardsDock({ onDone, dark = false }) {
   const go = (detail) => { onDone?.(); requestLibrary(detail) }
   const openImport = useSetAtom(importDiagramDialog)
   const canImport = useCanImport()
-  // On the dock's dark panel (`dark`) its link and focus ring take the dark mode's amber, in either mode.
-  const accent = (theme) => (dark ? (theme.colorSchemes?.dark ?? theme).palette.primary.main : theme.palette.primary.main)
+  // On the dock's dark panel (`dark`) its links and focus ring take the dark mode's amber, in either mode.
+  const accent = dockAccent(dark)
   const look = { display: 'block', borderRadius: 4, overflow: 'hidden', '&:focus-visible': { outline: '2px solid', outlineColor: accent } }
   return (
-    <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-      <Typography variant="caption" aria-hidden="true" sx={{ fontWeight: 700, whiteSpace: 'nowrap', mr: .5 }}>Boards and starters</Typography>
-      {stripPicks({}).map(([id, name]) => (
-        <Tooltip key={id} title={'Add ' + name} placement="top">
-          <ButtonBase aria-label={'Add ' + name} onClick={() => go({ add: id })}
-            sx={{ ...look, width: 64, minHeight: 44, border: '1px solid rgba(0,0,0,.15)', background: '#faf8f2' }}>
-            <img src={'/library/' + id + '-still.svg'} alt="" width="64" height="36" style={{ display: 'block' }} />
-          </ButtonBase>
-        </Tooltip>
-      ))}
-      <ButtonBase onClick={() => go({})} sx={{ ...look, whiteSpace: 'nowrap', fontSize: 13, px: 1, py: .5, color: accent, fontWeight: 600 }}>See all ›</ButtonBase>
-      {/* A diagram from draw.io, Visio, Lucidchart, Excalidraw, Miro and more, as notes and lines (ImportDiagramDialog). */}
-      {canImport && <ButtonBase onClick={() => { onDone?.(); openImport(true) }} data-import-diagram-open="" sx={{ ...look, whiteSpace: 'nowrap', fontSize: 13, px: 1, py: .5, color: accent, fontWeight: 600 }}>Import a diagram</ButtonBase>}
-      {/* A Google Doc, sheet or file as notes to keep or discard (the Google integration; empty where enterprise code is locked). */}
-      <EnterpriseSlot name="addmenu.import" onDone={onDone} variant="dock" />
+    <span data-boards-dock="" style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 4, width: '100%', maxWidth: 392, boxSizing: 'border-box' }}>
+      <span style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+        <Typography variant="caption" aria-hidden="true" sx={{ fontWeight: 700, whiteSpace: 'nowrap', mr: .5 }}>Boards and starters</Typography>
+        {stripPicks({}).map(([id, name]) => (
+          <Tooltip key={id} title={'Add ' + name} placement="top">
+            <ButtonBase aria-label={'Add ' + name} onClick={() => go({ add: id })}
+              sx={{ ...look, width: 64, minHeight: 44, border: '1px solid rgba(0,0,0,.15)', background: '#faf8f2' }}>
+              <img src={'/library/' + id + '-still.svg'} alt="" width="64" height="36" style={{ display: 'block' }} />
+            </ButtonBase>
+          </Tooltip>
+        ))}
+      </span>
+      <span data-boards-dock-links="" style={{ display: 'flex', alignItems: 'center', columnGap: 4, rowGap: 2, flexWrap: 'wrap', marginLeft: -8 }}>
+        <ButtonBase onClick={() => go({})} sx={dockLinkSx(dark)}>See all ›</ButtonBase>
+        {/* A diagram from draw.io, Visio, Lucidchart, Excalidraw, Miro and more, as notes and lines (ImportDiagramDialog). */}
+        {canImport && <ButtonBase onClick={() => { onDone?.(); openImport(true) }} data-import-diagram-open="" sx={dockLinkSx(dark)}>Import a diagram</ButtonBase>}
+        {/* A Google Doc, sheet or file as notes to keep or discard, and the Zoom entries (enterprise; empty where its code is locked). */}
+        <EnterpriseSlot name="addmenu.import" onDone={onDone} variant="dock" dark={dark} />
+      </span>
     </span>
   )
 }

@@ -22,6 +22,7 @@ import { enterpriseSlots } from '/imports/api/client/enterprise-slots.mjs'
 import { openExportWindow } from '/imports/api/client/exportWindow.mjs'
 import { connectGoogle, pickFiles, preloadGoogle } from './google'
 import { sectionSx, useSheet } from './sheet'
+import { dockLinkSx } from '/imports/ui/components/library/dockLink.mjs'
 
 const errorText = (error) => {
   enterpriseSlots.lockIfRefused(error)
@@ -202,7 +203,7 @@ export function GoogleExport({ onExport }) {
 }
 
 /** addmenu.import: "Import from Google Drive" in the + menu: the Picker, then one suggestion on the slate. */
-export function GoogleImport({ onDone, variant = 'row' }) {
+export function GoogleImport({ onDone, variant = 'row', dark = false }) {
   const slate = useAtomValue(currentSlate)
   const { status, run, say } = useGoogleAction()
   useEffect(() => { if (status?.enabled && status?.pickerReady) preloadGoogle({ picker: true }).catch(() => {}) }, [status?.enabled, status?.pickerReady])
@@ -216,7 +217,7 @@ export function GoogleImport({ onDone, variant = 'row' }) {
     say(`${result.name}: ${result.added.notes} ${result.added.notes === 1 ? 'note' : 'notes'} to keep or discard.`)
   })
   if (variant === 'dock') {
-    return <ButtonBase onClick={go} data-import-google-open="" sx={{ whiteSpace: 'nowrap', fontSize: 13, px: 1, py: 0.5, fontWeight: 600, color: 'primary.main', borderRadius: 1 }}>Import from Google Drive</ButtonBase>
+    return <ButtonBase onClick={go} data-import-google-open="" sx={dockLinkSx(dark)}>Import from Google Drive</ButtonBase>
   }
   return <button type="button" className="sb-btn" data-import-google-open="" onClick={go} style={{ marginTop: 6, marginLeft: 6, height: 'auto' }}>Import from Google Drive</button>
 }

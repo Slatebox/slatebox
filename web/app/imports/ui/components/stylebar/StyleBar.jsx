@@ -1,4 +1,5 @@
 import React from 'react'
+import { useAtomValue } from 'jotai'
 import { useTheme } from '@mui/material/styles'
 import useMediaQuery from '@mui/material/useMediaQuery'
 import { workshopDestinations, workshopNodeIds, workshopOverrideCandidate } from 'slateboxjs/workshops/model'
@@ -8,6 +9,8 @@ import LineBar from './LineBar'
 import CardBar from './CardBar'
 import BoardBar from './BoardBar'
 import BoardGear from './BoardGear'
+import MaintainedBar from './MaintainedBar'
+import { maintainedNoteIds } from '../../jotai/atoms'
 import EnterpriseSlot from '../../common/EnterpriseSlot'
 import './bar.css'
 
@@ -29,6 +32,7 @@ export default function StyleBar({
   const [phoneSheet, setPhoneSheet] = React.useState(null)
   const [, setLocalTick] = React.useState(0)
   const v2 = slate?.v2
+  const maintained = useAtomValue(maintainedNoteIds)
   const shell = theme.palette.shell ?? {}
   const vars = {
     '--sb-surface': shell.surface ?? '#fffef8',
@@ -59,7 +63,13 @@ export default function StyleBar({
   const onChangeBoard = changeBoard ? () => changeBoard(workshop?.boardId ?? 'main') : null
   // What the bar is about.
   const kind = frame?.kind
-  const nodes = (kind === 'node' || kind === 'nodes') && v2 ? frame.ids.map((id) => v2.getNode(id)).filter(Boolean) : []
+  const selected = (kind === 'node' || kind === 'nodes') && v2 ? frame.ids.map((id) => v2.getNode(id)).filter(Boolean) : []
+  // Notes a recipe keeps up to date take no edits here (owner 2026-12-02): all of them selected, their own
+  // bar (the notice, Open, Ask); mixed with others, the edit bar is for the others only.
+  const isMaintained = (n) => maintained.has(n.options?.id ?? n.id)
+  const keptNotes = selected.filter(isMaintained)
+  const allKept = selected.length > 0 && keptNotes.length === selected.length
+  const nodes = allKept ? selected : selected.filter((n) => !isMaintained(n))
   const selectedCard = workshop?.ready && kind === 'node' && workshop.selection?.kind === 'card' ? workshop.selection.id : null
   const governed = nodes.some((n) => v2?.governanceOf?.(n))
   const line = kind === 'line' ? slate?.getSelectedLine?.() : null
@@ -80,6 +90,7 @@ export default function StyleBar({
   else if (selectedLane) what = 'board'
   else if (pathFrame) what = 'path'
   else if (kind === 'line' && line && editable) what = 'line'
+  else if (allKept && !governed && editable) what = 'maintained'
   else if (nodes.length && !governed && editable) what = 'note'
 
   const layerBox = layerRef.current?.getBoundingClientRect()
@@ -226,6 +237,9 @@ export default function StyleBar({
           )}
           {/* Notes a recipe keeps up to date: "These notes update automatically" and Stop updating, over the bar
               (under it when the bar is near the top of the canvas); enterprise code, nothing elsewhere. */}
+          {what === 'maintained' && (
+            <MaintainedBar slate={slate} nodes={nodes} mode={mode} barRef={barRef} onAsk={onAsk} canAsk={conversation} editable={editable} />
+          )}
           {(what === 'note' || what === 'card') && at && !frame?.moving && (
             <EnterpriseSlot name="note.recipes" slate={slate} noteIds={frame?.ids ?? []} editable={editable} placement={at.top < 160 ? 'below' : 'above'} />
           )}

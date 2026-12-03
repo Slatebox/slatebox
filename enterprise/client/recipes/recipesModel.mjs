@@ -697,7 +697,7 @@ export function maintainedPill(instances) {
 
 // The one line that tells Stop updating from Lock (More › Locked), and how editing a note counts.
 export const STOP_VS_LOCK = 'Locking a note (More › Locked) keeps it as it is for everyone, people included.'
-export const EDITING_STOPS = 'Editing a note’s words or style also stops its updates.'
+export const EDITING_STOPS = 'To edit a note’s words or style, choose Stop updating first.'
 export const PANEL_HINT = 'To keep a note as it is, select it and choose Stop updating.'
 
 /**
