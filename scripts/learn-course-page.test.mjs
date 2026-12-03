@@ -291,3 +291,9 @@ test('the hero art is our own illustration kit, loaded after the page, decorativ
     assert.doesNotMatch(page(file), /fonts\.googleapis|fonts\.gstatic|use\.typekit|<link /, `${file}: faces from /fonts only`)
   }
 })
+
+test('About credits each link once, the course\'s own faces and art first', () => {
+  const about = page('CourseAbout.jsx')
+  assert.match(about, /for \(const credit of script\?\.credits \|\| \[\]\) add\(credit\)/)
+  assert.match(about, /const key = credit\.url \|\| /)
+})

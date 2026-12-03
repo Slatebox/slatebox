@@ -13,17 +13,19 @@ const sectionTitle = (id, text, fonts) => (
   <Typography component="h2" id={id} sx={{ fontFamily: fonts.display, fontWeight: 700, fontSize: { xs: 22, md: 26 }, mb: 1.5, mt: 4, '&:first-of-type': { mt: 0 } }}>{text}</Typography>
 )
 
-/** Every credit a script records (each step's, then each video's), once each. */
+/** Every credit a script records (the course's own: faces and art; each step's; each video's), once each: a video's
+ * step credit and its media share one address, so a link is credited once. */
 function scriptCredits(script) {
   const seen = new Set()
   const out = []
   const add = (credit) => {
     if (!credit?.what) return
-    const key = `${credit.what}|${credit.who || ''}`
+    const key = credit.url || `${credit.what}|${credit.who || ''}`
     if (seen.has(key)) return
     seen.add(key)
     out.push(credit)
   }
+  for (const credit of script?.credits || []) add(credit)
   for (const step of script?.steps || []) {
     for (const credit of step.credits || []) add(credit)
     if (step.kind === 'video' && step.media) add({ what: step.media.title, who: step.media.publisher, license: step.media.credit || 'Official embed', url: step.media.url })
