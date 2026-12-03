@@ -1,4 +1,4 @@
-%% slatebox:04a0a3993e rev:7 hash:77eb09dcbc2bde27
+%% slatebox:04a0a3993e rev:10 hash:d8329ab3f560b605
 flowchart LR
   ga_346fqiazr2tn["Admins"]
   subgraph ga_53ynn4ypeisi[" "]
@@ -12,7 +12,7 @@ flowchart LR
   ga_bloi6wd4ll5s["Users"]
   ga_fq5strccolt5["Outside agents"]
   subgraph ga_htrbpsfwbblc["Shipped to developers"]
-    ga_fqdnwzaceawh[/"Outside agent server<br>[slatebox-mcp]"/]
+    ga_fqdnwzaceawh["Outside agent server<br>[slatebox-mcp]"]
     ga_kl7cqwgxwwzy["Automation connectors<br>[n8n-nodes-slatebox, zapier-slatebox]<br>5 components ›"]
     ga_m7oufy5n25kc["Command-line tools<br>[create-slatebox, slatebox]<br>7 components ›"]
   end
@@ -24,7 +24,49 @@ flowchart LR
     ga_grdjte5oa7ao["Request router<br>[caddy]"]
     ga_jhxn5tqfruyx["MongoDB<br>[mongo]<br>Collections ›"]
     ga_rhv4wnbz5f5f["Browser app<br>[Meteor client]<br>9 components ›"]
-    ga_zpvpufbcnhai("Database startup job<br>[mongo]")
+    ga_zpvpufbcnhai["Database startup job<br>[mongo]"]
+  end
+  sb-stage-1-highlight[" "]
+  sb-stage-12-tape[" "]
+  sb-stage-13-bubble["Command-line tools"]
+  subgraph sb-stage-14-headline["Icons from Noun Project (public domain): Cloud…"]
+    sb-stage-19-tape[" "]
+  end
+  sb-stage-15-brace[" "]
+  subgraph sb-stage-16-polaroid[" "]
+    sb-stage-17-image[" "]
+    sb-stage-18-label["Request router"]
+  end
+  sb-stage-2-kicker["8 ideas · 38 notes"]
+  subgraph sb-stage-20-polaroid[" "]
+    sb-stage-21-image[" "]
+    sb-stage-22-label[" "]
+  end
+  sb-stage-23-tape[" "]
+  sb-stage-24-cta["Open the slate  →"]
+  sb-stage-25-kicker["THE WHOLE PAGE"]
+  sb-stage-26-caption["Sketching this slate: 8 bubbles."]
+  sb-stage-27-kicker["P. 1 —"]
+  sb-stage-28-kicker["P. 2 —"]
+  sb-stage-29-kicker["P. 3 — ADMINS"]
+  sb-stage-3-title["Containers — Slatebox"]
+  sb-stage-30-caption["Circle this: Admins."]
+  sb-stage-31-kicker["P. 4 — ICONS FROM NOUN PROJECT"]
+  sb-stage-32-caption["Jotted down: Icons from Noun Project (public."]
+  sb-stage-33-kicker["P. 5 —"]
+  sb-stage-34-kicker["P. 6 — REQUEST ROUTER"]
+  sb-stage-35-caption["Jotted down: Request router."]
+  sb-stage-36-kicker["YOUR TURN"]
+  sb-stage-37-caption["Every doodle here is a note you can move."]
+  sb-stage-4-brace[" "]
+  subgraph sb-stage-5-polaroid[" "]
+    sb-stage-6-image[" "]
+    sb-stage-7-label[" "]
+  end
+  sb-stage-8-tape[" "]
+  subgraph sb-stage-9-polaroid[" "]
+    sb-stage-10-image[" "]
+    sb-stage-11-label["Outside agents"]
   end
   ga_2bvxn4gkzayh -->|"reads and writes [MongoDB]"| ga_jhxn5tqfruyx
   ga_346fqiazr2tn -->|"installs and upgrades [shell]"| ga_m7oufy5n25kc

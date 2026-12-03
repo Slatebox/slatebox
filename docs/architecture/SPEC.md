@@ -2,7 +2,7 @@
 
 This project builds the Slatebox system.
 
-This file is kept by the Living architecture recipe from Slatebox/slatebox as of 2e062d9. Edits people make on the architecture slates are kept on the next update.
+This file is kept by the Living architecture recipe from Slatebox/slatebox as of 9dffae5. Edits people make on the architecture slates are kept on the next update.
 
 ## System context
 
@@ -55,8 +55,8 @@ It is what people use in the browser. 9 components.
 
 It serves the app, its methods and its API. 10 components.
 
-- **Core Server and Methods**: Runs the main Meteor server, its actions, methods, and core app services. Folders: `web/app/api`, `web/app/server/actions`, `web/app/server/admin` and `web/app/server/agent-policy` and 26 more.
-- **Shared API Code**: Provides shared API models, security views, and vendor icons used across the app.
+- **Core Server and Methods**: Runs the main Meteor server, its actions, methods, and core app services. Folders: `web/app/api`, `web/app/server/actions`, `web/app/server/admin` and `web/app/server/agent-policy` and 27 more.
+- **Shared API Code**: Provides shared API models, security views, and vendor icons used across the app. Folders: `web/app/imports/api/common/library-slates`.
 - **AI Agents and Control**: Controls AI providers, agents, prompts, execution, and agent access to boards. Folders: `enterprise/server/agent-policy`, `web/app/server/agent-reach`, `web/app/server/agents` and `web/app/server/ai-control/prompts` and 3 more.
 - **Diagrams and Architecture**: Imports, exports, and analyses diagrams and architecture for boards and presentations. Folders: `web/app/imports/api/common/architecture`, `web/app/imports/api/common/diagram-export`, `web/app/imports/api/common/mermaid` and `web/app/server/diagram-import`.
 - **Accounts and Identity**: Handles sign-in, SSO, OAuth, provisioning, profiles, and team identity. Folders: `enterprise/team-addresses`, `web/app/server/cloud-connect`, `web/app/server/oauth` and `web/app/server/profile` and 4 more.
