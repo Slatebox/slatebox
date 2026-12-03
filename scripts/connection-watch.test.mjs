@@ -36,7 +36,7 @@ async function page(t, { fetch = async () => ({ status: 502 }), starting = false
   globalThis.__meteor = {
     isClient: true,
     status: () => status,
-    reconnect: () => reconnects.push(Date.now()),
+    reconnect: (options) => reconnects.push({ at: Date.now(), ...options }),
     callAsync: async (name, payload) => { calls.push({ name, payload }); return null },
     connection: { _stream: { _retry: retry } },
   }
@@ -182,4 +182,47 @@ test('the page\'s first connection is quiet too, and sends no report', async (t)
   await p.tick(10000)
   assert.deepEqual(p.calls, [], 'a page starting up is not a disconnect')
   assert.deepEqual(p.seen.filter(s => s.kind !== 'none'), [])
+})
+
+test('the network goes while Meteor still holds its socket: "You are offline" within moments, not after the heartbeat', async (t) => {
+  const p = await page(t)
+  p.browser.onLine = false
+  p.fire('window', 'offline')
+  await p.tick(900)
+  assert.equal(p.now().kind, 'none', 'a network switch is quicker than a second: nothing yet')
+  assert.equal(p.reconnects.length, 0)
+  await p.tick(100)
+  assert.deepEqual(p.reconnects.map(r => r._force), [true], 'the dead socket is dropped at once (Meteor would wait ~30 s)')
+  p.drop() // what Meteor.reconnect({ _force: true }) does to its status
+  await p.settle()
+  assert.equal(p.now().kind, 'offline', 'said at once: the browser said so a second ago')
+})
+
+test('a network that comes back within a second never shows "offline" and keeps the socket', async (t) => {
+  const p = await page(t)
+  p.browser.onLine = false
+  p.fire('window', 'offline')
+  await p.tick(500)
+  p.browser.onLine = true
+  p.fire('window', 'online')
+  await p.tick(5000)
+  assert.equal(p.reconnects.length, 0)
+  assert.deepEqual(p.seen.filter(s => s.kind !== 'none'), [])
+})
+
+test('"Reconnecting…" in view does not blink out when the window gets focus (no flapping)', async (t) => {
+  const p = await page(t)
+  p.drop()
+  await p.tick(6000)
+  assert.equal(p.now().kind, 'reconnecting')
+  p.fire('window', 'focus')
+  assert.ok(p.reconnects.length >= 1, 'focus tries at once')
+  assert.equal(p.now().kind, 'reconnecting', 'still shown')
+  p.browser.visibility = 'hidden'
+  p.fire('document', 'visibilitychange')
+  p.browser.visibility = 'visible'
+  p.fire('document', 'visibilitychange')
+  assert.equal(p.now().kind, 'reconnecting', 'a quick tab switch does not hide and re-show it')
+  const kinds = p.seen.map(s => s.kind).filter((k, i, all) => i === 0 || k !== all[i - 1])
+  assert.deepEqual(kinds, ['reconnecting'])
 })
