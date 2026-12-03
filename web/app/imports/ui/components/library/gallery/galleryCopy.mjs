@@ -171,12 +171,22 @@ export function coursePreviewFacts(course) {
 
 export const actionLabel = kind => (kind === 'component' ? 'Add to a slate' : kind === 'course' ? 'Start course' : 'Open a copy')
 
+/**
+ * A course's two actions (owner, 2026-12-03): Start course enrolls and plays the published course (its slates stay
+ * read-only; progress, answers and the badge are the learner's own), and copying is a separate author's action.
+ */
+export const COURSE_COPY = Object.freeze({
+  label: 'Copy this course to edit it',
+  caption: 'Copy this course to edit it: CC BY 4.0, a project of your own you can change.',
+  startCaption: 'Start course walks you through it step by step: watch, read and answer as you go. Your progress, answers and badge are kept for you; the course stays as published.',
+})
+
 /** A refusal from library.fork, in words a person can act on. */
 export function forkErrorText(error) {
   const code = error?.error ?? error?.code
   if (code === 'component_opens_new_slate') return error.reason || 'That slate can’t take another board. Add it on a new slate instead.'
   if (code === 'not_found') return 'This item is no longer in the library.'
-  if (code === 'sign_in_to_use') return error.reason || 'Sign up to start this course in your own drive.'
+  if (code === 'sign_in_to_use') return error.reason || 'Sign up to copy this course and edit it.'
   if (code === 'forbidden') return 'You can view that slate but not add to it. Pick another, or a new slate.'
   return error?.reason || error?.message || 'That didn’t work. Try again in a moment.'
 }

@@ -249,12 +249,12 @@ export function createCourseStarter({ projectsCore, courses, keys, buildStore, s
   const linkTo = (shareId) => new URL(`/canvas/${shareId}`, appOrigin()).href
 
   async function start(principal, { item, version, name }) {
-    if (!principal?.userId || principal.kind === 'guest') throw fail(403, 'sign_in_to_use', 'Sign up to start a course in your own drive. Preview it first if you like.')
+    if (!principal?.userId || principal.kind === 'guest') throw fail(403, 'sign_in_to_use', 'Sign up to copy this course and edit it. You can take the course without an account.')
     // starting one makes a project: an agent's token needs projects:write too (library.fork itself asks only slates:write)
     if (principal.kind === 'agent' && !principal.scopes?.includes('projects:write'))
       throw fail(403, 'insufficient_scope', 'Starting a course makes a project. This access token needs the projects:write scope.', { requiredScope: 'projects:write' })
     const who = await projectsCore.caller(principal)
-    if (who.user?.isAnonymous) throw fail(403, 'sign_in_to_use', 'Sign up to start a course in your own drive. Preview it first if you like.')
+    if (who.user?.isAnonymous) throw fail(403, 'sign_in_to_use', 'Sign up to copy this course and edit it. You can take the course without an account.')
     const content = version.content
     const hidden = await secrets.findOne({ _id: `${item._id}:${version.n}` })
     if (content?.kind !== 'course' || !hidden) throw fail(409, 'course_unavailable', 'This course can’t be started just now. Try again in a moment.')

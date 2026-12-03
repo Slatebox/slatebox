@@ -203,10 +203,13 @@ test('entry points to making a slate are gone on a phone', () => {
   const item = ui('pages/LibraryItem.jsx')
   assert.match(item, /if \(!item \|\| !copyAsked\.current \|\| phoneView\) return/)
   // a slate, presentation or component waits for a computer; a recipe installs on a phone (the install wizard works there)
-  // Restated (course player, 2026-12-03): a course is taken on a phone too (Start course opens the guided player, no
-  // slate is made); Copy this course to edit it makes a project of slates, so it waits for a computer.
-  assert.match(item, /\{phoneView && item\.kind !== 'recipe' && item\.kind !== 'course' \? \([\s\S]{0,200}Open this on a computer to use it\.[\s\S]{0,1200}data-library-use/)
-  assert.match(item, /\{!phoneView && <Button[^\n]*data-library-copy-course>/)
+  // Restated (course page v2, 2026-12-03): a course returns its own page before this note, so a course is taken on a
+  // phone too (Start course opens the guided player, no slate is made); Copy this course to edit it makes a project of
+  // slates, so it waits for a computer (courseActions gives no copy on a phone).
+  assert.match(item, /\{phoneView && item\.kind !== 'recipe' \? \([\s\S]{0,200}Open this on a computer to use it\.[\s\S]{0,1200}data-library-use/)
+  assert.ok(item.indexOf("if (item?.kind === 'course') {") < item.indexOf('Open this on a computer to use it.'))
+  assert.match(item, /<CoursePage [^\n]*phone=\{phoneView\}/)
+  assert.match(ui('components/learn/coursePage/coursePageModel.mjs'), /copy: Boolean\(signedIn && !guest && !phone\)/)
   assert.match(ui('pages/NotFound.jsx'), /\{!phoneView && <Button component=\{Link\} to="\/new"/)
   assert.match(ui('pages/Login.jsx'), /\{!phoneView && <Button[^\n]*to="\/start"/)
   assert.match(ui('components/personal/ForYou.jsx'), /!stale && canBuild && <Button/)

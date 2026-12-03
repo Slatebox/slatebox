@@ -13,12 +13,12 @@ import ArrowBackIcon from '@mui/icons-material/ArrowBack'
 import ContentCopyIcon from '@mui/icons-material/ContentCopy'
 import AddIcon from '@mui/icons-material/Add'
 import CallSplitIcon from '@mui/icons-material/CallSplit'
-import PlayArrowIcon from '@mui/icons-material/PlayArrow'
 import libraryApi from '../../api/client/library'
 import { categoryLabel } from '../../api/common/library-model.mjs'
 import LibraryStill, { rememberContent } from '../components/library/gallery/LibraryStill'
 import AddToSlateDialog from '../components/library/gallery/AddToSlateDialog'
-import CoursePreview from '../components/library/gallery/CoursePreview'
+import CoursePage from '../components/learn/coursePage/CoursePage'
+import { coursePlayerPath } from '../components/learn/coursePage/coursePageModel.mjs'
 import AddToProjectDialog, { useEditableProjects } from '../components/projects/AddToProjectDialog'
 import { canAddToProject } from '../../api/common/project-items.mjs'
 import LibraryAddOutlinedIcon from '@mui/icons-material/LibraryAddOutlined'
@@ -105,7 +105,7 @@ export default function LibraryItem() {
     try {
       const made = await libraryApi.fork({ itemId: item.id, ...(target && { targetShareId: target.shareId }) })
       setPicking(false)
-      // a course starts as a project of the person's own: its Course tab, with the path and Start
+      // a copied course is a project of the person's own, as its author: its Course tab, where they change it
       navigate(made.projectId ? `/projects/${made.projectId}` : `/canvas/${made.shareId}`)
     } catch (err) {
       setFailure(forkErrorText(err))
@@ -116,6 +116,12 @@ export default function LibraryItem() {
   // The deep link from slatebox.com: once, then the flag leaves the URL so a reload or Back never copies again.
   // Not on a phone: the flag stays, so the same link opened on a computer still makes the copy.
   useEffect(() => {
+    // A course is taken, never copied, from the link: Start course (the player enrolls; nothing is copied), on a phone too.
+    if (item?.kind === 'course' && copyAsked.current) {
+      copyAsked.current = false
+      navigate(coursePlayerPath(item), { replace: true })
+      return
+    }
     if (!item || !copyAsked.current || phoneView) return
     copyAsked.current = false
     navigate({ search: readCopyRequest(location.search).rest }, { replace: true })
@@ -127,6 +133,18 @@ export default function LibraryItem() {
       <AppPage>
         <Alert severity="info" sx={{ mb: 2 }}>{error}</Alert>
         <Button component={RouterLink} to="/library" startIcon={<ArrowBackIcon />}>Back to the library</Button>
+      </AppPage>
+    )
+  }
+
+  // A course has a page of its own (Slatebox Learn, course v2): a hero in its type and era palette, then Overview, Path
+  // and About. Start course opens the guided player (an enrollment; the course's slates stay read-only for learners);
+  // Copy this course to edit it is library.fork, a project of the person's own.
+  if (item?.kind === 'course') {
+    return (
+      <AppPage>
+        <CoursePage item={item} version={version} content={content} onCopy={() => use(null)} busy={busy} failure={failure} phone={phoneView} />
+        <Box sx={{ display: 'flex', mt: 3 }}><MadeWithSlatebox surface="library" placement="inline" /></Box>
       </AppPage>
     )
   }
@@ -149,8 +167,7 @@ export default function LibraryItem() {
               </Box>
             </Box>
           )}
-          {item?.kind === 'course' && <CoursePreview item={item} content={content} />}
-          {item && item.kind !== 'recipe' && item.kind !== 'course' && <LibraryStill itemId={item.id} content={content} title={item.title} label={previewLabel(item)} height={{ xs: 260, sm: 380, md: 480 }} eager fitShape />}
+          {item && item.kind !== 'recipe' && <LibraryStill itemId={item.id} content={content} title={item.title} label={previewLabel(item)} height={{ xs: 260, sm: 380, md: 480 }} eager fitShape />}
           {!item && <Skeleton variant="rounded" height={420} />}
           {item?.kind === 'presentation' && (
             <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
@@ -174,15 +191,11 @@ export default function LibraryItem() {
               {uses && <Typography variant="body2" color="text.secondary">{uses}</Typography>}
 
               {failure && <Alert severity="warning" sx={{ mt: 2 }}>{failure}</Alert>}
-              {phoneView && item.kind !== 'recipe' && item.kind !== 'course' ? (
+              {phoneView && item.kind !== 'recipe' ? (
                 <Typography color="text.secondary" sx={{ mt: 2.5 }} data-library-phone>Open this on a computer to use it.</Typography>
               ) : (<>
               <Stack direction={{ xs: 'column', sm: 'row', md: 'column', lg: 'row' }} spacing={1} sx={{ mt: 2.5 }}>
-                {item.kind === 'course' ? (<>
-                  {/* Start course enrolls and opens the guided player; the course's slates stay read-only */}
-                  <Button variant="contained" startIcon={<PlayArrowIcon />} onClick={() => navigate(`/library/${item.slug || item.id}/play`)} data-library-start-course>Start course</Button>
-                  {!phoneView && <Button variant="outlined" startIcon={<ContentCopyIcon />} onClick={() => use(null)} disabled={busy} data-library-copy-course>{busy ? 'Copying…' : 'Copy this course to edit it'}</Button>}
-                </>) : item.kind === 'recipe' ? (
+                {item.kind === 'recipe' ? (
                   <Button variant="contained" startIcon={<AddIcon />} onClick={() => navigate(recipeInstallPath(item.id))} data-library-use>Use this recipe</Button>
                 ) : item.kind === 'component' ? (
                   <Button variant="contained" startIcon={<AddIcon />} onClick={() => setPicking(true)} disabled={busy} data-library-use>{actionLabel(item.kind)}</Button>
@@ -201,9 +214,7 @@ export default function LibraryItem() {
                   ? 'You pick where it goes and connect your own; nothing of its author\'s comes along. You see what it makes before anything is saved.'
                   : item.kind === 'component'
                     ? 'Branch off to change how it works by chatting with Slatebox, then share your version with the library.'
-                    : item.kind === 'course'
-                      ? 'Start course opens a guided presentation with questions along the way; your progress, answers and badge are kept for you. Copy this course to edit it makes it a project of your own to change (CC BY 4.0).'
-                      : 'Your copy is private to you until you share it.'}
+                    : 'Your copy is private to you until you share it.'}
               </Typography>
               </>)}
 

@@ -1,0 +1,91 @@
+import React, { useEffect, useMemo, useState } from 'react'
+import { Meteor } from 'meteor/meteor'
+import { useTracker } from 'meteor/react-meteor-data'
+import { Link as RouterLink, useLocation, useNavigate } from '../../../router'
+import { ThemeProvider, createTheme } from '@mui/material/styles'
+import Box from '@mui/material/Box'
+import Button from '@mui/material/Button'
+import ArrowBackIcon from '@mui/icons-material/ArrowBack'
+import learnApi from '../../../../api/client/learn'
+import CourseHero from './CourseHero'
+import { CourseTabList, CourseTabPanel } from './CourseTabs'
+import CourseOverviewStage from './CourseOverviewStage'
+import CoursePathTrack from './CoursePathTrack'
+import CourseAbout from './CourseAbout'
+import { courseLook, courseThemeOptions, scriptOf } from './courseTheme.mjs'
+import { courseCounts } from './courseCounts.mjs'
+import {
+  courseActions, coursePlayerPath, enrollmentProgress, overviewChapters, pathBands, pathTrack, resumePlace, tabFromHash, tabHash,
+} from './coursePageModel.mjs'
+
+/**
+ * The learner's enrollment in a library course (the course player's record: progress, answers, badge, tied to the
+ * published version), or null before they start. Read through learnApi.enrollment when the player's API is there;
+ * a person who has not started (or a server without it) sees Start course.
+ */
+function useCourseEnrollment(itemId) {
+  const userId = useTracker(() => Meteor.userId(), [])
+  const [enrollment, setEnrollment] = useState(null)
+  useEffect(() => {
+    setEnrollment(null)
+    if (!itemId || !userId || typeof learnApi.enrollment !== 'function') return undefined
+    let gone = false
+    learnApi.enrollment({ itemId }).then((answer) => { if (!gone) setEnrollment(answer?.enrollment || null) }, () => {})
+    return () => { gone = true }
+  }, [itemId, userId])
+  return enrollment
+}
+
+/**
+ * A library course's page (Slatebox Learn, course v2): a hero in the course's own type and era palette, then three
+ * tabs: Overview (the course in chapters on a stage), Path (the era-colored track with the learner's place) and About
+ * (description, badge, artifacts, credits, sources). Start course enrolls and opens the guided player; the course's
+ * slates stay read-only for learners. Copy this course to edit it is the separate author's action (library.fork).
+ * Works on a phone: stacked, and Start course plays there too.
+ */
+export default function CoursePage({ item, version, content, onCopy, busy, failure, phone }) {
+  const location = useLocation()
+  const navigate = useNavigate()
+  const { signedIn, guest } = useTracker(() => ({ signedIn: Boolean(Meteor.userId()), guest: Boolean(Meteor.user()?.isAnonymous) }), [])
+  const enrollment = useCourseEnrollment(item.id)
+  const tab = tabFromHash(location.hash)
+
+  const script = scriptOf(content)
+  const course = content?.course || {}
+  const bands = useMemo(() => pathBands({ content, script }), [content, script])
+  const look = useMemo(() => courseLook({ script, eras: script ? null : bands }), [script, bands])
+  const theme = useMemo(() => (outer) => createTheme(outer, courseThemeOptions(look)), [look])
+  const counts = useMemo(() => courseCounts({ content, script }), [content, script])
+  const progress = useMemo(() => enrollmentProgress(course, enrollment, script), [course, enrollment, script])
+  const track = useMemo(() => pathTrack({ content, script, progress }), [content, script, progress])
+  const chapters = useMemo(() => overviewChapters({ content, script, item }), [content, script, item])
+  const place = progress && !progress.complete ? resumePlace(content, progress, script) : null
+  const actions = courseActions({ progress, place, signedIn, guest, phone })
+
+  const choose = (key) => navigate({ search: location.search, hash: tabHash(key) }, { replace: true })
+
+  return (
+    <ThemeProvider theme={theme}>
+      <Box data-course-page="" sx={{ minWidth: 0 }}>
+        <Button component={RouterLink} to="/library?kind=course" startIcon={<ArrowBackIcon />} size="small" sx={{ mb: 1.5 }}>Library</Button>
+        <CourseHero
+          item={item}
+          course={course}
+          look={look}
+          counts={counts}
+          actions={actions}
+          playerTo={coursePlayerPath(item, actions.primary.stepId)}
+          onCopy={onCopy}
+          busy={busy}
+          failure={failure}
+          sceneId={script?.hero?.scene || null}
+          place={place}
+        />
+        <CourseTabList value={tab} onChange={choose} look={look} />
+        <CourseTabPanel tab="overview" value={tab}><CourseOverviewStage item={item} chapters={chapters} look={look} badge={course.badge} /></CourseTabPanel>
+        <CourseTabPanel tab="path" value={tab}><CoursePathTrack item={item} track={track} look={look} /></CourseTabPanel>
+        <CourseTabPanel tab="about" value={tab}><CourseAbout item={item} version={version} content={content} script={script} look={look} /></CourseTabPanel>
+      </Box>
+    </ThemeProvider>
+  )
+}

@@ -209,16 +209,17 @@ test('the app seeds the courses at every start, and the library\'s Start course 
   assert.match(readFileSync(new URL('../web/app/server/library/meteor.js', import.meta.url), 'utf8'), /courses: libraryCourses/)
 })
 
-test('the library item page: a course shows its path and each step\'s picture with Back and Next, and Start course opens the new project', () => {
-  const preview = readFileSync(new URL('../web/app/imports/ui/components/library/gallery/CoursePreview.jsx', import.meta.url), 'utf8')
-  assert.match(preview, /Step \{at \+ 1\} of \{path\.length\}/)
-  assert.match(preview, /data-course-back/)
-  assert.match(preview, /data-course-next/)
-  assert.match(preview, /<LibraryStill/)
-  assert.doesNotMatch(preview, /libraryApi\.fork/, 'the preview makes nothing')
+test('the library item page: a course has a page of its own; Start course opens the player (an enrollment), Copy makes the project', () => {
+  // Restated (course v2, owner 2026-12-03): taking a course is enrolling in the published course, never a copy; the
+  // step-by-step preview (CoursePreview) gave way to the course page's Overview, Path and About tabs
+  // (scripts/learn-course-page.test.mjs). Copying stays library.fork and still opens the new project.
   const page = readFileSync(new URL('../web/app/imports/ui/pages/LibraryItem.jsx', import.meta.url), 'utf8')
-  assert.match(page, /item\?\.kind === 'course' && <CoursePreview/)
+  assert.match(page, /if \(item\?\.kind === 'course'\) \{\s*return \(\s*<AppPage>\s*<CoursePage /)
+  assert.match(page, /onCopy=\{\(\) => use\(null\)\}/)
   assert.match(page, /made\.projectId \? `\/projects\/\$\{made\.projectId\}`/)
+  const hero = readFileSync(new URL('../web/app/imports/ui/components/learn/coursePage/CourseHero.jsx', import.meta.url), 'utf8')
+  assert.match(hero, /to=\{playerTo\}/)
+  assert.doesNotMatch(hero, /libraryApi\.fork/, 'starting makes nothing')
   assert.equal(coursePreviewFacts({ minutes: 50, recertMonths: 12, badge: { name: 'Security awareness' }, path: [{ kind: 'read' }, { kind: 'check' }] }).line, 'About 50 minutes · 2 steps · 1 knowledge check · taken again every 12 months')
 })
 
