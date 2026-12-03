@@ -67,12 +67,6 @@ const CONSTANTS = {
         display: 'URL to Diagram',
         description: 'Engage the unicorns: Turn a URL into a diagram',
       },
-      infographic: {
-        name: 'infographic',
-        display: 'Infographic',
-        description: 'Engage the unicorns: Turn an idea into an infographic',
-        comingSoon: true,
-      },
     },
     wordsPerNode: {
       5: {

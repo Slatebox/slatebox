@@ -47,9 +47,14 @@ export const START_LIMITS = Object.freeze({
 
 /** The kinds of board a plan holds: a smart component (lanes and cards), or a printable page (a grid sheet). */
 export const BOARD_KINDS = Object.freeze(['component', 'grid'])
-/** On a new slate's conversation a plan may also hold one drawing (kind slate): notes and connectors on the canvas. */
-export const SLATE_BOARD_KINDS = Object.freeze(['component', 'grid', 'slate'])
-export const BOARD_KIND_LABELS = Object.freeze({ component: 'Smart component', grid: 'Printable page', slate: 'Drawing' })
+/**
+ * On a new slate's conversation a plan may also hold one drawing: kind slate (notes and connectors on the canvas) or
+ * kind infographic (a one-page visual of facts and numbers, made by infographics.create; server/infographics).
+ */
+export const SLATE_BOARD_KINDS = Object.freeze(['component', 'grid', 'slate', 'infographic'])
+/** The kinds that are the slate's one drawing. */
+export const DRAWING_KINDS = Object.freeze(['slate', 'infographic'])
+export const BOARD_KIND_LABELS = Object.freeze({ component: 'Smart component', grid: 'Printable page', slate: 'Drawing', infographic: 'Infographic' })
 
 /**
  * The start page's icon set (FirstSlate.jsx draws each one), with what each stands for, as the
@@ -186,10 +191,10 @@ export function readPlan(args, { slateMode = false } = {}) {
     if (!brief || brief.length < START_LIMITS.briefMin) { problems.push(`Each board's brief says what to build in ${START_LIMITS.briefMin} to ${START_LIMITS.brief} characters.`); continue }
     if (!why) { problems.push('Each board has a why: one line on what the person said that it fits.'); continue }
     // a drawing's brief goes to the drawing model as it stands: plain words only, no markup
-    if (kind === 'slate' && /[<>]/.test(brief)) { problems.push('A slate board\'s brief is plain words, with no < or >.'); continue }
+    if (DRAWING_KINDS.includes(kind) && /[<>]/.test(brief)) { problems.push(`A ${kind} board's brief is plain words, with no < or >.`); continue }
     boards.push({ kind, name, brief, why })
   }
-  if (boards.filter((board) => board.kind === 'slate').length > START_LIMITS.slateBoards) problems.push('A plan holds at most one slate board (one drawing).')
+  if (boards.filter((board) => DRAWING_KINDS.includes(board.kind)).length > START_LIMITS.slateBoards) problems.push('A plan holds at most one slate board (one drawing): a slate or an infographic.')
   const readLine = slateMode ? oneLine(raw.read, START_LIMITS.read + 1) : ''
   if (readLine && readLine.length > START_LIMITS.read) problems.push(`Keep read to one line of up to ${START_LIMITS.read} characters.`)
   const next = slateMode ? oneLine(raw.next, START_LIMITS.next + 1) : ''

@@ -1,0 +1,272 @@
+// The infographics actions (AppC; docs/infographics-contract.md §8), through the real registry with stand-ins for the
+// model, the compiler and the stores: plan keeps a fact sheet and three looks; create lands one (a person's save is one
+// edit, an agent's a suggestion people keep or discard, the record saved beside it; without shareId a new private
+// slate; numbers no source holds need the person's yes); a preview places nothing; the same sources asked again reuse
+// the plan (Keep lands what Preview showed); update changes data and draws again only what changed; get reads it back;
+// themes lists the looks; hero refuses past its cap.
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { createAppRegistry } from '../web/app/server/actions/index.mjs'
+import { call, fakeCompiler, scriptedModel } from './infographic-fakes.mjs'
+import { infographicsConfig } from '../web/app/server/infographics/config.mjs'
+
+const ANA = 'anaUserIdAAAAAAAA'
+const ana = { kind: 'person', userId: ANA, scopes: ['slates:read', 'slates:write'] }
+const agent = { kind: 'agent', userId: ANA, tokenId: 'tok1', tokenName: 'Claude', scopes: ['slates:read', 'slates:write'] }
+
+const SURVEY = 'In 2026, 52% of US workers were on a hybrid schedule and 27% were fully remote.'
+const sheetAnswer = call('record_facts', {
+  facts: [
+    { id: 'f1', text: 'Hybrid share', value: 52, unit: '%', display: '52%', source: 's2', quote: '52% of US workers were on a hybrid schedule' },
+    { id: 'f2', text: 'Remote share', value: 27, unit: '%', display: '27%', source: 's2', quote: '27% were fully remote' },
+    { id: 'f3', text: 'Days at home', value: 3, display: '3 days', source: 'none' },
+  ],
+})
+const planAnswer = (withGuess = true) => call('plan_infographic', {
+  title: 'Remote work in 2026',
+  keyMessage: 'Most US workers now mix office and home.',
+  sections: [
+    { id: 'hero', kind: 'hero', data: { concept: 'a home office beside a city office' } },
+    { id: 'stats', kind: 'stat', heading: 'Where people work', data: { items: [{ label: 'Hybrid', value: { fact: 'f1' } }, { label: 'Fully remote', value: { fact: 'f2' } }, ...(withGuess ? [{ label: 'Days at home', value: { fact: 'f3' } }] : [])] } },
+    { id: 'foot', kind: 'footer', data: { sources: true } },
+  ],
+})
+
+/** A slate's notes and settings changed as the engine would, for the operations these actions send. */
+function applier(slate, plan) {
+  const next = structuredClone({ ...slate, nodes: slate.nodes || [], options: slate.options || {} })
+  for (const op of plan.operations) {
+    if (op.kind === 'add_nodes') next.nodes.push({ options: { id: op.ids?.[0] || `n${next.nodes.length + 1}`, text: op.text ?? '', ...(op.photo && { photo: op.photo }), ...(op.style?.role && { sbRole: op.style.role }), ...(op.style?.part && { sbPart: op.style.part }), ...(op.style?.groupId && { groupId: op.style.groupId }) } })
+    else if (op.kind === 'delete_nodes') next.nodes = next.nodes.filter((n) => !op.target.ids.includes(n.options.id))
+    else if (op.kind === 'update_slate') for (const [key, value] of Object.entries(op.changes)) next.options[key === 'background' ? 'containerStyle' : key] = value
+    else throw Object.assign(new Error(`unknown operation ${op.kind}`), { status: 400, code: 'invalid_operation_plan' })
+  }
+  return { slate: next, materializedPlan: { message: plan.message, operations: plan.operations }, report: { notesAdded: plan.operations.filter((o) => o.kind === 'add_nodes').length } }
+}
+
+function world({ answers = [], suggestions = false, slateOptions = {}, nodes = [] } = {}) {
+  const slate = { _id: 'slate-1', shareId: 'board', userId: ANA, revision: 3, options: { name: 'Board', ...slateOptions }, nodes }
+  const saves = []
+  const made = []
+  const suggested = []
+  const kept = new Map()
+  const model = scriptedModel(answers)
+  const compiler = fakeCompiler()
+  const metered = []
+  const service = {
+    config: () => infographicsConfig({}),
+    ask: model.ask,
+    metered: async (principal, which, fn) => { metered.push(which); return { value: await fn(), cost: { route: 'allowance', micros: 1234 } } },
+    readUrl: async () => ({ title: 'Example survey', text: SURVEY }),
+    render: null,
+    plans: {
+      put: async (userId, plan, key) => { const id = `plan${kept.size + 1}`; kept.set(id, { userId, plan, key }); return id },
+      get: async (userId, id) => (kept.get(id)?.userId === userId ? kept.get(id).plan : null),
+      find: async (userId, key) => { const hit = [...kept.entries()].reverse().find(([, v]) => v.userId === userId && v.key === key); return hit ? { planId: hit[0], plan: hit[1].plan } : null },
+    },
+    makePicture: async () => ({ url: '/files/u_pic.png', key: 'u_pic.png', width: 1024, height: 1024, model: 'gpt-image-2.6' }),
+    newId: (() => { let n = 0; return () => `hid${++n}` })(),
+    themeById: (id) => ({ id, name: id === 'bold-navy' ? 'Bold Navy' : undefined }),
+    ...compiler,
+    recompileSection: (rec, sectionId) => [{ kind: 'add_nodes', count: 1, ids: [`re-${sectionId}`], text: 'again', style: { role: 'card', part: { section: sectionId, slot: 'card' } } }],
+    checkContent: () => { throw new Error('infographics: checkContent is not built yet (AppA)') },
+  }
+  const deps = {
+    infographics: service,
+    loadUser: async (id) => ({ _id: id, orgId: 'org', ...(id.startsWith('guest') && { isAnonymous: true }) }),
+    applySlateOperationPlanToJSON: applier,
+    generateShareId: async () => 'newshare',
+    newId: () => 'slateid',
+    appOrigin: () => 'https://app.example',
+    resolveSlateForUser: async (shareId, userId) => (shareId === 'board' ? { slate, canEdit: userId === ANA } : null),
+    authorizeTokenForSlate: async (_token, shareId) => (shareId === 'board' ? { slate, authorized: true, access: { canEdit: true } } : { slate: null, authorized: false }),
+    saveCore: {
+      create: async ({ row, source }) => { made.push({ row, source }); return { revision: 1 } },
+      check: () => {},
+      save: async ({ build }) => {
+        const { set } = build(structuredClone(slate))
+        saves.push(set)
+        slate.revision += 1
+        if (set['options.infographic']) slate.options.infographic = set['options.infographic']
+        if (set.nodes) slate.nodes = set.nodes
+        return { revision: slate.revision }
+      },
+    },
+    operationRuns: { insertAsync: async () => {}, findOneAsync: async () => null },
+    ...(suggestions && {
+      suggestions: {
+        list: async () => [],
+        modeOf: async () => 'suggest',
+        suggest: async (principal, _slate, { message, after }) => { suggested.push({ principal, message, after }); return { action: { id: `a${suggested.length}`, summary: message, items: [] } } },
+      },
+      presence: { identify: async (principal) => ({ agentId: principal.tokenId, name: principal.tokenName }), saved: async () => {} },
+    }),
+  }
+  return { registry: createAppRegistry({ deps }), slate, saves, made, suggested, model, compiler, metered, kept }
+}
+
+test('plan: the fact sheet, the numbers to ask about, three looks; kept for create', async () => {
+  const w = world({ answers: [sheetAnswer, planAnswer()] })
+  const out = await w.registry.run(ana, 'infographics.plan', { brief: 'Remote work in 2026 for our board', urls: ['https://example.com/survey'] })
+  assert.equal(out.status, 200)
+  assert.equal(out.body.planId, 'plan1')
+  assert.deepEqual(out.body.unsourced, [{ id: 'f3', text: 'Days at home', display: '3 days' }])
+  assert.equal(out.body.variants.length, 3)
+  assert.ok(out.body.variants.every((v) => v.previewOps === undefined && v.notes === 3), 'previews only when asked')
+  assert.equal(out.body.factSheet.facts.find((f) => f.id === 'f1').source.ref, 'https://example.com/survey')
+  assert.deepEqual(out.body.cost, { route: 'allowance', micros: 1234 })
+  assert.deepEqual(w.metered, ['plan'])
+  assert.match(out.body.message, /1 number has no source: ask the person/)
+  const previews = await world({ answers: [sheetAnswer, planAnswer()] }).registry.run(ana, 'infographics.plan', { brief: 'Remote work', text: SURVEY, previews: true })
+  assert.ok(previews.body.variants.every((v) => v.previewOps.length === 4))
+  await assert.rejects(w.registry.run(ana, 'infographics.plan', {}), (e) => e.status === 400)
+  await assert.rejects(w.registry.run(ana, 'infographics.plan', { noteIds: ['a'] }), (e) => e.status === 400 && /shareId/.test(e.message))
+})
+
+test('create from a plan: unsourced numbers wait for the person\'s yes; then a person\'s save is one edit with the record', async () => {
+  const w = world({ answers: [sheetAnswer, planAnswer()] })
+  const { body: plan } = await w.registry.run(ana, 'infographics.plan', { brief: 'Remote work', text: SURVEY })
+  await assert.rejects(w.registry.run(ana, 'infographics.create', { planId: plan.planId, shareId: 'board' }), (e) => e.status === 409 && e.code === 'needs_approval' && e.details.facts[0].id === 'f3')
+  const out = await w.registry.run(ana, 'infographics.create', { planId: plan.planId, variant: 'v2', shareId: 'board', approve: ['f3'] })
+  assert.equal(out.status, 201)
+  assert.equal(out.body.outcome, 'saved')
+  assert.deepEqual(out.body.variant, { variantId: 'v2', styleId: 'bold-navy', layout: 'bands', frame: 'portrait' })
+  assert.equal(out.body.notes, 3)
+  assert.equal(w.saves.length, 1, 'one edit')
+  const record = w.saves[0]['options.infographic']
+  assert.equal(record.styleId, 'bold-navy')
+  assert.equal(record.content.facts.find((f) => f.id === 'f3').approved, true)
+  assert.ok(record.prompts.every((p) => /@v\d+$/.test(p)))
+  assert.equal(w.saves[0].nodes.length, 3)
+  // a plan is the person's own: another account cannot land it
+  await assert.rejects(w.registry.run({ kind: 'person', userId: 'someoneElseAAAAAA', scopes: ['slates:read', 'slates:write'] }, 'infographics.create', { planId: plan.planId, shareId: 'board' }), (e) => e.status === 404)
+})
+
+test('create as an agent: the notes are its suggestion, the record is saved beside it, the background is not', async () => {
+  const w = world({ answers: [sheetAnswer, planAnswer(false)], suggestions: true })
+  const out = await w.registry.run(agent, 'infographics.create', { shareId: 'board', brief: 'Remote work', text: SURVEY })
+  assert.equal(out.status, 202)
+  assert.equal(out.body.outcome, 'suggested')
+  assert.equal(w.suggested.length, 1)
+  assert.equal(w.suggested[0].after.nodes.length, 3)
+  assert.equal(w.saves.length, 1, 'only the record is saved')
+  assert.deepEqual(Object.keys(w.saves[0]).sort(), ['nodes', 'options.infographic'])
+  assert.equal(w.saves[0].nodes.length, 0, 'no note is saved before a person keeps it')
+  // a person's propose (the picker's "Use this one"): filed as the Slatebox agent's suggestion
+  const p = world({ answers: [sheetAnswer, planAnswer(false)], suggestions: true })
+  const proposed = await p.registry.run(ana, 'infographics.create', { shareId: 'board', brief: 'Remote work', text: SURVEY, mode: 'propose' })
+  assert.equal(proposed.body.outcome, 'suggested')
+  assert.equal(p.suggested[0].principal.tokenName, 'Slatebox agent')
+})
+
+test('create: preview places nothing; the same sources again (Keep) land the plan Preview showed, asked once', async () => {
+  const w = world({ answers: [sheetAnswer, planAnswer(false)] })
+  const input = { shareId: 'board', brief: 'Remote work', text: SURVEY }
+  const preview = await w.registry.run(ana, 'infographics.create', { ...input, mode: 'preview' })
+  assert.equal(preview.status, 200)
+  assert.equal(preview.body.outcome, 'preview')
+  assert.ok(preview.body.operations.some((op) => op.kind === 'update_slate'))
+  assert.equal(w.saves.length, 0)
+  const keep = await w.registry.run(ana, 'infographics.create', input)
+  assert.equal(keep.body.outcome, 'saved')
+  assert.equal(keep.body.planId, preview.body.planId)
+  assert.equal(w.model.asked.length, 2, 'the fact sheet and the plan, once')
+})
+
+test('create without shareId: a new private slate holding the infographic; a guest needs an account', async () => {
+  const w = world({ answers: [sheetAnswer, planAnswer(false)] })
+  const out = await w.registry.run(ana, 'infographics.create', { brief: 'Remote work', text: SURVEY })
+  assert.equal(out.status, 201)
+  assert.equal(out.body.shareId, 'newshare')
+  assert.equal(out.body.url, 'https://app.example/canvas/newshare')
+  assert.equal(w.made[0].source, 'infographic')
+  assert.equal(w.made[0].row.options.name, 'Remote work in 2026')
+  assert.equal(w.made[0].row.options.infographic.layout, 'stack')
+  // the account check runs before anything is read (no answers: no model is asked)
+  await assert.rejects(world().registry.run({ kind: 'guest', userId: 'guestAAAAAAAAAAAA', scopes: ['slates:read', 'slates:write'] }, 'infographics.create', { brief: 'Remote work' }), (e) => e.status === 403 && e.code === 'registration_required')
+})
+
+test('create from content: checked, and only facts with a source or the person\'s yes', async () => {
+  const w = world()
+  const content = {
+    v: 1, title: 'Two numbers', keyMessage: 'Hybrid leads.',
+    facts: [{ id: 'f1', text: 'Hybrid', value: 52, unit: '%', display: '52%', source: { kind: 'url', ref: 'https://example.com', title: 'Example' }, status: 'sourced' }],
+    sections: [{ id: 's', kind: 'stat', data: { items: [{ label: 'Hybrid', value: { fact: 'f1' } }] } }],
+  }
+  const out = await w.registry.run(ana, 'infographics.create', { content, shareId: 'board', styleId: 'friendly' })
+  assert.equal(out.body.variant.styleId, 'friendly')
+  const bare = structuredClone(content)
+  bare.sections[0].data.items[0].value = 52
+  await assert.rejects(w.registry.run(ana, 'infographics.create', { content: bare, shareId: 'board' }), (e) => e.status === 400 || e.status === 422)
+  await assert.rejects(w.registry.run(ana, 'infographics.create', { content, planId: 'p', shareId: 'board' }), (e) => e.status === 400)
+})
+
+const RECORD = () => {
+  const content = {
+    v: 1, title: 'Remote work in 2026', keyMessage: 'Most mix office and home.',
+    facts: [{ id: 'f1', text: 'Hybrid', value: 52, unit: '%', display: '52%', source: { kind: 'url', ref: 'https://example.com', title: 'Example' }, status: 'sourced' }],
+    sections: [{ id: 'top', kind: 'hero', data: { concept: 'offices' } }, { id: 'stats', kind: 'stat', data: { items: [{ label: 'Hybrid', value: { fact: 'f1' } }] } }],
+  }
+  return { v: 1, content, styleId: 'editorial', layout: 'stack', seed: 1, frame: { preset: 'portrait', box: { x: 40, y: 40, w: 1080, h: 1350 }, noteId: 'frame' }, sections: { top: { groupId: 'g-top', box: { x: 100, y: 100, w: 960, h: 500 } }, stats: { groupId: 'g-stats', box: { x: 100, y: 700, w: 960, h: 200 } } } }
+}
+const NODES = () => [
+  { options: { id: 'frame', sbRole: 'frame' } },
+  { options: { id: 'n1', sbRole: 'card', sbPart: { section: 'stats', slot: 'card' } } },
+  { options: { id: 'n2', sbRole: 'art', sbPart: { section: 'top', slot: 'scene' } } },
+  { options: { id: 'mine', text: 'a note of the person\'s own' } },
+]
+
+test('update: one section\'s data draws that section again; a new look draws the page again, the person\'s notes kept', async () => {
+  const w = world({ slateOptions: { infographic: RECORD() }, nodes: NODES() })
+  const one = await w.registry.run(ana, 'infographics.update', { shareId: 'board', replace: [{ id: 'stats', kind: 'stat', data: { items: [{ label: 'Hybrid now', value: { fact: 'f1' } }] } }] })
+  assert.equal(one.body.outcome, 'saved')
+  assert.deepEqual(one.body.redrawn, ['stats'])
+  assert.equal(w.saves[0]['options.infographic'].content.sections[1].data.items[0].label, 'Hybrid now')
+  const look = await w.registry.run(ana, 'infographics.update', { shareId: 'board', styleId: 'bold-navy' })
+  assert.deepEqual(look.body.redrawn, ['all'])
+  const after = w.saves.at(-1)
+  assert.equal(after['options.infographic'].styleId, 'bold-navy')
+  const ids = after.nodes.map((n) => n.options.id)
+  assert.ok(ids.includes('mine'), 'a note of the person\'s own stays')
+  assert.ok(!ids.includes('n1') && !ids.includes('frame'), 'the old infographic notes go')
+  // in words: the agent's patch, one metered request
+  const words = world({ slateOptions: { infographic: RECORD() }, nodes: NODES(), answers: [call('edit_infographic', { summary: 'Retitled', title: 'Hybrid work in 2026' })] })
+  const said = await words.registry.run(ana, 'infographics.update', { shareId: 'board', instructions: 'call it hybrid work' })
+  assert.equal(said.body.summary, 'Retitled')
+  assert.deepEqual(words.metered, ['plan'])
+  assert.equal(words.saves[0]['options.infographic'].content.title, 'Hybrid work in 2026')
+  // nothing to change, and no infographic
+  const same = await w.registry.run(ana, 'infographics.update', { shareId: 'board' })
+  assert.equal(same.body.outcome, 'unchanged')
+  await assert.rejects(world().registry.run(ana, 'infographics.update', { shareId: 'board', styleId: 'friendly' }), (e) => e.status === 404 && e.code === 'no_infographic')
+})
+
+test('get reads the infographic back; themes lists the looks', async () => {
+  const w = world({ slateOptions: { infographic: RECORD() }, nodes: NODES() })
+  const got = await w.registry.run(agent, 'infographics.get', { shareId: 'board' })
+  assert.equal(got.body.title, 'Remote work in 2026')
+  assert.deepEqual(got.body.sources, [{ kind: 'url', ref: 'https://example.com', title: 'Example' }])
+  assert.deepEqual(got.body.sections.map((s) => [s.id, s.notes]), [['top', 1], ['stats', 1]])
+  assert.equal(got.body.hero, null)
+  const themes = await w.registry.run(ana, 'infographics.themes', {})
+  assert.deepEqual(themes.body.themes.map((t) => t.id), ['editorial', 'bold-navy', 'friendly', 'civic-serif'])
+  assert.equal(themes.body.themes[1].name, 'Bold Navy')
+  assert.equal(themes.body.limits.heroPictures, 4)
+  assert.ok(themes.body.kinds.data.includes('funnel'))
+})
+
+test('hero: placed with its label and credit; refused past the cap with a plain sentence', async () => {
+  const w = world({ slateOptions: { infographic: RECORD() }, nodes: NODES() })
+  const out = await w.registry.run(ana, 'infographics.hero', { shareId: 'board' })
+  assert.equal(out.body.outcome, 'saved')
+  assert.equal(out.body.model, 'gpt-image-2.6')
+  assert.equal(out.body.left, 3)
+  const saved = w.saves[0]
+  assert.equal(saved['options.infographic'].hero.mode, 'raster')
+  const texts = saved.nodes.map((n) => n.options.text)
+  assert.ok(texts.includes('Agent-drawn image'))
+  assert.ok(texts.includes('Image made by gpt-image-2.6'))
+  assert.ok(!saved.nodes.some((n) => n.options.id === 'n2'), 'the drawn hero makes way')
+  const capped = world({ slateOptions: { infographic: { ...RECORD(), hero: { noteId: 'h', mode: 'raster', accent: 'raster', model: 'm', madeAt: 'x', regenerations: 3 } } }, nodes: NODES() })
+  await assert.rejects(capped.registry.run(ana, 'infographics.hero', { shareId: 'board' }), (e) => e.status === 409 && e.code === 'hero_cap' && /Keep this one/.test(e.message))
+})

@@ -1718,6 +1718,1061 @@
       "kind": "write"
     },
     {
+      "name": "create_infographic",
+      "title": "Make an infographic on a slate",
+      "description": "Land an infographic as editable notes: a planned look (planId, variant), your own content, or in one step from a brief, text, pages or notes. On a slate it is a suggestion people keep or discard; without shareId a new private slate. Unsourced numbers need the person's yes (approve).\n\nMake an infographic. Make an infographic as real notes: from a plan (planId from infographics.plan and the variant picked: v1, v2 or v3), from content you planned (content), or in one step from a brief, text, urls or a slate's notes (one agent request; the first look unless variant names another). styleId, layout and frame change the look. On shareId it is placed beside what the slate holds as your edit (an agent's edit is a suggestion people keep or discard; mode propose makes a person's one too); without shareId it is a new private slate. Every number comes from the fact sheet; numbers no source holds are refused (409 needs_approval) until the person says yes: pass their ids as approve. mode preview places nothing.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "planId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "A plan from infographics.plan (kept 30 minutes)."
+          },
+          "variant": {
+            "type": "string",
+            "maxLength": 16,
+            "description": "The look to land: v1, v2 or v3 (default v1)."
+          },
+          "content": {
+            "type": "object",
+            "properties": {
+              "v": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 1
+              },
+              "title": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 90
+              },
+              "subtitle": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 160
+              },
+              "kicker": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 40
+              },
+              "keyMessage": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "facts": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z0-9_-]{1,64}$"
+                    },
+                    "text": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 300
+                    },
+                    "value": {
+                      "type": "number"
+                    },
+                    "unit": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 24
+                    },
+                    "display": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 40
+                    },
+                    "source": {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "url",
+                            "document",
+                            "slate",
+                            "person",
+                            "computed",
+                            "none"
+                          ]
+                        },
+                        "ref": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 2000
+                        },
+                        "title": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200
+                        },
+                        "from": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "pattern": "^[A-Za-z0-9_-]{1,64}$"
+                          },
+                          "minItems": 0,
+                          "maxItems": 12
+                        },
+                        "method": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200
+                        }
+                      },
+                      "required": [
+                        "kind"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "sourced",
+                        "computed",
+                        "unsourced"
+                      ]
+                    },
+                    "approved": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "text",
+                    "display",
+                    "source",
+                    "status"
+                  ],
+                  "additionalProperties": false
+                },
+                "minItems": 0,
+                "maxItems": 40
+              },
+              "sections": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z0-9_-]{1,64}$"
+                    },
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "stat",
+                        "bar",
+                        "ring",
+                        "segmented",
+                        "process",
+                        "timeline",
+                        "comparison",
+                        "funnel",
+                        "title",
+                        "callout",
+                        "legend",
+                        "footer",
+                        "hero"
+                      ]
+                    },
+                    "heading": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 80
+                    },
+                    "emphasis": {
+                      "type": "string",
+                      "enum": [
+                        "hero",
+                        "normal",
+                        "minor"
+                      ]
+                    },
+                    "data": {
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "kind",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                },
+                "minItems": 1,
+                "maxItems": 12
+              },
+              "variants": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "styleId": {
+                      "type": "string",
+                      "enum": [
+                        "editorial",
+                        "bold-navy",
+                        "friendly",
+                        "civic-serif"
+                      ]
+                    },
+                    "layout": {
+                      "type": "string",
+                      "enum": [
+                        "stack",
+                        "bands",
+                        "grid",
+                        "road"
+                      ]
+                    },
+                    "why": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 120
+                    }
+                  },
+                  "required": [
+                    "styleId",
+                    "layout"
+                  ],
+                  "additionalProperties": false
+                },
+                "minItems": 0,
+                "maxItems": 3
+              },
+              "lang": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 16
+              }
+            },
+            "required": [
+              "v",
+              "title",
+              "keyMessage",
+              "facts",
+              "sections"
+            ],
+            "additionalProperties": false,
+            "description": "Content you planned yourself (words and fact references only; see infographics.themes for the kinds)."
+          },
+          "brief": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4000,
+            "description": "What the infographic is about, in the person's words."
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40000,
+            "description": "Text to make it from (an article, notes, a report)."
+          },
+          "urls": {
+            "type": "array",
+            "maxItems": 3,
+            "items": {
+              "type": "string",
+              "minLength": 9,
+              "maxLength": 2000,
+              "pattern": "^https://"
+            },
+            "description": "Public https pages to make it from (read through the safe reader)."
+          },
+          "noteIds": {
+            "type": "array",
+            "maxItems": 200,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80
+            },
+            "description": "With shareId: the selected notes to make it from (else the whole slate when fromSlate is true)."
+          },
+          "fromSlate": {
+            "type": "boolean",
+            "description": "With shareId and no noteIds: make it from every note on the slate."
+          },
+          "styleId": {
+            "type": "string",
+            "enum": [
+              "editorial",
+              "bold-navy",
+              "friendly",
+              "civic-serif"
+            ]
+          },
+          "layout": {
+            "type": "string",
+            "enum": [
+              "stack",
+              "bands",
+              "grid",
+              "road"
+            ]
+          },
+          "frame": {
+            "type": "string",
+            "enum": [
+              "portrait",
+              "wide",
+              "a4",
+              "story"
+            ],
+            "description": "The page: portrait, wide, a4, story (portrait 1080 x 1350 by default)."
+          },
+          "approve": {
+            "type": "array",
+            "maxItems": 40,
+            "items": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            },
+            "description": "Ids of unsourced facts the person said yes to (only ask them, never decide for them)."
+          },
+          "shareId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "Place it on this slate (edit access). Leave out to make a new private slate."
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "The new slate's name (without shareId; else the title)."
+          },
+          "projectId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "Make the new slate in this project or folder."
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "save",
+              "preview"
+            ],
+            "default": "save",
+            "description": "save (the default) writes; preview returns what would change and saves nothing. The response says which happened."
+          },
+          "confirm": {
+            "type": "string",
+            "pattern": "^cf_[A-Za-z0-9]{24}$",
+            "description": "The confirmation id from a confirmation_required result, once the person agreed."
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "pattern": "^[!-~]{1,128}$",
+            "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+          }
+        },
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Make an infographic on a slate",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "method": "infographics.create",
+      "kind": "write"
+    },
+    {
+      "name": "get_infographic",
+      "title": "Read a slate's infographic",
+      "description": "Read a slate's infographic as data: its sections, the fact sheet with every source, its look, and the numbers waiting for the person's yes.\n\nRead an infographic. Read a slate's infographic as data: its title, key message, sections (kind, heading, data, where it is, how many of its notes are on the slate), the fact sheet (every number with its source), the sources the footer prints, its theme, layout and frame, the hero picture's model and date, and the numbers still waiting for the person's yes. Change it with infographics.update. 404 no_infographic when the slate has none.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "shareId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "The slate ID from its address: /canvas/<shareId>."
+          }
+        },
+        "required": [
+          "shareId"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Read a slate's infographic",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "method": "infographics.get",
+      "kind": "read"
+    },
+    {
+      "name": "make_infographic_hero",
+      "title": "Make an infographic's hero picture",
+      "description": "Make the picture at the top of a slate's infographic with the chosen image model (no text in it), labeled as agent-drawn; a first picture and up to 3 new ones per infographic.\n\nMake an infographic's hero picture. Make the hero picture at the top of a slate's infographic with the image model your administrator chose (no text in it: the words stay real notes), replacing the drawn hero. It carries an \"Agent-drawn image\" label and, unless credit is false, a line naming the model. An infographic gets its first picture and then up to 3 new ones (409 hero_cap after that). One agent request each (your free agent requests, then Pro credits or your own key); 403 hero_off when no image model is chosen.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "shareId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "The slate ID from its address: /canvas/<shareId>."
+          },
+          "credit": {
+            "type": "boolean",
+            "description": "Add the line \"Image made by <model>\" under the picture (default true)."
+          },
+          "confirm": {
+            "type": "string",
+            "pattern": "^cf_[A-Za-z0-9]{24}$",
+            "description": "The confirmation id from a confirmation_required result, once the person agreed."
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "pattern": "^[!-~]{1,128}$",
+            "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+          }
+        },
+        "required": [
+          "shareId"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Make an infographic's hero picture",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "method": "infographics.hero",
+      "kind": "write"
+    },
+    {
+      "name": "plan_infographic",
+      "title": "Plan an infographic (fact sheet and three looks)",
+      "description": "Plan an infographic from a brief, text, pages or a slate's notes: a fact sheet with a source for every number (unsourced ones flagged for the person), the content, and three checked looks. Draws nothing; land one with create_infographic.\n\nPlan an infographic. Plan an infographic from what the person said (brief), text, up to 3 public https pages (urls) or a slate's notes (shareId with noteIds, or fromSlate). The agent writes a fact sheet, every number with the source that says it (a number no source holds is flagged unsourced: ask the person before using it), and the content (title, key message, sections: stat, bar, ring, segmented, process, timeline, comparison, funnel); code lays out three looks and checks them. Draws nothing. Returns planId (30 minutes), the fact sheet, unsourced fact ids and the variants; land one with infographics.create({ planId, variant }). One agent request (your free agent requests, then Pro credits or your own key).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "brief": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4000,
+            "description": "What the infographic is about, in the person's words."
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40000,
+            "description": "Text to make it from (an article, notes, a report)."
+          },
+          "urls": {
+            "type": "array",
+            "maxItems": 3,
+            "items": {
+              "type": "string",
+              "minLength": 9,
+              "maxLength": 2000,
+              "pattern": "^https://"
+            },
+            "description": "Public https pages to make it from (read through the safe reader)."
+          },
+          "noteIds": {
+            "type": "array",
+            "maxItems": 200,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80
+            },
+            "description": "With shareId: the selected notes to make it from (else the whole slate when fromSlate is true)."
+          },
+          "fromSlate": {
+            "type": "boolean",
+            "description": "With shareId and no noteIds: make it from every note on the slate."
+          },
+          "shareId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "A slate you can edit whose notes it is made from (with noteIds or fromSlate)."
+          },
+          "frame": {
+            "type": "string",
+            "enum": [
+              "portrait",
+              "wide",
+              "a4",
+              "story"
+            ],
+            "description": "The page: portrait, wide, a4, story (portrait 1080 x 1350 by default)."
+          },
+          "previews": {
+            "type": "boolean",
+            "description": "Include each variant's operations (previewOps) for drawing previews. Default false."
+          },
+          "confirm": {
+            "type": "string",
+            "pattern": "^cf_[A-Za-z0-9]{24}$",
+            "description": "The confirmation id from a confirmation_required result, once the person agreed."
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "pattern": "^[!-~]{1,128}$",
+            "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+          }
+        },
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Plan an infographic (fact sheet and three looks)",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "method": "infographics.plan",
+      "kind": "write"
+    },
+    {
+      "name": "list_infographic_themes",
+      "title": "List infographic looks and section kinds",
+      "description": "List the looks an infographic can take (themes, layouts, page sizes) and the section kinds with what each one holds.\n\nInfographic looks and kinds. List what an infographic can look like and hold: its themes (id, name, what it suits), layouts, page frames (sizes), the section kinds and what each one's data holds (every number is a { fact } reference), and the limits in use.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "List infographic looks and section kinds",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "method": "infographics.themes",
+      "kind": "read"
+    },
+    {
+      "name": "update_infographic",
+      "title": "Change an infographic",
+      "description": "Change a slate's infographic as data (sections, words, theme, layout, frame) or in the person's words; only what changed is drawn again, as a suggestion people keep or discard.\n\nChange an infographic. Change a slate's infographic as data: replace, add, remove or reorder sections (each { id, kind, heading?, data }, numbers as { fact } references), change the title or key message, pick another styleId, layout or frame, or say it in words (instructions; one agent request). Only what changed is drawn again, and notes moved by hand keep their place. newFacts adds numbers the person gave. On a slate an agent's change is a suggestion people keep or discard. Numbers no source holds need the person's yes (approve).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "shareId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "The slate ID from its address: /canvas/<shareId>."
+          },
+          "replace": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_-]{1,64}$"
+                },
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "stat",
+                    "bar",
+                    "ring",
+                    "segmented",
+                    "process",
+                    "timeline",
+                    "comparison",
+                    "funnel",
+                    "title",
+                    "callout",
+                    "legend",
+                    "footer",
+                    "hero"
+                  ]
+                },
+                "heading": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 80
+                },
+                "emphasis": {
+                  "type": "string",
+                  "enum": [
+                    "hero",
+                    "normal",
+                    "minor"
+                  ]
+                },
+                "data": {
+                  "type": "object"
+                }
+              },
+              "required": [
+                "id",
+                "kind",
+                "data"
+              ],
+              "additionalProperties": false
+            },
+            "maxItems": 12,
+            "description": "Whole sections to put in place of the ones with the same id."
+          },
+          "add": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_-]{1,64}$"
+                },
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "stat",
+                    "bar",
+                    "ring",
+                    "segmented",
+                    "process",
+                    "timeline",
+                    "comparison",
+                    "funnel",
+                    "title",
+                    "callout",
+                    "legend",
+                    "footer",
+                    "hero"
+                  ]
+                },
+                "heading": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 80
+                },
+                "emphasis": {
+                  "type": "string",
+                  "enum": [
+                    "hero",
+                    "normal",
+                    "minor"
+                  ]
+                },
+                "data": {
+                  "type": "object"
+                }
+              },
+              "required": [
+                "id",
+                "kind",
+                "data"
+              ],
+              "additionalProperties": false
+            },
+            "maxItems": 6,
+            "description": "New sections, added before the footer."
+          },
+          "remove": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 64
+            },
+            "maxItems": 12,
+            "description": "Ids of sections to take out."
+          },
+          "order": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 64
+            },
+            "maxItems": 14,
+            "description": "Every section id, in the new order."
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 90
+          },
+          "subtitle": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "kicker": {
+            "type": "string",
+            "maxLength": 40
+          },
+          "keyMessage": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "styleId": {
+            "type": "string",
+            "enum": [
+              "editorial",
+              "bold-navy",
+              "friendly",
+              "civic-serif"
+            ]
+          },
+          "layout": {
+            "type": "string",
+            "enum": [
+              "stack",
+              "bands",
+              "grid",
+              "road"
+            ]
+          },
+          "frame": {
+            "type": "string",
+            "enum": [
+              "portrait",
+              "wide",
+              "a4",
+              "story"
+            ]
+          },
+          "newFacts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "text": {
+                  "type": "string"
+                },
+                "value": {
+                  "type": "number"
+                },
+                "unit": {
+                  "type": "string"
+                },
+                "display": {
+                  "type": "string"
+                },
+                "quote": {
+                  "type": "string",
+                  "description": "The person's exact words that give the number."
+                }
+              },
+              "required": [
+                "id",
+                "text",
+                "display"
+              ]
+            },
+            "maxItems": 8,
+            "description": "Numbers the person gave, each with their words as quote."
+          },
+          "content": {
+            "type": "object",
+            "properties": {
+              "v": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 1
+              },
+              "title": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 90
+              },
+              "subtitle": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 160
+              },
+              "kicker": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 40
+              },
+              "keyMessage": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "facts": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z0-9_-]{1,64}$"
+                    },
+                    "text": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 300
+                    },
+                    "value": {
+                      "type": "number"
+                    },
+                    "unit": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 24
+                    },
+                    "display": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 40
+                    },
+                    "source": {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "url",
+                            "document",
+                            "slate",
+                            "person",
+                            "computed",
+                            "none"
+                          ]
+                        },
+                        "ref": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 2000
+                        },
+                        "title": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200
+                        },
+                        "from": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "pattern": "^[A-Za-z0-9_-]{1,64}$"
+                          },
+                          "minItems": 0,
+                          "maxItems": 12
+                        },
+                        "method": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200
+                        }
+                      },
+                      "required": [
+                        "kind"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "sourced",
+                        "computed",
+                        "unsourced"
+                      ]
+                    },
+                    "approved": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "text",
+                    "display",
+                    "source",
+                    "status"
+                  ],
+                  "additionalProperties": false
+                },
+                "minItems": 0,
+                "maxItems": 40
+              },
+              "sections": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z0-9_-]{1,64}$"
+                    },
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "stat",
+                        "bar",
+                        "ring",
+                        "segmented",
+                        "process",
+                        "timeline",
+                        "comparison",
+                        "funnel",
+                        "title",
+                        "callout",
+                        "legend",
+                        "footer",
+                        "hero"
+                      ]
+                    },
+                    "heading": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 80
+                    },
+                    "emphasis": {
+                      "type": "string",
+                      "enum": [
+                        "hero",
+                        "normal",
+                        "minor"
+                      ]
+                    },
+                    "data": {
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "kind",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                },
+                "minItems": 1,
+                "maxItems": 12
+              },
+              "variants": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "styleId": {
+                      "type": "string",
+                      "enum": [
+                        "editorial",
+                        "bold-navy",
+                        "friendly",
+                        "civic-serif"
+                      ]
+                    },
+                    "layout": {
+                      "type": "string",
+                      "enum": [
+                        "stack",
+                        "bands",
+                        "grid",
+                        "road"
+                      ]
+                    },
+                    "why": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 120
+                    }
+                  },
+                  "required": [
+                    "styleId",
+                    "layout"
+                  ],
+                  "additionalProperties": false
+                },
+                "minItems": 0,
+                "maxItems": 3
+              },
+              "lang": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 16
+              }
+            },
+            "required": [
+              "v",
+              "title",
+              "keyMessage",
+              "facts",
+              "sections"
+            ],
+            "additionalProperties": false,
+            "description": "A whole new content (instead of a patch)."
+          },
+          "instructions": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000,
+            "description": "The change in the person's words; the agent turns it into a patch."
+          },
+          "approve": {
+            "type": "array",
+            "maxItems": 40,
+            "items": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            },
+            "description": "Ids of unsourced facts the person said yes to (only ask them, never decide for them)."
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "save",
+              "preview"
+            ],
+            "default": "save",
+            "description": "save (the default) writes; preview returns what would change and saves nothing. The response says which happened."
+          },
+          "confirm": {
+            "type": "string",
+            "pattern": "^cf_[A-Za-z0-9]{24}$",
+            "description": "The confirmation id from a confirmation_required result, once the person agreed."
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "pattern": "^[!-~]{1,128}$",
+            "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+          }
+        },
+        "required": [
+          "shareId"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Change an infographic",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "method": "infographics.update",
+      "kind": "write"
+    },
+    {
       "name": "describe_instance",
       "title": "Describe this instance",
       "description": "Describe the Slatebox server these tools talk to: its name, version, what it can do and where its API is.\n\nServer. What this Slatebox instance is and can do. Without a token: its id, name, contract version and where to sign in. With a token: also the build, capability flags, limits, the canvas and workshop vocabularies, the routes it serves and your account.",

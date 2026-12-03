@@ -15,7 +15,7 @@ import { AIContent, Messages } from '../../../imports/api/common/models'
 
 import defaultShapes from '../../../imports/ui/components/node/defaultShapes'
 import req from './req'
-import { searchGoogleImages, svgToPng } from '../images'
+import { searchGoogleImages } from '../images'
 import getNounPaths from './getNounPaths'
 import { getNormalizedAssistantContent } from './provider.mjs'
 import { keepActionOpen } from '../../metering/context.mjs'
@@ -722,64 +722,9 @@ export default async function processConversation(aiOpts, skynet) {
           meta: {},
         }
 
-        let addNote = true
-        if (note.templateDetails) {
-          n.noun = null
-          n.nouns = []
-          n.groupId = null
-          n.parentCategoryIds = []
-          n.meta.description = note.templateDetails?.description || ''
-          n.description = null
-          try {
-            const escapedSvgString = note.templateDetails.svgString.replace(
-              /(<text[^>]*>)([\s\S]*?)(<\/text>)/g,
-              (match, openingTag, textContent, closingTag) =>
-                openingTag +
-                textContent.replace(
-                  /[&<>"']/g,
-                  (char) =>
-                    ({
-                      '&': '&amp;',
-                      '<': '&lt;',
-                      '>': '&gt;',
-                      '"': '&quot;',
-                      "'": '&apos;',
-                    }[char] || char)
-                ) +
-                closingTag
-            )
-
-            console.log('escapedSvgString', { note: noteId, length: escapedSvgString.length })
-            n.image = await svgToPng({
-              svg: escapedSvgString,
-              fileName: noteId,
-            })
-            if (note.templateDetails?.description?.length) {
-              await Messages.insertAsync({
-                author: `Slatebox AI`,
-                timestamp: new Date().valueOf(),
-                slateShareId: aiOpts.shareId,
-                userId: `ai`,
-                text: `Added custom visual: ${note.templateDetails.description}`,
-                type: CONSTANTS.messageTypes.chat,
-              })
-            }
-            n.width = note.templateDetails.width
-            n.height = note.templateDetails.height
-            n.imageOrigWidth = note.templateDetails.width
-            n.imageOrigHeight = note.templateDetails.height
-          } catch (err) {
-            await Messages.insertAsync({
-              author: `Slatebox AI`,
-              timestamp: new Date().valueOf(),
-              slateShareId: aiOpts.shareId,
-              userId: `ai`,
-              text: `Sorry, I ran into a problem trying to create a custom visual: ${note.templateDetails.description}. Please ask to have it recreated (${err.message})`,
-              type: CONSTANTS.messageTypes.chat,
-            })
-            addNote = false
-          }
-        }
+        // A note the model drew as raw SVG (templateDetails) is no longer drawn as a picture of it: infographics are
+        // made as real notes by infographics.create (server/infographics), so such a note is left out.
+        const addNote = !note.templateDetails
         if (addNote) {
           nodeDetails.add(n)
         }

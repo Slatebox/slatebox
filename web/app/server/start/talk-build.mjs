@@ -39,12 +39,17 @@ export async function draftBoards({ draft, library }, { principal, user, boards,
   return ids
 }
 
-/** The drawing the page asks Ask Slatebox for: the slate board's brief, starting with Draw so it is drawn as notes. */
+/**
+ * The drawing the page asks Ask Slatebox for: the slate board's brief, starting with Draw so it is drawn as notes; or the
+ * infographic board's, starting with Make an infographic, so Ask Slatebox makes it with infographics.create (its fact
+ * sheet and sources, then the preview the person keeps or not; prompts/exec.mjs).
+ */
 export function drawBriefOf(plan) {
-  const board = (plan?.boards || []).find((item) => item.kind === 'slate')
+  const board = (plan?.boards || []).find((item) => item.kind === 'slate' || item.kind === 'infographic')
   if (!board) return null
   const brief = String(board.brief || '').replace(/[<>]/g, '').trim()
   if (!brief) return null
+  if (board.kind === 'infographic') return (/^make an infographic\b/i.test(brief) ? brief : `Make an infographic: ${brief}`).slice(0, 1200)
   return (/^draw\b/i.test(brief) ? brief : `Draw ${brief.charAt(0).toLowerCase()}${brief.slice(1)}`).slice(0, 1200)
 }
 

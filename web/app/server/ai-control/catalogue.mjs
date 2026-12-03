@@ -99,6 +99,17 @@ export const SURFACES = defineSurfaces([
   { id: 'vision.diagram', title: 'Turning pictures and documents into diagrams', follows: 'vision', needs: ['vision', 'tools'], requestFeatures: ['picture-diagram'], meterFeatures: ['picture-diagram'], estimate: 8000, ceiling: 200000 },
   { id: 'images', title: 'Generating images', follows: 'default', needs: ['images'], requestFeatures: ['image-generation', 'images'], meterFeatures: ['image-generation'], estimate: 30000 },
   { id: 'images.search', title: 'Finding pictures on the web', builtinOnly: true, requestFeatures: ['image-search'], meterFeatures: ['image-search'], estimate: 5000 },
+  // Infographics (server/infographics, docs/infographics-contract.md §5): the agent reads the person's words, pages and
+  // notes into a fact sheet (a source for every number) and plans the content as JSON only; code lays it out. An agent
+  // request: the free agent allowance pays for it (metering/agent-allowance.mjs AGENT_FEATURES), then Pro credits, a
+  // balance or the person's own key. Its vision check of the rendered variants runs inside the plan's metered action
+  // (no meter feature of its own); unset, it follows Reading images and diagrams. The optional hero picture (P2-6) is made
+  // on its own surface, which follows Generating images while unbound (an administrator binds an image model later), and
+  // is metered under infographic-hero, on the free agent allowance too, at this row's estimate per picture.
+// Planning follows Drafts and layouts while unset, so the features people choose first stay as they were.
+  { id: 'infographic', title: 'Infographics: facts and content planning', follows: 'generation', needs: ['tools'], requestFeatures: ['infographic'], meterFeatures: ['infographic'], estimate: 8000, ceiling: 200000 },
+  { id: 'infographic.critique', title: 'Infographics: checking the rendered design', follows: 'vision', needs: ['vision'], requestFeatures: ['infographic-critique'] },
+  { id: 'images.accent', title: 'Infographic hero images', follows: 'images', needs: ['images'], requestFeatures: ['image-accent'], meterFeatures: ['infographic-hero'], estimate: 80000, ceiling: 450000 },
   { id: 'shape', title: 'Drawing custom shapes', follows: 'default', needs: ['tools'], requestFeatures: ['shape'], meterFeatures: ['shape'], estimate: 8000, ceiling: 60000 },
   { id: 'workshop', title: 'Lane and map board conversation', follows: 'chat', needs: ['tools'], requestFeatures: ['lane-chat', 'map-chat'], meterFeatures: ['lane-chat', 'map-chat'], estimate: 3000, ceiling: 50000 },
   // Board drafting owns the `workshop` meter key; the canvas conversation and the agent meter under it too. A For you

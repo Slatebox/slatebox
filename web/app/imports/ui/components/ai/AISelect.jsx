@@ -5,7 +5,6 @@ import Select from '@mui/material/Select'
 import FormControl from '@mui/material/FormControl'
 import InputLabel from '@mui/material/InputLabel'
 import MenuItem from '@mui/material/MenuItem'
-import Typography from '@mui/material/Typography'
 
 import CONSTANTS from '../../../api/common/constants'
 
@@ -45,15 +44,9 @@ export default function AISelect({
         fullWidth
       >
         {Object.keys(CONSTANTS.ai[aiProp]).map((p) => (
-          <MenuItem
-            value={p}
-            disabled={CONSTANTS.ai[aiProp][p].comingSoon}
-          >
+          <MenuItem value={p}>
             &nbsp;&nbsp;
             {CONSTANTS.ai[aiProp][p].display}
-            {CONSTANTS.ai[aiProp][p].comingSoon && (
-              <Typography variant="subtitle2">&nbsp;(Coming Soon)</Typography>
-            )}
           </MenuItem>
           // </Tooltip>
         ))}

@@ -113,12 +113,14 @@ export function describeWrites(board, writes) {
 // Keep saves them, and the lines they draw from notes already on the board. Worked out by
 // applying the previewed operations to a copy of the board, as the save will; null when the
 // writes cannot be replayed here (the text summary is still shown).
+const PREVIEWED = Object.freeze(['slates.applyOperations', 'infographics.create', 'infographics.update'])
 export function canvasOfWrites(board, writes, shareId) {
   try {
     const before = new Map((board?.nodes || []).map((node) => [node.options?.id, node]))
     let slate = structuredClone({ ...board, nodes: board?.nodes || [] })
     for (const { method, input, body } of writes) {
-      if (method !== 'slates.applyOperations' || input?.shareId !== shareId || !Array.isArray(body?.operations)) return null
+      // an infographic made or changed on this slate (infographics.create, update) previews its operations the same way
+      if (!PREVIEWED.includes(method) || input?.shareId !== shareId || !Array.isArray(body?.operations)) return null
       slate = applyPlanToJSON(slate, { message: body.message || 'Preview', operations: body.operations }, { requireMatches: false }).slate
     }
     const nodes = slate.nodes.filter((node) => !before.has(node.options?.id))
