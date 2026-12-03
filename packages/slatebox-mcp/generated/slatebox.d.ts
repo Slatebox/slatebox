@@ -3103,8 +3103,16 @@ declare namespace slatebox.learn {
       checks?: Array<Record<string, unknown>>;
       /** How many required steps the course had. */
       steps?: number;
-      /** The team the course belongs to, else Slatebox. */
+      /** Who issued it: Slatebox for a Slatebox library course; otherwise the course's author (its project's team, or the owner's name for a personal project). */
       issuer?: string;
+      /** Who issued it and who checks it: name (as issuer), kind (library, team or person), library (a Slatebox library course: only then Slatebox's LinkedIn page), verifiedBy (the host that signed it or keeps its record; /verify only). */
+      issuedBy?: {
+        name?: string;
+        kind?: "library" | "team" | "person" | null;
+        library?: boolean;
+        verifiedBy?: string | null;
+        [key: string]: unknown;
+      };
       issuedAt: string;
       /** When it lapses (the course's recertMonths, or the learner's assignment's); null: never. */
       expiresAt?: string | null;
@@ -3884,8 +3892,16 @@ declare namespace slatebox.learn {
       checks?: Array<Record<string, unknown>>;
       /** How many required steps the course had. */
       steps?: number;
-      /** The team the course belongs to, else Slatebox. */
+      /** Who issued it: Slatebox for a Slatebox library course; otherwise the course's author (its project's team, or the owner's name for a personal project). */
       issuer?: string;
+      /** Who issued it and who checks it: name (as issuer), kind (library, team or person), library (a Slatebox library course: only then Slatebox's LinkedIn page), verifiedBy (the host that signed it or keeps its record; /verify only). */
+      issuedBy?: {
+        name?: string;
+        kind?: "library" | "team" | "person" | null;
+        library?: boolean;
+        verifiedBy?: string | null;
+        [key: string]: unknown;
+      };
       issuedAt: string;
       /** When it lapses (the course's recertMonths, or the learner's assignment's); null: never. */
       expiresAt?: string | null;
@@ -4421,8 +4437,16 @@ declare namespace slatebox.learn {
       checks?: Array<Record<string, unknown>>;
       /** How many required steps the course had. */
       steps?: number;
-      /** The team the course belongs to, else Slatebox. */
+      /** Who issued it: Slatebox for a Slatebox library course; otherwise the course's author (its project's team, or the owner's name for a personal project). */
       issuer?: string;
+      /** Who issued it and who checks it: name (as issuer), kind (library, team or person), library (a Slatebox library course: only then Slatebox's LinkedIn page), verifiedBy (the host that signed it or keeps its record; /verify only). */
+      issuedBy?: {
+        name?: string;
+        kind?: "library" | "team" | "person" | null;
+        library?: boolean;
+        verifiedBy?: string | null;
+        [key: string]: unknown;
+      };
       issuedAt: string;
       /** When it lapses (the course's recertMonths, or the learner's assignment's); null: never. */
       expiresAt?: string | null;

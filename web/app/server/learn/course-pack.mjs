@@ -35,6 +35,23 @@ import { validateWorkshop } from 'slateboxjs/workshops/model'
 
 const SYSTEM = { kind: 'system', userId: null, name: 'Slatebox' }
 export const COURSE_PACK_PREFIX = 'builtin-course-'
+
+/**
+ * Whether a drive is one of Slatebox's own library courses, which Slatebox issues the certificates of (issuer
+ * "Slatebox", its LinkedIn page). Only a server-side flag says so: drive.libraryCourse { itemId }, outside the course
+ * record (learn.setCourse writes drive.course from what an editor sends; drive.libraryCourse is written by no action,
+ * and projects take no writes from a browser), naming a course of this pack whose library item is still the built-in
+ * one (origin builtin, kind course). Never the course's title, badge or content: anyone can type "Slatebox" there.
+ * Start course (createCourseStarter below) never sets it: a started copy is its copier's course, and its certificates
+ * name the copier (or their team).
+ *   items  the library items collection (findOne)
+ */
+export async function isLibraryCourseDrive(drive, { items }) {
+  const itemId = drive?.libraryCourse?.itemId
+  if (typeof itemId !== 'string' || !itemId.startsWith(COURSE_PACK_PREFIX)) return false
+  if (!LIBRARY_COURSES.some((entry) => COURSE_PACK_PREFIX + entry.slug === itemId)) return false
+  return Boolean(await items.findOne({ _id: itemId, origin: 'builtin', kind: 'course' }))
+}
 const fail = (status, code, message, details) => Object.assign(new Error(message), { status, code, ...(details && { details }) })
 const BOARD_AT = Object.freeze({ x: 40, y: 40 })
 const BELOW_NOTE = Object.freeze({ x: 40, y: 260 })

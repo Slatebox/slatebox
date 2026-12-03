@@ -215,6 +215,7 @@ export function certificatePage(record, { nonce, appName = 'Slatebox', badge = '
 <main>
 <div class="seal">${badge}</div>
 <h1>${esc(record.learner?.name)} earned ${esc(record.badge?.name || record.course?.title)}</h1>
+<p id="issued-by" class="issued-by">${esc(record.course?.title)} · issued by ${esc(record.issuedBy?.name || record.issuer)}${record.issuedBy?.verifiedBy ? ` · verified by ${esc(record.issuedBy.verifiedBy)}` : ''}</p>
 <p class="lead">${record.revoked ? 'This certificate was revoked by its issuer.' : lapsed ? 'This certificate has lapsed: the course must be taken again to renew it.' : `A certificate for finishing a course in ${esc(appName)}.`} Anyone with this address can check it.</p>
 <dl>${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>
 <div class="actions"><button id="share" type="button">Copy the address</button>${links.join('')}<span id="shared" class="small" role="status" aria-live="polite"></span></div>

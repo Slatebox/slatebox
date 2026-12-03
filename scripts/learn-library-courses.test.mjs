@@ -7,7 +7,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { readFileSync } from 'node:fs'
 import { LIBRARY_COURSES } from '../web/app/imports/api/common/learn/library-courses/index.mjs'
-import { COURSE_PACK_PREFIX, coursePackContent, createCourseStarter, factNoteText, seedCoursePack } from '../web/app/server/learn/course-pack.mjs'
+import { COURSE_PACK_PREFIX, coursePackContent, createCourseStarter, factNoteText, isLibraryCourseDrive, seedCoursePack } from '../web/app/server/learn/course-pack.mjs'
 import { checkCourse, cleanCourse, COURSE_LIMITS } from '../web/app/imports/api/common/learn/course-model.mjs'
 import { cleanSource, STEP_MINUTES } from '../web/app/imports/api/common/learn/course-build.mjs'
 import { LIBRARY_LIMITS } from '../web/app/imports/api/common/library-model.mjs'
@@ -348,4 +348,25 @@ test("both starter courses are held out of the public library seed until the cou
   const held = await seedCoursePack({ ...stores, newId, courses: SEEDED_LIBRARY_COURSES })
   assert.deepEqual(held.unpublished, [COURSE_PACK_PREFIX + AI, COURSE_PACK_PREFIX + SECURITY])
   for (const slug of [AI, SECURITY]) assert.equal(stores.items.docs.find((item) => item.slug === slug).status, "unpublished")
+})
+
+test('Start course makes a copy that is not a Slatebox library course: only the drive\'s server-side flag, naming a built-in item, is', async () => {
+  const { t, lib } = await courseWorld()
+  const made = await lib.library.fork(t.person('ana'), { itemId: COURSE_PACK_PREFIX + AI })
+  const drive = await t.w.projects.findOne({ _id: made.projectId })
+  // the copy is ana's own course: no flag, so its certificates name ana (certificates.mjs issuerOf)
+  assert.equal(drive.ownerId, 'ana')
+  assert.equal('libraryCourse' in drive, false)
+  assert.equal(await isLibraryCourseDrive(drive, { items: lib.items }), false)
+  // the flag as only the server writes it, naming the seeded built-in course: a library course
+  assert.equal(await isLibraryCourseDrive({ ...drive, libraryCourse: { itemId: COURSE_PACK_PREFIX + AI } }, { items: lib.items }), true)
+  // never from the course record an editor writes, an item the pack does not hold, or a library item that is not built in
+  assert.equal(await isLibraryCourseDrive({ ...drive, course: { ...drive.course, libraryCourse: { itemId: COURSE_PACK_PREFIX + AI } } }, { items: lib.items }), false)
+  assert.equal(await isLibraryCourseDrive({ ...drive, libraryCourse: { itemId: COURSE_PACK_PREFIX + 'mine' } }, { items: lib.items }), false)
+  await lib.items.updateOne({ _id: COURSE_PACK_PREFIX + AI }, { $set: { origin: 'user' } })
+  assert.equal(await isLibraryCourseDrive({ ...drive, libraryCourse: { itemId: COURSE_PACK_PREFIX + AI } }, { items: lib.items }), false)
+  // no action writes the flag: it appears in no action's code
+  const actions = ['learn-courses.mjs', 'learn.mjs', 'learn-credentials.mjs', 'learn-build.mjs', 'learn-exercise.mjs'].map((file) => readFileSync(new URL(`../web/app/server/actions/${file}`, import.meta.url), 'utf8')).join('\n')
+  assert.doesNotMatch(actions, /libraryCourse/)
+  assert.doesNotMatch(readFileSync(new URL('../web/app/server/learn/courses.mjs', import.meta.url), 'utf8'), /libraryCourse/)
 })

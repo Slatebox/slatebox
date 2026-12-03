@@ -87,7 +87,7 @@ export const HASHED_FIELDS_V2 = Object.freeze([
 // course: who earned it, the course version and its contentHash, the score, when it was issued and when it lapses.
 export const HASHED_FIELDS_CERTIFICATE = Object.freeze([
   '_id', 'kind', 'recordVersion', 'chainId', 'seq', 'previous', 'orgId', 'learner', 'course', 'badge',
-  'score', 'checks', 'steps', 'issuedAt', 'expiresAt', 'issuer', 'renews',
+  'score', 'checks', 'steps', 'issuedAt', 'expiresAt', 'issuer', 'issuedBy', 'renews',
 ])
 
 export function recordHash(row) {

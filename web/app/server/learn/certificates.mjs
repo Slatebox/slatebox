@@ -21,6 +21,16 @@
 // Revoking (revoke: a manager or the owner of the course's project, or an admin of its team) marks the record and
 // flips the credential's bit in its status list; a revoked certificate is never issued again on its own.
 //
+// Who issued it: a Slatebox library course (drive.libraryCourse, a server-side flag: course-pack.mjs
+// isLibraryCourseDrive) names "Slatebox", and its LinkedIn link Slatebox's page. Every other course names its real
+// author: the team of its project, or the project owner's name for a personal drive (a copy of a library course is its
+// copier's). Its credential is still signed by this server's DID (the hosting platform attests the record is genuine),
+// but the issuer profile and the achievement's creator name the author, with the note "Issued on Slatebox", and its
+// LinkedIn link names the author (organizationName), never Slatebox's organizationId. An author's name that reads as
+// Slatebox's is marked as not Slatebox's. Never the course's title, badge or content: an editor writes those.
+// A student under 13 or of unknown age (classroom mode) is named by their initials only ("A. R."): in the record (so
+// /verify, its JSON and the PDF), and no signed credential is made for them.
+//
 // No Meteor here: the store takes a MongoDB driver collection (server/learn/meteor.js gives it the real one).
 import { randomBytes } from 'node:crypto'
 import { chainOf, recordHash, verifyRecords, GENESIS } from '../attestations/core.mjs'
@@ -127,6 +137,28 @@ export const CREDENTIAL_REF = (certificateId) => `learn-certificate:${certificat
  * portable file with a salted hash of their school email address is not made for a child.
  */
 export const mayHoldCredential = (user) => !isStudentAccount(user) || ['13-17', 'adult'].includes(ageBandOfAccount(user))
+/** Whether a learner is named by their initials only: a student account under 13 or of unknown age. */
+export const initialsOnly = (user) => !mayHoldCredential(user)
+/** "A. R." from the account's first and last name ("A learner" when it has neither). */
+export function initialsOf(user) {
+  const letters = [user?.profile?.firstName, user?.profile?.lastName]
+    .map((part) => Array.from(String(part || '').trim().replace(/^[^\p{L}\p{N}]+/u, ''))[0])
+    .filter(Boolean)
+  return letters.length ? letters.map((letter) => `${letter.toLocaleUpperCase()}.`).join(' ') : 'A learner'
+}
+/** The name a certificate shows for an account: initials only for a student under 13 or of unknown age. */
+export const shownNameOf = (user) => (initialsOnly(user) ? initialsOf(user) : authorNameOf(user))
+
+/** Slatebox, the issuer of its own library courses only. */
+export const PLATFORM_ISSUER = 'Slatebox'
+/** The note an author's credential carries: who signs it, and why. */
+export const ISSUED_ON = 'Issued on Slatebox. Slatebox hosts this course and signs this credential to attest that its record is genuine; the course author named here issued it.'
+/** An author's name (a team's or a person's) as a certificate shows it: one that reads as Slatebox's own is marked. */
+export function authorIssuerName(name) {
+  const clean = String(name || '').replace(/\s+/g, ' ').trim().slice(0, 100) || 'Course author'
+  const plain = clean.normalize('NFKD').toLowerCase().replace(/[^a-z0-9]/g, '')
+  return plain.includes('slatebox') ? `${clean} (independent author)` : clean
+}
 const USER_FIELDS = { _id: 1, isAnonymous: 1, profile: 1, emails: 1, classroom: 1 }
 const pickEmail = (user) => {
   const emails = Array.isArray(user?.emails) ? user.emails.filter((entry) => typeof entry?.address === 'string') : []
@@ -142,6 +174,12 @@ const pickEmail = (user) => {
  */
 export function credentialInput(row, user, { verifyUrl, description = null }) {
   const art = badgeSvg({ name: row.badge?.name || row.course.title, color: row.badge?.color, issuer: row.issuer })
+  // a course that is not Slatebox's own: the author is the issuer the credential names (signed by this server still)
+  const author = row.issuedBy?.kind === 'library' ? null : {
+    id: row.issuedBy?.kind === 'team' && row.orgId ? `urn:slatebox:team:${row.orgId}` : `urn:slatebox:course:${row.course.projectId}:author`,
+    name: row.issuer,
+    description: ISSUED_ON,
+  }
   const email = pickEmail(user)
   const score = row.score?.max ? ` Score ${row.score.score} of ${row.score.max} (${row.score.percent}%).` : ''
   return {
@@ -169,6 +207,7 @@ export function credentialInput(row, user, { verifyUrl, description = null }) {
     issuedOn: row.issuedAt,
     ...(row.expiresAt && { expires: row.expiresAt }),
     ref: CREDENTIAL_REF(row._id),
+    ...(author && { author }),
   }
 }
 
@@ -180,10 +219,11 @@ export function credentialInput(row, user, { verifyUrl, description = null }) {
  *   record(entry)    audit.record (learn.credential_issued)
  *   lastIssued({ projectId, orgId })  lastIssuedFrom, or null
  *   recertFor(projectId, userId) → months | null   the learner's assignment's (assignments.mjs)
- *   teamName(orgId) → the team's name, the issuer of a team's course ('Slatebox' otherwise)
+ *   teamName(orgId) → the team's name, the issuer of a team's course (the project owner's name otherwise)
+ *   libraryCourse(drive) → whether the drive is a Slatebox library course (course-pack.mjs isLibraryCourseDrive)
  *   newId() now() origin()
  */
-export function createCertificates({ store, users, attempts, record = async () => null, lastIssued = null, recertFor = async () => null, teamName = async () => '', newId = () => randomBytes(18).toString('base64').replace(/[^A-Za-z0-9]/g, '').slice(0, 24).padEnd(24, 'x'), now = () => Date.now(), origin = () => '', credentials = null, linkedInOrganizationId = () => null, canRevoke = async () => false, log = (message, detail) => console.error(message, detail) }) { // eslint-disable-line no-console
+export function createCertificates({ store, users, attempts, record = async () => null, lastIssued = null, recertFor = async () => null, teamName = async () => '', libraryCourse = async () => false, newId = () => randomBytes(18).toString('base64').replace(/[^A-Za-z0-9]/g, '').slice(0, 24).padEnd(24, 'x'), now = () => Date.now(), origin = () => '', credentials = null, linkedInOrganizationId = () => null, canRevoke = async () => false, log = (message, detail) => console.error(message, detail) }) { // eslint-disable-line no-console
   if (!store || !users || !attempts) throw new Error('createCertificates needs store, users and attempts')
   const verifyUrl = (id) => (origin() ? new URL(`/verify/${id}`, origin()).href : `/verify/${id}`)
 
@@ -218,10 +258,41 @@ export function createCertificates({ store, users, attempts, record = async () =
         ? { id: row.credential.id, url: row.credential.url, json: verifyUrl(row._id) + '/credential.json', png: verifyUrl(row._id) + '/credential.png', svg: verifyUrl(row._id) + '/credential.svg' }
         : null,
     }
-    // Slatebox's own LinkedIn page names the issuer of a Slatebox course; a team's course names the team.
-    const organizationId = out.issuer === 'Slatebox' ? linkedInOrganizationId() : null
+    // only a library course (the server's flag, kept in the record's hash) is Slatebox's: never the issuer's name
+    const library = row.issuedBy?.kind === 'library'
+    out.issuedBy = { name: row.issuer, kind: row.issuedBy?.kind ?? null, library }
+    // Slatebox's own LinkedIn page for a library course; any other course names its author (organizationName)
+    const organizationId = library ? linkedInOrganizationId() : null
     out.linkedInUrl = linkedInAddUrl(out, { organizationId })
     return out
+  }
+
+  /** Who issues a drive's course certificates: Slatebox (a library course), the project's team, or its owner. */
+  async function issuerOf(drive) {
+    if (await libraryCourse(drive)) return { name: PLATFORM_ISSUER, issuedBy: { kind: 'library' } }
+    const team = drive.orgId ? String((await teamName(drive.orgId)) || '').trim() : ''
+    if (team) return { name: authorIssuerName(team), issuedBy: { kind: 'team' } }
+    const owner = drive.ownerId ? await users.findOne({ _id: drive.ownerId }, { projection: USER_FIELDS }) : null
+    return { name: authorIssuerName(owner && !owner.isAnonymous ? shownNameOf(owner) : ''), issuedBy: { kind: 'person' } }
+  }
+
+  /** A record as /verify shows it: initials only for a student under 13 or of unknown age (also one issued before). */
+  async function shown(row) {
+    if (!row?.learner?.userId) return row
+    const user = await users.findOne({ _id: row.learner.userId }, { projection: USER_FIELDS })
+    return user && initialsOnly(user) ? { ...row, learner: { ...row.learner, name: initialsOf(user) } } : row
+  }
+
+  /** "verified by": the signer of a credential that checks out, else this server for a record whose chain does. */
+  function verifiedBy(shownRecord) {
+    const check = shownRecord.credentialCheck
+    if (check) return check.ok ? check.signedBy : null
+    if (shownRecord.chainOk === false) return null
+    try {
+      return new URL(shownRecord.verifyUrl).host || null
+    } catch {
+      return null
+    }
   }
 
   /** The signed credential for a record, issued now when it has none (once: by its ref). Never fails the caller. */
@@ -311,7 +382,7 @@ export function createCertificates({ store, users, attempts, record = async () =
     const score = checks.reduce((sum, c) => sum + c.score, 0)
     const max = checks.reduce((sum, c) => sum + c.max, 0)
     const months = (await recertFor(drive._id, user._id)) ?? course.recertMonths ?? 0
-    const issuer = (drive.orgId && (await teamName(drive.orgId))) || 'Slatebox'
+    const issuer = await issuerOf(drive)
     const badge = {
       name: String(course.badge?.name || course.title).slice(0, 80),
       color: badgeColor(course.badge?.color),
@@ -331,8 +402,8 @@ export function createCertificates({ store, users, attempts, record = async () =
         seq: (head?.seq ?? 0) + 1,
         previous: head?.chain ?? GENESIS,
         ...(drive.orgId && { orgId: drive.orgId }),
-        // never an email address: /verify shows this name
-        learner: { userId: user._id, name: authorNameOf(user) },
+        // never an email address: /verify shows this name (initials only for a student under 13 or of unknown age)
+        learner: { userId: user._id, name: shownNameOf(user) },
         course: { projectId: drive._id, title: course.title, version: course.version || 0, contentHash: course.contentHash || null },
         badge,
         score: { score, max, percent: max ? percentOf(score, max) : 100 },
@@ -340,7 +411,8 @@ export function createCertificates({ store, users, attempts, record = async () =
         steps: deriveProgress(course, steps).required,
         issuedAt: at,
         ...(expiresAt && { expiresAt }),
-        issuer: String(issuer).slice(0, 120),
+        issuer: String(issuer.name).slice(0, 120),
+        issuedBy: issuer.issuedBy,
         ...(latest && { renews: latest._id }),
         issueKey,
         attemptIds: checks.map((c) => c.attemptId),
@@ -377,7 +449,9 @@ export function createCertificates({ store, users, attempts, record = async () =
       if (!CERTIFICATE_ID.test(String(id || ''))) return null
       const row = await store.byId(id)
       if (!row || row.kind !== 'certificate') return null
-      return { ...view(row, await chainFor(row)), credentialCheck: await credentialCheck(row) }
+      const out = { ...view(await shown(row), await chainFor(row)), credentialCheck: await credentialCheck(row) }
+      out.issuedBy = { ...out.issuedBy, verifiedBy: verifiedBy(out) }
+      return out
     },
 
     /** A certificate's signed credential (the JSON), with its record, for the downloads on /verify; null when it has none. */
@@ -400,7 +474,7 @@ export function createCertificates({ store, users, attempts, record = async () =
         if (user && !user.isAnonymous) await attachCredential(row, user)
       }
       const json = row.credential?.id && credentials ? await credentials.getCredential(row.credential.id) : null
-      return { certificate: { ...view(row, await chainFor(row)), mine, credentialCheck: await credentialCheck(row), ...(json && { credentialJson: json }) } }
+      return { certificate: { ...view(await shown(row), await chainFor(row)), mine, credentialCheck: await credentialCheck(row), ...(json && { credentialJson: json }) } }
     },
 
     /**

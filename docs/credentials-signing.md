@@ -22,7 +22,7 @@ Nothing is fetched while signing or checking: the JSON-LD contexts are vendored 
 
 | Call | What it does |
 | --- | --- |
-| `issueCredential({ achievement, recipient, evidence, issuedOn, expires, ref })` | Signs and stores a certificate. `achievement`: `{ name, description, criteria, id?, achievementType?, image?, tag? }`. `recipient`: `{ email?, id?, name? }`; the email is stored only salted and hashed; the name is shown as given. `ref` is your own lookup key (for example `course:<id>/user:<id>`). Returns `{ id, url, credential }`. |
+| `issueCredential({ achievement, recipient, evidence, issuedOn, expires, ref, author? })` | Signs and stores a certificate. `achievement`: `{ name, description, criteria, id?, achievementType?, image?, tag? }`. `recipient`: `{ email?, id?, name? }`; the email is stored only salted and hashed; the name is shown as given. `ref` is your own lookup key (for example `course:<id>/user:<id>`). `author` `{ id, name, url?, description? }`: who issued it when that is not this server (a team or person whose course it hosts): still signed by this server's DID, but the `issuer` profile and `achievement.creator` name the author, and its 2.0 copy uses `/credentials/<id>/ob2/issuer`. Returns `{ id, url, credential }`. |
 | `evidenceFromAttestation({ origin, attestationId, contentHash, name? })` (from `core.mjs`) | An evidence entry that points at a signed-off version's public page (`/verify/<id>`) and its hash. |
 | `verifyCredential(jsonOrObject)` | `{ ok, problems: [{ code, message }], summary, key, revoked }`. Codes: `not_json`, `too_large`, `not_credential`, `not_open_badge`, `unexpected_shape` (an inline or nested JSON-LD context or keyword: refused so a signed value cannot be renamed past the date and revocation checks), `other_issuer`, `no_signature`, `unknown_key`, `key_retired`, `signature`, `not_yet_valid`, `expired`, `revoked`, `status_unknown`, `not_ready`. |
 | `verifyLinked(url)` | The same for a link. This server's own `/credentials/<id>` links are read locally; other addresses go through the capped, public-only fetch. |
@@ -34,7 +34,8 @@ Public addresses (`routes.mjs`), all JSON:
 
 - `GET /credentials/<id>`: the signed certificate (what a wallet or LinkedIn imports).
 - `GET /credentials/<id>/check.json`: `hostedPage(id)`.
-- `GET /credentials/<id>/ob2` and `/ob2/badge`, `GET /credentials/issuer/ob2`: the Open Badges 2.0 copy.
+- `GET /credentials/<id>/ob2` and `/ob2/badge`, `GET /credentials/issuer/ob2`: the Open Badges 2.0 copy
+  (`/credentials/<id>/ob2/issuer`: the issuer of an author's certificate).
 - `GET /credentials/status/<listId>`: the signed status list.
 - `GET /credentials/issuer/did.json`: the issuer's DID document (what slatebox.com publishes).
 - `GET /.well-known/did.json`: the same, only when the issuer is this host (self-hosted, or test with its own DID).

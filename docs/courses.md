@@ -105,8 +105,23 @@ earns one: not a check an agent took, and not a step an agent marked seen (the l
 - `/verify/<id>/credential.png` and `credential.svg`: the badge with the credential baked in (OB 3.0 baking: a PNG
   `iTXt` chunk `openbadgecredential`, an SVG `<openbadges:credential>` element);
 - Add to LinkedIn fills in LinkedIn's add-to-profile link (`organizationId` 10812745, Slatebox's page, for a Slatebox
-  course on Cloud; a team's course names the team), with the name, issue date, `certUrl` (`/verify/<id>`) and `certId`.
-  A plain link: nothing is sent to LinkedIn.
+  library course on Cloud only; any other course names its author as `organizationName`), with the name, issue date,
+  `certUrl` (`/verify/<id>`) and `certId`. A plain link: nothing is sent to LinkedIn.
+
+**Who issued it.** Only a Slatebox library course is issued by "Slatebox". That status is a server-side flag on the
+project (`drive.libraryCourse { itemId }`, naming a built-in library course; `isLibraryCourseDrive` in
+`server/learn/course-pack.mjs`), never the course's title, badge or content, which an editor writes. No action sets
+it, and Start course never does: a started copy is the copier's course. Every other course names its real author: the
+team of its project, or the owner's name for a personal project (a name that reads as Slatebox's gets "(independent
+author)"). Its credential is still signed by the server's DID (the hosting platform attests that the record is
+genuine), but the credential's `issuer` profile and the achievement's `creator` name the author, with the note "Issued
+on Slatebox", and none of the platform's own profile (page, email, logo); its Open Badges 2.0 copy has its own issuer
+(`/credentials/<id>/ob2/issuer`). `/verify` reads "<Course> · issued by <author or team> · verified by slatebox.com"
+("issued by Slatebox" for a library course). Who issued it (`issuer`, `issuedBy.kind`) is in the record's hash.
+
+A student account under 13, or of unknown age (classroom mode), is named by initials only ("A. R."): in the record
+itself (so `/verify`, its JSON and the PDF), and `/verify` shows initials for an older record too once the account says
+so.
 
 A manager or the owner of the course's project, or an admin of its team, revokes a certificate (`learn.revokeCertificate`,
 Revoke in the Learners table). The record is marked (its hash and the chain stay as they were), the credential's bit is

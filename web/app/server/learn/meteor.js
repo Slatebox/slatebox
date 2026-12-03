@@ -37,7 +37,7 @@ import { createLearnReport } from './report.mjs'
 import { BUILD_FEATURE, createCourseBuilder } from './builder.mjs'
 import { createLearnSessions } from './sessions.mjs'
 import { createSlateIO } from './slate-io.mjs'
-import { createCourseStarter, seedCoursePack } from './course-pack.mjs'
+import { createCourseStarter, isLibraryCourseDrive, seedCoursePack } from './course-pack.mjs'
 import { createEnrollments } from './enrollments.mjs'
 import { setLibraryCourses } from '../library/course-hooks.mjs'
 import { applyPlanToJSON } from 'slateboxjs/operations'
@@ -139,6 +139,8 @@ const certificates = Object.assign(createCertificates({
   lastIssued: (args) => lastIssuedFrom(AuditEvents.rawCollection(), { cloud: isCloudEdition(Meteor.settings) })(args),
   recertFor: async (projectId, userId) => assignments.recertFor(projectId, userId, await teamIdsOf(userId)),
   teamName: async (orgId) => (await Organizations.findOneAsync({ _id: orgId }, { fields: { name: 1 } }))?.name || '',
+  // Slatebox issues only its own library courses' certificates: the drive's server-side flag, never the course's words
+  libraryCourse: (drive) => isLibraryCourseDrive(drive, { items: LibraryItems.rawCollection() }),
   newId: () => Random.id(24),
   origin: appOrigin,
   // each certificate is also a signed Open Badges 3.0 credential (server/credentials: did:web:slatebox.com on Cloud)

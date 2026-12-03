@@ -10,6 +10,7 @@
 //   GET  /credentials/<id>/check.json     what /verify shows for it: the check, the certificate, its links
 //   GET  /credentials/<id>/ob2            its Open Badges 2.0 hosted assertion (410 once revoked)
 //   GET  /credentials/<id>/ob2/badge      its Open Badges 2.0 badge class
+//   GET  /credentials/<id>/ob2/issuer     the Open Badges 2.0 issuer of an author's credential (a team or a person)
 //   POST /verify/credential               checks a certificate: { credential } (an uploaded file's JSON) or { url }
 import { createBudget } from '../attestations/routes.mjs'
 import { didWebFromOrigin } from './did.mjs'
@@ -67,6 +68,10 @@ export function mountCredentialRoutes(app, deps) {
   }))
   app.get('/credentials/:id/ob2/badge', guard(async (req, res) => {
     const answer = await credentials.ob2BadgeClass(req.params.id)
+    return answer.status === 200 ? send(res, 200, answer.body, { type: JSON_LD, cache: 'public, max-age=300' }) : notFound(res)
+  }))
+  app.get('/credentials/:id/ob2/issuer', guard(async (req, res) => {
+    const answer = await credentials.ob2IssuerFor(req.params.id)
     return answer.status === 200 ? send(res, 200, answer.body, { type: JSON_LD, cache: 'public, max-age=300' }) : notFound(res)
   }))
   app.get('/credentials/:id/ob2', guard(async (req, res) => {

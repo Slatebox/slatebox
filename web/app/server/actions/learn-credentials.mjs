@@ -41,7 +41,12 @@ const certificateOutput = {
     score: { type: 'object', properties: { score: { type: 'integer' }, max: { type: 'integer' }, percent: { type: 'integer' } }, description: 'The highest score of the learner\'s own attempts at the course\'s knowledge checks, added up.' },
     checks: { type: 'array', items: { type: 'object' } },
     steps: { type: 'integer', description: 'How many required steps the course had.' },
-    issuer: { type: 'string', description: 'The team the course belongs to, else Slatebox.' },
+    issuer: { type: 'string', description: 'Who issued it: Slatebox for a Slatebox library course; otherwise the course\'s author (its project\'s team, or the owner\'s name for a personal project).' },
+    issuedBy: {
+      type: 'object',
+      description: 'Who issued it and who checks it: name (as issuer), kind (library, team or person), library (a Slatebox library course: only then Slatebox\'s LinkedIn page), verifiedBy (the host that signed it or keeps its record; /verify only).',
+      properties: { name: { type: 'string' }, kind: { type: ['string', 'null'], enum: ['library', 'team', 'person', null] }, library: { type: 'boolean' }, verifiedBy: { type: ['string', 'null'] } },
+    },
     issuedAt: { type: 'string' },
     expiresAt: { type: ['string', 'null'], description: 'When it lapses (the course\'s recertMonths, or the learner\'s assignment\'s); null: never.' },
     expired: { type: 'boolean' },

@@ -7,12 +7,13 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { createHash } from 'node:crypto'
+import { inflateSync } from 'node:zlib'
 import { readFileSync } from 'node:fs'
 import Ajv2019 from 'ajv/dist/2019.js'
 import addFormats from 'ajv-formats'
 import { routesFor, TEST_ISSUER, TEST_KEY, world } from './learn-test-world.mjs'
-import { linkedInAddUrl, SLATEBOX_LINKEDIN_ORGANIZATION_ID } from '../web/app/server/learn/certificate-render.mjs'
-import { CREDENTIAL_REF } from '../web/app/server/learn/certificates.mjs'
+import { certificatePdf, linkedInAddUrl, SLATEBOX_LINKEDIN_ORGANIZATION_ID } from '../web/app/server/learn/certificate-render.mjs'
+import { authorIssuerName, CREDENTIAL_REF, initialsOf, ISSUED_ON } from '../web/app/server/learn/certificates.mjs'
 import { checkProof, OB_V3, VC_V2 } from '../web/app/server/credentials/proofs.mjs'
 import { signerOf } from '../web/app/server/credentials/core.mjs'
 import { bakePng, bakeSvg, crc32, unbakePng, unbakeSvg } from '../web/app/server/credentials/bake.mjs'
@@ -24,6 +25,22 @@ addFormats(ajv)
 const validateOb3 = ajv.compile(fixture('ob_v3p0_achievementcredential_schema.json'))
 const schemaErrors = (credential) => (validateOb3(credential) ? [] : validateOb3.errors.map((e) => `${e.instancePath} ${e.message}`))
 // A 1x1 PNG (the route's renderer is faked in the tests).
+// How pdf-lib writes a standard-font string into a page: hex, upper case; pageText: a PDF's page streams, inflated.
+const pdfText = (text) => `<${Buffer.from(text, 'latin1').toString('hex').toUpperCase()}>`
+function pageText(pdf) {
+  const out = []
+  let at = 0
+  for (;;) {
+    const start = pdf.indexOf('stream', at)
+    if (start < 0) break
+    const from = start + (pdf[start + 6] === 0x0d ? 8 : 7)
+    const end = pdf.indexOf('endstream', from)
+    if (end < 0) break
+    try { out.push(inflateSync(pdf.subarray(from, end)).toString('latin1')) } catch { out.push(pdf.subarray(from, end).toString('latin1')) }
+    at = end + 9
+  }
+  return out.join('\n')
+}
 const PNG_1X1 = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64')
 
 async function certified({ signing = true } = {}) {
@@ -213,8 +230,8 @@ test('an agent attempt never issues a certificate or a credential, not even on a
 test('Add to LinkedIn: the add-to-profile certification link, with Slatebox\'s organizationId, name, date, certUrl and certId', async () => {
   const { t, id } = await certified()
   const row = t.certCollection.docs()[0]
-  // a Slatebox course (no team): Slatebox's LinkedIn page
-  const view = t.learn.certificates.view({ ...row, issuer: 'Slatebox' })
+  // a Slatebox library course (the server's flag in the record): Slatebox's LinkedIn page
+  const view = t.learn.certificates.view({ ...row, issuer: 'Slatebox', issuedBy: { kind: 'library' } })
   const url = new URL(view.linkedInUrl)
   assert.equal(url.origin + url.pathname, 'https://www.linkedin.com/profile/add')
   assert.deepEqual(Object.fromEntries(url.searchParams), {
@@ -227,6 +244,9 @@ test('Add to LinkedIn: the add-to-profile certification link, with Slatebox\'s o
     certId: id,
   })
   assert.equal(SLATEBOX_LINKEDIN_ORGANIZATION_ID, '10812745')
+  // the name "Slatebox" alone is never Slatebox's page: only the library flag is
+  const named = new URL(t.learn.certificates.view({ ...row, issuer: 'Slatebox' }).linkedInUrl)
+  assert.deepEqual([named.searchParams.get('organizationName'), named.searchParams.get('organizationId')], ['Slatebox', null])
   // a team's course names the team
   const team = new URL(t.learn.certificates.view(row).linkedInUrl)
   assert.deepEqual([team.searchParams.get('organizationName'), team.searchParams.get('organizationId')], ['Team One', null])
@@ -356,4 +376,151 @@ test('a certificate revoked while its credential is being issued has that creden
   assert.equal(made.length, 1)
   assert.ok(made[0].revokedAt, 'the credential issued meanwhile is revoked')
   assert.equal((await t.credentials.verifyCredential(made[0].credential)).revoked, true)
+})
+
+// ---- who issued it: Slatebox's own library courses only; every other course names its author ----------------------
+
+const LIBRARY_ITEM = 'builtin-course-ai-2010-2026'
+
+// A world whose course is changed first (its drive, as only the server writes it), then hal takes it and earns it.
+async function earnedOn(change = async () => {}, options = {}) {
+  const t = await world(options)
+  await change(t)
+  await t.run(t.person('ana'), 'projects.share', { projectId: t.projectId, userId: 'hal', role: 'viewer' })
+  await t.read(t.person('hal'))
+  const after = await t.submit(t.person('hal'), 2)
+  assert.equal(after.credential.issuedNow, true)
+  const id = after.credential.certificateId
+  const { certificate } = await t.run(t.person('hal'), 'learn.getCertificate', { certificateId: id })
+  const record = (await routesFor(t)('/verify/:id.json', { id })).body
+  const page = (await routesFor(t)('/verify/:id', { id })).body
+  return { t, id, certificate, vc: certificate.credentialJson, record, page, linked: new URL(record.linkedInUrl), row: t.certCollection.docs()[0] }
+}
+const personal = async (t) => { await t.w.projects.updateOne({ _id: t.projectId }, { $set: { orgId: null } }) }
+const library = async (t) => {
+  await t.libraryItems.insertOne({ _id: LIBRARY_ITEM, kind: 'course', origin: 'builtin', status: 'published' })
+  await t.w.projects.updateOne({ _id: t.projectId }, { $set: { libraryCourse: { itemId: LIBRARY_ITEM } } })
+}
+const retitle = (title) => async (t) => {
+  const drive = await t.w.projects.findOne({ _id: t.projectId })
+  await t.w.projects.updateOne({ _id: t.projectId }, { $set: { course: { ...drive.course, title, badge: { ...drive.course.badge, name: title } } } })
+}
+
+test('a library course is issued by Slatebox (its LinkedIn page); a user\'s course by its author, signed by slatebox all the same', async () => {
+  // Slatebox's library course: the server's flag on the drive
+  const lib = await earnedOn(library)
+  assert.deepEqual([lib.row.issuer, lib.row.issuedBy], ['Slatebox', { kind: 'library' }])
+  assert.equal(lib.row.entryHash, recordHash(lib.row), 'who issued it is in the record\'s hash')
+  assert.deepEqual(lib.vc.issuer, { id: TEST_ISSUER.did, type: ['Profile'], name: 'Slatebox', url: 'https://slatebox.test' })
+  assert.equal(lib.vc.credentialSubject.achievement.creator, undefined)
+  assert.deepEqual(lib.record.issuedBy, { name: 'Slatebox', kind: 'library', library: true, verifiedBy: 'slatebox.test' })
+  assert.deepEqual([lib.linked.searchParams.get('organizationId'), lib.linked.searchParams.get('organizationName')], ['10812745', null])
+  assert.ok(lib.page.includes('AI 2010-2026 · issued by Slatebox · verified by slatebox.test'))
+  assert.equal((await lib.t.credentials.ob2BadgeClass(lib.certificate.credential.id)).body.issuer, 'https://app.example/credentials/issuer/ob2')
+
+  // a person's own course (a personal drive): issued by them, signed by the platform, never "Slatebox"
+  const own = await earnedOn(personal)
+  assert.deepEqual([own.row.issuer, own.row.issuedBy], ['Ana Lima', { kind: 'person' }])
+  assert.deepEqual(own.vc.issuer, { id: TEST_ISSUER.did, type: ['Profile'], name: 'Ana Lima', description: ISSUED_ON })
+  assert.match(ISSUED_ON, /^Issued on Slatebox\./)
+  assert.deepEqual(own.vc.credentialSubject.achievement.creator, { id: `urn:slatebox:course:${own.t.projectId}:author`, type: ['Profile'], name: 'Ana Lima', description: ISSUED_ON })
+  assert.equal(own.vc.proof.verificationMethod, `${TEST_ISSUER.did}#key-test`, 'signed by the hosting platform')
+  assert.equal((await own.t.credentials.verifyCredential(own.vc)).ok, true)
+  assert.deepEqual(schemaErrors(own.vc), [])
+  assert.ok(!own.vc.issuer.url && !own.vc.issuer.email && !own.vc.issuer.image, 'none of the platform\'s own profile')
+  assert.deepEqual(own.record.issuedBy, { name: 'Ana Lima', kind: 'person', library: false, verifiedBy: 'slatebox.test' })
+  assert.deepEqual([own.linked.searchParams.get('organizationName'), own.linked.searchParams.get('organizationId')], ['Ana Lima', null])
+  assert.ok(own.page.includes('AI 2010-2026 · issued by Ana Lima · verified by slatebox.test'))
+  // its Open Badges 2.0 copy names the author too, never the platform's issuer profile
+  const vcId = own.certificate.credential.id
+  assert.equal((await own.t.credentials.ob2BadgeClass(vcId)).body.issuer, `https://app.example/credentials/${vcId}/ob2/issuer`)
+  const ob2 = await own.t.credentials.ob2IssuerFor(vcId)
+  assert.deepEqual([ob2.status, ob2.body.type, ob2.body.name, ob2.body.url, ob2.body.description], [200, 'Issuer', 'Ana Lima', `https://app.example/verify/${own.id}`, ISSUED_ON])
+  assert.equal((await lib.t.credentials.ob2IssuerFor(lib.certificate.credential.id)).status, 404, 'a library course uses the platform\'s')
+
+  // a team's course: issued by the team
+  const team = await earnedOn()
+  assert.deepEqual([team.row.issuer, team.row.issuedBy], ['Team One', { kind: 'team' }])
+  assert.deepEqual([team.vc.issuer.name, team.vc.issuer.id, team.vc.credentialSubject.achievement.creator.id], ['Team One', TEST_ISSUER.did, 'urn:slatebox:team:t1'])
+  assert.deepEqual([team.linked.searchParams.get('organizationName'), team.linked.searchParams.get('organizationId')], ['Team One', null])
+})
+
+test('a copied library course ("Start course") is its copier\'s: their name as issuer, never Slatebox\'s LinkedIn page', async () => {
+  const copy = await earnedOn(async (t) => {
+    await personal(t)
+    // the built-in course is in the library, and the copy's slates remember where they came from
+    await t.libraryItems.insertOne({ _id: LIBRARY_ITEM, kind: 'course', origin: 'builtin', status: 'published' })
+    for (const id of ['les', 'chk']) await t.w.slates.updateOne({ _id: id }, { $set: { libraryOrigin: { itemId: LIBRARY_ITEM, version: 1, kind: 'course', title: 'AI from 2010 to 2026', authorName: 'Slatebox' } } })
+    // and an editor writing the flag into the course record changes nothing: only the drive's own field counts
+    const drive = await t.w.projects.findOne({ _id: t.projectId })
+    await t.w.projects.updateOne({ _id: t.projectId }, { $set: { course: { ...drive.course, libraryCourse: { itemId: LIBRARY_ITEM } } } })
+  })
+  assert.deepEqual([copy.row.issuer, copy.row.issuedBy], ['Ana Lima', { kind: 'person' }])
+  assert.equal(copy.vc.issuer.name, 'Ana Lima')
+  assert.equal(copy.record.issuedBy.library, false)
+  assert.deepEqual([copy.linked.searchParams.get('organizationName'), copy.linked.searchParams.get('organizationId')], ['Ana Lima', null])
+  assert.ok(copy.page.includes('issued by Ana Lima'))
+  // the flag naming an item that is not the built-in one (or no item at all) is not a library course either
+  const forged = await earnedOn(async (t) => {
+    await personal(t)
+    await t.libraryItems.insertOne({ _id: LIBRARY_ITEM, kind: 'course', origin: 'user', status: 'published' })
+    await t.w.projects.updateOne({ _id: t.projectId }, { $set: { libraryCourse: { itemId: LIBRARY_ITEM } } })
+  })
+  assert.deepEqual([forged.row.issuer, forged.record.issuedBy.library, forged.linked.searchParams.get('organizationId')], ['Ana Lima', false, null])
+  const unknown = await earnedOn(async (t) => {
+    await personal(t)
+    await t.libraryItems.insertOne({ _id: 'builtin-course-mine', kind: 'course', origin: 'builtin', status: 'published' })
+    await t.w.projects.updateOne({ _id: t.projectId }, { $set: { libraryCourse: { itemId: 'builtin-course-mine' } } })
+  })
+  assert.equal(unknown.row.issuer, 'Ana Lima')
+})
+
+test('spoofing: a course titled "Slatebox", or a team or person named like it, is never issued as Slatebox', async () => {
+  // the course and its badge titled "Slatebox": the issuer is still its author
+  const titled = await earnedOn(async (t) => { await personal(t); await retitle('Slatebox')(t) })
+  assert.deepEqual([titled.row.course.title, titled.row.badge.name, titled.row.issuer], ['Slatebox', 'Slatebox', 'Ana Lima'])
+  assert.deepEqual([titled.vc.issuer.name, titled.vc.credentialSubject.achievement.creator.name], ['Ana Lima', 'Ana Lima'])
+  assert.deepEqual([titled.linked.searchParams.get('organizationName'), titled.linked.searchParams.get('organizationId')], ['Ana Lima', null])
+  assert.ok(titled.page.includes('Slatebox · issued by Ana Lima · verified by slatebox.test'))
+  // a team named "Slatebox" (any spelling): marked as not Slatebox's, and never Slatebox's LinkedIn page
+  for (const name of ['Slatebox', 'SLATEBOX Inc.', 'Slate box', 'slatebox.com']) {
+    const team = await earnedOn(async () => {}, { teams: { t1: name } })
+    assert.equal(team.row.issuer, `${name} (independent author)`, name)
+    assert.deepEqual([team.vc.issuer.name, team.record.issuedBy.library, team.linked.searchParams.get('organizationId')], [`${name} (independent author)`, false, null], name)
+    assert.equal(team.linked.searchParams.get('organizationName'), `${name} (independent author)`)
+  }
+  // a person who named themselves "Slatebox"
+  const person = await earnedOn(async (t) => { await personal(t); await t.w.users.updateOne({ _id: 'ana' }, { $set: { profile: { firstName: 'Slatebox', lastName: '' } } }) })
+  assert.equal(person.row.issuer, 'Slatebox (independent author)')
+  assert.equal(authorIssuerName('Team One'), 'Team One')
+})
+
+test('a student under 13 (or of unknown age) is named by initials only: on /verify, in the record, its JSON and the PDF', async () => {
+  for (const [ageBand, shown] of [['under13', 'H. R.'], ['unknown', 'H. R.'], [undefined, 'H. R.'], ['13-17', 'Hal Ross']]) {
+    const got = await earnedOn(async (t) => {
+      await t.w.users.updateOne({ _id: 'hal' }, { $set: { profile: { firstName: 'Hal', lastName: 'Ross' }, classroom: { student: true, source: 'clever', ...(ageBand && { ageBand }) } } })
+    })
+    const label = String(ageBand)
+    // the hash-chain record itself keeps the initials (and its hash covers them)
+    assert.equal(got.row.learner.name, shown, label)
+    assert.equal(got.row.entryHash, recordHash(got.row), label)
+    assert.deepEqual(got.record.learner, { name: shown }, label)
+    assert.ok(got.page.includes(`${shown} earned AI history`), label)
+    if (shown !== 'Hal Ross') {
+      assert.ok(!got.page.includes('Hal') && !JSON.stringify(got.record).includes('Hal'), label)
+      assert.equal(got.certificate.credential, null, 'no signed credential under 13')
+    }
+    // the PDF a team keeps as evidence (from the record)
+    const pdf = pageText(await certificatePdf(got.t.learn.certificates.view(got.row)))
+    assert.ok(pdf.includes(pdfText(shown)), label)
+    if (shown !== 'Hal Ross') assert.ok(!pdf.includes(pdfText('Hal')), label)
+  }
+  // a certificate issued before (full name in the record): /verify shows the initials once the account says under 13
+  const before = await earnedOn(async (t) => { await t.w.users.updateOne({ _id: 'hal' }, { $set: { profile: { firstName: 'Hal', lastName: 'Ross' } } }) })
+  assert.equal(before.row.learner.name, 'Hal Ross')
+  await before.t.w.users.updateOne({ _id: 'hal' }, { $set: { classroom: { student: true, source: 'clever', ageBand: 'under13' } } })
+  const again = await routesFor(before.t)('/verify/:id', { id: before.id })
+  assert.ok(again.body.includes('H. R. earned AI history') && !again.body.includes('Hal Ross'))
+  assert.equal((await routesFor(before.t)('/verify/:id.json', { id: before.id })).body.learner.name, 'H. R.')
+  assert.deepEqual([initialsOf({ profile: { firstName: ' émile', lastName: 'zola' } }), initialsOf({ profile: {} })], ['É. Z.', 'A learner'])
 })

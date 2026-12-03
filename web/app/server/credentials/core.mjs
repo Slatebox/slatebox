@@ -4,7 +4,10 @@
 // tools. A library: no Meteor, no UI. server/credentials/meteor.js wires it to MongoDB and settings;
 // a Learn course (or anything else) calls issueCredential and links to /credentials/<id>.
 //
-//   issueCredential({ achievement, recipient, evidence, issuedOn, expires, ref }) -> { id, url, credential }
+//   issueCredential({ achievement, recipient, evidence, issuedOn, expires, ref, author }) -> { id, url, credential }
+//     author { id, name, url?, description? }: who issued it when that is not this server's issuer (a team or a
+//     person whose course this server hosts). The credential stays SIGNED by this server's DID (it attests the record
+//     is genuine), but its issuer profile and the achievement's creator name the author, never this server's name.
 //   verifyCredential(jsonOrObject) -> { ok, problems: [{ code, message }], summary, key, revoked }
 //   verifyLinked(url) -> the same, for a credential at an address
 //   revokeCredential(id, { reason }) -> { revoked, already }
@@ -68,6 +71,15 @@ const isUrl = (value) => {
 const isImage = (value) => isUrl(value) || /^data:image\/(png|svg\+xml|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(value || '')
 const hashIdentity = (value, salt) => 'sha256$' + createHash('sha256').update(value + salt).digest('hex')
 const asList = (value) => (Array.isArray(value) ? value : value == null ? [] : [value])
+
+// A Profile (OB 3.0) for an author: an id, a name, and a web page and a note when given.
+function authorProfile(author) {
+  const name = text(author?.name, 200)
+  if (!name || !isUrl(author?.id)) throw new CredentialError(400, 'invalid', 'An author needs an id (an address) and a name.')
+  const url = text(author.url, 2000)
+  if (url && !/^https?:\/\//.test(url)) throw new CredentialError(400, 'invalid', 'An author\'s page must be a web address.')
+  return { id: author.id, type: ['Profile'], name, ...(url && { url }), ...(text(author.description, 600) && { description: text(author.description, 600) }) }
+}
 
 function achievementJson(input) {
   if (!input || typeof input !== 'object') throw new CredentialError(400, 'invalid', 'A certificate needs an achievement.')
@@ -210,13 +222,17 @@ export function createCredentials({ keyRing, issuer, origin, store, now = () => 
     return { id: did, type: ['Profile'], name, ...(url && { url }), ...(email && { email }), ...(image && { image: { id: image, type: 'Image' } }) }
   }
 
-  async function issueCredential({ achievement, recipient, evidence = [], issuedOn, expires, ref } = {}) {
+  async function issueCredential({ achievement, recipient, evidence = [], issuedOn, expires, ref, author = null } = {}) {
     const keys = ring()
     const { did } = issuer()
     const validFrom = iso(issuedOn ?? now(), 'The issue date')
     const validUntil = expires == null ? null : iso(expires, 'The expiry date')
     if (validUntil && Date.parse(validUntil) <= Date.parse(validFrom)) throw new CredentialError(400, 'invalid', 'A certificate must expire after it is issued.')
-    const subject = { ...recipientJson(recipient), achievement: achievementJson(achievement) }
+    // signed by this server's DID either way; an author's credential names the author as issuer and creator, with
+    // none of this server's own profile (name, page, email, logo)
+    const by = author ? authorProfile(author) : null
+    const issuerJson = by ? { ...by, id: did } : issuerProfile()
+    const subject = { ...recipientJson(recipient), achievement: { ...achievementJson(achievement), ...(by && { creator: by }) } }
     const evidenceList = evidenceJson(evidence)
     const id = newId()
     const status = await store.takeSlot(id)
@@ -225,7 +241,7 @@ export function createCredentials({ keyRing, issuer, origin, store, now = () => 
       id: credentialUrl(id),
       type: ['VerifiableCredential', 'OpenBadgeCredential'],
       name: subject.achievement.name,
-      issuer: issuerProfile(),
+      issuer: issuerJson,
       validFrom,
       ...(validUntil && { validUntil }),
       credentialSubject: subject,
@@ -239,7 +255,7 @@ export function createCredentials({ keyRing, issuer, origin, store, now = () => 
       },
     }
     const credential = await signDocument(unsigned, { ring: keys, did, date: now() })
-    await store.insertCredential({ _id: id, credential, status, ...(ref != null && { ref: String(ref) }), issuedAt: now() })
+    await store.insertCredential({ _id: id, credential, status, ...(ref != null && { ref: String(ref) }), ...(by && { author: true }), issuedAt: now() })
     return { id, url: credentialUrl(id), credential }
   }
 
@@ -437,8 +453,10 @@ export function createCredentials({ keyRing, issuer, origin, store, now = () => 
   }
 
   async function ob2BadgeClass(id) {
-    const credential = await getCredential(id)
-    if (!credential) return { status: 404 }
+    if (!ID.test(String(id || ''))) return { status: 404 }
+    const row = await store.getCredential(id)
+    if (!row) return { status: 404 }
+    const { credential } = row
     const { achievement } = credential.credentialSubject
     return {
       status: 200,
@@ -450,7 +468,8 @@ export function createCredentials({ keyRing, issuer, origin, store, now = () => 
         description: achievement.description,
         image: achievement.image?.id || issuer().image || `${base()}/images/slatebox_logo.png`,
         criteria: achievement.criteria,
-        issuer: ob2IssuerUrl(),
+        // an author's credential: its own issuer profile, never this server's
+        issuer: row.author ? `${credentialUrl(id)}/ob2/issuer` : ob2IssuerUrl(),
         ...(achievement.tag && { tags: achievement.tag }),
       },
     }
@@ -459,6 +478,16 @@ export function createCredentials({ keyRing, issuer, origin, store, now = () => 
   function ob2Issuer() {
     const { name, url, email, image } = issuer()
     return { '@context': OB2_CONTEXT, type: 'Issuer', id: ob2IssuerUrl(), name, url: url || base(), ...(email && { email }), ...(image && { image }) }
+  }
+
+  /** The Open Badges 2.0 issuer of an author's credential (a team or a person): its name, never this server's. */
+  async function ob2IssuerFor(id) {
+    if (!ID.test(String(id || ''))) return { status: 404 }
+    const row = await store.getCredential(id)
+    if (!row?.author) return { status: 404 }
+    const by = row.credential.issuer || {}
+    const page = by.url || asList(row.credential.evidence)[0]?.id || credentialUrl(id)
+    return { status: 200, body: { '@context': OB2_CONTEXT, type: 'Issuer', id: `${credentialUrl(id)}/ob2/issuer`, name: by.name, url: page, ...(by.description && { description: by.description }) } }
   }
 
   return {
@@ -473,6 +502,7 @@ export function createCredentials({ keyRing, issuer, origin, store, now = () => 
     ob2Assertion,
     ob2BadgeClass,
     ob2Issuer,
+    ob2IssuerFor,
     findByRef: (ref) => store.findByRef(String(ref)).then((rows) => rows.map((row) => ({ id: row._id, url: credentialUrl(row._id), issuedAt: row.issuedAt, revokedAt: row.revokedAt ?? null }))),
     didDocument: () => buildDidDocument(issuer().did, ring().publicKeys()),
     ready: () => Boolean(keyRing()),

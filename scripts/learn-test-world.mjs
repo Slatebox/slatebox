@@ -9,6 +9,7 @@ import { createLearnAttempts } from '../web/app/server/learn/attempts.mjs'
 import { createLearnProgress } from '../web/app/server/learn/progress.mjs'
 import { createCourses } from '../web/app/server/learn/courses.mjs'
 import { createCertificateStore, createCertificates } from '../web/app/server/learn/certificates.mjs'
+import { isLibraryCourseDrive } from '../web/app/server/learn/course-pack.mjs'
 import { createLearnAssignments } from '../web/app/server/learn/assignments.mjs'
 import { createLearnReport } from '../web/app/server/learn/report.mjs'
 import { createBudget, mountAttestationRoutes } from '../web/app/server/attestations/routes.mjs'
@@ -29,7 +30,7 @@ const QUESTIONS = [
 ]
 export const DAY = 86_400_000
 
-export async function world({ signing = true, key = TEST_KEY } = {}) {
+export async function world({ signing = true, key = TEST_KEY, teams = { t1: 'Team One' } } = {}) {
   const w = projectWorld({ users: [{ _id: 'gina', isAnonymous: true }, { _id: 'hal', profile: { firstName: 'Hal' }, emails: [{ address: 'hal@example.com', verified: true }] }] })
   let t = Date.parse('2026-12-03T10:00:00Z')
   const clock = { now: () => t, add: (ms) => { t += ms } }
@@ -38,6 +39,8 @@ export async function world({ signing = true, key = TEST_KEY } = {}) {
   const progress = createLearnProgress({ collection: fakeCollection(), now: clock.now, rate: { count: 10_000, windowMs: 60_000 } })
   const assignments = createLearnAssignments({ collection: fakeCollection(), projectsCore: w.core, now: clock.now })
   const certCollection = fakeCollection()
+  // the library's items (a Slatebox library course is a drive whose server-side flag names a built-in one)
+  const libraryItems = fakeCollection()
   const store = createCertificateStore({ collection: certCollection })
   const issued = []
   let n = 0
@@ -62,7 +65,8 @@ export async function world({ signing = true, key = TEST_KEY } = {}) {
       return entry ? { seq: entry.details.seq, chain: entry.details.chain, at: new Date(clock.now()) } : null
     },
     recertFor: (projectId, userId) => assignments.recertFor(projectId, userId),
-    teamName: async (orgId) => (orgId === 't1' ? 'Team One' : ''),
+    teamName: async (orgId) => teams[orgId] || '',
+    libraryCourse: (drive) => isLibraryCourseDrive(drive, { items: libraryItems }),
     newId: () => 'cert' + String(++n).padStart(20, '0'),
     now: clock.now,
     origin: () => 'https://app.example',
@@ -116,7 +120,7 @@ export async function world({ signing = true, key = TEST_KEY } = {}) {
     await attempts.submit(slate, learner, { attemptId: a._id, boardId: 'main', via }, async () => ({ score, max: 2, perQuestion: [], keyRev: 1 }))
     return courses.afterSubmit(slate, principal)
   }
-  return { w, clock, learn, run, person, guest, token, projectId, read, submit, issued, certCollection, store, routes: null, credentials, vcCollections, ring }
+  return { w, clock, learn, run, person, guest, token, projectId, read, submit, issued, certCollection, store, routes: null, credentials, vcCollections, ring, libraryItems }
 }
 
 export function routesFor(t) {
