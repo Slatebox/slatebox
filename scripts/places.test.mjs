@@ -21,6 +21,7 @@ import { packContext } from '../enterprise/server/context.mjs'
 import { connectorActions, placeActions } from '../enterprise/server/actions.mjs'
 import { googleActions } from '../enterprise/server/google/actions.mjs'
 import slateCanvaActions from '../web/app/server/actions/slate-canva.mjs'
+import { canvaImportActions } from '../enterprise/server/canva-import.mjs'
 import { DRIVE_TOOL_KINDS, DRIVE_TOOLS } from '../enterprise/server/google/google.mjs'
 import { sanitizeClientName } from '../web/app/imports/api/common/agent-label.mjs'
 import { AUDIT_ACTIONS } from '../web/app/server/audit/events.mjs'
@@ -29,7 +30,7 @@ import { connectorSuggestions } from './connector-suggestions-world.mjs'
 const GAMMA = GALLERY.find((c) => c.id === 'gamma')
 const DRIVE = NATIVE_CARDS.find((c) => c.id === 'googledrive')
 const GAMMA_ADDRESS = 'https://mcp.gamma.app/mcp'
-const registryActions = () => new Map([...googleActions(() => ({})), ...slateCanvaActions].map((a) => [a.id, { destructive: a.tool?.annotations?.destructiveHint === true || a.destructive === true }]))
+const registryActions = () => new Map([...googleActions(() => ({})), ...slateCanvaActions, ...canvaImportActions(() => null)].map((a) => [a.id, { kind: a.kind, destructive: a.tool?.annotations?.destructiveHint === true || a.destructive === true }]))
 
 // ---------- U1: the place table, gallery records, checkPlaces ----------
 

@@ -1425,7 +1425,8 @@ export function createConnectorService({
         kind: entry.kind,
         state,
         runs,
-        ...(runs === 'action' && { action: entry.action }),
+        ...((runs === 'action' || entry.verb === 'import') && entry.action && { action: entry.action }),
+        ...(entry.pick && { pick: entry.pick }),
         // The one entry a person's click runs with no card at all (owner decision 1, 2026-12-03): a save
         // into their own account that an agent's run of would wait on a card (Google Drive). Other
         // actions into their own account (Docs, Slides) show the card in the app first, then run.
@@ -1561,6 +1562,8 @@ export function createConnectorService({
     const write = writeOf(card, entry)
     // A built-in action with no card (Docs, Slides) draws the slate's pictures in the browser: it runs
     // from a person's own click in the app, never as a waiting card.
+    // An import is its own action, for people and agents alike (Import from Canva: canva.importDesign).
+    if (!write && entry.verb === 'import' && entry.action) refuse(409, 'runs_as_action', `${entry.label} is its own action: run ${entry.action}${entry.pick ? ` with what ${entry.pick} lists` : ''}.`)
     if (!write) refuse(409, 'runs_in_app', `${entry.label} runs from a person's own click in the ${PLACES[entry.place].where}, in the app.`)
     if (entry.formats && format && !entry.formats.includes(format)) refuse(400, 'invalid_request', `Choose ${entry.formats.join(', ')}.`)
     if (format && !entry.formats) refuse(400, 'invalid_request', `${entry.label} takes no format.`)
@@ -2798,10 +2801,13 @@ export function createConnectorService({
    * again when the vendor says its app was removed). Tokens never leave here.
    * writes: names of tools that make something, which the caller (a feature the person started,
    * such as Send to Canva's import-design-from-url) may also call, when the person allowed them
-   * and none is destructive.
+   * and none is destructive. People only.
+   * exports: names of tools that only make a copy of the person's own content for Slatebox to read
+   * (Import from Canva's export-design: Canva writes the design as a file; nothing in Canva changes),
+   * callable for the person and for their own agents, when the person allowed them and none is destructive.
    * → { ref, name, account: { uid, aid } | null, result: run's answer }
    */
-  async function readOwnTools(principal, { ref, run, writes = [] } = {}) {
+  async function readOwnTools(principal, { ref, run, writes = [], exports = [] } = {}) {
     await requirePerson(principal)
     // A tool that makes something runs only for the person themselves, never for an agent acting with their token.
     if (Array.isArray(writes) && writes.length && principal?.kind !== 'person') refuse(403, 'people_only', 'Only you can send this to your own integration, from Slatebox.')
@@ -2820,10 +2826,12 @@ export function createConnectorService({
       }
       const card = cardFor(doc.address, cards)
       const listed = normalizeTools(reached.found.tools, checkAgentPlan(card?.recipe)?.tools || null)
-      const { allowed, changed } = reconcile(doc.tools, listed)
+      const { allowed, writable, changed } = reconcile(doc.tools, listed)
       if (changed.length) refuse(409, 'tools_changed', `${doc.name}'s tools changed since you connected it. Look at them on the Integrations page first.`)
-      const asked = new Set(Array.isArray(writes) ? writes.filter((name) => typeof name === 'string') : [])
-      const lookups = allowed.filter((tool) => (tool.group === 'lookup' || asked.has(tool.name)) && !tool.destructive)
+      const named = (list) => (Array.isArray(list) ? list.filter((name) => typeof name === 'string') : [])
+      const asked = new Set([...named(writes), ...named(exports)])
+      // Lookups, and the changes the caller names (reconcile keeps those apart: allowed holds lookups only).
+      const lookups = [...allowed, ...writable.filter((tool) => asked.has(tool.name))].filter((tool) => !tool.destructive)
       const names = new Set(lookups.map((tool) => tool.name))
       const check = (fresh) => {
         if (reconcile(doc.tools, normalizeTools(fresh, checkAgentPlan(card?.recipe)?.tools || null)).changed.length) refuse(409, 'tools_changed', `${doc.name}'s tools changed since you connected it. Look at them on the Integrations page first.`)

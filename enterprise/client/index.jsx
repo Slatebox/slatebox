@@ -27,6 +27,7 @@ import { registerLive, ZoomImportEntry, ZoomInviteEntry } from './live/index.js'
 import SlackInstalled from './SlackInstalled'
 import ZoomInstalled from './ZoomInstalled'
 import MiroImport from './MiroImport'
+import ImportPicks from './places/ImportPicks'
 import AgentPolicy from './AgentPolicy'
 
 export const manifest = Object.freeze({ name: 'slatebox-enterprise', features: ['agents.invite'] })
@@ -38,6 +39,17 @@ function ImportMenu(props) {
       <GoogleImport {...props} />
       <ZoomInviteEntry {...props} />
       <ZoomImportEntry {...props} />
+    </>
+  )
+}
+
+// Import a diagram's other sources: Miro's own import, and every Import entry that picks from a
+// connected tool (Import from Canva), from the gallery's data.
+function ImportSources(props) {
+  return (
+    <>
+      <MiroImport {...props} />
+      <ImportPicks {...props} />
     </>
   )
 }
@@ -67,8 +79,9 @@ export function register(api, context) {
   api.fill('recipes.install', InstallWizard)
   api.fill('chat.recipeCard', ChatRecipeCard)
   api.fill('slate.makeRecipe', MakeRecipeMenuItem)
-  // Import from Miro, in the app's Import a diagram dialog: only where the server has the Miro app.
-  api.fill('diagramimport.sources', MiroImport)
+  // Import from Miro (only where the server has the Miro app) and from connected tools such as Canva, in
+  // the app's Import a diagram dialog.
+  api.fill('diagramimport.sources', ImportSources)
   // Slatebox Live: the agent that builds a slate from a call (./live). Not behind the invited agents' switch.
   registerLive(api, context)
   // /integrations/slack/installed: Add to Slack begun at Slack, finished here once signed in

@@ -259,3 +259,18 @@ export function listStep(answer, tries = 0) {
   if (answer?.notReady) return { set: null, retryInMs: tries < NOT_READY_TRIES ? NOT_READY_WAIT_MS : null }
   return { set: { entries: answer?.entries || [], hidden: Number.isInteger(answer?.hidden) ? answer.hidden : 0 }, retryInMs: null }
 }
+
+/**
+ * An import picker's state (ImportPicks: Import from Canva) from its pick action's answer
+ * ({ connected, status, message?, designs }): loading, connect (again when a sign-in lapsed or the
+ * tool's tools changed; tool_off says which tools to turn on), or ready with what to pick from.
+ */
+export function importPickState(answer, { loading = false } = {}) {
+  if (!answer) return { kind: loading ? 'loading' : 'connect', message: null, again: false, items: [] }
+  if (!answer.connected || answer.status === 'tool_off' || answer.status === 'unavailable')
+    return { kind: 'connect', message: typeof answer.message === 'string' ? answer.message : null, again: answer.status === 'needs_sign_in' || answer.status === 'tools_changed', items: [] }
+  const items = (Array.isArray(answer.designs) ? answer.designs : [])
+    .filter((item) => item && typeof item.id === 'string' && item.id)
+    .map((item) => ({ id: item.id, title: String(item.title || 'Untitled design').slice(0, 200), ...(typeof item.thumbnail === 'string' && /^https:\/\//.test(item.thumbnail) && { thumbnail: item.thumbnail }) }))
+  return { kind: 'ready', message: null, again: false, items }
+}

@@ -16,6 +16,7 @@ import { readDot, sniffDot } from './readers/dot.mjs'
 import { readPlantUml, sniffPlantUml } from './readers/plantuml.mjs'
 import { readFreemind, readOpml, readXmind, sniffFreemind, sniffOpml } from './readers/mindmaps.mjs'
 import { readMermaid, readOutline, sniffMermaid } from './readers/mermaid.mjs'
+import { parsePptx, sniffPptx } from './readers/pptx.mjs'
 import { XmlError } from './xml.mjs'
 import { readZip } from './zip.mjs'
 
@@ -59,6 +60,7 @@ export const IMPORT_FORMATS = Object.freeze({
   mermaid: { label: 'Mermaid', extensions: ['.mmd', '.mermaid'], read: (bytes) => readMermaid(utf8(bytes)) },
   opml: { label: 'OPML', extensions: ['.opml'], read: (bytes) => readOpml(utf8(bytes)) },
   freemind: { label: 'FreeMind', extensions: ['.mm'], read: (bytes) => readFreemind(utf8(bytes)) },
+  pptx: { label: 'PowerPoint', extensions: ['.pptx'], read: (bytes) => parsePptx(bytes) },
   xmind: { label: 'XMind', extensions: ['.xmind'], read: (bytes) => readXmind(bytes) },
   outline: { label: 'outline', extensions: ['.md', '.markdown', '.txt'], read: (bytes, { name } = {}) => readOutline(utf8(bytes), { title: name }) },
 })
@@ -67,7 +69,7 @@ export const FORMAT_IDS = Object.freeze(Object.keys(IMPORT_FORMATS))
 // The pictures and documents the agent reads (vision.mjs) are offered too.
 export const IMPORT_EXTENSIONS = Object.freeze([...new Set(Object.values(IMPORT_FORMATS).flatMap((f) => f.extensions)), '.xml', '.svg', '.png', '.json', '.vsd', '.vdx', '.jpg', '.jpeg', '.gif', '.webp', '.pdf', '.docx'])
 
-export const UNSUPPORTED = 'Slatebox imports draw.io, Visio (.vsdx), Lucidchart (CSV or .vsdx), Excalidraw, tldraw, Graphviz (.dot), PlantUML, Mermaid, XMind, FreeMind, OPML and Markdown outlines, and the agent reads pictures (PNG, JPEG, GIF, WebP), PDFs and Word documents. Export the diagram as one of those.'
+export const UNSUPPORTED = 'Slatebox imports draw.io, Visio (.vsdx), Lucidchart (CSV or .vsdx), PowerPoint (.pptx), Excalidraw, tldraw, Graphviz (.dot), PlantUML, Mermaid, XMind, FreeMind, OPML and Markdown outlines, and the agent reads pictures (PNG, JPEG, GIF, WebP), PDFs and Word documents. Export the diagram as one of those.'
 
 /** What the bytes hold, when the name says nothing (or says .xml, .json, .svg, .png). */
 export function sniffFormat(bytes) {
@@ -81,6 +83,7 @@ export function sniffFormat(bytes) {
       return null
     }
     if (names.some((name) => name.startsWith('visio/'))) return 'visio'
+    if (sniffPptx(names)) return 'pptx'
     if (names.includes('content.json') || names.includes('content.xml')) return 'xmind'
     return null
   }
@@ -120,9 +123,11 @@ export function formatOf(fileName = '', bytes = null, given = undefined) {
 }
 
 /** bytes (Buffer) → the model its reader returns. Throws DiagramImportError with plain words. */
-export function readDiagram(format, bytes, { name } = {}) {
+// maxBytes: a file a connection exported for the person (a Canva design as PowerPoint) may be larger
+// than one uploaded; what it unpacks to is still bounded by the import's budget (budget.mjs).
+export function readDiagram(format, bytes, { name, maxBytes = IMPORT_LIMITS.bytes } = {}) {
   if (!Buffer.isBuffer(bytes) || !bytes.length) refuse('The file is empty.', 'diagram_empty')
-  if (bytes.length > IMPORT_LIMITS.bytes) refuse('The file is larger than 5 MB.', 'diagram_too_large')
+  if (bytes.length > maxBytes) refuse(`The file is larger than ${Math.round(maxBytes / 1024 / 1024)} MB.`, 'diagram_too_large')
   const spec = IMPORT_FORMATS[format]
   if (!spec) refuse(UNSUPPORTED, 'diagram_unsupported')
   try {

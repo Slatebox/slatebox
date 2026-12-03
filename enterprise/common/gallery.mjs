@@ -690,9 +690,11 @@ const LISTED = [
     // Save to > Canva for any slate (enterprise/common/places.mjs): the person's own click shows the card
     // first (what is sent, that it uses their Canva, where it lands), and Approve runs slates.saveToCanva
     // into their own Canva, its link noted back on the slate. An agent's run is refused (runs_in_app).
+    // Import from Canva (enterprise/server/canva-import.mjs): pick a design, it comes in as notes you can edit.
     places: [
       { place: 'export.saveTo', key: 'canva-design', action: 'slates.saveToCanva', verb: 'deck', label: 'Canva design', formats: ['design'], lands: 'link-note' },
       { place: 'export.saveTo', key: 'canva-graphic', action: 'slates.saveToCanva', verb: 'picture', label: 'Canva graphic', formats: ['graphic'], lands: 'link-note' },
+      { place: 'import.from', key: 'canva-design', action: 'canva.importDesign', pick: 'canva.designs', verb: 'import', label: 'From Canva', lands: 'notes' },
     ],
   },
   {

@@ -7270,7 +7270,7 @@
     {
       "name": "import_diagram",
       "title": "Import a diagram file, or a picture or document the agent reads",
-      "description": "Turn a diagram file from another tool (draw.io, Visio, Lucidchart, Excalidraw, tldraw, Graphviz, PlantUML, Mermaid, XMind, FreeMind, OPML, Markdown outline) into editable notes, lines and frames on a slate, keeping where its shapes were drawn, its pictures as photo notes. A whiteboard photo, sketch, screenshot, PDF or Word document is read by the agent (planOnly first for its plan and questions). Returns the slate link. The full reference is in describe, methods [\"slates.importDiagram\"].",
+      "description": "Turn a diagram file from another tool (draw.io, Visio, Lucidchart, PowerPoint, Excalidraw, tldraw, Graphviz, PlantUML, Mermaid, XMind, FreeMind, OPML, Markdown outline) into editable notes, lines and frames on a slate, keeping where its shapes were drawn, its pictures as photo notes. A whiteboard photo, sketch, screenshot, PDF or Word document is read by the agent (planOnly first for its plan and questions). Returns the slate link. The full reference is in describe, methods [\"slates.importDiagram\"].",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -7311,6 +7311,7 @@
               "mermaid",
               "opml",
               "freemind",
+              "pptx",
               "xmind",
               "outline",
               "picture",

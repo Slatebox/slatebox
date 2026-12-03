@@ -13,7 +13,7 @@
 //   dedupe     notes with the same words in one group are one note.
 import { changeClauses, classifyTool, destructiveArgs, plainText, requestClauses } from './tools.mjs'
 import { safeLink } from './results.mjs'
-import { entryKind, entrySends, PLACE_CLIENT_HOOKS, PLACE_FORMATS, PLACE_LIMITS, PLACE_TITLES, PLACE_VERBS, PLACES } from '../common/places.mjs'
+import { entryKind, entrySends, PLACE_CLIENT_HOOKS, PLACE_FORMATS, PLACE_LIMITS, PLACE_PICK, PLACE_TITLES, PLACE_VERBS, PLACES } from '../common/places.mjs'
 
 export const AGENT_PLAN_LIMITS = Object.freeze({ steps: 4, calls: 5, runCalls: 6, each: 3, rounds: 3, notes: 12, valueChars: 100, rawBytes: 400000, patternChars: 200, patternText: 20000 })
 // Asks with no agent plan: one planning round of two calls (a read-me tool never counts).
@@ -738,6 +738,10 @@ export function checkPlaces(raw, card = {}, { actions = null } = {}) {
       say('that browser step is not one Slatebox has.')
       continue
     }
+    if (entry.pick !== undefined && !(entry.action && entry.verb === 'import' && typeof entry.pick === 'string' && PLACE_PICK.test(entry.pick) && (!actions || actions.get(entry.pick)?.kind === 'read'))) {
+      say('only an import names what to pick from, as a read action Slatebox has.')
+      continue
+    }
     keys.add(key)
     places.push({
       place: entry.place,
@@ -754,6 +758,7 @@ export function checkPlaces(raw, card = {}, { actions = null } = {}) {
       ...(entry.then && { then: entry.then }),
       ...(formats && { formats }),
       ...(entry.client && { client: entry.client }),
+      ...(entry.pick && { pick: entry.pick }),
     })
   }
   if (raw.length > PLACE_LIMITS.entriesPerCard) problems.push(`A card shows in at most ${PLACE_LIMITS.entriesPerCard} places.`)

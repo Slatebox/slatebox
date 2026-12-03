@@ -63,6 +63,11 @@ export const PLACE_TITLES = Object.freeze(['{slate}'])
 // the app's enterprise code: the only per-vendor code in the app, behind the one renderer.
 export const PLACE_CLIENT_HOOKS = Object.freeze(['render', 'google.picker', 'miro.picker'])
 
+// An import entry may name the read action that lists what to pick from (Canva's designs: canva.designs,
+// answering { connected, status, designs: [{ id, title, url? }], continuation }); the one picker renders it
+// and runs the entry's action with the id picked. Data, never per-vendor code.
+export const PLACE_PICK = /^[a-z][A-Za-z0-9]*(\.[a-z][A-Za-z0-9]*){1,3}$/
+
 /** One entry's id across every surface: the card's id and the entry's key ("gamma.gamma-deck"). */
 export const entryIdOf = (cardId, key) => `${cardId}.${key}`
 
@@ -84,6 +89,8 @@ export function entrySends(entry, write = null) {
   if (entry?.intent && !entry.write && !entry.action) return 'none'
   if (write?.content) return 'maySee'
   if (write?.sends === 'slate') return 'slateFile'
+  // A built-in import (Import from Canva) brings something in and sends nothing from the slate.
+  if (entry?.action && !entry.write && entry.verb === 'import') return 'none'
   if (entry?.action && !entry.write) return 'slateFile'
   return null
 }
