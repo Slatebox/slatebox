@@ -2,7 +2,7 @@
 // pane shown or closed without paying, and how far the person got before closing. Pure (scripts/pay-funnel.test.mjs);
 // PaySheetHost.jsx reports what this returns, and the closed Get Pro pane arms the note in ProNudge.jsx.
 import { paySurface } from '../../../../api/common/growth.mjs'
-import { proPriceWords } from '../../../../api/pro/prices.mjs'
+import { proPricesInWords } from '../../../../api/pro/prices.mjs'
 
 const PLANS = new Set(['pro', 'business'])
 // the stages in which a pane is on screen to be paid (the Welcome after a payment is not one)
@@ -37,10 +37,11 @@ export function payTransitions(prev, next) {
   return out
 }
 
-// The note after a closed Get Pro pane (server/pro-nudge.mjs): what Pro adds, in the words of the pricing page; that
+// The note after a closed Get Pro pane (server/pro-nudge.mjs): what Pro adds, in the words of the pricing page
+// (slatebox.com/plans: "Pro credits each month for one person's agent drafts and calls", both prices, plus tax); that
 // nothing was charged; one way in. "Agent", never "AI"; American spelling.
 export const PRO_NUDGE = Object.freeze({
-  lead: `Slatebox Pro adds Pro credits each month for agent work and calls, from ${proPriceWords('month').label}.`,
+  lead: `Slatebox Pro adds Pro credits each month for your agent drafts and calls: ${proPricesInWords()}, plus tax where applicable.`,
   charged: "Your card wasn't charged.",
   action: 'Get Pro',
   later: 'Not now',

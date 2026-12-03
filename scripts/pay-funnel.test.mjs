@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs'
 import { PAY_CLOSE_STAGES, PAY_STEPS, PAY_SURFACES, SIDE_STEPS, payKind, paySurface, readPayKind } from '../web/app/imports/api/common/growth.mjs'
 import { createGrowthFunnel, growthSummary, payMark } from '../web/app/server/growth/funnel-core.mjs'
 import { checkoutProduct, payFunnelStep } from '../web/app/server/pay-funnel.mjs'
-import { NUDGE_EVERY_DAYS, businessCovers, nudgeArms, nudgeDue } from '../web/app/server/pro-nudge.mjs'
+import { NUDGE_AFTER_MS, NUDGE_EVERY_DAYS, businessCovers, nudgeArms, nudgeDue } from '../web/app/server/pro-nudge.mjs'
 import { initialSheet, sheetReducer } from '../web/app/imports/ui/components/billing/pay/sheet-machine.mjs'
 import { CLOSED_THIS_SESSION_KEY, PRO_NUDGE, closeStage, nudgeQuiet, payTransitions, surfaceOf } from '../web/app/imports/ui/components/billing/pay/pay-funnel.mjs'
 
@@ -161,7 +161,9 @@ test('a Checkout session says what it was for; Pro and Business sessions are fun
 
 test('the webhook keeps each Checkout event\'s product beside its id, and hands Pro and Business steps to the funnel', () => {
   const hooks = read('web/app/server/stripeHooks.js')
-  assert.match(hooks, /const funnel = payFunnelStep\(stripeEvent\)\n\s*if \(funnel\) growthPay\(funnel\.userId, funnel\.step, funnel\.plan\)/)
+  // counted only by the delivery that recorded the event: a retried or concurrent delivery never counts twice
+  assert.match(hooks, /const recorded = await recordOnce\(StripeEvents, [^\n]*\n[\s\S]*?const funnel = recorded\?\.upsertedCount === 1 \? payFunnelStep\(stripeEvent\) : null\n\s*if \(funnel\) growthPay\(funnel\.userId, funnel\.step, funnel\.plan\)/)
+  assert.ok(hooks.indexOf('const recorded = await recordOnce') < hooks.indexOf('growthPay(funnel.userId'), 'recorded before it is counted')
   assert.match(hooks, /checkoutProduct\(stripeEvent\.data\?\.object\) : null/)
   assert.match(hooks, /handled: result\.handled, \.\.\.\(product && \{ product \}\)/)
   // a session made: counted where it is made, only once it was
@@ -253,10 +255,19 @@ test('the note: once per closed sheet, at most once in 7 days, never for guests,
   assert.equal(nudgeArms(member({ proNudge: { off: true } })), false)
   assert.equal(businessCovers({ business: { status: 'active' } }), true)
   assert.equal(businessCovers({ business: { status: 'canceled' } }), false)
+  assert.equal(businessCovers({ business: { status: 'past_due' } }), true, 'a Business payment being retried still covers them')
+  assert.equal(businessCovers({ business: { status: 'active', until: T0 + DAY } }, T0), true, 'a contract still running')
+  assert.equal(businessCovers({ business: { status: 'active', until: T0 - DAY } }, T0), false, 'a contract that ended')
+  assert.equal(businessCovers(null), false)
+  // a later session, and past the closed sheet's Checkout session (~31 minutes), so nothing can still be charged
+  assert.equal(NUDGE_AFTER_MS, 31 * 60_000)
+  assert.equal(nudgeDue({ user: member({ proNudge: { armedAt: T0 - 5 * 60_000 } }), onSale: true, now: T0 }), false, 'minutes after the close')
+  assert.equal(nudgeDue({ user: member({ proNudge: { armedAt: T0 - NUDGE_AFTER_MS } }), onSale: true, now: T0 }), true)
 })
 
 test('the note\'s words: what Pro adds as the pricing page says it, nothing charged, Get Pro and Not now', () => {
-  assert.equal(PRO_NUDGE.lead, 'Slatebox Pro adds Pro credits each month for agent work and calls, from $5 a month.')
+  // both prices (yearly is cheaper by the month, so never "from $5 a month"), before tax as the pricing page says
+  assert.equal(PRO_NUDGE.lead, 'Slatebox Pro adds Pro credits each month for your agent drafts and calls: $5 a month or $50 a year, plus tax where applicable.')
   assert.equal(PRO_NUDGE.charged, "Your card wasn't charged.")
   assert.equal(PRO_NUDGE.action, 'Get Pro')
   assert.equal(PRO_NUDGE.later, 'Not now')

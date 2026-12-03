@@ -128,13 +128,16 @@ Steps, counted once per account per day per step and kind (`PAY_STEPS` in `growt
 `plan` is `pro` or `business`. `surface` is `menu`, `profile`, `team`, `site` (the site's /pro and /business links),
 `link` (any other `?pay=` link), `manage` (Your Pro), `recovery` (the note below), the in-place refusals by what the
 person was doing (`draft`, `call`, `image`, …), or `other`. No card data, no email and no account id are stored in a
-counted row. The card field reports only that it is no longer empty.
+counted row. The card field reports only that it is no longer empty. The webhook counts a step only from the delivery
+that first records the event in `stripeEvents`, so a retried or concurrent delivery is never counted twice.
 
 ### The note after a closed Get Pro sheet
 
 A signed-in person who closes Get Pro without paying may see one small note in a later session. It says what Pro adds,
 "Your card wasn't charged.", and offers **Get Pro** and **Not now**. **Not now** turns the note off for good. The note
-shows once per closed sheet and at most once in 7 days. It never shows to guests, to Pro, to members whose team's
-Business covers them, where Pro is not sold (self-host), on a call, over a presentation or over the sheet. It is never
+shows once per closed sheet, at most once in 7 days, and never sooner than 31 minutes after the close (by then the
+closed sheet's Checkout session has run out). The lead says what the pricing page says: Pro credits each month for your
+agent drafts and calls, $5 a month or $50 a year, plus tax where applicable. It never shows to guests, to Pro, to members whose team's
+Business covers them (an active or past-due Business membership), where Pro is not sold (self-host), on a call, over a presentation or over the sheet. It is never
 sent by email. The rules are in `web/app/server/pro-nudge.mjs`. They read `users.proNudge`, which is never published.
 The page is `billing/pay/ProNudge.jsx`. Tests: `scripts/pay-funnel.test.mjs` (in `npm run test:billing`).

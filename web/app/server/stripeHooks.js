@@ -45,12 +45,13 @@ app.post('/stripehooks', async (req, res) => {
     // a top-up credited to a person's own balance: the growth funnel may count a prompt it followed as converted
     if (wallet.credited) growthTopUp(stripeEvent.data?.object?.metadata?.walletId)
     const result = wallet.handled ? wallet : await handleSetup(stripeEvent)
-    // the pay funnel: a Pro or Business session paid, or run out unpaid (pay-funnel.mjs)
-    const funnel = payFunnelStep(stripeEvent)
-    if (funnel) growthPay(funnel.userId, funnel.step, funnel.plan)
     // a Checkout session's event keeps what it was for (pro, business, topup, card), so an expired one can be told apart
     const product = /^checkout\.session\./.test(stripeEvent.type) ? checkoutProduct(stripeEvent.data?.object) : null
-    await recordOnce(StripeEvents, { type: stripeEvent.type, created: stripeEvent.created, handled: result.handled, ...(product && { product }) })
+    const recorded = await recordOnce(StripeEvents, { type: stripeEvent.type, created: stripeEvent.created, handled: result.handled, ...(product && { product }) })
+    // the pay funnel: a Pro or Business session paid, or run out unpaid (pay-funnel.mjs), counted only by the delivery
+    // that recorded the event, so a retried or concurrent delivery of the same event is never counted twice
+    const funnel = recorded?.upsertedCount === 1 ? payFunnelStep(stripeEvent) : null
+    if (funnel) growthPay(funnel.userId, funnel.step, funnel.plan)
   } catch (err) {
     console.error('Stripe event handling failed', id, err.message)
     return res.status(503).json({ ok: false })

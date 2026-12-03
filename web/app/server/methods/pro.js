@@ -455,7 +455,7 @@ Meteor.methods({
     const user = await users.findOne({ _id: this.userId }, NUDGE_FIELDS)
     const org = user?.orgId ? await Organizations.rawCollection().findOne({ _id: user.orgId }, { projection: { 'business.status': 1 } }) : null
     const now = Date.now()
-    if (!nudgeDue({ user, covered: businessCovers(org), onSale: true, now })) return { show: false }
+    if (!nudgeDue({ user, covered: businessCovers(org, now), onSale: true, now })) return { show: false }
     const { armedAt, shownAt = null } = user.proNudge
     const result = await users.updateOne(
       { _id: this.userId, 'proNudge.armedAt': armedAt, 'proNudge.shownAt': shownAt, 'proNudge.off': { $ne: true } },
