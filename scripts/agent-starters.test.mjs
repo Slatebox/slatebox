@@ -248,7 +248,9 @@ test('growth: "starter shown" and "starter used" are side steps beside the free 
   // Restated (paid funnel, 2026-11-30): the next-step offers' side steps follow them (growth-prompts.test.mjs): shown,
   // clicked and converted, and (after its review) shown and clicked through an agent's door.
   assert.deepEqual(SIDE_STEPS, [...AGENT_STEPS, ...STARTER_STEPS, 'prompt-shown', 'prompt-clicked', 'prompt-converted', 'prompt-agent-shown', 'prompt-agent-clicked',
-    'start-talk', 'start-site', 'start-plan', 'start-built', 'start-fallback'])
+    'start-talk', 'start-site', 'start-plan', 'start-built', 'start-fallback',
+    // a public repo's architecture (2026-12-02, architecture-public.test.mjs): opened, made, joined, join asked
+    'arch-view', 'arch-make', 'arch-join', 'arch-join-requested'])
   for (const step of STARTER_STEPS) {
     assert.ok(!AGENT_STEPS.includes(step) && !STEPS.includes(step), step)
     assert.doesNotMatch(STARTER_STEP_LABELS[step], /\bAI\b/)
