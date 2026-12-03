@@ -21,7 +21,7 @@ import { signOut as signOutAndLeave } from '../../api/client/signOut'
 import { allowance, registrationDetails, mainDrawerOpen } from '../jotai/atoms'
 import CONSTANTS from '../../api/common/constants'
 import { proPriceWords } from '../../api/pro/prices.mjs'
-import { usePaySheet } from './billing/pay/PaySheetHost'
+import { usePaySheet, warmPayments } from './billing/pay/PaySheetHost'
 import { useProOffer } from './billing/pay/useProOffer'
 import { paymentsHere } from './billing/pay/pay-env'
 import { menuProItem, menuProMoment } from './billing/pay/menu-pro.mjs'
@@ -107,6 +107,9 @@ export default function AccountMenu({ sheet = false }) {
   const proMoment = menuProMoment(pro)
   const menuOpen = Boolean(anchorEl)
   React.useEffect(() => { if (menuOpen && proMoment) reportPrompt(proMoment, 'shown') }, [menuOpen, proMoment])
+  // the menu open with Get Slatebox Pro in it: the pay sheet and Stripe.js load while the person reads it
+  const offersPro = pro?.action === 'pro'
+  React.useEffect(() => { if (menuOpen && offersPro) warmPayments({ idle: true }) }, [menuOpen, offersPro])
   if (!user) return null
   const dark = (mode === 'system' ? systemMode : mode) === 'dark'
   const close = () => setAnchorEl(null)

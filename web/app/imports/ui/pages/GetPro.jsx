@@ -7,6 +7,7 @@ import createAnonymousUser from '../../api/client/createAnonymousUser'
 import SlateLoading from '../components/SlateLoading'
 import { proSheetPath } from '../components/billing/pay/pay-url.mjs'
 import AppPage from '../common/AppPage'
+import { warmPayments } from '../components/billing/pay/PaySheetHost'
 
 // /pro?plan=monthly|yearly: the site's "Get Slatebox Pro". Anyone lands in the pay sheet at once,
 // with the plan they picked: a member as they are, a new visitor as a guest made here (no sign-up
@@ -20,6 +21,9 @@ export default function GetPro() {
   const userId = useTracker(() => Meteor.userId(), [])
   const [error, setError] = useState('')
   const [retry, setRetry] = useState(0)
+
+  // the pay sheet opens next: its chunk and Stripe.js load while the guest is made and signed in
+  useEffect(() => { warmPayments() }, [])
 
   useEffect(() => {
     if (loggingIn || userId) return

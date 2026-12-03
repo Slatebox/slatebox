@@ -12,10 +12,12 @@ import { BILLING_CONTACT_URL } from '../../../../api/common/contact.mjs'
 import { reportPay, useOfferLinkReport } from '../report-prompt'
 import { payTransitions } from './pay-funnel.mjs'
 import ProNudge, { proSheetClosed } from './ProNudge'
+import { preconnectStripe } from './stripe-hints.mjs'
 
 // The one pay sheet (design §2): mounted once at the app root (App.jsx), it renders nothing until a
 // surface opens it with usePaySheet().open({ action, wallet, reason, retry, from }). The sheet and
-// the payment SDK are loaded on the first open only, so pages where nobody pays never fetch them.
+// the payment SDK are loaded on the first open, or just before it (warmPayments: the account menu,
+// /pro), so pages where nobody pays never fetch them.
 // It also reads ?pay= (open a pane) and ?pro= / ?topup= / ?card= (the return from a payment that
 // left the page), and confirms a payment with the server, also after the sheet is closed.
 
@@ -26,6 +28,27 @@ const PaySheet = lazy(() => import('./PaySheet'))
 let prefetch = null
 /** Loads the sheet ahead of a click (a pay button's pointerenter). */
 export const prefetchPaySheet = () => { prefetch ||= import('./PaySheet'); return prefetch }
+
+// The payment path, warmed ahead of the card form (the account menu opened, /pro, the sheet opening):
+// a preconnect to the processor's origins at once, then the sheet's chunk and Stripe.js itself, so
+// the card form follows the payment session instead of waiting for the SDK after it (the session is
+// asked for as the sheet mounts, while Stripe.js is already on its way). idle: when the browser has
+// a moment (a menu someone may not pick from); else now (a click on a pay button). Only on a server
+// that takes payments in the app; a page nobody pays on never fetches any of it.
+let stripeWarm = null
+const whenIdle = run => (typeof globalThis.requestIdleCallback === 'function' ? globalThis.requestIdleCallback(run, { timeout: 1500 }) : setTimeout(run, 150))
+export function warmPayments({ idle = false } = {}) {
+  if (!paymentsHere()) return
+  const { inApp, publishableKey } = payUi()
+  if (inApp) preconnectStripe()
+  const go = () => {
+    prefetchPaySheet()
+    if (!inApp || stripeWarm) return
+    stripeWarm = import('./StripeCheckout').then(m => m.stripeFor(publishableKey)).catch(() => { stripeWarm = null })
+  }
+  if (idle) whenIdle(go)
+  else go()
+}
 
 // The retry of the surface that opened the sheet: one at a time, dropped when that surface unmounts.
 const pending = { retry: null, owner: null }
@@ -68,7 +91,7 @@ export function usePaySheet() {
     if (!paymentsHere()) return
     pending.retry = typeof retry === 'function' ? retry : null
     pending.owner = pending.retry ? owner.current : null
-    prefetchPaySheet()
+    warmPayments()
     dispatch({ type: 'open', request: { action, wallet: action === 'topup' ? wallet || 'me' : null, reason, from, ...(surface && { surface }) }, attemptId: newAttempt(), choice: choice || defaultChoice(action, summary), inApp: payUi().inApp })
   }, [dispatch, summary])
   return { open, prefetch: prefetchPaySheet }
@@ -140,7 +163,7 @@ export default function PaySheetHost({ children = null }) {
     const next = new URLSearchParams(query)
     PAY_PARAMS.forEach(p => next.delete(p))
     setQuery(next, { replace: true })
-    prefetchPaySheet()
+    warmPayments()
     if (asked.back) dispatch({ type: 'return', ...asked.back })
     else dispatch({ type: 'open', request: { action: asked.open.action, wallet: asked.open.wallet, from: asked.open.from, reason: '', surface: asked.open.from === 'site' ? 'site' : 'link' }, attemptId: newAttempt(), choice: asked.open.choice || defaultChoice(asked.open.action, null), inApp: payUi().inApp })
   }, [query, userId, account])

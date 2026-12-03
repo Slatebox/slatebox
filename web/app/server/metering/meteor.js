@@ -701,6 +701,9 @@ Meteor.methods({
 
   // What the person has left this month, in plain numbers.
   async 'meter.summary'() {
+    // a read: the pay sheet asks for it as it opens, and the payment session asked for just after
+    // must not wait behind it (this connection's methods run one at a time otherwise)
+    this.unblock()
     const user = await Meteor.userAsync()
     if (!user || user.isAnonymous) return null
     if (!meterOn()) return { metered: false }

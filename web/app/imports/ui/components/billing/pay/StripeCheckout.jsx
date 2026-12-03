@@ -15,9 +15,17 @@ import { COPY } from './sheet-machine.mjs'
 // The sheet's state machine (sheet-machine.mjs) decides what happens with each answer.
 
 let stripeOnce = null
-// js.stripe.com is fetched once per page, on the first open of the sheet (the pure entry adds no
-// script tag on import).
-const stripeFor = publishableKey => { stripeOnce ||= loadStripe(publishableKey); return stripeOnce }
+// js.stripe.com is fetched once per page (the pure entry adds no script tag on import): when the sheet
+// opens, or just before, when the account menu or /pro warms the payment path (PaySheetHost.jsx
+// warmPayments, which imports this file on its own so the SDK loads while the server makes the
+// session). A failed fetch is forgotten, so the next open tries again.
+export const stripeFor = publishableKey => {
+  if (!stripeOnce) {
+    stripeOnce = loadStripe(publishableKey)
+    stripeOnce.catch(() => { stripeOnce = null })
+  }
+  return stripeOnce
+}
 
 /**
  * The bank's own confirmation (3DS) of a Pro payment that waits for the person: a switch to yearly
