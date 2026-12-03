@@ -74,7 +74,7 @@ import {
 import { excalidrawGroup } from './excalidraw.mjs'
 import {
   checkAgentPlan, cutWords, dedupeGroups, extract, FOLLOW_LIMITS, interleave, isReferenceTool, LOOK_LIMITS, matchIntent, matchWrite, outputNotes, pick, planLimits, rawData, rawText, AGENT_PLAN_LIMITS, requestBudget, requestValues,
-  stepCalls, stepTool, trimToBudget,
+  nestArgs, stepCalls, stepTool, trimToBudget,
 } from './agent-plans.mjs'
 
 export const AGENT_LIMITS = Object.freeze({ perSlate: 8, perOwnerPerSlate: 3, beatMs: 450, requestChars: 1000, nameChars: 32, orphanHours: 24, concurrentPerUser: 3, helloMs: 8000, integrationsPerOwner: 40 })
@@ -1194,7 +1194,7 @@ export function createConnectorService({
           const content = known?.write.content ? slateContent(packed, ids, doc) : null
           if (content?.missing) say = content.missing
           else {
-            const fixed = known?.write.args || content ? { ...(known?.write.args || {}), ...(content && { [known.write.content]: content.text }) } : null
+            const fixed = known?.write.args || content ? { ...nestArgs(known?.write.args || {}), ...(content && { [known.write.content]: content.text }) } : null
             const { system, user } = writePlanPrompt({ serverName: doc.name, tools, packed, text: promptOf, calls: content ? 1 : limit, history: said, hint })
             const planned = checkWrites(await model({ feature: 'connectors', tool: planTool(promptOf), system, user, userId: principal.userId, shareId: slate.shareId }), tools, { limit: content ? 1 : limit, fixed })
             // A known change whose tool needs nothing it was not given ("save this slate to my drive"):
@@ -1203,7 +1203,7 @@ export function createConnectorService({
             // and never for a change made from the notes (Gamma's deck needs its planner's title).
             if (known && sendsSlate && !content && !planned.calls.length) {
               const schema = toolOf.get(known.tool)?.inputSchema
-              const args = fitArgs(schema, known.write.args || {})
+              const args = fitArgs(schema, nestArgs(known.write.args || {}))
               if (!checkArguments(schema, args)) planned.calls.push({ tool: known.tool, args })
             }
             for (const call of planned.calls) {

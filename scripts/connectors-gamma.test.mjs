@@ -8,7 +8,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { cardFor, GALLERY, INVITE_CARDS, RETIRED } from '../enterprise/common/gallery.mjs'
-import { checkAgentPlan, checkFollow, matchWrite } from '../enterprise/server/agent-plans.mjs'
+import { checkAgentPlan, checkFollow, matchWrite, nestArgs } from '../enterprise/server/agent-plans.mjs'
 import { createConnectorService, memoryStore, slateContent } from '../enterprise/server/service.mjs'
 import { normalizeTools } from '../enterprise/server/tools.mjs'
 import { cardText, CONTENT_CHARS, fitsOnCard, notesContent, previewOf } from '../enterprise/server/outside.mjs'
@@ -53,14 +53,16 @@ test('Gamma\'s recipe survives the check: three makes of generate, each from the
 
 test('every make is shared by link (so its embed shows on the slate) and says so on its card; a deck is 16:9 slides', () => {
   for (const write of RECIPE.writes) {
-    assert.deepEqual(write.args.sharingOptions, { externalAccess: 'view' }, write.key)
+    assert.equal(write.args['sharingOptions.externalAccess'], 'view', write.key)
+    assert.deepEqual(nestArgs(write.args).sharingOptions, { externalAccess: 'view' }, write.key)
     assert.equal(write.notice, 'Anyone with its link can view it, so it shows on this slate.', write.key)
   }
-  assert.deepEqual(RECIPE.writes.find((w) => w.key === 'deck').args.cardOptions, { dimensions: '16x9' })
-  assert.equal(RECIPE.writes.find((w) => w.key === 'doc').args.cardOptions, undefined)
-  // fixed values are primitives, or one level of an object of primitives: nothing deeper, no lists
-  const checked = checkAgentPlan({ rounds: 1, calls: 1, intents: [], writes: [{ key: 'x', tool: 'generate', keywords: ['make'], args: { a: { b: 'c' }, deep: { b: { c: 'd' } }, list: ['x'], empty: {} } }] })
-  assert.deepEqual(checked.writes[0].args, { a: { b: 'c' } })
+  assert.deepEqual(nestArgs(RECIPE.writes.find((w) => w.key === 'deck').args).cardOptions, { dimensions: '16x9' })
+  assert.equal(nestArgs(RECIPE.writes.find((w) => w.key === 'doc').args).cardOptions, undefined)
+  // one dot names a field of an object argument; anything else stays as written, and nothing reaches a prototype
+  assert.deepEqual(nestArgs({ 'a.b': 1, 'a.c': 'x', plain: true, 'a.b.c': 2 }), { a: { b: 1, c: 'x' }, plain: true, 'a.b.c': 2 })
+  assert.deepEqual(nestArgs({ '__proto__.polluted': 'yes' }), { '__proto__.polluted': 'yes' })
+  assert.equal({}.polluted, undefined)
 })
 
 test('what a request makes: the thing named first, whatever the verb; questions and searches make nothing', () => {
