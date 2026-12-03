@@ -1,0 +1,171 @@
+// The Meteor side of infographics (deps.infographics for server/actions/infographics): the model calls on the
+// infographic surfaces (their models bound in Admin → AI control, never named here), each plan metered as one agent
+// request (meter feature infographic) and each hero picture as another (infographic-hero), pages read through the
+// SSRF-safe fetcher only, variants rendered for the vision check by the server's own slate renderer, plans kept 30
+// minutes, and AppA's compiler and AppB's themes. The person is named explicitly: agents, exec and HTTP calls run
+// outside any method.
+import { Meteor } from 'meteor/meteor'
+import { Mongo } from 'meteor/mongo'
+import { Random } from 'meteor/random'
+import { applyPlanToJSON } from 'slateboxjs/operations'
+import req from '../methods/ai/req'
+import { runAIAction, chargeProviderCall } from '../metering/context.mjs'
+import { actionEstimateMicros } from '../metering/prices.mjs'
+import { refusalDetails } from '../metering/refusal-pay.mjs'
+import { safeFetch } from '../common/safe-fetch.mjs'
+import { decodePage, extractText, SITE_USER_AGENT } from '../common/site-reader.mjs'
+import { exportSlateFile } from '../common/slate-export.mjs'
+import { slateViewModel } from '../mcp/slate-view.mjs'
+import { drawnSlate } from '../actions/slate-view.mjs'
+import fetch from 'node-fetch'
+import { auxCredential, guardedFetch, resolveRequestConnection } from '../methods/ai/ai-settings'
+import { aiProviders } from '../config/index.cjs'
+import { generateImages } from '../methods/ai/image-connection.mjs'
+import { cleanPhoto } from '../common/photo-clean.mjs'
+import { surfaceFor } from '../methods/ai/connections.mjs'
+import { imagePolicyRefusal } from '../agent-policy/images.mjs'
+import { METER_FEATURES, REQUEST_FEATURES } from '../../imports/api/common/infographics/contract.mjs'
+import { compile, compileVariants, recompileSection } from '../../imports/api/common/infographics/compile.mjs'
+import { checkContent } from '../../imports/api/common/infographics/model.mjs'
+import { themeById } from '../../imports/api/common/infographics/themes.mjs'
+import { infographicsConfig } from './config.mjs'
+import { InfographicError } from './pipeline.mjs'
+import { HERO_WORDS } from './hero.mjs'
+
+const PLAN_MINUTES = 30
+const PAGE_TYPES = ['text/html', 'application/xhtml+xml', 'text/plain', 'text/markdown']
+const InfographicPlans = new Mongo.Collection('infographicPlans')
+
+Meteor.startup(async () => {
+  try {
+    await InfographicPlans.rawCollection().createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 })
+  } catch (error) {
+    console.error('[infographics] plan index', error.message)
+  }
+})
+
+// The meter's refusal (no free agent requests left, no credits) keeps its code and words, as a 402.
+const meterRefusal = (error) => error instanceof Meteor.Error && typeof error.error === 'string' && !Number.isInteger(error.status)
+  ? new InfographicError(402, error.error, error.reason || 'The agent could not do this just now.', refusalDetails(error) || undefined)
+  : error
+
+/** A page at a public https address, as text (the safe fetcher: public addresses, redirects checked, capped). */
+async function readUrl(url) {
+  const fetched = await safeFetch(url, { contentTypes: PAGE_TYPES, maxBytes: 1.5 * 1024 * 1024, timeoutMs: 10000, userAgent: SITE_USER_AGENT })
+  const text = decodePage(fetched.bytes)
+  if (/html/.test(fetched.contentType || '')) return extractText(text)
+  return { title: '', text }
+}
+
+/** A compiled variant drawn as the export draws a slate (a PNG at 1x), for the vision check; null when it cannot be. */
+async function render(operations) {
+  try {
+    const slate = applyPlanToJSON({ options: { name: 'Preview' }, nodes: [] }, { message: 'Preview', operations }, { requireMatches: false }).slate
+    const out = await exportSlateFile(slateViewModel(drawnSlate(slate)), { format: 'png', scale: 1 })
+    return Buffer.from(out.bytes)
+  } catch (error) {
+    console.warn('[infographics] preview not rendered:', error.message)
+    return null
+  }
+}
+
+/**
+ * The hero picture, from the connection bound to images.accent (or what it follows), as one metered agent request
+ * (infographic-hero: the free agent allowance first), stored as a photo is. → { url, width, height, model, key }
+ * | { refused, message, status? }
+ */
+async function makePictureWith(storePicture, principal, { prompt, width, height }) {
+  const userId = principal.userId
+  const chosen = await resolveRequestConnection({ feature: REQUEST_FEATURES.hero, userId })
+  if (chosen?.disabled) return { refused: 'off', message: chosen.message || HERO_WORDS.off }
+  if (chosen?.gap || chosen?.error) return { refused: 'off', message: HERO_WORDS.off }
+  // no connection: the built-in image service, as Generating images uses it (its key in Admin, AI control)
+  const builtin = chosen?.connection ? null : await auxCredential('stability')
+  if (!chosen?.connection && !builtin?.apiKey) return { refused: 'off', message: HERO_WORDS.off }
+  const refused = await imagePolicyRefusal(userId, { surface: surfaceFor(REQUEST_FEATURES.hero), route: chosen, prompts: [prompt] })
+  if (refused) return { refused: 'policy', status: 403, message: refused.reason }
+  const model = chosen?.connection ? chosen.connection.model || chosen.connection.name || 'an image model' : 'Stability'
+  const feature = METER_FEATURES.hero
+  try {
+    return await runAIAction({ feature, kind: 'ai', estimateMicros: actionEstimateMicros(feature), userId }, async (action) => {
+      const bytes = chosen?.connection
+        ? (await generateImages(chosen.connection, { prompt, width, height }, { fetch: guardedFetch(chosen.rules) }))[0]
+        : await stabilityPicture(builtin.apiKey, { prompt, width, height })
+      // a picture has no token count: the meter takes the surface's estimate for it (context.mjs chargeProviderCall)
+      if (!chosen?.own) await chargeProviderCall({ ref: `infographic_hero_${Random.id()}`, provider: chosen?.connection?.provider || 'images', model })
+      // written again from its pixels as every photo is (no metadata), at its true size
+      const cleaned = await cleanPhoto(bytes)
+      const stored = await storePicture({ userId, bytes: cleaned.bytes, type: cleaned.type, ext: cleaned.ext })
+      return { url: stored.url, key: stored.key, width: cleaned.width, height: cleaned.height, model, cost: { route: action?.route || 'unmetered', micros: Math.round(action?.spentMicros || 0) } }
+    })
+  } catch (error) {
+    const refusal = meterRefusal(error)
+    if (refusal instanceof InfographicError) return { refused: 'allowance', status: 402, message: refusal.message, ...(refusal.details && { details: refusal.details }) }
+    if (error?.name === 'ImageConnectionError' || error?.constructor?.name === 'ImageConnectionError') return { refused: 'failed', status: 502, message: `${model}: ${error.message}` }
+    throw error
+  }
+}
+
+// The built-in image service's picture (methods/stabilityai.js makes it the same way for Generating images): one
+// picture at the hero's shape, sides a multiple of 64 from 256 to 1024. → Buffer
+const side = (n) => Math.min(1024, Math.max(256, Math.round(n / 64) * 64))
+async function stabilityPicture(apiKey, { prompt, width, height }) {
+  const scale = 1024 / Math.max(width, height, 1)
+  const response = await fetch(Meteor.settings.stabilityai?.endpoint || aiProviders.stabilityai.endpoint, {
+    method: 'POST',
+    redirect: 'error',
+    headers: { 'Content-Type': 'application/json', Authorization: apiKey },
+    body: JSON.stringify({ width: side(width * scale), height: side(height * scale), text_prompts: [{ text: prompt, weight: 1 }] }),
+  })
+  const json = await response.json().catch(() => null)
+  const b64 = json?.artifacts?.[0]?.base64
+  if (!response.ok || typeof b64 !== 'string') throw Object.assign(new Error(json?.message || `The image service answered HTTP ${response.status}.`), { name: 'ImageConnectionError' })
+  return Buffer.from(b64, 'base64')
+}
+
+/** deps.infographics. storePicture: deps.photos.store (the editor's upload names, so the note's photo is allowed). */
+export function createInfographicsService({ storePicture }) {
+  return {
+    config: () => infographicsConfig(Meteor.settings, null),
+    /** One model call on the plan surface (infographic) or the vision check (infographic-critique). */
+    ask: (principal, request, which) => req({ feature: REQUEST_FEATURES[which] || REQUEST_FEATURES.plan, ...request, userId: principal.userId }),
+    /** fn's model calls as one metered agent request. → { value, cost } */
+    async metered(principal, _which, fn) {
+      const feature = METER_FEATURES.plan
+      try {
+        return await runAIAction({ feature, kind: 'ai', estimateMicros: actionEstimateMicros(feature), userId: principal.userId }, async (action) => {
+          const value = await fn()
+          return { value, cost: { route: action?.route || 'unmetered', micros: Math.round(action?.spentMicros || 0) } }
+        })
+      } catch (error) {
+        throw meterRefusal(error)
+      }
+    },
+    readUrl,
+    render,
+    plans: {
+      async put(userId, plan, key = null) {
+        const _id = Random.id(17)
+        await InfographicPlans.rawCollection().insertOne({ _id, userId, plan, ...(key && { key }), createdAt: new Date(), expiresAt: new Date(Date.now() + PLAN_MINUTES * 60000) })
+        return _id
+      },
+      /** The newest plan made for the same sources (plan.mjs planKeyOf), or null. → { planId, plan } */
+      async find(userId, key) {
+        const row = await InfographicPlans.rawCollection().findOne({ userId, key, expiresAt: { $gt: new Date() } }, { sort: { createdAt: -1 } })
+        return row ? { planId: row._id, plan: row.plan } : null
+      },
+      async get(userId, planId) {
+        const row = await InfographicPlans.rawCollection().findOne({ _id: planId, userId, expiresAt: { $gt: new Date() } })
+        return row?.plan || null
+      },
+    },
+    makePicture: (principal, request) => makePictureWith(storePicture, principal, request),
+    newId: () => Random.id(),
+    // AppA's compiler and model, AppB's themes (docs/infographics-contract.md §9 cross-builder calls)
+    compile,
+    compileVariants,
+    recompileSection,
+    checkContent,
+    themeById,
+  }
+}

@@ -51,7 +51,10 @@ export const listedForEveryone = (method) => method.toolset !== ADMIN_TOOLSET
 // So is sharing safety (2026-11-30): a password or an end date on a link (protect_slate_invite) and the
 // trash (list_trash, restore_slate, delete_slate_for_good), each one step a person asks for.
 // So are synced work cards (2026-12-01): binding a card to a Linear issue (bind_card) and syncing them (sync_cards).
-export const TOOL_ONLY_TOOLSETS = Object.freeze(['feedback', 'organize', 'drafting', 'signoffs', 'presenting', 'team', 'embeds', 'facilitation', 'exports', 'safety', 'cards'])
+// So are infographics (2026-12-02, infographics.*): planning one is a slow, metered model call, and the rest act on its
+// record; the budget was full (3,497 of 3,500), so a line of theirs would fold slates.* (the canvas conversation
+// names infographics.create in its own instructions, prompts/exec.mjs).
+export const TOOL_ONLY_TOOLSETS = Object.freeze(['feedback', 'organize', 'drafting', 'signoffs', 'presenting', 'team', 'embeds', 'facilitation', 'exports', 'safety', 'cards', 'infographics'])
 const inExecDescription = (method) => listedForEveryone(method) && !TOOL_ONLY_TOOLSETS.includes(method.toolset)
 export const DESCRIBE_BUDGET = 40000
 const REF = '#/components/schemas/'
@@ -629,7 +632,10 @@ export function describeClient(manifest, input = {}, { instance } = {}) {
       name: method.name,
       title: method.title,
       // The index (no methods, no query) gives each method's first sentence; a query or methods give the whole summary.
-      summary: detailed ? method.summary : firstSentence(method.summary),
+      // A tool-only method (TOOL_ONLY_TOOLSETS: one call an agent makes on its own, a typed tool with its own
+      // description) gives none in the index, so the index keeps within DESCRIBE_BUDGET as such tools are added
+      // (infographics.*, 2026-12-02); a query or methods give it whole as for every method.
+      summary: detailed ? method.summary : TOOL_ONLY_TOOLSETS.includes(method.toolset) ? '' : firstSentence(method.summary),
       kind: method.kind,
       // The index leaves out a method's flags when it has none beyond its kind; a query or methods always give them.
       ...((detailed || describedFlags(method, detailed).length) && { flags: describedFlags(method, detailed) }),

@@ -33,6 +33,8 @@ const SLATE_OPTION_PATHS = {
   showGrid: 'options.viewPort.showGrid',
   snapToObjects: 'options.viewPort.snapToObjects',
   defaultLineColor: 'options.defaultLineColor',
+  // an infographic's record (engine keys/slate.ts infographic; docs/infographics-contract.md §2.3)
+  infographic: 'options.infographic',
 }
 
 // Slate keys only an undo or redo of a caller's own edit writes back (slates.undo after

@@ -1,0 +1,154 @@
+// infographics.create (docs/infographics-contract.md §8): lands an infographic, from a plan (planId and the variant
+// picked), from content the caller planned itself, or in one step from a brief, text, pages or notes (planned first,
+// one agent request). On a slate it is placed beside what is there as agent edits people keep or discard (an agent's
+// save, or mode propose: the picker's "Use this one"); a person's save is one edit; without shareId it becomes a new
+// private slate. Numbers no source holds land only when the person said yes (approve).
+import { defineAction } from '../registry.mjs'
+import { problem } from '../errors.mjs'
+import { shareIdInput } from '../slate-schemas.mjs'
+import { editableSlate, placementOn, refuseOwnDrawing } from '../slate-import-core.mjs'
+import { DEFAULT_FRAME, RECORD_MAX_CHARS } from '../../../imports/api/common/infographics/contract.mjs'
+import { contentProblems } from '../../infographics/content.mjs'
+import { needsApproval, withApprovals } from '../../infographics/facts.mjs'
+import { landOnNewSlate, landOnSlate, notesIn } from '../../infographics/land.mjs'
+import { hasSources, planFor } from './plan.mjs'
+import { TOOLSET, approveInput, askFor, configOf, contentInput, costOutput, frameInput, layoutInput, run, serviceOf, sourcesInput, themeInput } from './shared.mjs'
+
+const MESSAGE = 'Made an infographic'
+
+/** The operations of one compiled variant, with the record in them (stored under the slate's infographic key). */
+export function landingOperations(compiled, extra = {}) {
+  const record = { ...compiled.record, ...extra }
+  if (JSON.stringify(record).length > RECORD_MAX_CHARS) throw problem(413, 'infographic_too_large', 'This infographic holds too much to keep. Use fewer sections or shorter facts.')
+  const ops = compiled.operations.map((op) => (op.kind === 'update_slate' && op.changes?.infographic ? { ...op, changes: { ...op.changes, infographic: record } } : op))
+  if (!ops.some((op) => op.kind === 'update_slate' && op.changes?.infographic)) ops.push({ kind: 'update_slate', changes: { infographic: record } })
+  return { operations: ops, record }
+}
+
+/** The variant asked for: by id (v1, v2, v3) or position (1 to 3), else the first. */
+const pickVariant = (variants, wanted) => variants.find((v) => v.variantId === wanted) || (/^[1-3]$/.test(String(wanted ?? '')) ? variants[Number(wanted) - 1] : null) || variants[0]
+
+export default defineAction({
+  id: 'infographics.create',
+  title: 'Make an infographic',
+  description:
+    'Make an infographic as real notes: from a plan (planId from infographics.plan and the variant picked: v1, v2 or v3), from content you planned (content), or in one step from a brief, text, urls or a slate\'s notes (one agent request; the first look unless variant names another). themeId, layout and frame change the look. On shareId it is placed beside what the slate holds as your edit (an agent\'s edit is a suggestion people keep or discard; mode propose makes a person\'s one too); without shareId it is a new private slate. Every number comes from the fact sheet; numbers no source holds are refused (409 needs_approval) until the person says yes: pass their ids as approve. mode preview places nothing.',
+  toolset: TOOLSET,
+  kind: 'write',
+  openWorld: true,
+  scope: 'slates:write',
+  principals: ['person', 'guest', 'agent'],
+  mounts: { ddp: true, http: { method: 'POST', path: '/infographics', operationId: 'createInfographic' } },
+  modes: ['save', 'preview', 'propose'],
+  idempotency: 'optional',
+  replay: 'stored',
+  input: {
+    type: 'object',
+    properties: {
+      planId: { type: 'string', minLength: 1, maxLength: 64, pattern: '^[A-Za-z0-9_-]+$', description: 'A plan from infographics.plan (kept 30 minutes).' },
+      variant: { type: 'string', maxLength: 16, description: 'The look to land: v1, v2 or v3 (default v1).' },
+      content: contentInput,
+      ...sourcesInput,
+      themeId: themeInput,
+      layout: layoutInput,
+      frame: frameInput,
+      approve: approveInput,
+      shareId: { ...shareIdInput, description: 'Place it on this slate (edit access). Leave out to make a new private slate.' },
+      name: { type: 'string', minLength: 1, maxLength: 200, description: 'The new slate\'s name (without shareId; else the title).' },
+      projectId: { type: 'string', minLength: 1, maxLength: 64, pattern: '^[A-Za-z0-9_-]+$', description: 'Make the new slate in this project or folder.' },
+    },
+    additionalProperties: false,
+  },
+  output: {
+    type: 'object',
+    properties: {
+      ok: { type: 'boolean' },
+      mode: { type: 'string', enum: ['save', 'preview', 'propose'] },
+      shareId: { type: ['string', 'null'] },
+      url: { type: ['string', 'null'] },
+      revision: { type: 'integer', minimum: 0 },
+      outcome: { type: 'string', enum: ['saved', 'suggested', 'preview'] },
+      title: { type: 'string' },
+      variant: { type: 'object', properties: { variantId: { type: 'string' }, themeId: { type: 'string' }, layout: { type: 'string' }, frame: { type: 'string' } } },
+      notes: { type: 'integer' },
+      planId: { type: ['string', 'null'] },
+      suggestions: { type: 'array', items: { type: 'object' } },
+      operations: { type: 'array', items: { type: 'object' }, description: 'mode preview: the operations it would place.' },
+      cost: costOutput,
+      message: { type: 'string' },
+    },
+    required: ['ok', 'mode', 'shareId', 'outcome', 'notes', 'message'],
+  },
+  failure: { code: 'infographic_create_failed', message: 'The infographic could not be made. Retry with the same key.' },
+  tool: {
+    name: 'create_infographic',
+    title: 'Make an infographic on a slate',
+    description: 'Land an infographic as editable notes: a planned look (planId, variant), your own content, or in one step from a brief, text, pages or notes. On a slate it is a suggestion people keep or discard; without shareId a new private slate. Unsourced numbers need the person\'s yes (approve).',
+  },
+  async handler(principal, input, ctx) {
+    const service = serviceOf(ctx.deps)
+    const given = [input.planId !== undefined, input.content !== undefined, hasSources(input)].filter(Boolean).length
+    if (given !== 1) throw problem(400, 'invalid_request', 'Give planId, content, or what to make it from (brief, text, urls, noteIds): one of them.')
+    if (input.shareId !== undefined && input.projectId !== undefined) throw problem(400, 'invalid_request', 'projectId is for a new slate: leave out shareId.')
+    if ((input.noteIds?.length || input.fromSlate) && input.shareId === undefined) throw problem(400, 'invalid_request', 'noteIds and fromSlate name notes on the slate given as shareId.')
+    const slate = input.shareId !== undefined ? await editableSlate(principal, input.shareId, ctx.deps) : null
+    if (slate) refuseOwnDrawing(slate, 'an infographic')
+    const user = slate ? null : await ctx.deps.loadUser(principal.userId)
+    if (!slate && (!user || user.isAnonymous)) throw problem(403, 'registration_required', 'Create an account to do this.')
+    const placement = slate ? placementOn(slate) : null
+    const origin = placement?.origin || { x: 0, y: 0 }
+    // what to lay out: a kept plan, the caller's content, or a plan made now
+    let content
+    let variants
+    let frame = input.frame
+    let prompts = []
+    let planId = input.planId ?? null
+    let cost = null
+    if (input.planId !== undefined) {
+      const kept = await service.plans.get(principal.userId, input.planId)
+      if (!kept) throw problem(404, 'plan_expired', 'That plan is gone (plans are kept 30 minutes). Plan it again.')
+      ;({ content, variants, prompts } = kept)
+      frame ??= kept.frame
+    } else if (input.content !== undefined) {
+      content = input.content
+      const problems = contentProblems(content, { checkContent: service.checkContent, maxSections: configOf(service).maxSections })
+      if (problems.length) throw problem(422, 'invalid_content', 'That content cannot be laid out.', { details: { problems: problems.slice(0, 12) } })
+      variants = (content.variants?.length ? content.variants : [{ themeId: 'editorial', layout: 'stack' }]).map((v, i) => ({ variantId: `v${i + 1}`, themeId: v.themeId, layout: v.layout, fixes: [] }))
+    } else {
+      const made = await planFor(principal, input, ctx, { slate, previews: false, reuse: true })
+      content = made.plan.content
+      planId = made.plan.planId
+      prompts = made.plan.prompts
+      cost = made.cost
+      variants = made.plan.variants.map(({ variantId, themeId, layout, fixes }) => ({ variantId, themeId, layout, fixes }))
+    }
+    // the person's yes on numbers no source holds; without it they never land
+    content = { ...content, facts: withApprovals(content.facts, input.approve) }
+    const waiting = needsApproval(content.facts)
+    if (waiting.length) {
+      throw problem(409, 'needs_approval', `${waiting.length} ${waiting.length === 1 ? 'number has' : 'numbers have'} no source. Ask the person whether to use ${waiting.length === 1 ? 'it' : 'them'}, then pass the ids they accept as approve (or change the content).`, { details: { facts: askFor(content.facts, waiting), planId } })
+    }
+    const picked = pickVariant(variants, input.variant)
+    const look = { themeId: input.themeId || picked.themeId, layout: input.layout || picked.layout, frame: frame || DEFAULT_FRAME }
+    const changedLook = look.themeId !== picked.themeId || look.layout !== picked.layout
+    const compiled = await run(() => service.compile(content, { ...look, origin, seed: 1, fixes: changedLook ? [] : picked.fixes || [], ...(placement && { existingIds: placement.existingIds }) }))
+    const { operations } = landingOperations(compiled, prompts.length ? { prompts } : {})
+    const message = `${MESSAGE}: ${content.title}`
+    const landed = slate
+      ? await landOnSlate(principal, slate, operations, ctx, { message, propose: ctx.mode === 'propose' })
+      : await landOnNewSlate(principal, user, operations, ctx, { name: input.name || content.title, message, projectId: input.projectId })
+    const url = landed.body.shareId ? new URL('/canvas/' + landed.body.shareId, ctx.deps.appOrigin()).href : null
+    const notes = notesIn(operations)
+    const said = landed.body.outcome === 'suggested'
+      ? `Suggested "${content.title}" on the slate (${notes} notes) for people to keep or discard.`
+      : landed.body.outcome === 'preview' ? `"${content.title}" would place ${notes} notes.` : `Made "${content.title}" (${notes} notes).`
+    return {
+      status: landed.status,
+      body: {
+        ok: true, mode: ctx.mode, shareId: landed.body.shareId, url: landed.body.url ?? url, revision: landed.body.revision ?? 0, outcome: landed.body.outcome,
+        title: content.title, variant: { variantId: picked.variantId, ...look }, notes, planId,
+        ...(landed.body.suggestions && { suggestions: landed.body.suggestions }), ...(ctx.mode === 'preview' && { operations }), ...(cost && { cost }), message: said,
+      },
+    }
+  },
+})

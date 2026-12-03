@@ -99,6 +99,12 @@ export const ACTION_AUDIT = Object.freeze({
   'library.fork': { inside: SAVE_CORE },
   'library.branch': { inside: SAVE_CORE },
   'smartComponents.draft': { inside: SAVE_CORE },
+  // Infographics (server/actions/infographics): a plan changes no slate; making, changing and the hero picture are saved
+  // through the canvas save (or filed as an agent's suggestion, recorded when kept)
+  'infographics.plan': { off: 'plans an infographic (a fact sheet and three looks kept 30 minutes); it changes no slate' },
+  'infographics.create': { inside: SAVE_CORE },
+  'infographics.update': { inside: SAVE_CORE },
+  'infographics.hero': { inside: SAVE_CORE },
   'smartComponents.refine': { inside: SAVE_CORE },
   'library.saveDraft': { off: 'a private draft of a library listing (sharing it with the team or everyone is library.setAudience or library.submit)' },
   'library.setAudience': { action: 'library.audience_changed', target: (input, output) => ({ type: 'library', id: output?.itemId || input.itemId }), details: (input) => ({ outcome: input.audience }) },
