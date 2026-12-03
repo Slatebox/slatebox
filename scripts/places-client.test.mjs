@@ -278,7 +278,7 @@ test('GoogleExport and its vendor-named slot are gone; Drive, Docs and Slides dr
   assert.doesNotMatch(read('enterprise/client/GoogleIntegration.jsx'), /GoogleExport|slate\.export\.google|data-google-save-drive/)
   for (const file of walk(join(root, 'enterprise/client'))) assert.doesNotMatch(readFileSync(file, 'utf8'), /slate\.export\.google|GoogleExport/, file)
   const hooks = read('enterprise/client/places/place-clients.js')
-  assert.match(hooks, /if \(entry\.action === 'google\.exportDoc'\) return \{ image: await drawn\(draw, 'png'\) \}/)
+  assert.match(hooks, /if \(entry\.action === 'google\.exportDoc'\) return \{ image: await drawn\(draw, 'png'\),/)
   assert.match(hooks, /if \(entry\.action === 'google\.exportSlides'\) return \{ slides: await drawn\(draw, 'slides'\) \}/)
   assert.match(hooks, /if \(!format \|\| format === 'slate' \|\| format === 'slatebox'\) return \{ format: 'slatebox' \}/)
   // "Update this Doc" stays: the Docs card asks new or update when a Doc was made from this slate before
