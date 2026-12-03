@@ -376,6 +376,45 @@
                 "locked": {
                   "description": "A locked note cannot be moved, changed or deleted until it is unlocked."
                 },
+                "fillGradient": {
+                  "description": "A linear or radial gradient fill with 2 to 8 stops, or null to remove it. It wins over backgroundColor, which stays the plain fallback color (text contrast and flat exports use it)."
+                },
+                "elevation": {
+                  "description": "A soft two-layer shadow under the note's shape, e0 (flat) to e4 (highest), or null for none."
+                },
+                "shadowColor": {
+                  "description": "The color of the elevation shadow (default #0b1220), or null for the default."
+                },
+                "glow": {
+                  "description": "A soft colored glow around the note's shape {color, radius 1 to 60, opacity 0 to 1}, or null to remove it."
+                },
+                "fontWeight": {
+                  "description": "Font weight, 100 to 900 in steps of 100 (400 regular, 600 semibold, 700 bold, 800 extra bold)."
+                },
+                "fontStyle": {
+                  "description": "normal or italic."
+                },
+                "letterSpacing": {
+                  "description": "Space added between letters, in em: 0 is the font's own spacing, 0.08 to 0.14 suits tracked small capitals, -0.02 tight display titles."
+                },
+                "lineHeight": {
+                  "description": "Distance between lines as a multiple of the font size (1.3 by default)."
+                },
+                "textTransform": {
+                  "description": "Draw the text in capitals (uppercase), small letters (lowercase) or with each word capitalized. The stored text is kept as written."
+                },
+                "numeric": {
+                  "description": "tabular draws every figure the same width, so numbers in a column or a counting stat line up."
+                },
+                "artwork": {
+                  "description": "Vector artwork that fills the note: {svg, fit?, align?, tokens?}. The markup is checked and kept as drawn; tokens recolor its token slots. null takes it off. Reads give its fit, alignment, tokens, viewBox and size, not the markup."
+                },
+                "role": {
+                  "description": "What the note is in an infographic (title, stat, chart-mark, icon, art, source and so on). Kept in exports so design tools and screen readers can find it. null for none."
+                },
+                "part": {
+                  "description": "Which section of an infographic component the note belongs to, and its slot there: {section, slot, index?, manual?}. manual: a person placed it by hand, so a reflow keeps it. null for none."
+                },
                 "image": {
                   "type": [
                     "string",
@@ -3069,6 +3108,293 @@
                             "locked": {
                               "type": "boolean"
                             },
+                            "fillGradient": {
+                              "type": [
+                                "object",
+                                "null"
+                              ],
+                              "additionalProperties": false,
+                              "required": [
+                                "type",
+                                "stops"
+                              ],
+                              "description": "A gradient fill that wins over backgroundColor (which stays the plain fallback color), or null to remove it. Linear: angle in whole degrees clockwise from left to right (90 runs top to bottom). Radial: center {x, y} and radius as shares of the note's box.",
+                              "properties": {
+                                "type": {
+                                  "type": "string",
+                                  "enum": [
+                                    "linear",
+                                    "radial"
+                                  ]
+                                },
+                                "angle": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 359
+                                },
+                                "center": {
+                                  "type": "object",
+                                  "additionalProperties": false,
+                                  "required": [
+                                    "x",
+                                    "y"
+                                  ],
+                                  "properties": {
+                                    "x": {
+                                      "type": "number",
+                                      "minimum": 0,
+                                      "maximum": 1
+                                    },
+                                    "y": {
+                                      "type": "number",
+                                      "minimum": 0,
+                                      "maximum": 1
+                                    }
+                                  }
+                                },
+                                "radius": {
+                                  "type": "number",
+                                  "minimum": 0.05,
+                                  "maximum": 1.5
+                                },
+                                "stops": {
+                                  "type": "array",
+                                  "minItems": 2,
+                                  "maxItems": 8,
+                                  "items": {
+                                    "type": "object",
+                                    "additionalProperties": false,
+                                    "required": [
+                                      "offset",
+                                      "color"
+                                    ],
+                                    "properties": {
+                                      "offset": {
+                                        "type": "number",
+                                        "minimum": 0,
+                                        "maximum": 1,
+                                        "description": "Where the stop sits, 0 to 1; stops in ascending order."
+                                      },
+                                      "color": {
+                                        "type": "string",
+                                        "maxLength": 64,
+                                        "description": "A CSS colour, such as #336699."
+                                      },
+                                      "opacity": {
+                                        "type": "number",
+                                        "minimum": 0,
+                                        "maximum": 1
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            },
+                            "elevation": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "enum": [
+                                "e0",
+                                "e1",
+                                "e2",
+                                "e3",
+                                "e4",
+                                null
+                              ]
+                            },
+                            "shadowColor": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "maxLength": 64,
+                              "description": "A CSS colour, such as #336699."
+                            },
+                            "glow": {
+                              "type": [
+                                "object",
+                                "null"
+                              ],
+                              "additionalProperties": false,
+                              "required": [
+                                "color",
+                                "radius",
+                                "opacity"
+                              ],
+                              "description": "A soft colored glow around the note's shape, or null to remove it.",
+                              "properties": {
+                                "color": {
+                                  "type": "string",
+                                  "maxLength": 64,
+                                  "description": "A CSS colour, such as #336699."
+                                },
+                                "radius": {
+                                  "type": "number",
+                                  "minimum": 1,
+                                  "maximum": 60
+                                },
+                                "opacity": {
+                                  "type": "number",
+                                  "minimum": 0,
+                                  "maximum": 1
+                                }
+                              }
+                            },
+                            "fontWeight": {
+                              "type": "integer",
+                              "enum": [
+                                100,
+                                200,
+                                300,
+                                400,
+                                500,
+                                600,
+                                700,
+                                800,
+                                900
+                              ]
+                            },
+                            "fontStyle": {
+                              "type": "string",
+                              "enum": [
+                                "normal",
+                                "italic"
+                              ]
+                            },
+                            "letterSpacing": {
+                              "type": "number",
+                              "minimum": -0.1,
+                              "maximum": 1
+                            },
+                            "lineHeight": {
+                              "type": "number",
+                              "minimum": 0.8,
+                              "maximum": 3
+                            },
+                            "textTransform": {
+                              "type": "string",
+                              "enum": [
+                                "none",
+                                "uppercase",
+                                "lowercase",
+                                "capitalize"
+                              ]
+                            },
+                            "numeric": {
+                              "type": "string",
+                              "enum": [
+                                "proportional",
+                                "tabular"
+                              ]
+                            },
+                            "artwork": {
+                              "type": [
+                                "object",
+                                "null"
+                              ],
+                              "additionalProperties": false,
+                              "required": [
+                                "svg"
+                              ],
+                              "properties": {
+                                "svg": {
+                                  "type": "string",
+                                  "maxLength": 120000,
+                                  "description": "One <svg> element with a viewBox: paths, shapes, gradients, clip paths, masks and filters only. No script, style, class, text, image or links outside it."
+                                },
+                                "fit": {
+                                  "type": "string",
+                                  "enum": [
+                                    "meet",
+                                    "slice",
+                                    "none"
+                                  ],
+                                  "description": "meet shows it whole (the default), slice fills the note and crops, none stretches."
+                                },
+                                "align": {
+                                  "type": "string",
+                                  "enum": [
+                                    "xMinYMin",
+                                    "xMidYMin",
+                                    "xMaxYMin",
+                                    "xMinYMid",
+                                    "xMidYMid",
+                                    "xMaxYMid",
+                                    "xMinYMax",
+                                    "xMidYMax",
+                                    "xMaxYMax"
+                                  ],
+                                  "description": "Where it sits when it does not fill the note (default xMidYMid)."
+                                },
+                                "tokens": {
+                                  "type": "object",
+                                  "description": "Colors for the markup's token slots (data-sb-token-fill, -stroke, -stop), by token name.",
+                                  "additionalProperties": {
+                                    "type": "string",
+                                    "maxLength": 64
+                                  }
+                                }
+                              }
+                            },
+                            "role": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "enum": [
+                                "title",
+                                "subtitle",
+                                "kicker",
+                                "body",
+                                "stat",
+                                "label",
+                                "callout",
+                                "badge",
+                                "icon",
+                                "art",
+                                "hero",
+                                "chart-mark",
+                                "legend",
+                                "divider",
+                                "source",
+                                "footer",
+                                "card",
+                                "frame",
+                                "background",
+                                null
+                              ]
+                            },
+                            "part": {
+                              "type": [
+                                "object",
+                                "null"
+                              ],
+                              "additionalProperties": false,
+                              "required": [
+                                "section",
+                                "slot"
+                              ],
+                              "properties": {
+                                "section": {
+                                  "type": "string",
+                                  "pattern": "^[A-Za-z0-9_-]{1,64}$"
+                                },
+                                "slot": {
+                                  "type": "string",
+                                  "pattern": "^[a-z0-9-]{1,40}$"
+                                },
+                                "index": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 999
+                                },
+                                "manual": {
+                                  "type": "boolean"
+                                }
+                              }
+                            },
                             "label": {
                               "type": "string",
                               "maxLength": 500
@@ -3342,7 +3668,7 @@
                           "type": "object",
                           "additionalProperties": false,
                           "minProperties": 1,
-                          "description": "update_nodes: note keys (and order: front or back). update_connections: connector keys. update_slate: name, description, background, style, mindMapMode, autoResizeNodesBasedOnText, showGrid, snapToObjects, defaultLineColor.",
+                          "description": "update_nodes: note keys (and order: front or back). update_connections: connector keys. update_slate: name, description, background, style, mindMapMode, autoResizeNodesBasedOnText, showGrid, snapToObjects, defaultLineColor, infographic.",
                           "properties": {
                             "text": {
                               "type": "string",
@@ -3655,6 +3981,303 @@
                               "type": "boolean",
                               "description": "A locked note cannot be moved, changed or deleted until it is unlocked."
                             },
+                            "fillGradient": {
+                              "type": [
+                                "object",
+                                "null"
+                              ],
+                              "additionalProperties": false,
+                              "required": [
+                                "type",
+                                "stops"
+                              ],
+                              "description": "A linear or radial gradient fill with 2 to 8 stops, or null to remove it. It wins over backgroundColor, which stays the plain fallback color (text contrast and flat exports use it).",
+                              "properties": {
+                                "type": {
+                                  "type": "string",
+                                  "enum": [
+                                    "linear",
+                                    "radial"
+                                  ]
+                                },
+                                "angle": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 359
+                                },
+                                "center": {
+                                  "type": "object",
+                                  "additionalProperties": false,
+                                  "required": [
+                                    "x",
+                                    "y"
+                                  ],
+                                  "properties": {
+                                    "x": {
+                                      "type": "number",
+                                      "minimum": 0,
+                                      "maximum": 1
+                                    },
+                                    "y": {
+                                      "type": "number",
+                                      "minimum": 0,
+                                      "maximum": 1
+                                    }
+                                  }
+                                },
+                                "radius": {
+                                  "type": "number",
+                                  "minimum": 0.05,
+                                  "maximum": 1.5
+                                },
+                                "stops": {
+                                  "type": "array",
+                                  "minItems": 2,
+                                  "maxItems": 8,
+                                  "items": {
+                                    "type": "object",
+                                    "additionalProperties": false,
+                                    "required": [
+                                      "offset",
+                                      "color"
+                                    ],
+                                    "properties": {
+                                      "offset": {
+                                        "type": "number",
+                                        "minimum": 0,
+                                        "maximum": 1,
+                                        "description": "Where the stop sits, 0 to 1; stops in ascending order."
+                                      },
+                                      "color": {
+                                        "type": "string",
+                                        "maxLength": 64,
+                                        "description": "A CSS colour, such as #336699."
+                                      },
+                                      "opacity": {
+                                        "type": "number",
+                                        "minimum": 0,
+                                        "maximum": 1
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            },
+                            "elevation": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "enum": [
+                                "e0",
+                                "e1",
+                                "e2",
+                                "e3",
+                                "e4",
+                                null
+                              ],
+                              "description": "A soft two-layer shadow under the note's shape, e0 (flat) to e4 (highest), or null for none."
+                            },
+                            "shadowColor": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "maxLength": 64,
+                              "description": "The color of the elevation shadow (default #0b1220), or null for the default."
+                            },
+                            "glow": {
+                              "type": [
+                                "object",
+                                "null"
+                              ],
+                              "additionalProperties": false,
+                              "required": [
+                                "color",
+                                "radius",
+                                "opacity"
+                              ],
+                              "description": "A soft colored glow around the note's shape {color, radius 1 to 60, opacity 0 to 1}, or null to remove it.",
+                              "properties": {
+                                "color": {
+                                  "type": "string",
+                                  "maxLength": 64,
+                                  "description": "A CSS colour, such as #336699."
+                                },
+                                "radius": {
+                                  "type": "number",
+                                  "minimum": 1,
+                                  "maximum": 60
+                                },
+                                "opacity": {
+                                  "type": "number",
+                                  "minimum": 0,
+                                  "maximum": 1
+                                }
+                              }
+                            },
+                            "fontWeight": {
+                              "type": "integer",
+                              "enum": [
+                                100,
+                                200,
+                                300,
+                                400,
+                                500,
+                                600,
+                                700,
+                                800,
+                                900
+                              ],
+                              "description": "Font weight, 100 to 900 in steps of 100 (400 regular, 600 semibold, 700 bold, 800 extra bold)."
+                            },
+                            "fontStyle": {
+                              "type": "string",
+                              "enum": [
+                                "normal",
+                                "italic"
+                              ],
+                              "description": "normal or italic."
+                            },
+                            "letterSpacing": {
+                              "type": "number",
+                              "minimum": -0.1,
+                              "maximum": 1,
+                              "description": "Space added between letters, in em: 0 is the font's own spacing, 0.08 to 0.14 suits tracked small capitals, -0.02 tight display titles."
+                            },
+                            "lineHeight": {
+                              "type": "number",
+                              "minimum": 0.8,
+                              "maximum": 3,
+                              "description": "Distance between lines as a multiple of the font size (1.3 by default)."
+                            },
+                            "textTransform": {
+                              "type": "string",
+                              "enum": [
+                                "none",
+                                "uppercase",
+                                "lowercase",
+                                "capitalize"
+                              ],
+                              "description": "Draw the text in capitals (uppercase), small letters (lowercase) or with each word capitalized. The stored text is kept as written."
+                            },
+                            "numeric": {
+                              "type": "string",
+                              "enum": [
+                                "proportional",
+                                "tabular"
+                              ],
+                              "description": "tabular draws every figure the same width, so numbers in a column or a counting stat line up."
+                            },
+                            "artwork": {
+                              "type": [
+                                "object",
+                                "null"
+                              ],
+                              "additionalProperties": false,
+                              "required": [
+                                "svg"
+                              ],
+                              "properties": {
+                                "svg": {
+                                  "type": "string",
+                                  "maxLength": 120000,
+                                  "description": "One <svg> element with a viewBox: paths, shapes, gradients, clip paths, masks and filters only. No script, style, class, text, image or links outside it."
+                                },
+                                "fit": {
+                                  "type": "string",
+                                  "enum": [
+                                    "meet",
+                                    "slice",
+                                    "none"
+                                  ],
+                                  "description": "meet shows it whole (the default), slice fills the note and crops, none stretches."
+                                },
+                                "align": {
+                                  "type": "string",
+                                  "enum": [
+                                    "xMinYMin",
+                                    "xMidYMin",
+                                    "xMaxYMin",
+                                    "xMinYMid",
+                                    "xMidYMid",
+                                    "xMaxYMid",
+                                    "xMinYMax",
+                                    "xMidYMax",
+                                    "xMaxYMax"
+                                  ],
+                                  "description": "Where it sits when it does not fill the note (default xMidYMid)."
+                                },
+                                "tokens": {
+                                  "type": "object",
+                                  "description": "Colors for the markup's token slots (data-sb-token-fill, -stroke, -stop), by token name.",
+                                  "additionalProperties": {
+                                    "type": "string",
+                                    "maxLength": 64
+                                  }
+                                }
+                              },
+                              "description": "Vector artwork that fills the note: {svg, fit?, align?, tokens?}. The markup is checked and kept as drawn; tokens recolor its token slots. null takes it off. Reads give its fit, alignment, tokens, viewBox and size, not the markup."
+                            },
+                            "role": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "enum": [
+                                "title",
+                                "subtitle",
+                                "kicker",
+                                "body",
+                                "stat",
+                                "label",
+                                "callout",
+                                "badge",
+                                "icon",
+                                "art",
+                                "hero",
+                                "chart-mark",
+                                "legend",
+                                "divider",
+                                "source",
+                                "footer",
+                                "card",
+                                "frame",
+                                "background",
+                                null
+                              ],
+                              "description": "What the note is in an infographic (title, stat, chart-mark, icon, art, source and so on). Kept in exports so design tools and screen readers can find it. null for none."
+                            },
+                            "part": {
+                              "type": [
+                                "object",
+                                "null"
+                              ],
+                              "additionalProperties": false,
+                              "required": [
+                                "section",
+                                "slot"
+                              ],
+                              "properties": {
+                                "section": {
+                                  "type": "string",
+                                  "pattern": "^[A-Za-z0-9_-]{1,64}$"
+                                },
+                                "slot": {
+                                  "type": "string",
+                                  "pattern": "^[a-z0-9-]{1,40}$"
+                                },
+                                "index": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 999
+                                },
+                                "manual": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "description": "Which section of an infographic component the note belongs to, and its slot there: {section, slot, index?, manual?}. manual: a person placed it by hand, so a reflow keeps it. null for none."
+                            },
                             "order": {
                               "type": "string",
                               "enum": [
@@ -3818,9 +4441,9 @@
                                   "type": "object",
                                   "additionalProperties": false,
                                   "required": [
-                                    "type",
-                                    "colors"
+                                    "type"
                                   ],
+                                  "description": "colors (spaced evenly) or stops (each at its own offset); stops win when both are given.",
                                   "properties": {
                                     "type": {
                                       "type": "string",
@@ -3837,6 +4460,37 @@
                                         "type": "string",
                                         "maxLength": 64,
                                         "description": "A CSS colour, such as #336699."
+                                      }
+                                    },
+                                    "stops": {
+                                      "type": "array",
+                                      "minItems": 2,
+                                      "maxItems": 8,
+                                      "items": {
+                                        "type": "object",
+                                        "additionalProperties": false,
+                                        "required": [
+                                          "offset",
+                                          "color"
+                                        ],
+                                        "properties": {
+                                          "offset": {
+                                            "type": "number",
+                                            "minimum": 0,
+                                            "maximum": 1,
+                                            "description": "Where the stop sits, 0 to 1; stops in ascending order."
+                                          },
+                                          "color": {
+                                            "type": "string",
+                                            "maxLength": 64,
+                                            "description": "A CSS colour, such as #336699."
+                                          },
+                                          "opacity": {
+                                            "type": "number",
+                                            "minimum": 0,
+                                            "maximum": 1
+                                          }
+                                        }
                                       }
                                     },
                                     "direction": {
@@ -3882,6 +4536,71 @@
                                       "minimum": 0,
                                       "maximum": 0.8,
                                       "description": "How much of the color is laid over the picture, so notes stay readable."
+                                    }
+                                  }
+                                },
+                                "grain": {
+                                  "type": "object",
+                                  "additionalProperties": false,
+                                  "required": [
+                                    "opacity"
+                                  ],
+                                  "description": "Paper grain over the background. 0.05 to 0.1 reads as print.",
+                                  "properties": {
+                                    "opacity": {
+                                      "type": "number",
+                                      "minimum": 0,
+                                      "maximum": 0.3
+                                    },
+                                    "frequency": {
+                                      "type": "number",
+                                      "minimum": 0.2,
+                                      "maximum": 2,
+                                      "description": "Grain size: higher is finer (default 0.9)."
+                                    },
+                                    "seed": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9999
+                                    }
+                                  }
+                                },
+                                "glows": {
+                                  "type": "array",
+                                  "maxItems": 4,
+                                  "items": {
+                                    "type": "object",
+                                    "additionalProperties": false,
+                                    "required": [
+                                      "x",
+                                      "y",
+                                      "radius",
+                                      "color",
+                                      "opacity"
+                                    ],
+                                    "description": "A soft radial glow on the background, its center and radius in canvas units.",
+                                    "properties": {
+                                      "x": {
+                                        "type": "number"
+                                      },
+                                      "y": {
+                                        "type": "number"
+                                      },
+                                      "radius": {
+                                        "type": "number",
+                                        "minimum": 20,
+                                        "maximum": 5000
+                                      },
+                                      "color": {
+                                        "type": "string",
+                                        "maxLength": 64,
+                                        "description": "A CSS colour, such as #336699."
+                                      },
+                                      "opacity": {
+                                        "type": "number",
+                                        "minimum": 0,
+                                        "maximum": 1
+                                      }
                                     }
                                   }
                                 }
@@ -3947,9 +4666,9 @@
                                           "type": "object",
                                           "additionalProperties": false,
                                           "required": [
-                                            "type",
-                                            "colors"
+                                            "type"
                                           ],
+                                          "description": "colors (spaced evenly) or stops (each at its own offset); stops win when both are given.",
                                           "properties": {
                                             "type": {
                                               "type": "string",
@@ -3966,6 +4685,37 @@
                                                 "type": "string",
                                                 "maxLength": 64,
                                                 "description": "A CSS colour, such as #336699."
+                                              }
+                                            },
+                                            "stops": {
+                                              "type": "array",
+                                              "minItems": 2,
+                                              "maxItems": 8,
+                                              "items": {
+                                                "type": "object",
+                                                "additionalProperties": false,
+                                                "required": [
+                                                  "offset",
+                                                  "color"
+                                                ],
+                                                "properties": {
+                                                  "offset": {
+                                                    "type": "number",
+                                                    "minimum": 0,
+                                                    "maximum": 1,
+                                                    "description": "Where the stop sits, 0 to 1; stops in ascending order."
+                                                  },
+                                                  "color": {
+                                                    "type": "string",
+                                                    "maxLength": 64,
+                                                    "description": "A CSS colour, such as #336699."
+                                                  },
+                                                  "opacity": {
+                                                    "type": "number",
+                                                    "minimum": 0,
+                                                    "maximum": 1
+                                                  }
+                                                }
                                               }
                                             },
                                             "direction": {
@@ -4036,6 +4786,13 @@
                               "type": "string",
                               "maxLength": 64,
                               "description": "A CSS colour, such as #336699."
+                            },
+                            "infographic": {
+                              "type": [
+                                "object",
+                                "null"
+                              ],
+                              "description": "The infographic record the app keeps for this slate (its own schema), or null."
                             }
                           }
                         }
@@ -27650,7 +28407,7 @@
     {
       "id": "infographics.plan",
       "title": "Plan an infographic",
-      "description": "Plan an infographic from what the person said (brief), text, up to 3 public https pages (urls) or a slate's notes (shareId with noteIds, or fromSlate). The agent writes a fact sheet, every number with the source that says it (a number no source holds is flagged unsourced: ask the person before using it), and the content (title, key message, sections: stat, bar, ring, segmented, process, timeline, comparison, funnel); code lays out three looks and checks them. Draws nothing. Returns planId (30 minutes), the fact sheet, unsourced fact ids and the variants; land one with infographics.create({ planId, variant }). One agent request (your free agent requests, then Pro credits or your own key).",
+      "description": "Plan an infographic from what the person said (brief), text, up to 3 public https pages (urls) or a slate's notes (shareId with noteIds, or fromSlate). The agent writes a fact sheet, every number with the source that says it (a number no source holds is flagged unsourced and is used only once the person approves it), and the content (title, key message, sections: stat, bar, ring, segmented, process, timeline, comparison, funnel); code lays out three looks and checks them. Draws nothing. Returns planId (30 minutes), the fact sheet, unsourced fact ids and the variants; land one with infographics.create({ planId, variant }). Counts as one agent request.",
       "action": "infographics.plan",
       "toolset": "infographics",
       "readOnly": false,
@@ -29350,7 +30107,7 @@
     {
       "id": "infographics.hero",
       "title": "Make an infographic's hero picture",
-      "description": "Make the hero picture at the top of a slate's infographic with the image model your administrator chose (no text in it: the words stay real notes), replacing the drawn hero. It carries an \"Agent-drawn image\" label and, unless credit is false, a line naming the model. An infographic gets its first picture and then up to 3 new ones (409 hero_cap after that). One agent request each (your free agent requests, then Pro credits or your own key); 403 hero_off when no image model is chosen.",
+      "description": "Make the hero picture at the top of a slate's infographic with the image model your administrator chose (no text in it: the words stay real notes), replacing the drawn hero. It carries an \"Agent-drawn image\" label and, unless credit is false, a line naming the model. An infographic gets its first picture and then up to 3 new ones (409 hero_cap after that). Each picture counts as one agent request; 403 hero_off when no image model is chosen.",
       "action": "infographics.hero",
       "toolset": "infographics",
       "readOnly": false,
@@ -29472,6 +30229,306 @@
         "name": "make_infographic_hero",
         "title": "Make an infographic's hero picture",
         "description": "Make the picture at the top of a slate's infographic with the chosen image model (no text in it), labeled as agent-drawn; a first picture and up to 3 new ones per infographic.",
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": true
+        }
+      }
+    },
+    {
+      "id": "infographics.export",
+      "title": "Export infographic",
+      "description": "Export an infographic slate as a file: pptx (editable: every part a real PowerPoint shape and real text in the theme fonts, artwork and icons as SVG pictures with a PNG fallback, no chart objects; opens in PowerPoint, Keynote, Google Slides and Canva), svg or svg-design (drawn by the server: words as outlines, flat colors), or png (scale 1, 2 or 4). Only the infographic's frame is drawn. Returns a download address good for 15 minutes (url: GET it, no token), the file's name and size, and warnings (what the file leaves out, and any number with no source and no OK yet). Nothing is added to the picture.",
+      "action": "infographics.export",
+      "toolset": "exports",
+      "readOnly": false,
+      "destructive": false,
+      "idempotent": false,
+      "openWorld": false,
+      "confirm": false,
+      "principals": [
+        "person",
+        "agent"
+      ],
+      "modes": [
+        "save"
+      ],
+      "idempotency": "optional",
+      "scope": "slates:read",
+      "http": {
+        "method": "POST",
+        "path": "/api/v1/slates/{shareId}/infographic/export",
+        "pathParams": [
+          "shareId"
+        ],
+        "queryParams": [],
+        "bodyParams": [
+          "format",
+          "scale"
+        ],
+        "idempotencyKey": "optional"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "shareId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "The slate ID from its address: /canvas/<shareId>."
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "svg",
+              "svg-design",
+              "png",
+              "pptx"
+            ],
+            "default": "pptx",
+            "description": "pptx (editable), svg, svg-design (for design tools) or png."
+          },
+          "scale": {
+            "type": "integer",
+            "enum": [
+              1,
+              2,
+              4
+            ],
+            "default": 2,
+            "description": "png: 1, 2 or 4 pixels per canvas pixel."
+          }
+        },
+        "required": [
+          "shareId"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "shareId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "svg",
+              "svg-design",
+              "png",
+              "pptx"
+            ]
+          },
+          "mimeType": {
+            "type": "string"
+          },
+          "fileName": {
+            "type": "string"
+          },
+          "size": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "pages": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "width": {
+            "type": "number",
+            "description": "The frame's width in pixels (png: as drawn)."
+          },
+          "height": {
+            "type": "number"
+          },
+          "scale": {
+            "type": "number",
+            "description": "png: the scale drawn."
+          },
+          "url": {
+            "type": "string",
+            "format": "uri",
+            "description": "Download the file here (GET, no token): good for 15 minutes while you may still read the slate."
+          },
+          "expiresAt": {
+            "type": "integer",
+            "description": "When the address stops working, ms since the epoch."
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "What the file leaves out or changes, and any number that has no source and no OK yet."
+          }
+        },
+        "required": [
+          "shareId",
+          "format",
+          "mimeType",
+          "fileName",
+          "size",
+          "pages",
+          "url",
+          "expiresAt",
+          "warnings"
+        ]
+      },
+      "tool": {
+        "name": "export_infographic",
+        "title": "Export an infographic as a file",
+        "description": "Export an infographic as an editable PowerPoint file (pptx: real shapes and text, opens in PowerPoint, Keynote, Google Slides and Canva), an SVG or a PNG (1x, 2x or 4x). Returns a download link good for 15 minutes.",
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
+      "id": "infographics.sendToCanva",
+      "title": "Send infographic to Canva",
+      "description": "Send an infographic to your own Canva through your Canva connection. target design (the default): Canva imports it as an editable design (real shapes, text and pictures from the editable PowerPoint file); the answer holds the design's link (url) and the way back to the slate (returnUrl). target graphic: the SVG goes to your Canva uploads as one picture, not editable. Without a Canva connection the answer says needsConnect and gives the file's download address (download.url, 15 minutes) to drop into Canva yourself.",
+      "action": "infographics.sendToCanva",
+      "toolset": "exports",
+      "readOnly": false,
+      "destructive": false,
+      "idempotent": false,
+      "openWorld": true,
+      "confirm": false,
+      "principals": [
+        "person",
+        "agent"
+      ],
+      "modes": [
+        "save"
+      ],
+      "idempotency": "optional",
+      "scope": "slates:read",
+      "http": {
+        "method": "POST",
+        "path": "/api/v1/slates/{shareId}/infographic/canva",
+        "pathParams": [
+          "shareId"
+        ],
+        "queryParams": [],
+        "bodyParams": [
+          "target",
+          "svg"
+        ],
+        "idempotencyKey": "optional"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "shareId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "The slate ID from its address: /canvas/<shareId>."
+          },
+          "target": {
+            "type": "string",
+            "enum": [
+              "design",
+              "graphic"
+            ],
+            "default": "design",
+            "description": "design: an editable Canva design. graphic: one picture in your Canva uploads."
+          },
+          "svg": {
+            "type": "string",
+            "maxLength": 3145728,
+            "description": "graphic only: the design-tools SVG the Export menu drew (else the server draws one)."
+          }
+        },
+        "required": [
+          "shareId"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "target": {
+            "type": "string",
+            "enum": [
+              "design",
+              "graphic"
+            ]
+          },
+          "label": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string",
+            "format": "uri",
+            "description": "The design in Canva."
+          },
+          "editUrl": {
+            "type": "string",
+            "format": "uri"
+          },
+          "name": {
+            "type": "string"
+          },
+          "returnUrl": {
+            "type": "string",
+            "format": "uri",
+            "description": "The slate in Slatebox."
+          },
+          "needsConnect": {
+            "type": "boolean",
+            "description": "Canva is not connected (or its import tool is turned off): connect it on the Integrations page, or download the file."
+          },
+          "reason": {
+            "type": "string"
+          },
+          "download": {
+            "type": "object",
+            "properties": {
+              "url": {
+                "type": "string",
+                "format": "uri"
+              },
+              "fileName": {
+                "type": "string"
+              },
+              "expiresAt": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "url",
+              "fileName",
+              "expiresAt"
+            ]
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "target",
+          "label",
+          "download",
+          "warnings"
+        ]
+      },
+      "tool": {
+        "name": "send_infographic_to_canva",
+        "title": "Send an infographic to Canva",
+        "description": "Send an infographic to your Canva as an editable design (target design) or as one picture in your uploads (target graphic), through your Canva connection. Returns the design's link, or needsConnect with a download link when Canva is not connected.",
         "annotations": {
           "readOnlyHint": false,
           "destructiveHint": false,

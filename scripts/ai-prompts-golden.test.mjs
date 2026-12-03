@@ -98,6 +98,9 @@
 // infographic kind (start:talkFirst, :talkSite, :talkPlan): those prompt texts changed and were recorded again. The two
 // library sites were recorded again for the installed engine's set_weighing edit (their generated edit table; no prompt
 // text changed), which the golden lacked on main. Every other site kept its bytes.
+// The infographics engine (feat/infographics-engine: paint, type, artwork, role and part note keys, the infographic slate
+// key) widened the operation schema the canvas conversation reads, so exec:first, :fix and :noChange were recorded again
+// against that engine build; no prompt text changed. Every other site kept its bytes.
 // Every prompt in the registry is asked for by one of those recordings, so every one is proven; and
 // a published version really reaches the request, while no published version (or no snapshot)
 // serves the built-in text. (The recordings no longer carry a provider, model or fallback per call:
