@@ -53,14 +53,14 @@ test.afterEach(() => installMeter(null))
 
 test('A: every call a run may make is priced, at its cap, and the budgets cover what the request builders really send', () => {
   const config = infographicsConfig({})
-  assert.deepEqual([config.factsMaxTokens, config.planMaxTokens, config.critiqueMaxTokens], [4000, 3000, 600])
+  assert.deepEqual([config.factsMaxTokens, config.planMaxTokens, config.critiqueMaxTokens], [4000, 6000, 600], 'the plan\'s cap is 6,000 since G2 (plans ran past 3,000)')
   // the builders send the caps from the configuration (not 8,000 each, as G1 did)
   assert.equal(factsRequest({ brief: '', sources: [], maxFacts: 40, maxTokens: config.factsMaxTokens }).maxTokens, 4000)
-  assert.equal(planRequest({ brief: '', facts: [], config }).maxTokens, 3000)
+  assert.equal(planRequest({ brief: '', facts: [], config }).maxTokens, 6000)
   assert.equal(critiqueRequest({ png: Buffer.alloc(1), sectionIds: ['a'], maxTokens: config.critiqueMaxTokens }).maxTokens, 600)
   // an operator's caps reach them, within bounds
   assert.equal(infographicsConfig({ infographics: { planMaxTokens: 2000 } }).planMaxTokens, 2000)
-  assert.equal(infographicsConfig({ infographics: { planMaxTokens: 50 } }).planMaxTokens, 3000)
+  assert.equal(infographicsConfig({ infographics: { planMaxTokens: 50 } }).planMaxTokens, 6000)
   // what each request carries besides its data stays inside the budget cost.mjs prices
   const ids = Array.from({ length: 12 }, (_, i) => `section-${i}`)
   assert.ok(requestChars(factsRequest({ brief: '', sources: [], maxFacts: 40 })) <= OVERHEAD_CHARS.facts)
@@ -69,15 +69,15 @@ test('A: every call a run may make is priced, at its cap, and the budgets cover 
   // the calls: the fact sheet and one retry, the content and one repair, a look at each of three variants
   const calls = runCalls({ sourceChars: 500, config })
   assert.deepEqual(calls.map((c) => c.step), ['facts', 'facts retry', 'plan', 'plan repair', 'look 1', 'look 2', 'look 3'])
-  assert.deepEqual(calls.map((c) => c.outputTokens), [4000, 4000, 3000, 3000, 600, 600, 600])
+  assert.deepEqual(calls.map((c) => c.outputTokens), [4000, 4000, 6000, 6000, 600, 600, 600])
   assert.equal(runCalls({ config: { ...config, critiqueRounds: 0 } }).length, 4, 'no looks when the check does not look')
 })
 
-test('A: the measured run (G1 briefs at Cloud\'s model): about $0.04, at most about $0.26 held; the ceiling covers the most a run reads', () => {
+test('A: the measured run (G1 briefs at Cloud\'s model): about $0.04, at most about $0.35 held (G2: the plan\'s 6,000 cap); the ceiling covers the most a run reads', () => {
   const runs = Object.values(G1).map((input) => runEstimate({ sourceChars: sourceCharsOf(input), prices: PRICES }))
   for (const run of runs) {
     assert.ok(run.typicalMicros >= 35_000 && run.typicalMicros <= 50_000, `typical ${run.typicalMicros}`)
-    assert.ok(run.mostMicros >= 200_000 && run.mostMicros <= 270_000, `most ${run.mostMicros}`)
+    assert.ok(run.mostMicros >= 300_000 && run.mostMicros <= 360_000, `most ${run.mostMicros}`)
     assert.ok(run.perCallMicros < run.mostMicros / 3)
   }
   // the surface's estimate is the typical run, measured; the ceiling covers the most a run may cost when it reads
@@ -86,7 +86,7 @@ test('A: the measured run (G1 briefs at Cloud\'s model): about $0.04, at most ab
   assert.ok(Math.abs(actionEstimateMicros('infographic') - typical) <= 5_000, `estimate ${actionEstimateMicros('infographic')} vs measured ${typical}`)
   const fullest = runEstimate({ sourceChars: Number.MAX_SAFE_INTEGER, prices: PRICES })
   assert.ok(fullest.mostMicros <= actionCeilingMicros('infographic'), `${fullest.mostMicros} > ceiling`)
-  // G1 before: 8,000 tokens a call at the old caps came to about $0.26 a run; the new caps bound the worst at $0.35
+  // G1 before: 8,000 tokens a call at the old caps came to about $0.26 a run; the new caps bound the worst at $0.42
   const before = 3 * (2000 * GEMINI.inPerMillion + 8000 * GEMINI.outPerMillion) + 3 * (2600 * GEMINI.inPerMillion + 300 * GEMINI.outPerMillion)
   assert.ok(before > 5 * typical, `before ${Math.round(before)} vs after ${typical}`)
   // the most is every call at its cap, with headroom
@@ -100,7 +100,7 @@ test('A: the run is priced at the models bound in AI control; a reasoning model 
   const sonnet = aiPrice('claude-sonnet-4-6')
   assert.ok(runEstimate({ sourceChars: 0, prices: { plan: sonnet, critique: GEMINI } }).mostMicros > runEstimate({ sourceChars: 0, prices: PRICES }).mostMicros)
   assert.throws(() => runEstimate({ sourceChars: 0, prices: {} }), /prices\.plan/)
-  assert.deepEqual(capsFor(CONFIG_DEFAULTS, {}), { facts: 4000, plan: 3000, critique: 600 })
+  assert.deepEqual(capsFor(CONFIG_DEFAULTS, {}), { facts: 4000, plan: 6000, critique: 600 })
   assert.deepEqual(capsFor(CONFIG_DEFAULTS, { plan: { maxTokens: 2000 }, critique: { maxTokens: 400 } }), { facts: 2000, plan: 2000, critique: 400 })
   assert.deepEqual(capsFor(CONFIG_DEFAULTS, { plan: { reasoningEffort: 'low' } }), { facts: 16384, plan: 16384, critique: 600 })
   assert.equal(sourceCharsOf({ brief: 'abc' }), 3)
@@ -166,9 +166,10 @@ test('A: a run the allowance cannot cover is refused before any call, and the wo
   let ran = false
   await assert.rejects(runAIAction({ feature: 'infographic', estimateMicros: estimate.mostMicros, ceilingMicros: estimate.mostMicros }, async () => { ran = true }), (e) => typeof e.error === 'string' && typeof e.reason === 'string')
   assert.equal(ran, false, 'nothing was sent')
-  // meteor.js: the refusal keeps the meter's code and words and adds what it costs and how to get it
+  // meteor.js: the refusal keeps the meter's code and words and adds what it costs and how to get it (G2: only a refusal
+  // that carries the meter's pay sheet, never another error)
   const meteor = read('web/app/server/infographics/meteor.js')
-  assert.match(meteor, /\[error\.reason \|\| 'The agent could not do this just now\.', costWords\(estimate, error\.details\?\.pay\)\]/)
+  assert.match(meteor, /\[error\.reason \|\| 'The agent could not do this just now\.', error\.details\?\.pay \? costWords\(estimate, error\.details\.pay\) : ''\]/)
   assert.match(meteor, /throw meterRefusal\(error, estimate\)/)
 })
 
@@ -223,7 +224,7 @@ const MIRO = {
   ],
 }
 
-test('B: the plan is asked for as structured output, its schema strict: named data keys, id pattern, at most 8 sections plus title and footer', () => {
+test('B: the plan is asked for with a strict schema: named data keys, id pattern, lengths; no array counts on the wire (G2: Gemini refuses them)', () => {
   const request = planRequest({ brief: 'Miro vs Slatebox', facts: FACTS, config: infographicsConfig({}) })
   assert.equal(request.responseFormat.type, 'json_schema')
   assert.equal(request.responseFormat.json_schema.name, 'plan_infographic')
@@ -231,12 +232,15 @@ test('B: the plan is asked for as structured output, its schema strict: named da
   assert.deepEqual(schema, request.functions[0].parameters, 'the tool call (where structured output is not taken) has the same schema')
   assert.equal(schema.additionalProperties, false)
   const section = schema.properties.sections
-  assert.equal(section.maxItems, CONFIG_DEFAULTS.maxSections + 2)
+  assert.doesNotMatch(JSON.stringify(schema), /"(minItems|maxItems)"/, 'no array counts: the prompt asks for them and the checks hold them')
   assert.equal(section.items.properties.id.pattern, SECTION_ID_PATTERN)
   assert.equal(section.items.properties.data.additionalProperties, false, 'data names every key it may hold')
   assert.equal(schema.properties.title.maxLength, 90)
   assert.doesNotMatch(JSON.stringify(schema), /"(oneOf|anyOf)"/, 'no oneOf or anyOf (schema.mjs)')
-  assert.equal(planSchema(6).properties.sections.maxItems, 8)
+  // the counts are still held in code: more than 8 sections besides the title and the footer is a problem
+  const many = { title: 'T', keyMessage: 'K', sections: Array.from({ length: CONFIG_DEFAULTS.maxSections + 3 }, (_, i) => ({ id: `s${i}`, kind: 'callout', data: { text: 'x' } })) }
+  assert.ok(contentProblems(many).some((p) => /at most 8 sections/.test(p)))
+  assert.equal(normalizeContent(many).content.sections.length, CONFIG_DEFAULTS.maxSections + 2)
   // every id the pattern allows is one schema.mjs takes
   assert.ok(new RegExp(SECTION_ID_PATTERN).test('sub-title_2') && !new RegExp(SECTION_ID_PATTERN).test('Sub title'))
 })
@@ -251,10 +255,10 @@ test('B: on the wire (an OpenAI-style connection): response_format json_schema, 
   assert.equal(body.response_format.type, 'json_schema')
   assert.equal(body.tools, undefined)
   assert.equal(body.tool_choice, undefined)
-  assert.equal(body.max_tokens, 3000, 'the feature\'s cap, within the connection\'s 16384 (G1: it never reached the wire)')
+  assert.equal(body.max_tokens, 6000, 'the feature\'s cap, within the connection\'s 16384 (G1: it never reached the wire)')
   const tools = JSON.parse(localWorkshopRequest(connection, { ...payload, responseFormat: undefined }).body)
   assert.equal(tools.tools[0].function.name, 'plan_infographic')
-  assert.equal(tools.max_tokens, 3000)
+  assert.equal(tools.max_tokens, 6000)
   const thinking = JSON.parse(localWorkshopRequest({ ...connection, reasoningEffort: 'low' }, payload).body)
   assert.equal(thinking.max_completion_tokens, 16384)
   // the answer arrives as the JSON itself: read as the plan
@@ -262,7 +266,8 @@ test('B: on the wire (an OpenAI-style connection): response_format json_schema, 
   assert.equal(plan.title, 'T')
   // req.js puts it on the wire only for a chosen OpenAI-style connection, and falls back to the tool call once
   const req = read('web/app/server/methods/ai/req.js')
-  assert.match(req, /let structured = Boolean\(aiOpts\.responseFormat && viaConnection && !anthropicConnection && !operatorWorkshop\)/)
+  assert.match(req, /let structured = Boolean\(viaConnection && !anthropicConnection && !operatorWorkshop && answersAsJson\(chosenConnection, aiOpts\)\)/)
+  assert.match(req, /\.\.\.answerShape\(aiOpts, structured\)/)
   assert.match(req, /structured = false\n\s+return invoke\(\)/)
   assert.match(req, /\.\.\.\(aiOpts\.capAnswer && Number\.isFinite\(aiOpts\.maxTokens\) && \{ answerCap: aiOpts\.maxTokens \}\)/)
   // a request that does not ask keeps the connection's cap, as before

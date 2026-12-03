@@ -13,9 +13,9 @@
 // Pure apart from what deps brings: the tests drive it with injected models (no live provider).
 import { CONFIG_DEFAULTS, DATA_KINDS, DEFAULT_FRAME, FRAME_PRESETS } from '../../imports/api/common/infographics/contract.mjs'
 import { promptRef } from '../ai-control/prompts/index.mjs'
-import { abortOf, toolArgs } from './answer.mjs'
+import { abortOf, cutOff, toolArgs } from './answer.mjs'
 import { checkFacts, factsRequest, FACTS_TOOL, needsApproval } from './facts.mjs'
-import { contentFrom, contentProblems, normalizeContent, PLAN_TOOL, planRequest, retryTurns } from './content.mjs'
+import { contentFrom, contentProblems, dropUnsourcedClaims, normalizeContent, PLAN_TOOL, planRequest, retryTurns, withIcons } from './content.mjs'
 import { boxCheck, critiqueRequest, mergeFixes, readFixes, CRITIQUE_TOOL } from './check.mjs'
 import { applyPatch, editRequest, EDIT_TOOL } from './edit.mjs'
 import { gatherSources, sourceList } from './sources.mjs'
@@ -60,7 +60,11 @@ async function factSheet(deps, principal, { brief, sources, config }) {
 export function settlePlan(args, facts, { topic, checkContent, maxSections }) {
   if (!args) return { content: contentFrom(null, facts), problems: ['The agent did not plan the infographic.'], fixed: [] }
   const { content: raw, fixed } = normalizeContent(args, { topic, maxSections })
-  const content = contentFrom(raw, facts)
+  // a verdict about a product that no fact backs is never printed (content.mjs dropUnsourcedClaims)
+  const { content: claimed, dropped } = dropUnsourcedClaims(contentFrom(raw, facts))
+  // every icon word names an icon the page draws (content.mjs withIcons)
+  const { content } = withIcons(claimed)
+  if (dropped.length) fixed.push(`left out ${dropped.length} comparison ${dropped.length === 1 ? 'claim' : 'claims'} no source backs (${dropped.slice(0, 4).join('; ')})`)
   const problems = contentProblems(content, { checkContent, maxSections })
   // what code fixes is the frame (a title, a hero, ids): a plan that draws nothing from the fact sheet (G1's looping
   // plan was all title and hero sections) is the agent's to redo, never passed as a page of a headline and a picture
@@ -68,16 +72,37 @@ export function settlePlan(args, facts, { topic, checkContent, maxSections }) {
   return { content, problems, fixed }
 }
 
-/** The content: one request, fixed where code can, and at most one repair call with what the checks still found. */
+// What the repair call is told when the plan was cut off before its JSON closed (the problems list, for retryTurns).
+export const CUT_OFF_PROBLEM = 'Your answer was cut off before the JSON closed: it was too long. Send the whole plan again, shorter: at most 6 sections, short notes, no repeated sections.'
+export const INCOMPLETE_MESSAGE = 'The plan came back incomplete. Try again, or ask for fewer sections.'
+
+// One plan call: the plan's arguments, and whether the answer was cut off. A cut-off answer is never a refusal or a
+// price: it goes back for the repair (G1 run 2: three cut-off plans ended in a cost and top-up message).
+async function askPlan(deps, principal, request) {
+  const response = await deps.ask(principal, request, 'plan')
+  if (cutOff(response, request.maxTokens) && !toolArgs(response, 'sections')) return { args: null, cut: true }
+  const stopped = abortOf(response)
+  if (stopped) fail(stopped.status, stopped.code, stopped.message)
+  return { args: toolArgs(response, 'sections'), cut: false }
+}
+
+/**
+ * The content: one request, fixed where code can, and at most one repair call with what the checks still found (or,
+ * for a plan cut off before its JSON closed, that it was too long). A plan still cut off after the repair says so:
+ * plan_incomplete, "The plan came back incomplete", never a price.
+ */
 async function planContent(deps, principal, { brief, facts, config }) {
   const request = planRequest({ brief, facts, config })
   const options = { topic: brief, checkContent: deps.checkContent, maxSections: config.maxSections }
-  let args = toolArgs(await ask(deps, principal, request, 'plan'), 'sections')
+  let { args, cut } = await askPlan(deps, principal, request)
   let settled = settlePlan(args, facts, options)
-  if (settled.problems.length) {
-    args = toolArgs(await ask(deps, principal, retryTurns(request, args, settled.problems, PLAN_TOOL.name), 'plan'), 'sections') || args
+  if (cut || settled.problems.length) {
+    const repair = await askPlan(deps, principal, retryTurns(request, args, cut ? [CUT_OFF_PROBLEM] : settled.problems, PLAN_TOOL.name))
+    cut = repair.cut
+    args = repair.args || args
     settled = settlePlan(args, facts, options)
   }
+  if (settled.problems.length && cut) fail(422, 'plan_incomplete', INCOMPLETE_MESSAGE, { problems: settled.problems.slice(0, 12) })
   if (settled.problems.length) fail(422, 'plan_unusable', 'The agent could not plan an infographic from this. Try again, or say more about what it should show.', { problems: settled.problems.slice(0, 12) })
   return settled.content
 }

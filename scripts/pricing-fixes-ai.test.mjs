@@ -138,7 +138,7 @@ test('H1: the openai.chat chain and its rerun keep their action open', () => {
   assert.match(source('server/methods/ai/processConversation.js'), /keepActionOpen\(/)
 })
 
-test('M3: a timeout, network error or 5xx after sending is charged the feature estimate', async () => {
+test('M3: a timeout, network error or gateway timeout after sending is charged the feature estimate; an error status is not (G2)', async () => {
   const w = await meterWorld()
   await runAIAction({ feature: 'workshop' }, async () => {
     await chargeProviderCall({ ref: 'timeout-1', model: QWEN, usage: null })
@@ -149,10 +149,15 @@ test('M3: a timeout, network error or 5xx after sending is charged the feature e
   // the thrown-error branch (timeouts and network errors, retried or final) charges before it decides to retry
   const thrown = req.slice(req.indexOf('} catch (err) {'))
   assert.ok(thrown.indexOf('await chargeUnansweredAttempt(') < thrown.indexOf('if (retryable)'))
-  // the error-body branch charges a 5xx (or no status) before it decides to retry or give up
+  // the error-body branch charges an attempt with no status, or a gateway's upstream timeout, before it decides to retry
+  // or give up; a provider that answered with an error status refused it and billed nothing (G1 run 2: Gemini's 500
+  // schema refusals were each charged about $0.045 into the spend totals)
   const body = req.slice(req.indexOf('const errorCode = responseError.code'))
   assert.ok(body.indexOf('await chargeUnansweredAttempt(') < body.indexOf('isRetryableProviderFailure'))
-  assert.match(body, /responseStatus >= 500/)
+  assert.match(body, /if \(chargesUnanswered\(responseStatus\)\) \{\n\s+const charged = await chargeUnansweredAttempt\(/)
+  const { chargesUnanswered } = await import('../web/app/server/methods/ai/answer-mode.mjs')
+  for (const status of [undefined, null, 504, 524]) assert.equal(chargesUnanswered(status), true, String(status))
+  for (const status of [400, 401, 422, 429, 500, 502, 503]) assert.equal(chargesUnanswered(status), false, String(status))
 })
 
 test('M5: an administrator can stop free use for one account, and metered methods are rate limited', async () => {

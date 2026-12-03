@@ -22,7 +22,7 @@ import { timelineAcross } from './components/timeline.mjs'
 import { lineWidth } from './components/text.mjs'
 import { checkContent, factMap, factsOf } from './model.mjs'
 import { themeById } from './themes.mjs'
-import { ICONS, SCENES, SCENE_ANCHORS, findScenes, iconKey } from './kit/index.mjs'
+import { DRAWN_ICONS, SCENES, SCENE_ANCHORS, findScenes, iconForWords, iconKey } from './kit/index.mjs'
 
 /**
  * @typedef {Object} CompileOptions
@@ -246,21 +246,9 @@ function sectionContext(base, { section, index, cardFill, scale = 1, statScale =
 // A section's icon when it names none: a word of its heading the kit has an icon for, else its kind's.
 const KIND_ICONS = Object.freeze({ stat: 'target', bar: 'sparkle', ring: 'target', segmented: 'wallet', process: 'flag', timeline: 'calendar', comparison: 'scale', funnel: 'users' })
 /** An icon key the kit draws for a word or words (each word, then without a plural s), or null. */
-export function iconFor(words) {
-  for (const raw of String(words || '').toLowerCase().match(/[a-z]+/g) || []) {
-    for (const w of [raw, raw.replace(/s$/, '')]) {
-      const key = iconKey(w)
-      if (key && Object.hasOwn(ICONS, key)) return key
-    }
-  }
-  return null
-}
+export const iconFor = (words) => iconForWords(words)
 /** The icon a section's heading wears. */
-export const sectionIcon = (section) => {
-  const named = section.icon && iconKey(section.icon)
-  if (named && Object.hasOwn(ICONS, named)) return named
-  return iconFor(section.heading) || KIND_ICONS[section.kind] || null
-}
+export const sectionIcon = (section) => (section.icon && iconKey(section.icon)) || iconFor(section.heading) || KIND_ICONS[section.kind] || null
 const headIconSize = (ctx) => Math.max(26, Math.round(34 * ctx.scale))
 
 /**
@@ -380,10 +368,11 @@ function compileAt(content, options, titleScale) {
   const base = {
     theme, facts, frame, support, scale: s, content,
     measureLine: options.measureLine || lineWidth,
-    icons: ICONS, scenes: SCENES,
+    icons: DRAWN_ICONS, scenes: SCENES,
     // AppB's lookups: a vector hero with no sceneId takes the scene that best matches its concept, and an item's icon
     // may be a kit key or one of its aliases.
     sceneFor: (concept) => findScenes(concept, 1)[0] || null,
+    // a kit key, an alias, or (G2) an architecture role's icon
     iconKey,
     minText: CONFIG_DEFAULTS.minTextSize,
   }

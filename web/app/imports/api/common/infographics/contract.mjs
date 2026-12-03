@@ -125,9 +125,11 @@ export const CONFIG_DEFAULTS = Object.freeze({
    * rendered variant. A good plan is about 1,000 tokens and a fact sheet about 800 (the bake-off and e2e plans); the
    * caps leave room for both and stop a model that loops (G1 saw a plan run to its 8,000-token cap with ten junk
    * sections). server/infographics/cost.mjs prices a whole run from them before the first call.
+   * G1 run 2 (2026-12-03) measured plans of 1,205 to 2,855 tokens, and Muse Ember's plans for the bill brief ran past
+   * 3,000 and were cut off mid-object: the plan's cap is 6,000.
    */
   factsMaxTokens: 4000,
-  planMaxTokens: 3000,
+  planMaxTokens: 6000,
   critiqueMaxTokens: 600,
 })
 

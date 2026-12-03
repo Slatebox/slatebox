@@ -10,11 +10,14 @@ import { groupPlanErrors, planErrorHints, planErrorsOf } from 'slateboxjs/operat
 import { infographicsHere } from '../../../imports/api/common/infographics/flag.mjs'
 
 const CHAT_METHODS = ['slates.get', 'slates.applyOperations']
+// what the conversation may write besides a plan, where infographics are on (infographics/flag.mjs)
+export const INFOGRAPHIC_METHODS = Object.freeze(['infographics.create', 'infographics.update'])
+const chatMethods = () => (infographicsHere() ? [...CHAT_METHODS, ...INFOGRAPHIC_METHODS] : CHAT_METHODS)
 
 // The instructions are a prompt an administrator can edit (exec.chat.system,
 // server/ai-control/prompts/exec.mjs); the rules and declarations come from the registry.
 export function chatSystemValues(manifest, shareId) {
-  const methods = manifest.methods.filter((method) => CHAT_METHODS.includes(method.name))
+  const methods = manifest.methods.filter((method) => chatMethods().includes(method.name))
   const types = ['CanvasPlan'].filter((name) => manifest.types[name]).map((name) => manifest.types[name])
   const declarations = [...methods.map((method) => method.dts), manifest.errorDeclaration, ...types]
   return {
@@ -45,14 +48,50 @@ export function chatPrompts({ board, shareId, message, history = [], selection =
         ...(selection.kind === 'line' && typeof selection.id === 'string' && { connectorId: selection.id.replace(/[<>]/g, '').slice(0, 200) }) } }), request: message }) }]
 }
 
-// The writes a preview run made to this slate, with their exact inputs, numbered in order.
+// The writes a preview run made to this slate, with their exact inputs, numbered in order: plans, and infographics
+// made or changed (G2: an infographics.create the model called used to count as no change, so the model was sent back
+// until it drew the infographic as plain notes). Keep lands a previewed infographic from its plan (planId and the look
+// previewed), never by planning it again.
 export const writesTo = (result, shareId) =>
   (result?.context?.writes || [])
-    .filter((write) => write.method === 'slates.applyOperations' && write.input?.shareId === shareId && write.mode === 'preview')
+    .filter((write) => (write.method === 'slates.applyOperations' || INFOGRAPHIC_METHODS.includes(write.method)) && write.input?.shareId === shareId && write.mode === 'preview')
     .map((write, index) => {
       const { mode: _mode, ...input } = write.input
-      return { n: index + 1, method: write.method, input, body: write.body }
+      return { n: index + 1, method: write.method, input: keptInput(write.method, input, write.body), body: write.body }
     })
+
+const KEPT_WITH_PLAN = ['shareId', 'approve', 'frame']
+function keptInput(method, input, body) {
+  if (method !== 'infographics.create' || input.planId || typeof body?.planId !== 'string' || !body.planId) return input
+  const kept = Object.fromEntries(KEPT_WITH_PLAN.filter((key) => input[key] !== undefined).map((key) => [key, input[key]]))
+  return { ...kept, planId: body.planId, variant: typeof body.variant?.variantId === 'string' ? body.variant.variantId : 'v1' }
+}
+
+// An explicit ask for a new infographic ("make an infographic on ...", "a comparison infographic", "... as an
+// infographic"): the conversation makes it with infographics.create itself, never leaving it to the model to choose
+// (G1 run 2: the model drew "Make a comparison infographic: Miro vs Slatebox" as a table of notes). A change to the
+// infographic on the slate ("make the infographic's title shorter") is the model's, with infographics.update.
+const NEW_INFOGRAPHIC = [
+  /\b(?:an?|new|another|one)\s+(?:[\w'-]+\s+){0,3}infographics?\b/i,
+  /\binfographics?\s+(?:on|about|of|for|from|comparing|showing|explaining|that)\b/i,
+]
+const CHANGE_INFOGRAPHIC = /\b(?:change|update|edit|fix|rename|recolou?r|restyle|move|remove|delete|shorten|redo)\b[^.?!\n]{0,40}\bthe\s+infographic/i
+export const infographicAsk = (message) => !CHANGE_INFOGRAPHIC.test(String(message ?? '')) && NEW_INFOGRAPHIC.some((re) => re.test(String(message ?? '')))
+
+/** infographics.create's input for an ask: the person's words as the brief (and as text when they pasted more), the pages they named, the notes they selected. */
+export function infographicCall({ shareId, message, selection = null }) {
+  const words = String(message ?? '').trim()
+  const first = words.split(/\n\s*\n/)[0].trim()
+  const urls = [...new Set(words.match(/https:\/\/[^\s<>"')\]]+/g) || [])].map((u) => u.replace(/[.,;:!?]+$/, '')).filter((u) => u.length >= 9 && u.length <= 2000).slice(0, 3)
+  const noteIds = selection?.kind === 'notes' && Array.isArray(selection.ids) ? selection.ids.filter((id) => typeof id === 'string' && id).slice(0, 200) : []
+  return {
+    shareId: String(shareId),
+    brief: first.slice(0, 4000) || words.slice(0, 4000),
+    ...(first.length < words.length && { text: words.slice(0, 40000) }),
+    ...(urls.length && { urls }),
+    ...(noteIds.length && { noteIds }),
+  }
+}
 
 // A refused plan's problems, as validatePlan listed them: the refusal's details when the gate passed
 // them on, else its message split back into sentences. Empty for any other failure.
@@ -104,6 +143,21 @@ export async function execChat({ model, manifest, tool, shareId, board, message,
   let last
   let failures = 0
   let looked = 0
+  // an explicit ask for an infographic is made with infographics.create first; what it could not do (numbers with no
+  // source, a plan that failed) goes to the model with the runner's words, as a repair does
+  if (infographicsHere() && infographicAsk(message)) {
+    const input = infographicCall({ shareId, message, selection })
+    const intent = 'Make the infographic the person asked for'
+    const code = `return await slatebox.infographics.create(${JSON.stringify(input)})`
+    last = await run(intent, code)
+    const writes = writesTo(last, shareId)
+    if (last.status === 'completed' && writes.length) return { result: last, writes }
+    prompts = [
+      ...prompts,
+      { role: 'assistant', content: `exec ${JSON.stringify({ intent, code })}` },
+      { role: 'user', content: promptText('exec.chat.fix', { why: last.status !== 'completed' ? failureWhy(last.error) : 'it made no change to this slate', shareId: String(shareId) }) },
+    ]
+  }
   while (failures < attempts) {
     const turn = await model({ system, prompts, tool })
     // a chosen model that cannot do this says so (model returns { abort, message })

@@ -132,7 +132,7 @@ export function textStyle(style, color, { align = 'left', valign = 'top' } = {})
  * 7 wider on each side). → the part, with `h` (the note's height) for the caller's flow.
  */
 export function textPart(ctx, { slot, index = 0, role, text, style, color, x, y, w, align = 'left', valign = 'top', h = null }) {
-  const m = measure(ctx, text, style, w + 2 * TEXT_PAD)
+  const { style: drawn, measured: m } = fitText(ctx, text, style, w)
   const height = Math.max(MIN_NOTE, h ?? m.height)
   const note = {
     preset: 'text',
@@ -141,9 +141,29 @@ export function textPart(ctx, { slot, index = 0, role, text, style, color, x, y,
     y,
     width: Math.max(MIN_NOTE, w + 2 * TEXT_PAD),
     height,
-    style: textStyle(style, color, { align, valign }),
+    style: textStyle(drawn, color, { align, valign }),
   }
-  return { slot, index, role, layer: LAYER.text, note, h: height, measured: m }
+  return { slot, index, role, layer: LAYER.text, note, h: height, measured: m, ...(drawn.size !== style.size && { fitted: drawn.size }) }
+}
+
+/** The smallest a text part's words shrink to (a share of their size, and never under 11). */
+export const FIT_FLOOR = 0.6
+
+/**
+ * The style a text part is drawn at so no word is wider than its column (G1 run 2: "$11.0k total" in a heading was
+ * clipped to "1.0k total" when one word ran past the note). Words wrap between words; a word wider than the column
+ * shrinks the text, step by step, to FIT_FLOOR of its size (and 11 at least). → { style, measured }
+ */
+export function fitText(ctx, text, style, w) {
+  let measured = measure(ctx, text, style, w + 2 * TEXT_PAD)
+  if (measured.fits) return { style, measured }
+  const floor = Math.max(11, style.size * FIT_FLOOR)
+  let size = style.size
+  while (!measured.fits && size * 0.94 >= floor) {
+    size = Math.round(size * 0.94 * 10) / 10
+    measured = measure(ctx, text, { ...style, size }, w + 2 * TEXT_PAD)
+  }
+  return { style: { ...style, size }, measured }
 }
 
 /** The height a text part takes in a column of width w. */

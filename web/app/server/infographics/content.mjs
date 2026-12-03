@@ -8,59 +8,59 @@ import { defaultLayoutsFor } from '../../imports/api/common/infographics/compile
 import { CONTENT_SCHEMA, KIND_DATA_SCHEMAS } from '../../imports/api/common/infographics/schema.mjs'
 import { CONFIG_DEFAULTS, DEFAULT_VARIANT_THEMES, LAYOUTS, SECTION_KINDS, THEME_IDS, VARIANT_COUNT, EMPHASIS, RECORD_VERSION } from '../../imports/api/common/infographics/contract.mjs'
 import { validate } from '../actions/schema.mjs'
+import { iconForWords } from '../../imports/api/common/infographics/kit/index.mjs'
 import { promptText } from '../ai-control/prompts/index.mjs'
 import { KINDS_HELP } from '../ai-control/prompts/infographic.mjs'
 
 // The plan's own schema (G1, 2026-12-03). It used to say only `data: object` and nothing about ids or lengths: a
 // model that loops had room to (the Miro brief came back with ten title and hero sections, ids growing each time,
-// until the answer hit its 8,000-token cap). Now every key a section's data may hold is named, with the lengths and
-// counts schema.mjs checks, so a model with constrained decoding (json_schema, req.js) cannot write past them. No
+// until the answer hit its 8,000-token cap). Now every key a section's data may hold is named, with the lengths
+// schema.mjs checks, so a model with constrained decoding (json_schema, req.js) cannot write past them. No
 // oneOf or anyOf (schema.mjs: some providers' constrained decoding refuses them): one data object holds every kind's
 // keys, and contentProblems checks each section against its own kind afterwards.
+// No array counts (minItems, maxItems) either (G2, 2026-12-03): Gemini on DeepInfra refuses any schema that has them,
+// as structured output and as a tool's parameters alike (400, passed on as a 500). The counts are the prompt's to ask
+// and normalizeContent's and contentProblems's to hold: too many sections are cut in code, too many items are a
+// problem sent back for the one repair.
 export const SECTION_ID_PATTERN = '^[a-z0-9][a-z0-9_-]{0,31}$'
 const str = (maxLength) => ({ type: 'string', maxLength })
 const strict = (properties, required = []) => ({ type: 'object', properties, required, additionalProperties: false })
 const FACT = strict({ fact: str(64) }, ['fact'])
-const array = (items, maxItems) => ({ type: 'array', items, maxItems })
+const array = (items) => ({ type: 'array', items })
 const ITEM = strict({ label: str(80), note: str(160), icon: str(40), value: FACT, of: FACT, when: str(40), color: str(16) }, ['label'])
 const DATA = strict({
-  items: array(ITEM, 12), steps: array(ITEM, 8), events: array(ITEM, 10), stages: array(ITEM, 7),
+  items: array(ITEM), steps: array(ITEM), events: array(ITEM), stages: array(ITEM),
   orientation: { type: 'string', enum: ['horizontal', 'vertical', 'road'] }, numbered: { type: 'boolean' },
   max: FACT, total: FACT, value: FACT, highlight: { type: 'integer', minimum: 0, maximum: 11 },
-  columns: array(strict({ label: str(60), highlight: { type: 'boolean' } }, ['label']), 4),
-  rows: array(strict({ label: str(80), cells: array(strict({ mark: { type: 'string', enum: ['yes', 'partial', 'no', 'text'] }, text: str(60), value: FACT }, ['mark']), 4) }, ['label', 'cells']), 10),
+  columns: array(strict({ label: str(60), highlight: { type: 'boolean' } }, ['label'])),
+  rows: array(strict({ label: str(80), cells: array(strict({ mark: { type: 'string', enum: ['yes', 'partial', 'no', 'text'] }, text: str(60), value: FACT }, ['mark'])) }, ['label', 'cells'])),
   title: str(90), subtitle: str(160), kicker: str(40), text: str(160), note: str(200), concept: str(200),
   sources: { type: 'boolean' }, credit: { type: 'boolean' },
 })
 const VARIANT_ITEM = strict({ styleId: { type: 'string', enum: [...THEME_IDS] }, layout: { type: 'string', enum: [...LAYOUTS] }, why: str(120) }, ['styleId', 'layout'])
 
-/** The plan's JSON Schema: maxSections data sections, plus a title and a footer. */
-export function planSchema(maxSections = CONFIG_DEFAULTS.maxSections) {
+/** The plan's JSON Schema (the counts are the prompt's: maxSections data sections, plus a title and a footer). */
+export function planSchema() {
   return strict({
     title: str(90),
     subtitle: str(160),
     kicker: str(40),
     keyMessage: str(200),
-    sections: {
-      type: 'array',
-      minItems: 2,
-      maxItems: maxSections + 2,
-      items: strict({
+    sections: array(strict({
         id: { type: 'string', pattern: SECTION_ID_PATTERN, maxLength: 32 },
         kind: { type: 'string', enum: [...SECTION_KINDS] },
         heading: str(80),
         icon: str(40),
         emphasis: { type: 'string', enum: [...EMPHASIS] },
         data: DATA,
-      }, ['id', 'kind', 'data']),
-    },
-    variants: array(VARIANT_ITEM, VARIANT_COUNT),
+      }, ['id', 'kind', 'data'])),
+    variants: array(VARIANT_ITEM),
     lang: str(16),
   }, ['title', 'keyMessage', 'sections'])
 }
 
 export const PLAN_TOOL = Object.freeze({ name: 'plan_infographic', parameters: planSchema() })
-export const planTool = (maxSections = CONFIG_DEFAULTS.maxSections) => ({ ...PLAN_TOOL, parameters: planSchema(maxSections), description: promptText('tool.plan_infographic') })
+export const planTool = () => ({ ...PLAN_TOOL, parameters: planSchema(), description: promptText('tool.plan_infographic') })
 
 /**
  * The planning request: the fact sheet and the brief as data. The answer is the plan's JSON: as structured output
@@ -69,7 +69,7 @@ export const planTool = (maxSections = CONFIG_DEFAULTS.maxSections) => ({ ...PLA
  */
 export function planRequest({ brief, facts, config = CONFIG_DEFAULTS }) {
   const sheet = facts.map(({ id, text, display, unit, status, source }) => ({ id, text, display, ...(unit && { unit }), status, source: source?.title || source?.kind }))
-  const tool = planTool(config.maxSections)
+  const tool = planTool()
   return {
     system: promptText('infographic.plan', { minSections: 2, maxSections: config.maxSections, kinds: KINDS_HELP, themes: THEME_IDS.join(', '), layouts: LAYOUTS.join(', ') }),
     prompts: [{ role: 'user', content: [{ type: 'text', text: promptText('infographic.plan.facts', { brief: JSON.stringify(String(brief || '').slice(0, 4000)), facts: JSON.stringify(sheet).replace(/```/g, '``​`') }) }] }],
@@ -77,6 +77,9 @@ export function planRequest({ brief, facts, config = CONFIG_DEFAULTS }) {
     function_call: { name: PLAN_TOOL.name },
     responseFormat: { type: 'json_schema', json_schema: { name: PLAN_TOOL.name, schema: tool.parameters } },
     allowPlainText: true,
+    // an answer that is not JSON goes back once, from the pipeline (pipeline.mjs planContent: a plan cut off at its cap
+    // is asked for shorter), never three times at the whole cap inside req.js
+    shapeRetries: 1,
     maxTokens: config.planMaxTokens ?? CONFIG_DEFAULTS.planMaxTokens,
     capAnswer: true,
   }
@@ -273,6 +276,82 @@ export function contentProblems(content, { checkContent = null, maxSections = CO
     }
   }
   return problems
+}
+
+// ---------- icons ----------
+
+// the kinds whose every item wears an icon (infographic.plan asks for one on every stat item, bar item and step)
+const ITEM_ICONS = Object.freeze({ stat: 'items', bar: 'items', process: 'steps' })
+const ITEM_LISTS = ['items', 'steps', 'events', 'stages']
+
+/**
+ * Content whose icon words all name an icon the page draws (G2, 2026-12-03: G1's pages had one or two icons). An icon
+ * word the kit has no key for becomes the icon of its words or of the item's label (kit iconForWords: the kit's icons,
+ * their aliases and the architecture roles' Noun Project icons), else it is left out; a stat item, bar item or step
+ * with no icon takes its label's when it has one. → { content, iconed: how many icons were found }
+ */
+export function withIcons(content) {
+  let iconed = 0
+  const fix = (entry, label, fill) => {
+    if (!entry || typeof entry !== 'object') return entry
+    const given = typeof entry.icon === 'string' && entry.icon.trim() ? entry.icon : null
+    if (!given && !fill) return entry
+    const key = (given && iconForWords(given)) || iconForWords(label)
+    if (key === given) return entry
+    const { icon: _old, ...rest } = entry
+    if (!key) return rest
+    iconed += 1
+    return { ...rest, icon: key }
+  }
+  const sections = (content?.sections || []).map((section) => {
+    if (!section || typeof section !== 'object') return section
+    let next = typeof section.icon === 'string' ? fix(section, section.heading, false) : section
+    const data = next.data
+    if (data && typeof data === 'object') {
+      const lists = Object.fromEntries(ITEM_LISTS.filter((key) => Array.isArray(data[key])).map((key) => [key, data[key].map((item) => fix(item, item?.label, ITEM_ICONS[section.kind] === key))]))
+      if (Object.keys(lists).length) next = { ...next, data: { ...data, ...lists } }
+    }
+    return next
+  })
+  return { content: { ...content, sections }, iconed }
+}
+
+// ---------- claims about products ----------
+
+const BACKED_STATUS = new Set(['sourced', 'computed'])
+export const UNSOURCED_CELL = Object.freeze({ mark: 'text', text: '\u2014' })
+
+/**
+ * Content with every comparison verdict no fact backs left out, before it is laid out (G2, 2026-12-03: the Miro vs
+ * Slatebox plan printed "Miro: No agent-built boards", which no source said). A comparison's columns name products,
+ * teams or options; a cell says something about one of them, so it cites the fact that says it (value: { fact }, a
+ * sourced or worked-out fact, or one the person said yes to). A cell that does not is printed as a dash; a row left
+ * with no backed cell, and a comparison left with no row, are left out. → { content, dropped: ['Miro: Agent-built boards', ...] }
+ */
+export function dropUnsourcedClaims(content) {
+  const facts = new Map((content?.facts || []).map((f) => [f.id, f]))
+  const backed = (cell) => {
+    const fact = facts.get(cell?.value?.fact)
+    return Boolean(fact && (BACKED_STATUS.has(fact.status) || fact.approved === true))
+  }
+  const dropped = []
+  const sections = (content?.sections || []).flatMap((section) => {
+    if (section?.kind !== 'comparison' || !Array.isArray(section.data?.rows)) return [section]
+    const columns = Array.isArray(section.data.columns) ? section.data.columns : []
+    const rows = section.data.rows.map((row) => ({
+      ...row,
+      cells: (Array.isArray(row?.cells) ? row.cells : []).map((cell, i) => {
+        if (backed(cell)) return cell
+        dropped.push(`${columns[i]?.label ?? `column ${i + 1}`}: ${row?.label ?? ''}`.slice(0, 120))
+        return { ...UNSOURCED_CELL }
+      }),
+    })).filter((row) => row.cells.some(backed))
+    return rows.length ? [{ ...section, data: { ...section.data, rows } }] : []
+  })
+  if (!dropped.length) return { content, dropped }
+  // the facts the page still prints, in the sheet's order
+  const used = new Set(factRefs(sections).map((r) => r.fact))
+  return { content: { ...content, sections, facts: (content.facts || []).filter((f) => used.has(f.id)) }, dropped }
 }
 
 /** Every distinct source of the facts content prints, for the footer and the speaker notes. */

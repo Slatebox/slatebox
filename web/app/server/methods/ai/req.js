@@ -8,6 +8,7 @@ import { aiRequestGate, chargeProviderCall, currentAIAction } from '../../meteri
 import { resolveRequestConnection } from './ai-settings'
 import { connectionFetch } from './endpoint-policy.mjs'
 import { connectionRequest } from './connection-request.mjs'
+import { answerShape, answersAsJson, chargesUnanswered } from './answer-mode.mjs'
 import { carriesImages, featureTitle, surfaceFor } from './connections.mjs'
 import { chosenShapeAbort } from './shape-abort.mjs'
 import { aiDeadlineMessage } from './ai-deadline.mjs'
@@ -172,10 +173,11 @@ async function requestFromProvider({ prompts, system, maxSize, userId: askedFor,
   // a person's endpoint on hosted Slatebox is reached only through a lookup that refuses private
   // addresses, a self-hosted one through the self-host rules (endpoint-policy.mjs connectionFetch)
   const localWorkshop = operatorWorkshop || (viaConnection && !anthropicConnection ? viaConnection : null)
-  // Structured output (aiOpts.responseFormat: an OpenAI-style response_format, json_schema) where the route speaks the
-  // openai-chat protocol (a chosen connection that is not Anthropic's): the answer is held to the schema as it is
-  // written, in place of the forced tool call. An endpoint that refuses it is asked once more with the tool call.
-  let structured = Boolean(aiOpts.responseFormat && viaConnection && !anthropicConnection && !operatorWorkshop)
+  // Structured output (aiOpts.responseFormat: an OpenAI-style response_format, json_schema) where the route says its
+  // model takes it (answer-mode.mjs: the json capability in AI control, openai-chat only): the answer is held to the
+  // schema as it is written, in place of the forced tool call, never beside it. An endpoint that refuses it is asked
+  // once more with the tool call.
+  let structured = Boolean(viaConnection && !anthropicConnection && !operatorWorkshop && answersAsJson(chosenConnection, aiOpts))
   // This model's maximum context length is 4097 tokens. However, your messages resulted in 4121 tokens. Please reduce the length of the messages.
   // so prompts must be culled at times
   // rolling curation of the prompts
@@ -209,11 +211,10 @@ async function requestFromProvider({ prompts, system, maxSize, userId: askedFor,
 
     const payload = {
       provider, model, prompts, system,
-      functions: aiOpts.functions,
-      functionCall: aiOpts.function_call,
+      // the answer's shape: structured output or the forced tool call, never both (answer-mode.mjs)
+      ...answerShape(aiOpts, structured),
       userId: callerId,
       ...(Number.isFinite(aiOpts.temperature) && { temperature: aiOpts.temperature }),
-      ...(structured && { responseFormat: aiOpts.responseFormat }),
       // the feature's cap on a chosen connection too, where the feature asks for it (capAnswer: a run priced from its
       // caps, infographics/cost.mjs); elsewhere a connection answers up to its own cap, as before
       ...(aiOpts.capAnswer && Number.isFinite(aiOpts.maxTokens) && { answerCap: aiOpts.maxTokens }),
@@ -262,7 +263,7 @@ async function requestFromProvider({ prompts, system, maxSize, userId: askedFor,
             const fetcher = viaConnection?.fetcher || (localWorkshop?.agent && ((url, init) => fetch(url, { ...init, agent: localWorkshop.agent })))
             const wire = viaConnection
             response = await sdkChatRequest({ provider, endpoint, apiKey: localWorkshop?.apiKey || apiKey,
-              body: JSON.parse(ai.body), functions: aiOpts.functions, local: Boolean(localWorkshop || anthropicConnection), signal: abortController.signal,
+              body: JSON.parse(ai.body), functions: payload.functions, local: Boolean(localWorkshop || anthropicConnection), signal: abortController.signal,
               ...(fetcher && { fetcher }), ...(wire?.headers && { headers: wire.headers }), ...(wire?.queryParams && { queryParams: wire.queryParams }) })
             responseStatus = 200
           } catch (error) {
@@ -348,8 +349,8 @@ async function requestFromProvider({ prompts, system, maxSize, userId: askedFor,
       if (!responseError) break
 
       const errorCode = responseError.code
-      // a 5xx (or no status) after the request went out may still have been billed
-      if (typeof responseStatus !== 'number' || responseStatus >= 500) {
+      // no answer (or a gateway's upstream timeout) may still have been billed; an error status was not (answer-mode.mjs)
+      if (chargesUnanswered(responseStatus)) {
         const charged = await chargeUnansweredAttempt({ provider, model, unpaid: aiOpts.unpaid })
         if (charged.stop) return { abort: true, abortMessage: charged.abortMessage, fallbackBlocked: true, provider, model }
       }

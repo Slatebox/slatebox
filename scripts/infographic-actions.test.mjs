@@ -357,7 +357,7 @@ test('plan: the run is priced from its sources before anything is asked, and the
   const w = world({ answers: [sheetAnswer, planAnswer()], priced: price })
   await w.registry.run(ana, 'infographics.plan', { brief: 'Remote work', text: SURVEY })
   assert.equal(w.estimates[0].asked.sourceChars, 'Remote work'.length + SURVEY.length)
-  assert.equal(w.estimates[0].asked.config.planMaxTokens, 3000)
+  assert.equal(w.estimates[0].asked.config.planMaxTokens, 6000)
   assert.equal(w.estimates[1], price, 'the meter holds the priced run')
 })
 

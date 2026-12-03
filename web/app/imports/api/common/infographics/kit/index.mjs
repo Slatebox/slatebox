@@ -17,6 +17,7 @@
 // @typedef {Object} KitIcon           { iconId, name, d, fillRule, aspect, credit: {text,url}, license }
 //
 // Pure: no Meteor, no engine import. Shared by the browser, the server and the node tests.
+import { ROLE_ICONS } from '../../architecture/role-icons.mjs'
 import { SCENES as SCENE_ROWS } from './scenes.mjs'
 import { SPOTS as SPOT_ROWS } from './spots.mjs'
 import { ICONS } from './icons.mjs'
@@ -88,11 +89,40 @@ export const ICON_ALIASES = Object.freeze({
   agent: 'sparkle', magic: 'sparkle', new: 'sparkle', announce: 'megaphone', news: 'megaphone', marketing: 'megaphone',
 })
 
+/**
+ * The icons an infographic draws (G2, 2026-12-03): the kit's, then the architecture roles' icons that the kit has no
+ * key for (architecture/role-icons.mjs: the same pinned Noun Project path the diagrams use, each with its credit).
+ */
+export const DRAWN_ICONS = Object.freeze({
+  ...Object.fromEntries(Object.entries(ROLE_ICONS).filter(([key]) => !Object.hasOwn(ICONS, key))),
+  ...ICONS,
+})
+
 /** An icon key for a word (the key itself, or an alias), or null. */
 export function iconKey(word) {
   const w = String(word || '').trim().toLowerCase()
   if (Object.hasOwn(ICONS, w)) return w
   if (Object.hasOwn(ICON_ALIASES, w)) return ICON_ALIASES[w]
+  if (Object.hasOwn(DRAWN_ICONS, w)) return w
+  return null
+}
+
+/**
+ * An icon key for a word or a phrase ("team meeting", "hours per week", "laws"): the whole, then each word, then each
+ * without a plural s, as the kit's key, an alias or an architecture role's icon. → a DRAWN_ICONS key, or null.
+ */
+// words too common in a phrase to stand for it ("No change", "New hires", "Free time"): matched only as the whole
+const NOT_IN_PHRASES = new Set(['no', 'yes', 'new', 'free', 'share', 'sign', 'break', 'win', 'list', 'done', 'repeat', 'exchange', 'safe', 'private', 'place', 'read', 'write', 'call', 'find', 'power'])
+
+export function iconForWords(words) {
+  const whole = iconKey(words)
+  if (whole && Object.hasOwn(DRAWN_ICONS, whole)) return whole
+  for (const raw of (String(words || '').toLowerCase().match(/[a-z]+/g) || []).filter((w) => !NOT_IN_PHRASES.has(w))) {
+    for (const w of [raw, raw.replace(/s$/, '')]) {
+      const key = iconKey(w)
+      if (key && Object.hasOwn(DRAWN_ICONS, key)) return key
+    }
+  }
   return null
 }
 

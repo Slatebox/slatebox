@@ -443,3 +443,9 @@ fact-check the Miro piece before any public use.
   priced whole before its first call (server/infographics/cost.mjs) and the meter holds that; the plan is asked
   for as structured output with a strict schema (content.mjs planSchema) and normalized before it is checked;
   infographics.create answers with the plan's `looks` for the conversation's Compare looks (VariantPicker).
+- 2026-12-03 G2 fix (fix/infographics-g2): `planMaxTokens` is 6000 (G1 run 2's plans ran past 3000) and the
+  `infographic` ceiling $0.42; the plan's wire schema has no array counts (Gemini on DeepInfra refuses them) and asks
+  for structured output only where the route's model says `json` in AI control, else the forced tool call, never
+  both; a plan cut off at its cap is repaired once, then `plan_incomplete` ("The plan came back incomplete"); a
+  comparison cell no fact backs prints as a dash; icon words are settled to the kit's icons and the architecture
+  roles' Noun Project icons; Ask Slatebox makes an explicit infographic ask with infographics.create.

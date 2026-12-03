@@ -10,6 +10,7 @@ import { promptText } from '../ai-control/prompts/index.mjs'
 import { KINDS_HELP } from '../ai-control/prompts/infographic.mjs'
 import { factRefs, pruneTo } from './content.mjs'
 import { quoteHolds } from './facts.mjs'
+import { withoutCounts } from '../methods/ai/answer-mode.mjs'
 
 const SECTION = CONTENT_SCHEMA.properties.sections.items
 const NEW_FACT = {
@@ -37,9 +38,10 @@ export const PATCH_PROPERTIES = Object.freeze({
   newFacts: { type: 'array', items: NEW_FACT, maxItems: 8, description: 'Numbers the person gave, each with their words as quote.' },
 })
 
+// on the wire without the array counts (answer-mode.mjs withoutCounts: Gemini refuses them); applyPatch holds them
 export const EDIT_TOOL = Object.freeze({
   name: 'edit_infographic',
-  parameters: { type: 'object', properties: { ...PATCH_PROPERTIES, summary: { type: 'string', description: 'One short sentence: what you changed.' } }, required: ['summary'] },
+  parameters: { type: 'object', properties: { ...withoutCounts(PATCH_PROPERTIES), summary: { type: 'string', description: 'One short sentence: what you changed.' } }, required: ['summary'] },
 })
 
 /** The agent's request for a patch from the person's words. */
