@@ -13,6 +13,17 @@ release's highlights.
 
 ## [Unreleased]
 
+## [0.6.9] - 2026-12-03
+
+### Added
+
+- **library:** category chips show only what each tab holds, with counts ([5bc1f9f8](https://github.com/Slatebox/slatebox/commit/5bc1f9f8f6714987b1fd6341fcfe2edff4be7dcd))
+- **library:** Pros and cons is the smart component; Pro/Con Analysis retired ([6e330c3f](https://github.com/Slatebox/slatebox/commit/6e330c3f65cd7c8a6e3a3f0cc5fa0761c2bf4f37))
+
+### Fixed
+
+- **library:** agents read a weighed board as people see it (lean, card weights) ([7e01172c](https://github.com/Slatebox/slatebox/commit/7e01172cca6a3d503388a0adbe1c468b0b1f85f1))
+
 ## [0.6.8] - 2026-12-02
 
 No user-facing changes are recorded in Conventional Commits for this release.
@@ -289,7 +300,8 @@ First npm release of `slatebox-mcp`: read, add, update, delete, connect and arra
 authenticated Slatebox API (see 1.3.21 in the [app changelog](../../CHANGELOG.md)). It was published
 from history that predates the public repository, so it is not tagged here.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.6.8...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.6.9...HEAD
+[0.6.9]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.6.8...slatebox-mcp%400.6.9
 [0.6.8]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.6.7...slatebox-mcp%400.6.8
 [0.6.7]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.6.6...slatebox-mcp%400.6.7
 [0.6.6]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.6.5...slatebox-mcp%400.6.6
