@@ -7940,6 +7940,275 @@
       }
     },
     {
+      "name": "learn.course",
+      "id": "learn.course",
+      "title": "A course you are taking",
+      "summary": "A library course as you take it: the script the player plays (chapters, exhibits with their cited papers and videos, questions), the step you were on, your progress and your own answers. Refused with not_enrolled before learn.enroll.",
+      "kind": "read",
+      "readOnly": true,
+      "destructive": false,
+      "openWorld": false,
+      "confirm": false,
+      "scope": "projects:read",
+      "modes": [],
+      "idempotency": "none",
+      "http": {
+        "method": "GET",
+        "path": "/api/v1/learning/courses/{itemId}",
+        "pathParams": [
+          "itemId"
+        ],
+        "queryParams": [],
+        "bodyParams": []
+      },
+      "index": "learn.course({itemId}): A course you are taking",
+      "toolset": "learning",
+      "types": [],
+      "dts": "declare namespace slatebox.learn {\n  /** A course you are taking. A library course as you take it: the script the player plays (chapters, exhibits with their cited papers and videos, questions), the step you were on, your progress and your own answers. Refused with not_enrolled before learn.enroll. @scope projects:read */\n  function course(input: {\n    /** The library course: its item id or its slug (such as ai-2010-2026). (1–128 characters) */\n    itemId: string;\n  }): Promise<{\n    item: {\n      id: string;\n      slug: string;\n      title: string;\n      license?: string;\n      [key: string]: unknown;\n    };\n    enrollment: {\n      id: string;\n      /** The published version you take. */\n      version: number;\n      latestVersion?: number;\n      /** The step you were last on (resume here). */\n      at: string | null;\n      startedAt?: string | null;\n      completedAt?: string | null;\n      /** Projects made by the older Start course whose progress came over. */\n      migratedFrom?: string[];\n      seen?: string[];\n      playUrl?: string | null;\n      [key: string]: unknown;\n    };\n    /** The course record: title, minutes, badge, pass mark and path. */\n    course: Record<string, unknown>;\n    /** What the player plays: eras and steps (course-script v1). No answer keys. */\n    script: Record<string, unknown>;\n    /** Your progress: required steps done, the next one, and the certificate once earned. */\n    progress: {\n      done: number;\n      required: number;\n      percent: number;\n      complete: boolean;\n      next?: string | null;\n      credentialId?: string | null;\n      credential?: Record<string, unknown> | null;\n      steps?: Array<Record<string, unknown>>;\n      [key: string]: unknown;\n    };\n    /** Your own answers by interaction id (with the reveal or explanation once answered). */\n    answers: Record<string, unknown>;\n    [key: string]: unknown;\n  }>;\n}",
+      "tool": {
+        "name": "get_enrolled_course",
+        "title": "Read a course you are taking",
+        "description": "Read a library course you are enrolled in: its script, your place, progress and answers.\n\nA course you are taking. A library course as you take it: the script the player plays (chapters, exhibits with their cited papers and videos, questions), the step you were on, your progress and your own answers. Refused with not_enrolled before learn.enroll.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "itemId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$",
+              "description": "The library course: its item id or its slug (such as ai-2010-2026)."
+            }
+          },
+          "required": [
+            "itemId"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "title": "Read a course you are taking",
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
+      "name": "learn.courseResults",
+      "id": "learn.courseResults",
+      "title": "Course results",
+      "summary": "For a library course's owner (its author; a server administrator for Slatebox's own courses): how many learners started and finished, per step how many reached it and the median time on it, per question the totals (poll and scale counts, how many predicted or answered right, era check pass rates), and each learner's place and answers under a label such as Learner 3, never a name or address. Reflections are private: only counted.",
+      "kind": "read",
+      "readOnly": true,
+      "destructive": false,
+      "openWorld": false,
+      "confirm": false,
+      "scope": "projects:read",
+      "modes": [],
+      "idempotency": "none",
+      "http": {
+        "method": "GET",
+        "path": "/api/v1/learning/courses/{itemId}/results",
+        "pathParams": [
+          "itemId"
+        ],
+        "queryParams": [],
+        "bodyParams": []
+      },
+      "index": "learn.courseResults({itemId}): Course results",
+      "toolset": "learning",
+      "types": [],
+      "dts": "declare namespace slatebox.learn {\n  /** Course results. For a library course's owner (its author; a server administrator for Slatebox's own courses): how many learners started and finished, per step how many reached it and the median time on it, per question the totals (poll and scale counts, how many predicted or answered right, era check pass rates), and each learner's place and answers under a label such as Learner 3, never a name or address. Reflections are private: only counted. @scope projects:read */\n  function courseResults(input: {\n    /** The library course: its item id or its slug (such as ai-2010-2026). (1–128 characters) */\n    itemId: string;\n  }): Promise<{\n    item: Record<string, unknown>;\n    learners: number;\n    completed: number;\n    steps: Array<Record<string, unknown>>;\n    people: Array<Record<string, unknown>>;\n    /** The script the totals are for (its choices label them). No answer keys. */\n    script?: Record<string, unknown>;\n    [key: string]: unknown;\n  }>;\n}",
+      "tool": {
+        "name": "get_course_results",
+        "title": "Read course results",
+        "description": "The owner of a library course reads how learners did: per step, per question and per learner (labels, never names).\n\nCourse results. For a library course's owner (its author; a server administrator for Slatebox's own courses): how many learners started and finished, per step how many reached it and the median time on it, per question the totals (poll and scale counts, how many predicted or answered right, era check pass rates), and each learner's place and answers under a label such as Learner 3, never a name or address. Reflections are private: only counted.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "itemId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$",
+              "description": "The library course: its item id or its slug (such as ai-2010-2026)."
+            }
+          },
+          "required": [
+            "itemId"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "title": "Read course results",
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
+      "name": "learn.courseStep",
+      "id": "learn.courseStep",
+      "title": "Open or leave a course step",
+      "summary": "Tell the course you opened a step of its script (event open: it becomes where you resume) or left it (leave). Time on a step is counted on the server's clock; an exhibit open 20 seconds reads its lesson, and the overview's last chapter finishes its deck. Answers your progress.",
+      "kind": "write",
+      "readOnly": false,
+      "destructive": false,
+      "openWorld": false,
+      "confirm": false,
+      "scope": "projects:read",
+      "modes": [
+        "save"
+      ],
+      "idempotency": "optional",
+      "http": {
+        "method": "POST",
+        "path": "/api/v1/learning/courses/{itemId}/steps/{stepId}",
+        "pathParams": [
+          "itemId",
+          "stepId"
+        ],
+        "queryParams": [],
+        "bodyParams": [
+          "event"
+        ]
+      },
+      "index": "learn.courseStep({itemId,stepId,event?}): Open or leave a course step",
+      "toolset": "learning",
+      "types": [],
+      "dts": "declare namespace slatebox.learn {\n  /** Open or leave a course step. Tell the course you opened a step of its script (event open: it becomes where you resume) or left it (leave). Time on a step is counted on the server's clock; an exhibit open 20 seconds reads its lesson, and the overview's last chapter finishes its deck. Answers your progress. @scope projects:read */\n  function courseStep(input: {\n    /** The library course: its item id or its slug (such as ai-2010-2026). (1–128 characters) */\n    itemId: string;\n    /** A step of the course script. (1–64 characters) */\n    stepId: string;\n    /** (default \"open\") */\n    event?: \"open\" | \"leave\";\n  }): Promise<({\n    stepId: string;\n    at?: string | null;\n    spentMs?: number;\n    /** Your progress: required steps done, the next one, and the certificate once earned. */\n    progress: {\n      done: number;\n      required: number;\n      percent: number;\n      complete: boolean;\n      next?: string | null;\n      credentialId?: string | null;\n      credential?: Record<string, unknown> | null;\n      steps?: Array<Record<string, unknown>>;\n      [key: string]: unknown;\n    };\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
+      "tool": {
+        "name": "mark_course_step",
+        "title": "Open a course step",
+        "description": "Record that you opened or left a step of a course you are taking.\n\nOpen or leave a course step. Tell the course you opened a step of its script (event open: it becomes where you resume) or left it (leave). Time on a step is counted on the server's clock; an exhibit open 20 seconds reads its lesson, and the overview's last chapter finishes its deck. Answers your progress.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "itemId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$",
+              "description": "The library course: its item id or its slug (such as ai-2010-2026)."
+            },
+            "stepId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$",
+              "description": "A step of the course script."
+            },
+            "event": {
+              "type": "string",
+              "enum": [
+                "open",
+                "leave"
+              ],
+              "default": "open"
+            },
+            "confirm": {
+              "type": "string",
+              "pattern": "^cf_[A-Za-z0-9]{24}$",
+              "description": "The confirmation id from a confirmation_required result, once the person agreed."
+            },
+            "idempotencyKey": {
+              "type": "string",
+              "pattern": "^[!-~]{1,128}$",
+              "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+            }
+          },
+          "required": [
+            "itemId",
+            "stepId"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "title": "Open a course step",
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
+      "name": "learn.enroll",
+      "id": "learn.enroll",
+      "title": "Start a library course",
+      "summary": "Start a course from the library, or pick it up where you left off: an enrollment tied to the course's published version, taken in the guided course player. Nothing is copied: the course's slates stay read-only, and your progress, answers and badge are your own records. upgrade: true moves you to the latest published version. To make a course of your own to change, copy it instead (library.fork). Guests may enroll; their progress comes with them when they sign up.",
+      "kind": "write",
+      "readOnly": false,
+      "destructive": false,
+      "openWorld": false,
+      "confirm": false,
+      "scope": "projects:read",
+      "modes": [
+        "save"
+      ],
+      "idempotency": "optional",
+      "http": {
+        "method": "POST",
+        "path": "/api/v1/learning/courses/{itemId}/enroll",
+        "pathParams": [
+          "itemId"
+        ],
+        "queryParams": [],
+        "bodyParams": [
+          "upgrade"
+        ]
+      },
+      "index": "learn.enroll({itemId,upgrade?}): Start a library course",
+      "toolset": "learning",
+      "types": [],
+      "dts": "declare namespace slatebox.learn {\n  /** Start a library course. Start a course from the library, or pick it up where you left off: an enrollment tied to the course's published version, taken in the guided course player. Nothing is copied: the course's slates stay read-only, and your progress, answers and badge are your own records. upgrade: true moves you to the latest published version. To make a course of your own to change, copy it instead (library.fork). Guests may enroll; their progress comes with them when they sign up. @scope projects:read @idempotent */\n  function enroll(input: {\n    /** The library course: its item id or its slug (such as ai-2010-2026). (1–128 characters) */\n    itemId: string;\n    /** (default false) */\n    upgrade?: boolean;\n  }): Promise<({\n    item: {\n      id: string;\n      slug: string;\n      title: string;\n      license?: string;\n      [key: string]: unknown;\n    };\n    enrollment: {\n      id: string;\n      /** The published version you take. */\n      version: number;\n      latestVersion?: number;\n      /** The step you were last on (resume here). */\n      at: string | null;\n      startedAt?: string | null;\n      completedAt?: string | null;\n      /** Projects made by the older Start course whose progress came over. */\n      migratedFrom?: string[];\n      seen?: string[];\n      playUrl?: string | null;\n      [key: string]: unknown;\n    };\n    /** The course record: title, minutes, badge, pass mark and path. */\n    course: Record<string, unknown>;\n    /** What the player plays: eras and steps (course-script v1). No answer keys. */\n    script: Record<string, unknown>;\n    /** Your progress: required steps done, the next one, and the certificate once earned. */\n    progress: {\n      done: number;\n      required: number;\n      percent: number;\n      complete: boolean;\n      next?: string | null;\n      credentialId?: string | null;\n      credential?: Record<string, unknown> | null;\n      steps?: Array<Record<string, unknown>>;\n      [key: string]: unknown;\n    };\n    /** Your own answers by interaction id (with the reveal or explanation once answered). */\n    answers: Record<string, unknown>;\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
+      "tool": {
+        "name": "enroll_in_course",
+        "title": "Start a library course",
+        "description": "Start or resume a library course in the guided player. No copy is made; progress and answers are your own.\n\nStart a library course. Start a course from the library, or pick it up where you left off: an enrollment tied to the course's published version, taken in the guided course player. Nothing is copied: the course's slates stay read-only, and your progress, answers and badge are your own records. upgrade: true moves you to the latest published version. To make a course of your own to change, copy it instead (library.fork). Guests may enroll; their progress comes with them when they sign up.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "itemId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$",
+              "description": "The library course: its item id or its slug (such as ai-2010-2026)."
+            },
+            "upgrade": {
+              "type": "boolean",
+              "default": false
+            },
+            "confirm": {
+              "type": "string",
+              "pattern": "^cf_[A-Za-z0-9]{24}$",
+              "description": "The confirmation id from a confirmation_required result, once the person agreed."
+            },
+            "idempotencyKey": {
+              "type": "string",
+              "pattern": "^[!-~]{1,128}$",
+              "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+            }
+          },
+          "required": [
+            "itemId"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "title": "Start a library course",
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
       "name": "learn.exercise.close",
       "id": "learn.exercise.close",
       "title": "End a group exercise",
@@ -8871,6 +9140,48 @@
       }
     },
     {
+      "name": "learn.myEnrollments",
+      "id": "learn.myEnrollments",
+      "title": "Library courses I am taking",
+      "summary": "The library courses you are enrolled in, newest first: how many of their required steps you have done, whether you finished, and the address that resumes each in the player.",
+      "kind": "read",
+      "readOnly": true,
+      "destructive": false,
+      "openWorld": false,
+      "confirm": false,
+      "scope": "projects:read",
+      "modes": [],
+      "idempotency": "none",
+      "http": {
+        "method": "GET",
+        "path": "/api/v1/learning/courses",
+        "pathParams": [],
+        "queryParams": [],
+        "bodyParams": []
+      },
+      "index": "learn.myEnrollments({}): Library courses I am taking",
+      "toolset": "learning",
+      "types": [],
+      "dts": "declare namespace slatebox.learn {\n  /** Library courses I am taking. The library courses you are enrolled in, newest first: how many of their required steps you have done, whether you finished, and the address that resumes each in the player. @scope projects:read */\n  function myEnrollments(input: Record<string, unknown>): Promise<{\n    courses: Array<{\n      itemId: string;\n      slug: string;\n      title: string;\n      version?: number;\n      done?: number;\n      required?: number;\n      percent: number;\n      complete: boolean;\n      at?: string | null;\n      startedAt?: string | null;\n      updatedAt?: string | null;\n      url?: string | null;\n      [key: string]: unknown;\n    }>;\n    [key: string]: unknown;\n  }>;\n}",
+      "tool": {
+        "name": "list_my_enrollments",
+        "title": "List library courses I am taking",
+        "description": "List the library courses you are enrolled in, with progress and a resume link.\n\nLibrary courses I am taking. The library courses you are enrolled in, newest first: how many of their required steps you have done, whether you finished, and the address that resumes each in the player.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        },
+        "annotations": {
+          "title": "List library courses I am taking",
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
       "name": "learn.progress",
       "id": "learn.progress",
       "title": "Course progress",
@@ -9052,6 +9363,144 @@
           "readOnlyHint": true,
           "destructiveHint": false,
           "idempotentHint": true,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
+      "name": "learn.respond",
+      "id": "learn.respond",
+      "title": "Answer a question in a course",
+      "summary": "Answer a question in a course you are taking. poll: an option's index; confidence: 1 to the scale; predict: a choice's index (answers the reveal); check: a choice's index, or indexes for a multi question (answers right or not and the explanation, never the answer key); reflect: your words (private: the course's owner sees only that you wrote one); eraCheck: { placements } for the whole knowledge check, graded on the server (counts toward the certificate; an agent's answers are practice). Answering again replaces your answer.",
+      "kind": "write",
+      "readOnly": false,
+      "destructive": false,
+      "openWorld": false,
+      "confirm": false,
+      "scope": "projects:read",
+      "modes": [
+        "save"
+      ],
+      "idempotency": "optional",
+      "http": {
+        "method": "POST",
+        "path": "/api/v1/learning/courses/{itemId}/steps/{stepId}/answer",
+        "pathParams": [
+          "itemId",
+          "stepId"
+        ],
+        "queryParams": [],
+        "bodyParams": [
+          "answer"
+        ]
+      },
+      "index": "learn.respond({itemId,stepId,answer}): Answer a question in a course",
+      "toolset": "learning",
+      "types": [],
+      "dts": "declare namespace slatebox.learn {\n  /** Answer a question in a course. Answer a question in a course you are taking. poll: an option's index; confidence: 1 to the scale; predict: a choice's index (answers the reveal); check: a choice's index, or indexes for a multi question (answers right or not and the explanation, never the answer key); reflect: your words (private: the course's owner sees only that you wrote one); eraCheck: { placements } for the whole knowledge check, graded on the server (counts toward the certificate; an agent's answers are practice). Answering again replaces your answer. @scope projects:read */\n  function respond(input: {\n    /** The library course: its item id or its slug (such as ai-2010-2026). (1–128 characters) */\n    itemId: string;\n    /** A step of the course script. (1–64 characters) */\n    stepId: string;\n    /** An index, a list of indexes, your words, or { placements } for an era check. */\n    answer: number | number[] | string | {\n      /** (at most 24 items) */\n      placements: Array<{\n        /** (at most 64 characters) */\n        cardId: string;\n        /** (at most 64 characters) */\n        laneId: string;\n        /** (0 to 64) */\n        index?: number;\n      }>;\n    };\n  }): Promise<({\n    stepId: string;\n    interactionId: string;\n    kind: string;\n    correct: boolean | null;\n    reveal?: string;\n    explain?: string;\n    score?: number;\n    max?: number;\n    percent?: number;\n    perQuestion?: Array<Record<string, unknown>>;\n    /** Your progress: required steps done, the next one, and the certificate once earned. */\n    progress?: {\n      done: number;\n      required: number;\n      percent: number;\n      complete: boolean;\n      next?: string | null;\n      credentialId?: string | null;\n      credential?: Record<string, unknown> | null;\n      steps?: Array<Record<string, unknown>>;\n      [key: string]: unknown;\n    };\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
+      "tool": {
+        "name": "answer_course_step",
+        "title": "Answer a course question",
+        "description": "Answer a poll, scale, prediction, check, reflection or era check in a course you are taking.\n\nAnswer a question in a course. Answer a question in a course you are taking. poll: an option's index; confidence: 1 to the scale; predict: a choice's index (answers the reveal); check: a choice's index, or indexes for a multi question (answers right or not and the explanation, never the answer key); reflect: your words (private: the course's owner sees only that you wrote one); eraCheck: { placements } for the whole knowledge check, graded on the server (counts toward the certificate; an agent's answers are practice). Answering again replaces your answer.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "itemId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$",
+              "description": "The library course: its item id or its slug (such as ai-2010-2026)."
+            },
+            "stepId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$",
+              "description": "A step of the course script."
+            },
+            "answer": {
+              "description": "An index, a list of indexes, your words, or { placements } for an era check.",
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 10
+                },
+                {
+                  "type": "array",
+                  "maxItems": 6,
+                  "items": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 10
+                  }
+                },
+                {
+                  "type": "string",
+                  "maxLength": 1200
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "placements": {
+                      "type": "array",
+                      "maxItems": 24,
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "cardId": {
+                            "type": "string",
+                            "maxLength": 64
+                          },
+                          "laneId": {
+                            "type": "string",
+                            "maxLength": 64
+                          },
+                          "index": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 64
+                          }
+                        },
+                        "required": [
+                          "cardId",
+                          "laneId"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "placements"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
+            },
+            "confirm": {
+              "type": "string",
+              "pattern": "^cf_[A-Za-z0-9]{24}$",
+              "description": "The confirmation id from a confirmation_required result, once the person agreed."
+            },
+            "idempotencyKey": {
+              "type": "string",
+              "pattern": "^[!-~]{1,128}$",
+              "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+            }
+          },
+          "required": [
+            "itemId",
+            "stepId",
+            "answer"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "title": "Answer a course question",
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
           "openWorldHint": false
         }
       }

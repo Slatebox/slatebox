@@ -6,7 +6,8 @@
 //                                what it never does (each check's answers, each exercise's injects)
 //   seedCoursePack(deps)       publish or refresh them at every start: builtin-course-<slug>, a version only when the
 //                              content or its answers changed; the answers by version in their own store
-//   createCourseStarter(deps)  library.fork for a course: preview (the path, nothing made) and start (a project of the
+//   createCourseStarter(deps)  library.fork for a course ("Copy this course to edit it"; taking a course enrolls instead:
+//                              enrollments.mjs): preview (the path, nothing made) and start (a project of the
 //                              person's own with every step's slate, the answers in the key store, the drill-in
 //                              links and trail, the overview's deck, the facts for the review, the course published)
 //
@@ -19,6 +20,7 @@ import { LIBRARY_COURSES } from '../../imports/api/common/learn/library-courses/
 import { buildQuizBoard } from '../../imports/api/common/learn/quiz.mjs'
 import { buildExerciseBoard } from '../../imports/api/common/learn/exercises.mjs'
 import { cleanCourse } from '../../imports/api/common/learn/course-model.mjs'
+import { scriptFromCourse, splitScript, validateScript } from '../../imports/api/common/learn/course-script.mjs'
 import { DRAFT_NOTE, DRILL_NOTE_STYLE, drillNoteText } from '../../imports/api/common/learn/course-build.mjs'
 import { componentSet } from '../../imports/api/common/component-add.mjs'
 import { checkSize, contentHash } from '../library/snapshot.mjs'
@@ -150,7 +152,14 @@ export function coursePackContent(entry) {
     badge: course.badge, recertMonths: course.recertMonths, path: entry.steps.map(pathStep),
   }
   const cover = entry.steps.find((step) => step.kind === 'present') || entry.steps[0]
-  return { content: { kind: 'course', course: record, steps, slate: steps[cover.stepId].slate }, secrets }
+  // what the guided course player plays (course-script.mjs): the entry's own script, else one made from the course;
+  // its predict and check answers sit with the quiz keys, never in the version
+  const played = entry.script ?? scriptFromCourse(entry)
+  const checked = validateScript(played, record)
+  if (!checked.ok) throw fail(500, 'invalid_course_script', `The ${entry.slug} course script has problems: ${checked.problems.map((p) => p.message).join(' ')}`, { problems: checked.problems })
+  const split = splitScript(played)
+  secrets.script = split.secrets
+  return { content: { kind: 'course', course: record, steps, slate: steps[cover.stepId].slate, script: split.script }, secrets }
 }
 
 const versionHash = (content, secrets) => createHash('sha256').update(contentHash(content)).update(JSON.stringify(secrets)).digest('hex')

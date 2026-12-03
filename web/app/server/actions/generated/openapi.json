@@ -13246,6 +13246,1115 @@
         }
       }
     },
+    "/learning/courses": {
+      "get": {
+        "operationId": "listMyEnrollments",
+        "summary": "Library courses I am taking",
+        "description": "The library courses you are enrolled in, newest first: how many of their required steps you have done, whether you finished, and the address that resumes each in the player.",
+        "x-required-scope": "projects:read",
+        "x-slatebox": {
+          "action": "learn.myEnrollments",
+          "toolset": "learning",
+          "readOnly": true,
+          "destructive": false,
+          "idempotent": true,
+          "openWorld": false,
+          "confirm": false,
+          "principals": [
+            "person",
+            "guest",
+            "agent"
+          ]
+        },
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "courses": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "itemId": {
+                            "type": "string"
+                          },
+                          "slug": {
+                            "type": "string"
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "version": {
+                            "type": "integer"
+                          },
+                          "done": {
+                            "type": "integer"
+                          },
+                          "required": {
+                            "type": "integer"
+                          },
+                          "percent": {
+                            "type": "integer"
+                          },
+                          "complete": {
+                            "type": "boolean"
+                          },
+                          "at": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "startedAt": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "updatedAt": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "url": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "itemId",
+                          "slug",
+                          "title",
+                          "percent",
+                          "complete"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "courses"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Read error.code: 400 invalid_request, 401 unauthorized, 403 insufficient_scope or forbidden, 404 not_found, 409 conflict, 429 rate_limited (see Retry-After).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/learning/courses/{itemId}": {
+      "get": {
+        "operationId": "getEnrolledCourse",
+        "summary": "A course you are taking",
+        "description": "A library course as you take it: the script the player plays (chapters, exhibits with their cited papers and videos, questions), the step you were on, your progress and your own answers. Refused with not_enrolled before learn.enroll.",
+        "x-required-scope": "projects:read",
+        "x-slatebox": {
+          "action": "learn.course",
+          "toolset": "learning",
+          "readOnly": true,
+          "destructive": false,
+          "idempotent": true,
+          "openWorld": false,
+          "confirm": false,
+          "principals": [
+            "person",
+            "guest",
+            "agent"
+          ]
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "itemId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$",
+              "description": "The library course: its item id or its slug (such as ai-2010-2026)."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "item": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "slug": {
+                          "type": "string"
+                        },
+                        "title": {
+                          "type": "string"
+                        },
+                        "license": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "slug",
+                        "title"
+                      ]
+                    },
+                    "enrollment": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "version": {
+                          "type": "integer",
+                          "description": "The published version you take."
+                        },
+                        "latestVersion": {
+                          "type": "integer"
+                        },
+                        "at": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "description": "The step you were last on (resume here)."
+                        },
+                        "startedAt": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "completedAt": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "migratedFrom": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          },
+                          "description": "Projects made by the older Start course whose progress came over."
+                        },
+                        "seen": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "playUrl": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "version",
+                        "at"
+                      ]
+                    },
+                    "course": {
+                      "type": "object",
+                      "description": "The course record: title, minutes, badge, pass mark and path."
+                    },
+                    "script": {
+                      "type": "object",
+                      "description": "What the player plays: eras and steps (course-script v1). No answer keys."
+                    },
+                    "progress": {
+                      "type": "object",
+                      "description": "Your progress: required steps done, the next one, and the certificate once earned.",
+                      "properties": {
+                        "done": {
+                          "type": "integer"
+                        },
+                        "required": {
+                          "type": "integer"
+                        },
+                        "percent": {
+                          "type": "integer"
+                        },
+                        "complete": {
+                          "type": "boolean"
+                        },
+                        "next": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "credentialId": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "credential": {
+                          "type": [
+                            "object",
+                            "null"
+                          ]
+                        },
+                        "steps": {
+                          "type": "array",
+                          "items": {
+                            "type": "object"
+                          }
+                        }
+                      },
+                      "required": [
+                        "done",
+                        "required",
+                        "percent",
+                        "complete"
+                      ]
+                    },
+                    "answers": {
+                      "type": "object",
+                      "description": "Your own answers by interaction id (with the reveal or explanation once answered)."
+                    }
+                  },
+                  "required": [
+                    "item",
+                    "enrollment",
+                    "course",
+                    "script",
+                    "progress",
+                    "answers"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Read error.code: 400 invalid_request, 401 unauthorized, 403 insufficient_scope or forbidden, 404 not_found, 409 conflict, 429 rate_limited (see Retry-After).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/learning/courses/{itemId}/enroll": {
+      "post": {
+        "operationId": "enrollInCourse",
+        "summary": "Start a library course",
+        "description": "Start a course from the library, or pick it up where you left off: an enrollment tied to the course's published version, taken in the guided course player. Nothing is copied: the course's slates stay read-only, and your progress, answers and badge are your own records. upgrade: true moves you to the latest published version. To make a course of your own to change, copy it instead (library.fork). Guests may enroll; their progress comes with them when they sign up.",
+        "x-required-scope": "projects:read",
+        "x-slatebox": {
+          "action": "learn.enroll",
+          "toolset": "learning",
+          "readOnly": false,
+          "destructive": false,
+          "idempotent": true,
+          "openWorld": false,
+          "confirm": false,
+          "principals": [
+            "person",
+            "guest",
+            "agent"
+          ],
+          "modes": [
+            "save"
+          ],
+          "idempotency": "optional"
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "itemId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$",
+              "description": "The library course: its item id or its slug (such as ai-2010-2026)."
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "description": "Reuse the same key with the same token only to retry one intended write. A different request under a used key answers 409.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[!-~]+$"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Slatebox-Confirm",
+            "required": false,
+            "description": "An agent's save that removes something, changes someone else's notes, rewrites many notes' text or widens access answers 409 confirmation_required. Once the person agrees, send the same request again (same Idempotency-Key) with this header set to details.confirmationId. It works once and expires after 10 minutes.",
+            "schema": {
+              "type": "string",
+              "pattern": "^cf_[A-Za-z0-9]{24}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "upgrade": {
+                    "type": "boolean",
+                    "default": false
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "A preview, or the answer to a repeated request with the same key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "item": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "slug": {
+                          "type": "string"
+                        },
+                        "title": {
+                          "type": "string"
+                        },
+                        "license": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "slug",
+                        "title"
+                      ]
+                    },
+                    "enrollment": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "version": {
+                          "type": "integer",
+                          "description": "The published version you take."
+                        },
+                        "latestVersion": {
+                          "type": "integer"
+                        },
+                        "at": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "description": "The step you were last on (resume here)."
+                        },
+                        "startedAt": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "completedAt": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "migratedFrom": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          },
+                          "description": "Projects made by the older Start course whose progress came over."
+                        },
+                        "seen": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "playUrl": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "version",
+                        "at"
+                      ]
+                    },
+                    "course": {
+                      "type": "object",
+                      "description": "The course record: title, minutes, badge, pass mark and path."
+                    },
+                    "script": {
+                      "type": "object",
+                      "description": "What the player plays: eras and steps (course-script v1). No answer keys."
+                    },
+                    "progress": {
+                      "type": "object",
+                      "description": "Your progress: required steps done, the next one, and the certificate once earned.",
+                      "properties": {
+                        "done": {
+                          "type": "integer"
+                        },
+                        "required": {
+                          "type": "integer"
+                        },
+                        "percent": {
+                          "type": "integer"
+                        },
+                        "complete": {
+                          "type": "boolean"
+                        },
+                        "next": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "credentialId": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "credential": {
+                          "type": [
+                            "object",
+                            "null"
+                          ]
+                        },
+                        "steps": {
+                          "type": "array",
+                          "items": {
+                            "type": "object"
+                          }
+                        }
+                      },
+                      "required": [
+                        "done",
+                        "required",
+                        "percent",
+                        "complete"
+                      ]
+                    },
+                    "answers": {
+                      "type": "object",
+                      "description": "Your own answers by interaction id (with the reveal or explanation once answered)."
+                    }
+                  },
+                  "required": [
+                    "item",
+                    "enrollment",
+                    "course",
+                    "script",
+                    "progress",
+                    "answers"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Read error.code: 400 invalid_request, 401 unauthorized, 403 insufficient_scope or forbidden, 404 not_found, 409 conflict, 429 rate_limited (see Retry-After).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/learning/courses/{itemId}/results": {
+      "get": {
+        "operationId": "getCourseResults",
+        "summary": "Course results",
+        "description": "For a library course's owner (its author; a server administrator for Slatebox's own courses): how many learners started and finished, per step how many reached it and the median time on it, per question the totals (poll and scale counts, how many predicted or answered right, era check pass rates), and each learner's place and answers under a label such as Learner 3, never a name or address. Reflections are private: only counted.",
+        "x-required-scope": "projects:read",
+        "x-slatebox": {
+          "action": "learn.courseResults",
+          "toolset": "learning",
+          "readOnly": true,
+          "destructive": false,
+          "idempotent": true,
+          "openWorld": false,
+          "confirm": false,
+          "principals": [
+            "person",
+            "agent"
+          ]
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "itemId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$",
+              "description": "The library course: its item id or its slug (such as ai-2010-2026)."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "item": {
+                      "type": "object"
+                    },
+                    "learners": {
+                      "type": "integer"
+                    },
+                    "completed": {
+                      "type": "integer"
+                    },
+                    "steps": {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      }
+                    },
+                    "people": {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      }
+                    },
+                    "script": {
+                      "type": "object",
+                      "description": "The script the totals are for (its choices label them). No answer keys."
+                    }
+                  },
+                  "required": [
+                    "item",
+                    "learners",
+                    "completed",
+                    "steps",
+                    "people"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Read error.code: 400 invalid_request, 401 unauthorized, 403 insufficient_scope or forbidden, 404 not_found, 409 conflict, 429 rate_limited (see Retry-After).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/learning/courses/{itemId}/steps/{stepId}": {
+      "post": {
+        "operationId": "markCourseStep",
+        "summary": "Open or leave a course step",
+        "description": "Tell the course you opened a step of its script (event open: it becomes where you resume) or left it (leave). Time on a step is counted on the server's clock; an exhibit open 20 seconds reads its lesson, and the overview's last chapter finishes its deck. Answers your progress.",
+        "x-required-scope": "projects:read",
+        "x-slatebox": {
+          "action": "learn.courseStep",
+          "toolset": "learning",
+          "readOnly": false,
+          "destructive": false,
+          "idempotent": false,
+          "openWorld": false,
+          "confirm": false,
+          "principals": [
+            "person",
+            "guest",
+            "agent"
+          ],
+          "modes": [
+            "save"
+          ],
+          "idempotency": "optional"
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "itemId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$",
+              "description": "The library course: its item id or its slug (such as ai-2010-2026)."
+            }
+          },
+          {
+            "in": "path",
+            "name": "stepId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$",
+              "description": "A step of the course script."
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "description": "Reuse the same key with the same token only to retry one intended write. A different request under a used key answers 409.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[!-~]+$"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Slatebox-Confirm",
+            "required": false,
+            "description": "An agent's save that removes something, changes someone else's notes, rewrites many notes' text or widens access answers 409 confirmation_required. Once the person agrees, send the same request again (same Idempotency-Key) with this header set to details.confirmationId. It works once and expires after 10 minutes.",
+            "schema": {
+              "type": "string",
+              "pattern": "^cf_[A-Za-z0-9]{24}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "event": {
+                    "type": "string",
+                    "enum": [
+                      "open",
+                      "leave"
+                    ],
+                    "default": "open"
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "A preview, or the answer to a repeated request with the same key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "stepId": {
+                      "type": "string"
+                    },
+                    "at": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "spentMs": {
+                      "type": "integer"
+                    },
+                    "progress": {
+                      "type": "object",
+                      "description": "Your progress: required steps done, the next one, and the certificate once earned.",
+                      "properties": {
+                        "done": {
+                          "type": "integer"
+                        },
+                        "required": {
+                          "type": "integer"
+                        },
+                        "percent": {
+                          "type": "integer"
+                        },
+                        "complete": {
+                          "type": "boolean"
+                        },
+                        "next": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "credentialId": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "credential": {
+                          "type": [
+                            "object",
+                            "null"
+                          ]
+                        },
+                        "steps": {
+                          "type": "array",
+                          "items": {
+                            "type": "object"
+                          }
+                        }
+                      },
+                      "required": [
+                        "done",
+                        "required",
+                        "percent",
+                        "complete"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "stepId",
+                    "progress"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Read error.code: 400 invalid_request, 401 unauthorized, 403 insufficient_scope or forbidden, 404 not_found, 409 conflict, 429 rate_limited (see Retry-After).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/learning/courses/{itemId}/steps/{stepId}/answer": {
+      "post": {
+        "operationId": "answerCourseStep",
+        "summary": "Answer a question in a course",
+        "description": "Answer a question in a course you are taking. poll: an option's index; confidence: 1 to the scale; predict: a choice's index (answers the reveal); check: a choice's index, or indexes for a multi question (answers right or not and the explanation, never the answer key); reflect: your words (private: the course's owner sees only that you wrote one); eraCheck: { placements } for the whole knowledge check, graded on the server (counts toward the certificate; an agent's answers are practice). Answering again replaces your answer.",
+        "x-required-scope": "projects:read",
+        "x-slatebox": {
+          "action": "learn.respond",
+          "toolset": "learning",
+          "readOnly": false,
+          "destructive": false,
+          "idempotent": false,
+          "openWorld": false,
+          "confirm": false,
+          "principals": [
+            "person",
+            "guest",
+            "agent"
+          ],
+          "modes": [
+            "save"
+          ],
+          "idempotency": "optional"
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "itemId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$",
+              "description": "The library course: its item id or its slug (such as ai-2010-2026)."
+            }
+          },
+          {
+            "in": "path",
+            "name": "stepId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$",
+              "description": "A step of the course script."
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "description": "Reuse the same key with the same token only to retry one intended write. A different request under a used key answers 409.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[!-~]+$"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Slatebox-Confirm",
+            "required": false,
+            "description": "An agent's save that removes something, changes someone else's notes, rewrites many notes' text or widens access answers 409 confirmation_required. Once the person agrees, send the same request again (same Idempotency-Key) with this header set to details.confirmationId. It works once and expires after 10 minutes.",
+            "schema": {
+              "type": "string",
+              "pattern": "^cf_[A-Za-z0-9]{24}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "answer": {
+                    "description": "An index, a list of indexes, your words, or { placements } for an era check.",
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 10
+                      },
+                      {
+                        "type": "array",
+                        "maxItems": 6,
+                        "items": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 10
+                        }
+                      },
+                      {
+                        "type": "string",
+                        "maxLength": 1200
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "placements": {
+                            "type": "array",
+                            "maxItems": 24,
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "cardId": {
+                                  "type": "string",
+                                  "maxLength": 64
+                                },
+                                "laneId": {
+                                  "type": "string",
+                                  "maxLength": 64
+                                },
+                                "index": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 64
+                                }
+                              },
+                              "required": [
+                                "cardId",
+                                "laneId"
+                              ],
+                              "additionalProperties": false
+                            }
+                          }
+                        },
+                        "required": [
+                          "placements"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "answer"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "A preview, or the answer to a repeated request with the same key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "stepId": {
+                      "type": "string"
+                    },
+                    "interactionId": {
+                      "type": "string"
+                    },
+                    "kind": {
+                      "type": "string"
+                    },
+                    "correct": {
+                      "type": [
+                        "boolean",
+                        "null"
+                      ]
+                    },
+                    "reveal": {
+                      "type": "string"
+                    },
+                    "explain": {
+                      "type": "string"
+                    },
+                    "score": {
+                      "type": "integer"
+                    },
+                    "max": {
+                      "type": "integer"
+                    },
+                    "percent": {
+                      "type": "integer"
+                    },
+                    "perQuestion": {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      }
+                    },
+                    "progress": {
+                      "type": "object",
+                      "description": "Your progress: required steps done, the next one, and the certificate once earned.",
+                      "properties": {
+                        "done": {
+                          "type": "integer"
+                        },
+                        "required": {
+                          "type": "integer"
+                        },
+                        "percent": {
+                          "type": "integer"
+                        },
+                        "complete": {
+                          "type": "boolean"
+                        },
+                        "next": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "credentialId": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "credential": {
+                          "type": [
+                            "object",
+                            "null"
+                          ]
+                        },
+                        "steps": {
+                          "type": "array",
+                          "items": {
+                            "type": "object"
+                          }
+                        }
+                      },
+                      "required": [
+                        "done",
+                        "required",
+                        "percent",
+                        "complete"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "stepId",
+                    "interactionId",
+                    "kind",
+                    "correct"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Read error.code: 400 invalid_request, 401 unauthorized, 403 insufficient_scope or forbidden, 404 not_found, 409 conflict, 429 rate_limited (see Retry-After).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/library": {
       "get": {
         "operationId": "listLibrary",

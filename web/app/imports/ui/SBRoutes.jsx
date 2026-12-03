@@ -74,6 +74,8 @@ const Trash = lazy(() => import('./pages/Trash'))
 // Slatebox Classes: a teacher's classes, a district's school rosters, a student's classes (server/roster)
 const Classes = lazy(() => import('./pages/Classes'))
 const LibraryItem = lazy(() => import('./pages/LibraryItem'))
+const CoursePlayer = lazy(() => import('./pages/CoursePlayer'))
+const CourseResults = lazy(() => import('./pages/CourseResults'))
 const MyLibrary = lazy(() => import('./pages/MyLibrary'))
 const LibraryReview = lazy(() => import('./pages/LibraryReview'))
 const LibraryIntegrationReview = lazy(() => import('./pages/LibraryIntegrationReview'))
@@ -293,6 +295,9 @@ export default function SBRoutes() {
         }
       />
       <Route path="/library/:slug" element={<LibraryItem />} />
+      {/* Taking a library course: the guided course player (enrolls; no copy) and, for its owner, the results */}
+      <Route path="/library/:slug/play" element={<CoursePlayer />} />
+      <Route path="/library/:slug/results" element={<PrivateRoute><CourseResults /></PrivateRoute>} />
       <Route path="/canvas/:id?/:nodeId?/:asEmbed?" element={<CanvasForSlate />} />
       <Route path="/ai/:prompt?" element={<PhoneViewGate><SlateCreateRoute /></PhoneViewGate>} />
       <Route path="/verify-email/:token" element={<VerifyEmail />} />

@@ -176,11 +176,15 @@ test("the server card follows typedTools: exec and describe only when typed tool
 // import_classroom_class, post_to_classroom, list_classroom_posts, send_classroom_grades, disconnect_classroom) added to the
 // 203; classroom.connect is the app's own page only (no route, no tool).
 // Restated (Google Classroom on the combined train, 2026-12-03): 231 tools, the 224 above with the seven classroom.* tools.
-test("the app's server card comes from the action registry: 231 tools, 6 prompts, as generated", async () => {
+// Restated (course player, 2026-12-03): 209 tools, six learn.* actions (enroll_in_course, get_enrolled_course,
+// mark_course_step, answer_course_step, get_course_results, list_my_enrollments) added to the 203.
+// Restated (course player on the combined train, 2026-12-03): 230 tools, the 224 above with the six course player actions.
+// Restated (course player on Classroom + the combined train, 2026-12-03): 237 tools, the 231 above with the six course player actions.
+test("the app's server card comes from the action registry: 237 tools, 6 prompts, as generated", async () => {
   const tools = renderExecTool(buildClientManifest(createAppRegistry()));
   const card = buildServerCard({ tools, version: "1.0", appOrigin: ORIGIN });
   const generated = JSON.parse(await readFile(new URL("../web/app/server/actions/generated/exec-tool.json", import.meta.url), "utf8"));
-  assert.equal(card.tools.length, 231);
+  assert.equal(card.tools.length, 237);
   assert.equal(card.prompts.length, 6);
   assert.equal(card.resources.length, 3);
   assert.equal(card.resourceTemplates.length, 2);

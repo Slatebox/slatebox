@@ -1,0 +1,222 @@
+// Taking a library course in the guided course player (Slatebox Learn v2), on every surface: the player (Meteor
+// methods over DDP), /api/v1, exec scripts, the MCP tools and the CLI. The rules are in server/learn/enrollments.mjs.
+//   learn.enroll          start (or pick up) a library course: an enrollment, never a copy
+//   learn.course          the course as you take it: the script, your place, your progress, your own answers
+//   learn.courseStep      you opened or left a step (the server times it; lessons read, the overview's last slide)
+//   learn.respond         your answer to a question in the course (polls, scales, predictions, checks, reflections,
+//                         era checks graded on the server)
+//   learn.courseResults   the course's owner: per step and per question totals, each learner under a label
+//   learn.myEnrollments   the library courses you are taking ("My learning")
+// Copy course (library.fork) stays the way to make a course of your own to edit.
+import { defineAction } from './registry.mjs'
+import { problem } from './errors.mjs'
+
+const TOOLSET = 'learning'
+const enrollmentsOf = (deps) => {
+  if (!deps.learn?.enrollments) throw problem(501, 'not_available', 'Courses are not available on this server.')
+  return deps.learn.enrollments
+}
+const asProblem = (error) => (error?.name === 'LearnError'
+  ? problem(error.status, error.code, error.message, error.details && { details: error.details, ...(error.details.retryAfter && { retryAfter: error.details.retryAfter }) })
+  : error)
+const run = async (fn) => {
+  try { return await fn() } catch (error) { throw asProblem(error) }
+}
+
+const itemIdInput = { type: 'string', minLength: 1, maxLength: 128, pattern: '^[A-Za-z0-9][A-Za-z0-9_-]*$', description: 'The library course: its item id or its slug (such as ai-2010-2026).' }
+const stepIdInput = { type: 'string', minLength: 1, maxLength: 64, pattern: '^[A-Za-z0-9][A-Za-z0-9_-]*$', description: 'A step of the course script.' }
+const progressOutput = {
+  type: 'object',
+  description: 'Your progress: required steps done, the next one, and the certificate once earned.',
+  properties: {
+    done: { type: 'integer' }, required: { type: 'integer' }, percent: { type: 'integer' }, complete: { type: 'boolean' }, next: { type: ['string', 'null'] },
+    credentialId: { type: ['string', 'null'] }, credential: { type: ['object', 'null'] }, steps: { type: 'array', items: { type: 'object' } },
+  },
+  required: ['done', 'required', 'percent', 'complete'],
+}
+const stateOutput = {
+  type: 'object',
+  properties: {
+    item: { type: 'object', properties: { id: { type: 'string' }, slug: { type: 'string' }, title: { type: 'string' }, license: { type: 'string' } }, required: ['id', 'slug', 'title'] },
+    enrollment: {
+      type: 'object',
+      properties: {
+        id: { type: 'string' }, version: { type: 'integer', description: 'The published version you take.' }, latestVersion: { type: 'integer' },
+        at: { type: ['string', 'null'], description: 'The step you were last on (resume here).' }, startedAt: { type: ['string', 'null'] }, completedAt: { type: ['string', 'null'] },
+        migratedFrom: { type: 'array', items: { type: 'string' }, description: 'Projects made by the older Start course whose progress came over.' },
+        seen: { type: 'array', items: { type: 'string' } }, playUrl: { type: ['string', 'null'] },
+      },
+      required: ['id', 'version', 'at'],
+    },
+    course: { type: 'object', description: 'The course record: title, minutes, badge, pass mark and path.' },
+    script: { type: 'object', description: 'What the player plays: eras and steps (course-script v1). No answer keys.' },
+    progress: progressOutput,
+    answers: { type: 'object', description: 'Your own answers by interaction id (with the reveal or explanation once answered).' },
+  },
+  required: ['item', 'enrollment', 'course', 'script', 'progress', 'answers'],
+}
+const off = { off: 'a learner\'s own place and answers in a course: kept to themselves', agentWrite: false }
+
+export const learnEnroll = defineAction({
+  id: 'learn.enroll',
+  title: 'Start a library course',
+  description:
+    'Start a course from the library, or pick it up where you left off: an enrollment tied to the course\'s published version, taken in the guided course player. Nothing is copied: the course\'s slates stay read-only, and your progress, answers and badge are your own records. upgrade: true moves you to the latest published version. To make a course of your own to change, copy it instead (library.fork). Guests may enroll; their progress comes with them when they sign up.',
+  toolset: TOOLSET,
+  kind: 'write',
+  scope: 'projects:read',
+  principals: ['person', 'guest', 'agent'],
+  changesNoSlate: true,
+  idempotent: true,
+  idempotency: 'optional',
+  replay: 'rerun',
+  successStatus: 200,
+  mounts: { ddp: true, http: { method: 'POST', path: '/learning/courses/{itemId}/enroll', operationId: 'enrollInCourse' } },
+  input: { type: 'object', properties: { itemId: itemIdInput, upgrade: { type: 'boolean', default: false } }, required: ['itemId'], additionalProperties: false },
+  output: stateOutput,
+  audit: off,
+  tool: { name: 'enroll_in_course', title: 'Start a library course', description: 'Start or resume a library course in the guided player. No copy is made; progress and answers are your own.' },
+  handler: (principal, input, { deps }) => run(() => enrollmentsOf(deps).enroll(principal, input)),
+})
+
+export const learnCourse = defineAction({
+  id: 'learn.course',
+  title: 'A course you are taking',
+  description: 'A library course as you take it: the script the player plays (chapters, exhibits with their cited papers and videos, questions), the step you were on, your progress and your own answers. Refused with not_enrolled before learn.enroll.',
+  toolset: TOOLSET,
+  kind: 'read',
+  scope: 'projects:read',
+  principals: ['person', 'guest', 'agent'],
+  mounts: { ddp: true, http: { method: 'GET', path: '/learning/courses/{itemId}', operationId: 'getEnrolledCourse' } },
+  input: { type: 'object', properties: { itemId: itemIdInput }, required: ['itemId'], additionalProperties: false },
+  output: stateOutput,
+  tool: { name: 'get_enrolled_course', title: 'Read a course you are taking', description: 'Read a library course you are enrolled in: its script, your place, progress and answers.' },
+  handler: (principal, input, { deps }) => run(() => enrollmentsOf(deps).state(principal, input)),
+})
+
+export const learnCourseStep = defineAction({
+  id: 'learn.courseStep',
+  title: 'Open or leave a course step',
+  description: 'Tell the course you opened a step of its script (event open: it becomes where you resume) or left it (leave). Time on a step is counted on the server\'s clock; an exhibit open 20 seconds reads its lesson, and the overview\'s last chapter finishes its deck. Answers your progress.',
+  toolset: TOOLSET,
+  kind: 'write',
+  scope: 'projects:read',
+  principals: ['person', 'guest', 'agent'],
+  changesNoSlate: true,
+  idempotency: 'optional',
+  replay: 'rerun',
+  successStatus: 200,
+  mounts: { ddp: true, http: { method: 'POST', path: '/learning/courses/{itemId}/steps/{stepId}', operationId: 'markCourseStep' } },
+  input: { type: 'object', properties: { itemId: itemIdInput, stepId: stepIdInput, event: { type: 'string', enum: ['open', 'leave'], default: 'open' } }, required: ['itemId', 'stepId'], additionalProperties: false },
+  output: { type: 'object', properties: { stepId: { type: 'string' }, at: { type: ['string', 'null'] }, spentMs: { type: 'integer' }, progress: progressOutput }, required: ['stepId', 'progress'] },
+  audit: off,
+  tool: { name: 'mark_course_step', title: 'Open a course step', description: 'Record that you opened or left a step of a course you are taking.' },
+  handler: (principal, input, { deps }) => run(() => enrollmentsOf(deps).step(principal, input)),
+})
+
+export const learnRespond = defineAction({
+  id: 'learn.respond',
+  title: 'Answer a question in a course',
+  description:
+    'Answer a question in a course you are taking. poll: an option\'s index; confidence: 1 to the scale; predict: a choice\'s index (answers the reveal); check: a choice\'s index, or indexes for a multi question (answers right or not and the explanation, never the answer key); reflect: your words (private: the course\'s owner sees only that you wrote one); eraCheck: { placements } for the whole knowledge check, graded on the server (counts toward the certificate; an agent\'s answers are practice). Answering again replaces your answer.',
+  toolset: TOOLSET,
+  kind: 'write',
+  scope: 'projects:read',
+  principals: ['person', 'guest', 'agent'],
+  changesNoSlate: true,
+  idempotency: 'optional',
+  replay: 'rerun',
+  successStatus: 200,
+  mounts: { ddp: true, http: { method: 'POST', path: '/learning/courses/{itemId}/steps/{stepId}/answer', operationId: 'answerCourseStep' } },
+  input: {
+    type: 'object',
+    properties: {
+      itemId: itemIdInput,
+      stepId: stepIdInput,
+      answer: {
+        description: 'An index, a list of indexes, your words, or { placements } for an era check.',
+        anyOf: [
+          { type: 'integer', minimum: 0, maximum: 10 },
+          { type: 'array', maxItems: 6, items: { type: 'integer', minimum: 0, maximum: 10 } },
+          { type: 'string', maxLength: 1200 },
+          {
+            type: 'object',
+            properties: { placements: { type: 'array', maxItems: 24, items: { type: 'object', properties: { cardId: { type: 'string', maxLength: 64 }, laneId: { type: 'string', maxLength: 64 }, index: { type: 'integer', minimum: 0, maximum: 64 } }, required: ['cardId', 'laneId'], additionalProperties: false } } },
+            required: ['placements'],
+            additionalProperties: false,
+          },
+        ],
+      },
+    },
+    required: ['itemId', 'stepId', 'answer'],
+    additionalProperties: false,
+  },
+  output: {
+    type: 'object',
+    properties: {
+      stepId: { type: 'string' }, interactionId: { type: 'string' }, kind: { type: 'string' }, correct: { type: ['boolean', 'null'] },
+      reveal: { type: 'string' }, explain: { type: 'string' }, score: { type: 'integer' }, max: { type: 'integer' }, percent: { type: 'integer' },
+      perQuestion: { type: 'array', items: { type: 'object' } }, progress: progressOutput,
+    },
+    required: ['stepId', 'interactionId', 'kind', 'correct'],
+  },
+  audit: off,
+  tool: { name: 'answer_course_step', title: 'Answer a course question', description: 'Answer a poll, scale, prediction, check, reflection or era check in a course you are taking.' },
+  handler: (principal, input, { deps }) => run(() => enrollmentsOf(deps).respond(principal, input)),
+})
+
+export const learnCourseResults = defineAction({
+  id: 'learn.courseResults',
+  title: 'Course results',
+  description: 'For a library course\'s owner (its author; a server administrator for Slatebox\'s own courses): how many learners started and finished, per step how many reached it and the median time on it, per question the totals (poll and scale counts, how many predicted or answered right, era check pass rates), and each learner\'s place and answers under a label such as Learner 3, never a name or address. Reflections are private: only counted.',
+  toolset: TOOLSET,
+  kind: 'read',
+  scope: 'projects:read',
+  principals: ['person', 'agent'],
+  mounts: { ddp: true, http: { method: 'GET', path: '/learning/courses/{itemId}/results', operationId: 'getCourseResults' } },
+  input: { type: 'object', properties: { itemId: itemIdInput }, required: ['itemId'], additionalProperties: false },
+  output: {
+    type: 'object',
+    properties: {
+      item: { type: 'object' }, learners: { type: 'integer' }, completed: { type: 'integer' },
+      steps: { type: 'array', items: { type: 'object' } }, people: { type: 'array', items: { type: 'object' } },
+      script: { type: 'object', description: 'The script the totals are for (its choices label them). No answer keys.' },
+    },
+    required: ['item', 'learners', 'completed', 'steps', 'people'],
+  },
+  tool: { name: 'get_course_results', title: 'Read course results', description: 'The owner of a library course reads how learners did: per step, per question and per learner (labels, never names).' },
+  handler: (principal, input, { deps }) => run(() => enrollmentsOf(deps).results(principal, input)),
+})
+
+export const learnMyEnrollments = defineAction({
+  id: 'learn.myEnrollments',
+  title: 'Library courses I am taking',
+  description: 'The library courses you are enrolled in, newest first: how many of their required steps you have done, whether you finished, and the address that resumes each in the player.',
+  toolset: TOOLSET,
+  kind: 'read',
+  scope: 'projects:read',
+  principals: ['person', 'guest', 'agent'],
+  mounts: { ddp: true, http: { method: 'GET', path: '/learning/courses', operationId: 'listMyEnrollments' } },
+  input: { type: 'object', properties: {}, additionalProperties: false },
+  output: {
+    type: 'object',
+    properties: {
+      courses: {
+        type: 'array',
+        items: {
+          type: 'object',
+          properties: {
+            itemId: { type: 'string' }, slug: { type: 'string' }, title: { type: 'string' }, version: { type: 'integer' }, done: { type: 'integer' }, required: { type: 'integer' },
+            percent: { type: 'integer' }, complete: { type: 'boolean' }, at: { type: ['string', 'null'] }, startedAt: { type: ['string', 'null'] }, updatedAt: { type: ['string', 'null'] }, url: { type: ['string', 'null'] },
+          },
+          required: ['itemId', 'slug', 'title', 'percent', 'complete'],
+        },
+      },
+    },
+    required: ['courses'],
+  },
+  tool: { name: 'list_my_enrollments', title: 'List library courses I am taking', description: 'List the library courses you are enrolled in, with progress and a resume link.' },
+  handler: (principal, _input, { deps }) => run(() => enrollmentsOf(deps).mine(principal)),
+})
+
+export default [learnEnroll, learnCourse, learnCourseStep, learnRespond, learnCourseResults, learnMyEnrollments]

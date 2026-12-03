@@ -13,6 +13,7 @@ import ArrowBackIcon from '@mui/icons-material/ArrowBack'
 import ContentCopyIcon from '@mui/icons-material/ContentCopy'
 import AddIcon from '@mui/icons-material/Add'
 import CallSplitIcon from '@mui/icons-material/CallSplit'
+import PlayArrowIcon from '@mui/icons-material/PlayArrow'
 import libraryApi from '../../api/client/library'
 import { categoryLabel } from '../../api/common/library-model.mjs'
 import LibraryStill, { rememberContent } from '../components/library/gallery/LibraryStill'
@@ -173,11 +174,15 @@ export default function LibraryItem() {
               {uses && <Typography variant="body2" color="text.secondary">{uses}</Typography>}
 
               {failure && <Alert severity="warning" sx={{ mt: 2 }}>{failure}</Alert>}
-              {phoneView && item.kind !== 'recipe' ? (
+              {phoneView && item.kind !== 'recipe' && item.kind !== 'course' ? (
                 <Typography color="text.secondary" sx={{ mt: 2.5 }} data-library-phone>Open this on a computer to use it.</Typography>
               ) : (<>
               <Stack direction={{ xs: 'column', sm: 'row', md: 'column', lg: 'row' }} spacing={1} sx={{ mt: 2.5 }}>
-                {item.kind === 'recipe' ? (
+                {item.kind === 'course' ? (<>
+                  {/* Start course enrolls and opens the guided player; the course's slates stay read-only */}
+                  <Button variant="contained" startIcon={<PlayArrowIcon />} onClick={() => navigate(`/library/${item.slug || item.id}/play`)} data-library-start-course>Start course</Button>
+                  {!phoneView && <Button variant="outlined" startIcon={<ContentCopyIcon />} onClick={() => use(null)} disabled={busy} data-library-copy-course>{busy ? 'Copying…' : 'Copy this course to edit it'}</Button>}
+                </>) : item.kind === 'recipe' ? (
                   <Button variant="contained" startIcon={<AddIcon />} onClick={() => navigate(recipeInstallPath(item.id))} data-library-use>Use this recipe</Button>
                 ) : item.kind === 'component' ? (
                   <Button variant="contained" startIcon={<AddIcon />} onClick={() => setPicking(true)} disabled={busy} data-library-use>{actionLabel(item.kind)}</Button>
@@ -197,7 +202,7 @@ export default function LibraryItem() {
                   : item.kind === 'component'
                     ? 'Branch off to change how it works by chatting with Slatebox, then share your version with the library.'
                     : item.kind === 'course'
-                      ? 'Start course makes a project of your own with every step, where your progress and badge are kept. Walk through the steps here first.'
+                      ? 'Start course opens a guided presentation with questions along the way; your progress, answers and badge are kept for you. Copy this course to edit it makes it a project of your own to change (CC BY 4.0).'
                       : 'Your copy is private to you until you share it.'}
               </Typography>
               </>)}

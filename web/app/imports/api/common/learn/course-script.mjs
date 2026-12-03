@@ -14,7 +14,7 @@
 //          muted on bg and bg2 at 4.5:1, accent on bg at 3:1 for large display type)
 //   Step   { id, kind, era, title, pathStepId?, credits?: [Credit], ...the kind's own fields }
 //
-//   chapter     { pathStepId (a present or read step), kicker, headline, body?, slateRef? }
+//   chapter     { pathStepId (a present or read step), kicker, headline, body?, hero?: { scene, alt }, slateRef? }
 //               An overview chapter. Reaching the last chapter of a present step counts as its deck's last slide.
 //   exhibit     { pathStepId (a read step), when, hero: { scene, alt } , artifacts: [Artifact] (1 to 8), quote?: Quote,
 //               whatChanged, whyItMattered, beforeAfter?: { before, after }, slateRef? }
@@ -222,6 +222,7 @@ function kindProblems(step, where, bad) {
       need(step.headline, SCRIPT_LIMITS.title, 'the headline')
       if (step.kicker !== undefined) need(step.kicker, 80, 'the kicker')
       if (step.body !== undefined) need(step.body, SCRIPT_LIMITS.text, 'the body')
+      if (step.hero !== undefined && (!plain(step.hero) || !text(step.hero.alt) || (!text(step.hero.scene) && !text(step.hero.image)))) bad('hero', `${where}: a chapter's hero is a kit scene or an image of our own, with alt text.`, id)
       break
     case 'exhibit': {
       if (!plain(step.hero) || !text(step.hero.alt) || (!text(step.hero.scene) && !text(step.hero.image))) bad('hero', `${where}: an exhibit has a hero (a kit scene or an image of our own) with alt text.`, id)
@@ -296,13 +297,18 @@ const indexIn = (choices, answer) => (typeof answer === 'number' ? answer : choi
 export const questionChoices = (question) => (question?.type === 'truefalse' ? ['True', 'False'] : [...(question?.choices || [])])
 
 /**
- * The script as the library publishes it (no answer, no reveal, no explanation) and what the server keeps apart:
+ * The script as the library publishes it (no answer, no reveal, no explanation, no check phrase) and what the server
+ * keeps apart:
  * { script, secrets: { [interactionId]: { kind, answer (index, or sorted indexes for multi), reveal?, explain? } } }.
  * Nothing is changed in place.
  */
 export function splitScript(script) {
   const secrets = {}
-  const steps = (script?.steps || []).map((step) => {
+  // a check phrase is for scripts/learn-course-sources.mjs (which reads the entry), never for the page
+  const uncheck = ({ check: _c, ...rest }) => rest
+  const steps = (script?.steps || []).map((raw) => {
+    const step = raw.kind === 'exhibit' ? { ...raw, artifacts: (raw.artifacts || []).map(uncheck), ...(raw.quote && { quote: uncheck(raw.quote) }) }
+      : raw.kind === 'artifact' && raw.artifact ? { ...raw, artifact: uncheck(raw.artifact) } : raw
     if (step.kind === 'predict') {
       const { answer, reveal, ...rest } = step
       secrets[step.interactionId] = { kind: 'predict', answer: indexIn(step.choices, answer), reveal: text(reveal) }
@@ -383,6 +389,11 @@ const SCENE_HINTS = [
   [/go |game|wins|beats|contest|challenge|jeopardy/i, 'growth-summit'],
   [/paper|learn|language|read|text/i, 'learning'],
 ]
+const CHAPTER_HEROES = [
+  { scene: 'growth-summit', alt: 'A path climbing toward a summit' },
+  { scene: 'learning', alt: 'Books stacked under a lamp' },
+  { scene: 'data-cloud', alt: 'Servers linked to a cloud' },
+]
 const sceneFor = (words) => SCENE_HINTS.find(([pattern]) => pattern.test(words))?.[1] || 'road-ahead'
 const ARTIFACT_HOSTS = [[/arxiv\.org/, 'paper'], [/nobelprize\.org/, 'record'], [/wikipedia\.org/, 'article'], [/\.gov|gov\.uk/, 'page']]
 const artifactType = (url) => ARTIFACT_HOSTS.find(([pattern]) => pattern.test(url))?.[1] || 'page'
@@ -419,6 +430,7 @@ export function scriptFromCourse(input) {
   out.push({
     id: 'open', kind: 'chapter', era: 'opening', title: course.title || 'Welcome', pathStepId: present?.stepId || firstLesson?.stepId,
     kicker: 'A Slatebox course', headline: course.title || 'Welcome', body: present?.intro || course.summary || '', ...(present && { slateRef: present.stepId }),
+    hero: { scene: 'road-ahead', alt: 'A road running toward a bright horizon' },
   })
   const exhibit = (step) => ({
     id: 'x-' + step.stepId, kind: 'exhibit', era: eraOf(step), title: step.title, pathStepId: step.stepId, slateRef: step.stepId, when: yearOf(step.when),
@@ -433,7 +445,7 @@ export function scriptFromCourse(input) {
   const groups = erasIn ? erasIn.map((era) => era.id) : ['course']
   for (const eraId of groups) {
     const era = eras.find((e) => e.id === eraId)
-    if (erasIn) out.push({ id: 'ch-' + eraId, kind: 'chapter', era: eraId, title: era.title, pathStepId: present.stepId, slateRef: present.stepId, kicker: era.span || era.title, headline: era.title })
+    if (erasIn) out.push({ id: 'ch-' + eraId, kind: 'chapter', era: eraId, title: era.title, pathStepId: present.stepId, slateRef: present.stepId, kicker: era.span || era.title, headline: era.title, hero: CHAPTER_HEROES[groups.indexOf(eraId) % CHAPTER_HEROES.length] })
     for (const step of steps) {
       if (step.kind === 'present' || eraOf(step) !== eraId) continue
       if (step.kind === 'read' && step.facts?.length) out.push(exhibit(step))
@@ -464,6 +476,29 @@ export const eraOfStep = (script, step) => (script?.eras || []).find((era) => er
 export function resumeIndex(script, at) {
   const i = (script?.steps || []).findIndex((step) => step.id === at)
   return i >= 0 ? i : 0
+}
+
+// ---- an era check answered in the player ---------------------------------------------------------------------------
+
+/** The questions of a quiz board as the player asks them: prompt, type, the columns' labels and the chips. */
+export function boardQuestions(board) {
+  const types = Object.fromEntries((board?.behaviour?.rules || []).find((rule) => rule.kind === 'answer')?.questions?.map((q) => [q.qid, q.type]) || [])
+  const label = Object.fromEntries((board?.cards || []).map((card) => [card.id, card.label]))
+  return (board?.quiz?.questions || []).map((q) => ({ ...q, type: types[q.qid] || 'single', chips: q.cards.map((id) => ({ id, label: label[id] || '' })) }))
+}
+
+/** The placements (the engine's answer shape) from the player's answers to each question. */
+export function placementsFrom(questions, answers) {
+  const out = []
+  for (const q of questions) {
+    const a = answers[q.qid]
+    if (a === undefined || a === null) continue
+    if (q.type === 'single' || q.type === 'truefalse') out.push({ cardId: q.cards[0], laneId: q.lanes[a], index: 0 })
+    else if (q.type === 'multi') a.forEach((j) => out.push({ cardId: q.cards[j], laneId: q.lanes[j], index: 0 }))
+    else if (q.type === 'order') a.forEach((cardId, k) => out.push({ cardId, laneId: q.lanes[k], index: 0 }))
+    else Object.entries(a).forEach(([cardId, k]) => { if (Number.isInteger(k)) out.push({ cardId, laneId: q.lanes[k], index: 0 }) })
+  }
+  return out
 }
 
 /** "Step 7 of 48". */

@@ -3134,6 +3134,154 @@ declare namespace slatebox.learn {
   }>;
 }
 
+declare namespace slatebox.learn {
+  /** A course you are taking. A library course as you take it: the script the player plays (chapters, exhibits with their cited papers and videos, questions), the step you were on, your progress and your own answers. Refused with not_enrolled before learn.enroll. @scope projects:read */
+  function course(input: {
+    /** The library course: its item id or its slug (such as ai-2010-2026). (1–128 characters) */
+    itemId: string;
+  }): Promise<{
+    item: {
+      id: string;
+      slug: string;
+      title: string;
+      license?: string;
+      [key: string]: unknown;
+    };
+    enrollment: {
+      id: string;
+      /** The published version you take. */
+      version: number;
+      latestVersion?: number;
+      /** The step you were last on (resume here). */
+      at: string | null;
+      startedAt?: string | null;
+      completedAt?: string | null;
+      /** Projects made by the older Start course whose progress came over. */
+      migratedFrom?: string[];
+      seen?: string[];
+      playUrl?: string | null;
+      [key: string]: unknown;
+    };
+    /** The course record: title, minutes, badge, pass mark and path. */
+    course: Record<string, unknown>;
+    /** What the player plays: eras and steps (course-script v1). No answer keys. */
+    script: Record<string, unknown>;
+    /** Your progress: required steps done, the next one, and the certificate once earned. */
+    progress: {
+      done: number;
+      required: number;
+      percent: number;
+      complete: boolean;
+      next?: string | null;
+      credentialId?: string | null;
+      credential?: Record<string, unknown> | null;
+      steps?: Array<Record<string, unknown>>;
+      [key: string]: unknown;
+    };
+    /** Your own answers by interaction id (with the reveal or explanation once answered). */
+    answers: Record<string, unknown>;
+    [key: string]: unknown;
+  }>;
+}
+
+declare namespace slatebox.learn {
+  /** Course results. For a library course's owner (its author; a server administrator for Slatebox's own courses): how many learners started and finished, per step how many reached it and the median time on it, per question the totals (poll and scale counts, how many predicted or answered right, era check pass rates), and each learner's place and answers under a label such as Learner 3, never a name or address. Reflections are private: only counted. @scope projects:read */
+  function courseResults(input: {
+    /** The library course: its item id or its slug (such as ai-2010-2026). (1–128 characters) */
+    itemId: string;
+  }): Promise<{
+    item: Record<string, unknown>;
+    learners: number;
+    completed: number;
+    steps: Array<Record<string, unknown>>;
+    people: Array<Record<string, unknown>>;
+    /** The script the totals are for (its choices label them). No answer keys. */
+    script?: Record<string, unknown>;
+    [key: string]: unknown;
+  }>;
+}
+
+declare namespace slatebox.learn {
+  /** Open or leave a course step. Tell the course you opened a step of its script (event open: it becomes where you resume) or left it (leave). Time on a step is counted on the server's clock; an exhibit open 20 seconds reads its lesson, and the overview's last chapter finishes its deck. Answers your progress. @scope projects:read */
+  function courseStep(input: {
+    /** The library course: its item id or its slug (such as ai-2010-2026). (1–128 characters) */
+    itemId: string;
+    /** A step of the course script. (1–64 characters) */
+    stepId: string;
+    /** (default "open") */
+    event?: "open" | "leave";
+  }): Promise<({
+    stepId: string;
+    at?: string | null;
+    spentMs?: number;
+    /** Your progress: required steps done, the next one, and the certificate once earned. */
+    progress: {
+      done: number;
+      required: number;
+      percent: number;
+      complete: boolean;
+      next?: string | null;
+      credentialId?: string | null;
+      credential?: Record<string, unknown> | null;
+      steps?: Array<Record<string, unknown>>;
+      [key: string]: unknown;
+    };
+    [key: string]: unknown;
+  }) & { mode: "save" }>;
+}
+
+declare namespace slatebox.learn {
+  /** Start a library course. Start a course from the library, or pick it up where you left off: an enrollment tied to the course's published version, taken in the guided course player. Nothing is copied: the course's slates stay read-only, and your progress, answers and badge are your own records. upgrade: true moves you to the latest published version. To make a course of your own to change, copy it instead (library.fork). Guests may enroll; their progress comes with them when they sign up. @scope projects:read @idempotent */
+  function enroll(input: {
+    /** The library course: its item id or its slug (such as ai-2010-2026). (1–128 characters) */
+    itemId: string;
+    /** (default false) */
+    upgrade?: boolean;
+  }): Promise<({
+    item: {
+      id: string;
+      slug: string;
+      title: string;
+      license?: string;
+      [key: string]: unknown;
+    };
+    enrollment: {
+      id: string;
+      /** The published version you take. */
+      version: number;
+      latestVersion?: number;
+      /** The step you were last on (resume here). */
+      at: string | null;
+      startedAt?: string | null;
+      completedAt?: string | null;
+      /** Projects made by the older Start course whose progress came over. */
+      migratedFrom?: string[];
+      seen?: string[];
+      playUrl?: string | null;
+      [key: string]: unknown;
+    };
+    /** The course record: title, minutes, badge, pass mark and path. */
+    course: Record<string, unknown>;
+    /** What the player plays: eras and steps (course-script v1). No answer keys. */
+    script: Record<string, unknown>;
+    /** Your progress: required steps done, the next one, and the certificate once earned. */
+    progress: {
+      done: number;
+      required: number;
+      percent: number;
+      complete: boolean;
+      next?: string | null;
+      credentialId?: string | null;
+      credential?: Record<string, unknown> | null;
+      steps?: Array<Record<string, unknown>>;
+      [key: string]: unknown;
+    };
+    /** Your own answers by interaction id (with the reveal or explanation once answered). */
+    answers: Record<string, unknown>;
+    [key: string]: unknown;
+  }) & { mode: "save" }>;
+}
+
 declare namespace slatebox.learn.exercise {
   /** End a group exercise. The facilitator ends the exercise. Everyone who joined and took part (an idea, a dot or a card moved on its board while it ran) is credited with the step in the course; someone who joined and did nothing is not. debrief true adds a note to the slate: how many took part and what was chosen most. Ending it again changes nothing. @scope projects:write @idempotent */
   function close(input: {
@@ -3901,6 +4049,28 @@ declare namespace slatebox.learn {
 }
 
 declare namespace slatebox.learn {
+  /** Library courses I am taking. The library courses you are enrolled in, newest first: how many of their required steps you have done, whether you finished, and the address that resumes each in the player. @scope projects:read */
+  function myEnrollments(input: Record<string, unknown>): Promise<{
+    courses: Array<{
+      itemId: string;
+      slug: string;
+      title: string;
+      version?: number;
+      done?: number;
+      required?: number;
+      percent: number;
+      complete: boolean;
+      at?: string | null;
+      startedAt?: string | null;
+      updatedAt?: string | null;
+      url?: string | null;
+      [key: string]: unknown;
+    }>;
+    [key: string]: unknown;
+  }>;
+}
+
+declare namespace slatebox.learn {
   /** Course progress. A project's course and your place in it: every step (with the address that opens it in learn mode), which are done, your highest score on each knowledge check, how many of the required steps are done, the next step and whether you completed it. A step is done: a lesson (read) once open 20 seconds in learn mode with every drill-in under it opened; an overview (present) once its deck reached the last slide; a check once an attempt of your own (never an agent's practice) scored at least its pass mark; an exercise once you were credited. Anyone who may open the project; linkKey for a project opened by link. @scope projects:read */
   function progress(input: {
     /** A project (a drive) or one of its folders. (1–64 characters) */
@@ -4113,6 +4283,52 @@ declare namespace slatebox.learn {
     totals: Record<string, unknown>;
     [key: string]: unknown;
   }>;
+}
+
+declare namespace slatebox.learn {
+  /** Answer a question in a course. Answer a question in a course you are taking. poll: an option's index; confidence: 1 to the scale; predict: a choice's index (answers the reveal); check: a choice's index, or indexes for a multi question (answers right or not and the explanation, never the answer key); reflect: your words (private: the course's owner sees only that you wrote one); eraCheck: { placements } for the whole knowledge check, graded on the server (counts toward the certificate; an agent's answers are practice). Answering again replaces your answer. @scope projects:read */
+  function respond(input: {
+    /** The library course: its item id or its slug (such as ai-2010-2026). (1–128 characters) */
+    itemId: string;
+    /** A step of the course script. (1–64 characters) */
+    stepId: string;
+    /** An index, a list of indexes, your words, or { placements } for an era check. */
+    answer: number | number[] | string | {
+      /** (at most 24 items) */
+      placements: Array<{
+        /** (at most 64 characters) */
+        cardId: string;
+        /** (at most 64 characters) */
+        laneId: string;
+        /** (0 to 64) */
+        index?: number;
+      }>;
+    };
+  }): Promise<({
+    stepId: string;
+    interactionId: string;
+    kind: string;
+    correct: boolean | null;
+    reveal?: string;
+    explain?: string;
+    score?: number;
+    max?: number;
+    percent?: number;
+    perQuestion?: Array<Record<string, unknown>>;
+    /** Your progress: required steps done, the next one, and the certificate once earned. */
+    progress?: {
+      done: number;
+      required: number;
+      percent: number;
+      complete: boolean;
+      next?: string | null;
+      credentialId?: string | null;
+      credential?: Record<string, unknown> | null;
+      steps?: Array<Record<string, unknown>>;
+      [key: string]: unknown;
+    };
+    [key: string]: unknown;
+  }) & { mode: "save" }>;
 }
 
 declare namespace slatebox.learn {

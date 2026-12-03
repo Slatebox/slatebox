@@ -34,9 +34,10 @@ import { BUILD_FEATURE, createCourseBuilder } from './builder.mjs'
 import { createLearnSessions } from './sessions.mjs'
 import { createSlateIO } from './slate-io.mjs'
 import { createCourseStarter, seedCoursePack } from './course-pack.mjs'
+import { createEnrollments } from './enrollments.mjs'
 import { setLibraryCourses } from '../library/course-hooks.mjs'
 import { applyPlanToJSON } from 'slateboxjs/operations'
-import { validateWorkshop } from 'slateboxjs/workshops/model'
+import { validateWorkshop, gradeQuiz, readPlacements } from 'slateboxjs/workshops/model'
 import { catalogSamples } from 'slateboxjs/workshops/samples'
 import req from '../methods/ai/req'
 import { runAIAction } from '../metering/context.mjs'
@@ -61,6 +62,10 @@ export const LearnBuild = new Mongo.Collection('learnBuild')
 export const LearnSessions = new Mongo.Collection('learnSessions')
 // The library's courses (course-pack.mjs): each version's answers and exercise injects, never in the library version
 export const LearnCoursePacks = new Mongo.Collection('learnCoursePacks')
+// Taking a library course in the guided player (enrollments.mjs): one enrollment per learner per course, and their
+// answers to the questions in it (never on a slate: a course's slates are read-only to learners)
+export const LearnEnrollments = new Mongo.Collection('learnEnrollments')
+export const LearnResponses = new Mongo.Collection('learnResponses')
 
 const keys = createLearnKeys({ collection: LearnKeys.rawCollection() })
 const attempts = createLearnAttempts({ collection: LearnAttempts.rawCollection() })
@@ -200,11 +205,30 @@ export const learn = {
    */
   async claimGuest(guestId, userId) {
     const moved = await attempts.claimGuest(guestId, userId)
+    await learn.enrollments.claimGuest(guestId, userId)
     const total = moved + (await progress.claimGuest(guestId, userId))
     if (total) await learn.courses.certifyPending(userId)
     return total
   },
 }
+
+// Start course in the library: an enrollment, played in the guided course player (no copy). Copy course stays
+// library.fork (connectLibrary below).
+learn.enrollments = createEnrollments({
+  enrollments: LearnEnrollments.rawCollection(),
+  responses: LearnResponses.rawCollection(),
+  items: LibraryItems.rawCollection(),
+  versions: LibraryVersions.rawCollection(),
+  secrets: LearnCoursePacks.rawCollection(),
+  progress,
+  attempts,
+  certificates,
+  buildStore: LearnBuild.rawCollection(),
+  grade: { read: readPlacements, quiz: gradeQuiz },
+  // read when called: the library's Meteor side loads its own dependencies
+  isReviewer: async (userId) => Boolean(userId) && (await import('../library/meteor')).isLibraryReviewer(userId),
+  appOrigin,
+})
 
 learn.builder = createCourseBuilder({
   suggestions: CourseSuggestions.rawCollection(),
@@ -272,6 +296,13 @@ indexed(LearnAttempts.rawCollection().createIndex({ guestId: 1 }, { sparse: true
 indexed(LearnProgress.rawCollection().createIndex({ userId: 1 }, { sparse: true }))
 indexed(LearnProgress.rawCollection().createIndex({ guestId: 1 }, { sparse: true }))
 indexed(LearnProgress.rawCollection().createIndex({ projectId: 1 }))
+// enrollments by learner (My learning) and by course (its owner's results); answers by enrollment and by course
+indexed(LearnEnrollments.rawCollection().createIndex({ userId: 1 }, { sparse: true }))
+indexed(LearnEnrollments.rawCollection().createIndex({ guestId: 1 }, { sparse: true }))
+indexed(LearnEnrollments.rawCollection().createIndex({ itemId: 1 }))
+indexed(LearnResponses.rawCollection().createIndex({ enrollmentId: 1 }))
+indexed(LearnResponses.rawCollection().createIndex({ itemId: 1 }))
+indexed(LearnResponses.rawCollection().createIndex({ userId: 1 }, { sparse: true }))
 indexed(certificateStore.ensureIndexes())
 indexed(LearnAssignments.rawCollection().createIndex({ projectId: 1 }))
 indexed(LearnAssignments.rawCollection().createIndex({ 'assignee.userId': 1 }, { sparse: true }))
@@ -305,6 +336,7 @@ addRemovalHooks({
     await LearnAttempts.rawCollection().deleteMany({ $or: [{ userId }, { guestId: userId }] })
     await LearnKeys.rawCollection().updateMany({ updatedBy: userId }, { $set: { updatedBy: null } })
     await progress.removeLearner(userId)
+    await learn.enrollments.removeLearner(userId)
     await assignments.removeLearner(userId)
     // their part in group exercises (counts, a role) goes; the runs stay for everyone else
     await LearnSessions.rawCollection().updateMany({ [`participants.${userId}`]: { $exists: true } }, { $unset: { [`participants.${userId}`]: '', [`roles.${userId}`]: '' } })

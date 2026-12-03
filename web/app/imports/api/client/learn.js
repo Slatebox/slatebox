@@ -1,5 +1,6 @@
 import { Meteor } from 'meteor/meteor'
 import { Random } from 'meteor/random'
+import createAnonymousUser from './createAnonymousUser'
 
 // Courses from the browser (Slatebox Learn): one thin wrapper per learn.* course action
 // (server/actions/learn-courses.mjs), the same handlers and checks that tokens, exec, the MCP server and the CLI reach.
@@ -23,7 +24,31 @@ export function recalledLearning() {
 /** The address that opens a step's slate in learn mode. */
 export const learnPath = (shareId, projectId) => `/canvas/${shareId}?learn=${encodeURIComponent(projectId)}`
 
+// Taking a library course (the guided player) needs someone: a visitor becomes a guest first, as copying a slate does.
+async function asSomeone() {
+  if (!Meteor.userId()) await createAnonymousUser()
+}
+
 const learnApi = {
+  // Library courses in the guided course player (learn-enroll.mjs): enroll (never a copy), the course as you take it,
+  // a step opened or left, an answer, the owner's results and the courses you are taking.
+  player: {
+    /** @param {{itemId: string, upgrade?: boolean}} input  @returns {Promise<object>} the course as you take it */
+    enroll: async (input) => {
+      await asSomeone()
+      return once('learn.enroll', input)
+    },
+    /** @param {{itemId: string}} input */
+    course: (input) => call('learn.course', input),
+    /** @param {{itemId: string, stepId: string, event?: 'open'|'leave'}} input */
+    step: (input) => call('learn.courseStep', input),
+    /** @param {{itemId: string, stepId: string, answer: any}} input */
+    respond: (input) => once('learn.respond', input),
+    /** @param {{itemId: string}} input */
+    results: (input) => call('learn.courseResults', input),
+    /** @returns {Promise<{courses: object[]}>} */
+    mine: () => call('learn.myEnrollments', {}),
+  },
   /** @param {{projectId: string, linkKey?: string}} input  @returns {Promise<{course, progress}>} */
   progress: (input) => call('learn.progress', input),
   /** @param {{projectId: string, stepId: string, event?: 'open'|'stay'|'lastSlide', linkKey?: string}} input */
