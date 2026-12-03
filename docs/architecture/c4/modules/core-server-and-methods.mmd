@@ -1,19 +1,19 @@
-%% slatebox:222a4f04b3 rev:34 hash:ca4913fbae58a7f8
+%% slatebox:222a4f04b3 rev:36 hash:c282022065508e98
 flowchart LR
-  ga_53ynn4ypeisi["Modules: Core Server and Methods<br>As of Slatebox/slatebox @ e796bbb<br>Core Server and Methods: Runs the main Meteor server with core methods, actions and shared server utilities for boards, projects and everyday app features. Each box is one area of its code, with what it holds, and links to its folder on GitHub.<br>28 smaller folders are shown together as one box.<br>Not drawn: more imports between these folders.<br>Icons from Noun Project (public domain): Cloud by Khulqi Rosyid, Package by zahrotul fuadah, code by BlockSurvey, hierarchy by Stephen Copinger.<br>Up: Components: Application Server ›"]
+  ga_53ynn4ypeisi["Modules: Core Server and Methods<br>As of Slatebox/slatebox @ e796bbb<br>Core Server and Methods: Runs the main Meteor server with core methods, actions and shared server utilities for boards, projects and everyday app features. Each box is one area of its code, with what it holds, and links to its folder on GitHub.<br>29 smaller folders are shown together as one box.<br>Not drawn: more imports between these folders.<br>Icons from Noun Project (public domain): Cloud by Khulqi Rosyid, Package by zahrotul fuadah, Server by YOSHA, code by BlockSurvey, hierarchy by Stephen Copinger.<br>Up: Components: Application Server ›"]
   subgraph ga_wbw7k6mtdy5v["Core Server and Methods"]
-    ga_3yhfxbalt6gw["Board Component Library<br>Component drafts board edits counters"]
-    ga_3zxk6vts7r4q["Shapes<br>Shape search library generation service"]
-    ga_65yqnd6r36cv["Main Server Features<br>Tokens billing uploads webhooks health"]
-    ga_ask36gfqnjf3["Feedback<br>User feedback intake screenshots relay"]
-    ga_djsavcbrnuw3["+28 more folders"]
-    ga_hbjomjwo7mpv[/"Projects<br>Project access organization placement logic"/]
-    ga_johgkfms55ny["Interview Talk Tiles<br>Interviews talks tiles startup content"]
-    ga_mukiwp2qtj4t["Shared code<br>Accounts signing CDN export utilities"]
-    ga_n52f2xmds7j4["Admin<br>Admin dashboards usage unlinked…"]
-    ga_vrk3lsoyo4xn["Rooms<br>Live rooms questions voting feed"]
-    ga_yciwpmsgod5l[/"Core App Methods<br>Business canvas emails billing methods"/]
-    ga_yzzmkkfehe3i["External API Actions<br>Account agent AI API actions"]
+    ga_3tqulkn7xqmy("Migrations<br>Scheduled data migrations and index changes")
+    ga_3yhfxbalt6gw["Library Components<br>Component drafts, counters and board edits"]
+    ga_3zxk6vts7r4q["Shapes<br>Shape search, library and generation"]
+    ga_65yqnd6r36cv["Core Server<br>Core server features, billing and routes"]
+    ga_djsavcbrnuw3["+29 more folders"]
+    ga_hbjomjwo7mpv[/"Projects<br>Project access, hosting and organization"/]
+    ga_johgkfms55ny["Server Startup<br>Interviews, talks, tiles and site counts"]
+    ga_mukiwp2qtj4t["Shared code<br>Shared utilities, accounts and AWS helpers"]
+    ga_n52f2xmds7j4["Admin<br>Admin dashboards, usage and subscriptions"]
+    ga_vrk3lsoyo4xn["Rooms<br>Room joining, questions and live feeds"]
+    ga_yciwpmsgod5l[/"Server Methods<br>Core methods for business and collaboration"/]
+    ga_yzzmkkfehe3i["Server Actions<br>API actions, exports and client endpoints"]
   end
   ga_65yqnd6r36cv <-->|"uses / reads and writes"| ga_djsavcbrnuw3
   ga_65yqnd6r36cv -->|"uses"| ga_mukiwp2qtj4t
@@ -28,11 +28,11 @@ flowchart LR
   ga_yzzmkkfehe3i -->|"calls"| ga_hbjomjwo7mpv
   ga_yzzmkkfehe3i -->|"uses"| ga_mukiwp2qtj4t
   ga_yzzmkkfehe3i <-->|"calls"| ga_yciwpmsgod5l
+  click ga_3tqulkn7xqmy "https://github.com/Slatebox/slatebox/tree/main/web/app/server/migrations" _blank
   click ga_3yhfxbalt6gw "https://github.com/Slatebox/slatebox/tree/main/web/app/server/library" _blank
   click ga_3zxk6vts7r4q "https://github.com/Slatebox/slatebox/tree/main/web/app/server/shapes" _blank
   click ga_53ynn4ypeisi "https://app.slatebox.com/canvas/376a4b7f2e" _blank
   click ga_65yqnd6r36cv "https://github.com/Slatebox/slatebox/tree/main/web/app/server" _blank
-  click ga_ask36gfqnjf3 "https://github.com/Slatebox/slatebox/tree/main/web/app/server/feedback" _blank
   click ga_djsavcbrnuw3 "https://github.com/Slatebox/slatebox/tree/main/web/app" _blank
   click ga_hbjomjwo7mpv "https://github.com/Slatebox/slatebox/tree/main/web/app/server/projects" _blank
   click ga_johgkfms55ny "https://github.com/Slatebox/slatebox/tree/main/web/app/server/start" _blank

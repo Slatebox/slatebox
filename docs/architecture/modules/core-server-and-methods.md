@@ -13,18 +13,18 @@ Runs the main Meteor server with core methods, actions and shared server utiliti
 ```mermaid
 flowchart LR
   subgraph ga_wbw7k6mtdy5v["Core Server and Methods"]
-    ga_3yhfxbalt6gw["Board Component Library<br>Component drafts board edits counters"]
-    ga_3zxk6vts7r4q["Shapes<br>Shape search library generation service"]
-    ga_65yqnd6r36cv["Main Server Features<br>Tokens billing uploads webhooks health"]
-    ga_ask36gfqnjf3["Feedback<br>User feedback intake screenshots relay"]
-    ga_djsavcbrnuw3["+28 more folders"]
-    ga_hbjomjwo7mpv[/"Projects<br>Project access organization placement logic"/]
-    ga_johgkfms55ny["Interview Talk Tiles<br>Interviews talks tiles startup content"]
-    ga_mukiwp2qtj4t["Shared code<br>Accounts signing CDN export utilities"]
-    ga_n52f2xmds7j4["Admin<br>Admin dashboards usage unlinked…"]
-    ga_vrk3lsoyo4xn["Rooms<br>Live rooms questions voting feed"]
-    ga_yciwpmsgod5l[/"Core App Methods<br>Business canvas emails billing methods"/]
-    ga_yzzmkkfehe3i["External API Actions<br>Account agent AI API actions"]
+    ga_3tqulkn7xqmy("Migrations<br>Scheduled data migrations and index changes")
+    ga_3yhfxbalt6gw["Library Components<br>Component drafts, counters and board edits"]
+    ga_3zxk6vts7r4q["Shapes<br>Shape search, library and generation"]
+    ga_65yqnd6r36cv["Core Server<br>Core server features, billing and routes"]
+    ga_djsavcbrnuw3["+29 more folders"]
+    ga_hbjomjwo7mpv[/"Projects<br>Project access, hosting and organization"/]
+    ga_johgkfms55ny["Server Startup<br>Interviews, talks, tiles and site counts"]
+    ga_mukiwp2qtj4t["Shared code<br>Shared utilities, accounts and AWS helpers"]
+    ga_n52f2xmds7j4["Admin<br>Admin dashboards, usage and subscriptions"]
+    ga_vrk3lsoyo4xn["Rooms<br>Room joining, questions and live feeds"]
+    ga_yciwpmsgod5l[/"Server Methods<br>Core methods for business and collaboration"/]
+    ga_yzzmkkfehe3i["Server Actions<br>API actions, exports and client endpoints"]
   end
   ga_65yqnd6r36cv <-->|"uses / reads and writes"| ga_djsavcbrnuw3
   ga_65yqnd6r36cv -->|"uses"| ga_mukiwp2qtj4t
@@ -40,6 +40,6 @@ flowchart LR
   ga_yzzmkkfehe3i -->|"uses"| ga_mukiwp2qtj4t
   ga_yzzmkkfehe3i <-->|"calls"| ga_yciwpmsgod5l
 
-  ga_3yhfxbalt6gw ~~~ ga_3zxk6vts7r4q
-  ga_ask36gfqnjf3 ~~~ ga_johgkfms55ny
+  ga_3tqulkn7xqmy ~~~ ga_3yhfxbalt6gw
+  ga_3zxk6vts7r4q ~~~ ga_johgkfms55ny
 ```
