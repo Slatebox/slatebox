@@ -92,8 +92,10 @@ Each certificate is also an **Open Badges 3.0 credential** (a W3C Verifiable Cre
 proof (Cloud: `did:web:slatebox.com`; see `docs/credentials-signing.md`). Its achievement is the course's badge: name,
 description, criteria, the badge art (an SVG `data:` image), the course `version` and its `contentHash`
 (`otherIdentifier`, `ext:CourseContentHash`). The learner is named by a salted hash of their email address
-(`sha256$` + SHA-256 of address + salt, as OB 3.0 recommends), a DID when their account has one, and the name `/verify`
-shows. The record and the credential point at each other: the record keeps the credential's id (outside its hash), and
+(`sha256$` + SHA-256 of address + salt, as OB 3.0 recommends) and the name `/verify` shows; never a DID from the
+profile (a browser writes its own profile, so it proves nothing). A student account under 13, or of unknown age, gets
+the record alone and no signed credential. Revoking sets the credential's status-list bit even while the server has no
+signing key. The record and the credential point at each other: the record keeps the credential's id (outside its hash), and
 the credential's evidence is the record's `/verify` address, hash and place in the chain. An agent's request never
 earns one: not a check an agent took, and not a step an agent marked seen (the learner opens it themselves to count it).
 

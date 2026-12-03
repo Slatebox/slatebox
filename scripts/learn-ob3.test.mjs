@@ -299,3 +299,61 @@ test('no signing key: the certificate is the record alone, and the learner gets 
   // someone else reading it never issues it
   assert.equal((await t.vcCollections.credentials.find({}).toArray()).length, 1)
 })
+
+// Review of the signed certificates (2026-12-03): the subject, students, and revocation without a key or mid-issue.
+test('the subject never carries a DID from the profile: a browser writes its own profile, so it is unproven', async () => {
+  const t = await world()
+  await t.w.users.updateOne({ _id: 'hal' }, { $set: { 'profile.did': 'did:web:someone-else.example' } })
+  await t.run(t.person('ana'), 'projects.share', { projectId: t.projectId, userId: 'hal', role: 'viewer' })
+  await t.read(t.person('hal'))
+  const after = await t.submit(t.person('hal'), 2)
+  const { certificate } = await t.run(t.person('hal'), 'learn.getCertificate', { certificateId: after.credential.certificateId })
+  assert.equal(certificate.credentialJson.credentialSubject.id, undefined)
+  assert.ok(!JSON.stringify(certificate.credentialJson).includes('someone-else.example'))
+})
+
+test('a student under 13 (or of unknown age) gets the record alone, never a signed credential; a student 13 or over gets one', async () => {
+  for (const [ageBand, signed] of [['under13', false], ['unknown', false], [undefined, false], ['13-17', true]]) {
+    const t = await world()
+    await t.w.users.updateOne({ _id: 'hal' }, { $set: { classroom: { student: true, source: 'clever', ...(ageBand && { ageBand }) } } })
+    await t.run(t.person('ana'), 'projects.share', { projectId: t.projectId, userId: 'hal', role: 'viewer' })
+    await t.read(t.person('hal'))
+    const after = await t.submit(t.person('hal'), 2)
+    assert.equal(after.credential.issuedNow, true, String(ageBand))
+    const { certificate } = await t.run(t.person('hal'), 'learn.getCertificate', { certificateId: after.credential.certificateId })
+    assert.equal(Boolean(certificate.credential), signed, String(ageBand))
+    assert.equal((await t.vcCollections.credentials.find({}).toArray()).length, signed ? 1 : 0, String(ageBand))
+  }
+})
+
+test('revoking with the signing key off still sets the credential\'s bit, so every verifier sees it once the key is back', async () => {
+  const { t, id } = await certified()
+  const keyRing = t.ring.current
+  t.ring.current = null
+  await t.run(t.person('ana'), 'learn.revokeCertificate', { certificateId: id })
+  t.ring.current = keyRing
+  const { certificate } = await t.run(t.person('hal'), 'learn.getCertificate', { certificateId: id })
+  assert.deepEqual([certificate.revoked, certificate.credentialCheck.ok, certificate.credentialCheck.revoked], [true, false, true])
+  const stored = await t.vcCollections.credentials.findOne({ _id: certificate.credential.id })
+  assert.ok(stored.revokedAt)
+})
+
+test('a certificate revoked while its credential is being issued has that credential revoked too', async () => {
+  const { t, id } = await certified({ signing: false })
+  t.ring.current = (await import('../web/app/server/credentials/keys.mjs')).createKeyRing({ current: TEST_KEY })
+  const issue = t.credentials.issueCredential
+  t.credentials.issueCredential = async (input) => {
+    await t.run(t.person('ana'), 'learn.revokeCertificate', { certificateId: id })
+    return issue(input)
+  }
+  // the read that raced the revoke links nothing; the next read says revoked, with no live credential
+  assert.equal((await t.run(t.person('hal'), 'learn.getCertificate', { certificateId: id })).certificate.credential, null)
+  t.credentials.issueCredential = issue
+  const { certificate } = await t.run(t.person('hal'), 'learn.getCertificate', { certificateId: id })
+  assert.equal(certificate.revoked, true)
+  assert.equal(certificate.credential, null)
+  const made = await t.vcCollections.credentials.find({}).toArray()
+  assert.equal(made.length, 1)
+  assert.ok(made[0].revokedAt, 'the credential issued meanwhile is revoked')
+  assert.equal((await t.credentials.verifyCredential(made[0].credential)).revoked, true)
+})
