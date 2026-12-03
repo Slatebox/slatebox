@@ -150,7 +150,7 @@ import SlateWelcome from '../components/SlateWelcome'
 import SlateLoading from '../components/SlateLoading'
 import useMinimapWhenNeeded from '../common/useMinimapWhenNeeded'
 import usePhoneView from '../common/usePhoneView'
-import { PHONE_CANVAS_EDIT_WELCOME, PHONE_CANVAS_WELCOME, phoneCanvasMode, readPhoneEditing, writePhoneEditing } from '../common/phoneView.mjs'
+import { PHONE_CANVAS_EDIT_WELCOME, PHONE_CANVAS_WELCOME, PHONE_NOTE_LIMITS, phoneCanvasMode, readPhoneEditing, writePhoneEditing } from '../common/phoneView.mjs'
 import PhoneModeButton from '../components/PhoneModeButton'
 import addNote from '../components/node/addNote'
 import { useNoteOnDoubleClick } from '../common/newNote.mjs'
@@ -378,6 +378,9 @@ export default function Canvas() {
   const phoneView = onPhone && !phoneEditing
   const phoneViewRef = React.useRef(phoneView)
   React.useLayoutEffect(() => { phoneViewRef.current = phoneView }, [phoneView])
+  // A phone edits with the simple tools (2026-12-03): the engine hears it per note (events.nodeCapabilities).
+  const onPhoneRef = React.useRef(onPhone)
+  onPhoneRef.current = onPhone
   const renameTimer = React.useRef(null)
   const collabRef = React.useRef(undefined)
   const collaborator = React.useRef(undefined)
@@ -966,7 +969,11 @@ export default function Canvas() {
       linkHitRadius: () => (window.matchMedia?.('(pointer: coarse)').matches ? 22 : 12),
       // A note a recipe keeps is not moved, deleted or edited here (words, size, turn) until a person chooses
       // Stop updating in its bar; it still selects, copies, connects, takes comments and opens (owner 2026-12-03).
-      nodeCapabilities: (node) => (maintainedRef.current.has(node?.options?.id ?? node?.id) ? MAINTAINED_NOTE : null),
+      // On a phone no note grows a line from its handles or turns (PHONE_NOTE_LIMITS): lines and turning are larger-screen tools.
+      nodeCapabilities: (node) => {
+        const maintained = maintainedRef.current.has(node?.options?.id ?? node?.id) ? MAINTAINED_NOTE : null
+        return onPhoneRef.current ? { ...PHONE_NOTE_LIMITS, ...maintained } : maintained
+      },
       // A click on such a note that drills to another slate here opens it (a part's "10 containers ›"), as
       // the nested-slate trail does; Shift or Cmd/Ctrl still select it (drill-links.mjs opensOnClick).
       followLinkOnClick: (node, link) => Boolean(trailOnRef.current) && opensOnClick({
@@ -1195,8 +1202,6 @@ export default function Canvas() {
         }
       }
       accessLevel.current = {}
-      // A slate is made on a computer or tablet: on a phone an unknown id is not saved as a new slate, it
-      // gets the same note as /new (PhoneViewGate).
       // A slate in the trash keeps its address: whoever may restore it is sent to the Trash page.
       if (getSlate?.inTrash) {
         history('/trash', { replace: true })
@@ -1208,11 +1213,9 @@ export default function Canvas() {
         })
         return
       }
-      if (getSlate?.exists === false && phoneViewRef.current) {
-        history('/new', { replace: true })
-        return
-      }
       if (getSlate?.exists === false) {
+        // A slate made here (/new, a blank slate) opens editing on a phone too, with the simple tools (phoneView.mjs).
+        if (onPhoneRef.current) { setPhoneEditing(true); phoneViewRef.current = false }
         isNew = true
         slateBase = {
           name: 'Untitled slate',
@@ -1574,6 +1577,8 @@ export default function Canvas() {
   const startTalking = nativeBoard?.options?.startTalk?.state === 'talk' && Meteor.settings.public?.start?.textTalk === true &&
     Boolean(Meteor.userId() && Meteor.userId() === nativeBoard?.userId)
   const phone = useMediaQuery('(max-width:599.95px)')
+  // "+ Add" in the bar under the canvas, not the tool dock: below 600px, and on a touch phone held on its side.
+  const addInBar = phone || onPhone
   // Below 1000px the header is one row and the slate's tools sit in a bar under the canvas.
   const narrow = useMediaQuery('(max-width:999.98px)')
   // There Ask Slatebox sits under the canvas too, and a note or card carried on the canvas minimises it to the
@@ -1977,7 +1982,7 @@ export default function Canvas() {
             )}
             {/* The bar over the selection, inside the canvas's own area: never under the panel beside it. */}
             {boardLoaded && !overlayKind && !asEmbed && slate.current && (
-              <StyleBar slate={slate.current} frame={selectionFrame} editable={barEditable}
+              <StyleBar slate={slate.current} frame={selectionFrame} editable={barEditable} simple={onPhone}
                 conversation={canShowConversation} author={Boolean(Meteor.userId() && Meteor.userId() === nativeBoard?.userId)}
                 updateNode={updateNode} updateLine={updateLine} onAsk={askAbout} tick={barTick}
                 workshop={workshopSlate ? boards.find(board => board.selection) ?? current : null} boards={boards}
@@ -2077,12 +2082,12 @@ export default function Canvas() {
         {slate.current && <SlateDrawer updateSlate={onSlateUpdate} slate={slate.current} importedFrom={nativeBoard?.importedFrom ?? null} />}
         {/* A builder or review slate of the shared library: its build bar or review panel (nothing on any other slate). */}
         {!asEmbed && <LibrarySlot slate={nativeBoard} />}
-        {/* On a phone the tool dock folds into "+ Add", first in the bar under the canvas. */}
-        {narrow && !asEmbed && !overlayKind && (canShowConversation || showHuddle || (phone && showTools) || phoneModeControl) &&
+        {/* On a phone the tool dock folds into "+ Add", first in the bar under the canvas (a touch phone on its side too). */}
+        {narrow && !asEmbed && !overlayKind && (canShowConversation || showHuddle || (addInBar && showTools) || phoneModeControl) &&
           <CanvasBottomBar conversation={canShowConversation} huddle={showHuddle} mode={phoneModeControl}
             comment={viewComment ? addViewComment : null}
-            add={phone && showTools ? <AddTools slate={slate.current} onAdded={handleNodeCreated} selectedNotes={shapeableNotes} onShapeNotes={shapeNotes} commentOnly={commentOnly}
-              canComment={Boolean(Meteor.user()?.orgId)} onDraw={() => setDrawAsked(true)} /> : null} />}
+            add={addInBar && showTools ? <AddTools slate={slate.current} onAdded={handleNodeCreated} selectedNotes={shapeableNotes} onShapeNotes={shapeNotes} commentOnly={commentOnly}
+              canComment={Boolean(Meteor.user()?.orgId)} simple={onPhone} onDraw={onPhone ? null : () => setDrawAsked(true)} /> : null} />}
       </Grid>
       {overlayKind && <div style={{ position: 'fixed', inset: asEmbed ? '0' : '64px 0 0', zIndex: 2, display: 'flex', flexDirection: 'column', background: theme.palette.background.default }}>
         <div style={{ flex: 1, minHeight: 0, overflow: 'auto' }}>
@@ -2101,7 +2106,7 @@ export default function Canvas() {
       <NeuralThinking />
       {/* Undo and Redo of this person's own steps (the drawing's and their board changes), on every screen. */}
       {showTools && slate.current && <React.Suspense fallback={null}><UndoRedoControls key={id} slate={slate.current} narrow={phone} /></React.Suspense>}
-      {showTools && !phone && (
+      {showTools && !addInBar && (
           <QuickNodeActions
             slate={slate?.current}
             onNodeCreated={handleNodeCreated}

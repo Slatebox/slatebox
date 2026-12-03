@@ -26,6 +26,7 @@ import CONSTANTS from '../imports/api/common/constants'
 import Login from '../imports/ui/pages/Login'
 import GuestStartGate from '../imports/ui/components/GuestStartGate'
 import PhoneViewGate from '../imports/ui/components/PhoneViewGate'
+import { readBuildHash } from '../imports/ui/components/library/build/buildTurns.mjs'
 import PhoneAppBanner from '../imports/ui/components/PhoneAppBanner'
 // Slatebox on this device: opens offline in a normal tab, no install needed (docs/offline.md).
 import { registerOffline } from '../imports/api/client/offlineDevice'
@@ -94,6 +95,8 @@ function CreationEntry({ alias = false }) {
   if (!account.loading && (route === 'first' || route === 'blank')) decided.current ??= { at: search + hash, route }
   // (its tags stay: the site's ref-pass adds them to the old Friday link, and a launch-day welcome reads them)
   if (route === 'retired') return <Navigate replace to={`/new${search}`} />
+  // Building a smart component (/new#build): on a phone, a note instead (PhoneViewGate), before any guest is made.
+  if (route === 'brief' && readBuildHash(hash)) return <PhoneViewGate><GuestStartGate><NewCreativeSlate fromBrief /></GuestStartGate></PhoneViewGate>
   if (route === 'brief') return <GuestStartGate><NewCreativeSlate fromBrief /></GuestStartGate>
   // A session resuming: its answer is read before choosing.
   if (account.loading && !decided.current) return <Box component="main"><SlateLoading /></Box>
@@ -168,11 +171,11 @@ function AppWrapper() {
           <Route path="/present/:slateShareId" element={<Present />} />
           {/* A library item's presentation (Play on its card): full screen, as a published one plays. */}
           <Route path="/library/:slug/play" element={<Present />} />
-          {/* Making a slate: on a phone, a note instead (PhoneViewGate), before any guest is made. */}
-          <Route path="/start" element={<PhoneViewGate><CreationEntry alias /></PhoneViewGate>} />
-          <Route path="/canvas/new" element={<PhoneViewGate><CreationEntry alias /></PhoneViewGate>} />
-          <Route path="/new/:creativeKind" element={<PhoneViewGate><GuestStartGate><NewCreativeSlate /></GuestStartGate></PhoneViewGate>} />
-          <Route path="/new" element={<PhoneViewGate><CreationEntry /></PhoneViewGate>} />
+          {/* Making a slate, on a phone too (phoneView.mjs, 2026-12-03); building a smart component waits for a larger screen (CreationEntry). */}
+          <Route path="/start" element={<CreationEntry alias />} />
+          <Route path="/canvas/new" element={<CreationEntry alias />} />
+          <Route path="/new/:creativeKind" element={<GuestStartGate><NewCreativeSlate /></GuestStartGate>} />
+          <Route path="/new" element={<CreationEntry />} />
           <Route path="/login/:email?" element={<Login />} />
           <Route path="/oauth/consent" element={<OAuthConsent />} />
           <Route path="/device" element={<DeviceSignIn />} />

@@ -19,7 +19,6 @@ import CSSUnicorn from './components/ai/Unicorn'
 import { enterpriseState } from '../api/common/edition.mjs'
 import { installConnectOn } from '../api/common/connect-protocol.mjs'
 import { signedOutPath } from '../api/client/signOut'
-import PhoneViewGate from './components/PhoneViewGate'
 import EnterpriseSlot from './common/EnterpriseSlot'
 
 // Pages a first visit never opens (a slate, the start page and My Slates stay in the first load): each loads
@@ -299,7 +298,7 @@ export default function SBRoutes() {
       <Route path="/library/:slug/play" element={<CoursePlayer />} />
       <Route path="/library/:slug/results" element={<PrivateRoute><CourseResults /></PrivateRoute>} />
       <Route path="/canvas/:id?/:nodeId?/:asEmbed?" element={<CanvasForSlate />} />
-      <Route path="/ai/:prompt?" element={<PhoneViewGate><SlateCreateRoute /></PhoneViewGate>} />
+      <Route path="/ai/:prompt?" element={<SlateCreateRoute />} />
       <Route path="/verify-email/:token" element={<VerifyEmail />} />
       <Route path="/login-link/:token" element={<LoginLink />} />
       <Route

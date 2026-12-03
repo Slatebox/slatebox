@@ -24,6 +24,8 @@ import AlignVerticalCenterIcon from '@mui/icons-material/AlignVerticalCenter'
 import AlignVerticalBottomIcon from '@mui/icons-material/AlignVerticalBottom'
 import ViewWeekOutlinedIcon from '@mui/icons-material/ViewWeekOutlined'
 import TableRowsOutlinedIcon from '@mui/icons-material/TableRowsOutlined'
+import EditNoteOutlinedIcon from '@mui/icons-material/EditNoteOutlined'
+import { PHONE_MORE_TOOLS } from '../../common/phoneView.mjs'
 // A line from a note (the hollow circle its end handle carries) to a free end (the diamond).
 const LineIcon = () => <svg viewBox="0 0 24 24" aria-hidden className="sb-line-icon"><circle cx="6" cy="17" r="3" fill="none" stroke="currentColor" strokeWidth="2" /><path d="M8.5 15 L 15.5 9" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeDasharray="3 2.5" /><path d="M18 3.5 L 21.5 7 L 18 10.5 L 14.5 7 Z" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" /></svg>
 const LINE_TIP = 'Draw a line from this note: click a note to connect to it, or anywhere on the canvas to leave the end free. Esc cancels.'
@@ -46,6 +48,9 @@ import { SHAPE_PACKS, searchPackShapes } from '../../../api/common/shape-packs.m
 import { VENDOR_PACK_INFO } from '../../../api/common/vendor-icons/info.mjs'
 import { noteIconCredit } from './iconCredits'
 import { deleteNotes } from './deleteNotes.mjs'
+
+// A phone's Edit text sheet: its own chunk, loaded the first time Text is tapped.
+const PhoneTextSheet = React.lazy(() => import('./PhoneTextSheet'))
 
 const ALIGN_X = [
   { key: 'left', name: 'Left', icon: <FormatAlignLeftIcon /> },
@@ -219,7 +224,7 @@ function ShapePanel({ onShape, onRegister, onCustom, onDescribe, onPack, onPictu
  * through updateNode (packageUp, collab.invoke, collab.send): saved, shared and undoable.
  */
 export default function NoteBar({
-  slate, nodes, mode, send, onAsk, canAsk, layer, barRef, noteRect, onDone, phoneSheet, setPhoneSheet,
+  slate, nodes, mode, simple = false, send, onAsk, canAsk, layer, barRef, noteRect, onDone, phoneSheet, setPhoneSheet,
 }) {
   const [open, setOpen] = React.useState(null)
   const [colourTab, setColourTab] = React.useState('fill')
@@ -457,11 +462,22 @@ export default function NoteBar({
       fill={options[0]?.backgroundColor} stroke={options[0]?.borderColor || '#333'} onApply={customShape} />
   )
 
+  // `simple`: a touch phone (phoneView.mjs, 2026-12-03). Its bar is Text, Color, Style, Ask and Delete: the words open
+  // in a sheet sized for the phone's keyboard, Style keeps the four plain shapes, and More (lines, links, order,
+  // pictures and the rest) waits for a larger screen, as the Style sheet says once.
+  const canText = simple && !several && !locked && (typeof nodes[0]?.canEditTextInline === 'function' ? nodes[0].canEditTextInline() : !options[0]?.isComment)
+  const saveText = (words) => send([{ type: 'onNodeTextChanged', data: { text: words } }])
+
   if (mode === 'phone') {
     return (
       <>
         {shapeMaker}
-        <div ref={barRef} className="sb-style-bar" data-mode="phone" role="toolbar" aria-label={several ? `${nodes.length} notes` : 'Note'}>
+        <div ref={barRef} className="sb-style-bar" data-mode="phone" data-simple={simple ? 'true' : undefined} role="toolbar" aria-label={several ? `${nodes.length} notes` : 'Note'}>
+          {canText && (
+            <BarButton className="sb-phone-btn" tip={false} label="Edit text" expanded={phoneSheet === 'text'} onClick={() => setPhoneSheet('text')}>
+              <EditNoteOutlinedIcon aria-hidden /><span>Text</span>
+            </BarButton>
+          )}
           {!locked && (show.fill || show.border || show.textColour) && (
             <BarButton className="sb-phone-btn" tip={false} label="Color" expanded={phoneSheet === 'colour'} onClick={() => setPhoneSheet('colour')}>
               {fillDot}<span>Color</span>
@@ -477,15 +493,20 @@ export default function NoteBar({
               <AutoAwesomeIcon aria-hidden /><span>Ask</span>
             </BarButton>
           )}
-          <BarButton className="sb-phone-btn" tip={false} label="More" expanded={phoneSheet === 'more'} onClick={() => setPhoneSheet('more')}>
+          {!simple && <BarButton className="sb-phone-btn" tip={false} label="More" expanded={phoneSheet === 'more'} onClick={() => setPhoneSheet('more')}>
             <MoreHorizIcon aria-hidden /><span>More</span>
-          </BarButton>
+          </BarButton>}
           {!locked && (
             <BarButton className="sb-phone-btn sb-danger" tip={false} label="Delete" onClick={() => deleteNotes(slate, nodes)}>
               <DeleteOutlineIcon aria-hidden /><span>Delete</span>
             </BarButton>
           )}
         </div>
+        {phoneSheet === 'text' && canText && (
+          <React.Suspense fallback={null}>
+            <PhoneTextSheet text={options[0]?.text ?? ''} onSave={saveText} onClose={() => setPhoneSheet(null)} />
+          </React.Suspense>
+        )}
         {phoneSheet === 'colour' && (
           <Sheet title="Color" onClose={() => setPhoneSheet(null)}>
             {custom ? customPanel : colourPanel}
@@ -543,16 +564,17 @@ export default function NoteBar({
                           const s = defaultShapes.find((d) => d.key === k)
                           return s && <BarButton key={k} label={s.name} onClick={() => shape({ path: s.path, hint: s.key })}><ShapeIcon path={s.path} /></BarButton>
                         })}
-                        <BarButton label="All shapes" tip={false} onClick={() => setOpen('shape')}>All</BarButton>
+                        {!simple && <BarButton label="All shapes" tip={false} onClick={() => setOpen('shape')}>All</BarButton>}
                       </div>
                     )}
                   </>
                 )}
+                {simple && <p className="sb-hint">{PHONE_MORE_TOOLS}</p>}
               </>
             )}
           </Sheet>
         )}
-        {phoneSheet === 'more' && (
+        {phoneSheet === 'more' && !simple && (
           <Sheet title={several ? `${nodes.length} notes` : (options[0].text || 'Note').slice(0, 40)} onClose={() => setPhoneSheet(null)}>
             {custom ? customPanel : moreDetail || <MoreRows rows={rows} open={moreView} onRow={onRow} />}
           </Sheet>

@@ -1,9 +1,8 @@
-// Pages that make a slate (/new, a starter, /ai). On a phone slates are for viewing, so these show a
-// calm note and one way on instead. It sits outside GuestStartGate: a phone visit makes no guest.
+// Building a smart component (/new#build, /new#build=<itemId>) stays on larger screens: a phone gets a calm
+// note and a way to start an ordinary slate instead. It sits outside GuestStartGate: the note makes no guest.
+// Every other way to make a slate works on a phone (phoneView.mjs, owner 2026-12-03).
 import React from 'react'
 import { Link } from '../router'
-import { Meteor } from 'meteor/meteor'
-import { useTracker } from 'meteor/react-meteor-data'
 import { Box, Button, Typography } from '@mui/material'
 import BrandBar from '../common/BrandBar'
 import { TileArt } from './EmptyState'
@@ -12,9 +11,7 @@ import { PHONE_GATE_COPY } from '../common/phoneView.mjs'
 
 export default function PhoneViewGate({ children }) {
   const phoneView = usePhoneView()
-  const signedIn = useTracker(() => Boolean(Meteor.userId()), [])
   if (!phoneView) return children
-  const next = signedIn ? PHONE_GATE_COPY.signedIn : PHONE_GATE_COPY.signedOut
   return (
     <Box sx={{ minHeight: '100svh', display: 'flex', flexDirection: 'column', bgcolor: 'background.default' }}>
       <BrandBar />
@@ -27,9 +24,9 @@ export default function PhoneViewGate({ children }) {
           color: 'text.primary', maxWidth: 360 }}>
           {PHONE_GATE_COPY.line}
         </Typography>
-        <Button component={Link} to={next.to} variant="contained" color="primary" disableElevation size="large"
-          sx={{ borderRadius: 6, px: 3 }}>
-          {next.label}
+        <Button component={Link} to={PHONE_GATE_COPY.action.to} variant="contained" color="primary" disableElevation size="large"
+          sx={{ borderRadius: 6, px: 3, minHeight: 44 }}>
+          {PHONE_GATE_COPY.action.label}
         </Button>
       </Box>
     </Box>

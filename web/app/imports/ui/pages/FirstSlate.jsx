@@ -14,6 +14,7 @@ import React, { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
 import { Random } from 'meteor/random'
 import { Link as RouterLink, useNavigate, useSearchParams } from '../router'
+import { openMadeSlateEditing } from '../common/phoneView.mjs'
 import { useTracker } from 'meteor/react-meteor-data'
 import { useSetAtom } from 'jotai'
 import { Box, Button, ButtonBase, TextField, Typography } from '@mui/material'
@@ -173,6 +174,8 @@ export default function FirstSlate() {
       try { localStorage.setItem(STORAGE_KEY, JSON.stringify(startRecord({ job: plan?.job, with: plan?.with, via: answer.via === 'talk' ? 'text' : answer.via }))) } catch { /* Private browsing can block storage; the account remembers. */ }
       setPrompt('')
       setAIContext(null)
+      // made here: on a phone it opens editing (phoneView.mjs)
+      openMadeSlateEditing(shareId)
       navigate('/canvas/' + shareId, { replace: true })
     } catch (err) {
       setBuilding(null)
@@ -191,6 +194,7 @@ export default function FirstSlate() {
       const made = await Meteor.callAsync(fresh ? T.rebuild : T.build, { tileId: tile.id })
       setPrompt('')
       setAIContext(null)
+      openMadeSlateEditing(made.shareId)
       navigate('/canvas/' + made.shareId)
     } catch (err) {
       setBuilding(null)

@@ -50,6 +50,7 @@ import { builderHeaderSlot, collaborationUsers, conversationArrival, conversatio
 import { toggledConversation } from '../../api/common/conversation-toggle.mjs'
 import { presentedBoards } from './presentations/workshopScenes.mjs'
 import usePhoneView from '../common/usePhoneView'
+import { PHONE_MORE_TOOLS, openMadeSlateEditing } from '../common/phoneView.mjs'
 import FeedbackButton from './feedback/FeedbackButton'
 import { votingSetupOpen } from './voting/VotingBar'
 import { ideasSetupOpen } from './ideas/IdeasBar'
@@ -75,6 +76,9 @@ const peerName = p => p.userName
 // Save your work) and the account. Below 1000px it is one row — ≡, name, Present, Share, account —
 // and the canvas page puts Ask Slatebox and Huddle in a bar under the canvas. On a builder slate, the build
 // bar sits after the name (the whole of it from 1000px wide, one Builder button below that).
+// What the slate menu leaves off on a phone (phoneView.mjs): tools built for a larger screen.
+const LARGER_SCREEN_ITEMS = new Set(['vote', 'ideas', 'linear', 'import', 'embed'])
+
 export default function CanvasToolbar({ slate, title, privacy, user, manage, busy, huddle, navOpen, onOpenNav, onSettings, onOutput, onHistory, onShare, onRename }) {
   const route = useLocation().pathname.match(/^\/canvas\/([a-zA-Z0-9]{1,40})\/?$/)?.[1]
   const navigate = useNavigate()
@@ -143,10 +147,13 @@ export default function CanvasToolbar({ slate, title, privacy, user, manage, bus
 
   const guest = Boolean(user?.isAnonymous)
   const owner = Boolean(user && user._id === slate?.userId)
-  // On a phone the slate is for viewing: no Share or Invite people (they change who may edit) and no
-  // Make a copy (it makes a slate). Copy link, Mermaid, Present and the account stay.
+  // Share and Invite people are the owner's, on a phone too (2026-12-03: a phone makes slates, and sharing is how
+  // they reach a team). A phone keeps the simple tools: the slate menu and Present leave off what is built on a
+  // larger screen (voting, private ideas, Linear cards, importing, embedding, recording, rooms, agent places),
+  // and the sheet says so once.
   const phoneView = usePhoneView()
-  const sharer = owner && !phoneView
+  const sharer = owner
+  const desk = !phoneView
   // A slate opened from the library credits its author, as its licence asks (libraryOrigin, kept on every copy).
   const credit = useTracker(() => originCredit(slate?.options?.id ? Slates.findOne({ _id: slate.options.id }, { fields: { libraryOrigin: 1 } })?.libraryOrigin : null), [slate?.options?.id])
   const visibility = privacy.isPrivate ? 'Private' : privacy.isUnlisted ? 'Unlisted' : privacy.isPublic ? 'Public' : ''
@@ -182,6 +189,7 @@ export default function CanvasToolbar({ slate, title, privacy, user, manage, bus
     try {
       // The server makes the copy from the stored slate (slates.copy); no browser writes slates.
       const shareId = await copySlate(slate.shareId, { name: `${name} (copy)`.slice(0, 200) })
+      openMadeSlateEditing(shareId)
       navigate(`/canvas/${shareId}`)
     } catch { setTold('This slate could not be copied. Try again.') }
   }
@@ -246,12 +254,13 @@ export default function CanvasToolbar({ slate, title, privacy, user, manage, bus
     'divider',
     // A copy goes into your own account: for people who can edit this slate, or anyone on a public one.
     // A read-only link is for looking; it does not hand over the owner's slate.
-    user && (manage || privacy.isPublic) && !overlayKind && !phoneView && { key: 'copy', label: 'Make a copy', icon: <ContentCopy />, run: makeCopy },
+    user && (manage || privacy.isPublic) && !overlayKind && { key: 'copy', label: 'Make a copy', icon: <ContentCopy />, run: makeCopy },
     owner && manage && { key: 'delete', label: 'Delete slate…', icon: <Delete />, run: deleteSlate, danger: true },
-  ].filter(Boolean).filter((item, i, list) => item !== 'divider' || (i > 0 && list[i - 1] !== 'divider' && i < list.length - 1))
+  ].filter(Boolean).filter((item) => desk || !LARGER_SCREEN_ITEMS.has(item.key))
+    .filter((item, i, list) => item !== 'divider' || (i > 0 && list[i - 1] !== 'divider' && i < list.length - 1))
 
   // Join by phone is for people who may present the slate (edit it), on a canvas slate, while this server has it on.
-  const rooms = Boolean(route && slate && manage && user && !user.isAnonymous && !overlayKind && roomsHere())
+  const rooms = Boolean(route && slate && manage && desk && user && !user.isAnonymous && !overlayKind && roomsHere())
   const presentItems = [
     { key: 'here', label: 'Present on this screen', icon: <PlayArrow />, run: startPresentation },
     live.canStart && { key: 'everyone', label: 'Present to everyone here',
@@ -260,8 +269,8 @@ export default function CanvasToolbar({ slate, title, privacy, user, manage, bus
     rooms && { key: 'join', label: 'Let people join', hint: 'A QR code and a short code people answer with from their phones',
       icon: <QrCode2 />, run: () => setRoomOpen(true), disabled: roomOpen },
     rooms && { key: 'ask-room', label: 'Ask the room', hint: 'Make a step a poll, rating or pace check', icon: <Poll />, run: () => setAskRoomOpen(true) },
-    ...walkthroughs.items,
-    ...placeItems.items,
+    ...walkthroughs.items.filter((item) => desk || item.key !== 'walkthrough'),
+    ...(desk ? placeItems.items : []),
   ].filter(Boolean)
 
   // Hide (a row's dismiss) closes the menu too: its Undo message sits outside the menu, which a menu left open
@@ -389,6 +398,7 @@ export default function CanvasToolbar({ slate, title, privacy, user, manage, bus
     <AccountMenu sheet={narrow} />
 
     <HeaderMenu label="Slate" sheet={narrow} anchorEl={slateMenu} open={Boolean(slateMenu)} onClose={closeSlateMenu} width={240}
+      footer={phoneView && manage ? PHONE_MORE_TOOLS : null}
       onExited={() => { const next = afterSlateMenu.current; afterSlateMenu.current = null; next?.() }}
       heading={narrow ? <Box sx={{ pb: .5 }}>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, flexWrap: 'wrap' }}>
@@ -402,6 +412,7 @@ export default function CanvasToolbar({ slate, title, privacy, user, manage, bus
     </HeaderMenu>
     {syncedCards && <EnterpriseSlot name="canvas.syncedCards" shareId={route} boards={draftBoards} onClose={() => setSyncedCards(false)} />}
     <HeaderMenu label="Present" sheet={narrow} anchorEl={presentMenu} open={Boolean(presentMenu)} onClose={() => setPresentMenu(null)}
+      footer={phoneView && manage ? PHONE_MORE_TOOLS : null}
       align="right" width={290} heading={narrow ? <Typography component="h2" sx={{ fontWeight: 800, fontSize: 18 }}>Present</Typography> : null}>
       {presentItems.flatMap((item, i) => {
         const close = () => setPresentMenu(null)

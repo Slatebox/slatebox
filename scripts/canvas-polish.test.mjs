@@ -24,7 +24,8 @@ function scheme(name) {
 test('notes a recipe keeps: locked to people (no move, delete or edit), and a click on one opening a slate opens it', () => {
   const canvas = app('imports/ui/pages/Canvas.jsx')
   assert.match(canvas, /const MAINTAINED_NOTE = Object\.freeze\(\{ canMove: false, canDelete: false, canEditText: false, canResize: false, canRotate: false \}\)/)
-  assert.match(canvas, /nodeCapabilities: \(node\) => \(maintainedRef\.current\.has\(node\?\.options\?\.id \?\? node\?\.id\) \? MAINTAINED_NOTE : null\)/)
+  // (a phone also takes lines and turning from every note, phone-view.test.mjs; a kept note's limits still apply there)
+  assert.match(canvas, /nodeCapabilities: \(node\) => \{\n\s*const maintained = maintainedRef\.current\.has\(node\?\.options\?\.id \?\? node\?\.id\) \? MAINTAINED_NOTE : null\n\s*return onPhoneRef\.current \? \{ \.\.\.PHONE_NOTE_LIMITS, \.\.\.maintained \} : maintained\n\s*\}/)
   assert.match(canvas, /followLinkOnClick: \(node, link\) => Boolean\(trailOnRef\.current\) && opensOnClick\(\{\s*text: node\?\.options\?\.text, link, kept: maintainedRef\.current\.has\(node\?\.options\?\.id \?\? node\?\.id\), origin: window\.location\.origin,/)
   // they still select, connect and copy (owner 2026-12-03); the recipe's own removals still reach the canvas, because
   // the engine reads canDelete as people-only (Slate.mayDelete), never in capabilitiesOf

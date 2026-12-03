@@ -39,7 +39,6 @@ import StyleSection from '../components/brand/StyleSection'
 import BrandPreview from '../components/brand/BrandPreview'
 import pullColors from '../components/brand/pullColors'
 import AppPage, { AppPageHeader } from '../common/AppPage'
-import usePhoneView from '../common/usePhoneView'
 
 const SAVE_DELAY = 600
 
@@ -64,7 +63,6 @@ function SaveState({ state, onUndo, canUndo, undoLabel }) {
 export default function BrandingSettings() {
   const theme = useTheme()
   const phone = useMediaQuery(theme.breakpoints.down('md'))
-  const phoneView = usePhoneView()
   const [admin, setAdmin] = useState(null)
   const userId = Meteor.userId()
   useEffect(() => {
@@ -240,7 +238,7 @@ export default function BrandingSettings() {
   // ── What the preview and the warnings show ────────────────────────────────────────────────
   const style = useMemo(() => effectiveStyle(draft, typography), [JSON.stringify(draft), typography])
   const warnings = contrastWarnings(style)
-  const uses = brandUses({ squareLogo: logos.squareLogo, primaryLogo: logos.primaryLogo, palette, defaultPreset: draft }, { phone: phoneView })
+  const uses = brandUses({ squareLogo: logos.squareLogo, primaryLogo: logos.primaryLogo, palette, defaultPreset: draft })
   const editable = admin === true
   // On a phone the preview starts folded (a "Show preview" bar), so the kit's first control is on the
   // first screen; on a wider screen it is always open beside the kit.

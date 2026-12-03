@@ -1,13 +1,16 @@
 // Phones open slates in view mode (pan, zoom, present, comment, agent chat, live updates) with an Edit
-// button for anyone the sharing lets change the slate, and make no new slates; a banner says the app is
-// where Slatebox works best (web/app/imports/ui/common/phoneView.mjs). Narrow desktop windows and
-// tablets still edit. View mode by default with Edit and Done: the owner's decision, 2026-12-01.
+// button for anyone the sharing lets change the slate; a banner says the app is where Slatebox works best
+// (web/app/imports/ui/common/phoneView.mjs). Narrow desktop windows and tablets still edit. View mode by
+// default with Edit and Done: the owner's decision, 2026-12-01. Since 2026-12-03 (owner: "let's allow simple
+// slate creation") a phone also makes slates, and a slate it made opens editing with the simple tools; only
+// building a smart component still waits for a larger screen.
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import {
   PHONE_BANNER_KEY, PHONE_GATE_COPY, PHONE_CANVAS_WELCOME, bannerHiddenOn, dismissPhoneBanner, isPhoneView, phoneBanner, readPhoneView, subscribePhoneView,
   PHONE_CANVAS_EDIT_WELCOME, PHONE_EDIT_KEY, PHONE_MODE_COPY, phoneCanvasMode, readPhoneEditing, writePhoneEditing,
+  PHONE_MORE_TOOLS, PHONE_NOTE_LIMITS, openMadeSlateEditing,
 } from '../web/app/imports/ui/common/phoneView.mjs'
 import { emptySlatesCopy } from '../web/app/imports/ui/common/emptySlates.mjs'
 import { brandUses } from '../web/app/imports/ui/components/brand/brandKit.mjs'
@@ -121,31 +124,30 @@ test('banner: dismissed stays dismissed; blocked storage still shows it and dism
 test('the phone copy says agent, never AI, and uses US spelling', () => {
   const banner = phoneBanner({ storage: memory() })
   const words = [banner.text, banner.editLine, ...banner.stores.map((s) => s.label),
-    PHONE_GATE_COPY.line, PHONE_GATE_COPY.signedIn.label, PHONE_GATE_COPY.signedOut.label, PHONE_CANVAS_WELCOME,
+    PHONE_GATE_COPY.line, PHONE_GATE_COPY.action.label, PHONE_CANVAS_WELCOME, PHONE_MORE_TOOLS,
     PHONE_CANVAS_EDIT_WELCOME, ...Object.values(PHONE_MODE_COPY), ui('components/PhoneModeButton.jsx'),
-    emptySlatesCopy({ type: 'mine', signedIn: true, phone: true }).body,
-    ui('components/PhoneAppBanner.jsx'), ui('components/PhoneViewGate.jsx'),
+    ui('components/PhoneAppBanner.jsx'), ui('components/PhoneViewGate.jsx'), ui('components/stylebar/PhoneTextSheet.jsx'),
   ].join('\n')
   assert.doesNotMatch(words, /\bAI\b/)
   assert.doesNotMatch(words, /\b(colour|centre|favourite|organis|licence|behaviour|analys(e|ing)\b)/i)
 })
 
-test('empty slate lists on a phone offer no start', () => {
+test('empty slate lists offer a start on a phone as everywhere (2026-12-03)', () => {
   for (const type of ['mine', 'team']) {
-    const copy = emptySlatesCopy({ type, signedIn: true, phone: true })
-    assert.equal(copy.action, undefined, type)
+    const copy = emptySlatesCopy({ type, signedIn: true })
+    assert.deepEqual(copy.action, { label: 'Start a slate', to: '/new' }, type)
     assert.ok(copy.body)
   }
-  assert.equal(emptySlatesCopy({ type: 'mine', signedIn: true, phone: true }).body, 'Slates you make on a computer or tablet show up here.')
-  assert.ok(emptySlatesCopy({ type: 'mine', signedIn: true }).action, 'elsewhere the start stays')
+  assert.doesNotMatch(ui('common/emptySlates.mjs'), /phone/, 'one list for every screen')
+  assert.doesNotMatch(ui('components/DisplaySlates.jsx'), /phone: phoneView \}\)/)
 })
 
-test('the brand page drops its two new-slate links on a phone', () => {
-  const links = (opts) => brandUses({}, opts).map((u) => u.link?.to ?? null)
-  assert.ok(links().includes('/new'))
-  assert.ok(!links({ phone: true }).includes('/new'))
-  assert.ok(links({ phone: true }).includes('/team/settings'), 'other links stay')
+test('the brand page keeps its two new-slate links on a phone (2026-12-03)', () => {
+  const links = brandUses({}).map((u) => u.link?.to ?? null)
+  assert.equal(links.filter((to) => to === '/new').length, 2)
+  assert.ok(links.includes('/team/settings'), 'other links stay')
   assert.match(ui('pages/BrandingSettings.jsx'), /u\.link && /)
+  assert.doesNotMatch(ui('pages/BrandingSettings.jsx'), /usePhoneView/)
 })
 
 test('the canvas: the engine hears read-only in a phone\'s view mode, per gesture; agent chat stays, the call is off', () => {
@@ -168,51 +170,132 @@ test('the canvas: the engine hears read-only in a phone\'s view mode, per gestur
   assert.doesNotMatch(render.replace(/setCanManageSlate\([^\n]*\n/, ''), /!accessLevel\.current\.isReadOnly/)
 })
 
-test('the slate header on a phone: no Share, Invite people or Make a copy', () => {
+test('the slate header on a phone: Share, Invite people and Make a copy; larger-screen tools left off, said once', () => {
   const bar = ui('components/CanvasToolbar.jsx')
-  assert.match(bar, /const sharer = owner && !phoneView/)
+  // Sharing is the step after making a slate (2026-12-03): the owner's Share and Invite people show on a phone too.
+  assert.match(bar, /const sharer = owner\n/)
   assert.match(bar, /\{sharer && <Button className="sb-board-share"/)
   assert.match(bar, /\{sharer && <><Divider[\s\S]{0,300}Invite people/)
-  assert.match(bar, /!phoneView && \{ key: 'copy', label: 'Make a copy'/)
+  assert.match(bar, /user && \(manage \|\| privacy\.isPublic\) && !overlayKind && \{ key: 'copy', label: 'Make a copy'/)
+  assert.match(bar, /const shareId = await copySlate\([^\n]*\n\s*openMadeSlateEditing\(shareId\)/, 'a copy made here opens editing')
   assert.match(bar, /\{ key: 'link', label: 'Copy link'/, 'Copy link stays')
+  // The menu and Present leave off what is built for a larger screen, and say so once at the sheet's foot.
+  assert.match(bar, /const LARGER_SCREEN_ITEMS = new Set\(\['vote', 'ideas', 'linear', 'import', 'embed'\]\)/)
+  assert.match(bar, /\.filter\(\(item\) => desk \|\| !LARGER_SCREEN_ITEMS\.has\(item\.key\)\)/)
+  assert.match(bar, /const rooms = Boolean\(route && slate && manage && desk && /)
+  assert.match(bar, /\.\.\.walkthroughs\.items\.filter\(\(item\) => desk \|\| item\.key !== 'walkthrough'\)/)
+  assert.match(bar, /\.\.\.\(desk \? placeItems\.items : \[\]\)/)
+  assert.equal(bar.match(/footer=\{phoneView && manage \? PHONE_MORE_TOOLS : null\}/g).length, 2)
+  const menu = ui('components/HeaderMenu.jsx')
+  assert.match(menu, /\{footer && <Box data-menu-footer=""/)
+  assert.equal(menu.match(/\{footer && /g).length, 1, 'the sheet only: a desktop dropdown is unchanged')
+  // The share sheet fills a phone's screen inside the safe area, with 44px controls; a desktop dialog is unchanged.
+  const share = ui('components/slate/SlateSharing.jsx')
+  assert.match(share, /fullScreen=\{phone\}/)
+  assert.match(share, /slotProps=\{phone \? \{ paper: \{ sx: PHONE_SHEET \} \} : undefined\}/)
+  assert.match(share, /pt: 'env\(safe-area-inset-top\)', pb: 'env\(safe-area-inset-bottom\)'/)
+  assert.match(share, /\{ minHeight: 44 \}/)
 })
 
-test('making a slate: each create route is behind PhoneViewGate, outside GuestStartGate', () => {
+test('making a slate on a phone (2026-12-03): every create route is open; building a smart component keeps PhoneViewGate, outside GuestStartGate', () => {
   const main = app('client/main.jsx')
   for (const path of ['/start', '/canvas/new', '/new/:creativeKind', '/new']) {
     const route = main.match(new RegExp(`<Route path="${path.replace(/[/:]/g, (c) => '\\' + c)}" element=\\{([^\\n]*)\\} />`))
     assert.ok(route, path)
-    assert.match(route[1], /^<PhoneViewGate>/, path)
-    assert.doesNotMatch(route[1], /<GuestStartGate>[\s\S]*<PhoneViewGate>/, path + ': the gate is outermost')
+    assert.doesNotMatch(route[1], /PhoneViewGate/, path)
   }
-  assert.match(main, /<PhoneViewGate><GuestStartGate><NewCreativeSlate \/><\/GuestStartGate><\/PhoneViewGate>/)
+  // /new#build and /new#build=<itemId> (a smart component's builder): a note on a phone, before any guest is made.
+  assert.match(main, /if \(route === 'brief' && readBuildHash\(hash\)\) return <PhoneViewGate><GuestStartGate><NewCreativeSlate fromBrief \/><\/GuestStartGate><\/PhoneViewGate>/)
+  assert.equal(main.match(/<PhoneViewGate>/g).length, 1)
   assert.match(main, /<PhoneAppBanner \/>/)
-  assert.match(ui('SBRoutes.jsx'), /<Route path="\/ai\/:prompt\?" element=\{<PhoneViewGate><SlateCreateRoute \/><\/PhoneViewGate>\} \/>/)
+  assert.match(ui('SBRoutes.jsx'), /<Route path="\/ai\/:prompt\?" element=\{<SlateCreateRoute \/>\} \/>/)
+  assert.doesNotMatch(ui('SBRoutes.jsx'), /PhoneViewGate/)
   const gate = ui('components/PhoneViewGate.jsx')
   assert.match(gate, /if \(!phoneView\) return children/)
+  assert.match(gate, /to=\{PHONE_GATE_COPY\.action\.to\}/)
   assert.doesNotMatch(gate, /import[^\n]*(GuestStartGate|createSlate|guest)|loginAsGuest|createSlate\(/i)
+  assert.deepEqual(PHONE_GATE_COPY, {
+    line: 'Building smart components needs a larger screen. Open Slatebox on a computer or tablet to build one.',
+    action: { label: 'Start a slate instead', to: '/new' },
+  })
 })
 
-test('entry points to making a slate are gone on a phone', () => {
-  assert.match(ui('Main.jsx'), /title: 'Create slate',\s*path: '\/new',\s*icon: <AddIcon \/>,\s*show: !phoneView,/)
+test('a slate made on a phone opens editing: every way to make one marks it, and a new id is saved as a new slate', () => {
+  const storage = memory()
+  openMadeSlateEditing('made1', { sessionStorage: storage })
+  assert.equal(readPhoneEditing(storage, 'made1'), true)
+  assert.equal(readPhoneEditing(storage, 'other'), false, 'someone else\'s slate still opens in view mode')
+  assert.doesNotThrow(() => openMadeSlateEditing('x', { get sessionStorage() { throw new Error('blocked') } }))
+  assert.doesNotThrow(() => openMadeSlateEditing('x', null))
+  // The ways a phone makes a slate on the server mark it before opening it.
+  const first = ui('pages/FirstSlate.jsx')
+  assert.match(first, /openMadeSlateEditing\(shareId\)\n\s*navigate\('\/canvas\/' \+ shareId, \{ replace: true \}\)/)
+  assert.match(first, /openMadeSlateEditing\(made\.shareId\)\n\s*navigate\('\/canvas\/' \+ made\.shareId\)/)
+  assert.match(ui('pages/NewCreativeSlate.jsx'), /openMadeSlateEditing\(shareId\)\n\s*navigate\('\/canvas\/' \+ shareId, \{ replace: true \}\)/)
+  assert.match(ui('components/personal/ForYou.jsx'), /openMadeSlateEditing\(made\.shareId\)\n(\s*\/\/[^\n]*\n)?\s*if \(panel\)/)
+  assert.match(ui('pages/LibraryItem.jsx'), /if \(made\.shareId\) openMadeSlateEditing\(made\.shareId\)/)
+  // A blank slate (/new, /ai): the canvas saves the new id, and on a phone opens it editing.
+  const canvas = ui('pages/Canvas.jsx')
+  assert.match(canvas, /if \(getSlate\?\.exists === false\) \{\n[^\n]*\n\s*if \(onPhoneRef\.current\) \{ setPhoneEditing\(true\); phoneViewRef\.current = false \}\n\s*isNew = true/)
+  assert.doesNotMatch(canvas, /history\('\/new', \{ replace: true \}\)/)
+})
+
+test('editing on a phone is the simple tools: add, text, color, style, ask, delete; the rest waits for a larger screen', () => {
+  assert.deepEqual(PHONE_NOTE_LIMITS, { canConnect: false, canRotate: false })
+  assert.ok(Object.isFrozen(PHONE_NOTE_LIMITS))
+  assert.equal(PHONE_MORE_TOOLS, 'More tools on a larger screen.')
+  const canvas = ui('pages/Canvas.jsx')
+  // "+ Add" (simple) in the bar on a touch phone, upright or on its side; the desktop dock never; no Draw.
+  assert.match(canvas, /const addInBar = phone \|\| onPhone\n/)
+  assert.match(canvas, /add=\{addInBar && showTools \? <AddTools /)
+  assert.match(canvas, /simple=\{onPhone\} onDraw=\{onPhone \? null : \(\) => setDrawAsked\(true\)\}/)
+  assert.match(canvas, /\{showTools && !addInBar && \(\n\s*<QuickNodeActions/)
+  assert.match(canvas, /<StyleBar slate=\{slate\.current\} frame=\{selectionFrame\} editable=\{barEditable\} simple=\{onPhone\}/)
+  const add = ui('components/stylebar/AddTools.jsx')
+  assert.match(add, /\.\.\.\(simple \? \[\] : \[\{ key: 'line'/)
+  assert.match(add, /\.\.\.\(simple \? \[\] : \[\{ key: 'custom'/)
+  assert.match(add, /\{!commentOnly && !simple && <React\.Suspense fallback=\{null\}><BoardsRow/)
+  assert.match(add, /\{simple && !commentOnly && <p className="sb-hint">\{PHONE_MORE_TOOLS\}<\/p>\}/)
+  const style = ui('components/stylebar/StyleBar.jsx')
+  assert.match(style, /const phone = useMediaQuery\('\(max-width:599\.95px\)'\) \|\| simple\n/)
+  assert.match(style, /simple=\{simple && mode === 'phone'\}/)
+  const bar = ui('components/stylebar/NoteBar.jsx')
+  assert.match(bar, /const PhoneTextSheet = React\.lazy\(\(\) => import\('\.\/PhoneTextSheet'\)\)/, 'its own chunk')
+  assert.match(bar, /const saveText = \(words\) => send\(\[\{ type: 'onNodeTextChanged', data: \{ text: words \} \}\]\)/)
+  assert.match(bar, /\{canText && \(\n\s*<BarButton className="sb-phone-btn" tip=\{false\} label="Edit text"/)
+  assert.match(bar, /\{!simple && <BarButton className="sb-phone-btn" tip=\{false\} label="More"/)
+  assert.match(bar, /\{phoneSheet === 'more' && !simple && \(/)
+  assert.match(bar, /\{!simple && <BarButton label="All shapes"/)
+  assert.match(bar, /\{simple && <p className="sb-hint">\{PHONE_MORE_TOOLS\}<\/p>\}/)
+  const sheet = ui('components/stylebar/PhoneTextSheet.jsx')
+  assert.match(sheet, /<Sheet title="Edit text"/)
+  assert.match(sheet, /aria-label="Note text"/)
+  const css = ui('components/stylebar/bar.css')
+  assert.match(css, /\.sb-text-sheet textarea \{[^}]*font: 500 16px/, '16px: the phone does not zoom in')
+  assert.match(css, /\.sb-text-sheet-actions button \{ min-height: 44px;/)
+})
+
+test('entry points to making a slate are back on a phone (2026-12-03); managing slates and projects stays off', () => {
+  assert.match(ui('Main.jsx'), /title: 'Create slate',\s*path: '\/new',\s*icon: <AddIcon \/>,\s*show: true,/)
   // A project page draws its own Add a slate (ProjectHeader, editors only, never on a phone).
-  assert.match(ui('components/DisplaySlates.jsx'), /showAdd=\{!phoneView && type !== 'project'\}/)
+  assert.match(ui('components/DisplaySlates.jsx'), /showAdd=\{type !== 'project'\}/)
   assert.match(ui('components/projects/projectsModel.mjs'), /const edit = !phone && atLeast\(role, 'editor'\)/)
-  assert.match(ui('components/DisplaySlates.jsx'), /phone: phoneView \}\)/)
+  // Building a smart component stays on larger screens.
   assert.match(ui('pages/Library.jsx'), /actions=\{phoneView \? undefined : <Button[^\n]*Build your own component/)
   const item = ui('pages/LibraryItem.jsx')
-  assert.match(item, /if \(!item \|\| !copyAsked\.current \|\| phoneView\) return/)
-  // a slate, presentation or component waits for a computer; a recipe installs on a phone (the install wizard works there)
-  // Restated (course page v2, 2026-12-03): a course returns its own page before this note, so a course is taken on a
-  // phone too (Start course opens the guided player, no slate is made); Copy this course to edit it makes a project of
-  // slates, so it waits for a computer (courseActions gives no copy on a phone).
-  assert.match(item, /\{phoneView && item\.kind !== 'recipe' \? \([\s\S]{0,200}Open this on a computer to use it\.[\s\S]{0,1200}data-library-use/)
-  assert.ok(item.indexOf("if (item?.kind === 'course') {") < item.indexOf('Open this on a computer to use it.'))
+  assert.match(item, /const phoneWaits = \(kind\) => phoneView && \(kind === 'component' \|\| kind === 'course'\)/)
+  assert.match(item, /if \(!item \|\| !copyAsked\.current \|\| phoneWaits\(item\.kind\)\) return/)
+  // a copy of a slate, template or example opens on a phone; a component waits for a larger screen. A course returns
+  // its own page before this note (course page v2): it is taken on a phone too (Start course opens the guided player,
+  // no slate is made); Copy this course to edit it makes a project of slates, so it waits (courseActions: no copy on a phone).
+  assert.match(item, /\{phoneWaits\(item\.kind\) \? \([\s\S]{0,200}Open this on a larger screen to use it\.[\s\S]{0,400}data-library-use/)
+  assert.ok(item.indexOf("if (item?.kind === 'course') {") < item.indexOf('Open this on a larger screen to use it.'))
   assert.match(item, /<CoursePage [^\n]*phone=\{phoneView\}/)
   assert.match(ui('components/learn/coursePage/coursePageModel.mjs'), /copy: Boolean\(signedIn && !guest && !phone\)/)
-  assert.match(ui('pages/NotFound.jsx'), /\{!phoneView && <Button component=\{Link\} to="\/new"/)
-  assert.match(ui('pages/Login.jsx'), /\{!phoneView && <Button[^\n]*to="\/start"/)
-  assert.match(ui('components/personal/ForYou.jsx'), /!stale && canBuild && <Button/)
+  assert.match(item, /drives\?\.length > 0 && !phoneView && \(/, 'no Add to project on a phone')
+  assert.match(ui('pages/NotFound.jsx'), /\n\s*<Button component=\{Link\} to="\/new"/)
+  assert.match(ui('pages/Login.jsx'), /\n\s*<Button[^\n]*to="\/start"/)
+  assert.match(ui('components/personal/ForYou.jsx'), /: !stale && <Button/)
   // A slate card on a phone: no options (Make a copy, Delete, privacy) and no selection box.
   const list = ui('components/DisplaySlates.jsx')
   // Restated (project folders): a project card's menu also offers Move to folder…, still never on a phone.
@@ -222,8 +305,6 @@ test('entry points to making a slate are gone on a phone', () => {
   // Selection (for Delete) is on My slates only: never on team or project slates others may own.
   assert.match(list, /\{type === 'mine' && !phoneView && \(\s*<Checkbox/)
   assert.equal(list.match(/<SlateMenu /g).length, 1)
-  // A slate id nobody has made yet: on a phone it goes to /new's note, never saved as a new slate.
-  assert.match(ui('pages/Canvas.jsx'), /if \(getSlate\?\.exists === false && phoneViewRef\.current\) \{\s*history\('\/new', \{ replace: true \}\)\s*return\s*\}\s*if \(getSlate\?\.exists === false\) \{\s*isNew = true/)
   // A workshop on a phone offers no Join to edit; it says View only.
   assert.match(ui('components/workshop/WorkshopChrome.jsx'), /const canJoin = mayJoin && !viewing/)
   assert.equal(ui('pages/Canvas.jsx').match(/viewing=\{phoneView\}/g).length, 2)
@@ -316,7 +397,7 @@ test('the canvas wires Edit and Done into the bar under it, through the engine\'
   // The button follows what the sharing grants: a reader gets none.
   assert.match(canvas, /const phoneMode = phoneCanvasMode\(\{ phone: onPhone, editing: phoneEditing, readOnly: Boolean\(accessLevel\.current\.isReadOnly\) \}\)/)
   assert.match(canvas, /<PhoneModeButton editing=\{phoneMode\.offerDone\} onChange=\{setPhoneEditing\} \/>/)
-  assert.match(canvas, /\(canShowConversation \|\| showHuddle \|\| \(phone && showTools\) \|\| phoneModeControl\) &&\n\s*<CanvasBottomBar conversation=\{canShowConversation\} huddle=\{showHuddle\} mode=\{phoneModeControl\}/)
+  assert.match(canvas, /\(canShowConversation \|\| showHuddle \|\| \(addInBar && showTools\) \|\| phoneModeControl\) &&\n\s*<CanvasBottomBar conversation=\{canShowConversation\} huddle=\{showHuddle\} mode=\{phoneModeControl\}/)
   // Comments: the drawer posts for a commenter in view mode, a tap on a comment note opens its thread, and Comment adds one.
   assert.match(canvas, /canComment: Boolean\(Meteor\.userId\(\)\) && !accessLevel\.current\.isReadOnly,/)
   assert.match(canvas, /if \(!phoneView \|\| selectionFrame\?\.kind !== 'node' \|\| selectionFrame\.ids\?\.length !== 1\) return/)

@@ -83,7 +83,6 @@ import { rememberSignedIn } from './common/accountCopy.mjs'
 import { enterpriseState } from '../api/common/edition.mjs'
 import MoveToCloudButton from './components/selfhost/MoveToCloudButton'
 import ReasonsSheetHost from './components/selfhost/ReasonsSheetHost'
-import usePhoneView from './common/usePhoneView'
 import MovedBanner from './components/selfhost/MovedBanner'
 import ProjectsNav from './components/projects/ProjectsNav'
 import { HeaderTeamSwitcher } from './components/teams/TeamSwitcher'
@@ -112,7 +111,6 @@ export default function Main() {
   const setSlatePanel = useSetAtom(whichSlatePanelIsExpanded)
   const saveYourWork = useSaveYourWork()
   const narrow = useMediaQuery('(max-width:999.98px)')
-  const phoneView = usePhoneView()
   // const setVideoGuideOpen = useSetAtom(videoGuideOpen)
   const setSlateDrawerOpen = useSetAtom(isSlateDrawerOpen)
   const setSlateOutput = useSetAtom(slateOutputOpen)
@@ -275,11 +273,11 @@ export default function Main() {
   const Team = teaching ? 'Classroom' : 'Team'
   const drawerItems = [
     {
-      // Slates are made on a computer or tablet; a phone views them (phoneView.mjs).
+      // On a phone too (phoneView.mjs, 2026-12-03).
       title: 'Create slate',
       path: '/new',
       icon: <AddIcon />,
-      show: !phoneView,
+      show: true,
       primary: true,
     },
     {

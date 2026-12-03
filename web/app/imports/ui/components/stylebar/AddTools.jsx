@@ -12,6 +12,7 @@ import defaultShapes from '../node/defaultShapes'
 import addNote from '../node/addNote'
 import { Sheet } from './parts'
 import { loadBoardsRows } from '../library/libraryBus'
+import { PHONE_MORE_TOOLS } from '../../common/phoneView.mjs'
 
 // The sheet's Boards and starters row: its own chunk, fetched when the sheet opens.
 const BoardsRow = React.lazy(() => loadBoardsRows().then((m) => ({ default: m.BoardsRow })))
@@ -19,8 +20,10 @@ const BoardsRow = React.lazy(() => loadBoardsRows().then((m) => ({ default: m.Bo
 /**
  * "+ Add" on a phone: the tool dock folded into the bottom bar. A tap opens a sheet of what
  * can be added; the new note is selected, so its own bar is there to style it.
+ * `simple`: a touch phone (phoneView.mjs, 2026-12-03) adds notes, text, comments and the plain shapes; lines, the
+ * pen, custom shapes and boards wait for a larger screen, and the sheet says so once.
  */
-export default function AddTools({ slate, onAdded, commentOnly = false, canComment = false, selectedNotes, onShapeNotes, onDraw }) {
+export default function AddTools({ slate, onAdded, commentOnly = false, canComment = false, selectedNotes, onShapeNotes, onDraw, simple = false }) {
   const [open, setOpen] = React.useState(false)
   const [maker, setMaker] = React.useState(false)
   const [targets, setTargets] = React.useState([])
@@ -36,11 +39,11 @@ export default function AddTools({ slate, onAdded, commentOnly = false, canComme
     : [
       { key: 'note', name: 'Note', icon: <CropSquareIcon />, shape: shape('roundedRect') },
       { key: 'text', name: 'Text', icon: <TitleIcon />, shape: { key: 'addText' } },
-      { key: 'line', name: 'Line', icon: <HorizontalRuleIcon />, shape: shape('line') },
+      ...(simple ? [] : [{ key: 'line', name: 'Line', icon: <HorizontalRuleIcon />, shape: shape('line') }]),
       // The Pen: draw freehand with a finger or a stylus (its bar opens at the foot of the canvas).
       ...(onDraw ? [{ key: 'draw', name: 'Draw', icon: <DrawIcon />, draw: true }] : []),
       ...(canComment ? [{ key: 'comment', name: 'Comment', icon: <ChatBubbleOutlineIcon />, shape: { key: 'comment' } }] : []),
-      { key: 'custom', name: 'Custom shape', icon: <AutoAwesomeIcon />, maker: true },
+      ...(simple ? [] : [{ key: 'custom', name: 'Custom shape', icon: <AutoAwesomeIcon />, maker: true }]),
     ]
   const base = noteBase((slate?.nodes?.allNodes ?? []).filter((n) => !slate.v2?.governanceOf?.(n.v2)))
   return (
@@ -52,7 +55,7 @@ export default function AddTools({ slate, onAdded, commentOnly = false, canComme
       </button>
       {open && (
         <Sheet id="sb-add-sheet" title="Add to the slate" onClose={() => { setOpen(false); button.current?.focus() }}>
-          {!commentOnly && <React.Suspense fallback={null}><BoardsRow onDone={() => setOpen(false)} /></React.Suspense>}
+          {!commentOnly && !simple && <React.Suspense fallback={null}><BoardsRow onDone={() => setOpen(false)} /></React.Suspense>}
           <div className="sb-add-grid" role="group" aria-label="Add">
             {tools.map((t) => (
               <button key={t.key} type="button" className="sb-btn" onClick={() => (t.draw ? (setOpen(false), onDraw()) : t.maker ? (setTargets(selectedNotes?.() ?? []), setOpen(false), setMaker(true)) : add(t.shape))}>{t.icon}<span>{t.name}</span></button>
@@ -72,6 +75,7 @@ export default function AddTools({ slate, onAdded, commentOnly = false, canComme
               </div>
             </>
           )}
+          {simple && !commentOnly && <p className="sb-hint">{PHONE_MORE_TOOLS}</p>}
         </Sheet>
       )}
     </>

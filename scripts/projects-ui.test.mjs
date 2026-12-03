@@ -299,7 +299,8 @@ test('the project page lists slates with the same cards, and its own header, fol
   const list = ui('components/DisplaySlates.jsx')
   // Restated (project folders): the project's list also sends the person's sort and whether subfolders are listed.
   assert.match(list, /\.\.\.\(type === 'project' && \{\s*projectId,\s*\.\.\.\(linkKey && \{ linkKey \}\),\s*\.\.\.\(projectView && \{ sort: projectView\.sort, dir: projectView\.dir, nested: projectView\.nested === true \}\),\s*\}\)/)
-  assert.match(list, /showAdd=\{!phoneView && type !== 'project'\}/)
+  // (a phone adds to My slates too since 2026-12-03; a project draws its own Add a slate, never on a phone)
+  assert.match(list, /showAdd=\{type !== 'project'\}/)
   assert.match(list, /slatePathInProject\(slate\.shareId, linkKey\)/)
   assert.match(list, /type === 'mine' && !phoneView && \(/, 'no select-and-delete on someone else’s project slates')
   assert.match(ui('components/Title.jsx'), /\{headerMessage && <Typography variant="h5" component="h1"/, 'no empty heading on a project page')

@@ -20,12 +20,14 @@ import './bar.css'
  * above the top connect dot (below the selection when there is no room), stays inside the
  * visible canvas, and steps aside while the selection is dragged, resized, turned, panned
  * or zoomed. On a phone it is five buttons whose choices open in sheets from the bottom.
+ * `simple`: a touch phone (phoneView.mjs) gets the simple note bar (NoteBar).
  */
 export default function StyleBar({
-  slate, frame, editable, conversation, author, updateNode, updateLine, onAsk, workshop, boards, tick, onBarTick, onChangeBoard: changeBoard,
+  slate, frame, editable, simple = false, conversation, author, updateNode, updateLine, onAsk, workshop, boards, tick, onBarTick, onChangeBoard: changeBoard,
 }) {
   const theme = useTheme()
-  const phone = useMediaQuery('(max-width:599.95px)')
+  // A touch phone on its side keeps the phone's bar too (`simple`).
+  const phone = useMediaQuery('(max-width:599.95px)') || simple
   const layerRef = React.useRef(null)
   const barRef = React.useRef(null)
   const [at, setAt] = React.useState(null)
@@ -222,7 +224,7 @@ export default function StyleBar({
       {what && !(hidden && frame?.moving) && (
         <div style={{ position: 'absolute', ...style }} className="sb-style-anchor" data-placement-ready={at ? 'true' : 'false'}>
           {what === 'note' && (
-            <NoteBar slate={slate} nodes={nodes} mode={mode} send={send} onAsk={onAsk} canAsk={conversation}
+            <NoteBar slate={slate} nodes={nodes} mode={mode} simple={simple && mode === 'phone'} send={send} onAsk={onAsk} canAsk={conversation}
               layer={layerRef.current} barRef={barRef} noteRect={noteRect} phoneSheet={phoneSheet} setPhoneSheet={setPhoneSheet} />
           )}
           {what === 'line' && (

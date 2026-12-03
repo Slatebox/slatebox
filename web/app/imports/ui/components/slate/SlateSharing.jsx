@@ -46,6 +46,7 @@ import { EDUCATION_METHODS } from '../../../api/education/methods.mjs'
 import { educationActive } from '../../../api/education/entitlement.mjs'
 import { MORE_WAYS_WORDS, classroomPlacement } from '../../../api/education/classroom-scope.mjs'
 import ClassroomPostButton from '../../classroom/ClassroomPostButton'
+import usePhoneView from '../../common/usePhoneView'
 
 import {
   isShareDialogOpen,
@@ -114,8 +115,16 @@ function LinkSettings({ type, active, grant, currentPermission, busy, configure,
   </Box>
 }
 
+// On a phone the sheet fills the screen, inside the safe area, with thumb-sized controls (phoneView.mjs).
+const PHONE_SHEET = {
+  pt: 'env(safe-area-inset-top)', pb: 'env(safe-area-inset-bottom)', pl: 'env(safe-area-inset-left)', pr: 'env(safe-area-inset-right)',
+  '& .MuiButton-root, & .MuiAccordionSummary-root, & .MuiSelect-select, & .MuiRadio-root': { minHeight: 44 },
+  '& .MuiSelect-select': { display: 'flex', alignItems: 'center' },
+}
+
 export default function SlateSharing({ slate }) {
   const panelId = useId()
+  const phone = usePhoneView()
   // The slate as stored (published to its owner only): its visibility, and what the library publishes.
   const ownSlate = useTracker(() => Slates.findOne({ _id: slate?.options?.id }) || null)
   const visibility = useTracker(() => {
@@ -251,7 +260,9 @@ export default function SlateSharing({ slate }) {
   return (
     <Dialog
       fullWidth
+      fullScreen={phone}
       maxWidth="md"
+      slotProps={phone ? { paper: { sx: PHONE_SHEET } } : undefined}
       onClose={closeShareDialog}
       aria-labelledby="share-slate"
       open={openShareDialog || false}

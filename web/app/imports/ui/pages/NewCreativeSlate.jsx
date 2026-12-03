@@ -3,6 +3,7 @@ import { Meteor } from 'meteor/meteor'
 import { Random } from 'meteor/random'
 import { useTracker } from 'meteor/react-meteor-data'
 import { Link, useLocation, useNavigate, useParams } from '../router'
+import { openMadeSlateEditing } from '../common/phoneView.mjs'
 import { Box, Button, Typography } from '@mui/material'
 import { readWorkshopFragment } from '../../api/common/portableWorkshopSlate.mjs'
 import { createBudgetWorkshop, encodeWorkshopFragment } from 'slateboxjs/workshops/model'
@@ -139,6 +140,8 @@ function NewSlateFromRoute({fromBrief = false}) {
           ]))
         } catch { /* The drawing is saved independently of the local conversation. */ }
       }
+      // made here: on a phone it opens editing (phoneView.mjs)
+      openMadeSlateEditing(shareId)
       navigate('/canvas/' + shareId, { replace: true })
     }).catch(failure => { if (active) setError(guestRefusal(failure) || 'Could not open this slate.') })
     return () => { active = false }

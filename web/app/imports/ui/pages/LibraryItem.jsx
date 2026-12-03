@@ -24,6 +24,7 @@ import AddToProjectDialog, { useEditableProjects } from '../components/projects/
 import { canAddToProject } from '../../api/common/project-items.mjs'
 import LibraryAddOutlinedIcon from '@mui/icons-material/LibraryAddOutlined'
 import usePhoneView from '../common/usePhoneView'
+import { openMadeSlateEditing } from '../common/phoneView.mjs'
 import MadeWithSlatebox from '../components/MadeWithSlatebox'
 import { recipeInstallPath } from '../../api/common/login-return.mjs'
 import { RecipeFace } from '../components/library/gallery/LibraryCard'
@@ -64,8 +65,10 @@ export default function LibraryItem() {
   // Use this recipe (?use=1 from older links): the recipe install wizard.
   const useAsked = new URLSearchParams(location.search).get('use') === '1'
   const copyAsked = useRef(readCopyRequest(location.search).copy)
-  // A phone reads the library; using an item makes or changes a slate, so that waits for a computer or tablet.
+  // A phone opens a copy of a slate, template or example (it opens editing there, phoneView.mjs) and installs a
+  // recipe; adding a component to a slate and starting a course wait for a larger screen, as does Add to project.
   const phoneView = usePhoneView()
+  const phoneWaits = (kind) => phoneView && (kind === 'component' || kind === 'course')
 
   // The item's title is the tab's while the page is open; leaving (to a copy, say) gives the tab its title back.
   useEffect(() => {
@@ -106,6 +109,7 @@ export default function LibraryItem() {
     try {
       const made = await libraryApi.fork({ itemId: item.id, ...(target && { targetShareId: target.shareId }) })
       setPicking(false)
+      if (made.shareId) openMadeSlateEditing(made.shareId)
       // a copied course is a project of the person's own, as its author: its Course tab, where they change it
       navigate(made.projectId ? `/projects/${made.projectId}` : `/canvas/${made.shareId}`)
     } catch (err) {
@@ -115,7 +119,7 @@ export default function LibraryItem() {
   }
 
   // The deep link from slatebox.com: once, then the flag leaves the URL so a reload or Back never copies again.
-  // Not on a phone: the flag stays, so the same link opened on a computer still makes the copy.
+  // Not on a phone for what waits for a larger screen there: the flag stays, so the same link opened on a computer still uses it.
   useEffect(() => {
     // A course is taken, never copied, from the link: Start course (the player enrolls; nothing is copied), on a phone too.
     if (item?.kind === 'course' && copyAsked.current) {
@@ -123,7 +127,7 @@ export default function LibraryItem() {
       navigate(coursePlayerPath(item), { replace: true })
       return
     }
-    if (!item || !copyAsked.current || phoneView) return
+    if (!item || !copyAsked.current || phoneWaits(item.kind)) return
     copyAsked.current = false
     navigate({ search: readCopyRequest(location.search).rest }, { replace: true })
     use(null)
@@ -200,8 +204,8 @@ export default function LibraryItem() {
               {uses && <Typography variant="body2" color="text.secondary">{uses}</Typography>}
 
               {failure && <Alert severity="warning" sx={{ mt: 2 }}>{failure}</Alert>}
-              {phoneView && item.kind !== 'recipe' ? (
-                <Typography color="text.secondary" sx={{ mt: 2.5 }} data-library-phone>Open this on a computer to use it.</Typography>
+              {phoneWaits(item.kind) ? (
+                <Typography color="text.secondary" sx={{ mt: 2.5 }} data-library-phone>Open this on a larger screen to use it.</Typography>
               ) : (<>
               <Stack direction={{ xs: 'column', sm: 'row', md: 'column', lg: 'row' }} spacing={1} sx={{ mt: 2.5 }}>
                 {item.kind === 'recipe' ? (
@@ -211,7 +215,7 @@ export default function LibraryItem() {
                 ) : (
                   <Button variant="contained" startIcon={<ContentCopyIcon />} onClick={() => use(null)} disabled={busy} data-library-use>{busy ? 'Opening…' : actionLabel(item.kind)}</Button>
                 )}
-                {canAddToProject(item.kind) && drives?.length > 0 && (
+                {canAddToProject(item.kind) && drives?.length > 0 && !phoneView && (
                   <Button variant="outlined" startIcon={<LibraryAddOutlinedIcon />} onClick={() => setAddingToProject(true)} disabled={busy} data-library-add-project>Add to project</Button>
                 )}
                 {item.kind === 'component' && (

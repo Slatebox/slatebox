@@ -1,8 +1,11 @@
-// Phones open slates in view mode and make no new ones. A touch screen whose shorter side is under
-// 600px (a phone, upright or on its side) opens every slate in view mode (pan, zoom, present, comment,
-// agent chat; no drags, resizes or edits) with an Edit button for anyone the sharing lets change it,
-// and gets the app banner. A narrow or short desktop window still edits (it has a fine pointer), and
-// so does a tablet.
+// Phones. A touch screen whose shorter side is under 600px (a phone, upright or on its side) opens
+// someone else's slate in view mode (pan, zoom, present, comment, agent chat; no drags, resizes or edits)
+// with an Edit button for anyone the sharing lets change it, and gets the app banner. Since 2026-12-03
+// (owner: "let's allow simple slate creation") a phone also makes slates: /new, the start conversation, a
+// starter or a library copy, and the slate it made opens editing with the simple tools (add a note, edit
+// its text, delete it, Ask Slatebox, Share). The rest (lines, the pen, custom shapes, boards, presenting
+// tools, smart components) stays on larger screens. A narrow or short desktop window still edits in full
+// (it has a fine pointer), and so does a tablet.
 export const PHONE_SHORT_SIDE = 600
 
 export function isPhoneView({ width, height, coarse }) {
@@ -90,11 +93,19 @@ export function dismissPhoneBanner(storage) {
   }
 }
 
+// Building a smart component (/new#build) stays on larger screens: a phone gets this note instead.
 export const PHONE_GATE_COPY = {
-  line: 'Creating slates needs a bigger screen. Open Slatebox on a computer or tablet to start one.',
-  signedIn: { label: 'Open My slates', to: '/' },
-  signedOut: { label: 'Browse the library', to: '/library' },
+  line: 'Building smart components needs a larger screen. Open Slatebox on a computer or tablet to build one.',
+  action: { label: 'Start a slate instead', to: '/new' },
 }
+
+// The one hint, only where a tool was left off on a phone (the "+ Add" sheet, the note's Style sheet, the
+// slate menu). Said once in each place, never as a toast.
+export const PHONE_MORE_TOOLS = 'More tools on a larger screen.'
+
+// What a phone takes away from every note (events.nodeCapabilities): no lines from a note's handles and no
+// rotate handle. Moving, resizing, text and delete stay.
+export const PHONE_NOTE_LIMITS = Object.freeze({ canConnect: false, canRotate: false })
 
 // The welcome on a slate someone else shared: a reader views it; anyone who may change it hears of Edit.
 export const PHONE_CANVAS_WELCOME = 'You can view this slate here.'
@@ -138,6 +149,13 @@ export function writePhoneEditing(storage, shareId, on) {
   } catch {
     /* blocked storage: this page only */
   }
+}
+
+/** A slate this tab just made opens editing on a phone (on a computer nothing reads it). */
+export function openMadeSlateEditing(shareId, win = typeof window === 'undefined' ? null : window) {
+  let storage = null
+  try { storage = win?.sessionStorage ?? null } catch { storage = null }
+  writePhoneEditing(storage, shareId, true)
 }
 
 /**
