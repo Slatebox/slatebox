@@ -21,6 +21,11 @@
 //          versions to Thoropass in one click: client id and client secret
 //          (enterprise/server/evidence/connectors/thoropass.mjs). Hidden until it and the Partner
 //          API's addresses are entered.
+//   clever, classlink  the Slatebox app at Clever and at ClassLink (Slatebox Classes, web/app/server/roster):
+//          school sign-in (Clever OIDC, ClassLink LaunchPad) and rostering (Clever Secure Sync's district
+//          tokens, ClassLink's OneRoster proxy). Client id and client secret; their redirect addresses are
+//          <origin>/oauth/clever and <origin>/oauth/classlink. Until they are entered, no Clever or
+//          ClassLink button shows anywhere and those routes answer "not set up yet".
 export const NATIVE_APPS = Object.freeze({
   slack: Object.freeze({ name: 'Slack', signingSecret: true }),
   linear: Object.freeze({ name: 'Linear', signingSecret: true }),
@@ -28,4 +33,6 @@ export const NATIVE_APPS = Object.freeze({
   vanta: Object.freeze({ name: 'Vanta', signingSecret: false }),
   canva: Object.freeze({ name: 'Canva', signingSecret: false }),
   thoropass: Object.freeze({ name: 'Thoropass', signingSecret: false }),
+  clever: Object.freeze({ name: 'Clever', signingSecret: false, redirectPath: '/oauth/clever' }),
+  classlink: Object.freeze({ name: 'ClassLink', signingSecret: false, redirectPath: '/oauth/classlink' }),
 })

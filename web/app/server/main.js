@@ -165,6 +165,8 @@ import './updates/meteor'
 import './sso'
 // LTI 1.3: LMSs (Canvas, Moodle, Schoology, Blackboard Learn, D2L Brightspace, Sakai) launch Slatebox (see server/lti)
 import './lti/meteor'
+// Slatebox Classes: teacher teams from Clever, ClassLink, OneRoster, a roster file or a roster picture (see server/roster)
+import './roster/meteor'
 // passkeys: sign in, add one, save a guest with one (server/passkeys; on wherever ROOT_URL is https or localhost)
 import './passkeys/meteor'
 // Continue with Google / GitHub / Microsoft (server/social-signin): off until Admin > Sign-in providers sets a client

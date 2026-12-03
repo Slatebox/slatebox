@@ -58,7 +58,11 @@ test('a secret is sealed and never returned: list and set show a fingerprint, th
   assert.ok(!JSON.stringify(audited).includes(SECRET), 'nor does the audit trail')
   assert.equal(listed.redirectUrl, 'https://slate.example.com/connectors/oauth/callback')
   assert.equal(listed.secretsAvailable, true)
-  assert.deepEqual(listed.apps.map((a) => a.provider), [...Object.keys(KNOWN_PROVIDERS), 'slack', 'linear', 'miro', 'vanta', 'canva', 'thoropass'], 'one row per known provider, then the native apps (Slack, Linear, Miro, Vanta, Canva, Thoropass)')
+  assert.deepEqual(listed.apps.map((a) => a.provider), [...Object.keys(KNOWN_PROVIDERS), 'slack', 'linear', 'miro', 'vanta', 'canva', 'thoropass', 'clever', 'classlink'], 'one row per known provider, then the native apps (Slack, Linear, Miro, Vanta, Canva, Thoropass, and Clever and ClassLink for Slatebox Classes)')
+  // Clever and ClassLink each have a sign-in address of their own to register with the vendor
+  assert.equal(listed.apps.find((a) => a.provider === 'clever').redirectUrl, 'https://slate.example.com/oauth/clever')
+  assert.equal(listed.apps.find((a) => a.provider === 'classlink').redirectUrl, 'https://slate.example.com/oauth/classlink')
+  assert.equal(listed.apps.find((a) => a.provider === 'clever').source, 'none', 'not set up until an admin enters it')
   assert.deepEqual(APP_PROVIDERS, listed.apps.map((a) => a.provider))
   assert.equal(listed.apps.find((a) => a.provider === 'google').editable, false, 'Google is shown read-only')
   for (const app of listed.apps) assert.ok(app.console?.url?.startsWith('https://'), `${app.provider} links to its vendor console`)

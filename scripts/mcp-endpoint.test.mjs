@@ -165,11 +165,16 @@ test("the server card follows typedTools: exec and describe only when typed tool
 // sync_lti_class (ltiClasses.*; it was 146). get_lti_platforms is in the admin toolset, off the tool list.
 // Restated (LTI 1.3 on Learn + Join + education, 2026-12-03): 206 tools, the 203 above with list_lti_classes, get_lti_class
 // and sync_lti_class (ltiClasses.*).
-test("the app's server card comes from the action registry: 206 tools, 6 prompts, as generated", async () => {
+// Restated (Slatebox Classes, 2026-12-03): 163 tools, seventeen classes and rosters actions (list_classes, add_class,
+// roster_status, sync_roster and the rest) added to the 146. Connecting a OneRoster feed is the person's alone (a Meteor
+// method, no tool): they paste its secret.
+// Restated (Classes on LTI + Learn + Join + education, 2026-12-03): 223 tools, the 206 above with the seventeen
+// classes and rosters actions.
+test("the app's server card comes from the action registry: 223 tools, 6 prompts, as generated", async () => {
   const tools = renderExecTool(buildClientManifest(createAppRegistry()));
   const card = buildServerCard({ tools, version: "1.0", appOrigin: ORIGIN });
   const generated = JSON.parse(await readFile(new URL("../web/app/server/actions/generated/exec-tool.json", import.meta.url), "utf8"));
-  assert.equal(card.tools.length, 206);
+  assert.equal(card.tools.length, 223);
   assert.equal(card.prompts.length, 6);
   assert.equal(card.resources.length, 3);
   assert.equal(card.resourceTemplates.length, 2);

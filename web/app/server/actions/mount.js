@@ -58,6 +58,7 @@ import { aiBindings, aiCatalog, aiControl, aiControlOps, aiControlStore, aiContr
 import { presence } from '../presence/meteor'
 import { mountTeamExport, teamTransfer } from '../team-export/meteor'
 import { teamScim } from '../scim/meteor'
+import { rosters } from '../roster/meteor'
 import { shapeService } from '../shapes/meteor'
 import { iconCreditStore } from '../vendor-icon-credits'
 import { createPresentationFor } from '../methods/presentations'
@@ -249,6 +250,8 @@ export const deps = {
     teamTransfer,
     // teamScim.* (server/scim/admin.mjs): a team admin's SCIM tokens, group roles and departing members' recipient
     teamScim,
+    // classes.* and rosters.* (server/roster/service.mjs): a teacher's classes and a district's school rosters
+    rosters,
     // shapes.generate, shapes.list, shapes.searchIcons, shapes.apply (server/shapes)
     shapes: shapeService,
     // the icon credit legend's record a slate keeps (vendor-icons/legend.mjs): shapes.apply

@@ -97,6 +97,8 @@ kit); once granted, the file goes in the brand-kit folder and the vendor moves t
 | OneTrust | `onetrust` | Not in Simple Icons. No brand or press kit found: onetrust.com/brand and /newsroom (checked 2026-11-30). |  |
 | AuditBoard | `auditboard` | Not in Simple Icons. No brand or press kit found: auditboard.com/brand and /press (checked 2026-11-30). |  |
 | Thoropass | `thoropass` | Not in Simple Icons; Thoropass sends its media kit only on request. | https://thoropass.com/press |
+| Clever | `clever` | Not checked yet: Clever gives partners its logo with the partner agreement, which Slatebox has applied for. | https://www.clever.com/partners |
+| ClassLink | `classlink` | Not checked yet: ClassLink gives partners its logo through the Partner Portal, which Slatebox has applied to. | https://www.classlink.com/company/prospective-partners |
 | Slack | `slack` | Slack's brand terms (slack.com/terms-of-service/slack-brand) say "Don't use the Slack logo (with or without your company logo)"; a Slack Marketplace app may say in words that it is integrated with Slack. Other uses need Slack's approval. | https://slack.com/terms-of-service/slack-brand |
 | Microsoft | `microsoft` | Microsoft allows its logos and product icons only under a written trademark license (microsoft.com/en-us/legal/intellectualproperty/trademarks), which Slatebox does not have. | https://www.microsoft.com/en-us/legal/intellectualproperty/trademarks |
 | Microsoft 365 | `microsoft365` | Microsoft allows its logos and product icons only under a written trademark license (microsoft.com/en-us/legal/intellectualproperty/trademarks), which Slatebox does not have. | https://www.microsoft.com/en-us/legal/intellectualproperty/trademarks |

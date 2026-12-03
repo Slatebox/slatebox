@@ -177,6 +177,12 @@ function AppRow({ app, secretsAvailable, onChanged }) {
         {app.editable && app.signing && <SecretStatus kind="signing" name={signingName(app.provider)} saved={app.signing.hasSecret} unreadable={app.signing.secretUnreadable} />}
         {app.console && <Link href={app.console.url} target="_blank" rel="noopener noreferrer" variant="body2">{app.console.label}</Link>}
       </Box>
+      {app.redirectUrl && (
+        <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }} data-integration-app-redirect={app.provider}>
+          Its own redirect URL, to give {app.name}: <Box component="code" sx={mono}>{app.redirectUrl}</Box>
+          {app.source === 'none' ? `. Until it is set up, ${app.name} sign-in and rosters stay off and no ${app.name} button shows.` : '.'}
+        </Typography>
+      )}
       {!app.editable ? (
         <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
           {app.provider === 'google'

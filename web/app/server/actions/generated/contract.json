@@ -20,6 +20,8 @@
     "projects:read",
     "projects:write",
     "projects:share",
+    "classes:read",
+    "classes:write",
     "recipes:read",
     "recipes:write",
     "recipes:run",
@@ -14093,6 +14095,14 @@
                 "maxLength": 48,
                 "description": "me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear."
               },
+              "vision.roster": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "maxLength": 48,
+                "description": "me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear."
+              },
               "images": {
                 "type": [
                   "string",
@@ -14881,6 +14891,7 @@
               "walkthrough",
               "vision",
               "vision.diagram",
+              "vision.roster",
               "images",
               "infographic",
               "infographic.critique",
@@ -15108,6 +15119,9 @@
               "vision.diagram.draft",
               "vision.diagram.wish",
               "tool.draw_diagram",
+              "vision.roster.system",
+              "vision.roster.picture",
+              "tool.read_roster",
               "walkthrough.summary.system",
               "walkthrough.summary.user",
               "tool.name_walkthrough",
@@ -16166,7 +16180,7 @@
           "changes": {
             "type": "array",
             "minItems": 1,
-            "maxItems": 35,
+            "maxItems": 36,
             "items": {
               "type": "object",
               "properties": {
@@ -16181,6 +16195,7 @@
                     "walkthrough",
                     "vision",
                     "vision.diagram",
+                    "vision.roster",
                     "images",
                     "infographic",
                     "infographic.critique",
@@ -16582,6 +16597,9 @@
               "vision.diagram.draft",
               "vision.diagram.wish",
               "tool.draw_diagram",
+              "vision.roster.system",
+              "vision.roster.picture",
+              "tool.read_roster",
               "walkthrough.summary.system",
               "walkthrough.summary.user",
               "tool.name_walkthrough",
@@ -16881,6 +16899,9 @@
               "vision.diagram.draft",
               "vision.diagram.wish",
               "tool.draw_diagram",
+              "vision.roster.system",
+              "vision.roster.picture",
+              "tool.read_roster",
               "walkthrough.summary.system",
               "walkthrough.summary.user",
               "tool.name_walkthrough",
@@ -17209,6 +17230,9 @@
               "vision.diagram.draft",
               "vision.diagram.wish",
               "tool.draw_diagram",
+              "vision.roster.system",
+              "vision.roster.picture",
+              "tool.read_roster",
               "walkthrough.summary.system",
               "walkthrough.summary.user",
               "tool.name_walkthrough",
@@ -17536,6 +17560,9 @@
               "vision.diagram.draft",
               "vision.diagram.wish",
               "tool.draw_diagram",
+              "vision.roster.system",
+              "vision.roster.picture",
+              "tool.read_roster",
               "walkthrough.summary.system",
               "walkthrough.summary.user",
               "tool.name_walkthrough",
@@ -17601,6 +17628,7 @@
               "walkthrough",
               "vision",
               "vision.diagram",
+              "vision.roster",
               "images",
               "infographic",
               "infographic.critique",
@@ -20440,6 +20468,2193 @@
           "readOnlyHint": false,
           "destructiveHint": true,
           "idempotentHint": false,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
+      "id": "classes.list",
+      "title": "List classes",
+      "description": "The classes the person teaches (their own and the ones they co-teach), with each one's students as first name and last initial, and the classes they are a student in. Each class is a project in its teacher's team.",
+      "action": "classes.list",
+      "toolset": "classes",
+      "readOnly": true,
+      "destructive": false,
+      "idempotent": true,
+      "openWorld": false,
+      "confirm": false,
+      "principals": [
+        "person",
+        "agent"
+      ],
+      "scope": "classes:read",
+      "http": {
+        "method": "GET",
+        "path": "/api/v1/classes",
+        "pathParams": [],
+        "queryParams": [],
+        "bodyParams": [],
+        "idempotencyKey": "none"
+      },
+      "input": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "classes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "classId": {
+                  "type": "string"
+                },
+                "projectId": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "name": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "period": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "term": {
+                  "type": [
+                    "object",
+                    "null"
+                  ]
+                },
+                "source": {
+                  "type": "string"
+                },
+                "sourceLabel": {
+                  "type": "string"
+                },
+                "ageBand": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "groupWork": {
+                  "type": "boolean"
+                },
+                "lastTerm": {
+                  "type": "boolean"
+                },
+                "archived": {
+                  "type": "boolean"
+                },
+                "teacher": {
+                  "type": "boolean"
+                },
+                "hasCode": {
+                  "type": "boolean"
+                },
+                "students": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "studentId": {
+                        "type": "string"
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "joined": {
+                        "type": "boolean"
+                      },
+                      "hasCard": {
+                        "type": "boolean"
+                      },
+                      "archived": {
+                        "type": "boolean"
+                      }
+                    }
+                  }
+                },
+                "studentCount": {
+                  "type": "integer"
+                },
+                "role": {
+                  "type": "string"
+                },
+                "code": {
+                  "type": "string"
+                },
+                "link": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "classId",
+                "name"
+              ]
+            }
+          },
+          "student": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "classes"
+        ]
+      },
+      "tool": {
+        "name": "list_classes",
+        "title": "List your classes",
+        "description": "List the classes the person teaches or is in, with their students (first name and last initial).",
+        "annotations": {
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
+      "id": "classes.get",
+      "title": "Get class",
+      "description": "One class the person teaches: its name, term, students (first name and last initial; whether each has joined and has a sign-in card), and whether it has a class code. Never the code itself: only its teacher sees it, once, when it is made.",
+      "action": "classes.get",
+      "toolset": "classes",
+      "readOnly": true,
+      "destructive": false,
+      "idempotent": true,
+      "openWorld": false,
+      "confirm": false,
+      "principals": [
+        "person",
+        "agent"
+      ],
+      "scope": "classes:read",
+      "http": {
+        "method": "GET",
+        "path": "/api/v1/classes/{classId}",
+        "pathParams": [
+          "classId"
+        ],
+        "queryParams": [],
+        "bodyParams": [],
+        "idempotencyKey": "none"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "classId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$"
+          }
+        },
+        "required": [
+          "classId"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "classId": {
+            "type": "string"
+          },
+          "projectId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "period": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "term": {
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "source": {
+            "type": "string"
+          },
+          "sourceLabel": {
+            "type": "string"
+          },
+          "ageBand": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "groupWork": {
+            "type": "boolean"
+          },
+          "lastTerm": {
+            "type": "boolean"
+          },
+          "archived": {
+            "type": "boolean"
+          },
+          "teacher": {
+            "type": "boolean"
+          },
+          "hasCode": {
+            "type": "boolean"
+          },
+          "students": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "studentId": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "joined": {
+                  "type": "boolean"
+                },
+                "hasCard": {
+                  "type": "boolean"
+                },
+                "archived": {
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          "studentCount": {
+            "type": "integer"
+          },
+          "role": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "link": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "classId",
+          "name"
+        ]
+      },
+      "tool": {
+        "name": "get_class",
+        "title": "Get a class",
+        "description": "One class the person teaches, with its students (first name and last initial).",
+        "annotations": {
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
+      "id": "classes.create",
+      "title": "Add a class",
+      "description": "Add a class without a district: a project in the teacher's own team (made on first use) with the students given (typed, pasted, or read from a roster picture with classes.readPhoto and reviewed). Only first names and last initials are kept. ages is \"under13\" (the default, and what an unknown grade counts as) or \"13+\". For under 13, attest must be true: the teacher confirms \"My school has authorized using Slatebox for my class.\" Answers the class with its class code and QR link, shown once.",
+      "action": "classes.create",
+      "toolset": "classes",
+      "readOnly": false,
+      "destructive": false,
+      "idempotent": false,
+      "openWorld": false,
+      "confirm": false,
+      "principals": [
+        "person",
+        "agent"
+      ],
+      "modes": [
+        "save"
+      ],
+      "idempotency": "optional",
+      "scope": "classes:write",
+      "http": {
+        "method": "POST",
+        "path": "/api/v1/classes",
+        "pathParams": [],
+        "queryParams": [],
+        "bodyParams": [
+          "name",
+          "period",
+          "people",
+          "namesText",
+          "ages",
+          "attest",
+          "groupWork"
+        ],
+        "idempotencyKey": "optional"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "period": {
+            "type": "string",
+            "maxLength": 40
+          },
+          "people": {
+            "type": "array",
+            "maxItems": 200,
+            "items": {
+              "type": "object",
+              "properties": {
+                "first": {
+                  "type": "string",
+                  "maxLength": 40
+                },
+                "last": {
+                  "type": "string",
+                  "maxLength": 40
+                }
+              },
+              "required": [
+                "first"
+              ],
+              "additionalProperties": false
+            },
+            "description": "The students, each a first name and a last name (only the last initial is kept)."
+          },
+          "namesText": {
+            "type": "string",
+            "maxLength": 20000,
+            "description": "Names one a line (\"First Last\", \"Last, First\", or two columns), instead of or with people."
+          },
+          "ages": {
+            "type": "string",
+            "enum": [
+              "under13",
+              "13+"
+            ]
+          },
+          "attest": {
+            "type": "boolean",
+            "description": "The teacher confirms: My school has authorized using Slatebox for my class. Needed for under 13."
+          },
+          "groupWork": {
+            "type": "boolean",
+            "description": "Classmates see each other's first name and last initial."
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "classId": {
+            "type": "string"
+          },
+          "projectId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "period": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "term": {
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "source": {
+            "type": "string"
+          },
+          "sourceLabel": {
+            "type": "string"
+          },
+          "ageBand": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "groupWork": {
+            "type": "boolean"
+          },
+          "lastTerm": {
+            "type": "boolean"
+          },
+          "archived": {
+            "type": "boolean"
+          },
+          "teacher": {
+            "type": "boolean"
+          },
+          "hasCode": {
+            "type": "boolean"
+          },
+          "students": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "studentId": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "joined": {
+                  "type": "boolean"
+                },
+                "hasCard": {
+                  "type": "boolean"
+                },
+                "archived": {
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          "studentCount": {
+            "type": "integer"
+          },
+          "role": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "link": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "classId",
+          "name"
+        ]
+      },
+      "tool": {
+        "name": "add_class",
+        "title": "Add a class",
+        "description": "Add a class from a reviewed list of student names; for students under 13 the teacher confirms their school authorized Slatebox.",
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
+      "id": "classes.readPhoto",
+      "title": "Read a roster photo",
+      "description": "Read a picture of a class roster (a printed list, a gradebook page, a seating chart) into a draft list of first names and last initials, for the teacher to review before classes.create. Nothing is saved, and the picture is not kept. One agent request from the person's agent allowance, Pro or their own key; its model is the one the administrator chooses. At most 60 names.",
+      "action": "classes.readPhoto",
+      "toolset": "classes",
+      "readOnly": false,
+      "destructive": false,
+      "idempotent": false,
+      "openWorld": false,
+      "confirm": false,
+      "principals": [
+        "person",
+        "agent"
+      ],
+      "modes": [
+        "save"
+      ],
+      "idempotency": "optional",
+      "scope": "classes:write",
+      "http": {
+        "method": "POST",
+        "path": "/api/v1/classes/read-photo",
+        "pathParams": [],
+        "queryParams": [],
+        "bodyParams": [
+          "data"
+        ],
+        "idempotencyKey": "optional"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 7000000,
+            "description": "The picture, base64 (JPEG, PNG or WebP, at most 5 MB)."
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "className": {
+            "type": "string"
+          },
+          "period": {
+            "type": "string"
+          },
+          "people": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "first": {
+                  "type": "string"
+                },
+                "last": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "required": [
+          "people"
+        ]
+      },
+      "tool": {
+        "name": "read_roster_photo",
+        "title": "Read a roster picture",
+        "description": "Read a picture of a class roster into a draft list of names for the teacher to review; nothing is saved.",
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
+      "id": "classes.addStudents",
+      "title": "Add students",
+      "description": "Add students to a class the teacher made (a district's roster manages its own classes). Only first names and last initials are kept.",
+      "action": "classes.addStudents",
+      "toolset": "classes",
+      "readOnly": false,
+      "destructive": false,
+      "idempotent": false,
+      "openWorld": false,
+      "confirm": false,
+      "principals": [
+        "person",
+        "agent"
+      ],
+      "modes": [
+        "save"
+      ],
+      "idempotency": "optional",
+      "scope": "classes:write",
+      "http": {
+        "method": "POST",
+        "path": "/api/v1/classes/{classId}/students",
+        "pathParams": [
+          "classId"
+        ],
+        "queryParams": [],
+        "bodyParams": [
+          "people",
+          "namesText"
+        ],
+        "idempotencyKey": "optional"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "classId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$"
+          },
+          "people": {
+            "type": "array",
+            "maxItems": 200,
+            "items": {
+              "type": "object",
+              "properties": {
+                "first": {
+                  "type": "string",
+                  "maxLength": 40
+                },
+                "last": {
+                  "type": "string",
+                  "maxLength": 40
+                }
+              },
+              "required": [
+                "first"
+              ],
+              "additionalProperties": false
+            },
+            "description": "The students, each a first name and a last name (only the last initial is kept)."
+          },
+          "namesText": {
+            "type": "string",
+            "maxLength": 20000,
+            "description": "Names one a line (\"First Last\", \"Last, First\", or two columns), instead of or with people."
+          }
+        },
+        "required": [
+          "classId"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "classId": {
+            "type": "string"
+          },
+          "projectId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "period": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "term": {
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "source": {
+            "type": "string"
+          },
+          "sourceLabel": {
+            "type": "string"
+          },
+          "ageBand": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "groupWork": {
+            "type": "boolean"
+          },
+          "lastTerm": {
+            "type": "boolean"
+          },
+          "archived": {
+            "type": "boolean"
+          },
+          "teacher": {
+            "type": "boolean"
+          },
+          "hasCode": {
+            "type": "boolean"
+          },
+          "students": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "studentId": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "joined": {
+                  "type": "boolean"
+                },
+                "hasCard": {
+                  "type": "boolean"
+                },
+                "archived": {
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          "studentCount": {
+            "type": "integer"
+          },
+          "role": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "link": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "classId",
+          "name"
+        ]
+      },
+      "tool": {
+        "name": "add_class_students",
+        "title": "Add students to a class",
+        "description": "Add students to a class the teacher made.",
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
+      "id": "classes.removeStudent",
+      "title": "Remove a student",
+      "description": "Remove a student from a class the teacher made: their access ends at once and they are signed out; their copies wait 30 days in a hidden \"Left the class\" folder, then go.",
+      "action": "classes.removeStudent",
+      "toolset": "classes",
+      "readOnly": false,
+      "destructive": true,
+      "idempotent": false,
+      "openWorld": false,
+      "confirm": false,
+      "principals": [
+        "person",
+        "agent"
+      ],
+      "modes": [
+        "save"
+      ],
+      "idempotency": "optional",
+      "scope": "classes:write",
+      "http": {
+        "method": "DELETE",
+        "path": "/api/v1/classes/{classId}/students/{studentId}",
+        "pathParams": [
+          "classId",
+          "studentId"
+        ],
+        "queryParams": [],
+        "bodyParams": [],
+        "idempotencyKey": "optional"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "classId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$"
+          },
+          "studentId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          }
+        },
+        "required": [
+          "classId",
+          "studentId"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "classId": {
+            "type": "string"
+          },
+          "projectId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "period": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "term": {
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "source": {
+            "type": "string"
+          },
+          "sourceLabel": {
+            "type": "string"
+          },
+          "ageBand": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "groupWork": {
+            "type": "boolean"
+          },
+          "lastTerm": {
+            "type": "boolean"
+          },
+          "archived": {
+            "type": "boolean"
+          },
+          "teacher": {
+            "type": "boolean"
+          },
+          "hasCode": {
+            "type": "boolean"
+          },
+          "students": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "studentId": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "joined": {
+                  "type": "boolean"
+                },
+                "hasCard": {
+                  "type": "boolean"
+                },
+                "archived": {
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          "studentCount": {
+            "type": "integer"
+          },
+          "role": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "link": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "classId",
+          "name"
+        ]
+      },
+      "tool": {
+        "name": "remove_class_student",
+        "title": "Remove a student from a class",
+        "description": "Remove a student from a class the teacher made; their access ends at once.",
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": true,
+          "idempotentHint": false,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
+      "id": "classes.rotateCode",
+      "title": "New class code",
+      "description": "A new class code and QR link for a class; the old ones stop at once. Shown once: Slatebox keeps only a fingerprint of it.",
+      "action": "classes.rotateCode",
+      "toolset": "classes",
+      "readOnly": false,
+      "destructive": false,
+      "idempotent": false,
+      "openWorld": false,
+      "confirm": false,
+      "principals": [
+        "person",
+        "agent"
+      ],
+      "modes": [
+        "save"
+      ],
+      "idempotency": "optional",
+      "scope": "classes:write",
+      "http": {
+        "method": "POST",
+        "path": "/api/v1/classes/{classId}/code",
+        "pathParams": [
+          "classId"
+        ],
+        "queryParams": [],
+        "bodyParams": [],
+        "idempotencyKey": "optional"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "classId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$"
+          }
+        },
+        "required": [
+          "classId"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "link": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "link"
+        ]
+      },
+      "tool": {
+        "name": "new_class_code",
+        "title": "Make a new class code",
+        "description": "Make a new class code and QR link for a class; the old ones stop.",
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
+      "id": "classes.cards",
+      "title": "Sign-in cards",
+      "description": "Printable sign-in cards for a class's students (one link each, for a QR code): a student opens theirs to sign in, no email needed. Each print makes new cards and the old ones stop working; with studentId, only that student's card.",
+      "action": "classes.cards",
+      "toolset": "classes",
+      "readOnly": false,
+      "destructive": false,
+      "idempotent": false,
+      "openWorld": false,
+      "confirm": false,
+      "principals": [
+        "person",
+        "agent"
+      ],
+      "modes": [
+        "save"
+      ],
+      "idempotency": "optional",
+      "scope": "classes:write",
+      "http": {
+        "method": "POST",
+        "path": "/api/v1/classes/{classId}/cards",
+        "pathParams": [
+          "classId"
+        ],
+        "queryParams": [],
+        "bodyParams": [
+          "studentId"
+        ],
+        "idempotencyKey": "optional"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "classId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$"
+          },
+          "studentId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          }
+        },
+        "required": [
+          "classId"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "className": {
+            "type": "string"
+          },
+          "cards": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "studentId": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "link": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "required": [
+          "cards"
+        ]
+      },
+      "tool": {
+        "name": "print_sign_in_cards",
+        "title": "Print sign-in cards",
+        "description": "Make printable sign-in cards for a class's students; old cards stop working.",
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
+      "id": "classes.setGroupWork",
+      "title": "Group work",
+      "description": "Turn group work on or off for a class: with it on, classmates see each other's first name and last initial. A school's locked policy wins.",
+      "action": "classes.setGroupWork",
+      "toolset": "classes",
+      "readOnly": false,
+      "destructive": false,
+      "idempotent": false,
+      "openWorld": false,
+      "confirm": false,
+      "principals": [
+        "person",
+        "agent"
+      ],
+      "modes": [
+        "save"
+      ],
+      "idempotency": "optional",
+      "scope": "classes:write",
+      "http": {
+        "method": "POST",
+        "path": "/api/v1/classes/{classId}/group-work",
+        "pathParams": [
+          "classId"
+        ],
+        "queryParams": [],
+        "bodyParams": [
+          "on"
+        ],
+        "idempotencyKey": "optional"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "classId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$"
+          },
+          "on": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "classId",
+          "on"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "classId": {
+            "type": "string"
+          },
+          "projectId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "period": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "term": {
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "source": {
+            "type": "string"
+          },
+          "sourceLabel": {
+            "type": "string"
+          },
+          "ageBand": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "groupWork": {
+            "type": "boolean"
+          },
+          "lastTerm": {
+            "type": "boolean"
+          },
+          "archived": {
+            "type": "boolean"
+          },
+          "teacher": {
+            "type": "boolean"
+          },
+          "hasCode": {
+            "type": "boolean"
+          },
+          "students": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "studentId": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "joined": {
+                  "type": "boolean"
+                },
+                "hasCard": {
+                  "type": "boolean"
+                },
+                "archived": {
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          "studentCount": {
+            "type": "integer"
+          },
+          "role": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "link": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "classId",
+          "name"
+        ]
+      },
+      "tool": {
+        "name": "set_group_work",
+        "title": "Turn group work on or off",
+        "description": "Turn group work on or off for a class.",
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
+      "id": "rosters.status",
+      "title": "Roster status",
+      "description": "The school roster connections the person oversees (Clever, ClassLink, a OneRoster feed, an uploaded file): each one's status, schools, last run with its counts and error code (never anyone's details), the classroom policy, and when a disconnected one's data is deleted.",
+      "action": "rosters.status",
+      "toolset": "classes",
+      "readOnly": true,
+      "destructive": false,
+      "idempotent": true,
+      "openWorld": false,
+      "confirm": false,
+      "principals": [
+        "person",
+        "agent"
+      ],
+      "scope": "classes:read",
+      "http": {
+        "method": "GET",
+        "path": "/api/v1/rosters",
+        "pathParams": [],
+        "queryParams": [
+          "connectionId"
+        ],
+        "bodyParams": [],
+        "idempotencyKey": "none"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "connectionId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$"
+          }
+        },
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "connections": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "connectionId": {
+                  "type": "string"
+                },
+                "source": {
+                  "type": "string"
+                },
+                "sourceLabel": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "scope": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string"
+                },
+                "schools": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "schoolId": {
+                        "type": "string"
+                      },
+                      "name": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                },
+                "lastRunAt": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "lastError": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "lastRun": {
+                  "type": [
+                    "object",
+                    "null"
+                  ]
+                },
+                "policy": {
+                  "type": "object"
+                },
+                "retentionDays": {
+                  "type": "integer"
+                },
+                "disconnectedAt": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "deleteAfter": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "connectionId",
+                "source",
+                "status"
+              ]
+            }
+          }
+        },
+        "required": [
+          "connections"
+        ]
+      },
+      "tool": {
+        "name": "roster_status",
+        "title": "School roster status",
+        "description": "The school roster connections the person oversees, with each one's last sync.",
+        "annotations": {
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
+      "id": "rosters.sync",
+      "title": "Sync a roster",
+      "description": "Read a school roster connection again now (it also runs daily): classes, teachers and students added, changed, archived or restored. Running it twice on the same roster changes nothing. A run that cannot read the roster archives nothing.",
+      "action": "rosters.sync",
+      "toolset": "classes",
+      "readOnly": false,
+      "destructive": false,
+      "idempotent": false,
+      "openWorld": false,
+      "confirm": false,
+      "principals": [
+        "person",
+        "agent"
+      ],
+      "modes": [
+        "save"
+      ],
+      "idempotency": "optional",
+      "scope": "classes:write",
+      "http": {
+        "method": "POST",
+        "path": "/api/v1/rosters/{connectionId}/sync",
+        "pathParams": [
+          "connectionId"
+        ],
+        "queryParams": [],
+        "bodyParams": [],
+        "idempotencyKey": "optional"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "connectionId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$"
+          }
+        },
+        "required": [
+          "connectionId"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "runId": {
+            "type": "string"
+          },
+          "ok": {
+            "type": "boolean"
+          },
+          "changes": {
+            "type": "integer"
+          },
+          "counts": {
+            "type": "object"
+          },
+          "error": {
+            "type": "string"
+          },
+          "connectionId": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      },
+      "tool": {
+        "name": "sync_roster",
+        "title": "Sync a school roster",
+        "description": "Read a school roster connection again now.",
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
+      "id": "rosters.disconnect",
+      "title": "Disconnect a roster",
+      "description": "Disconnect a school roster: its students lose access at once, and 30 days later every student account, class, slate and attempt it made is deleted, with a deletion confirmation to download (rosters.export works until then). Teacher accounts stay.",
+      "action": "rosters.disconnect",
+      "toolset": "classes",
+      "readOnly": false,
+      "destructive": true,
+      "idempotent": true,
+      "openWorld": false,
+      "confirm": false,
+      "principals": [
+        "person",
+        "agent"
+      ],
+      "modes": [
+        "save"
+      ],
+      "idempotency": "optional",
+      "scope": "classes:write",
+      "http": {
+        "method": "POST",
+        "path": "/api/v1/rosters/{connectionId}/disconnect",
+        "pathParams": [
+          "connectionId"
+        ],
+        "queryParams": [],
+        "bodyParams": [],
+        "idempotencyKey": "optional"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "connectionId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$"
+          }
+        },
+        "required": [
+          "connectionId"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "connectionId": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "sourceLabel": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "schools": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "schoolId": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "lastRunAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "lastError": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "lastRun": {
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "policy": {
+            "type": "object"
+          },
+          "retentionDays": {
+            "type": "integer"
+          },
+          "disconnectedAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "deleteAfter": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "connectionId",
+          "source",
+          "status"
+        ]
+      },
+      "tool": {
+        "name": "disconnect_roster",
+        "title": "Disconnect a school roster",
+        "description": "Disconnect a school roster: its students lose access now and their data is deleted in 30 days.",
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": true,
+          "idempotentHint": true,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
+      "id": "rosters.importCsv",
+      "title": "Upload a roster file",
+      "description": "Upload a OneRoster CSV zip (1.1 or 1.2: orgs, academicSessions, courses, classes, users, enrollments) exported from a student information system. scope \"teacher\" (the default): the classes in it become yours. scope \"district\" (a district or school admin): each primary teacher gets a team with their classes. Parents and guardians are left out and demographics.csv is never opened. With connectionId, the upload updates that roster: people and classes no longer in it are archived. Give the zip as data (base64, at most 64 MB).",
+      "action": "rosters.importCsv",
+      "toolset": "classes",
+      "readOnly": false,
+      "destructive": false,
+      "idempotent": false,
+      "openWorld": false,
+      "confirm": false,
+      "principals": [
+        "person",
+        "agent"
+      ],
+      "modes": [
+        "save"
+      ],
+      "idempotency": "optional",
+      "scope": "classes:write",
+      "http": {
+        "method": "POST",
+        "path": "/api/v1/rosters/csv",
+        "pathParams": [],
+        "queryParams": [],
+        "bodyParams": [
+          "data",
+          "scope",
+          "connectionId",
+          "name"
+        ],
+        "idempotencyKey": "optional"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 90000000
+          },
+          "scope": {
+            "type": "string",
+            "enum": [
+              "teacher",
+              "district"
+            ]
+          },
+          "connectionId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 120
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "runId": {
+            "type": "string"
+          },
+          "ok": {
+            "type": "boolean"
+          },
+          "changes": {
+            "type": "integer"
+          },
+          "counts": {
+            "type": "object"
+          },
+          "error": {
+            "type": "string"
+          },
+          "connectionId": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      },
+      "tool": {
+        "name": "upload_roster_file",
+        "title": "Upload a OneRoster file",
+        "description": "Upload a OneRoster CSV zip for the person's own classes or their school.",
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
+      "id": "rosters.setPolicy",
+      "title": "Classroom policy",
+      "description": "For whoever oversees a school roster: the classroom policy for its teachers' classes. agents: the agent features students may use (none by default). groupWork: whether classes may show classmates to each other. locked: teachers cannot loosen it. retentionDays: how long last term's classes are kept after the following term ends (30 to 3650).",
+      "action": "rosters.setPolicy",
+      "toolset": "classes",
+      "readOnly": false,
+      "destructive": false,
+      "idempotent": false,
+      "openWorld": false,
+      "confirm": false,
+      "principals": [
+        "person",
+        "agent"
+      ],
+      "modes": [
+        "save"
+      ],
+      "idempotency": "optional",
+      "scope": "classes:write",
+      "http": {
+        "method": "POST",
+        "path": "/api/v1/rosters/{connectionId}/policy",
+        "pathParams": [
+          "connectionId"
+        ],
+        "queryParams": [],
+        "bodyParams": [
+          "agents",
+          "groupWork",
+          "locked",
+          "retentionDays"
+        ],
+        "idempotencyKey": "optional"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "connectionId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$"
+          },
+          "agents": {
+            "type": "array",
+            "maxItems": 20,
+            "items": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9.-]{1,40}$"
+            }
+          },
+          "groupWork": {
+            "type": "boolean"
+          },
+          "locked": {
+            "type": "boolean"
+          },
+          "retentionDays": {
+            "type": "integer",
+            "minimum": 30,
+            "maximum": 3650
+          }
+        },
+        "required": [
+          "connectionId"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "connectionId": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "sourceLabel": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "schools": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "schoolId": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "lastRunAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "lastError": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "lastRun": {
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "policy": {
+            "type": "object"
+          },
+          "retentionDays": {
+            "type": "integer"
+          },
+          "disconnectedAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "deleteAfter": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "connectionId",
+          "source",
+          "status"
+        ]
+      },
+      "tool": {
+        "name": "set_classroom_policy",
+        "title": "Set a school's classroom policy",
+        "description": "Set the classroom policy for a school roster the person looks after.",
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
+      "id": "rosters.setSchoolBand",
+      "title": "School age band",
+      "description": "Set every student at one school to 13 and over (or under 13), instead of working it out from grade levels. Needs a reason, which goes in the audit log. null goes back to grade levels.",
+      "action": "rosters.setSchoolBand",
+      "toolset": "classes",
+      "readOnly": false,
+      "destructive": false,
+      "idempotent": false,
+      "openWorld": false,
+      "confirm": false,
+      "principals": [
+        "person",
+        "agent"
+      ],
+      "modes": [
+        "save"
+      ],
+      "idempotency": "optional",
+      "scope": "classes:write",
+      "http": {
+        "method": "POST",
+        "path": "/api/v1/rosters/{connectionId}/schools/{schoolId}/age-band",
+        "pathParams": [
+          "connectionId",
+          "schoolId"
+        ],
+        "queryParams": [],
+        "bodyParams": [
+          "band",
+          "reason"
+        ],
+        "idempotencyKey": "optional"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "connectionId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$"
+          },
+          "schoolId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "band": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "13-17",
+              "under13",
+              null
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 120
+          }
+        },
+        "required": [
+          "connectionId",
+          "schoolId",
+          "band"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "schoolId": {
+            "type": "string"
+          },
+          "band": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "schoolId"
+        ]
+      },
+      "tool": {
+        "name": "set_school_age_band",
+        "title": "Set a school's age band",
+        "description": "Set every student at one school to 13 and over, or under 13, with a reason.",
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
+      "id": "rosters.deleteStudent",
+      "title": "Delete student",
+      "description": "For whoever oversees a school roster: delete one student now (their account, slates and attempts). The next sync never makes them again, even if the roster still lists them.",
+      "action": "rosters.deleteStudent",
+      "toolset": "classes",
+      "readOnly": false,
+      "destructive": true,
+      "idempotent": false,
+      "openWorld": false,
+      "confirm": false,
+      "principals": [
+        "person",
+        "agent"
+      ],
+      "modes": [
+        "save"
+      ],
+      "idempotency": "optional",
+      "scope": "classes:write",
+      "http": {
+        "method": "DELETE",
+        "path": "/api/v1/rosters/{connectionId}/students/{studentId}",
+        "pathParams": [
+          "connectionId",
+          "studentId"
+        ],
+        "queryParams": [],
+        "bodyParams": [],
+        "idempotencyKey": "optional"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "connectionId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$"
+          },
+          "studentId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          }
+        },
+        "required": [
+          "connectionId",
+          "studentId"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "deleted": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "deleted"
+        ]
+      },
+      "tool": {
+        "name": "delete_roster_student",
+        "title": "Delete a student",
+        "description": "Delete one student from a school roster now; the next sync never makes them again.",
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": true,
+          "idempotentHint": false,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
+      "id": "rosters.export",
+      "title": "Export a roster",
+      "description": "Everything Slatebox holds for a school roster connection, for the district's records: its classes and people (name as kept, role, grade, schools; never a secret).",
+      "action": "rosters.export",
+      "toolset": "classes",
+      "readOnly": true,
+      "destructive": false,
+      "idempotent": true,
+      "openWorld": false,
+      "confirm": false,
+      "principals": [
+        "person",
+        "agent"
+      ],
+      "scope": "classes:read",
+      "http": {
+        "method": "GET",
+        "path": "/api/v1/rosters/{connectionId}/export",
+        "pathParams": [
+          "connectionId"
+        ],
+        "queryParams": [],
+        "bodyParams": [],
+        "idempotencyKey": "none"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "connectionId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$"
+          }
+        },
+        "required": [
+          "connectionId"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "connection": {
+            "type": "object",
+            "properties": {
+              "connectionId": {
+                "type": "string"
+              },
+              "source": {
+                "type": "string"
+              },
+              "sourceLabel": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "scope": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string"
+              },
+              "schools": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "schoolId": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "lastRunAt": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "lastError": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "lastRun": {
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "policy": {
+                "type": "object"
+              },
+              "retentionDays": {
+                "type": "integer"
+              },
+              "disconnectedAt": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "deleteAfter": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "connectionId",
+              "source",
+              "status"
+            ]
+          },
+          "classes": {
+            "type": "array"
+          },
+          "people": {
+            "type": "array"
+          },
+          "exportedAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "classes",
+          "people"
+        ]
+      },
+      "tool": {
+        "name": "export_roster",
+        "title": "Export a school roster",
+        "description": "Everything Slatebox holds for a school roster, for the district's records.",
+        "annotations": {
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": true,
           "openWorldHint": false
         }
       }
@@ -31405,6 +33620,7 @@
               "comments",
               "voting",
               "projects",
+              "classes",
               "agents",
               "recipes",
               "live",
@@ -31533,6 +33749,21 @@
               "scim.groupMapped",
               "scim.roleChanged",
               "scim.recipientSet",
+              "class.created",
+              "class.codeRotated",
+              "class.cardsPrinted",
+              "class.studentAdded",
+              "class.studentRemoved",
+              "class.joined",
+              "class.settingsChanged",
+              "roster.connected",
+              "roster.synced",
+              "roster.disconnected",
+              "roster.policyChanged",
+              "roster.ageBandSet",
+              "roster.studentDeleted",
+              "roster.exported",
+              "roster.deleted",
               "project.created",
               "project.renamed",
               "project.deleted",
@@ -31912,6 +34143,7 @@
               "comments",
               "voting",
               "projects",
+              "classes",
               "agents",
               "recipes",
               "live",
@@ -32040,6 +34272,21 @@
               "scim.groupMapped",
               "scim.roleChanged",
               "scim.recipientSet",
+              "class.created",
+              "class.codeRotated",
+              "class.cardsPrinted",
+              "class.studentAdded",
+              "class.studentRemoved",
+              "class.joined",
+              "class.settingsChanged",
+              "roster.connected",
+              "roster.synced",
+              "roster.disconnected",
+              "roster.policyChanged",
+              "roster.ageBandSet",
+              "roster.studentDeleted",
+              "roster.exported",
+              "roster.deleted",
               "project.created",
               "project.renamed",
               "project.deleted",

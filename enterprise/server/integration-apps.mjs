@@ -65,6 +65,9 @@ export const VENDOR_CONSOLES = Object.freeze({
   microsoft: { label: 'Microsoft Entra admin center › App registrations', url: 'https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade' },
   vanta: { label: 'Vanta › Settings › Developer Console (Build Integrations, Public)', url: 'https://app.vanta.com/settings/developer-console' },
   google: { label: 'Google Cloud console › Credentials', url: 'https://console.cloud.google.com/apis/credentials' },
+  // Slatebox Classes: the Slatebox app in Clever's developer dashboard, and the partner app in ClassLink's Partner Portal
+  clever: { label: 'Clever developer dashboard › Your apps', url: 'https://apps.clever.com' },
+  classlink: { label: 'ClassLink Partner Portal › Applications', url: 'https://help.classlink.com/s/classlink-partners-home' },
 })
 // Every provider listed here: the MCP vendors (oauth.mjs), then the native apps (Slack).
 export const APP_PROVIDERS = Object.freeze([...Object.keys(KNOWN_PROVIDERS), ...Object.keys(NATIVE_APPS).filter((provider) => !KNOWN_PROVIDERS[provider])])
@@ -211,6 +214,8 @@ export function createIntegrationApps({ rows, master, settingsApps = () => ({}),
       updatedAt: doc?.updatedAt ?? null,
       updatedBy: doc?.updatedBy ?? null,
       console: VENDOR_CONSOLES[provider] || null,
+      // a native app with a sign-in address of its own (Clever, ClassLink): the one to register with the vendor
+      ...(NATIVE_APPS[provider]?.redirectPath && { redirectUrl: String(origin()).replace(/\/+$/, '') + NATIVE_APPS[provider].redirectPath }),
       ...(hasSigning(provider) && { signing: signingRowOf(doc, fromSettings, admin, source, provider) }),
     }
   }

@@ -934,6 +934,402 @@
       "kind": "read"
     },
     {
+      "name": "add_class_students",
+      "title": "Add students to a class",
+      "description": "Add students to a class the teacher made.\n\nAdd students. Add students to a class the teacher made (a district's roster manages its own classes). Only first names and last initials are kept.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "classId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$"
+          },
+          "people": {
+            "type": "array",
+            "maxItems": 200,
+            "items": {
+              "type": "object",
+              "properties": {
+                "first": {
+                  "type": "string",
+                  "maxLength": 40
+                },
+                "last": {
+                  "type": "string",
+                  "maxLength": 40
+                }
+              },
+              "required": [
+                "first"
+              ],
+              "additionalProperties": false
+            },
+            "description": "The students, each a first name and a last name (only the last initial is kept)."
+          },
+          "namesText": {
+            "type": "string",
+            "maxLength": 20000,
+            "description": "Names one a line (\"First Last\", \"Last, First\", or two columns), instead of or with people."
+          },
+          "confirm": {
+            "type": "string",
+            "pattern": "^cf_[A-Za-z0-9]{24}$",
+            "description": "The confirmation id from a confirmation_required result, once the person agreed."
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "pattern": "^[!-~]{1,128}$",
+            "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+          }
+        },
+        "required": [
+          "classId"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Add students to a class",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "method": "classes.addStudents",
+      "kind": "write"
+    },
+    {
+      "name": "print_sign_in_cards",
+      "title": "Print sign-in cards",
+      "description": "Make printable sign-in cards for a class's students; old cards stop working.\n\nSign-in cards. Printable sign-in cards for a class's students (one link each, for a QR code): a student opens theirs to sign in, no email needed. Each print makes new cards and the old ones stop working; with studentId, only that student's card.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "classId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$"
+          },
+          "studentId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "confirm": {
+            "type": "string",
+            "pattern": "^cf_[A-Za-z0-9]{24}$",
+            "description": "The confirmation id from a confirmation_required result, once the person agreed."
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "pattern": "^[!-~]{1,128}$",
+            "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+          }
+        },
+        "required": [
+          "classId"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Print sign-in cards",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "method": "classes.cards",
+      "kind": "write"
+    },
+    {
+      "name": "add_class",
+      "title": "Add a class",
+      "description": "Add a class from a reviewed list of student names; for students under 13 the teacher confirms their school authorized Slatebox.\n\nAdd a class. Add a class without a district: a project in the teacher's own team (made on first use) with the students given (typed, pasted, or read from a roster picture with classes.readPhoto and reviewed). Only first names and last initials are kept. ages is \"under13\" (the default, and what an unknown grade counts as) or \"13+\". For under 13, attest must be true: the teacher confirms \"My school has authorized using Slatebox for my class.\" Answers the class with its class code and QR link, shown once.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "period": {
+            "type": "string",
+            "maxLength": 40
+          },
+          "people": {
+            "type": "array",
+            "maxItems": 200,
+            "items": {
+              "type": "object",
+              "properties": {
+                "first": {
+                  "type": "string",
+                  "maxLength": 40
+                },
+                "last": {
+                  "type": "string",
+                  "maxLength": 40
+                }
+              },
+              "required": [
+                "first"
+              ],
+              "additionalProperties": false
+            },
+            "description": "The students, each a first name and a last name (only the last initial is kept)."
+          },
+          "namesText": {
+            "type": "string",
+            "maxLength": 20000,
+            "description": "Names one a line (\"First Last\", \"Last, First\", or two columns), instead of or with people."
+          },
+          "ages": {
+            "type": "string",
+            "enum": [
+              "under13",
+              "13+"
+            ]
+          },
+          "attest": {
+            "type": "boolean",
+            "description": "The teacher confirms: My school has authorized using Slatebox for my class. Needed for under 13."
+          },
+          "groupWork": {
+            "type": "boolean",
+            "description": "Classmates see each other's first name and last initial."
+          },
+          "confirm": {
+            "type": "string",
+            "pattern": "^cf_[A-Za-z0-9]{24}$",
+            "description": "The confirmation id from a confirmation_required result, once the person agreed."
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "pattern": "^[!-~]{1,128}$",
+            "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Add a class",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "method": "classes.create",
+      "kind": "write"
+    },
+    {
+      "name": "get_class",
+      "title": "Get a class",
+      "description": "One class the person teaches, with its students (first name and last initial).\n\nGet class. One class the person teaches: its name, term, students (first name and last initial; whether each has joined and has a sign-in card), and whether it has a class code. Never the code itself: only its teacher sees it, once, when it is made.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "classId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$"
+          }
+        },
+        "required": [
+          "classId"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Get a class",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "method": "classes.get",
+      "kind": "read"
+    },
+    {
+      "name": "list_classes",
+      "title": "List your classes",
+      "description": "List the classes the person teaches or is in, with their students (first name and last initial).\n\nList classes. The classes the person teaches (their own and the ones they co-teach), with each one's students as first name and last initial, and the classes they are a student in. Each class is a project in its teacher's team.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "List your classes",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "method": "classes.list",
+      "kind": "read"
+    },
+    {
+      "name": "read_roster_photo",
+      "title": "Read a roster picture",
+      "description": "Read a picture of a class roster into a draft list of names for the teacher to review; nothing is saved.\n\nRead a roster photo. Read a picture of a class roster (a printed list, a gradebook page, a seating chart) into a draft list of first names and last initials, for the teacher to review before classes.create. Nothing is saved, and the picture is not kept. One agent request from the person's agent allowance, Pro or their own key; its model is the one the administrator chooses. At most 60 names.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 7000000,
+            "description": "The picture, base64 (JPEG, PNG or WebP, at most 5 MB)."
+          },
+          "confirm": {
+            "type": "string",
+            "pattern": "^cf_[A-Za-z0-9]{24}$",
+            "description": "The confirmation id from a confirmation_required result, once the person agreed."
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "pattern": "^[!-~]{1,128}$",
+            "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Read a roster picture",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "method": "classes.readPhoto",
+      "kind": "write"
+    },
+    {
+      "name": "remove_class_student",
+      "title": "Remove a student from a class",
+      "description": "Remove a student from a class the teacher made; their access ends at once.\n\nRemove a student. Remove a student from a class the teacher made: their access ends at once and they are signed out; their copies wait 30 days in a hidden \"Left the class\" folder, then go.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "classId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$"
+          },
+          "studentId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "confirm": {
+            "type": "string",
+            "pattern": "^cf_[A-Za-z0-9]{24}$",
+            "description": "The confirmation id from a confirmation_required result, once the person agreed."
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "pattern": "^[!-~]{1,128}$",
+            "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+          }
+        },
+        "required": [
+          "classId",
+          "studentId"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Remove a student from a class",
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "method": "classes.removeStudent",
+      "kind": "write"
+    },
+    {
+      "name": "new_class_code",
+      "title": "Make a new class code",
+      "description": "Make a new class code and QR link for a class; the old ones stop.\n\nNew class code. A new class code and QR link for a class; the old ones stop at once. Shown once: Slatebox keeps only a fingerprint of it.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "classId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$"
+          },
+          "confirm": {
+            "type": "string",
+            "pattern": "^cf_[A-Za-z0-9]{24}$",
+            "description": "The confirmation id from a confirmation_required result, once the person agreed."
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "pattern": "^[!-~]{1,128}$",
+            "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+          }
+        },
+        "required": [
+          "classId"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Make a new class code",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "method": "classes.rotateCode",
+      "kind": "write"
+    },
+    {
+      "name": "set_group_work",
+      "title": "Turn group work on or off",
+      "description": "Turn group work on or off for a class.\n\nGroup work. Turn group work on or off for a class: with it on, classmates see each other's first name and last initial. A school's locked policy wins.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "classId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$"
+          },
+          "on": {
+            "type": "boolean"
+          },
+          "confirm": {
+            "type": "string",
+            "pattern": "^cf_[A-Za-z0-9]{24}$",
+            "description": "The confirmation id from a confirmation_required result, once the person agreed."
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "pattern": "^[!-~]{1,128}$",
+            "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+          }
+        },
+        "required": [
+          "classId",
+          "on"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Turn group work on or off",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "method": "classes.setGroupWork",
+      "kind": "write"
+    },
+    {
       "name": "add_comment",
       "title": "Comment on a note",
       "description": "Leave a comment on a note of a shared slate, under the person's name, where the team sees it live.\n\nComment. Comment on a note, as yourself, the way the comment drawer does; needs the slate's comment role. The comment is shown with your name to everyone who opens the slate. \"@Slatebox ...\" asks the Slatebox agent (if you may edit).",
@@ -9106,6 +9502,342 @@
         "openWorldHint": false
       },
       "method": "rooms.unlock",
+      "kind": "write"
+    },
+    {
+      "name": "delete_roster_student",
+      "title": "Delete a student",
+      "description": "Delete one student from a school roster now; the next sync never makes them again.\n\nDelete student. For whoever oversees a school roster: delete one student now (their account, slates and attempts). The next sync never makes them again, even if the roster still lists them.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "connectionId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$"
+          },
+          "studentId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "confirm": {
+            "type": "string",
+            "pattern": "^cf_[A-Za-z0-9]{24}$",
+            "description": "The confirmation id from a confirmation_required result, once the person agreed."
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "pattern": "^[!-~]{1,128}$",
+            "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+          }
+        },
+        "required": [
+          "connectionId",
+          "studentId"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Delete a student",
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "method": "rosters.deleteStudent",
+      "kind": "write"
+    },
+    {
+      "name": "disconnect_roster",
+      "title": "Disconnect a school roster",
+      "description": "Disconnect a school roster: its students lose access now and their data is deleted in 30 days.\n\nDisconnect a roster. Disconnect a school roster: its students lose access at once, and 30 days later every student account, class, slate and attempt it made is deleted, with a deletion confirmation to download (rosters.export works until then). Teacher accounts stay.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "connectionId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$"
+          },
+          "confirm": {
+            "type": "string",
+            "pattern": "^cf_[A-Za-z0-9]{24}$",
+            "description": "The confirmation id from a confirmation_required result, once the person agreed."
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "pattern": "^[!-~]{1,128}$",
+            "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+          }
+        },
+        "required": [
+          "connectionId"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Disconnect a school roster",
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "method": "rosters.disconnect",
+      "kind": "write"
+    },
+    {
+      "name": "export_roster",
+      "title": "Export a school roster",
+      "description": "Everything Slatebox holds for a school roster, for the district's records.\n\nExport a roster. Everything Slatebox holds for a school roster connection, for the district's records: its classes and people (name as kept, role, grade, schools; never a secret).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "connectionId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$"
+          }
+        },
+        "required": [
+          "connectionId"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Export a school roster",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "method": "rosters.export",
+      "kind": "read"
+    },
+    {
+      "name": "upload_roster_file",
+      "title": "Upload a OneRoster file",
+      "description": "Upload a OneRoster CSV zip for the person's own classes or their school.\n\nUpload a roster file. Upload a OneRoster CSV zip (1.1 or 1.2: orgs, academicSessions, courses, classes, users, enrollments) exported from a student information system. scope \"teacher\" (the default): the classes in it become yours. scope \"district\" (a district or school admin): each primary teacher gets a team with their classes. Parents and guardians are left out and demographics.csv is never opened. With connectionId, the upload updates that roster: people and classes no longer in it are archived. Give the zip as data (base64, at most 64 MB).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 90000000
+          },
+          "scope": {
+            "type": "string",
+            "enum": [
+              "teacher",
+              "district"
+            ]
+          },
+          "connectionId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 120
+          },
+          "confirm": {
+            "type": "string",
+            "pattern": "^cf_[A-Za-z0-9]{24}$",
+            "description": "The confirmation id from a confirmation_required result, once the person agreed."
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "pattern": "^[!-~]{1,128}$",
+            "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Upload a OneRoster file",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "method": "rosters.importCsv",
+      "kind": "write"
+    },
+    {
+      "name": "set_classroom_policy",
+      "title": "Set a school's classroom policy",
+      "description": "Set the classroom policy for a school roster the person looks after.\n\nClassroom policy. For whoever oversees a school roster: the classroom policy for its teachers' classes. agents: the agent features students may use (none by default). groupWork: whether classes may show classmates to each other. locked: teachers cannot loosen it. retentionDays: how long last term's classes are kept after the following term ends (30 to 3650).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "connectionId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$"
+          },
+          "agents": {
+            "type": "array",
+            "maxItems": 20,
+            "items": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9.-]{1,40}$"
+            }
+          },
+          "groupWork": {
+            "type": "boolean"
+          },
+          "locked": {
+            "type": "boolean"
+          },
+          "retentionDays": {
+            "type": "integer",
+            "minimum": 30,
+            "maximum": 3650
+          },
+          "confirm": {
+            "type": "string",
+            "pattern": "^cf_[A-Za-z0-9]{24}$",
+            "description": "The confirmation id from a confirmation_required result, once the person agreed."
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "pattern": "^[!-~]{1,128}$",
+            "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+          }
+        },
+        "required": [
+          "connectionId"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Set a school's classroom policy",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "method": "rosters.setPolicy",
+      "kind": "write"
+    },
+    {
+      "name": "set_school_age_band",
+      "title": "Set a school's age band",
+      "description": "Set every student at one school to 13 and over, or under 13, with a reason.\n\nSchool age band. Set every student at one school to 13 and over (or under 13), instead of working it out from grade levels. Needs a reason, which goes in the audit log. null goes back to grade levels.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "connectionId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$"
+          },
+          "schoolId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "band": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "13-17",
+              "under13",
+              null
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 120
+          },
+          "confirm": {
+            "type": "string",
+            "pattern": "^cf_[A-Za-z0-9]{24}$",
+            "description": "The confirmation id from a confirmation_required result, once the person agreed."
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "pattern": "^[!-~]{1,128}$",
+            "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+          }
+        },
+        "required": [
+          "connectionId",
+          "schoolId",
+          "band"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Set a school's age band",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "method": "rosters.setSchoolBand",
+      "kind": "write"
+    },
+    {
+      "name": "roster_status",
+      "title": "School roster status",
+      "description": "The school roster connections the person oversees, with each one's last sync.\n\nRoster status. The school roster connections the person oversees (Clever, ClassLink, a OneRoster feed, an uploaded file): each one's status, schools, last run with its counts and error code (never anyone's details), the classroom policy, and when a disconnected one's data is deleted.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "connectionId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$"
+          }
+        },
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "School roster status",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "method": "rosters.status",
+      "kind": "read"
+    },
+    {
+      "name": "sync_roster",
+      "title": "Sync a school roster",
+      "description": "Read a school roster connection again now.\n\nSync a roster. Read a school roster connection again now (it also runs daily): classes, teachers and students added, changed, archived or restored. Running it twice on the same roster changes nothing. A run that cannot read the roster archives nothing.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "connectionId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$"
+          },
+          "confirm": {
+            "type": "string",
+            "pattern": "^cf_[A-Za-z0-9]{24}$",
+            "description": "The confirmation id from a confirmation_required result, once the person agreed."
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "pattern": "^[!-~]{1,128}$",
+            "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+          }
+        },
+        "required": [
+          "connectionId"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Sync a school roster",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "method": "rosters.sync",
       "kind": "write"
     },
     {

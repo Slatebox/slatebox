@@ -54,6 +54,7 @@ import { slatesUndo, slatesRedo } from './slate-undo.mjs'
 import slateVersionActions from './slate-versions.mjs'
 import teamTransfer from './team-transfer.mjs'
 import teamScimActions from './team-scim.mjs'
+import rosterActions from './rosters.mjs'
 import shapeActions from './shapes.mjs'
 import presentationActions from './presentations.mjs'
 import livePresentationActions from './presentations-live.mjs'
@@ -159,6 +160,8 @@ export const actions = [
   ...teamTransfer,
   // SCIM for a team admin: tokens, groups mapped to roles, the departing members' recipient (server/scim)
   ...teamScimActions,
+  // Slatebox Classes: a teacher's classes and a district's school rosters (server/roster)
+  ...rosterActions,
   ...shapeActions,
   ...presentationActions,
   // presenting a slate live to everyone on it (Present to everyone here)

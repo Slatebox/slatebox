@@ -11,6 +11,7 @@ export const AUDIT_GROUPS = Object.freeze({
   comments: 'Comments',
   voting: 'Votes and private rounds',
   projects: 'Projects',
+  classes: 'Classes and school rosters',
   agents: 'Agents and API',
   recipes: 'Recipes',
   live: 'Listening to calls',

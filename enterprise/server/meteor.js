@@ -71,6 +71,7 @@ import { fetchPublicImage } from '/server/common/safe-fetch.mjs'
 import { createVantaService, vantaOnlyFetch } from './vanta/vanta.mjs'
 import { audit as activityLog } from '/server/audit/recorder.mjs'
 import { agentPolicyRefusal } from '/server/agent-policy/hooks.mjs'
+import { setRosterVendorApps } from '/server/roster/vendor-apps.mjs'
 import { INVITE_CARDS, NATIVE_CARDS } from '../common/gallery.mjs'
 import { miroCallbackRefusal } from '../common/miro-words.mjs'
 import { randomBytes } from 'node:crypto'
@@ -481,6 +482,11 @@ export function startConnectors({ via = null, isUnlocked = () => true } = {}) {
       console.log('[connectors]', JSON.stringify({ kind: entry.action, provider: entry.target.id, by: entry.actor?.userId ?? null, at: new Date().toISOString() }))
       return deps.aiControlStore?.record(entry)
     },
+  })
+  // Slatebox Classes: the Clever and ClassLink apps (Admin › AI control › Integration apps) sign people in and read rosters
+  setRosterVendorApps(async () => {
+    const apps = await integrationApps.apps()
+    return { clever: apps.clever || null, classlink: apps.classlink || null }
   })
   const vault = createVault({
     store: credentialsStore,

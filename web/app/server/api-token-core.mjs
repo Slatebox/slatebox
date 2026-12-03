@@ -3,6 +3,7 @@ import { projectRoleToSlateRole } from './projects/project-role.mjs'
 /* eslint-disable no-underscore-dangle */
 import { createHash, randomBytes } from 'node:crypto'
 import { tokenTeamRefusal } from './teams/memberships.mjs'
+import { classroomRefusal } from '../imports/api/common/classroom.mjs'
 
 // A scope exists only while an action needs it; each package adds the scope with its action.
 // ai:admin: on top of ai:settings, change or test a team's or this server's AI (the person must
@@ -21,6 +22,10 @@ import { tokenTeamRefusal } from './teams/memberships.mjs'
 export const API_TOKEN_SCOPES = [
   'slates:read', 'slates:write', 'slates:add-photo', 'slates:share', 'slates:delete', 'ai:settings', 'ai:admin', 'ai:admin:read', 'team:export', 'team:import', 'team:move', 'library:review', 'profile:read', 'profile:write', 'audit:read',
   'projects:read', 'projects:write', 'projects:share',
+  // Slatebox Classes (server/roster): read the person's classes and the school rosters they oversee; add and change
+  // classes, sync and set up rosters (what each call may do is still the person's role: their own classes, the
+  // rosters they oversee). A student account's tokens never act.
+  'classes:read', 'classes:write',
   // recipes (enterprise/server/recipes): read a project's recipes, change them, run them; and recipes:grant, what
   // reaches outside Slatebox as the person would in the app (turn on one that posts outside or came from the
   // library, give a recipe a standing permission, approve its waiting changes, let its updates apply on their own)
@@ -57,7 +62,10 @@ export function createApiTokenService({
 }) {
   async function createApiToken({ userId, name, scopes }) {
     // the team the token acts for: the person's current team now, null in no team (tokenTeamRefusal)
-    const owner = await users.findOneAsync({ _id: userId }, { fields: { orgId: 1 } })
+    const owner = await users.findOneAsync({ _id: userId }, { fields: { orgId: 1, classroom: 1 } })
+    // a student account (Slatebox Classes) makes no API, MCP or CLI token
+    const classroom = classroomRefusal(owner, 'apiTokens')
+    if (classroom) throw Object.assign(new Error(classroom), { status: 403, code: 'classroom_blocked' })
     const prefix = randomBytesImpl(4).toString('hex')
     const secret = randomBytesImpl(24).toString('base64url')
     const token = `sbx_${prefix}_${secret}`
@@ -101,9 +109,11 @@ export function createApiTokenService({
     // or whose single sign-on identity provider has removed the person.
     const account = await users.findOneAsync(
       { _id: token.userId },
-      { fields: { _id: 1, isAnonymous: 1, isDisabled: 1, 'services.sso.revokedAt': 1, orgId: 1, isOrgOwner: 1, teams: 1 } }
+      { fields: { _id: 1, isAnonymous: 1, isDisabled: 1, 'services.sso.revokedAt': 1, orgId: 1, isOrgOwner: 1, teams: 1, classroom: 1 } }
     )
     if (!account || account.isAnonymous || account.isDisabled || account.services?.sso?.revokedAt) return null
+    // a student account's token (made before it was one) never acts: no API, MCP or CLI for students
+    if (classroomRefusal(account, 'apiTokens')) return null
     // A token acts for the team it was made in, only while that is the person's current team, and
     // never once they have left it (server/teams): it never reads or writes another of their teams.
     if (tokenTeamRefusal(token, account)) return null

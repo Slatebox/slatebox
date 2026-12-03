@@ -28,6 +28,11 @@ const { memoryCollection } = await import(new URL("../../scripts/exec-test-world
 const { createSlateViews } = await import(new URL("server/mcp/slate-view.mjs", app));
 const { createExportFiles } = await import(new URL("server/actions/export-files.mjs", app));
 const { createWorkshopOperations } = await import(new URL("server/workshop-operation-api.mjs", app));
+// Slatebox Classes (2026-12-03): the roster core on in-memory stores, with the sample OneRoster file
+const { createRosterService } = await import(new URL("server/roster/service.mjs", app));
+const { readOneRosterZip } = await import(new URL("server/roster/oneroster-csv.mjs", app));
+const rosterStores = await import(new URL("../../scripts/fixtures/roster/memory-store.mjs", app));
+const { sampleZip } = await import(new URL("../../scripts/fixtures/roster/oneroster-sample.mjs", app));
 // Every engine catalogue entry is a built-in library component (server/library/builtins.mjs).
 const { catalog: builtinCatalog } = await import("slateboxjs/catalog");
 const { createSlateReader } = await import(new URL("server/slate-read.mjs", app));
@@ -253,6 +258,17 @@ async function instance(t) {
   // called, infographics.* and rooms.* too
   // The join card's QR picture goes to a file store (rooms.showJoinCard); here a map of what was stored.
   const roomFiles = new Map();
+  // classes.* and rosters.*: the person "owner" is a teacher; their classes and their roster file live in memory
+  let rosterIds = 0;
+  const rosterStore = Object.fromEntries(["users", "organizations", "permissions", "projects", "projectAccess", "slates", "connections", "identities", "classes", "runs"].map((name) => [name, rosterStores.memoryCollection()]));
+  await rosterStore.users.insertOne({ _id: "owner", profile: { firstName: "Olive", lastName: "Owner" }, emails: [{ address: "owner@example.test", verified: true }] });
+  const rosters = createRosterService({ stores: rosterStore, io: {
+    newId: () => `r${(rosterIds += 1)}`, now: () => Date.parse("2026-12-03T12:00:00Z"), adminClaim: "admin", codeKey: "test-key", origin: () => "http://127.0.0.1",
+    async createAccount({ first, last, classroom }) { const _id = `acct${(rosterIds += 1)}`; await rosterStore.users.insertOne({ _id, profile: { firstName: first, lastName: last }, ...(classroom && { classroom }) }); return _id; },
+    readers: { csv: (bytes) => readOneRosterZip(bytes) },
+    readPhoto: async () => ({ className: "Room 4", period: "", people: [{ first: "Maya", last: "R" }] }),
+    deleteAccount: async (userId) => rosterStore.users.deleteOne({ _id: userId }),
+  } });
   const registry = createAppRegistry({ infographics: true, rooms: true, deps: {
     rooms,
     roomAsks: createRoomAsks({ collection: roomCollection("roomAsks") }),
@@ -314,6 +330,7 @@ async function instance(t) {
     // where a new slate may go (place.mjs): projects.items.add puts a library item's copy in a project
     placeSlate: (user, projectId, options) => checkPlacement({ access: projectsWorld.access }, user, projectId, options),
     projectOrganizer,
+    rosters,
     library: library.library,
     // Infographics: the model answers a fact sheet and a plan in turn (a stand-in, nothing is spent).
     infographics: (() => {
@@ -524,7 +541,7 @@ async function instance(t) {
   mountHttp(server, gatedRegistry(registry, gate), {
     express,
     authenticate: async (req) => (req.get("authorization") === "Bearer probe-token"
-      ? { kind: "agent", tokenId: "token", userId: "owner", scopes: ["slates:read", "slates:write", "slates:share", "slates:delete", "ai:settings", "team:export", "team:import", "library:review", "projects:read", "projects:write", "projects:share"] } : null),
+      ? { kind: "agent", tokenId: "token", userId: "owner", scopes: ["slates:read", "slates:write", "slates:share", "slates:delete", "ai:settings", "team:export", "team:import", "library:review", "projects:read", "projects:write", "projects:share", "classes:read", "classes:write"] } : null),
   });
   const listener = server.listen(0, "127.0.0.1");
   await new Promise((resolve) => listener.once("listening", resolve));
@@ -1262,6 +1279,42 @@ return { drawn: revealed.drawn, counts: revealed.results.rows.map((r) => r.count
     const refused = await exec(`return ${code}`);
     assert.deepEqual([refused.error?.status, refused.error?.code], [status, problem], `${code}: ${JSON.stringify(refused).slice(0, 400)}`);
   }
+
+  // Slatebox Classes (2026-12-03): a teacher's class from typed names, its cards, code and group work; a roster file
+  // for their own classes, its status, sync, policy, age band, export, a student deleted and the roster disconnected.
+  // Whatever the gate holds (removing, widening who can open) is confirmed as a person would.
+  const done = async (code) => {
+    const held = await exec(code);
+    if (held.status === "completed") return held.result;
+    assert.equal(held.status, "confirmation_required", JSON.stringify(held.error ?? held));
+    const out = await exec(code, { confirm: held.confirmation.id, idempotencyKey: held.idempotencyKey });
+    assert.equal(out.status, "completed", JSON.stringify(out.error ?? out.confirmation ?? out));
+    return out.result;
+  };
+  const room = await done(`return slatebox.classes.create({ name: "Room 4", namesText: "Maya Rivera\\nNoah Khan", ages: "under13", attest: true })`);
+  assert.deepEqual(room.students.map((st) => st.name), ["Maya R.", "Noah K."]);
+  const ROOM = JSON.stringify(room.classId);
+  assert.equal((await done(`return slatebox.classes.get({ classId: ${ROOM} })`)).studentCount, 2);
+  assert.equal((await done(`return slatebox.classes.list({})`)).classes.length, 1);
+  assert.deepEqual((await done(`return slatebox.classes.readPhoto({ data: "aGVsbG8=" })`)).people, [{ first: "Maya", last: "R" }]);
+  assert.equal((await done(`return slatebox.classes.addStudents({ classId: ${ROOM}, namesText: "Zoe Park" })`)).studentCount, 3);
+  const gone = room.students[1].studentId;
+  assert.equal((await done(`return slatebox.classes.removeStudent({ classId: ${ROOM}, studentId: ${JSON.stringify(gone)} })`)).studentCount, 2);
+  assert.match((await done(`return slatebox.classes.rotateCode({ classId: ${ROOM} })`)).code, /^[2-9A-Z]{3}-[2-9A-Z]{3}$/);
+  assert.equal((await done(`return slatebox.classes.cards({ classId: ${ROOM} })`)).cards.length, 2);
+  assert.equal((await done(`return slatebox.classes.setGroupWork({ classId: ${ROOM}, on: true })`)).groupWork, true);
+  const upload = await done(`return slatebox.rosters.importCsv({ data: ${JSON.stringify(sampleZip().toString("base64"))}, scope: "teacher" })`);
+  assert.equal(upload.ok, true);
+  const CONN = JSON.stringify(upload.connectionId);
+  assert.ok((await done(`return slatebox.rosters.status({})`)).connections.some((c) => c.connectionId === upload.connectionId));
+  // a file roster updates by uploading the file again: Sync now answers why, and archives nothing
+  assert.deepEqual(await done(`return slatebox.rosters.sync({ connectionId: ${CONN} })`).then((r) => [r.ok, r.error]), [false, "roster_upload"]);
+  assert.equal((await done(`return slatebox.rosters.setPolicy({ connectionId: ${CONN}, groupWork: true })`)).policy.groupWork, true);
+  const ageBand = await exec(`return slatebox.rosters.setSchoolBand({ connectionId: ${CONN}, schoolId: "nope", band: "13-17", reason: "High school only" })`);
+  assert.equal(ageBand.error?.status, 404);
+  assert.ok((await done(`return slatebox.rosters.export({ connectionId: ${CONN} })`)).classes.length >= 1);
+  assert.equal((await done(`return slatebox.rosters.deleteStudent({ connectionId: ${CONN}, studentId: "u1" })`)).deleted, true);
+  assert.equal((await done(`return slatebox.rosters.disconnect({ connectionId: ${CONN} })`)).status, "disconnected");
 
   assert.deepEqual([...called].sort(), [...defaultGenerated().methods.keys()].sort(), "every client method was called");
 });
