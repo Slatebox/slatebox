@@ -33,6 +33,7 @@ import { growthStep } from '../growth/meteor'
 import { createSignInProviders, serviceConfigurationDoc } from './store.mjs'
 import { createSocialHooks } from './hooks.mjs'
 import './microsoft'
+import './school-answers'
 import { captureConnect } from './connect'
 
 const SignInProviders = new Mongo.Collection('signInProviders')

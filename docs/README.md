@@ -29,6 +29,7 @@ Welcome! This documentation provides technical details, architectural insights, 
   - [Mermaid in and out](mermaid.md) (every kind read: flowchart, mind map, Gantt, class, state, ER, C4, architecture; a kanban as a team board, a quadrant chart as an impact × effort board; class, state and ER export)
   - [Signed-off diagram versions](signed-off-versions.md) (Mark as reviewed, the check page, evidence bundles, draw.io, Visio and Lucid imports)
   - [The team agent policy](agent-policy.md) (what a team's admins let agents do: agent features, allowed outside agents, read-only tokens, model providers, blocked phrases; `policy_blocked`; the activity log)
+  - [Slatebox for schools](education/README.md) (Share to Classroom, school sign-in a school has not approved yet, the [IT guide](education/school-it-allowlist.md), [student privacy](education/student-privacy.md) and the [data processing agreement draft](education/dpa-template.md))
   - [Evidence: sending signed-off diagrams to your compliance tool](evidence.md) (Vanta, Drata, Sprinto, Strike Graph, Oneleet and others; how to attach the file where a tool has no API)
 - **Flows:** Detailed walkthroughs of specific processes or data flows.
   - [AI Slate Generation](flows/ai-slate-generation.md)

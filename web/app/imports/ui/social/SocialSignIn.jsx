@@ -9,7 +9,8 @@ import { useSetAtom } from 'jotai'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import Divider from '@mui/material/Divider'
-import { useNavigate } from '../router'
+import Link from '@mui/material/Link'
+import { Link as RouterLink, useNavigate } from '../router'
 import { configuredProviders, onSocialSignIn, startSocialSignIn } from '../../api/client/social-signin'
 import { globalMessage, registrationDetails } from '../jotai/atoms'
 import { useSso } from '../sso/sso'
@@ -40,6 +41,11 @@ export default function SocialSignIn({ next = '/', divider = 'or', sx = undefine
           {provider.label}
         </Button>
       ))}
+      {providers.some((p) => p.service === 'google' || p.service === 'microsoft') && (
+        <Link component={RouterLink} to="/schools" variant="body2" underline="hover" data-social-schools="" sx={{ justifySelf: 'center', color: 'text.secondary' }}>
+          School account blocked? See what to send your IT team
+        </Link>
+      )}
       {divider ? <Divider sx={{ mt: 1, color: 'text.secondary', fontSize: 14 }}>{divider}</Divider> : null}
     </Box>
   )

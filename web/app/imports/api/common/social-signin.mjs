@@ -30,10 +30,15 @@ export const isSocialService = (service) => SOCIAL_SERVICES.includes(service)
 // addresses itself.
 export const MICROSOFT_CONSUMER_TENANT = '9188040d-6c67-4c5b-b112-36a304b66dad'
 
+// What signing in asks Google and Microsoft for: who the person is, nothing else (a student's school
+// account included). Wider access, such as Google Drive, is asked for only when a person connects that
+// integration, on its own consent (imports/api/common/education.mjs, scripts/education.test.mjs).
+export const SIGN_IN_SCOPES = Object.freeze(['openid', 'email', 'profile'])
+
 export const PROVIDERS = Object.freeze({
   google: Object.freeze({
     service: 'google', name: 'Google', label: 'Continue with Google',
-    scopes: ['openid', 'email', 'profile'],
+    scopes: [...SIGN_IN_SCOPES],
     console: { label: 'Google Cloud console > APIs & Services > Credentials', url: 'https://console.cloud.google.com/apis/credentials' },
   }),
   github: Object.freeze({
@@ -43,7 +48,7 @@ export const PROVIDERS = Object.freeze({
   }),
   microsoft: Object.freeze({
     service: 'microsoft', name: 'Microsoft', label: 'Continue with Microsoft',
-    scopes: ['openid', 'email', 'profile'],
+    scopes: [...SIGN_IN_SCOPES],
     console: { label: 'Microsoft Entra admin center > App registrations', url: 'https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade' },
   }),
 })

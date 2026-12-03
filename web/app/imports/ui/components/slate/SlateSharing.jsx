@@ -38,6 +38,7 @@ import CONSTANTS from '../../../api/common/constants'
 import { Permissions, SlateAccess, Slates } from '../../../api/common/models'
 import PublishStatus from '../library/PublishStatus'
 import LinkProtection from './LinkProtection'
+import { CLASSROOM_WORDS, classroomShareUrl, slateClassroomLink } from '../../../api/common/education.mjs'
 
 import {
   isShareDialogOpen,
@@ -190,6 +191,10 @@ export default function SlateSharing({ slate }) {
   const teamAdmin = Boolean(me?.orgId && me.orgId === (ownSlate?.orgId ?? slate?.orgId) && memberPermissions.admins.has(me._id))
   const canPublish = Boolean(ownSlate && ownSlate.userId === Meteor.userId()) || teamAdmin
   const showLibrary = (guest || canPublish) && !ownSlate?.library?.mode
+  // Share to Google Classroom: a plain link to classroom.google.com/share with the slate's own link,
+  // offered only once the slate has a link students can open (imports/api/common/education.mjs).
+  const classLink = slateClassroomLink({ visibility, grant: link, origin: window.location.origin })
+  const classroomUrl = classLink ? classroomShareUrl({ link: classLink, title: slate?.options?.name || '' }) : null
 
   const makePrivate = <Box sx={{ mb: 2 }}>
     <Typography sx={{ mb: 1 }}>This will turn off the current invitation link.</Typography>
@@ -435,6 +440,18 @@ export default function SlateSharing({ slate }) {
               currentPermission={panelPermission} busy={savingLink || !visibility || !accessReady} configure={configureLink} />}
           </AccordionDetails>
         </Accordion>
+        {visibility && (
+          <Box data-testid="share-classroom" sx={{ mt: 3, display: 'grid', gap: 1, justifyItems: 'start' }}>
+            <Typography variant="subtitle1" component="h3">{CLASSROOM_WORDS.heading}</Typography>
+            {classroomUrl ? <>
+              <Typography variant="body2" color="text.secondary">{CLASSROOM_WORDS.lede}</Typography>
+              {permission === CONSTANTS.slateAccessPermissions.edit.id && <Typography variant="body2" color="warning.main">{CLASSROOM_WORDS.editWarning}</Typography>}
+              <Button variant="outlined" component="a" href={classroomUrl} target="_blank" rel="noopener noreferrer" data-share-classroom="">
+                {CLASSROOM_WORDS.button}
+              </Button>
+            </> : <Typography variant="body2" color="text.secondary" data-share-classroom-needs-link="">{CLASSROOM_WORDS.needsLink}</Typography>}
+          </Box>
+        )}
         {showLibrary && (
           <Box data-testid="share-library" sx={{ mt: 3, display: 'grid', gap: 1 }}>
             <Typography variant="subtitle1" component="h3">Library</Typography>

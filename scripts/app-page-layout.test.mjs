@@ -18,6 +18,7 @@ const LAYOUT = {
   Profile: ['pages/Profile.jsx'],
   GetPro: ['pages/GetPro.jsx'],
   Credits: ['pages/Credits.jsx'],
+  Schools: ['pages/Schools.jsx'],
   TeamSettings: ['pages/TeamSettings.jsx'],
   BrandingSettings: ['pages/BrandingSettings.jsx'],
   AdminTools: ['pages/AdminTools.jsx', 'pages/admin/AdminOverview.jsx'],

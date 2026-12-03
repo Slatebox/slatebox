@@ -32,6 +32,7 @@ const RecoverPassword = lazy(() => import('./pages/RecoverPassword'))
 const ResetPassword = lazy(() => import('./pages/ResetPassword'))
 const VerifyEmail = lazy(() => import('./pages/VerifyEmail'))
 const LoginLink = lazy(() => import('./pages/LoginLink'))
+const Schools = lazy(() => import('./pages/Schools'))
 const SignUp = lazy(() => import('./pages/SignUp'))
 const InstallRecipe = lazy(() => import('./pages/InstallRecipe'))
 const AdminTools = lazy(() => import('./pages/AdminTools'))
@@ -214,6 +215,8 @@ export default function SBRoutes() {
       <Route path="/link/:key" element={<LinkGate />} />
       <Route path="/trash" element={<PrivateRoute><Trash /></PrivateRoute>} />
       <Route path="/credits" element={<Credits />} />
+      {/* Slatebox for schools: sign-in a school has not approved yet, sites to allow, student privacy (public) */}
+      <Route path="/schools" element={<Schools />} />
       <Route path="/pro" element={<GetPro />} />
       <Route path="/business" element={<GetBusiness />} />
       <Route

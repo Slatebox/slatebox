@@ -1,0 +1,76 @@
+# Student privacy
+
+What Slatebox promises schools, teachers, students and families. This page applies to Slatebox Cloud
+(app.slatebox.com). A school that runs Slatebox on its own servers keeps its data there; we receive
+none of it.
+
+Slatebox today is for teachers and students 13 and over, through their school Google or Microsoft
+account or an account the school makes. Classroom accounts for younger students are coming; until
+then, please do not invite students under 13.
+
+## Our promises
+
+- **No ads.** No advertising anywhere a student can see, and no targeted ads to anyone using a school
+  account.
+- **No sale of data.** We never sell student data, rent it, or share it for advertising.
+- **No profiling.** We do not build behavioral profiles of students, and we do not track students
+  across other sites.
+- **No training on student data.** Student content and data are never used to train AI models, ours
+  or anyone else's. Agent providers receive only the request a feature needs, and we use only
+  providers whose terms do not let them train on what we send. Where a provider offers zero data
+  retention, we ask for it.
+- **No purchases for students.** Students are never asked to buy anything. Paid features are offered
+  to teachers and schools only.
+- **The school is in charge.** For school accounts, the school decides how student data is used, and
+  we use it only to run Slatebox for the school (the "school official" role under FERPA).
+- **Least access at sign-in.** Sign-in asks Google and Microsoft for name, email address and profile
+  only (`openid`, `email`, `profile`). Slatebox never asks for guardian or contact data.
+
+## What we keep
+
+The account (name, email address), the slates and notes students make, who each slate is shared with,
+and the technical data every web service needs (IP address, browser, times), kept 30 days. Details for
+every kind of data are in the [privacy policy](https://slatebox.com/privacy/).
+
+## Deletion
+
+- A school, a teacher or a parent (through the school) can ask us to delete a student's data:
+  email tim@slatebox.com from the school's domain. We confirm the request with the school, delete
+  from the live service within 30 days, and backups roll off within a further 30 days. We confirm the
+  deletion in writing on request.
+- A student or teacher can delete their own slates, and their whole account, in the app.
+- When a school ends its use of Slatebox, we delete its students' accounts and data within 30 days,
+  unless the school asks for an export first.
+
+## Security
+
+Traffic is encrypted in transit (HTTPS and secure WebSocket) and data is encrypted at rest by our
+hosting providers. Passwords are stored only as hashes and saved keys are encrypted. Access on our
+side is limited and logged. If a breach affects student data, we tell the school without undue delay
+and within the time the law where the school is requires.
+
+## Subprocessors
+
+Companies that help run Slatebox Cloud. Each receives only what its job needs and is bound by written
+terms to protect it.
+
+| Company | What it does | What it receives | When |
+| --- | --- | --- | --- |
+| Cloudflare | Network, security and delivery for app.slatebox.com | All traffic, in transit | Always |
+| [Hosting provider: to be named] | Servers and database for Slatebox Cloud | All stored data | Always |
+| [File storage provider: to be named] (files.slatebox.com) | Pictures and files on slates | The files people add | When a file is added |
+| Meta (AI models, through [model host: to be named]) | The Slatebox agent: drawing and editing slates from requests | The request and the parts of the slate it needs | Only when someone uses an agent feature |
+| Other agent providers a school's admin turns on | The same agent features on another model | The same | Only when turned on and used |
+| Deepgram | Speech to text for meeting listening | Call audio, turned into text | Only when someone has the agent listen to a call |
+| Daily | Video calls (huddles) | Call audio and video, display names | Only on a call |
+| [Email provider: to be named] | Sign-in, invitation and account emails | Email address and the message | When an email is sent |
+| Chatwoot | In-app support chat | What is written in the chat | Only when someone opens the chat |
+| Stripe | Payments | Payment details | Only when a teacher or school pays; never for students |
+
+We update this list before adding a new subprocessor, and tell schools that signed a data processing
+agreement with us.
+
+## Contact
+
+tim@slatebox.com, or Slatebox LLC, Minnesota, USA. Our [data processing agreement template](dpa-template.md)
+is available for districts.

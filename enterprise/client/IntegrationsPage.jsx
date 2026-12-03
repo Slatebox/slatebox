@@ -57,6 +57,7 @@ import { agentColor } from '/imports/ui/components/AgentPresenceListener.jsx'
 import { enterpriseSlots } from '/imports/api/client/enterprise-slots.mjs'
 import { isCloudEdition } from '/imports/api/common/edition.mjs'
 import useServerAdmin from '/imports/ui/common/useServerAdmin'
+import { useSocialProviders } from '/imports/ui/social/SocialSignIn.jsx'
 import InviteWalkthrough, { fallbackGallery } from './InviteWalkthrough'
 import { changesOffer, toolSummary } from '../common/integration-words.mjs'
 import { GALLERY, settingsLinkOf } from '../common/gallery.mjs'
@@ -400,10 +401,12 @@ export default function IntegrationsPage() {
   }, [])
 
   const selfHost = !isCloudEdition(Meteor.settings)
+  // Education's sign-in tiles: only the providers set up here (none under SSO only)
+  const signInServices = useSocialProviders().map((p) => p.service).join(',')
   const model = useMemo(() => buildTiles({
     integrations: state.integrations || [], google, linear: linear.status, vanta: vanta.status, compliance: compliance.state,
-    catalog, mine, gallery, selfHost, isAdmin: admin === true,
-  }), [state.integrations, google, linear.status, vanta.status, compliance.state, catalog, mine, gallery, selfHost, admin])
+    catalog, mine, gallery, education: { signIn: signInServices ? signInServices.split(',') : [] }, selfHost, isAdmin: admin === true,
+  }), [state.integrations, google, linear.status, vanta.status, compliance.state, catalog, mine, gallery, signInServices, selfHost, admin])
   const loading = state.integrations === null || gallery === null
   const complianceOn = Boolean((compliance.state?.enabled && compliance.state.ready && compliance.state.destinations?.length) || (vanta.status?.enabled && vanta.status.configured && vanta.status.sendable))
   const tabs = visibleTabs({ recipesOn: catalog.state === 'on', complianceOn })
@@ -457,6 +460,7 @@ export default function IntegrationsPage() {
     return navigate(hrefFor({ tab: next, q: next === 'browse' ? asked.q : '' }), { replace: true })
   }
   const openSheet = (tile) => {
+    if (tile.action) return act(tile)
     if (tile.link) return goTab(tile.link.tab)
     pushed.current = true
     return navigate(hrefFor({ tab, open: tile.id, q: asked.q }))
@@ -545,6 +549,12 @@ export default function IntegrationsPage() {
     if (!action) return null
     if (action.fix) return runFix(action.fix, tile)
     if (action.kind === 'tab') return goTab(action.tab)
+    // Education: the /schools page, or another tile's sheet (Google Drive, Docs and Slides)
+    if (action.kind === 'href') return navigate(action.href)
+    if (action.kind === 'tile') {
+      const target = findTile(model.tiles, action.tile)
+      return target ? openSheet(target) : null
+    }
     if (action.kind === 'agent') return connectCard(action.card)
     if (action.kind === 'linear') return connectLinear({}).then((outcome) => said(outcome, 'Linear')).catch(failed)
     if (action.kind === 'google') return connectGoogle(google?.clientId).then(() => said(null, 'Google')).catch(failed)

@@ -15,6 +15,11 @@
 // - the page's address: ?tab= ?open= ?q= ?connect= and the older #fragments, read and written.
 // Page headings come from CATEGORIES, never from the gallery's GROUPS labels: the page never names a
 // plan (scripts/selfhost-options.spec.mjs: no "Business" on a self-hosted install's page).
+// Education (owner's plan, 2026-12-03): tiles only for what works on this server today, built from data
+// (imports/api/common/education.mjs educationTiles): school Google and Microsoft sign-in where set up,
+// Share to Classroom, and Google Drive, Docs and Slides where the Google tile is on. Each opens a real
+// place (the /schools page, or the Google tile's sheet); none counts as connected or needs attention.
+import { educationTiles } from '/imports/api/common/education.mjs'
 
 export const TABS = Object.freeze([
   { id: 'connected', label: 'Connected' },
@@ -30,6 +35,7 @@ export const CATEGORIES = Object.freeze([
   { id: 'code', label: 'Code' },
   { id: 'docs', label: 'Docs & chat' },
   { id: 'meetings', label: 'Meetings' },
+  { id: 'education', label: 'Education' },
   { id: 'automation', label: 'Automation' },
   { id: 'compliance', label: 'Compliance' },
   { id: 'open', label: 'Agents that need no account' },
@@ -151,7 +157,7 @@ function finish(tile) {
     primaryAction = { label: 'Manage', kind: 'open' }
     caption = tile.parts.filter((p) => p.state === 'connected' && p.caption).map((p) => p.caption).join(' · ')
   } else if (status === 'available') {
-    primaryAction = tile.link ? { label: tile.link.label, kind: 'tab', tab: tile.link.tab } : connectAction(tile.parts)
+    primaryAction = tile.action ? { ...tile.action } : tile.link ? { label: tile.link.label, kind: 'tab', tab: tile.link.tab } : connectAction(tile.parts)
   } else {
     caption = NOT_SET_UP_HERE
   }
@@ -162,11 +168,12 @@ function finish(tile) {
  * Every tile the page can show, its counts and the Needs attention list.
  * integrations: integrations.list rows; google, linear, vanta: their status answers (null: off or
  * unknown); compliance: evidence.destinations; catalog: { state, recipes } (useCatalog);
- * mine: recipes.mine ({ paused, count }); gallery: connectors.gallery ({ cards, notSetUp }).
+ * mine: recipes.mine ({ paused, count }); gallery: connectors.gallery ({ cards, notSetUp });
+ * education: { signIn: the sign-in services set up here } (null: no Education tiles).
  * A member never gets a tile (or a part) that is not set up on this server: only an admin can do
  * anything about it. On a self-hosted install no tile carries a cost line.
  */
-export function buildTiles({ integrations = [], google = null, linear = null, vanta = null, compliance = null, catalog = null, mine = null, gallery = null, selfHost = false, isAdmin = false } = {}) {
+export function buildTiles({ integrations = [], google = null, linear = null, vanta = null, compliance = null, catalog = null, mine = null, gallery = null, education = null, selfHost = false, isAdmin = false } = {}) {
   const tiles = new Map()
   const tile = (id, base) => {
     if (!tiles.has(id)) tiles.set(id, { id, parts: [], featured: false, job: '', keywords: [], ...base })
@@ -244,6 +251,15 @@ export function buildTiles({ integrations = [], google = null, linear = null, va
       const target = tool.target?.label ? `Sends to ${String(tool.target.label).toLowerCase()}` : 'Evidence'
       tile(`compliance:${tool.id}`, { name: tool.name, logoVendor: tool.id, category: 'compliance', compliance: true, destination: tool.id, job: target })
         .parts.push(compliancePart(tool, 'compliance'))
+    }
+  }
+
+  // Education: what works here today, each a way in (never a connection of its own)
+  if (education) {
+    const googleOn = tiles.get('google')?.parts.some((p) => p.kind === 'native' && p.state !== 'unset') || false
+    for (const edu of educationTiles({ signIn: education.signIn, google: googleOn })) {
+      tile(edu.id, { name: edu.name, logoCard: edu.logoCard, category: 'education', education: true, job: edu.job, keywords: edu.keywords, action: edu.action })
+        .parts.push({ kind: 'guide', state: 'available' })
     }
   }
 
