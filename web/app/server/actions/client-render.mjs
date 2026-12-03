@@ -241,13 +241,29 @@ function renderMethod(action, components) {
     ...flagsOf(action).filter((flag) => !['read', 'write'].includes(flag)).map((flag) => `@${flag}`),
   ].filter(Boolean)
   const doc = `${oneLine(action.title)}. ${oneLine(action.description)}${tags.length ? ' ' + tags.join(' ') : ''}`
+  // A method named by a reserved word (slates.delete, team.export) cannot be a function of that name, so it is
+  // declared under another name and exported as itself: slatebox.slates.delete(...) types as before, the stand-in
+  // stays private to its block (2026-12-03: "the declarations are valid TypeScript" was red, skipped where TypeScript
+  // was not installed).
+  const reserved = RESERVED_WORDS.has(fn)
+  const declared = reserved ? `${fn}_` : fn
   const dts =
     `declare namespace slatebox.${namespace} {\n` +
     `  /** ${doc} */\n` +
-    `  function ${fn}(input: ${inputType}): Promise<${outputType}>;\n` +
+    `  function ${declared}(input: ${inputType}): Promise<${outputType}>;\n` +
+    (reserved ? `  export { ${declared} as ${fn} };\n` : '') +
     `}`
   return { dts, types: [...env.used].sort(), named: env.named }
 }
+
+// Words TypeScript does not take as a function name in a namespace (reserved words and the strict-mode ones).
+export const RESERVED_WORDS = new Set([
+  'break', 'case', 'catch', 'class', 'const', 'continue', 'debugger', 'default', 'delete', 'do', 'else',
+  'enum', 'export', 'extends', 'false', 'finally', 'for', 'function', 'if', 'import', 'in', 'instanceof',
+  'new', 'null', 'return', 'super', 'switch', 'this', 'throw', 'true', 'try', 'typeof', 'var', 'void',
+  'while', 'with', 'implements', 'interface', 'let', 'package', 'private', 'protected', 'public',
+  'static', 'yield',
+])
 
 // The input a typed tool takes: the action's input with references inlined, as the contract
 // lists it, and the write modes a client method takes.

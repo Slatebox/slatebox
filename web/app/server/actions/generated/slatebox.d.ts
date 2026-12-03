@@ -1496,7 +1496,7 @@ declare namespace slatebox.infographics {
 
 declare namespace slatebox.infographics {
   /** Export infographic. Export an infographic slate as a file: pptx (editable: every part a real PowerPoint shape and real text in the theme fonts, artwork and icons as SVG pictures with a PNG fallback, no chart objects; opens in PowerPoint, Keynote, Google Slides and Canva), svg or svg-design (drawn by the server: words as outlines, flat colors), or png (scale 1, 2 or 4). Only the infographic's frame is drawn. Returns a download address good for 15 minutes (url: GET it, no token), the file's name and size, and warnings (what the file leaves out, and any number with no source and no OK yet). Nothing is added to the picture. @scope slates:read */
-  function export(input: {
+  function export_(input: {
     /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */
     shareId: string;
     /** pptx (editable), svg, svg-design (for design tools) or png. (default "pptx") */
@@ -1526,6 +1526,7 @@ declare namespace slatebox.infographics {
     warnings: string[];
     [key: string]: unknown;
   }) & { mode: "save" }>;
+  export { export_ as export };
 }
 
 declare namespace slatebox.infographics {
@@ -1929,7 +1930,7 @@ declare namespace slatebox.library {
 
 declare namespace slatebox.library {
   /** Library export. Every published library item with its published version's content, 50 per page, oldest first: what the public gallery is built from. @scope slates:read */
-  function export(input: {
+  function export_(input: {
     /** The next value the previous page gave. (at most 12 characters) */
     cursor?: string;
     /** One kind only. Integrations are exported only when asked for by name. */
@@ -1939,6 +1940,7 @@ declare namespace slatebox.library {
     next?: string;
     [key: string]: unknown;
   }>;
+  export { export_ as export };
 }
 
 declare namespace slatebox.library {
@@ -3197,7 +3199,7 @@ declare namespace slatebox.projects {
 
 declare namespace slatebox.projects {
   /** Delete project. Delete a folder, or a whole project with its owner's slates in it. A folder that holds slates or folders moves them to moveContentsTo (its parent by default) first; a manager deletes only empty folders, the owner any. Deleting a project (its owner only) deletes the slates its owner owns in it, with their sharing and comments, and gives every other slate back to its owner. This cannot be undone. mode "preview" says how many slates would be deleted and given back without changing anything. @scope projects:write @modes save|preview @destructive */
-  function delete(input: {
+  function delete_(input: {
     /** A project (a drive) or one of its folders. (1–64 characters) */
     projectId: string;
     /** For a folder: where its slates and folders go (its parent by default). (1–64 characters) */
@@ -3217,6 +3219,7 @@ declare namespace slatebox.projects {
     mode?: string;
     [key: string]: unknown;
   }) & { mode: "save" | "preview" }>;
+  export { delete_ as delete };
 }
 
 declare namespace slatebox.projects {
@@ -4367,7 +4370,7 @@ declare namespace slatebox.slates {
 
 declare namespace slatebox.slates {
   /** Delete slate. Delete one of your own slates: it goes to the trash with its sharing, comments and messages, and is deleted for good after 30 days unless trash.restore brings it back. Only the slate's owner can, or the owner of the project it is in. @scope slates:delete @destructive */
-  function delete(input: {
+  function delete_(input: {
     /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */
     shareId: string;
   }): Promise<({
@@ -4375,6 +4378,7 @@ declare namespace slatebox.slates {
     deleted: boolean;
     [key: string]: unknown;
   }) & { mode: "save" }>;
+  export { delete_ as delete };
 }
 
 declare namespace slatebox.slates {
@@ -4866,7 +4870,7 @@ declare namespace slatebox.suggestions {
 
 declare namespace slatebox.team {
   /** Export team. For a team admin: a one-time address (15 minutes) to download everything the team owns as one archive, in the open team export format: slates with their boards and smart components, recent versions and events, comments, presentations, files, people and roles, published-link settings, AI connections (never keys) and the names and scopes of API tokens (never secrets). A POST to downloadUrl downloads it; a passphrase (form or JSON field "passphrase", the Slatebox-Export-Passphrase-Base64 header as base64url of its UTF-8 bytes, or the Slatebox-Export-Passphrase header when it is plain ASCII; at least 12 characters, not starting or ending with a space) encrypts the archive. The archive is signed and checked; teamImports.start imports it on any Slatebox server. @scope team:export @confirm */
-  function export(input: Record<string, unknown>): Promise<({
+  function export_(input: Record<string, unknown>): Promise<({
     downloadUrl: string;
     method: "POST";
     expiresAt: string;
@@ -4880,6 +4884,7 @@ declare namespace slatebox.team {
     limits?: Record<string, unknown>;
     [key: string]: unknown;
   }) & { mode: "save" }>;
+  export { export_ as export };
 }
 
 declare namespace slatebox.teamImports {
@@ -5557,7 +5562,7 @@ declare namespace slatebox.votes {
 
 declare namespace slatebox.walkthroughs {
   /** Delete walkthrough. Delete a walkthrough and its recording for good (its recorder or an editor). @scope slates:write @destructive */
-  function delete(input: {
+  function delete_(input: {
     /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */
     shareId: string;
     /** The walkthrough's id, as list_walkthroughs gives it. */
@@ -5568,6 +5573,7 @@ declare namespace slatebox.walkthroughs {
     shareId: string;
     [key: string]: unknown;
   }) & { mode: "save" }>;
+  export { delete_ as delete };
 }
 
 declare namespace slatebox.walkthroughs {

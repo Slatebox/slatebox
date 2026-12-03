@@ -11,7 +11,7 @@ import { API_TOKEN_SCOPES } from "../web/app/server/api-token-core.mjs";
 import { boundActions, NEVER_BOUND } from "../web/app/server/actions/exec-binding.mjs";
 import {
   buildClientManifest, compactLine, describeClient, firstSentence, DESCRIPTION_BUDGET, execDescription, renderClientFiles,
-  renderDeclarations, renderExecTool, renderPrelude, TOOL_ONLY_TOOLSETS, wrapScript,
+  renderDeclarations, renderExecTool, renderPrelude, RESERVED_WORDS, TOOL_ONLY_TOOLSETS, wrapScript,
 } from "../web/app/server/actions/client-render.mjs";
 
 const registry = createAppRegistry();
@@ -130,6 +130,41 @@ test("the declarations are valid TypeScript (checked when TypeScript is installe
   const program = ts.createProgram(["/slatebox.d.ts"], { noEmit: true, strict: true, lib: ["lib.es2022.d.ts"] }, host);
   const diagnostics = ts.getPreEmitDiagnostics(program).map((d) => ts.flattenDiagnosticMessageText(d.messageText, "\n"));
   assert.deepEqual(diagnostics, []);
+});
+
+// 2026-12-03: methods named by reserved words (slates.delete, projects.delete, team.export, library.export,
+// infographics.export, walkthroughs.delete) were declared as `function delete(...)`, which is not TypeScript; the test
+// above skipped wherever TypeScript was not installed, so no sweep saw it. Checked here without TypeScript too.
+test("a method named by a reserved word is declared under a stand-in and exported as itself", async (t) => {
+  const reserved = manifest.methods.filter((m) => RESERVED_WORDS.has(m.name.slice(m.name.lastIndexOf(".") + 1)));
+  assert.ok(reserved.some((m) => m.name === "slates.delete") && reserved.some((m) => m.name === "team.export"), reserved.map((m) => m.name).join());
+  for (const method of manifest.methods) {
+    const fn = method.name.slice(method.name.lastIndexOf(".") + 1);
+    if (RESERVED_WORDS.has(fn)) {
+      assert.ok(method.dts.includes(`\n  function ${fn}_(input: `), method.name);
+      assert.ok(method.dts.endsWith(`\n  export { ${fn}_ as ${fn} };\n}`), method.name);
+    } else {
+      assert.ok(method.dts.includes(`\n  function ${fn}(input: `), method.name);
+      assert.ok(!method.dts.includes("\n  export {"), method.name);
+    }
+  }
+  let ts;
+  try { ts = createRequire(import.meta.url)("typescript"); } catch { return t.skip("typescript is not installed here"); }
+  // a script calls slatebox.slates.delete by its own name; the stand-in is not part of slatebox.slates
+  const files = {
+    "/slatebox.d.ts": renderDeclarations(manifest),
+    "/use.ts": '/// <reference path="/slatebox.d.ts" />\nexport async function f() { await slatebox.slates.delete({ shareId: "a" } as any); await slatebox.team.export({} as any); }\n',
+    "/stand-in.ts": '/// <reference path="/slatebox.d.ts" />\nexport const g = () => slatebox.slates.delete_;\n',
+  };
+  const options = { noEmit: true, strict: true, lib: ["lib.es2022.d.ts"] };
+  const host = ts.createCompilerHost(options);
+  const read = host.readFile.bind(host);
+  host.readFile = (name) => files[name] ?? read(name);
+  host.fileExists = ((exists) => (name) => name in files || exists(name))(host.fileExists.bind(host));
+  host.getSourceFile = ((get) => (name, lang) => name in files ? ts.createSourceFile(name, files[name], lang) : get(name, lang))(host.getSourceFile.bind(host));
+  const diagnosticsOf = (root) => ts.getPreEmitDiagnostics(ts.createProgram([root], options, host)).map((d) => ts.flattenDiagnosticMessageText(d.messageText, "\n"));
+  assert.deepEqual(diagnosticsOf("/use.ts"), []);
+  assert.ok(diagnosticsOf("/stand-in.ts").some((m) => /delete_/.test(m)), "the stand-in is not part of slatebox.slates");
 });
 
 test("the exec description stays within 3,500 characters and sends the rest to describe", () => {
