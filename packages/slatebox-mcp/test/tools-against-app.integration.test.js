@@ -1207,6 +1207,19 @@ return { parent: set.parent, trail: trail.trail.map((e) => e.shareId), links: tr
     assert.equal(refused.status, "failed", JSON.stringify(refused));
     assert.deepEqual([refused.error?.status, refused.error?.code], expected);
   }
+  // LMS classes over LTI 1.3 (ltiClasses.*, ltiPlatforms.get): this app world registers no LMS and has no LTI key, so a
+  // teachers LMS class list is empty, reading or syncing one class answers 503 unavailable, and the admins LMS list
+  // needs an admin scope the probe token does not carry (403). The LTI service itself: scripts/lti.test.mjs.
+  assert.deepEqual(await ok(`return slatebox.ltiClasses.list({})`), { classes: [] });
+  for (const [code, expected] of [
+    [`return slatebox.ltiPlatforms.get({})`, [403, "insufficient_scope"]],
+    [`return slatebox.ltiClasses.get({ classId: "c1" })`, [503, "unavailable"]],
+    [`return slatebox.ltiClasses.sync({ classId: "c1" })`, [503, "unavailable"]],
+  ]) {
+    const refused = await exec(code);
+    assert.equal(refused.status, "failed", JSON.stringify(refused));
+    assert.deepEqual([refused.error?.status, refused.error?.code], expected);
+  }
   // Join by phone (rooms.*): open a room on the slate (the code and QR link answered once), ask the room a poll, a
   // phone answers it (the store's own join and respond: the phones' routes are not on /api/v1), read the counts,
   // lock and unlock, a new code, moderate a question, close answers (the recount), and take a seat out and end the
@@ -1293,21 +1306,21 @@ return { drawn: revealed.drawn, counts: revealed.results.rows.map((r) => r.count
     assert.equal(out.status, "completed", JSON.stringify(out.error ?? out.confirmation ?? out));
     return out.result;
   };
-  const room = await done(`return slatebox.classes.create({ name: "Room 4", namesText: "Maya Rivera\\nNoah Khan", ages: "under13", attest: true })`);
-  assert.deepEqual(room.students.map((st) => st.name), ["Maya R.", "Noah K."]);
-  const ROOM = JSON.stringify(room.classId);
+  const klass = await done(`return slatebox.classes.create({ name: "Room 4", namesText: "Maya Rivera\\nNoah Khan", ages: "under13", attest: true })`);
+  assert.deepEqual(klass.students.map((st) => st.name), ["Maya R.", "Noah K."]);
+  const ROOM = JSON.stringify(klass.classId);
   assert.equal((await done(`return slatebox.classes.get({ classId: ${ROOM} })`)).studentCount, 2);
   assert.equal((await done(`return slatebox.classes.list({})`)).classes.length, 1);
   assert.deepEqual((await done(`return slatebox.classes.readPhoto({ data: "aGVsbG8=" })`)).people, [{ first: "Maya", last: "R" }]);
   assert.equal((await done(`return slatebox.classes.addStudents({ classId: ${ROOM}, namesText: "Zoe Park" })`)).studentCount, 3);
-  const gone = room.students[1].studentId;
+  const gone = klass.students[1].studentId;
   assert.equal((await done(`return slatebox.classes.removeStudent({ classId: ${ROOM}, studentId: ${JSON.stringify(gone)} })`)).studentCount, 2);
   assert.match((await done(`return slatebox.classes.rotateCode({ classId: ${ROOM} })`)).code, /^[2-9A-Z]{3}-[2-9A-Z]{3}$/);
   assert.equal((await done(`return slatebox.classes.cards({ classId: ${ROOM} })`)).cards.length, 2);
   assert.equal((await done(`return slatebox.classes.setGroupWork({ classId: ${ROOM}, on: true })`)).groupWork, true);
   // copy forward (2026-12-03): the teacher's slates in Room 4, not students' work, into another class of theirs
   const next = await done(`return slatebox.classes.create({ name: "Room 5", ages: "13+" })`);
-  const project = (await rosterStore.classes.findOne({ _id: room.classId })).projectId;
+  const project = (await rosterStore.classes.findOne({ _id: klass.classId })).projectId;
   await rosterStore.slates.insertOne({ _id: "lesson", userId: "owner", projectId: project, options: { name: "Lesson 1" } });
   const forward = await done(`return slatebox.classes.copyForward({ fromClassId: ${ROOM}, toClassId: ${JSON.stringify(next.classId)} })`);
   assert.deepEqual([forward.classId, forward.copied], [next.classId, 1]);
