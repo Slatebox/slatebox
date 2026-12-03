@@ -134,7 +134,8 @@ test('a probe\'s checkout marks the session and its subscription; anyone else\'s
 
 test('the checkout methods pass probeBuyer from the account and the connection\'s user agent; a payer customer is marked too', () => {
   for (const file of ['server/methods/pro.js', 'server/methods/business.js']) {
-    assert.match(read(file), /probe: probeBuyer\(\{ user, headers: this\.connection\?\.httpHeaders \}\)/, file)
+    // worked out once, then given to the session's metadata (and to the pay funnel's checkout-started)
+    assert.match(read(file), /const probe = probeBuyer\(\{ user, headers: this\.connection\?\.httpHeaders \}\)\n\s*const session = await managed\([\s\S]*?now: Date\.now\(\), probe,\n\s*\}\)\)/, file)
     assert.match(read(file), /noteUnlinked/, file)
   }
   assert.match(read('server/methods/wallet.js'), /metadata: \{ userId: user\._id, \.\.\.probeMetadata\(probeBuyer\(\{ user \}\)\) \}/)

@@ -33,7 +33,7 @@ import ClaimStep from './ClaimStep'
 
 const TITLE_ID = 'pay-sheet-title'
 const LEAD_ID = 'pay-sheet-lead'
-const PAYING = new Set(['preparing', 'ready', 'confirming'])
+const PAYING = new Set(['preparing', 'retry', 'ready', 'confirming'])
 const WELCOMING = new Set(['finalizing', 'welcome'])
 const reducedMotion = () => typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), iframe, [tabindex]:not([tabindex="-1"])'
@@ -52,11 +52,13 @@ export default function PaySheet({ state, dispatch }) {
   const closable = canClose(state)
   const close = () => { if (closable) dispatch({ type: 'close' }) }
 
-  // a session for the chosen interval or amount (debounced: a quick change of mind makes one)
+  // a session for the chosen interval or amount: at once when the sheet opens (or Try again, a renewal), debounced after
+  // a change (a quick change of mind makes one). The cleanup clears the timer, so a remount still makes one.
   useEffect(() => {
     if (state.stage !== 'preparing' || !state.request) return undefined
     const { action, wallet } = state.request
     const { attemptId, choice } = state
+    const delay = state.quick ? 0 : 250
     let live = true
     const timer = setTimeout(async () => {
       try {
@@ -66,9 +68,10 @@ export default function PaySheet({ state, dispatch }) {
         if (!live) return
         // Pro is already on (another tab, a ?pay=pro link): never a second purchase, show Your Pro
         if (err.error === 'pro-already') dispatch({ type: 'open', request: { action: 'manage', from: state.request.from }, attemptId: newAttempt(), inApp: true })
-        else dispatch({ type: 'refused', attemptId, code: err.error ?? null, reason: err.reason || null })
+        // no code from the server (the network, a processor hiccup, an internal error): Try again in the pane
+        else dispatch({ type: 'refused', attemptId, code: err.error ?? null, reason: err.reason || null, transient: typeof err?.error !== 'string' })
       }
-    }, 250)
+    }, delay)
     return () => { live = false; clearTimeout(timer) }
   }, [state.stage, state.attemptId])
 
@@ -81,6 +84,7 @@ export default function PaySheet({ state, dispatch }) {
     phone,
     announce,
     onPay: () => { dispatch({ type: 'pay' }); announce('Paying') },
+    onRetry: () => { dispatch({ type: 'retry', attemptId: newAttempt() }); announce('Opening payment') },
     onResult: (result, seen) => dispatch({ type: 'confirmed', result, wallets: Boolean(seen?.wallets), nextAttemptId: newAttempt() }),
     onThrew: err => { console.error('pay sheet: confirm failed', err?.message) /* eslint-disable-line no-console */; dispatch({ type: 'threw' }) },
     onExpired: () => dispatch({ type: 'expired', attemptId: newAttempt() }),

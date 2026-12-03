@@ -360,9 +360,11 @@ export function createGrowthFunnel({ events, days, people, io, on = () => false,
    * A pay sheet step (PAY_STEPS): { userId, step, plan, surface?, stage? }. Once per account per day per step and kind.
    * The page says where the sheet was opened (shown, closed); a step the server sees (checkout-started, -completed,
    * -expired) is counted under the surface the account last opened that plan's sheet from. Every account with a people
-   * row counts, one from before the funnel too (like the paid prompts). → whether it was counted.
+   * row counts, one from before the funnel too (like the paid prompts). probe: the step itself is our own probe's (a
+   * session whose metadata says probe '1', a request with the probe user agent), marked even when the account's row is
+   * not. → whether it was counted.
    */
-  async function payStep({ userId, step: name, plan, surface = null, stage = null }) {
+  async function payStep({ userId, step: name, plan, surface = null, stage = null, probe = false }) {
     if (!on() || typeof userId !== 'string' || !userId) return false
     if (!PAY_STEPS.includes(name) || !PAY_PLANS.includes(plan)) return false
     const person = await people.findOne({ _id: userId })
@@ -375,7 +377,7 @@ export function createGrowthFunnel({ events, days, people, io, on = () => false,
     const field = payMark(name, kind)
     const result = await people.updateOne({ _id: userId, [field]: { $ne: day } }, { $set: { [field]: day } })
     if ((result?.modifiedCount ?? 0) !== 1) return false
-    await bump({ step: name, kind, source: person.source, campaign: person.campaign, probe: person.probe === true })
+    await bump({ step: name, kind, source: person.source, campaign: person.campaign, probe: person.probe === true || probe === true })
     return true
   }
 

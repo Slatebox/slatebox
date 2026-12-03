@@ -1,7 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import {
-  STAGES, POLL_DELAYS_MS, initialSheet, sheetReducer, canClose, confirmOutcome,
+  STAGES, POLL_DELAYS_MS, RETRY_ACTIONS, COPY, initialSheet, sheetReducer, canClose, confirmOutcome,
 } from '../web/app/imports/ui/components/billing/pay/sheet-machine.mjs'
 
 // The pay sheet's states (design §6, test 7). Pure: the sheet dispatches what Stripe and the
@@ -333,4 +334,46 @@ test('a saved card whose past-due payment is declined goes back to the card pane
   assert.equal(sheetReducer(fresh, { type: 'pay' }).error, null)
   // with no words of its own
   assert.match(sheetReducer(finalizing, { type: 'card-declined', attemptId: A3 }).error.message, /^Your card was declined\. The card is saved/)
+})
+
+// --- a session that could not be made ----------------------------------------------------------
+test('an open asks for the session at once; a change of interval waits for the change-of-mind debounce', () => {
+  const opened = sheetReducer(initialSheet, openPro)
+  assert.equal(opened.stage, 'preparing')
+  assert.equal(opened.quick, true)
+  assert.equal(sheetReducer(ready(), { type: 'change', choice: { interval: 'year' }, attemptId: A2 }).quick, false)
+  const sheet = readFileSync(new URL('../web/app/imports/ui/components/billing/pay/PaySheet.jsx', import.meta.url), 'utf8')
+  assert.match(sheet, /const delay = state\.quick \? 0 : 250/)
+  assert.match(sheet, /\}, delay\)\n\s*return \(\) => \{ live = false; clearTimeout\(timer\) \}/)
+})
+
+test('no reason from the server: Pro and Business stay on the pane in plain words with Try again; a server reason still blocks', () => {
+  assert.deepEqual([...RETRY_ACTIONS], ['pro', 'business'])
+  const failed = run([openPro, { type: 'refused', attemptId: A1, code: null, reason: null, transient: true }])
+  assert.equal(failed.stage, 'retry')
+  assert.equal(failed.session, null)
+  assert.deepEqual(failed.error, { kind: 'start', message: "We couldn't open the payment form. Nothing was charged. Try again." })
+  assert.equal(canClose(failed), true)
+  // Try again: a new attempt, asked for at once, the spinner on the button; the error goes
+  const again = sheetReducer(failed, { type: 'retry', attemptId: A2 })
+  assert.equal(again.stage, 'preparing')
+  assert.equal(again.attemptId, A2)
+  assert.equal(again.quick, true)
+  assert.equal(again.retrying, true)
+  assert.equal(again.error, null)
+  const back = sheetReducer(again, { ...session, attemptId: A2 })
+  assert.equal(back.stage, 'ready')
+  assert.equal(back.retrying, false)
+  // Try again only from the retry
+  const r = ready()
+  assert.equal(sheetReducer(r, { type: 'retry', attemptId: A3 }), r)
+  // a change of interval from the retry asks for that one
+  assert.equal(sheetReducer(failed, { type: 'change', choice: { interval: 'year' }, attemptId: A3 }).stage, 'preparing')
+  // a top-up still blocks (unchanged); a reason from the server blocks with it
+  assert.equal(run([{ type: 'open', request: { action: 'topup' }, attemptId: A1, inApp: true }, { type: 'refused', attemptId: A1, transient: true }]).stage, 'blocked')
+  const blocked = run([openPro, { type: 'refused', attemptId: A1, code: 'pro-not-yet', reason: 'Slatebox Pro is not on sale yet.' }])
+  assert.equal(blocked.stage, 'blocked')
+  assert.equal(blocked.blocked.reason, 'Slatebox Pro is not on sale yet.')
+  assert.equal(COPY.retry, 'Try again')
+  assert.equal(COPY.retrying, 'Opening payment…')
 })

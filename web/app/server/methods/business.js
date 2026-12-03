@@ -255,14 +255,15 @@ Meteor.methods({
     const stripe = stripeClient()
     const price = await businessPrice(stripe, interval)
     const ending = endPro && proActive(user.pro) && HELD_STATUSES.has(user.pro.status) ? user.pro.subscriptionId : null
+    // our own probe or audit walk: the session's metadata says so, and the funnel leaves it out
+    const probe = probeBuyer({ user, headers: this.connection?.httpHeaders })
     const session = await managed(async () => startBusinessCheckout({ stripe }, {
       orgId: org._id, userId: user._id, email: user.emails?.[0]?.address, customerId: org.business?.customerId ?? null,
       price, interval, members: await businessStore.countMembers(org._id, { include: ending ? user._id : null }),
-      baseUrl: Meteor.settings.public.baseUrl, ui, attemptId, inApp: inAppOn(), endPro: ending, now: Date.now(),
-      probe: probeBuyer({ user, headers: this.connection?.httpHeaders }),
+      baseUrl: Meteor.settings.public.baseUrl, ui, attemptId, inApp: inAppOn(), endPro: ending, now: Date.now(), probe,
     }))
     // the pay funnel: a session was made (the sheet makes one as soon as it opens Get Business)
-    growthPay(user._id, 'checkout-started', 'business')
+    growthPay(user._id, 'checkout-started', 'business', { probe })
     return session
   },
 

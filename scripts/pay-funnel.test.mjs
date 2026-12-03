@@ -151,10 +151,12 @@ test('a Checkout session says what it was for; Pro and Business sessions are fun
   assert.equal(checkoutProduct({ metadata: {} }), null)
   const ev = (type, object) => ({ type, data: { object } })
   const pro = { metadata: { product: 'pro', userId: 'u1' }, status: 'complete', payment_status: 'paid' }
-  assert.deepEqual(payFunnelStep(ev('checkout.session.completed', pro)), { userId: 'u1', step: 'checkout-completed', plan: 'pro' })
+  assert.deepEqual(payFunnelStep(ev('checkout.session.completed', pro)), { userId: 'u1', step: 'checkout-completed', plan: 'pro', probe: false })
   assert.equal(payFunnelStep(ev('checkout.session.completed', { ...pro, payment_status: 'unpaid' })), null, 'an async method still processing')
-  assert.deepEqual(payFunnelStep(ev('checkout.session.async_payment_succeeded', pro)), { userId: 'u1', step: 'checkout-completed', plan: 'pro' })
-  assert.deepEqual(payFunnelStep(ev('checkout.session.expired', { metadata: { product: 'business', userId: 'u2' }, status: 'expired' })), { userId: 'u2', step: 'checkout-expired', plan: 'business' })
+  assert.deepEqual(payFunnelStep(ev('checkout.session.async_payment_succeeded', pro)), { userId: 'u1', step: 'checkout-completed', plan: 'pro', probe: false })
+  assert.deepEqual(payFunnelStep(ev('checkout.session.expired', { metadata: { product: 'business', userId: 'u2' }, status: 'expired' })), { userId: 'u2', step: 'checkout-expired', plan: 'business', probe: false })
+  // our own probe's session (metadata probe '1', unlinked-subscriptions.mjs probeMetadata) says so
+  assert.deepEqual(payFunnelStep(ev('checkout.session.expired', { metadata: { product: 'pro', userId: 'u9', probe: '1' }, status: 'expired' })), { userId: 'u9', step: 'checkout-expired', plan: 'pro', probe: true })
   assert.equal(payFunnelStep(ev('checkout.session.expired', { metadata: { walletId: 'user:u3' } })), null, 'a top-up is not in the pay funnel')
   assert.equal(payFunnelStep(ev('customer.subscription.updated', pro)), null)
 })
@@ -162,16 +164,35 @@ test('a Checkout session says what it was for; Pro and Business sessions are fun
 test('the webhook keeps each Checkout event\'s product beside its id, and hands Pro and Business steps to the funnel', () => {
   const hooks = read('web/app/server/stripeHooks.js')
   // counted only by the delivery that recorded the event: a retried or concurrent delivery never counts twice
-  assert.match(hooks, /const recorded = await recordOnce\(StripeEvents, [^\n]*\n[\s\S]*?const funnel = recorded\?\.upsertedCount === 1 \? payFunnelStep\(stripeEvent\) : null\n\s*if \(funnel\) growthPay\(funnel\.userId, funnel\.step, funnel\.plan\)/)
+  assert.match(hooks, /const recorded = await recordOnce\(StripeEvents, [^\n]*\n[\s\S]*?const funnel = recorded\?\.upsertedCount === 1 \? payFunnelStep\(stripeEvent\) : null\n\s*if \(funnel\) growthPay\(funnel\.userId, funnel\.step, funnel\.plan, \{ probe: funnel\.probe \}\)/)
   assert.ok(hooks.indexOf('const recorded = await recordOnce') < hooks.indexOf('growthPay(funnel.userId'), 'recorded before it is counted')
   assert.match(hooks, /checkoutProduct\(stripeEvent\.data\?\.object\) : null/)
   assert.match(hooks, /handled: result\.handled, \.\.\.\(product && \{ product \}\)/)
   // a session made: counted where it is made, only once it was
-  assert.match(read('web/app/server/methods/pro.js'), /const session = await managed\(\(\) => startProCheckout[\s\S]*?growthPay\(user\._id, 'checkout-started', 'pro'\)\n\s*return session/)
-  assert.match(read('web/app/server/methods/business.js'), /const session = await managed\(async \(\) => startBusinessCheckout[\s\S]*?growthPay\(user\._id, 'checkout-started', 'business'\)\n\s*return session/)
+  // (and with the same probe mark the session's metadata carries)
+  assert.match(read('web/app/server/methods/pro.js'), /const session = await managed\(\(\) => startProCheckout[\s\S]*?growthPay\(user\._id, 'checkout-started', 'pro', \{ probe \}\)\n\s*return session/)
+  assert.match(read('web/app/server/methods/business.js'), /const session = await managed\(async \(\) => startBusinessCheckout[\s\S]*?growthPay\(user\._id, 'checkout-started', 'business', \{ probe \}\)\n\s*return session/)
   const meteor = read('web/app/server/growth/meteor.js')
   assert.match(meteor, /async \[CONSTANTS\.methods\.growth\.pay\]\(input\) \{\n\s*if \(!on\(\) \|\| !this\.userId/)
   assert.match(meteor, /name: CONSTANTS\.methods\.growth\.pay, connectionId: \(\) => true \}, 10, 60000/)
+})
+
+test('a pay step our own probe made is recorded but marked, never in the counts, even when the account\'s row is not a probe', async () => {
+  const { funnel, stores, count, person } = setup()
+  person('w1')
+  // the audit walk's user agent (slatebox-probe) or a session whose metadata says probe '1'
+  assert.equal(await funnel.payStep({ userId: 'w1', step: 'checkout-started', plan: 'pro', probe: true }), true)
+  assert.equal(await funnel.payStep({ userId: 'w1', step: 'checkout-expired', plan: 'pro', probe: true }), true)
+  assert.equal(count('checkout-started', 'pro.other'), 0)
+  assert.equal(count('checkout-expired', 'pro.other'), 0)
+  assert.equal([...stores.events.rows.values()].filter((r) => r.probe === true && ['checkout-started', 'checkout-expired'].includes(r.step)).length, 2)
+  // a real buyer's step still counts
+  person('r1')
+  assert.equal(await funnel.payStep({ userId: 'r1', step: 'checkout-started', plan: 'pro' }), true)
+  assert.equal(count('checkout-started', 'pro.other'), 1)
+  // the page's growth.pay passes the connection's probe user agent too
+  assert.match(read('web/app/server/growth/meteor.js'), /stage, probe: probeFromHeaders\(this\.connection\?\.httpHeaders\) \}\)/)
+  assert.match(read('web/app/server/growth/meteor.js'), /export function growthPay\(userId, step, plan, \{ probe = false \} = \{\}\) \{\n\s*growth\.payStep\(\{ userId, step, plan, probe: probe === true \}\)/)
 })
 
 // --- the page ---------------------------------------------------------------------------------
@@ -214,6 +235,11 @@ test('shown and closed: once per pane, with where it was opened and how far the 
   assert.deepEqual(payTransitions(initialSheet, topup), [])
   assert.equal(surfaceOf({ from: 'draft' }), 'draft')
   assert.equal(surfaceOf({ from: 'profile', surface: 'recovery' }), 'recovery')
+  // a session that could not be made (no reason from the server): the same pane, Try again, closed before the card
+  const failed = sheetReducer(opened, { type: 'refused', attemptId: A1, transient: true })
+  assert.equal(failed.stage, 'retry')
+  assert.deepEqual(payTransitions(opened, failed), [], 'the retry is the same pane')
+  assert.deepEqual(payTransitions(failed, sheetReducer(failed, { type: 'close' })), [{ step: 'closed', plan: 'pro', surface: 'menu', stage: 'before-card' }])
   // a refusal while preparing (an unconfirmed address): shown, then closed before the card
   const blocked = sheetReducer(opened, { type: 'refused', attemptId: A1, code: 'verify', reason: 'Confirm your email address.' })
   assert.equal(payTransitions(blocked, sheetReducer(blocked, { type: 'close' }))[0].stage, 'before-card')

@@ -6,7 +6,7 @@ import { proPricesInWords } from '../../../../api/pro/prices.mjs'
 
 const PLANS = new Set(['pro', 'business'])
 // the stages in which a pane is on screen to be paid (the Welcome after a payment is not one)
-const PAYING = new Set(['preparing', 'ready', 'confirming', 'blocked'])
+const PAYING = new Set(['preparing', 'retry', 'ready', 'confirming', 'blocked'])
 // a payment that was tried and failed: what the person typed was refused (an expiry is not one)
 const TRIED = new Set(['declined', 'invalid', 'tax', 'generic', 'refused'])
 

@@ -33,9 +33,10 @@ async function until(check, label, ms = 4000) {
 
 // The world the stand-ins read: the server's answers, the account, and the counted SDK.
 const world = {
-  counts: null, sessions: 0, summaryMs: 0, accountReady: true, watchers: new Set(),
+  counts: null, sessions: 0, summaryMs: 0, accountReady: true, watchers: new Set(), failNext: 0,
   reset() {
     this.sessions = 0
+    this.failNext = 0
     this.counts = { loadStripe: 0, init: 0, initSecrets: [], paymentCreated: 0, paymentDestroyed: 0, expressCreated: 0, changeAppearance: 0, checkoutCalls: [] }
   },
 }
@@ -66,6 +67,8 @@ globalThis.__paySheetTest = {
   async call(name, args) {
     if (name.endsWith('checkout')) {
       world.counts.checkoutCalls.push(args)
+      // a failure with no reason from the server (the network, a processor hiccup): a plain Error, no code
+      if (world.failNext > 0) { world.failNext -= 1; await wait(10); throw new Error('socket hang up') }
       world.sessions += 1
       const n = world.sessions
       await wait(30)
@@ -278,4 +281,40 @@ test('a server without payments (no Slatebox Cloud key) never opens the sheet, f
   } finally {
     pub.payments = saved
   }
+})
+
+test('the session is asked for as the sheet opens, without the change-of-mind wait', async () => {
+  world.reset(); world.summaryMs = 0; phone = false
+  const app = await mountApp()
+  const openedAt = Date.now()
+  openSheet({ action: 'pro', choice: { interval: 'month' } })
+  await until(() => world.counts.checkoutCalls.length === 1, 'the session asked for')
+  assert.ok(Date.now() - openedAt < 200, 'asked at once on open')
+  await until(paymentReady, 'the Payment Element')
+  await wait(150)
+  assert.equal(world.counts.checkoutCalls.length, 1, 'still one session per open')
+  assert.equal(world.counts.paymentCreated, 1)
+  app.unmount()
+})
+
+test('a session that could not be made says so in plain words, keeps the pane, and Try again makes it with a spinner', async () => {
+  world.reset(); world.summaryMs = 0; phone = false
+  world.failNext = 1
+  const app = await mountApp()
+  openSheet({ action: 'pro', choice: { interval: 'month' } })
+  await until(() => stage() === 'retry' && document.querySelector('[role="alert"]'), 'the plain-words error')
+  assert.equal(document.querySelector('[role="alert"]').textContent, "We couldn't open the payment form. Nothing was charged. Try again.")
+  assert.match(document.querySelector('[data-pay-totals]').textContent, /\$5\.00/, 'our own figures stay')
+  assert.equal(world.counts.loadStripe, 0)
+  const button = [...document.querySelectorAll('[data-pay-button]')].find(b => b.textContent === 'Try again' && !b.disabled)
+  assert.ok(button, 'Try again')
+  button.click()
+  await until(() => document.querySelector('[data-pay-button][aria-busy="true"]'), 'the spinner on the button')
+  assert.match(document.querySelector('[data-pay-button][aria-busy="true"]').textContent, /Opening payment…/)
+  await until(paymentReady, 'the Payment Element')
+  assert.equal(world.counts.checkoutCalls.length, 2)
+  assert.notEqual(world.counts.checkoutCalls[0].attemptId, world.counts.checkoutCalls[1].attemptId, 'a new attempt: a failed one is never reused')
+  assert.equal(document.querySelector('[role="alert"]'), null, 'the error goes with the new session')
+  assert.equal(world.counts.paymentCreated, 1)
+  app.unmount()
 })

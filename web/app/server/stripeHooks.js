@@ -51,7 +51,7 @@ app.post('/stripehooks', async (req, res) => {
     // the pay funnel: a Pro or Business session paid, or run out unpaid (pay-funnel.mjs), counted only by the delivery
     // that recorded the event, so a retried or concurrent delivery of the same event is never counted twice
     const funnel = recorded?.upsertedCount === 1 ? payFunnelStep(stripeEvent) : null
-    if (funnel) growthPay(funnel.userId, funnel.step, funnel.plan)
+    if (funnel) growthPay(funnel.userId, funnel.step, funnel.plan, { probe: funnel.probe })
   } catch (err) {
     console.error('Stripe event handling failed', id, err.message)
     return res.status(503).json({ ok: false })

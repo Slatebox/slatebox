@@ -7,6 +7,7 @@ import { CheckoutElementsProvider, ExpressCheckoutElement, PaymentElement, useCh
 import { PAY_FONTS, stripeAppearance } from './appearance.mjs'
 import { FieldSkeleton, Fine, OrLine, PayAlert, PayButton, SheetBody, SheetFooter, Totals } from './SheetParts'
 import { BUYER_EMAIL, buyerEmailValid } from './pay-copy.mjs'
+import { COPY } from './sheet-machine.mjs'
 
 // The only file that imports the payment SDK (design §2.1). It holds the Checkout session provider
 // (ui_mode 'elements'), the wallet buttons, the Payment Element, the totals the processor computed
@@ -156,12 +157,30 @@ function CheckoutBody({ mode, before = null, lines, payLabel, fine = null, confi
 
 /**
  * clientSecret: the session's (null while it is being made: skeletons, Pay disabled).
+ * retry: the session could not be made (plain words, our own figures in retryRows, Try again → onRetry);
+ * retrying: it is being made again after that tap (the spinner stays on the button).
  * lines(checkout|null) → { rows: [{ label, value, muted }], today? } | null.
  * payLabel(checkout|null) → the button's words (with the amount).
  */
-export default function StripeCheckout({ publishableKey, clientSecret = null, ...rest }) {
+export default function StripeCheckout({ publishableKey, clientSecret = null, retry = false, retrying = false, onRetry = null, retryRows = null, ...rest }) {
   const theme = useTheme()
   const appearance = useMemo(() => stripeAppearance({ mode: theme.palette.mode, palette: theme.palette }), [theme.palette.mode])
+  if (!clientSecret && (retry || retrying)) {
+    return (
+      <>
+        <SheetBody>
+          {rest.before}
+          {retry && rest.error && <PayAlert>{rest.error.message}</PayAlert>}
+          {retrying && <FieldSkeleton />}
+          {retryRows && <Totals rows={retryRows} />}
+        </SheetBody>
+        <SheetFooter>
+          <PayButton label={COPY.retry} busy={retrying} busyLabel={COPY.retrying} onClick={() => onRetry?.()} />
+          {rest.fine && <Fine>{rest.fine}</Fine>}
+        </SheetFooter>
+      </>
+    )
+  }
   if (!clientSecret) {
     const rows = rest.lines(null)
     return (

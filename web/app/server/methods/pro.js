@@ -309,13 +309,14 @@ Meteor.methods({
     if (!proOnSale(settings)) throw new Meteor.Error('pro-not-yet', PRO_COPY.notYet)
     const stripe = stripeClient()
     const price = await proPrice(stripe, interval)
+    // our own probe or audit walk: the session's metadata says so, and the funnel leaves it out
+    const probe = probeBuyer({ user, headers: this.connection?.httpHeaders })
     const session = await managed(() => startProCheckout({ stripe }, {
       userId: user._id, email: guest ? null : user.emails?.[0]?.address, customerId: user.pro?.customerId ?? null, price, interval,
-      baseUrl: Meteor.settings.public.baseUrl, ui, attemptId, inApp: inAppOn(), guest, now: Date.now(),
-      probe: probeBuyer({ user, headers: this.connection?.httpHeaders }),
+      baseUrl: Meteor.settings.public.baseUrl, ui, attemptId, inApp: inAppOn(), guest, now: Date.now(), probe,
     }))
     // the pay funnel: a session was made (the sheet makes one as soon as it opens Get Pro)
-    growthPay(user._id, 'checkout-started', 'pro')
+    growthPay(user._id, 'checkout-started', 'pro', { probe })
     return session
   },
 

@@ -26,7 +26,11 @@ export default function PayArea({ state, pay, before = null, lines, payLabel, ho
     <StripeCheckout
       mode={mode}
       publishableKey={pay.publishableKey}
-      clientSecret={state.stage === 'preparing' ? null : state.session?.clientSecret || null}
+      clientSecret={['preparing', 'retry'].includes(state.stage) ? null : state.session?.clientSecret || null}
+      retry={state.stage === 'retry'}
+      retrying={state.stage === 'preparing' && state.retrying}
+      onRetry={pay.onRetry}
+      retryRows={hostedRows}
       before={before}
       lines={lines}
       payLabel={payLabel}

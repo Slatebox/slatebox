@@ -3,17 +3,20 @@
 // Pro and balances change only on the server (pro.confirm, wallet.confirmTopUp, the webhook).
 //
 // closed ─open→ preparing ─session→ ready ─pay→ confirming ─success→ finalizing ─summary→ welcome ─close→ closed (+retry)
-//   preparing ─refused→ blocked · confirming ─decline/tax/thrown→ ready + error (the form keeps its input)
+//   preparing ─refused→ blocked (the server said why) · ─refused, transient→ retry (Pro, Business: plain words and
+//   Try again, which prepares again at once under a new attempt) · confirming ─decline/tax/thrown→ ready + error (the form keeps its input)
 //   expired → preparing once, silently · finalizing ─timeout→ welcome(pending), no retry
 //   success but unpaid (an async method) → welcome(processing): the webhook decides
 // Manage (lane D): ready ─manage-run→ confirming ─notice/error→ ready · ─bank→ confirming (the bank's
 //   window) · ─done→ welcome (switch or card, check only, already confirmed)
 //   card setup: finalizing ─needs-action→ Manage with the bank step waiting · ─card-declined→ card pane again
 
-export const STAGES = Object.freeze(['closed', 'preparing', 'blocked', 'ready', 'confirming', 'finalizing', 'welcome'])
+export const STAGES = Object.freeze(['closed', 'preparing', 'retry', 'blocked', 'ready', 'confirming', 'finalizing', 'welcome'])
 
 // Actions that pay through a Checkout session; 'manage' needs none, the rest are not payments.
 export const SESSION_ACTIONS = Object.freeze(['pro', 'topup', 'card', 'business'])
+// Actions whose pane offers Try again when a session could not be made for no reason the server gave.
+export const RETRY_ACTIONS = Object.freeze(['pro', 'business'])
 const BLOCKED_ACTIONS = new Set(['verify', 'help', 'own-key', 'sign-in', 'none'])
 
 // After a successful confirm the server is asked 1 s apart, then 2 s apart, for 15 s in all.
@@ -25,6 +28,9 @@ export const COPY = Object.freeze({
   // only when the wallet buttons were shown above the card field (StripeCheckout found one)
   declinedTailWallet: 'Nothing was charged. Try another card, or pay with a wallet above.',
   generic: 'Something went wrong. Nothing was charged.',
+  startFailed: "We couldn't open the payment form. Nothing was charged. Try again.",
+  retry: 'Try again',
+  retrying: 'Opening payment…',
   tax: "We couldn't work out tax for that address. Check the country and ZIP, then try again.",
   expired: 'This payment timed out. Nothing was charged. Close this and try again.',
   cardSaved: 'The card is saved, but the payment did not go through. Try another card.',
@@ -52,6 +58,8 @@ export const initialSheet = Object.freeze({
   notice: null, // Manage: what the last action did, in words
   bank: null, // Manage: a payment waiting for the bank's confirmation ('card'), run when the pane opens
   touched: false, // something was typed in the card field (the pay funnel's close stage, pay-funnel.mjs); never the card itself
+  quick: false, // preparing: ask for the session at once (an open, Try again, a renewal), else after the change-of-mind debounce
+  retrying: false, // preparing after Try again: the spinner is on that button
 })
 
 /** Whether close, Esc, the backdrop and a swipe may close the sheet. */
@@ -89,7 +97,7 @@ const fresh = (state, patch) => ({ ...state, error: null, ...patch })
 function open(state, { request, attemptId, choice = null, inApp = true }) {
   const action = request?.action
   const base = { ...initialSheet, request: { wallet: null, from: 'profile', reason: '', ...request }, attemptId, choice }
-  if (SESSION_ACTIONS.includes(action)) return inApp ? { ...base, stage: 'preparing' } : { ...base, stage: 'ready', hosted: true }
+  if (SESSION_ACTIONS.includes(action)) return inApp ? { ...base, stage: 'preparing', quick: true } : { ...base, stage: 'ready', hosted: true }
   if (action === 'manage') return { ...base, stage: 'ready' }
   return { ...base, stage: 'blocked', blocked: { kind: BLOCKED_ACTIONS.has(action) ? action : 'none' } }
 }
@@ -97,7 +105,7 @@ function open(state, { request, attemptId, choice = null, inApp = true }) {
 // Never reuses the expired attempt: without a new one the expiry is shown instead.
 function expire(state, attemptId) {
   if (state.renewed || !attemptId || attemptId === state.attemptId) return { ...state, stage: 'ready', error: { kind: 'expired', message: COPY.expired } }
-  return { ...state, stage: 'preparing', attemptId, session: null, error: null, renewed: true }
+  return { ...state, stage: 'preparing', attemptId, session: null, error: null, renewed: true, quick: true }
 }
 
 // nextAttemptId: a new attempt for the one silent new session after an expiry. The expired
@@ -130,15 +138,21 @@ export function sheetReducer(state = initialSheet, event = {}) {
     case 'session':
       if (state.stage !== 'preparing' || event.attemptId !== state.attemptId) return state
       // a sticky error (a declined past-due payment) stays above the new card field
-      return { ...fresh(state, { stage: 'ready', session: { ui: event.ui, clientSecret: event.clientSecret ?? null, url: event.url ?? null, sessionId: event.sessionId } }), ...(state.error?.sticky && { error: state.error }) }
+      return { ...fresh(state, { stage: 'ready', retrying: false, session: { ui: event.ui, clientSecret: event.clientSecret ?? null, url: event.url ?? null, sessionId: event.sessionId } }), ...(state.error?.sticky && { error: state.error }) }
     case 'refused':
       if (event.attemptId && event.attemptId !== state.attemptId) return state
+      // no reason from the server (the network, a processor hiccup): the pane stays, in plain words, with Try again
+      if (state.stage === 'preparing' && event.transient && RETRY_ACTIONS.includes(state.request?.action)) return { ...state, stage: 'retry', session: null, retrying: false, error: { kind: 'start', message: COPY.startFailed } }
       if (state.stage === 'preparing') return { ...state, stage: 'blocked', blocked: { kind: 'refused', code: event.code ?? null, reason: event.reason || COPY.generic } }
       if (state.stage === 'confirming') return { ...state, stage: 'ready', error: { kind: 'refused', message: event.reason || COPY.generic } }
       return state
+    case 'retry':
+      // Try again: a new attempt (the failed one is never reused), asked for at once
+      if (state.stage !== 'retry' || !state.request) return state
+      return fresh(state, { stage: 'preparing', attemptId: event.attemptId || state.attemptId, quick: true, retrying: true })
     case 'change':
-      if (!['ready', 'preparing', 'blocked'].includes(state.stage) || !state.request) return state
-      return fresh(state, { stage: state.hosted ? 'ready' : 'preparing', choice: event.choice, attemptId: event.attemptId, session: state.hosted ? state.session : null, blocked: null, renewed: false })
+      if (!['ready', 'preparing', 'retry', 'blocked'].includes(state.stage) || !state.request) return state
+      return fresh(state, { quick: false, retrying: false, stage: state.hosted ? 'ready' : 'preparing', choice: event.choice, attemptId: event.attemptId, session: state.hosted ? state.session : null, blocked: null, renewed: false })
     case 'card-touched':
       // the card field is no longer empty: said once per pane, for the pay funnel only
       if (state.touched || !['ready', 'confirming'].includes(state.stage)) return state
@@ -193,7 +207,7 @@ export function sheetReducer(state = initialSheet, event = {}) {
     case 'card-declined': {
       if (state.stage === 'closed') return { ...state, paid: null, retry: null }
       const message = `${sentence(event.message) || COPY.declined} ${COPY.cardSaved}`
-      return { ...initialSheet, stage: 'preparing', request: { ...state.request, action: 'card' }, attemptId: event.attemptId, error: { kind: 'declined', message, sticky: true } }
+      return { ...initialSheet, stage: 'preparing', quick: true, request: { ...state.request, action: 'card' }, attemptId: event.attemptId, error: { kind: 'declined', message, sticky: true } }
     }
     case 'close':
       return close(state)
