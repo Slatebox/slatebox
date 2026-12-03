@@ -58,8 +58,10 @@ async function applyAll(io, steps, now) {
  * heldMicros the budget's cap reads, and spent as proMicros (record.mjs).
  * → { ok: true, route: 'free', holdMicros, leftMicros, draft, keys, pro? } | { ok: false, code }
  */
-export async function holdFree(io, { payerId, kind, countsAsDraft, draftsPerDay, draftsCode = 'ai-today', address = null, estimateMicros, ceilingMicros, settings, now, enforceGlobal = true, monthCounter = null }) {
+export async function holdFree(io, { payerId, kind, countsAsDraft, draftsPerDay, draftsCode = 'ai-today', address = null, estimateMicros, ceilingMicros, settings, now, enforceGlobal = true, monthCounter = null, dayMicros = null }) {
   const { free, budget } = settings
+  // the person's day: Pro's included day, or the guest route's own (meter-core passes free.guestMicrosPerDay)
+  const perDay = dayMicros ?? free.perPersonMicrosPerDay
   // monthCounter: a Business team's month counter (pool.mjs poolMonthKey), drawn on by all its members
   const keys = { day: `user:${payerId}:${dayKey(now)}`, month: monthCounter || `user:${payerId}:${monthKey(now)}`, global: `global:${monthKey(now)}` }
   const draft = kind === 'ai' && countsAsDraft !== false ? 1 : 0
@@ -70,7 +72,7 @@ export async function holdFree(io, { payerId, kind, countsAsDraft, draftsPerDay,
       keys.address ? io.get('counters', keys.address) : null])).map(d => d || {})
     if (draft && (day.aiActions || 0) >= draftsPerDay) return refuse(draftsCode)
     if (keys.address && (place.aiActions || 0) >= address.perDay) return refuse(draftsCode)
-    const dayLeft = free.perPersonMicrosPerDay - (day.freeMicros || 0) - (day.heldMicros || 0)
+    const dayLeft = perDay - (day.freeMicros || 0) - (day.heldMicros || 0)
     const monthLeft = free.aiMicrosPerMonth - (month.aiMicros || 0) - (month.heldAiMicros || 0)
     const globalLeft = enforceGlobal ? globalCap - (global.freeMicros || 0) - (global.heldMicros || 0) : Infinity
     const need = Math.max(1, estimateMicros)
@@ -80,7 +82,7 @@ export async function holdFree(io, { payerId, kind, countsAsDraft, draftsPerDay,
     const hold = Math.min(ceilingMicros, dayLeft, monthLeft, globalLeft)
     const ok = await applyAll(io, [
       ['counters', keys.day, { heldMicros: hold, ...(draft && { aiActions: 1 }) }, [
-        { sum: { freeMicros: 1, heldMicros: 1 }, max: free.perPersonMicrosPerDay - hold },
+        { sum: { freeMicros: 1, heldMicros: 1 }, max: perDay - hold },
         ...(draft ? [{ sum: { aiActions: 1 }, max: draftsPerDay - 1 }] : []),
       ]],
       ...(keys.address ? [['counters', keys.address, { aiActions: 1 }, [{ sum: { aiActions: 1 }, max: address.perDay - 1 }]]] : []),

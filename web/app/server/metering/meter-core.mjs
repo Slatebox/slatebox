@@ -112,6 +112,8 @@ export function createMeter({ enabled, io, settings: loadSettings, decide, crede
           payerId: decision.payer.id, kind, countsAsDraft: opts.countsAsDraft,
           draftsPerDay: decision.draftsPerDay ?? aiActionsPerDay(settings, decision.level ?? 0),
           ...(decision.guest && { draftsCode: 'presentations-today', address: addressBucket(address) && { id: addressBucket(address), perDay: decision.perAddressPerDay } }),
+          // the guest route's day is its own (policy.mjs free.guestMicrosPerDay), never Pro's
+          ...(decision.guest && { dayMicros: settings.free.guestMicrosPerDay }),
           // the month's AI is the person's share of it in the month Pro starts or ends (policy.mjs route)
           estimateMicros, ceilingMicros: action.ceilingMicros, now: at,
           // a Business member draws on the team's pool: its month counter and all its members' amounts (pool.mjs)

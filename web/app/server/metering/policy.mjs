@@ -81,6 +81,10 @@ export const DEFAULT_METERING = Object.freeze({
     // billing and tax fees on a total with 27% tax added (scripts/stripe-catalog.test.mjs).
     ...sizeCredits(3_750_000),
     perPersonMicrosPerDay: 500_000, // $0.50, all included spend except a call already running
+    // The guest route's own daily ceiling (guestRoute: a guest, an account without Pro once Pro is
+    // needed, an unconfirmed email; the presentation plan). Its own number, never perPersonMicrosPerDay,
+    // so raising Pro's day (owner, 2026-12-03: $1.00 by config) leaves guests at $0.50.
+    guestMicrosPerDay: 500_000,     // $0.50
     // A presentation plan for a guest on their own slate, or an account whose email is not
     // confirmed yet: per person, and per network address (many guest accounts, one machine).
     // Generous, for adoption: spend stays capped per person and by the month's budget.
@@ -423,7 +427,7 @@ function guestRoute(input, person) {
   if (!(free.guestPresentationsPerDay > 0)) return refuse('presentations-today', copy.presentationsToday)
   if ((usage.aiActionsToday || 0) >= free.guestPresentationsPerDay) return refuse('presentations-today', copy.presentationsToday)
   if ((usage.aiMicrosMonth || 0) + estimateMicros > free.aiMicrosPerMonth) return refuse('ai-month', copy.aiMonth)
-  if ((usage.freeMicrosToday || 0) + estimateMicros > free.perPersonMicrosPerDay) return refuse('ai-today', copy.aiToday)
+  if ((usage.freeMicrosToday || 0) + estimateMicros > free.guestMicrosPerDay) return refuse('ai-today', copy.aiToday)
   return {
     ok: true, route: 'free', payer: { type: 'user', id: person.id }, kind: input.kind, level, guest: true,
     draftsPerDay: free.guestPresentationsPerDay, perAddressPerDay: free.guestPresentationsPerAddressPerDay,
