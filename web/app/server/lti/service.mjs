@@ -180,6 +180,8 @@ export function createLtiService({ stores, io }) {
     const list = await platforms()
     const verified = await verifyLaunch({ idToken, opened, platforms: list, keysets, nonces: stores.nonces, now: now() })
     const platform = list.find((p) => p._id === verified.platformId)
+    const picking = verified.messageType === MESSAGE_TYPES.deepLinking
+    if (picking && !isTeacherRole(verified.role)) refuse(403, 'forbidden', 'Only a teacher can add Slatebox content to a class.')
     if (!platform.deploymentIds?.includes(verified.deploymentId)) {
       await stores.platforms.update(platform._id, { deploymentIds: [...(platform.deploymentIds || []), verified.deploymentId] })
     }
@@ -190,8 +192,7 @@ export function createLtiService({ stores, io }) {
     const classId = verified.context ? await rememberClass(verified, platform, userId) : null
     if (verified.ags && verified.resourceLink) await rememberGradeLink(verified, platform, userId, classId)
     let next = '/'
-    if (verified.messageType === MESSAGE_TYPES.deepLinking) {
-      if (!isTeacherRole(verified.role)) refuse(403, 'forbidden', 'Only a teacher can add Slatebox content to a class.')
+    if (picking) {
       const launchId = id()
       await stores.launches.put({ _id: launchId, userId, platformId: platform._id, launch: verified, expiresAt: new Date(now() + LAUNCH_MS) })
       next = `/lti/pick/${launchId}`
