@@ -27,7 +27,8 @@ import { academicDomainOf, normalizeEmail, useDomainData } from './domains.mjs'
 import academicDomains from './data/academic-domains.json'
 import k12Districts from './data/k12-districts.json'
 import { educationLinkMail, educationDecisionMail, educationReminderMail } from './mail.mjs'
-import { DAY_MS, EDUCATION_TRACKS, educatorSummary } from '../../imports/api/education/entitlement.mjs'
+import { DAY_MS, EDUCATION_TRACKS, educationActive, educatorSummary } from '../../imports/api/education/entitlement.mjs'
+import { classroomReason } from '../../imports/api/education/classroom-scope.mjs'
 import { EDUCATION_METHODS } from '../../imports/api/education/methods.mjs'
 
 // the school-domain data files (scripts/build-academic-domains.mjs), bundled through Meteor's JSON import
@@ -254,7 +255,42 @@ const personRow = (user, now) => ({
   revokedReason: user.education?.revokedReason ?? null,
 })
 
+// Share to Google Classroom in the share dialog: open for a verified educator, an address at a school
+// Slatebox recognizes, a class team (a teacher's classes team, organizations.classroom from Classes
+// rostering, or a team whose owner is a verified educator) or classroom mode (a rostered student,
+// users.classroom.student, or the host of a classroom-mode room; server/rooms, read here by name, not
+// imported); behind More ways to share for everyone else (classroom-scope.mjs). Any server, Cloud or
+// not: the share link needs no plan. → { show, reason }, never the address or its domain.
+export async function classroomHint(userId, slateId = null, now = Date.now()) {
+  const user = userId && await Meteor.users.findOneAsync(userId, { fields: { education: 1, isAnonymous: 1, emails: 1, orgId: 1, classroom: 1 } })
+  if (!user) return { show: false, reason: null }
+  const { graceDays } = (educationHere() && await educationSettings()) || {}
+  const active = (education) => educationActive(education, now, graceDays === undefined ? undefined : { graceDays })
+  const member = user.isAnonymous !== true
+  const educator = member && active(user.education)
+  const schoolEmail = member && !educator && Boolean(user.emails?.[0]?.address)
+    && academicDomainOf(user.emails[0].address, await domainLists()).recognized
+  const db = Meteor.users.rawDatabase()
+  const askTeam = member && !educator && !schoolEmail && Boolean(user.orgId)
+  const classesTeam = askTeam && Boolean(await db.collection('organizations').findOne({ _id: user.orgId, 'classroom.teacherId': { $exists: true } }, { projection: { _id: 1 } }))
+  const owner = askTeam && !classesTeam
+    ? await Meteor.users.findOneAsync({ orgId: user.orgId, isOrgOwner: true, 'education.status': 'verified' }, { fields: { education: 1 } })
+    : null
+  const classTeam = classesTeam || (Boolean(owner) && active(owner.education))
+  const student = user.classroom?.student === true && !user.classroom?.archivedAt
+  const classroomMode = !educator && !schoolEmail && !classTeam && (student || Boolean(await db.collection('rooms').findOne(
+    { hostUserId: userId, classroom: true, $or: [{ live: true }, ...(slateId ? [{ slateId }] : [])] },
+    { projection: { _id: 1 } },
+  )))
+  const reason = classroomReason({ educator, schoolEmail, classTeam, classroomMode })
+  return { show: Boolean(reason), reason }
+}
+
 Meteor.methods({
+  async [M.classroomHint]({ slateId = null } = {}) {
+    check(slateId, Match.Maybe(String))
+    return classroomHint(this.userId, slateId)
+  },
   async [M.status]() {
     if (!educationHere()) return { status: 'none', active: false, here: false }
     return { ...(await educationStatus(this.userId)), here: true }
@@ -369,7 +405,7 @@ Meteor.methods({
 })
 
 // A person typing, never a loop: links and requests are few; reads a little more.
-const LIMITS = { [M.start]: 5, [M.request]: 3, [M.confirm]: 10, [M.signIn]: 5, [M.status]: 30 }
+const LIMITS = { [M.start]: 5, [M.request]: 3, [M.confirm]: 10, [M.signIn]: 5, [M.status]: 30, [M.classroomHint]: 30 }
 for (const [name, count] of Object.entries(LIMITS)) {
   DDPRateLimiter.addRule({ type: 'method', name, userId: (userId) => Boolean(userId) }, count, 60_000)
 }

@@ -2,6 +2,8 @@
 // shared by the page and the server.
 export const EDUCATION_METHODS = Object.freeze({
   status: 'education.status',
+  // whether Share to Google Classroom is open in the share dialog (imports/api/education/classroom-scope.mjs)
+  classroomHint: 'education.classroomHint',
   start: 'education.start',
   confirm: 'education.confirm',
   signIn: 'education.signIn',

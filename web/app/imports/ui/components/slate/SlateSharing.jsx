@@ -40,11 +40,35 @@ import { Permissions, SlateAccess, Slates } from '../../../api/common/models'
 import PublishStatus from '../library/PublishStatus'
 import LinkProtection from './LinkProtection'
 import { CLASSROOM_WORDS, classroomShareUrl, slateClassroomLink } from '../../../api/common/education.mjs'
+import { EDUCATION_METHODS } from '../../../api/education/methods.mjs'
+import { educationActive } from '../../../api/education/entitlement.mjs'
+import { MORE_WAYS_WORDS, classroomPlacement } from '../../../api/education/classroom-scope.mjs'
 
 import {
   isShareDialogOpen,
   slatePrivacy,
 } from '../../jotai/atoms'
+
+// Share to Google Classroom's placement (imports/api/education/classroom-scope.mjs): the server's
+// answer, asked once per person and slate a page, when the dialog opens. null while it is asked.
+const classroomHints = new Map()
+function useClassroomHint(slateId, open) {
+  const userId = useTracker(() => Meteor.userId(), [])
+  const key = open && userId ? `${userId}|${slateId || ''}` : null
+  const [hint, setHint] = useState(null)
+  useEffect(() => {
+    setHint(null)
+    if (!key) return undefined
+    let live = true
+    if (!classroomHints.has(key)) {
+      classroomHints.set(key, Meteor.callAsync(EDUCATION_METHODS.classroomHint, { slateId: slateId || null })
+        .catch(() => { classroomHints.delete(key); return null }))
+    }
+    classroomHints.get(key).then(next => { if (live) setHint(next) })
+    return () => { live = false }
+  }, [key])
+  return hint
+}
 
 function LinkSettings({ type, active, grant, currentPermission, busy, configure, shareId }) {
   const [choice, setChoice] = useState(null)
@@ -120,6 +144,14 @@ export default function SlateSharing({ slate }) {
     return () => { current = false }
   }, [slateId, openShareDialog])
   const members = recipients || []
+  // Share to Google Classroom: open for a verified educator (known here at once), a school address, a
+  // classroom team or classroom mode (the server says); behind More ways to share for everyone else
+  const educatorHere = useTracker(() => educationActive(Meteor.user()?.education), [])
+  const classroomHint = useClassroomHint(slateId, Boolean(openShareDialog))
+  const classroomOpen = classroomPlacement({ educatorHere, hint: classroomHint }) === 'open'
+  const [moreWays, setMoreWays] = useState(false)
+  const classroomShown = classroomOpen || moreWays
+  const classroomId = useId()
   const memberPermissions = useTracker(() => {
     const orgId = Meteor.user()?.orgId
     if (!orgId) return { ready: true, admins: new Set(), canInvite: false }
@@ -441,8 +473,17 @@ export default function SlateSharing({ slate }) {
               currentPermission={panelPermission} busy={savingLink || !visibility || !accessReady} configure={configureLink} />}
           </AccordionDetails>
         </Accordion>
-        {visibility && (
-          <Box data-testid="share-classroom" sx={{ mt: 3, display: 'grid', gap: 1, justifyItems: 'start' }}>
+        {visibility && !classroomOpen && (
+          <Box sx={{ mt: 2 }}>
+            <Button size="small" color="inherit" onClick={() => setMoreWays(open => !open)} aria-expanded={moreWays} aria-controls={classroomId}
+              data-share-more-ways="" endIcon={<ExpandMoreIcon sx={{ transition: 'transform .15s', transform: moreWays ? 'rotate(180deg)' : 'none' }} />}
+              sx={{ color: 'text.secondary', fontWeight: 600 }}>
+              {moreWays ? MORE_WAYS_WORDS.hide : MORE_WAYS_WORDS.show}
+            </Button>
+          </Box>
+        )}
+        {visibility && classroomShown && (
+          <Box id={classroomId} data-testid="share-classroom" sx={{ mt: classroomOpen ? 3 : 1, display: 'grid', gap: 1, justifyItems: 'start' }}>
             <Typography variant="subtitle1" component="h3">{CLASSROOM_WORDS.heading}</Typography>
             {classroomUrl ? <>
               <Typography variant="body2" color="text.secondary">{CLASSROOM_WORDS.lede}</Typography>
