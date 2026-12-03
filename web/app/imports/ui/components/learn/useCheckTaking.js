@@ -99,6 +99,8 @@ export default function useCheckTaking({ shareId, enabled = true, learnStepKind 
     // for useWorkshopOnCanvas: the learner's view and their moves; `version` redraws the board when either changes
     check: taking ? { view, onMove, version: `${version}:${qid}` } : null,
     attempt,
+    // the whole check board, for answering by keyboard (CheckKeys.jsx)
+    board,
     index: at,
     count,
     qid,
