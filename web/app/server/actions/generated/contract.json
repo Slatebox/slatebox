@@ -27457,6 +27457,306 @@
       }
     },
     {
+      "id": "infographics.export",
+      "title": "Export infographic",
+      "description": "Export an infographic slate as a file: pptx (editable: every part a real PowerPoint shape and real text in the theme fonts, artwork and icons as SVG pictures with a PNG fallback, no chart objects; opens in PowerPoint, Keynote, Google Slides and Canva), svg or svg-design (drawn by the server: words as outlines, flat colors), or png (scale 1, 2 or 4). Only the infographic's frame is drawn. Returns a download address good for 15 minutes (url: GET it, no token), the file's name and size, and warnings (what the file leaves out, and any number with no source and no OK yet). Nothing is added to the picture.",
+      "action": "infographics.export",
+      "toolset": "exports",
+      "readOnly": false,
+      "destructive": false,
+      "idempotent": false,
+      "openWorld": false,
+      "confirm": false,
+      "principals": [
+        "person",
+        "agent"
+      ],
+      "modes": [
+        "save"
+      ],
+      "idempotency": "optional",
+      "scope": "slates:read",
+      "http": {
+        "method": "POST",
+        "path": "/api/v1/slates/{shareId}/infographic/export",
+        "pathParams": [
+          "shareId"
+        ],
+        "queryParams": [],
+        "bodyParams": [
+          "format",
+          "scale"
+        ],
+        "idempotencyKey": "optional"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "shareId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "The slate ID from its address: /canvas/<shareId>."
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "svg",
+              "svg-design",
+              "png",
+              "pptx"
+            ],
+            "default": "pptx",
+            "description": "pptx (editable), svg, svg-design (for design tools) or png."
+          },
+          "scale": {
+            "type": "integer",
+            "enum": [
+              1,
+              2,
+              4
+            ],
+            "default": 2,
+            "description": "png: 1, 2 or 4 pixels per canvas pixel."
+          }
+        },
+        "required": [
+          "shareId"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "shareId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "svg",
+              "svg-design",
+              "png",
+              "pptx"
+            ]
+          },
+          "mimeType": {
+            "type": "string"
+          },
+          "fileName": {
+            "type": "string"
+          },
+          "size": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "pages": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "width": {
+            "type": "number",
+            "description": "The frame's width in pixels (png: as drawn)."
+          },
+          "height": {
+            "type": "number"
+          },
+          "scale": {
+            "type": "number",
+            "description": "png: the scale drawn."
+          },
+          "url": {
+            "type": "string",
+            "format": "uri",
+            "description": "Download the file here (GET, no token): good for 15 minutes while you may still read the slate."
+          },
+          "expiresAt": {
+            "type": "integer",
+            "description": "When the address stops working, ms since the epoch."
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "What the file leaves out or changes, and any number that has no source and no OK yet."
+          }
+        },
+        "required": [
+          "shareId",
+          "format",
+          "mimeType",
+          "fileName",
+          "size",
+          "pages",
+          "url",
+          "expiresAt",
+          "warnings"
+        ]
+      },
+      "tool": {
+        "name": "export_infographic",
+        "title": "Export an infographic as a file",
+        "description": "Export an infographic as an editable PowerPoint file (pptx: real shapes and text, opens in PowerPoint, Keynote, Google Slides and Canva), an SVG or a PNG (1x, 2x or 4x). Returns a download link good for 15 minutes.",
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
+      "id": "infographics.sendToCanva",
+      "title": "Send infographic to Canva",
+      "description": "Send an infographic to your own Canva through your Canva connection. target design (the default): Canva imports it as an editable design (real shapes, text and pictures from the editable PowerPoint file); the answer holds the design's link (url) and the way back to the slate (returnUrl). target graphic: the SVG goes to your Canva uploads as one picture, not editable. Without a Canva connection the answer says needsConnect and gives the file's download address (download.url, 15 minutes) to drop into Canva yourself.",
+      "action": "infographics.sendToCanva",
+      "toolset": "exports",
+      "readOnly": false,
+      "destructive": false,
+      "idempotent": false,
+      "openWorld": true,
+      "confirm": false,
+      "principals": [
+        "person",
+        "agent"
+      ],
+      "modes": [
+        "save"
+      ],
+      "idempotency": "optional",
+      "scope": "slates:read",
+      "http": {
+        "method": "POST",
+        "path": "/api/v1/slates/{shareId}/infographic/canva",
+        "pathParams": [
+          "shareId"
+        ],
+        "queryParams": [],
+        "bodyParams": [
+          "target",
+          "svg"
+        ],
+        "idempotencyKey": "optional"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "shareId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "The slate ID from its address: /canvas/<shareId>."
+          },
+          "target": {
+            "type": "string",
+            "enum": [
+              "design",
+              "graphic"
+            ],
+            "default": "design",
+            "description": "design: an editable Canva design. graphic: one picture in your Canva uploads."
+          },
+          "svg": {
+            "type": "string",
+            "maxLength": 3145728,
+            "description": "graphic only: the design-tools SVG the Export menu drew (else the server draws one)."
+          }
+        },
+        "required": [
+          "shareId"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "target": {
+            "type": "string",
+            "enum": [
+              "design",
+              "graphic"
+            ]
+          },
+          "label": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string",
+            "format": "uri",
+            "description": "The design in Canva."
+          },
+          "editUrl": {
+            "type": "string",
+            "format": "uri"
+          },
+          "name": {
+            "type": "string"
+          },
+          "returnUrl": {
+            "type": "string",
+            "format": "uri",
+            "description": "The slate in Slatebox."
+          },
+          "needsConnect": {
+            "type": "boolean",
+            "description": "Canva is not connected (or its import tool is turned off): connect it on the Integrations page, or download the file."
+          },
+          "reason": {
+            "type": "string"
+          },
+          "download": {
+            "type": "object",
+            "properties": {
+              "url": {
+                "type": "string",
+                "format": "uri"
+              },
+              "fileName": {
+                "type": "string"
+              },
+              "expiresAt": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "url",
+              "fileName",
+              "expiresAt"
+            ]
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "target",
+          "label",
+          "download",
+          "warnings"
+        ]
+      },
+      "tool": {
+        "name": "send_infographic_to_canva",
+        "title": "Send an infographic to Canva",
+        "description": "Send an infographic to your Canva as an editable design (target design) or as one picture in your uploads (target graphic), through your Canva connection. Returns the design's link, or needsConnect with a download link when Canva is not connected.",
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": true
+        }
+      }
+    },
+    {
       "id": "audit.list",
       "title": "Activity log",
       "description": "A team's activity log: who did what to which slate, through which door (app, api, mcp, exec, scim, sso), when, and a keyed hash of the address. Names and ids only: never note text, comments or prompts. Newest first; pass the answer's next as before for the page after. For a SIEM, pass after (a seq, 0 at first) to read oldest first from there, and keep the last next to ask again later. For the team's owner and admins (and administrators of this server).",

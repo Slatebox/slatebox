@@ -1357,6 +1357,72 @@ declare namespace slatebox.ideas {
   }) & { mode: "save" }>;
 }
 
+declare namespace slatebox.infographics {
+  /** Export infographic. Export an infographic slate as a file: pptx (editable: every part a real PowerPoint shape and real text in the theme fonts, artwork and icons as SVG pictures with a PNG fallback, no chart objects; opens in PowerPoint, Keynote, Google Slides and Canva), svg or svg-design (drawn by the server: words as outlines, flat colors), or png (scale 1, 2 or 4). Only the infographic's frame is drawn. Returns a download address good for 15 minutes (url: GET it, no token), the file's name and size, and warnings (what the file leaves out, and any number with no source and no OK yet). Nothing is added to the picture. @scope slates:read */
+  function export(input: {
+    /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */
+    shareId: string;
+    /** pptx (editable), svg, svg-design (for design tools) or png. (default "pptx") */
+    format?: "svg" | "svg-design" | "png" | "pptx";
+    /** png: 1, 2 or 4 pixels per canvas pixel. (default 2) */
+    scale?: 1 | 2 | 4;
+  }): Promise<({
+    shareId: string;
+    name?: string;
+    format: "svg" | "svg-design" | "png" | "pptx";
+    mimeType: string;
+    fileName: string;
+    /** (at least 0) */
+    size: number;
+    /** (at least 1) */
+    pages: number;
+    /** The frame's width in pixels (png: as drawn). */
+    width?: number;
+    height?: number;
+    /** png: the scale drawn. */
+    scale?: number;
+    /** Download the file here (GET, no token): good for 15 minutes while you may still read the slate. */
+    url: string;
+    /** When the address stops working, ms since the epoch. */
+    expiresAt: number;
+    /** What the file leaves out or changes, and any number that has no source and no OK yet. */
+    warnings: string[];
+    [key: string]: unknown;
+  }) & { mode: "save" }>;
+}
+
+declare namespace slatebox.infographics {
+  /** Send infographic to Canva. Send an infographic to your own Canva through your Canva connection. target design (the default): Canva imports it as an editable design (real shapes, text and pictures from the editable PowerPoint file); the answer holds the design's link (url) and the way back to the slate (returnUrl). target graphic: the SVG goes to your Canva uploads as one picture, not editable. Without a Canva connection the answer says needsConnect and gives the file's download address (download.url, 15 minutes) to drop into Canva yourself. @scope slates:read @openWorld */
+  function sendToCanva(input: {
+    /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */
+    shareId: string;
+    /** design: an editable Canva design. graphic: one picture in your Canva uploads. (default "design") */
+    target?: "design" | "graphic";
+    /** graphic only: the design-tools SVG the Export menu drew (else the server draws one). (at most 3145728 characters) */
+    svg?: string;
+  }): Promise<({
+    target: "design" | "graphic";
+    label: string;
+    /** The design in Canva. */
+    url?: string;
+    editUrl?: string;
+    name?: string;
+    /** The slate in Slatebox. */
+    returnUrl?: string;
+    /** Canva is not connected (or its import tool is turned off): connect it on the Integrations page, or download the file. */
+    needsConnect?: boolean;
+    reason?: string;
+    download: {
+      url: string;
+      fileName: string;
+      expiresAt: number;
+      [key: string]: unknown;
+    };
+    warnings: string[];
+    [key: string]: unknown;
+  }) & { mode: "save" }>;
+}
+
 declare namespace slatebox.instance {
   /** Server. What this Slatebox instance is and can do. Without a token: its id, name, contract version and where to sign in. With a token: also the build, capability flags, limits, the canvas and workshop vocabularies, the routes it serves and your account. */
   function describe(input: Record<string, unknown>): Promise<{
