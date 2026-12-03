@@ -92,7 +92,7 @@ export function firstWorkshop(plan, { today } = {}) {
   return validateWorkshop(plan.title ? { ...board, title: plan.title } : board)
 }
 
-const NOTE_WIDTH = 280
+export const NOTE_WIDTH = 280
 export const HOW_NOTE_ID = 'first-run-how'
 /** The note's text and the height it needs for it. */
 export function howItWorksText(lines) {

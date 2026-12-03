@@ -61,6 +61,7 @@ import SyncIcon from '@mui/icons-material/Sync'
 import QrCode2 from '@mui/icons-material/QrCode2'
 import Poll from '@mui/icons-material/Poll'
 import { roomsHere } from '../../api/common/rooms/flag.mjs'
+import { opensRoomOnArrival } from '../../api/common/educator-start.mjs'
 
 // Join by phone (Present ▾ › Let people join, Ask the room): the presenter's room chrome is its own chunk, loaded
 // only when it is used (server/actions/rooms-drawing.mjs draws what goes on the slate).
@@ -266,6 +267,16 @@ export default function CanvasToolbar({ slate, title, privacy, user, manage, bus
   // (on a phone rooms are a larger-screen tool: roomsLeftOff says the hint has something to stand for)
   const rooms = Boolean(route && slate && manage && desk && user && !user.isAnonymous && !overlayKind && roomsHere())
   const roomsLeftOff = Boolean(!desk && route && slate && manage && user && !user.isAnonymous && !overlayKind && roomsHere())
+  // A teacher's class poll (/teach, educator-start.mjs) opens with ?phones=1: the room opens on arrival, once, as
+  // Present ▾ › Let people join does, and the address forgets it (a reload does not open a second room).
+  const phonesAsked = opensRoomOnArrival(search.toString())
+  useEffect(() => {
+    if (!phonesAsked || !rooms) return
+    const rest = new URLSearchParams(search)
+    rest.delete('phones')
+    setSearch(rest, { replace: true })
+    setRoomOpen(true)
+  }, [phonesAsked, rooms])
   const presentItems = [
     { key: 'here', label: 'Present on this screen', icon: <PlayArrow />, run: startPresentation },
     live.canStart && { key: 'everyone', label: 'Present to everyone here',

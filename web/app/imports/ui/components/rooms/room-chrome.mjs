@@ -12,6 +12,15 @@ export function badgeText(code, seats) {
 export const askForStep = (asks, view) => (Number.isInteger(view) && view >= 0 ? (asks || []).find((ask) => ask.stepIndex === view) || null : null)
 
 /**
+ * The ask the room panel offers to open: while presenting, the one on the step shown (askForStep); otherwise the
+ * slate's first (a slate with no presentation keeps its questions beside its notes, on step 0). Null when none.
+ */
+export function askInPanel(asks, view) {
+  if (Number.isInteger(view) && view >= 0) return askForStep(asks, view)
+  return [...(asks || [])].sort((a, b) => (a.stepIndex ?? 0) - (b.stepIndex ?? 0))[0] || null
+}
+
+/**
  * Whether arriving at a step opens its ask: the room is live, the step asks the room something, and that is not
  * already what the room has open (or has revealed: arriving again does not ask again).
  */

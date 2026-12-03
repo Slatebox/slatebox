@@ -27,7 +27,7 @@ import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
 import CloseIcon from '@mui/icons-material/Close'
 import { currentPresentation } from '../../jotai/atoms'
-import { askForStep, badgeText, floatsFor, liveCount, opensOnArrival, questionQueue, personLabel } from './room-chrome.mjs'
+import { askForStep, askInPanel, badgeText, floatsFor, liveCount, opensOnArrival, questionQueue, personLabel } from './room-chrome.mjs'
 
 // The presenter's view of their room, as rooms.forHost publishes it (never the code hashes, never who answered).
 const HostRooms = new Mongo.Collection('rooms')
@@ -80,7 +80,8 @@ function FloatingReactions({ roomId }) {
 
 function RoomPanel({ open, onClose, room, tally, questions, code, busy, act, asks, view, people, onPeople }) {
   const count = liveCount(room, tally)
-  const ask = askForStep(asks, view)
+  // not presenting: the slate's first question, so a slate with no presentation can still open its poll
+  const ask = askInPanel(asks, view)
   const activity = room?.activity
   const queue = questionQueue(questions)
   const named = room?.settings?.identity && room.settings.identity !== 'anonymous'
@@ -100,7 +101,7 @@ function RoomPanel({ open, onClose, room, tally, questions, code, busy, act, ask
       <Button size="small" color="error" variant="outlined" disabled={busy} onClick={() => act('rooms.end')}>End room</Button>
     </Box>
     <Divider />
-    <Typography component="h3" sx={{ fontWeight: 700, mt: 2 }}>This step</Typography>
+    <Typography component="h3" sx={{ fontWeight: 700, mt: 2 }}>{view >= 0 ? 'This step' : 'Question'}</Typography>
     {ask ? <Typography variant="body2">{ask.publicPart?.question || 'A question for the room'}</Typography>
       : <Typography variant="body2" sx={{ color: 'text.secondary' }}>This step asks the room nothing. Present ▾ › Ask the room adds a question.</Typography>}
     {count && <Typography variant="body2" role="status" sx={{ mt: .5 }}>{count.text}</Typography>}

@@ -477,6 +477,10 @@ const CONSTANTS = {
       open: 'firstSlate.open',
       shareSeen: 'firstSlate.shareSeen',
     },
+    // A teacher's first run (pages/EducatorStart.jsx, server/methods/educator-start.js): a class poll or a lesson slate.
+    educatorStart: {
+      create: 'educatorStart.create',
+    },
     slates: {
       update: 'slates.update',
       generateShareId: 'slates.generateShareId',

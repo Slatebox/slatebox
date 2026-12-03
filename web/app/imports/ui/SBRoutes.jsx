@@ -37,6 +37,7 @@ const InstallRecipe = lazy(() => import('./pages/InstallRecipe'))
 const AdminTools = lazy(() => import('./pages/AdminTools'))
 const AdminEducation = lazy(() => import('./pages/admin/AdminEducation'))
 const EducationVerify = lazy(() => import('./pages/EducationVerify'))
+const EducatorStart = lazy(() => import('./pages/EducatorStart'))
 const Classroom = lazy(() => import('./pages/Classroom'))
 const AIControl = lazy(() => import('./pages/admin/ai/AIControl'))
 // Admin › Updates, on a self-hosted server only (Slatebox Cloud has no such page)
@@ -228,6 +229,7 @@ export default function SBRoutes() {
       <Route path="/schools" element={<Schools />} />
       {/* Free Slatebox Pro for teachers and staff: the school email link lands here (signed out, it asks to sign in first) */}
       <Route path="/education/verify" element={<EducationVerify />} />
+      <Route path="/teach" element={<EducatorStart />} />
       {/* Google Classroom for teachers: classes in, assignments out, scores back (signed out, it asks to sign in) */}
       <Route path="/classroom" element={<Classroom />} />
       <Route path="/pro" element={<GetPro />} />

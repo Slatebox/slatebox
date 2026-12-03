@@ -76,6 +76,7 @@ export default function EducationPane() {
       <AccountSection title={W.title}>
         <Typography>{W.lead}</Typography>
         {line && <Alert severity={line.severity} sx={{ mt: SPACE.tight }} data-education-status={status.status}>{line.text}</Alert>}
+        {status?.active && <AccountActions><Button variant="contained" color="secondary" component={RouterLink} to="/teach" data-education-start="">Start teaching</Button></AccountActions>}
         {status?.active && <FinePrint>{W.ownKey} <RouterLink to="/profile?tab=credits">Credits</RouterLink></FinePrint>}
       </AccountSection>
       {canVerify && (

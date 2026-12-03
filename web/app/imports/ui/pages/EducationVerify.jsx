@@ -1,7 +1,8 @@
 // /education/verify: where the link to a school email lands (server/education/mail.mjs), and where
 // slatebox.com/education sends a teacher to start. With ?token= it asks the one confirmation and
-// finishes; without one it starts at Profile › Education. Signed out, it asks to sign in first and
-// comes back here.
+// finishes; without one it starts at Profile › Education. Signed out, it asks to sign in first (or to make an
+// account) and comes back here. Confirmed, it offers a teacher's three starts (EducatorStart.jsx): a live poll, a
+// lesson slate, a course.
 import React from 'react'
 import { Meteor } from 'meteor/meteor'
 import { useTracker } from 'meteor/react-meteor-data'
@@ -14,6 +15,7 @@ import Typography from '@mui/material/Typography'
 import AppPage from '../common/AppPage'
 import { AccountActions, AccountPanel, AccountSection, FinePrint, SPACE } from '../common/AccountLayout'
 import { EDUCATION_METHODS, EDUCATION_WORDS as W } from '../../api/education/methods.mjs'
+import { EducatorStarts } from './EducatorStart'
 
 const day = (iso) => (iso ? new Date(iso).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' }) : '')
 
@@ -34,7 +36,7 @@ export default function EducationVerify() {
             <Typography>{W.lead}</Typography>
             <AccountActions>
               <Button variant="contained" color="secondary" component={RouterLink} to={`/login?education=${token || 1}`}>Sign in</Button>
-              <Button variant="outlined" component={RouterLink} to="/signup">Make a free account</Button>
+              <Button variant="outlined" component={RouterLink} to={`/signup?education=${token || 1}`}>Make a free account</Button>
             </AccountActions>
             <FinePrint>{W.students}</FinePrint>
           </AccountSection>
@@ -63,9 +65,10 @@ export default function EducationVerify() {
           {answer?.ok ? (
             <>
               <Alert severity="success" data-education-verified="">{answer.text}</Alert>
+              <Typography component="h2" sx={{ fontWeight: 800, fontSize: { xs: 20, sm: 24 }, mt: SPACE.block, mb: SPACE.tight }}>Start teaching</Typography>
+              <EducatorStarts />
               <AccountActions>
-                <Button variant="contained" color="secondary" component={RouterLink} to="/">Open Slatebox</Button>
-                <Button variant="outlined" component={RouterLink} to="/profile?tab=education">See my account</Button>
+                <Button variant="text" component={RouterLink} to="/profile?tab=education">See my account</Button>
               </AccountActions>
             </>
           ) : (

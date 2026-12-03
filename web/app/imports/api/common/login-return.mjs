@@ -6,7 +6,7 @@
 // added from Zoom's side (?zoominstall=<flow id>, /integrations/zoom/installed), to a recipe being set
 // up (?install=<key>&i=…|project=…|words=…, /recipes/install/<key>: the install wizard, slatebox.com's Install this
 // recipe and Build it in Slatebox), to confirming a school email for free Slatebox Pro for teachers and staff
-// (?education=<token> or ?education=1, /education/verify), to Profile (?to=profile: the phone app's Delete account, whose browser is never
+// (?education=<token> or ?education=1, /education/verify), to a teacher's first run (?to=teach, /teach), to Profile (?to=profile: the phone app's Delete account, whose browser is never
 // signed in), or to the pay sheet a &pay= link
 // asked for (Login.jsx adds billing/pay/pay-url.mjs loginReturn), otherwise home. A login
 // link opens in a new tab, so the place is also remembered (thirty minutes, read once). Only
@@ -58,7 +58,7 @@ const allowed = (path) =>
     /^\/team-move\/join\?token=[A-Za-z0-9_-]{43}$/.test(path) || path === '/zoom/panel' ||
     /^\/integrations\/(slack|zoom)\/installed\?flow=f[A-Za-z0-9_-]{20,64}$/.test(path) ||
     /^\/profile\?tab=credits&pay=(pro|topup|card|manage)$/.test(path) || path === '/profile' || path === '/profile?tab=sign-in' || RECIPE_INSTALL.test(path) ||
-    ARCH_JOIN.test(path) || PHONE_PAGE.test(path) || /^\/education\/verify(\?token=[A-Za-z0-9_-]{43})?$/.test(path)))
+    ARCH_JOIN.test(path) || PHONE_PAGE.test(path) || /^\/education\/verify(\?token=[A-Za-z0-9_-]{43})?$/.test(path) || path === '/teach'))
 
 /**
  * The sign-in page's query that comes back to a place (only a recipe being set up), for a link to
@@ -106,6 +106,8 @@ export function loginDestination(query) {
   // the phone app's Delete account (and its Profile row): Profile, where Delete My Account is. The
   // app's browser starts signed out, and a fresh visit to /profile itself starts a guest instead.
   if (query.get('to') === 'profile') return '/profile'
+  // a teacher's first run (/teach: a live poll, a lesson slate, a course), asked for signed out
+  if (query.get('to') === 'teach') return '/teach'
   const device = query.get('device')
   if (device !== null) {
     const code = deviceCodeFromQuery(new URLSearchParams({ code: device }))
