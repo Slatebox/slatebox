@@ -75,6 +75,23 @@ function joinLink(origin, code, secret) {
  * sessionOf(slateId): the slate's live presentation as visibleLiveSession gives it, or null (for the lifetime sweep).
  * origin(): the server's address, for join links.
  */
+/**
+ * What a phone needs to know about a room's settings (in the join answer and /me, never in the view): how seats are
+ * named, classroom mode, whether questions, typed text and reactions are on. Typed text (asking a question) is off
+ * in classroom mode unless the teacher turns it on (settings.freeText).
+ */
+export function phoneSettings(room) {
+  const settings = room?.settings || {}
+  const classroom = room?.classroom === true
+  return {
+    identity: settings.identity || 'anonymous',
+    classroom,
+    qa: settings.qa !== false,
+    freeText: classroom ? settings.freeText === true : settings.freeText !== false,
+    reactions: settings.reactions !== false,
+  }
+}
+
 export function createRooms({
   collections,
   serverKey,
@@ -142,9 +159,10 @@ export function createRooms({
 
   /**
    * A phone joins. code: what was typed or scanned; k: the QR link's secret (skips the typed-code limits when it
-   * matches); bucket: the address bucket the typed limits count (limits.ipBucket). → { room, seat, token, exp }.
+   * matches); bucket: the address bucket the typed limits count (limits.ipBucket); userId: the signed-in person,
+   * read only when the room asks people to sign in (identity signedIn), else never kept. → { room, seat, token, exp }.
    */
-  async function join({ code, k = null, nickname = '', bucket = 'unknown' } = {}) {
+  async function join({ code, k = null, nickname = '', bucket = 'unknown', userId = null } = {}) {
     const t = at()
     let room = null
     let via = 'code'
@@ -166,8 +184,9 @@ export function createRooms({
     if (room.status === 'locked') refuse(423, 'room_locked', 'This room is not taking new people right now.')
     if (room.status !== 'open') refuse(410, 'room_ended', 'This room has ended.')
     const settings = room.settings || {}
-    if (settings.identity === 'signedIn') refuse(403, 'sign_in_required', 'This room asks people to sign in to Slatebox first.')
-    if (!(await guestsAllowed())) refuse(403, 'accounts_only', 'This server lets only people with an account join rooms.')
+    const signedIn = settings.identity === 'signedIn'
+    if (signedIn && !userId) refuse(403, 'sign_in_required', 'This room asks people to sign in to Slatebox first.', { classroom: room.classroom === true })
+    if (!signedIn && !(await guestsAllowed())) refuse(403, 'accounts_only', 'This server lets only people with an account join rooms.')
     // One more seat, only while there is room and the room is open: one $inc, no read-then-write.
     const counted = docOf(await rooms.findOneAndUpdate(
       { _id: room._id, status: 'open', seatCount: { $lt: settings.maxSeats || 500 } },
@@ -183,8 +202,8 @@ export function createRooms({
     const seat = {
       _id: newId(),
       roomId: room._id,
-      kind: 'anon',
-      userId: null,
+      kind: signedIn ? 'user' : 'anon',
+      userId: signedIn ? String(userId) : null,
       nickname: seatNickname({ identity: settings.identity, typed: nickname, classroom: room.classroom === true, blocklist: await blocklist() }),
       status: 'active',
       device: 'web',
@@ -247,6 +266,7 @@ export function createRooms({
     const mine = await questions.find({ roomId, seatId: seat._id }, { projection: { text: 1, status: 1, votes: 1, at: 1 } }).sort({ at: 1 }).limit(20).toArray()
     const voted = await questions.find({ roomId, voters: seat._id }, { projection: { _id: 1 } }).limit(200).toArray()
     return {
+      room: phoneSettings(room),
       seat: { nickname: seat.nickname ?? null },
       answer: answer ? { activityId: answer.activityId, response: answer.response } : null,
       questions: mine.map((q) => ({ id: q._id, text: q.text, status: q.status, upvotes: q.votes || 0 })),
@@ -257,7 +277,7 @@ export function createRooms({
   /** A question from the room. Waits for the host when the room is moderated (the default; always in classroom mode). */
   async function ask(roomId, token, text) {
     const { room, seat } = await seatFor(roomId, token)
-    if (room.settings?.qa === false) refuse(409, 'questions_off', 'This room is not taking questions.')
+    if (room.settings?.qa === false || !phoneSettings(room).freeText) refuse(409, 'questions_off', 'This room is not taking questions.')
     const cleaned = cleanQuestion(text, { blocklist: await blocklist() })
     if (!cleaned.ok) refuse(400, 'invalid_question', cleaned.error)
     const allowed = limits.question({ seat: seat._id, now: at() })
@@ -287,6 +307,19 @@ export function createRooms({
     const found = await questions.findOne({ _id: questionId, roomId }, { projection: { status: 1 } })
     if (!found || !questionVisible(found)) refuse(409, 'question_closed', 'That question is not open for votes.')
     return { changed: false }
+  }
+
+  /** A nickname room's seat picks its own name (the made-up one stays in classroom mode). → { nickname }. */
+  async function rename(roomId, token, typed) {
+    const { room, seat } = await seatFor(roomId, token)
+    const settings = room.settings || {}
+    if (settings.identity !== 'nickname' || room.classroom === true) refuse(409, 'names_off', 'This room picks names for you.')
+    if (typeof typed !== 'string' || !typed.trim()) refuse(400, 'invalid_name', 'Type a name.')
+    const allowed = limits.answerChange({ seat: seat._id, now: at() })
+    if (!allowed.ok) refuse(429, 'rate_limited', 'You are changing your name very fast. Wait a moment.', { retryAfter: Math.ceil(allowed.retryAfterMs / 1000) })
+    const nickname = seatNickname({ identity: 'nickname', typed, classroom: false, blocklist: await blocklist() })
+    await seats.updateOne({ _id: seat._id, roomId, status: 'active' }, { $set: { nickname } })
+    return { nickname }
   }
 
   /** A reaction: checked and counted against the seat's limit here; the feed counts it (in memory, never saved). */
@@ -404,7 +437,13 @@ export function createRooms({
       status: 'open',
       mode: ROOM_MODES.includes(mode) ? mode : 'present',
       classroom: filled.classroom,
-      settings: { ...filled, qa: settings.qa !== false, reactions: settings.reactions !== false },
+      settings: {
+        ...filled,
+        qa: settings.qa !== false,
+        reactions: settings.reactions !== false,
+        // Typed questions: on, except in classroom mode, where the teacher turns them on.
+        freeText: filled.classroom ? settings.freeText === true : settings.freeText !== false,
+      },
       activity: null,
       stepIndex: 0,
       caption: plainWords(caption ?? '', 140) || null,
@@ -617,6 +656,7 @@ export function createRooms({
     renew,
     respond,
     me,
+    rename,
     ask,
     upvote,
     react,

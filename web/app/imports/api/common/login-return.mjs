@@ -19,6 +19,12 @@ const JOIN_TOKEN = /^[A-Za-z0-9_-]{43}$/
 // An install begun at Slack, waiting for this browser to sign in (enterprise/server/signin.mjs FLOW_ID).
 const INSTALL_FLOW = /^f[A-Za-z0-9_-]{20,64}$/
 const KEY = 'slatebox.workshopLogin'
+// A Join by phone room that asks people to sign in (?phone=<CODE>): back to its page, /j/<CODE>
+// (imports/api/common/rooms/code.mjs alphabet). That page is not part of the app: Login.jsx loads it in full.
+const PHONE_CODE = /^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{6}$/
+const PHONE_PAGE = /^\/j\/[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{6}$/
+/** Whether a place to return to is Join by phone's own page (a full page load, not the app's router). */
+export const outsideApp = (path) => typeof path === 'string' && PHONE_PAGE.test(path)
 // A recipe being set up, as the install wizard takes it: /recipes/install/<key> (a built-in recipe, a library
 // item, new or pick), with the setup under way (i), the project it goes in, or its words (URL-encoded, at most
 // 2,000 characters). Nothing else rides along.
@@ -49,7 +55,7 @@ const allowed = (path) =>
     /^\/team-move\/join\?token=[A-Za-z0-9_-]{43}$/.test(path) || path === '/zoom/panel' ||
     /^\/integrations\/(slack|zoom)\/installed\?flow=f[A-Za-z0-9_-]{20,64}$/.test(path) ||
     /^\/profile\?tab=credits&pay=(pro|topup|card|manage)$/.test(path) || path === '/profile' || path === '/profile?tab=sign-in' || RECIPE_INSTALL.test(path) ||
-    ARCH_JOIN.test(path)))
+    ARCH_JOIN.test(path) || PHONE_PAGE.test(path)))
 
 /**
  * The sign-in page's query that comes back to a place (only a recipe being set up), for a link to
@@ -64,6 +70,8 @@ export function loginQueryFor(path) {
 export function loginDestination(query) {
   const room = query.get('room')
   if (ROOM.test(room || '')) return `/workshops?room=${room}`
+  const phone = query.get('phone')
+  if (PHONE_CODE.test(phone || '')) return `/j/${phone}`
   const request = query.get('oauth')
   if (REQUEST.test(request || '')) return `/oauth/consent?request=${request}`
   const join = query.get('join')

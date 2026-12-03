@@ -4,6 +4,7 @@
 // Admin setting "People without an account may join rooms" and the published switch. The phone's HTTP routes
 // (http.mjs) are mounted in server/startup.js; the host actions (rooms.*) in server/actions/rooms.mjs.
 import { Meteor } from 'meteor/meteor'
+import { Accounts } from 'meteor/accounts-base'
 import { Mongo } from 'meteor/mongo'
 import { randomBytes } from 'node:crypto'
 import { Slates, SystemSettings } from '../../imports/api/common/models'
@@ -14,6 +15,7 @@ import { visibleLiveSession } from '../methods/live-presentation.mjs'
 import { createRooms } from './core.mjs'
 import { createRoomFeeds } from './feed.mjs'
 import { createRoomsRouter } from './http.mjs'
+import { mountPhonePage as mountPage, phoneScript, PHONE_SCRIPT_FILES } from './phone-page.mjs'
 
 // Join by phone is off unless the operator turns it on (flag.mjs); the page reads the same answer.
 Meteor.settings.public = Meteor.settings.public || {}
@@ -77,6 +79,15 @@ export const roomFeeds = createRoomFeeds({
   onError: (error) => console.error('[rooms] feed', error?.message), // eslint-disable-line no-console
 })
 
+// The signed-in person behind a join, from the Meteor login token the page sends in a header (never a cookie). Read
+// only for a room that asks people to sign in.
+async function userOf(req) {
+  const token = req.get('x-slatebox-login-token')
+  if (typeof token !== 'string' || token.length < 20 || token.length > 200) return null
+  const user = await Meteor.users.findOneAsync({ 'services.resume.loginTokens.hashedToken': Accounts._hashLoginToken(token) }, { fields: { _id: 1 } })
+  return user?._id ?? null
+}
+
 /** The phone routes, for server/startup.js to mount at /j/api. */
 export const roomsRouter = () =>
   createRoomsRouter({
@@ -84,7 +95,19 @@ export const roomsRouter = () =>
     feeds: roomFeeds,
     on: roomsHere,
     forwardedCount: Number.parseInt(process.env.HTTP_FORWARDED_COUNT, 10) || 0,
+    userOf,
     onError: (error) => console.error('[rooms] http', error?.message), // eslint-disable-line no-console
+  })
+
+/** The phone page (/j, /j/<CODE>), for server/startup.js. Its script is private/rooms/*, read once. */
+export const mountPhonePage = (app) =>
+  mountPage(app, {
+    on: roomsHere,
+    script: async () => {
+      const [logic, client] = await Promise.all(PHONE_SCRIPT_FILES.map((file) => Assets.getTextAsync(file))) // eslint-disable-line no-undef
+      return phoneScript(logic, client)
+    },
+    log: (message, detail) => console.error(message, detail), // eslint-disable-line no-console
   })
 
 // A deleted slate's rooms end and go with it; a deleted account's rooms end.

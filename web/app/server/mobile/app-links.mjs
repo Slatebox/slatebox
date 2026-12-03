@@ -1,7 +1,7 @@
 // The files iOS and Android read to open this server's links in the Slatebox viewer app and to
 // offer its saved sign-ins (passwords and passkeys) there:
 //
-//   /.well-known/apple-app-site-association  universal links for /canvas/* and /present/*, and
+//   /.well-known/apple-app-site-association  universal links for /canvas/*, /present/* and /j/*,
 //                                            webcredentials, for settings.mobile.ios.appIds
 //                                            (TeamID.bundleId, for example ABCDE12345.com.slatebox.viewer)
 //   /.well-known/assetlinks.json             Android App Links and shared sign-ins, for
@@ -18,8 +18,9 @@ export const APP_LINK_PATHS = Object.freeze({
   apple: '/.well-known/apple-app-site-association',
   android: '/.well-known/assetlinks.json',
 })
-// The addresses the app opens: a canvas (/canvas/:id?/:nodeId?/:asEmbed?) and a presentation.
-export const APP_LINK_ROUTES = Object.freeze(['/canvas/*', '/present/*'])
+// The addresses the app opens: a canvas (/canvas/:id?/:nodeId?/:asEmbed?), a presentation and Join by phone
+// (/j/<CODE>, the QR's link; without the app the phone's browser opens the web page there).
+export const APP_LINK_ROUTES = Object.freeze(['/canvas/*', '/present/*', '/j/*'])
 
 const APPLE_APP_ID = /^[A-Z0-9]{10}\.[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$/
 const ANDROID_PACKAGE = /^[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z][a-zA-Z0-9_]*)+$/

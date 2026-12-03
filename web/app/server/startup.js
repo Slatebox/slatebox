@@ -21,7 +21,7 @@ import { projectAccess } from './projects/access-meteor'
 import { wearStyledDecks } from './migrations/slate-style-001.mjs'
 import { normalizeSlateCreated } from './migrations/slate-created-001.mjs'
 import { isStopping } from './shutdown.mjs'
-import { roomsRouter } from './rooms/meteor'
+import { mountPhonePage, roomsRouter } from './rooms/meteor'
 import { ROOMS_PATH } from './rooms/http.mjs'
 import './bootstrap/all'
 import {
@@ -367,6 +367,8 @@ Meteor.startup(async () => {
 
   // Join by phone: the phones' routes (server/rooms/http.mjs), 404 ROOMS_OFF while the switch is off.
   app.use(ROOMS_PATH, roomsRouter())
+  // Join by phone: the phone page itself (/j, /j/<CODE>): plain HTML and one nonce script, not the app's bundle.
+  mountPhonePage(app)
 
   // Use WebApp to handle the requests through Express
   WebApp.connectHandlers.use(app)

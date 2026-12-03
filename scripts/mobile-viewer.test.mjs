@@ -546,14 +546,14 @@ async function linkServer(t, settings) {
   return `http://127.0.0.1:${server.address().port}`;
 }
 
-test("apple-app-site-association: applinks for /canvas/* and /present/*, and webcredentials, as application/json", async (t) => {
+test("apple-app-site-association: applinks for /canvas/*, /present/* and /j/* (Join by phone), and webcredentials, as application/json", async (t) => {
   const base = await linkServer(t, { mobile: MOBILE });
   const response = await fetch(base + APP_LINK_PATHS.apple, { redirect: "manual" });
   assert.equal(response.status, 200);
   assert.match(response.headers.get("content-type"), /^application\/json/);
   const body = await response.json();
   assert.deepEqual(body, {
-    applinks: { details: [{ appIDs: IOS, components: [{ "/": "/canvas/*" }, { "/": "/present/*" }] }] },
+    applinks: { details: [{ appIDs: IOS, components: [{ "/": "/canvas/*" }, { "/": "/present/*" }, { "/": "/j/*" }] }] },
     webcredentials: { apps: IOS },
   });
 });

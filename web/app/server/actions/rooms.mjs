@@ -71,6 +71,7 @@ const settingsSchema = {
     qa: { type: 'boolean', description: 'Take questions from the room (true by default).' },
     reactions: { type: 'boolean', description: 'Take reactions from the room (true by default).' },
     classroom: { type: 'boolean', description: 'Classroom mode (under 13): made-up nicknames only, typed text waits for the teacher, data deleted when the room ends.' },
+    freeText: { type: 'boolean', description: 'Phones may type questions (true by default; false by default in classroom mode, where the teacher turns it on).' },
   },
   additionalProperties: false,
 }

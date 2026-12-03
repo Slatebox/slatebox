@@ -242,7 +242,12 @@ test('TTL: every record carries expiresAt; ending moves it to a day after; class
   assert.equal(ended.live, undefined)
 
   const k = world()
-  const kid = await opened(k, { classroom: true, identity: 'nickname' })
+  // Typed questions are off in classroom mode until the teacher turns them on (freeText).
+  const quiet = world()
+  const closed = await opened(quiet, { classroom: true, identity: 'nickname' })
+  const pupil = await quiet.rooms.join({ code: codeOf(closed), k: kOf(closed) })
+  await assert.rejects(quiet.rooms.ask(closed.room.roomId, pupil.token, 'Why?'), { code: 'questions_off' })
+  const kid = await opened(k, { classroom: true, identity: 'nickname', freeText: true })
   const seat = await k.rooms.join({ code: codeOf(kid), k: kOf(kid), nickname: 'Real Name' })
   assert.match(seat.seat.nickname, /^[A-Z][a-z]+ [A-Z][a-z]+ \d{2}$/, 'classroom mode makes nicknames up')
   assert.equal((await k.rooms.ask(kid.room.roomId, seat.token, 'Why?')).status, 'pending')

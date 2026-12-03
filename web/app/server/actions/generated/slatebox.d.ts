@@ -4038,6 +4038,8 @@ declare namespace slatebox.rooms {
       reactions?: boolean;
       /** Classroom mode (under 13): made-up nicknames only, typed text waits for the teacher, data deleted when the room ends. */
       classroom?: boolean;
+      /** Phones may type questions (true by default; false by default in classroom mode, where the teacher turns it on). */
+      freeText?: boolean;
     };
     /** A line the phones show while nothing is open. (at most 140 characters) */
     caption?: string;

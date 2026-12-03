@@ -12,7 +12,7 @@ import Typography from '@mui/material/Typography'
 import { Box, Divider } from '@mui/material'
 import CONSTANTS from '../../api/common/constants'
 import { globalMessage } from '../jotai/atoms'
-import { loginDestination, rememberLoginReturn } from '../../api/common/login-return.mjs'
+import { loginDestination, outsideApp, rememberLoginReturn } from '../../api/common/login-return.mjs'
 import { accountKind } from '../../api/common/account-kind.mjs'
 import { handOverGuest, sessionToHandOver } from '../../api/client/guest-handover'
 import BrandBar from '../common/BrandBar'
@@ -49,7 +49,11 @@ export default function Login() {
   const [guestSession] = React.useState(() => sessionToHandOver())
   // Only a member already signed in goes on: a guest (or an account still arriving) signs in here.
   const kind = useTracker(() => accountKind({ userId: Meteor.userId(), loggingIn: Meteor.loggingIn(), user: Meteor.user() }), [])
-  if (kind === 'member') return <Navigate replace to={destination} />
+  // Join by phone's page (/j/<CODE>) is its own page, not the app's: a full load.
+  React.useEffect(() => {
+    if (kind === 'member' && outsideApp(destination)) globalThis.location.replace(destination)
+  }, [kind, destination])
+  if (kind === 'member') return outsideApp(destination) ? null : <Navigate replace to={destination} />
 
   async function generateLoginToken(eml) {
     const attempt = await Meteor.callAsync(
@@ -92,6 +96,11 @@ export default function Login() {
   // A passkey sign-in (the button or the email field's autofill) lands where a password one does.
   const signedIn = async (token) => {
     rememberSignedIn(globalThis.localStorage)
+    if (outsideApp(destination)) {
+      await handOverGuest(token).catch(() => null)
+      globalThis.location.assign(destination)
+      return
+    }
     history(destination)
     setGlobalMessage({ visible: false })
     const text = await handOverGuest(token)

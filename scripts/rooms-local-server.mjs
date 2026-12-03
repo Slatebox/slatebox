@@ -1,5 +1,5 @@
 // A local Join by phone server for load runs (~/Projects/sbload sse-seats) and the integration tests: the phones'
-// routes (/j/api, server/rooms/http.mjs) and the host actions (/api/v1/rooms..., the action registry), on a real
+// routes (/j/api, server/rooms/http.mjs), the phone page (/j, server/rooms/phone-page.mjs) and the host actions (/api/v1/rooms..., the action registry), on a real
 // MongoDB (scripts/rooms-mongo.mjs), with the switch on. No Meteor, no accounts: one token (printed) is the host's
 // agent and may present the slate "load". One process is one pod; run two on one database for two pods.
 //
@@ -11,11 +11,17 @@ import { mountHttp } from '../web/app/server/actions/http.mjs'
 import { createRooms } from '../web/app/server/rooms/core.mjs'
 import { createRoomFeeds, pollWatch } from '../web/app/server/rooms/feed.mjs'
 import { createRoomsRouter, ROOMS_PATH } from '../web/app/server/rooms/http.mjs'
+import { readFileSync } from 'node:fs'
+import { mountPhonePage, phoneScript, PHONE_SCRIPT_FILES } from '../web/app/server/rooms/phone-page.mjs'
 import { openDatabase, roomCollectionsOf } from './rooms-mongo.mjs'
 
 export const LOCAL_TOKEN = 'sbx_local_rooms_host'
 export const LOCAL_SHARE_ID = 'load'
 const HOST = 'local-host'
+
+/** The phone page's script as the server serves it, from web/app/private (what Meteor reads as Assets). */
+export const localPhoneScript = () =>
+  phoneScript(...PHONE_SCRIPT_FILES.map((file) => readFileSync(new URL(`../web/app/private/${file}`, import.meta.url), 'utf8')))
 
 /** One pod on a database: { base, close() }. */
 export async function startPod(db, { port = 0, timing, feedTiming, limits } = {}) {
@@ -43,6 +49,7 @@ export async function startPod(db, { port = 0, timing, feedTiming, limits } = {}
   })
   const app = express()
   app.use(ROOMS_PATH, createRoomsRouter({ store: rooms, feeds, on: () => true, ...(timing && { timing }) }))
+  mountPhonePage(app, { on: () => true, script: localPhoneScript })
   mountHttp(app, registry, {
     express,
     authenticate: async (req) =>

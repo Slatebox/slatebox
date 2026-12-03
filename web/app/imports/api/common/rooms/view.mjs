@@ -57,7 +57,8 @@ export function buildRoomView({ room, activity = null, tally = null, questions =
   view.moreQuestions = visible.length
   let size = byteLength(view)
   for (const q of visible.slice(0, VIEW_QUESTIONS_MAX)) {
-    const entry = { id: String(q.id), text: String(q.text ?? ''), upvotes: q.upvotes || 0, answered: q.status === 'answered' }
+    // at: when it was asked (ms), so a phone can list the newest first.
+    const entry = { id: String(q.id), text: String(q.text ?? ''), upvotes: q.upvotes || 0, answered: q.status === 'answered', at: Number.isFinite(q.createdAt) ? q.createdAt : 0 }
     const added = byteLength(entry) + 1
     if (size + added > VIEW_BUDGET_BYTES) break
     view.questions.push(entry)

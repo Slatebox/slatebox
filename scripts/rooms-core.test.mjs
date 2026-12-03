@@ -359,7 +359,7 @@ test('view: snapshot of an open poll; results are absent until revealed', () => 
     step: { index: 3, caption: 'Step four : lunch' },
     seats: 41,
     activity: { id: 'act1', kind: 'poll', publicPart: { question: 'Lunch?', options: ['Pizza', 'Tacos', 'Salad'], multi: false }, status: 'open', closesAt: T0 + 30_000, secondsLeft: 30, responders: 3 },
-    questions: [{ id: 'q1', text: 'Is dessert included?', upvotes: 4, answered: false }],
+    questions: [{ id: 'q1', text: 'Is dessert included?', upvotes: 4, answered: false, at: 1 }],
     moreQuestions: 0,
   })
   assert.ok(!('results' in buildRoomView(viewInputs('closed')).activity), 'closed is not revealed')

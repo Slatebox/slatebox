@@ -1,8 +1,11 @@
 // Join by phone: the phone's HTTP routes, all under /j/api, mounted on the app's express app (server/startup.js,
 // beside /readyz). Plain HTTP, no DDP session per phone:
 //
-//   POST /j/api/join                          { code, k?, nickname? } → { roomId, seatToken, exp, view }
-//   GET  /j/api/rooms/:id/me                  my answer to the open activity, my questions, what I upvoted
+//   POST /j/api/join                          { code, k?, nickname? } → { roomId, seatToken, exp, nickname, room, view }
+//                                             (room: phoneSettings; a room that asks people to sign in reads the
+//                                             X-Slatebox-Login-Token header, and only then)
+//   GET  /j/api/rooms/:id/me                  my answer to the open activity, my questions, what I upvoted, room
+//   POST /j/api/rooms/:id/nickname            { nickname }: a nickname room's seat picks its own name
 //   POST /j/api/rooms/:id/respond             { activityId, response }: my whole answer (the same twice is one)
 //   POST /j/api/rooms/:id/ask                 { text }
 //   POST /j/api/rooms/:id/questions/:qid/upvote  { up? = true }
@@ -20,7 +23,7 @@
 import express from 'express'
 import { ROOMS_OFF, roomsHere } from '../../imports/api/common/rooms/flag.mjs'
 import { ipBucket } from '../../imports/api/common/rooms/limits.mjs'
-import { RoomError, ROOM_ID } from './core.mjs'
+import { RoomError, ROOM_ID, phoneSettings } from './core.mjs'
 import { clientAddress } from '../actions/http.mjs'
 
 export const ROOMS_HTTP_TIMING = Object.freeze({
@@ -46,7 +49,12 @@ const seatTokenOf = (req) => {
 function sendError(res, error, onError) {
   if (error instanceof RoomError || error?.name === 'RoomError') {
     if (error.status === 429 && error.details?.retryAfter) res.setHeader('Retry-After', String(error.details.retryAfter))
-    res.status(error.status).json({ error: error.code, message: error.message, ...(error.details?.roomId && { roomId: error.details.roomId }) })
+    res.status(error.status).json({
+      error: error.code,
+      message: error.message,
+      ...(error.details?.roomId && { roomId: error.details.roomId }),
+      ...(error.details?.classroom === true && { classroom: true }),
+    })
     return
   }
   if (error?.type === 'entity.too.large') return res.status(413).json({ error: 'too_large', message: 'That is too long.' })
@@ -59,7 +67,8 @@ function sendError(res, error, onError) {
  * store: core.mjs's createRooms. feeds: feed.mjs's createRoomFeeds. on(): the switch (roomsHere by default).
  * forwardedCount: the proxies in front of the app (HTTP_FORWARDED_COUNT, as /api/v1 counts them), so the typed-code
  * limits count each phone's own address and not the proxy's. bucketOf(req): the rate-limit bucket of the request's
- * address (never stored).
+ * address (never stored). userOf(req): the signed-in person's id from the X-Slatebox-Login-Token header, or null;
+ * asked only when a room asks people to sign in.
  */
 export function createRoomsRouter({
   store,
@@ -70,6 +79,7 @@ export function createRoomsRouter({
   now = () => Date.now(),
   forwardedCount = 0,
   bucketOf = (req) => ipBucket(clientAddress(req, forwardedCount)),
+  userOf = async () => null,
   onError = () => {},
 }) {
   const router = express.Router()
@@ -106,14 +116,36 @@ export function createRoomsRouter({
     const { code, k, nickname } = body(req)
     if (typeof code !== 'string' || (k != null && typeof k !== 'string') || (nickname != null && typeof nickname !== 'string'))
       throw new RoomError(400, 'invalid_request', 'Type the code on the screen.')
-    const joined = await store.join({ code, k: k || null, nickname: nickname || '', bucket: bucketOf(req) })
+    const ask = { code, k: k || null, nickname: nickname || '', bucket: bucketOf(req) }
+    let joined
+    try {
+      joined = await store.join(ask)
+    } catch (error) {
+      // Only a room that asks people to sign in reads who is signed in; every other join stays anonymous.
+      if (error?.code !== 'sign_in_required' || !req.headers['x-slatebox-login-token']) throw error
+      const userId = await userOf(req)
+      if (!userId) throw error
+      joined = await store.join({ ...ask, userId })
+    }
     feeds.poke(joined.room._id)
     const view = await feeds.current(joined.room._id)
-    res.status(201).json({ roomId: joined.room._id, seatToken: joined.token, exp: joined.exp, nickname: joined.seat.nickname ?? null, view: view ? JSON.parse(view.bytes) : null })
+    res.status(201).json({
+      roomId: joined.room._id,
+      seatToken: joined.token,
+      exp: joined.exp,
+      nickname: joined.seat.nickname ?? null,
+      room: phoneSettings(joined.room),
+      view: view ? JSON.parse(view.bytes) : null,
+    })
   }))
 
   router.get('/rooms/:id/me', handle(async (req, res) => {
     res.json(await store.me(roomParam(req), seatTokenOf(req)))
+  }))
+
+  router.post('/rooms/:id/nickname', handle(async (req, res) => {
+    const roomId = roomParam(req)
+    res.json(await store.rename(roomId, seatTokenOf(req), body(req).nickname))
   }))
 
   router.post('/rooms/:id/respond', handle(async (req, res) => {
