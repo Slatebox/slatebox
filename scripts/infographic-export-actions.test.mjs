@@ -105,11 +105,11 @@ test('the actions are declared as the contract names them: route, tool, owner\'s
   assert.equal(ACTION_AUDIT['infographics.export'], undefined, 'the audit is on the definition')
 })
 
-test('export_infographic: pptx gives a download address; the file is the editable PPTX, an attachment', async (t) => {
+test('export_infographic: pptx makes a file (201) with a download address; the file is the editable PPTX, an attachment', async (t) => {
   const call = await serve(t)
   const { token } = await world.mint()
   const res = await call('/api/v1/slates/Info1/infographic/export', token, { format: 'pptx' })
-  assert.equal(res.status, 200, JSON.stringify(res.body))
+  assert.equal(res.status, 201, JSON.stringify(res.body))
   assert.equal(res.body.fileName, 'Plans-that-stay-current.pptx')
   assert.equal(res.body.width, 1080)
   assert.ok(res.body.warnings.some((w) => /no source and no OK yet: 6 h/.test(w)))
@@ -119,7 +119,7 @@ test('export_infographic: pptx gives a download address; the file is the editabl
   assert.equal(file.headers.get('content-type'), 'application/vnd.openxmlformats-officedocument.presentationml.presentation')
   assert.match(file.headers.get('content-disposition'), /attachment/)
   const png = await call('/api/v1/slates/Info1/infographic/export', token, { format: 'png', scale: 4 })
-  assert.equal(png.status, 200, JSON.stringify(png.body))
+  assert.equal(png.status, 201, JSON.stringify(png.body))
   assert.equal(png.body.scale, 4)
 })
 
@@ -138,7 +138,7 @@ test('send_infographic_to_canva: needsConnect with the download when Canva is no
   const call = await serve(t)
   const { token } = await world.mint()
   const off = await call('/api/v1/slates/Info1/infographic/canva', token, { target: 'design' })
-  assert.equal(off.status, 200, JSON.stringify(off.body))
+  assert.equal(off.status, 201, JSON.stringify(off.body))
   assert.equal(off.body.needsConnect, true)
   assert.equal(off.body.label, 'Send to Canva')
   assert.match(off.body.download.url, /\/exports\/[A-Za-z0-9_-]{43}\/Plans-that-stay-current\.pptx$/)
