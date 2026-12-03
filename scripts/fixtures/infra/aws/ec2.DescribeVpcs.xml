@@ -1,0 +1,14 @@
+<DescribeVpcsResponse xmlns="http://ec2.amazonaws.com/doc/2016-11-15/">
+  <requestId>7a62c49f-347e-4fc4-9331-6e8eEXAMPLE</requestId>
+  <vpcSet>
+    <item>
+      <vpcId>vpc-0a60eb65b4EXAMPLE</vpcId>
+      <state>available</state>
+      <cidrBlock>10.0.0.0/16</cidrBlock>
+      <dhcpOptionsId>dopt-19edf471</dhcpOptionsId>
+      <tagSet><item><key>Name</key><value>prod</value></item><item><key>owner</key><value>platform-team</value></item></tagSet>
+      <instanceTenancy>default</instanceTenancy>
+      <isDefault>false</isDefault>
+    </item>
+  </vpcSet>
+</DescribeVpcsResponse>

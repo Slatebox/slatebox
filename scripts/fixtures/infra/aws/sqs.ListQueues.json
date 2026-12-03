@@ -1,0 +1,1 @@
+{ "QueueUrls": ["https://sqs.us-east-1.amazonaws.com/123456789012/mail-out", "https://sqs.us-east-1.amazonaws.com/123456789012/orders.fifo"] }

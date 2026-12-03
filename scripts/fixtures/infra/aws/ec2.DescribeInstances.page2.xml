@@ -1,0 +1,23 @@
+<DescribeInstancesResponse xmlns="http://ec2.amazonaws.com/doc/2016-11-15/">
+  <requestId>8f7724cf-496f-496e-8fe3-example</requestId>
+  <reservationSet>
+    <item>
+      <reservationId>r-0987654321abcdef0</reservationId>
+      <ownerId>123456789012</ownerId>
+      <instancesSet>
+        <item>
+          <instanceId>i-0987654321abcdef0</instanceId>
+          <instanceState><code>16</code><name>running</name></instanceState>
+          <instanceType>t3.medium</instanceType>
+          <placement><availabilityZone>us-east-1b</availabilityZone></placement>
+          <subnetId>subnet-0ccc79de3dEXAMPLE</subnetId>
+          <vpcId>vpc-0a60eb65b4EXAMPLE</vpcId>
+          <privateIpAddress>10.0.2.11</privateIpAddress>
+          <groupSet><item><groupId>sg-1a2b3c4d</groupId><groupName>web</groupName></item></groupSet>
+          <tagSet><item><key>Name</key><value>web-2</value></item></tagSet>
+          <userData>dXNlci1kYXRhEXAMPLE</userData>
+        </item>
+      </instancesSet>
+    </item>
+  </reservationSet>
+</DescribeInstancesResponse>

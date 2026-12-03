@@ -1,0 +1,4 @@
+{ "cluster": { "name": "prod", "arn": "arn:aws:eks:us-east-1:123456789012:cluster/prod", "version": "1.31", "status": "ACTIVE",
+  "endpoint": "https://EXAMPLE.gr7.us-east-1.eks.amazonaws.com",
+  "resourcesVpcConfig": { "vpcId": "vpc-0a60eb65b4EXAMPLE", "subnetIds": ["subnet-0bb1c79de3EXAMPLE"], "securityGroupIds": ["sg-1a2b3c4d"] },
+  "certificateAuthority": { "data": "LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0tEXAMPLE" } } }

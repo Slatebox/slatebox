@@ -1,0 +1,3 @@
+{ "services": [ { "serviceArn": "arn:aws:ecs:us-east-1:123456789012:service/workers/mailer", "serviceName": "mailer", "clusterArn": "arn:aws:ecs:us-east-1:123456789012:cluster/workers",
+  "status": "ACTIVE", "desiredCount": 2, "runningCount": 2, "launchType": "FARGATE",
+  "networkConfiguration": { "awsvpcConfiguration": { "subnets": ["subnet-0ccc79de3dEXAMPLE"], "securityGroups": ["sg-1a2b3c4d"], "assignPublicIp": "DISABLED" } } } ], "failures": [] }

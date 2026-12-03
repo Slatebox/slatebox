@@ -1,0 +1,74 @@
+# Copyright (c) 2026 Slatebox LLC. Licensed under the Slatebox Enterprise License (enterprise/LICENSE).
+# Not MIT: see enterprise/README.md.
+#
+# The read-only role a customer adds to their AWS account to connect it to Slatebox (one click:
+# CloudFormation quick-create, opened by enterprise/server/infra/providers/aws.mjs quickCreateLink).
+# The role trusts only Slatebox's AWS principal, only with this connection's ExternalId, and allows
+# only the list and describe calls below. It cannot read what is inside buckets, queues, databases
+# or functions, and it cannot change anything. Delete the stack to end access at once.
+# The action list is kept equal to aws.mjs POLICY_ACTIONS by scripts/infra-aws.test.mjs.
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Slatebox read-only access (lists and describes your infrastructure; changes nothing)
+Parameters:
+  SlateboxPrincipal:
+    Type: String
+    Description: Slatebox's AWS principal (filled in by Slatebox; do not change)
+    AllowedPattern: '^arn:aws:iam::\d{12}:(user|role)/[\w+=,.@/-]+$'
+  ExternalId:
+    Type: String
+    Description: This connection's ExternalId (filled in by Slatebox; do not change)
+    AllowedPattern: '^sbx-[a-f0-9]{32}$'
+    NoEcho: true
+  RoleName:
+    Type: String
+    Description: The role's name (filled in by Slatebox)
+    AllowedPattern: '^SlateboxReadOnly-[a-f0-9]{8,16}$'
+Resources:
+  SlateboxReadOnlyRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Ref RoleName
+      Description: Lets Slatebox list and describe infrastructure to draw it. Changes nothing.
+      MaxSessionDuration: 3600
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              AWS: !Ref SlateboxPrincipal
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals:
+                sts:ExternalId: !Ref ExternalId
+      Policies:
+        - PolicyName: SlateboxListAndDescribe
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Resource: '*'
+                Action:
+                  - ec2:DescribeVpcs
+                  - ec2:DescribeSubnets
+                  - ec2:DescribeSecurityGroups
+                  - ec2:DescribeInstances
+                  - elasticloadbalancing:DescribeLoadBalancers
+                  - rds:DescribeDBInstances
+                  - elasticache:DescribeCacheClusters
+                  - s3:ListAllMyBuckets
+                  - route53:ListHostedZones
+                  - cloudfront:ListDistributions
+                  - eks:ListClusters
+                  - eks:DescribeCluster
+                  - eks:ListNodegroups
+                  - eks:DescribeNodegroup
+                  - lambda:ListFunctions
+                  - ecs:ListClusters
+                  - ecs:DescribeClusters
+                  - ecs:ListServices
+                  - ecs:DescribeServices
+                  - sqs:ListQueues
+Outputs:
+  RoleArn:
+    Description: The role Slatebox assumes
+    Value: !GetAtt SlateboxReadOnlyRole.Arn

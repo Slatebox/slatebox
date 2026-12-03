@@ -1,0 +1,20 @@
+<DescribeSecurityGroupsResponse xmlns="http://ec2.amazonaws.com/doc/2016-11-15/">
+  <requestId>edb7c570-be05-4192-bd1b-example</requestId>
+  <securityGroupInfo>
+    <item>
+      <ownerId>123456789012</ownerId>
+      <groupId>sg-1a2b3c4d</groupId>
+      <groupName>web</groupName>
+      <groupDescription>web tier</groupDescription>
+      <vpcId>vpc-0a60eb65b4EXAMPLE</vpcId>
+      <ipPermissions>
+        <item>
+          <ipProtocol>tcp</ipProtocol><fromPort>443</fromPort><toPort>443</toPort>
+          <groups/>
+          <ipRanges><item><cidrIp>0.0.0.0/0</cidrIp></item></ipRanges>
+        </item>
+      </ipPermissions>
+      <ipPermissionsEgress/>
+    </item>
+  </securityGroupInfo>
+</DescribeSecurityGroupsResponse>

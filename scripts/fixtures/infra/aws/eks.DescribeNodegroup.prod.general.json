@@ -1,0 +1,2 @@
+{ "nodegroup": { "nodegroupName": "general", "nodegroupArn": "arn:aws:eks:us-east-1:123456789012:nodegroup/prod/general/a1b2c3d4", "clusterName": "prod", "status": "ACTIVE",
+  "scalingConfig": { "minSize": 2, "maxSize": 6, "desiredSize": 3 }, "instanceTypes": ["m6i.large"], "subnets": ["subnet-0ccc79de3dEXAMPLE"] } }

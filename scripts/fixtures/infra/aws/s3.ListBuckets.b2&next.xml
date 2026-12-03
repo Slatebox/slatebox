@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ListAllMyBucketsResult xmlns="http://s3.amazonaws.com/doc/2006-03-01/">
+  <Buckets>
+    <Bucket><Name>acme-backups</Name><CreationDate>2024-03-01T10:00:00.000Z</CreationDate><BucketRegion>eu-west-1</BucketRegion></Bucket>
+  </Buckets>
+  <Owner><DisplayName>acme</DisplayName><ID>79a59df900b949e55d96a1e698fbacedfd6e09d98eacf8f8d5218e7cd47ef2be</ID></Owner>
+</ListAllMyBucketsResult>

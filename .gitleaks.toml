@@ -78,3 +78,10 @@ condition = "AND"
 paths = ['''(^|/)scripts/roster-core\.test\.mjs$''']
 regexTarget = "secret"
 regexes = ['''^kd94hf93k423kf44$''', '''^LP\+MDU6H4L\+w\+fITwidLoNkPDcw=$''']
+
+[[allowlists]]
+description = "AWS documentation example credentials (each contains EXAMPLE: AKIDEXAMPLE, wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY, ASIAIOSFODNN7EXAMPLE) in the SigV4 test vectors and the AWS provider recorded answers. AWS publishes them as non-working examples."
+condition = "AND"
+paths = ['''(^|/)scripts/(infra-aws\.test\.mjs|fixtures/infra/aws/[^/]+)$''']
+regexTarget = "secret"
+regexes = ['''EXAMPLE''']

@@ -1,0 +1,20 @@
+<DescribeDBInstancesResponse xmlns="http://rds.amazonaws.com/doc/2014-10-31/">
+  <DescribeDBInstancesResult>
+    <DBInstances>
+      <DBInstance>
+        <DBInstanceIdentifier>orders-db</DBInstanceIdentifier>
+        <DBInstanceArn>arn:aws:rds:us-east-1:123456789012:db:orders-db</DBInstanceArn>
+        <DBInstanceClass>db.r6g.large</DBInstanceClass>
+        <Engine>postgres</Engine>
+        <EngineVersion>16.3</EngineVersion>
+        <DBInstanceStatus>available</DBInstanceStatus>
+        <MasterUsername>admin</MasterUsername>
+        <MultiAZ>true</MultiAZ>
+        <PubliclyAccessible>false</PubliclyAccessible>
+        <DBSubnetGroup><DBSubnetGroupName>prod</DBSubnetGroupName><VpcId>vpc-0a60eb65b4EXAMPLE</VpcId></DBSubnetGroup>
+        <VpcSecurityGroups><VpcSecurityGroupMembership><VpcSecurityGroupId>sg-1a2b3c4d</VpcSecurityGroupId><Status>active</Status></VpcSecurityGroupMembership></VpcSecurityGroups>
+      </DBInstance>
+    </DBInstances>
+  </DescribeDBInstancesResult>
+  <ResponseMetadata><RequestId>01b2685a-b978-11d3-f272-7cd6cce12cc5</RequestId></ResponseMetadata>
+</DescribeDBInstancesResponse>

@@ -1,0 +1,23 @@
+<DescribeLoadBalancersResponse xmlns="http://elasticloadbalancing.amazonaws.com/doc/2015-12-01/">
+  <DescribeLoadBalancersResult>
+    <LoadBalancers>
+      <member>
+        <LoadBalancerArn>arn:aws:elasticloadbalancing:us-east-1:123456789012:loadbalancer/app/web-alb/50dc6c495c0c9188</LoadBalancerArn>
+        <Scheme>internet-facing</Scheme>
+        <LoadBalancerName>web-alb</LoadBalancerName>
+        <VpcId>vpc-0a60eb65b4EXAMPLE</VpcId>
+        <CanonicalHostedZoneId>Z2P70J7EXAMPLE</CanonicalHostedZoneId>
+        <CreatedTime>2016-03-25T21:26:12.920Z</CreatedTime>
+        <AvailabilityZones>
+          <member><SubnetId>subnet-0bb1c79de3EXAMPLE</SubnetId><ZoneName>us-east-1a</ZoneName></member>
+          <member><SubnetId>subnet-0ccc79de3dEXAMPLE</SubnetId><ZoneName>us-east-1b</ZoneName></member>
+        </AvailabilityZones>
+        <SecurityGroups><member>sg-1a2b3c4d</member></SecurityGroups>
+        <DNSName>web-alb-1234567890.us-east-1.elb.amazonaws.com</DNSName>
+        <State><Code>active</Code></State>
+        <Type>application</Type>
+      </member>
+    </LoadBalancers>
+  </DescribeLoadBalancersResult>
+  <ResponseMetadata><RequestId>6581c0ac-f39f-11e5-bb98-57195a6eb84a</RequestId></ResponseMetadata>
+</DescribeLoadBalancersResponse>

@@ -1,0 +1,18 @@
+<DescribeCacheClustersResponse xmlns="http://elasticache.amazonaws.com/doc/2015-02-02/">
+  <DescribeCacheClustersResult>
+    <CacheClusters>
+      <CacheCluster>
+        <CacheClusterId>sessions-001</CacheClusterId>
+        <ARN>arn:aws:elasticache:us-east-1:123456789012:cluster:sessions-001</ARN>
+        <CacheClusterStatus>available</CacheClusterStatus>
+        <CacheNodeType>cache.t4g.small</CacheNodeType>
+        <Engine>redis</Engine>
+        <EngineVersion>7.1</EngineVersion>
+        <NumCacheNodes>1</NumCacheNodes>
+        <ReplicationGroupId>sessions</ReplicationGroupId>
+        <SecurityGroups><member><SecurityGroupId>sg-1a2b3c4d</SecurityGroupId><Status>active</Status></member></SecurityGroups>
+      </CacheCluster>
+    </CacheClusters>
+  </DescribeCacheClustersResult>
+  <ResponseMetadata><RequestId>f270d58f-b7fb-11e0-9326-b7275b9d4a6c</RequestId></ResponseMetadata>
+</DescribeCacheClustersResponse>

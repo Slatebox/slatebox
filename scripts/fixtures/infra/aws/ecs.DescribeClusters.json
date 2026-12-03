@@ -1,0 +1,1 @@
+{ "clusters": [ { "clusterArn": "arn:aws:ecs:us-east-1:123456789012:cluster/workers", "clusterName": "workers", "status": "ACTIVE", "runningTasksCount": 4, "activeServicesCount": 1 } ], "failures": [] }

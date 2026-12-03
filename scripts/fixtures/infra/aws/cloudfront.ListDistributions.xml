@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<DistributionList xmlns="http://cloudfront.amazonaws.com/doc/2020-05-31/">
+  <Marker></Marker>
+  <MaxItems>100</MaxItems>
+  <IsTruncated>false</IsTruncated>
+  <Quantity>1</Quantity>
+  <Items>
+    <DistributionSummary>
+      <Id>EDFDVBD6EXAMPLE</Id>
+      <ARN>arn:aws:cloudfront::123456789012:distribution/EDFDVBD6EXAMPLE</ARN>
+      <Status>Deployed</Status>
+      <DomainName>d111111abcdef8.cloudfront.net</DomainName>
+      <Aliases><Quantity>1</Quantity><Items><CNAME>www.example.com</CNAME></Items></Aliases>
+      <Origins>
+        <Quantity>2</Quantity>
+        <Items>
+          <Origin><Id>assets</Id><DomainName>acme-web-assets.s3.us-east-1.amazonaws.com</DomainName></Origin>
+          <Origin><Id>app</Id><DomainName>web-alb-1234567890.us-east-1.elb.amazonaws.com</DomainName></Origin>
+        </Items>
+      </Origins>
+      <Enabled>true</Enabled>
+    </DistributionSummary>
+  </Items>
+</DistributionList>
