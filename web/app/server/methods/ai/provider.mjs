@@ -216,7 +216,21 @@ export function normalizeProviderUsage(provider, response = {}) {
       (usage.prompt_tokens || 0) + (usage.completion_tokens || 0),
     // DeepInfra reports its own price for the call; the meter prefers it to the table.
     ...(typeof usage.estimated_cost === 'number' && { providerCostUsd: usage.estimated_cost }),
+    // the part of outputTokens a reasoning model spent thinking, where the provider says (already inside outputTokens:
+    // it is billed and capped as output), so aiAudit shows how much of a cap thinking took
+    ...(Number.isFinite(usage.completion_tokens_details?.reasoning_tokens) && { reasoningTokens: usage.completion_tokens_details.reasoning_tokens }),
   }
+}
+
+const CAP_KEYS = ['max_completion_tokens', 'max_tokens']
+/** The output cap a request body sends (a JSON string or an object), and under which key: { key, tokens } or null. */
+export function capSentOf(body) {
+  let parsed = body
+  if (typeof body === 'string') {
+    try { parsed = JSON.parse(body) } catch { return null }
+  }
+  const key = CAP_KEYS.find((k) => Number.isFinite(parsed?.[k]))
+  return key ? { key, tokens: parsed[key] } : null
 }
 
 // textTools: the offered tools ({ name, parameters }) whose calls may be read from the message text, when the answer

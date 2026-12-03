@@ -16,11 +16,14 @@ function toolChoiceFor(config, functionCall) {
 // controlMaxTokens and temperature: what an administrator's published binding sets (AI control);
 // answerCap: a feature's own cap on its answer, for a request that asks for it to hold on a connection too (req.js
 // aiOpts.capAnswer: an infographic run is priced from its caps). The answer size only ever shrinks below the
-// connection's own cap. A reasoning model's cap counts its thinking too, so a cap sized for the answer alone is not
-// put on it.
+// connection's own cap, with a reasoning effort too: a reasoning model's cap counts its thinking as well as its answer
+// (measured 2026-12-03 on two reasoning routes: max_tokens and max_completion_tokens each held the whole answer,
+// thinking included, at the cap; scripts/reasoning-caps.test.mjs), so the feature's cap is what bounds the call and what its run is priced
+// from (infographics/cost.mjs capsFor). Before, an effort dropped the feature's cap and a call could run to the
+// connection's 16,384.
 // responseFormat: structured output (an OpenAI-style response_format, json_schema) in place of the forced tool call.
 export function localWorkshopRequest(config, { prompts, system, functions, functionCall, controlMaxTokens, answerCap, temperature, responseFormat }) {
-  const caps = [config.maxTokens, controlMaxTokens, config.reasoningEffort ? null : answerCap].filter((n) => Number.isFinite(n) && n > 0)
+  const caps = [config.maxTokens, controlMaxTokens, answerCap].filter((n) => Number.isFinite(n) && n > 0)
   const maxTokens = caps.length ? Math.min(...caps) : undefined
   return {
     method: 'POST',

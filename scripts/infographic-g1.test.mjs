@@ -98,13 +98,14 @@ test('A: the measured run (G1 briefs at Cloud\'s model): about $0.04, at most ab
   assert.equal(priced.mostMicros, Math.ceil(worst * (100 + MARGIN_PERCENT) / 100))
 })
 
-test('A: the run is priced at the models bound in AI control; a reasoning model keeps its own cap; sources are counted before anything is read', () => {
+test('A: the run is priced at the models bound in AI control; a reasoning model is held to the feature\'s cap too; sources are counted before anything is read', () => {
   const sonnet = aiPrice('claude-sonnet-4-6')
   assert.ok(runEstimate({ sourceChars: 0, prices: { plan: sonnet, critique: GEMINI } }).mostMicros > runEstimate({ sourceChars: 0, prices: PRICES }).mostMicros)
   assert.throws(() => runEstimate({ sourceChars: 0, prices: {} }), /prices\.plan/)
   assert.deepEqual(capsFor(CONFIG_DEFAULTS, {}), { facts: 4000, plan: 6000, critique: 600 })
   assert.deepEqual(capsFor(CONFIG_DEFAULTS, { plan: { maxTokens: 2000 }, critique: { maxTokens: 400 } }), { facts: 2000, plan: 2000, critique: 400 })
-  assert.deepEqual(capsFor(CONFIG_DEFAULTS, { plan: { reasoningEffort: 'low' } }), { facts: 16384, plan: 16384, critique: 600 })
+  // reasoning-caps (2026-12-03): the cap bounds thinking and answer together, so an effort keeps the feature's cap and the hold prices it
+  assert.deepEqual(capsFor(CONFIG_DEFAULTS, { plan: { reasoningEffort: 'low' } }), { facts: 4000, plan: 6000, critique: 600 })
   assert.equal(sourceCharsOf({ brief: 'abc' }), 3)
   assert.equal(sourceCharsOf({ brief: 'abc', urls: ['https://a', 'https://b'] }), 3 + 2 * FACT_LIMITS.sourceChars)
   assert.equal(sourceCharsOf({ text: 'x'.repeat(90_000), urls: ['a', 'b', 'c'] }, 99_999), FACT_LIMITS.totalChars)
@@ -249,7 +250,7 @@ test('B: the plan is asked for with a strict schema: named data keys, id pattern
   assert.ok(new RegExp(SECTION_ID_PATTERN).test('sub-title_2') && !new RegExp(SECTION_ID_PATTERN).test('Sub title'))
 })
 
-test('B: on the wire (an OpenAI-style connection): response_format json_schema, no tools, the plan\'s cap; a reasoning model keeps its own cap', () => {
+test('B: on the wire (an OpenAI-style connection): response_format json_schema, no tools, the plan\'s cap; a reasoning model is sent the plan\'s cap too', () => {
   const request = planRequest({ brief: 'Miro vs Slatebox', facts: FACTS, config: infographicsConfig({}) })
   const connection = connectionRequest({ type: 'deepinfra', baseUrl: 'https://api.deepinfra.com/v1/openai', model: 'google/gemini-3.5-flash', apiKey: 'k' })
   assert.equal(request.capAnswer, true, 'the plan\'s cap holds on a connection too')
@@ -264,7 +265,8 @@ test('B: on the wire (an OpenAI-style connection): response_format json_schema, 
   assert.equal(tools.tools[0].function.name, 'plan_infographic')
   assert.equal(tools.max_tokens, 6000)
   const thinking = JSON.parse(localWorkshopRequest({ ...connection, reasoningEffort: 'low' }, payload).body)
-  assert.equal(thinking.max_completion_tokens, 16384)
+  assert.equal(thinking.max_completion_tokens, 6000, 'reasoning-caps: the feature\'s cap with an effort too (it was the connection\'s 16384)')
+  assert.equal(thinking.max_tokens, undefined)
   // the answer arrives as the JSON itself: read as the plan
   const plan = toolArgs({ message: { content: JSON.stringify({ title: 'T', keyMessage: 'K', sections: [] }) } }, 'sections')
   assert.equal(plan.title, 'T')

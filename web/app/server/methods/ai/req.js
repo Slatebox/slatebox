@@ -23,6 +23,7 @@ import {
   keepsFallbackAfterShapeExhaustion,
   normalizeProviderResponse,
   normalizeProviderUsage,
+  capSentOf,
   resolveAIRequestTimeout,
 } from './provider.mjs'
 import { CODE_LIMITS } from '../../ai-control/resolve.mjs'
@@ -53,6 +54,7 @@ async function recordProviderTelemetry({
   error,
   invalidPayloadLength,
   absorb = null,
+  capSent = null,
 }) {
   const auditId = Random.id()
   const absorbs = Boolean(absorb) && mayHaveBilled(usage, responseStatus)
@@ -85,6 +87,9 @@ async function recordProviderTelemetry({
       ...(aiOpts?.routeRole && { routeRole: aiOpts.routeRole }),
       // a failed attempt Slatebox paid for and did not charge (absorbFailedAttempt)
       ...(absorbs && { absorbed: true }),
+      // the output cap this call was sent with and its key (max_tokens or max_completion_tokens), beside usage's
+      // outputTokens and reasoningTokens: whether a cap held, and how much of it thinking took
+      ...(capSent && { capSent }),
       ...(aiOpts?.modelId && { modelId: aiOpts.modelId }),
       ...(aiOpts?.promptVersions && { promptVersions: aiOpts.promptVersions }),
       levelOfDetail: aiOpts?.detailLevel,
@@ -240,6 +245,7 @@ async function requestFromProvider({ prompts, system, maxSize, userId: askedFor,
       method: 'POST',
       body: JSON.stringify(buildProviderBody(payload)),
     }
+    const capSent = capSentOf(ai.body)
 
     let response = null
     let responseStatus = null
@@ -300,7 +306,7 @@ async function requestFromProvider({ prompts, system, maxSize, userId: askedFor,
         }
       } catch (err) {
         if (aiOpts.signal?.aborted && !deadlineHit) {
-          await recordProviderTelemetry({ aiOpts, user, provider, model, status: 'cancelled', duration: Date.now() - requestStartedAt, errCount: errs, error: 'cancelled: the other call answered first', absorb: true })
+          await recordProviderTelemetry({ aiOpts, capSent, user, provider, model, status: 'cancelled', duration: Date.now() - requestStartedAt, errCount: errs, error: 'cancelled: the other call answered first', absorb: true })
           return { abort: true, abortMessage: 'The request was cancelled.', cancelled: true, fallbackBlocked: true, provider, model }
         }
         const timedOut = err.name === 'AbortError'
@@ -324,7 +330,7 @@ async function requestFromProvider({ prompts, system, maxSize, userId: askedFor,
         // past today's absorbed ceiling (metering/absorbed.mjs) a failed attempt is not tried again
         if (retryable && !(await absorbedCapReached())) {
           // each retried attempt has its own audit row, and its cost is absorbed before the next is sent
-          const absorbed = await recordProviderTelemetry({ aiOpts, user, provider, model, status: 'retried', duration: Date.now() - requestStartedAt,
+          const absorbed = await recordProviderTelemetry({ aiOpts, capSent, user, provider, model, status: 'retried', duration: Date.now() - requestStartedAt,
             responseStatus, errCount: errs, error: `${timedOut ? 'timeout' : 'network_error'}: ${message} (attempt ${attempt})`, absorb: true })
           if (absorbed.stop) return { abort: true, abortMessage: absorbed.abortMessage, fallbackBlocked: true, provider, model }
           console.warn(
@@ -336,7 +342,7 @@ async function requestFromProvider({ prompts, system, maxSize, userId: askedFor,
           continue
         }
         await recordProviderTelemetry({
-          aiOpts,
+          aiOpts, capSent,
           user,
           provider,
           model,
@@ -384,7 +390,7 @@ async function requestFromProvider({ prompts, system, maxSize, userId: askedFor,
       ) {
         // each retried attempt has its own audit row; a 5xx (or no status) may still have been billed, and that
         // cost (or the usage its body reported) is absorbed before the next attempt is sent
-        const absorbed = await recordProviderTelemetry({ aiOpts, user, provider, model, status: 'retried', duration: Date.now() - requestStartedAt,
+        const absorbed = await recordProviderTelemetry({ aiOpts, capSent, user, provider, model, status: 'retried', duration: Date.now() - requestStartedAt,
           responseStatus, usage: errorUsage, errCount: errs, error: `provider_error: ${errorMessage} (attempt ${attempt})`, absorb: true })
         if (absorbed.stop) return { abort: true, abortMessage: absorbed.abortMessage, fallbackBlocked: true, provider, model }
         console.warn(
@@ -403,7 +409,7 @@ async function requestFromProvider({ prompts, system, maxSize, userId: askedFor,
       }
 
       await recordProviderTelemetry({
-        aiOpts,
+        aiOpts, capSent,
         user,
         provider,
         model,
@@ -468,7 +474,7 @@ async function requestFromProvider({ prompts, system, maxSize, userId: askedFor,
       const maxResponseValidationRetries =
         aiOpts.maxResponseValidationRetries ?? 1
       const charged = await recordProviderTelemetry({
-        aiOpts,
+        aiOpts, capSent,
         user,
         provider,
         model,
@@ -519,7 +525,7 @@ async function requestFromProvider({ prompts, system, maxSize, userId: askedFor,
       })
     ) {
       await recordProviderTelemetry({
-        aiOpts,
+        aiOpts, capSent,
         user,
         provider,
         model,
@@ -549,7 +555,7 @@ async function requestFromProvider({ prompts, system, maxSize, userId: askedFor,
 
     if (!utils.isJSON(jsonString)) {
       const charged = await recordProviderTelemetry({
-        aiOpts,
+        aiOpts, capSent,
         user,
         provider,
         model,
@@ -611,7 +617,7 @@ async function requestFromProvider({ prompts, system, maxSize, userId: askedFor,
         jObject.text.split(' ').length < maxSize - grace)
     ) {
       const charged = await recordProviderTelemetry({
-        aiOpts, user, provider, model, status: 'invalid_length', duration: Date.now() - requestStartedAt, responseStatus, usage, errCount: errs,
+        aiOpts, capSent, user, provider, model, status: 'invalid_length', duration: Date.now() - requestStartedAt, responseStatus, usage, errCount: errs,
       })
       if (charged.stop) return { abort: true, abortMessage: charged.abortMessage, fallbackBlocked: true, provider, model }
       prompts.push(
@@ -636,7 +642,7 @@ async function requestFromProvider({ prompts, system, maxSize, userId: askedFor,
     // })
 
     await recordProviderTelemetry({
-      aiOpts,
+      aiOpts, capSent,
       user,
       provider,
       model,

@@ -36,15 +36,16 @@ const CONNECTION_CAP = 16384
 const tokens = (chars) => Math.ceil(Math.max(0, chars) / CHARS_PER_TOKEN)
 
 /**
- * The answer caps a run's calls are sent with: the feature's (config) within the connection's own. A reasoning model's
- * cap counts its thinking too, so it keeps the connection's (workshop-provider.mjs). connection: the resolved route's.
+ * The answer caps a run's calls are sent with: the feature's (config) within the connection's own, with a reasoning
+ * effort too (workshop-provider.mjs: the cap bounds thinking and answer together), so the hold prices what is sent.
+ * connection: the resolved route's.
  * → { facts, plan, critique }
  */
 export function capsFor(config = CONFIG_DEFAULTS, connections = {}) {
   const c = { ...CONFIG_DEFAULTS, ...config }
   const cap = (connection, wanted) => {
     const own = Number.isFinite(connection?.maxTokens) && connection.maxTokens > 0 ? connection.maxTokens : CONNECTION_CAP
-    return connection?.reasoningEffort ? own : Math.min(own, wanted)
+    return Math.min(own, wanted)
   }
   return { facts: cap(connections.plan, c.factsMaxTokens), plan: cap(connections.plan, c.planMaxTokens), critique: cap(connections.critique, c.critiqueMaxTokens) }
 }
