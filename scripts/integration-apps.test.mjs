@@ -348,7 +348,10 @@ test('a client id is tidied and must have its vendor\'s shape; a secret pasted a
   assert.equal(clientIdProblem('vanta', 'vci_0123abcd'), null)
   assert.match(clientIdProblem('vanta', 'vanta-app'), /starts with vci_/)
   assert.equal(clientIdProblem('vanta', 'vcs_0123abcd'), SECRET_IN_ID)
-  assert.deepEqual(Object.keys(CLIENT_ID_SHAPES).sort(), ['linear', 'microsoft', 'miro', 'slack', 'vanta'])
+  assert.equal(clientIdProblem('canva', 'OC-AaI8JyeJc_eN'), null)
+  assert.match(clientIdProblem('canva', 'canva-app'), /starts with OC-/)
+  assert.equal(clientIdProblem('canva', 'cnvca0123abcd'), SECRET_IN_ID)
+  assert.deepEqual(Object.keys(CLIENT_ID_SHAPES).sort(), ['canva', 'linear', 'microsoft', 'miro', 'slack', 'vanta'])
 
   const { rows, store } = setup()
   await refused(store.set({ actor: ADMIN, provider: 'microsoft', clientId: MS_SECRET }), /looks like a client secret\. Paste it in Client secret instead/, 400)

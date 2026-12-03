@@ -12,7 +12,9 @@ import { CANVA_ADDRESS, CANVA_LIMITS, CANVA_NOT_SET_UP, CANVA_SCOPES, canvaAutho
 import { canvaActions } from '../enterprise/server/canva/actions.mjs'
 import { createCanvaHandoff } from '../enterprise/server/canva-handoff.mjs'
 import { NATIVE_APPS } from '../enterprise/server/native-apps.mjs'
-import { APP_PROVIDERS, VENDOR_CONSOLES } from '../enterprise/server/integration-apps.mjs'
+import { APP_PROVIDERS, EDITABLE_PROVIDERS, VENDOR_CONSOLES, createIntegrationApps } from '../enterprise/server/integration-apps.mjs'
+import { randomBytes } from 'node:crypto'
+import { loadMasterKey } from '../web/app/server/metering/vault.mjs'
 import { credentialKind, createAccountRecords } from '../enterprise/server/credential-accounts.mjs'
 import { clientIdProblem, SECRET_IN_ID } from '../web/app/imports/api/common/integration-client-ids.mjs'
 import { buildTiles, CANVA_NOT_SET_UP as TILE_WORDS } from '../enterprise/common/integrations-overview.mjs'
@@ -39,6 +41,41 @@ test('Canva is a native app an admin enters once (client id and secret), never a
   assert.deepEqual(withCanvaEnv({ canva: { clientId: 'OC-set' } }, { SLATEBOX_CANVA_CLIENT_ID: 'OC-1', SLATEBOX_CANVA_CLIENT_SECRET: 'x' }).canva.clientId, 'OC-set')
   // the sweep keeps a connected person's Canva sign-in (its own account row), never revokes on doubt
   assert.equal(credentialKind(CANVA_ADDRESS), 'canva')
+})
+
+test('Canva\'s app entered in Admin › Integration apps: an OC- client id, its secret sealed, read on the next use with no restart; the environment stays the fallback', async () => {
+  assert.ok(EDITABLE_PROVIDERS.includes('canva'), 'an administrator can enter Canva\'s app')
+  const docs = new Map()
+  const rows = {
+    docs,
+    get: async (id) => (docs.has(id) ? structuredClone(docs.get(id)) : null),
+    all: async () => [...docs.values()].map((doc) => structuredClone(doc)),
+    put: async (id, doc) => void docs.set(id, structuredClone({ ...doc, _id: id })),
+    remove: async (id) => void docs.delete(id),
+  }
+  const env = { SLATEBOX_CANVA_CLIENT_ID: 'OC-fromEnv1', SLATEBOX_CANVA_CLIENT_SECRET: 'cnvca_env_secret' }
+  const clock = { t: Date.parse('2026-12-03T14:00:00Z') }
+  const audited = []
+  const master = loadMasterKey({ SLATEBOX_KEY_ENCRYPTION_KEY: randomBytes(32).toString('base64') })
+  const store = createIntegrationApps({ rows, master, settingsApps: () => withCanvaEnv({}, env), now: () => clock.t, audit: async (entry) => void audited.push(entry), log: { warn() {} } })
+  // nothing entered yet: the environment's app serves
+  assert.deepEqual((await store.apps()).canva, { clientId: 'OC-fromEnv1', clientSecret: 'cnvca_env_secret' })
+  // a secret pasted in the client id field, or an id of the wrong shape, is refused and nothing is stored
+  await assert.rejects(store.set({ actor: { userId: 'root' }, provider: 'canva', clientId: 'cnvca_pasted_secret' }), (error) => error.status === 400 && /Client secret instead/.test(error.message))
+  await assert.rejects(store.set({ actor: { userId: 'root' }, provider: 'canva', clientId: 'my-canva-app', clientSecret: 'cnvca_s' }), (error) => error.status === 400 && /starts with OC-/.test(error.message))
+  assert.equal(docs.size, 0)
+  // entered in Admin: the id as is, the secret sealed (a fingerprint only), audited
+  const row = await store.set({ actor: { userId: 'root' }, provider: 'canva', clientId: 'OC-AaI8JyeJc_eN', clientSecret: 'cnvca_admin_secret_0123456789' })
+  assert.equal(row.clientId, 'OC-AaI8JyeJc_eN')
+  assert.equal(row.source, 'admin')
+  assert.match(row.secretFingerprint, /^sha256:/)
+  assert.ok(!JSON.stringify(docs.get('canva')).includes('cnvca_admin_secret_0123456789'), 'never stored in the clear')
+  assert.equal(audited.at(-1).action, 'connectors.apps.set')
+  // the very next use reads it (no restart, no wait for the cache): Admin wins over the environment
+  assert.deepEqual((await store.apps()).canva, { clientId: 'OC-AaI8JyeJc_eN', clientSecret: 'cnvca_admin_secret_0123456789' })
+  // forgotten in Admin: the environment serves again
+  await store.clear({ actor: { userId: 'root' }, provider: 'canva' })
+  assert.deepEqual((await store.apps()).canva, { clientId: 'OC-fromEnv1', clientSecret: 'cnvca_env_secret' })
 })
 
 test('the sweep keeps a Canva sign-in while its Canva row exists', async () => {

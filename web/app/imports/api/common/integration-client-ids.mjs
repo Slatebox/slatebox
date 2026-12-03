@@ -25,6 +25,10 @@ export const CLIENT_ID_SHAPES = Object.freeze({
     test: /^vci_[A-Za-z0-9_-]{4,200}$/,
     looks: 'a Vanta client id starts with vci_ (the application\'s page in Vanta\'s Developer Console)',
   }),
+  canva: Object.freeze({
+    test: /^OC-[A-Za-z0-9_-]+$/,
+    looks: 'a Canva client id starts with OC- (Developer Portal › Your integrations › the integration › Client ID)',
+  }),
   slack: Object.freeze({
     test: /^\d+\.\d+$/,
     looks: 'a Slack client id is two numbers joined by a dot, such as 1234567890.1234567890 (Basic Information › App Credentials)',
