@@ -15,6 +15,8 @@ import { createRegistryClouds } from '../enterprise/server/recipes/vendors/cloud
 import { liveFromInventory } from '../enterprise/server/recipes/vendors/clouds/registry-shape.mjs'
 import { createCloudsVendor } from '../enterprise/server/recipes/vendors/clouds/index.mjs'
 import { findDrift } from '../enterprise/recipes/github-infrastructure/drift.mjs'
+import { terraformFacts } from '../enterprise/recipes/github-infrastructure/extract.mjs'
+import { buildInfraModel } from '../enterprise/recipes/github-infrastructure/model.mjs'
 import infra from '../enterprise/recipes/github-infrastructure/index.mjs'
 import { manifestFor } from '../enterprise/common/recipes/catalog.mjs'
 import { validateManifest } from '../enterprise/common/recipes/manifest.mjs'
@@ -329,4 +331,125 @@ test('a registry read only ever goes through the providers\' own read-only guard
   assert.equal(out.runs[0].error, undefined)
   assert.ok(sent.length > 0 && sent.every(([method, url]) => method === 'GET' && url.startsWith('https://api.linode.com/v4/')))
   assert.equal(INFRA_PROVIDERS.filter((p) => p.registry).length, 6)
+})
+
+test('what every account or network starts with is never drift: AWS default VPC and "default" security group, Google Cloud default-allow rules, Scaleway defaults', () => {
+  const ran = (id, resources) => liveFromInventory(id, { resources: resources.map((r) => ({ provider: id, region: 'us-east-1', attrs: {}, ...r })), runs: [{ provider: id, partial: false, gaps: 0 }], partialProviders: [] })
+  const aws = ran('aws', [
+    { id: 'vpc-0abc', kind: 'network', name: 'vpc-0abc', attrs: { isDefault: true } },
+    { id: 'sg-1', kind: 'firewall', name: 'default' },
+    { id: 'sg-2', kind: 'firewall', name: 'web-ingress' },
+  ])
+  const gcp = ran('gcp', [{ id: 'fw-1', kind: 'firewall', name: 'default-allow-ssh' }, { id: 'fw-2', kind: 'firewall', name: 'allow-web' }])
+  const scw = ran('scaleway', [
+    { id: 'vpc-1', kind: 'network', name: 'my-vpc', attrs: { is_default: true } },
+    { id: 'sg-3', kind: 'firewall', name: 'Default security group', attrs: { project_default: true } },
+  ])
+  const none = [{ repo: 'acme/ops', resources: [] }]
+  assert.deepEqual(findDrift(none, [aws]).items.map((d) => d.name), ['web-ingress'])
+  assert.deepEqual(findDrift(none, [gcp]).items.map((d) => d.name), ['allow-web'])
+  assert.deepEqual(findDrift(none, [scw]).items, [])
+})
+
+test('a run with a list not read, or other regions than last time, names nothing gone since the last read', async () => {
+  const github = createFakeGithub()
+  github.addRepo('acme/ops', { files: { 'infra/main.tf': 'resource "aws_db_instance" "orders" {\n  identifier = "orders"\n}\n' } })
+  const ledger = memoryLedger()
+  let answer = null
+  const clouds = { list: async () => answer }
+  const runWith = async (live, now, regions) => {
+    answer = live
+    const t = createTestContext({ github, config: { repos: ['acme/ops'], live: [{ provider: 'aws', ...(regions && { regions }) }] }, ledger, now: () => now, vendors: { clouds } })
+    t.ctx.vendor.clouds = clouds
+    await infra.run(t.ctx)
+    return t.log.filter((l) => l.code === 'cloud_changed').map((l) => l.msg)
+  }
+  const res = (list) => list.map(([id, name]) => ({ id, provider: 'aws', kind: 'database', name, region: 'us-east-1', attrs: {} }))
+  const whole = (list) => liveFromInventory('aws', { resources: res(list), runs: [{ provider: 'aws', partial: false, gaps: 0 }], partialProviders: [] })
+  await runWith(whole([['db-1', 'orders'], ['db-2', 'billing']]), Date.parse('2026-12-03T12:00:00Z'))
+  const refused = liveFromInventory('aws', { resources: res([['db-1', 'orders']]), runs: [{ provider: 'aws', partial: false, gaps: 1 }], partialProviders: [] })
+  assert.equal(refused.unread, true)
+  const b = await runWith(refused, Date.parse('2026-12-03T18:00:00Z'))
+  assert.ok(b.every((m) => !/[1-9]\d* gone/.test(m)), `a list not read names nothing gone: ${b}`)
+  assert.equal(ledger.rows.get('live:aws').data.unread, true)
+  await runWith(whole([['db-1', 'orders'], ['db-2', 'billing']]), Date.parse('2026-12-04T00:00:00Z'))
+  const c = await runWith(whole([['db-3', 'eu-orders']]), Date.parse('2026-12-04T06:00:00Z'), ['eu-west-1'])
+  assert.ok(c.every((m) => !/[1-9]\d* gone/.test(m)), `other regions name nothing gone: ${c}`)
+  const d = await runWith(whole([]), Date.parse('2026-12-04T12:00:00Z'), ['eu-west-1'])
+  assert.ok(d.some((m) => /0 new and 1 gone/.test(m)), `the same regions read whole still name what is gone: ${d}`)
+})
+
+test('a scheduled run over all ten, end to end with stubbed clouds: off ones say so, read ones reach the drift board, nothing is written, no key is kept anywhere the run writes', async () => {
+  const github = createFakeGithub()
+  github.addRepo('acme/ops', { files: {
+    'infra/main.tf': 'resource "linode_instance" "web" {\n  label = "web"\n}\nresource "hcloud_server" "api" {\n  name = "api"\n}\nresource "aws_db_instance" "orders" {\n  identifier = "orders"\n}\n',
+    'k8s/checkout.yaml': 'apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: checkout\n  namespace: shop\n',
+  } })
+  const HETZNER_TOKEN = 'h'.repeat(40)
+  const vault = memoryVault()
+  await vault.save({ userId: USER, address: 'infra:linode', kind: 'key', tokens: { accessToken: LINODE_TOKEN } })
+  const { fetch, calls } = recordingFetch((url) => {
+    const path = new URL(url).pathname
+    const data = path === '/v4/linode/instances' ? [{ id: 7, label: 'stray-box', region: 'us-east', status: 'running', type: 'g6-standard-1', ipv4: [] }] : []
+    return new Response(JSON.stringify({ data, page: 1, pages: 1, results: data.length }), { status: 200, headers: { 'content-type': 'application/json' } })
+  })
+  // AWS, Google Cloud and Azure are not set up here; Kubernetes is
+  const registry = createRegistryClouds({ vault: () => vault, fetch: () => fetch, settings: () => ({ infra: { kubernetes: { enabled: true } } }), env: {}, kubernetes: () => k8sService() })
+  const rest = []
+  const vendor = createCloudsVendor({
+    registry,
+    tokenFor: async (u, a) => (a === infraProvider('hetzner').address ? HETZNER_TOKEN : null),
+    saveKey: async () => {}, removeKey: async () => {}, hasCredential: async () => false,
+    mcpSession: async () => { throw Object.assign(new Error('Connect this cloud again.'), { code: 'needs_sign_in' }) },
+    restGet: async (url) => { rest.push(url); return { servers: [{ id: 1, name: 'api', status: 'running', datacenter: { location: { name: 'fsn1' } } }], meta: { pagination: { next_page: null } } } },
+  })
+  const t = createTestContext({ github, config: { repos: ['acme/ops'], live: INFRA_PROVIDER_IDS.map((provider) => ({ provider })) }, ledger: memoryLedger(), now: () => Date.parse('2026-12-03T12:00:00Z') })
+  t.ctx.vendor.clouds = await vendor.session({ ownerId: USER })
+  const out = await infra.run(t.ctx)
+
+  const unanswered = t.log.filter((l) => l.code === 'cloud_unanswered').map((l) => l.msg.split(':')[0]).sort()
+  assert.deepEqual(unanswered, ['aws', 'azure', 'digitalocean', 'gcp', 'ovhcloud', 'scaleway', 'vultr'], 'not set up, not connected: each said, none fails the run')
+  assert.ok(t.log.some((l) => l.code === 'cloud_unanswered' && /^aws: it is not on here yet/.test(l.msg)))
+  assert.ok(calls.length > 0 && calls.every((c) => c.method === 'GET' && c.url.startsWith('https://api.linode.com/v4/')), 'Linode: GETs only')
+  assert.ok(rest.every((u) => u.startsWith('https://api.hetzner.cloud/v1/')), 'Hetzner: its API only')
+
+  const board = out.desired.slates.find((s) => s.role === 'infra-drift')
+  assert.ok(board, 'the drift board')
+  const text = JSON.stringify(board)
+  for (const name of ['stray-box', 'stray-worker', 'orders']) assert.equal(text.includes(name), name !== 'orders', `${name} on the board: ${name !== 'orders'}`)
+  assert.ok(!text.includes('coredns'), 'a cluster\'s own namespaces never count')
+  const drift = findDrift([t.ledger.rows.get('model:acme/ops').data], ['linode', 'hetzner', 'kubernetes'].map((p) => t.ledger.rows.get(`live:${p}`).data))
+  assert.deepEqual(drift.items.map((d) => [d.type, d.provider, d.name]).sort(), [['missing', 'linode', 'web'], ['unmanaged', 'kubernetes', 'stray-worker'], ['unmanaged', 'kubernetes', 'web-nginx'], ['unmanaged', 'linode', 'stray-box']])
+
+  const kept = JSON.stringify({ slates: out.desired, ledger: [...t.ledger.rows.values()], log: t.log, events: t.events })
+  for (const secret of [LINODE_TOKEN, HETZNER_TOKEN]) assert.ok(!kept.includes(secret), 'no key in anything the run keeps')
+})
+
+test('drift matches what AWS, Linode and Scaleway call a declared resource: identifier, label, a Name tag; one they name themselves is matched by any name, never called missing', () => {
+  const tf = [
+    'resource "aws_db_instance" "main" {\n  identifier = "orders-prod"\n}',
+    'resource "aws_instance" "bastion" {\n  instance_type = "t3.micro"\n  tags = {\n    Name = "jump-1"\n  }\n}',
+    'resource "aws_security_group" "web" {\n  description = "web"\n}',
+    'resource "linode_instance" "app" {\n  label = "app-1"\n  region = "us-east"\n}',
+    'resource "scaleway_instance_server" "api" {\n  name = "api-1"\n  zone = "fr-par-1"\n}',
+    'resource "scaleway_rdb_instance" "db" {\n  name = "main-db"\n}',
+  ].join('\n')
+  const blocks = terraformFacts('infra/main.tf', tf).terraform
+  const model = buildInfraModel({ repo: 'acme/ops', facts: { 'infra/main.tf': { terraform: blocks } } })
+  const named = Object.fromEntries(model.resources.filter((r) => r.source === 'tf').map((r) => [r.tfId, [r.provider, r.kind, r.name, r.namePattern ?? null]]))
+  assert.deepEqual(named, {
+    'aws_db_instance.main': ['aws', 'database', 'orders-prod', null],
+    'aws_instance.bastion': ['aws', 'server', 'jump-1', null],
+    'aws_security_group.web': ['aws', 'firewall', 'web', '*'],
+    'linode_instance.app': ['linode', 'server', 'app-1', null],
+    'scaleway_instance_server.api': ['scaleway', 'server', 'api-1', null],
+    'scaleway_rdb_instance.db': ['scaleway', 'database', 'main-db', null],
+  })
+  const ran = (id, resources) => liveFromInventory(id, { resources: resources.map((r) => ({ provider: id, attrs: {}, ...r })), runs: [{ provider: id, partial: false, gaps: 0 }], partialProviders: [] })
+  const live = [
+    ran('aws', [{ id: 'db', kind: 'database', name: 'orders-prod', region: 'us-east-1' }, { id: 'i', kind: 'compute', name: 'jump-1', region: 'us-east-1' }, { id: 'sg', kind: 'firewall', name: 'terraform-20261203', region: 'us-east-1' }]),
+    ran('linode', [{ id: 'l', kind: 'compute', name: 'app-1', region: 'us-east' }]),
+    ran('scaleway', [{ id: 's', kind: 'compute', name: 'api-1', region: 'fr-par-1' }, { id: 'r', kind: 'database', name: 'main-db', region: 'fr-par' }]),
+  ]
+  assert.deepEqual(findDrift([model], live).items, [], 'every declared resource found by the name its cloud shows')
 })

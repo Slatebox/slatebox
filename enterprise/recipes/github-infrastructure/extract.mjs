@@ -39,8 +39,14 @@ export function infraPath(path) {
 
 // the plain attributes that say what and where (never a value that could be a secret)
 // the attributes a resource is named by in its cloud, first found wins (model.mjs labels it so)
-export const TF_NAME_ATTRS = Object.freeze(['name', 'cluster_name', 'bucket', 'domain'])
-const TF_ATTRS = ['name', 'region', 'location', 'zone', 'size', 'server_type', 'plan', 'instance_type', 'machine_type', 'image', 'engine', 'version', 'cluster_name', 'node_count', 'datacenter', 'flavor_name', 'service_name', 'domain', 'bucket', 'project']
+// (Linode names by label; AWS by identifier, cluster_identifier, function_name, cluster_id, replication_group_id)
+export const TF_NAME_ATTRS = Object.freeze(['name', 'cluster_name', 'bucket', 'domain', 'label', 'identifier', 'cluster_identifier', 'function_name', 'cluster_id', 'replication_group_id'])
+const TF_ATTRS = ['name', 'region', 'location', 'zone', 'size', 'server_type', 'plan', 'instance_type', 'machine_type', 'image', 'engine', 'version', 'cluster_name', 'node_count', 'datacenter', 'flavor_name', 'service_name', 'domain', 'bucket', 'project', 'label', 'identifier', 'cluster_identifier', 'function_name', 'cluster_id', 'replication_group_id']
+// clouds that pick a name themselves when Terraform gives none (AWS by its Name tag or an id, Linode and
+// Scaleway a generated one): a block with no name there is matched by any name, never by its own label
+const NAMES_ITSELF = /^(aws|linode|scaleway)_/
+// a "Name" tag: what AWS shows as the name of an instance, a VPC, a subnet
+const nameTag = (body) => body.match(/\btags\s*=\s*\{([^}]*)\}/)?.[1]?.match(/(?:^|[\s,{])"?Name"?\s*=\s*("[^"\n]*"|[^\s,}]+)/)?.[1] ?? null
 
 /** The body of the block whose opening brace is at `open`, by brace depth (strings skipped). */
 function blockBody(text, open) {
@@ -99,6 +105,15 @@ export function terraformFacts(path, text) {
         named = true
         const quoted = v[2].match(/^"(.*)"$/)
         const parts = quoted ? quoted[1].split(/\$\{[^}]*\}/) : null
+        namePattern = parts && parts.every((p) => p === '' || NAME.test(p)) ? parts.join('*').replace(/\*+/g, '*') : '*'
+      }
+    }
+    if (!named && m[1] === 'resource' && NAMES_ITSELF.test(m[2])) {
+      const tag = nameTag(body)
+      const quoted = tag?.match(/^"(.*)"$/)?.[1] ?? null
+      if (quoted !== null && !quoted.includes('$') && plain(quoted)) attrs.name = quoted
+      else {
+        const parts = quoted !== null ? quoted.split(/\$\{[^}]*\}/) : null
         namePattern = parts && parts.every((p) => p === '' || NAME.test(p)) ? parts.join('*').replace(/\*+/g, '*') : '*'
       }
     }

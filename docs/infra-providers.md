@@ -88,3 +88,11 @@ here yet". Google Cloud and Azure also need their connect page (not built yet) b
 connect them; their runs and drift are wired and wait for the sign-in.
 
 Linode and Scaleway need nothing from the owner: the customer makes a read-only token.
+
+Drift with these clouds compares a declared resource by the name its cloud shows: `name`, or Linode's
+`label`, or AWS's `identifier`, `cluster_identifier`, `function_name`, `cluster_id`,
+`replication_group_id`, or its `Name` tag. An AWS, Linode or Scaleway block with no name there is
+named by the cloud, so it matches any name and is never called missing. What every account or network
+starts with (an AWS default VPC and its `default` security group, Google Cloud's `default-allow-*`
+rules, Scaleway's default VPC and security group) is never drift. A run with a list it could not read,
+or other regions than last time, never counts resources as gone since the last read.

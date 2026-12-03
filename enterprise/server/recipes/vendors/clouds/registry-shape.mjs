@@ -13,7 +13,10 @@
 //   - Kubernetes: its reporter shows what one cluster runs, and a repository's manifest may be for another
 //     cluster, so its workloads are never called missing; only "running, not in any repository"
 // What a cloud makes on its own for something else is marked auto (never drift): a managed cluster's nodes,
-// node pools, the volumes and load balancers it asks for, a cluster's own system namespaces.
+// node pools, the volumes and load balancers it asks for, a cluster's own system namespaces, and what every
+// account or network starts with (an AWS default VPC and its "default" security group, Google Cloud's
+// default-allow rules, Scaleway's default VPC and security group).
+// A run with lists not read at all (gaps) is marked unread: what it did not list is never counted as gone.
 import { infraProvider } from '../../../../common/recipes/infra-providers.mjs'
 import { madeByCloud } from './read.mjs'
 
@@ -33,6 +36,10 @@ const clean = (v) => {
   return SAFE.test(t) ? t : null
 }
 const SIGN_IN = /needs_sign_in|signed_out|sign_in|not_connected|unauthorized|401/i
+// what an account or network starts with: flagged default by the cloud, AWS's reserved "default" security
+// group (and any network named default), Google Cloud's rules on its default network
+const startsWith = (providerId, kind, name, attrs) => attrs.isDefault === true || attrs.is_default === true || attrs.project_default === true
+  || /^default$/i.test(name) || (providerId === 'gcp' && kind === 'firewall' && /^default-allow-/i.test(name))
 
 /**
  * inv: inventoryAll's answer ({ resources, runs, partialProviders }) for one provider's connections.
@@ -65,7 +72,7 @@ export function liveFromInventory(providerId, inv = {}, { regions = [] } = {}) {
     const ns = k8s ? clean(parent?.kind === 'namespace' ? parent.name : null) : null
     const auto = k8s
       ? Boolean(ns && SYSTEM_NS.test(ns))
-      : NODE_NAME.test(name) || ['nodePool', 'cluster'].includes(parent?.kind) || madeByCloud({ name, tags: attrs.tags, labels: attrs.labels })
+      : NODE_NAME.test(name) || ['nodePool', 'cluster'].includes(parent?.kind) || madeByCloud({ name, tags: attrs.tags, labels: attrs.labels }) || startsWith(providerId, kind, name, attrs)
     resources.push({
       id: typeof r.id === 'string' && /^[\x21-\x7e]{1,300}$/.test(r.id) ? r.id : name, kind, name, region: clean(r.region), status: clean(attrs.status ?? attrs.state),
       ...(ns && { ns }), ...(auto && { auto: true }),
@@ -83,6 +90,7 @@ export function liveFromInventory(providerId, inv = {}, { regions = [] } = {}) {
     // is then never called missing (drift.mjs)
     ...(scoped && { regions: asked.length ? [...asked] : [...(p?.defaultRegions || [])], regionScoped: true }),
     ...(partialRun && { partialRun: true }),
+    ...(gaps && !partialRun && { unread: true }),
     resources,
     notes: runs.flatMap((r) => r.notes || []).slice(0, 10),
   }

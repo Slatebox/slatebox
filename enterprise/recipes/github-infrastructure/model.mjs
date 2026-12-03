@@ -12,6 +12,7 @@
 import { roleOf } from '/imports/api/common/architecture/roles.mjs'
 import { kindOf } from '/imports/api/common/architecture/extract/kinds.mjs'
 import { BAND_OF, ROLE_OF, tfResource } from './resources.mjs'
+import { TF_NAME_ATTRS } from './extract.mjs'
 
 const ENV_WORDS = /^(prod|production|staging|stage|stg|preprod|uat|qa|test|testing|dev|development|preview|sandbox|demo)$/i
 const ENV_FOLDERS = /^(envs?|environments?|stages?|live|overlays|workspaces?)$/i
@@ -56,7 +57,7 @@ export function buildInfraModel({ repo, sha = null, facts }) {
     if (env) envs.add(env)
     const key = `res:${repo}:${id}`
     if (resources.has(key)) continue
-    const label = b.attrs?.name || b.attrs?.cluster_name || b.attrs?.bucket || b.attrs?.domain || b.name
+    const label = TF_NAME_ATTRS.map((a) => b.attrs?.[a]).find(Boolean) || b.name
     const r = {
       key, source: 'tf', type: b.type, tfId: b.id, name: label, tfName: b.name, kind: what.kind, band: BAND_OF[what.kind] || 'other',
       role: what.role, provider: what.provider, icon: what.icon, env, file: b.file,

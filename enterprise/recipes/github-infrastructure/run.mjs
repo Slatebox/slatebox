@@ -30,12 +30,18 @@ function reposOf(trigger, config) {
 }
 
 // What changed in a cloud since its last answer, by resource id. A run that read only part of it (a cap, a
-// list that failed for a passing reason: the registry's partialProviders) names nothing gone.
+// list that failed for a passing reason: the registry's partialProviders; a list not read at all: unread),
+// or other regions than last time, names nothing gone; nor anything of a kind either read may not have
+// listed whole (partial; Kubernetes marks its kinds partial for drift only, so not there).
+const asked = (row) => JSON.stringify(row.asked ?? row.regions ?? [])
 function liveChanges(before, after) {
   if (!before?.ok || !after?.ok) return null
   const was = new Set((before.resources || []).map((r) => r.id))
   const now = new Set((after.resources || []).map((r) => r.id))
-  return { added: [...now].filter((id) => !was.has(id)).length, gone: after.partialRun || before.partialRun ? 0 : [...was].filter((id) => !now.has(id)).length }
+  const added = [...now].filter((id) => !was.has(id)).length
+  if (after.partialRun || before.partialRun || after.unread || before.unread || asked(before) !== asked(after)) return { added, gone: 0 }
+  const unsure = after.provider === 'kubernetes' ? new Set() : new Set([...(before.partial || []), ...(after.partial || [])])
+  return { added, gone: (before.resources || []).filter((r) => !now.has(r.id) && !unsure.has(r.kind)).length }
 }
 
 const resourceKeys = (m) => (m?.resources || []).map((r) => r.key).sort().join('\n')
@@ -75,10 +81,10 @@ async function readClouds(ctx, config, { fresh }) {
     const row = {
       provider: entry.provider, ok: true, at: ctx.now(), regions: answer.regions || entry.regions || [], kinds: answer.kinds || [], partial: [...new Set([...(answer.partial || []), ...cut])], resources: keptNow,
       // asked for: the regions (kept apart from what a cloud read when none is picked), whether it reads only some, whether this run read only part
-      asked: entry.regions || [], ...(answer.regionScoped && { regionScoped: true }), ...((answer.partialRun || cut.length) && { partialRun: true }),
+      asked: entry.regions || [], ...(answer.regionScoped && { regionScoped: true }), ...((answer.partialRun || cut.length) && { partialRun: true }), ...(answer.unread && { unread: true }),
     }
     const changed = liveChanges(kept, row)
-    if (changed && (changed.added || changed.gone)) ctx.log('info', 'cloud_changed', `${entry.provider}: ${changed.added} new and ${changed.gone} gone since the last read${row.partialRun ? ' (only part of it was read this time, so nothing is called gone)' : ''}`)
+    if (changed && (changed.added || changed.gone)) ctx.log('info', 'cloud_changed', `${entry.provider}: ${changed.added} new and ${changed.gone} gone since the last read${row.partialRun || row.unread ? ' (only part of it was read this time, so nothing is called gone)' : ''}`)
     for (const note of (answer.notes || []).slice(0, 3)) ctx.log('info', 'cloud_note', `${entry.provider}: ${`${note}`.slice(0, 200)}`)
     await ctx.ledger.upsert([{ key: `live:${entry.provider}`, kind: 'live', data: row }])
     out.push(row)
