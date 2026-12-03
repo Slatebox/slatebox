@@ -131,7 +131,9 @@ export default function MessagesMenu({ variant = 'button', onOpen, onFollow }) {
         transformOrigin={{ vertical: 'top', horizontal: variant === 'row' ? 'left' : 'right' }}
         slotProps={{ paper: { role: 'dialog', 'aria-label': 'Notifications',
           sx: { width: 360, maxWidth: 'calc(100vw - 24px)', maxHeight: '70dvh', mt: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden' } } }}>
-        <Box data-notifications-header="" sx={{ flex: 'none', display: 'flex', alignItems: 'center', gap: 1, px: 2, pt: 1, pb: .5,
+        {/* wraps on a narrow phone (320px: the paper is 296px), so the button moves under the count
+            instead of being cut off by the paper's overflow: hidden */}
+        <Box data-notifications-header="" sx={{ flex: 'none', display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 1, rowGap: .25, px: 2, pt: 1, pb: .5,
           borderBottom: 1, borderColor: 'divider' }}>
           <Typography component="h2" variant="overline" ref={heading} tabIndex={-1} sx={{ fontWeight: 700, outline: 'none' }}>Notifications</Typography>
           {unread > 0 && <Typography variant="caption" sx={{ color: 'text.secondary' }}>{unread} unread</Typography>}

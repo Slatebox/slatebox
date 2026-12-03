@@ -176,6 +176,9 @@ test('the bell: Mark all as read sits in the header beside the unread count, bef
   // only the list scrolls: the paper does not, so the header cannot scroll away
   assert.match(source, /overflow: 'hidden'/)
   assert.match(source, /overflowY: 'auto'/)
+  // a 320px phone: the header wraps (the button moves under the count) instead of clipping the button
+  const headerBox = source.slice(header, source.indexOf('>', header))
+  assert.match(headerBox, /flexWrap: 'wrap'/)
   // keyboard: a real button; focus goes to the heading once it is gone, and a status line says so
   assert.match(source, /<Button size="small" onClick=\{markAllRead\}/)
   assert.match(source, /ref=\{heading\} tabIndex=\{-1\}/)
