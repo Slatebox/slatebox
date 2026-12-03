@@ -533,6 +533,8 @@ export function startConnectors({ via = null, isUnlocked = () => true } = {}) {
   const claims = {}
   const drops = {}
   const refusals = {}
+  // Try again on the callback page after a Cancel on the vendor's page: Connect once more, the same way.
+  const restarts = {}
   const signIn = createSignIn({
     flows: flowsStore,
     clients: clientsStore,
@@ -547,6 +549,7 @@ export function startConnectors({ via = null, isUnlocked = () => true } = {}) {
     drops,
     // Zoom App Marketplace's own Add button sends a code with no state (zoom-install.mjs)
     stateless: ['zoom'],
+    restarts,
     refusals,
   })
   // Adding Slatebox from Zoom's side: the listing's Direct Install URL, or its Add button (no state).
@@ -632,6 +635,7 @@ export function startConnectors({ via = null, isUnlocked = () => true } = {}) {
     audit: (entry) => console.log('[slack]', JSON.stringify({ ...entry, at: new Date().toISOString() })),
   })
   natives.slack = (flow, code) => slackService.finishInstall(flow, code)
+  restarts.slack = (principal) => slackService.connect(principal)
   claims.slack = (flow, userId, held) => slackService.keepInstall(flow, userId, held)
   drops.slack = (held) => slackService.dropInstall(held)
   // Linear, for recipes (its API, not its MCP server): Linear's own hosts only, no redirects.
@@ -645,6 +649,7 @@ export function startConnectors({ via = null, isUnlocked = () => true } = {}) {
     audit: (entry) => console.log('[linear]', JSON.stringify({ ...entry, at: new Date().toISOString() })),
   })
   natives.linear = (flow, code) => linearService.finishInstall(flow, code)
+  restarts.linear = (principal) => linearService.connect(principal)
   // Synced work cards: a board's cards as live Linear issues, both ways (./synced-cards).
   const syncedCards = startSyncedCards({ vault, linear: { fetch: linearFetch, accounts: linearAccountsStore } })
   // Import from Miro (its REST API, not its MCP server): Miro's own hosts only, no redirects.
@@ -663,6 +668,7 @@ export function startConnectors({ via = null, isUnlocked = () => true } = {}) {
     audit: (entry) => console.log('[miro]', JSON.stringify({ ...entry, at: new Date().toISOString() })),
   })
   natives.miro = (flow, code) => miroService.finishInstall(flow, code)
+  restarts.miro = (principal) => miroService.connect(principal)
   // Canva (its Connect API, not its hosted MCP server, which refuses Slatebox's address): Canva's own
   // hosts only, no redirects. Uploads carry a PowerPoint file or an SVG; Canva's answers are small.
   const canvaFetch = canvaOnlyFetch(createMcpFetch({ devOrigins: settings.devOrigins, userAgent: settings.userAgent, methods: ['GET', 'POST'], maxRedirects: 0, maxBytes: 1024 * 1024, timeoutMs: 60000 }), { devOrigins: settings.devOrigins })
@@ -676,6 +682,7 @@ export function startConnectors({ via = null, isUnlocked = () => true } = {}) {
     audit: (entry) => console.log('[canva]', JSON.stringify({ ...entry, at: new Date().toISOString() })),
   })
   natives.canva = (flow, code, extra) => canvaService.finishInstall(flow, code, extra)
+  restarts.canva = (principal) => canvaService.connect(principal)
   // Vanta, for evidence (its Build Integrations API): Vanta's API hosts only, no redirects; an
   // upload carries a signed-off version's PDF (at most 20 MB, server/evidence/bundles.mjs).
   const vantaFetch = vantaOnlyFetch(createMcpFetch({ devOrigins: settings.devOrigins, userAgent: settings.userAgent, methods: ['POST'], maxRedirects: 0, maxBytes: 256 * 1024, timeoutMs: 60000 }), { devOrigins: settings.devOrigins })
@@ -691,6 +698,7 @@ export function startConnectors({ via = null, isUnlocked = () => true } = {}) {
     record: (entry) => activityLog.record(entry),
   })
   natives.vanta = (flow, code) => vantaService.finishInstall(flow, code)
+  restarts.vanta = (principal) => vantaService.connect(principal)
   // Miro answered the sign-in with an error (installs turned off by a team admin, an Enterprise allowlist,
   // or Cancel): plain words naming where the admin allows the app; Miro's error code goes to the log only.
   refusals.miro = (query) => {
@@ -726,6 +734,7 @@ export function startConnectors({ via = null, isUnlocked = () => true } = {}) {
     audit: (entry) => console.log('[evidence]', JSON.stringify({ ...entry, at: new Date().toISOString() })),
   })
   natives.thoropass = (flow, code, extra) => evidenceService.finishInstall(flow, code, extra)
+  restarts.thoropass = (principal) => evidenceService.connect(principal, { destination: 'thoropass' })
   // The Drive and Slack agents are native sessions beside the MCP one: the same service asks them all.
   const nativeSession = (address) => (address === GOOGLE_ADDRESS ? googleService.driveSession : address === SLACK_ADDRESS ? slackService.slackSession : null)
   const session = {

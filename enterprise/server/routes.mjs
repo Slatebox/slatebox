@@ -23,6 +23,10 @@
 //                                     only an install with no owner, tied to this browser's cookie;
 //                                     a 302 to Slack's own Allow page. Nobody's account is involved
 //                                     until that same browser, signed in, claims it
+//   POST /connectors/oauth/again      Try again, from the callback page after a Cancel on the
+//                                     provider's page (the login token this browser holds, in a
+//                                     header): a new flow for the canceled one's owner, tied to this
+//                                     browser, answering the provider's sign-in address
 //   GET /connectors/oauth/claim?flow= for the install's own browser (its cookie): which workspace
 //                                     the held install is, so the page asks before it claims
 //   POST /connectors/oauth/claim      from the signed-in page (its login token in a header, the
@@ -30,7 +34,7 @@
 // Pages carry no third-party content, a strict Content-Security-Policy with a nonce for their one
 // script, no referrer and no caching. Nothing the outside server sent is ever echoed.
 import { randomBytes } from 'node:crypto'
-import { CALLBACK_PATH, CLIENT_DOCUMENT_PATH, clientDocument, START_PATH } from './oauth.mjs'
+import { AGAIN_PATH, CALLBACK_PATH, CLIENT_DOCUMENT_PATH, clientDocument, START_PATH } from './oauth.mjs'
 import { INSTALL_LIMITS } from './signin.mjs'
 import { WIZARD_RETURN } from './recipes/install-return.mjs'
 
@@ -38,6 +42,7 @@ export const COOKIE_PREFIX = 'sb_agent_signin_'
 export const CHANNEL = 'slatebox-agent-sign-in'
 export const INSTALL_PATHS = Object.freeze({ slack: '/connectors/oauth/install/slack', zoom: '/connectors/oauth/install/zoom' })
 export const CLAIM_PATH = '/connectors/oauth/claim'
+const AGAIN_FAILED = 'That didn\'t start. Go back to Integrations and connect again.'
 // where an install begun at the vendor finishes, in the app (signed in, or after signing in)
 export const INSTALLED_PAGE = Object.freeze({ slack: '/integrations/slack/installed', zoom: '/integrations/zoom/installed' })
 
@@ -63,22 +68,40 @@ function noStore(res) {
   res.setHeader('X-Frame-Options', 'DENY')
 }
 
-/** The small page the popup shows at the end (or on a refusal). message is always Slatebox's own words. */
-export function resultPage({ ok, title, message, flowId = null, code = null }) {
+/** The calm words for a Cancel on the provider's page (provider: Slatebox's own name for it). */
+export const canceledMessage = (provider) => `You canceled connecting ${provider || 'this agent'}. Nothing was changed.`
+
+/**
+ * The small page the popup shows at the end (or on a refusal). message is always Slatebox's own words.
+ * canceled: { again } for a Cancel on the provider's page: Try again (only when again: it restarts the
+ * connect here) and Back to Integrations in place of the bare refusal.
+ */
+export function resultPage({ ok, title, message, flowId = null, code = null, canceled = null }) {
   const nonce = randomBytes(16).toString('base64')
   const payload = JSON.stringify({ type: 'agent-sign-in', ok: Boolean(ok), flowId, code }).replace(/</g, '\\u003c')
+  const again = Boolean(canceled?.again && flowId)
+  const controls = canceled
+    ? `<div class="row">${again ? '<button type="button" id="again" class="primary" data-sign-in-again="">Try again</button>' : ''}<a href="/integrations" data-sign-in-integrations="">Back to Integrations</a></div><p id="note" role="status"></p>`
+    : '<button type="button" id="close">Close this window</button>'
+  // Try again: the new flow is made for the person this browser is signed in as (its login token, read
+  // here, sent in a header as the walkthrough sends it), and this window goes on to the provider.
+  const againScript = again
+    ? `var t=document.getElementById('again'),n=document.getElementById('note');t.addEventListener('click',function(){t.disabled=true;n.textContent='';var k='';try{k=localStorage.getItem('Meteor.loginToken')||''}catch(e){}
+fetch(${JSON.stringify(AGAIN_PATH)},{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json','X-Slatebox-Login-Token':k},body:JSON.stringify({flow:m.flowId})}).then(function(r){return r.json().catch(function(){return {}}).then(function(b){if(!r.ok||typeof b.authorizeUrl!=='string')throw b;location.replace(b.authorizeUrl)})}).catch(function(b){t.disabled=false;n.textContent=(b&&typeof b.message==='string'&&b.message)||${JSON.stringify(AGAIN_FAILED)}})});`
+    : ''
   const html = `<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${escapeHtml(title)} · Slatebox</title>
-<style>body{font:16px/1.5 system-ui,sans-serif;margin:0;display:grid;place-items:center;min-height:100vh;background:#f6f7f9;color:#1d2330}main{max-width:420px;padding:32px;background:#fff;border-radius:12px;box-shadow:0 2px 12px rgba(0,0,0,.08)}h1{font-size:20px;margin:0 0 8px}p{margin:0 0 16px}button{font:inherit;padding:8px 16px;border-radius:8px;border:1px solid #c6cbd4;background:#fff;cursor:pointer}</style>
-</head><body><main data-agent-sign-in="${ok ? 'done' : 'failed'}"><h1>${escapeHtml(title)}</h1><p>${escapeHtml(message)}</p><button type="button" id="close">Close this window</button></main>
+<style>body{font:16px/1.5 system-ui,sans-serif;margin:0;display:grid;place-items:center;min-height:100vh;background:#f6f7f9;color:#1d2330}main{max-width:420px;padding:32px;background:#fff;border-radius:12px;box-shadow:0 2px 12px rgba(0,0,0,.08)}h1{font-size:20px;margin:0 0 8px}p{margin:0 0 16px}button{font:inherit;padding:8px 16px;border-radius:8px;border:1px solid #c6cbd4;background:#fff;cursor:pointer}.row{display:flex;gap:16px;align-items:center;flex-wrap:wrap}.primary{background:#1d2330;color:#fff;border-color:#1d2330}.primary:disabled{opacity:.6;cursor:default}a{color:#2453c7}#note:empty{display:none}#note{margin:16px 0 0}</style>
+</head><body><main data-agent-sign-in="${ok ? 'done' : 'failed'}"><h1>${escapeHtml(title)}</h1><p>${escapeHtml(message)}</p>${controls}</main>
 <script nonce="${nonce}">
 (function(){var m=${payload};try{var c=new BroadcastChannel(${JSON.stringify(CHANNEL)});c.postMessage(m);c.close()}catch(e){}
 try{localStorage.setItem(${JSON.stringify(CHANNEL)},JSON.stringify(Object.assign({at:Date.now()},m)))}catch(e){}
-document.getElementById('close').addEventListener('click',function(){window.close()});
+var x=document.getElementById('close');if(x)x.addEventListener('click',function(){window.close()});
+${againScript}
 if(m.ok){setTimeout(function(){window.close()},1200)}})();
 </script></body></html>`
-  return { html, csp: `default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${nonce}'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'` }
+  return { html, csp: `default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${nonce}'; ${again ? "connect-src 'self'; " : ''}base-uri 'none'; form-action 'none'; frame-ancestors 'none'` }
 }
 
 function sendPage(res, status, page) {
@@ -201,8 +224,30 @@ export function signInRoutes({ signIn, origin, userFor = async () => null, perso
         if (result.ok) {
           return sendPage(res, 200, resultPage({ ok: true, title: 'Signed in', message: `You're signed in to ${result.host}. You can close this window and go back to your slate.`, flowId: result.flowId }))
         }
-        const title = result.code === 'cancelled' ? 'Sign-in was canceled' : 'Sign-in didn\'t finish'
-        return sendPage(res, 400, resultPage({ ok: false, title, message: result.message, flowId: result.flowId, code: result.code }))
+        // A Cancel on the provider's page is the person's choice, not a failure: calm words, Try again, Back to Integrations.
+        if (result.code === 'cancelled') {
+          return sendPage(res, 400, resultPage({ ok: false, title: 'Sign-in was canceled', message: canceledMessage(result.provider), flowId: result.flowId, code: result.code, canceled: { again: Boolean(result.again) } }))
+        }
+        return sendPage(res, 400, resultPage({ ok: false, title: 'Sign-in didn\'t finish', message: result.message, flowId: result.flowId, code: result.code }))
+      },
+    },
+    {
+      method: 'POST',
+      path: AGAIN_PATH,
+      async handler(req, res) {
+        noStore(res)
+        try {
+          // a person only (a guest connects nothing): the same rule Connect has
+          const userId = await personFor(req).catch(() => null)
+          const { authorizeUrl, binding, flowId } = await signIn().again({ userId, flowId: typeof req.body?.flow === 'string' ? req.body.flow : '' })
+          res.setHeader('Set-Cookie', cookie(flowId, binding, 600))
+          log({ kind: 'sign_in_again', ok: true })
+          res.status(200).json({ authorizeUrl })
+        } catch (error) {
+          const code = typeof error?.code === 'string' ? error.code : 'error'
+          log({ kind: 'sign_in_again', ok: false, code })
+          res.status(code === 'signed_out' ? 401 : 400).json({ error: code, message: error?.code && error.message ? error.message : AGAIN_FAILED })
+        }
       },
     },
     ...Object.entries(INSTALL_PATHS).filter(([kind]) => typeof installers[kind] === 'function').map(([kind, path]) => ({

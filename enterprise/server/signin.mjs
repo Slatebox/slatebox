@@ -16,6 +16,9 @@
 //           browser must be the one that began, and the one that began must be the flow's owner, `iss` is checked, the code is exchanged with the
 //           verifier and the resource, and the tokens go into the vault (credentials.mjs)
 //   status  the walkthrough's poll: pending, done or failed (with plain words)
+//   again   Try again on the callback page after a Cancel on the provider's page (POST, from that page,
+//           with the login token this browser holds): only the owner of a canceled native flow, once;
+//           restarts[kind] makes a new flow the way Connect does, and it is begun for this browser
 //   startNative  a native integration's own sign-in (Slack's OAuth v2): the same flow, state,
 //           binding cookie and callback, with no MCP discovery; its callback hands the code to the
 //           integration's own finisher (natives[kind]) instead of exchanging it here
@@ -53,6 +56,8 @@ const fail = (code, message) => {
 }
 
 export const FLOW_ID = /^f[A-Za-z0-9_-]{20,64}$/
+// The native integrations' names, as the callback page says them ("You canceled connecting Canva.")
+export const PROVIDER_NAMES = Object.freeze({ canva: 'Canva', google: 'Google', linear: 'Linear', miro: 'Miro', slack: 'Slack', thoropass: 'Thoropass', vanta: 'Vanta', zoom: 'Zoom' })
 // A held install: claimed within claimMinutes of the vendor's Allow, else revoked; the flow row goes
 // after keepMinutes (its TTL).
 export const INSTALL_LIMITS = Object.freeze({ claimMinutes: 30, keepMinutes: 60 })
@@ -96,7 +101,7 @@ export async function probe(address, fetch) {
 //   person's (Slack's keepInstall); drops: { [kind]: async (held) -> void }: gives an unclaimed one back.
 // flows (installs): heldDue(at) -> [flow] (held, not claimed, claimBy passed)
 // stateless: the kinds whose install may reach the callback with a code and no state (['zoom']).
-export function createSignIn({ flows, clients, vault, master, fetch, apps = () => ({}), origin, devOrigins = [], natives = {}, claims = {}, drops = {}, refusals = {}, stateless = [], now = Date.now, random = randomBytes }) {
+export function createSignIn({ flows, clients, vault, master, fetch, apps = () => ({}), origin, devOrigins = [], natives = {}, claims = {}, drops = {}, refusals = {}, restarts = {}, stateless = [], now = Date.now, random = randomBytes }) {
   const sealed = (owner, text) => seal({ master, owner, plaintext: text })
   const opened = (owner, cipher) => open({ master, owner, cipher })
   const flowOwner = (flow) => ({ ownerType: 'mcp-flow', ownerId: flow.userId, provider: flow._id })
@@ -441,7 +446,38 @@ export function createSignIn({ flows, clients, vault, master, fetch, apps = () =
     const code = error instanceof SignInProblem ? error.code : 'token_failed'
     const message = error instanceof SignInProblem ? error.message : 'Sign-in didn\'t finish. Try again.'
     if (flow) await flows.update(flow._id, { status: 'failed', code, message, verifier: null, clientSecret: null }).catch(() => {})
-    return { ok: false, flowId: flow?._id || null, code, message, ...(flow?.returnTo && { returnTo: flow.returnTo, kind: flow.kind }) }
+    return {
+      ok: false, flowId: flow?._id || null, code, message, ...(flow?.returnTo && { returnTo: flow.returnTo, kind: flow.kind }),
+      // a Cancel on the provider's page: whom it was for, and whether Try again can restart it here
+      ...(flow && code === 'cancelled' && { provider: providerName(flow), again: Boolean(flow.userId && flow.kind && typeof restarts[flow.kind] === 'function') }),
+    }
+  }
+
+  /** Who a flow was connecting, in words (a native kind's name, a known provider's, or the agent's host). */
+  function providerName(flow) {
+    if (flow.kind && flow.kind !== 'mcp') return PROVIDER_NAMES[flow.kind] || flow.kind.charAt(0).toUpperCase() + flow.kind.slice(1)
+    const known = flow.issuer ? knownProvider(flow.issuer) : null
+    if (known && KNOWN_PROVIDERS[known]?.name) return KNOWN_PROVIDERS[known].name
+    try {
+      return new URL(flow.address).host || 'this agent'
+    } catch {
+      return 'this agent'
+    }
+  }
+
+  /**
+   * Try again after a Cancel on the provider's page: a new flow made the way Connect makes it
+   * (restarts[kind]), begun at once for this browser. Only the canceled flow's owner, once.
+   * → { authorizeUrl, binding, flowId } (the new flow's)
+   */
+  async function again({ userId, flowId }) {
+    if (!userId) fail('signed_out', 'Sign in to Slatebox in this browser, then connect again from Integrations.')
+    const old = typeof flowId === 'string' && FLOW_ID.test(flowId) ? await flows.get(flowId) : null
+    // Someone else's flow looks exactly like a missing one.
+    if (!old || old.userId !== userId || old.status !== 'failed' || old.code !== 'cancelled' || typeof restarts[old.kind] !== 'function') fail('unverified', 'Connect again from Integrations.')
+    if (!(await flows.claim(flowId, 'failed', { status: 'retried' }))) fail('unverified', 'Connect again from Integrations.')
+    const started = await restarts[old.kind]({ kind: 'person', userId })
+    return begin({ flowId: started.flowId, userId })
   }
 
   /**
@@ -515,11 +551,12 @@ export function createSignIn({ flows, clients, vault, master, fetch, apps = () =
     if (!flow || flow.userId !== userId) return { status: 'unknown', message: 'Start the sign-in again.' }
     if (flow.status === 'done') return { status: 'done' }
     if (flow.status === 'failed') return { status: 'failed', code: flow.code, message: flow.message }
+    if (flow.status === 'retried') return { status: 'failed', code: 'cancelled', message: 'Sign-in was canceled.' }
     if (now() > new Date(flow.expiresAt).getTime()) return { status: 'failed', code: 'expired', message: 'That sign-in took too long. Sign in again.' }
     return { status: 'pending', opened: flow.status !== 'created' }
   }
 
-  return { plan, start, startNative, startInstall, holdStateless, claimInstall, previewInstall, sweepInstalls, begin, finish, status }
+  return { plan, start, startNative, startInstall, holdStateless, claimInstall, previewInstall, sweepInstalls, begin, finish, again, status }
 }
 
 export { parseChallenge }

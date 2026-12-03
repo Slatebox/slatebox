@@ -29,6 +29,8 @@ export const SCOPE_WRONG = (vendor) => `${vendor} granted more access than Slate
 
 export const CALLBACK_PATH = '/connectors/oauth/callback'
 export const START_PATH = '/connectors/oauth/start'
+// Try again, from the callback page after a Cancel on the provider's page (routes.mjs)
+export const AGAIN_PATH = '/connectors/oauth/again'
 export const CLIENT_DOCUMENT_PATH = '/oauth/mcp-client.json'
 export const OAUTH_LIMITS = Object.freeze({ flowMinutes: 10, metadataChars: 64 * 1024, tokenChars: 8192, scopes: 24, scopeChars: 1000 })
 
@@ -557,6 +559,23 @@ export function authorizationUrl({ server, clientId, redirectUri, challenge, sta
   return url.href
 }
 
+// The person said no on the provider's own page (Cancel, Deny): RFC 6749's access_denied, the codes a
+// few providers use instead, or a description that says the user canceled or denied it. Only ever an
+// answer with no code, and never a server-side failure. The provider's words are read, never shown.
+const DENIAL_ERRORS = new Set(['access_denied', 'user_denied', 'user_cancelled', 'user_canceled', 'cancelled', 'canceled', 'consent_denied', 'consent_declined', 'user_declined', 'declined', 'denied'])
+const NOT_DENIAL_ERRORS = new Set(['server_error', 'temporarily_unavailable', 'invalid_scope', 'invalid_client', 'unsupported_response_type'])
+const DENIAL_WORDS = /\b(user|person|you)\b[^.]{0,60}\b(cancel\w*|denied|declined|rejected)\b|\b(cancel\w*|denied|declined|rejected)\b[^.]{0,30}\bby (the )?(user|person)\b/i
+
+/** Whether the callback's query is the provider saying the person canceled (as opposed to a failure). */
+export function isDenial(query = {}) {
+  if (typeof query.error !== 'string' || !query.error) return false
+  if (typeof query.code === 'string' && query.code) return false
+  const error = query.error.toLowerCase()
+  if (DENIAL_ERRORS.has(error)) return true
+  if (NOT_DENIAL_ERRORS.has(error)) return false
+  return typeof query.error_description === 'string' && DENIAL_WORDS.test(query.error_description.slice(0, 500))
+}
+
 /**
  * Step 7: the callback's query, checked against the flow it claims. Returns { code } or throws.
  * flow: { issuer, issParameter, expiresAt }. The state was already matched (single use) by the caller.
@@ -569,7 +588,7 @@ export function checkCallback(query, flow, now = Date.now()) {
   if (iss !== null && iss !== flow.issuer && !(flow.metadataIssuer && iss === flow.metadataIssuer)) fail('unverified', UNVERIFIED)
   if (iss === null && flow.issParameter) fail('unverified', UNVERIFIED)
   if (typeof query.error === 'string') {
-    if (query.error === 'access_denied') fail('cancelled', 'Sign-in was canceled.')
+    if (isDenial(query)) fail('cancelled', 'Sign-in was canceled.')
     fail('denied', 'The server didn\'t finish the sign-in. Try again.')
   }
   if (typeof query.code !== 'string' || !query.code || query.code.length > 2000) fail('unverified', UNVERIFIED)
