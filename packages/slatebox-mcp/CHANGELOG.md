@@ -13,6 +13,16 @@ release's highlights.
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-03
+
+### Added
+
+- **classroom:** Google Classroom for teachers - classes in, assignments out, scores back ([1cf3e7d3](https://github.com/Slatebox/slatebox/commit/1cf3e7d3c089fa9e9cbde201b9ebb7a01cd54497))
+
+### Fixed
+
+- **classroom:** review - shared Google grant, write scopes, sweep record, honest copy ([96f13948](https://github.com/Slatebox/slatebox/commit/96f13948c07946a6fabc6473936ca42852b6c5d8))
+
 ## [0.12.0] - 2026-12-03
 
 ### Added
@@ -408,7 +418,8 @@ First npm release of `slatebox-mcp`: read, add, update, delete, connect and arra
 authenticated Slatebox API (see 1.3.21 in the [app changelog](../../CHANGELOG.md)). It was published
 from history that predates the public repository, so it is not tagged here.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.12.0...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.13.0...HEAD
+[0.13.0]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.12.0...slatebox-mcp%400.13.0
 [0.12.0]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.11.0...slatebox-mcp%400.12.0
 [0.11.0]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.10.1...slatebox-mcp%400.11.0
 [0.10.1]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.10.0...slatebox-mcp%400.10.1
