@@ -39,7 +39,7 @@ test('Create an account on the sign-in page keeps where signing in would have go
 test('a new account made on the way to an app\'s consent, or the pay sheet, goes back there', () => {
   const signUp = read('imports/ui/pages/SignUp.jsx')
   assert.match(signUp, /const place = loginDestination\(query\)\n\s*const back = place !== '\/' \? place : loginReturn\(query\)\n\s*return back && !outsideApp\(back\) \? back : null/)
-  assert.match(signUp, /\.\.\.\(back && \{ returnAfterSave: true, loginReturn: back \}\)/)
+  assert.match(signUp, /\.\.\.\(back && \{ returnAfterSave: true, loginReturn: back, loginQuery: query\.toString\(\), savedNote: 'Your account is ready\.' \}\)/)
   assert.match(signUp, /if \(hasAccount\) return <Navigate replace to=\{back \|\| '\/'\} \/>/)
   assert.match(signUp, /if \(ready\) return <Navigate replace to="\/" \/>/)
   const register = read('imports/ui/common/Register.jsx')
@@ -48,6 +48,13 @@ test('a new account made on the way to an app\'s consent, or the pay sheet, goes
   assert.equal(loginQueryFor(`/oauth/consent?request=${REQUEST}`), `oauth=${REQUEST}`)
   assert.equal(loginDestination(new URLSearchParams(loginQueryFor(`/oauth/consent?request=${REQUEST}`))), `/oauth/consent?request=${REQUEST}`)
   assert.equal(loginQueryFor('/oauth/consent?request=nothex'), '')
+  // Review 2026-12-03: an email that already has an account, met on the way to the pay sheet (or a room, a device
+  // sign-in), signs in with the sign-in page's own query, so the place is not lost; loginQueryFor alone knew only
+  // a recipe setup and the consent page.
+  assert.match(register, /const backQuery = \(back && getRegistrationDetails\.loginQuery\) \|\| loginQueryFor\(back\)/)
+  assert.match(register, /\{ label: 'Sign in', return: `\/login\/\$\{email\}\$\{backQuery \? `\?\$\{backQuery\}` : ''\}` \}/)
+  const payQuery = new URLSearchParams('pay=business&plan=yearly')
+  assert.equal(loginReturn(new URLSearchParams(payQuery.toString())), '/team?pay=business&plan=yearly')
 })
 
 test('the consent page offers a new visitor an account, not only Sign in', () => {
