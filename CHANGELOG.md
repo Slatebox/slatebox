@@ -32,6 +32,12 @@ shipped early. The next release is 2.0.0, which is above both lines.
   with a count instead of adding another. Admin > Unlinked subscriptions lists paid subscriptions
   with no account or team, with Open in Stripe, Cancel and refund, and Mark handled; the alert links
   there and keeps the ids out of its headline.
+- **Connection notice tells the truth:** "You are offline" shows only when your browser has no network.
+  When the server restarts (every deploy), nothing shows for the first 5 seconds, then a small
+  "Reconnecting…" that clears itself. If nothing answers at all, it says "Can't reach Slatebox". After a
+  notice, "All changes saved" confirms that your waiting edits went through, and a save that failed says
+  so with Retry. The servers now finish a deploy gently: they keep serving until they are out of rotation,
+  then hand their connections over a few at a time, so reconnects succeed on the first try.
 - **Gamma:** turn a slate into a Gamma deck, doc or webpage. Gamma is back in the Integrations
   gallery (Design) on Slatebox Cloud, one click to connect. Ask "@Gamma turn this slate into a deck":
   one card sends the text of the notes Gamma may see (the selected ones when you selected some), and

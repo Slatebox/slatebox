@@ -1,0 +1,185 @@
+// The page's connection watch (web/app/imports/api/client/connectionWatch.js), run against a stand-in
+// Meteor connection, browser and clock: what a person sees through a server restart, a long outage, no
+// network, a failed save and a tab in the background, and the one anonymous report each disconnect sends.
+// Owner report 2026-12-02: "You are offline" on a good network, on every deploy.
+import { strict as assert } from 'node:assert'
+import test from 'node:test'
+import { registerHooks } from 'node:module'
+
+// Each page reads the stand-ins of its own test (the stub modules load once).
+const stub = source => `data:text/javascript,${encodeURIComponent(source)}`
+registerHooks({
+  resolve(specifier, context, next) {
+    if (specifier === 'meteor/meteor') return { url: stub('export const Meteor = new Proxy({}, { get: (_, key) => globalThis.__meteor[key] })'), shortCircuit: true }
+    if (specifier === 'meteor/tracker') return { url: stub('export const Tracker = new Proxy({}, { get: (_, key) => globalThis.__tracker[key] })'), shortCircuit: true }
+    if (specifier === '../common/constants') return { url: stub("export default { methods: { connection: { report: 'connection.report' } } }"), shortCircuit: true }
+    return next(specifier, context)
+  },
+  load(url, context, next) {
+    if (url.includes('/imports/api/client/connectionWatch.js')) return { ...next(url, { ...context, format: 'module' }), format: 'module' }
+    return next(url, context)
+  },
+})
+
+let fresh = 0
+async function page(t, { fetch = async () => ({ status: 502 }), starting = false } = {}) {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now: 1_000_000 })
+  const runs = []
+  let status = starting ? { status: 'connecting', connected: false, retryCount: 0 } : { status: 'connected', connected: true, retryCount: 0 }
+  const calls = []
+  const reconnects = []
+  const retry = {}
+  globalThis.__tracker = {
+    autorun(fn) { runs.push(fn); fn(); return { stop() {} } },
+    nonreactive: fn => fn(),
+  }
+  globalThis.__meteor = {
+    isClient: true,
+    status: () => status,
+    reconnect: () => reconnects.push(Date.now()),
+    callAsync: async (name, payload) => { calls.push({ name, payload }); return null },
+    connection: { _stream: { _retry: retry } },
+  }
+  const events = { window: {}, document: {} }
+  const on = where => (name, fn) => { (events[where][name] ??= []).push(fn) }
+  const browser = { onLine: true, visibility: 'visible' }
+  Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { get onLine() { return browser.onLine } } })
+  globalThis.document = { get visibilityState() { return browser.visibility }, addEventListener: on('document') }
+  globalThis.window = { addEventListener: on('window'), fetch: (...args) => fetch(...args) }
+  const watch = await import(`../web/app/imports/api/client/connectionWatch.js?page=${++fresh}`)
+  watch.startConnectionWatch()
+  const set = (next) => { status = { retryCount: 0, ...next }; runs.forEach(fn => fn()) }
+  const settle = async () => { for (let i = 0; i < 5; i++) await new Promise(resolve => setImmediate(resolve)) }
+  const fire = (where, name) => (events[where][name] ?? []).forEach(fn => fn())
+  const seen = []
+  watch.subscribeConnection(() => seen.push({ ...watch.connectionSnapshot() }))
+  return {
+    watch, calls, reconnects, retry, browser, seen, settle, fire,
+    drop: () => set({ status: 'waiting', connected: false, retryCount: 1 }),
+    back: () => set({ status: 'connected', connected: true }),
+    tick: async (ms) => { t.mock.timers.tick(ms); await settle() },
+    now: () => watch.connectionSnapshot(),
+  }
+}
+
+test('a server restart on a good network (a deploy): nothing is shown, and one report says so', async (t) => {
+  const p = await page(t)
+  assert.equal(p.retry.minTimeout, 500, 'Meteor\'s retry timing is set (connection-notice.mjs RETRY)')
+  assert.equal(p.retry.maxTimeout, 30000)
+  p.drop()
+  await p.tick(4900)
+  assert.equal(p.now().kind, 'none')
+  p.back()
+  await p.tick(10000)
+  assert.deepEqual(p.seen.filter(s => s.kind !== 'none' || s.after !== 'none'), [], 'nothing was ever shown')
+  assert.equal(p.calls.length, 1)
+  assert.equal(p.calls[0].name, 'connection.report')
+  assert.deepEqual(Object.keys(p.calls[0].payload).sort(), ['cause', 'downMs', 'notice', 'retries', 'unreachable'])
+  assert.equal(p.calls[0].payload.cause, 'server')
+  assert.equal(p.calls[0].payload.notice, 'none')
+  assert.equal(p.calls[0].payload.downMs, 4900)
+})
+
+test('a server that takes longer: "Reconnecting…" after 5 s, never "offline"; edits that waited end in "All changes saved"', async (t) => {
+  const p = await page(t)
+  p.drop()
+  let answer
+  const save = p.watch.trackSave(new Promise((resolve) => { answer = resolve }), () => {})
+  await p.tick(5000)
+  assert.equal(p.now().kind, 'reconnecting')
+  assert.equal(p.now().tryNow, false)
+  await p.tick(10000)
+  assert.equal(p.now().kind, 'reconnecting', 'the probe got an HTTP answer (502): the network is there')
+  assert.equal(p.now().tryNow, true)
+  p.back()
+  await p.settle()
+  assert.equal(p.now().kind, 'none')
+  assert.equal(p.now().after, 'saving', 'the save that waited is not answered yet')
+  answer(true)
+  await save
+  await p.tick(300)
+  assert.equal(p.now().after, 'saved')
+  await p.tick(3000)
+  assert.equal(p.now().after, 'none', 'it clears itself')
+  assert.ok(!p.seen.some(s => s.kind === 'offline' || s.kind === 'unreachable'), 'never offline')
+  assert.equal(p.calls[0].payload.notice, 'reconnecting')
+})
+
+test('a notice with nothing waiting clears without a word', async (t) => {
+  const p = await page(t)
+  p.drop()
+  await p.tick(6000)
+  assert.equal(p.now().kind, 'reconnecting')
+  p.back()
+  await p.settle()
+  assert.deepEqual(p.now(), { kind: 'none', tryNow: false, after: 'none' })
+})
+
+test('no network (navigator.onLine false): "You are offline" after a moment; back online, it tries at once', async (t) => {
+  const p = await page(t)
+  p.browser.onLine = false
+  p.fire('window', 'offline')
+  p.drop()
+  await p.tick(1000)
+  assert.equal(p.now().kind, 'offline')
+  p.browser.onLine = true
+  p.fire('window', 'online')
+  assert.ok(p.reconnects.length >= 1, 'online: Meteor.reconnect() at once')
+  p.back()
+  await p.settle()
+  assert.equal(p.calls[0].payload.cause, 'offline')
+  assert.equal(p.calls[0].payload.notice, 'offline')
+})
+
+test('nothing answers at all (network error): "Can\'t reach Slatebox", not "offline"', async (t) => {
+  const p = await page(t, { fetch: async () => { throw new TypeError('Failed to fetch') } })
+  p.drop()
+  await p.tick(5000)
+  await p.settle()
+  assert.equal(p.now().kind, 'unreachable')
+})
+
+test('a save the server does not take after a disconnect says so; Retry saves again and then "All changes saved"', async (t) => {
+  const p = await page(t)
+  p.drop()
+  let refuse
+  let retried = 0
+  const failing = p.watch.trackSave(new Promise((resolve, reject) => { refuse = reject }), () => { retried++; return p.watch.trackSave(Promise.resolve(true), () => {}) })
+  failing.catch(() => {})
+  await p.tick(6000)
+  p.back()
+  refuse(new Error('save-denied'))
+  await p.settle()
+  assert.equal(p.now().after, 'failed')
+  p.watch.retryFailed()
+  assert.equal(retried, 1)
+  await p.tick(300)
+  assert.equal(p.now().after, 'saved')
+})
+
+test('a tab back in view tries at once and starts its quiet time again (no notice flashes on return)', async (t) => {
+  const p = await page(t)
+  p.drop()
+  p.browser.visibility = 'hidden'
+  p.fire('document', 'visibilitychange')
+  await p.tick(60000)
+  p.browser.visibility = 'visible'
+  p.fire('document', 'visibilitychange')
+  assert.ok(p.reconnects.length >= 1, 'Meteor.reconnect() when it comes back into view')
+  assert.equal(p.now().kind, 'none', 'quiet again from the moment it is seen')
+  await p.tick(4000)
+  assert.equal(p.now().kind, 'none')
+  p.back()
+  await p.settle()
+  assert.equal(p.calls[0].payload.cause, 'hidden')
+})
+
+test('the page\'s first connection is quiet too, and sends no report', async (t) => {
+  const p = await page(t, { starting: true })
+  await p.tick(3000)
+  assert.equal(p.now().kind, 'none')
+  p.back()
+  await p.tick(10000)
+  assert.deepEqual(p.calls, [], 'a page starting up is not a disconnect')
+  assert.deepEqual(p.seen.filter(s => s.kind !== 'none'), [])
+})

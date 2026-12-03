@@ -1,8 +1,7 @@
 // With no connection, My slates lists the slates kept on this device (docs/offline.md): each opens
 // from its copy, and one with changes not yet saved says so.
 import React from 'react'
-import { Meteor } from 'meteor/meteor'
-import { useTracker } from 'meteor/react-meteor-data'
+import { useConnectionNotice } from './ConnectionStatus'
 import { Link as RouterLink } from '../router'
 import Box from '@mui/material/Box'
 import List from '@mui/material/List'
@@ -11,19 +10,12 @@ import ListItemText from '@mui/material/ListItemText'
 import Typography from '@mui/material/Typography'
 import { deviceSlates, deviceUserId } from '../../api/client/offlineDevice'
 
-// A page that starts up is not connected for a moment: the list waits this long.
-const SHOW_AFTER_MS = 2500
-
+// Shown when the page says "You are offline" or "Can't reach Slatebox" (connection-notice.mjs), not while
+// a server restarts: then the page is back in a moment and the list would only flash.
 export default function DeviceSlates() {
-  const connected = useTracker(() => Meteor.status().connected)
-  const [offline, setOffline] = React.useState(false)
+  const { kind } = useConnectionNotice()
+  const offline = kind === 'offline' || kind === 'unreachable'
   const [slates, setSlates] = React.useState([])
-
-  React.useEffect(() => {
-    if (connected) { setOffline(false); return undefined }
-    const timer = setTimeout(() => setOffline(true), navigator.onLine === false ? 0 : SHOW_AFTER_MS)
-    return () => clearTimeout(timer)
-  }, [connected])
 
   React.useEffect(() => {
     if (!offline) return
@@ -32,13 +24,14 @@ export default function DeviceSlates() {
   }, [offline])
 
   if (!offline) return null
+  const lead = kind === 'offline' ? 'You are offline.' : "Can't reach Slatebox right now."
   return (
     <Box data-device-slates sx={{ maxWidth: 640, mx: 'auto', my: 3, px: 2 }}>
       <Typography variant="h6" component="h2">On this device</Typography>
       <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
         {slates.length
-          ? 'You are offline. These slates open from this device; your changes are saved when you are back online.'
-          : 'You are offline. Slates you open while online are kept here, so they open without a connection.'}
+          ? `${lead} These slates open from this device; your changes are saved when you are back online.`
+          : `${lead} Slates you open while online are kept here, so they open without a connection.`}
       </Typography>
       {slates.length > 0 && (
         <List dense>
