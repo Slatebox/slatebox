@@ -53,6 +53,17 @@ function publish() {
 const onLine = () => (typeof navigator !== 'undefined' ? navigator.onLine : undefined)
 const hidden = () => typeof document !== 'undefined' && document.visibilityState === 'hidden'
 
+function probe() {
+  clearTimeout(probeTimer)
+  probeTimer = setTimeout(() => { probeTimer = null; if (!state.connected) probe() }, PROBE_EVERY_MS)
+  probeReach({ fetch: (...args) => window.fetch(...args) }).then((answer) => {
+    if (state.connected) return
+    if (state.episode && answer === 'unreachable') state.episode.sawUnreachable = true
+    state.probe = answer
+    recompute()
+  })
+}
+
 function recompute() {
   clearTimeout(viewTimer)
   const { episode } = state
@@ -69,20 +80,9 @@ function recompute() {
   publish()
 }
 
-function probe() {
-  clearTimeout(probeTimer)
-  probeTimer = setTimeout(() => { probeTimer = null; if (!state.connected) probe() }, PROBE_EVERY_MS)
-  probeReach({ fetch: (...args) => window.fetch(...args) }).then((answer) => {
-    if (state.connected) return
-    if (state.episode && answer === 'unreachable') state.episode.sawUnreachable = true
-    state.probe = answer
-    recompute()
-  })
-}
-
 function settleAfter() {
   clearTimeout(afterTimer)
-  if (state.after === 'none') return publish()
+  if (state.after === 'none') { publish(); return }
   const collabWaiting = waitingCheck && now() - state.afterSince < COLLAB_WAIT_MS ? Boolean(waitingCheck()) : false
   const next = afterReconnect({
     shown: true,
@@ -105,7 +105,7 @@ function report(episode) {
   if (!state.everConnected) return
   const payload = {
     downMs: Math.round(now() - episode.started),
-    retries: Math.max(0, episode.retries | 0),
+    retries: Math.max(0, Math.trunc(episode.retries) || 0),
     cause: disconnectCause(episode),
     notice: episode.notice ?? 'none',
     unreachable: Boolean(episode.sawUnreachable),
@@ -232,7 +232,7 @@ export function trackSave(promise, retry) {
 
 /** Retry what was not saved. */
 export function retryFailed() {
-  const failed = state.failed
+  const { failed } = state
   state.failed = null
   state.after = 'saving'
   state.afterSince = now()
