@@ -25,7 +25,7 @@ export function lineChart({ title, series, yMax = null, yFmt = tickFmt, height =
   const W = 640;
   const H = height;
   const L = 44;
-  const R = 110;
+  const R = 150;
   const T = 12;
   const B = 26;
   if (!xs.length) return `<figure class="chart"><figcaption>${esc(title)}</figcaption><p class="muted">No data yet.</p></figure>`;
