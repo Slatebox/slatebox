@@ -147,7 +147,12 @@ export function inventoryFromSnapshot(snapshot, { connectionId, clusterName, reg
     if (key === 'gateways' && reason === 'not_installed') continue
     notes.push(reason === 'forbidden' ? `The reporter may not read ${key}; check its ClusterRole.` : `The reporter could not read ${key}.`)
   }
-  return { resources: kept, edges: keptEdges, notes, ...(capped && { capped }) }
+  // lists the reporter could not read or cut short: drift never reads their missing items as removed
+  const incomplete = [
+    ...Object.entries(snapshot?.truncated || {}).filter(([, flag]) => flag).map(([key]) => key),
+    ...Object.entries(snapshot?.skipped || {}).filter(([key, reason]) => !(key === 'gateways' && reason === 'not_installed')).map(([key]) => key),
+  ]
+  return { resources: kept, edges: keptEdges, notes, ...(capped && { capped }), ...(incomplete.length && { incomplete }) }
 }
 
 /** The adapter: { id, name, connect, card, inventory } */
@@ -156,7 +161,7 @@ const kubernetes = Object.freeze({
   name: 'Kubernetes',
   connect: Object.freeze({
     kind: 'agent',
-    // what the reporter's ClusterRole grants: get/list/watch on these, nothing else
+    // what the reporter's ClusterRole grants: get and list on these, nothing else (no watch: it never streams)
     scopes: Object.freeze(rbacRules().flatMap((rule) => rule.resources.map((resource) => `${rule.apiGroups[0] || 'core'}/${resource}:${rule.verbs.join(',')}`))),
     help: 'Install a small read-only reporter in the cluster with one kubectl command (or the Helm chart). It sends names, workloads, services and routing to Slatebox every 5 minutes. It never reads Secrets or ConfigMap contents, and Slatebox never connects in.',
   }),

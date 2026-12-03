@@ -25,12 +25,20 @@ shape for each of them:
   unique ids, edges between resources that landed, at most 2000 resources, and notes in plain words
   for anything cut. A failure comes back as `{ error: { code, message } }`.
 - `inventoryAll(connections)`: one scheduled run over a person's connections, sharing the cap; one
-  failing connection does not stop the others.
-- `diffInventory(before, after, { failedProviders })`: drift across providers: added, removed and
-  changed resources and edges. A provider whose read failed this time is never reported as removed.
+  failing connection does not stop the others. It names `partialProviders`: any provider with a
+  connection that failed, hit a cap, was not read, or had a list fail for a passing reason (a
+  timeout, throttling, a 5xx). A steady refusal (the role or token was never allowed that area, an
+  API that is off) is not partial.
+- `diffInventory(before, after, { partialProviders })`: drift across providers: added, removed and
+  changed resources and edges. A provider that failed or read only part of the estate this time is
+  never reported as removed, so a cut-short read never looks like deleted infrastructure.
 
 Tokens and keys stay in the sealed vault; `ctx` passes straight to the provider and the registry
 never logs it or returns it.
+
+When wiring Kubernetes into the recipe, give the provider `ctx.snapshots =
+connections.snapshotsFor(ownerId)`: it answers only that person's live clusters, so a run can never
+draw someone else's cluster whatever connection id it is handed.
 
 ## Owner setup before it works live
 

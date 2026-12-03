@@ -251,8 +251,11 @@ export function errorCodeOf(text) {
   return match ? match[1] : 'Error'
 }
 
-/** Pages through a list: page(token) -> { items, next }. Stops on no token, a repeated token or the page cap. */
-async function* pages(page) {
+/**
+ * Pages through a list: page(token) -> { items, next }. Stops on no token, a repeated token or the
+ * page cap; onCut() is told when the page cap left pages unread (the run then says so in capped).
+ */
+async function* pagesOf(page, onCut = () => {}) {
   let token
   const seen = new Set()
   for (let n = 0; n < LIMITS.maxPagesPerList; n++) {
@@ -262,6 +265,7 @@ async function* pages(page) {
     seen.add(next)
     token = next
   }
+  onCut()
 }
 
 async function assumeRole(caller, connection) {
@@ -312,7 +316,7 @@ const READERS = [
   // ---- account-wide ----
   {
     service: 's3', global: true,
-    async read({ call, add, account }) {
+    async read({ pages, call, add, account }) {
       for await (const b of pages(async (token) => {
         const x = await call.rest('s3', 'us-east-1', 'ListBuckets', '/', { 'max-buckets': '1000', 'continuation-token': token }, { global: true, xml: true })
         return { items: many(at(x, 'ListAllMyBucketsResult.Buckets.Bucket')), next: at(x, 'ListAllMyBucketsResult.ContinuationToken') }
@@ -323,7 +327,7 @@ const READERS = [
   },
   {
     service: 'route53', global: true,
-    async read({ call, add }) {
+    async read({ pages, call, add }) {
       for await (const z of pages(async (token) => {
         const x = await call.rest('route53', 'us-east-1', 'ListHostedZones', '/2013-04-01/hostedzone', { maxitems: '100', marker: token }, { global: true, xml: true })
         const r = at(x, 'ListHostedZonesResponse')
@@ -336,7 +340,7 @@ const READERS = [
   },
   {
     service: 'cloudfront', global: true,
-    async read({ call, add, edge, later }) {
+    async read({ pages, call, add, edge, later }) {
       for await (const d of pages(async (token) => {
         const x = await call.rest('cloudfront', 'us-east-1', 'ListDistributions', '/2020-05-31/distribution', { MaxItems: '100', Marker: token }, { global: true, xml: true })
         const list = at(x, 'DistributionList')
@@ -357,7 +361,7 @@ const READERS = [
   // ---- per region ----
   {
     service: 'ec2',
-    async read({ call, add, edge, region, account }) {
+    async read({ pages, call, add, edge, region, account }) {
       const ec2 = (action, list, item) => pages(async (token) => {
         const x = await call.query('ec2', region, action, '2016-11-15', { MaxResults: '1000', NextToken: token })
         const r = x[`${action}Response`]
@@ -385,7 +389,7 @@ const READERS = [
   },
   {
     service: 'elasticloadbalancing',
-    async read({ call, add, edge, region, account, domain }) {
+    async read({ pages, call, add, edge, region, account, domain }) {
       for await (const lb of pages(async (token) => {
         const x = await call.query('elasticloadbalancing', region, 'DescribeLoadBalancers', '2015-12-01', { PageSize: '400', Marker: token })
         const r = at(x, 'DescribeLoadBalancersResponse.DescribeLoadBalancersResult')
@@ -401,7 +405,7 @@ const READERS = [
   },
   {
     service: 'rds',
-    async read({ call, add, edge, region, account }) {
+    async read({ pages, call, add, edge, region, account }) {
       for await (const db of pages(async (token) => {
         const x = await call.query('rds', region, 'DescribeDBInstances', '2014-10-31', { MaxRecords: '100', Marker: token })
         const r = at(x, 'DescribeDBInstancesResponse.DescribeDBInstancesResult')
@@ -415,7 +419,7 @@ const READERS = [
   },
   {
     service: 'elasticache',
-    async read({ call, add, edge, region, account }) {
+    async read({ pages, call, add, edge, region, account }) {
       for await (const c of pages(async (token) => {
         const x = await call.query('elasticache', region, 'DescribeCacheClusters', '2015-02-02', { MaxRecords: '100', Marker: token })
         const r = at(x, 'DescribeCacheClustersResponse.DescribeCacheClustersResult')
@@ -429,7 +433,7 @@ const READERS = [
   },
   {
     service: 'eks',
-    async read({ call, add, edge, region, account }) {
+    async read({ pages, call, add, edge, region, account }) {
       const names = []
       for await (const n of pages(async (token) => {
         const r = await call.rest('eks', region, 'ListClusters', '/clusters', { maxResults: '100', nextToken: token })
@@ -453,7 +457,7 @@ const READERS = [
   },
   {
     service: 'lambda',
-    async read({ call, add, edge, region, account }) {
+    async read({ pages, call, add, edge, region, account }) {
       for await (const f of pages(async (token) => {
         const r = await call.rest('lambda', region, 'ListFunctions', '/2015-03-31/functions/', { MaxItems: '50', Marker: token })
         return { items: many(r.Functions), next: r.NextMarker }
@@ -467,7 +471,7 @@ const READERS = [
   },
   {
     service: 'ecs',
-    async read({ call, add, edge, region, account }) {
+    async read({ pages, call, add, edge, region, account }) {
       const arns = []
       for await (const a of pages(async (token) => {
         const r = await call.json('ecs', region, 'ListClusters', { maxResults: 100, nextToken: token })
@@ -497,7 +501,7 @@ const READERS = [
   },
   {
     service: 'sqs',
-    async read({ call, add, region }) {
+    async read({ pages, call, add, region }) {
       for await (const url of pages(async (token) => {
         const r = await call.json('sqs', region, 'ListQueues', { MaxResults: 1000, NextToken: token })
         return { items: many(r.QueueUrls), next: r.NextToken }
@@ -537,6 +541,7 @@ export async function inventory(ctx, { regions } = {}) {
     ...chosen.flatMap((region) => READERS.filter((r) => !r.global).map((reader) => ({ reader, region }))),
   ].filter(({ reader }) => !only || only.has(reader.service))
   let capped = null
+  const pageCuts = []
   for (let i = 0; i < plan.length; i++) {
     const { reader, region } = plan[i]
     const where = `${reader.service}${region ? ` in ${region}` : ''}`
@@ -548,6 +553,7 @@ export async function inventory(ctx, { regions } = {}) {
     }
     try {
       await reader.read({
+        pages: (page) => pagesOf(page, () => { if (!pageCuts.includes(where)) pageCuts.push(where) }),
         call, add, region, account: connection.accountId,
         edge: out.edge, later: (fn) => laters.push(fn),
         domain: (dns, rid) => dns && domains.set(String(dns).toLowerCase().replace(/\.$/, ''), rid),
@@ -572,13 +578,16 @@ export async function inventory(ctx, { regions } = {}) {
     return bucket ? `arn:aws:s3:::${bucket[1]}` : null
   }
   for (const fn of laters) fn({ byDomain })
+  // a list longer than the page cap: the run read part of it, and says which
+  if (!capped && pageCuts.length) capped = { limit: LIMITS.maxPagesPerList, reason: 'pages', stoppedAt: pageCuts.join(', '), notRead: [] }
   return { ...out.result(), regions: chosen, capped, errors, calls: counter.calls }
 }
 
 /** In words: what a run read and where it stopped (for the slate's footnote). */
 export function describeRun({ resources, capped, errors }) {
   const parts = [`Read ${resources.length} AWS resource${resources.length === 1 ? '' : 's'}.`]
-  if (capped) parts.push(`Stopped at ${capped.limit} ${capped.reason === 'calls' ? 'calls' : 'resources'} during ${capped.stoppedAt}${capped.notRead.length ? `; not read: ${capped.notRead.join(', ')}` : ''}.`)
+  if (capped?.reason === 'pages') parts.push(`Read only the first ${capped.limit} pages of: ${capped.stoppedAt}.`)
+  else if (capped) parts.push(`Stopped at ${capped.limit} ${capped.reason === 'calls' ? 'calls' : 'resources'} during ${capped.stoppedAt}${capped.notRead.length ? `; not read: ${capped.notRead.join(', ')}` : ''}.`)
   if (errors.length) parts.push(`Could not read: ${errors.map((e) => `${e.service}${e.region ? ` in ${e.region}` : ''} (${e.code})`).join(', ')}.`)
   return parts.join(' ')
 }

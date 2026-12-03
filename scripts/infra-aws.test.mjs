@@ -293,6 +293,8 @@ test('pagination: a list that never ends stops at the page cap; a repeated token
   const run = await inventory(ctxOf(endless, { services: ['sqs'] }), { regions: ['us-east-1'] })
   assert.equal(run.resources.length, LIMITS.maxPagesPerList)
   assert.equal(endless.requests.filter((r) => r.service === 'sqs').length, LIMITS.maxPagesPerList)
+  assert.deepEqual(run.capped, { limit: LIMITS.maxPagesPerList, reason: 'pages', stoppedAt: 'sqs in us-east-1', notRead: [] }, 'a list cut at the page cap is named, never silent')
+  assert.match(describeRun(run), /Read only the first 50 pages of: sqs in us-east-1\./)
   const stuck = recordedAws({ answer: ({ service }) => (service === 'sqs' ? reply(200, JSON.stringify({ QueueUrls: [`https://sqs.us-east-1.amazonaws.com/123456789012/q${++page}`], NextToken: 'same' })) : null) })
   await inventory(ctxOf(stuck, { services: ['sqs'] }), { regions: ['us-east-1'] })
   assert.equal(stuck.requests.filter((r) => r.service === 'sqs').length, 2)

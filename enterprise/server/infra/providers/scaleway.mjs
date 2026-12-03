@@ -171,6 +171,8 @@ function createReader(ctx, connection, limits) {
     const response = await fetchImpl(url.toString(), {
       method: 'GET',
       headers: { 'X-Auth-Token': connection.secretKey, accept: 'application/json' },
+      // never follow a redirect: fetch keeps a custom X-Auth-Token header on a hop to another host
+      redirect: 'error',
       signal: AbortSignal.timeout(limits.timeoutMs),
     })
     if (!response.ok) {
@@ -267,6 +269,9 @@ export async function inventory(ctx = {}, { regions } = {}) {
 
   const asked = Array.isArray(regions) && regions.length ? regions : REGIONS
   const notes = []
+  // lists this run read only part of, or not at all for a passing reason (drift then never reads
+  // their missing resources as removed); a steady 403/404 is not one
+  const incomplete = []
   const unknown = asked.filter((region) => !ZONES[region])
   if (unknown.length) notes.push(`Skipped regions Scaleway does not have: ${unknown.join(', ')}.`)
   const wanted = asked.filter((region) => ZONES[region])
@@ -306,6 +311,7 @@ export async function inventory(ctx = {}, { regions } = {}) {
         : status === 404 ? 'not offered there'
         : 'it could not be read'
       notes.push(`${label}: ${reason}.`)
+      if (status !== 403 && status !== 404) incomplete.push(label)
       log('infra.scaleway.read_failed', { label, status: status ?? null, message: reader.redact(error?.message) })
     }
   }
@@ -313,6 +319,7 @@ export async function inventory(ctx = {}, { regions } = {}) {
     const result = await reader.readAll(path, key, { ...options, room })
     if (result.more) {
       capped.reached = capped.reached || !result.pagesCapped
+      if (result.pagesCapped) incomplete.push(label)
       notes.push(result.pagesCapped ? `${label}: stopped after ${limits.maxPages} pages.` : `${label}: stopped at the ${limits.maxResources} resource cap.`)
     }
     return result.items
@@ -432,7 +439,7 @@ export async function inventory(ctx = {}, { regions } = {}) {
       for (let page = 1; page <= limits.maxPages; page += 1) {
         const query = token ? { 'continuation-token': token } : {}
         const signed = signS3Get({ host, region, path: '/', query, accessKey: connection.accessKey, secretKey: connection.secretKey, now: now() })
-        const response = await fetchImpl(signed.url, { method: 'GET', headers: signed.headers, signal: AbortSignal.timeout(limits.timeoutMs) })
+        const response = await fetchImpl(signed.url, { method: 'GET', headers: signed.headers, redirect: 'error', signal: AbortSignal.timeout(limits.timeoutMs) })
         if (!response.ok) {
           const error = new Error(`Object Storage answered ${response.status}`)
           error.status = response.status
@@ -448,6 +455,7 @@ export async function inventory(ctx = {}, { regions } = {}) {
         if (!next) return
         token = next
       }
+      incomplete.push(`Object Storage buckets in ${region}`)
       notes.push(`Object Storage buckets in ${region}: stopped after ${limits.maxPages} pages.`)
     })
   }
@@ -464,7 +472,7 @@ export async function inventory(ctx = {}, { regions } = {}) {
   // Only edges whose both ends were read.
   const keep = edges.filter((edge) => seen.has(edge.from) && seen.has(edge.to))
   const unique = [...new Map(keep.map((edge) => [`${edge.from}|${edge.to}|${edge.kind}`, edge])).values()]
-  return { resources, edges: unique, capped, notes: notes.map((note) => reader.redact(note)) }
+  return { resources, edges: unique, capped, incomplete, notes: notes.map((note) => reader.redact(note)) }
 }
 
 export default { id, name, connect, card, inventory }

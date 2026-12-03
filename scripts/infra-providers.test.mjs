@@ -177,6 +177,37 @@ test('inventoryAll runs every connection, shares one cap, and keeps going past a
   assert.equal(out.runs[2].skipped, 'cap')
 })
 
+test('a run that read only part of the estate is partial; a steady refusal is not', () => {
+  const one = [{ id: 'x', kind: 'compute', name: 'x' }]
+  assert.equal(normalizeInventory('aws', { resources: one, errors: [] }).partial, false)
+  assert.equal(normalizeInventory('aws', { resources: one, errors: [{ service: 'rds', region: 'eu-west-1', code: 'AccessDenied' }] }).partial, false, 'the role was never allowed it: the same every run')
+  assert.equal(normalizeInventory('aws', { resources: one, errors: [{ service: 'rds', region: 'eu-west-1', code: 'Throttling' }] }).partial, true)
+  assert.equal(normalizeInventory('aws', { resources: one, capped: { limit: 50, reason: 'pages', stoppedAt: 'sqs in us-east-1', notRead: [] } }).partial, true)
+  assert.equal(normalizeInventory('gcp', { resources: one, skipped: [{ project: 'p', api: 'redis', reason: 'api_off' }] }).partial, false)
+  assert.equal(normalizeInventory('gcp', { resources: one, skipped: [{ project: 'p', api: 'redis', reason: 'gcp_unreachable' }] }).partial, true)
+  assert.equal(normalizeInventory('linode', { resources: one, skipped: [{ area: 'databases', reason: 'not_allowed' }] }).partial, false)
+  assert.equal(normalizeInventory('linode', { resources: one, skipped: [{ area: 'databases', reason: 'http_error' }] }).partial, true)
+  assert.equal(normalizeInventory('scaleway', { resources: one, incomplete: ['Kubernetes clusters in fr-par'] }).partial, true)
+  assert.equal(normalizeInventory('azure', { resources: one, incomplete: ['a-tenant'] }).partial, true)
+  assert.equal(normalizeInventory('kubernetes', { resources: one, incomplete: ['nodes'] }).partial, true)
+})
+
+test('drift: a capped or partial run never reports what it did not read as removed', async () => {
+  const r = (id, provider) => ({ id, provider, kind: 'compute', name: id, region: 'r1', parentId: null, attrs: {} })
+  const { ctx } = linodeCtx()
+  const out = await inventoryAll([
+    { provider: 'kubernetes', ctx: {}, key: 'k8s:none' },
+    { provider: 'linode', ctx, key: 'linode:main' },
+    { provider: 'scaleway', ctx: {}, key: 'scw:none' },
+  ], { maxResources: 3 })
+  assert.deepEqual(out.partialProviders.sort(), ['kubernetes', 'linode', 'scaleway'])
+  const before = { resources: [...out.resources, r('lin:beyond-the-cap', 'linode'), r('k8s:1', 'kubernetes'), r('aws:gone', 'aws')] }
+  const d = diffInventory(before, { resources: out.resources }, { partialProviders: out.partialProviders })
+  assert.deepEqual(d.removed, ['aws:gone'], 'only a provider read in full can report a removal')
+  const full = await inventoryAll([{ provider: 'linode', ctx: linodeCtx().ctx }])
+  assert.deepEqual(full.partialProviders, [])
+})
+
 test('drift across providers: added, removed, changed, and a failed read never looks like a deleted estate', () => {
   const r = (id, provider, extra = {}) => ({ id, provider, kind: 'compute', name: id, region: 'r1', parentId: null, attrs: {}, ...extra })
   const before = { resources: [r('aws:1', 'aws'), r('aws:2', 'aws'), r('gcp:1', 'gcp'), r('lin:1', 'linode', { attrs: { size: 'g6-standard-2', tags: ['a'] } })], edges: [{ from: 'aws:1', to: 'aws:2', kind: 'routes' }, { from: 'gcp:1', to: 'aws:1', kind: 'routes' }] }

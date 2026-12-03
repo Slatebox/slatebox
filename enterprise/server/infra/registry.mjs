@@ -117,6 +117,16 @@ function isCapped(capped) {
   if (typeof capped === 'object' && 'reached' in capped) return Boolean(capped.reached) || (capped.skipped || []).length > 0
   return true
 }
+// A list a provider could not read this run. Steady refusals (the role or token was never allowed
+// that area, the API is off) read the same way every run, so they are not "partial"; anything else
+// (a timeout, throttling, a 5xx, a sign-in that stopped working) is, and drift then never reports
+// that provider's missing resources as removed.
+const STEADY = /^(AccessDenied\w*|UnauthorizedOperation|OptInRequired|AuthFailure|UnrecognizedClientException|SubscriptionRequiredException|api_off|scope|forbidden|not_found|not_allowed)$/
+const transient = (entry) => {
+  const code = typeof entry === 'string' ? entry : entry?.code ?? entry?.reason ?? ''
+  return !STEADY.test(String(code))
+}
+const someTransient = (value) => (Array.isArray(value) ? value.some(transient) : false)
 const clip = (text) => String(text ?? '').replace(/[\u0000-\u001f]+/g, ' ').slice(0, REGISTRY_LIMITS.noteChars) // eslint-disable-line no-control-regex
 
 /**
@@ -148,11 +158,13 @@ export function normalizeInventory(id, raw = {}, { maxResources = REGISTRY_LIMIT
     edges.push({ from: e.from, to: e.to, kind: String(e.kind || 'link') })
   }
   const capped = isCapped(raw.capped) || overCap > 0
+  // partial: some of the estate was not read this run (a cap, or a list that failed for a passing reason)
+  const partial = capped || someTransient(raw.errors) || someTransient(raw.skipped) || (Array.isArray(raw.incomplete) && raw.incomplete.length > 0)
   if (overCap) notes.push(`Stopped at ${maxResources} ${p.name} resources; ${overCap} more were not drawn.`)
   else if (isCapped(raw.capped)) notes.push(`${p.name} has more than one run reads; some of it was not drawn.`)
   if (unknownKinds) notes.push(`${unknownKinds} ${p.name} item${unknownKinds === 1 ? ' was' : 's were'} of a kind the slate does not draw yet.`)
   const { resources: _r, edges: _e, notes: _n, capped: detail, ...extra } = raw
-  return { provider: p.id, resources, edges, capped, cappedDetail: detail ?? null, notes: notes.slice(0, REGISTRY_LIMITS.notes), extra }
+  return { provider: p.id, resources, edges, capped, partial, cappedDetail: detail ?? null, notes: notes.slice(0, REGISTRY_LIMITS.notes), extra }
 }
 
 /** Runs one provider's inventory. A failure is { error: { code, message } }, never a throw with the request in it. */
@@ -163,31 +175,35 @@ export async function runInventory(id, ctx, { regions, ...rest } = {}) {
   } catch (error) {
     const code = String(error?.code || 'provider_failed').slice(0, 60)
     const message = code === 'read_only' ? `Slatebox only reads ${p.name}.` : clip(error?.message || `${p.name} could not be read.`)
-    return { provider: p.id, resources: [], edges: [], capped: false, cappedDetail: null, notes: [], extra: {}, error: { code, message } }
+    return { provider: p.id, resources: [], edges: [], capped: false, partial: true, cappedDetail: null, notes: [], extra: {}, error: { code, message } }
   }
 }
 
 /**
  * One scheduled run across a person's connections: [{ provider, ctx, regions, key? }] in, every
  * resource and edge out, plus how each connection went. Connections run one after another; the
- * total stays within maxResources (later connections get what room is left).
+ * total stays within maxResources (later connections get what room is left). partialProviders names
+ * every provider with a connection that failed, was capped, was not read, or read only part of the
+ * estate: pass it to diffInventory so none of them reads as removals.
  */
 export async function inventoryAll(connections = [], { maxResources = REGISTRY_LIMITS.maxResources } = {}) {
   const resources = []
   const edges = []
   const runs = []
+  const partialProviders = new Set()
   for (const c of connections) {
     const room = maxResources - resources.length
     const key = c.key || c.provider
-    if (room <= 0) { runs.push({ key, provider: c.provider, skipped: 'cap', notes: [`Not read: the run already holds ${maxResources} resources.`] }); continue }
+    if (room <= 0) { partialProviders.add(c.provider); runs.push({ key, provider: c.provider, skipped: 'cap', notes: [`Not read: the run already holds ${maxResources} resources.`] }); continue }
     const out = await runInventory(c.provider, { ...c.ctx, limits: { ...(c.ctx?.limits || {}), registry: { maxResources: room } } }, { regions: c.regions })
     const taken = new Set(resources.map((r) => r.id))
     const fresh = out.resources.filter((r) => !taken.has(r.id))
     resources.push(...fresh)
     edges.push(...out.edges)
-    runs.push({ key, provider: out.provider, count: fresh.length, capped: out.capped, notes: out.notes, ...(out.error && { error: out.error }) })
+    if (out.partial) partialProviders.add(out.provider)
+    runs.push({ key, provider: out.provider, count: fresh.length, capped: out.capped, partial: out.partial, notes: out.notes, ...(out.error && { error: out.error }) })
   }
-  return { resources, edges, runs }
+  return { resources, edges, runs, partialProviders: [...partialProviders] }
 }
 
 // ---- drift: what changed between two inventories ---------------------------------------------
@@ -196,11 +212,12 @@ const shapeOf = (r) => stable({ kind: r.kind, name: r.name, region: r.region ?? 
 
 /**
  * Drift between the last inventory and this one, across every provider: added, removed and changed
- * resources (by id), and added/removed edges. A provider whose run failed this time is left out of
- * `removed`, so a failed read never looks like a deleted estate.
+ * resources (by id), and added/removed edges. A provider whose run failed, was capped or read only
+ * part of the estate this time (failedProviders, or inventoryAll's partialProviders) is left out of
+ * `removed`, so a failed or cut-short read never looks like a deleted estate.
  */
-export function diffInventory(before = {}, after = {}, { failedProviders = [] } = {}) {
-  const failed = new Set(failedProviders)
+export function diffInventory(before = {}, after = {}, { failedProviders = [], partialProviders = [] } = {}) {
+  const failed = new Set([...failedProviders, ...partialProviders])
   const prev = new Map((before.resources || []).map((r) => [r.id, r]))
   const next = new Map((after.resources || []).map((r) => [r.id, r]))
   const added = []

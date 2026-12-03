@@ -356,6 +356,8 @@ export async function inventory(ctx = {}, { regions } = {}) {
   const wanted = cleanRegions(regions)
   const capped = []
   const notes = []
+  // directories this sign-in did not reach this run (drift never reads their resources as removed)
+  const incomplete = []
 
   const homeToken = await ctx.accessToken({})
   if (!homeToken) refuse(401, 'signed_out', 'Connect Azure first.')
@@ -389,6 +391,7 @@ export async function inventory(ctx = {}, { regions } = {}) {
       }
       if (!token) {
         notes.push(`Skipped the directory ${tenant.name}: this sign-in does not reach it. Connect Azure again from that directory to include it.`)
+        incomplete.push(tenant.id)
         continue
       }
       get = token === homeToken ? home : readOnlyFetch(fetch, token)
@@ -440,7 +443,7 @@ export async function inventory(ctx = {}, { regions } = {}) {
   if (full) capped.push({ what: 'resources', limit: limits.resources, message: `Drew the first ${limits.resources} resources only; narrow the regions to see the rest.` })
 
   const edges = edgesFor(raw, resources)
-  return { provider: AZURE_ID, resources: [...resources.values()], edges, capped, notes, scanned }
+  return { provider: AZURE_ID, resources: [...resources.values()], edges, capped, incomplete, notes, scanned }
 }
 
 // ---- mapping ----------------------------------------------------------------------------------

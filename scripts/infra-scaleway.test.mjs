@@ -200,6 +200,22 @@ test('stops after the page cap on an endless list and says so', async () => {
   assert.ok(notes.some((n) => /DNS zones: stopped after 3 pages/.test(n)), notes.join(' | '))
 })
 
+test('the key never follows a redirect: every request refuses one, so X-Auth-Token cannot reach another host', async () => {
+  const fake = fakeScaleway()
+  const redirects = []
+  const fetch = (href, init = {}) => { redirects.push(init.redirect); return fake.fetch(href, init) }
+  await run({ fetch })
+  assert.ok(redirects.length > 10)
+  assert.ok(redirects.every((r) => r === 'error'), 'API and Object Storage requests both refuse redirects')
+})
+
+test('a list that failed for a passing reason, or was cut at the page cap, is named in incomplete; a steady 403 is not', async () => {
+  const failed = await run(fakeScaleway({ refuse: { '/rdb/v1/regions/fr-par/instances': 403, '/k8s/v1/regions/fr-par/clusters': 500 } }))
+  assert.deepEqual(failed.incomplete, ['Kubernetes clusters in fr-par'])
+  const clean = await run(fakeScaleway())
+  assert.deepEqual(clean.incomplete, [])
+})
+
 test('a refused or failed list becomes a plain note and the rest is still read', async () => {
   const { resources, notes } = await run(fakeScaleway({ refuse: { '/rdb/v1/regions/fr-par/instances': 403, '/k8s/v1/regions/fr-par/clusters': 500 } }))
   assert.ok(!resources.some((r) => r.kind === 'database' || r.kind === 'cluster'))
