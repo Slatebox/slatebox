@@ -14,7 +14,7 @@ import { layoutBoxes, litWithGround, slateNoteBoxes } from '../web/app/imports/u
 import { emphasis, stageSurface } from '../web/app/imports/ui/components/presentations/livePresenter.mjs'
 import { reconcileViewpoints } from '../web/app/imports/ui/components/presentations/buildFallbackPresentation.mjs'
 import { BAKED_DECK_VERSION, playsLook } from '../web/app/imports/ui/components/presentations/presentationBake.mjs'
-import { presentingPage, showInstallOffer, OFFER_AFTER_MS } from '../web/app/imports/api/common/install-offer.mjs'
+import { presentingPage } from '../web/app/imports/api/common/presenting.mjs'
 import { presentationName } from '../web/app/server/methods/presentationDeck.mjs'
 import { missingNotes, stageCopy } from '../web/app/imports/ui/components/presentations/stageCopy.mjs'
 
@@ -186,10 +186,7 @@ test('a slate opened straight into Present takes its boards onto the stage once 
   assert.match(effect, /return \(\) => \{ gone = true \}/)
 })
 
-test('the install offer never shows over a presentation', () => {
-  const ok = { offered: true, installed: false, wide: true, framed: false, onCanvas: true, sinceCanvasMs: OFFER_AFTER_MS, dismissedAt: null, now: 5e12 }
-  assert.equal(showInstallOffer(ok), true)
-  assert.equal(showInstallOffer({ ...ok, presenting: true }), false)
+test('the app\'s own notes never show over a presentation', () => {
   assert.equal(presentingPage({ presenters: 1 }), true)
   assert.equal(presentingPage({ pathname: '/present/f0c2f4c713' }), true)
   assert.equal(presentingPage({ pathname: '/canvas/f0c2f4c713', search: '?present=1' }), true)
@@ -197,7 +194,7 @@ test('the install offer never shows over a presentation', () => {
   assert.equal(presentingPage({ pathname: '/presentations' }), false)
   // Every presenter frame (a deck, a live one, a walkthrough) counts itself while open.
   assert.match(read('imports/ui/components/presentations/PresenterFrame.jsx'), /setPresenters\(\(count\) => count \+ 1\)/)
-  assert.match(read('imports/ui/components/InstallAppPrompt.jsx'), /presentingPage\(\{ presenters, pathname, search \}\)/)
+  assert.match(read('imports/ui/components/billing/pay/ProNudge.jsx'), /presentingPage\(\{ presenters, pathname, search \}\)/)
 })
 
 test('presentations.update renames a presentation for its owner', () => {

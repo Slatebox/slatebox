@@ -27,8 +27,7 @@ import Login from '../imports/ui/pages/Login'
 import GuestStartGate from '../imports/ui/components/GuestStartGate'
 import PhoneViewGate from '../imports/ui/components/PhoneViewGate'
 import PhoneAppBanner from '../imports/ui/components/PhoneAppBanner'
-// Slatebox on this device: opens offline, and installs as an app on a computer (docs/offline.md).
-import InstallAppPrompt from '../imports/ui/components/InstallAppPrompt'
+// Slatebox on this device: opens offline in a normal tab, no install needed (docs/offline.md).
 import { registerOffline } from '../imports/api/client/offlineDevice'
 import { SsoDone, SsoGate } from '../imports/ui/sso/sso'
 // Slatebox Cloud's first-party growth funnel; nothing on a self-hosted server
@@ -149,7 +148,6 @@ function AppWrapper() {
         <SsoGate />
         {/* On a phone: viewing only, and the app is where slates are made (once, until dismissed). */}
         <PhoneAppBanner />
-        <InstallAppPrompt />
         <GrowthBeacon />
         <SocialSignInReturn />
         <Suspense fallback={null}>

@@ -278,7 +278,7 @@ test('the note\'s words: what Pro adds as the pricing page says it, nothing char
 
 test('the note is in the app only: asked once a load after a quiet moment, never in the tab that closed the sheet, never on a call', () => {
   assert.equal(nudgeQuiet({}), true)
-  for (const busy of ['huddle', 'presenting', 'liveBar', 'embedded', 'sheetOpen', 'installOffer']) assert.equal(nudgeQuiet({ [busy]: true }), false, busy)
+  for (const busy of ['huddle', 'presenting', 'liveBar', 'embedded', 'sheetOpen']) assert.equal(nudgeQuiet({ [busy]: true }), false, busy)
   const note = read('web/app/imports/ui/components/billing/pay/ProNudge.jsx')
   assert.match(note, /if \(asked\.current \|\| account !== 'member' \|\| !paymentsHere\(\) \|\| !quiet\) return undefined/)
   assert.match(note, /if \(tabStore\(\)\?\.getItem\(CLOSED_THIS_SESSION_KEY\)\) return undefined/)

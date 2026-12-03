@@ -1,9 +1,11 @@
-// Slatebox opens offline and installs as an app (docs/offline.md): the service worker (public/sw.js)
-// run in a stand-in for the browser, the app manifest and icons, and how the pages use them.
+// Slatebox opens offline in a normal browser tab, no install needed (docs/offline.md): the service worker
+// (public/sw.js) run in a stand-in for the browser, the app manifest and icons, how the pages use them, and
+// installing as an app: never offered by the app, one quiet Help menu item where the browser can.
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import vm from 'node:vm'
-import { readFileSync } from 'node:fs'
+import { readFileSync, readdirSync, statSync } from 'node:fs'
+import { holdInstallOffer, installMenuItem } from '../web/app/imports/api/common/install-app.mjs'
 
 const app = path => readFileSync(new URL('../web/app/' + path, import.meta.url), 'utf8')
 const ORIGIN = 'https://app.slatebox.test'
@@ -190,12 +192,11 @@ test('the app manifest installs Slatebox in its own window, with its icons, and 
 test('the pages: the worker is registered at start; the connection notice never reloads the page; signing out forgets the device', () => {
   const main = app('client/main.jsx')
   assert.match(main, /registerOffline\(\)/)
-  assert.match(main, /<InstallAppPrompt \/>/)
   const device = app('imports/api/client/offlineDevice.js')
   assert.match(device, /register\('\/sw\.js', \{ scope: '\/' \}\)/)
   assert.match(device, /window\.top !== window\.self\) return/, 'never inside another site\'s page')
   assert.match(device, /public\?\.offline === false/, 'a server can turn it off, removing any worker')
-  assert.match(device, /beforeinstallprompt/)
+  assert.match(device, /holdInstallOffer\(/)
   const status = app('imports/ui/components/ConnectionStatus.jsx')
   assert.doesNotMatch(status, /location\.reload/, 'a reload would lose the edits that wait')
   assert.match(status, /Meteor\.reconnect\(\)/)
@@ -221,4 +222,78 @@ test('the canvas: kept slates open offline, edits are kept while offline, and sa
   assert.match(create, /if \(!offline\) await ensureDeps\(\)/, 'offline the account never loads: no waiting for it')
   assert.match(app('imports/api/client/saveSlateLite.js'), /Object\.assign\(slate, \{ savedExport: exportedSlate \}\)/)
   assert.match(app('imports/ui/pages/MySlates.jsx'), /<DeviceSlates \/>/)
+})
+
+// Every file of the app's client code (the canvas page, the pages, the shell).
+function clientSources(dir = new URL('../web/app/imports/', import.meta.url).pathname, out = []) {
+  for (const name of readdirSync(dir)) {
+    const path = dir + name
+    if (statSync(path).isDirectory()) clientSources(path + '/', out)
+    else if (/\.(jsx?|mjs)$/.test(name)) out.push(path)
+  }
+  return out
+}
+
+test('installing is never offered by the app: no toast, banner or timer, on the canvas or any page', () => {
+  const main = app('client/main.jsx')
+  assert.doesNotMatch(main, /InstallAppPrompt/)
+  const sources = [...clientSources(), new URL('../web/app/client/main.jsx', import.meta.url).pathname]
+  for (const file of sources) {
+    const text = readFileSync(file, 'utf8')
+    assert.doesNotMatch(text, /Install Slatebox on this computer/, file)
+    assert.doesNotMatch(text, /data-install-offer|install-offer-dismissed|showInstallOffer/, file)
+    // The held offer is only ever shown from the Help menu's item, when the person picks it.
+    if (/\binstallApp\(\)(?!\s*\{)/.test(text)) assert.match(file, /HelpMenu\.jsx$/, `${file} must not show the install dialog`)
+  }
+  // The offline benefits do not wait on an install: the worker is registered for every tab.
+  const device = app('imports/api/client/offlineDevice.js')
+  const register = device.slice(device.indexOf('export function registerOffline'), device.indexOf('// The browser\'s own install offer'))
+  assert.doesNotMatch(register, /runningAsApp|standalone|display-mode/)
+  assert.doesNotMatch(app('public/sw.js'), /display-mode|standalone/)
+})
+
+test('the browser\'s install offer is held quietly; picking Install app shows it once, then the item goes', async () => {
+  const target = new EventTarget()
+  const offer = holdInstallOffer(target)
+  const seen = []
+  offer.onInstallOffer(event => seen.push(Boolean(event)))
+  assert.deepEqual(seen, [false], 'nothing offered yet')
+  assert.equal(await offer.installApp(), null, 'no dialog without the browser\'s offer')
+
+  let prompted = 0
+  const event = new Event('beforeinstallprompt', { cancelable: true })
+  event.prompt = async () => { prompted += 1 }
+  event.userChoice = Promise.resolve({ outcome: 'accepted' })
+  target.dispatchEvent(event)
+  assert.equal(event.defaultPrevented, true, 'the browser shows no install bar of its own (phones)')
+  assert.equal(prompted, 0, 'nothing is shown until the person asks')
+  assert.deepEqual(seen, [false, true])
+
+  assert.equal(await offer.installApp(), 'accepted')
+  assert.equal(prompted, 1)
+  assert.deepEqual(seen, [false, true, false], 'used once: the item goes')
+  assert.equal(await offer.installApp(), null)
+
+  // Installed from the address bar instead: the item goes too.
+  const again = new Event('beforeinstallprompt', { cancelable: true })
+  target.dispatchEvent(again)
+  assert.deepEqual(seen.at(-1), true)
+  target.dispatchEvent(new Event('appinstalled'))
+  assert.deepEqual(seen.at(-1), false)
+})
+
+test('Help lists Install app only where the browser can install, on a computer, not installed, not in a frame', () => {
+  const ok = { offered: true, installed: false, framed: false, computer: true }
+  assert.equal(installMenuItem(ok), true)
+  for (const change of [{ offered: false }, { installed: true }, { framed: true }, { computer: false }]) {
+    assert.equal(installMenuItem({ ...ok, ...change }), false, JSON.stringify(change))
+  }
+  assert.equal(installMenuItem(), false)
+  const help = app('imports/ui/components/HelpMenu.jsx')
+  assert.match(help, /const canInstall = installMenuItem\(\{ offered, installed: runningAsApp\(\), framed: framed\(\), computer \}\)/)
+  assert.match(help, /\{canInstall && <MenuItem onClick=\{install\} data-help="install-app">/)
+  assert.match(help, /const install = \(\) => \{ done\(\); installApp\(\)/)
+  assert.match(help, /useEffect\(\(\) => onInstallOffer\(/)
+  // The account menu says nothing about installing.
+  assert.doesNotMatch(app('imports/ui/components/AccountMenu.jsx'), /install/i)
 })

@@ -1,8 +1,9 @@
 // Slatebox on this device (docs/offline.md): the service worker (public/sw.js) that opens the app with
 // no connection, the slates kept in this browser's IndexedDB (offline-slates.mjs says what and when),
-// and the browser's offer to install Slatebox as an app.
+// and the browser's install offer, kept for the Help menu's "Install app" item (install-app.mjs).
 import { Meteor } from 'meteor/meteor'
 import { memoryBackend, offlineSlates } from '../common/offline-slates.mjs'
+import { holdInstallOffer } from '../common/install-app.mjs'
 
 const DB_NAME = 'slatebox-offline'
 const STORES = ['slates', 'pending']
@@ -84,36 +85,11 @@ export function registerOffline() {
   else window.addEventListener('load', start, { once: true })
 }
 
-// The browser's own install offer (Chrome and Edge on a computer). It is kept until the app shows
-// its own small offer (InstallAppPrompt.jsx), not shown the moment the page loads.
-let installEvent = null
-const listeners = new Set()
-const notify = () => listeners.forEach(listener => listener(installEvent))
-if (typeof window !== 'undefined') {
-  window.addEventListener('beforeinstallprompt', (event) => {
-    event.preventDefault()
-    installEvent = event
-    notify()
-  })
-  window.addEventListener('appinstalled', () => { installEvent = null; notify() })
-}
-
-export function onInstallOffer(listener) {
-  listeners.add(listener)
-  listener(installEvent)
-  return () => listeners.delete(listener)
-}
-
-/** Shows the browser's install dialog. Resolves 'accepted' or 'dismissed' (or null with no offer). */
-export async function installApp() {
-  const event = installEvent
-  if (!event) return null
-  installEvent = null
-  notify()
-  await event.prompt()
-  const choice = await event.userChoice.catch(() => null)
-  return choice?.outcome ?? null
-}
+// The browser's own install offer (Chrome and Edge), held quietly (install-app.mjs): the app never
+// shows an install offer by itself. Only the Help menu's "Install app" item uses it.
+const offer = holdInstallOffer(typeof window === 'undefined' ? null : window)
+export const onInstallOffer = offer.onInstallOffer
+export const installApp = offer.installApp
 
 export function runningAsApp() {
   try { return window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true } catch { return false }

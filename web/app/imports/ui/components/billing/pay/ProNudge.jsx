@@ -14,7 +14,7 @@ import CloseIcon from '@mui/icons-material/Close'
 import { useLocation } from '../../../router'
 import CONSTANTS from '../../../../api/common/constants'
 import { huddleEnabled, isSlateEmbedded, presentersOnScreen } from '../../../jotai/atoms'
-import { presentingPage } from '../../../../api/common/install-offer.mjs'
+import { presentingPage } from '../../../../api/common/presenting.mjs'
 import { paymentsHere } from './pay-env'
 import { CLOSED_THIS_SESSION_KEY, NUDGE_DELAY_MS, PRO_NUDGE, nudgeQuiet } from './pay-funnel.mjs'
 
@@ -38,7 +38,7 @@ export default function ProNudge({ account, sheetOpen = false, onGetPro }) {
   const presenting = presentingPage({ presenters, pathname, search })
   const quiet = nudgeQuiet({ huddle, presenting, embedded, sheetOpen })
   // a call's live state outside these atoms (Slatebox Live's listening bar) and the install offer, read when it matters
-  const quietNow = () => quiet && nudgeQuiet({ liveBar: onPage('[data-live-bar]'), installOffer: onPage('[data-install-offer]') })
+  const quietNow = () => quiet && nudgeQuiet({ liveBar: onPage('[data-live-bar]') })
 
   // asked once per page load, a little after it settles, and only while nothing else is going on
   useEffect(() => {

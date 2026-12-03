@@ -52,6 +52,6 @@ export const NUDGE_DELAY_MS = 8000
 export const CLOSED_THIS_SESSION_KEY = 'sb-pro-sheet-closed'
 
 /** Whether the note may be asked for and shown now: never on a call, over a presentation, an embed or the sheet. */
-export function nudgeQuiet({ huddle = false, presenting = false, liveBar = false, embedded = false, sheetOpen = false, installOffer = false } = {}) {
-  return !huddle && !presenting && !liveBar && !embedded && !sheetOpen && !installOffer
+export function nudgeQuiet({ huddle = false, presenting = false, liveBar = false, embedded = false, sheetOpen = false } = {}) {
+  return !huddle && !presenting && !liveBar && !embedded && !sheetOpen
 }

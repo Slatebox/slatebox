@@ -6,7 +6,6 @@ import {
   ACCESS, RECENT_LIMIT, accessOf, changedSince, keepsOffline, memoryBackend, offlineSlates,
 } from '../web/app/imports/api/common/offline-slates.mjs'
 import { applySavePatch, saveBaseOf, validSavePatch } from '../web/app/imports/api/common/slate-save-patch.mjs'
-import { ASK_AGAIN_MS, OFFER_AFTER_MS, showInstallOffer } from '../web/app/imports/api/common/install-offer.mjs'
 
 const note = (id, text, extra = {}) => ({ options: { id, text, xPos: 10, yPos: 10, ...extra } })
 const slate = (nodes, options = {}) => ({ options: { id: 'slate1', name: 'Plan', ...options }, nodes })
@@ -152,15 +151,4 @@ test('signing out forgets every kept slate and every waiting edit', async () => 
   await slates.forgetAll()
   assert.equal(await slates.open('k1', 'u1'), null)
   assert.equal(await slates.pending('k1', 'u1'), null)
-})
-
-test('the install offer: offered by the browser, on a computer, after a while on a slate, not again soon after Not now', () => {
-  const ok = { offered: true, installed: false, wide: true, framed: false, onCanvas: true, sinceCanvasMs: OFFER_AFTER_MS, dismissedAt: null, now: 5e12 }
-  assert.equal(showInstallOffer(ok), true)
-  for (const change of [{ offered: false }, { installed: true }, { wide: false }, { framed: true }, { onCanvas: false }, { sinceCanvasMs: OFFER_AFTER_MS - 1 }]) {
-    assert.equal(showInstallOffer({ ...ok, ...change }), false, JSON.stringify(change))
-  }
-  assert.equal(showInstallOffer({ ...ok, dismissedAt: String(ok.now - 1000) }), false)
-  assert.equal(showInstallOffer({ ...ok, dismissedAt: String(ok.now - ASK_AGAIN_MS - 1) }), true)
-  assert.equal(showInstallOffer({ ...ok, dismissedAt: 'junk' }), true)
 })

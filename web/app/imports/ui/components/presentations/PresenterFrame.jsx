@@ -34,7 +34,7 @@ export default function PresenterFrame({ open, label = 'Presentation', title, st
   const [stage, setStage] = useState(null)
   const mode = useCanvasTheme(() => (immersive ? null : stage), () => background, [stage, background, immersive])
   const surface = !immersive && canvasMode(mode, background) === 'dark' ? CANVAS.dark.background : background
-  // While this frame is open the app's own offers (InstallAppPrompt) keep off the stage.
+  // While this frame is open the app's own notes (ProNudge) keep off the stage.
   const setPresenters = useSetAtom(presentersOnScreen)
   useEffect(() => {
     if (!open) return undefined

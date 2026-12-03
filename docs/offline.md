@@ -1,8 +1,7 @@
-# Offline and the installed app
+# Offline
 
-Slatebox opens with no connection, and so do the slates you opened recently on this device. On a computer,
-Chrome and Edge can install Slatebox as an app that opens in its own window. This is free on Slatebox Cloud
-and on every self-hosted server.
+Slatebox opens with no connection, and so do the slates you opened recently on this device. This works in a
+normal browser tab: nothing to install. It is free on Slatebox Cloud and on every self-hosted server.
 
 ## What works offline
 
@@ -32,11 +31,11 @@ with you from another team, embeds and links opened as a visitor are not kept fo
   the worker's copies.
 - Inside another site's page (an embed), nothing is installed.
 
-## Installing the app
+## Installing is optional
 
-After a while on a slate, Chrome and Edge on a computer show a small offer: **Install Slatebox on this computer**.
-**Not now** hides it for 60 days. You can also install from the browser's address bar. Phones use the Slatebox
-mobile app instead.
+Slatebox never asks you to install it. Offline slates and the fast start work the same in a browser tab. If you
+prefer Slatebox in its own window, Chrome and Edge on a computer list **Install app** in the **Help and support**
+menu (only when the browser can install it), or use the browser's address bar. Phones use the Slatebox mobile app.
 
 ## For self-hosted servers
 
@@ -50,9 +49,10 @@ service worker installed earlier is then removed on the next visit.
 | Service worker | `web/app/public/sw.js` |
 | App manifest and icons | `web/app/public/manifest.webmanifest`, `web/app/public/images/app/` |
 | What is kept, and when | `web/app/imports/api/common/offline-slates.mjs` |
-| Browser storage, worker registration, install offer | `web/app/imports/api/client/offlineDevice.js` |
+| Browser storage, worker registration, the held install offer | `web/app/imports/api/client/offlineDevice.js` |
 | Canvas wiring | `web/app/imports/api/client/offlineCanvas.js`, `Canvas.jsx` |
-| Offline notice, On this device, install offer | `ConnectionStatus.jsx`, `DeviceSlates.jsx`, `InstallAppPrompt.jsx` |
+| Offline notice, On this device | `ConnectionStatus.jsx`, `DeviceSlates.jsx` |
+| When Help lists Install app | `web/app/imports/api/common/install-app.mjs`, `HelpMenu.jsx` |
 | Tests | `npm run test:offline` |
 
 A desktop shell (a native app wrapper) is a later step.
