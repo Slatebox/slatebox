@@ -775,5 +775,9 @@ const limited = [
 for (const [name, count, interval] of limited) {
   DDPRateLimiter.addRule({ type: 'method', name, connectionId: () => true }, count, interval)
 }
+// Guests per address too: a script opening fresh connections cannot fill the users collection. 60 a
+// minute per address is far above what a classroom or an office behind one address makes at once
+// (the address is the visitor's own behind the proxies, HTTP_FORWARDED_COUNT; checked 2026-12-03).
+DDPRateLimiter.addRule({ type: 'method', name: CONSTANTS.methods.users.createAnonymous, clientAddress: () => true }, 60, 60000)
 
 Meteor.methods(method)

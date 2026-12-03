@@ -3,6 +3,7 @@
 import { Meteor } from 'meteor/meteor'
 import { Accounts } from 'meteor/accounts-base'
 import { WebApp } from 'meteor/webapp'
+import { MongoInternals } from 'meteor/mongo'
 import { onPageLoad } from 'meteor/server-render'
 import app from './expressApp'
 import { presentationMeta } from './common/presentationMeta.mjs'
@@ -20,6 +21,7 @@ import { SlateEvents, slateSaveCore } from './slate-save'
 import { projectAccess } from './projects/access-meteor'
 import { wearStyledDecks } from './migrations/slate-style-001.mjs'
 import { normalizeSlateCreated } from './migrations/slate-created-001.mjs'
+import { ensureLaunchIndexes } from './migrations/launch-indexes-001.mjs'
 import { isStopping } from './shutdown.mjs'
 import { mountPhonePage, roomsRouter } from './rooms/meteor'
 import { ROOMS_PATH } from './rooms/http.mjs'
@@ -497,6 +499,10 @@ Meteor.startup(async () => {
   // slate first (sort "created"). Beside the start, never in its way; idempotent.
   normalizeSlateCreated({ slates: Slates.rawCollection(), events: SlateEvents.rawCollection() })
     .catch((error) => console.error('[slate-created-001]', error?.message))
+  // launch-indexes-001: the indexes a shared slate's first visit reads by (a slate by its share id,
+  // its comments, a person's messages and access rows), where missing. Beside the start; idempotent.
+  ensureLaunchIndexes({ collection: (name) => MongoInternals.defaultRemoteCollectionDriver().mongo.db.collection(name) })
+    .catch((error) => console.error('[launch-indexes-001]', error?.message))
 
   // Projects (server/projects): a drive's slates newest first, a drive's folders, who owns which,
   // a team's drives, a drive's grants and a person's or team's, and one drive per link key.

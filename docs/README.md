@@ -32,6 +32,8 @@ Welcome! This documentation provides technical details, architectural insights, 
   - [The team agent policy](agent-policy.md) (what a team's admins let agents do: agent features, allowed outside agents, read-only tokens, model providers, blocked phrases; `policy_blocked`; the activity log)
   - [Slatebox for schools](education/README.md) (Share to Classroom, school sign-in a school has not approved yet, the [IT guide](education/school-it-allowlist.md), [student privacy](education/student-privacy.md) and the [data processing agreement draft](education/dpa-template.md))
   - [Evidence: sending signed-off diagrams to your compliance tool](evidence.md) (Vanta, Drata, Sprinto, Strike Graph, Oneleet and others; how to attach the file where a tool has no API)
+- **Operations:**
+  - [Launch-day runbook](launch-day-runbook.md) (what a first visit costs, what to watch during a launch, how to add capacity, the busy page and the load test)
 - **Flows:** Detailed walkthroughs of specific processes or data flows.
   - [AI Slate Generation](flows/ai-slate-generation.md)
 - **Components:** Documentation for specific UI or backend components.

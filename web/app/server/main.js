@@ -33,6 +33,9 @@ console.log(engineIdentity(() => require('slateboxjs/dist/BUILD.json')))
 
 // A page's later import() comes from the build the page runs, whatever the User-Agent (client-arch.mjs).
 import './dynamic-import-arch'
+// Launch-traffic guards: the first visit's later code kept in memory, public files cached by the CDN,
+// and a busy page for new visitors when this server falls behind (server/launch, docs/launch-day-runbook.md).
+import './launch/meteor'
 
 // refuse Mongo operators and unsafe field names in every method and publication argument
 import './argument-guard'
