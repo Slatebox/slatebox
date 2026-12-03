@@ -28966,6 +28966,11 @@
                       "minLength": 1,
                       "maxLength": 80
                     },
+                    "icon": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 40
+                    },
                     "emphasis": {
                       "type": "string",
                       "enum": [
@@ -29469,6 +29474,11 @@
                   "minLength": 1,
                   "maxLength": 80
                 },
+                "icon": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 40
+                },
                 "emphasis": {
                   "type": "string",
                   "enum": [
@@ -29522,6 +29532,11 @@
                   "type": "string",
                   "minLength": 1,
                   "maxLength": 80
+                },
+                "icon": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 40
                 },
                 "emphasis": {
                   "type": "string",
@@ -29794,6 +29809,11 @@
                       "type": "string",
                       "minLength": 1,
                       "maxLength": 80
+                    },
+                    "icon": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 40
                     },
                     "emphasis": {
                       "type": "string",
@@ -30388,152 +30408,6 @@
           "destructiveHint": false,
           "idempotentHint": false,
           "openWorldHint": false
-        }
-      }
-    },
-    {
-      "id": "infographics.sendToCanva",
-      "title": "Send infographic to Canva",
-      "description": "Send an infographic to your own Canva through your Canva connection. target design (the default): Canva imports it as an editable design (real shapes, text and pictures from the editable PowerPoint file); the answer holds the design's link (url) and the way back to the slate (returnUrl). target graphic: the SVG goes to your Canva uploads as one picture, not editable. Without a Canva connection the answer says needsConnect and gives the file's download address (download.url, 15 minutes) to drop into Canva yourself.",
-      "action": "infographics.sendToCanva",
-      "toolset": "exports",
-      "readOnly": false,
-      "destructive": false,
-      "idempotent": false,
-      "openWorld": true,
-      "confirm": false,
-      "principals": [
-        "person",
-        "agent"
-      ],
-      "modes": [
-        "save"
-      ],
-      "idempotency": "optional",
-      "scope": "slates:read",
-      "http": {
-        "method": "POST",
-        "path": "/api/v1/slates/{shareId}/infographic/canva",
-        "pathParams": [
-          "shareId"
-        ],
-        "queryParams": [],
-        "bodyParams": [
-          "target",
-          "svg"
-        ],
-        "idempotencyKey": "optional"
-      },
-      "input": {
-        "type": "object",
-        "properties": {
-          "shareId": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 80,
-            "pattern": "^[A-Za-z0-9_-]+$",
-            "description": "The slate ID from its address: /canvas/<shareId>."
-          },
-          "target": {
-            "type": "string",
-            "enum": [
-              "design",
-              "graphic"
-            ],
-            "default": "design",
-            "description": "design: an editable Canva design. graphic: one picture in your Canva uploads."
-          },
-          "svg": {
-            "type": "string",
-            "maxLength": 3145728,
-            "description": "graphic only: the design-tools SVG the Export menu drew (else the server draws one)."
-          }
-        },
-        "required": [
-          "shareId"
-        ],
-        "additionalProperties": false
-      },
-      "output": {
-        "type": "object",
-        "properties": {
-          "target": {
-            "type": "string",
-            "enum": [
-              "design",
-              "graphic"
-            ]
-          },
-          "label": {
-            "type": "string"
-          },
-          "url": {
-            "type": "string",
-            "format": "uri",
-            "description": "The design in Canva."
-          },
-          "editUrl": {
-            "type": "string",
-            "format": "uri"
-          },
-          "name": {
-            "type": "string"
-          },
-          "returnUrl": {
-            "type": "string",
-            "format": "uri",
-            "description": "The slate in Slatebox."
-          },
-          "needsConnect": {
-            "type": "boolean",
-            "description": "Canva is not connected (or its import tool is turned off): connect it on the Integrations page, or download the file."
-          },
-          "reason": {
-            "type": "string"
-          },
-          "download": {
-            "type": "object",
-            "properties": {
-              "url": {
-                "type": "string",
-                "format": "uri"
-              },
-              "fileName": {
-                "type": "string"
-              },
-              "expiresAt": {
-                "type": "integer"
-              }
-            },
-            "required": [
-              "url",
-              "fileName",
-              "expiresAt"
-            ]
-          },
-          "warnings": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          }
-        },
-        "required": [
-          "target",
-          "label",
-          "download",
-          "warnings"
-        ]
-      },
-      "tool": {
-        "name": "send_infographic_to_canva",
-        "title": "Send an infographic to Canva",
-        "description": "Send an infographic to your Canva as an editable design (target design) or as one picture in your uploads (target graphic), through your Canva connection. Returns the design's link, or needsConnect with a download link when Canva is not connected.",
-        "annotations": {
-          "readOnlyHint": false,
-          "destructiveHint": false,
-          "idempotentHint": false,
-          "openWorldHint": true
         }
       }
     },

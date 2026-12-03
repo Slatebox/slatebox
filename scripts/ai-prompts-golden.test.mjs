@@ -101,6 +101,10 @@
 // The infographics engine (feat/infographics-engine: paint, type, artwork, role and part note keys, the infographic slate
 // key) widened the operation schema the canvas conversation reads, so exec:first, :fix and :noChange were recorded again
 // against that engine build; no prompt text changed. Every other site kept its bytes.
+// The infographics reviews (2026-12-02) changed the infographic prompts on purpose: a percent change is a computed
+// method (facts), sections and callouts may name an icon and a note, every portrait page has a hero (plan), and the
+// tools' schemas say so (retry, edit). infographic:facts, :plan, :retry and :edit were recorded again; every other site
+// kept its bytes.
 // Every prompt in the registry is asked for by one of those recordings, so every one is proven; and
 // a published version really reaches the request, while no published version (or no snapshot)
 // serves the built-in text. (The recordings no longer carry a provider, model or fallback per call:

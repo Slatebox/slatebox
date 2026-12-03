@@ -4184,7 +4184,7 @@
       "index": "infographics.create({planId?,variant?,content?,…}): Make an infographic",
       "toolset": "infographics",
       "types": [],
-      "dts": "declare namespace slatebox.infographics {\n  /** Make an infographic. Make an infographic as real notes: from a plan (planId from infographics.plan and the variant picked: v1, v2 or v3), from content you planned (content), or in one step from a brief, text, urls or a slate's notes (one agent request; the first look unless variant names another). styleId, layout and frame change the look. On shareId it is placed beside what the slate holds as your edit (an agent's edit is a suggestion people keep or discard; mode propose makes a person's one too); without shareId it is a new private slate. Every number comes from the fact sheet; numbers no source holds are refused (409 needs_approval) until the person says yes: pass their ids as approve. mode preview places nothing. @scope slates:write @modes save|preview @openWorld */\n  function create(input: {\n    /** A plan from infographics.plan (kept 30 minutes). (1–64 characters) */\n    planId?: string;\n    /** The look to land: v1, v2 or v3 (default v1). (at most 16 characters) */\n    variant?: string;\n    /** Content you planned yourself (words and fact references only; see infographics.themes for the kinds). */\n    content?: {\n      /** (1 to 1) */\n      v: number;\n      /** (1–90 characters) */\n      title: string;\n      /** (1–160 characters) */\n      subtitle?: string;\n      /** (1–40 characters) */\n      kicker?: string;\n      /** (1–200 characters) */\n      keyMessage: string;\n      /** (0–40 items) */\n      facts: Array<{\n        id: string;\n        /** (1–300 characters) */\n        text: string;\n        value?: number;\n        /** (1–24 characters) */\n        unit?: string;\n        /** (1–40 characters) */\n        display: string;\n        source: {\n          kind: \"url\" | \"document\" | \"slate\" | \"person\" | \"computed\" | \"none\";\n          /** (1–2000 characters) */\n          ref?: string;\n          /** (1–200 characters) */\n          title?: string;\n          /** (0–12 items) */\n          from?: string[];\n          /** (1–200 characters) */\n          method?: string;\n        };\n        status: \"sourced\" | \"computed\" | \"unsourced\";\n        approved?: boolean;\n      }>;\n      /** (1–12 items) */\n      sections: Array<{\n        id: string;\n        kind: \"stat\" | \"bar\" | \"ring\" | \"segmented\" | \"process\" | \"timeline\" | \"comparison\" | \"funnel\" | \"title\" | \"callout\" | \"legend\" | \"footer\" | \"hero\";\n        /** (1–80 characters) */\n        heading?: string;\n        emphasis?: \"hero\" | \"normal\" | \"minor\";\n        data: Record<string, unknown>;\n      }>;\n      /** (0–3 items) */\n      variants?: Array<{\n        styleId: \"editorial\" | \"bold-navy\" | \"friendly\" | \"civic-serif\";\n        layout: \"stack\" | \"bands\" | \"grid\" | \"road\";\n        /** (1–120 characters) */\n        why?: string;\n      }>;\n      /** (1–16 characters) */\n      lang?: string;\n    };\n    /** What the infographic is about, in the person's words. (1–4000 characters) */\n    brief?: string;\n    /** Text to make it from (an article, notes, a report). (1–40000 characters) */\n    text?: string;\n    /** Public https pages to make it from (read through the safe reader). (at most 3 items) */\n    urls?: string[];\n    /** With shareId: the selected notes to make it from (else the whole slate when fromSlate is true). (at most 200 items) */\n    noteIds?: string[];\n    /** With shareId and no noteIds: make it from every note on the slate. */\n    fromSlate?: boolean;\n    styleId?: \"editorial\" | \"bold-navy\" | \"friendly\" | \"civic-serif\";\n    layout?: \"stack\" | \"bands\" | \"grid\" | \"road\";\n    /** The page: portrait, wide, a4, story (portrait 1080 x 1350 by default). */\n    frame?: \"portrait\" | \"wide\" | \"a4\" | \"story\";\n    /** Ids of unsourced facts the person said yes to (only ask them, never decide for them). (at most 40 items) */\n    approve?: string[];\n    /** Place it on this slate (edit access). Leave out to make a new private slate. (1–80 characters) */\n    shareId?: string;\n    /** The new slate's name (without shareId; else the title). (1–200 characters) */\n    name?: string;\n    /** Make the new slate in this project or folder. (1–64 characters) */\n    projectId?: string;\n    /** preview returns what would change and saves nothing. (default \"save\") */\n    mode?: \"save\" | \"preview\";\n  }): Promise<({\n    ok: boolean;\n    mode: \"save\" | \"preview\" | \"propose\";\n    shareId: string | null;\n    url?: string | null;\n    /** (at least 0) */\n    revision?: number;\n    outcome: \"saved\" | \"suggested\" | \"preview\";\n    title?: string;\n    variant?: {\n      variantId?: string;\n      styleId?: string;\n      layout?: string;\n      frame?: string;\n      [key: string]: unknown;\n    };\n    notes: number;\n    planId?: string | null;\n    suggestions?: Array<Record<string, unknown>>;\n    /** mode preview: the operations it would place. */\n    operations?: Array<Record<string, unknown>>;\n    cost?: {\n      route?: string;\n      micros?: number;\n      [key: string]: unknown;\n    };\n    message: string;\n    [key: string]: unknown;\n  }) & { mode: \"save\" | \"preview\" }>;\n}",
+      "dts": "declare namespace slatebox.infographics {\n  /** Make an infographic. Make an infographic as real notes: from a plan (planId from infographics.plan and the variant picked: v1, v2 or v3), from content you planned (content), or in one step from a brief, text, urls or a slate's notes (one agent request; the first look unless variant names another). styleId, layout and frame change the look. On shareId it is placed beside what the slate holds as your edit (an agent's edit is a suggestion people keep or discard; mode propose makes a person's one too); without shareId it is a new private slate. Every number comes from the fact sheet; numbers no source holds are refused (409 needs_approval) until the person says yes: pass their ids as approve. mode preview places nothing. @scope slates:write @modes save|preview @openWorld */\n  function create(input: {\n    /** A plan from infographics.plan (kept 30 minutes). (1–64 characters) */\n    planId?: string;\n    /** The look to land: v1, v2 or v3 (default v1). (at most 16 characters) */\n    variant?: string;\n    /** Content you planned yourself (words and fact references only; see infographics.themes for the kinds). */\n    content?: {\n      /** (1 to 1) */\n      v: number;\n      /** (1–90 characters) */\n      title: string;\n      /** (1–160 characters) */\n      subtitle?: string;\n      /** (1–40 characters) */\n      kicker?: string;\n      /** (1–200 characters) */\n      keyMessage: string;\n      /** (0–40 items) */\n      facts: Array<{\n        id: string;\n        /** (1–300 characters) */\n        text: string;\n        value?: number;\n        /** (1–24 characters) */\n        unit?: string;\n        /** (1–40 characters) */\n        display: string;\n        source: {\n          kind: \"url\" | \"document\" | \"slate\" | \"person\" | \"computed\" | \"none\";\n          /** (1–2000 characters) */\n          ref?: string;\n          /** (1–200 characters) */\n          title?: string;\n          /** (0–12 items) */\n          from?: string[];\n          /** (1–200 characters) */\n          method?: string;\n        };\n        status: \"sourced\" | \"computed\" | \"unsourced\";\n        approved?: boolean;\n      }>;\n      /** (1–12 items) */\n      sections: Array<{\n        id: string;\n        kind: \"stat\" | \"bar\" | \"ring\" | \"segmented\" | \"process\" | \"timeline\" | \"comparison\" | \"funnel\" | \"title\" | \"callout\" | \"legend\" | \"footer\" | \"hero\";\n        /** (1–80 characters) */\n        heading?: string;\n        /** (1–40 characters) */\n        icon?: string;\n        emphasis?: \"hero\" | \"normal\" | \"minor\";\n        data: Record<string, unknown>;\n      }>;\n      /** (0–3 items) */\n      variants?: Array<{\n        styleId: \"editorial\" | \"bold-navy\" | \"friendly\" | \"civic-serif\";\n        layout: \"stack\" | \"bands\" | \"grid\" | \"road\";\n        /** (1–120 characters) */\n        why?: string;\n      }>;\n      /** (1–16 characters) */\n      lang?: string;\n    };\n    /** What the infographic is about, in the person's words. (1–4000 characters) */\n    brief?: string;\n    /** Text to make it from (an article, notes, a report). (1–40000 characters) */\n    text?: string;\n    /** Public https pages to make it from (read through the safe reader). (at most 3 items) */\n    urls?: string[];\n    /** With shareId: the selected notes to make it from (else the whole slate when fromSlate is true). (at most 200 items) */\n    noteIds?: string[];\n    /** With shareId and no noteIds: make it from every note on the slate. */\n    fromSlate?: boolean;\n    styleId?: \"editorial\" | \"bold-navy\" | \"friendly\" | \"civic-serif\";\n    layout?: \"stack\" | \"bands\" | \"grid\" | \"road\";\n    /** The page: portrait, wide, a4, story (portrait 1080 x 1350 by default). */\n    frame?: \"portrait\" | \"wide\" | \"a4\" | \"story\";\n    /** Ids of unsourced facts the person said yes to (only ask them, never decide for them). (at most 40 items) */\n    approve?: string[];\n    /** Place it on this slate (edit access). Leave out to make a new private slate. (1–80 characters) */\n    shareId?: string;\n    /** The new slate's name (without shareId; else the title). (1–200 characters) */\n    name?: string;\n    /** Make the new slate in this project or folder. (1–64 characters) */\n    projectId?: string;\n    /** preview returns what would change and saves nothing. (default \"save\") */\n    mode?: \"save\" | \"preview\";\n  }): Promise<({\n    ok: boolean;\n    mode: \"save\" | \"preview\" | \"propose\";\n    shareId: string | null;\n    url?: string | null;\n    /** (at least 0) */\n    revision?: number;\n    outcome: \"saved\" | \"suggested\" | \"preview\";\n    title?: string;\n    variant?: {\n      variantId?: string;\n      styleId?: string;\n      layout?: string;\n      frame?: string;\n      [key: string]: unknown;\n    };\n    notes: number;\n    planId?: string | null;\n    suggestions?: Array<Record<string, unknown>>;\n    /** mode preview: the operations it would place. */\n    operations?: Array<Record<string, unknown>>;\n    cost?: {\n      route?: string;\n      micros?: number;\n      [key: string]: unknown;\n    };\n    message: string;\n    [key: string]: unknown;\n  }) & { mode: \"save\" | \"preview\" }>;\n}",
       "tool": {
         "name": "create_infographic",
         "title": "Make an infographic on a slate",
@@ -4358,6 +4358,11 @@
                         "type": "string",
                         "minLength": 1,
                         "maxLength": 80
+                      },
+                      "icon": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 40
                       },
                       "emphasis": {
                         "type": "string",
@@ -4910,90 +4915,6 @@
       }
     },
     {
-      "name": "infographics.sendToCanva",
-      "id": "infographics.sendToCanva",
-      "title": "Send infographic to Canva",
-      "summary": "Send an infographic to your own Canva through your Canva connection. target design (the default): Canva imports it as an editable design (real shapes, text and pictures from the editable PowerPoint file); the answer holds the design's link (url) and the way back to the slate (returnUrl). target graphic: the SVG goes to your Canva uploads as one picture, not editable. Without a Canva connection the answer says needsConnect and gives the file's download address (download.url, 15 minutes) to drop into Canva yourself.",
-      "kind": "write",
-      "readOnly": false,
-      "destructive": false,
-      "openWorld": true,
-      "confirm": false,
-      "scope": "slates:read",
-      "modes": [
-        "save"
-      ],
-      "idempotency": "optional",
-      "http": {
-        "method": "POST",
-        "path": "/api/v1/slates/{shareId}/infographic/canva",
-        "pathParams": [
-          "shareId"
-        ],
-        "queryParams": [],
-        "bodyParams": [
-          "target",
-          "svg"
-        ]
-      },
-      "index": "infographics.sendToCanva({shareId,target?,svg?}): Send infographic to Canva",
-      "toolset": "exports",
-      "types": [],
-      "dts": "declare namespace slatebox.infographics {\n  /** Send infographic to Canva. Send an infographic to your own Canva through your Canva connection. target design (the default): Canva imports it as an editable design (real shapes, text and pictures from the editable PowerPoint file); the answer holds the design's link (url) and the way back to the slate (returnUrl). target graphic: the SVG goes to your Canva uploads as one picture, not editable. Without a Canva connection the answer says needsConnect and gives the file's download address (download.url, 15 minutes) to drop into Canva yourself. @scope slates:read @openWorld */\n  function sendToCanva(input: {\n    /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */\n    shareId: string;\n    /** design: an editable Canva design. graphic: one picture in your Canva uploads. (default \"design\") */\n    target?: \"design\" | \"graphic\";\n    /** graphic only: the design-tools SVG the Export menu drew (else the server draws one). (at most 3145728 characters) */\n    svg?: string;\n  }): Promise<({\n    target: \"design\" | \"graphic\";\n    label: string;\n    /** The design in Canva. */\n    url?: string;\n    editUrl?: string;\n    name?: string;\n    /** The slate in Slatebox. */\n    returnUrl?: string;\n    /** Canva is not connected (or its import tool is turned off): connect it on the Integrations page, or download the file. */\n    needsConnect?: boolean;\n    reason?: string;\n    download: {\n      url: string;\n      fileName: string;\n      expiresAt: number;\n      [key: string]: unknown;\n    };\n    warnings: string[];\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
-      "tool": {
-        "name": "send_infographic_to_canva",
-        "title": "Send an infographic to Canva",
-        "description": "Send an infographic to your Canva as an editable design (target design) or as one picture in your uploads (target graphic), through your Canva connection. Returns the design's link, or needsConnect with a download link when Canva is not connected.\n\nSend infographic to Canva. Send an infographic to your own Canva through your Canva connection. target design (the default): Canva imports it as an editable design (real shapes, text and pictures from the editable PowerPoint file); the answer holds the design's link (url) and the way back to the slate (returnUrl). target graphic: the SVG goes to your Canva uploads as one picture, not editable. Without a Canva connection the answer says needsConnect and gives the file's download address (download.url, 15 minutes) to drop into Canva yourself.",
-        "inputSchema": {
-          "type": "object",
-          "properties": {
-            "shareId": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 80,
-              "pattern": "^[A-Za-z0-9_-]+$",
-              "description": "The slate ID from its address: /canvas/<shareId>."
-            },
-            "target": {
-              "type": "string",
-              "enum": [
-                "design",
-                "graphic"
-              ],
-              "default": "design",
-              "description": "design: an editable Canva design. graphic: one picture in your Canva uploads."
-            },
-            "svg": {
-              "type": "string",
-              "maxLength": 3145728,
-              "description": "graphic only: the design-tools SVG the Export menu drew (else the server draws one)."
-            },
-            "confirm": {
-              "type": "string",
-              "pattern": "^cf_[A-Za-z0-9]{24}$",
-              "description": "The confirmation id from a confirmation_required result, once the person agreed."
-            },
-            "idempotencyKey": {
-              "type": "string",
-              "pattern": "^[!-~]{1,128}$",
-              "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
-            }
-          },
-          "required": [
-            "shareId"
-          ],
-          "additionalProperties": false
-        },
-        "annotations": {
-          "title": "Send an infographic to Canva",
-          "readOnlyHint": false,
-          "destructiveHint": false,
-          "idempotentHint": false,
-          "openWorldHint": true
-        }
-      }
-    },
-    {
       "name": "infographics.themes",
       "id": "infographics.themes",
       "title": "Infographic looks and kinds",
@@ -5079,7 +5000,7 @@
       "index": "infographics.update({shareId,replace?,add?,remove?,…}): Change an infographic",
       "toolset": "infographics",
       "types": [],
-      "dts": "declare namespace slatebox.infographics {\n  /** Change an infographic. Change a slate's infographic as data: replace, add, remove or reorder sections (each { id, kind, heading?, data }, numbers as { fact } references), change the title or key message, pick another styleId, layout or frame, or say it in words (instructions; one agent request). Only what changed is drawn again, and notes moved by hand keep their place. newFacts adds numbers the person gave. On a slate an agent's change is a suggestion people keep or discard. Numbers no source holds need the person's yes (approve). @scope slates:write @modes save|preview @openWorld */\n  function update(input: {\n    /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */\n    shareId: string;\n    /** Whole sections to put in place of the ones with the same id. (at most 12 items) */\n    replace?: Array<{\n      id: string;\n      kind: \"stat\" | \"bar\" | \"ring\" | \"segmented\" | \"process\" | \"timeline\" | \"comparison\" | \"funnel\" | \"title\" | \"callout\" | \"legend\" | \"footer\" | \"hero\";\n      /** (1–80 characters) */\n      heading?: string;\n      emphasis?: \"hero\" | \"normal\" | \"minor\";\n      data: Record<string, unknown>;\n    }>;\n    /** New sections, added before the footer. (at most 6 items) */\n    add?: Array<{\n      id: string;\n      kind: \"stat\" | \"bar\" | \"ring\" | \"segmented\" | \"process\" | \"timeline\" | \"comparison\" | \"funnel\" | \"title\" | \"callout\" | \"legend\" | \"footer\" | \"hero\";\n      /** (1–80 characters) */\n      heading?: string;\n      emphasis?: \"hero\" | \"normal\" | \"minor\";\n      data: Record<string, unknown>;\n    }>;\n    /** Ids of sections to take out. (at most 12 items) */\n    remove?: string[];\n    /** Every section id, in the new order. (at most 14 items) */\n    order?: string[];\n    /** (at most 90 characters) */\n    title?: string;\n    /** (at most 160 characters) */\n    subtitle?: string;\n    /** (at most 40 characters) */\n    kicker?: string;\n    /** (at most 200 characters) */\n    keyMessage?: string;\n    styleId?: \"editorial\" | \"bold-navy\" | \"friendly\" | \"civic-serif\";\n    layout?: \"stack\" | \"bands\" | \"grid\" | \"road\";\n    frame?: \"portrait\" | \"wide\" | \"a4\" | \"story\";\n    /** Numbers the person gave, each with their words as quote. (at most 8 items) */\n    newFacts?: Array<{\n      id: string;\n      text: string;\n      value?: number;\n      unit?: string;\n      display: string;\n      /** The person's exact words that give the number. */\n      quote?: string;\n      [key: string]: unknown;\n    }>;\n    /** A whole new content (instead of a patch). */\n    content?: {\n      /** (1 to 1) */\n      v: number;\n      /** (1–90 characters) */\n      title: string;\n      /** (1–160 characters) */\n      subtitle?: string;\n      /** (1–40 characters) */\n      kicker?: string;\n      /** (1–200 characters) */\n      keyMessage: string;\n      /** (0–40 items) */\n      facts: Array<{\n        id: string;\n        /** (1–300 characters) */\n        text: string;\n        value?: number;\n        /** (1–24 characters) */\n        unit?: string;\n        /** (1–40 characters) */\n        display: string;\n        source: {\n          kind: \"url\" | \"document\" | \"slate\" | \"person\" | \"computed\" | \"none\";\n          /** (1–2000 characters) */\n          ref?: string;\n          /** (1–200 characters) */\n          title?: string;\n          /** (0–12 items) */\n          from?: string[];\n          /** (1–200 characters) */\n          method?: string;\n        };\n        status: \"sourced\" | \"computed\" | \"unsourced\";\n        approved?: boolean;\n      }>;\n      /** (1–12 items) */\n      sections: Array<{\n        id: string;\n        kind: \"stat\" | \"bar\" | \"ring\" | \"segmented\" | \"process\" | \"timeline\" | \"comparison\" | \"funnel\" | \"title\" | \"callout\" | \"legend\" | \"footer\" | \"hero\";\n        /** (1–80 characters) */\n        heading?: string;\n        emphasis?: \"hero\" | \"normal\" | \"minor\";\n        data: Record<string, unknown>;\n      }>;\n      /** (0–3 items) */\n      variants?: Array<{\n        styleId: \"editorial\" | \"bold-navy\" | \"friendly\" | \"civic-serif\";\n        layout: \"stack\" | \"bands\" | \"grid\" | \"road\";\n        /** (1–120 characters) */\n        why?: string;\n      }>;\n      /** (1–16 characters) */\n      lang?: string;\n    };\n    /** The change in the person's words; the agent turns it into a patch. (1–2000 characters) */\n    instructions?: string;\n    /** Ids of unsourced facts the person said yes to (only ask them, never decide for them). (at most 40 items) */\n    approve?: string[];\n    /** preview returns what would change and saves nothing. (default \"save\") */\n    mode?: \"save\" | \"preview\";\n  }): Promise<({\n    ok: boolean;\n    mode: \"save\" | \"preview\" | \"propose\";\n    shareId: string;\n    /** (at least 0) */\n    revision?: number;\n    outcome: \"saved\" | \"suggested\" | \"preview\" | \"unchanged\";\n    /** The sections drawn again (all: the page). */\n    redrawn?: string[];\n    summary?: string;\n    notes?: string[];\n    suggestions?: Array<Record<string, unknown>>;\n    /** mode preview: the operations it would make. */\n    operations?: Array<Record<string, unknown>>;\n    cost?: {\n      route?: string;\n      micros?: number;\n      [key: string]: unknown;\n    };\n    message: string;\n    [key: string]: unknown;\n  }) & { mode: \"save\" | \"preview\" }>;\n}",
+      "dts": "declare namespace slatebox.infographics {\n  /** Change an infographic. Change a slate's infographic as data: replace, add, remove or reorder sections (each { id, kind, heading?, data }, numbers as { fact } references), change the title or key message, pick another styleId, layout or frame, or say it in words (instructions; one agent request). Only what changed is drawn again, and notes moved by hand keep their place. newFacts adds numbers the person gave. On a slate an agent's change is a suggestion people keep or discard. Numbers no source holds need the person's yes (approve). @scope slates:write @modes save|preview @openWorld */\n  function update(input: {\n    /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */\n    shareId: string;\n    /** Whole sections to put in place of the ones with the same id. (at most 12 items) */\n    replace?: Array<{\n      id: string;\n      kind: \"stat\" | \"bar\" | \"ring\" | \"segmented\" | \"process\" | \"timeline\" | \"comparison\" | \"funnel\" | \"title\" | \"callout\" | \"legend\" | \"footer\" | \"hero\";\n      /** (1–80 characters) */\n      heading?: string;\n      /** (1–40 characters) */\n      icon?: string;\n      emphasis?: \"hero\" | \"normal\" | \"minor\";\n      data: Record<string, unknown>;\n    }>;\n    /** New sections, added before the footer. (at most 6 items) */\n    add?: Array<{\n      id: string;\n      kind: \"stat\" | \"bar\" | \"ring\" | \"segmented\" | \"process\" | \"timeline\" | \"comparison\" | \"funnel\" | \"title\" | \"callout\" | \"legend\" | \"footer\" | \"hero\";\n      /** (1–80 characters) */\n      heading?: string;\n      /** (1–40 characters) */\n      icon?: string;\n      emphasis?: \"hero\" | \"normal\" | \"minor\";\n      data: Record<string, unknown>;\n    }>;\n    /** Ids of sections to take out. (at most 12 items) */\n    remove?: string[];\n    /** Every section id, in the new order. (at most 14 items) */\n    order?: string[];\n    /** (at most 90 characters) */\n    title?: string;\n    /** (at most 160 characters) */\n    subtitle?: string;\n    /** (at most 40 characters) */\n    kicker?: string;\n    /** (at most 200 characters) */\n    keyMessage?: string;\n    styleId?: \"editorial\" | \"bold-navy\" | \"friendly\" | \"civic-serif\";\n    layout?: \"stack\" | \"bands\" | \"grid\" | \"road\";\n    frame?: \"portrait\" | \"wide\" | \"a4\" | \"story\";\n    /** Numbers the person gave, each with their words as quote. (at most 8 items) */\n    newFacts?: Array<{\n      id: string;\n      text: string;\n      value?: number;\n      unit?: string;\n      display: string;\n      /** The person's exact words that give the number. */\n      quote?: string;\n      [key: string]: unknown;\n    }>;\n    /** A whole new content (instead of a patch). */\n    content?: {\n      /** (1 to 1) */\n      v: number;\n      /** (1–90 characters) */\n      title: string;\n      /** (1–160 characters) */\n      subtitle?: string;\n      /** (1–40 characters) */\n      kicker?: string;\n      /** (1–200 characters) */\n      keyMessage: string;\n      /** (0–40 items) */\n      facts: Array<{\n        id: string;\n        /** (1–300 characters) */\n        text: string;\n        value?: number;\n        /** (1–24 characters) */\n        unit?: string;\n        /** (1–40 characters) */\n        display: string;\n        source: {\n          kind: \"url\" | \"document\" | \"slate\" | \"person\" | \"computed\" | \"none\";\n          /** (1–2000 characters) */\n          ref?: string;\n          /** (1–200 characters) */\n          title?: string;\n          /** (0–12 items) */\n          from?: string[];\n          /** (1–200 characters) */\n          method?: string;\n        };\n        status: \"sourced\" | \"computed\" | \"unsourced\";\n        approved?: boolean;\n      }>;\n      /** (1–12 items) */\n      sections: Array<{\n        id: string;\n        kind: \"stat\" | \"bar\" | \"ring\" | \"segmented\" | \"process\" | \"timeline\" | \"comparison\" | \"funnel\" | \"title\" | \"callout\" | \"legend\" | \"footer\" | \"hero\";\n        /** (1–80 characters) */\n        heading?: string;\n        /** (1–40 characters) */\n        icon?: string;\n        emphasis?: \"hero\" | \"normal\" | \"minor\";\n        data: Record<string, unknown>;\n      }>;\n      /** (0–3 items) */\n      variants?: Array<{\n        styleId: \"editorial\" | \"bold-navy\" | \"friendly\" | \"civic-serif\";\n        layout: \"stack\" | \"bands\" | \"grid\" | \"road\";\n        /** (1–120 characters) */\n        why?: string;\n      }>;\n      /** (1–16 characters) */\n      lang?: string;\n    };\n    /** The change in the person's words; the agent turns it into a patch. (1–2000 characters) */\n    instructions?: string;\n    /** Ids of unsourced facts the person said yes to (only ask them, never decide for them). (at most 40 items) */\n    approve?: string[];\n    /** preview returns what would change and saves nothing. (default \"save\") */\n    mode?: \"save\" | \"preview\";\n  }): Promise<({\n    ok: boolean;\n    mode: \"save\" | \"preview\" | \"propose\";\n    shareId: string;\n    /** (at least 0) */\n    revision?: number;\n    outcome: \"saved\" | \"suggested\" | \"preview\" | \"unchanged\";\n    /** The sections drawn again (all: the page). */\n    redrawn?: string[];\n    summary?: string;\n    notes?: string[];\n    suggestions?: Array<Record<string, unknown>>;\n    /** mode preview: the operations it would make. */\n    operations?: Array<Record<string, unknown>>;\n    cost?: {\n      route?: string;\n      micros?: number;\n      [key: string]: unknown;\n    };\n    message: string;\n    [key: string]: unknown;\n  }) & { mode: \"save\" | \"preview\" }>;\n}",
       "tool": {
         "name": "update_infographic",
         "title": "Change an infographic",
@@ -5125,6 +5046,11 @@
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 80
+                  },
+                  "icon": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 40
                   },
                   "emphasis": {
                     "type": "string",
@@ -5179,6 +5105,11 @@
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 80
+                  },
+                  "icon": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 40
                   },
                   "emphasis": {
                     "type": "string",
@@ -5451,6 +5382,11 @@
                         "type": "string",
                         "minLength": 1,
                         "maxLength": 80
+                      },
+                      "icon": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 40
                       },
                       "emphasis": {
                         "type": "string",

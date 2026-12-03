@@ -1412,6 +1412,8 @@ declare namespace slatebox.infographics {
         kind: "stat" | "bar" | "ring" | "segmented" | "process" | "timeline" | "comparison" | "funnel" | "title" | "callout" | "legend" | "footer" | "hero";
         /** (1–80 characters) */
         heading?: string;
+        /** (1–40 characters) */
+        icon?: string;
         emphasis?: "hero" | "normal" | "minor";
         data: Record<string, unknown>;
       }>;
@@ -1656,38 +1658,6 @@ declare namespace slatebox.infographics {
 }
 
 declare namespace slatebox.infographics {
-  /** Send infographic to Canva. Send an infographic to your own Canva through your Canva connection. target design (the default): Canva imports it as an editable design (real shapes, text and pictures from the editable PowerPoint file); the answer holds the design's link (url) and the way back to the slate (returnUrl). target graphic: the SVG goes to your Canva uploads as one picture, not editable. Without a Canva connection the answer says needsConnect and gives the file's download address (download.url, 15 minutes) to drop into Canva yourself. @scope slates:read @openWorld */
-  function sendToCanva(input: {
-    /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */
-    shareId: string;
-    /** design: an editable Canva design. graphic: one picture in your Canva uploads. (default "design") */
-    target?: "design" | "graphic";
-    /** graphic only: the design-tools SVG the Export menu drew (else the server draws one). (at most 3145728 characters) */
-    svg?: string;
-  }): Promise<({
-    target: "design" | "graphic";
-    label: string;
-    /** The design in Canva. */
-    url?: string;
-    editUrl?: string;
-    name?: string;
-    /** The slate in Slatebox. */
-    returnUrl?: string;
-    /** Canva is not connected (or its import tool is turned off): connect it on the Integrations page, or download the file. */
-    needsConnect?: boolean;
-    reason?: string;
-    download: {
-      url: string;
-      fileName: string;
-      expiresAt: number;
-      [key: string]: unknown;
-    };
-    warnings: string[];
-    [key: string]: unknown;
-  }) & { mode: "save" }>;
-}
-
-declare namespace slatebox.infographics {
   /** Infographic looks and kinds. List what an infographic can look like and hold: its themes (id, name, what it suits), layouts, page frames (sizes), the section kinds and what each one's data holds (every number is a { fact } reference), and the limits in use. @scope slates:read */
   function themes(input: Record<string, unknown>): Promise<{
     ok: boolean;
@@ -1721,6 +1691,8 @@ declare namespace slatebox.infographics {
       kind: "stat" | "bar" | "ring" | "segmented" | "process" | "timeline" | "comparison" | "funnel" | "title" | "callout" | "legend" | "footer" | "hero";
       /** (1–80 characters) */
       heading?: string;
+      /** (1–40 characters) */
+      icon?: string;
       emphasis?: "hero" | "normal" | "minor";
       data: Record<string, unknown>;
     }>;
@@ -1730,6 +1702,8 @@ declare namespace slatebox.infographics {
       kind: "stat" | "bar" | "ring" | "segmented" | "process" | "timeline" | "comparison" | "funnel" | "title" | "callout" | "legend" | "footer" | "hero";
       /** (1–80 characters) */
       heading?: string;
+      /** (1–40 characters) */
+      icon?: string;
       emphasis?: "hero" | "normal" | "minor";
       data: Record<string, unknown>;
     }>;
@@ -1801,6 +1775,8 @@ declare namespace slatebox.infographics {
         kind: "stat" | "bar" | "ring" | "segmented" | "process" | "timeline" | "comparison" | "funnel" | "title" | "callout" | "legend" | "footer" | "hero";
         /** (1–80 characters) */
         heading?: string;
+        /** (1–40 characters) */
+        icon?: string;
         emphasis?: "hero" | "normal" | "minor";
         data: Record<string, unknown>;
       }>;
