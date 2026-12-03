@@ -580,7 +580,12 @@ async function analyzePresentation(args, user, stored, layout, counted, { brief 
     run: tooLong
       ? async () => { throw new Error(TOO_MANY_NOTES) }
       : counted(estimateMicros),
-    request: ({ deadline } = {}) => req({ ...reqOpts, deadline, timeoutMs: deadline ? Math.max(1000, deadline - Date.now()) : undefined, hedgeAfterMs: PLAN_HEDGE_MS }),
+    // the part's own model has until the plan's 30 s; a fallback it races (AI control) until 60 s, and the plan's
+    // limit moves with it (presentationRequest.mjs PLAN_RACING_LIMIT_MS)
+    request: ({ deadline, racingDeadline, onRacing } = {}) => req({
+      ...reqOpts, deadline, timeoutMs: deadline ? Math.max(1000, deadline - Date.now()) : undefined, hedgeAfterMs: PLAN_HEDGE_MS,
+      ...(racingDeadline && { fallbackDeadline: racingDeadline }), ...(onRacing && { onFallback: onRacing }),
+    }),
     layout,
     name: slate.name,
     scenes,

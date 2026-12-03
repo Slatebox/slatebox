@@ -16,6 +16,9 @@
 // array counts on the wire) were captured again; every other site kept its bytes.
 // A part's own fallback model (2026-12-03): presentation plans carry hedgeAfterMs (20 s) in their request options, so the
 // seven presentation sites were captured again; no prompt, schema or text changed, and every other site kept its bytes.
+// Gemini 4 Neon as the presentation fallback (2026-12-03): the hedge moved to 12 s and plans carry a fallbackDeadline (60 s,
+// kept as whether it was set) and onFallback in their request options, so the seven presentation sites were captured
+// again; no prompt, schema or text changed, and every other site kept its bytes.
 // The interview (S2, 2026-11-26) added three sites of its own (interview:start, interview:startKnown, interview:turn): its
 // prompts were born in the registry, so they were recorded new, and every site before them kept its bytes.
 // For you (S4, 2026-11-26) added four (personal:suggest, personal:suggestDismissed, personal:draft:component,

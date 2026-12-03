@@ -14,7 +14,11 @@ import { layoutOfNodes } from '../../imports/api/common/slate-layout-core.mjs'
 
 /** How long a deck's pictures may take to find, all of them together. */
 export const IMAGE_TIME_LIMIT_MS = 7000
-/** The longest a deck takes on the server, plan and pictures together (the presenter waits 33 s). */
+/**
+ * The longest a deck takes on the server, plan and pictures together, when the part's own model plans it. A plan
+ * a second model finished past it (PLAN_RACING_LIMIT_MS) has no time left for pictures (pictureTime 0): it plays
+ * with its style's own art.
+ */
 export const DECK_TIME_LIMIT_MS = 32_000
 /** The time left for a deck's pictures, `elapsed` ms after the request began (0: none). */
 export const pictureTime = (elapsed) => {

@@ -96,7 +96,7 @@ test('fallbackFits: errors and unusable answers at once; our deadline only with 
   assert.equal(ownFallback({ scope: 'server', modelId: MUSE, fallbackModelId: GEMINI }), true)
   assert.equal(ownFallback({ scope: 'me', modelId: MUSE, fallbackModelId: GEMINI }), false, 'a person\'s own connection never')
   assert.equal(ownFallback({ scope: 'server', modelId: MUSE, fallbackModelId: MUSE }), false)
-  // presentation plans: hedged at 20 s inside the 30 s limit, so the fallback has 10 s
+  // presentation plans: hedged at 12 s inside the 30 s limit (a racing fallback may run to 60 s: neon-fallback.test)
   assert.ok(PLAN_HEDGE_MS < PLAN_TIME_LIMIT_MS && PLAN_TIME_LIMIT_MS - PLAN_HEDGE_MS >= 10_000)
 })
 
@@ -155,6 +155,13 @@ test('the real req(): error and unusable answer go to the fallback once; our dea
   // hedged, the first call failing before the hedge: the fallback at once, as without a hedge
   assert.deepEqual(rows('hedgeFirstFailsEarly'), [['server:busy', 'provider_error', 'primary'], ['server:stub', 'success', 'fallback']])
   assert.ok(out.hedgeFirstFailsEarly.tookMs < 3000)
+  // a presentation plan's race (fallbackDeadline): the part's model stops at its own deadline, the fallback runs to the
+  // later one at its own effort and answers, and the caller heard it start; without the later deadline both stop
+  assert.equal(out.racingExtended.result.abort, false, JSON.stringify(out.racingExtended.result))
+  assert.equal(out.racingExtended.result.fallbackFrom.role, 'hedge')
+  assert.equal(out.racingExtended.racingNotices, 1)
+  assert.deepEqual(out.racingExtended.seen.map((s) => s.effort), [null, 'low'], 'the fallback alone is asked at low effort')
+  assert.equal(out.racingNotExtended.result.abort, true)
   // today's absorbed ceiling (metering/absorbed.mjs). Under it, nothing changes: a failed attempt is retried, each
   // retry has its own audit row and is absorbed, and the default model is asked after the last
   assert.equal(out.underCapRetries.seen.length, 3)

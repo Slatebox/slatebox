@@ -62,6 +62,7 @@ export const aiBindingsSet = defineAction({
             reasoningEffort: { type: 'string', enum: ['minimal', 'low', 'medium', 'high', 'xhigh', 'max'], description: 'With use model, on a chat model of an OpenAI-style provider: how hard the model thinks for this part only. Left out: the model\'s own effort.' },
             imageQuality: { type: 'string', enum: ['low', 'medium', 'high', 'auto'], description: 'With use model, on a picture model: the quality its pictures are made at for this part only (OpenAI GPT Image models). Left out: the part\'s own default (low for infographic hero images).' },
             fallback: { type: 'string', maxLength: 260, description: 'With use model: a second model (<provider>:<model>) this part asks once when its own model fails or its answer cannot be used, and that a slow presentation plan is hedged with. It must do what the part needs and be another model. Left out: no fallback (a failing service still retries the default model once).' },
+            fallbackReasoningEffort: { type: 'string', enum: ['minimal', 'low', 'medium', 'high', 'xhigh', 'max'], description: 'With a fallback on a chat model of an OpenAI-style provider: how hard the fallback model thinks for this part only (the part\'s own model keeps its effort). Left out: the fallback model\'s own effort.' },
           },
           required: ['surface', 'use'],
           additionalProperties: false,

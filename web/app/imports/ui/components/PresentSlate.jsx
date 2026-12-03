@@ -68,9 +68,15 @@ import PayNotice from './PayNotice'
 
 // How long the presenter waits for the AI's plan before it keeps the automatic one.
 // The server stops at 30 s (PLAN_TIME_LIMIT_MS: the model's slowest answers in a day took 24.5 s), and finds the
-// deck's pictures in what is left of 32 s (DECK_TIME_LIMIT_MS); this is that and the way back.
-const PLAN_TIMEOUT_MS = 33_000
+// deck's pictures in what is left of 32 s (DECK_TIME_LIMIT_MS). Only while a second model races the first (the
+// presentation part's fallback, AI control) does the server keep planning, up to 60 s (PLAN_RACING_LIMIT_MS); this is
+// that and the way back.
+const PLAN_TIMEOUT_MS = 63_000
+// Past the server's own 30 s (and the way back) a plan still coming can only be the second model's: then, and only
+// then, the presenter says so.
+const PLAN_SECOND_MODEL_AFTER_MS = 31_000
 const PLANNING = 'Planning with Slatebox…'
+const PLANNING_SECOND = 'Still planning, trying a second model…'
 const noPlan = (why) => `Slatebox's plan is unavailable: ${why}${/[.!?]$/.test(why) ? '' : '.'} Showing an automatic grouping of the slate.`
 // What the presenter says when the planner answered without a plan: an empty slate is just said.
 const noticeFor = (result) => (result.trivial ? null : result.empty ? result.reason : noPlan(planFailureReason(result)))
@@ -181,6 +187,13 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
   // Add a new state variable for dimming
   // The AI planner is planning the slate; the local plan stays playable meanwhile.
   const [planning, setPlanning] = useState(false)
+  // Still planning past the server's own limit: a second model is racing the first (PLAN_SECOND_MODEL_AFTER_MS).
+  const [planningSecond, setPlanningSecond] = useState(false)
+  useEffect(() => {
+    if (!planning) { setPlanningSecond(false); return undefined }
+    const timer = setTimeout(() => setPlanningSecond(true), PLAN_SECOND_MODEL_AFTER_MS)
+    return () => clearTimeout(timer)
+  }, [planning])
   // Why the presentation playing is the automatic one and not the AI's plan.
   const [planNotice, setPlanNotice] = useState(null)
   // A plan the meter refused (no Pro, the included amount used up): the pay sheet's action beside
@@ -1520,9 +1533,9 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
         // full words name the progress indicator everywhere.
         <Box aria-live="polite" className="sb-presentation-planning" sx={{ display: 'flex', alignItems: 'center', gap: 0.5,
           flexShrink: 0, whiteSpace: 'nowrap', color: curPresentation?.presentationControlsColorKey || 'common.white' }}>
-          <CircularProgress size={14} color="inherit" aria-label={PLANNING} />
-          <Typography variant="caption" aria-hidden sx={{ display: { xs: 'none', sm: 'inline' }, whiteSpace: 'nowrap' }}>{PLANNING}</Typography>
-          <Typography variant="caption" aria-hidden sx={{ display: { xs: 'inline', sm: 'none' }, whiteSpace: 'nowrap' }}>Planning…</Typography>
+          <CircularProgress size={14} color="inherit" aria-label={planningSecond ? PLANNING_SECOND : PLANNING} />
+          <Typography variant="caption" aria-hidden data-testid="presentation-planning-text" sx={{ display: { xs: 'none', sm: 'inline' }, whiteSpace: 'nowrap' }}>{planningSecond ? PLANNING_SECOND : PLANNING}</Typography>
+          <Typography variant="caption" aria-hidden sx={{ display: { xs: 'inline', sm: 'none' }, whiteSpace: 'nowrap' }}>{planningSecond ? 'Still planning…' : 'Planning…'}</Typography>
         </Box>
       )}
       {readyPlan && (

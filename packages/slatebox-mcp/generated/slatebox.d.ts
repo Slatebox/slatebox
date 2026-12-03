@@ -200,6 +200,8 @@ declare namespace slatebox.ai.bindings {
       imageQuality?: "low" | "medium" | "high" | "auto";
       /** With use model: a second model (<provider>:<model>) this part asks once when its own model fails or its answer cannot be used, and that a slow presentation plan is hedged with. It must do what the part needs and be another model. Left out: no fallback (a failing service still retries the default model once). (at most 260 characters) */
       fallback?: string;
+      /** With a fallback on a chat model of an OpenAI-style provider: how hard the fallback model thinks for this part only (the part's own model keeps its effort). Left out: the fallback model's own effort. */
+      fallbackReasoningEffort?: "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
     }>;
     /** Optional, kept in the change history. (at most 500 characters) */
     note?: string;

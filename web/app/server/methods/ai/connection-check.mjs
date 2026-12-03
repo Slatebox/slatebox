@@ -40,6 +40,13 @@ const answered = (connection, json) => isAnthropic(connection)
 // a provider's error text, without the key, any key-like value or a query string (spec 6.2)
 const scrub = (text, connection) => redactText(text, { keys: [connection.apiKey], max: 300 })
 
+/**
+ * A model id as a provider's model list gives it, as a request names it: Google's OpenAI-compatible list says
+ * "models/gemini-4-neon" for the model a request calls "gemini-4-neon" (2026-12-03: the key test said Neon was not
+ * listed while it answered). Pure.
+ */
+export const listedModelId = (id) => (typeof id === 'string' && id.startsWith('models/') ? id.slice('models/'.length) : id)
+
 async function call(fetcher, url, init, timeoutMs) {
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), timeoutMs)
@@ -91,7 +98,7 @@ export async function checkConnection(connection, { fetch: fetcher, timeoutMs = 
     out.message = 'The endpoint did not accept the key.'
     return out
   }
-  const ids = Array.isArray(listed.json?.data) ? listed.json.data.map((m) => m?.id).filter((id) => typeof id === 'string') : null
+  const ids = Array.isArray(listed.json?.data) ? listed.json.data.map((m) => listedModelId(m?.id)).filter((id) => typeof id === 'string') : null
   if (listed.ok && ids) {
     out.models = ids.slice(0, 200)
     out.modelListed = connection.model ? ids.includes(connection.model) : null
@@ -149,6 +156,6 @@ export async function listModels(connection, { fetch: fetcher, timeoutMs = 20000
   const models = listed.json.data
     .filter((m) => typeof m?.id === 'string' && m.id.length <= 200 && !/[\r\n]/.test(m.id))
     .slice(0, 500)
-    .map((m) => ({ id: m.id, ...(typeof m.owned_by === 'string' && { ownedBy: m.owned_by.slice(0, 80) }) }))
+    .map((m) => ({ id: listedModelId(m.id), ...(typeof m.owned_by === 'string' && { ownedBy: m.owned_by.slice(0, 80) }) }))
   return { ok: true, models, message: `${models.length} model${models.length === 1 ? '' : 's'} listed.` }
 }

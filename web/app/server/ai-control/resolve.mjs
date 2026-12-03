@@ -138,8 +138,10 @@ export function resolveModel(snapshot, { surface } = {}) {
     const voiced = isVoiceSurface(id) && !route.error ? { ...route, voice: doc.voice ?? null } : route
     // the binding's own fallback model (bindings.mjs), asked once when this route fails (req.js); a fallback that is
     // gone or unusable now is simply not offered
+    // asked at the binding's fallbackReasoningEffort when it names one (the part's own effort never carries over)
     const second = doc.fallback ? fromModelId(snap, doc.fallback) : null
-    const fallback = second && !second.error ? { fallbackModelId: doc.fallback, fallbackRoute: second } : {}
+    const fallbackRoute = second && !second.error && doc.fallbackReasoningEffort ? { ...second, reasoningEffort: doc.fallbackReasoningEffort } : second
+    const fallback = second && !second.error ? { fallbackModelId: doc.fallback, fallbackRoute } : {}
     return { ...base, enabled: true, disabledMessage: null, source: followed ? 'followed' : 'part', followed, route: voiced, ...fallback }
   }
   if (isVoiceSurface(id)) return { ...base, enabled: true, disabledMessage: null, source: 'unset', route: null }

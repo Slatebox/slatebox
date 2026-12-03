@@ -128,6 +128,7 @@ function bindingProblem(doc, { models }) {
   if (gap) return `${doc.model} cannot do ${gap}, which ${at.title.toLowerCase()} needs`
   if (doc.reasoningEffort != null && !BINDING_EFFORTS.includes(doc.reasoningEffort)) return `reasoningEffort ${doc.reasoningEffort} is not an effort this build knows`
   if (doc.imageQuality != null && !BINDING_QUALITIES.includes(doc.imageQuality)) return `imageQuality ${doc.imageQuality} is not a quality this build knows`
+  if (doc.fallbackReasoningEffort != null && !BINDING_EFFORTS.includes(doc.fallbackReasoningEffort)) return `fallbackReasoningEffort ${doc.fallbackReasoningEffort} is not an effort this build knows`
   return voiceProblem(doc.surface, model, doc.voice)
 }
 

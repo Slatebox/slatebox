@@ -86,6 +86,12 @@ export const choiceValue = (binding) => (!binding || binding.use === 'default' ?
 /** A row's fallback model as its dropdown's value: a model id, or '' (none). Only a part that uses a model has one. */
 export const fallbackValue = (binding) => (binding?.use === 'model' && binding.fallback ? binding.fallback : '')
 
+/** A row's fallback effort as its dropdown's value: an effort, or '' (the fallback model's own). */
+export const fallbackEffortValue = (binding) => (binding?.use === 'model' && binding.fallback && binding.fallbackReasoningEffort ? binding.fallbackReasoningEffort : '')
+
+/** The efforts a fallback may be asked at (models.mjs REASONING_EFFORTS). */
+export const FALLBACK_EFFORTS = Object.freeze(['minimal', 'low', 'medium', 'high', 'xhigh', 'max'])
+
 /**
  * The options of a part's fallback dropdown: the part's own choices (choiceGroups), less the model it already uses.
  * → the same groups, without that model
@@ -98,22 +104,26 @@ export function fallbackGroups(groups = [], chosen = null) {
  * What a Save sends: only the rows whose choice changed. saved/draft: { [surface]: value }. savedFallback/fallbacks:
  * { [surface]: model id or '' } (a part on a model only). kept: { [surface]: the saved binding }, so a row whose
  * model stays keeps the voice and reasoning effort it was saved with when only its fallback changes.
+ * savedFallbackEffort/fallbackEfforts: { [surface]: effort or '' }: the fallback model's own effort for this part
+ * (sent only with a fallback).
  */
-export function changesOf(saved = {}, draft = {}, savedFallback = {}, fallbacks = {}, kept = {}) {
+export function changesOf(saved = {}, draft = {}, savedFallback = {}, fallbacks = {}, kept = {}, savedFallbackEffort = {}, fallbackEfforts = {}) {
   return Object.entries(draft)
     .filter(([surface, value]) => {
       if ((saved[surface] ?? 'default') !== value) return true
-      return value !== 'default' && value !== 'off' && (savedFallback[surface] ?? '') !== (fallbacks[surface] ?? '')
+      if (value === 'default' || value === 'off') return false
+      return (savedFallback[surface] ?? '') !== (fallbacks[surface] ?? '') || (savedFallbackEffort[surface] ?? '') !== (fallbackEfforts[surface] ?? '')
     })
     .map(([surface, value]) => {
       if (value === 'default' || value === 'off') return { surface, use: value }
       const before = kept[surface]
       const same = before?.use === 'model' && before.model === value
       const fallback = fallbacks[surface] && fallbacks[surface] !== value ? fallbacks[surface] : null
+      const fallbackEffort = fallback && fallbackEfforts[surface] ? fallbackEfforts[surface] : null
       return {
         surface, use: 'model', model: value,
         ...(same && before.voice && { voice: before.voice }), ...(same && before.reasoningEffort && { reasoningEffort: before.reasoningEffort }), ...(same && before.imageQuality && { imageQuality: before.imageQuality }),
-        ...(fallback && { fallback }),
+        ...(fallback && { fallback }), ...(fallbackEffort && { fallbackReasoningEffort: fallbackEffort }),
       }
     })
 }
@@ -122,5 +132,5 @@ export function changesOf(saved = {}, draft = {}, savedFallback = {}, fallbacks 
 export function fallbackText(binding, models = []) {
   if (binding?.use !== 'model' || !binding.fallback) return ''
   const model = models.find((m) => m._id === binding.fallback)
-  return `If it fails, it asks ${model ? model.label || model.model : binding.fallback}`
+  return `If it fails, it asks ${model ? model.label || model.model : binding.fallback}${binding.fallbackReasoningEffort ? ` (${binding.fallbackReasoningEffort} effort)` : ''}`
 }

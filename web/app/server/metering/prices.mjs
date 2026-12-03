@@ -15,6 +15,7 @@ const GEMINI = 'https://aistudio.google.com/docs/pricing'
 const META = 'https://dev.meta.ai/docs/pricing-rate-limits'
 const READ = '2026-11-19'
 const READ_2 = '2026-11-22'
+const READ_GEMINI_4 = '2026-12-03'
 
 // Dollars per million tokens. Dollars per million tokens equals micro-dollars per token.
 export const AI_PRICES = Object.freeze([
@@ -34,6 +35,12 @@ export const AI_PRICES = Object.freeze([
   // as cheaper.
   { model: 'gemini-3.8-flash', inPerMillion: 1.5, outPerMillion: 7.5, source: GEMINI, read: READ_2 },
   { model: 'gemini-3.5-flash-lite', inPerMillion: 0.3, outPerMillion: 2.5, source: GEMINI, read: READ_2 },
+  // Gemini 4 (standard tier; output includes thinking). Neon is the presentation fallback (owner, 2026-12-03);
+  // hydrogen is priced so it can be bound. Carbon ($4 / $20) is not a row here: it would be dearer than the dearest
+  // row (that would reprice every unknown model), so an administrator prices it on its model row in AI control, as
+  // Neon's row is. Argon is deprecated (its requests go to carbon from 2026-12-15).
+  { model: 'gemini-4-neon', inPerMillion: 3, outPerMillion: 15, source: GEMINI, read: READ_GEMINI_4 },
+  { model: 'gemini-4-hydrogen', inPerMillion: 1.5, outPerMillion: 7.5, source: GEMINI, read: READ_GEMINI_4 },
   // Meta Model API direct, for an operator's connection. Muse Ember is $0.10 / $0.50 up to 200K
   // input tokens and $0.30 / $1.50 above: the higher price, for the same reason. No row is added
   // dearer than the dearest one above it (that would reprice every unknown model).

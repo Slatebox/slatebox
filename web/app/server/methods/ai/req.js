@@ -12,7 +12,7 @@ import { answerShape, answersAsJson } from './answer-mode.mjs'
 import { carriesImages, featureTitle, surfaceFor } from './connections.mjs'
 import { chosenShapeAbort } from './shape-abort.mjs'
 import { aiDeadlineMessage } from './ai-deadline.mjs'
-import { fallbackFits, ownFallback } from './ai-fallback.mjs'
+import { fallbackFits, forFallback, ownFallback } from './ai-fallback.mjs'
 import utils from '../../../imports/api/common/utils'
 import {
   AI_PROVIDERS,
@@ -688,8 +688,12 @@ async function askFallback({ requested, route, original, request, userId }, { fi
   }
   if (!fallback?.connection || fallback.error || fallback.gap || fallback.modelId === route.modelId) return null
   if (await policyBlocks(userId, requested, fallback)) return null
+  // the caller may give its fallback longer than its own model (requested.fallbackDeadline), and hears that it started
+  // (requested.onFallback: a presentation plan's limit moves from 30 s to 60 s while a fallback races)
+  try { requested.onFallback?.() } catch { /* the caller's notice never stops the fallback */ }
+  const { onFallback: _onFallback, fallbackDeadline: _fallbackDeadline, ...forSecond } = forFallback(requested)
   const second = await requestFromProvider({
-    ...requested, prompts: JSON.parse(JSON.stringify(original)), route: fallback, chainIndex: 1, routeRole: role, ...(signal && { signal }),
+    ...forSecond, prompts: JSON.parse(JSON.stringify(original)), route: fallback, chainIndex: 1, routeRole: role, ...(signal && { signal }),
     fallbackFromProvider: route.provider, fallbackReason: first?.abortMessage ?? `${role}: the first call had not answered`,
   })
   if (second?.abort) return null
@@ -723,7 +727,7 @@ function hedged(ask) {
       if (primary && !primary.abort) return finish(primary)
       if (hedge && !hedge.none) return finish(hedge)
       if (primary && !hedging) {
-        if (fallbackFits(primary, requested)) return startFallback('fallback', primary)
+        if (fallbackFits(primary, forFallback(requested))) return startFallback('fallback', primary)
         return finish(primary)
       }
       if (primary && hedge) return finish(primary)
@@ -788,7 +792,7 @@ export default async function req(requested, localWorkshop) {
     const ask = { requested, route, original, request, userId: forUser }
     if (Number.isFinite(requested.hedgeAfterMs) && requested.hedgeAfterMs >= 0) return hedged(ask)
     const first = await requestFromProvider({ ...requested, route, routeRole: 'primary' })
-    if (!first?.abort || !fallbackFits(first, requested) || await absorbedCapReached()) return first
+    if (!first?.abort || !fallbackFits(first, forFallback(requested)) || await absorbedCapReached()) return first
     return (await askFallback(ask, { first, role: 'fallback' })) ?? first
   }
   const first = await requestFromProvider({ ...requested, route })

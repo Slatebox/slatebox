@@ -11,7 +11,7 @@ import { needsPlan, planKey, PLAN_VERSION } from '../web/app/imports/ui/componen
 import { planArrival, startView, stepOf } from '../web/app/imports/ui/components/presentations/presentationSteps.mjs'
 import { fitFrame, inSvgPixels, unionFrame, wholeSlateFrame } from '../web/app/imports/ui/components/presentations/presentationFraming.mjs'
 import {
-  PLAN_FUNCTIONS, PLAN_OUTPUT_TOKENS, PLAN_TIME_LIMIT_MS, PLAN_TOO_SLOW, planWithAI, presentationPrompts, sanitizeLayout,
+  PLAN_FUNCTIONS, PLAN_OUTPUT_TOKENS, PLAN_RACING_LIMIT_MS, PLAN_TIME_LIMIT_MS, PLAN_TOO_SLOW, planWithAI, presentationPrompts, sanitizeLayout,
 } from '../web/app/server/methods/presentationRequest.mjs'
 
 const note = (nodeId, x, y, description = nodeId, extra = {}) => ({
@@ -69,10 +69,11 @@ test('planning stops at the time limit: the local plan is kept and the meter giv
     request: async () => ({ json: { content: [{ type: 'tool_use', id: 't', input: answer }] } }) })
   assert.equal(done.automatic, false)
   assert.deepEqual(quick.seen, ['kept'])
-  // The presenter waits a little longer than the server, so the server's answer reaches it.
+  // The presenter waits a little longer than the server, so the server's answer reaches it: past the plan's own
+  // 30 s and past the 60 s a racing fallback may take (PLAN_RACING_LIMIT_MS, neon-fallback.test), by at most 3 s.
   const presenter = readFileSync(new URL('../web/app/imports/ui/components/PresentSlate.jsx', import.meta.url), 'utf8')
   const waits = Number(presenter.match(/const PLAN_TIMEOUT_MS = ([\d_]+)/)[1].replace(/_/g, ''))
-  assert.ok(waits > PLAN_TIME_LIMIT_MS && waits <= 33_000, String(waits))
+  assert.ok(waits > PLAN_TIME_LIMIT_MS && waits > PLAN_RACING_LIMIT_MS && waits <= PLAN_RACING_LIMIT_MS + 3_000, String(waits))
 })
 
 test('a slate of one or two notes is not planned: nothing is sent or counted, and there is no planning', async () => {
@@ -125,7 +126,8 @@ test('Slatebox\'s plan takes the local plan\'s place at the start, and is offere
   assert.match(presenter, /holdAtStart=\{livePlanning && planning\}/)
   const base = readFileSync(new URL('../web/app/imports/ui/components/presentations/BasePresent.jsx', import.meta.url), 'utf8')
   assert.match(base, /const handleNavigate = \(direction\) => \{\n(\s+\/\/.*\n)+\s+if \(holdAtStart\) return/)
-  assert.match(presenter, /<CircularProgress size=\{14\} color="inherit" aria-label=\{PLANNING\} \/>/)
+  // the progress is named by its words: planning, and past the server's own 30 s, the second model being tried
+  assert.match(presenter, /<CircularProgress size=\{14\} color="inherit" aria-label=\{planningSecond \? PLANNING_SECOND : PLANNING\} \/>/)
 })
 
 test('the AI answers with segments only; the overviews are added around them', async () => {

@@ -9,7 +9,7 @@ import MenuItem from '@mui/material/MenuItem'
 import Stack from '@mui/material/Stack'
 import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
-import { changesOf, choiceGroups, choiceValue, defaultChoiceText, fallbackGroups, fallbackText, fallbackValue, routeText } from './bindings-view.mjs'
+import { FALLBACK_EFFORTS, changesOf, choiceGroups, choiceValue, defaultChoiceText, fallbackEffortValue, fallbackGroups, fallbackText, fallbackValue, routeText } from './bindings-view.mjs'
 
 // Admin › AI control › Bindings: which model each part of Slatebox uses. One choice per part: a
 // provider's model, "Use the default", or turned off. "Everything not set" is the default (Meta
@@ -21,6 +21,7 @@ export default function Bindings() {
   const [data, setData] = useState(null)
   const [draft, setDraft] = useState({})
   const [fallbacks, setFallbacks] = useState({})
+  const [fallbackEfforts, setFallbackEfforts] = useState({})
   const [noteText, setNoteText] = useState('')
   const [error, setError] = useState('')
   const [note, setNote] = useState(null)
@@ -32,6 +33,7 @@ export default function Bindings() {
       setData({ listed, snap })
       setDraft(Object.fromEntries(listed.surfaces.map((row) => [row.surface, choiceValue(row.binding)])))
       setFallbacks(Object.fromEntries(listed.surfaces.map((row) => [row.surface, fallbackValue(row.binding)])))
+      setFallbackEfforts(Object.fromEntries(listed.surfaces.map((row) => [row.surface, fallbackEffortValue(row.binding)])))
       setError('')
     } catch (err) {
       setError(failure(err, 'The bindings could not be read.'))
@@ -45,7 +47,8 @@ export default function Bindings() {
   const saved = Object.fromEntries(listed.surfaces.map((row) => [row.surface, choiceValue(row.binding)]))
   const savedFallback = Object.fromEntries(listed.surfaces.map((row) => [row.surface, fallbackValue(row.binding)]))
   const kept = Object.fromEntries(listed.surfaces.map((row) => [row.surface, row.binding]))
-  const changes = changesOf(saved, draft, savedFallback, fallbacks, kept)
+  const savedFallbackEffort = Object.fromEntries(listed.surfaces.map((row) => [row.surface, fallbackEffortValue(row.binding)]))
+  const changes = changesOf(saved, draft, savedFallback, fallbacks, kept, savedFallbackEffort, fallbackEfforts)
   const save = async () => {
     setBusy(true)
     try {
@@ -104,6 +107,14 @@ export default function Bindings() {
                 </MenuItem>
               )),
             ])}
+          </TextField>
+        )}
+        {onModel && fallbacks[r.surface] && (
+          <TextField select size="small" label="Fallback effort" value={fallbackEfforts[r.surface] ?? ''} onChange={(e) => setFallbackEfforts({ ...fallbackEfforts, [r.surface]: e.target.value })}
+            data-testid={`binding-fallback-effort-${r.surface}`} sx={{ minWidth: { xs: 0, sm: 160 }, width: { xs: '100%', sm: 'auto' }, flex: { xs: '1 1 100%', sm: '0 1 160px' } }}
+            inputProps={{ 'aria-label': `Reasoning effort of the fallback model for ${r.title}` }}>
+            <MenuItem value="">The model's own</MenuItem>
+            {FALLBACK_EFFORTS.map((effort) => <MenuItem key={effort} value={effort}>{effort}</MenuItem>)}
           </TextField>
         )}
       </Box>

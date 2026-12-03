@@ -638,7 +638,11 @@ async function recordPresentations(methods, calls) {
   const analyze = methods['presentations.analyze']
   const presentationData = JSON.stringify(LAYOUT)
   // the plan's time limit is a clock reading: kept as whether it was set
-  const timeless = (opts) => ({ ...opts, deadline: typeof opts.deadline === 'number', timeoutMs: typeof opts.timeoutMs === 'number' })
+  const timeless = (opts) => ({
+    ...opts, deadline: typeof opts.deadline === 'number', timeoutMs: typeof opts.timeoutMs === 'number',
+    ...(opts.fallbackDeadline !== undefined && { fallbackDeadline: typeof opts.fallbackDeadline === 'number' }),
+    ...(opts.onFallback !== undefined && { onFallback: typeof opts.onFallback === 'function' }),
+  })
   const plan = async (name, args) => {
     const before = calls.length
     try { await analyze({ presentationData, ...args }) } catch (e) { if (process.env.GOLDEN_DEBUG) console.error(name, e) }

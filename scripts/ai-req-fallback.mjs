@@ -5,7 +5,9 @@
 //   - a service error, or an answer the feature cannot use, goes to the fallback once, at once;
 //   - our own deadline goes to the fallback only when the caller's deadline leaves room for it;
 //   - hedged (hedgeAfterMs): the first usable answer wins and the other call is cancelled; both failing is a failure;
-//   - audit rows name the route that answered (routeRole primary, fallback or hedge).
+//   - audit rows name the route that answered (routeRole primary, fallback or hedge);
+//   - a caller that gives its fallback longer (fallbackDeadline, presentation plans) hears it start (onFallback), and
+//     the fallback runs to that later deadline at its own reasoning effort while the part's model keeps its own.
 import { register } from 'node:module'
 import { createServer } from 'node:http'
 import { pathToFileURL } from 'node:url'
@@ -31,7 +33,7 @@ export async function run(appRoot) {
     request.on('end', async () => {
       const json = JSON.parse(body || '{}')
       const path = new URL(request.url, 'http://stub').pathname
-      seen.push({ path, model: json.model ?? null, authorization: request.headers.authorization ?? null })
+      seen.push({ path, model: json.model ?? null, authorization: request.headers.authorization ?? null, effort: json.reasoning_effort ?? null, maxTokens: json.max_tokens ?? json.max_completion_tokens ?? null })
       if (path.startsWith('/busy/')) { response.writeHead(503, { 'content-type': 'application/json' }); response.end(JSON.stringify({ error: { message: 'busy' } })); return }
       if (path.startsWith('/slowbusy/')) { await sleep(400); if (response.destroyed) return; response.writeHead(503, { 'content-type': 'application/json' }); response.end(JSON.stringify({ error: { message: 'busy' } })); return }
       if (path.startsWith('/slow/')) { await sleep(1600); if (!response.destroyed) ok(response, json.model); return }
@@ -81,7 +83,9 @@ export async function run(appRoot) {
   const turnsDownBad = ({ message }) => (/"bad"/.test(message?.content || '') ? { code: 'notUsable', retryPrompt: 'Again.' } : null)
   const pick = (row) => ({ connection: row.connection, attempt: row.attempt, model: row.model, status: row.status, routeRole: row.routeRole ?? null })
   const out = {}
+  let racingNotices = 0
   const scenario = async (name, part, fallback, request = {}, cap = {}) => {
+    racingNotices = 0
     capped = cap.capped === true
     capAfterAbsorbed = cap.after ?? Infinity
     absorbedCount = 0
@@ -91,10 +95,10 @@ export async function run(appRoot) {
     chosen = part
     second = fallback
     const started = Date.now()
-    const result = await req({ feature: 'shape', prompts: [{ role: 'user', content: 'draw a cat' }], ...request })
+    const result = await req({ feature: 'shape', prompts: [{ role: 'user', content: 'draw a cat' }], ...request, ...(request.onFallback && { onFallback: () => { racingNotices += 1 } }) })
     const tookMs = Date.now() - started
     await sleep(1800) // a cancelled loser records its row once its request stops
-    out[name] = { audits: audits.map(pick), seen: seen.map((s) => ({ path: s.path, authorization: s.authorization })), asked: [...asked], tookMs,
+    out[name] = { audits: audits.map(pick), seen: seen.map((s) => ({ path: s.path, authorization: s.authorization, effort: s.effort })), asked: [...asked], tookMs, racingNotices,
       absorbed: absorbedCount,
       result: { abort: Boolean(result.abort), model: result.model ?? null, fallbackFrom: result.fallbackFrom ?? null, abortMessage: result.abortMessage ?? null } }
   }
@@ -108,6 +112,12 @@ export async function run(appRoot) {
   await scenario('hedgeFallbackWins', withFallback('slow', 'slow-model'), fallbackRoute, { hedgeAfterMs: 200 })
   await scenario('hedgeBothFail', withFallback('slowbusy', 'slowbusy-model'), route('busy', 'busy-2', FALLBACK_KEY), { hedgeAfterMs: 100 })
   await scenario('hedgeFirstFailsEarly', withFallback('busy', 'busy-model'), fallbackRoute, { hedgeAfterMs: 5000 })
+  // a presentation plan's race (fallbackDeadline): the part's model stops at its own deadline (0.8 s), the fallback, slow
+  // (1.6 s) and asked at low effort, runs to the later one and answers; without the later deadline it could not
+  const slowSecond = route('slow', 'gemini-4-neon', FALLBACK_KEY)
+  slowSecond.connection.reasoningEffort = 'low'
+  await scenario('racingExtended', withFallback('slow', 'muse-ember-1.0'), slowSecond, { hedgeAfterMs: 200, deadline: Date.now() + 800, timeoutMs: 800, fallbackDeadline: Date.now() + 4000, onFallback: true })
+  await scenario('racingNotExtended', withFallback('slow', 'muse-ember-1.0'), slowSecond, { hedgeAfterMs: 200, deadline: Date.now() + 800, timeoutMs: 800 })
   // today's absorbed ceiling: under it, a failed attempt is retried (each retry its own row) and goes to the default model
   const plain = route('busy', 'busy-model', KEY)
   await scenario('underCapRetries', plain, null, { infraRetries: 2 })

@@ -37,11 +37,18 @@ export const PLAN_OUTPUT_TOKENS = 4000
 export const PLAN_TIME_LIMIT_MS = 30_000
 /**
  * When the presentation part's binding names a fallback model (AI control), the fallback is started beside a plan
- * that has not answered by then, and the first usable plan wins (req.js hedged). A retry after the 30 s limit could
- * never finish before the presenter stops waiting (33 s), so a slow plan is hedged instead of retried; 20 s is past
- * the model's usual answer (p90 about 15 s) and leaves the fallback 10 s.
+ * that has not answered by then, and the first usable plan wins (req.js hedged). 12 s: the fallback the owner chose
+ * (Gemini 4 Neon at low effort, 2026-12-03) takes 25-50 s to plan 20 notes, so it starts early; the part's own
+ * model (Muse Ember) usually answers well before it, and then the fallback is cancelled.
  */
-export const PLAN_HEDGE_MS = 20_000
+export const PLAN_HEDGE_MS = 12_000
+/**
+ * How long the server waits for a plan while a fallback is racing (started at PLAN_HEDGE_MS, or at once when the
+ * first model failed): the plan's time goes from PLAN_TIME_LIMIT_MS to this, and only then. The part's own model
+ * alone still stops at PLAN_TIME_LIMIT_MS; the presenter waits a little longer than this (PLAN_RACING_TIMEOUT_MS in
+ * PresentSlate) and says a second model is being tried once it is past PLAN_TIME_LIMIT_MS.
+ */
+export const PLAN_RACING_LIMIT_MS = 60_000
 export const PLAN_TOO_SLOW = 'Slatebox took too long to plan this slate.'
 
 const finite = (value) => (Number.isFinite(Number(value)) ? Number(value) : null)
@@ -303,11 +310,20 @@ export function planModels({ chosen = null } = {}) {
   return [typeof model === 'string' && model.trim() ? model : null]
 }
 
-/** A promise that fails with PLAN_TOO_SLOW once `ms` have passed. */
+/**
+ * promise({ extend }) within `ms`, else PLAN_TOO_SLOW. extend(total) moves the limit to `total` ms from the start
+ * (never earlier than `ms`). → { result, extend }
+ */
 function withinTime(promise, ms) {
   let timer
-  const late = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(PLAN_TOO_SLOW)), ms) })
-  return Promise.race([promise, late]).finally(() => clearTimeout(timer))
+  let reject
+  const started = Date.now()
+  const late = new Promise((_, no) => { reject = no; timer = setTimeout(() => no(new Error(PLAN_TOO_SLOW)), ms) })
+  const extend = (total) => {
+    clearTimeout(timer)
+    timer = setTimeout(() => reject(new Error(PLAN_TOO_SLOW)), Math.max(0, started + Math.max(ms, total) - Date.now()))
+  }
+  return { result: Promise.race([Promise.resolve().then(() => promise({ extend })), late]).finally(() => clearTimeout(timer)), extend }
 }
 
 /**
@@ -334,8 +350,9 @@ function refusalFields(error) {
 }
 
 /**
- * Plan with the AI. `run(fn)` runs the counted request (runAIAction); `request({ deadline })`
- * sends it, and stops trying at `deadline`. The provider failing, aborting, taking longer than
+ * Plan with the AI. `run(fn)` runs the counted request (runAIAction); `request({ deadline, racingDeadline, onRacing })`
+ * sends it, and stops trying at `deadline`; a fallback model it starts (req.js) may run to `racingDeadline`, and
+ * calls `onRacing()` when it starts, which moves the plan's limit from `timeLimitMs` to `racingLimitMs`. The provider failing, aborting, taking longer than
  * `timeLimitMs`, or answering with no segment on the slate is a failure inside `run`, so the
  * meter gives the plan back; the person then gets the grouped automatic plan and the reason (a
  * refusal by the meter is said the same way). A refinement that fails is an error. A slate of
@@ -343,13 +360,20 @@ function refusalFields(error) {
  * nothing is sent or counted.
  * → { plan: { name?, description?, viewpoints }, automatic, trivial?, reason?, response?, toolUse? }
  */
-export async function planWithAI({ run, request, layout, name = '', scenes = [], refining = false, timeLimitMs = PLAN_TIME_LIMIT_MS }) {
+export async function planWithAI({ run, request, layout, name = '', scenes = [], refining = false, timeLimitMs = PLAN_TIME_LIMIT_MS, racingLimitMs = PLAN_RACING_LIMIT_MS }) {
   if (!refining && layout && isTrivialLayout(layout)) {
     return { plan: buildFallbackPresentation(layout, name, { scenes }), automatic: true, trivial: true, reason: '' }
   }
   try {
     return await run(async () => {
-      const response = await withinTime(Promise.resolve().then(() => request({ deadline: Date.now() + timeLimitMs })), timeLimitMs)
+      const started = Date.now()
+      const racing = Math.max(timeLimitMs, racingLimitMs)
+      let extendTo = null
+      const timed = withinTime(async ({ extend }) => {
+        extendTo = extend
+        return request({ deadline: started + timeLimitMs, racingDeadline: started + racing, onRacing: () => extendTo?.(racing) })
+      }, timeLimitMs)
+      const response = await timed.result
       if (response?.abort) throw new Error(planFailureReason(response))
       const toolUse = response?.json?.content?.find?.((part) => part.type === 'tool_use')
       const raw = toolUse?.input || response?.json
