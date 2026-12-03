@@ -12,6 +12,8 @@
 //   Save to: the agents the person connected that keep a copy of the slate (Agent places, enterprise code,
 //   free): the place.export.saveTo slot, empty where enterprise code does not run or nothing is connected.
 //   The app names no vendor; the entries, their words and logos come from the server.
+//   Infographic (an infographic slate only): its page as SVG, SVG for design tools, PNG, an
+//   editable PowerPoint file, and Send to Canva (infographics/InfographicExportCard.jsx).
 import React, { useEffect, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
 import { useAtomValue, useAtom, useSetAtom } from 'jotai'
@@ -25,6 +27,7 @@ import { slateToDiagram } from '../../../api/common/diagram-export/index.mjs'
 import { PPTX_MIME } from '../../../api/common/export-pptx.mjs'
 import ExportCards from './ExportCards.jsx'
 import { placeDrawer } from './placeDraw'
+import InfographicExportCard from '../infographics/InfographicExportCard.jsx'
 
 // A hosted link stores the image in the hosted service's S3 bucket (anyone with the link opens it).
 // A self-hosted instance offers it only when its operator configured one.
@@ -250,6 +253,16 @@ export default function SlateExport({ onExport, slate: canvasSlate }) {
   })
 
   return (
+    <>
+    {slate?.options?.infographic && (
+      <InfographicExportCard
+        slateJSON={() => slateJSONOf(engine())}
+        shareId={slate?.shareId}
+        onExport={onExport}
+        save={saveFile}
+        say={msg}
+      />
+    )}
     <ExportCards
       busy={busy}
       cloudLinks={cloudLinks}
@@ -272,5 +285,6 @@ export default function SlateExport({ onExport, slate: canvasSlate }) {
       }}
       saveTo={<EnterpriseSlot name="place.export.saveTo" variant="card" shareId={slate?.shareId} draw={draw} />}
     />
+    </>
   )
 }

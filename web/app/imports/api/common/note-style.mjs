@@ -419,7 +419,7 @@ export function panelsStillShown({ open = null, colourTab = 'fill', moreView = n
 }
 
 /** The rows of More, each with its current value. */
-export function moreRows(nodes, { copiedStyle = null, template = false, phone = false, animations = {}, security = false } = {}) {
+export function moreRows(nodes, { copiedStyle = null, template = false, phone = false, animations = {}, security = false, infographic = false } = {}) {
   const list = nodes.map(opts)
   const one = list.length === 1
   const style = selectionStyle(list)
@@ -455,6 +455,11 @@ export function moreRows(nodes, { copiedStyle = null, template = false, phone = 
   if (!template) {
     rows.push({ key: 'copy-picture', label: 'Copy as picture', divider: true })
     rows.push({ key: 'selection-svg', label: 'Selection as SVG' })
+  }
+  // Make an infographic from the selected notes' words (Ask Slatebox runs infographics.create with them): where the
+  // person may ask the agent on this slate (the bar says so), never on a template.
+  if (infographic && !template && list.some((o) => String(o.text ?? '').trim())) {
+    rows.push({ key: 'infographic', label: 'Make an infographic', value: one ? 'From this note' : `From ${list.length} notes`, divider: true })
   }
   return rows
 }

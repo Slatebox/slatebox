@@ -431,7 +431,7 @@ export function createSuggestionStore({
    * the agent's own waiting notes, withOwnGhosts); after: the slate as the plan leaves it.
    * A change to one of the agent's own waiting notes changes that suggestion; removing one takes it back.
    */
-  async function suggest(principal, slate, { base, after, message, identity }) {
+  async function suggest(principal, slate, { base, after, message, identity, settings = null }) {
     const who = identity || (await identify(principal, slate))
     const actions = await forSlate(slate._id)
     const own = actions.filter((action) => action.agentId === who.agentId)
@@ -463,8 +463,11 @@ export function createSuggestionStore({
       throw problem(413, 'too_many_suggestions', `One edit suggests at most ${SUGGESTION_LIMITS.itemsPerAction} changes. Split it into smaller edits.`)
     if (pendingOf(actions).length + items.length > SUGGESTION_LIMITS.pendingPerSlate)
       throw problem(429, 'suggestions_waiting', 'This slate has too many suggestions waiting. Ask someone on it to keep or discard some first.')
+    // Held settings that come with changes to the agent's own waiting notes only replace that action's.
+    const heldOn = !items.length && Array.isArray(settings) && settings.length ? [...touched.values()].pop() : null
     await Promise.all([...touched.values()].map(async (action) => {
-      await collection.updateOne({ _id: action._id }, { $set: { items: action.items, updatedAt: at() }, $inc: { rev: 1 } })
+      const held = action === heldOn ? { settings, settingsApplied: false } : {}
+      await collection.updateOne({ _id: action._id }, { $set: { items: action.items, ...held, updatedAt: at() }, $inc: { rev: 1 } })
       await holdFiles(action, [...action.items, ...replaced.filter((entry) => entry.action === action).map((entry) => entry.item)])
     }))
     if (!items.length) return { action: null, items: [], changedEarlier: touched.size > 0 }
@@ -486,6 +489,9 @@ export function createSuggestionStore({
       summary: summarize(items),
       mode: 'suggest',
       items,
+      // Slate settings held with the suggestion (an infographic's record, a person's propose of a background):
+      // saved only when a person keeps a note of it, never on discard (docs/infographics-contract.md §5.2).
+      ...(Array.isArray(settings) && settings.length && { settings, settingsApplied: false }),
       ...(principal.onlyOwnerSees === true && typeof principal.userId === 'string' && { onlyFor: principal.userId }),
       createdAt: stamp(),
       updatedAt: at(),
@@ -736,6 +742,26 @@ export function createSuggestionStore({
     }
     // Only what was saved landed (a later save that failed leaves its items waiting).
     const savedLanding = landing.filter(({ item }) => item.state === 'kept')
+    // Settings held with a kept action are saved now, once (claimed first, so two Keeps never save them twice).
+    if (!failed) {
+      for (const action of new Set(savedLanding.map(({ action }) => action))) {
+        if (!Array.isArray(action.settings) || !action.settings.length || action.settingsApplied) continue
+        const claimed = await collection.updateOne({ _id: action._id, settingsApplied: false }, { $set: { settingsApplied: true, updatedAt: at() }, $inc: { rev: 1 } })
+        if (claimed?.matchedCount === 0) continue
+        action.rev = (action.rev ?? 0) + 1
+        try {
+          const saved = await apply(principal, { ...slate, revision }, { message: `Kept the settings from ${action.label}`, operations: action.settings }, {
+            agentId: action.agentId, label: action.label, origin: action.origin, via: action.via, invitedBy: action.invitedBy, kept: true,
+          })
+          revision = saved.revision
+        } catch (error) {
+          await collection.updateOne({ _id: action._id }, { $set: { settingsApplied: false, updatedAt: at() }, $inc: { rev: 1 } })
+          action.rev += 1
+          failed = error
+          break
+        }
+      }
+    }
     // What is on the slate after this save: a waiting line whose end is on neither it nor a waiting
     // new note can never land, so it is refused (instead of waiting, unseen, for ever).
     const after = new Set(onSlate)

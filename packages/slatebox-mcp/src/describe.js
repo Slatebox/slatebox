@@ -19,6 +19,10 @@ function checkInput(input) {
     throw new DescribeInputError("methods is a list of at most 12 method names.");
 }
 
+// The toolsets whose methods are typed tools only, never lines of the exec description (the app's
+// server/actions/client-render.mjs TOOL_ONLY_TOOLSETS; test/describe-parity.test.js holds the two lists equal).
+export const TOOL_ONLY_TOOLSETS = Object.freeze(["feedback", "organize", "drafting", "signoffs", "presenting", "team", "embeds", "facilitation", "exports", "safety", "cards", "infographics"]);
+
 // The start of a summary, what the describe index shows so the index of every method stays within the budget: its
 // first sentence, and the next one too when the first is short (under 60 characters), cut at a word to at most
 // INDEX_SUMMARY_MAX characters (a query or methods give the whole summary). 120 since agent parity (2026-11-30): with
@@ -83,7 +87,8 @@ export function describeClient(manifest, input = {}, { instance } = {}) {
       name: method.name,
       title: method.title,
       // The index (no methods, no query) gives each method's first sentence; a query or methods give the whole summary.
-      summary: detailed ? method.summary : firstSentence(method.summary),
+      // A tool-only method gives none in the index (the hosted describe, 2026-12-02); a query or methods give it whole.
+      summary: detailed ? method.summary : TOOL_ONLY_TOOLSETS.includes(method.toolset) ? "" : firstSentence(method.summary),
       kind: method.kind,
       // The index leaves out a method's flags when it has none beyond its kind; a query or methods always give them.
       ...((detailed || describedFlags(method, detailed).length) && { flags: describedFlags(method, detailed) }),

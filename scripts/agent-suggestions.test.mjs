@@ -889,3 +889,34 @@ test("visibility and life of an answer, read alone", () => {
   assert.equal(publicAction({ _id: "a", items: [], onlyFor: "ada" }).onlyAsker, true);
   assert.equal("onlyFor" in publicAction({ _id: "a", items: [], onlyFor: "ada" }), false, "whose it is never leaves the server");
 });
+
+test("settings held with a suggestion (an infographic's record) are saved once, when a person keeps it; a discard saves nothing", async () => {
+  const collection = memoryCollection();
+  let n = 0;
+  const store = createSuggestionStore({ collection, controls: memoryCollection(), identify: async () => ({ agentId: "ag", label: "Claude" }), applyPlan: async () => ({ revision: 2 }), findName: async () => "Ada", newId: () => `s${++n}` });
+  const note = (id) => ({ options: { id, text: id, xPos: 0, yPos: 0, width: 100, height: 60 }, relationships: { associations: [] } });
+  const slate = { _id: "slate", shareId: "demo", revision: 1, nodes: [] };
+  const settings = [{ kind: "update_slate", changes: { infographic: { v: 1, title: "Held" } } }];
+  const agentPrincipal = { kind: "agent", userId: "ada", tokenId: "t1", tokenName: "Claude" };
+  const made = await store.suggest(agentPrincipal, slate, { base: slate, after: { ...slate, nodes: [note("n1"), note("n2")] }, message: "Made an infographic", identity: { agentId: "ag", label: "Claude" }, settings });
+  assert.equal(made.action.settings.length, 1);
+  const saved = [];
+  const apply = async (_p, at, plan) => { saved.push(plan.operations); return { revision: at.revision + 1 }; };
+  // discarding one note saves nothing; keeping the other saves the notes and then the held settings, once
+  await store.discard(person("ada"), slate, { actionId: made.action._id, itemIds: [made.items[1].id] });
+  assert.equal(saved.length, 0);
+  const kept = await store.keep(person("ada"), slate, { actionId: made.action._id }, apply);
+  assert.equal(kept.kept.length, 1);
+  assert.deepEqual(saved.at(-1), settings, "the record is saved after the notes");
+  assert.equal(kept.revision, 3);
+  const [after] = await collection.find({ _id: made.action._id }).toArray();
+  assert.equal(after.settingsApplied, true);
+  // a second Keep (nothing left) never saves the settings again
+  await store.keep(person("ada"), slate, { actionId: made.action._id }, apply);
+  assert.equal(saved.filter((ops) => ops === settings || ops?.[0]?.kind === "update_slate").length, 1);
+  // a suggestion discarded whole leaves the slate as it was
+  const other = await store.suggest(agentPrincipal, slate, { base: slate, after: { ...slate, nodes: [note("n3")] }, message: "Again", identity: { agentId: "ag", label: "Claude" }, settings });
+  const before = saved.length;
+  await store.discard(person("ada"), slate, { actionId: other.action._id });
+  assert.equal(saved.length, before);
+});

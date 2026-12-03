@@ -1,0 +1,119 @@
+// timeline: two to ten events, evenly spaced along a rail (dates are printed exactly as written, so
+// spacing is even, never computed from them); across when there is room, else down.
+import { MIN_NOTE } from './geometry.mjs'
+import { defineKind } from './kind.mjs'
+import { accentAt, displayOf, factOf, flagChip, mix, needsOk, pillShape, shapePart, textPart, textStyle, typeOf, LAYER, STACK } from './parts.mjs'
+import { TEXT_PAD, measureText } from './text.mjs'
+
+export const timelineAcross = (data, w, ctx) => {
+  const n = (data.events || []).length
+  return data.orientation !== 'vertical' && data.orientation !== 'road' && n <= 6 && w / n >= 130 * ctx.scale
+}
+
+/** An event's number as a tinted chip, centered on cx. */
+function valueChip(ctx, { index, text, cx, y, color }) {
+  const style = typeOf(ctx, 'item', { weight: 800, scale: 0.92 })
+  const m = measureText(text, style, 2000)
+  const w = Math.ceil(m.width) + 2 * TEXT_PAD + 20 * ctx.scale
+  const h = Math.max(MIN_NOTE, Math.ceil(style.size * 1.3 + 10))
+  return shapePart({
+    slot: 'value', index, role: 'stat', layer: LAYER.chip, x: cx - w / 2, y, w, h, text, shape: pillShape(w, h),
+    style: { backgroundColor: mix(color, ctx.cardFill, 0.82), ...textStyle({ ...style, case: 'none', tracking: 0 }, ctx.accentText(color), { align: 'center', valign: 'center' }) },
+  })
+}
+
+export default defineKind('timeline', {
+  minW: 220,
+  draw(data, box, ctx) {
+    const events = data.events || []
+    const when = typeOf(ctx, 'kicker', { scale: 1.05 })
+    const label = typeOf(ctx, 'item', { weight: 700 })
+    const note = typeOf(ctx, 'caption')
+    const value = typeOf(ctx, 'item', { weight: 800 })
+    const rail = MIN_NOTE
+    const dot = Math.max(MIN_NOTE + 6, Math.round(30 * ctx.scale))
+    const parts = []
+    if (timelineAcross(data, box.w, ctx)) {
+      const n = events.length
+      const step = box.w / n
+      const whenH = Math.ceil(when.size * 1.3 + 14)
+      const railY = box.y + whenH + 6 + (dot - rail) / 2
+      parts.push(shapePart({ slot: 'rail', index: 0, role: 'divider', layer: LAYER.track, x: box.x, y: railY, w: box.w, h: rail, shape: pillShape(box.w, rail), style: { backgroundColor: ctx.track } }))
+      let height = 0
+      events.forEach((event, i) => {
+        const cx = box.x + step * (i + 0.5)
+        const color = accentAt(ctx.theme, ctx.sectionIndex + i)
+        parts.push(textPart(ctx, { slot: 'when', index: i, role: 'kicker', text: event.when, style: when, color: ctx.accentText(color), x: cx - step / 2 + 4, y: box.y, w: step - 8, align: 'center' }))
+        parts.push(shapePart({ slot: 'dot', index: i, role: 'chart-mark', layer: LAYER.mark, x: cx - dot / 2, y: railY + rail / 2 - dot / 2, w: dot, h: dot, shape: 'circle', style: { backgroundColor: color, borderColor: ctx.cardFill, borderWidth: Math.max(3, Math.round(4 * ctx.scale)) }, geom: { centre: cx, step, index: i } }))
+        let y = railY + rail / 2 + dot / 2 + 10 * ctx.scale
+        const l = textPart(ctx, { slot: 'label', index: i, role: 'label', text: event.label, style: label, color: ctx.ink, x: cx - step / 2 + 6, y, w: step - 12, align: 'center' })
+        parts.push(l)
+        y += l.h - STACK
+        if (event.value) {
+          // the event's number as a chip under its label ("Decision", then a "10 days" chip), never a second heading
+          const v = valueChip(ctx, { index: i, text: displayOf(ctx, event.value), cx, y: y + 2, color })
+          parts.push(v)
+          if (needsOk(factOf(ctx, event.value))) parts.push(...flagChip(ctx, { index: i, x: cx + v.note.width / 2 + 6, y: y + 2, sectionFill: ctx.cardFill }))
+          y += v.note.height + 8 * ctx.scale
+        }
+        if (event.note) {
+          const t = textPart(ctx, { slot: 'note', index: i, role: 'body', text: event.note, style: note, color: ctx.inkMuted, x: cx - step / 2 + 6, y, w: step - 12, align: 'center' })
+          parts.push(t)
+          y += t.h
+        }
+        height = Math.max(height, y - box.y)
+      })
+      return { parts, height }
+    }
+    // Down: the rail on the left, each event's words beside its dot, every row the same height.
+    const tx = box.x + dot + 20 * ctx.scale
+    const w = box.w - (tx - box.x)
+    const rowOf = (event) => {
+      const whenH = Math.ceil(when.size * 1.3 + 14)
+      const v = event.value ? Math.max(MIN_NOTE, Math.ceil(value.size * 1.3 + 14)) - STACK : 0
+      const l = textPart(ctx, { slot: 'label', index: 0, role: 'label', text: event.label, style: label, color: ctx.ink, x: 0, y: 0, w }).h - STACK
+      const t = event.note ? textPart(ctx, { slot: 'note', index: 0, role: 'body', text: event.note, style: note, color: ctx.inkMuted, x: 0, y: 0, w }).h : 0
+      return whenH - STACK + v + l + t
+    }
+    const rowH = Math.max(dot, ...events.map(rowOf)) + 12 * ctx.scale
+    const total = rowH * events.length
+    parts.push(shapePart({ slot: 'rail', index: 0, role: 'divider', layer: LAYER.track, x: box.x + (dot - rail) / 2, y: box.y + dot / 2, w: rail, h: Math.max(MIN_NOTE, total - rowH), shape: pillShape(rail, Math.max(MIN_NOTE, total - rowH)), style: { backgroundColor: ctx.track } }))
+    events.forEach((event, i) => {
+      const top = box.y + i * rowH
+      const color = accentAt(ctx.theme, ctx.sectionIndex + i)
+      parts.push(shapePart({ slot: 'dot', index: i, role: 'chart-mark', layer: LAYER.mark, x: box.x, y: top, w: dot, h: dot, shape: 'circle', style: { backgroundColor: color, borderColor: ctx.cardFill, borderWidth: Math.max(3, Math.round(4 * ctx.scale)) }, geom: { centre: top + dot / 2, step: rowH, index: i } }))
+      let y = top - 4
+      const k = textPart(ctx, { slot: 'when', index: i, role: 'kicker', text: event.when, style: when, color: ctx.accentText(color), x: tx, y, w })
+      parts.push(k)
+      y += k.h - STACK
+      if (event.value) {
+        const v = textPart(ctx, { slot: 'value', index: i, role: 'stat', text: displayOf(ctx, event.value), style: value, color: ctx.ink, x: tx, y, w })
+        parts.push(v)
+        if (needsOk(factOf(ctx, event.value))) parts.push(...flagChip(ctx, { index: i, x: tx + w - 120 * ctx.scale, y, sectionFill: ctx.cardFill }))
+        y += v.h - STACK
+      }
+      const l = textPart(ctx, { slot: 'label', index: i, role: 'label', text: event.label, style: label, color: ctx.ink, x: tx, y, w })
+      parts.push(l)
+      y += l.h - STACK
+      if (event.note) parts.push(textPart(ctx, { slot: 'note', index: i, role: 'body', text: event.note, style: note, color: ctx.inkMuted, x: tx, y, w }))
+    })
+    return { parts, height: total - 12 * ctx.scale }
+  },
+  bindings(data) {
+    const out = {}
+    ;(data.events || []).forEach((event, i) => {
+      out[`when-${i}`] = { path: ['events', i, 'when'] }
+      out[`label-${i}`] = { path: ['events', i, 'label'] }
+      out[`note-${i}`] = { path: ['events', i, 'note'] }
+      if (event.value) out[`value-${i}`] = { fact: event.value.fact }
+    })
+    return out
+  },
+  present(section, parts) {
+    const order = []
+    ;(section.data.events || []).forEach((_e, i) => {
+      for (const slot of ['dot', 'when', 'value', 'label', 'note']) order.push(...parts.filter((p) => p.index === i && p.slot === slot))
+    })
+    return [{ layout: 'trace', parts, build: order }]
+  },
+})

@@ -34,7 +34,7 @@ import {
   imagePackage, linkPackage, lockPackage, orderPackage, copyStyleOf, pasteStylePackages, recentColoursAfter,
   MIN_SIZE, MAX_SIZE, DEFAULT_SWATCHES,
 } from '../../../api/common/note-style.mjs'
-import { recentColoursBySlate, copiedNoteStyle, globalMessage, registrationDetails } from '../../jotai/atoms'
+import { recentColoursBySlate, copiedNoteStyle, globalMessage, registrationDetails, agentStarterRun, conversationOpen } from '../../jotai/atoms'
 import { BarButton, Pop, Sheet, Choices, useRoving, focusInto } from './parts'
 import { ColourPanel, CustomColour } from './ColourPanel'
 import { MoreRows, Back, FontPanel, PicturePanel, EffectsPanel, LinkPanel, OrderPanel } from './MoreMenu'
@@ -250,7 +250,12 @@ export default function NoteBar({
   const template = Boolean(slate?.options?.basedOnTemplate)
   // Security properties are read and saved as the signed-in person (security.get and .set).
   const security = Boolean(Meteor.userId()) && !Meteor.user()?.isAnonymous && Boolean(slate?.shareId)
-  const rows = moreRows(options, { copiedStyle: copied, template, phone: mode === 'phone', animations: slate?.filters?.availableAnimations ?? {}, security })
+  // Make an infographic (More): Ask Slatebox opens and is asked, with these notes selected (prompts/exec.mjs sends them
+  // to infographics.create as noteIds), so the person sees the preview and keeps it or not.
+  const setStarterRun = useSetAtom(agentStarterRun)
+  const setConversationOpen = useSetAtom(conversationOpen)
+  const infographic = Boolean(slate?.shareId) && Boolean(Meteor.userId())
+  const rows = moreRows(options, { copiedStyle: copied, template, phone: mode === 'phone', animations: slate?.filters?.availableAnimations ?? {}, security, infographic })
     .filter((r) => !locked || ['locked', 'copy-picture', 'selection-svg', 'order'].includes(r.key))
     .filter((r) => r.key !== 'line' || canLine)
   const register = (message) => setRegistration({ type: 'registration', registrationOpen: true, registrationMessage: message || 'Want to search pictures? It just takes a second to register.' })
@@ -356,6 +361,7 @@ export default function NoteBar({
       case 'paste-style': send(pasteStylePackages(copied)); close(false); break
       case 'copy-picture': copyPicture('png'); close(false); break
       case 'selection-svg': copyPicture('svg'); close(false); break
+      case 'infographic': setConversationOpen(true); setStarterRun({ shareId: slate.shareId, text: several ? 'Make an infographic from the selected notes.' : 'Make an infographic from this note.', nonce: Date.now() }); close(false); break
       default: moreOpened.current = true; setMoreView((cur) => (cur === key ? null : key))
     }
   }

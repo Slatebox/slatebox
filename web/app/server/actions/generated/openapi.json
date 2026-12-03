@@ -336,6 +336,30 @@
                         "maxLength": 48,
                         "description": "me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear."
                       },
+                      "infographic": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "maxLength": 48,
+                        "description": "me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear."
+                      },
+                      "infographic.critique": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "maxLength": 48,
+                        "description": "me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear."
+                      },
+                      "images.accent": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "maxLength": 48,
+                        "description": "me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear."
+                      },
                       "shape": {
                         "type": [
                           "string",
@@ -1091,7 +1115,7 @@
                   "changes": {
                     "type": "array",
                     "minItems": 1,
-                    "maxItems": 31,
+                    "maxItems": 34,
                     "items": {
                       "type": "object",
                       "properties": {
@@ -1107,6 +1131,9 @@
                             "vision",
                             "vision.diagram",
                             "images",
+                            "infographic",
+                            "infographic.critique",
+                            "images.accent",
                             "shape",
                             "workshop",
                             "workshop.draft",
@@ -2329,7 +2356,20 @@
                       "tool.draw_diagram",
                       "walkthrough.summary.system",
                       "walkthrough.summary.user",
-                      "tool.name_walkthrough"
+                      "tool.name_walkthrough",
+                      "infographic.facts",
+                      "infographic.sources",
+                      "infographic.plan",
+                      "infographic.plan.facts",
+                      "infographic.retry",
+                      "infographic.edit",
+                      "infographic.edit.request",
+                      "tool.record_facts",
+                      "tool.plan_infographic",
+                      "tool.edit_infographic",
+                      "infographic.critique",
+                      "tool.critique_infographic",
+                      "images.accent.hero"
                     ],
                     "description": "The prompt, for example shape.system."
                   },
@@ -2664,7 +2704,20 @@
                       "tool.draw_diagram",
                       "walkthrough.summary.system",
                       "walkthrough.summary.user",
-                      "tool.name_walkthrough"
+                      "tool.name_walkthrough",
+                      "infographic.facts",
+                      "infographic.sources",
+                      "infographic.plan",
+                      "infographic.plan.facts",
+                      "infographic.retry",
+                      "infographic.edit",
+                      "infographic.edit.request",
+                      "tool.record_facts",
+                      "tool.plan_infographic",
+                      "tool.edit_infographic",
+                      "infographic.critique",
+                      "tool.critique_infographic",
+                      "images.accent.hero"
                     ],
                     "description": "The prompt, for example shape.system."
                   },
@@ -2707,6 +2760,9 @@
                       "vision",
                       "vision.diagram",
                       "images",
+                      "infographic",
+                      "infographic.critique",
+                      "images.accent",
                       "shape",
                       "workshop",
                       "workshop.draft",
@@ -3011,7 +3067,20 @@
                 "tool.draw_diagram",
                 "walkthrough.summary.system",
                 "walkthrough.summary.user",
-                "tool.name_walkthrough"
+                "tool.name_walkthrough",
+                "infographic.facts",
+                "infographic.sources",
+                "infographic.plan",
+                "infographic.plan.facts",
+                "infographic.retry",
+                "infographic.edit",
+                "infographic.edit.request",
+                "tool.record_facts",
+                "tool.plan_infographic",
+                "tool.edit_infographic",
+                "infographic.critique",
+                "tool.critique_infographic",
+                "images.accent.hero"
               ],
               "description": "The prompt, for example shape.system."
             }
@@ -3285,7 +3354,20 @@
                 "tool.draw_diagram",
                 "walkthrough.summary.system",
                 "walkthrough.summary.user",
-                "tool.name_walkthrough"
+                "tool.name_walkthrough",
+                "infographic.facts",
+                "infographic.sources",
+                "infographic.plan",
+                "infographic.plan.facts",
+                "infographic.retry",
+                "infographic.edit",
+                "infographic.edit.request",
+                "tool.record_facts",
+                "tool.plan_infographic",
+                "tool.edit_infographic",
+                "infographic.critique",
+                "tool.critique_infographic",
+                "images.accent.hero"
               ],
               "description": "The prompt, for example shape.system."
             }
@@ -3852,6 +3934,9 @@
                       "vision",
                       "vision.diagram",
                       "images",
+                      "infographic",
+                      "infographic.critique",
+                      "images.accent",
                       "shape",
                       "workshop",
                       "workshop.draft",
@@ -4076,7 +4161,20 @@
                       "tool.draw_diagram",
                       "walkthrough.summary.system",
                       "walkthrough.summary.user",
-                      "tool.name_walkthrough"
+                      "tool.name_walkthrough",
+                      "infographic.facts",
+                      "infographic.sources",
+                      "infographic.plan",
+                      "infographic.plan.facts",
+                      "infographic.retry",
+                      "infographic.edit",
+                      "infographic.edit.request",
+                      "tool.record_facts",
+                      "tool.plan_infographic",
+                      "tool.edit_infographic",
+                      "infographic.critique",
+                      "tool.critique_infographic",
+                      "images.accent.hero"
                     ],
                     "description": "For target prompt: the prompt."
                   },
@@ -6288,6 +6386,1374 @@
                     "id",
                     "to",
                     "received"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Read error.code: 400 invalid_request, 401 unauthorized, 403 insufficient_scope or forbidden, 404 not_found, 409 conflict, 429 rate_limited (see Retry-After).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/infographics": {
+      "post": {
+        "operationId": "createInfographic",
+        "summary": "Make an infographic",
+        "description": "Make an infographic as real notes: from a plan (planId from infographics.plan and the variant picked: v1, v2 or v3), from content you planned (content), or in one step from a brief, text, urls or a slate's notes (one agent request; the first look unless variant names another). styleId, layout and frame change the look. On shareId it is placed beside what the slate holds as your edit (an agent's edit is a suggestion people keep or discard; mode propose makes a person's one too); without shareId it is a new private slate. Every number comes from the fact sheet; numbers no source holds are refused (409 needs_approval) until the person says yes: pass their ids as approve. mode preview places nothing.",
+        "x-required-scope": "slates:write",
+        "x-slatebox": {
+          "action": "infographics.create",
+          "toolset": "infographics",
+          "readOnly": false,
+          "destructive": false,
+          "idempotent": false,
+          "openWorld": true,
+          "confirm": false,
+          "principals": [
+            "person",
+            "guest",
+            "agent"
+          ],
+          "modes": [
+            "save",
+            "preview",
+            "propose"
+          ],
+          "idempotency": "optional"
+        },
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "description": "Reuse the same key with the same token only to retry one intended write. A different request under a used key answers 409.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[!-~]+$"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Slatebox-Confirm",
+            "required": false,
+            "description": "An agent's save that removes something, changes someone else's notes, rewrites many notes' text or widens access answers 409 confirmation_required. Once the person agrees, send the same request again (same Idempotency-Key) with this header set to details.confirmationId. It works once and expires after 10 minutes.",
+            "schema": {
+              "type": "string",
+              "pattern": "^cf_[A-Za-z0-9]{24}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "planId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64,
+                    "pattern": "^[A-Za-z0-9_-]+$",
+                    "description": "A plan from infographics.plan (kept 30 minutes)."
+                  },
+                  "variant": {
+                    "type": "string",
+                    "maxLength": 16,
+                    "description": "The look to land: v1, v2 or v3 (default v1)."
+                  },
+                  "content": {
+                    "type": "object",
+                    "properties": {
+                      "v": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 1
+                      },
+                      "title": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 90
+                      },
+                      "subtitle": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 160
+                      },
+                      "kicker": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 40
+                      },
+                      "keyMessage": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200
+                      },
+                      "facts": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+                            },
+                            "text": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 300
+                            },
+                            "value": {
+                              "type": "number"
+                            },
+                            "unit": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 24
+                            },
+                            "display": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 40
+                            },
+                            "source": {
+                              "type": "object",
+                              "properties": {
+                                "kind": {
+                                  "type": "string",
+                                  "enum": [
+                                    "url",
+                                    "document",
+                                    "slate",
+                                    "person",
+                                    "computed",
+                                    "none"
+                                  ]
+                                },
+                                "ref": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 2000
+                                },
+                                "title": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 200
+                                },
+                                "from": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "pattern": "^[A-Za-z0-9_-]{1,64}$"
+                                  },
+                                  "minItems": 0,
+                                  "maxItems": 12
+                                },
+                                "method": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 200
+                                }
+                              },
+                              "required": [
+                                "kind"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "status": {
+                              "type": "string",
+                              "enum": [
+                                "sourced",
+                                "computed",
+                                "unsourced"
+                              ]
+                            },
+                            "approved": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "text",
+                            "display",
+                            "source",
+                            "status"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "minItems": 0,
+                        "maxItems": 40
+                      },
+                      "sections": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+                            },
+                            "kind": {
+                              "type": "string",
+                              "enum": [
+                                "stat",
+                                "bar",
+                                "ring",
+                                "segmented",
+                                "process",
+                                "timeline",
+                                "comparison",
+                                "funnel",
+                                "title",
+                                "callout",
+                                "legend",
+                                "footer",
+                                "hero"
+                              ]
+                            },
+                            "heading": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 80
+                            },
+                            "icon": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 40
+                            },
+                            "emphasis": {
+                              "type": "string",
+                              "enum": [
+                                "hero",
+                                "normal",
+                                "minor"
+                              ]
+                            },
+                            "data": {
+                              "type": "object"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "kind",
+                            "data"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "minItems": 1,
+                        "maxItems": 12
+                      },
+                      "variants": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "styleId": {
+                              "type": "string",
+                              "enum": [
+                                "editorial",
+                                "bold-navy",
+                                "friendly",
+                                "civic-serif"
+                              ]
+                            },
+                            "layout": {
+                              "type": "string",
+                              "enum": [
+                                "stack",
+                                "bands",
+                                "grid",
+                                "road"
+                              ]
+                            },
+                            "why": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 120
+                            }
+                          },
+                          "required": [
+                            "styleId",
+                            "layout"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "minItems": 0,
+                        "maxItems": 3
+                      },
+                      "lang": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 16
+                      }
+                    },
+                    "required": [
+                      "v",
+                      "title",
+                      "keyMessage",
+                      "facts",
+                      "sections"
+                    ],
+                    "additionalProperties": false,
+                    "description": "Content you planned yourself (words and fact references only; see infographics.themes for the kinds)."
+                  },
+                  "brief": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 4000,
+                    "description": "What the infographic is about, in the person's words."
+                  },
+                  "text": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 40000,
+                    "description": "Text to make it from (an article, notes, a report)."
+                  },
+                  "urls": {
+                    "type": "array",
+                    "maxItems": 3,
+                    "items": {
+                      "type": "string",
+                      "minLength": 9,
+                      "maxLength": 2000,
+                      "pattern": "^https://"
+                    },
+                    "description": "Public https pages to make it from (read through the safe reader)."
+                  },
+                  "noteIds": {
+                    "type": "array",
+                    "maxItems": 200,
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 80
+                    },
+                    "description": "With shareId: the selected notes to make it from (else the whole slate when fromSlate is true)."
+                  },
+                  "fromSlate": {
+                    "type": "boolean",
+                    "description": "With shareId and no noteIds: make it from every note on the slate."
+                  },
+                  "styleId": {
+                    "type": "string",
+                    "enum": [
+                      "editorial",
+                      "bold-navy",
+                      "friendly",
+                      "civic-serif"
+                    ]
+                  },
+                  "layout": {
+                    "type": "string",
+                    "enum": [
+                      "stack",
+                      "bands",
+                      "grid",
+                      "road"
+                    ]
+                  },
+                  "frame": {
+                    "type": "string",
+                    "enum": [
+                      "portrait",
+                      "wide",
+                      "a4",
+                      "story"
+                    ],
+                    "description": "The page: portrait, wide, a4, story (portrait 1080 x 1350 by default)."
+                  },
+                  "approve": {
+                    "type": "array",
+                    "maxItems": 40,
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z0-9_-]{1,64}$"
+                    },
+                    "description": "Ids of unsourced facts the person said yes to (only ask them, never decide for them)."
+                  },
+                  "shareId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80,
+                    "pattern": "^[A-Za-z0-9_-]+$",
+                    "description": "Place it on this slate (edit access). Leave out to make a new private slate."
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200,
+                    "description": "The new slate's name (without shareId; else the title)."
+                  },
+                  "projectId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64,
+                    "pattern": "^[A-Za-z0-9_-]+$",
+                    "description": "Make the new slate in this project or folder."
+                  },
+                  "mode": {
+                    "type": "string",
+                    "enum": [
+                      "save",
+                      "preview",
+                      "propose"
+                    ],
+                    "default": "save",
+                    "description": "save (the default) writes; preview returns what would change and saves nothing; propose stores the change for a person to keep or discard. The response says which happened."
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "A preview, or the answer to a repeated request with the same key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    },
+                    "mode": {
+                      "type": "string",
+                      "enum": [
+                        "save",
+                        "preview",
+                        "propose"
+                      ]
+                    },
+                    "shareId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "url": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "revision": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "outcome": {
+                      "type": "string",
+                      "enum": [
+                        "saved",
+                        "suggested",
+                        "preview"
+                      ]
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "variant": {
+                      "type": "object",
+                      "properties": {
+                        "variantId": {
+                          "type": "string"
+                        },
+                        "styleId": {
+                          "type": "string"
+                        },
+                        "layout": {
+                          "type": "string"
+                        },
+                        "frame": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "notes": {
+                      "type": "integer"
+                    },
+                    "planId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "suggestions": {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      }
+                    },
+                    "operations": {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      },
+                      "description": "mode preview: the operations it would place."
+                    },
+                    "cost": {
+                      "type": "object",
+                      "properties": {
+                        "route": {
+                          "type": "string"
+                        },
+                        "micros": {
+                          "type": "integer"
+                        }
+                      }
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "mode",
+                    "shareId",
+                    "outcome",
+                    "notes",
+                    "message"
+                  ]
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    },
+                    "mode": {
+                      "type": "string",
+                      "enum": [
+                        "save",
+                        "preview",
+                        "propose"
+                      ]
+                    },
+                    "shareId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "url": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "revision": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "outcome": {
+                      "type": "string",
+                      "enum": [
+                        "saved",
+                        "suggested",
+                        "preview"
+                      ]
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "variant": {
+                      "type": "object",
+                      "properties": {
+                        "variantId": {
+                          "type": "string"
+                        },
+                        "styleId": {
+                          "type": "string"
+                        },
+                        "layout": {
+                          "type": "string"
+                        },
+                        "frame": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "notes": {
+                      "type": "integer"
+                    },
+                    "planId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "suggestions": {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      }
+                    },
+                    "operations": {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      },
+                      "description": "mode preview: the operations it would place."
+                    },
+                    "cost": {
+                      "type": "object",
+                      "properties": {
+                        "route": {
+                          "type": "string"
+                        },
+                        "micros": {
+                          "type": "integer"
+                        }
+                      }
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "mode",
+                    "shareId",
+                    "outcome",
+                    "notes",
+                    "message"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Read error.code: 400 invalid_request, 401 unauthorized, 403 insufficient_scope or forbidden, 404 not_found, 409 conflict, 429 rate_limited (see Retry-After).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/infographics/plan": {
+      "post": {
+        "operationId": "planInfographic",
+        "summary": "Plan an infographic",
+        "description": "Plan an infographic from what the person said (brief), text, up to 3 public https pages (urls) or a slate's notes (shareId with noteIds, or fromSlate). The agent writes a fact sheet, every number with the source that says it (a number no source holds is flagged unsourced and is used only once the person approves it), and the content (title, key message, sections: stat, bar, ring, segmented, process, timeline, comparison, funnel); code lays out three looks and checks them. Draws nothing. Returns planId (30 minutes), the fact sheet, unsourced fact ids and the variants; land one with infographics.create({ planId, variant }). Counts as one agent request.",
+        "x-required-scope": "slates:write",
+        "x-slatebox": {
+          "action": "infographics.plan",
+          "toolset": "infographics",
+          "readOnly": false,
+          "destructive": false,
+          "idempotent": false,
+          "openWorld": true,
+          "confirm": false,
+          "principals": [
+            "person",
+            "guest",
+            "agent"
+          ],
+          "modes": [
+            "save"
+          ],
+          "idempotency": "optional"
+        },
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "description": "Reuse the same key with the same token only to retry one intended write. A different request under a used key answers 409.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[!-~]+$"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Slatebox-Confirm",
+            "required": false,
+            "description": "An agent's save that removes something, changes someone else's notes, rewrites many notes' text or widens access answers 409 confirmation_required. Once the person agrees, send the same request again (same Idempotency-Key) with this header set to details.confirmationId. It works once and expires after 10 minutes.",
+            "schema": {
+              "type": "string",
+              "pattern": "^cf_[A-Za-z0-9]{24}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "brief": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 4000,
+                    "description": "What the infographic is about, in the person's words."
+                  },
+                  "text": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 40000,
+                    "description": "Text to make it from (an article, notes, a report)."
+                  },
+                  "urls": {
+                    "type": "array",
+                    "maxItems": 3,
+                    "items": {
+                      "type": "string",
+                      "minLength": 9,
+                      "maxLength": 2000,
+                      "pattern": "^https://"
+                    },
+                    "description": "Public https pages to make it from (read through the safe reader)."
+                  },
+                  "noteIds": {
+                    "type": "array",
+                    "maxItems": 200,
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 80
+                    },
+                    "description": "With shareId: the selected notes to make it from (else the whole slate when fromSlate is true)."
+                  },
+                  "fromSlate": {
+                    "type": "boolean",
+                    "description": "With shareId and no noteIds: make it from every note on the slate."
+                  },
+                  "shareId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80,
+                    "pattern": "^[A-Za-z0-9_-]+$",
+                    "description": "A slate you can edit whose notes it is made from (with noteIds or fromSlate)."
+                  },
+                  "frame": {
+                    "type": "string",
+                    "enum": [
+                      "portrait",
+                      "wide",
+                      "a4",
+                      "story"
+                    ],
+                    "description": "The page: portrait, wide, a4, story (portrait 1080 x 1350 by default)."
+                  },
+                  "previews": {
+                    "type": "boolean",
+                    "description": "Include each variant's operations (previewOps) for drawing previews. Default false."
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "A preview, or the answer to a repeated request with the same key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    },
+                    "planId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "keyMessage": {
+                      "type": "string"
+                    },
+                    "sections": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "kind": {
+                            "type": "string"
+                          },
+                          "heading": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    },
+                    "factSheet": {
+                      "type": "object",
+                      "properties": {
+                        "facts": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "pattern": "^[A-Za-z0-9_-]{1,64}$"
+                              },
+                              "text": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 300
+                              },
+                              "value": {
+                                "type": "number"
+                              },
+                              "unit": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 24
+                              },
+                              "display": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 40
+                              },
+                              "source": {
+                                "type": "object",
+                                "properties": {
+                                  "kind": {
+                                    "type": "string",
+                                    "enum": [
+                                      "url",
+                                      "document",
+                                      "slate",
+                                      "person",
+                                      "computed",
+                                      "none"
+                                    ]
+                                  },
+                                  "ref": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 2000
+                                  },
+                                  "title": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 200
+                                  },
+                                  "from": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string",
+                                      "pattern": "^[A-Za-z0-9_-]{1,64}$"
+                                    },
+                                    "minItems": 0,
+                                    "maxItems": 12
+                                  },
+                                  "method": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 200
+                                  }
+                                },
+                                "required": [
+                                  "kind"
+                                ],
+                                "additionalProperties": false
+                              },
+                              "status": {
+                                "type": "string",
+                                "enum": [
+                                  "sourced",
+                                  "computed",
+                                  "unsourced"
+                                ]
+                              },
+                              "approved": {
+                                "type": "boolean"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "text",
+                              "display",
+                              "source",
+                              "status"
+                            ],
+                            "additionalProperties": true
+                          }
+                        },
+                        "checks": {
+                          "type": "object",
+                          "description": "Fact id: why it is unsourced (the person decides whether to use it)."
+                        },
+                        "gaps": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "sources": {
+                          "type": "array",
+                          "items": {
+                            "type": "object"
+                          }
+                        }
+                      }
+                    },
+                    "unsourced": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "text": {
+                            "type": "string"
+                          },
+                          "display": {
+                            "type": "string"
+                          }
+                        }
+                      },
+                      "description": "Numbers no source holds: ask the person, then pass the ids they accept as approve."
+                    },
+                    "variants": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "variantId": {
+                            "type": "string"
+                          },
+                          "styleId": {
+                            "type": "string"
+                          },
+                          "layout": {
+                            "type": "string"
+                          },
+                          "why": {
+                            "type": "string"
+                          },
+                          "notes": {
+                            "type": "integer"
+                          },
+                          "problems": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "previewOps": {
+                            "type": "array",
+                            "items": {
+                              "type": "object"
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "warnings": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "cost": {
+                      "type": "object",
+                      "properties": {
+                        "route": {
+                          "type": "string"
+                        },
+                        "micros": {
+                          "type": "integer"
+                        }
+                      }
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "planId",
+                    "title",
+                    "variants",
+                    "message"
+                  ]
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    },
+                    "planId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "keyMessage": {
+                      "type": "string"
+                    },
+                    "sections": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "kind": {
+                            "type": "string"
+                          },
+                          "heading": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    },
+                    "factSheet": {
+                      "type": "object",
+                      "properties": {
+                        "facts": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "pattern": "^[A-Za-z0-9_-]{1,64}$"
+                              },
+                              "text": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 300
+                              },
+                              "value": {
+                                "type": "number"
+                              },
+                              "unit": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 24
+                              },
+                              "display": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 40
+                              },
+                              "source": {
+                                "type": "object",
+                                "properties": {
+                                  "kind": {
+                                    "type": "string",
+                                    "enum": [
+                                      "url",
+                                      "document",
+                                      "slate",
+                                      "person",
+                                      "computed",
+                                      "none"
+                                    ]
+                                  },
+                                  "ref": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 2000
+                                  },
+                                  "title": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 200
+                                  },
+                                  "from": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string",
+                                      "pattern": "^[A-Za-z0-9_-]{1,64}$"
+                                    },
+                                    "minItems": 0,
+                                    "maxItems": 12
+                                  },
+                                  "method": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 200
+                                  }
+                                },
+                                "required": [
+                                  "kind"
+                                ],
+                                "additionalProperties": false
+                              },
+                              "status": {
+                                "type": "string",
+                                "enum": [
+                                  "sourced",
+                                  "computed",
+                                  "unsourced"
+                                ]
+                              },
+                              "approved": {
+                                "type": "boolean"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "text",
+                              "display",
+                              "source",
+                              "status"
+                            ],
+                            "additionalProperties": true
+                          }
+                        },
+                        "checks": {
+                          "type": "object",
+                          "description": "Fact id: why it is unsourced (the person decides whether to use it)."
+                        },
+                        "gaps": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "sources": {
+                          "type": "array",
+                          "items": {
+                            "type": "object"
+                          }
+                        }
+                      }
+                    },
+                    "unsourced": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "text": {
+                            "type": "string"
+                          },
+                          "display": {
+                            "type": "string"
+                          }
+                        }
+                      },
+                      "description": "Numbers no source holds: ask the person, then pass the ids they accept as approve."
+                    },
+                    "variants": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "variantId": {
+                            "type": "string"
+                          },
+                          "styleId": {
+                            "type": "string"
+                          },
+                          "layout": {
+                            "type": "string"
+                          },
+                          "why": {
+                            "type": "string"
+                          },
+                          "notes": {
+                            "type": "integer"
+                          },
+                          "problems": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "previewOps": {
+                            "type": "array",
+                            "items": {
+                              "type": "object"
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "warnings": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "cost": {
+                      "type": "object",
+                      "properties": {
+                        "route": {
+                          "type": "string"
+                        },
+                        "micros": {
+                          "type": "integer"
+                        }
+                      }
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "planId",
+                    "title",
+                    "variants",
+                    "message"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Read error.code: 400 invalid_request, 401 unauthorized, 403 insufficient_scope or forbidden, 404 not_found, 409 conflict, 429 rate_limited (see Retry-After).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/infographics/themes": {
+      "get": {
+        "operationId": "listInfographicThemes",
+        "summary": "Infographic looks and kinds",
+        "description": "List what an infographic can look like and hold: its themes (id, name, what it suits), layouts, page frames (sizes), the section kinds and what each one's data holds (every number is a { fact } reference), and the limits in use.",
+        "x-required-scope": "slates:read",
+        "x-slatebox": {
+          "action": "infographics.themes",
+          "toolset": "infographics",
+          "readOnly": true,
+          "destructive": false,
+          "idempotent": true,
+          "openWorld": false,
+          "confirm": false,
+          "principals": [
+            "person",
+            "agent"
+          ]
+        },
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    },
+                    "themes": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "blurb": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    },
+                    "layouts": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "frames": {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      }
+                    },
+                    "kinds": {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "chrome": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "help": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "limits": {
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "themes",
+                    "layouts",
+                    "frames",
+                    "kinds"
                   ]
                 }
               }
@@ -22931,6 +24397,1354 @@
         }
       }
     },
+    "/slates/{shareId}/infographic": {
+      "get": {
+        "operationId": "getInfographic",
+        "summary": "Read an infographic",
+        "description": "Read a slate's infographic as data: its title, key message, sections (kind, heading, data, where it is, how many of its notes are on the slate), the fact sheet (every number with its source), the sources the footer prints, its theme, layout and frame, the hero picture's model and date, and the numbers still waiting for the person's yes. Change it with infographics.update. 404 no_infographic when the slate has none.",
+        "x-required-scope": "slates:read",
+        "x-slatebox": {
+          "action": "infographics.get",
+          "toolset": "infographics",
+          "readOnly": true,
+          "destructive": false,
+          "idempotent": true,
+          "openWorld": false,
+          "confirm": false,
+          "principals": [
+            "agent"
+          ]
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "shareId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "description": "The slate ID from its address: /canvas/<shareId>."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    },
+                    "shareId": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "keyMessage": {
+                      "type": "string"
+                    },
+                    "styleId": {
+                      "type": "string"
+                    },
+                    "layout": {
+                      "type": "string"
+                    },
+                    "frame": {
+                      "type": "object"
+                    },
+                    "content": {
+                      "type": "object"
+                    },
+                    "sections": {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      }
+                    },
+                    "sources": {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      }
+                    },
+                    "unsourced": {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      }
+                    },
+                    "hero": {
+                      "type": [
+                        "object",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "shareId",
+                    "title",
+                    "content",
+                    "sections"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Read error.code: 400 invalid_request, 401 unauthorized, 403 insufficient_scope or forbidden, 404 not_found, 409 conflict, 429 rate_limited (see Retry-After).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "operationId": "updateInfographic",
+        "summary": "Change an infographic",
+        "description": "Change a slate's infographic as data: replace, add, remove or reorder sections (each { id, kind, heading?, data }, numbers as { fact } references), change the title or key message, pick another styleId, layout or frame, or say it in words (instructions; one agent request). Only what changed is drawn again, and notes moved by hand keep their place. newFacts adds numbers the person gave. On a slate an agent's change is a suggestion people keep or discard. Numbers no source holds need the person's yes (approve).",
+        "x-required-scope": "slates:write",
+        "x-slatebox": {
+          "action": "infographics.update",
+          "toolset": "infographics",
+          "readOnly": false,
+          "destructive": false,
+          "idempotent": false,
+          "openWorld": true,
+          "confirm": false,
+          "principals": [
+            "person",
+            "guest",
+            "agent"
+          ],
+          "modes": [
+            "save",
+            "preview",
+            "propose"
+          ],
+          "idempotency": "optional"
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "shareId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "description": "The slate ID from its address: /canvas/<shareId>."
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "description": "Reuse the same key with the same token only to retry one intended write. A different request under a used key answers 409.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[!-~]+$"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Slatebox-Confirm",
+            "required": false,
+            "description": "An agent's save that removes something, changes someone else's notes, rewrites many notes' text or widens access answers 409 confirmation_required. Once the person agrees, send the same request again (same Idempotency-Key) with this header set to details.confirmationId. It works once and expires after 10 minutes.",
+            "schema": {
+              "type": "string",
+              "pattern": "^cf_[A-Za-z0-9]{24}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "replace": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "pattern": "^[A-Za-z0-9_-]{1,64}$"
+                        },
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "stat",
+                            "bar",
+                            "ring",
+                            "segmented",
+                            "process",
+                            "timeline",
+                            "comparison",
+                            "funnel",
+                            "title",
+                            "callout",
+                            "legend",
+                            "footer",
+                            "hero"
+                          ]
+                        },
+                        "heading": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 80
+                        },
+                        "icon": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 40
+                        },
+                        "emphasis": {
+                          "type": "string",
+                          "enum": [
+                            "hero",
+                            "normal",
+                            "minor"
+                          ]
+                        },
+                        "data": {
+                          "type": "object"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "kind",
+                        "data"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "maxItems": 12,
+                    "description": "Whole sections to put in place of the ones with the same id."
+                  },
+                  "add": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "pattern": "^[A-Za-z0-9_-]{1,64}$"
+                        },
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "stat",
+                            "bar",
+                            "ring",
+                            "segmented",
+                            "process",
+                            "timeline",
+                            "comparison",
+                            "funnel",
+                            "title",
+                            "callout",
+                            "legend",
+                            "footer",
+                            "hero"
+                          ]
+                        },
+                        "heading": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 80
+                        },
+                        "icon": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 40
+                        },
+                        "emphasis": {
+                          "type": "string",
+                          "enum": [
+                            "hero",
+                            "normal",
+                            "minor"
+                          ]
+                        },
+                        "data": {
+                          "type": "object"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "kind",
+                        "data"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "maxItems": 6,
+                    "description": "New sections, added before the footer."
+                  },
+                  "remove": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "maxLength": 64
+                    },
+                    "maxItems": 12,
+                    "description": "Ids of sections to take out."
+                  },
+                  "order": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "maxLength": 64
+                    },
+                    "maxItems": 14,
+                    "description": "Every section id, in the new order."
+                  },
+                  "title": {
+                    "type": "string",
+                    "maxLength": 90
+                  },
+                  "subtitle": {
+                    "type": "string",
+                    "maxLength": 160
+                  },
+                  "kicker": {
+                    "type": "string",
+                    "maxLength": 40
+                  },
+                  "keyMessage": {
+                    "type": "string",
+                    "maxLength": 200
+                  },
+                  "styleId": {
+                    "type": "string",
+                    "enum": [
+                      "editorial",
+                      "bold-navy",
+                      "friendly",
+                      "civic-serif"
+                    ]
+                  },
+                  "layout": {
+                    "type": "string",
+                    "enum": [
+                      "stack",
+                      "bands",
+                      "grid",
+                      "road"
+                    ]
+                  },
+                  "frame": {
+                    "type": "string",
+                    "enum": [
+                      "portrait",
+                      "wide",
+                      "a4",
+                      "story"
+                    ]
+                  },
+                  "newFacts": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "text": {
+                          "type": "string"
+                        },
+                        "value": {
+                          "type": "number"
+                        },
+                        "unit": {
+                          "type": "string"
+                        },
+                        "display": {
+                          "type": "string"
+                        },
+                        "quote": {
+                          "type": "string",
+                          "description": "The person's exact words that give the number."
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "text",
+                        "display"
+                      ]
+                    },
+                    "maxItems": 8,
+                    "description": "Numbers the person gave, each with their words as quote."
+                  },
+                  "content": {
+                    "type": "object",
+                    "properties": {
+                      "v": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 1
+                      },
+                      "title": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 90
+                      },
+                      "subtitle": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 160
+                      },
+                      "kicker": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 40
+                      },
+                      "keyMessage": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200
+                      },
+                      "facts": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+                            },
+                            "text": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 300
+                            },
+                            "value": {
+                              "type": "number"
+                            },
+                            "unit": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 24
+                            },
+                            "display": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 40
+                            },
+                            "source": {
+                              "type": "object",
+                              "properties": {
+                                "kind": {
+                                  "type": "string",
+                                  "enum": [
+                                    "url",
+                                    "document",
+                                    "slate",
+                                    "person",
+                                    "computed",
+                                    "none"
+                                  ]
+                                },
+                                "ref": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 2000
+                                },
+                                "title": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 200
+                                },
+                                "from": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "pattern": "^[A-Za-z0-9_-]{1,64}$"
+                                  },
+                                  "minItems": 0,
+                                  "maxItems": 12
+                                },
+                                "method": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 200
+                                }
+                              },
+                              "required": [
+                                "kind"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "status": {
+                              "type": "string",
+                              "enum": [
+                                "sourced",
+                                "computed",
+                                "unsourced"
+                              ]
+                            },
+                            "approved": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "text",
+                            "display",
+                            "source",
+                            "status"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "minItems": 0,
+                        "maxItems": 40
+                      },
+                      "sections": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+                            },
+                            "kind": {
+                              "type": "string",
+                              "enum": [
+                                "stat",
+                                "bar",
+                                "ring",
+                                "segmented",
+                                "process",
+                                "timeline",
+                                "comparison",
+                                "funnel",
+                                "title",
+                                "callout",
+                                "legend",
+                                "footer",
+                                "hero"
+                              ]
+                            },
+                            "heading": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 80
+                            },
+                            "icon": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 40
+                            },
+                            "emphasis": {
+                              "type": "string",
+                              "enum": [
+                                "hero",
+                                "normal",
+                                "minor"
+                              ]
+                            },
+                            "data": {
+                              "type": "object"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "kind",
+                            "data"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "minItems": 1,
+                        "maxItems": 12
+                      },
+                      "variants": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "styleId": {
+                              "type": "string",
+                              "enum": [
+                                "editorial",
+                                "bold-navy",
+                                "friendly",
+                                "civic-serif"
+                              ]
+                            },
+                            "layout": {
+                              "type": "string",
+                              "enum": [
+                                "stack",
+                                "bands",
+                                "grid",
+                                "road"
+                              ]
+                            },
+                            "why": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 120
+                            }
+                          },
+                          "required": [
+                            "styleId",
+                            "layout"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "minItems": 0,
+                        "maxItems": 3
+                      },
+                      "lang": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 16
+                      }
+                    },
+                    "required": [
+                      "v",
+                      "title",
+                      "keyMessage",
+                      "facts",
+                      "sections"
+                    ],
+                    "additionalProperties": false,
+                    "description": "A whole new content (instead of a patch)."
+                  },
+                  "instructions": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2000,
+                    "description": "The change in the person's words; the agent turns it into a patch."
+                  },
+                  "approve": {
+                    "type": "array",
+                    "maxItems": 40,
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z0-9_-]{1,64}$"
+                    },
+                    "description": "Ids of unsourced facts the person said yes to (only ask them, never decide for them)."
+                  },
+                  "mode": {
+                    "type": "string",
+                    "enum": [
+                      "save",
+                      "preview",
+                      "propose"
+                    ],
+                    "default": "save",
+                    "description": "save (the default) writes; preview returns what would change and saves nothing; propose stores the change for a person to keep or discard. The response says which happened."
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "A preview, or the answer to a repeated request with the same key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    },
+                    "mode": {
+                      "type": "string",
+                      "enum": [
+                        "save",
+                        "preview",
+                        "propose"
+                      ]
+                    },
+                    "shareId": {
+                      "type": "string"
+                    },
+                    "revision": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "outcome": {
+                      "type": "string",
+                      "enum": [
+                        "saved",
+                        "suggested",
+                        "preview",
+                        "unchanged"
+                      ]
+                    },
+                    "redrawn": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "The sections drawn again (all: the page)."
+                    },
+                    "summary": {
+                      "type": "string"
+                    },
+                    "notes": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "suggestions": {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      }
+                    },
+                    "operations": {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      },
+                      "description": "mode preview: the operations it would make."
+                    },
+                    "cost": {
+                      "type": "object",
+                      "properties": {
+                        "route": {
+                          "type": "string"
+                        },
+                        "micros": {
+                          "type": "integer"
+                        }
+                      }
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "mode",
+                    "shareId",
+                    "outcome",
+                    "message"
+                  ]
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    },
+                    "mode": {
+                      "type": "string",
+                      "enum": [
+                        "save",
+                        "preview",
+                        "propose"
+                      ]
+                    },
+                    "shareId": {
+                      "type": "string"
+                    },
+                    "revision": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "outcome": {
+                      "type": "string",
+                      "enum": [
+                        "saved",
+                        "suggested",
+                        "preview",
+                        "unchanged"
+                      ]
+                    },
+                    "redrawn": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "The sections drawn again (all: the page)."
+                    },
+                    "summary": {
+                      "type": "string"
+                    },
+                    "notes": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "suggestions": {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      }
+                    },
+                    "operations": {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      },
+                      "description": "mode preview: the operations it would make."
+                    },
+                    "cost": {
+                      "type": "object",
+                      "properties": {
+                        "route": {
+                          "type": "string"
+                        },
+                        "micros": {
+                          "type": "integer"
+                        }
+                      }
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "mode",
+                    "shareId",
+                    "outcome",
+                    "message"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Read error.code: 400 invalid_request, 401 unauthorized, 403 insufficient_scope or forbidden, 404 not_found, 409 conflict, 429 rate_limited (see Retry-After).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/slates/{shareId}/infographic/export": {
+      "post": {
+        "operationId": "exportInfographic",
+        "summary": "Export infographic",
+        "description": "Export an infographic slate as a file: pptx (editable: every part a real PowerPoint shape and real text in the theme fonts, artwork and icons as SVG pictures with a PNG fallback, no chart objects; opens in PowerPoint, Keynote, Google Slides and Canva), svg or svg-design (drawn by the server: words as outlines, flat colors), or png (scale 1, 2 or 4). Only the infographic's frame is drawn. Returns a download address good for 15 minutes (url: GET it, no token), the file's name and size, and warnings (what the file leaves out, and any number with no source and no OK yet). Nothing is added to the picture.",
+        "x-required-scope": "slates:read",
+        "x-slatebox": {
+          "action": "infographics.export",
+          "toolset": "exports",
+          "readOnly": false,
+          "destructive": false,
+          "idempotent": false,
+          "openWorld": false,
+          "confirm": false,
+          "principals": [
+            "person",
+            "agent"
+          ],
+          "modes": [
+            "save"
+          ],
+          "idempotency": "optional"
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "shareId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "description": "The slate ID from its address: /canvas/<shareId>."
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "description": "Reuse the same key with the same token only to retry one intended write. A different request under a used key answers 409.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[!-~]+$"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Slatebox-Confirm",
+            "required": false,
+            "description": "An agent's save that removes something, changes someone else's notes, rewrites many notes' text or widens access answers 409 confirmation_required. Once the person agrees, send the same request again (same Idempotency-Key) with this header set to details.confirmationId. It works once and expires after 10 minutes.",
+            "schema": {
+              "type": "string",
+              "pattern": "^cf_[A-Za-z0-9]{24}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "format": {
+                    "type": "string",
+                    "enum": [
+                      "svg",
+                      "svg-design",
+                      "png",
+                      "pptx"
+                    ],
+                    "default": "pptx",
+                    "description": "pptx (editable), svg, svg-design (for design tools) or png."
+                  },
+                  "scale": {
+                    "type": "integer",
+                    "enum": [
+                      1,
+                      2,
+                      4
+                    ],
+                    "default": 2,
+                    "description": "png: 1, 2 or 4 pixels per canvas pixel."
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "A preview, or the answer to a repeated request with the same key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "shareId": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "format": {
+                      "type": "string",
+                      "enum": [
+                        "svg",
+                        "svg-design",
+                        "png",
+                        "pptx"
+                      ]
+                    },
+                    "mimeType": {
+                      "type": "string"
+                    },
+                    "fileName": {
+                      "type": "string"
+                    },
+                    "size": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "pages": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "width": {
+                      "type": "number",
+                      "description": "The frame's width in pixels (png: as drawn)."
+                    },
+                    "height": {
+                      "type": "number"
+                    },
+                    "scale": {
+                      "type": "number",
+                      "description": "png: the scale drawn."
+                    },
+                    "url": {
+                      "type": "string",
+                      "format": "uri",
+                      "description": "Download the file here (GET, no token): good for 15 minutes while you may still read the slate."
+                    },
+                    "expiresAt": {
+                      "type": "integer",
+                      "description": "When the address stops working, ms since the epoch."
+                    },
+                    "warnings": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "What the file leaves out or changes, and any number that has no source and no OK yet."
+                    }
+                  },
+                  "required": [
+                    "shareId",
+                    "format",
+                    "mimeType",
+                    "fileName",
+                    "size",
+                    "pages",
+                    "url",
+                    "expiresAt",
+                    "warnings"
+                  ]
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "shareId": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "format": {
+                      "type": "string",
+                      "enum": [
+                        "svg",
+                        "svg-design",
+                        "png",
+                        "pptx"
+                      ]
+                    },
+                    "mimeType": {
+                      "type": "string"
+                    },
+                    "fileName": {
+                      "type": "string"
+                    },
+                    "size": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "pages": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "width": {
+                      "type": "number",
+                      "description": "The frame's width in pixels (png: as drawn)."
+                    },
+                    "height": {
+                      "type": "number"
+                    },
+                    "scale": {
+                      "type": "number",
+                      "description": "png: the scale drawn."
+                    },
+                    "url": {
+                      "type": "string",
+                      "format": "uri",
+                      "description": "Download the file here (GET, no token): good for 15 minutes while you may still read the slate."
+                    },
+                    "expiresAt": {
+                      "type": "integer",
+                      "description": "When the address stops working, ms since the epoch."
+                    },
+                    "warnings": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "What the file leaves out or changes, and any number that has no source and no OK yet."
+                    }
+                  },
+                  "required": [
+                    "shareId",
+                    "format",
+                    "mimeType",
+                    "fileName",
+                    "size",
+                    "pages",
+                    "url",
+                    "expiresAt",
+                    "warnings"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Read error.code: 400 invalid_request, 401 unauthorized, 403 insufficient_scope or forbidden, 404 not_found, 409 conflict, 429 rate_limited (see Retry-After).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/slates/{shareId}/infographic/hero": {
+      "post": {
+        "operationId": "makeInfographicHero",
+        "summary": "Make an infographic's hero picture",
+        "description": "Make the hero picture at the top of a slate's infographic with the image model your administrator chose (no text in it: the words stay real notes), replacing the drawn hero. It carries an \"Agent-drawn image\" label and, unless credit is false, a line naming the model. An infographic gets its first picture and then up to 3 new ones (409 hero_cap after that). Each picture counts as one agent request; 403 hero_off when no image model is chosen.",
+        "x-required-scope": "slates:write",
+        "x-slatebox": {
+          "action": "infographics.hero",
+          "toolset": "infographics",
+          "readOnly": false,
+          "destructive": false,
+          "idempotent": false,
+          "openWorld": true,
+          "confirm": false,
+          "principals": [
+            "person",
+            "guest",
+            "agent"
+          ],
+          "modes": [
+            "save",
+            "propose"
+          ],
+          "idempotency": "optional"
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "shareId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "description": "The slate ID from its address: /canvas/<shareId>."
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "description": "Reuse the same key with the same token only to retry one intended write. A different request under a used key answers 409.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[!-~]+$"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Slatebox-Confirm",
+            "required": false,
+            "description": "An agent's save that removes something, changes someone else's notes, rewrites many notes' text or widens access answers 409 confirmation_required. Once the person agrees, send the same request again (same Idempotency-Key) with this header set to details.confirmationId. It works once and expires after 10 minutes.",
+            "schema": {
+              "type": "string",
+              "pattern": "^cf_[A-Za-z0-9]{24}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "credit": {
+                    "type": "boolean",
+                    "description": "Add the line \"Image made by <model>\" under the picture (default true)."
+                  },
+                  "mode": {
+                    "type": "string",
+                    "enum": [
+                      "save",
+                      "propose"
+                    ],
+                    "default": "save",
+                    "description": "save (the default) writes; propose stores the change for a person to keep or discard. The response says which happened."
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "A preview, or the answer to a repeated request with the same key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    },
+                    "mode": {
+                      "type": "string"
+                    },
+                    "shareId": {
+                      "type": "string"
+                    },
+                    "revision": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "outcome": {
+                      "type": "string",
+                      "enum": [
+                        "saved",
+                        "suggested"
+                      ]
+                    },
+                    "model": {
+                      "type": "string"
+                    },
+                    "left": {
+                      "type": "integer",
+                      "description": "New pictures this infographic may still have."
+                    },
+                    "suggestions": {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      }
+                    },
+                    "cost": {
+                      "type": "object",
+                      "properties": {
+                        "route": {
+                          "type": "string"
+                        },
+                        "micros": {
+                          "type": "integer"
+                        }
+                      }
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "shareId",
+                    "outcome",
+                    "message"
+                  ]
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    },
+                    "mode": {
+                      "type": "string"
+                    },
+                    "shareId": {
+                      "type": "string"
+                    },
+                    "revision": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "outcome": {
+                      "type": "string",
+                      "enum": [
+                        "saved",
+                        "suggested"
+                      ]
+                    },
+                    "model": {
+                      "type": "string"
+                    },
+                    "left": {
+                      "type": "integer",
+                      "description": "New pictures this infographic may still have."
+                    },
+                    "suggestions": {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      }
+                    },
+                    "cost": {
+                      "type": "object",
+                      "properties": {
+                        "route": {
+                          "type": "string"
+                        },
+                        "micros": {
+                          "type": "integer"
+                        }
+                      }
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "shareId",
+                    "outcome",
+                    "message"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Read error.code: 400 invalid_request, 401 unauthorized, 403 insufficient_scope or forbidden, 404 not_found, 409 conflict, 429 rate_limited (see Retry-After).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/slates/{shareId}/invite": {
       "post": {
         "operationId": "createSlateInvite",
@@ -34973,6 +37787,293 @@
                     "locked": {
                       "type": "boolean"
                     },
+                    "fillGradient": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "additionalProperties": false,
+                      "required": [
+                        "type",
+                        "stops"
+                      ],
+                      "description": "A gradient fill that wins over backgroundColor (which stays the plain fallback color), or null to remove it. Linear: angle in whole degrees clockwise from left to right (90 runs top to bottom). Radial: center {x, y} and radius as shares of the note's box.",
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "enum": [
+                            "linear",
+                            "radial"
+                          ]
+                        },
+                        "angle": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 359
+                        },
+                        "center": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "required": [
+                            "x",
+                            "y"
+                          ],
+                          "properties": {
+                            "x": {
+                              "type": "number",
+                              "minimum": 0,
+                              "maximum": 1
+                            },
+                            "y": {
+                              "type": "number",
+                              "minimum": 0,
+                              "maximum": 1
+                            }
+                          }
+                        },
+                        "radius": {
+                          "type": "number",
+                          "minimum": 0.05,
+                          "maximum": 1.5
+                        },
+                        "stops": {
+                          "type": "array",
+                          "minItems": 2,
+                          "maxItems": 8,
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "required": [
+                              "offset",
+                              "color"
+                            ],
+                            "properties": {
+                              "offset": {
+                                "type": "number",
+                                "minimum": 0,
+                                "maximum": 1,
+                                "description": "Where the stop sits, 0 to 1; stops in ascending order."
+                              },
+                              "color": {
+                                "type": "string",
+                                "maxLength": 64,
+                                "description": "A CSS colour, such as #336699."
+                              },
+                              "opacity": {
+                                "type": "number",
+                                "minimum": 0,
+                                "maximum": 1
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "elevation": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "enum": [
+                        "e0",
+                        "e1",
+                        "e2",
+                        "e3",
+                        "e4",
+                        null
+                      ]
+                    },
+                    "shadowColor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "maxLength": 64,
+                      "description": "A CSS colour, such as #336699."
+                    },
+                    "glow": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "additionalProperties": false,
+                      "required": [
+                        "color",
+                        "radius",
+                        "opacity"
+                      ],
+                      "description": "A soft colored glow around the note's shape, or null to remove it.",
+                      "properties": {
+                        "color": {
+                          "type": "string",
+                          "maxLength": 64,
+                          "description": "A CSS colour, such as #336699."
+                        },
+                        "radius": {
+                          "type": "number",
+                          "minimum": 1,
+                          "maximum": 60
+                        },
+                        "opacity": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 1
+                        }
+                      }
+                    },
+                    "fontWeight": {
+                      "type": "integer",
+                      "enum": [
+                        100,
+                        200,
+                        300,
+                        400,
+                        500,
+                        600,
+                        700,
+                        800,
+                        900
+                      ]
+                    },
+                    "fontStyle": {
+                      "type": "string",
+                      "enum": [
+                        "normal",
+                        "italic"
+                      ]
+                    },
+                    "letterSpacing": {
+                      "type": "number",
+                      "minimum": -0.1,
+                      "maximum": 1
+                    },
+                    "lineHeight": {
+                      "type": "number",
+                      "minimum": 0.8,
+                      "maximum": 3
+                    },
+                    "textTransform": {
+                      "type": "string",
+                      "enum": [
+                        "none",
+                        "uppercase",
+                        "lowercase",
+                        "capitalize"
+                      ]
+                    },
+                    "numeric": {
+                      "type": "string",
+                      "enum": [
+                        "proportional",
+                        "tabular"
+                      ]
+                    },
+                    "artwork": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "additionalProperties": false,
+                      "required": [
+                        "svg"
+                      ],
+                      "properties": {
+                        "svg": {
+                          "type": "string",
+                          "maxLength": 120000,
+                          "description": "One <svg> element with a viewBox: paths, shapes, gradients, clip paths, masks and filters only. No script, style, class, text, image or links outside it."
+                        },
+                        "fit": {
+                          "type": "string",
+                          "enum": [
+                            "meet",
+                            "slice",
+                            "none"
+                          ],
+                          "description": "meet shows it whole (the default), slice fills the note and crops, none stretches."
+                        },
+                        "align": {
+                          "type": "string",
+                          "enum": [
+                            "xMinYMin",
+                            "xMidYMin",
+                            "xMaxYMin",
+                            "xMinYMid",
+                            "xMidYMid",
+                            "xMaxYMid",
+                            "xMinYMax",
+                            "xMidYMax",
+                            "xMaxYMax"
+                          ],
+                          "description": "Where it sits when it does not fill the note (default xMidYMid)."
+                        },
+                        "tokens": {
+                          "type": "object",
+                          "description": "Colors for the markup's token slots (data-sb-token-fill, -stroke, -stop), by token name.",
+                          "additionalProperties": {
+                            "type": "string",
+                            "maxLength": 64
+                          }
+                        }
+                      }
+                    },
+                    "role": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "enum": [
+                        "title",
+                        "subtitle",
+                        "kicker",
+                        "body",
+                        "stat",
+                        "label",
+                        "callout",
+                        "badge",
+                        "icon",
+                        "art",
+                        "hero",
+                        "chart-mark",
+                        "legend",
+                        "divider",
+                        "source",
+                        "footer",
+                        "card",
+                        "frame",
+                        "background",
+                        null
+                      ]
+                    },
+                    "part": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "additionalProperties": false,
+                      "required": [
+                        "section",
+                        "slot"
+                      ],
+                      "properties": {
+                        "section": {
+                          "type": "string",
+                          "pattern": "^[A-Za-z0-9_-]{1,64}$"
+                        },
+                        "slot": {
+                          "type": "string",
+                          "pattern": "^[a-z0-9-]{1,40}$"
+                        },
+                        "index": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 999
+                        },
+                        "manual": {
+                          "type": "boolean"
+                        }
+                      }
+                    },
                     "label": {
                       "type": "string",
                       "maxLength": 500
@@ -35246,7 +38347,7 @@
                   "type": "object",
                   "additionalProperties": false,
                   "minProperties": 1,
-                  "description": "update_nodes: note keys (and order: front or back). update_connections: connector keys. update_slate: name, description, background, style, mindMapMode, autoResizeNodesBasedOnText, showGrid, snapToObjects, defaultLineColor.",
+                  "description": "update_nodes: note keys (and order: front or back). update_connections: connector keys. update_slate: name, description, background, style, mindMapMode, autoResizeNodesBasedOnText, showGrid, snapToObjects, defaultLineColor, infographic.",
                   "properties": {
                     "text": {
                       "type": "string",
@@ -35606,6 +38707,303 @@
                       "type": "boolean",
                       "description": "A locked note cannot be moved, changed or deleted until it is unlocked."
                     },
+                    "fillGradient": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "additionalProperties": false,
+                      "required": [
+                        "type",
+                        "stops"
+                      ],
+                      "description": "A linear or radial gradient fill with 2 to 8 stops, or null to remove it. It wins over backgroundColor, which stays the plain fallback color (text contrast and flat exports use it).",
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "enum": [
+                            "linear",
+                            "radial"
+                          ]
+                        },
+                        "angle": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 359
+                        },
+                        "center": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "required": [
+                            "x",
+                            "y"
+                          ],
+                          "properties": {
+                            "x": {
+                              "type": "number",
+                              "minimum": 0,
+                              "maximum": 1
+                            },
+                            "y": {
+                              "type": "number",
+                              "minimum": 0,
+                              "maximum": 1
+                            }
+                          }
+                        },
+                        "radius": {
+                          "type": "number",
+                          "minimum": 0.05,
+                          "maximum": 1.5
+                        },
+                        "stops": {
+                          "type": "array",
+                          "minItems": 2,
+                          "maxItems": 8,
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "required": [
+                              "offset",
+                              "color"
+                            ],
+                            "properties": {
+                              "offset": {
+                                "type": "number",
+                                "minimum": 0,
+                                "maximum": 1,
+                                "description": "Where the stop sits, 0 to 1; stops in ascending order."
+                              },
+                              "color": {
+                                "type": "string",
+                                "maxLength": 64,
+                                "description": "A CSS colour, such as #336699."
+                              },
+                              "opacity": {
+                                "type": "number",
+                                "minimum": 0,
+                                "maximum": 1
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "elevation": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "enum": [
+                        "e0",
+                        "e1",
+                        "e2",
+                        "e3",
+                        "e4",
+                        null
+                      ],
+                      "description": "A soft two-layer shadow under the note's shape, e0 (flat) to e4 (highest), or null for none."
+                    },
+                    "shadowColor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "maxLength": 64,
+                      "description": "The color of the elevation shadow (default #0b1220), or null for the default."
+                    },
+                    "glow": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "additionalProperties": false,
+                      "required": [
+                        "color",
+                        "radius",
+                        "opacity"
+                      ],
+                      "description": "A soft colored glow around the note's shape {color, radius 1 to 60, opacity 0 to 1}, or null to remove it.",
+                      "properties": {
+                        "color": {
+                          "type": "string",
+                          "maxLength": 64,
+                          "description": "A CSS colour, such as #336699."
+                        },
+                        "radius": {
+                          "type": "number",
+                          "minimum": 1,
+                          "maximum": 60
+                        },
+                        "opacity": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 1
+                        }
+                      }
+                    },
+                    "fontWeight": {
+                      "type": "integer",
+                      "enum": [
+                        100,
+                        200,
+                        300,
+                        400,
+                        500,
+                        600,
+                        700,
+                        800,
+                        900
+                      ],
+                      "description": "Font weight, 100 to 900 in steps of 100 (400 regular, 600 semibold, 700 bold, 800 extra bold)."
+                    },
+                    "fontStyle": {
+                      "type": "string",
+                      "enum": [
+                        "normal",
+                        "italic"
+                      ],
+                      "description": "normal or italic."
+                    },
+                    "letterSpacing": {
+                      "type": "number",
+                      "minimum": -0.1,
+                      "maximum": 1,
+                      "description": "Space added between letters, in em: 0 is the font's own spacing, 0.08 to 0.14 suits tracked small capitals, -0.02 tight display titles."
+                    },
+                    "lineHeight": {
+                      "type": "number",
+                      "minimum": 0.8,
+                      "maximum": 3,
+                      "description": "Distance between lines as a multiple of the font size (1.3 by default)."
+                    },
+                    "textTransform": {
+                      "type": "string",
+                      "enum": [
+                        "none",
+                        "uppercase",
+                        "lowercase",
+                        "capitalize"
+                      ],
+                      "description": "Draw the text in capitals (uppercase), small letters (lowercase) or with each word capitalized. The stored text is kept as written."
+                    },
+                    "numeric": {
+                      "type": "string",
+                      "enum": [
+                        "proportional",
+                        "tabular"
+                      ],
+                      "description": "tabular draws every figure the same width, so numbers in a column or a counting stat line up."
+                    },
+                    "artwork": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "additionalProperties": false,
+                      "required": [
+                        "svg"
+                      ],
+                      "properties": {
+                        "svg": {
+                          "type": "string",
+                          "maxLength": 120000,
+                          "description": "One <svg> element with a viewBox: paths, shapes, gradients, clip paths, masks and filters only. No script, style, class, text, image or links outside it."
+                        },
+                        "fit": {
+                          "type": "string",
+                          "enum": [
+                            "meet",
+                            "slice",
+                            "none"
+                          ],
+                          "description": "meet shows it whole (the default), slice fills the note and crops, none stretches."
+                        },
+                        "align": {
+                          "type": "string",
+                          "enum": [
+                            "xMinYMin",
+                            "xMidYMin",
+                            "xMaxYMin",
+                            "xMinYMid",
+                            "xMidYMid",
+                            "xMaxYMid",
+                            "xMinYMax",
+                            "xMidYMax",
+                            "xMaxYMax"
+                          ],
+                          "description": "Where it sits when it does not fill the note (default xMidYMid)."
+                        },
+                        "tokens": {
+                          "type": "object",
+                          "description": "Colors for the markup's token slots (data-sb-token-fill, -stroke, -stop), by token name.",
+                          "additionalProperties": {
+                            "type": "string",
+                            "maxLength": 64
+                          }
+                        }
+                      },
+                      "description": "Vector artwork that fills the note: {svg, fit?, align?, tokens?}. The markup is checked and kept as drawn; tokens recolor its token slots. null takes it off. Reads give its fit, alignment, tokens, viewBox and size, not the markup."
+                    },
+                    "role": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "enum": [
+                        "title",
+                        "subtitle",
+                        "kicker",
+                        "body",
+                        "stat",
+                        "label",
+                        "callout",
+                        "badge",
+                        "icon",
+                        "art",
+                        "hero",
+                        "chart-mark",
+                        "legend",
+                        "divider",
+                        "source",
+                        "footer",
+                        "card",
+                        "frame",
+                        "background",
+                        null
+                      ],
+                      "description": "What the note is in an infographic (title, stat, chart-mark, icon, art, source and so on). Kept in exports so design tools and screen readers can find it. null for none."
+                    },
+                    "part": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "additionalProperties": false,
+                      "required": [
+                        "section",
+                        "slot"
+                      ],
+                      "properties": {
+                        "section": {
+                          "type": "string",
+                          "pattern": "^[A-Za-z0-9_-]{1,64}$"
+                        },
+                        "slot": {
+                          "type": "string",
+                          "pattern": "^[a-z0-9-]{1,40}$"
+                        },
+                        "index": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 999
+                        },
+                        "manual": {
+                          "type": "boolean"
+                        }
+                      },
+                      "description": "Which section of an infographic component the note belongs to, and its slot there: {section, slot, index?, manual?}. manual: a person placed it by hand, so a reflow keeps it. null for none."
+                    },
                     "order": {
                       "type": "string",
                       "enum": [
@@ -35769,9 +39167,9 @@
                           "type": "object",
                           "additionalProperties": false,
                           "required": [
-                            "type",
-                            "colors"
+                            "type"
                           ],
+                          "description": "colors (spaced evenly) or stops (each at its own offset); stops win when both are given.",
                           "properties": {
                             "type": {
                               "type": "string",
@@ -35788,6 +39186,37 @@
                                 "type": "string",
                                 "maxLength": 64,
                                 "description": "A CSS colour, such as #336699."
+                              }
+                            },
+                            "stops": {
+                              "type": "array",
+                              "minItems": 2,
+                              "maxItems": 8,
+                              "items": {
+                                "type": "object",
+                                "additionalProperties": false,
+                                "required": [
+                                  "offset",
+                                  "color"
+                                ],
+                                "properties": {
+                                  "offset": {
+                                    "type": "number",
+                                    "minimum": 0,
+                                    "maximum": 1,
+                                    "description": "Where the stop sits, 0 to 1; stops in ascending order."
+                                  },
+                                  "color": {
+                                    "type": "string",
+                                    "maxLength": 64,
+                                    "description": "A CSS colour, such as #336699."
+                                  },
+                                  "opacity": {
+                                    "type": "number",
+                                    "minimum": 0,
+                                    "maximum": 1
+                                  }
+                                }
                               }
                             },
                             "direction": {
@@ -35833,6 +39262,71 @@
                               "minimum": 0,
                               "maximum": 0.8,
                               "description": "How much of the color is laid over the picture, so notes stay readable."
+                            }
+                          }
+                        },
+                        "grain": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "required": [
+                            "opacity"
+                          ],
+                          "description": "Paper grain over the background. 0.05 to 0.1 reads as print.",
+                          "properties": {
+                            "opacity": {
+                              "type": "number",
+                              "minimum": 0,
+                              "maximum": 0.3
+                            },
+                            "frequency": {
+                              "type": "number",
+                              "minimum": 0.2,
+                              "maximum": 2,
+                              "description": "Grain size: higher is finer (default 0.9)."
+                            },
+                            "seed": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9999
+                            }
+                          }
+                        },
+                        "glows": {
+                          "type": "array",
+                          "maxItems": 4,
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "required": [
+                              "x",
+                              "y",
+                              "radius",
+                              "color",
+                              "opacity"
+                            ],
+                            "description": "A soft radial glow on the background, its center and radius in canvas units.",
+                            "properties": {
+                              "x": {
+                                "type": "number"
+                              },
+                              "y": {
+                                "type": "number"
+                              },
+                              "radius": {
+                                "type": "number",
+                                "minimum": 20,
+                                "maximum": 5000
+                              },
+                              "color": {
+                                "type": "string",
+                                "maxLength": 64,
+                                "description": "A CSS colour, such as #336699."
+                              },
+                              "opacity": {
+                                "type": "number",
+                                "minimum": 0,
+                                "maximum": 1
+                              }
                             }
                           }
                         }
@@ -35898,9 +39392,9 @@
                                   "type": "object",
                                   "additionalProperties": false,
                                   "required": [
-                                    "type",
-                                    "colors"
+                                    "type"
                                   ],
+                                  "description": "colors (spaced evenly) or stops (each at its own offset); stops win when both are given.",
                                   "properties": {
                                     "type": {
                                       "type": "string",
@@ -35917,6 +39411,37 @@
                                         "type": "string",
                                         "maxLength": 64,
                                         "description": "A CSS colour, such as #336699."
+                                      }
+                                    },
+                                    "stops": {
+                                      "type": "array",
+                                      "minItems": 2,
+                                      "maxItems": 8,
+                                      "items": {
+                                        "type": "object",
+                                        "additionalProperties": false,
+                                        "required": [
+                                          "offset",
+                                          "color"
+                                        ],
+                                        "properties": {
+                                          "offset": {
+                                            "type": "number",
+                                            "minimum": 0,
+                                            "maximum": 1,
+                                            "description": "Where the stop sits, 0 to 1; stops in ascending order."
+                                          },
+                                          "color": {
+                                            "type": "string",
+                                            "maxLength": 64,
+                                            "description": "A CSS colour, such as #336699."
+                                          },
+                                          "opacity": {
+                                            "type": "number",
+                                            "minimum": 0,
+                                            "maximum": 1
+                                          }
+                                        }
                                       }
                                     },
                                     "direction": {
@@ -35987,6 +39512,13 @@
                       "type": "string",
                       "maxLength": 64,
                       "description": "A CSS colour, such as #336699."
+                    },
+                    "infographic": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "description": "The infographic record the app keeps for this slate (its own schema), or null."
                     }
                   }
                 }
@@ -41322,6 +44854,45 @@
                 },
                 "locked": {
                   "description": "A locked note cannot be moved, changed or deleted until it is unlocked."
+                },
+                "fillGradient": {
+                  "description": "A linear or radial gradient fill with 2 to 8 stops, or null to remove it. It wins over backgroundColor, which stays the plain fallback color (text contrast and flat exports use it)."
+                },
+                "elevation": {
+                  "description": "A soft two-layer shadow under the note's shape, e0 (flat) to e4 (highest), or null for none."
+                },
+                "shadowColor": {
+                  "description": "The color of the elevation shadow (default #0b1220), or null for the default."
+                },
+                "glow": {
+                  "description": "A soft colored glow around the note's shape {color, radius 1 to 60, opacity 0 to 1}, or null to remove it."
+                },
+                "fontWeight": {
+                  "description": "Font weight, 100 to 900 in steps of 100 (400 regular, 600 semibold, 700 bold, 800 extra bold)."
+                },
+                "fontStyle": {
+                  "description": "normal or italic."
+                },
+                "letterSpacing": {
+                  "description": "Space added between letters, in em: 0 is the font's own spacing, 0.08 to 0.14 suits tracked small capitals, -0.02 tight display titles."
+                },
+                "lineHeight": {
+                  "description": "Distance between lines as a multiple of the font size (1.3 by default)."
+                },
+                "textTransform": {
+                  "description": "Draw the text in capitals (uppercase), small letters (lowercase) or with each word capitalized. The stored text is kept as written."
+                },
+                "numeric": {
+                  "description": "tabular draws every figure the same width, so numbers in a column or a counting stat line up."
+                },
+                "artwork": {
+                  "description": "Vector artwork that fills the note: {svg, fit?, align?, tokens?}. The markup is checked and kept as drawn; tokens recolor its token slots. null takes it off. Reads give its fit, alignment, tokens, viewBox and size, not the markup."
+                },
+                "role": {
+                  "description": "What the note is in an infographic (title, stat, chart-mark, icon, art, source and so on). Kept in exports so design tools and screen readers can find it. null for none."
+                },
+                "part": {
+                  "description": "Which section of an infographic component the note belongs to, and its slot there: {section, slot, index?, manual?}. manual: a person placed it by hand, so a reflow keeps it. null for none."
                 },
                 "image": {
                   "type": [

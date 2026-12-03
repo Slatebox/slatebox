@@ -92,6 +92,19 @@
 // Whiteboard photos as sticky notes (2026-12-02) changed the four vision sites (vision:picture, vision:pdf,
 // vision:document, vision:revise): vision.diagram.system asks for the picture's source, each shape's role and each
 // sticky's color, and draw_diagram's schema lists them; recorded again, every other site kept its bytes.
+// Infographics (2026-12-02) added six sites (infographic:facts, :plan, :retry, :edit, :critique, images.accent:hero), born in
+// the registry (prompts/infographic.mjs) and recorded new. The canvas conversation's instructions gained the line that makes
+// an infographic with infographics.create (exec:first, :fix, :noChange), and the start conversation on a new slate the
+// infographic kind (start:talkFirst, :talkSite, :talkPlan): those prompt texts changed and were recorded again. The two
+// library sites were recorded again for the installed engine's set_weighing edit (their generated edit table; no prompt
+// text changed), which the golden lacked on main. Every other site kept its bytes.
+// The infographics engine (feat/infographics-engine: paint, type, artwork, role and part note keys, the infographic slate
+// key) widened the operation schema the canvas conversation reads, so exec:first, :fix and :noChange were recorded again
+// against that engine build; no prompt text changed. Every other site kept its bytes.
+// The infographics reviews (2026-12-02) changed the infographic prompts on purpose: a percent change is a computed
+// method (facts), sections and callouts may name an icon and a note, every portrait page has a hero (plan), and the
+// tools' schemas say so (retry, edit). infographic:facts, :plan, :retry and :edit were recorded again; every other site
+// kept its bytes.
 // Every prompt in the registry is asked for by one of those recordings, so every one is proven; and
 // a published version really reaches the request, while no published version (or no snapshot)
 // serves the built-in text. (The recordings no longer carry a provider, model or fallback per call:

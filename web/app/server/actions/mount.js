@@ -90,6 +90,7 @@ import { linkProtection, SlateLinkSecrets } from '../link-protection/meteor'
 import { trash } from '../trash/meteor'
 import { ideas } from '../ideas/meteor'
 import { walkthroughs } from '../walkthroughs/meteor'
+import { createInfographicsService } from '../infographics/meteor'
 
 const IdempotencyRecords = new Mongo.Collection('apiIdempotencyRecords')
 // show_slate's view tokens (server/mcp/slate-view.mjs): hashes only, gone at expiresAt.
@@ -333,6 +334,9 @@ export const deps = {
       settings: () => Meteor.settings,
     }),
 }
+
+// infographics.* (server/infographics): the agent pipeline; a hero picture is stored as a photo is.
+deps.infographics = createInfographicsService({ storePicture: deps.photos.store })
 
 // audit.* (server/audit): the activity log, and the downloads a browser makes itself.
 deps.audit = auditService

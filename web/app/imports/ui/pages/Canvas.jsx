@@ -13,6 +13,7 @@ import Cookies from 'js-cookie'
 import { useTheme } from '@mui/material/styles'
 import useMediaQuery from '@mui/material/useMediaQuery'
 import Snackbar from '@mui/material/Snackbar'
+import Button from '@mui/material/Button'
 import Box from '@mui/material/Box'
 import React, { useEffect } from 'react'
 import Grid from '@mui/material/Grid2'
@@ -152,6 +153,7 @@ import LibrarySlot from '../components/library/LibrarySlot'
 import { reloadPage } from '../voice/voiceReload'
 import MadeWithSlatebox from '../components/MadeWithSlatebox'
 import { canvasSurface, showMadeWith } from '../../api/common/made-with.mjs'
+import useInfographicSections from '../components/infographics/useInfographicSections'
 
 // With no connection after this long, a slate kept on this device opens from its copy (at once when the
 // browser knows it is offline).
@@ -212,6 +214,10 @@ export default function Canvas() {
 
   const theme = useTheme()
   const slate = React.useRef(null)
+  // An infographic's sections follow the person's edits: a number edited redraws its mark (A1).
+  // A changed number drops its source until the person says it still holds (the snackbar below asks).
+  const [sourceAsk, setSourceAsk] = React.useState(null)
+  const infographicSections = useInfographicSections(slate, { onConfirm: (ask) => setSourceAsk({ ...ask, key: Date.now() }) })
   const [nativeBoard,setNativeBoard] = React.useState(null)
   // A start conversation's plan just built (StartTalkPanel's Build it, then a reload): its drawing is asked of Ask Slatebox
   // once, as a starter is, so the person sees the preview and keeps it or not.
@@ -592,6 +598,7 @@ export default function Canvas() {
         }
 
         if (pkg.type && !viewEvents.has(pkg.type)) pendingEdit = pkg
+        if (pkg.type && !viewEvents.has(pkg.type)) infographicSections.onPackage(pkg)
         async function save() {
           // A pan can debounce a note edit into the same save. Clear only the edit this snapshot includes.
           const edit = pendingEdit
@@ -1889,6 +1896,12 @@ export default function Canvas() {
           {workshopSlate && (shaped => <Snackbar data-shape-notice key={shaped.shapeNotice?.key} open={Boolean(shaped.shapeNotice)} message={shaped.shapeNotice?.text}
             onClose={(_, reason) => { if (reason !== 'clickaway') shaped.clearShapeNotice?.() }} autoHideDuration={5000} aria-hidden="true"
             anchorOrigin={{ vertical: phone ? 'top' : 'bottom', horizontal: 'center' }} sx={phone ? { top: '64px !important' } : undefined} />)(boards.find(board => board.shapeNotice) ?? workshop)}
+          {/* An infographic number the person changed: it is marked unsourced unless they say its source still holds. */}
+          <Snackbar data-infographic-source key={sourceAsk?.key} open={Boolean(sourceAsk)} autoHideDuration={12000}
+            message={sourceAsk ? `You changed a number. Does ${sourceAsk.source?.title || 'its source'} still back it? Until you say so it is marked as having no source.` : ''}
+            onClose={(_, reason) => { if (reason !== 'clickaway') setSourceAsk(null) }}
+            action={sourceAsk ? <Button size="small" color="inherit" data-infographic-source-keep onClick={() => { const ask = sourceAsk; setSourceAsk(null); ask.keep?.() }}>Keep the source</Button> : null}
+            anchorOrigin={{ vertical: phone ? 'top' : 'bottom', horizontal: 'center' }} sx={phone ? { top: '64px !important' } : undefined} />
           {/* A video link that could not become a video note, said in plain words (the same place). */}
           <Snackbar data-media-notice key={mediaNotice?.key} open={Boolean(mediaNotice)} message={mediaNotice?.text}
             onClose={(_, reason) => { if (reason !== 'clickaway') setMediaNotice(null) }} autoHideDuration={5000}
