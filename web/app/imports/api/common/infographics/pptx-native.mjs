@@ -421,7 +421,9 @@ export function infographicPptxBuilder() {
     const sz = clamp(int(sizePx * 0.75 * 100), 100, 400000)
     const weight = weightOf(o)
     const color = colorOf(o.fontColor ?? o.foregroundColor ?? DEFAULTS.fontColor) || { hex: '000000', alpha: 1 }
-    const textAlpha = clamp(num(o.textOpacity, 1), 0, 1) * clamp(num(o.opacity, 1), 0, 1)
+    // A note's opacity is its shape's (the engine draws the text of an opacity-0 text box in full): the words follow
+    // textOpacity only, so the compiler's transparent text boxes keep their text.
+    const textAlpha = clamp(num(o.textOpacity, 1), 0, 1)
     const family = xmlText(plainFamily(o.fontFamily), 64)
     const spacing = num(o.letterSpacing, 0)
     const spc = spacing ? ` spc="${clamp(int(spacing * sizePx * 0.75 * 100), -400000, 400000)}"` : ''

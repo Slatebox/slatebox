@@ -134,6 +134,13 @@ test('text is real runs in the note\'s own font, weight, size, spacing and color
   assert.match(unzip(odd.bytes).get('ppt/slides/slide1.xml'), /<a:t>R&amp;D &lt;now&gt; &quot;62%&quot;<\/a:t>/)
 })
 
+test('a transparent text box (opacity 0, as the compiler draws words) keeps its words at full strength', () => {
+  const pptx = slateToEditablePptx({ nodes: [{ options: { id: 't', xPos: 0, yPos: 0, width: 300, height: 60, text: 'Two ways to plan', opacity: 0, backgroundColor: '#ffffff', foregroundColor: '#1B2540' } }] }, { frame: { x: 0, y: 0, width: 400, height: 200 }, date })
+  const slide = unzip(pptx.bytes).get('ppt/slides/slide1.xml')
+  assert.match(slide, /<a:solidFill><a:srgbClr val="1B2540"\/><\/a:solidFill>[^]*?<a:t>Two ways to plan<\/a:t>/)
+  assert.doesNotMatch(slide, /<a:srgbClr val="1B2540"><a:alpha val="0"\/>/)
+})
+
 test('artwork is an SVG picture with a PNG fallback; a section\'s notes are one group', () => {
   const made = build()
   const parts = unzip(made.bytes)
