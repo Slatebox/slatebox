@@ -10,6 +10,7 @@ import { shareIdInput } from '../slate-schemas.mjs'
 import { editableSlate, placementOn } from '../slate-import-core.mjs'
 import { planInfographic } from '../../infographics/pipeline.mjs'
 import { notesIn } from '../../infographics/land.mjs'
+import { sourceCharsOf } from '../../infographics/cost.mjs'
 import { TOOLSET, askFor, configOf, costOutput, factSheetOutput, frameInput, run, serviceOf, sourcesInput } from './shared.mjs'
 
 /** The notes an infographic is made from: the selected ones (noteIds), else every note when fromSlate. */
@@ -53,10 +54,15 @@ export async function planFor(principal, input, ctx, { slate = null, previews = 
     const kept = await service.plans.find(principal.userId, planKey)
     if (kept) return { plan: { ...kept.plan, planId: kept.planId, unsourced: [] }, variants: kept.plan.variants, cost: null, reused: true }
   }
+  const sources = sourceArgs(input, slate)
+  // the whole run priced before its first call (cost.mjs): what the meter holds and the ceiling it may reach, so a run
+  // the person's allowance or credits cannot cover is refused up front and one that starts can finish
+  const notesChars = (sources.notes || []).reduce((n, note) => n + String(note.text).length + 1, 0)
+  const estimate = service.runEstimate ? await service.runEstimate(principal, { sourceChars: sourceCharsOf(sources, notesChars), config: configOf(service) }) : null
   const { value, cost } = await run(() => service.metered(principal, 'plan', () => planInfographic(
     { principal, deps: service, config: configOf(service) },
-    { ...sourceArgs(input, slate), frame: input.frame, planKey, ...(placement && { origin: placement.origin, existingIds: placement.existingIds }) },
-  )))
+    { ...sources, frame: input.frame, planKey, ...(placement && { origin: placement.origin, existingIds: placement.existingIds }) },
+  ), estimate))
   const variants = value.variants.map((v) => ({
     variantId: v.variantId, styleId: v.styleId, layout: v.layout, ...(v.why && { why: v.why }),
     notes: notesIn(v.previewOps), problems: v.problems, ...(previews && { previewOps: v.previewOps }),

@@ -138,6 +138,22 @@ export function canvasOfWrites(board, writes, shareId) {
   }
 }
 
+/**
+ * The picker an infographic made in the conversation offers (Compare looks): its plan, the content and the looks
+ * infographics.create answered with, so the page draws each look and lands the one the person picks
+ * (infographics.create with planId and variant, as a suggestion they keep or discard). null when no write made one.
+ * → { planId, shareId, frame, content, looks, picked } | null
+ */
+export function infographicPicker(writes, shareId) {
+  for (const { method, input, body } of writes || []) {
+    if (method !== 'infographics.create' || input?.shareId !== shareId || !body?.planId || !Array.isArray(body.looks) || body.looks.length < 2) continue
+    const record = (body.operations || []).find((op) => op?.kind === 'update_slate' && op.changes?.infographic?.content)?.changes.infographic
+    if (!record) continue
+    return { planId: body.planId, shareId, frame: record.frame?.preset || body.variant?.frame || null, content: record.content, looks: body.looks, picked: body.variant?.variantId || null }
+  }
+  return null
+}
+
 export function createCanvasConversation({ registry, gate, service, manifest, tool, newExecId = defaultExecId, presence = null }) {
   // The reasons a script run would be held for, as warnings. The program's reads carry over:
   // what it read decides whether saving here puts content where more people can see it.
@@ -205,6 +221,8 @@ export function createCanvasConversation({ registry, gate, service, manifest, to
       canvas = canvasOfWrites(board, writes, shareId) ?? (draft ? previewCanvasOf(draft) : null)
     }
     const { labels, links, changes, removed } = describeWrites(board, writes)
+    // an infographic's other looks, for the page's picker (Compare looks): its content, never every look's operations
+    const picker = infographicPicker(writes, shareId)
     return {
       id,
       mode: 'draw',
@@ -219,6 +237,7 @@ export function createCanvasConversation({ registry, gate, service, manifest, to
       calls,
       writes: writes.map(({ body: _body, ...write }) => write),
       execId,
+      ...(picker && { picker }),
     }
   }
 

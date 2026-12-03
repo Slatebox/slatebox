@@ -73,8 +73,12 @@ async function sdkChatRequest({ provider, endpoint, apiKey, body, functions, sig
     ? createAnthropic({ apiKey, baseURL, fetch, headers: { 'anthropic-beta': 'output-128k-2025-02-19' } })(body.model)
     : createOpenAICompatible({ name: provider, baseURL, apiKey: apiKey || undefined, fetch,
       ...(headers && Object.keys(headers).length && { headers }), ...(queryParams && Object.keys(queryParams).length && { queryParams }),
-      transformRequestBody: body.user || reasoning ? args => withReasoning({ ...args, ...(body.user && { user: body.user }) }, body) : undefined })(body.model)
-  const tools = Object.fromEntries((functions || []).map(def => [def.name,
+      // structured output (response_format json_schema, req.js responseFormat) goes on the wire as the provider takes it
+      transformRequestBody: body.user || reasoning || body.response_format
+        ? args => withReasoning({ ...args, ...(body.user && { user: body.user }), ...(body.response_format && { response_format: body.response_format }) }, body)
+        : undefined })(body.model)
+  // an answer as structured output is the JSON itself: no tools beside it
+  const tools = Object.fromEntries((anthropic || !body.response_format ? functions || [] : []).map(def => [def.name,
     tool({ description: def.description, inputSchema: jsonSchema(def.parameters) })]))
   const chosen = body.tool_choice?.function?.name || body.tool_choice?.name || body.function_call?.name
   // a named tool; required (some tool, for an endpoint with no named form); auto as sent (for an

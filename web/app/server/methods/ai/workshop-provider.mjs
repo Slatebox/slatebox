@@ -14,9 +14,14 @@ function toolChoiceFor(config, functionCall) {
 }
 
 // controlMaxTokens and temperature: what an administrator's published binding sets (AI control);
-// the answer size only ever shrinks below the connection's own cap.
-export function localWorkshopRequest(config, { prompts, system, functions, functionCall, controlMaxTokens, temperature }) {
-  const maxTokens = Number.isFinite(controlMaxTokens) ? Math.min(config.maxTokens || Infinity, controlMaxTokens) : config.maxTokens
+// answerCap: a feature's own cap on its answer, for a request that asks for it to hold on a connection too (req.js
+// aiOpts.capAnswer: an infographic run is priced from its caps). The answer size only ever shrinks below the
+// connection's own cap. A reasoning model's cap counts its thinking too, so a cap sized for the answer alone is not
+// put on it.
+// responseFormat: structured output (an OpenAI-style response_format, json_schema) in place of the forced tool call.
+export function localWorkshopRequest(config, { prompts, system, functions, functionCall, controlMaxTokens, answerCap, temperature, responseFormat }) {
+  const caps = [config.maxTokens, controlMaxTokens, config.reasoningEffort ? null : answerCap].filter((n) => Number.isFinite(n) && n > 0)
+  const maxTokens = caps.length ? Math.min(...caps) : undefined
   return {
     method: 'POST',
     redirect: 'error', // Keep the brief and authorization on the operator-selected endpoint.
@@ -30,8 +35,7 @@ export function localWorkshopRequest(config, { prompts, system, functions, funct
     body: JSON.stringify({
       model: config.model,
       messages: [{ role: 'system', content: system }, ...prompts],
-      tools: toDeepInfraTools(functions),
-      tool_choice: toolChoiceFor(config, functionCall),
+      ...(responseFormat ? { response_format: responseFormat } : { tools: toDeepInfraTools(functions), tool_choice: toolChoiceFor(config, functionCall) }),
       // a reasoning model (the model's reasoningEffort, AI control): its effort, its answer cap as max_completion_tokens,
       // and no temperature (reasoning models take only their own)
       ...(config.reasoningEffort

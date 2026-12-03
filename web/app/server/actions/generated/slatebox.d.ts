@@ -1471,6 +1471,14 @@ declare namespace slatebox.infographics {
     };
     notes: number;
     planId?: string | null;
+    /** The plan's looks (with planId): the picker draws each from the content and lands the one the person picks (infographics.create with planId and variant). */
+    looks?: Array<{
+      variantId?: string;
+      styleId?: string;
+      layout?: string;
+      fixes?: Array<Record<string, unknown>>;
+      [key: string]: unknown;
+    }>;
     suggestions?: Array<Record<string, unknown>>;
     /** mode preview: the operations it would place. */
     operations?: Array<Record<string, unknown>>;

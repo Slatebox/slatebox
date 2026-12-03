@@ -7,7 +7,9 @@
 //   - every audit row names the part, the route (server:<provider>) and the model id;
 //   - the one built-in fallback: a server model that fails as a service is retried once on the
 //     default model; a person's own connection never is;
-//   - a provider that redirects is never followed, so the key never reaches the other host.
+//   - a provider that redirects is never followed, so the key never reaches the other host;
+//   - structured output (responseFormat) goes on the wire as response_format with no tools and the feature's answer
+//     cap; an endpoint that refuses it (HTTP 400 naming response_format) is asked once more with the tool call.
 import { register } from 'node:module'
 import { createServer } from 'node:http'
 import { pathToFileURL } from 'node:url'
@@ -23,7 +25,8 @@ function stubServer(handler) {
     request.on('data', (chunk) => { body += chunk })
     request.on('end', () => {
       const json = JSON.parse(body || '{}')
-      const entry = { path: new URL(request.url, 'http://stub').pathname, model: json.model ?? null, authorization: request.headers.authorization ?? null, toolChoice: json.tool_choice ?? null }
+      const entry = { path: new URL(request.url, 'http://stub').pathname, model: json.model ?? null, authorization: request.headers.authorization ?? null, toolChoice: json.tool_choice ?? null,
+        responseFormat: json.response_format?.type ?? null, tools: Array.isArray(json.tools) && json.tools.length > 0, maxTokens: json.max_tokens ?? null }
       seen.push(entry)
       handler(entry, response)
     })
@@ -48,6 +51,11 @@ export async function run(appRoot) {
       response.end(JSON.stringify({ error: { message: 'busy' } }))
       return
     }
+    if (entry.path.startsWith('/strict/') && entry.responseFormat) {
+      response.writeHead(400, { 'content-type': 'application/json' })
+      response.end(JSON.stringify({ error: { message: 'response_format json_schema is not supported for this model' } }))
+      return
+    }
     if (entry.path.startsWith('/redirect/')) {
       response.writeHead(302, { location: `http://127.0.0.1:${other.server.address().port}/v1/chat/completions` })
       response.end()
@@ -67,6 +75,7 @@ export async function run(appRoot) {
     stub: { _id: 'stub', preset: 'other', label: 'Stub', baseUrl: `${base}/v1`, protocol: 'openai-chat', auth: { style: 'bearer' }, toolChoice: 'named', extraHeaders: {}, status: 'active' },
     busy: { _id: 'busy', preset: 'other', label: 'Busy', baseUrl: `${base}/busy`, protocol: 'openai-chat', auth: { style: 'bearer' }, toolChoice: 'auto', extraHeaders: {}, status: 'active' },
     hop: { _id: 'hop', preset: 'other', label: 'Hop', baseUrl: `${base}/redirect`, protocol: 'openai-chat', auth: { style: 'bearer' }, toolChoice: 'auto', extraHeaders: {}, status: 'active' },
+    strict: { _id: 'strict', preset: 'other', label: 'Strict', baseUrl: `${base}/strict`, protocol: 'openai-chat', auth: { style: 'bearer' }, toolChoice: 'named', extraHeaders: {}, status: 'active' },
   }))
 
   const audits = []
@@ -88,7 +97,7 @@ export async function run(appRoot) {
   const rules = endpointRules({ hosted: false, level: 'server' })
   const route = (provider, model, apiKey, extra = {}) => ({
     ref: `server:${provider}`, scope: 'server', own: false, feature: 'shape', surface: 'shape', provider, modelId: `${provider}:${model}`, rules, label: `${model} from ${provider}`,
-    connection: { name: provider, type: provider, baseUrl: { stub: `${base}/v1`, busy: `${base}/busy`, hop: `${base}/redirect` }[provider], model, apiKey, capabilities: { tools: true } }, ...extra,
+    connection: { name: provider, type: provider, baseUrl: { stub: `${base}/v1`, busy: `${base}/busy`, hop: `${base}/redirect`, strict: `${base}/strict` }[provider], model, apiKey, capabilities: { tools: true } }, ...extra,
   })
   const pick = (row) => ({ surface: row.surface, connection: row.connection, attempt: row.attempt, modelId: row.modelId ?? null, model: row.model, status: row.status })
   const out = {}
@@ -109,6 +118,10 @@ export async function run(appRoot) {
   await scenario('sameModelNoFallback', route('busy', 'busy-model', KEY), route('busy', 'busy-model', KEY))
   await scenario('noKey', { ref: 'server:stub', scope: 'server', own: false, feature: 'shape', surface: 'shape', connection: null, rules: null, error: 'Meta (Muse) has no active key. An administrator adds one in Admin → AI control.' }, null)
   await scenario('redirect', route('hop', 'q-model', KEY), null)
+  // structured output (infographics' plan): response_format json_schema in place of the tool, the feature's cap
+  const structured = { functions: [tool], function_call: { name: 'propose_shapes' }, responseFormat: { type: 'json_schema', json_schema: { name: 'propose_shapes', schema: tool.parameters } }, allowPlainText: true, maxTokens: 300, capAnswer: true }
+  await scenario('structured', route('stub', 'gemini-3.5-flash', KEY), null, structured)
+  await scenario('structuredRefused', route('strict', 'gemini-3.5-flash', KEY), null, structured)
   main.server.close()
   other.server.close()
   return { ...out, keys: { KEY, DEFAULT_KEY } }

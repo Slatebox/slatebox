@@ -9,6 +9,7 @@
 //   - nothing the agent sends marks a fact approved: only the person does (create's approve list, the card's Use it).
 // Pure: no Meteor, no model. pipeline.mjs sends the request; the tests read this file directly.
 import { promptText } from '../ai-control/prompts/index.mjs'
+import { CONFIG_DEFAULTS } from '../../imports/api/common/infographics/contract.mjs'
 
 export const FACT_LIMITS = Object.freeze({
   sources: 8,
@@ -58,7 +59,7 @@ export const factsTool = () => ({ ...FACTS_TOOL, description: promptText('tool.r
  * The one request for the fact sheet. sources: [{ id, kind, ref?, title, text }] (sources.mjs); brief: the person's
  * words. → a req() payload (feature set by the caller).
  */
-export function factsRequest({ brief, sources, maxFacts }) {
+export function factsRequest({ brief, sources, maxFacts, maxTokens = CONFIG_DEFAULTS.factsMaxTokens }) {
   const shown = sources.map((s) => ({ id: s.id, kind: s.kind, title: s.title, text: s.text }))
   return {
     system: promptText('infographic.facts', { maxFacts }),
@@ -66,7 +67,9 @@ export function factsRequest({ brief, sources, maxFacts }) {
     functions: [factsTool()],
     function_call: { name: FACTS_TOOL.name },
     allowPlainText: true,
-    maxTokens: 8000,
+    // the answer's cap (config.factsMaxTokens), on every route: cost.mjs prices the run from it
+    maxTokens,
+    capAnswer: true,
   }
 }
 

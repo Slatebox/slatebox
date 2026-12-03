@@ -52,12 +52,20 @@ async function detachedDone(action) {
   }
 }
 
-// opts: { feature, estimateMicros?, kind? ('ai' | 'imageSearch' | 'imageGeneration'), countsAsDraft? }
+const outgrows = (running, opts) => Number.isFinite(opts.ceilingMicros) && opts.ceilingMicros > 0 && running.route !== 'byok'
+  && (running.ceilingMicros ?? 0) - (running.spentMicros || 0) < opts.ceilingMicros
+
+// opts: { feature, estimateMicros?, kind? ('ai' | 'imageSearch' | 'imageGeneration'), countsAsDraft?,
+//         ceilingMicros? (a request priced whole may reach this, above its feature's ceiling), perCallMicros? (what an
+//         unanswered attempt is charged, for a request of many calls) }
 export async function runAIAction(opts, fn) {
   if (!meterOn()) return fn(null)
   const running = currentAIAction()
-  // A nested entry point (nativeCanvas.preview → workshops.draft) belongs to the outer action.
-  if (running && !running.finished) return fn(running)
+  // A nested entry point (nativeCanvas.preview → workshops.draft) belongs to the outer action, unless it was priced
+  // whole (ceilingMicros: an infographic made in a conversation turn) and what the outer action may still spend cannot
+  // cover it: then it is a request of its own, with its own hold (refused up front when that cannot be had), so it never
+  // stops half-done at the outer request's ceiling.
+  if (running && !running.finished && !outgrows(running, opts)) return fn(running)
   const action = await meter.begin(opts)
   action.pending = new Set()
   let ok = false
@@ -96,12 +104,13 @@ export function aiRequestGate() {
 // Called by req.js after each AIAudit row that carries token usage: every retry, shape
 // retry and fallback costs money. entry: { ref (AIAudit id), provider, model, usage }.
 // An attempt that was sent but came back with no usage (a timeout, a dropped connection,
-// a 5xx) is charged the feature's estimate: providers usually bill what they generated.
+// a 5xx) is charged the feature's estimate (one call's, for a request priced call by call):
+// providers usually bill what they generated.
 export async function chargeProviderCall(entry) {
   const action = currentAIAction()
   if (!meterOn() || !action) return { stop: false }
   if (action.finished) return { stop: true, abortMessage: UNMETERED_MESSAGE }
-  const priced = entry.usage ? entry : { ...entry, costMicros: action.estimateMicros || 5000 }
+  const priced = entry.usage ? entry : { ...entry, costMicros: action.perCallMicros || action.estimateMicros || 5000 }
   const { costMicros = 0 } = await meter.record(action, priced)
   action.spentMicros = (action.spentMicros || 0) + costMicros
   // An own key has no ceiling: the person pays their provider.

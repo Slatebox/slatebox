@@ -5,6 +5,7 @@
 // moreSpace, per section), and at most config.critiqueRounds rounds of fixes are compiled.
 // Pure: no Meteor, no model.
 import { promptText } from '../ai-control/prompts/index.mjs'
+import { CONFIG_DEFAULTS } from '../../imports/api/common/infographics/contract.mjs'
 
 export const FIX_ACTIONS = Object.freeze(['shrinkText', 'reflow', 'swapLayout', 'dropMinor', 'growHero', 'moreSpace'])
 export const CHECK_LIMITS = Object.freeze({ border: 8, overlapShare: 0.04, maxFixes: 6, png: 4 * 1024 * 1024 })
@@ -95,7 +96,7 @@ export const CRITIQUE_TOOL = Object.freeze({
 })
 
 /** One look at a rendered variant (a PNG): its sections by id, the fix vocabulary. */
-export function critiqueRequest({ png, sectionIds }) {
+export function critiqueRequest({ png, sectionIds, maxTokens = CONFIG_DEFAULTS.critiqueMaxTokens }) {
   return {
     system: promptText('infographic.critique', { sections: sectionIds.join(', '), maxFixes: CHECK_LIMITS.maxFixes }),
     prompts: [{ role: 'user', content: [{ type: 'image', source: { type: 'base64', media_type: 'image/png', data: png.toString('base64') } }] }],
@@ -103,7 +104,9 @@ export function critiqueRequest({ png, sectionIds }) {
     function_call: { name: CRITIQUE_TOOL.name },
     sdkChat: true,
     allowPlainText: true,
-    maxTokens: 2000,
+    // a short list of fixes (config.critiqueMaxTokens), on every route: cost.mjs prices the run from it
+    maxTokens,
+    capAnswer: true,
   }
 }
 

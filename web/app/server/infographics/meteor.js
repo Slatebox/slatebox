@@ -10,7 +10,7 @@ import { Random } from 'meteor/random'
 import { applyPlanToJSON } from 'slateboxjs/operations'
 import req from '../methods/ai/req'
 import { runAIAction, chargeProviderCall } from '../metering/context.mjs'
-import { actionEstimateMicros } from '../metering/prices.mjs'
+import { actionEstimateMicros, aiPrice } from '../metering/prices.mjs'
 import { refusalDetails } from '../metering/refusal-pay.mjs'
 import { safeFetch } from '../common/safe-fetch.mjs'
 import { decodePage, extractText, SITE_USER_AGENT } from '../common/site-reader.mjs'
@@ -31,6 +31,7 @@ import { themeById } from '../../imports/api/common/infographics/themes.mjs'
 import { infographicsConfig } from './config.mjs'
 import { InfographicError } from './pipeline.mjs'
 import { HERO_WORDS } from './hero.mjs'
+import { capsFor, costWords, runEstimate } from './cost.mjs'
 import { snapshotHolder } from '../ai-control/index.mjs'
 import { infographicsOn } from '../../imports/api/common/infographics/flag.mjs'
 
@@ -53,10 +54,16 @@ Meteor.startup(async () => {
   }
 })
 
-// The meter's refusal (no free agent requests left, no credits) keeps its code and words, as a 402.
-const meterRefusal = (error) => error instanceof Meteor.Error && typeof error.error === 'string' && !Number.isInteger(error.status)
-  ? new InfographicError(402, error.error, error.reason || 'The agent could not do this just now.', refusalDetails(error) || undefined)
+// The meter's refusal (no free agent requests left, no credits) keeps its code and words, as a 402; a priced run's
+// refusal also says what an infographic costs and how to get it (cost.mjs costWords).
+const meterRefusal = (error, estimate = null) => error instanceof Meteor.Error && typeof error.error === 'string' && !Number.isInteger(error.status)
+  ? new InfographicError(402, error.error, [error.reason || 'The agent could not do this just now.', costWords(estimate)].filter(Boolean).join(' '), refusalDetails(error) || undefined)
   : error
+
+/** The route a part of the run is served by (its model and caps), or null when it cannot be resolved (req.js says why). */
+const routeOf = (userId, which) => resolveRequestConnection({ feature: REQUEST_FEATURES[which], request: which === 'critique' ? { images: true } : { tools: true }, userId }).catch(() => null)
+/** A route's price: its model's (AI control, the settings file or the table), the dearest known when it names none. */
+const priceOf = (chosen) => aiPrice(typeof chosen?.connection?.model === 'string' && chosen.connection.model.trim() ? chosen.connection.model : null, chosen?.scope === 'server' ? { provider: chosen.provider } : null)
 
 /** A page at a public https address, as text (the safe fetcher: public addresses, redirects checked, capped). */
 async function readUrl(url) {
@@ -161,16 +168,31 @@ export function createInfographicsService({ storePicture }) {
     },
     /** One model call on the plan surface (infographic) or the vision check (infographic-critique). */
     ask: (principal, request, which) => req({ feature: REQUEST_FEATURES[which] || REQUEST_FEATURES.plan, ...request, userId: principal.userId }),
-    /** fn's model calls as one metered agent request. → { value, cost } */
-    async metered(principal, _which, fn) {
+    /**
+     * What one plan may cost, before its first call (cost.mjs): every call at the price of the model its part is bound
+     * to, with the caps it is sent with. → { mostMicros, typicalMicros, perCallMicros, calls }
+     */
+    async runEstimate(principal, { sourceChars, config }) {
+      const [plan, critique] = await Promise.all([routeOf(principal.userId, 'plan'), routeOf(principal.userId, 'critique')])
+      return runEstimate({ sourceChars, config, prices: { plan: priceOf(plan), critique: priceOf(critique) }, caps: capsFor(config, { plan: plan?.connection, critique: critique?.connection }) })
+    },
+    /**
+     * fn's model calls as one metered agent request. estimate (runEstimate's): the meter holds the run's most and lets
+     * it reach it, so a run that cannot be covered is refused before anything is sent and one that starts finishes;
+     * an attempt that gets no answer is charged one call's worth, not the run's. → { value, cost }
+     */
+    async metered(principal, _which, fn, estimate = null) {
       const feature = METER_FEATURES.plan
+      const priced = estimate && Number.isFinite(estimate.mostMicros)
+        ? { estimateMicros: Math.max(estimate.mostMicros, actionEstimateMicros(feature) || 0), ceilingMicros: estimate.mostMicros, perCallMicros: estimate.perCallMicros }
+        : { estimateMicros: actionEstimateMicros(feature) }
       try {
-        return await runAIAction({ feature, kind: 'ai', estimateMicros: actionEstimateMicros(feature), userId: principal.userId }, async (action) => {
+        return await runAIAction({ feature, kind: 'ai', ...priced, userId: principal.userId }, async (action) => {
           const value = await fn()
           return { value, cost: { route: action?.route || 'unmetered', micros: Math.round(action?.spentMicros || 0) } }
         })
       } catch (error) {
-        throw meterRefusal(error)
+        throw meterRefusal(error, estimate)
       }
     },
     readUrl,

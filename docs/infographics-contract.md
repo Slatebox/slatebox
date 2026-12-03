@@ -438,3 +438,8 @@ fact-check the Miro piece before any public use.
 - 2026-12-03 AppD, per the coordinator's decision (no-themes guard stays): the record's and
   variants' `themeId` is `styleId`; headings say Styles. Constant and module names
   (THEME_IDS, THEME_FONTS, themes.mjs, themeById) are left for the integrator to rename.
+- 2026-12-03 G1 fix (fix/infographics-g1): CONFIG_DEFAULTS gains the answer caps `factsMaxTokens` 4000,
+  `planMaxTokens` 3000 and `critiqueMaxTokens` 600 (bounded in server/infographics/config.mjs). A plan run is
+  priced whole before its first call (server/infographics/cost.mjs) and the meter holds that; the plan is asked
+  for as structured output with a strict schema (content.mjs planSchema) and normalized before it is checked;
+  infographics.create answers with the plan's `looks` for the conversation's Compare looks (VariantPicker).

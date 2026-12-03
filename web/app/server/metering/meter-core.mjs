@@ -36,7 +36,10 @@ export function createMeter({ enabled, io, settings: loadSettings, decide, crede
       if (!decision.ok) throw await makeError(decision.code, decision.message, { userId, ...(decision.allowance === 'used-up' && { allowance: 'used-up', limit: decision.limit }) })
       const action = {
         actionId: newId(), userId, feature: opts.feature, kind, route: decision.route, payer: decision.payer, keyOwner: decision.keyOwner,
-        credentials: null, spentMicros: 0, estimateMicros, ceilingMicros: actionCeilingMicros(opts.feature),
+        // a request priced whole before it starts (an infographic run, infographics/cost.mjs) may reach its own most,
+        // above the feature's ceiling; an attempt that gets no answer is charged one call (perCallMicros), not the whole
+        credentials: null, spentMicros: 0, estimateMicros, ceilingMicros: Math.max(actionCeilingMicros(opts.feature), Number.isFinite(opts.ceilingMicros) ? opts.ceilingMicros : 0),
+        ...(Number.isFinite(opts.perCallMicros) && opts.perCallMicros > 0 && { perCallMicros: opts.perCallMicros }),
         countsAsDraft: opts.countsAsDraft !== false, hold: null, finished: false,
       }
       const at = now()

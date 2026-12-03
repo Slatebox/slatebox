@@ -95,9 +95,9 @@ test('fixed prices, estimates and per-action ceilings', () => {
     architecture: 20_000,
     // Infographics (2026-12-02): one plan (a fact sheet, the content, a retry each and the vision check of its looks),
     // and one hero picture at its estimate (a picture has no token count: chargeProviderCall takes the estimate)
-    infographic: 8000, 'infographic-hero': 80_000,
+    infographic: 45_000, 'infographic-hero': 80_000,
   })
-  assert.equal(actionCeilingMicros('infographic'), 200_000)
+  assert.equal(actionCeilingMicros('infographic'), 350_000)
   assert.equal(actionCeilingMicros('infographic-hero'), 450_000)
   assert.equal(actionCeilingMicros('walkthrough-listen'), 240_000)
   assert.equal(actionCeilingMicros('architecture'), 500_000)

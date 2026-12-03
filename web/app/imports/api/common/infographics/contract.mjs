@@ -120,6 +120,15 @@ export const CONFIG_DEFAULTS = Object.freeze({
   maxSections: 8,
   /** Most facts on one fact sheet. */
   maxFacts: 40,
+  /**
+   * The most tokens each agent call may answer with (G1, 2026-12-03): the fact sheet, the plan and one look at a
+   * rendered variant. A good plan is about 1,000 tokens and a fact sheet about 800 (the bake-off and e2e plans); the
+   * caps leave room for both and stop a model that loops (G1 saw a plan run to its 8,000-token cap with ten junk
+   * sections). server/infographics/cost.mjs prices a whole run from them before the first call.
+   */
+  factsMaxTokens: 4000,
+  planMaxTokens: 3000,
+  critiqueMaxTokens: 600,
 })
 
 // ─── Actions: one registry entry each = Meteor method + /api/v1 + exec + MCP tool + CLI ───

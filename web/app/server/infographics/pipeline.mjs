@@ -15,7 +15,7 @@ import { CONFIG_DEFAULTS, DEFAULT_FRAME, FRAME_PRESETS } from '../../imports/api
 import { promptRef } from '../ai-control/prompts/index.mjs'
 import { abortOf, toolArgs } from './answer.mjs'
 import { checkFacts, factsRequest, FACTS_TOOL, needsApproval } from './facts.mjs'
-import { contentFrom, contentProblems, PLAN_TOOL, planRequest, retryTurns } from './content.mjs'
+import { contentFrom, contentProblems, normalizeContent, PLAN_TOOL, planRequest, retryTurns } from './content.mjs'
 import { boxCheck, critiqueRequest, mergeFixes, readFixes, CRITIQUE_TOOL } from './check.mjs'
 import { applyPatch, editRequest, EDIT_TOOL } from './edit.mjs'
 import { gatherSources, sourceList } from './sources.mjs'
@@ -43,7 +43,7 @@ async function ask(deps, principal, request, which) {
 
 /** The fact sheet: one request, and one retry when the check dropped facts the agent can fix. */
 async function factSheet(deps, principal, { brief, sources, config }) {
-  const request = factsRequest({ brief, sources, maxFacts: config.maxFacts })
+  const request = factsRequest({ brief, sources, maxFacts: config.maxFacts, maxTokens: config.factsMaxTokens })
   let args = toolArgs(await ask(deps, principal, request, 'plan'), 'facts')
   let sheet = checkFacts(args, sources, { maxFacts: config.maxFacts })
   if (sheet.dropped.length && args) {
@@ -53,19 +53,29 @@ async function factSheet(deps, principal, { brief, sources, config }) {
   return sheet
 }
 
-/** The content: one request, and one retry with what the checks found. */
+/**
+ * The agent's plan as content: what code can fix safely fixed first (normalizeContent: ids, the title, one title and
+ * hero, the section count), then checked. → { content, problems, fixed }
+ */
+export function settlePlan(args, facts, { topic, checkContent, maxSections }) {
+  if (!args) return { content: contentFrom(null, facts), problems: ['The agent did not plan the infographic.'], fixed: [] }
+  const { content: raw, fixed } = normalizeContent(args, { topic, maxSections })
+  const content = contentFrom(raw, facts)
+  return { content, problems: contentProblems(content, { checkContent, maxSections }), fixed }
+}
+
+/** The content: one request, fixed where code can, and at most one repair call with what the checks still found. */
 async function planContent(deps, principal, { brief, facts, config }) {
   const request = planRequest({ brief, facts, config })
+  const options = { topic: brief, checkContent: deps.checkContent, maxSections: config.maxSections }
   let args = toolArgs(await ask(deps, principal, request, 'plan'), 'sections')
-  let content = contentFrom(args, facts)
-  let problems = args ? contentProblems(content, { checkContent: deps.checkContent, maxSections: config.maxSections }) : ['The agent did not plan the infographic.']
-  if (problems.length) {
-    args = toolArgs(await ask(deps, principal, retryTurns(request, args, problems, PLAN_TOOL.name), 'plan'), 'sections') || args
-    content = contentFrom(args, facts)
-    problems = args ? contentProblems(content, { checkContent: deps.checkContent, maxSections: config.maxSections }) : problems
+  let settled = settlePlan(args, facts, options)
+  if (settled.problems.length) {
+    args = toolArgs(await ask(deps, principal, retryTurns(request, args, settled.problems, PLAN_TOOL.name), 'plan'), 'sections') || args
+    settled = settlePlan(args, facts, options)
   }
-  if (problems.length) fail(422, 'plan_unusable', 'The agent could not plan an infographic from this. Try again, or say more about what it should show.', { problems: problems.slice(0, 12) })
-  return content
+  if (settled.problems.length) fail(422, 'plan_unusable', 'The agent could not plan an infographic from this. Try again, or say more about what it should show.', { problems: settled.problems.slice(0, 12) })
+  return settled.content
 }
 
 /**
@@ -86,7 +96,7 @@ export async function checkVariant(deps, principal, content, compiled, options, 
       const png = await deps.render(current.operations, current.record).catch(() => null)
       if (png) {
         try {
-          more = readFixes(toolArgs(await ask(deps, principal, critiqueRequest({ png, sectionIds }), 'critique'), 'fixes'), sectionIds)
+          more = readFixes(toolArgs(await ask(deps, principal, critiqueRequest({ png, sectionIds, maxTokens: config.critiqueMaxTokens }), 'critique'), 'fixes'), sectionIds)
         } catch (error) {
           // the look is a help, never a gate: a refusal or a broken answer keeps the page as the box check left it
           if (!(error instanceof InfographicError)) throw error

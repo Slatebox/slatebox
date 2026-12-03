@@ -9,6 +9,8 @@ import assert from 'node:assert/strict'
 import { createAppRegistry } from '../web/app/server/actions/index.mjs'
 import { call, fakeCompiler, scriptedModel } from './infographic-fakes.mjs'
 import { infographicsConfig } from '../web/app/server/infographics/config.mjs'
+import { infographicPicker } from '../web/app/server/exec/conversation.mjs'
+import { useLookInput } from '../web/app/imports/ui/components/infographics/picker-model.mjs'
 
 const ANA = 'anaUserIdAAAAAAAA'
 const ana = { kind: 'person', userId: ANA, scopes: ['slates:read', 'slates:write'] }
@@ -44,7 +46,7 @@ function applier(slate, plan) {
   return { slate: next, materializedPlan: { message: plan.message, operations: plan.operations }, report: { notesAdded: plan.operations.filter((o) => o.kind === 'add_nodes').length } }
 }
 
-function world({ answers = [], suggestions = false, slateOptions = {}, nodes = [] } = {}) {
+function world({ answers = [], suggestions = false, slateOptions = {}, nodes = [], priced = null } = {}) {
   const slate = { _id: 'slate-1', shareId: 'board', userId: ANA, revision: 3, options: { name: 'Board', ...slateOptions }, nodes }
   const saves = []
   const made = []
@@ -53,10 +55,12 @@ function world({ answers = [], suggestions = false, slateOptions = {}, nodes = [
   const model = scriptedModel(answers)
   const compiler = fakeCompiler()
   const metered = []
+  const estimates = []
   const service = {
     config: () => infographicsConfig({}),
     ask: model.ask,
-    metered: async (principal, which, fn) => { metered.push(which); return { value: await fn(), cost: { route: 'allowance', micros: 1234 } } },
+    metered: async (principal, which, fn, estimate) => { metered.push(which); estimates.push(estimate ?? null); return { value: await fn(), cost: { route: 'allowance', micros: 1234 } } },
+    ...(priced && { runEstimate: async (principal, args) => { estimates.push({ asked: args }); return priced } }),
     readUrl: async () => ({ title: 'Example survey', text: SURVEY }),
     render: null,
     plans: {
@@ -102,7 +106,7 @@ function world({ answers = [], suggestions = false, slateOptions = {}, nodes = [
       presence: { identify: async (principal) => ({ agentId: principal.tokenId, name: principal.tokenName }), saved: async () => {} },
     }),
   }
-  return { registry: createAppRegistry({ deps, infographics: true }), slate, saves, made, suggested, model, compiler, metered, kept }
+  return { registry: createAppRegistry({ deps, infographics: true }), slate, saves, made, suggested, model, compiler, metered, estimates, kept }
 }
 
 test('plan: the fact sheet, the numbers to ask about, three looks; kept for create', async () => {
@@ -346,4 +350,31 @@ test('an agent\'s update_slate never writes the infographic record (its approval
     (e) => e.status === 403 && e.code === 'infographic_record',
   )
   assert.equal(w.saves.length, 0)
+})
+
+test('plan: the run is priced from its sources before anything is asked, and the price goes to the meter (G1)', async () => {
+  const price = { mostMicros: 255_000, typicalMicros: 43_000, perCallMicros: 45_000, calls: 7 }
+  const w = world({ answers: [sheetAnswer, planAnswer()], priced: price })
+  await w.registry.run(ana, 'infographics.plan', { brief: 'Remote work', text: SURVEY })
+  assert.equal(w.estimates[0].asked.sourceChars, 'Remote work'.length + SURVEY.length)
+  assert.equal(w.estimates[0].asked.config.planMaxTokens, 3000)
+  assert.equal(w.estimates[1], price, 'the meter holds the priced run')
+})
+
+test('create: a preview made from a plan answers with its looks; Use this one lands another from the plan, asking no agent (G1)', async () => {
+  const w = world({ answers: [sheetAnswer, planAnswer(false)], suggestions: true })
+  const preview = await w.registry.run(ana, 'infographics.create', { brief: 'Remote work', text: SURVEY, shareId: 'board', mode: 'preview' })
+  assert.deepEqual(preview.body.looks.map((l) => l.variantId), ['v1', 'v2', 'v3'])
+  assert.ok(preview.body.looks.every((l) => Array.isArray(l.fixes)))
+  const picker = infographicPicker([{ method: 'infographics.create', input: { shareId: 'board', brief: 'Remote work' }, body: preview.body }], 'board')
+  assert.equal(picker.planId, preview.body.planId)
+  assert.equal(picker.content.title, 'Remote work in 2026')
+  const asked = w.model.asked.length
+  const used = await w.registry.run(ana, 'infographics.create', useLookInput(picker, 1))
+  assert.equal(used.body.variant.variantId, 'v2')
+  assert.equal(used.body.mode, 'propose')
+  assert.equal(w.model.asked.length, asked, 'no agent asked again')
+  // a look from content the caller planned has no plan to compare
+  const typed = await w.registry.run(ana, 'infographics.create', { content: picker.content, shareId: 'board', mode: 'preview' })
+  assert.equal(typed.body.looks, undefined)
 })

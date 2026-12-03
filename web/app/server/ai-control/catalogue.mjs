@@ -107,7 +107,12 @@ export const SURFACES = defineSurfaces([
   // on its own surface, which follows Generating images while unbound (an administrator binds an image model later), and
   // is metered under infographic-hero, on the free agent allowance too, at this row's estimate per picture.
 // Planning follows Drafts and layouts while unset, so the features people choose first stay as they were.
-  { id: 'infographic', title: 'Infographics: facts and content planning', follows: 'generation', needs: ['tools'], requestFeatures: ['infographic'], meterFeatures: ['infographic'], estimate: 8000, ceiling: 200000 },
+  // A plan is priced whole before it starts (server/infographics/cost.mjs: the fact sheet, the content and a look at
+  // each variant, at the bound models' prices), and the meter holds that. The estimate here is what a run usually
+  // costs on Cloud's model (G1 briefs at gemini-3.5-flash prices, 2026-12-03: $0.042 to $0.043), the fallback when a
+  // run cannot be priced; the ceiling covers the most a run may cost at the default caps with the most sources it
+  // reads ($0.35), and a run priced higher may reach its own most.
+  { id: 'infographic', title: 'Infographics: facts and content planning', follows: 'generation', needs: ['tools'], requestFeatures: ['infographic'], meterFeatures: ['infographic'], estimate: 45000, ceiling: 350000 },
   { id: 'infographic.critique', title: 'Infographics: checking the rendered design', follows: 'vision', needs: ['vision'], requestFeatures: ['infographic-critique'] },
   { id: 'images.accent', title: 'Infographic hero images', follows: 'images', needs: ['images'], requestFeatures: ['image-accent'], meterFeatures: ['infographic-hero'], estimate: 80000, ceiling: 450000 },
   { id: 'shape', title: 'Drawing custom shapes', follows: 'default', needs: ['tools'], requestFeatures: ['shape'], meterFeatures: ['shape'], estimate: 8000, ceiling: 60000 },

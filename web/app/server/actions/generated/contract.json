@@ -29333,6 +29333,30 @@
               "null"
             ]
           },
+          "looks": {
+            "type": "array",
+            "description": "The plan's looks (with planId): the picker draws each from the content and lands the one the person picks (infographics.create with planId and variant).",
+            "items": {
+              "type": "object",
+              "properties": {
+                "variantId": {
+                  "type": "string"
+                },
+                "styleId": {
+                  "type": "string"
+                },
+                "layout": {
+                  "type": "string"
+                },
+                "fixes": {
+                  "type": "array",
+                  "items": {
+                    "type": "object"
+                  }
+                }
+              }
+            }
+          },
           "suggestions": {
             "type": "array",
             "items": {

@@ -72,6 +72,11 @@ export default defineAction({
       variant: { type: 'object', properties: { variantId: { type: 'string' }, styleId: { type: 'string' }, layout: { type: 'string' }, frame: { type: 'string' } } },
       notes: { type: 'integer' },
       planId: { type: ['string', 'null'] },
+      looks: {
+        type: 'array',
+        description: 'The plan\'s looks (with planId): the picker draws each from the content and lands the one the person picks (infographics.create with planId and variant).',
+        items: { type: 'object', properties: { variantId: { type: 'string' }, styleId: { type: 'string' }, layout: { type: 'string' }, fixes: { type: 'array', items: { type: 'object' } } } },
+      },
       suggestions: { type: 'array', items: { type: 'object' } },
       operations: { type: 'array', items: { type: 'object' }, description: 'mode preview: the operations it would place.' },
       cost: costOutput,
@@ -153,6 +158,8 @@ export default defineAction({
       body: {
         ok: true, mode: ctx.mode, shareId: landed.body.shareId, url: landed.body.url ?? url, revision: landed.body.revision ?? 0, outcome: landed.body.outcome,
         title: content.title, variant: { variantId: picked.variantId, ...look }, notes, planId,
+        // the other looks of the plan, so a person can compare them and use another (the conversation's picker)
+        ...(planId && variants.length > 1 && { looks: variants.map(({ variantId, styleId, layout, fixes }) => ({ variantId, styleId, layout, fixes: fixes || [] })) }),
         ...(landed.body.suggestions && { suggestions: landed.body.suggestions }), ...(ctx.mode === 'preview' && { operations }), ...(cost && { cost }), message: said,
       },
     }

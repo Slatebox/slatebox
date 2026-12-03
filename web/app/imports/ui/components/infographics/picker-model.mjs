@@ -77,3 +77,44 @@ export function factSheetWords(rows) {
       : rows.length ? 'Every number has a source.' : 'No numbers yet.',
   }
 }
+
+// ---------- the conversation's Compare looks (InfographicLooks.jsx) ----------
+
+/**
+ * The plan's looks, drawn from its content the way infographics.create lands one (compile with the look, the frame,
+ * seed 1 and the look's fixes). The fixes were found on the plan's own frame, so another frame is laid out without
+ * them. A look that cannot be drawn here is shown with what went wrong, never stops the others.
+ * picker: the conversation's ({ content, looks, frame }); compile: compile.mjs's. → [{ variantId, styleId, layout, operations, problems }]
+ */
+export function drawLooks(compile, picker, frame = picker?.frame || DEFAULT_FRAME) {
+  const looks = Array.isArray(picker?.looks) ? picker.looks.slice(0, VARIANT_COUNT) : []
+  return looks.map((look) => {
+    try {
+      const fixes = frame === (picker.frame || DEFAULT_FRAME) ? look.fixes || [] : []
+      const compiled = compile(picker.content, { styleId: look.styleId, layout: look.layout, frame, origin: { x: 0, y: 0 }, seed: 1, fixes })
+      return { variantId: look.variantId, styleId: look.styleId, layout: look.layout, operations: compiled.operations, problems: [] }
+    } catch (error) {
+      return { variantId: look.variantId, styleId: look.styleId, layout: look.layout, operations: [], problems: [String(error?.message || 'This look could not be drawn.')] }
+    }
+  })
+}
+
+/** The content with the numbers the person said yes to marked approved (the card's Use it). */
+export function withApproved(content, ids = []) {
+  if (!ids.length || !Array.isArray(content?.facts)) return content
+  const yes = new Set(ids)
+  return { ...content, facts: content.facts.map((fact) => (yes.has(fact.id) && fact.status === 'unsourced' ? { ...fact, approved: true } : fact)) }
+}
+
+/**
+ * Use this one: infographics.create for the look picked, from the plan (no agent asked again), placed on the slate as a
+ * suggestion the person keeps or discards (mode propose), with the frame shown and the numbers they said yes to.
+ */
+export function useLookInput(picker, index, { frame, approve = [] } = {}) {
+  const look = variantsShown(picker?.looks)[index]
+  if (!look || !picker?.planId || !picker?.shareId) return null
+  return { planId: picker.planId, variant: look.variantId, shareId: picker.shareId, ...(frame && { frame }), ...(approve.length && { approve: [...new Set(approve)] }), mode: 'propose' }
+}
+
+/** What the conversation says once a look is placed. */
+export const usedLookWords = (index) => `Placed look ${letterOf(index)} on the slate as a suggestion. Keep or discard it there.`

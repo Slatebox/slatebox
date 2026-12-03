@@ -168,3 +168,18 @@ test('the real req(): the stored key as a Bearer, the provider\'s named tool cho
   assert.equal(out.noKey.seen.length, 0, 'nothing is sent without a key')
   assert.equal(out.redirect.other.length, 0, 'a redirect is never followed: the key never reaches the other host')
 })
+
+test('the real req(): structured output goes as response_format json_schema with no tools and the feature\'s cap; an endpoint that refuses it is asked once more with the tool call (G1)', () => {
+  const out = JSON.parse(execFileSync(process.execPath, ['--no-deprecation', new URL('./ai-req-route.mjs', import.meta.url).pathname], { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 }).replace(/^[^{]*\n(?=\{)/s, ''))
+  const wire = (seen) => seen.map(({ responseFormat, tools, maxTokens, toolChoice }) => ({ responseFormat, tools, maxTokens, named: toolChoice?.function?.name ?? null }))
+  assert.deepEqual(wire(out.structured.seen), [{ responseFormat: 'json_schema', tools: false, maxTokens: 300, named: null }])
+  assert.equal(out.structured.result.abort, false)
+  assert.deepEqual(wire(out.structuredRefused.seen), [
+    { responseFormat: 'json_schema', tools: false, maxTokens: 300, named: null },
+    { responseFormat: null, tools: true, maxTokens: 300, named: 'propose_shapes' },
+  ], 'refused once, then the forced tool call, never a third request')
+  assert.equal(out.structuredRefused.result.abort, false)
+  assert.deepEqual(out.structuredRefused.audits.map((a) => a.status), ['success'])
+  // a request without a cap of its own keeps the connection's, as before
+  assert.equal(out.stored.seen[0].maxTokens, 16384)
+})

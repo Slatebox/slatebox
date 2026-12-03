@@ -11,6 +11,9 @@ const BOUNDS = Object.freeze({
   minTextSize: [8, 24],
   maxSections: [2, 12],
   maxFacts: [4, 40],
+  factsMaxTokens: [500, 16000],
+  planMaxTokens: [500, 16000],
+  critiqueMaxTokens: [200, 4000],
 })
 
 const pick = (layer, out, from) => {

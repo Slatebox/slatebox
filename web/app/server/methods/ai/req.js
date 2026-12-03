@@ -172,6 +172,10 @@ async function requestFromProvider({ prompts, system, maxSize, userId: askedFor,
   // a person's endpoint on hosted Slatebox is reached only through a lookup that refuses private
   // addresses, a self-hosted one through the self-host rules (endpoint-policy.mjs connectionFetch)
   const localWorkshop = operatorWorkshop || (viaConnection && !anthropicConnection ? viaConnection : null)
+  // Structured output (aiOpts.responseFormat: an OpenAI-style response_format, json_schema) where the route speaks the
+  // openai-chat protocol (a chosen connection that is not Anthropic's): the answer is held to the schema as it is
+  // written, in place of the forced tool call. An endpoint that refuses it is asked once more with the tool call.
+  let structured = Boolean(aiOpts.responseFormat && viaConnection && !anthropicConnection && !operatorWorkshop)
   // This model's maximum context length is 4097 tokens. However, your messages resulted in 4121 tokens. Please reduce the length of the messages.
   // so prompts must be culled at times
   // rolling curation of the prompts
@@ -209,6 +213,10 @@ async function requestFromProvider({ prompts, system, maxSize, userId: askedFor,
       functionCall: aiOpts.function_call,
       userId: callerId,
       ...(Number.isFinite(aiOpts.temperature) && { temperature: aiOpts.temperature }),
+      ...(structured && { responseFormat: aiOpts.responseFormat }),
+      // the feature's cap on a chosen connection too, where the feature asks for it (capAnswer: a run priced from its
+      // caps, infographics/cost.mjs); elsewhere a connection answers up to its own cap, as before
+      ...(aiOpts.capAnswer && Number.isFinite(aiOpts.maxTokens) && { answerCap: aiOpts.maxTokens }),
     }
     if (anthropicConnection) payload.maxTokens = anthropicConnection.maxTokens
     // A feature's own cap on the answer (a presentation plan never needs more), within a connection's.
@@ -361,6 +369,12 @@ async function requestFromProvider({ prompts, system, maxSize, userId: askedFor,
         response = null
         responseStatus = null
         continue
+      }
+      // an endpoint that does not take structured output: the same request once more, with the forced tool call
+      if (structured && responseStatus === 400 && /response_format|json_schema|schema|structured/i.test(`${providerDetail} ${responseError.message || ''}`)) {
+        console.warn(`AI provider ${provider} refused structured output (${String(providerDetail).slice(0, 120)}); asking with the tool call`)
+        structured = false
+        return invoke()
       }
 
       await recordProviderTelemetry({

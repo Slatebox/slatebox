@@ -1,8 +1,9 @@
 // The infographic picker (docs/infographics-contract.md §7): the fact-sheet card, then the three
-// variants drawn live side by side (one column on a phone), each with Pick; "More like B, but
+// variants drawn live side by side (one column on a phone), each with Use this one; "More like B, but
 // warmer" sends the person's words back to the agent (infographics.update through the caller's
 // onMoreLike); the frame preset switch re-lays the variants for a portrait post, widescreen, A4 or
-// a story. Picking lands the variant as an agent edit the person keeps or discards.
+// a story. Picking lands the variant as an agent edit the person keeps or discards. Mounted by
+// InfographicLooks.jsx (the conversation's Compare looks); without onMoreLike the "More like" row is left out.
 //   variants: [{ styleId, layout, operations | slate, why? }] (compileVariants' answer)
 //   content: the content (its facts for the card)
 //   frame: the preset id; onFrame(id); onPick(index); onMoreLike({ basedOn, request }); onApprove(factId)
@@ -48,15 +49,15 @@ export default function VariantPicker({ variants, content, frame = 'portrait', o
                 <Typography variant="subtitle2" component="span">{variantTitle(variant, index)}</Typography>
                 {variant.why && <Typography variant="caption" color="text.secondary" component="p" sx={{ m: 0 }}>{variant.why}</Typography>}
               </Box>
-              <Button variant="contained" size="small" disabled={busy || !clear} onClick={() => onPick?.(index)} aria-label={`Pick ${letterOf(index)}`}>
-                Pick {letterOf(index)}
+              <Button variant="contained" size="small" disabled={busy || !clear} onClick={() => onPick?.(index)} aria-label={`Use ${letterOf(index)}`} data-use-look={letterOf(index)}>
+                Use this one
               </Button>
             </Box>
           </Box>
         ))}
       </Box>
       {!clear && <Typography variant="body2" color="warning.main">Choose Use it for each number with no source first, or edit the content.</Typography>}
-      {shown.length > 0 && (
+      {shown.length > 0 && onMoreLike && (
         <Box component="form" onSubmit={(e) => { e.preventDefault(); ask() }} sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
           <Typography variant="body2" component="span">More like</Typography>
           <ToggleButtonGroup size="small" exclusive value={likeIndex} onChange={(_, i) => i !== null && setLikeIndex(i)} aria-label="The variant to start from">
