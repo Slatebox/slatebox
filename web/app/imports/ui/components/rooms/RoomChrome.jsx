@@ -1,0 +1,289 @@
+// Join by phone on the presenter's screen (a lazy chunk: CanvasToolbar loads it only when someone lets people join
+// or asks the room something, so the first load of every page stays as it was). Everything here is presenter chrome,
+// never saved: the corner badge (the code people type and how many are in), the room panel (seats, lock, a new code,
+// end, the question queue, the open question's live count without its results, reveal) and reactions floating up
+// over the presentation. What goes on the slate (the join card, Ask the room, the results) is drawn by the server's
+// rooms.* actions through the save core; phones never write to the slate.
+import React, { useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { Meteor } from 'meteor/meteor'
+import { Mongo } from 'meteor/mongo'
+import { useTracker } from 'meteor/react-meteor-data'
+import { useAtomValue } from 'jotai'
+import Box from '@mui/material/Box'
+import Button from '@mui/material/Button'
+import ButtonBase from '@mui/material/ButtonBase'
+import Dialog from '@mui/material/Dialog'
+import DialogActions from '@mui/material/DialogActions'
+import DialogContent from '@mui/material/DialogContent'
+import DialogTitle from '@mui/material/DialogTitle'
+import Divider from '@mui/material/Divider'
+import Drawer from '@mui/material/Drawer'
+import FormControlLabel from '@mui/material/FormControlLabel'
+import IconButton from '@mui/material/IconButton'
+import MenuItem from '@mui/material/MenuItem'
+import Switch from '@mui/material/Switch'
+import TextField from '@mui/material/TextField'
+import Typography from '@mui/material/Typography'
+import CloseIcon from '@mui/icons-material/Close'
+import { currentPresentation } from '../../jotai/atoms'
+import { askForStep, badgeText, floatsFor, liveCount, opensOnArrival, questionQueue, personLabel } from './room-chrome.mjs'
+
+// The presenter's view of their room, as rooms.forHost publishes it (never the code hashes, never who answered).
+const HostRooms = new Mongo.Collection('rooms')
+const HostTallies = new Mongo.Collection('roomTallies')
+const HostQuestions = new Mongo.Collection('roomQuestions')
+const HostReactions = new Mongo.Collection('roomReactions')
+
+// Above the presenter's full-screen frame (MUI dialogs sit at 1300).
+const OVER_FRAME = 1450
+const call = (name, input) => Meteor.callAsync(name, input)
+const reason = (err) => err?.reason || err?.message || 'Something went wrong. Try again.'
+
+/** Opens the slate's room (or takes over the one it has, with a new code), and draws the join card on the first step. */
+async function openRoom(shareId) {
+  try {
+    return await call('rooms.open', { shareId })
+  } catch (err) {
+    const roomId = err?.error === 'room_open' ? err?.details?.details?.roomId : null
+    if (!roomId) throw err
+    // Its code was shown once and is kept only as a hash: a new code shows it again (people already in stay).
+    return call('rooms.rotateCode', { roomId })
+  }
+}
+
+function FloatingReactions({ roomId }) {
+  const [floats, setFloats] = useState([])
+  const last = useRef(null)
+  const bucket = useTracker(() => {
+    if (!roomId) return null
+    Meteor.subscribe('rooms.reactionsForHost', roomId)
+    return HostReactions.findOne(roomId)
+  }, [roomId])
+  useEffect(() => {
+    if (!bucket || bucket.at === last.current) return undefined
+    last.current = bucket.at
+    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches
+    if (reduce) return undefined
+    const born = Date.now()
+    const next = floatsFor(bucket.counts).map((f, i) => ({ ...f, id: `${born}-${i}`, left: 6 + ((i * 37) % 26), delay: i * 90 }))
+    setFloats((list) => [...list, ...next].slice(-48))
+    const timer = setTimeout(() => setFloats((list) => list.filter((f) => !f.id.startsWith(`${born}-`))), 3600)
+    return () => clearTimeout(timer)
+  }, [bucket?.at])
+  return createPortal(<Box aria-hidden sx={{ position: 'fixed', inset: 0, pointerEvents: 'none', zIndex: OVER_FRAME, overflow: 'hidden',
+    '@keyframes sbRoomFloat': { from: { transform: 'translateY(0)', opacity: 1 }, to: { transform: 'translateY(-70vh)', opacity: 0 } } }}>
+    {floats.map((f) => <Box key={f.id} component="span" data-reaction={f.key} sx={{ position: 'absolute', bottom: 24, right: `${f.left}%`, fontSize: 40,
+      animation: `sbRoomFloat 3.2s ease-out ${f.delay}ms both` }}>{f.symbol}</Box>)}
+  </Box>, document.body)
+}
+
+function RoomPanel({ open, onClose, room, tally, questions, code, busy, act, asks, view, people, onPeople }) {
+  const count = liveCount(room, tally)
+  const ask = askForStep(asks, view)
+  const activity = room?.activity
+  const queue = questionQueue(questions)
+  const named = room?.settings?.identity && room.settings.identity !== 'anonymous'
+  useEffect(() => { if (open) onPeople() }, [open, room?.seatCount])
+  return <Drawer anchor="right" open={open} onClose={onClose} sx={{ zIndex: OVER_FRAME + 1 }}
+    slotProps={{ paper: { 'aria-label': 'Room panel', sx: { width: { xs: '100%', sm: 380 }, p: 2 } } }}>
+    <Box sx={{ display: 'flex', alignItems: 'center', mb: 1 }}>
+      <Typography component="h2" sx={{ fontWeight: 800, fontSize: 18, flex: 1 }}>Join by phone</Typography>
+      <IconButton aria-label="Close room panel" onClick={onClose}><CloseIcon /></IconButton>
+    </Box>
+    <Typography sx={{ fontSize: 28, fontWeight: 800, letterSpacing: 1 }} aria-label={`Room code ${code || 'not shown'}`}>{code || '…'}</Typography>
+    <Typography variant="body2" sx={{ mb: 1 }}>{room?.seatCount === 1 ? '1 person is in' : `${room?.seatCount || 0} people are in`}{room?.status === 'locked' ? ' · locked' : ''}</Typography>
+    <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, mb: 2 }}>
+      <Button size="small" variant="outlined" disabled={busy} onClick={() => act(room?.status === 'locked' ? 'rooms.unlock' : 'rooms.lock')}>{room?.status === 'locked' ? 'Unlock' : 'Lock'}</Button>
+      <Button size="small" variant="outlined" disabled={busy} onClick={() => act('rooms.rotateCode')}>New code</Button>
+      <Button size="small" variant="outlined" disabled={busy || !code} onClick={() => act('rooms.showJoinCard', { stepIndex: Math.max(0, view) })}>Show join card here</Button>
+      <Button size="small" color="error" variant="outlined" disabled={busy} onClick={() => act('rooms.end')}>End room</Button>
+    </Box>
+    <Divider />
+    <Typography component="h3" sx={{ fontWeight: 700, mt: 2 }}>This step</Typography>
+    {ask ? <Typography variant="body2">{ask.publicPart?.question || 'A question for the room'}</Typography>
+      : <Typography variant="body2" sx={{ color: 'text.secondary' }}>This step asks the room nothing. Present ▾ › Ask the room adds a question.</Typography>}
+    {count && <Typography variant="body2" role="status" sx={{ mt: .5 }}>{count.text}</Typography>}
+    <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, my: 1 }}>
+      {ask && (activity?.id !== ask.askId || activity.status !== 'open') && <Button size="small" variant="contained" disabled={busy} onClick={() => act('rooms.openActivity', { askId: ask.askId })}>Open</Button>}
+      {activity?.status === 'open' && <Button size="small" variant="outlined" disabled={busy} onClick={() => act('rooms.closeActivity')}>Close</Button>}
+      {activity && activity.status !== 'revealed' && <Button size="small" variant="contained" disabled={busy} onClick={() => act('rooms.reveal')}>Reveal results</Button>}
+    </Box>
+    <Divider />
+    <Typography component="h3" sx={{ fontWeight: 700, mt: 2 }}>Questions</Typography>
+    {!queue.length && <Typography variant="body2" sx={{ color: 'text.secondary' }}>No questions yet.</Typography>}
+    <Box component="ul" sx={{ listStyle: 'none', p: 0, m: 0 }}>
+      {queue.map((q) => <Box component="li" key={q._id} sx={{ py: 1, borderBottom: 1, borderColor: 'divider' }}>
+        <Typography variant="body2" sx={{ textDecoration: q.status === 'answered' ? 'line-through' : 'none' }}>{q.text}</Typography>
+        <Typography variant="caption" sx={{ color: 'text.secondary' }}>{q.status} · {q.votes || 0} up</Typography>
+        <Box sx={{ display: 'flex', gap: .5, mt: .5 }}>
+          {q.status === 'pending' && <Button size="small" disabled={busy} onClick={() => act('rooms.moderateQuestion', { questionId: q._id, status: 'shown' })}>Show</Button>}
+          {q.status !== 'answered' && <Button size="small" disabled={busy} onClick={() => act('rooms.moderateQuestion', { questionId: q._id, status: 'answered' })}>Mark answered</Button>}
+          <Button size="small" disabled={busy} onClick={() => act('rooms.moderateQuestion', { questionId: q._id, status: 'hidden' })}>Hide</Button>
+        </Box>
+      </Box>)}
+    </Box>
+    {queue.some((q) => q.status !== 'pending') && <Button size="small" sx={{ mt: 1 }} disabled={busy} onClick={() => act('rooms.reveal', { what: 'questions' })}>Put questions on the slate</Button>}
+    <Divider sx={{ mt: 2 }} />
+    <Typography component="h3" sx={{ fontWeight: 700, mt: 2 }}>People</Typography>
+    {!named && <Typography variant="body2" sx={{ color: 'text.secondary' }}>This room is anonymous: nobody is named.</Typography>}
+    {named && <Box component="ul" sx={{ listStyle: 'none', p: 0, m: 0 }}>
+      {people.map((person, i) => <Box component="li" key={person.seatId} sx={{ display: 'flex', alignItems: 'center', py: .5 }}>
+        <Typography variant="body2" sx={{ flex: 1 }}>{personLabel(person, i)}</Typography>
+        <Button size="small" color="error" disabled={busy} onClick={() => act('rooms.removeSeat', { seatId: person.seatId })} aria-label={`Remove ${personLabel(person, i)}`}>Remove</Button>
+      </Box>)}
+    </Box>}
+  </Drawer>
+}
+
+/**
+ * The room on the presenter's screen. shareId: the slate. onClose: the room ended (or never opened).
+ * Opens the room and draws the join card when it mounts.
+ */
+export default function RoomChrome({ shareId, onClose }) {
+  const [state, setState] = useState({ roomId: null, code: null, link: null })
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [panel, setPanel] = useState(false)
+  const [asks, setAsks] = useState([])
+  const [people, setPeople] = useState([])
+  const playing = useAtomValue(currentPresentation)
+  const view = playing?.currentView ?? -1
+  const { roomId, code, link } = state
+
+  useEffect(() => {
+    let gone = false
+    ;(async () => {
+      try {
+        const opened = await openRoom(shareId)
+        if (gone) return
+        setState({ roomId: opened.room.roomId, code: opened.code, link: opened.link })
+        // rooms.rotateCode draws the card again when the slate has one; a new room's goes on the first step.
+        if (!opened.card) await call('rooms.showJoinCard', { roomId: opened.room.roomId, code: opened.code, link: opened.link, stepIndex: 0 })
+        const listed = await call('rooms.asks', { shareId })
+        if (!gone) setAsks(listed.asks || [])
+      } catch (err) {
+        if (!gone) setError(reason(err))
+      }
+    })()
+    return () => { gone = true }
+  }, [shareId])
+
+  const { room, tally, questions } = useTracker(() => {
+    if (!roomId) return {}
+    Meteor.subscribe('rooms.forHost', roomId)
+    const found = HostRooms.findOne(roomId)
+    const activityId = found?.activity?.id
+    return {
+      room: found,
+      tally: activityId ? HostTallies.findOne({ roomId, activityId }) : null,
+      questions: HostQuestions.find({ roomId }).fetch(),
+    }
+  }, [roomId])
+
+  // Arriving at a step that asks the room something opens it (once; Open in the panel opens it again).
+  const opened = useRef(new Set())
+  useEffect(() => {
+    const ask = askForStep(asks, view)
+    if (!roomId || !ask || opened.current.has(ask.askId) || !opensOnArrival(room, ask)) return
+    opened.current.add(ask.askId)
+    call('rooms.openActivity', { roomId, askId: ask.askId }).catch((err) => setError(reason(err)))
+  }, [roomId, view, asks, room?.activity?.id])
+
+  async function loadPeople() {
+    if (!roomId) return
+    try { setPeople((await call('rooms.people', { roomId })).people || []) } catch { /* the panel shows the count anyway */ }
+  }
+  async function act(name, extra = {}) {
+    if (!roomId || busy) return
+    setBusy(true)
+    setError('')
+    try {
+      const input = { roomId, ...extra, ...(name === 'rooms.showJoinCard' && { code, link }) }
+      const answer = await call(name, input)
+      if (name === 'rooms.rotateCode') setState((s) => ({ ...s, code: answer.code, link: answer.link }))
+      if (name === 'rooms.end') onClose?.()
+      if (name === 'rooms.removeSeat') await loadPeople()
+    } catch (err) {
+      setError(reason(err))
+    } finally { setBusy(false) }
+  }
+
+  const label = useMemo(() => badgeText(code, room?.seatCount), [code, room?.seatCount])
+  if (error && !roomId) {
+    return createPortal(<Box role="alert" sx={{ position: 'fixed', left: 16, bottom: 16, zIndex: OVER_FRAME, bgcolor: 'error.main', color: 'error.contrastText', px: 2, py: 1, borderRadius: 1 }}>
+      {error} <Button color="inherit" size="small" onClick={onClose}>Close</Button></Box>, document.body)
+  }
+  return <>
+    {createPortal(<Box sx={{ position: 'fixed', left: 16, bottom: 16, zIndex: OVER_FRAME, display: 'flex', flexDirection: 'column', gap: .5, alignItems: 'flex-start' }}>
+      {error && <Typography role="alert" variant="body2" sx={{ bgcolor: 'error.main', color: 'error.contrastText', px: 1.5, py: .5, borderRadius: 1 }}>{error}</Typography>}
+      <ButtonBase className="sb-room-badge" onClick={() => setPanel(true)} aria-label={`Join by phone: code ${code || 'not shown yet'}, ${label.split(' · ')[1]}. Open the room panel.`}
+        sx={{ px: 1.5, py: .75, borderRadius: '999px', bgcolor: 'rgba(0,0,0,.72)', color: '#fff', fontWeight: 700, fontSize: 15, minHeight: 44 }}>
+        {label}
+      </ButtonBase>
+    </Box>, document.body)}
+    {roomId && room?.settings?.reactions !== false && <FloatingReactions roomId={roomId} />}
+    <RoomPanel open={panel} onClose={() => setPanel(false)} room={room} tally={tally} questions={questions} code={code} busy={busy} act={act}
+      asks={asks} view={view} people={people} onPeople={loadPeople} />
+  </>
+}
+
+/** Present ▾ › Ask the room: a step of the presentation becomes a poll, a rating or a pace check (rooms.ask). */
+export function AskTheRoomDialog({ shareId, open, onClose }) {
+  const [steps, setSteps] = useState(0)
+  useEffect(() => {
+    if (!open) return
+    call('rooms.asks', { shareId }).then((listed) => setSteps(listed.steps || 0), () => setSteps(0))
+  }, [open, shareId])
+  const [kind, setKind] = useState('poll')
+  const [stepIndex, setStep] = useState(0)
+  const [question, setQuestion] = useState('')
+  const [options, setOptions] = useState('Yes\nNo')
+  const [multi, setMulti] = useState(false)
+  const [low, setLow] = useState('')
+  const [high, setHigh] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  async function save() {
+    setBusy(true)
+    setError('')
+    const parts = {
+      poll: () => ({ question, options: options.split('\n').map((o) => o.trim()).filter(Boolean), multi }),
+      rating: () => ({ question, ...(low.trim() && { low }), ...(high.trim() && { high }) }),
+      pulse: () => (question.trim() ? { question } : {}),
+    }
+    const publicPart = parts[kind]()
+    try {
+      await call('rooms.ask', { shareId, stepIndex, kind, publicPart })
+      onClose(true)
+    } catch (err) { setError(reason(err)) } finally { setBusy(false) }
+  }
+  return <Dialog open={open} onClose={() => onClose(false)} aria-labelledby="ask-room-title" fullWidth maxWidth="xs">
+    <DialogTitle id="ask-room-title">Ask the room</DialogTitle>
+    <DialogContent sx={{ display: 'flex', flexDirection: 'column', gap: 2, pt: '8px !important' }}>
+      <TextField select label="Kind" value={kind} onChange={(e) => setKind(e.target.value)}>
+        <MenuItem value="poll">Poll</MenuItem>
+        <MenuItem value="rating">Rating 1 to 5</MenuItem>
+        <MenuItem value="pulse">Pace check</MenuItem>
+      </TextField>
+      <TextField select label="Step" value={stepIndex} onChange={(e) => setStep(Number(e.target.value))}
+        helperText={steps ? 'The step of your presentation it goes on' : 'No presentation yet: it goes beside the slate\'s notes'}>
+        {Array.from({ length: Math.max(1, steps) }, (_, i) => <MenuItem key={i} value={i}>Step {i + 1}</MenuItem>)}
+      </TextField>
+      <TextField label={kind === 'pulse' ? 'Question (optional)' : 'Question'} value={question} onChange={(e) => setQuestion(e.target.value)} inputProps={{ maxLength: 200 }} />
+      {kind === 'poll' && <>
+        <TextField label="Options, one per line" multiline minRows={3} value={options} onChange={(e) => setOptions(e.target.value)} helperText="2 to 10 options" />
+        <FormControlLabel control={<Switch checked={multi} onChange={(e) => setMulti(e.target.checked)} />} label="People may pick more than one" />
+      </>}
+      {kind === 'rating' && <>
+        <TextField label="What 1 means (optional)" value={low} onChange={(e) => setLow(e.target.value)} inputProps={{ maxLength: 40 }} />
+        <TextField label="What 5 means (optional)" value={high} onChange={(e) => setHigh(e.target.value)} inputProps={{ maxLength: 40 }} />
+      </>}
+      {error && <Typography role="alert" variant="body2" sx={{ color: 'error.main' }}>{error}</Typography>}
+    </DialogContent>
+    <DialogActions>
+      <Button onClick={() => onClose(false)}>Cancel</Button>
+      <Button variant="contained" disabled={busy} onClick={save}>Add to the step</Button>
+    </DialogActions>
+  </Dialog>
+}

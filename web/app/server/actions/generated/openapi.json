@@ -18605,7 +18605,7 @@
       "post": {
         "operationId": "openRoomActivity",
         "summary": "Ask the room",
-        "description": "Open a question on the phones: a poll (2 to 10 options, one or several picks), a rating (1 to 5) or a pace check (too slow, just right, too fast). The one open before it closes. Answers stay hidden from the room until you reveal them; rooms.results shows you the counts.",
+        "description": "Open a question on the phones: a poll (2 to 10 options, one or several picks), a rating (1 to 5) or a pace check (too slow, just right, too fast), or a question kept with the slate (askId, from rooms.ask). The one open before it closes. Answers stay hidden from the room until you reveal them; rooms.results shows you the counts.",
         "x-required-scope": "slates:write",
         "x-slatebox": {
           "action": "rooms.openActivity",
@@ -18659,7 +18659,7 @@
           }
         ],
         "requestBody": {
-          "required": true,
+          "required": false,
           "content": {
             "application/json": {
               "schema": {
@@ -18711,6 +18711,11 @@
                     "pattern": "^[A-Za-z0-9_-]{1,64}$",
                     "description": "Your own id for it (the same id opens it again rather than a new one)."
                   },
+                  "askId": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_-]{8,64}$",
+                    "description": "A question kept with the slate (rooms.ask): it opens with its own kind, words and step (kind and publicPart are then not needed)."
+                  },
                   "stepIndex": {
                     "type": "integer",
                     "minimum": 0,
@@ -18727,9 +18732,6 @@
                     "maxLength": 140
                   }
                 },
-                "required": [
-                  "kind"
-                ],
                 "additionalProperties": false
               }
             }
@@ -19338,7 +19340,7 @@
       "post": {
         "operationId": "rotateRoomCode",
         "summary": "New room code",
-        "description": "A new short code and QR link for a room: the old ones stop working at once (a code that got out), and people already in keep their seats. Answers the new code and link once.",
+        "description": "A new short code and QR link for a room: the old ones stop working at once (a code that got out), and people already in keep their seats. Answers the new code and link once. When the slate shows the room's join card (rooms.showJoinCard), the card is drawn again with the new code.",
         "x-required-scope": "slates:write",
         "x-slatebox": {
           "action": "rooms.rotateCode",
@@ -19515,6 +19517,17 @@
                     "link": {
                       "type": "string",
                       "description": "The link the QR carries (…/j/CODE#k=…). Shown once."
+                    },
+                    "card": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "description": "The join card drawn again: { stepIndex, noteIds }, or null when the slate shows none."
+                    },
+                    "cardProblem": {
+                      "type": "string",
+                      "description": "Why the card could not be drawn again (draw it with rooms.showJoinCard and the new code)."
                     }
                   },
                   "required": [
@@ -19637,6 +19650,17 @@
                     "link": {
                       "type": "string",
                       "description": "The link the QR carries (…/j/CODE#k=…). Shown once."
+                    },
+                    "card": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "description": "The join card drawn again: { stepIndex, noteIds }, or null when the slate shows none."
+                    },
+                    "cardProblem": {
+                      "type": "string",
+                      "description": "Why the card could not be drawn again (draw it with rooms.showJoinCard and the new code)."
                     }
                   },
                   "required": [
@@ -19952,6 +19976,168 @@
         }
       }
     },
+    "/rooms/{roomId}/join-card": {
+      "post": {
+        "operationId": "showRoomJoinCard",
+        "summary": "Show the join card",
+        "description": "Draw a room's join card on its slate, as native notes on a step of the presentation (the first step unless you name one): the QR code, the short link and the typed code in large letters beside it. Send the code and link rooms.open (or rooms.rotateCode) answered: the server keeps only their hashes, so 409 stale_code when they are not the room's current ones. Drawing it again (on another step too) replaces the card; rooms.rotateCode draws it again with the new code.",
+        "x-required-scope": "slates:write",
+        "x-slatebox": {
+          "action": "rooms.showJoinCard",
+          "toolset": "presenting",
+          "readOnly": false,
+          "destructive": false,
+          "idempotent": false,
+          "openWorld": false,
+          "confirm": false,
+          "principals": [
+            "person",
+            "agent"
+          ],
+          "modes": [
+            "save"
+          ],
+          "idempotency": "optional"
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "roomId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{8,64}$",
+              "description": "The room, as rooms.open answered."
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "description": "Reuse the same key with the same token only to retry one intended write. A different request under a used key answers 409.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[!-~]+$"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Slatebox-Confirm",
+            "required": false,
+            "description": "An agent's save that removes something, changes someone else's notes, rewrites many notes' text or widens access answers 409 confirmation_required. Once the person agrees, send the same request again (same Idempotency-Key) with this header set to details.confirmationId. It works once and expires after 10 minutes.",
+            "schema": {
+              "type": "string",
+              "pattern": "^cf_[A-Za-z0-9]{24}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "maxLength": 20,
+                    "description": "The short code, as rooms.open or rooms.rotateCode answered it (K7Q-4MZ)."
+                  },
+                  "link": {
+                    "type": "string",
+                    "maxLength": 500,
+                    "description": "The QR link they answered with it (…/j/CODE#k=…)."
+                  },
+                  "stepIndex": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 999,
+                    "description": "The presentation step it goes on (0, the first, by default)."
+                  }
+                },
+                "required": [
+                  "code",
+                  "link"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "A preview, or the answer to a repeated request with the same key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "roomId": {
+                      "type": "string"
+                    },
+                    "stepIndex": {
+                      "type": "integer"
+                    },
+                    "noteIds": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "required": [
+                    "roomId",
+                    "stepIndex",
+                    "noteIds"
+                  ]
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "roomId": {
+                      "type": "string"
+                    },
+                    "stepIndex": {
+                      "type": "integer"
+                    },
+                    "noteIds": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "required": [
+                    "roomId",
+                    "stepIndex",
+                    "noteIds"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Read error.code: 400 invalid_request, 401 unauthorized, 403 insufficient_scope or forbidden, 404 not_found, 409 conflict, 429 rate_limited (see Retry-After).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/rooms/{roomId}/lock": {
       "post": {
         "operationId": "lockRoom",
@@ -20225,6 +20411,181 @@
                     "roomId",
                     "status",
                     "seatCount"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Read error.code: 400 invalid_request, 401 unauthorized, 403 insufficient_scope or forbidden, 404 not_found, 409 conflict, 429 rate_limited (see Retry-After).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/rooms/{roomId}/people": {
+      "get": {
+        "operationId": "listRoomPeople",
+        "summary": "People in a room",
+        "description": "The seats in a room you opened, to take one out (rooms.removeSeat): each seat's id and its nickname when the room names seats (null in an anonymous room). Never an account, never an answer.",
+        "x-required-scope": "slates:read",
+        "x-slatebox": {
+          "action": "rooms.people",
+          "toolset": "presenting",
+          "readOnly": true,
+          "destructive": false,
+          "idempotent": true,
+          "openWorld": false,
+          "confirm": false,
+          "principals": [
+            "person",
+            "agent"
+          ]
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "roomId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{8,64}$",
+              "description": "The room, as rooms.open answered."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "seatCount": {
+                      "type": "integer"
+                    },
+                    "people": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "seatId": {
+                            "type": "string"
+                          },
+                          "nickname": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "joinedAt": {
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "required": [
+                    "seatCount",
+                    "people"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Read error.code: 400 invalid_request, 401 unauthorized, 403 insufficient_scope or forbidden, 404 not_found, 409 conflict, 429 rate_limited (see Retry-After).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/rooms/{roomId}/questions": {
+      "get": {
+        "operationId": "listRoomQuestions",
+        "summary": "Questions from a room",
+        "description": "The questions people asked in a room you opened, most upvoted first: pending ones wait for you (rooms.moderateQuestion shows, answers or hides them). Never who asked or who upvoted.",
+        "x-required-scope": "slates:read",
+        "x-slatebox": {
+          "action": "rooms.questions",
+          "toolset": "presenting",
+          "readOnly": true,
+          "destructive": false,
+          "idempotent": true,
+          "openWorld": false,
+          "confirm": false,
+          "principals": [
+            "person",
+            "agent"
+          ]
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "roomId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{8,64}$",
+              "description": "The room, as rooms.open answered."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "questions": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "text": {
+                            "type": "string"
+                          },
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "pending",
+                              "shown",
+                              "answered"
+                            ]
+                          },
+                          "upvotes": {
+                            "type": "integer"
+                          },
+                          "at": {
+                            "type": "number"
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "required": [
+                    "questions"
                   ]
                 }
               }
@@ -20565,6 +20926,228 @@
                   "required": [
                     "room",
                     "results"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Read error.code: 400 invalid_request, 401 unauthorized, 403 insufficient_scope or forbidden, 404 not_found, 409 conflict, 429 rate_limited (see Retry-After).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/rooms/{roomId}/reveal": {
+      "post": {
+        "operationId": "revealRoom",
+        "summary": "Reveal room results",
+        "description": "Draw the room's answers on the slate as native notes, in one save credited to you as \"Audience results\". what \"activity\" (the default): answers to the open (or last) question stop, every answer is counted again, and the counts are drawn as a bar chart (rectangle and label notes) in the question's results area (rooms.ask), or beside the slate's notes; the phones show the result too. Revealing again draws nothing more. what \"questions\": the questions you showed or answered, as a list of notes (answered ones struck through), drawn again in place when they changed. An anonymous room keeps no seat on any answer after the reveal; no note names anyone. 409 reveal_in_progress while another reveal of it is drawing.",
+        "x-required-scope": "slates:write",
+        "x-slatebox": {
+          "action": "rooms.reveal",
+          "toolset": "presenting",
+          "readOnly": false,
+          "destructive": false,
+          "idempotent": true,
+          "openWorld": false,
+          "confirm": false,
+          "principals": [
+            "person",
+            "agent"
+          ],
+          "modes": [
+            "save"
+          ],
+          "idempotency": "optional"
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "roomId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{8,64}$",
+              "description": "The room, as rooms.open answered."
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "description": "Reuse the same key with the same token only to retry one intended write. A different request under a used key answers 409.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[!-~]+$"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Slatebox-Confirm",
+            "required": false,
+            "description": "An agent's save that removes something, changes someone else's notes, rewrites many notes' text or widens access answers 409 confirmation_required. Once the person agrees, send the same request again (same Idempotency-Key) with this header set to details.confirmationId. It works once and expires after 10 minutes.",
+            "schema": {
+              "type": "string",
+              "pattern": "^cf_[A-Za-z0-9]{24}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "what": {
+                    "type": "string",
+                    "enum": [
+                      "activity",
+                      "questions"
+                    ],
+                    "description": "activity (the default) or questions."
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "A preview, or the answer to a repeated request with the same key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "room": {
+                      "type": "object"
+                    },
+                    "results": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "responders": {
+                          "type": "integer"
+                        },
+                        "rows": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "label": {
+                                "type": "string"
+                              },
+                              "count": {
+                                "type": "integer"
+                              },
+                              "percent": {
+                                "type": "integer"
+                              }
+                            }
+                          }
+                        },
+                        "average": {
+                          "type": [
+                            "number",
+                            "null"
+                          ]
+                        }
+                      }
+                    },
+                    "noteIds": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "The notes the reveal drew."
+                    },
+                    "drawn": {
+                      "type": "boolean",
+                      "description": "false: revealed already (or the questions had not changed); nothing was drawn again."
+                    }
+                  },
+                  "required": [
+                    "room",
+                    "noteIds",
+                    "drawn"
+                  ]
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "room": {
+                      "type": "object"
+                    },
+                    "results": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "responders": {
+                          "type": "integer"
+                        },
+                        "rows": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "label": {
+                                "type": "string"
+                              },
+                              "count": {
+                                "type": "integer"
+                              },
+                              "percent": {
+                                "type": "integer"
+                              }
+                            }
+                          }
+                        },
+                        "average": {
+                          "type": [
+                            "number",
+                            "null"
+                          ]
+                        }
+                      }
+                    },
+                    "noteIds": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "The notes the reveal drew."
+                    },
+                    "drawn": {
+                      "type": "boolean",
+                      "description": "false: revealed already (or the questions had not changed); nothing was drawn again."
+                    }
+                  },
+                  "required": [
+                    "room",
+                    "noteIds",
+                    "drawn"
                   ]
                 }
               }
@@ -33282,6 +33865,471 @@
                     "shareId",
                     "operations",
                     "left"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Read error.code: 400 invalid_request, 401 unauthorized, 403 insufficient_scope or forbidden, 404 not_found, 409 conflict, 429 rate_limited (see Retry-After).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/slates/{shareId}/room-asks": {
+      "post": {
+        "operationId": "askTheRoom",
+        "summary": "Ask the room",
+        "description": "Turn a step of a slate's presentation into a question for the room: a poll (2 to 10 options), a rating (1 to 5) or a pace check. Adds two notes on that step, the question card and an empty results area, and keeps the question with the slate. Open it in a room with rooms.openActivity askId (the presenter's screen opens it on that step); rooms.reveal draws the results into the area. Needs edit access.",
+        "x-required-scope": "slates:write",
+        "x-slatebox": {
+          "action": "rooms.ask",
+          "toolset": "presenting",
+          "readOnly": false,
+          "destructive": false,
+          "idempotent": false,
+          "openWorld": false,
+          "confirm": false,
+          "principals": [
+            "person",
+            "agent"
+          ],
+          "modes": [
+            "save"
+          ],
+          "idempotency": "optional"
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "shareId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "description": "The slate ID from its address: /canvas/<shareId>."
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "description": "Reuse the same key with the same token only to retry one intended write. A different request under a used key answers 409.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[!-~]+$"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Slatebox-Confirm",
+            "required": false,
+            "description": "An agent's save that removes something, changes someone else's notes, rewrites many notes' text or widens access answers 409 confirmation_required. Once the person agrees, send the same request again (same Idempotency-Key) with this header set to details.confirmationId. It works once and expires after 10 minutes.",
+            "schema": {
+              "type": "string",
+              "pattern": "^cf_[A-Za-z0-9]{24}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "stepIndex": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 999,
+                    "description": "The presentation step (0 is the first)."
+                  },
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "poll",
+                      "rating",
+                      "pulse"
+                    ]
+                  },
+                  "publicPart": {
+                    "type": "object",
+                    "properties": {
+                      "question": {
+                        "type": "string",
+                        "maxLength": 200
+                      },
+                      "options": {
+                        "type": "array",
+                        "minItems": 2,
+                        "maxItems": 10,
+                        "items": {
+                          "type": "string",
+                          "maxLength": 80
+                        }
+                      },
+                      "multi": {
+                        "type": "boolean",
+                        "description": "A poll where people may pick more than one option."
+                      },
+                      "low": {
+                        "type": "string",
+                        "maxLength": 40,
+                        "description": "A rating: what 1 means."
+                      },
+                      "high": {
+                        "type": "string",
+                        "maxLength": 40,
+                        "description": "A rating: what 5 means."
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "kind"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "A preview, or the answer to a repeated request with the same key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "askId": {
+                      "type": "string",
+                      "description": "Open it in a room with rooms.openActivity askId."
+                    },
+                    "stepIndex": {
+                      "type": "integer"
+                    },
+                    "kind": {
+                      "type": "string"
+                    },
+                    "publicPart": {
+                      "type": "object"
+                    },
+                    "noteIds": {
+                      "type": "object",
+                      "properties": {
+                        "card": {
+                          "type": "string"
+                        },
+                        "results": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "createdAt": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "askId",
+                    "stepIndex",
+                    "kind",
+                    "publicPart",
+                    "noteIds"
+                  ]
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "askId": {
+                      "type": "string",
+                      "description": "Open it in a room with rooms.openActivity askId."
+                    },
+                    "stepIndex": {
+                      "type": "integer"
+                    },
+                    "kind": {
+                      "type": "string"
+                    },
+                    "publicPart": {
+                      "type": "object"
+                    },
+                    "noteIds": {
+                      "type": "object",
+                      "properties": {
+                        "card": {
+                          "type": "string"
+                        },
+                        "results": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "createdAt": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "askId",
+                    "stepIndex",
+                    "kind",
+                    "publicPart",
+                    "noteIds"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Read error.code: 400 invalid_request, 401 unauthorized, 403 insufficient_scope or forbidden, 404 not_found, 409 conflict, 429 rate_limited (see Retry-After).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "operationId": "listRoomAsks",
+        "summary": "List Ask the room steps",
+        "description": "The steps of a slate's presentation that ask the room something (rooms.ask): kind, step and what the phones see, and how many steps your presentation has. Never an answer.",
+        "x-required-scope": "slates:read",
+        "x-slatebox": {
+          "action": "rooms.asks",
+          "toolset": "presenting",
+          "readOnly": true,
+          "destructive": false,
+          "idempotent": true,
+          "openWorld": false,
+          "confirm": false,
+          "principals": [
+            "person",
+            "agent"
+          ]
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "shareId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "description": "The slate ID from its address: /canvas/<shareId>."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "asks": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "askId": {
+                            "type": "string",
+                            "description": "Open it in a room with rooms.openActivity askId."
+                          },
+                          "stepIndex": {
+                            "type": "integer"
+                          },
+                          "kind": {
+                            "type": "string"
+                          },
+                          "publicPart": {
+                            "type": "object"
+                          },
+                          "noteIds": {
+                            "type": "object",
+                            "properties": {
+                              "card": {
+                                "type": "string"
+                              },
+                              "results": {
+                                "type": "string"
+                              }
+                            }
+                          },
+                          "createdAt": {
+                            "type": "number"
+                          }
+                        },
+                        "required": [
+                          "askId",
+                          "stepIndex",
+                          "kind",
+                          "publicPart",
+                          "noteIds"
+                        ]
+                      }
+                    },
+                    "steps": {
+                      "type": "integer",
+                      "description": "How many steps your presentation of the slate has (0: none yet)."
+                    }
+                  },
+                  "required": [
+                    "asks",
+                    "steps"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Read error.code: 400 invalid_request, 401 unauthorized, 403 insufficient_scope or forbidden, 404 not_found, 409 conflict, 429 rate_limited (see Retry-After).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/slates/{shareId}/room-asks/{askId}/remove": {
+      "post": {
+        "operationId": "removeRoomAsk",
+        "summary": "Remove Ask the room",
+        "description": "Take a question for the room off a slate: its question card and results area go too (results already revealed stay as notes). Needs edit access.",
+        "x-required-scope": "slates:write",
+        "x-slatebox": {
+          "action": "rooms.removeAsk",
+          "toolset": "presenting",
+          "readOnly": false,
+          "destructive": false,
+          "idempotent": false,
+          "openWorld": false,
+          "confirm": false,
+          "principals": [
+            "person",
+            "agent"
+          ],
+          "modes": [
+            "save"
+          ],
+          "idempotency": "optional"
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "shareId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "description": "The slate ID from its address: /canvas/<shareId>."
+            }
+          },
+          {
+            "in": "path",
+            "name": "askId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{8,64}$"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "description": "Reuse the same key with the same token only to retry one intended write. A different request under a used key answers 409.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[!-~]+$"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Slatebox-Confirm",
+            "required": false,
+            "description": "An agent's save that removes something, changes someone else's notes, rewrites many notes' text or widens access answers 409 confirmation_required. Once the person agrees, send the same request again (same Idempotency-Key) with this header set to details.confirmationId. It works once and expires after 10 minutes.",
+            "schema": {
+              "type": "string",
+              "pattern": "^cf_[A-Za-z0-9]{24}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {},
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "A preview, or the answer to a repeated request with the same key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "removed": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "removed"
+                  ]
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "removed": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "removed"
                   ]
                 }
               }

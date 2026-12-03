@@ -6034,6 +6034,124 @@
       "kind": "write"
     },
     {
+      "name": "ask_the_room",
+      "title": "Ask the room",
+      "description": "Make a step of a slate's presentation a poll, rating or pace check people answer from their phones.\n\nAsk the room. Turn a step of a slate's presentation into a question for the room: a poll (2 to 10 options), a rating (1 to 5) or a pace check. Adds two notes on that step, the question card and an empty results area, and keeps the question with the slate. Open it in a room with rooms.openActivity askId (the presenter's screen opens it on that step); rooms.reveal draws the results into the area. Needs edit access.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "shareId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "The slate ID from its address: /canvas/<shareId>."
+          },
+          "stepIndex": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 999,
+            "description": "The presentation step (0 is the first)."
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "poll",
+              "rating",
+              "pulse"
+            ]
+          },
+          "publicPart": {
+            "type": "object",
+            "properties": {
+              "question": {
+                "type": "string",
+                "maxLength": 200
+              },
+              "options": {
+                "type": "array",
+                "minItems": 2,
+                "maxItems": 10,
+                "items": {
+                  "type": "string",
+                  "maxLength": 80
+                }
+              },
+              "multi": {
+                "type": "boolean",
+                "description": "A poll where people may pick more than one option."
+              },
+              "low": {
+                "type": "string",
+                "maxLength": 40,
+                "description": "A rating: what 1 means."
+              },
+              "high": {
+                "type": "string",
+                "maxLength": 40,
+                "description": "A rating: what 5 means."
+              }
+            },
+            "additionalProperties": false
+          },
+          "confirm": {
+            "type": "string",
+            "pattern": "^cf_[A-Za-z0-9]{24}$",
+            "description": "The confirmation id from a confirmation_required result, once the person agreed."
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "pattern": "^[!-~]{1,128}$",
+            "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+          }
+        },
+        "required": [
+          "shareId",
+          "kind"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Ask the room",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "method": "rooms.ask",
+      "kind": "write"
+    },
+    {
+      "name": "list_room_asks",
+      "title": "List questions for the room",
+      "description": "List the steps of a slate's presentation that ask the room a poll, rating or pace check.\n\nList Ask the room steps. The steps of a slate's presentation that ask the room something (rooms.ask): kind, step and what the phones see, and how many steps your presentation has. Never an answer.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "shareId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "The slate ID from its address: /canvas/<shareId>."
+          }
+        },
+        "required": [
+          "shareId"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "List questions for the room",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "method": "rooms.asks",
+      "kind": "read"
+    },
+    {
       "name": "close_room_activity",
       "title": "Close answers",
       "description": "Stop answers to the open question and count them again from every seat's answer: that count is the result.\n\nClose answers. Stop answers to the open question and count them again from every seat's answer: that count is the result.",
@@ -6324,7 +6442,7 @@
     {
       "name": "open_room_activity",
       "title": "Ask the room",
-      "description": "Open a question on the phones: a poll (2 to 10 options, one or several picks), a rating (1 to 5) or a pace check (too slow, just right, too fast). The one open before it closes. Answers stay hidden from the room until you reveal them; rooms.results shows you the counts.\n\nAsk the room. Open a question on the phones: a poll (2 to 10 options, one or several picks), a rating (1 to 5) or a pace check (too slow, just right, too fast). The one open before it closes. Answers stay hidden from the room until you reveal them; rooms.results shows you the counts.",
+      "description": "Open a question on the phones: a poll (2 to 10 options, one or several picks), a rating (1 to 5) or a pace check (too slow, just right, too fast), or a question kept with the slate (askId, from rooms.ask). The one open before it closes. Answers stay hidden from the room until you reveal them; rooms.results shows you the counts.\n\nAsk the room. Open a question on the phones: a poll (2 to 10 options, one or several picks), a rating (1 to 5) or a pace check (too slow, just right, too fast), or a question kept with the slate (askId, from rooms.ask). The one open before it closes. Answers stay hidden from the room until you reveal them; rooms.results shows you the counts.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -6379,6 +6497,11 @@
             "pattern": "^[A-Za-z0-9_-]{1,64}$",
             "description": "Your own id for it (the same id opens it again rather than a new one)."
           },
+          "askId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{8,64}$",
+            "description": "A question kept with the slate (rooms.ask): it opens with its own kind, words and step (kind and publicPart are then not needed)."
+          },
           "stepIndex": {
             "type": "integer",
             "minimum": 0,
@@ -6406,8 +6529,7 @@
           }
         },
         "required": [
-          "roomId",
-          "kind"
+          "roomId"
         ],
         "additionalProperties": false
       },
@@ -6419,6 +6541,107 @@
         "openWorldHint": false
       },
       "method": "rooms.openActivity",
+      "kind": "write"
+    },
+    {
+      "name": "list_room_people",
+      "title": "List people in a room",
+      "description": "List the seats in a Join by phone room you opened, by nickname when it names seats.\n\nPeople in a room. The seats in a room you opened, to take one out (rooms.removeSeat): each seat's id and its nickname when the room names seats (null in an anonymous room). Never an account, never an answer.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "roomId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{8,64}$",
+            "description": "The room, as rooms.open answered."
+          }
+        },
+        "required": [
+          "roomId"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "List people in a room",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "method": "rooms.people",
+      "kind": "read"
+    },
+    {
+      "name": "list_room_questions",
+      "title": "List questions from a room",
+      "description": "List the questions asked in a Join by phone room you opened, with their status and upvotes.\n\nQuestions from a room. The questions people asked in a room you opened, most upvoted first: pending ones wait for you (rooms.moderateQuestion shows, answers or hides them). Never who asked or who upvoted.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "roomId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{8,64}$",
+            "description": "The room, as rooms.open answered."
+          }
+        },
+        "required": [
+          "roomId"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "List questions from a room",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "method": "rooms.questions",
+      "kind": "read"
+    },
+    {
+      "name": "remove_room_ask",
+      "title": "Remove Ask the room",
+      "description": "Take a poll, rating or pace check for the room off a slate, with its question card.\n\nRemove Ask the room. Take a question for the room off a slate: its question card and results area go too (results already revealed stay as notes). Needs edit access.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "shareId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "The slate ID from its address: /canvas/<shareId>."
+          },
+          "askId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{8,64}$"
+          },
+          "confirm": {
+            "type": "string",
+            "pattern": "^cf_[A-Za-z0-9]{24}$",
+            "description": "The confirmation id from a confirmation_required result, once the person agreed."
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "pattern": "^[!-~]{1,128}$",
+            "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+          }
+        },
+        "required": [
+          "shareId",
+          "askId"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Remove Ask the room",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "method": "rooms.removeAsk",
       "kind": "write"
     },
     {
@@ -6493,9 +6716,55 @@
       "kind": "read"
     },
     {
+      "name": "reveal_room",
+      "title": "Reveal room results",
+      "description": "Draw a Join by phone room's results (or its questions) on the slate as notes, once.\n\nReveal room results. Draw the room's answers on the slate as native notes, in one save credited to you as \"Audience results\". what \"activity\" (the default): answers to the open (or last) question stop, every answer is counted again, and the counts are drawn as a bar chart (rectangle and label notes) in the question's results area (rooms.ask), or beside the slate's notes; the phones show the result too. Revealing again draws nothing more. what \"questions\": the questions you showed or answered, as a list of notes (answered ones struck through), drawn again in place when they changed. An anonymous room keeps no seat on any answer after the reveal; no note names anyone. 409 reveal_in_progress while another reveal of it is drawing.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "roomId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{8,64}$",
+            "description": "The room, as rooms.open answered."
+          },
+          "what": {
+            "type": "string",
+            "enum": [
+              "activity",
+              "questions"
+            ],
+            "description": "activity (the default) or questions."
+          },
+          "confirm": {
+            "type": "string",
+            "pattern": "^cf_[A-Za-z0-9]{24}$",
+            "description": "The confirmation id from a confirmation_required result, once the person agreed."
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "pattern": "^[!-~]{1,128}$",
+            "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+          }
+        },
+        "required": [
+          "roomId"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Reveal room results",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "method": "rooms.reveal",
+      "kind": "write"
+    },
+    {
       "name": "rotate_room_code",
       "title": "New room code",
-      "description": "A new short code and QR link for a room: the old ones stop working at once (a code that got out), and people already in keep their seats. Answers the new code and link once.\n\nNew room code. A new short code and QR link for a room: the old ones stop working at once (a code that got out), and people already in keep their seats. Answers the new code and link once.",
+      "description": "A new short code and QR link for a room: the old ones stop working at once (a code that got out), and people already in keep their seats. Answers the new code and link once.\n\nNew room code. A new short code and QR link for a room: the old ones stop working at once (a code that got out), and people already in keep their seats. Answers the new code and link once. When the slate shows the room's join card (rooms.showJoinCard), the card is drawn again with the new code.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -6528,6 +6797,62 @@
         "openWorldHint": false
       },
       "method": "rooms.rotateCode",
+      "kind": "write"
+    },
+    {
+      "name": "show_room_join_card",
+      "title": "Show the join card",
+      "description": "Draw a Join by phone room's QR code and typed code on a step of its slate, as notes.\n\nShow the join card. Draw a room's join card on its slate, as native notes on a step of the presentation (the first step unless you name one): the QR code, the short link and the typed code in large letters beside it. Send the code and link rooms.open (or rooms.rotateCode) answered: the server keeps only their hashes, so 409 stale_code when they are not the room's current ones. Drawing it again (on another step too) replaces the card; rooms.rotateCode draws it again with the new code.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "roomId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{8,64}$",
+            "description": "The room, as rooms.open answered."
+          },
+          "code": {
+            "type": "string",
+            "maxLength": 20,
+            "description": "The short code, as rooms.open or rooms.rotateCode answered it (K7Q-4MZ)."
+          },
+          "link": {
+            "type": "string",
+            "maxLength": 500,
+            "description": "The QR link they answered with it (…/j/CODE#k=…)."
+          },
+          "stepIndex": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 999,
+            "description": "The presentation step it goes on (0, the first, by default)."
+          },
+          "confirm": {
+            "type": "string",
+            "pattern": "^cf_[A-Za-z0-9]{24}$",
+            "description": "The confirmation id from a confirmation_required result, once the person agreed."
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "pattern": "^[!-~]{1,128}$",
+            "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+          }
+        },
+        "required": [
+          "roomId",
+          "code",
+          "link"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Show the join card",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "method": "rooms.showJoinCard",
       "kind": "write"
     },
     {

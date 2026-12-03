@@ -145,11 +145,13 @@ test("the server card follows typedTools: exec and describe only when typed tool
 // Restated (Join by phone, 2026-12-03): 157 tools, the eleven rooms.* host actions (open_room, get_room_results and
 // the rest) added to the 146. The card is the generated contract, as with infographics: a server with the switch off
 // leaves them out of its tool list (scripts/rooms-server.test.mjs).
-test("the app's server card comes from the action registry: 157 tools, 6 prompts, as generated", async () => {
+// Restated (Join by phone reveal, 2026-12-03): 164 tools, seven more rooms.* (ask_the_room, list_room_asks,
+// remove_room_ask, show_room_join_card, reveal_room, list_room_people, list_room_questions) added to the 157.
+test("the app's server card comes from the action registry: 164 tools, 6 prompts, as generated", async () => {
   const tools = renderExecTool(buildClientManifest(createAppRegistry()));
   const card = buildServerCard({ tools, version: "1.0", appOrigin: ORIGIN });
   const generated = JSON.parse(await readFile(new URL("../web/app/server/actions/generated/exec-tool.json", import.meta.url), "utf8"));
-  assert.equal(card.tools.length, 157);
+  assert.equal(card.tools.length, 164);
   assert.equal(card.prompts.length, 6);
   assert.equal(card.resources.length, 3);
   assert.equal(card.resourceTemplates.length, 2);

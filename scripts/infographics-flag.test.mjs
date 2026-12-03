@@ -66,7 +66,8 @@ test('off: every infographics.* action refuses plainly and is not available; on:
   // Restated (Join by phone, 2026-12-03): rooms.* have their own switch (roomsGate); turned on too, every action is available.
   const on = createAppRegistry({ infographics: true, rooms: true })
   assert.equal(on.available().length, on.list().length)
-  assert.equal(createAppRegistry({ infographics: true, rooms: false }).available().length, on.list().length - 11)
+  // Restated (Join by phone reveal, 2026-12-03): 18 rooms.* now (ask, asks, removeAsk, showJoinCard, reveal, seats, questions).
+  assert.equal(createAppRegistry({ infographics: true, rooms: false }).available().length, on.list().length - 18)
   const themes = await on.run(ana, 'infographics.themes', {})
   assert.equal(themes.status, 200)
   assert.ok(themes.body.themes.length >= 4)

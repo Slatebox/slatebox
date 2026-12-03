@@ -350,7 +350,7 @@ test('host actions: only an editor opens a room, only its host runs it; off, roo
   const off = createAppRegistry({ rooms: false, deps })
   for (const id of ['rooms.open', 'rooms.get', 'rooms.end']) await assert.rejects(off.run(person(HOST), id, id === 'rooms.open' ? { shareId: 'share1' } : { roomId }), { status: 501, message: /Join by phone is not turned on/ })
   assert.equal(off.available().filter((a) => a.id.startsWith('rooms.')).length, 0)
-  assert.equal(on.available().filter((a) => a.id.startsWith('rooms.')).length, 11)
+  assert.equal(on.available().filter((a) => a.id.startsWith('rooms.')).length, 18)
   // A seat is never a principal of a host action.
   await assert.rejects(on.run({ kind: 'seat', userId: null, roomId, seatId: 'x', scopes: ['respond'] }, 'rooms.get', { roomId }), { code: 'seat_not_allowed' })
 })

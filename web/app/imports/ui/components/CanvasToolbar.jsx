@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import React, { Suspense, lazy, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from '../router'
 import { useAtom, useAtomValue, useSetAtom } from 'jotai'
 import { Meteor } from 'meteor/meteor'
@@ -56,6 +56,14 @@ import EnterpriseSlot from '../common/EnterpriseSlot'
 import usePlaceItems, { PLACE_GROUP_HEADING } from '../common/usePlaceItems'
 import { enterpriseSlots } from '../../api/client/enterprise-slots.mjs'
 import SyncIcon from '@mui/icons-material/Sync'
+import QrCode2 from '@mui/icons-material/QrCode2'
+import Poll from '@mui/icons-material/Poll'
+import { roomsHere } from '../../api/common/rooms/flag.mjs'
+
+// Join by phone (Present ▾ › Let people join, Ask the room): the presenter's room chrome is its own chunk, loaded
+// only when it is used (server/actions/rooms-drawing.mjs draws what goes on the slate).
+const RoomChrome = lazy(() => import('./rooms/RoomChrome'))
+const AskTheRoomDialog = lazy(() => import('./rooms/RoomChrome').then((m) => ({ default: m.AskTheRoomDialog })))
 
 // One entry per person (presentPeople), named as every viewer and their pointer name them.
 const peerName = p => p.userName
@@ -87,6 +95,8 @@ export default function CanvasToolbar({ slate, title, privacy, user, manage, bus
   // Linear cards (enterprise slot canvas.syncedCards): on a slate with a board, where enterprise code runs.
   const syncedCardsSlot = useSyncExternalStore(enterpriseSlots.subscribe, () => enterpriseSlots.get('canvas.syncedCards'))
   const [syncedCards, setSyncedCards] = useState(false)
+  const [roomOpen, setRoomOpen] = useState(false)
+  const [askRoomOpen, setAskRoomOpen] = useState(false)
   const afterSlateMenu = useRef(null)
   const [askOpen, setAskOpen] = useAtom(conversationOpen)
   // Pressed as soon as it is in sight, even while the conversation is still on its way (conversation-toggle.mjs).
@@ -239,10 +249,16 @@ export default function CanvasToolbar({ slate, title, privacy, user, manage, bus
     owner && manage && { key: 'delete', label: 'Delete slate…', icon: <Delete />, run: deleteSlate, danger: true },
   ].filter(Boolean).filter((item, i, list) => item !== 'divider' || (i > 0 && list[i - 1] !== 'divider' && i < list.length - 1))
 
+  // Join by phone is for people who may present the slate (edit it), on a canvas slate, while this server has it on.
+  const rooms = Boolean(route && slate && manage && user && !user.isAnonymous && !overlayKind && roomsHere())
   const presentItems = [
     { key: 'here', label: 'Present on this screen', icon: <PlayArrow />, run: startPresentation },
     live.canStart && { key: 'everyone', label: 'Present to everyone here',
       hint: 'Everyone on this slate follows your presentation', icon: <CastIcon />, run: live.start, disabled: live.disabled },
+    // Join by phone: people answer from their phones (a QR and a typed code); only while the switch is on.
+    rooms && { key: 'join', label: 'Let people join', hint: 'A QR code and a short code people answer with from their phones',
+      icon: <QrCode2 />, run: () => setRoomOpen(true), disabled: roomOpen },
+    rooms && { key: 'ask-room', label: 'Ask the room', hint: 'Make a step a poll, rating or pace check', icon: <Poll />, run: () => setAskRoomOpen(true) },
     ...walkthroughs.items,
     ...placeItems.items,
   ].filter(Boolean)
@@ -400,6 +416,10 @@ export default function CanvasToolbar({ slate, title, privacy, user, manage, bus
 
     {live.view}
     {walkthroughs.view}
+    {rooms && (roomOpen || askRoomOpen) && <Suspense fallback={null}>
+      {roomOpen && <RoomChrome shareId={route} onClose={() => setRoomOpen(false)} />}
+      {askRoomOpen && <AskTheRoomDialog shareId={route} open onClose={(added) => { setAskRoomOpen(false); if (added) setTold('Added a question for the room to the step.') }} />}
+    </Suspense>}
     <Snackbar open={Boolean(told)} autoHideDuration={4000} onClose={() => setTold('')} message={told}
       anchorOrigin={{ vertical: 'top', horizontal: 'center' }} ContentProps={{ role: 'status' }} />
     {projection && <Dialog fullScreen open onClose={() => setProjection(null)} slotProps={{ paper: { 'aria-label': 'Slate presentation' } }}>

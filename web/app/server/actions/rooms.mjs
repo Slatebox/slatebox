@@ -9,7 +9,8 @@
 //   rooms.lock, rooms.unlock, rooms.rotateCode, rooms.removeSeat, rooms.end
 //   rooms.openActivity, rooms.closeActivity, rooms.moderateQuestion
 //                          the host who opened the room (the person, or their agents).
-// rooms.reveal (drawing the results as notes) comes with the reveal (JP4).
+//   rooms.reveal, rooms.showJoinCard, rooms.ask, rooms.asks, rooms.removeAsk, rooms.people, rooms.questions
+//                          what a room draws on its slate and the host's panel (rooms-drawing.mjs).
 //
 // Off (SLATEBOX_ROOMS / settings.rooms.on, flag.mjs), every rooms.* refuses with ROOMS_OFF and is left out of what
 // a surface lists (index.mjs roomsGate). The store: server/rooms/core.mjs (deps.rooms).
@@ -20,6 +21,7 @@ import { shareIdInput } from './slate-schemas.mjs'
 import { visibleLiveSession } from '../methods/live-presentation.mjs'
 import { DEFAULT_MAX_SEATS, IDENTITIES, MAX_SEATS } from '../../imports/api/common/rooms/lifetime.mjs'
 import { POLL_OPTIONS, QUESTION_TEXT_MAX, OPTION_TEXT_MAX } from '../../imports/api/common/rooms/activity.mjs'
+import drawingActions, { drawJoinCard, editableSlate } from './rooms-drawing.mjs'
 
 const TOOLSET = 'presenting'
 const ROOM_ID = { type: 'string', pattern: '^[A-Za-z0-9_-]{8,64}$', description: 'The room, as rooms.open answered.' }
@@ -179,7 +181,7 @@ const hostWrite = (id, title, description, path, operationId, toolName, run, ext
     ...(extra.destructive && { destructive: true, changesNoSlate: false }),
     tool: { name: toolName, title, description: extra.toolDescription || description },
     async handler(principal, input, { deps }) {
-      const answer = await call(() => run(roomsOf(deps), input, principal.userId))
+      const answer = await call(() => run(roomsOf(deps), input, principal.userId, deps))
       poke(deps, input.roomId)
       return answer
     },
@@ -189,16 +191,37 @@ export const roomsLock = hostWrite('rooms.lock', 'Lock a room', 'No new seats; p
 
 export const roomsUnlock = hostWrite('rooms.unlock', 'Unlock a room', 'Let new people join a locked room again.', '/rooms/{roomId}/unlock', 'unlockRoom', 'unlock_room', (rooms, input, userId) => rooms.unlock(input.roomId, userId))
 
-export const roomsRotateCode = hostWrite(
-  'rooms.rotateCode',
-  'New room code',
-  'A new short code and QR link for a room: the old ones stop working at once (a code that got out), and people already in keep their seats. Answers the new code and link once.',
-  '/rooms/{roomId}/code',
-  'rotateRoomCode',
-  'rotate_room_code',
-  (rooms, input, userId) => rooms.rotateCode(input.roomId, userId),
-  { output: { type: 'object', properties: { room: roomView, ...joinWays }, required: ['room', 'code', 'link'] } },
-)
+export const roomsRotateCode = defineAction({
+  ...write,
+  // It draws the join card again when the slate shows one: a slate edit, through the save core.
+  changesNoSlate: false,
+  audit: { inside: 'the save core records the join card drawn again (server/audit/slate-entries.mjs)' },
+  id: 'rooms.rotateCode',
+  title: 'New room code',
+  description: 'A new short code and QR link for a room: the old ones stop working at once (a code that got out), and people already in keep their seats. Answers the new code and link once. When the slate shows the room\'s join card (rooms.showJoinCard), the card is drawn again with the new code.',
+  mounts: { ddp: true, http: { method: 'POST', path: '/rooms/{roomId}/code', operationId: 'rotateRoomCode' } },
+  input: roomOnly,
+  output: { type: 'object', properties: { room: roomView, ...joinWays, card: { type: ['object', 'null'], description: 'The join card drawn again: { stepIndex, noteIds }, or null when the slate shows none.' }, cardProblem: { type: 'string', description: 'Why the card could not be drawn again (draw it with rooms.showJoinCard and the new code).' } }, required: ['room', 'code', 'link'] },
+  tool: { name: 'rotate_room_code', title: 'New room code', description: 'A new short code and QR link for a room: the old ones stop working at once (a code that got out), and people already in keep their seats. Answers the new code and link once.' },
+  async handler(principal, input, ctx) {
+    const { deps } = ctx
+    const rooms = roomsOf(deps)
+    const rotated = await call(() => rooms.rotateCode(input.roomId, principal.userId))
+    poke(deps, input.roomId)
+    const stored = await call(() => rooms.hostRoom(input.roomId, principal.userId))
+    let card = null
+    if (stored.card?.noteIds?.length) {
+      // The new code is answered whatever happens to the card: it is shown only now (only its hash is kept).
+      try {
+        const slate = await editableSlate(principal, stored.shareId, ctx)
+        card = await call(() => drawJoinCard(principal, ctx, { room: stored, slate, code: rotated.code, link: rotated.link, stepIndex: stored.card.stepIndex ?? 0 }))
+      } catch (error) {
+        return { ...rotated, card: null, cardProblem: error?.message || 'The join card could not be drawn again.' }
+      }
+    }
+    return { ...rotated, card }
+  },
+})
 
 export const roomsRemoveSeat = hostWrite(
   'rooms.removeSeat',
@@ -241,21 +264,30 @@ const publicPartInput = {
 export const roomsOpenActivity = hostWrite(
   'rooms.openActivity',
   'Ask the room',
-  'Open a question on the phones: a poll (2 to 10 options, one or several picks), a rating (1 to 5) or a pace check (too slow, just right, too fast). The one open before it closes. Answers stay hidden from the room until you reveal them; rooms.results shows you the counts.',
+  'Open a question on the phones: a poll (2 to 10 options, one or several picks), a rating (1 to 5) or a pace check (too slow, just right, too fast), or a question kept with the slate (askId, from rooms.ask). The one open before it closes. Answers stay hidden from the room until you reveal them; rooms.results shows you the counts.',
   '/rooms/{roomId}/activity',
   'openRoomActivity',
   'open_room_activity',
-  (rooms, input, userId) =>
-    rooms.openActivity(input.roomId, userId, {
+  async (rooms, input, userId, deps) => {
+    // A question kept with the slate (rooms.ask): its kind, words and step, under its own id (the reveal finds its
+    // results area by it).
+    let ask = null
+    if (input.askId) {
+      const room = await rooms.hostRoom(input.roomId, userId)
+      ask = deps.roomAsks ? await deps.roomAsks.get(room.slateId, input.askId) : null
+      if (!ask) throw problem(404, 'ask_not_found', 'That question for the room is not on this slate.')
+    } else if (!input.kind) throw problem(400, 'invalid_request', 'Name the kind (poll, rating or pulse), or an askId from rooms.ask.')
+    return rooms.openActivity(input.roomId, userId, {
       activity: {
-        ...(input.activityId && { id: input.activityId }),
-        kind: input.kind,
-        stepIndex: input.stepIndex ?? 0,
-        publicPart: input.publicPart || {},
+        ...(ask ? { id: ask.askId } : input.activityId && { id: input.activityId }),
+        kind: ask ? ask.kind : input.kind,
+        stepIndex: ask ? ask.stepIndex : (input.stepIndex ?? 0),
+        publicPart: ask ? ask.publicPart : input.publicPart || {},
         closesAt: input.seconds ? Date.now() + input.seconds * 1000 : null,
       },
       ...(input.caption !== undefined && { caption: input.caption }),
-    }),
+    })
+  },
   {
     input: {
       type: 'object',
@@ -264,11 +296,12 @@ export const roomsOpenActivity = hostWrite(
         kind: { type: 'string', enum: ['poll', 'rating', 'pulse'] },
         publicPart: publicPartInput,
         activityId: { type: 'string', pattern: '^[A-Za-z0-9_-]{1,64}$', description: 'Your own id for it (the same id opens it again rather than a new one).' },
+        askId: { type: 'string', pattern: '^[A-Za-z0-9_-]{8,64}$', description: 'A question kept with the slate (rooms.ask): it opens with its own kind, words and step (kind and publicPart are then not needed).' },
         stepIndex: { type: 'integer', minimum: 0, description: 'The presentation step it belongs to.' },
         seconds: { type: 'integer', minimum: 5, maximum: 3600, description: 'Close answers after this many seconds.' },
         caption: { type: 'string', maxLength: 140 },
       },
-      required: ['roomId', 'kind'],
+      required: ['roomId'],
       additionalProperties: false,
     },
   },
@@ -332,4 +365,5 @@ export default [
   roomsCloseActivity,
   roomsResults,
   roomsModerateQuestion,
+  ...drawingActions,
 ]

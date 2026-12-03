@@ -20,7 +20,7 @@
 // request whatever the token says.
 import { createHash, randomBytes } from 'node:crypto'
 import { ACTIVITY_KINDS, checkActivity, publicActivity } from '../../imports/api/common/rooms/activity.mjs'
-import { linkSecretHash, linkSecretMatches, newLinkSecret, newRoomCode, roomCodeHash, formatRoomCode } from '../../imports/api/common/rooms/code.mjs'
+import { linkSecretHash, linkSecretMatches, newLinkSecret, newRoomCode, normalizeRoomCode, roomCodeHash, formatRoomCode } from '../../imports/api/common/rooms/code.mjs'
 import { canMoveQuestion, cleanQuestion, initialQuestionStatus, questionVisible } from '../../imports/api/common/rooms/questions.mjs'
 import { isReaction } from '../../imports/api/common/rooms/reactions.mjs'
 import { createRoomLimits } from '../../imports/api/common/rooms/limits.mjs'
@@ -49,6 +49,8 @@ const QUESTION_ID = /^[A-Za-z0-9_-]{8,64}$/
 const ACTIVE_WRITE_MS = 60 * 1000
 const CODE_TRIES = 6
 const QUESTIONS_IN_VIEW = 50
+// A reveal's claim lapses after this, so a reveal that died mid-save does not hold the activity for good.
+export const REVEAL_CLAIM_MS = 30 * 1000
 export const ROOM_MODES = Object.freeze(['present', 'workshop'])
 
 const LIVE_STATUSES = ['open', 'locked']
@@ -569,27 +571,151 @@ export function createRooms({
     return { room: hostView(after || (await readRoom(roomId))), results: rows }
   }
 
+  // ── Reveal ────────────────────────────────────────────────────────────────────────────────────────────────
+  // rooms.reveal (server/rooms/reveal.mjs) is claim, recount, draw (one save), finish: the claim marks the
+  // activity being revealed, so two reveals at once draw once (the ideas/core.mjs claimReveal pattern); a claim
+  // left by a reveal that died lapses after REVEAL_CLAIM_MS.
+
+  /** The final count from every seat's answer (the recount is the result). → { counts, results }. */
+  async function recountOf(room, activity) {
+    const def = kinds.get(activity.kind)
+    const list = await responses.find({ roomId: room._id, activityId: activity.id }, { projection: { response: 1 } }).toArray()
+    const counts = def.recount(list.map((r) => r.response), activity.publicPart)
+    await tallies.updateOne({ _id: tallyId(room._id, activity.id) }, { $set: { counts, final: true }, $inc: { rev: 1 } }, { upsert: true })
+    return { counts, results: def.resultRows(counts, activity.publicPart) }
+  }
+
   /**
-   * The reveal's store part (rooms.reveal, which draws the notes, is JP4): the activity closed and recounted,
-   * marked revealed, and, in an anonymous room, the seat taken off every answer.
+   * Claims the reveal of the room's activity: answers stop, every answer is counted again. → { claimed: true, room,
+   * activity, results } for the caller to draw; { claimed: false, room, activity, results } when it is revealed
+   * already (revealing twice is one reveal). 409 reveal_in_progress while another reveal holds the claim.
    */
+  async function claimReveal(roomId, userId) {
+    const room = await hostRoom(roomId, userId)
+    if (!LIVE_STATUSES.includes(room.status)) refuse(410, 'room_ended', 'This room has ended.')
+    const activity = room.activity
+    if (!activity) refuse(409, 'no_activity', 'Nothing is open in this room.')
+    if (!kinds.get(activity.kind)) refuse(409, 'no_activity', 'Nothing is open in this room.')
+    const done = async (current) => {
+      const def = kinds.get(current.activity.kind)
+      const tally = await tallies.findOne({ _id: tallyId(room._id, current.activity.id) })
+      return { claimed: false, room: hostView(current), activity: current.activity, results: def.resultRows(tally?.counts || def.emptyTally(current.activity.publicPart), current.activity.publicPart) }
+    }
+    if (activity.status === 'revealed') return done(room)
+    const t = at()
+    const claimed = docOf(await rooms.findOneAndUpdate(
+      {
+        _id: room._id,
+        status: { $in: LIVE_STATUSES },
+        'activity.id': activity.id,
+        'activity.status': { $in: ['open', 'closed'] },
+        $or: [{ 'activity.claimAt': null }, { 'activity.claimAt': { $lt: t - REVEAL_CLAIM_MS } }],
+      },
+      { $set: { 'activity.claimAt': t, 'activity.status': 'closed', 'activity.closedAt': activity.closedAt ?? t, updatedAt: t, lastActiveAt: t }, $inc: { rev: 1 } },
+      { returnDocument: 'after', includeResultMetadata: false },
+    ))
+    if (!claimed) {
+      const again = await readRoom(roomId)
+      if (again?.activity?.id === activity.id && again.activity.status === 'revealed') return done(again)
+      if (!again || !LIVE_STATUSES.includes(again.status)) refuse(410, 'room_ended', 'This room has ended.')
+      refuse(409, 'reveal_in_progress', 'The results are being drawn now. Look again in a moment.')
+    }
+    const { results: rows } = await recountOf(claimed, claimed.activity)
+    return { claimed: true, room: hostView(claimed), activity: claimed.activity, results: rows }
+  }
+
+  /**
+   * The reveal is drawn: the activity is revealed (phones see the results), the notes it drew are kept, and in an
+   * anonymous room no answer keeps its seat.
+   */
+  async function finishReveal(roomId, activityId, { noteIds = [] } = {}) {
+    const t = at()
+    const after = docOf(await rooms.findOneAndUpdate(
+      { _id: roomId, 'activity.id': activityId, 'activity.status': { $ne: 'revealed' } },
+      { $set: { 'activity.status': 'revealed', 'activity.revealedAt': t, 'activity.noteIds': [...noteIds], updatedAt: t }, $unset: { 'activity.claimAt': '' }, $inc: { rev: 1 } },
+      { returnDocument: 'after', includeResultMetadata: false },
+    ))
+    const room = after || (await readRoom(roomId))
+    if (room && (room.settings?.identity || 'anonymous') === 'anonymous') {
+      await responses.updateMany({ roomId, activityId }, { $set: { seatId: null } })
+    }
+    return hostView(room)
+  }
+
+  /** The reveal could not be drawn: the claim goes, the activity stays closed with its count. */
+  async function releaseReveal(roomId, activityId) {
+    await rooms.updateOne({ _id: roomId, 'activity.id': activityId, 'activity.status': { $ne: 'revealed' } }, { $unset: { 'activity.claimAt': '' } })
+  }
+
+  /** The reveal with nothing drawn (the store alone): claim, recount, finish. → { room, results }. */
   async function reveal(roomId, userId) {
-    let room = await hostRoom(roomId, userId)
-    if (!room.activity) refuse(409, 'no_activity', 'Nothing is open in this room.')
-    let rows
-    if (room.activity.status === 'open') {
-      ;({ results: rows } = await closeActivityOf(room, 'revealed'))
-    } else {
-      const def = kinds.get(room.activity.kind)
-      const tally = await tallies.findOne({ _id: tallyId(room._id, room.activity.id) })
-      rows = def.resultRows(tally?.counts || def.emptyTally(room.activity.publicPart), room.activity.publicPart)
-      if (room.activity.status !== 'revealed') await hostWrite(room, { $set: { 'activity.status': 'revealed', 'activity.revealedAt': at() } }, { 'activity.id': room.activity.id })
+    const claim = await claimReveal(roomId, userId)
+    if (!claim.claimed) return { room: claim.room, results: claim.results }
+    return { room: await finishReveal(roomId, claim.activity.id), results: claim.results }
+  }
+
+  /**
+   * Claims drawing the room's questions (the ones shown or answered). → { claimed, room, questions, noteIds } where
+   * noteIds are the notes the last drawing made (to take off). claimed false: nothing changed since that drawing.
+   */
+  async function claimQuestionsReveal(roomId, userId) {
+    const room = await hostRoom(roomId, userId)
+    if (!LIVE_STATUSES.includes(room.status)) refuse(410, 'room_ended', 'This room has ended.')
+    const questionRev = room.questionRev || 0
+    const last = room.questionsDrawn || null
+    if (last && last.questionRev === questionRev && !last.claimAt) return { claimed: false, room: hostView(room), noteIds: last.noteIds || [] }
+    const t = at()
+    const claimed = docOf(await rooms.findOneAndUpdate(
+      { _id: room._id, $or: [{ 'questionsDrawn.claimAt': null }, { 'questionsDrawn.claimAt': { $lt: t - REVEAL_CLAIM_MS } }] },
+      { $set: { 'questionsDrawn.claimAt': t } },
+      { returnDocument: 'after', includeResultMetadata: false },
+    ))
+    if (!claimed) refuse(409, 'reveal_in_progress', 'The questions are being drawn now. Look again in a moment.')
+    const list = await questions.find({ roomId: room._id, status: { $in: ['shown', 'answered'] } }, { projection: { text: 1, status: 1, votes: 1, at: 1 } }).toArray()
+    return {
+      claimed: true,
+      room: hostView(claimed),
+      questionRev,
+      noteIds: claimed.questionsDrawn?.noteIds || [],
+      questions: list.map((q) => ({ id: q._id, text: q.text, status: q.status, upvotes: q.votes || 0, at: q.at })),
     }
-    if ((room.settings?.identity || 'anonymous') === 'anonymous') {
-      await responses.updateMany({ roomId: room._id, activityId: room.activity.id }, { $set: { seatId: null } })
-    }
-    room = await readRoom(roomId)
-    return { room: hostView(room), results: rows }
+  }
+
+  async function finishQuestionsReveal(roomId, { questionRev, noteIds = [] } = {}) {
+    await rooms.updateOne({ _id: roomId }, { $set: { questionsDrawn: { questionRev, noteIds: [...noteIds], at: at() } } })
+  }
+
+  async function releaseQuestionsReveal(roomId) {
+    await rooms.updateOne({ _id: roomId }, { $unset: { 'questionsDrawn.claimAt': '' } })
+  }
+
+  // ── Join card ─────────────────────────────────────────────────────────────────────────────────────────────
+
+  /**
+   * Whether a code and QR link (as rooms.open or rooms.rotateCode answered them) are this room's current way in:
+   * only the host who holds them can draw the card again. → { code (stored form), secret }.
+   */
+  async function checkJoinWay(roomId, userId, code, link) {
+    const room = await hostRoom(roomId, userId)
+    if (!LIVE_STATUSES.includes(room.status)) refuse(410, 'room_ended', 'This room has ended.')
+    const hash = roomCodeHash(await key(), code)
+    const secret = typeof link === 'string' ? (/#k=([A-Za-z0-9_-]{22})$/.exec(link)?.[1] ?? null) : null
+    const linkCode = typeof link === 'string' ? (/\/j\/([A-Za-z0-9]{6})#/.exec(link)?.[1] ?? null) : null
+    if (!hash || hash !== room.codeHash || !secret || !linkSecretMatches(secret, room.linkSecretHash) || roomCodeHash(await key(), linkCode) !== hash)
+      refuse(409, 'stale_code', 'That is not this room\'s code now. Get a new code (rooms.rotateCode) and draw the card with it.')
+    return { room, code: normalizeRoomCode(code), secret }
+  }
+
+  /** The join card drawn on the slate: its notes and stored picture (to take off when it is drawn again). */
+  async function setCard(roomId, card) {
+    await rooms.updateOne({ _id: roomId }, { $set: { card: card ? { noteIds: [...card.noteIds], stepIndex: card.stepIndex ?? 0, pictureKey: card.pictureKey ?? null, at: at() } : null } })
+  }
+
+  /** The seats in a room as the host's panel lists them: named ones by their nickname, never an account. */
+  async function hostSeats(roomId, userId) {
+    const room = await hostRoom(roomId, userId)
+    const list = await seats.find({ roomId: room._id, status: 'active' }, { projection: { nickname: 1, kind: 1, joinedAt: 1 } }).sort({ joinedAt: 1 }).limit(2000).toArray()
+    return { seatCount: room.seatCount || 0, seats: list.map((s) => ({ seatId: s._id, nickname: s.nickname ?? null, joinedAt: s.joinedAt ?? null })) }
   }
 
   /** The open (or last) activity's counts: the live tally while open, the recount once closed. */
@@ -675,6 +801,16 @@ export function createRooms({
     openActivity,
     closeActivity,
     reveal,
+    claimReveal,
+    finishReveal,
+    releaseReveal,
+    claimQuestionsReveal,
+    finishQuestionsReveal,
+    releaseQuestionsReveal,
+    checkJoinWay,
+    setCard,
+    cardOf: async (roomId, userId) => (await hostRoom(roomId, userId)).card || null,
+    hostSeats,
     results,
     moderateQuestion,
     hostQuestions,

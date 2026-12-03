@@ -61,7 +61,8 @@ const { createVoting } = await import(new URL("server/voting/core.mjs", app));
 const { createIdeas } = await import(new URL("server/ideas/core.mjs", app));
 // Join by phone (rooms.*): the real store over in-memory collections (its rules: scripts/rooms-server.test.mjs).
 const { createRooms } = await import(new URL("server/rooms/core.mjs", app));
-const { roomCollections } = await import(new URL("../../scripts/rooms-test-stores.mjs", app));
+const { roomCollections, fakeCollection: roomCollection } = await import(new URL("../../scripts/rooms-test-stores.mjs", app));
+const { createRoomAsks } = await import(new URL("server/rooms/asks.mjs", app));
 // smartComponents.draft (2026-11-30): the drafting is a stand-in (no model); the builder slate is the library's own.
 const { createComponentDrafts } = await import(new URL("server/library/component-draft.mjs", app));
 const { parseComponentDraft } = await import(new URL("server/methods/workshop-component-draft.mjs", app));
@@ -232,8 +233,15 @@ async function instance(t) {
   const rooms = createRooms({ collections: roomCollections(), serverKey: "probe-rooms-key", origin: () => "http://127.0.0.1" });
   // infographics and Join by phone turned on here (SLATEBOX_INFOGRAPHICS, SLATEBOX_ROOMS): every client method is
   // called, infographics.* and rooms.* too
+  // The join card's QR picture goes to a file store (rooms.showJoinCard); here a map of what was stored.
+  const roomFiles = new Map();
   const registry = createAppRegistry({ infographics: true, rooms: true, deps: {
     rooms,
+    roomAsks: createRoomAsks({ collection: roomCollection("roomAsks") }),
+    photos: {
+      store: async ({ userId, ext }) => { const key = `2026/12/03/u_${userId}_${roomFiles.size + 1}.${ext}`; roomFiles.set(key, true); return { key, url: `/files/${key}` }; },
+      remove: async (key) => { roomFiles.set(key, false); },
+    },
     walkthroughs: {
       read: async (id) => walkthroughRows.get(id) || null,
       list: async (slateId) => [...walkthroughRows.values()].filter((row) => row.slateId === slateId),
@@ -494,7 +502,7 @@ async function instance(t) {
   };
   const stored = async (shareId) => slates.findOne({ shareId });
   const texts = async () => (await stored("canvas")).nodes.map((n) => n.options.text);
-  return { client, exec, ok, confirmed, called, stored, texts, invites, transfers, deckRow, restyles, planned, comments, deletedSlates, protections, handedOff, projectsWorld, rooms };
+  return { client, exec, ok, confirmed, called, stored, texts, invites, transfers, deckRow, restyles, planned, comments, deletedSlates, protections, handedOff, projectsWorld, rooms, roomFiles };
 }
 
 // Every canvas edit names the revision it was made on (required since release/agentic): the
@@ -546,7 +554,7 @@ test("canvas edits change exactly the notes they name, and only when saved", asy
 });
 
 test("every client method succeeds against the app, and refusals keep status, code and details", async (t) => {
-  const { ok, exec, confirmed, called, stored, texts, invites, transfers, deckRow, restyles, planned, comments, deletedSlates, protections, handedOff, projectsWorld, rooms } = await instance(t);
+  const { ok, exec, confirmed, called, stored, texts, invites, transfers, deckRow, restyles, planned, comments, deletedSlates, protections, handedOff, projectsWorld, rooms, roomFiles } = await instance(t);
 
   const created = await ok(`return slatebox.slates.create({ brief: "Request -> Review", kind: "diagram" })`);
   assert.equal(created.shareId, "created");
@@ -1052,6 +1060,29 @@ const shown = await slatebox.rooms.moderateQuestion({ roomId: ${JSON.stringify(r
 const closed = await slatebox.rooms.closeActivity({ roomId: ${JSON.stringify(roomId)} })
 return { live: live.results.rows.map((r) => r.count), locked: locked.status, unlocked: unlocked.status, newCode: rotated.code !== ${JSON.stringify(room.code)}, shown: shown.status, closed: closed.results.rows.map((r) => r.count) }`);
   assert.deepEqual(roomCounts, { live: [1, 0], locked: "locked", unlocked: "open", newCode: true, shown: "shown", closed: [1, 0] });
+  // What a room draws on its slate (rooms-drawing.mjs): Ask the room (a pace check on step 0, kept with the slate),
+  // opened in the room by askId; the phone answers; the reveal draws it once (again: nothing more); the questions
+  // drawn as a list; a new code and the join card with it; the panel's seats and question queue; the ask removed.
+  const roomAsk = await ok(`const ask = await slatebox.rooms.ask({ shareId: "canvas", kind: "pulse" })
+const asks = await slatebox.rooms.asks({ shareId: "canvas" })
+const opened = await slatebox.rooms.openActivity({ roomId: ${JSON.stringify(roomId)}, askId: ask.askId })
+return { askId: ask.askId, listed: asks.asks.map((a) => a.askId), kind: opened.activity.kind }`);
+  assert.deepEqual([roomAsk.listed, roomAsk.kind], [[roomAsk.askId], "pulse"]);
+  assert.ok((await texts()).includes("How is the pace?\nToo slow · Just right · Too fast"));
+  await rooms.respond(roomId, phone.token, { activityId: roomAsk.askId, response: { value: "fast" } });
+  const revealedRoom = await ok(`const revealed = await slatebox.rooms.reveal({ roomId: ${JSON.stringify(roomId)} })
+const again = await slatebox.rooms.reveal({ roomId: ${JSON.stringify(roomId)} })
+const listed = await slatebox.rooms.reveal({ roomId: ${JSON.stringify(roomId)}, what: "questions" })
+const fresh = await slatebox.rooms.rotateCode({ roomId: ${JSON.stringify(roomId)} })
+const card = await slatebox.rooms.showJoinCard({ roomId: ${JSON.stringify(roomId)}, code: fresh.code, link: fresh.link })
+const seats = await slatebox.rooms.people({ roomId: ${JSON.stringify(roomId)} })
+const queue = await slatebox.rooms.questions({ roomId: ${JSON.stringify(roomId)} })
+const removed = await slatebox.rooms.removeAsk({ shareId: "canvas", askId: ${JSON.stringify(roomAsk.askId)} })
+return { drawn: revealed.drawn, counts: revealed.results.rows.map((r) => r.count), again: again.drawn, questions: listed.drawn, card: card.noteIds.length, code: fresh.code, seats: seats.seatCount, queue: queue.questions.map((q) => q.status), removed: removed.removed }`);
+  const { code: newRoomCode, ...drawnRoom } = revealedRoom;
+  assert.deepEqual(drawnRoom, { drawn: true, counts: [0, 0, 1], again: false, questions: true, card: 5, seats: 1, queue: ["shown"], removed: true });
+  assert.ok((await texts()).includes(newRoomCode), "the typed code is on the slate beside the QR");
+  assert.equal([...roomFiles.values()].filter(Boolean).length, 1, "the QR picture is stored");
   const removedSeat = await confirmed(`return slatebox.rooms.removeSeat({ roomId: ${JSON.stringify(roomId)}, seatId: ${JSON.stringify(phone.seat._id)} })`, ["removes"]);
   assert.equal(removedSeat.removed, true);
   const endedRoom = await confirmed(`return slatebox.rooms.end({ roomId: ${JSON.stringify(roomId)} })`, ["removes"]);

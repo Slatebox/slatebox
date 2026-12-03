@@ -3863,6 +3863,68 @@ declare namespace slatebox.projects.view {
 }
 
 declare namespace slatebox.rooms {
+  /** Ask the room. Turn a step of a slate's presentation into a question for the room: a poll (2 to 10 options), a rating (1 to 5) or a pace check. Adds two notes on that step, the question card and an empty results area, and keeps the question with the slate. Open it in a room with rooms.openActivity askId (the presenter's screen opens it on that step); rooms.reveal draws the results into the area. Needs edit access. @scope slates:write */
+  function ask(input: {
+    /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */
+    shareId: string;
+    /** The presentation step (0 is the first). (0 to 999) */
+    stepIndex?: number;
+    kind: "poll" | "rating" | "pulse";
+    publicPart?: {
+      /** (at most 200 characters) */
+      question?: string;
+      /** (2–10 items) */
+      options?: string[];
+      /** A poll where people may pick more than one option. */
+      multi?: boolean;
+      /** A rating: what 1 means. (at most 40 characters) */
+      low?: string;
+      /** A rating: what 5 means. (at most 40 characters) */
+      high?: string;
+    };
+  }): Promise<({
+    /** Open it in a room with rooms.openActivity askId. */
+    askId: string;
+    stepIndex: number;
+    kind: string;
+    publicPart: Record<string, unknown>;
+    noteIds: {
+      card?: string;
+      results?: string;
+      [key: string]: unknown;
+    };
+    createdAt?: number;
+    [key: string]: unknown;
+  }) & { mode: "save" }>;
+}
+
+declare namespace slatebox.rooms {
+  /** List Ask the room steps. The steps of a slate's presentation that ask the room something (rooms.ask): kind, step and what the phones see, and how many steps your presentation has. Never an answer. @scope slates:read */
+  function asks(input: {
+    /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */
+    shareId: string;
+  }): Promise<{
+    asks: Array<{
+      /** Open it in a room with rooms.openActivity askId. */
+      askId: string;
+      stepIndex: number;
+      kind: string;
+      publicPart: Record<string, unknown>;
+      noteIds: {
+        card?: string;
+        results?: string;
+        [key: string]: unknown;
+      };
+      createdAt?: number;
+      [key: string]: unknown;
+    }>;
+    /** How many steps your presentation of the slate has (0: none yet). */
+    steps: number;
+    [key: string]: unknown;
+  }>;
+}
+
+declare namespace slatebox.rooms {
   /** Close answers. Stop answers to the open question and count them again from every seat's answer: that count is the result. @scope slates:write */
   function closeActivity(input: {
     /** The room, as rooms.open answered. */
@@ -4078,11 +4140,11 @@ declare namespace slatebox.rooms {
 }
 
 declare namespace slatebox.rooms {
-  /** Ask the room. Open a question on the phones: a poll (2 to 10 options, one or several picks), a rating (1 to 5) or a pace check (too slow, just right, too fast). The one open before it closes. Answers stay hidden from the room until you reveal them; rooms.results shows you the counts. @scope slates:write */
+  /** Ask the room. Open a question on the phones: a poll (2 to 10 options, one or several picks), a rating (1 to 5) or a pace check (too slow, just right, too fast), or a question kept with the slate (askId, from rooms.ask). The one open before it closes. Answers stay hidden from the room until you reveal them; rooms.results shows you the counts. @scope slates:write */
   function openActivity(input: {
     /** The room, as rooms.open answered. */
     roomId: string;
-    kind: "poll" | "rating" | "pulse";
+    kind?: "poll" | "rating" | "pulse";
     publicPart?: {
       /** (at most 200 characters) */
       question?: string;
@@ -4097,6 +4159,8 @@ declare namespace slatebox.rooms {
     };
     /** Your own id for it (the same id opens it again rather than a new one). */
     activityId?: string;
+    /** A question kept with the slate (rooms.ask): it opens with its own kind, words and step (kind and publicPart are then not needed). */
+    askId?: string;
     /** The presentation step it belongs to. (at least 0) */
     stepIndex?: number;
     /** Close answers after this many seconds. (5 to 3600) */
@@ -4126,6 +4190,53 @@ declare namespace slatebox.rooms {
     } | null;
     createdAt?: number;
     endedAt?: number | null;
+    [key: string]: unknown;
+  }) & { mode: "save" }>;
+}
+
+declare namespace slatebox.rooms {
+  /** People in a room. The seats in a room you opened, to take one out (rooms.removeSeat): each seat's id and its nickname when the room names seats (null in an anonymous room). Never an account, never an answer. @scope slates:read */
+  function people(input: {
+    /** The room, as rooms.open answered. */
+    roomId: string;
+  }): Promise<{
+    seatCount: number;
+    people: Array<{
+      seatId?: string;
+      nickname?: string | null;
+      joinedAt?: number | null;
+      [key: string]: unknown;
+    }>;
+    [key: string]: unknown;
+  }>;
+}
+
+declare namespace slatebox.rooms {
+  /** Questions from a room. The questions people asked in a room you opened, most upvoted first: pending ones wait for you (rooms.moderateQuestion shows, answers or hides them). Never who asked or who upvoted. @scope slates:read */
+  function questions(input: {
+    /** The room, as rooms.open answered. */
+    roomId: string;
+  }): Promise<{
+    questions: Array<{
+      id?: string;
+      text?: string;
+      status?: "pending" | "shown" | "answered";
+      upvotes?: number;
+      at?: number;
+      [key: string]: unknown;
+    }>;
+    [key: string]: unknown;
+  }>;
+}
+
+declare namespace slatebox.rooms {
+  /** Remove Ask the room. Take a question for the room off a slate: its question card and results area go too (results already revealed stay as notes). Needs edit access. @scope slates:write */
+  function removeAsk(input: {
+    /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */
+    shareId: string;
+    askId: string;
+  }): Promise<({
+    removed: boolean;
     [key: string]: unknown;
   }) & { mode: "save" }>;
 }
@@ -4189,7 +4300,35 @@ declare namespace slatebox.rooms {
 }
 
 declare namespace slatebox.rooms {
-  /** New room code. A new short code and QR link for a room: the old ones stop working at once (a code that got out), and people already in keep their seats. Answers the new code and link once. @scope slates:write */
+  /** Reveal room results. Draw the room's answers on the slate as native notes, in one save credited to you as "Audience results". what "activity" (the default): answers to the open (or last) question stop, every answer is counted again, and the counts are drawn as a bar chart (rectangle and label notes) in the question's results area (rooms.ask), or beside the slate's notes; the phones show the result too. Revealing again draws nothing more. what "questions": the questions you showed or answered, as a list of notes (answered ones struck through), drawn again in place when they changed. An anonymous room keeps no seat on any answer after the reveal; no note names anyone. 409 reveal_in_progress while another reveal of it is drawing. @scope slates:write @idempotent */
+  function reveal(input: {
+    /** The room, as rooms.open answered. */
+    roomId: string;
+    /** activity (the default) or questions. */
+    what?: "activity" | "questions";
+  }): Promise<({
+    room: Record<string, unknown>;
+    results?: {
+      responders?: number;
+      rows?: Array<{
+        label?: string;
+        count?: number;
+        percent?: number;
+        [key: string]: unknown;
+      }>;
+      average?: number | null;
+      [key: string]: unknown;
+    } | null;
+    /** The notes the reveal drew. */
+    noteIds: string[];
+    /** false: revealed already (or the questions had not changed); nothing was drawn again. */
+    drawn: boolean;
+    [key: string]: unknown;
+  }) & { mode: "save" }>;
+}
+
+declare namespace slatebox.rooms {
+  /** New room code. A new short code and QR link for a room: the old ones stop working at once (a code that got out), and people already in keep their seats. Answers the new code and link once. When the slate shows the room's join card (rooms.showJoinCard), the card is drawn again with the new code. @scope slates:write */
   function rotateCode(input: {
     /** The room, as rooms.open answered. */
     roomId: string;
@@ -4223,6 +4362,29 @@ declare namespace slatebox.rooms {
     code: string;
     /** The link the QR carries (…/j/CODE#k=…). Shown once. */
     link: string;
+    /** The join card drawn again: { stepIndex, noteIds }, or null when the slate shows none. */
+    card?: Record<string, unknown> | null;
+    /** Why the card could not be drawn again (draw it with rooms.showJoinCard and the new code). */
+    cardProblem?: string;
+    [key: string]: unknown;
+  }) & { mode: "save" }>;
+}
+
+declare namespace slatebox.rooms {
+  /** Show the join card. Draw a room's join card on its slate, as native notes on a step of the presentation (the first step unless you name one): the QR code, the short link and the typed code in large letters beside it. Send the code and link rooms.open (or rooms.rotateCode) answered: the server keeps only their hashes, so 409 stale_code when they are not the room's current ones. Drawing it again (on another step too) replaces the card; rooms.rotateCode draws it again with the new code. @scope slates:write */
+  function showJoinCard(input: {
+    /** The room, as rooms.open answered. */
+    roomId: string;
+    /** The short code, as rooms.open or rooms.rotateCode answered it (K7Q-4MZ). (at most 20 characters) */
+    code: string;
+    /** The QR link they answered with it (…/j/CODE#k=…). (at most 500 characters) */
+    link: string;
+    /** The presentation step it goes on (0, the first, by default). (0 to 999) */
+    stepIndex?: number;
+  }): Promise<({
+    roomId: string;
+    stepIndex: number;
+    noteIds: string[];
     [key: string]: unknown;
   }) & { mode: "save" }>;
 }

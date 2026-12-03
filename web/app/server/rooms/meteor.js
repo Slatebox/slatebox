@@ -15,6 +15,7 @@ import { visibleLiveSession } from '../methods/live-presentation.mjs'
 import { createRooms } from './core.mjs'
 import { createRoomFeeds } from './feed.mjs'
 import { createRoomsRouter } from './http.mjs'
+import { createRoomAsks } from './asks.mjs'
 import { mountPhonePage as mountPage, phoneScript, PHONE_SCRIPT_FILES } from './phone-page.mjs'
 
 // Join by phone is off unless the operator turns it on (flag.mjs); the page reads the same answer.
@@ -26,6 +27,9 @@ export const RoomSeats = new Mongo.Collection('roomSeats')
 export const RoomResponses = new Mongo.Collection('roomResponses')
 export const RoomTallies = new Mongo.Collection('roomTallies')
 export const RoomQuestions = new Mongo.Collection('roomQuestions')
+// Ask the room: questions kept with a slate (no TTL: they are the slate's, removed with it).
+export const RoomAsks = new Mongo.Collection('roomAsks')
+export const roomAsks = createRoomAsks({ collection: RoomAsks.rawCollection() })
 
 // One key per server, shared by every pod: SLATEBOX_ROOMS_KEY or settings.private.roomsKey, else made once and kept
 // in the database (the agent presence key's pattern). Codes are hashed and seat tokens signed with it.
@@ -115,6 +119,7 @@ addRemovalHooks({
   async slatesRemoved(ids) {
     const live = await Rooms.rawCollection().find({ slateId: { $in: ids } }, { projection: { _id: 1, hostUserId: 1 } }).toArray()
     await Promise.all(live.map((room) => rooms.end(room._id, room.hostUserId).catch(() => {})))
+    await roomAsks.removeForSlates(ids).catch(() => {})
   },
   async accountRemoved(userId) {
     const live = await Rooms.rawCollection().find({ hostUserId: userId, live: true }, { projection: { _id: 1 } }).toArray()
@@ -172,6 +177,7 @@ Meteor.methods({
 
 Meteor.startup(async () => {
   await rooms.ensureIndexes().catch((error) => console.error('[rooms] indexes', error?.message)) // eslint-disable-line no-console
+  await RoomAsks.rawCollection().createIndex({ slateId: 1, stepIndex: 1 }).catch((error) => console.error('[rooms] asks index', error?.message)) // eslint-disable-line no-console
   // Rooms whose time is up end within a minute, on whichever pod looks first.
   Meteor.setInterval(() => {
     if (!roomsHere()) return
