@@ -36,13 +36,18 @@ function usePickerOptions(recipeId, picker, projectId = null) {
 }
 
 // The clouds Living architecture: infrastructure reads (its live setting): each one with Connect (a sign-in
-// on the cloud's own page through Integrations, or a read-only key pasted once and never shown again), a
-// switch to read it, and the regions to read (all when none is picked).
+// on the cloud's own page through Integrations; a read-only key pasted once and never shown again; AWS's
+// one-click stack, then the account number; a cluster's one-line reporter install), a switch to read it,
+// and the regions to read. A cloud whose setup is not finished here is listed, switched off, saying so.
+// The rows' wording and steps come from the server (recipes.pickerOptions infra-providers: the provider
+// registry's cards), so nothing about a cloud is written twice.
 function InfraProvidersField({ field, recipeId, value, onChange, error }) {
   const [options, setOptions] = useState(null)
   const [keys, setKeys] = useState({})
   const [busy, setBusy] = useState(null)
   const [said, setSaid] = useState({})
+  const [links, setLinks] = useState({})
+  const [installs, setInstalls] = useState({})
   const load = () => Meteor.callAsync('recipes.pickerOptions', { recipeId, picker: 'infra-providers' })
     .then((a) => setOptions(Array.isArray(a?.options) ? a.options : []), () => setOptions([]))
   useEffect(() => { load() }, [recipeId])
@@ -50,30 +55,61 @@ function InfraProvidersField({ field, recipeId, value, onChange, error }) {
   const rowOf = (id) => rows.find((r) => r.provider === id) || null
   const toggle = (id, on) => onChange(on ? [...rows.filter((r) => r.provider !== id), { provider: id }] : rows.filter((r) => r.provider !== id))
   const setRegions = (id, regions) => onChange(rows.map((r) => (r.provider === id ? (regions.length ? { ...r, regions } : { provider: id }) : r)))
-  async function connectKey(o) {
+  const typed = (id) => keys[id] || {}
+  const setTyped = (id, key, text) => setKeys({ ...keys, [id]: { ...typed(id), [key]: text } })
+  const filled = (o) => (o.fields || []).every((f) => `${typed(o.value)[f.key] || ''}`.trim())
+  const tell = (id, text) => setSaid((before) => ({ ...before, [id]: text }))
+  async function attempt(o, fn) {
     setBusy(o.value)
     try {
-      await Meteor.callAsync('recipes.clouds.connect', { provider: o.value, token: keys[o.value] || '' })
-      setKeys({ ...keys, [o.value]: '' })
-      setSaid({ ...said, [o.value]: 'Connected. The key is kept sealed and is not shown again.' })
-      if (!rowOf(o.value)) toggle(o.value, true)
-      await load()
+      await fn()
     } catch (e) {
-      setSaid({ ...said, [o.value]: e?.reason || e?.message || 'That key was not kept.' })
+      tell(o.value, e?.reason || e?.message || 'That did not work. Try again.')
     } finally {
       setBusy(null)
     }
   }
-  async function forget(o) {
-    setBusy(o.value)
-    try {
-      await Meteor.callAsync('recipes.clouds.disconnect', { provider: o.value })
-      toggle(o.value, false)
-      await load()
-    } finally {
-      setBusy(null)
-    }
-  }
+  const connectKey = (o) => attempt(o, async () => {
+    await Meteor.callAsync('recipes.clouds.connect', { provider: o.value, ...typed(o.value) })
+    setKeys({ ...keys, [o.value]: {} })
+    tell(o.value, 'Connected. It is kept sealed and is not shown again.')
+    if (!rowOf(o.value)) toggle(o.value, true)
+    await load()
+  })
+  const startAws = (o) => attempt(o, async () => {
+    const out = await Meteor.callAsync('recipes.clouds.connect', { provider: o.value, step: 'start' })
+    setLinks({ ...links, [o.value]: out?.link || null })
+    if (out?.link) window.open(out.link, '_blank', 'noopener,noreferrer')
+    tell(o.value, 'Create the stack on the AWS page, then type the account number here.')
+  })
+  const finishAws = (o) => attempt(o, async () => {
+    await Meteor.callAsync('recipes.clouds.connect', { provider: o.value, step: 'finish', accountId: typed(o.value).accountId || '' })
+    setKeys({ ...keys, [o.value]: {} })
+    tell(o.value, 'Connected. Slatebox took the read-only role once to check it.')
+    if (!rowOf(o.value)) toggle(o.value, true)
+    await load()
+  })
+  const connectCluster = (o) => attempt(o, async () => {
+    const out = await Meteor.callAsync('infra.kubernetes.connect', { name: `${typed(o.value).name || ''}`.trim() })
+    setInstalls({ ...installs, [o.value]: out?.install?.command || null })
+    setKeys({ ...keys, [o.value]: {} })
+    tell(o.value, 'Run this once in the cluster. It works for 30 minutes and is not shown again.')
+    if (!rowOf(o.value)) toggle(o.value, true)
+    await load()
+  })
+  const forget = (o) => attempt(o, async () => {
+    await Meteor.callAsync('recipes.clouds.disconnect', { provider: o.value })
+    toggle(o.value, false)
+    await load()
+  })
+  const keyFields = (o) => (
+    <Box sx={{ display: 'grid', gap: 1 }}>
+      {(o.fields || []).map((f) => (
+        <TextField key={f.key} size="small" type={f.secret ? 'password' : 'text'} autoComplete="off" label={f.label} value={typed(o.value)[f.key] || ''}
+          onChange={(e) => setTyped(o.value, f.key, e.target.value)} slotProps={{ htmlInput: { spellCheck: false, maxLength: 200 } }} />
+      ))}
+    </Box>
+  )
   return (
     <Box sx={{ display: 'grid', gap: 1 }} data-recipe-infra-providers="">
       <Typography variant="body2" fontWeight={650}>{field.label}</Typography>
@@ -81,27 +117,55 @@ function InfraProvidersField({ field, recipeId, value, onChange, error }) {
       {options === null && <Typography variant="caption" color="text.secondary">Loading the clouds…</Typography>}
       {(options || []).map((o) => {
         const row = rowOf(o.value)
+        const open = o.available !== false && !o.connected
         return (
           <Box key={o.value} sx={{ display: 'grid', gap: 0.75, p: 1.25, border: 1, borderColor: 'divider', borderRadius: 1 }} data-infra-provider={o.value}>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
               <FormControlLabel sx={{ mr: 'auto' }} control={<Switch checked={Boolean(row)} disabled={!o.connected} onChange={(e) => toggle(o.value, e.target.checked)} />} label={o.label} />
-              {o.connected
-                ? <Chip size="small" color="success" variant="outlined" label="Connected" />
-                : o.via === 'mcp' && <Button size="small" variant="contained" href={o.connectUrl} data-infra-connect={o.value}>Connect</Button>}
-              {o.connected && o.via === 'key' && <Button size="small" disabled={busy === o.value} onClick={() => forget(o)}>Forget the key</Button>}
+              {o.connected && <Chip size="small" color="success" variant="outlined" label="Connected" />}
+              {!o.connected && o.waiting && <Chip size="small" variant="outlined" label="Waiting for its first snapshot" />}
+              {open && o.via === 'mcp' && <Button size="small" variant="contained" href={o.connectUrl} data-infra-connect={o.value}>Connect</Button>}
+              {o.connected && ['key', 'role'].includes(o.via) && <Button size="small" disabled={busy === o.value} onClick={() => forget(o)}>{o.via === 'role' ? 'Forget the role' : 'Forget the key'}</Button>}
             </Box>
-            {!o.connected && o.via === 'key' && (
+            {o.summary && <Typography variant="caption" color="text.secondary">{o.summary}</Typography>}
+            {o.available === false && <Typography variant="caption" color="text.secondary" data-infra-setup={o.value}>{o.setupNote}</Typography>}
+            {open && o.via === 'key' && (
               <Box sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) auto', gap: 1, alignItems: 'start' }}>
-                <TextField size="small" type="password" autoComplete="off" label="Read-only API token" value={keys[o.value] || ''} helperText={o.keyHint}
-                  onChange={(e) => setKeys({ ...keys, [o.value]: e.target.value })} slotProps={{ htmlInput: { spellCheck: false, maxLength: 200 } }} />
-                <Button variant="contained" disabled={busy === o.value || !(keys[o.value] || '').trim()} onClick={() => connectKey(o)} data-infra-connect={o.value}>Connect</Button>
+                {keyFields(o)}
+                <Button variant="contained" disabled={busy === o.value || !filled(o)} onClick={() => connectKey(o)} data-infra-connect={o.value}>Connect</Button>
               </Box>
             )}
-            {!o.connected && o.via === 'key' && (o.keyLinks || []).map((l) => <Typography key={l.href} variant="caption"><a href={l.href} target="_blank" rel="noopener noreferrer">{l.label}</a></Typography>)}
+            {open && o.via === 'key' && o.keyHint && <Typography variant="caption" color="text.secondary">{o.keyHint}</Typography>}
+            {open && o.via === 'role' && (
+              <Box sx={{ display: 'grid', gap: 1 }}>
+                <Box><Button size="small" variant="contained" disabled={busy === o.value} onClick={() => startAws(o)} data-infra-connect={o.value}>{`Connect ${o.label}`}</Button></Box>
+                {(links[o.value] || o.waiting) && (
+                  <Box sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) auto', gap: 1, alignItems: 'start' }}>
+                    {keyFields(o)}
+                    <Button variant="contained" disabled={busy === o.value || !filled(o)} onClick={() => finishAws(o)} data-infra-finish={o.value}>Check</Button>
+                  </Box>
+                )}
+              </Box>
+            )}
+            {o.available !== false && o.via === 'agent' && (
+              <Box sx={{ display: 'grid', gap: 1 }}>
+                {(o.clusters || []).map((c) => <Typography key={c.id} variant="caption">{`${c.name}: ${c.state === 'active' ? 'sending snapshots' : 'waiting for its first snapshot'}`}</Typography>)}
+                <Box sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) auto', gap: 1, alignItems: 'start' }}>
+                  <TextField size="small" label="Cluster name" value={typed(o.value).name || ''} onChange={(e) => setTyped(o.value, 'name', e.target.value)} slotProps={{ htmlInput: { maxLength: 80 } }} />
+                  <Button variant="contained" disabled={busy === o.value || !`${typed(o.value).name || ''}`.trim()} onClick={() => connectCluster(o)} data-infra-connect={o.value}>Connect a cluster</Button>
+                </Box>
+                {installs[o.value] && <TextField size="small" multiline value={installs[o.value]} slotProps={{ htmlInput: { readOnly: true, spellCheck: false } }} data-infra-install={o.value} />}
+              </Box>
+            )}
+            {open && (o.steps || []).length > 0 && o.via !== 'mcp' && (
+              <Box component="ol" sx={{ m: 0, pl: 2.5 }}>{o.steps.map((step) => <Typography key={step} component="li" variant="caption">{step}</Typography>)}</Box>
+            )}
+            {open && (o.keyLinks || []).map((l) => <Typography key={l.href} variant="caption"><a href={l.href} target="_blank" rel="noopener noreferrer">{l.label}</a></Typography>)}
             {row && o.regions?.length > 0 && (
               <Autocomplete multiple size="small" options={o.regions} value={row.regions || []} onChange={(e, next) => setRegions(o.value, next)}
-                renderInput={(params) => <TextField {...params} label="Regions" helperText="All of them when none is picked." />} />
+                renderInput={(params) => <TextField {...params} label="Regions" helperText={o.value === 'aws' ? 'us-east-1 when none is picked.' : 'All of them when none is picked.'} />} />
             )}
+            {o.never && open && <Typography variant="caption" color="text.secondary">{o.never}</Typography>}
             {said[o.value] && <Typography variant="caption" color="text.secondary">{said[o.value]}</Typography>}
           </Box>
         )

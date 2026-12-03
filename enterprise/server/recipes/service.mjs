@@ -975,14 +975,16 @@ export function createRecipeService(deps) {
     },
 
     /**
-     * A cloud's read-only key for Living architecture: infrastructure (Hetzner: it has no MCP server),
-     * pasted once by the person signed in: checked with one read, sealed in the vault, never shown again.
+     * A cloud's read-only key for Living architecture: infrastructure (Hetzner, Linode, Scaleway; AWS's role
+     * in two steps), pasted once by the person signed in: checked with one read, sealed in the vault, never
+     * shown again.
      */
-    async cloudsConnect(principal, { provider, token }) {
+    async cloudsConnect(principal, { provider, ...given }) {
       if (principal?.kind !== 'person' || !principal.userId) refuse(403, 'session_required', 'Only you, signed in to Slatebox, can connect a cloud.')
       if (!deps.clouds) refuse(409, 'recipes_off', RECIPES_OFF)
-      const out = await deps.clouds.connectKey(principal.userId, provider, token).catch((error) => refuse(error?.status || 400, error?.code || 'invalid_request', error?.message || 'That key was not kept.'))
-      await audit({ action: 'recipe.cloud_connected', details: { provider } }).catch?.(() => {})
+      const out = await deps.clouds.connectKey(principal.userId, provider, given).catch((error) => refuse(error?.status || 400, error?.code || 'invalid_request', error?.message || 'That key was not kept.'))
+      // AWS's first step only names the stack to create: connected is audited when it is
+      if (out?.connected !== false) await audit({ action: 'recipe.cloud_connected', details: { provider } }).catch?.(() => {})
       return out
     },
     async cloudsDisconnect(principal, { provider }) {

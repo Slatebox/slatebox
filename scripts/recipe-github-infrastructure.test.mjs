@@ -196,8 +196,8 @@ test('two GitHub recipes are offered under Map; the folded ones stay for older i
   assert.deepEqual(infraM.cost.tokensPerRun, [0, 0])
   assert.equal(infraM.configSchema.properties.publicView, undefined)
   assert.deepEqual(infraM.optional, { clouds: { scopes: ['read'], when: 'live' } })
-  assert.deepEqual(infraM.configSchema.properties.live.items.properties.provider.enum, ['digitalocean', 'ovhcloud', 'vultr', 'hetzner'])
-  assert.deepEqual(INFRA_PROVIDER_IDS, ['digitalocean', 'ovhcloud', 'vultr', 'hetzner'], 'later phases are designed for, not offered')
+  assert.deepEqual(infraM.configSchema.properties.live.items.properties.provider.enum, ['digitalocean', 'ovhcloud', 'vultr', 'hetzner', 'aws', 'gcp', 'azure', 'linode', 'scaleway', 'kubernetes'])
+  assert.deepEqual(INFRA_PROVIDER_IDS, infraM.configSchema.properties.live.items.properties.provider.enum, 'every cloud may be named; whether Connect is on is the server\'s to say (recipe-infra-providers-wired.test.mjs)')
   assert.equal(providerOfType('hcloud_server'), 'hetzner')
 })
 
@@ -463,7 +463,7 @@ test('the clouds vendor: a key is checked with one read, sealed, never shown; no
   await assert.rejects(vendor.connectKey('u1', 'hetzner', 'wrong-token-0123456789abcdef'), { code: 'invalid_key' })
   await assert.rejects(vendor.connectKey('u1', 'digitalocean', 'good-token-0123456789abcdef'), { code: 'invalid_request' }, 'an MCP cloud signs in on its own page')
   assert.deepEqual(await vendor.connectKey('u1', 'hetzner', 'good-token-0123456789abcdef'), { connected: true })
-  const listed = await vendor.connections('u1')
+  const listed = (await vendor.connections('u1')).filter((o) => ['digitalocean', 'ovhcloud', 'vultr', 'hetzner'].includes(o.value))
   assert.deepEqual(listed.map((o) => [o.value, o.connected, o.connectUrl ?? null]), [
     ['digitalocean', false, '/integrations?connect=digitalocean'],
     ['ovhcloud', false, '/integrations?connect=ovhcloud'],
@@ -476,7 +476,8 @@ test('the clouds vendor: a key is checked with one read, sealed, never shown; no
   saved.set('u1 https://mcp.us.ovhcloud.com/mcp', 'ovh-token')
   const ovh = await session.list({ provider: 'ovhcloud', regions: ['us'] })
   assert.deepEqual([ovh.ok, sessions, ovh.resources[0].region], [true, ['https://mcp.us.ovhcloud.com/mcp'], 'us'])
-  assert.deepEqual(await session.list({ provider: 'aws' }), { provider: 'aws', ok: false, error: 'unknown_provider' }, 'a later phase is not read yet')
+  assert.deepEqual(await session.list({ provider: 'aws' }), { provider: 'aws', ok: false, error: 'not_set_up' }, 'a registry cloud with no registry here is not read')
+  assert.deepEqual(await session.list({ provider: 'nimbus' }), { provider: 'nimbus', ok: false, error: 'unknown_provider' })
   await vendor.disconnect('u1', 'hetzner')
   assert.equal(saved.has('u1 https://api.hetzner.cloud/v1'), false)
 })

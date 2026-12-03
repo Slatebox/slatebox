@@ -6,7 +6,9 @@
 // servers are in addition"). What runs where: from a repository's infrastructure files (Terraform,
 // Kubernetes manifests, Helm charts, docker-compose, GitHub Actions deploy workflows, Dockerfiles), plus
 // the clouds a person connects (the live setting: DigitalOcean, OVHcloud and Vultr through their hosted
-// MCP servers, Hetzner through its API with a read-only token), which add what is actually running and
+// MCP servers, Hetzner, Linode and Scaleway with a read-only key, AWS through a read-only role, Google
+// Cloud and Azure through a read-only sign-in, Kubernetes through a read-only reporter in the cluster:
+// the provider registry, enterprise/server/infra), which add what is actually running and
 // mark drift. Read-only by design: it lists and describes, never changes anything; it writes nothing
 // outside Slatebox, and its slates open only for the people the project is shared with (never by
 // link alone, unlike the code recipe's). Browser-safe: data only (catalog.mjs reads it for the recipe picker).
@@ -93,7 +95,8 @@ export const manifest = Object.freeze({
   cost: Object.freeze({ class: 'medium', tokensPerRun: [0, 0], vendorCallsPerRun: [2, 120] }),
   install: {
     projectName: 'Living architecture: infrastructure',
-    picks: ['repos'],
+    // the repositories, then the clouds to compare them with (none is fine: Connect on each, right there)
+    picks: ['repos', 'live'],
     options: [],
     pickDefaults: { repos: 'all-if-at-most-max' },
     access: 'Reads infrastructure files (Terraform, Kubernetes, Helm, compose, GitHub Actions, Dockerfiles). Clouds you connect are only listed and described, never changed.',

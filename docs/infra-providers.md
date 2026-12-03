@@ -36,9 +36,35 @@ shape for each of them:
 Tokens and keys stay in the sealed vault; `ctx` passes straight to the provider and the registry
 never logs it or returns it.
 
-When wiring Kubernetes into the recipe, give the provider `ctx.snapshots =
-connections.snapshotsFor(ownerId)`: it answers only that person's live clusters, so a run can never
-draw someone else's cluster whatever connection id it is handed.
+Kubernetes runs get `ctx.snapshots = connections.snapshotsFor(ownerId)`: it answers only that
+person's live clusters, so a run can never draw someone else's cluster whatever connection id it is
+handed.
+
+## How the recipe uses them
+
+Living architecture: infrastructure reads these six next to DigitalOcean, OVHcloud, Vultr and Hetzner,
+through the same clouds vendor (`enterprise/server/recipes/vendors/clouds/`):
+
+- **Picker (settings and the install wizard's Choose step).** `recipes.pickerOptions` with
+  `infra-providers` answers one row per cloud, built from its registry card (summary, steps, links,
+  what it never does). A cloud whose owner setup is not done is listed switched off with a plain
+  sentence saying what it waits for (`OWNER_SETUP` in `enterprise/common/recipes/infra-providers.mjs`).
+- **Connect.** Linode and Scaleway: paste the key (`recipes.clouds.connect`, people only, no
+  idempotency record); it is checked with one GET and sealed (`infra:linode`, `infra:scaleway`). AWS:
+  Connect opens AWS's quick-create stack page for a fresh ExternalId; the person types the account number
+  and Slatebox takes the role once to check it (`infra:aws` keeps account, role name and ExternalId).
+  Kubernetes: "Connect a cluster" calls `infra.kubernetes.connect` and shows the one-line install.
+  Google Cloud and Azure have no connect page yet, so they stay off even after their owner setup.
+- **Runs.** Each scheduled run (every 6 hours), Run now and a push older than 30 minutes reads every
+  cloud the live setting names. A registry cloud goes through `inventoryAll`; its answer is reduced to
+  names and kinds (`registry-shape.mjs`). Nothing is called "In the repo, not running" when the run
+  could not show it: a provider in `partialProviders`, any list not read (steady refusals too), a
+  region not read (AWS reads us-east-1 when none is picked), or a Kubernetes workload (a manifest may
+  be for another cluster). A run that read only part of a cloud names nothing gone since the last read.
+  Kubernetes workloads are compared with the repositories' Deployments, StatefulSets, DaemonSets and
+  Helm charts; the cluster's own namespaces (`kube-*`, `*-system`) never count.
+- **The sweep.** Pasted keys and the AWS role are their own record: the hourly connectors sweep keeps
+  them (`credential-accounts.mjs` kind `infra`) until the person forgets them in the recipe's settings.
 
 ## Owner setup before it works live
 
@@ -51,10 +77,14 @@ draw someone else's cluster whatever connection id it is handed.
    sensitive-scope verification; then add the scope to `settings.connectors.google.verifiedScopes`.
    See the header of `enterprise/server/infra/gcp-connect.mjs`.
 3. **Entra API permission:** on the existing Microsoft sign-in app, add Azure Service Management
-   `user_impersonation` (delegated) and the connectors redirect address. See
-   [infra-azure.md](infra-azure.md).
+   `user_impersonation` (delegated) and the connectors redirect address, then set
+   `settings.infra.azure.enabled: true`. See [infra-azure.md](infra-azure.md).
 4. **Publish the Kubernetes reporter image:** build `ghcr.io/slatebox/k8s-reporter` for amd64 and
    arm64, push it, make the package public, and pin the digest in `manifest.mjs` and
    `chart/values.yaml`; then set `settings.infra.kubernetes.enabled`.
+
+Until each step is done, that cloud's Connect stays off in the recipe and its runs answer "not on
+here yet". Google Cloud and Azure also need their connect page (not built yet) before anyone can
+connect them; their runs and drift are wired and wait for the sign-in.
 
 Linode and Scaleway need nothing from the owner: the customer makes a read-only token.

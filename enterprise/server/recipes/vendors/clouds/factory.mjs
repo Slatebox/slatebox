@@ -6,22 +6,41 @@
 // (connectors-hand-off, set by enterprise/server/meteor.js). MCP sessions go through mcp-session.mjs (the
 // person's token bound to the server's own origin); Hetzner's API through a fetch that reaches
 // api.hetzner.cloud only, GET only. Until the integrations start, or with them off, a cloud answers
-// "connect it again", never a token from anywhere else.
+// "connect it again", never a token from anywhere else. The registry clouds (registry-clouds.mjs) borrow
+// the same vault and fetch, the server's settings (each one's owner setup) and the Kubernetes service
+// (infra/kubernetes, set at its start: kubernetes-hand-off.mjs).
+import { open } from '/server/metering/vault.mjs'
 import { recipeConnectors } from '../connectors-hand-off.mjs'
+import { kubernetesService } from '../../../infra/kubernetes/hand-off.mjs'
+import { createRegistryClouds } from './registry-clouds.mjs'
 import { listAllTools, withSession } from '../../../mcp-session.mjs'
 import { createCloudsVendor } from './index.mjs'
 
 const HETZNER_HOST = 'api.hetzner.cloud'
 const signInNeeded = () => Object.assign(new Error('Connect this cloud again.'), { name: 'SignInNeeded', code: 'needs_sign_in' })
 
-export function cloudsVendorFactory({ log = () => {} } = {}) {
+export function cloudsVendorFactory({ log = () => {}, settings = {}, master = null } = {}) {
   const found = () => recipeConnectors()
   const vault = () => {
     const c = found()
     if (!c?.vault || !c.clouds?.fetch) throw signInNeeded()
     return c.vault
   }
+  const registry = createRegistryClouds({
+    vault,
+    fetch: () => {
+      vault()
+      return found().clouds.fetch
+    },
+    settings: () => settings,
+    env: process.env,
+    master,
+    open,
+    kubernetes: kubernetesService,
+    log: (entry) => log({ ...entry }),
+  })
   return createCloudsVendor({
+    registry,
     tokenFor: (userId, address) => vault().tokenFor(userId, address),
     saveKey: (userId, address, token) => vault().save({ userId, address, resource: address, issuer: 'key', kind: 'key', tokens: { accessToken: token } }),
     removeKey: (userId, address) => vault().remove(userId, address),

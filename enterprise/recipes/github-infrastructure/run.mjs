@@ -29,6 +29,15 @@ function reposOf(trigger, config) {
   return all
 }
 
+// What changed in a cloud since its last answer, by resource id. A run that read only part of it (a cap, a
+// list that failed for a passing reason: the registry's partialProviders) names nothing gone.
+function liveChanges(before, after) {
+  if (!before?.ok || !after?.ok) return null
+  const was = new Set((before.resources || []).map((r) => r.id))
+  const now = new Set((after.resources || []).map((r) => r.id))
+  return { added: [...now].filter((id) => !was.has(id)).length, gone: after.partialRun || before.partialRun ? 0 : [...was].filter((id) => !now.has(id)).length }
+}
+
 const resourceKeys = (m) => (m?.resources || []).map((r) => r.key).sort().join('\n')
 
 /** What the connected clouds run, each provider's answer kept (live:<provider>) and reused while fresh on a push. */
@@ -39,7 +48,7 @@ async function readClouds(ctx, config, { fresh }) {
   const out = []
   for (const entry of wanted) {
     const kept = (await ctx.ledger.get(`live:${entry.provider}`)) ?? null
-    if (fresh && kept?.ok && ctx.now() - kept.at < LIVE_FRESH_MS && JSON.stringify(kept.regions || []) === JSON.stringify(entry.regions || [])) {
+    if (fresh && kept?.ok && ctx.now() - kept.at < LIVE_FRESH_MS && JSON.stringify(kept.asked ?? kept.regions ?? []) === JSON.stringify(entry.regions || [])) {
       out.push(kept)
       continue
     }
@@ -54,7 +63,8 @@ async function readClouds(ctx, config, { fresh }) {
       answer = { provider: entry.provider, ok: false, error: error?.code || 'unreachable' }
     }
     if (!answer?.ok) {
-      ctx.log('warn', 'cloud_unanswered', `${entry.provider}: ${answer?.error === 'sign_in_needed' ? 'connect it again in the recipe\'s settings' : 'no answer this run'}; nothing is marked as drift for it`)
+      const why = answer?.error === 'sign_in_needed' ? 'connect it again in the recipe\'s settings' : answer?.error === 'not_set_up' ? 'it is not on here yet' : 'no answer this run'
+      ctx.log('warn', 'cloud_unanswered', `${entry.provider}: ${why}; nothing is marked as drift for it`)
       out.push({ provider: entry.provider, ok: false, error: answer?.error || 'unreachable' })
       continue
     }
@@ -62,7 +72,14 @@ async function readClouds(ctx, config, { fresh }) {
     const all = answer.resources || []
     const keptNow = all.slice(0, LIVE_KEPT)
     const cut = all.slice(LIVE_KEPT).map((r) => r.kind)
-    const row = { provider: entry.provider, ok: true, at: ctx.now(), regions: entry.regions || [], kinds: answer.kinds || [], partial: [...new Set([...(answer.partial || []), ...cut])], resources: keptNow }
+    const row = {
+      provider: entry.provider, ok: true, at: ctx.now(), regions: answer.regions || entry.regions || [], kinds: answer.kinds || [], partial: [...new Set([...(answer.partial || []), ...cut])], resources: keptNow,
+      // asked for: the regions (kept apart from what a cloud read when none is picked), whether it reads only some, whether this run read only part
+      asked: entry.regions || [], ...(answer.regionScoped && { regionScoped: true }), ...((answer.partialRun || cut.length) && { partialRun: true }),
+    }
+    const changed = liveChanges(kept, row)
+    if (changed && (changed.added || changed.gone)) ctx.log('info', 'cloud_changed', `${entry.provider}: ${changed.added} new and ${changed.gone} gone since the last read${row.partialRun ? ' (only part of it was read this time, so nothing is called gone)' : ''}`)
+    for (const note of (answer.notes || []).slice(0, 3)) ctx.log('info', 'cloud_note', `${entry.provider}: ${`${note}`.slice(0, 200)}`)
     await ctx.ledger.upsert([{ key: `live:${entry.provider}`, kind: 'live', data: row }])
     out.push(row)
   }

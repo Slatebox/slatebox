@@ -9,8 +9,16 @@
 //              gallery's card, enterprise/common/gallery.mjs): only its list and get tools are ever called
 //   via 'key'  the provider's own API with a read-only token the person pastes once into Connect; it is
 //              sealed in the credentials vault and never shown back (Hetzner has no MCP server)
-// Later phases (AWS with IAM/SigV4, Google Cloud's OAuth without dynamic client registration, Azure,
-// Linode, Scaleway, a Kubernetes in-cluster helper) are listed with later: true: designed for, not offered.
+//              (also Linode: one personal access token; Scaleway: a read-only IAM application's access
+//              key, secret key and Project ID)
+//   via 'role'  AWS: a read-only role the person adds with AWS's own one-click stack, then their account number
+//   via 'oauth' Google Cloud and Azure: the person's own sign-in with a read-only scope
+//   via 'agent' Kubernetes: a small read-only reporter in the cluster that sends snapshots out
+// The last six are read through the provider registry (registry: true, enterprise/server/infra/registry.mjs).
+// One with setup: '<step>' needs a step by whoever runs this Slatebox (OWNER_SETUP, docs/infra-providers.md)
+// before Connect is offered; until then it is listed, switched off, saying what it waits for. Google Cloud
+// and Azure have no connect page yet (connectPage: false), so they stay off even once set up.
+// kinds: what a registry provider's run lists; a declared resource of another kind is never called missing.
 // Addresses verified on each provider's own site, 2026-12-03.
 
 export const INFRA_PROVIDERS = Object.freeze([
@@ -30,20 +38,64 @@ export const INFRA_PROVIDERS = Object.freeze([
   { id: 'vultr', name: 'Vultr', via: 'mcp', galleryId: 'vultr', address: 'https://mcp.vultr.com/mcp', tf: /^vultr_/, regions: [] },
   {
     id: 'hetzner', name: 'Hetzner Cloud', via: 'key', address: 'https://api.hetzner.cloud/v1', tf: /^hcloud_/, regions: ['fsn1', 'nbg1', 'hel1', 'ash', 'hil', 'sin'],
+    fields: [{ key: 'token', label: 'Read-only API token', secret: true }],
     keyHint: 'Paste a Hetzner Cloud API token with Read permission. It is kept sealed and never shown again.',
     keyLinks: [{ label: 'Make a read-only token (Hetzner Console › Security › API tokens)', href: 'https://docs.hetzner.com/cloud/api/getting-started/generating-api-token/' }],
   },
-  // later phases: designed for, not offered yet
-  { id: 'aws', name: 'AWS', via: 'later', later: true, tf: /^aws_/ },
-  { id: 'gcp', name: 'Google Cloud', via: 'later', later: true, tf: /^google_/ },
-  { id: 'azure', name: 'Azure', via: 'later', later: true, tf: /^azurerm_/ },
-  { id: 'linode', name: 'Akamai (Linode)', via: 'later', later: true, tf: /^linode_/ },
-  { id: 'scaleway', name: 'Scaleway', via: 'later', later: true, tf: /^scaleway_/ },
-  { id: 'kubernetes', name: 'Kubernetes', via: 'later', later: true, tf: /^kubernetes_/ },
+  // read through the provider registry (enterprise/server/infra)
+  {
+    id: 'aws', name: 'AWS', via: 'role', registry: true, setup: 'aws', tf: /^aws_/, address: 'infra:aws',
+    // a run reads only the regions named (us-east-1 when none is), so where a declared resource runs must be known
+    regionScoped: true, defaultRegions: ['us-east-1'],
+    regions: ['us-east-1', 'us-east-2', 'us-west-1', 'us-west-2', 'ca-central-1', 'eu-west-1', 'eu-west-2', 'eu-west-3', 'eu-central-1', 'eu-north-1', 'ap-south-1', 'ap-southeast-1', 'ap-southeast-2', 'ap-northeast-1', 'sa-east-1'],
+    kinds: ['server', 'network', 'firewall', 'loadbalancer', 'database', 'cache', 'bucket', 'domain', 'cdn', 'cluster', 'function', 'queue', 'app'],
+    fields: [{ key: 'accountId', label: 'Your 12-digit AWS account number' }],
+  },
+  {
+    id: 'gcp', name: 'Google Cloud', via: 'oauth', registry: true, setup: 'gcp', connectPage: false, tf: /^google_/, address: 'google://cloud', regions: [],
+    kinds: ['server', 'network', 'firewall', 'loadbalancer', 'database', 'cache', 'bucket', 'domain', 'cluster', 'function', 'queue', 'app'],
+  },
+  {
+    id: 'azure', name: 'Azure', via: 'oauth', registry: true, setup: 'azure', connectPage: false, tf: /^azurerm_/, address: 'infra:azure', regions: [],
+    kinds: ['server', 'network', 'firewall', 'loadbalancer', 'database', 'cache', 'bucket', 'domain', 'cdn', 'cluster', 'function', 'queue', 'app'],
+  },
+  {
+    id: 'linode', name: 'Akamai (Linode)', via: 'key', registry: true, tf: /^linode_/, address: 'infra:linode', regions: [],
+    kinds: ['server', 'cluster', 'loadbalancer', 'network', 'firewall', 'domain', 'database', 'bucket'],
+    fields: [{ key: 'token', label: 'Read-only personal access token', secret: true }],
+    keyHint: 'Make a personal access token with Read Only on Linodes, Kubernetes, NodeBalancers, VPCs, Domains, Firewalls, Databases and Object Storage, and No Access on the rest. It is kept sealed and never shown again.',
+    keyLinks: [{ label: 'Make a read-only token (Cloud Manager › API Tokens)', href: 'https://cloud.linode.com/profile/tokens' }],
+  },
+  {
+    id: 'scaleway', name: 'Scaleway', via: 'key', registry: true, tf: /^scaleway_/, address: 'infra:scaleway',
+    regions: ['fr-par', 'nl-ams', 'pl-waw'],
+    kinds: ['server', 'firewall', 'cluster', 'loadbalancer', 'network', 'database', 'cache', 'bucket', 'domain', 'app', 'function'],
+    fields: [{ key: 'accessKey', label: 'Access key' }, { key: 'secretKey', label: 'Secret key', secret: true }, { key: 'projectId', label: 'Project ID' }],
+    keyHint: 'Make an IAM application with read-only permission sets, give it an API key, and paste its access key, secret key and Project ID. They are kept sealed and never shown again.',
+    keyLinks: [{ label: 'Scaleway: make an API key', href: 'https://www.scaleway.com/en/docs/iam/how-to/create-api-keys/' }],
+  },
+  {
+    // a cluster's own reporter: only its workloads are compared, with the repositories' manifests and charts
+    id: 'kubernetes', name: 'Kubernetes', via: 'agent', registry: true, setup: 'kubernetes', tf: /^kubernetes_/, regions: [],
+    kinds: ['workload'],
+  },
 ].map((p) => Object.freeze(p)))
 
-/** The providers a person can connect now (the live setting's choices). */
-export const INFRA_PROVIDER_IDS = Object.freeze(INFRA_PROVIDERS.filter((p) => !p.later).map((p) => p.id))
+/** Every provider the live setting may name (whether Connect is on here is the server's to say: OWNER_SETUP). */
+export const INFRA_PROVIDER_IDS = Object.freeze(INFRA_PROVIDERS.map((p) => p.id))
+/** The providers read through the provider registry (enterprise/server/infra/registry.mjs). */
+export const REGISTRY_PROVIDER_IDS = Object.freeze(INFRA_PROVIDERS.filter((p) => p.registry).map((p) => p.id))
+/** Where a person's pasted cloud keys and connections are sealed (the connectors sweep keeps them: credential-accounts.mjs). */
+export const INFRA_KEY_ADDRESSES = Object.freeze(INFRA_PROVIDERS.filter((p) => ['key', 'role'].includes(p.via) || p.id === 'azure').map((p) => p.address))
+
+// The step whoever runs this Slatebox takes once before Connect is offered (docs/infra-providers.md), in plain words.
+export const OWNER_SETUP = Object.freeze({
+  aws: 'Not on yet: Slatebox needs its own AWS reader set up first.',
+  gcp: 'Not on yet: Google has to approve Slatebox for read-only Google Cloud access first.',
+  azure: 'Not on yet: Slatebox\'s Microsoft sign-in needs the Azure read permission added first.',
+  kubernetes: 'Not on yet: the cluster reporter has to be published first.',
+})
+export const NO_CONNECT_PAGE = 'Not on yet: its connect page is still being built.'
 export const infraProvider = (id) => INFRA_PROVIDERS.find((p) => p.id === id) || null
 /** The provider a Terraform resource type belongs to ("hcloud_server" → hetzner), or null. */
 export const providerOfType = (type) => INFRA_PROVIDERS.find((p) => p.tf?.test(`${type ?? ''}`))?.id ?? null
@@ -55,4 +107,4 @@ export function providerAddress(provider, region = null) {
 }
 
 // What a running resource is, across providers (the drift check compares these)
-export const RESOURCE_KINDS = Object.freeze(['server', 'cluster', 'database', 'cache', 'loadbalancer', 'volume', 'bucket', 'network', 'firewall', 'domain', 'app', 'function', 'registry', 'cdn', 'ip', 'queue'])
+export const RESOURCE_KINDS = Object.freeze(['server', 'cluster', 'database', 'cache', 'loadbalancer', 'volume', 'bucket', 'network', 'firewall', 'domain', 'app', 'function', 'registry', 'cdn', 'ip', 'queue', 'workload'])

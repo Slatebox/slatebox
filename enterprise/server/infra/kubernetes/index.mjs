@@ -7,6 +7,7 @@
 // is ../providers/kubernetes.mjs.
 import { kubernetesActions } from './actions.mjs'
 import { kubernetesRoutes } from './routes.mjs'
+import { setKubernetesService } from './hand-off.mjs'
 
 export const isKubernetesOn = (context) => context?.settings?.infra?.kubernetes?.enabled === true
 
@@ -27,6 +28,8 @@ export function registerInfraKubernetes(api, context) {
   api.onStartup(async () => {
     const { startKubernetes } = await import('./meteor.js')
     started = startKubernetes({ via: context.via })
+    // Living architecture: infrastructure reads each person's own clusters through it (hand-off.mjs)
+    setKubernetesService(started)
   })
   return { running: () => started }
 }

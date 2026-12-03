@@ -160,11 +160,14 @@ export function normalizeInventory(id, raw = {}, { maxResources = REGISTRY_LIMIT
   const capped = isCapped(raw.capped) || overCap > 0
   // partial: some of the estate was not read this run (a cap, or a list that failed for a passing reason)
   const partial = capped || someTransient(raw.errors) || someTransient(raw.skipped) || (Array.isArray(raw.incomplete) && raw.incomplete.length > 0)
+  // every list not read this run, steady refusals too (an area the role may not read): a caller that
+  // would call something missing must not where a list was not read at all
+  const gaps = [raw.errors, raw.skipped, raw.incomplete].reduce((n, x) => n + (Array.isArray(x) ? x.length : 0), 0)
   if (overCap) notes.push(`Stopped at ${maxResources} ${p.name} resources; ${overCap} more were not drawn.`)
   else if (isCapped(raw.capped)) notes.push(`${p.name} has more than one run reads; some of it was not drawn.`)
   if (unknownKinds) notes.push(`${unknownKinds} ${p.name} item${unknownKinds === 1 ? ' was' : 's were'} of a kind the slate does not draw yet.`)
   const { resources: _r, edges: _e, notes: _n, capped: detail, ...extra } = raw
-  return { provider: p.id, resources, edges, capped, partial, cappedDetail: detail ?? null, notes: notes.slice(0, REGISTRY_LIMITS.notes), extra }
+  return { provider: p.id, resources, edges, capped, partial, gaps, cappedDetail: detail ?? null, notes: notes.slice(0, REGISTRY_LIMITS.notes), extra }
 }
 
 /** Runs one provider's inventory. A failure is { error: { code, message } }, never a throw with the request in it. */
@@ -175,7 +178,7 @@ export async function runInventory(id, ctx, { regions, ...rest } = {}) {
   } catch (error) {
     const code = String(error?.code || 'provider_failed').slice(0, 60)
     const message = code === 'read_only' ? `Slatebox only reads ${p.name}.` : clip(error?.message || `${p.name} could not be read.`)
-    return { provider: p.id, resources: [], edges: [], capped: false, partial: true, cappedDetail: null, notes: [], extra: {}, error: { code, message } }
+    return { provider: p.id, resources: [], edges: [], capped: false, partial: true, gaps: 0, cappedDetail: null, notes: [], extra: {}, error: { code, message } }
   }
 }
 
@@ -201,7 +204,7 @@ export async function inventoryAll(connections = [], { maxResources = REGISTRY_L
     resources.push(...fresh)
     edges.push(...out.edges)
     if (out.partial) partialProviders.add(out.provider)
-    runs.push({ key, provider: out.provider, count: fresh.length, capped: out.capped, partial: out.partial, notes: out.notes, ...(out.error && { error: out.error }) })
+    runs.push({ key, provider: out.provider, count: fresh.length, capped: out.capped, partial: out.partial, gaps: out.gaps, notes: out.notes, ...(out.error && { error: out.error }) })
   }
   return { resources, edges, runs, partialProviders: [...partialProviders] }
 }

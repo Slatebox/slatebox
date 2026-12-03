@@ -14,10 +14,30 @@
 // "*-web", var.name as anything) or a block that makes any number (count, for_each); those claim what
 // they match, and a kind declared under a name we cannot read is never called "not in any repository".
 // What a cloud makes on its own for something declared (Kubernetes nodes, volumes and load balancers a
-// cluster asks for, a server's own primary IP: live.resources[].auto) is never drift either.
+// cluster asks for, a server's own primary IP: live.resources[].auto) is never drift either. A cloud read
+// only in some regions (live.regionScoped: AWS, Scaleway) never calls missing a declared resource whose
+// region the repository does not say.
+// Kubernetes (a connected cluster's reporter): its workloads are compared with the Deployments,
+// StatefulSets and DaemonSets the repositories' manifests declare, and the Helm charts they install
+// (a chart's workloads are named after it: "*<chart>*"). Only "Running, not in any repository": a manifest
+// may be for another cluster, so a workload is never called missing (the reader marks its kind partial).
 const norm = (name) => `${name ?? ''}`.toLowerCase().replace(/[^a-z0-9]+/g, '')
 const kindGroup = (kind) => (kind === 'cache' ? 'database' : kind)
 export const DRIFT_LIMITS = Object.freeze({ items: 80 })
+const WORKLOADS = new Set(['Deployment', 'StatefulSet', 'DaemonSet'])
+
+// What a repository runs in Kubernetes, as declared resources of the kubernetes provider: each workload
+// its manifests name, and each Helm chart it installs as a name pattern
+function k8sDeclared(m) {
+  const out = []
+  for (const c of m.clusters || []) {
+    for (const [ns, list] of Object.entries(c.namespaces || {})) {
+      for (const o of (list || []).filter((x) => WORKLOADS.has(x.kind))) out.push({ key: o.key, source: 'k8s', provider: 'kubernetes', kind: 'workload', name: o.name, ns, repo: m.repo, many: true, file: o.file ?? null })
+    }
+  }
+  for (const chart of m.charts || []) out.push({ key: `chart:${m.repo}:${chart.name}`, source: 'helm', provider: 'kubernetes', kind: 'workload', name: chart.name, namePattern: `*${chart.name}*`, repo: m.repo, file: chart.file ?? null })
+  return out
+}
 
 /**
  * models: the repositories' infrastructure models (model.mjs). live: [{ provider, ok, kinds: [kind],
@@ -30,6 +50,7 @@ export function findDrift(models, live) {
   const matched = new Map()
   const items = []
   const declared = models.flatMap((m) => (m.resources || []).filter((r) => r.source === 'tf' && checked.includes(r.provider)).map((r) => ({ ...r, repo: m.repo })))
+  if (checked.includes('kubernetes')) declared.push(...models.flatMap(k8sDeclared))
   const usedLive = new Set()
   // a name pattern ("*-web") as a test on names as norm() leaves them
   const patternOf = (d) => {
@@ -41,7 +62,7 @@ export function findDrift(models, live) {
     const kinds = new Set((l.kinds || []).map(kindGroup))
     const partial = new Set((l.partial || []).map(kindGroup))
     const regions = (l.regions || []).map((r) => `${r}`.toLowerCase())
-    const unseen = (d) => partial.has(kindGroup(d.kind)) || Boolean(regions.length && d.region && !regions.includes(`${d.region}`.toLowerCase()))
+    const unseen = (d) => partial.has(kindGroup(d.kind)) || Boolean(regions.length && (d.region ? !regions.includes(`${d.region}`.toLowerCase()) : l.regionScoped))
     const running = (l.resources || []).map((r, k) => ({ ...r, at: `${l.provider}#${k}` }))
     const anyName = new Set()
     for (const d of declared.filter((x) => x.provider === l.provider && kinds.has(kindGroup(x.kind)))) {
@@ -66,7 +87,7 @@ export function findDrift(models, live) {
       if (usedLive.has(r.at) || r.auto || anyName.has(kindGroup(r.kind))) continue
       // only what a diagram is about (a cloud's own default network is not drift)
       if (r.kind === 'network' && /default/i.test(r.name)) continue
-      items.push({ key: `drift:unmanaged:${l.provider}:${r.kind}:${norm(r.name) || r.id}`, type: 'unmanaged', provider: l.provider, kind: r.kind, name: r.name || r.id, region: r.region ?? null, id: r.id ?? null })
+      items.push({ key: `drift:unmanaged:${l.provider}:${r.kind}:${r.ns ? `${norm(r.ns)}/` : ''}${norm(r.name) || r.id}`, type: 'unmanaged', provider: l.provider, kind: r.kind, name: r.name || r.id, region: r.region ?? null, id: r.id ?? null, ...(r.ns && { ns: r.ns }) })
     }
   }
   const unique = items.filter((x, k, all) => all.findIndex((y) => y.key === x.key) === k)

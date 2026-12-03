@@ -20,9 +20,14 @@
 //   canva      canva://account  its canvaAccounts row (no integration row)
 //   vanta      vanta://documents   its vantaAccounts row (no integration row)
 //   evidence   evidence://<id>  its evidenceAccounts row, `${userId}:${id}` (a compliance tool)
+//   infra      infra:<cloud>, and Hetzner Cloud's API address
+//                               a cloud's read-only key or role the person pasted for Living architecture:
+//                               infrastructure (common/recipes/infra-providers.mjs INFRA_KEY_ADDRESSES); the
+//                               sealed key is the record: kept until they forget it in the recipe's settings
 // A kind not listed here is kept (never revoke on doubt) and named in the sweep's log line, so a new
 // native connector shows up there before anyone loses a connection to it.
 import { NATIVE_ADDRESSES } from '../common/gallery.mjs'
+import { INFRA_KEY_ADDRESSES } from '../common/recipes/infra-providers.mjs'
 
 export const LINEAR_ACCOUNT_ADDRESS = 'linear://workspace'
 export const MIRO_ACCOUNT_ADDRESS = 'miro://account'
@@ -35,6 +40,7 @@ export const GOOGLE_CLOUD_ADDRESS = 'google://cloud'
 /** The kind of sign-in an address is (see above): 'mcp', 'google', …, or 'unknown'. */
 export function credentialKind(address) {
   const value = typeof address === 'string' ? address : ''
+  if (INFRA_KEY_ADDRESSES.includes(value)) return 'infra'
   if (/^https?:\/\//i.test(value)) return 'mcp'
   if (value === NATIVE_ADDRESSES.googledrive) return 'google'
   if (value === NATIVE_ADDRESSES.slack) return 'slack'
@@ -70,6 +76,7 @@ export function createAccountRecords(accounts) {
     if (kind === 'canva') return accounts.canva ? Boolean(await accounts.canva.get(row.ownerId)) : null
     if (kind === 'classroom') return accounts.classroom ? Boolean(await accounts.classroom.get(row.ownerId)) : null
     if (kind === 'vanta') return Boolean(await accounts.vanta.get(row.ownerId))
+    if (kind === 'infra') return true
     if (kind === 'evidence') return Boolean(await accounts.evidence.get(row.ownerId, row.address.slice(EVIDENCE_PREFIX.length)))
     return null
   }

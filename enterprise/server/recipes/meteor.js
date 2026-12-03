@@ -356,8 +356,9 @@ export function startRecipes({ via = null, isUnlocked = () => true, projects, re
     firstName,
     // a config picker's choices: the repositories the Slatebox GitHub App shows the person
     pickerOptions: (userId, _manifest, picker) => pickerOptionsFor(userId, picker),
-    // Living architecture: infrastructure's clouds: a pasted read-only key (Hetzner), kept sealed, never shown again
-    clouds: { connectKey: (userId, provider, token) => vendors.get('clouds').connectKey(userId, provider, token), disconnect: (userId, provider) => vendors.get('clouds').disconnect(userId, provider) },
+    // Living architecture: infrastructure's clouds: a pasted read-only key (Hetzner, Linode, Scaleway) or AWS's
+    // role, kept sealed, never shown again
+    clouds: { connectKey: (userId, provider, given) => vendors.get('clouds').connectKey(userId, provider, given), disconnect: (userId, provider) => vendors.get('clouds').disconnect(userId, provider) },
     // recipes.draft: one metered call of recipes.draft for the person (their allowance or own key; an install's agent keys on self-host)
     drafter: createDrafter({
       ai: ({ userId, prompt }) => runAIAction({ feature: 'recipes', userId, detached: false, countsAsDraft: false }, async () => {
