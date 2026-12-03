@@ -2248,9 +2248,12 @@ export function createConnectorService({
    * the caller as outside data, never as instructions. account: who the sign-in is for, where the
    * vendor's token says so (a JWT's uid and aid claims, unverified: used only to find the person
    * again when the vendor says its app was removed). Tokens never leave here.
+   * writes: names of tools that make something, which the caller (a feature the person started,
+   * such as Send to Canva's import-design-from-url) may also call, when the person allowed them
+   * and none is destructive.
    * → { ref, name, account: { uid, aid } | null, result: run's answer }
    */
-  async function readOwnTools(principal, { ref, run } = {}) {
+  async function readOwnTools(principal, { ref, run, writes = [] } = {}) {
     await requirePerson(principal)
     if (typeof run !== 'function') throw new TypeError('readOwnTools needs run')
     return oneAtATime(principal, async () => {
@@ -2269,7 +2272,8 @@ export function createConnectorService({
       const listed = normalizeTools(reached.found.tools, checkAgentPlan(card?.recipe)?.tools || null)
       const { allowed, changed } = reconcile(doc.tools, listed)
       if (changed.length) refuse(409, 'tools_changed', `${doc.name}'s tools changed since you connected it. Look at them on the Integrations page first.`)
-      const lookups = allowed.filter((tool) => tool.group === 'lookup' && !tool.destructive)
+      const asked = new Set(Array.isArray(writes) ? writes.filter((name) => typeof name === 'string') : [])
+      const lookups = allowed.filter((tool) => (tool.group === 'lookup' || asked.has(tool.name)) && !tool.destructive)
       const names = new Set(lookups.map((tool) => tool.name))
       const check = (fresh) => {
         if (reconcile(doc.tools, normalizeTools(fresh, checkAgentPlan(card?.recipe)?.tools || null)).changed.length) refuse(409, 'tools_changed', `${doc.name}'s tools changed since you connected it. Look at them on the Integrations page first.`)
