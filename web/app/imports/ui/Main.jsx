@@ -87,6 +87,7 @@ import usePhoneView from './common/usePhoneView'
 import MovedBanner from './components/selfhost/MovedBanner'
 import ProjectsNav from './components/projects/ProjectsNav'
 import { HeaderTeamSwitcher } from './components/teams/TeamSwitcher'
+import { educationActive } from '../api/education/entitlement.mjs'
 // logo color: #0F4C75
 const shrunkDrawerWidth = '50px !important'
 
@@ -268,8 +269,10 @@ export default function Main() {
   // menu the header's ≡ opens. A guest is offered only what a guest can use.
   const signedIn = Boolean(loadedUser && !loadedUser.isAnonymous)
   const guest = Boolean(loadedUser?.isAnonymous)
-  const team = loadedUser?.isEducationCertified ? 'classroom' : 'team'
-  const Team = loadedUser?.isEducationCertified ? 'Classroom' : 'Team'
+  // a verified teacher or staff member (free Slatebox Pro for education) calls their team a classroom
+  const teaching = educationActive(loadedUser?.education)
+  const team = teaching ? 'classroom' : 'team'
+  const Team = teaching ? 'Classroom' : 'Team'
   const drawerItems = [
     {
       // Slates are made on a computer or tablet; a phone views them (phoneView.mjs).

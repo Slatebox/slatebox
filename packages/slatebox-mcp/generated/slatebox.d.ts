@@ -3,14 +3,17 @@
 // The global `slatebox` inside an exec script. Every method takes one object.
 
 declare namespace slatebox.account {
-  /** Account. Your name, address and whether it is verified, team and claims, AI drafting access, what is included this month (ai.included, null on a server with no meter), the agent requests left today in the daily allowance and when it starts again (ai.agentAllowance: left, perDay, resetsAt; null with no meter or with the included amount), whether you have Slatebox Pro (ai.pro, null without it), the token you called with, and the addresses where you change what a token may not (profile, and Credits for Slatebox Pro and top-ups). Getting Pro or topping up is done by a person in the app, never through a token: links.pay opens Credits with its pay sheet (Get Pro, or Your Pro once they have it) and links.topUp opens a top-up there. Education is null on a self-hosted instance. */
+  /** Account. Your name, address and whether it is verified, team and claims, AI drafting access, what is included this month (ai.included, null on a server with no meter), the agent requests left today in the daily allowance and when it starts again (ai.agentAllowance: left, perDay, resetsAt; null with no meter or with the included amount), whether you have Slatebox Pro (ai.pro, null without it), the token you called with, and the addresses where you change what a token may not (profile, and Credits for Slatebox Pro and top-ups). Getting Pro or topping up is done by a person in the app, never through a token: links.pay opens Credits with its pay sheet (Get Pro, or Your Pro once they have it) and links.topUp opens a top-up there. A verified teacher or staff member has everything in Slatebox Pro at no cost (educator.active): their links carry no pay or top-up, and past the month's amount only their own key works. education is null on a self-hosted instance, and educator.available is false there. */
   function get(input: Record<string, unknown>): Promise<{
     id: string;
     name: string;
     email?: string | null;
     emailVerified?: boolean;
     team?: Record<string, unknown> | null;
+    /** Kept for older clients: certified while educator.active, requested while a check is pending or in review. */
     education?: "none" | "requested" | "certified" | null;
+    /** Slatebox Pro at no cost for verified teachers and staff: available (false on a self-hosted instance), status (none, pending, review, verified, denied, revoked, lapsed), active, track (k12 or higher-ed), domain (the school's), source, verifiedOn, renewsBy, inGrace, and allowance (pro while active). */
+    educator?: Record<string, unknown>;
     ai: Record<string, unknown>;
     token?: Record<string, unknown> | null;
     links: Record<string, unknown>;
@@ -182,10 +185,10 @@ declare namespace slatebox.ai.bindings {
 declare namespace slatebox.ai.bindings {
   /** Set AI bindings. Sets which model each named part of Slatebox uses: use model (a model id from the Models list, <provider>:<model>), default (the default model), or off (that part answers "turned off by your administrator"). With use model, fallback names a second model the part asks once when its own fails. A model that cannot do what the part needs is refused. Only the rows that change are written, each with its own line in the change history; note is optional. Every server picks it up within seconds. Administrators only. @scope ai:admin @confirm @idempotent */
   function set(input: {
-    /** (1–34 items) */
+    /** (1–35 items) */
     changes: Array<{
       /** The part of Slatebox, for example shape or agent.slatebox; default is everything not set. */
-      surface: "default" | "chat" | "chat.route" | "generation" | "presentation" | "walkthrough" | "vision" | "vision.diagram" | "images" | "infographic" | "infographic.critique" | "images.accent" | "shape" | "workshop" | "workshop.draft" | "canvas" | "agent.slatebox" | "library" | "connectors" | "projects.organize" | "recipes" | "recipes.architecture" | "interview" | "personal.suggest" | "profile.sources" | "profile.import" | "start.interview" | "voice" | "voice.chat" | "voice.interview" | "call.listen" | "call.build" | "walkthrough.listen" | "eval";
+      surface: "default" | "chat" | "chat.route" | "generation" | "presentation" | "walkthrough" | "vision" | "vision.diagram" | "images" | "infographic" | "infographic.critique" | "images.accent" | "shape" | "workshop" | "workshop.draft" | "canvas" | "agent.slatebox" | "library" | "connectors" | "projects.organize" | "learn" | "recipes" | "recipes.architecture" | "interview" | "personal.suggest" | "profile.sources" | "profile.import" | "start.interview" | "voice" | "voice.chat" | "voice.interview" | "call.listen" | "call.build" | "walkthrough.listen" | "eval";
       use: "default" | "model" | "off";
       /** With use model: <provider>:<model>. (at most 260 characters) */
       model?: string;
@@ -288,9 +291,9 @@ declare namespace slatebox.ai.control {
   function reset(input: {
     target: "binding" | "bindings" | "prompt" | "prompts" | "all";
     /** For target binding: the part of Slatebox. */
-    surface?: "default" | "chat" | "chat.route" | "generation" | "presentation" | "walkthrough" | "vision" | "vision.diagram" | "images" | "infographic" | "infographic.critique" | "images.accent" | "shape" | "workshop" | "workshop.draft" | "canvas" | "agent.slatebox" | "library" | "connectors" | "projects.organize" | "recipes" | "recipes.architecture" | "interview" | "personal.suggest" | "profile.sources" | "profile.import" | "start.interview" | "voice" | "voice.chat" | "voice.interview" | "call.listen" | "call.build" | "walkthrough.listen" | "eval";
+    surface?: "default" | "chat" | "chat.route" | "generation" | "presentation" | "walkthrough" | "vision" | "vision.diagram" | "images" | "infographic" | "infographic.critique" | "images.accent" | "shape" | "workshop" | "workshop.draft" | "canvas" | "agent.slatebox" | "library" | "connectors" | "projects.organize" | "learn" | "recipes" | "recipes.architecture" | "interview" | "personal.suggest" | "profile.sources" | "profile.import" | "start.interview" | "voice" | "voice.chat" | "voice.interview" | "call.listen" | "call.build" | "walkthrough.listen" | "eval";
     /** For target prompt: the prompt. */
-    promptId?: "shape.system" | "shape.user" | "shape.retry" | "tool.propose_shapes" | "workshop.map.system" | "workshop.lane.system" | "workshop.chat.retry" | "tool.propose_map_edits" | "tool.propose_workshop_edits" | "workshop.draft.system" | "workshop.draft.component" | "workshop.draft.grid" | "workshop.draft.map" | "workshop.draft.release" | "workshop.draft.rules" | "workshop.draft.retry" | "workshop.draft.repair" | "tool.draft_workshop" | "tool.draft_component" | "tool.draft_grid" | "tool.draft_concept_map" | "tool.draft_release_plan" | "tool.revise_workshop_rules" | "exec.chat.system" | "exec.chat.fix" | "exec.chat.retry" | "agent.request.notes" | "presentation.segments" | "presentation.art" | "presentation.system" | "presentation.system.dynamic" | "presentation.system.slides" | "presentation.system.template" | "presentation.slate" | "presentation.user" | "presentation.brief" | "presentation.refine" | "tool.create-presentation" | "tool.create-presentation.image-query" | "tool.create-presentation.image-prompt" | "tool.create-presentation.image-why" | "library.refine.system" | "library.refine.request" | "library.refine.retry" | "tool.propose_library_refinement" | "connectors.plan.system" | "connectors.plan.writes" | "connectors.plan.next" | "connectors.plan.tool" | "connectors.layout.system" | "connectors.layout.budget" | "connectors.layout.tool" | "connectors.recipe.github" | "connectors.recipe.linear" | "connectors.recipe.huggingface" | "connectors.recipe.deepwiki" | "connectors.recipe.context7" | "connectors.recipe.wolfram" | "connectors.recipe.firecrawl" | "connectors.recipe.exa" | "connectors.recipe.notion" | "connectors.recipe.atlassian" | "connectors.recipe.slack" | "connectors.recipe.granola" | "connectors.recipe.asana" | "connectors.recipe.monday" | "connectors.recipe.clickup" | "connectors.recipe.trello" | "connectors.recipe.airtable" | "connectors.recipe.zapier" | "connectors.recipe.hubspot" | "connectors.recipe.stripe" | "connectors.recipe.posthog" | "connectors.recipe.sentry" | "connectors.recipe.gitlab" | "connectors.recipe.vercel" | "connectors.recipe.netlify" | "connectors.recipe.supabase" | "connectors.recipe.neon" | "connectors.recipe.cloudflare" | "connectors.recipe.datadog" | "connectors.recipe.pagerduty" | "connectors.recipe.postman" | "connectors.recipe.replit" | "connectors.recipe.lovable" | "connectors.recipe.v0" | "connectors.recipe.figma" | "connectors.recipe.miroboard" | "connectors.recipe.canva" | "connectors.recipe.lucid" | "connectors.recipe.whimsical" | "connectors.recipe.webflow" | "connectors.recipe.framer" | "connectors.recipe.gamma" | "connectors.recipe.pitch" | "connectors.recipe.wix" | "connectors.recipe.adobeaem" | "connectors.recipe.adobefirefly" | "connectors.recipe.microsoft365" | "connectors.recipe.gmail" | "connectors.recipe.googlecalendar" | "connectors.recipe.googledocs" | "connectors.recipe.googlesheets" | "connectors.recipe.googlechat" | "connectors.recipe.dropbox" | "connectors.recipe.dropboxdash" | "connectors.recipe.box" | "connectors.recipe.zoom" | "connectors.recipe.calendly" | "connectors.recipe.todoist" | "connectors.recipe.coda" | "connectors.recipe.make" | "connectors.recipe.salesforce" | "connectors.recipe.intercom" | "connectors.recipe.typeform" | "connectors.recipe.attio" | "connectors.recipe.pipedrive" | "connectors.recipe.apollo" | "connectors.recipe.square" | "connectors.recipe.paypal" | "connectors.recipe.microsoftlearn" | "connectors.recipe.cloudflaredocs" | "connectors.recipe.jina" | "connectors.recipe.parallel" | "interview.system" | "interview.opening" | "interview.retry" | "tool.remember" | "personal.suggest.system" | "personal.suggest.ask" | "personal.suggest.retry" | "tool.suggest_ideas" | "workshop.draft.personal" | "voice.chat.system" | "voice.chat.opening" | "voice.interview.system" | "voice.interview.opening" | "tool.send_to_slatebox" | "voice.tool-failed" | "voice.answer" | "voice.answer.none" | "voice.answer.discarded" | "voice.answer.unconfirmed" | "voice.answer.empty" | "voice.answer.busy" | "voice.late-answer" | "voice.resume" | "profile.sources.facts" | "profile.sources.sample" | "profile.sources.retry" | "profile.sources.tool" | "profile.import.facts" | "profile.import.sample" | "profile.import.retry" | "profile.import.tool" | "start.interview.system" | "start.interview.plan" | "start.interview.retry" | "tool.ask" | "tool.propose_plan" | "start.talk.system" | "start.interview.first" | "start.talk.plan" | "tool.talk_ask" | "tool.talk_plan" | "workshop.draft.tile" | "recipes.system" | "recipes.ledger" | "recipes.slack-digest.summary" | "recipes.slack-concepts.clusters" | "recipes.github-architecture.architecture_system" | "recipes.github-architecture.architecture_container" | "recipes.github-architecture.architecture_modules" | "recipes.github-pr-impact.pr_summary" | "recipes.linear-roadmap.roadmap_week" | "recipes.google-sheet-board.columns" | "recipes.google-design-doc.draft" | "recipes.webhook-render.text" | "recipes.draft" | "recipes.custom.shape" | "call.system" | "call.build" | "call.recap" | "call.steer" | "projects.organize.system" | "projects.organize.user" | "projects.organize.wish" | "tool.propose_organization" | "vision.diagram.system" | "vision.diagram.picture" | "vision.diagram.document" | "vision.diagram.draft" | "vision.diagram.wish" | "tool.draw_diagram" | "walkthrough.summary.system" | "walkthrough.summary.user" | "tool.name_walkthrough" | "infographic.facts" | "infographic.sources" | "infographic.plan" | "infographic.plan.facts" | "infographic.retry" | "infographic.edit" | "infographic.edit.request" | "tool.record_facts" | "tool.plan_infographic" | "tool.edit_infographic" | "infographic.critique" | "tool.critique_infographic" | "images.accent.hero";
+    promptId?: "shape.system" | "shape.user" | "shape.retry" | "tool.propose_shapes" | "workshop.map.system" | "workshop.lane.system" | "workshop.chat.retry" | "tool.propose_map_edits" | "tool.propose_workshop_edits" | "workshop.draft.system" | "workshop.draft.component" | "workshop.draft.grid" | "workshop.draft.map" | "workshop.draft.release" | "workshop.draft.rules" | "workshop.draft.retry" | "workshop.draft.repair" | "tool.draft_workshop" | "tool.draft_component" | "tool.draft_grid" | "tool.draft_concept_map" | "tool.draft_release_plan" | "tool.revise_workshop_rules" | "exec.chat.system" | "exec.chat.fix" | "exec.chat.retry" | "agent.request.notes" | "presentation.segments" | "presentation.art" | "presentation.system" | "presentation.system.dynamic" | "presentation.system.slides" | "presentation.system.template" | "presentation.slate" | "presentation.user" | "presentation.brief" | "presentation.refine" | "tool.create-presentation" | "tool.create-presentation.image-query" | "tool.create-presentation.image-prompt" | "tool.create-presentation.image-why" | "library.refine.system" | "library.refine.request" | "library.refine.retry" | "tool.propose_library_refinement" | "connectors.plan.system" | "connectors.plan.writes" | "connectors.plan.next" | "connectors.plan.tool" | "connectors.layout.system" | "connectors.layout.budget" | "connectors.layout.tool" | "connectors.recipe.github" | "connectors.recipe.linear" | "connectors.recipe.huggingface" | "connectors.recipe.deepwiki" | "connectors.recipe.context7" | "connectors.recipe.wolfram" | "connectors.recipe.firecrawl" | "connectors.recipe.exa" | "connectors.recipe.notion" | "connectors.recipe.atlassian" | "connectors.recipe.slack" | "connectors.recipe.granola" | "connectors.recipe.asana" | "connectors.recipe.monday" | "connectors.recipe.clickup" | "connectors.recipe.trello" | "connectors.recipe.airtable" | "connectors.recipe.zapier" | "connectors.recipe.hubspot" | "connectors.recipe.stripe" | "connectors.recipe.posthog" | "connectors.recipe.sentry" | "connectors.recipe.gitlab" | "connectors.recipe.vercel" | "connectors.recipe.netlify" | "connectors.recipe.supabase" | "connectors.recipe.neon" | "connectors.recipe.cloudflare" | "connectors.recipe.datadog" | "connectors.recipe.pagerduty" | "connectors.recipe.postman" | "connectors.recipe.replit" | "connectors.recipe.lovable" | "connectors.recipe.v0" | "connectors.recipe.figma" | "connectors.recipe.miroboard" | "connectors.recipe.canva" | "connectors.recipe.lucid" | "connectors.recipe.whimsical" | "connectors.recipe.webflow" | "connectors.recipe.framer" | "connectors.recipe.gamma" | "connectors.recipe.pitch" | "connectors.recipe.wix" | "connectors.recipe.adobeaem" | "connectors.recipe.adobefirefly" | "connectors.recipe.microsoft365" | "connectors.recipe.gmail" | "connectors.recipe.googlecalendar" | "connectors.recipe.googledocs" | "connectors.recipe.googlesheets" | "connectors.recipe.googlechat" | "connectors.recipe.dropbox" | "connectors.recipe.dropboxdash" | "connectors.recipe.box" | "connectors.recipe.zoom" | "connectors.recipe.calendly" | "connectors.recipe.todoist" | "connectors.recipe.coda" | "connectors.recipe.make" | "connectors.recipe.salesforce" | "connectors.recipe.intercom" | "connectors.recipe.typeform" | "connectors.recipe.attio" | "connectors.recipe.pipedrive" | "connectors.recipe.apollo" | "connectors.recipe.square" | "connectors.recipe.paypal" | "connectors.recipe.microsoftlearn" | "connectors.recipe.cloudflaredocs" | "connectors.recipe.jina" | "connectors.recipe.parallel" | "interview.system" | "interview.opening" | "interview.retry" | "tool.remember" | "personal.suggest.system" | "personal.suggest.ask" | "personal.suggest.retry" | "tool.suggest_ideas" | "workshop.draft.personal" | "voice.chat.system" | "voice.chat.opening" | "voice.interview.system" | "voice.interview.opening" | "tool.send_to_slatebox" | "voice.tool-failed" | "voice.answer" | "voice.answer.none" | "voice.answer.discarded" | "voice.answer.unconfirmed" | "voice.answer.empty" | "voice.answer.busy" | "voice.late-answer" | "voice.resume" | "profile.sources.facts" | "profile.sources.sample" | "profile.sources.retry" | "profile.sources.tool" | "profile.import.facts" | "profile.import.sample" | "profile.import.retry" | "profile.import.tool" | "start.interview.system" | "start.interview.plan" | "start.interview.retry" | "tool.ask" | "tool.propose_plan" | "start.talk.system" | "start.interview.first" | "start.talk.plan" | "tool.talk_ask" | "tool.talk_plan" | "workshop.draft.tile" | "recipes.system" | "recipes.ledger" | "recipes.slack-digest.summary" | "recipes.slack-concepts.clusters" | "recipes.github-architecture.architecture_system" | "recipes.github-architecture.architecture_container" | "recipes.github-architecture.architecture_modules" | "recipes.github-pr-impact.pr_summary" | "recipes.linear-roadmap.roadmap_week" | "recipes.google-sheet-board.columns" | "recipes.google-design-doc.draft" | "recipes.webhook-render.text" | "recipes.draft" | "recipes.custom.shape" | "call.system" | "call.build" | "call.recap" | "call.steer" | "projects.organize.system" | "projects.organize.user" | "projects.organize.wish" | "tool.propose_organization" | "vision.diagram.system" | "vision.diagram.picture" | "vision.diagram.document" | "vision.diagram.draft" | "vision.diagram.wish" | "tool.draw_diagram" | "walkthrough.summary.system" | "walkthrough.summary.user" | "tool.name_walkthrough" | "infographic.facts" | "infographic.sources" | "infographic.plan" | "infographic.plan.facts" | "infographic.retry" | "infographic.edit" | "infographic.edit.request" | "tool.record_facts" | "tool.plan_infographic" | "tool.edit_infographic" | "infographic.critique" | "tool.critique_infographic" | "images.accent.hero" | "learn.outline.system" | "learn.outline.user" | "learn.outline.source" | "tool.propose_course_outline" | "learn.step.system" | "learn.step.user" | "learn.step.feedback" | "tool.draft_course_step";
     /** (1–500 characters) */
     reason: string;
   }): Promise<({
@@ -444,7 +447,7 @@ declare namespace slatebox.ai.prompts {
   /** AI prompt. Returns one prompt: the built-in text (version 0), the text served now and where it comes from, every saved version newest first with its author, note and eval results, the values it may use, and the samples a test run can send. Administrators only. @scope ai:admin:read */
   function get(input: {
     /** The prompt, for example shape.system. */
-    id: "shape.system" | "shape.user" | "shape.retry" | "tool.propose_shapes" | "workshop.map.system" | "workshop.lane.system" | "workshop.chat.retry" | "tool.propose_map_edits" | "tool.propose_workshop_edits" | "workshop.draft.system" | "workshop.draft.component" | "workshop.draft.grid" | "workshop.draft.map" | "workshop.draft.release" | "workshop.draft.rules" | "workshop.draft.retry" | "workshop.draft.repair" | "tool.draft_workshop" | "tool.draft_component" | "tool.draft_grid" | "tool.draft_concept_map" | "tool.draft_release_plan" | "tool.revise_workshop_rules" | "exec.chat.system" | "exec.chat.fix" | "exec.chat.retry" | "agent.request.notes" | "presentation.segments" | "presentation.art" | "presentation.system" | "presentation.system.dynamic" | "presentation.system.slides" | "presentation.system.template" | "presentation.slate" | "presentation.user" | "presentation.brief" | "presentation.refine" | "tool.create-presentation" | "tool.create-presentation.image-query" | "tool.create-presentation.image-prompt" | "tool.create-presentation.image-why" | "library.refine.system" | "library.refine.request" | "library.refine.retry" | "tool.propose_library_refinement" | "connectors.plan.system" | "connectors.plan.writes" | "connectors.plan.next" | "connectors.plan.tool" | "connectors.layout.system" | "connectors.layout.budget" | "connectors.layout.tool" | "connectors.recipe.github" | "connectors.recipe.linear" | "connectors.recipe.huggingface" | "connectors.recipe.deepwiki" | "connectors.recipe.context7" | "connectors.recipe.wolfram" | "connectors.recipe.firecrawl" | "connectors.recipe.exa" | "connectors.recipe.notion" | "connectors.recipe.atlassian" | "connectors.recipe.slack" | "connectors.recipe.granola" | "connectors.recipe.asana" | "connectors.recipe.monday" | "connectors.recipe.clickup" | "connectors.recipe.trello" | "connectors.recipe.airtable" | "connectors.recipe.zapier" | "connectors.recipe.hubspot" | "connectors.recipe.stripe" | "connectors.recipe.posthog" | "connectors.recipe.sentry" | "connectors.recipe.gitlab" | "connectors.recipe.vercel" | "connectors.recipe.netlify" | "connectors.recipe.supabase" | "connectors.recipe.neon" | "connectors.recipe.cloudflare" | "connectors.recipe.datadog" | "connectors.recipe.pagerduty" | "connectors.recipe.postman" | "connectors.recipe.replit" | "connectors.recipe.lovable" | "connectors.recipe.v0" | "connectors.recipe.figma" | "connectors.recipe.miroboard" | "connectors.recipe.canva" | "connectors.recipe.lucid" | "connectors.recipe.whimsical" | "connectors.recipe.webflow" | "connectors.recipe.framer" | "connectors.recipe.gamma" | "connectors.recipe.pitch" | "connectors.recipe.wix" | "connectors.recipe.adobeaem" | "connectors.recipe.adobefirefly" | "connectors.recipe.microsoft365" | "connectors.recipe.gmail" | "connectors.recipe.googlecalendar" | "connectors.recipe.googledocs" | "connectors.recipe.googlesheets" | "connectors.recipe.googlechat" | "connectors.recipe.dropbox" | "connectors.recipe.dropboxdash" | "connectors.recipe.box" | "connectors.recipe.zoom" | "connectors.recipe.calendly" | "connectors.recipe.todoist" | "connectors.recipe.coda" | "connectors.recipe.make" | "connectors.recipe.salesforce" | "connectors.recipe.intercom" | "connectors.recipe.typeform" | "connectors.recipe.attio" | "connectors.recipe.pipedrive" | "connectors.recipe.apollo" | "connectors.recipe.square" | "connectors.recipe.paypal" | "connectors.recipe.microsoftlearn" | "connectors.recipe.cloudflaredocs" | "connectors.recipe.jina" | "connectors.recipe.parallel" | "interview.system" | "interview.opening" | "interview.retry" | "tool.remember" | "personal.suggest.system" | "personal.suggest.ask" | "personal.suggest.retry" | "tool.suggest_ideas" | "workshop.draft.personal" | "voice.chat.system" | "voice.chat.opening" | "voice.interview.system" | "voice.interview.opening" | "tool.send_to_slatebox" | "voice.tool-failed" | "voice.answer" | "voice.answer.none" | "voice.answer.discarded" | "voice.answer.unconfirmed" | "voice.answer.empty" | "voice.answer.busy" | "voice.late-answer" | "voice.resume" | "profile.sources.facts" | "profile.sources.sample" | "profile.sources.retry" | "profile.sources.tool" | "profile.import.facts" | "profile.import.sample" | "profile.import.retry" | "profile.import.tool" | "start.interview.system" | "start.interview.plan" | "start.interview.retry" | "tool.ask" | "tool.propose_plan" | "start.talk.system" | "start.interview.first" | "start.talk.plan" | "tool.talk_ask" | "tool.talk_plan" | "workshop.draft.tile" | "recipes.system" | "recipes.ledger" | "recipes.slack-digest.summary" | "recipes.slack-concepts.clusters" | "recipes.github-architecture.architecture_system" | "recipes.github-architecture.architecture_container" | "recipes.github-architecture.architecture_modules" | "recipes.github-pr-impact.pr_summary" | "recipes.linear-roadmap.roadmap_week" | "recipes.google-sheet-board.columns" | "recipes.google-design-doc.draft" | "recipes.webhook-render.text" | "recipes.draft" | "recipes.custom.shape" | "call.system" | "call.build" | "call.recap" | "call.steer" | "projects.organize.system" | "projects.organize.user" | "projects.organize.wish" | "tool.propose_organization" | "vision.diagram.system" | "vision.diagram.picture" | "vision.diagram.document" | "vision.diagram.draft" | "vision.diagram.wish" | "tool.draw_diagram" | "walkthrough.summary.system" | "walkthrough.summary.user" | "tool.name_walkthrough" | "infographic.facts" | "infographic.sources" | "infographic.plan" | "infographic.plan.facts" | "infographic.retry" | "infographic.edit" | "infographic.edit.request" | "tool.record_facts" | "tool.plan_infographic" | "tool.edit_infographic" | "infographic.critique" | "tool.critique_infographic" | "images.accent.hero";
+    id: "shape.system" | "shape.user" | "shape.retry" | "tool.propose_shapes" | "workshop.map.system" | "workshop.lane.system" | "workshop.chat.retry" | "tool.propose_map_edits" | "tool.propose_workshop_edits" | "workshop.draft.system" | "workshop.draft.component" | "workshop.draft.grid" | "workshop.draft.map" | "workshop.draft.release" | "workshop.draft.rules" | "workshop.draft.retry" | "workshop.draft.repair" | "tool.draft_workshop" | "tool.draft_component" | "tool.draft_grid" | "tool.draft_concept_map" | "tool.draft_release_plan" | "tool.revise_workshop_rules" | "exec.chat.system" | "exec.chat.fix" | "exec.chat.retry" | "agent.request.notes" | "presentation.segments" | "presentation.art" | "presentation.system" | "presentation.system.dynamic" | "presentation.system.slides" | "presentation.system.template" | "presentation.slate" | "presentation.user" | "presentation.brief" | "presentation.refine" | "tool.create-presentation" | "tool.create-presentation.image-query" | "tool.create-presentation.image-prompt" | "tool.create-presentation.image-why" | "library.refine.system" | "library.refine.request" | "library.refine.retry" | "tool.propose_library_refinement" | "connectors.plan.system" | "connectors.plan.writes" | "connectors.plan.next" | "connectors.plan.tool" | "connectors.layout.system" | "connectors.layout.budget" | "connectors.layout.tool" | "connectors.recipe.github" | "connectors.recipe.linear" | "connectors.recipe.huggingface" | "connectors.recipe.deepwiki" | "connectors.recipe.context7" | "connectors.recipe.wolfram" | "connectors.recipe.firecrawl" | "connectors.recipe.exa" | "connectors.recipe.notion" | "connectors.recipe.atlassian" | "connectors.recipe.slack" | "connectors.recipe.granola" | "connectors.recipe.asana" | "connectors.recipe.monday" | "connectors.recipe.clickup" | "connectors.recipe.trello" | "connectors.recipe.airtable" | "connectors.recipe.zapier" | "connectors.recipe.hubspot" | "connectors.recipe.stripe" | "connectors.recipe.posthog" | "connectors.recipe.sentry" | "connectors.recipe.gitlab" | "connectors.recipe.vercel" | "connectors.recipe.netlify" | "connectors.recipe.supabase" | "connectors.recipe.neon" | "connectors.recipe.cloudflare" | "connectors.recipe.datadog" | "connectors.recipe.pagerduty" | "connectors.recipe.postman" | "connectors.recipe.replit" | "connectors.recipe.lovable" | "connectors.recipe.v0" | "connectors.recipe.figma" | "connectors.recipe.miroboard" | "connectors.recipe.canva" | "connectors.recipe.lucid" | "connectors.recipe.whimsical" | "connectors.recipe.webflow" | "connectors.recipe.framer" | "connectors.recipe.gamma" | "connectors.recipe.pitch" | "connectors.recipe.wix" | "connectors.recipe.adobeaem" | "connectors.recipe.adobefirefly" | "connectors.recipe.microsoft365" | "connectors.recipe.gmail" | "connectors.recipe.googlecalendar" | "connectors.recipe.googledocs" | "connectors.recipe.googlesheets" | "connectors.recipe.googlechat" | "connectors.recipe.dropbox" | "connectors.recipe.dropboxdash" | "connectors.recipe.box" | "connectors.recipe.zoom" | "connectors.recipe.calendly" | "connectors.recipe.todoist" | "connectors.recipe.coda" | "connectors.recipe.make" | "connectors.recipe.salesforce" | "connectors.recipe.intercom" | "connectors.recipe.typeform" | "connectors.recipe.attio" | "connectors.recipe.pipedrive" | "connectors.recipe.apollo" | "connectors.recipe.square" | "connectors.recipe.paypal" | "connectors.recipe.microsoftlearn" | "connectors.recipe.cloudflaredocs" | "connectors.recipe.jina" | "connectors.recipe.parallel" | "interview.system" | "interview.opening" | "interview.retry" | "tool.remember" | "personal.suggest.system" | "personal.suggest.ask" | "personal.suggest.retry" | "tool.suggest_ideas" | "workshop.draft.personal" | "voice.chat.system" | "voice.chat.opening" | "voice.interview.system" | "voice.interview.opening" | "tool.send_to_slatebox" | "voice.tool-failed" | "voice.answer" | "voice.answer.none" | "voice.answer.discarded" | "voice.answer.unconfirmed" | "voice.answer.empty" | "voice.answer.busy" | "voice.late-answer" | "voice.resume" | "profile.sources.facts" | "profile.sources.sample" | "profile.sources.retry" | "profile.sources.tool" | "profile.import.facts" | "profile.import.sample" | "profile.import.retry" | "profile.import.tool" | "start.interview.system" | "start.interview.plan" | "start.interview.retry" | "tool.ask" | "tool.propose_plan" | "start.talk.system" | "start.interview.first" | "start.talk.plan" | "tool.talk_ask" | "tool.talk_plan" | "workshop.draft.tile" | "recipes.system" | "recipes.ledger" | "recipes.slack-digest.summary" | "recipes.slack-concepts.clusters" | "recipes.github-architecture.architecture_system" | "recipes.github-architecture.architecture_container" | "recipes.github-architecture.architecture_modules" | "recipes.github-pr-impact.pr_summary" | "recipes.linear-roadmap.roadmap_week" | "recipes.google-sheet-board.columns" | "recipes.google-design-doc.draft" | "recipes.webhook-render.text" | "recipes.draft" | "recipes.custom.shape" | "call.system" | "call.build" | "call.recap" | "call.steer" | "projects.organize.system" | "projects.organize.user" | "projects.organize.wish" | "tool.propose_organization" | "vision.diagram.system" | "vision.diagram.picture" | "vision.diagram.document" | "vision.diagram.draft" | "vision.diagram.wish" | "tool.draw_diagram" | "walkthrough.summary.system" | "walkthrough.summary.user" | "tool.name_walkthrough" | "infographic.facts" | "infographic.sources" | "infographic.plan" | "infographic.plan.facts" | "infographic.retry" | "infographic.edit" | "infographic.edit.request" | "tool.record_facts" | "tool.plan_infographic" | "tool.edit_infographic" | "infographic.critique" | "tool.critique_infographic" | "images.accent.hero" | "learn.outline.system" | "learn.outline.user" | "learn.outline.source" | "tool.propose_course_outline" | "learn.step.system" | "learn.step.user" | "learn.step.feedback" | "tool.draft_course_step";
   }): Promise<{
     id?: string;
     code?: Record<string, unknown>;
@@ -466,7 +469,7 @@ declare namespace slatebox.ai.prompts {
   /** Render AI prompt. Renders a prompt version (or text sent with the call) into the request a built-in sample sends, and reports its lint findings. No model is called and nothing is saved. Administrators only. @scope ai:admin:read @idempotent */
   function render(input: {
     /** The prompt, for example shape.system. */
-    id: "shape.system" | "shape.user" | "shape.retry" | "tool.propose_shapes" | "workshop.map.system" | "workshop.lane.system" | "workshop.chat.retry" | "tool.propose_map_edits" | "tool.propose_workshop_edits" | "workshop.draft.system" | "workshop.draft.component" | "workshop.draft.grid" | "workshop.draft.map" | "workshop.draft.release" | "workshop.draft.rules" | "workshop.draft.retry" | "workshop.draft.repair" | "tool.draft_workshop" | "tool.draft_component" | "tool.draft_grid" | "tool.draft_concept_map" | "tool.draft_release_plan" | "tool.revise_workshop_rules" | "exec.chat.system" | "exec.chat.fix" | "exec.chat.retry" | "agent.request.notes" | "presentation.segments" | "presentation.art" | "presentation.system" | "presentation.system.dynamic" | "presentation.system.slides" | "presentation.system.template" | "presentation.slate" | "presentation.user" | "presentation.brief" | "presentation.refine" | "tool.create-presentation" | "tool.create-presentation.image-query" | "tool.create-presentation.image-prompt" | "tool.create-presentation.image-why" | "library.refine.system" | "library.refine.request" | "library.refine.retry" | "tool.propose_library_refinement" | "connectors.plan.system" | "connectors.plan.writes" | "connectors.plan.next" | "connectors.plan.tool" | "connectors.layout.system" | "connectors.layout.budget" | "connectors.layout.tool" | "connectors.recipe.github" | "connectors.recipe.linear" | "connectors.recipe.huggingface" | "connectors.recipe.deepwiki" | "connectors.recipe.context7" | "connectors.recipe.wolfram" | "connectors.recipe.firecrawl" | "connectors.recipe.exa" | "connectors.recipe.notion" | "connectors.recipe.atlassian" | "connectors.recipe.slack" | "connectors.recipe.granola" | "connectors.recipe.asana" | "connectors.recipe.monday" | "connectors.recipe.clickup" | "connectors.recipe.trello" | "connectors.recipe.airtable" | "connectors.recipe.zapier" | "connectors.recipe.hubspot" | "connectors.recipe.stripe" | "connectors.recipe.posthog" | "connectors.recipe.sentry" | "connectors.recipe.gitlab" | "connectors.recipe.vercel" | "connectors.recipe.netlify" | "connectors.recipe.supabase" | "connectors.recipe.neon" | "connectors.recipe.cloudflare" | "connectors.recipe.datadog" | "connectors.recipe.pagerduty" | "connectors.recipe.postman" | "connectors.recipe.replit" | "connectors.recipe.lovable" | "connectors.recipe.v0" | "connectors.recipe.figma" | "connectors.recipe.miroboard" | "connectors.recipe.canva" | "connectors.recipe.lucid" | "connectors.recipe.whimsical" | "connectors.recipe.webflow" | "connectors.recipe.framer" | "connectors.recipe.gamma" | "connectors.recipe.pitch" | "connectors.recipe.wix" | "connectors.recipe.adobeaem" | "connectors.recipe.adobefirefly" | "connectors.recipe.microsoft365" | "connectors.recipe.gmail" | "connectors.recipe.googlecalendar" | "connectors.recipe.googledocs" | "connectors.recipe.googlesheets" | "connectors.recipe.googlechat" | "connectors.recipe.dropbox" | "connectors.recipe.dropboxdash" | "connectors.recipe.box" | "connectors.recipe.zoom" | "connectors.recipe.calendly" | "connectors.recipe.todoist" | "connectors.recipe.coda" | "connectors.recipe.make" | "connectors.recipe.salesforce" | "connectors.recipe.intercom" | "connectors.recipe.typeform" | "connectors.recipe.attio" | "connectors.recipe.pipedrive" | "connectors.recipe.apollo" | "connectors.recipe.square" | "connectors.recipe.paypal" | "connectors.recipe.microsoftlearn" | "connectors.recipe.cloudflaredocs" | "connectors.recipe.jina" | "connectors.recipe.parallel" | "interview.system" | "interview.opening" | "interview.retry" | "tool.remember" | "personal.suggest.system" | "personal.suggest.ask" | "personal.suggest.retry" | "tool.suggest_ideas" | "workshop.draft.personal" | "voice.chat.system" | "voice.chat.opening" | "voice.interview.system" | "voice.interview.opening" | "tool.send_to_slatebox" | "voice.tool-failed" | "voice.answer" | "voice.answer.none" | "voice.answer.discarded" | "voice.answer.unconfirmed" | "voice.answer.empty" | "voice.answer.busy" | "voice.late-answer" | "voice.resume" | "profile.sources.facts" | "profile.sources.sample" | "profile.sources.retry" | "profile.sources.tool" | "profile.import.facts" | "profile.import.sample" | "profile.import.retry" | "profile.import.tool" | "start.interview.system" | "start.interview.plan" | "start.interview.retry" | "tool.ask" | "tool.propose_plan" | "start.talk.system" | "start.interview.first" | "start.talk.plan" | "tool.talk_ask" | "tool.talk_plan" | "workshop.draft.tile" | "recipes.system" | "recipes.ledger" | "recipes.slack-digest.summary" | "recipes.slack-concepts.clusters" | "recipes.github-architecture.architecture_system" | "recipes.github-architecture.architecture_container" | "recipes.github-architecture.architecture_modules" | "recipes.github-pr-impact.pr_summary" | "recipes.linear-roadmap.roadmap_week" | "recipes.google-sheet-board.columns" | "recipes.google-design-doc.draft" | "recipes.webhook-render.text" | "recipes.draft" | "recipes.custom.shape" | "call.system" | "call.build" | "call.recap" | "call.steer" | "projects.organize.system" | "projects.organize.user" | "projects.organize.wish" | "tool.propose_organization" | "vision.diagram.system" | "vision.diagram.picture" | "vision.diagram.document" | "vision.diagram.draft" | "vision.diagram.wish" | "tool.draw_diagram" | "walkthrough.summary.system" | "walkthrough.summary.user" | "tool.name_walkthrough" | "infographic.facts" | "infographic.sources" | "infographic.plan" | "infographic.plan.facts" | "infographic.retry" | "infographic.edit" | "infographic.edit.request" | "tool.record_facts" | "tool.plan_infographic" | "tool.edit_infographic" | "infographic.critique" | "tool.critique_infographic" | "images.accent.hero";
+    id: "shape.system" | "shape.user" | "shape.retry" | "tool.propose_shapes" | "workshop.map.system" | "workshop.lane.system" | "workshop.chat.retry" | "tool.propose_map_edits" | "tool.propose_workshop_edits" | "workshop.draft.system" | "workshop.draft.component" | "workshop.draft.grid" | "workshop.draft.map" | "workshop.draft.release" | "workshop.draft.rules" | "workshop.draft.retry" | "workshop.draft.repair" | "tool.draft_workshop" | "tool.draft_component" | "tool.draft_grid" | "tool.draft_concept_map" | "tool.draft_release_plan" | "tool.revise_workshop_rules" | "exec.chat.system" | "exec.chat.fix" | "exec.chat.retry" | "agent.request.notes" | "presentation.segments" | "presentation.art" | "presentation.system" | "presentation.system.dynamic" | "presentation.system.slides" | "presentation.system.template" | "presentation.slate" | "presentation.user" | "presentation.brief" | "presentation.refine" | "tool.create-presentation" | "tool.create-presentation.image-query" | "tool.create-presentation.image-prompt" | "tool.create-presentation.image-why" | "library.refine.system" | "library.refine.request" | "library.refine.retry" | "tool.propose_library_refinement" | "connectors.plan.system" | "connectors.plan.writes" | "connectors.plan.next" | "connectors.plan.tool" | "connectors.layout.system" | "connectors.layout.budget" | "connectors.layout.tool" | "connectors.recipe.github" | "connectors.recipe.linear" | "connectors.recipe.huggingface" | "connectors.recipe.deepwiki" | "connectors.recipe.context7" | "connectors.recipe.wolfram" | "connectors.recipe.firecrawl" | "connectors.recipe.exa" | "connectors.recipe.notion" | "connectors.recipe.atlassian" | "connectors.recipe.slack" | "connectors.recipe.granola" | "connectors.recipe.asana" | "connectors.recipe.monday" | "connectors.recipe.clickup" | "connectors.recipe.trello" | "connectors.recipe.airtable" | "connectors.recipe.zapier" | "connectors.recipe.hubspot" | "connectors.recipe.stripe" | "connectors.recipe.posthog" | "connectors.recipe.sentry" | "connectors.recipe.gitlab" | "connectors.recipe.vercel" | "connectors.recipe.netlify" | "connectors.recipe.supabase" | "connectors.recipe.neon" | "connectors.recipe.cloudflare" | "connectors.recipe.datadog" | "connectors.recipe.pagerduty" | "connectors.recipe.postman" | "connectors.recipe.replit" | "connectors.recipe.lovable" | "connectors.recipe.v0" | "connectors.recipe.figma" | "connectors.recipe.miroboard" | "connectors.recipe.canva" | "connectors.recipe.lucid" | "connectors.recipe.whimsical" | "connectors.recipe.webflow" | "connectors.recipe.framer" | "connectors.recipe.gamma" | "connectors.recipe.pitch" | "connectors.recipe.wix" | "connectors.recipe.adobeaem" | "connectors.recipe.adobefirefly" | "connectors.recipe.microsoft365" | "connectors.recipe.gmail" | "connectors.recipe.googlecalendar" | "connectors.recipe.googledocs" | "connectors.recipe.googlesheets" | "connectors.recipe.googlechat" | "connectors.recipe.dropbox" | "connectors.recipe.dropboxdash" | "connectors.recipe.box" | "connectors.recipe.zoom" | "connectors.recipe.calendly" | "connectors.recipe.todoist" | "connectors.recipe.coda" | "connectors.recipe.make" | "connectors.recipe.salesforce" | "connectors.recipe.intercom" | "connectors.recipe.typeform" | "connectors.recipe.attio" | "connectors.recipe.pipedrive" | "connectors.recipe.apollo" | "connectors.recipe.square" | "connectors.recipe.paypal" | "connectors.recipe.microsoftlearn" | "connectors.recipe.cloudflaredocs" | "connectors.recipe.jina" | "connectors.recipe.parallel" | "interview.system" | "interview.opening" | "interview.retry" | "tool.remember" | "personal.suggest.system" | "personal.suggest.ask" | "personal.suggest.retry" | "tool.suggest_ideas" | "workshop.draft.personal" | "voice.chat.system" | "voice.chat.opening" | "voice.interview.system" | "voice.interview.opening" | "tool.send_to_slatebox" | "voice.tool-failed" | "voice.answer" | "voice.answer.none" | "voice.answer.discarded" | "voice.answer.unconfirmed" | "voice.answer.empty" | "voice.answer.busy" | "voice.late-answer" | "voice.resume" | "profile.sources.facts" | "profile.sources.sample" | "profile.sources.retry" | "profile.sources.tool" | "profile.import.facts" | "profile.import.sample" | "profile.import.retry" | "profile.import.tool" | "start.interview.system" | "start.interview.plan" | "start.interview.retry" | "tool.ask" | "tool.propose_plan" | "start.talk.system" | "start.interview.first" | "start.talk.plan" | "tool.talk_ask" | "tool.talk_plan" | "workshop.draft.tile" | "recipes.system" | "recipes.ledger" | "recipes.slack-digest.summary" | "recipes.slack-concepts.clusters" | "recipes.github-architecture.architecture_system" | "recipes.github-architecture.architecture_container" | "recipes.github-architecture.architecture_modules" | "recipes.github-pr-impact.pr_summary" | "recipes.linear-roadmap.roadmap_week" | "recipes.google-sheet-board.columns" | "recipes.google-design-doc.draft" | "recipes.webhook-render.text" | "recipes.draft" | "recipes.custom.shape" | "call.system" | "call.build" | "call.recap" | "call.steer" | "projects.organize.system" | "projects.organize.user" | "projects.organize.wish" | "tool.propose_organization" | "vision.diagram.system" | "vision.diagram.picture" | "vision.diagram.document" | "vision.diagram.draft" | "vision.diagram.wish" | "tool.draw_diagram" | "walkthrough.summary.system" | "walkthrough.summary.user" | "tool.name_walkthrough" | "infographic.facts" | "infographic.sources" | "infographic.plan" | "infographic.plan.facts" | "infographic.retry" | "infographic.edit" | "infographic.edit.request" | "tool.record_facts" | "tool.plan_infographic" | "tool.edit_infographic" | "infographic.critique" | "tool.critique_infographic" | "images.accent.hero" | "learn.outline.system" | "learn.outline.user" | "learn.outline.source" | "tool.propose_course_outline" | "learn.step.system" | "learn.step.user" | "learn.step.feedback" | "tool.draft_course_step";
     /** A saved version; 0 is the built-in text. (at least 0) */
     version?: number;
     /** The text. Values go in as {{name}}; {{#flag}}…{{/flag}} keeps text only when the flag is set, {{^flag}}…{{/flag}} only when it is not. (1–32768 characters) */
@@ -487,7 +490,7 @@ declare namespace slatebox.ai.prompts {
   /** Save AI prompt draft. Saves a new draft version of a prompt. Changes nothing live: a person publishes it after its checks pass. An agent's draft is marked as a suggestion. Returns the version and its lint findings. Administrators only. @scope ai:admin */
   function saveDraft(input: {
     /** The prompt, for example shape.system. */
-    id: "shape.system" | "shape.user" | "shape.retry" | "tool.propose_shapes" | "workshop.map.system" | "workshop.lane.system" | "workshop.chat.retry" | "tool.propose_map_edits" | "tool.propose_workshop_edits" | "workshop.draft.system" | "workshop.draft.component" | "workshop.draft.grid" | "workshop.draft.map" | "workshop.draft.release" | "workshop.draft.rules" | "workshop.draft.retry" | "workshop.draft.repair" | "tool.draft_workshop" | "tool.draft_component" | "tool.draft_grid" | "tool.draft_concept_map" | "tool.draft_release_plan" | "tool.revise_workshop_rules" | "exec.chat.system" | "exec.chat.fix" | "exec.chat.retry" | "agent.request.notes" | "presentation.segments" | "presentation.art" | "presentation.system" | "presentation.system.dynamic" | "presentation.system.slides" | "presentation.system.template" | "presentation.slate" | "presentation.user" | "presentation.brief" | "presentation.refine" | "tool.create-presentation" | "tool.create-presentation.image-query" | "tool.create-presentation.image-prompt" | "tool.create-presentation.image-why" | "library.refine.system" | "library.refine.request" | "library.refine.retry" | "tool.propose_library_refinement" | "connectors.plan.system" | "connectors.plan.writes" | "connectors.plan.next" | "connectors.plan.tool" | "connectors.layout.system" | "connectors.layout.budget" | "connectors.layout.tool" | "connectors.recipe.github" | "connectors.recipe.linear" | "connectors.recipe.huggingface" | "connectors.recipe.deepwiki" | "connectors.recipe.context7" | "connectors.recipe.wolfram" | "connectors.recipe.firecrawl" | "connectors.recipe.exa" | "connectors.recipe.notion" | "connectors.recipe.atlassian" | "connectors.recipe.slack" | "connectors.recipe.granola" | "connectors.recipe.asana" | "connectors.recipe.monday" | "connectors.recipe.clickup" | "connectors.recipe.trello" | "connectors.recipe.airtable" | "connectors.recipe.zapier" | "connectors.recipe.hubspot" | "connectors.recipe.stripe" | "connectors.recipe.posthog" | "connectors.recipe.sentry" | "connectors.recipe.gitlab" | "connectors.recipe.vercel" | "connectors.recipe.netlify" | "connectors.recipe.supabase" | "connectors.recipe.neon" | "connectors.recipe.cloudflare" | "connectors.recipe.datadog" | "connectors.recipe.pagerduty" | "connectors.recipe.postman" | "connectors.recipe.replit" | "connectors.recipe.lovable" | "connectors.recipe.v0" | "connectors.recipe.figma" | "connectors.recipe.miroboard" | "connectors.recipe.canva" | "connectors.recipe.lucid" | "connectors.recipe.whimsical" | "connectors.recipe.webflow" | "connectors.recipe.framer" | "connectors.recipe.gamma" | "connectors.recipe.pitch" | "connectors.recipe.wix" | "connectors.recipe.adobeaem" | "connectors.recipe.adobefirefly" | "connectors.recipe.microsoft365" | "connectors.recipe.gmail" | "connectors.recipe.googlecalendar" | "connectors.recipe.googledocs" | "connectors.recipe.googlesheets" | "connectors.recipe.googlechat" | "connectors.recipe.dropbox" | "connectors.recipe.dropboxdash" | "connectors.recipe.box" | "connectors.recipe.zoom" | "connectors.recipe.calendly" | "connectors.recipe.todoist" | "connectors.recipe.coda" | "connectors.recipe.make" | "connectors.recipe.salesforce" | "connectors.recipe.intercom" | "connectors.recipe.typeform" | "connectors.recipe.attio" | "connectors.recipe.pipedrive" | "connectors.recipe.apollo" | "connectors.recipe.square" | "connectors.recipe.paypal" | "connectors.recipe.microsoftlearn" | "connectors.recipe.cloudflaredocs" | "connectors.recipe.jina" | "connectors.recipe.parallel" | "interview.system" | "interview.opening" | "interview.retry" | "tool.remember" | "personal.suggest.system" | "personal.suggest.ask" | "personal.suggest.retry" | "tool.suggest_ideas" | "workshop.draft.personal" | "voice.chat.system" | "voice.chat.opening" | "voice.interview.system" | "voice.interview.opening" | "tool.send_to_slatebox" | "voice.tool-failed" | "voice.answer" | "voice.answer.none" | "voice.answer.discarded" | "voice.answer.unconfirmed" | "voice.answer.empty" | "voice.answer.busy" | "voice.late-answer" | "voice.resume" | "profile.sources.facts" | "profile.sources.sample" | "profile.sources.retry" | "profile.sources.tool" | "profile.import.facts" | "profile.import.sample" | "profile.import.retry" | "profile.import.tool" | "start.interview.system" | "start.interview.plan" | "start.interview.retry" | "tool.ask" | "tool.propose_plan" | "start.talk.system" | "start.interview.first" | "start.talk.plan" | "tool.talk_ask" | "tool.talk_plan" | "workshop.draft.tile" | "recipes.system" | "recipes.ledger" | "recipes.slack-digest.summary" | "recipes.slack-concepts.clusters" | "recipes.github-architecture.architecture_system" | "recipes.github-architecture.architecture_container" | "recipes.github-architecture.architecture_modules" | "recipes.github-pr-impact.pr_summary" | "recipes.linear-roadmap.roadmap_week" | "recipes.google-sheet-board.columns" | "recipes.google-design-doc.draft" | "recipes.webhook-render.text" | "recipes.draft" | "recipes.custom.shape" | "call.system" | "call.build" | "call.recap" | "call.steer" | "projects.organize.system" | "projects.organize.user" | "projects.organize.wish" | "tool.propose_organization" | "vision.diagram.system" | "vision.diagram.picture" | "vision.diagram.document" | "vision.diagram.draft" | "vision.diagram.wish" | "tool.draw_diagram" | "walkthrough.summary.system" | "walkthrough.summary.user" | "tool.name_walkthrough" | "infographic.facts" | "infographic.sources" | "infographic.plan" | "infographic.plan.facts" | "infographic.retry" | "infographic.edit" | "infographic.edit.request" | "tool.record_facts" | "tool.plan_infographic" | "tool.edit_infographic" | "infographic.critique" | "tool.critique_infographic" | "images.accent.hero";
+    id: "shape.system" | "shape.user" | "shape.retry" | "tool.propose_shapes" | "workshop.map.system" | "workshop.lane.system" | "workshop.chat.retry" | "tool.propose_map_edits" | "tool.propose_workshop_edits" | "workshop.draft.system" | "workshop.draft.component" | "workshop.draft.grid" | "workshop.draft.map" | "workshop.draft.release" | "workshop.draft.rules" | "workshop.draft.retry" | "workshop.draft.repair" | "tool.draft_workshop" | "tool.draft_component" | "tool.draft_grid" | "tool.draft_concept_map" | "tool.draft_release_plan" | "tool.revise_workshop_rules" | "exec.chat.system" | "exec.chat.fix" | "exec.chat.retry" | "agent.request.notes" | "presentation.segments" | "presentation.art" | "presentation.system" | "presentation.system.dynamic" | "presentation.system.slides" | "presentation.system.template" | "presentation.slate" | "presentation.user" | "presentation.brief" | "presentation.refine" | "tool.create-presentation" | "tool.create-presentation.image-query" | "tool.create-presentation.image-prompt" | "tool.create-presentation.image-why" | "library.refine.system" | "library.refine.request" | "library.refine.retry" | "tool.propose_library_refinement" | "connectors.plan.system" | "connectors.plan.writes" | "connectors.plan.next" | "connectors.plan.tool" | "connectors.layout.system" | "connectors.layout.budget" | "connectors.layout.tool" | "connectors.recipe.github" | "connectors.recipe.linear" | "connectors.recipe.huggingface" | "connectors.recipe.deepwiki" | "connectors.recipe.context7" | "connectors.recipe.wolfram" | "connectors.recipe.firecrawl" | "connectors.recipe.exa" | "connectors.recipe.notion" | "connectors.recipe.atlassian" | "connectors.recipe.slack" | "connectors.recipe.granola" | "connectors.recipe.asana" | "connectors.recipe.monday" | "connectors.recipe.clickup" | "connectors.recipe.trello" | "connectors.recipe.airtable" | "connectors.recipe.zapier" | "connectors.recipe.hubspot" | "connectors.recipe.stripe" | "connectors.recipe.posthog" | "connectors.recipe.sentry" | "connectors.recipe.gitlab" | "connectors.recipe.vercel" | "connectors.recipe.netlify" | "connectors.recipe.supabase" | "connectors.recipe.neon" | "connectors.recipe.cloudflare" | "connectors.recipe.datadog" | "connectors.recipe.pagerduty" | "connectors.recipe.postman" | "connectors.recipe.replit" | "connectors.recipe.lovable" | "connectors.recipe.v0" | "connectors.recipe.figma" | "connectors.recipe.miroboard" | "connectors.recipe.canva" | "connectors.recipe.lucid" | "connectors.recipe.whimsical" | "connectors.recipe.webflow" | "connectors.recipe.framer" | "connectors.recipe.gamma" | "connectors.recipe.pitch" | "connectors.recipe.wix" | "connectors.recipe.adobeaem" | "connectors.recipe.adobefirefly" | "connectors.recipe.microsoft365" | "connectors.recipe.gmail" | "connectors.recipe.googlecalendar" | "connectors.recipe.googledocs" | "connectors.recipe.googlesheets" | "connectors.recipe.googlechat" | "connectors.recipe.dropbox" | "connectors.recipe.dropboxdash" | "connectors.recipe.box" | "connectors.recipe.zoom" | "connectors.recipe.calendly" | "connectors.recipe.todoist" | "connectors.recipe.coda" | "connectors.recipe.make" | "connectors.recipe.salesforce" | "connectors.recipe.intercom" | "connectors.recipe.typeform" | "connectors.recipe.attio" | "connectors.recipe.pipedrive" | "connectors.recipe.apollo" | "connectors.recipe.square" | "connectors.recipe.paypal" | "connectors.recipe.microsoftlearn" | "connectors.recipe.cloudflaredocs" | "connectors.recipe.jina" | "connectors.recipe.parallel" | "interview.system" | "interview.opening" | "interview.retry" | "tool.remember" | "personal.suggest.system" | "personal.suggest.ask" | "personal.suggest.retry" | "tool.suggest_ideas" | "workshop.draft.personal" | "voice.chat.system" | "voice.chat.opening" | "voice.interview.system" | "voice.interview.opening" | "tool.send_to_slatebox" | "voice.tool-failed" | "voice.answer" | "voice.answer.none" | "voice.answer.discarded" | "voice.answer.unconfirmed" | "voice.answer.empty" | "voice.answer.busy" | "voice.late-answer" | "voice.resume" | "profile.sources.facts" | "profile.sources.sample" | "profile.sources.retry" | "profile.sources.tool" | "profile.import.facts" | "profile.import.sample" | "profile.import.retry" | "profile.import.tool" | "start.interview.system" | "start.interview.plan" | "start.interview.retry" | "tool.ask" | "tool.propose_plan" | "start.talk.system" | "start.interview.first" | "start.talk.plan" | "tool.talk_ask" | "tool.talk_plan" | "workshop.draft.tile" | "recipes.system" | "recipes.ledger" | "recipes.slack-digest.summary" | "recipes.slack-concepts.clusters" | "recipes.github-architecture.architecture_system" | "recipes.github-architecture.architecture_container" | "recipes.github-architecture.architecture_modules" | "recipes.github-pr-impact.pr_summary" | "recipes.linear-roadmap.roadmap_week" | "recipes.google-sheet-board.columns" | "recipes.google-design-doc.draft" | "recipes.webhook-render.text" | "recipes.draft" | "recipes.custom.shape" | "call.system" | "call.build" | "call.recap" | "call.steer" | "projects.organize.system" | "projects.organize.user" | "projects.organize.wish" | "tool.propose_organization" | "vision.diagram.system" | "vision.diagram.picture" | "vision.diagram.document" | "vision.diagram.draft" | "vision.diagram.wish" | "tool.draw_diagram" | "walkthrough.summary.system" | "walkthrough.summary.user" | "tool.name_walkthrough" | "infographic.facts" | "infographic.sources" | "infographic.plan" | "infographic.plan.facts" | "infographic.retry" | "infographic.edit" | "infographic.edit.request" | "tool.record_facts" | "tool.plan_infographic" | "tool.edit_infographic" | "infographic.critique" | "tool.critique_infographic" | "images.accent.hero" | "learn.outline.system" | "learn.outline.user" | "learn.outline.source" | "tool.propose_course_outline" | "learn.step.system" | "learn.step.user" | "learn.step.feedback" | "tool.draft_course_step";
     /** The text. Values go in as {{name}}; {{#flag}}…{{/flag}} keeps text only when the flag is set, {{^flag}}…{{/flag}} only when it is not. (1–32768 characters) */
     body: string;
     /** Per value: data encloses it in a <data> block so it reads as data, not instructions. */
@@ -510,7 +513,7 @@ declare namespace slatebox.ai.prompts {
   /** Test AI prompt. Sends a prompt version (or text sent with the call) with a built-in sample through a part of Slatebox's binding (default: the prompt's own). Returns the request sent, the raw answer, whether that part could use it, the model, latency and cost. The answer is shown, never applied. Metered to the caller; 30 an hour per administrator. Administrators only. @scope ai:admin */
   function test(input: {
     /** The prompt, for example shape.system. */
-    id: "shape.system" | "shape.user" | "shape.retry" | "tool.propose_shapes" | "workshop.map.system" | "workshop.lane.system" | "workshop.chat.retry" | "tool.propose_map_edits" | "tool.propose_workshop_edits" | "workshop.draft.system" | "workshop.draft.component" | "workshop.draft.grid" | "workshop.draft.map" | "workshop.draft.release" | "workshop.draft.rules" | "workshop.draft.retry" | "workshop.draft.repair" | "tool.draft_workshop" | "tool.draft_component" | "tool.draft_grid" | "tool.draft_concept_map" | "tool.draft_release_plan" | "tool.revise_workshop_rules" | "exec.chat.system" | "exec.chat.fix" | "exec.chat.retry" | "agent.request.notes" | "presentation.segments" | "presentation.art" | "presentation.system" | "presentation.system.dynamic" | "presentation.system.slides" | "presentation.system.template" | "presentation.slate" | "presentation.user" | "presentation.brief" | "presentation.refine" | "tool.create-presentation" | "tool.create-presentation.image-query" | "tool.create-presentation.image-prompt" | "tool.create-presentation.image-why" | "library.refine.system" | "library.refine.request" | "library.refine.retry" | "tool.propose_library_refinement" | "connectors.plan.system" | "connectors.plan.writes" | "connectors.plan.next" | "connectors.plan.tool" | "connectors.layout.system" | "connectors.layout.budget" | "connectors.layout.tool" | "connectors.recipe.github" | "connectors.recipe.linear" | "connectors.recipe.huggingface" | "connectors.recipe.deepwiki" | "connectors.recipe.context7" | "connectors.recipe.wolfram" | "connectors.recipe.firecrawl" | "connectors.recipe.exa" | "connectors.recipe.notion" | "connectors.recipe.atlassian" | "connectors.recipe.slack" | "connectors.recipe.granola" | "connectors.recipe.asana" | "connectors.recipe.monday" | "connectors.recipe.clickup" | "connectors.recipe.trello" | "connectors.recipe.airtable" | "connectors.recipe.zapier" | "connectors.recipe.hubspot" | "connectors.recipe.stripe" | "connectors.recipe.posthog" | "connectors.recipe.sentry" | "connectors.recipe.gitlab" | "connectors.recipe.vercel" | "connectors.recipe.netlify" | "connectors.recipe.supabase" | "connectors.recipe.neon" | "connectors.recipe.cloudflare" | "connectors.recipe.datadog" | "connectors.recipe.pagerduty" | "connectors.recipe.postman" | "connectors.recipe.replit" | "connectors.recipe.lovable" | "connectors.recipe.v0" | "connectors.recipe.figma" | "connectors.recipe.miroboard" | "connectors.recipe.canva" | "connectors.recipe.lucid" | "connectors.recipe.whimsical" | "connectors.recipe.webflow" | "connectors.recipe.framer" | "connectors.recipe.gamma" | "connectors.recipe.pitch" | "connectors.recipe.wix" | "connectors.recipe.adobeaem" | "connectors.recipe.adobefirefly" | "connectors.recipe.microsoft365" | "connectors.recipe.gmail" | "connectors.recipe.googlecalendar" | "connectors.recipe.googledocs" | "connectors.recipe.googlesheets" | "connectors.recipe.googlechat" | "connectors.recipe.dropbox" | "connectors.recipe.dropboxdash" | "connectors.recipe.box" | "connectors.recipe.zoom" | "connectors.recipe.calendly" | "connectors.recipe.todoist" | "connectors.recipe.coda" | "connectors.recipe.make" | "connectors.recipe.salesforce" | "connectors.recipe.intercom" | "connectors.recipe.typeform" | "connectors.recipe.attio" | "connectors.recipe.pipedrive" | "connectors.recipe.apollo" | "connectors.recipe.square" | "connectors.recipe.paypal" | "connectors.recipe.microsoftlearn" | "connectors.recipe.cloudflaredocs" | "connectors.recipe.jina" | "connectors.recipe.parallel" | "interview.system" | "interview.opening" | "interview.retry" | "tool.remember" | "personal.suggest.system" | "personal.suggest.ask" | "personal.suggest.retry" | "tool.suggest_ideas" | "workshop.draft.personal" | "voice.chat.system" | "voice.chat.opening" | "voice.interview.system" | "voice.interview.opening" | "tool.send_to_slatebox" | "voice.tool-failed" | "voice.answer" | "voice.answer.none" | "voice.answer.discarded" | "voice.answer.unconfirmed" | "voice.answer.empty" | "voice.answer.busy" | "voice.late-answer" | "voice.resume" | "profile.sources.facts" | "profile.sources.sample" | "profile.sources.retry" | "profile.sources.tool" | "profile.import.facts" | "profile.import.sample" | "profile.import.retry" | "profile.import.tool" | "start.interview.system" | "start.interview.plan" | "start.interview.retry" | "tool.ask" | "tool.propose_plan" | "start.talk.system" | "start.interview.first" | "start.talk.plan" | "tool.talk_ask" | "tool.talk_plan" | "workshop.draft.tile" | "recipes.system" | "recipes.ledger" | "recipes.slack-digest.summary" | "recipes.slack-concepts.clusters" | "recipes.github-architecture.architecture_system" | "recipes.github-architecture.architecture_container" | "recipes.github-architecture.architecture_modules" | "recipes.github-pr-impact.pr_summary" | "recipes.linear-roadmap.roadmap_week" | "recipes.google-sheet-board.columns" | "recipes.google-design-doc.draft" | "recipes.webhook-render.text" | "recipes.draft" | "recipes.custom.shape" | "call.system" | "call.build" | "call.recap" | "call.steer" | "projects.organize.system" | "projects.organize.user" | "projects.organize.wish" | "tool.propose_organization" | "vision.diagram.system" | "vision.diagram.picture" | "vision.diagram.document" | "vision.diagram.draft" | "vision.diagram.wish" | "tool.draw_diagram" | "walkthrough.summary.system" | "walkthrough.summary.user" | "tool.name_walkthrough" | "infographic.facts" | "infographic.sources" | "infographic.plan" | "infographic.plan.facts" | "infographic.retry" | "infographic.edit" | "infographic.edit.request" | "tool.record_facts" | "tool.plan_infographic" | "tool.edit_infographic" | "infographic.critique" | "tool.critique_infographic" | "images.accent.hero";
+    id: "shape.system" | "shape.user" | "shape.retry" | "tool.propose_shapes" | "workshop.map.system" | "workshop.lane.system" | "workshop.chat.retry" | "tool.propose_map_edits" | "tool.propose_workshop_edits" | "workshop.draft.system" | "workshop.draft.component" | "workshop.draft.grid" | "workshop.draft.map" | "workshop.draft.release" | "workshop.draft.rules" | "workshop.draft.retry" | "workshop.draft.repair" | "tool.draft_workshop" | "tool.draft_component" | "tool.draft_grid" | "tool.draft_concept_map" | "tool.draft_release_plan" | "tool.revise_workshop_rules" | "exec.chat.system" | "exec.chat.fix" | "exec.chat.retry" | "agent.request.notes" | "presentation.segments" | "presentation.art" | "presentation.system" | "presentation.system.dynamic" | "presentation.system.slides" | "presentation.system.template" | "presentation.slate" | "presentation.user" | "presentation.brief" | "presentation.refine" | "tool.create-presentation" | "tool.create-presentation.image-query" | "tool.create-presentation.image-prompt" | "tool.create-presentation.image-why" | "library.refine.system" | "library.refine.request" | "library.refine.retry" | "tool.propose_library_refinement" | "connectors.plan.system" | "connectors.plan.writes" | "connectors.plan.next" | "connectors.plan.tool" | "connectors.layout.system" | "connectors.layout.budget" | "connectors.layout.tool" | "connectors.recipe.github" | "connectors.recipe.linear" | "connectors.recipe.huggingface" | "connectors.recipe.deepwiki" | "connectors.recipe.context7" | "connectors.recipe.wolfram" | "connectors.recipe.firecrawl" | "connectors.recipe.exa" | "connectors.recipe.notion" | "connectors.recipe.atlassian" | "connectors.recipe.slack" | "connectors.recipe.granola" | "connectors.recipe.asana" | "connectors.recipe.monday" | "connectors.recipe.clickup" | "connectors.recipe.trello" | "connectors.recipe.airtable" | "connectors.recipe.zapier" | "connectors.recipe.hubspot" | "connectors.recipe.stripe" | "connectors.recipe.posthog" | "connectors.recipe.sentry" | "connectors.recipe.gitlab" | "connectors.recipe.vercel" | "connectors.recipe.netlify" | "connectors.recipe.supabase" | "connectors.recipe.neon" | "connectors.recipe.cloudflare" | "connectors.recipe.datadog" | "connectors.recipe.pagerduty" | "connectors.recipe.postman" | "connectors.recipe.replit" | "connectors.recipe.lovable" | "connectors.recipe.v0" | "connectors.recipe.figma" | "connectors.recipe.miroboard" | "connectors.recipe.canva" | "connectors.recipe.lucid" | "connectors.recipe.whimsical" | "connectors.recipe.webflow" | "connectors.recipe.framer" | "connectors.recipe.gamma" | "connectors.recipe.pitch" | "connectors.recipe.wix" | "connectors.recipe.adobeaem" | "connectors.recipe.adobefirefly" | "connectors.recipe.microsoft365" | "connectors.recipe.gmail" | "connectors.recipe.googlecalendar" | "connectors.recipe.googledocs" | "connectors.recipe.googlesheets" | "connectors.recipe.googlechat" | "connectors.recipe.dropbox" | "connectors.recipe.dropboxdash" | "connectors.recipe.box" | "connectors.recipe.zoom" | "connectors.recipe.calendly" | "connectors.recipe.todoist" | "connectors.recipe.coda" | "connectors.recipe.make" | "connectors.recipe.salesforce" | "connectors.recipe.intercom" | "connectors.recipe.typeform" | "connectors.recipe.attio" | "connectors.recipe.pipedrive" | "connectors.recipe.apollo" | "connectors.recipe.square" | "connectors.recipe.paypal" | "connectors.recipe.microsoftlearn" | "connectors.recipe.cloudflaredocs" | "connectors.recipe.jina" | "connectors.recipe.parallel" | "interview.system" | "interview.opening" | "interview.retry" | "tool.remember" | "personal.suggest.system" | "personal.suggest.ask" | "personal.suggest.retry" | "tool.suggest_ideas" | "workshop.draft.personal" | "voice.chat.system" | "voice.chat.opening" | "voice.interview.system" | "voice.interview.opening" | "tool.send_to_slatebox" | "voice.tool-failed" | "voice.answer" | "voice.answer.none" | "voice.answer.discarded" | "voice.answer.unconfirmed" | "voice.answer.empty" | "voice.answer.busy" | "voice.late-answer" | "voice.resume" | "profile.sources.facts" | "profile.sources.sample" | "profile.sources.retry" | "profile.sources.tool" | "profile.import.facts" | "profile.import.sample" | "profile.import.retry" | "profile.import.tool" | "start.interview.system" | "start.interview.plan" | "start.interview.retry" | "tool.ask" | "tool.propose_plan" | "start.talk.system" | "start.interview.first" | "start.talk.plan" | "tool.talk_ask" | "tool.talk_plan" | "workshop.draft.tile" | "recipes.system" | "recipes.ledger" | "recipes.slack-digest.summary" | "recipes.slack-concepts.clusters" | "recipes.github-architecture.architecture_system" | "recipes.github-architecture.architecture_container" | "recipes.github-architecture.architecture_modules" | "recipes.github-pr-impact.pr_summary" | "recipes.linear-roadmap.roadmap_week" | "recipes.google-sheet-board.columns" | "recipes.google-design-doc.draft" | "recipes.webhook-render.text" | "recipes.draft" | "recipes.custom.shape" | "call.system" | "call.build" | "call.recap" | "call.steer" | "projects.organize.system" | "projects.organize.user" | "projects.organize.wish" | "tool.propose_organization" | "vision.diagram.system" | "vision.diagram.picture" | "vision.diagram.document" | "vision.diagram.draft" | "vision.diagram.wish" | "tool.draw_diagram" | "walkthrough.summary.system" | "walkthrough.summary.user" | "tool.name_walkthrough" | "infographic.facts" | "infographic.sources" | "infographic.plan" | "infographic.plan.facts" | "infographic.retry" | "infographic.edit" | "infographic.edit.request" | "tool.record_facts" | "tool.plan_infographic" | "tool.edit_infographic" | "infographic.critique" | "tool.critique_infographic" | "images.accent.hero" | "learn.outline.system" | "learn.outline.user" | "learn.outline.source" | "tool.propose_course_outline" | "learn.step.system" | "learn.step.user" | "learn.step.feedback" | "tool.draft_course_step";
     /** A saved version; 0 is the built-in text. (at least 0) */
     version?: number;
     /** The text. Values go in as {{name}}; {{#flag}}…{{/flag}} keeps text only when the flag is set, {{^flag}}…{{/flag}} only when it is not. (1–32768 characters) */
@@ -520,7 +523,7 @@ declare namespace slatebox.ai.prompts {
     /** A built-in sample (ai.prompts.get lists them). Default: the first. (at most 40 characters) */
     sample?: string;
     /** Whose binding (model chain) to test against. */
-    surface?: "default" | "chat" | "chat.route" | "generation" | "presentation" | "walkthrough" | "vision" | "vision.diagram" | "images" | "infographic" | "infographic.critique" | "images.accent" | "shape" | "workshop" | "workshop.draft" | "canvas" | "agent.slatebox" | "library" | "connectors" | "projects.organize" | "recipes" | "recipes.architecture" | "interview" | "personal.suggest" | "profile.sources" | "profile.import" | "start.interview" | "voice" | "voice.chat" | "voice.interview" | "call.listen" | "call.build" | "walkthrough.listen" | "eval";
+    surface?: "default" | "chat" | "chat.route" | "generation" | "presentation" | "walkthrough" | "vision" | "vision.diagram" | "images" | "infographic" | "infographic.critique" | "images.accent" | "shape" | "workshop" | "workshop.draft" | "canvas" | "agent.slatebox" | "library" | "connectors" | "projects.organize" | "learn" | "recipes" | "recipes.architecture" | "interview" | "personal.suggest" | "profile.sources" | "profile.import" | "start.interview" | "voice" | "voice.chat" | "voice.interview" | "call.listen" | "call.build" | "walkthrough.listen" | "eval";
   }): Promise<({
     rendered?: Record<string, unknown>;
     answer?: Record<string, unknown>;
@@ -673,6 +676,8 @@ declare namespace slatebox.ai {
       connectors?: string | null;
       /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */
       "projects.organize"?: string | null;
+      /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */
+      learn?: string | null;
       /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */
       recipes?: string | null;
       /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */
@@ -968,6 +973,66 @@ declare namespace slatebox.components {
     components: Array<Record<string, unknown>>;
     [key: string]: unknown;
   }>;
+}
+
+declare namespace slatebox.education {
+  /** Education. Slatebox Pro at no cost for verified teachers and school staff: the person's status (none, pending, review, verified, denied, revoked, lapsed), whether it is active, the school type (k12 or higher-ed) and the school's domain, how they verified, when it renews (once a year), and whether a person at Slatebox is checking their school. Past the month's agent use and listening time, only their own key works: nothing is ever paid. Never the school address. Slatebox Cloud only: a self-hosted server answers 404 not_on_this_server. */
+  function get(input: Record<string, unknown>): Promise<{
+    status: "none" | "pending" | "review" | "verified" | "denied" | "revoked" | "lapsed";
+    /** Everything in Slatebox Pro is theirs now, at no cost. */
+    active: boolean;
+    track?: "k12" | "higher-ed" | null;
+    /** The school's domain. */
+    domain?: string | null;
+    source?: "email-link" | "google" | "microsoft" | "admin" | null;
+    verifiedOn?: string | null;
+    /** Renew by this date (once a year); it stays on for a short grace after. */
+    renewsBy?: string | null;
+    inGrace?: boolean;
+    /** A person at Slatebox is checking their school. */
+    inReview?: boolean;
+    /** Whether Slatebox is verifying teachers and staff now. */
+    on?: boolean;
+    /** pro: the month's agent use and listening time are Pro's. Past them, their own key only. */
+    allowance?: "pro" | null;
+    [key: string]: unknown;
+  }>;
+}
+
+declare namespace slatebox.education {
+  /** Ask Slatebox to check a school. For a school Slatebox does not recognize yet (education.verify answered unrecognized): sends the school's name and website, the person's school email address, country (two letters), school type (k12 or higher-ed) and role (teacher, staff, faculty, administrator, librarian or other) to a person at Slatebox, who checks it, usually within two working days, and emails the link if it is a school. attest is true only when the person told you they teach or work at that school and are not a student. Slatebox Cloud only. @scope profile:write */
+  function request(input: {
+    /** (at most 254 characters) */
+    email: string;
+    /** (1–160 characters) */
+    schoolName: string;
+    /** (1–200 characters) */
+    website: string;
+    /** (at most 2 characters) */
+    country?: string;
+    track?: "k12" | "higher-ed";
+    role?: "teacher" | "staff" | "faculty" | "administrator" | "librarian" | "other";
+    attest: true;
+  }): Promise<({
+    review: boolean;
+    message: string;
+    [key: string]: unknown;
+  }) & { mode: "save" }>;
+}
+
+declare namespace slatebox.education {
+  /** Verify a teacher or staff member. Sends a link to the person's school email address that verifies them as a teacher or school staff member, for Slatebox Pro at no cost on Slatebox Cloud. attest is true only when the person told you they teach or work at that school and are not a student; they confirm it again when they open the link. The answer says sent (a link went out, it works once for 24 hours and only for this account) or review (a person at Slatebox checks first). Never the link or its token. A school Slatebox does not know answers unrecognized with canRequest: use education.request. Personal addresses, student addresses and addresses already used by another account are refused. Slatebox Cloud only. @scope profile:write @openWorld */
+  function verify(input: {
+    /** The person's school email address, such as ms.lee@school.org. (at most 254 characters) */
+    email: string;
+    /** The person said they teach or work at this school and are not a student. */
+    attest: true;
+  }): Promise<({
+    sent?: boolean;
+    review?: boolean;
+    message: string;
+    [key: string]: unknown;
+  }) & { mode: "save" }>;
 }
 
 declare namespace slatebox.embeds {
@@ -1858,6 +1923,8 @@ declare namespace slatebox.instance {
     signIn: Record<string, unknown>;
     connect: Record<string, unknown>;
     link: Record<string, unknown>;
+    /** verify: whether this server verifies teachers and staff for Slatebox Pro at no cost now (Slatebox Cloud only). */
+    education?: Record<string, unknown>;
     build?: Record<string, unknown>;
     capabilities?: Record<string, unknown>;
     limits?: Record<string, unknown>;
@@ -1886,6 +1953,2110 @@ declare namespace slatebox.invites {
     passwordProtected: boolean;
     /** When the link stops working, or null. */
     expiresAt: string | null;
+    [key: string]: unknown;
+  }) & { mode: "save" }>;
+}
+
+declare namespace slatebox.learn {
+  /** Answer a knowledge check. Say where your answer chips are in your open attempt: every chip you placed, each in one of its question's columns (or back in the tray), with its place in that column. It replaces your placements, on the attempt's revision (rev): a stale rev is refused with 409 stale. Your placements are yours alone: the board everyone sees does not move. @scope slates:read */
+  function answer(input: {
+    /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */
+    shareId: string;
+    /** The board (slates.get boards[].id; main is the first). Required when the slate holds several boards. */
+    boardId?: string;
+    /** (1–64 characters) */
+    attemptId: string;
+    /** The attempt's revision you answered on (learn.startAttempt or the last learn.answer). (at least 1) */
+    rev: number;
+    /** (at most 24 items) */
+    placements: Array<{
+      /** An answer chip (a card of the check). (at most 64 characters) */
+      cardId: string;
+      /** The column it is in: one of its question's columns, or the tray (not answered). (at most 64 characters) */
+      laneId: string;
+      /** Its place in that column, from 0. (0 to 24) */
+      index?: number;
+    }>;
+  }): Promise<({
+    attemptId: string;
+    shareId: string;
+    boardId: string;
+    /** Which attempt this is: 1 for the first, n + 1 for each try again. */
+    n: number;
+    state: "open" | "submitted";
+    /** The attempt's revision: learn.answer names it. */
+    rev: number;
+    /** agent once an agent touched it: practice, never a certificate. */
+    via: "app" | "agent";
+    /** Where you put your chips. Yours alone. */
+    placements: Array<{
+      /** An answer chip (a card of the check). (at most 64 characters) */
+      cardId: string;
+      /** The column it is in: one of its question's columns, or the tray (not answered). (at most 64 characters) */
+      laneId: string;
+      /** Its place in that column, from 0. (0 to 24) */
+      index?: number;
+    }>;
+    score: number | null;
+    max: number | null;
+    /** The score as the board says it, such as "3 of 4". */
+    scoreText: string | null;
+    perQuestion: Array<{
+      qid: string;
+      type: "single" | "multi" | "truefalse" | "order" | "match";
+      correct: boolean;
+      points: number;
+      max: number;
+      /** What the learner is told: right or not quite, and the author's explanation. Never the answer. */
+      sentence: string;
+      /** Each placed chip: right (true) or not (false), drawn as a green or red ring on the learner's own view. */
+      marks: Record<string, boolean>;
+      [key: string]: unknown;
+    }> | null;
+    startedAt?: string | null;
+    submittedAt?: string | null;
+    [key: string]: unknown;
+  }) & { mode: "save" }>;
+}
+
+declare namespace slatebox.learn {
+  /** Assign a course. Ask someone to take a project's course: a person (userId, or email when they have an account), your team (teamId) or an address with no account yet (email: they are invited to the project, and the course is theirs once they sign in with that address verified). Anyone who cannot open the project yet is let in as a viewer (a role they have is never lowered). dueAt: when it is due; recertMonths: how often it must be taken again (0, 6, 12 or 24), for this assignment. Assigning the same person again changes the due date. A manager of the project. @scope projects:write @idempotent */
+  function assign(input: {
+    /** A project (a drive) or one of its folders. (1–64 characters) */
+    projectId: string;
+    /** (1–64 characters) */
+    userId?: string;
+    /** (3–254 characters) */
+    email?: string;
+    /** Your own team: everyone in it. (1–64 characters) */
+    teamId?: string;
+    /** A date, such as 2026-12-31. (at most 40 characters) */
+    dueAt?: string | null;
+    recertMonths?: 0 | 6 | 12 | 24 | null;
+  }): Promise<({
+    assignment: {
+      assignmentId: string;
+      projectId: string;
+      assignee: {
+        userId?: string;
+        teamId?: string;
+        email?: string;
+        [key: string]: unknown;
+      };
+      dueAt?: string | null;
+      recertMonths?: number | null;
+      createdAt?: string;
+      [key: string]: unknown;
+    };
+    /** They could not open the project, and were let in as a viewer. */
+    granted: boolean;
+    /** An address with no account: invited to the project. */
+    invited: boolean;
+    /** They were assigned already: the due date and recertMonths changed. */
+    updated?: boolean;
+    [key: string]: unknown;
+  }) & { mode: "save" }>;
+}
+
+declare namespace slatebox.learn {
+  /** Knowledge check attempts. Your attempts at a knowledge check on a slate, first to last, with their scores. everyone: true (people who can edit the slate) lists every learner's attempts, scores only: never anyone's placements. @scope slates:read */
+  function attempts(input: {
+    /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */
+    shareId: string;
+    /** The board (slates.get boards[].id; main is the first). Required when the slate holds several boards. */
+    boardId?: string;
+    /** Every learner's scores (people who can edit the slate). (default false) */
+    everyone?: boolean;
+  }): Promise<{
+    shareId: string;
+    boardId: string;
+    /** Yours, with your placements. */
+    attempts: Array<{
+      attemptId: string;
+      shareId: string;
+      boardId: string;
+      /** Which attempt this is: 1 for the first, n + 1 for each try again. */
+      n: number;
+      state: "open" | "submitted";
+      /** The attempt's revision: learn.answer names it. */
+      rev: number;
+      /** agent once an agent touched it: practice, never a certificate. */
+      via: "app" | "agent";
+      /** Where you put your chips. Yours alone. */
+      placements: Array<{
+        /** An answer chip (a card of the check). (at most 64 characters) */
+        cardId: string;
+        /** The column it is in: one of its question's columns, or the tray (not answered). (at most 64 characters) */
+        laneId: string;
+        /** Its place in that column, from 0. (0 to 24) */
+        index?: number;
+      }>;
+      score: number | null;
+      max: number | null;
+      /** The score as the board says it, such as "3 of 4". */
+      scoreText: string | null;
+      perQuestion: Array<{
+        qid: string;
+        type: "single" | "multi" | "truefalse" | "order" | "match";
+        correct: boolean;
+        points: number;
+        max: number;
+        /** What the learner is told: right or not quite, and the author's explanation. Never the answer. */
+        sentence: string;
+        /** Each placed chip: right (true) or not (false), drawn as a green or red ring on the learner's own view. */
+        marks: Record<string, boolean>;
+        [key: string]: unknown;
+      }> | null;
+      startedAt?: string | null;
+      submittedAt?: string | null;
+      [key: string]: unknown;
+    }>;
+    /** With everyone: true, every learner's attempts: scores only. */
+    everyone: Array<{
+      learner?: {
+        userId?: string | null;
+        guest?: boolean;
+        [key: string]: unknown;
+      };
+      n?: number;
+      state?: string;
+      via?: string;
+      score?: number | null;
+      max?: number | null;
+      submittedAt?: string | null;
+      [key: string]: unknown;
+    }> | null;
+    [key: string]: unknown;
+  }>;
+}
+
+declare namespace slatebox.learn.build {
+  /** Keep a course suggestion. Keep what the agent suggested, or put it aside with keep []. An outline: all of it, or the steps named in keep (by ref): it makes the course on the project (a new project when the outline named none), an empty slate per step and keeps each lesson's facts; a drill-in kept without its overview comes up a level. A step's draft: it writes the step's slate (a lesson's notes and its "›" links to new moment slates, an overview's dated moments linking to their slates, a knowledge check whose answers go to the key store and never onto the slate, or an exercise board). The course is checked after: a keep that would break the path is refused, and what still stops it being published comes back in applied.problems. It can be undone for 30 days (learn.build.undo). A script or agent waits for a person's yes. @scope projects:write @confirm */
+  function apply(input: {
+    /** A suggestion, as learn.build.propose, learn.build.draftStep or learn.build.list give it. (1–64 characters) */
+    suggestionId: string;
+    /** "all", or an outline's step refs to keep. An empty list puts the suggestion aside (discards it). A step's draft is kept whole. (default "all") */
+    keep?: "all" | string[];
+  }): Promise<({
+    suggestionId: string;
+    kind: "outline" | "step";
+    /** The project (null for an outline not kept yet that names none: keeping it makes one). */
+    projectId?: string | null;
+    status: "proposed" | "applying" | "applied" | "undoing" | "undone" | "discarded" | "expired";
+    created: string;
+    /** Keep it before then (7 days). */
+    expiresAt?: string;
+    cost?: {
+      route?: string;
+      micros?: number;
+      [key: string]: unknown;
+    };
+    /** outline: what it was asked for. */
+    input?: Record<string, unknown>;
+    /** outline: what the agent proposes. Each step has a ref (keep some steps by their refs). */
+    outline?: {
+      title?: string;
+      summary?: string;
+      level?: string;
+      minutes?: number;
+      audience?: string;
+      badge?: {
+        name?: string;
+        criteria?: string;
+        [key: string]: unknown;
+      };
+      modules?: Array<{
+        title: string;
+        steps: Array<{
+          ref: string;
+          kind: "read" | "present" | "check" | "exercise";
+          title: string;
+          goal?: string;
+          when?: string;
+          /** A drill-in: the step it sits under. */
+          parentRef?: string;
+          facts: Array<{
+            id: string;
+            text: string;
+            /** The address it comes from; null when the agent had none (the review says so). */
+            source: string | null;
+            [key: string]: unknown;
+          }>;
+          exercise?: Record<string, unknown>;
+          [key: string]: unknown;
+        }>;
+        [key: string]: unknown;
+      }>;
+      /** What the agent proposed that could not be kept (steps past the limits, facts with no words). */
+      dropped?: Record<string, unknown>;
+      [key: string]: unknown;
+    };
+    /** step: the step drafted. */
+    stepId?: string;
+    stepKind?: "read" | "present" | "check" | "exercise";
+    /** step: its slate. */
+    shareId?: string;
+    /** step: the draft it changes. */
+    revisedFrom?: string | null;
+    /** step: what keeping it puts on the slate (a check's questions and the fact each tests, never its answers; rejected lists questions thrown away because they cite no lesson fact with a source). */
+    draft?: Record<string, unknown> | null;
+    /** Once kept: when, the steps it added (and their slates), and what still stops the course being published. */
+    applied?: Record<string, unknown>;
+    /** Once undone: how many slates it took away, and what it left (changed since) and why. */
+    undone?: Record<string, unknown>;
+    undoable?: boolean;
+    undoUntil?: string;
+    [key: string]: unknown;
+  }) & { mode: "save" }>;
+}
+
+declare namespace slatebox.learn.build {
+  /** Draft a course step. Ask the agent to draft one step of a course from its goal and the key facts of its lessons: a lesson's notes and a few moments worth a closer look (each its own slate, linked with a "›" note), an overview's dated moments, a knowledge check's questions (each tests one lesson fact that has a source, named by factId; a question with none is thrown away, and a check is refused when its lessons have no facts with a source), or an exercise (an incident tabletop with roles and injects, a private round, a dot-vote decision or a retro). The draft changes nothing: keep it with learn.build.apply. A newer draft of the same step puts an older one aside. One agent request. An editor of the project. @scope projects:write */
+  function draftStep(input: {
+    /** A project (a drive) or one of its folders. (1–64 characters) */
+    projectId: string;
+    /** The step, by its stepId in the course's path. (1–64 characters) */
+    stepId: string;
+  }): Promise<({
+    suggestionId: string;
+    kind: "outline" | "step";
+    /** The project (null for an outline not kept yet that names none: keeping it makes one). */
+    projectId?: string | null;
+    status: "proposed" | "applying" | "applied" | "undoing" | "undone" | "discarded" | "expired";
+    created: string;
+    /** Keep it before then (7 days). */
+    expiresAt?: string;
+    cost?: {
+      route?: string;
+      micros?: number;
+      [key: string]: unknown;
+    };
+    /** outline: what it was asked for. */
+    input?: Record<string, unknown>;
+    /** outline: what the agent proposes. Each step has a ref (keep some steps by their refs). */
+    outline?: {
+      title?: string;
+      summary?: string;
+      level?: string;
+      minutes?: number;
+      audience?: string;
+      badge?: {
+        name?: string;
+        criteria?: string;
+        [key: string]: unknown;
+      };
+      modules?: Array<{
+        title: string;
+        steps: Array<{
+          ref: string;
+          kind: "read" | "present" | "check" | "exercise";
+          title: string;
+          goal?: string;
+          when?: string;
+          /** A drill-in: the step it sits under. */
+          parentRef?: string;
+          facts: Array<{
+            id: string;
+            text: string;
+            /** The address it comes from; null when the agent had none (the review says so). */
+            source: string | null;
+            [key: string]: unknown;
+          }>;
+          exercise?: Record<string, unknown>;
+          [key: string]: unknown;
+        }>;
+        [key: string]: unknown;
+      }>;
+      /** What the agent proposed that could not be kept (steps past the limits, facts with no words). */
+      dropped?: Record<string, unknown>;
+      [key: string]: unknown;
+    };
+    /** step: the step drafted. */
+    stepId?: string;
+    stepKind?: "read" | "present" | "check" | "exercise";
+    /** step: its slate. */
+    shareId?: string;
+    /** step: the draft it changes. */
+    revisedFrom?: string | null;
+    /** step: what keeping it puts on the slate (a check's questions and the fact each tests, never its answers; rejected lists questions thrown away because they cite no lesson fact with a source). */
+    draft?: Record<string, unknown> | null;
+    /** Once kept: when, the steps it added (and their slates), and what still stops the course being published. */
+    applied?: Record<string, unknown>;
+    /** Once undone: how many slates it took away, and what it left (changed since) and why. */
+    undone?: Record<string, unknown>;
+    undoable?: boolean;
+    undoUntil?: string;
+    [key: string]: unknown;
+  }) & { mode: "save" }>;
+}
+
+declare namespace slatebox.learn.build {
+  /** Course suggestions. A course's suggestions from the agent, newest first (the last 30): outlines and step drafts waiting to be kept, kept ones (and whether they can still be undone), discarded and undone ones. With no projectId: your own outlines that name no project yet. Or one, by suggestionId. An editor of the project. @scope projects:read */
+  function list(input: {
+    /** A project (a drive) or one of its folders. (1–64 characters) */
+    projectId?: string;
+    /** A suggestion, as learn.build.propose, learn.build.draftStep or learn.build.list give it. (1–64 characters) */
+    suggestionId?: string;
+  }): Promise<{
+    suggestions: Array<{
+      suggestionId: string;
+      kind: "outline" | "step";
+      /** The project (null for an outline not kept yet that names none: keeping it makes one). */
+      projectId?: string | null;
+      status: "proposed" | "applying" | "applied" | "undoing" | "undone" | "discarded" | "expired";
+      created: string;
+      /** Keep it before then (7 days). */
+      expiresAt?: string;
+      cost?: {
+        route?: string;
+        micros?: number;
+        [key: string]: unknown;
+      };
+      /** outline: what it was asked for. */
+      input?: Record<string, unknown>;
+      /** outline: what the agent proposes. Each step has a ref (keep some steps by their refs). */
+      outline?: {
+        title?: string;
+        summary?: string;
+        level?: string;
+        minutes?: number;
+        audience?: string;
+        badge?: {
+          name?: string;
+          criteria?: string;
+          [key: string]: unknown;
+        };
+        modules?: Array<{
+          title: string;
+          steps: Array<{
+            ref: string;
+            kind: "read" | "present" | "check" | "exercise";
+            title: string;
+            goal?: string;
+            when?: string;
+            /** A drill-in: the step it sits under. */
+            parentRef?: string;
+            facts: Array<{
+              id: string;
+              text: string;
+              /** The address it comes from; null when the agent had none (the review says so). */
+              source: string | null;
+              [key: string]: unknown;
+            }>;
+            exercise?: Record<string, unknown>;
+            [key: string]: unknown;
+          }>;
+          [key: string]: unknown;
+        }>;
+        /** What the agent proposed that could not be kept (steps past the limits, facts with no words). */
+        dropped?: Record<string, unknown>;
+        [key: string]: unknown;
+      };
+      /** step: the step drafted. */
+      stepId?: string;
+      stepKind?: "read" | "present" | "check" | "exercise";
+      /** step: its slate. */
+      shareId?: string;
+      /** step: the draft it changes. */
+      revisedFrom?: string | null;
+      /** step: what keeping it puts on the slate (a check's questions and the fact each tests, never its answers; rejected lists questions thrown away because they cite no lesson fact with a source). */
+      draft?: Record<string, unknown> | null;
+      /** Once kept: when, the steps it added (and their slates), and what still stops the course being published. */
+      applied?: Record<string, unknown>;
+      /** Once undone: how many slates it took away, and what it left (changed since) and why. */
+      undone?: Record<string, unknown>;
+      undoable?: boolean;
+      undoUntil?: string;
+      [key: string]: unknown;
+    }>;
+    [key: string]: unknown;
+  }>;
+}
+
+declare namespace slatebox.learn.build {
+  /** Propose a course outline. Ask the agent to plan a course: its modules and steps (lessons, an overview, knowledge checks, group exercises; drill-in moments under an overview, in date order), each lesson's goal and two to four key facts, each with the address it comes from. From a topic in plain words, a document's text (documentText) or a web page (url, read first). It changes nothing: keep all or some of it with learn.build.apply (with no projectId, keeping it makes a new project). One agent request (your daily agent requests, then Pro credits or your own key). An editor of the project, signed in. @scope projects:write @openWorld */
+  function propose(input: {
+    /** The project the course is for (left out: keeping the outline makes a new project). (1–64 characters) */
+    projectId?: string;
+    /** What the course is about, in plain words ("security basics for a sales team"). (at most 300 characters) */
+    topic?: string;
+    /** A document to build it from (a policy, a runbook), as text. (at most 20000 characters) */
+    documentText?: string;
+    /** A page to build it from (https), read first. (at most 500 characters) */
+    url?: string;
+    /** Who it is for. (at most 160 characters) */
+    audience?: string;
+    /** About how long it should take. (5 to 600, default 30) */
+    minutes?: number;
+  }): Promise<({
+    suggestionId: string;
+    kind: "outline" | "step";
+    /** The project (null for an outline not kept yet that names none: keeping it makes one). */
+    projectId?: string | null;
+    status: "proposed" | "applying" | "applied" | "undoing" | "undone" | "discarded" | "expired";
+    created: string;
+    /** Keep it before then (7 days). */
+    expiresAt?: string;
+    cost?: {
+      route?: string;
+      micros?: number;
+      [key: string]: unknown;
+    };
+    /** outline: what it was asked for. */
+    input?: Record<string, unknown>;
+    /** outline: what the agent proposes. Each step has a ref (keep some steps by their refs). */
+    outline?: {
+      title?: string;
+      summary?: string;
+      level?: string;
+      minutes?: number;
+      audience?: string;
+      badge?: {
+        name?: string;
+        criteria?: string;
+        [key: string]: unknown;
+      };
+      modules?: Array<{
+        title: string;
+        steps: Array<{
+          ref: string;
+          kind: "read" | "present" | "check" | "exercise";
+          title: string;
+          goal?: string;
+          when?: string;
+          /** A drill-in: the step it sits under. */
+          parentRef?: string;
+          facts: Array<{
+            id: string;
+            text: string;
+            /** The address it comes from; null when the agent had none (the review says so). */
+            source: string | null;
+            [key: string]: unknown;
+          }>;
+          exercise?: Record<string, unknown>;
+          [key: string]: unknown;
+        }>;
+        [key: string]: unknown;
+      }>;
+      /** What the agent proposed that could not be kept (steps past the limits, facts with no words). */
+      dropped?: Record<string, unknown>;
+      [key: string]: unknown;
+    };
+    /** step: the step drafted. */
+    stepId?: string;
+    stepKind?: "read" | "present" | "check" | "exercise";
+    /** step: its slate. */
+    shareId?: string;
+    /** step: the draft it changes. */
+    revisedFrom?: string | null;
+    /** step: what keeping it puts on the slate (a check's questions and the fact each tests, never its answers; rejected lists questions thrown away because they cite no lesson fact with a source). */
+    draft?: Record<string, unknown> | null;
+    /** Once kept: when, the steps it added (and their slates), and what still stops the course being published. */
+    applied?: Record<string, unknown>;
+    /** Once undone: how many slates it took away, and what it left (changed since) and why. */
+    undone?: Record<string, unknown>;
+    undoable?: boolean;
+    undoUntil?: string;
+    [key: string]: unknown;
+  }) & { mode: "save" }>;
+}
+
+declare namespace slatebox.learn.build {
+  /** Review a course. A checklist of what to fix in a course before publishing it, each item with its fix: what stops publishing (a check with no board or no answers, a slate outside the project, no steps), a lesson with no knowledge check after it, a fact with no source, an overview that does not link each moment, a timeline out of date order, and minutes that do not fit its steps. No agent request; it changes nothing. An editor of the project. @scope projects:read */
+  function review(input: {
+    /** A project (a drive) or one of its folders. (1–64 characters) */
+    projectId: string;
+  }): Promise<{
+    projectId: string;
+    ok: boolean;
+    items: Array<{
+      code: string;
+      stepId?: string;
+      message: string;
+      fix: string;
+      [key: string]: unknown;
+    }>;
+    checkedAt?: string;
+    [key: string]: unknown;
+  }>;
+}
+
+declare namespace slatebox.learn.build {
+  /** Revise a course step. Ask the agent to draft a step again from its latest draft, changed the way feedback says ("simpler words", "one more question on 2017"). The same rules as learn.build.draftStep; keep it with learn.build.apply. One agent request. An editor of the project. @scope projects:write */
+  function revise(input: {
+    /** A project (a drive) or one of its folders. (1–64 characters) */
+    projectId: string;
+    /** The step, by its stepId in the course's path. (1–64 characters) */
+    stepId: string;
+    /** How to change it, in plain words. (1–600 characters) */
+    feedback: string;
+  }): Promise<({
+    suggestionId: string;
+    kind: "outline" | "step";
+    /** The project (null for an outline not kept yet that names none: keeping it makes one). */
+    projectId?: string | null;
+    status: "proposed" | "applying" | "applied" | "undoing" | "undone" | "discarded" | "expired";
+    created: string;
+    /** Keep it before then (7 days). */
+    expiresAt?: string;
+    cost?: {
+      route?: string;
+      micros?: number;
+      [key: string]: unknown;
+    };
+    /** outline: what it was asked for. */
+    input?: Record<string, unknown>;
+    /** outline: what the agent proposes. Each step has a ref (keep some steps by their refs). */
+    outline?: {
+      title?: string;
+      summary?: string;
+      level?: string;
+      minutes?: number;
+      audience?: string;
+      badge?: {
+        name?: string;
+        criteria?: string;
+        [key: string]: unknown;
+      };
+      modules?: Array<{
+        title: string;
+        steps: Array<{
+          ref: string;
+          kind: "read" | "present" | "check" | "exercise";
+          title: string;
+          goal?: string;
+          when?: string;
+          /** A drill-in: the step it sits under. */
+          parentRef?: string;
+          facts: Array<{
+            id: string;
+            text: string;
+            /** The address it comes from; null when the agent had none (the review says so). */
+            source: string | null;
+            [key: string]: unknown;
+          }>;
+          exercise?: Record<string, unknown>;
+          [key: string]: unknown;
+        }>;
+        [key: string]: unknown;
+      }>;
+      /** What the agent proposed that could not be kept (steps past the limits, facts with no words). */
+      dropped?: Record<string, unknown>;
+      [key: string]: unknown;
+    };
+    /** step: the step drafted. */
+    stepId?: string;
+    stepKind?: "read" | "present" | "check" | "exercise";
+    /** step: its slate. */
+    shareId?: string;
+    /** step: the draft it changes. */
+    revisedFrom?: string | null;
+    /** step: what keeping it puts on the slate (a check's questions and the fact each tests, never its answers; rejected lists questions thrown away because they cite no lesson fact with a source). */
+    draft?: Record<string, unknown> | null;
+    /** Once kept: when, the steps it added (and their slates), and what still stops the course being published. */
+    applied?: Record<string, unknown>;
+    /** Once undone: how many slates it took away, and what it left (changed since) and why. */
+    undone?: Record<string, unknown>;
+    undoable?: boolean;
+    undoUntil?: string;
+    [key: string]: unknown;
+  }) & { mode: "save" }>;
+}
+
+declare namespace slatebox.learn.build {
+  /** Undo a kept course suggestion. Take back a kept outline or step draft within 30 days. An outline: its steps leave the course (the course is as it was before, when nobody changed it since), the slates it made go while nobody changed them, and a project it made goes while it holds nothing. A step's draft: the slate goes back to how it was, the moments it made go, a check's answers go back; refused when someone changed the slate since (their work would be lost). undone.left names what stayed and why. A script or agent waits for a person's yes. @scope projects:write @destructive @confirm */
+  function undo(input: {
+    /** A suggestion, as learn.build.propose, learn.build.draftStep or learn.build.list give it. (1–64 characters) */
+    suggestionId: string;
+  }): Promise<({
+    suggestionId: string;
+    kind: "outline" | "step";
+    /** The project (null for an outline not kept yet that names none: keeping it makes one). */
+    projectId?: string | null;
+    status: "proposed" | "applying" | "applied" | "undoing" | "undone" | "discarded" | "expired";
+    created: string;
+    /** Keep it before then (7 days). */
+    expiresAt?: string;
+    cost?: {
+      route?: string;
+      micros?: number;
+      [key: string]: unknown;
+    };
+    /** outline: what it was asked for. */
+    input?: Record<string, unknown>;
+    /** outline: what the agent proposes. Each step has a ref (keep some steps by their refs). */
+    outline?: {
+      title?: string;
+      summary?: string;
+      level?: string;
+      minutes?: number;
+      audience?: string;
+      badge?: {
+        name?: string;
+        criteria?: string;
+        [key: string]: unknown;
+      };
+      modules?: Array<{
+        title: string;
+        steps: Array<{
+          ref: string;
+          kind: "read" | "present" | "check" | "exercise";
+          title: string;
+          goal?: string;
+          when?: string;
+          /** A drill-in: the step it sits under. */
+          parentRef?: string;
+          facts: Array<{
+            id: string;
+            text: string;
+            /** The address it comes from; null when the agent had none (the review says so). */
+            source: string | null;
+            [key: string]: unknown;
+          }>;
+          exercise?: Record<string, unknown>;
+          [key: string]: unknown;
+        }>;
+        [key: string]: unknown;
+      }>;
+      /** What the agent proposed that could not be kept (steps past the limits, facts with no words). */
+      dropped?: Record<string, unknown>;
+      [key: string]: unknown;
+    };
+    /** step: the step drafted. */
+    stepId?: string;
+    stepKind?: "read" | "present" | "check" | "exercise";
+    /** step: its slate. */
+    shareId?: string;
+    /** step: the draft it changes. */
+    revisedFrom?: string | null;
+    /** step: what keeping it puts on the slate (a check's questions and the fact each tests, never its answers; rejected lists questions thrown away because they cite no lesson fact with a source). */
+    draft?: Record<string, unknown> | null;
+    /** Once kept: when, the steps it added (and their slates), and what still stops the course being published. */
+    applied?: Record<string, unknown>;
+    /** Once undone: how many slates it took away, and what it left (changed since) and why. */
+    undone?: Record<string, unknown>;
+    undoable?: boolean;
+    undoUntil?: string;
+    [key: string]: unknown;
+  }) & { mode: "save" }>;
+}
+
+declare namespace slatebox.learn {
+  /** My certificates. The certificates you earned by finishing courses, newest first (one course's with projectId): the badge, the course and its version, your score, when each was issued and when it lapses, and the /verify address anyone checks it at. @scope projects:read */
+  function certificates(input: {
+    /** A project (a drive) or one of its folders. (1–64 characters) */
+    projectId?: string;
+  }): Promise<{
+    certificates: Array<{
+      certificateId: string;
+      kind?: "certificate";
+      /** Who earned it, by name (never an address). */
+      learner: {
+        name?: string;
+        [key: string]: unknown;
+      };
+      course: {
+        projectId?: string;
+        title?: string;
+        version?: number;
+        contentHash?: string | null;
+        [key: string]: unknown;
+      };
+      badge?: {
+        name?: string;
+        color?: string;
+        icon?: string;
+        criteria?: string;
+        [key: string]: unknown;
+      };
+      /** The highest score of the learner's own attempts at the course's knowledge checks, added up. */
+      score?: {
+        score?: number;
+        max?: number;
+        percent?: number;
+        [key: string]: unknown;
+      };
+      checks?: Array<Record<string, unknown>>;
+      /** How many required steps the course had. */
+      steps?: number;
+      /** The team the course belongs to, else Slatebox. */
+      issuer?: string;
+      issuedAt: string;
+      /** When it lapses (the course's recertMonths, or the learner's assignment's); null: never. */
+      expiresAt?: string | null;
+      expired?: boolean;
+      /** The certificate this one renewed. */
+      renews?: string | null;
+      /** Its place in the course's chain of certificates. */
+      seq?: number;
+      entryHash?: string;
+      chain?: string;
+      previous?: string;
+      /** Whether the course's chain of certificates checks out (every record unchanged, none missing). */
+      chainOk?: boolean;
+      /** The public page anyone checks it at. */
+      verifyUrl: string;
+      badgeUrls?: {
+        svg?: string;
+        png?: string;
+        [key: string]: unknown;
+      };
+      /** LinkedIn's Add to profile address, filled in. */
+      linkedInUrl?: string;
+      mine?: boolean;
+      [key: string]: unknown;
+    }>;
+    [key: string]: unknown;
+  }>;
+}
+
+declare namespace slatebox.learn.exercise {
+  /** End a group exercise. The facilitator ends the exercise. Everyone who joined and took part (an idea, a dot or a card moved on its board while it ran) is credited with the step in the course; someone who joined and did nothing is not. debrief true adds a note to the slate: how many took part and what was chosen most. Ending it again changes nothing. @scope projects:write @idempotent */
+  function close(input: {
+    /** A project (a drive) or one of its folders. (1–64 characters) */
+    projectId: string;
+    /** The exercise step, by its stepId in the course's path. (1–64 characters) */
+    stepId: string;
+    /** Add a debrief note to the slate. (default false) */
+    debrief?: boolean;
+  }): Promise<({
+    session: {
+      sessionId: string;
+      shareId?: string;
+      projectId: string;
+      stepId: string;
+      format?: "incident-tabletop" | "private-round" | "dot-vote" | "retro";
+      title?: string;
+      prompt?: string;
+      mode?: "live" | "async";
+      state: "open" | "running" | "closed";
+      /** idle, waiting (for the next inject), round (people add private ideas), vote (people put dots on the revealed notes) or closed. */
+      phase: string;
+      /** You run it. */
+      facilitator?: boolean;
+      open?: boolean;
+      opensAt?: string | null;
+      /** An exercise people do in their own time: when it ends. */
+      closesAt?: string | null;
+      /** In order; text is null until the facilitator reveals it. */
+      injects: Array<{
+        id: string;
+        text: string | null;
+        revealedAt?: string | null;
+        [key: string]: unknown;
+      }>;
+      injectsLeft?: number;
+      roles?: Array<{
+        role?: string;
+        mine?: boolean;
+        [key: string]: unknown;
+      }>;
+      participants: number;
+      joined: boolean;
+      myRole?: string | null;
+      myContributions?: {
+        ideas?: number;
+        votes?: number;
+        moves?: number;
+        [key: string]: unknown;
+      } | null;
+      /** This exercise counts for you (you joined and took part, and it ended). */
+      credited: boolean;
+      closedAt?: string | null;
+      creditedCount?: number;
+      /** While people vote: the notes the round's ideas became, to put dots on (learn.exercise.vote). */
+      choices?: Array<{
+        noteId: string;
+        text: string;
+        [key: string]: unknown;
+      }>;
+      [key: string]: unknown;
+    } | null;
+    [key: string]: unknown;
+  }) & { mode: "save" }>;
+}
+
+declare namespace slatebox.learn.exercise {
+  /** Group exercise. A course's group exercise as you may read it: whether it runs, its phase, your role, how many take part, the injects revealed so far (one not yet revealed has no words for anyone), your contributions and whether it counts for you. session is null before it first starts. @scope projects:read */
+  function get(input: {
+    /** A project (a drive) or one of its folders. (1–64 characters) */
+    projectId: string;
+    /** The exercise step, by its stepId in the course's path. (1–64 characters) */
+    stepId: string;
+    /** The key of a link to the project (/p/<key>), for someone who opens it by link. Not used by tokens. (16–64 characters) */
+    linkKey?: string;
+  }): Promise<{
+    session: {
+      sessionId: string;
+      shareId?: string;
+      projectId: string;
+      stepId: string;
+      format?: "incident-tabletop" | "private-round" | "dot-vote" | "retro";
+      title?: string;
+      prompt?: string;
+      mode?: "live" | "async";
+      state: "open" | "running" | "closed";
+      /** idle, waiting (for the next inject), round (people add private ideas), vote (people put dots on the revealed notes) or closed. */
+      phase: string;
+      /** You run it. */
+      facilitator?: boolean;
+      open?: boolean;
+      opensAt?: string | null;
+      /** An exercise people do in their own time: when it ends. */
+      closesAt?: string | null;
+      /** In order; text is null until the facilitator reveals it. */
+      injects: Array<{
+        id: string;
+        text: string | null;
+        revealedAt?: string | null;
+        [key: string]: unknown;
+      }>;
+      injectsLeft?: number;
+      roles?: Array<{
+        role?: string;
+        mine?: boolean;
+        [key: string]: unknown;
+      }>;
+      participants: number;
+      joined: boolean;
+      myRole?: string | null;
+      myContributions?: {
+        ideas?: number;
+        votes?: number;
+        moves?: number;
+        [key: string]: unknown;
+      } | null;
+      /** This exercise counts for you (you joined and took part, and it ended). */
+      credited: boolean;
+      closedAt?: string | null;
+      creditedCount?: number;
+      /** While people vote: the notes the round's ideas became, to put dots on (learn.exercise.vote). */
+      choices?: Array<{
+        noteId: string;
+        text: string;
+        [key: string]: unknown;
+      }>;
+      [key: string]: unknown;
+    } | null;
+    [key: string]: unknown;
+  }>;
+}
+
+declare namespace slatebox.learn.exercise {
+  /** Add an exercise idea. A participant adds a private idea to the exercise's open round (or takes one back with remove): only they see it until the facilitator reveals the round. text is 1 to 280 characters. Join first. @scope projects:read */
+  function idea(input: {
+    /** A project (a drive) or one of its folders. (1–64 characters) */
+    projectId: string;
+    /** The exercise step, by its stepId in the course's path. (1–64 characters) */
+    stepId: string;
+    /** The key of a link to the project (/p/<key>), for someone who opens it by link. Not used by tokens. (16–64 characters) */
+    linkKey?: string;
+    /** (at most 2000 characters) */
+    text?: string;
+    /** (1–64 characters) */
+    remove?: string;
+  }): Promise<({
+    session: {
+      sessionId: string;
+      shareId?: string;
+      projectId: string;
+      stepId: string;
+      format?: "incident-tabletop" | "private-round" | "dot-vote" | "retro";
+      title?: string;
+      prompt?: string;
+      mode?: "live" | "async";
+      state: "open" | "running" | "closed";
+      /** idle, waiting (for the next inject), round (people add private ideas), vote (people put dots on the revealed notes) or closed. */
+      phase: string;
+      /** You run it. */
+      facilitator?: boolean;
+      open?: boolean;
+      opensAt?: string | null;
+      /** An exercise people do in their own time: when it ends. */
+      closesAt?: string | null;
+      /** In order; text is null until the facilitator reveals it. */
+      injects: Array<{
+        id: string;
+        text: string | null;
+        revealedAt?: string | null;
+        [key: string]: unknown;
+      }>;
+      injectsLeft?: number;
+      roles?: Array<{
+        role?: string;
+        mine?: boolean;
+        [key: string]: unknown;
+      }>;
+      participants: number;
+      joined: boolean;
+      myRole?: string | null;
+      myContributions?: {
+        ideas?: number;
+        votes?: number;
+        moves?: number;
+        [key: string]: unknown;
+      } | null;
+      /** This exercise counts for you (you joined and took part, and it ended). */
+      credited: boolean;
+      closedAt?: string | null;
+      creditedCount?: number;
+      /** While people vote: the notes the round's ideas became, to put dots on (learn.exercise.vote). */
+      choices?: Array<{
+        noteId: string;
+        text: string;
+        [key: string]: unknown;
+      }>;
+      [key: string]: unknown;
+    } | null;
+    ideaId?: string | null;
+    mine?: Array<{
+      id?: string;
+      text?: string;
+      [key: string]: unknown;
+    }>;
+    [key: string]: unknown;
+  }) & { mode: "save" }>;
+}
+
+declare namespace slatebox.learn.exercise {
+  /** Join a group exercise. Take part in a course's group exercise: anyone who may open the course (a guest with its link too). You get the next role of a tabletop. Taking part (an idea, a dot, a card moved) earns the step when the facilitator ends it. @scope projects:read @idempotent */
+  function join(input: {
+    /** A project (a drive) or one of its folders. (1–64 characters) */
+    projectId: string;
+    /** The exercise step, by its stepId in the course's path. (1–64 characters) */
+    stepId: string;
+    /** The key of a link to the project (/p/<key>), for someone who opens it by link. Not used by tokens. (16–64 characters) */
+    linkKey?: string;
+  }): Promise<({
+    session: {
+      sessionId: string;
+      shareId?: string;
+      projectId: string;
+      stepId: string;
+      format?: "incident-tabletop" | "private-round" | "dot-vote" | "retro";
+      title?: string;
+      prompt?: string;
+      mode?: "live" | "async";
+      state: "open" | "running" | "closed";
+      /** idle, waiting (for the next inject), round (people add private ideas), vote (people put dots on the revealed notes) or closed. */
+      phase: string;
+      /** You run it. */
+      facilitator?: boolean;
+      open?: boolean;
+      opensAt?: string | null;
+      /** An exercise people do in their own time: when it ends. */
+      closesAt?: string | null;
+      /** In order; text is null until the facilitator reveals it. */
+      injects: Array<{
+        id: string;
+        text: string | null;
+        revealedAt?: string | null;
+        [key: string]: unknown;
+      }>;
+      injectsLeft?: number;
+      roles?: Array<{
+        role?: string;
+        mine?: boolean;
+        [key: string]: unknown;
+      }>;
+      participants: number;
+      joined: boolean;
+      myRole?: string | null;
+      myContributions?: {
+        ideas?: number;
+        votes?: number;
+        moves?: number;
+        [key: string]: unknown;
+      } | null;
+      /** This exercise counts for you (you joined and took part, and it ended). */
+      credited: boolean;
+      closedAt?: string | null;
+      creditedCount?: number;
+      /** While people vote: the notes the round's ideas became, to put dots on (learn.exercise.vote). */
+      choices?: Array<{
+        noteId: string;
+        text: string;
+        [key: string]: unknown;
+      }>;
+      [key: string]: unknown;
+    } | null;
+    [key: string]: unknown;
+  }) & { mode: "save" }>;
+}
+
+declare namespace slatebox.learn.exercise {
+  /** Next inject. The facilitator reveals the next inject of an incident tabletop: it goes on the slate as a note, and a private round opens on it with the timer. The round before is counted first. @scope projects:write */
+  function next(input: {
+    /** A project (a drive) or one of its folders. (1–64 characters) */
+    projectId: string;
+    /** The exercise step, by its stepId in the course's path. (1–64 characters) */
+    stepId: string;
+  }): Promise<({
+    session: {
+      sessionId: string;
+      shareId?: string;
+      projectId: string;
+      stepId: string;
+      format?: "incident-tabletop" | "private-round" | "dot-vote" | "retro";
+      title?: string;
+      prompt?: string;
+      mode?: "live" | "async";
+      state: "open" | "running" | "closed";
+      /** idle, waiting (for the next inject), round (people add private ideas), vote (people put dots on the revealed notes) or closed. */
+      phase: string;
+      /** You run it. */
+      facilitator?: boolean;
+      open?: boolean;
+      opensAt?: string | null;
+      /** An exercise people do in their own time: when it ends. */
+      closesAt?: string | null;
+      /** In order; text is null until the facilitator reveals it. */
+      injects: Array<{
+        id: string;
+        text: string | null;
+        revealedAt?: string | null;
+        [key: string]: unknown;
+      }>;
+      injectsLeft?: number;
+      roles?: Array<{
+        role?: string;
+        mine?: boolean;
+        [key: string]: unknown;
+      }>;
+      participants: number;
+      joined: boolean;
+      myRole?: string | null;
+      myContributions?: {
+        ideas?: number;
+        votes?: number;
+        moves?: number;
+        [key: string]: unknown;
+      } | null;
+      /** This exercise counts for you (you joined and took part, and it ended). */
+      credited: boolean;
+      closedAt?: string | null;
+      creditedCount?: number;
+      /** While people vote: the notes the round's ideas became, to put dots on (learn.exercise.vote). */
+      choices?: Array<{
+        noteId: string;
+        text: string;
+        [key: string]: unknown;
+      }>;
+      [key: string]: unknown;
+    } | null;
+    [key: string]: unknown;
+  }) & { mode: "save" }>;
+}
+
+declare namespace slatebox.learn.exercise {
+  /** Reveal the round. The facilitator reveals the open private round: every idea goes on the slate as a note (without names), and a dot vote opens on the notes. Each person's ideas are counted for their credit first (counts only, never the words). @scope projects:write */
+  function reveal(input: {
+    /** A project (a drive) or one of its folders. (1–64 characters) */
+    projectId: string;
+    /** The exercise step, by its stepId in the course's path. (1–64 characters) */
+    stepId: string;
+  }): Promise<({
+    session: {
+      sessionId: string;
+      shareId?: string;
+      projectId: string;
+      stepId: string;
+      format?: "incident-tabletop" | "private-round" | "dot-vote" | "retro";
+      title?: string;
+      prompt?: string;
+      mode?: "live" | "async";
+      state: "open" | "running" | "closed";
+      /** idle, waiting (for the next inject), round (people add private ideas), vote (people put dots on the revealed notes) or closed. */
+      phase: string;
+      /** You run it. */
+      facilitator?: boolean;
+      open?: boolean;
+      opensAt?: string | null;
+      /** An exercise people do in their own time: when it ends. */
+      closesAt?: string | null;
+      /** In order; text is null until the facilitator reveals it. */
+      injects: Array<{
+        id: string;
+        text: string | null;
+        revealedAt?: string | null;
+        [key: string]: unknown;
+      }>;
+      injectsLeft?: number;
+      roles?: Array<{
+        role?: string;
+        mine?: boolean;
+        [key: string]: unknown;
+      }>;
+      participants: number;
+      joined: boolean;
+      myRole?: string | null;
+      myContributions?: {
+        ideas?: number;
+        votes?: number;
+        moves?: number;
+        [key: string]: unknown;
+      } | null;
+      /** This exercise counts for you (you joined and took part, and it ended). */
+      credited: boolean;
+      closedAt?: string | null;
+      creditedCount?: number;
+      /** While people vote: the notes the round's ideas became, to put dots on (learn.exercise.vote). */
+      choices?: Array<{
+        noteId: string;
+        text: string;
+        [key: string]: unknown;
+      }>;
+      [key: string]: unknown;
+    } | null;
+    [key: string]: unknown;
+  }) & { mode: "save" }>;
+}
+
+declare namespace slatebox.learn.exercise {
+  /** Start a group exercise. Run a course's group exercise step on its slate. You become its facilitator (an editor of the project). A private round, a dot-vote decision or a retro opens a private round on the step's prompt with the shared timer; an incident tabletop waits for Next inject. schedule async (with closesAt) leaves it open for people to take part in their own time, until then; live runs while you present or huddle. Starting a run that is open already carries on with it. @scope projects:write */
+  function start(input: {
+    /** A project (a drive) or one of its folders. (1–64 characters) */
+    projectId: string;
+    /** The exercise step, by its stepId in the course's path. (1–64 characters) */
+    stepId: string;
+    /** live (by default: the step's own) or async (people take part in their own time until closesAt). */
+    schedule?: "live" | "async";
+    /** async: when it ends. */
+    closesAt?: string;
+  }): Promise<({
+    session: {
+      sessionId: string;
+      shareId?: string;
+      projectId: string;
+      stepId: string;
+      format?: "incident-tabletop" | "private-round" | "dot-vote" | "retro";
+      title?: string;
+      prompt?: string;
+      mode?: "live" | "async";
+      state: "open" | "running" | "closed";
+      /** idle, waiting (for the next inject), round (people add private ideas), vote (people put dots on the revealed notes) or closed. */
+      phase: string;
+      /** You run it. */
+      facilitator?: boolean;
+      open?: boolean;
+      opensAt?: string | null;
+      /** An exercise people do in their own time: when it ends. */
+      closesAt?: string | null;
+      /** In order; text is null until the facilitator reveals it. */
+      injects: Array<{
+        id: string;
+        text: string | null;
+        revealedAt?: string | null;
+        [key: string]: unknown;
+      }>;
+      injectsLeft?: number;
+      roles?: Array<{
+        role?: string;
+        mine?: boolean;
+        [key: string]: unknown;
+      }>;
+      participants: number;
+      joined: boolean;
+      myRole?: string | null;
+      myContributions?: {
+        ideas?: number;
+        votes?: number;
+        moves?: number;
+        [key: string]: unknown;
+      } | null;
+      /** This exercise counts for you (you joined and took part, and it ended). */
+      credited: boolean;
+      closedAt?: string | null;
+      creditedCount?: number;
+      /** While people vote: the notes the round's ideas became, to put dots on (learn.exercise.vote). */
+      choices?: Array<{
+        noteId: string;
+        text: string;
+        [key: string]: unknown;
+      }>;
+      [key: string]: unknown;
+    } | null;
+    [key: string]: unknown;
+  }) & { mode: "save" }>;
+}
+
+declare namespace slatebox.learn.exercise {
+  /** Vote in an exercise. A participant puts one of their dots on a revealed note in the exercise's vote, or takes one back (remove). The vote's own budget and rules. Join first. @scope projects:read */
+  function vote(input: {
+    /** A project (a drive) or one of its folders. (1–64 characters) */
+    projectId: string;
+    /** The exercise step, by its stepId in the course's path. (1–64 characters) */
+    stepId: string;
+    /** The key of a link to the project (/p/<key>), for someone who opens it by link. Not used by tokens. (16–64 characters) */
+    linkKey?: string;
+    /** (1–128 characters) */
+    noteId: string;
+    /** (default false) */
+    remove?: boolean;
+  }): Promise<({
+    session: {
+      sessionId: string;
+      shareId?: string;
+      projectId: string;
+      stepId: string;
+      format?: "incident-tabletop" | "private-round" | "dot-vote" | "retro";
+      title?: string;
+      prompt?: string;
+      mode?: "live" | "async";
+      state: "open" | "running" | "closed";
+      /** idle, waiting (for the next inject), round (people add private ideas), vote (people put dots on the revealed notes) or closed. */
+      phase: string;
+      /** You run it. */
+      facilitator?: boolean;
+      open?: boolean;
+      opensAt?: string | null;
+      /** An exercise people do in their own time: when it ends. */
+      closesAt?: string | null;
+      /** In order; text is null until the facilitator reveals it. */
+      injects: Array<{
+        id: string;
+        text: string | null;
+        revealedAt?: string | null;
+        [key: string]: unknown;
+      }>;
+      injectsLeft?: number;
+      roles?: Array<{
+        role?: string;
+        mine?: boolean;
+        [key: string]: unknown;
+      }>;
+      participants: number;
+      joined: boolean;
+      myRole?: string | null;
+      myContributions?: {
+        ideas?: number;
+        votes?: number;
+        moves?: number;
+        [key: string]: unknown;
+      } | null;
+      /** This exercise counts for you (you joined and took part, and it ended). */
+      credited: boolean;
+      closedAt?: string | null;
+      creditedCount?: number;
+      /** While people vote: the notes the round's ideas became, to put dots on (learn.exercise.vote). */
+      choices?: Array<{
+        noteId: string;
+        text: string;
+        [key: string]: unknown;
+      }>;
+      [key: string]: unknown;
+    } | null;
+    [key: string]: unknown;
+  }) & { mode: "save" }>;
+}
+
+declare namespace slatebox.learn {
+  /** Read a certificate. A course certificate by its id, as anyone with its address reads it: who earned it (by name), the course and version, the score, when it was issued and when it lapses, and whether the course's chain of certificates checks out. mine: it is yours. @scope projects:read */
+  function getCertificate(input: {
+    /** The certificate's id: the end of its /verify/<id> address. (17–40 characters) */
+    certificateId: string;
+  }): Promise<{
+    certificate: {
+      certificateId: string;
+      kind?: "certificate";
+      /** Who earned it, by name (never an address). */
+      learner: {
+        name?: string;
+        [key: string]: unknown;
+      };
+      course: {
+        projectId?: string;
+        title?: string;
+        version?: number;
+        contentHash?: string | null;
+        [key: string]: unknown;
+      };
+      badge?: {
+        name?: string;
+        color?: string;
+        icon?: string;
+        criteria?: string;
+        [key: string]: unknown;
+      };
+      /** The highest score of the learner's own attempts at the course's knowledge checks, added up. */
+      score?: {
+        score?: number;
+        max?: number;
+        percent?: number;
+        [key: string]: unknown;
+      };
+      checks?: Array<Record<string, unknown>>;
+      /** How many required steps the course had. */
+      steps?: number;
+      /** The team the course belongs to, else Slatebox. */
+      issuer?: string;
+      issuedAt: string;
+      /** When it lapses (the course's recertMonths, or the learner's assignment's); null: never. */
+      expiresAt?: string | null;
+      expired?: boolean;
+      /** The certificate this one renewed. */
+      renews?: string | null;
+      /** Its place in the course's chain of certificates. */
+      seq?: number;
+      entryHash?: string;
+      chain?: string;
+      previous?: string;
+      /** Whether the course's chain of certificates checks out (every record unchanged, none missing). */
+      chainOk?: boolean;
+      /** The public page anyone checks it at. */
+      verifyUrl: string;
+      badgeUrls?: {
+        svg?: string;
+        png?: string;
+        [key: string]: unknown;
+      };
+      /** LinkedIn's Add to profile address, filled in. */
+      linkedInUrl?: string;
+      mine?: boolean;
+      [key: string]: unknown;
+    };
+    [key: string]: unknown;
+  }>;
+}
+
+declare namespace slatebox.learn {
+  /** Read a knowledge check's answers. Read the answers of a knowledge check, by keyRef, and which questions have none yet. Only people who can edit the slate, and their agents. @scope slates:write */
+  function getKey(input: {
+    /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */
+    shareId: string;
+    /** The board (slates.get boards[].id; main is the first). Required when the slate holds several boards. */
+    boardId?: string;
+  }): Promise<{
+    shareId: string;
+    boardId: string;
+    /** The questions' keyRefs that have an answer kept. */
+    keyRefs: string[];
+    /** The keyRefs the answer rule names with no answer kept yet: the check can't be submitted until they are set. */
+    missing: string[];
+    rev: number;
+    keys: Record<string, {
+      /** (at most 64 characters) */
+      lane?: string;
+      /** (at most 4 items) */
+      lanes?: string[];
+      /** (at most 6 items) */
+      order?: string[];
+      pairs?: Record<string, string>;
+    }>;
+    [key: string]: unknown;
+  }>;
+}
+
+declare namespace slatebox.learn {
+  /** Mark a course step seen. Tell the course what you saw of a step: event open (its slate opened in learn mode), stay (still open: a lesson counts as read 20 seconds after it opened, on the server's clock) or lastSlide (an overview's deck reached its last slide). Answers your progress. The learner, or their agent. @scope projects:read @idempotent */
+  function markSeen(input: {
+    /** A project (a drive) or one of its folders. (1–64 characters) */
+    projectId: string;
+    /** (1–64 characters) */
+    stepId: string;
+    /** (default "open") */
+    event?: "open" | "stay" | "lastSlide";
+    /** The key of a link to the project (/p/<key>), for someone who opens it by link. Not used by tokens. (16–64 characters) */
+    linkKey?: string;
+  }): Promise<({
+    stepId: string;
+    course: {
+      projectId: string;
+      projectName?: string;
+      title: string;
+      summary?: string;
+      level?: string;
+      minutes?: number;
+      minutesText?: string;
+      /** The published version (0 before the first publish). */
+      version: number;
+      /** The record's revision: learn.setCourse and learn.updatePath name it as rev. */
+      rev: number;
+      publishedAt?: string | null;
+      changedSincePublished?: boolean;
+      contentHash?: string | null;
+      completion?: {
+        allRequired?: boolean;
+        passMark?: number;
+        [key: string]: unknown;
+      };
+      badge?: Record<string, unknown> | null;
+      recertMonths?: number;
+      role: string;
+      canEdit: boolean;
+      canPublish?: boolean;
+      path: Array<{
+        n: number;
+        stepId: string;
+        kind: "read" | "present" | "check" | "exercise";
+        /** The step's own title, else its slate's name. */
+        title: string;
+        /** The author named the step (else the title is the slate's name). */
+        titleSet?: boolean;
+        slateId: string;
+        /** null when the slate is no longer in the project. */
+        shareId: string | null;
+        /** Opens the step in learn mode. */
+        url?: string | null;
+        parentStepId: string | null;
+        required: boolean;
+        /** A check step's pass mark: its own, else the course's. */
+        passMark?: number;
+        /** The step has a pass mark of its own. */
+        passMarkSet?: boolean;
+        boardId?: string;
+        exercise?: Record<string, unknown>;
+        [key: string]: unknown;
+      }>;
+      [key: string]: unknown;
+    };
+    progress: {
+      courseVersion?: number;
+      startedAt?: string | null;
+      completedAt?: string | null;
+      complete: boolean;
+      done: number;
+      required: number;
+      percent: number;
+      /** The next step to take. */
+      next: string | null;
+      /** The certificate this learner earned for the course (learn.getCertificate). */
+      credentialId?: string | null;
+      /** The certificate earned for the course, once complete: its id, the address anyone checks it at, when it lapses, and issuedNow (it was issued by this very call). */
+      credential?: {
+        certificateId?: string;
+        verifyUrl?: string;
+        issuedAt?: string;
+        expiresAt?: string | null;
+        expired?: boolean;
+        issuedNow?: boolean;
+        [key: string]: unknown;
+      } | null;
+      steps: Array<{
+        stepId: string;
+        done: boolean;
+        seen: boolean;
+        attempts?: number;
+        doneAt?: string | null;
+        best?: {
+          score?: number;
+          max?: number;
+          percent?: number;
+          via?: string;
+          [key: string]: unknown;
+        } | null;
+        [key: string]: unknown;
+      }>;
+      [key: string]: unknown;
+    };
+    [key: string]: unknown;
+  }) & { mode: "save" }>;
+}
+
+declare namespace slatebox.learn {
+  /** My learning. The courses you have started, newest first: how many of their required steps you have done, and whether you completed them. @scope projects:read */
+  function mine(input: Record<string, unknown>): Promise<{
+    courses: Array<{
+      projectId: string;
+      title: string;
+      minutesText?: string;
+      version?: number;
+      done: number;
+      required: number;
+      percent: number;
+      complete: boolean;
+      startedAt?: string | null;
+      updatedAt?: string | null;
+      completedAt?: string | null;
+      credentialId?: string | null;
+      url?: string | null;
+      [key: string]: unknown;
+    }>;
+    [key: string]: unknown;
+  }>;
+}
+
+declare namespace slatebox.learn {
+  /** Course progress. A project's course and your place in it: every step (with the address that opens it in learn mode), which are done, your highest score on each knowledge check, how many of the required steps are done, the next step and whether you completed it. A step is done: a lesson (read) once open 20 seconds in learn mode with every drill-in under it opened; an overview (present) once its deck reached the last slide; a check once an attempt of your own (never an agent's practice) scored at least its pass mark; an exercise once you were credited. Anyone who may open the project; linkKey for a project opened by link. @scope projects:read */
+  function progress(input: {
+    /** A project (a drive) or one of its folders. (1–64 characters) */
+    projectId: string;
+    /** The key of a link to the project (/p/<key>), for someone who opens it by link. Not used by tokens. (16–64 characters) */
+    linkKey?: string;
+  }): Promise<{
+    course: {
+      projectId: string;
+      projectName?: string;
+      title: string;
+      summary?: string;
+      level?: string;
+      minutes?: number;
+      minutesText?: string;
+      /** The published version (0 before the first publish). */
+      version: number;
+      /** The record's revision: learn.setCourse and learn.updatePath name it as rev. */
+      rev: number;
+      publishedAt?: string | null;
+      changedSincePublished?: boolean;
+      contentHash?: string | null;
+      completion?: {
+        allRequired?: boolean;
+        passMark?: number;
+        [key: string]: unknown;
+      };
+      badge?: Record<string, unknown> | null;
+      recertMonths?: number;
+      role: string;
+      canEdit: boolean;
+      canPublish?: boolean;
+      path: Array<{
+        n: number;
+        stepId: string;
+        kind: "read" | "present" | "check" | "exercise";
+        /** The step's own title, else its slate's name. */
+        title: string;
+        /** The author named the step (else the title is the slate's name). */
+        titleSet?: boolean;
+        slateId: string;
+        /** null when the slate is no longer in the project. */
+        shareId: string | null;
+        /** Opens the step in learn mode. */
+        url?: string | null;
+        parentStepId: string | null;
+        required: boolean;
+        /** A check step's pass mark: its own, else the course's. */
+        passMark?: number;
+        /** The step has a pass mark of its own. */
+        passMarkSet?: boolean;
+        boardId?: string;
+        exercise?: Record<string, unknown>;
+        [key: string]: unknown;
+      }>;
+      [key: string]: unknown;
+    };
+    progress: {
+      courseVersion?: number;
+      startedAt?: string | null;
+      completedAt?: string | null;
+      complete: boolean;
+      done: number;
+      required: number;
+      percent: number;
+      /** The next step to take. */
+      next: string | null;
+      /** The certificate this learner earned for the course (learn.getCertificate). */
+      credentialId?: string | null;
+      /** The certificate earned for the course, once complete: its id, the address anyone checks it at, when it lapses, and issuedNow (it was issued by this very call). */
+      credential?: {
+        certificateId?: string;
+        verifyUrl?: string;
+        issuedAt?: string;
+        expiresAt?: string | null;
+        expired?: boolean;
+        issuedNow?: boolean;
+        [key: string]: unknown;
+      } | null;
+      steps: Array<{
+        stepId: string;
+        done: boolean;
+        seen: boolean;
+        attempts?: number;
+        doneAt?: string | null;
+        best?: {
+          score?: number;
+          max?: number;
+          percent?: number;
+          via?: string;
+          [key: string]: unknown;
+        } | null;
+        [key: string]: unknown;
+      }>;
+      [key: string]: unknown;
+    };
+    [key: string]: unknown;
+  }>;
+}
+
+declare namespace slatebox.learn {
+  /** Publish a course. Publish a course: what learners take is frozen as a hash of the path, each step slate's saved revision and its answers' revision (contentHash), and the version goes up by one when that changed since the last publish (changed false: nothing to publish). Refused (409 course_not_ready) while a step's slate is outside the project, a check step's slate has no knowledge check or a check has questions with no answers kept. A manager of the project. @scope projects:write @idempotent */
+  function publishCourse(input: {
+    /** A project (a drive) or one of its folders. (1–64 characters) */
+    projectId: string;
+  }): Promise<({
+    course: {
+      projectId: string;
+      projectName?: string;
+      title: string;
+      summary?: string;
+      level?: string;
+      minutes?: number;
+      minutesText?: string;
+      /** The published version (0 before the first publish). */
+      version: number;
+      /** The record's revision: learn.setCourse and learn.updatePath name it as rev. */
+      rev: number;
+      publishedAt?: string | null;
+      changedSincePublished?: boolean;
+      contentHash?: string | null;
+      completion?: {
+        allRequired?: boolean;
+        passMark?: number;
+        [key: string]: unknown;
+      };
+      badge?: Record<string, unknown> | null;
+      recertMonths?: number;
+      role: string;
+      canEdit: boolean;
+      canPublish?: boolean;
+      path: Array<{
+        n: number;
+        stepId: string;
+        kind: "read" | "present" | "check" | "exercise";
+        /** The step's own title, else its slate's name. */
+        title: string;
+        /** The author named the step (else the title is the slate's name). */
+        titleSet?: boolean;
+        slateId: string;
+        /** null when the slate is no longer in the project. */
+        shareId: string | null;
+        /** Opens the step in learn mode. */
+        url?: string | null;
+        parentStepId: string | null;
+        required: boolean;
+        /** A check step's pass mark: its own, else the course's. */
+        passMark?: number;
+        /** The step has a pass mark of its own. */
+        passMarkSet?: boolean;
+        boardId?: string;
+        exercise?: Record<string, unknown>;
+        [key: string]: unknown;
+      }>;
+      [key: string]: unknown;
+    };
+    version: number;
+    contentHash: string;
+    changed: boolean;
+    [key: string]: unknown;
+  }) & { mode: "save" }>;
+}
+
+declare namespace slatebox.learn {
+  /** Course learners report. A course's learners, for the managers and the owner of its project: everyone it was assigned to (in person or through their team) and everyone who started it, with their status (not started, in progress, finished, certified, certificate lapsed), steps done, highest score of their own on each knowledge check, certificate and when it lapses, due date and whether it is overdue; addresses invited and not signed up yet; and how many guests took it by its link. Members and editors are refused: each learner reads only their own progress. @scope projects:read */
+  function report(input: {
+    /** A project (a drive) or one of its folders. (1–64 characters) */
+    projectId: string;
+  }): Promise<{
+    projectId: string;
+    title: string;
+    version?: number;
+    checks?: Array<{
+      stepId?: string;
+      title?: string;
+      passMark?: number;
+      [key: string]: unknown;
+    }>;
+    learners: Array<{
+      userId: string;
+      name: string;
+      assigned?: boolean;
+      /** Assigned through their team. */
+      viaTeam?: boolean;
+      assignmentId?: string | null;
+      dueAt?: string | null;
+      overdue?: boolean;
+      status: "invited" | "not_started" | "in_progress" | "complete" | "certified" | "lapsed";
+      done: number;
+      required: number;
+      percent: number;
+      startedAt?: string | null;
+      completedAt?: string | null;
+      /** Each knowledge check: their highest score of their own (score, max, percent; null when none). */
+      checks?: Array<Record<string, unknown>>;
+      certificateId?: string | null;
+      certificateUrl?: string | null;
+      issuedAt?: string | null;
+      expiresAt?: string | null;
+      [key: string]: unknown;
+    }>;
+    invited: Array<{
+      assignmentId?: string;
+      email?: string;
+      dueAt?: string | null;
+      status?: string;
+      [key: string]: unknown;
+    }>;
+    guests?: number;
+    totals: Record<string, unknown>;
+    [key: string]: unknown;
+  }>;
+}
+
+declare namespace slatebox.learn {
+  /** Set a project's course. Make a project a course, or change its course: title, summary, level, minutes, the path of steps (each a slate of the project, by slateId or shareId: read for a lesson, present for an overview deck, check for a knowledge check, exercise for a group exercise; parentStepId makes a drill-in moment under a read or present step, one level deep), the pass mark, the badge and how often it must be taken again (recertMonths). Only the fields sent change. Answers the course and the problems that still stop it being published. course null stops the project being a course (a manager). An editor of the project, signed in. @scope projects:write */
+  function setCourse(input: {
+    /** A project (a drive) or one of its folders. (1–64 characters) */
+    projectId: string;
+    /** The course record (only the fields you send change), or null to stop the project being a course. */
+    course: {
+      /** (1–120 characters) */
+      title?: string;
+      /** (at most 600 characters) */
+      summary?: string;
+      level?: "intro" | "core" | "advanced";
+      /** (0 to 600) */
+      minutes?: number;
+      /** Each item: One step: a slate of the project, by slateId or shareId. (at most 60 items) */
+      path?: Array<{
+        /** Its own short id, used once in the path. (1–64 characters) */
+        stepId: string;
+        /** read: a lesson; present: an overview played as a deck; check: a knowledge check (a quiz board); exercise: a group exercise. */
+        kind: "read" | "present" | "check" | "exercise";
+        /** (1–64 characters) */
+        slateId?: string;
+        /** (1–64 characters) */
+        shareId?: string;
+        /** What the step is called (else its slate's name). (at most 120 characters) */
+        title?: string;
+        /** (default true) */
+        required?: boolean;
+        /** A drill-in moment: the read or present step it sits under (one level deep). (1–64 characters) */
+        parentStepId?: string;
+        /** A check step's pass mark, in percent (else the course's). (0 to 100) */
+        passMark?: number;
+        /** A check step: the board that is the check (main by default). */
+        boardId?: string;
+        exercise?: {
+          /** (at most 40 characters) */
+          format?: string;
+          /** (1 to 50) */
+          minPeople?: number;
+          mode?: "live" | "async";
+        };
+      }>;
+      completion?: {
+        /** (0 to 100) */
+        passMark?: number;
+      };
+      badge?: {
+        /** (at most 80 characters) */
+        name?: string;
+        color?: string;
+        /** A Noun Project icon id. */
+        icon?: string;
+        /** (at most 300 characters) */
+        criteria?: string;
+      } | null;
+      recertMonths?: 0 | 6 | 12 | 24;
+    } | null;
+    /** The course revision you read: a stale one is refused (409 stale). (at least 0) */
+    rev?: number;
+  }): Promise<({
+    course: {
+      projectId: string;
+      projectName?: string;
+      title: string;
+      summary?: string;
+      level?: string;
+      minutes?: number;
+      minutesText?: string;
+      /** The published version (0 before the first publish). */
+      version: number;
+      /** The record's revision: learn.setCourse and learn.updatePath name it as rev. */
+      rev: number;
+      publishedAt?: string | null;
+      changedSincePublished?: boolean;
+      contentHash?: string | null;
+      completion?: {
+        allRequired?: boolean;
+        passMark?: number;
+        [key: string]: unknown;
+      };
+      badge?: Record<string, unknown> | null;
+      recertMonths?: number;
+      role: string;
+      canEdit: boolean;
+      canPublish?: boolean;
+      path: Array<{
+        n: number;
+        stepId: string;
+        kind: "read" | "present" | "check" | "exercise";
+        /** The step's own title, else its slate's name. */
+        title: string;
+        /** The author named the step (else the title is the slate's name). */
+        titleSet?: boolean;
+        slateId: string;
+        /** null when the slate is no longer in the project. */
+        shareId: string | null;
+        /** Opens the step in learn mode. */
+        url?: string | null;
+        parentStepId: string | null;
+        required: boolean;
+        /** A check step's pass mark: its own, else the course's. */
+        passMark?: number;
+        /** The step has a pass mark of its own. */
+        passMarkSet?: boolean;
+        boardId?: string;
+        exercise?: Record<string, unknown>;
+        [key: string]: unknown;
+      }>;
+      [key: string]: unknown;
+    } | null;
+    /** What still stops the course being published (a check with no answers yet, no steps ...). */
+    problems: Array<{
+      code: string;
+      stepId?: string;
+      message: string;
+      [key: string]: unknown;
+    }>;
+    removed?: boolean;
+    [key: string]: unknown;
+  }) & { mode: "save" }>;
+}
+
+declare namespace slatebox.learn {
+  /** Set a knowledge check's answers. Set the answers of a knowledge check, by the keyRef its answer rule names for each question. They are kept apart from the board, so no read of the slate (the board, exports, the library, versions) carries them; learn.submit grades with them on the server. Each answer is checked against its question: { lane } for single and truefalse, { lanes } for multi, { order } for order (every chip, first to last), { pairs } for match. null takes an answer away. Needs edit access. @scope slates:write @idempotent */
+  function setKey(input: {
+    /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */
+    shareId: string;
+    /** The board (slates.get boards[].id; main is the first). Required when the slate holds several boards. */
+    boardId?: string;
+    /** Answers by keyRef. */
+    keys: Record<string, {
+      /** (at most 64 characters) */
+      lane?: string;
+      /** (at most 4 items) */
+      lanes?: string[];
+      /** (at most 6 items) */
+      order?: string[];
+      pairs?: Record<string, string>;
+    } | null>;
+  }): Promise<({
+    shareId: string;
+    boardId: string;
+    /** The questions' keyRefs that have an answer kept. */
+    keyRefs: string[];
+    /** The keyRefs the answer rule names with no answer kept yet: the check can't be submitted until they are set. */
+    missing: string[];
+    rev: number;
+    [key: string]: unknown;
+  }) & { mode: "save" }>;
+}
+
+declare namespace slatebox.learn {
+  /** Start a knowledge check. Start (or carry on) a knowledge check on a slate: your open attempt at it, or a new one when your last was submitted (n + 1, a try again). You answer with learn.answer and get your score with learn.submit. An attempt an agent starts or answers is practice: it never earns a certificate. Anyone who may open the slate takes its checks. @scope slates:read */
+  function startAttempt(input: {
+    /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */
+    shareId: string;
+    /** The board (slates.get boards[].id; main is the first). Required when the slate holds several boards. */
+    boardId?: string;
+  }): Promise<({
+    attemptId: string;
+    shareId: string;
+    boardId: string;
+    /** Which attempt this is: 1 for the first, n + 1 for each try again. */
+    n: number;
+    state: "open" | "submitted";
+    /** The attempt's revision: learn.answer names it. */
+    rev: number;
+    /** agent once an agent touched it: practice, never a certificate. */
+    via: "app" | "agent";
+    /** Where you put your chips. Yours alone. */
+    placements: Array<{
+      /** An answer chip (a card of the check). (at most 64 characters) */
+      cardId: string;
+      /** The column it is in: one of its question's columns, or the tray (not answered). (at most 64 characters) */
+      laneId: string;
+      /** Its place in that column, from 0. (0 to 24) */
+      index?: number;
+    }>;
+    score: number | null;
+    max: number | null;
+    /** The score as the board says it, such as "3 of 4". */
+    scoreText: string | null;
+    perQuestion: Array<{
+      qid: string;
+      type: "single" | "multi" | "truefalse" | "order" | "match";
+      correct: boolean;
+      points: number;
+      max: number;
+      /** What the learner is told: right or not quite, and the author's explanation. Never the answer. */
+      sentence: string;
+      /** Each placed chip: right (true) or not (false), drawn as a green or red ring on the learner's own view. */
+      marks: Record<string, boolean>;
+      [key: string]: unknown;
+    }> | null;
+    startedAt?: string | null;
+    submittedAt?: string | null;
+    [key: string]: unknown;
+  }) & { mode: "save" }>;
+}
+
+declare namespace slatebox.learn {
+  /** Submit a knowledge check. Submit your open attempt: it is graded on the server against the check's answers, which you never receive. Answers your score (scoreText, such as "3 of 4") and, for each question, whether it is right, its points, the chips that are right or not (marks) and a sentence with the author's explanation, never the right answer. Submitting again answers the same result. To try again, learn.startAttempt opens attempt n + 1. @scope slates:read @idempotent */
+  function submit(input: {
+    /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */
+    shareId: string;
+    /** The board (slates.get boards[].id; main is the first). Required when the slate holds several boards. */
+    boardId?: string;
+    /** (1–64 characters) */
+    attemptId: string;
+  }): Promise<({
+    attemptId: string;
+    shareId: string;
+    boardId: string;
+    /** Which attempt this is: 1 for the first, n + 1 for each try again. */
+    n: number;
+    state: "open" | "submitted";
+    /** The attempt's revision: learn.answer names it. */
+    rev: number;
+    /** agent once an agent touched it: practice, never a certificate. */
+    via: "app" | "agent";
+    /** Where you put your chips. Yours alone. */
+    placements: Array<{
+      /** An answer chip (a card of the check). (at most 64 characters) */
+      cardId: string;
+      /** The column it is in: one of its question's columns, or the tray (not answered). (at most 64 characters) */
+      laneId: string;
+      /** Its place in that column, from 0. (0 to 24) */
+      index?: number;
+    }>;
+    score: number | null;
+    max: number | null;
+    /** The score as the board says it, such as "3 of 4". */
+    scoreText: string | null;
+    perQuestion: Array<{
+      qid: string;
+      type: "single" | "multi" | "truefalse" | "order" | "match";
+      correct: boolean;
+      points: number;
+      max: number;
+      /** What the learner is told: right or not quite, and the author's explanation. Never the answer. */
+      sentence: string;
+      /** Each placed chip: right (true) or not (false), drawn as a green or red ring on the learner's own view. */
+      marks: Record<string, boolean>;
+      [key: string]: unknown;
+    }> | null;
+    startedAt?: string | null;
+    submittedAt?: string | null;
+    /** true: start a new attempt to try again. */
+    retry?: boolean;
+    /** Present when this submit finished a course and earned its certificate just now: its id and the address anyone checks it at (/verify/<id>). */
+    credential?: {
+      certificateId?: string;
+      verifyUrl?: string;
+      expiresAt?: string | null;
+      [key: string]: unknown;
+    };
+    [key: string]: unknown;
+  }) & { mode: "save" }>;
+}
+
+declare namespace slatebox.learn {
+  /** Take back a course assignment. Take back an assignment of a project's course (learn.report names each assignmentId). The access it gave stays: change that in the project's Share. A manager of the project. @scope projects:write */
+  function unassign(input: {
+    /** A project (a drive) or one of its folders. (1–64 characters) */
+    projectId: string;
+    assignmentId: string;
+  }): Promise<({
+    ok: boolean;
+    assignmentId: string;
+    [key: string]: unknown;
+  }) & { mode: "save" }>;
+}
+
+declare namespace slatebox.learn {
+  /** Update a course's path. Replace a course's path of steps, the whole list in order (each a slate of the project by slateId or shareId; drill-ins name parentStepId). A slate outside the project is refused. Name the course revision you read as rev to be refused (409 stale) when someone changed it since. An editor of the project. @scope projects:write */
+  function updatePath(input: {
+    /** A project (a drive) or one of its folders. (1–64 characters) */
+    projectId: string;
+    /** Each item: One step: a slate of the project, by slateId or shareId. (at most 60 items) */
+    path: Array<{
+      /** Its own short id, used once in the path. (1–64 characters) */
+      stepId: string;
+      /** read: a lesson; present: an overview played as a deck; check: a knowledge check (a quiz board); exercise: a group exercise. */
+      kind: "read" | "present" | "check" | "exercise";
+      /** (1–64 characters) */
+      slateId?: string;
+      /** (1–64 characters) */
+      shareId?: string;
+      /** What the step is called (else its slate's name). (at most 120 characters) */
+      title?: string;
+      /** (default true) */
+      required?: boolean;
+      /** A drill-in moment: the read or present step it sits under (one level deep). (1–64 characters) */
+      parentStepId?: string;
+      /** A check step's pass mark, in percent (else the course's). (0 to 100) */
+      passMark?: number;
+      /** A check step: the board that is the check (main by default). */
+      boardId?: string;
+      exercise?: {
+        /** (at most 40 characters) */
+        format?: string;
+        /** (1 to 50) */
+        minPeople?: number;
+        mode?: "live" | "async";
+      };
+    }>;
+    /** (at least 0) */
+    rev?: number;
+  }): Promise<({
+    course: {
+      projectId: string;
+      projectName?: string;
+      title: string;
+      summary?: string;
+      level?: string;
+      minutes?: number;
+      minutesText?: string;
+      /** The published version (0 before the first publish). */
+      version: number;
+      /** The record's revision: learn.setCourse and learn.updatePath name it as rev. */
+      rev: number;
+      publishedAt?: string | null;
+      changedSincePublished?: boolean;
+      contentHash?: string | null;
+      completion?: {
+        allRequired?: boolean;
+        passMark?: number;
+        [key: string]: unknown;
+      };
+      badge?: Record<string, unknown> | null;
+      recertMonths?: number;
+      role: string;
+      canEdit: boolean;
+      canPublish?: boolean;
+      path: Array<{
+        n: number;
+        stepId: string;
+        kind: "read" | "present" | "check" | "exercise";
+        /** The step's own title, else its slate's name. */
+        title: string;
+        /** The author named the step (else the title is the slate's name). */
+        titleSet?: boolean;
+        slateId: string;
+        /** null when the slate is no longer in the project. */
+        shareId: string | null;
+        /** Opens the step in learn mode. */
+        url?: string | null;
+        parentStepId: string | null;
+        required: boolean;
+        /** A check step's pass mark: its own, else the course's. */
+        passMark?: number;
+        /** The step has a pass mark of its own. */
+        passMarkSet?: boolean;
+        boardId?: string;
+        exercise?: Record<string, unknown>;
+        [key: string]: unknown;
+      }>;
+      [key: string]: unknown;
+    };
+    /** What still stops the course being published (a check with no answers yet, no steps ...). */
+    problems: Array<{
+      code: string;
+      stepId?: string;
+      message: string;
+      [key: string]: unknown;
+    }>;
     [key: string]: unknown;
   }) & { mode: "save" }>;
 }
@@ -1936,7 +4107,7 @@ declare namespace slatebox.library {
     /** The next value the previous page gave. (at most 12 characters) */
     cursor?: string;
     /** One kind only. Integrations are exported only when asked for by name. */
-    kind?: "component" | "slate" | "presentation" | "integration" | "recipe";
+    kind?: "component" | "slate" | "presentation" | "integration" | "recipe" | "course";
   }): Promise<{
     items: Array<Record<string, unknown>>;
     next?: string;
@@ -1946,7 +4117,7 @@ declare namespace slatebox.library {
 }
 
 declare namespace slatebox.library {
-  /** Use a library item. Use a library item: a slate or presentation becomes a new private slate of yours (a presentation with its deck), a smart component goes onto a new slate, or beside the boards of a slate you can edit (targetShareId; a slate holds up to 8 boards, past that 409 component_opens_new_slate; an agent gets 423 agents_paused while people there paused agents), and a recipe is added to one of your projects (projectId) as a draft that waits for your own picks (slots) and connections (missing): nothing of its author's comes along. The copy remembers where it came from. Preview first to see the board and where it goes (canvas); save makes it. topic names the board ("Retro: Q3 launch"). @scope slates:write @modes save|preview */
+  /** Use a library item. Use a library item: a slate or presentation becomes a new private slate of yours (a presentation with its deck), a smart component goes onto a new slate, or beside the boards of a slate you can edit (targetShareId; a slate holds up to 8 boards, past that 409 component_opens_new_slate; an agent gets 423 agents_paused while people there paused agents), a recipe is added to one of your projects (projectId) as a draft that waits for your own picks (slots) and connections (missing): nothing of its author's comes along, and a course starts as a new project of yours with every step's slate and the course on it (projectId; sign-in needed; preview gives its path). The copy remembers where it came from. Preview first to see the board and where it goes (canvas); save makes it. topic names the board ("Retro: Q3 launch"). @scope slates:write @modes save|preview */
   function fork(input: {
     /** The item: its id or its slug (library.list items[].id or .slug). (1–120 characters) */
     itemId: string;
@@ -1983,6 +4154,10 @@ declare namespace slatebox.library {
     missing?: Array<Record<string, unknown>>;
     /** A recipe preview: its When, Reads, Keeps and Posts lines. */
     card?: Array<Record<string, unknown>>;
+    /** A course: the project it started in (learn.progress takes it). */
+    projectId?: string;
+    /** A course preview: its title, minutes, badge and path ({ stepId, kind, title, parentStepId? }). */
+    course?: Record<string, unknown>;
     [key: string]: unknown;
   }) & { mode: "save" | "preview" }>;
 }
@@ -1998,7 +4173,7 @@ declare namespace slatebox.library {
     item: {
       id: string;
       slug: string;
-      kind: "component" | "slate" | "presentation" | "integration" | "recipe";
+      kind: "component" | "slate" | "presentation" | "integration" | "recipe" | "course";
       origin: "builtin" | "user";
       title: string;
       summary: string;
@@ -2016,7 +4191,7 @@ declare namespace slatebox.library {
       provenance?: Record<string, unknown>;
       url: string;
       preview?: {
-        kind?: "component" | "slate" | "presentation" | "integration" | "recipe";
+        kind?: "component" | "slate" | "presentation" | "integration" | "recipe" | "course";
         boardKind?: string;
         notes?: number;
         trigger?: string | null;
@@ -2067,7 +4242,7 @@ declare namespace slatebox.library {
 declare namespace slatebox.library {
   /** Library. Published items of the shared library: smart components (boards that keep their rules: the ones built into Slatebox and the ones people built), slates and presentations anyone can copy, and recipes (agents that keep a project's slates up to date: kind recipe, where recipes run), plus the items your team shared with you (audience team). Filter by kind, category (plan, decide, meetings, track, map, make), origin (builtin or user), audience (public or team) or words (q); sort new or popular. 24 per page by default (at most 48); pass next as cursor for more. Open to anyone. @scope slates:read */
   function list(input: {
-    kind?: "component" | "slate" | "presentation" | "integration" | "recipe";
+    kind?: "component" | "slate" | "presentation" | "integration" | "recipe" | "course";
     /** One of the categories plan, decide, meetings, track, map, make. An integration takes work, workspace, dev, design, business, research or web. */
     category?: "plan" | "decide" | "meetings" | "track" | "map" | "make" | "work" | "workspace" | "dev" | "design" | "business" | "research" | "web";
     /** (1–100 characters) */
@@ -2085,7 +4260,7 @@ declare namespace slatebox.library {
     items: Array<{
       id: string;
       slug: string;
-      kind: "component" | "slate" | "presentation" | "integration" | "recipe";
+      kind: "component" | "slate" | "presentation" | "integration" | "recipe" | "course";
       origin: "builtin" | "user";
       title: string;
       summary: string;
@@ -2103,7 +4278,7 @@ declare namespace slatebox.library {
       provenance?: Record<string, unknown>;
       url: string;
       preview?: {
-        kind?: "component" | "slate" | "presentation" | "integration" | "recipe";
+        kind?: "component" | "slate" | "presentation" | "integration" | "recipe" | "course";
         boardKind?: string;
         notes?: number;
         trigger?: string | null;
@@ -2184,7 +4359,7 @@ declare namespace slatebox.library.review {
   function queue(input: {
     /** (default "waiting") */
     status?: "waiting" | "submitted" | "in_review" | "changes_requested" | "rejected" | "published" | "all";
-    kind?: "component" | "slate" | "presentation" | "integration" | "recipe";
+    kind?: "component" | "slate" | "presentation" | "integration" | "recipe" | "course";
     source?: "migration";
     /** The next value the previous page gave. (at most 12 characters) */
     cursor?: string;
@@ -2307,7 +4482,7 @@ declare namespace slatebox.library.review {
     item: {
       id: string;
       slug: string;
-      kind: "component" | "slate" | "presentation" | "integration" | "recipe";
+      kind: "component" | "slate" | "presentation" | "integration" | "recipe" | "course";
       origin: "builtin" | "user";
       title: string;
       summary: string;
@@ -2325,7 +4500,7 @@ declare namespace slatebox.library.review {
       provenance?: Record<string, unknown>;
       url: string;
       preview?: {
-        kind?: "component" | "slate" | "presentation" | "integration" | "recipe";
+        kind?: "component" | "slate" | "presentation" | "integration" | "recipe" | "course";
         boardKind?: string;
         notes?: number;
         trigger?: string | null;
@@ -2441,7 +4616,7 @@ declare namespace slatebox.library {
 declare namespace slatebox.library {
   /** Submit to the library. Send something of yours for review, to be published in the shared library: a smart component or a recipe you saved (itemId; recipes: 3 a day), a slate you own or administer (shareId; kind presentation sends its deck too), or a custom MCP server you connected (kind integration, integrationId: approved, it is offered to everyone in Connect an integration; its address and words become public, never your sign-in). Once approved anyone can find, use and change it, shared under CC BY 4.0. Sending a published item again proposes an update; the published version stays until the update is approved. Up to 10 a day. A guest must sign up first (403 sign_in_to_publish). The person agrees first. @scope slates:share @confirm */
   function submit(input: {
-    kind: "component" | "slate" | "presentation" | "integration" | "recipe";
+    kind: "component" | "slate" | "presentation" | "integration" | "recipe" | "course";
     /** The item: its id or its slug (library.list items[].id or .slug). (1–120 characters) */
     itemId?: string;
     /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */
@@ -3291,6 +5466,81 @@ declare namespace slatebox.projects {
     ownerName?: string;
     /** Anyone with the project's link can open it (and its slates). */
     sharedByLink?: boolean;
+    /** The project is a course (Slatebox Learn): its title, published version and how many steps. learn.progress reads it whole. */
+    course?: {
+      title?: string;
+      version?: number;
+      steps?: number;
+      [key: string]: unknown;
+    } | null;
+    [key: string]: unknown;
+  }>;
+}
+
+declare namespace slatebox.projects.items {
+  /** Add library item to project. Add an item from the shared library to a project: a slate, an infographic (its plan and look come along), a smart component (a new slate holding its board) or a presentation (with its deck). It is a copy, a new slate of yours in the project, or in folderId, one of its folders; the library item is not changed. The copy remembers the item and version it came from (libraryRef). Only an editor of the project may add (403 forbidden for a viewer or commenter). Recipes are added from their own page, integrations from Connect an integration. Preview first to see what it adds. @scope projects:write @modes save|preview */
+  function add(input: {
+    /** A project (a drive) or one of its folders. (1–64 characters) */
+    projectId: string;
+    /** The item: its id or its slug (library.list items[].id or .slug). (1–120 characters) */
+    itemId: string;
+    /** A folder of the project to put it in (the project itself by default). (1–64 characters) */
+    folderId?: string;
+    /** A version number (item.publishedVersion by default). (at least 1) */
+    version?: number;
+    /** The new slate's name (the item's title by default). (1–200 characters) */
+    name?: string;
+    /** preview returns what would change and saves nothing. (default "save") */
+    mode?: "save" | "preview";
+  }): Promise<({
+    /** The new slate (null in a preview). */
+    shareId: string | null;
+    revision?: number;
+    itemId: string;
+    version: number;
+    /** slate, infographic, component (a smart component's board) or presentation. */
+    kind: "slate" | "infographic" | "component" | "presentation";
+    name?: string;
+    /** The project or folder it is in. */
+    projectId: string;
+    url?: string | null;
+    [key: string]: unknown;
+  }) & { mode: "save" | "preview" }>;
+}
+
+declare namespace slatebox.projects.items {
+  /** List project items. List what a project holds, newest first, each with its kind: slate, infographic, component (a smart component's board) or presentation, and the library item it was added from (libraryRef) when it came from the library. kind lists that kind only. Anyone with a role in the project may, a drive link's holder too (linkKey). @scope projects:read */
+  function list(input: {
+    /** A project (a drive) or one of its folders. (1–64 characters) */
+    projectId: string;
+    /** slate, infographic, component (a smart component's board) or presentation. */
+    kind?: "slate" | "infographic" | "component" | "presentation";
+    /** Include what its folders hold. (default true) */
+    nested?: boolean;
+    /** (1 to 100, default 50) */
+    limit?: number;
+    /** The key of a link to the project (/p/<key>). Not used by tokens. (16–64 characters) */
+    linkKey?: string;
+  }): Promise<{
+    items: Array<{
+      shareId: string;
+      name: string;
+      /** slate, infographic, component (a smart component's board) or presentation. */
+      kind: "slate" | "infographic" | "component" | "presentation";
+      /** The library item it was added from, and the version (rev). */
+      libraryRef?: {
+        itemId: string;
+        /** slate, infographic, component (a smart component's board) or presentation. */
+        kind: "slate" | "infographic" | "component" | "presentation";
+        rev: number;
+        [key: string]: unknown;
+      };
+      owner: "you" | "someone";
+      projectId: string;
+      updated?: string | null;
+      url: string;
+      [key: string]: unknown;
+    }>;
     [key: string]: unknown;
   }>;
 }
@@ -3328,16 +5578,20 @@ declare namespace slatebox.projects {
 }
 
 declare namespace slatebox.projects {
-  /** Move slate to project. Put a slate in a project or folder, or take it out (projectId null). It moves it to another project or folder, or back to its owner's slates. The slate's owner may move it into any project they can edit; a manager of its project may move any slate within that project or give it back to its owner. Everyone in a project can open its slates at their role there. @scope projects:write @confirm */
+  /** Move slate to project. Put a slate in a project or folder, or take it out (projectId null). It moves it to another project or folder, or back to its owner's slates. The slate's owner may move it into any project they can edit; a manager of its project may move any slate within that project or give it back to its owner. Everyone in a project can open its slates at their role there. A slate that is a step of its project's course is refused (409 course_step) unless removeCourseStep says to take it out of the course. @scope projects:write @confirm */
   function moveSlate(input: {
     /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */
     shareId: string;
     /** The project or folder it goes in; null takes it out of its project. (1–64 characters) */
     projectId: string | null;
+    /** The slate is a step of its project's course (409 course_step): move it anyway, and take it out of the course. (default false) */
+    removeCourseStep?: boolean;
   }): Promise<({
     shareId: string;
     projectId: string | null;
     moved: boolean;
+    /** Course steps it was, taken out of the course. */
+    removedSteps?: number;
     mode?: string;
     [key: string]: unknown;
   }) & { mode: "save" }>;
@@ -3840,8 +6094,8 @@ declare namespace slatebox.projects.view {
   function set(input: {
     /** A project (a drive) or one of its folders. (1–64 characters) */
     projectId: string;
-    /** grid (pictures), list (rows) or large (bigger pictures with descriptions). */
-    view?: "grid" | "list" | "large";
+    /** grid (pictures), list (rows), large (bigger pictures with descriptions) or path (a course's path of steps, where the project is a course). */
+    view?: "grid" | "list" | "large" | "path";
     sort?: "updated" | "name" | "created" | "owner";
     dir?: "asc" | "desc";
     /** Show the folder tree beside the slates. */
@@ -3850,8 +6104,8 @@ declare namespace slatebox.projects.view {
     nested?: boolean;
   }): Promise<({
     projectId: string;
-    /** grid (pictures), list (rows) or large (bigger pictures with descriptions). */
-    view: "grid" | "list" | "large";
+    /** grid (pictures), list (rows), large (bigger pictures with descriptions) or path (a course's path of steps, where the project is a course). */
+    view: "grid" | "list" | "large" | "path";
     sort: "updated" | "name" | "created" | "owner";
     dir: "asc" | "desc";
     /** Show the folder tree beside the slates. */
@@ -5346,27 +7600,53 @@ declare namespace slatebox.slates {
 }
 
 declare namespace slatebox.smartComponents {
-  /** Draft a smart component. Builds a custom smart component (a board of lanes, cards and drag rules) from plain words. Say what the board is for, its lanes, what the cards are and the drag rules ("a hiring pipeline: Applied, Screen, Onsite, Offer; Onsite holds five; a card moves one step at a time"). The agent drafts it (metered as a board draft; one a minute, a wait shared with your own board builder; refused first once the daily smart components are used up), held to the same quality gate, and it opens on a new private builder slate of yours (shareId). Change it there with workshop_edits (apply_operations), then keep it with library.saveDraft (private to you) and share it with library.setAudience or library.submit. kind grid drafts a printable page instead. A draft the gate turns down is refused with 422 weak_draft and the problems it found (details.problems): say more and try again. @scope slates:write */
+  /** Draft a smart component. Builds a custom smart component (a board of lanes, cards and drag rules) from plain words. Say what the board is for, its lanes, what the cards are and the drag rules ("a hiring pipeline: Applied, Screen, Onsite, Offer; Onsite holds five; a card moves one step at a time"). The agent drafts it (metered as a board draft; one a minute, a wait shared with your own board builder; refused first once the daily smart components are used up), held to the same quality gate, and it opens on a new private builder slate of yours (shareId). Change it there with workshop_edits (apply_operations), then keep it with library.saveDraft (private to you) and share it with library.setAudience or library.submit. kind grid drafts a printable page instead. kind quiz builds a knowledge check from the questions you write (questions: single, multi, truefalse, order or match, each with its answer and an optional explanation; grading practice or graded): its answers are kept apart from the board, so learners never receive them, and people take it with learn.startAttempt, learn.answer and learn.submit. A draft the gate turns down is refused with 422 weak_draft and the problems it found (details.problems): say more and try again. @scope slates:write */
   function draft(input: {
     /** What the component is for, in plain words: its lanes, its cards and the rules for moving them. (10–1200 characters) */
     description: string;
     /** Its name (the draft names it otherwise). (1–120 characters) */
     title?: string;
-    /** component (by default): a board of lanes with drag rules; grid: a printable page. */
-    kind?: "component" | "grid";
+    /** component (by default): a board of lanes with drag rules; grid: a printable page; quiz: a knowledge check from questions. */
+    kind?: "component" | "grid" | "quiz";
+    /** kind quiz: practice (the board may warn while chips are placed, by default) or graded. */
+    grading?: "practice" | "graded";
+    /** kind quiz: its questions. single {prompt, choices[2-4], answer}; truefalse {prompt, answer: true|false}; multi {prompt, choices[2-4], answer[]}; order {prompt, items[2-4] first to last}; match {prompt, targets[2-4], pairs[{item, target}]}; each may have explain. (1–12 items) */
+    questions?: Array<{
+      type: "single" | "multi" | "truefalse" | "order" | "match";
+      /** (1–300 characters) */
+      prompt: string;
+      /** (at most 4 items) */
+      choices?: string[];
+      /** single: the right choice (text or index); truefalse: true or false; multi: the right choices. */
+      answer?: unknown;
+      /** (at most 4 items) */
+      items?: string[];
+      /** (at most 4 items) */
+      targets?: string[];
+      /** (at most 6 items) */
+      pairs?: Array<{
+        /** (at most 80 characters) */
+        item: string;
+        target: unknown;
+      }>;
+      /** (at most 300 characters) */
+      explain?: string;
+    }>;
   }): Promise<({
     /** The new private builder slate it opened on. */
     shareId: string;
     revision: number;
     /** Its board on that slate (for workshop_edits and library.saveDraft). */
     boardId: string;
-    kind: "component" | "grid";
+    kind: "component" | "grid" | "quiz";
     title: string;
     /** What was drafted, in brief: its lanes, and how many cards and rules. */
     outline: {
       lanes?: string[];
       cards?: number;
       rules?: number;
+      /** kind quiz: how many questions. */
+      questions?: number;
       [key: string]: unknown;
     };
     [key: string]: unknown;
@@ -5666,6 +7946,47 @@ declare namespace slatebox.timer {
       endsAt: string | null;
       [key: string]: unknown;
     } | null;
+    [key: string]: unknown;
+  }) & { mode: "save" }>;
+}
+
+declare namespace slatebox.trail {
+  /** Slate trail. Where a slate sits among nested slates: the slates above it (its parent, the parent's parent ...), top first and ending with this slate, as far as you may open them; and, for the linked slates you name (links: share ids its notes link to), whether each is open to you (with its name and level), not shared with you (never named), in your trash, or deleted. A slate you may not open answers an empty trail. @scope slates:read @idempotent */
+  function get(input: {
+    /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */
+    shareId: string;
+    /** Share ids of slates this slate links to. (at most 40 items) */
+    links?: string[];
+  }): Promise<({
+    /** Top first, ending with this slate; empty when you may not open it. */
+    trail: Array<{
+      shareId: string;
+      name?: string;
+      level?: string | null;
+      [key: string]: unknown;
+    }>;
+    links: Array<{
+      shareId: string;
+      state: "open" | "none" | "trash" | "deleted";
+      name?: string;
+      level?: string | null;
+      [key: string]: unknown;
+    }>;
+    [key: string]: unknown;
+  }) & { mode: "save" }>;
+}
+
+declare namespace slatebox.trail {
+  /** Set a slate's parent. Set the slate shown above this one when it is opened on its own (parent: a share id), or none (null): the trail at the top of the canvas walks up through it. A course's drill-in moments sit under their overview this way. The parent must be another slate you may open, never one below this slate (no loops). People who can edit the slate. @scope slates:write @idempotent */
+  function setParent(input: {
+    /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */
+    shareId: string;
+    /** The parent slate's share id, or null for none. (at most 64 characters) */
+    parent: string | null;
+  }): Promise<({
+    ok: boolean;
+    shareId: string;
+    parent: string | null;
     [key: string]: unknown;
   }) & { mode: "save" }>;
 }
@@ -7146,6 +9467,22 @@ interface Workshop {
     words: string;
     [key: string]: unknown;
   };
+  /** A knowledge check: practice or graded, the tray its answer chips start in, and its questions (each with the columns it answers in, what they say on that question, its chips, and how it is graded). Never its answers: take it with learn.startAttempt, learn.answer and learn.submit. */
+  quiz?: {
+    mode?: "practice" | "graded";
+    tray?: string;
+    questions?: Array<{
+      qid?: string;
+      prompt?: string;
+      lanes?: string[];
+      labels?: string[];
+      cards?: string[];
+      type?: string | null;
+      keyRef?: string | null;
+      [key: string]: unknown;
+    }>;
+    [key: string]: unknown;
+  };
   /** The starter experience this board is, or null. */
   experience: string | null;
   /** What this board keeps as it came, in the sentence it answers a change with; null where it may change. */
@@ -7743,7 +10080,7 @@ interface WorkshopEditsPlan {
       kind: "add_rule";
       /** The rule, lanes by id or name. */
       rule: {
-        kind: "capacity" | "path" | "gate" | "bin" | "deadline" | "overlap" | "snap" | "workdays" | "blackout" | "cascade" | "locked" | "nests" | "children" | "depth" | "rank" | "emptyDrop" | "quadrant" | "parent" | "contains" | "sameOwnerAs" | "tileTypes" | "tileMax" | "tileNeeds" | "tileSpan";
+        kind: "capacity" | "path" | "gate" | "bin" | "answer" | "deadline" | "overlap" | "snap" | "workdays" | "blackout" | "cascade" | "locked" | "nests" | "children" | "depth" | "rank" | "emptyDrop" | "quadrant" | "parent" | "contains" | "sameOwnerAs" | "tileTypes" | "tileMax" | "tileNeeds" | "tileSpan";
         severity?: "refuse" | "warn";
         where?: string | {
           /** (1–64 characters) */
@@ -7771,6 +10108,16 @@ interface WorkshopEditsPlan {
           /** (1–64 characters) */
           id: string;
         };
+        /** (1–12 items) */
+        questions?: Array<{
+          /** (at most 64 characters) */
+          qid: string;
+          type: "single" | "multi" | "truefalse" | "order" | "match";
+          /** (at most 64 characters) */
+          keyRef: string;
+          /** (at most 300 characters) */
+          explain?: string;
+        }>;
         at?: "launch" | "runway";
         /** (1 to 60) */
         floor?: number;
@@ -7824,6 +10171,8 @@ interface WorkshopEditsPlan {
         /** (1–64 characters) */
         id: string;
       }>;
+      /** An answer rule: how each question is graded, [{qid, type (single, multi, truefalse, order or match), keyRef, explain?}]. Never the answer. (at most 12 items) */
+      questions?: Array<Record<string, unknown>>;
       /** A runway floor, in months. (1 to 60) */
       floor?: number;
       /** A slip pushes the tasks that wait on it, or stops at them. */
@@ -7855,6 +10204,17 @@ interface WorkshopEditsPlan {
       kind: "remove_rule";
       /** The rule id. (1–64 characters) */
       rule: string;
+    } | {
+      kind: "set_quiz";
+      /** practice: the board may warn while chips are placed; graded: it says nothing until the attempt is submitted. */
+      mode?: "practice" | "graded";
+      /** The column answer chips start in. */
+      tray?: string | {
+        /** (1–64 characters) */
+        id: string;
+      };
+      /** Its questions: [{qid, prompt, lanes (2 to 4 column ids), labels? (what each column says on this question), cards (its answer chip ids)}]. (at most 12 items) */
+      questions?: Array<Record<string, unknown>>;
     } | {
       kind: "set_appearance";
       /** Borders, headers and fills together. */

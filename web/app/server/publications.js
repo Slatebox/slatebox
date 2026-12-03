@@ -167,8 +167,13 @@ Meteor.publish(CONSTANTS.publications.users.me, function () {
         isOrgOwner: 1,
         createdAt: 1,
         roles: 1,
-        isEducationCertified: 1,
-        requestingEducationCertification: 1,
+        // free Slatebox Pro for teachers and staff (Profile › Education): never the school address's hash
+        'education.status': 1,
+        'education.track': 1,
+        'education.domain': 1,
+        'education.source': 1,
+        'education.verifiedAt': 1,
+        'education.expiresAt': 1,
       },
     }
   )

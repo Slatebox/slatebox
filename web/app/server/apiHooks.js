@@ -13,6 +13,7 @@ import { mountActions } from './actions/mount'
 import { mountMcp } from './mcp/meteor'
 import { mountOAuth } from './oauth/meteor'
 import { mountLicenses } from './licenses/meteor'
+import { mountCredentials } from './credentials/meteor'
 import { mountAppLinks } from './mobile/app-links.mjs'
 import { mountMobileDiscovery } from './mobile/discovery-meteor'
 import { mountDomainChallenges } from './mcp/domain-challenge.mjs'
@@ -45,6 +46,9 @@ mountScimRoutes(app)
 mountMcp(app) // POST /mcp: the hosted MCP endpoint (exec, describe and one typed tool per client method)
 mountOAuth(app) // /oauth/* and /.well-known/oauth-*: how an MCP app signs a person in to /mcp
 mountLicenses(app) // POST /licenses/key: Slatebox Cloud's enterprise keys for self-hosted servers (Cloud only)
+// Certificates (Open Badges 3.0): /credentials/<id>, its Open Badges 2.0 copy, the revocation status lists,
+// POST /verify/credential and, on a self-hosted server, /.well-known/did.json (server/credentials)
+mountCredentials(app)
 
 if (Meteor.settings.public.env === 'selfhost') {
   app.get('/embed/:shareId', async (request, response) => {

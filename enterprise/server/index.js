@@ -32,6 +32,7 @@ import { registerRecipes } from './recipes/index.mjs'
 import { registerLive } from './live/index.mjs'
 import { registerConnectHub, registerConnectInstall } from './connect-hub/index.mjs'
 import { registerAgentPolicy } from './agent-policy/index.mjs'
+import { registerTeamLearning } from './learn/index.mjs'
 import { createCanvaHandoff } from './canva-handoff.mjs'
 import { canvaImportActions, createCanvaImport } from './canva-import.mjs'
 import { canvaActions } from './canva/actions.mjs'
@@ -47,6 +48,9 @@ export function register(api, context) {
   // A team's agent policy (./agent-policy): what its admins let agents do for its members. It governs the
   // app's own agent and members' tokens too, so it does not wait on the invited agents' kill switch.
   registerAgentPolicy(api)
+  // Team learning (./learn): the report across a team's courses, rules that assign courses and remind before a
+  // certificate lapses, and certificates as compliance evidence. Team admins only; its own checks.
+  registerTeamLearning(api)
   // Recipes: agents that keep a project's slates up to date (./recipes). Their own switches.
   registerRecipes(api, context)
   // the connector service once it runs (null while invited agents are off: their kill switch)

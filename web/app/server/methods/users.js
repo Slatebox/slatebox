@@ -210,102 +210,6 @@ method[CONSTANTS.methods.users.setCreditName] = async function setCreditName(tex
   return { name: read.name }
 }
 
-method[CONSTANTS.methods.users.certifyForEducation] = async (opts) => {
-  if (
-    await isInstanceAdmin(Meteor.userId())
-  ) {
-    const curUser = await Meteor.users.findOneAsync({ _id: opts.userId })
-    if (curUser) {
-      if (curUser.orgId) {
-        await Organizations.updateAsync(
-          { _id: curUser.orgId },
-          { $set: { isEducationInstitution: !curUser.isEducationCertified } }
-        )
-      }
-      const updateUser = {
-        isEducationCertified: !curUser.isEducationCertified,
-        profile: {
-          educationInstitution: opts.institution ?? '',
-          educationAddress: opts.address ?? '',
-        },
-      }
-      await Meteor.users.updateAsync(
-        { _id: opts.userId },
-        { $set: updateUser, $unset: { requestingEducationCertification: true } }
-      )
-      return updateUser.isEducationCertified
-    }
-    return false
-  }
-  return false
-}
-
-method[CONSTANTS.methods.users.requestEducationCertification] = async (
-  opts
-) => {
-  const user = await Meteor.userAsync()
-  if (user) {
-    let org = null
-    const profileUpdate = {
-      educationInstitution: opts?.institution ?? '',
-      educationAddress: opts?.address ?? '',
-    }
-    if (user.orgId) {
-      org = await Organizations.findOneAsync({ _id: user.orgId })
-    }
-    if (user.isEducationCertified) {
-      if (org?.isEducationInstitution) {
-        return {
-          result: CONSTANTS.educationCertification.requestStatuses.CERTIFIED,
-          reason: 'You and your org are ALREADY certified for education',
-        }
-      }
-      await Organizations.updateAsync(
-        { _id: user.orgId },
-        { $set: { isEducationInstitution: true, ...profileUpdate } }
-      )
-      return {
-        result: CONSTANTS.educationCertification.requestStatuses.CERTIFIED,
-        reason: 'You and your org are ALREADY certified for education',
-      }
-    }
-    if (org?.isEducationInstitution) {
-      // org has already been certified, so this user should just be set to certified
-      await Meteor.users.updateAsync(
-        { _id: Meteor.userId() },
-        {
-          $set: {
-            isEducationCertified: true,
-            profile: profileUpdate,
-          },
-        }
-      )
-      return {
-        result: CONSTANTS.educationCertification.requestStatuses.CERTIFIED,
-        reason: 'Your org are ALREADY certified for education',
-      }
-    }
-    // the user is not certified, may or may not have an org
-    // so note that the request was received
-    await Meteor.users.updateAsync(
-      { _id: Meteor.userId() },
-      {
-        $set: {
-          requestingEducationCertification: true,
-        },
-      }
-    )
-    return {
-      result: CONSTANTS.educationCertification.requestStatuses.PENDING,
-      reason: 'Your request has been received',
-    }
-  }
-  return {
-    result: 'UNAUTHORIZED',
-    reason: 'Unauthorized',
-  }
-}
-
 method[CONSTANTS.methods.users.resetPassword] = async (opts) => {
   check(opts, Match.ObjectIncluding({ email: String }))
   if (opts.email) {
@@ -337,23 +241,13 @@ method[CONSTANTS.methods.users.search] = async (opts) => {
         ],
       },
     ]
-    switch (opts?.filter) {
-      case CONSTANTS.educationCertification.requestStatuses.PENDING: {
-        andClause.push({ requestingEducationCertification: true })
-        break
-      }
-      case CONSTANTS.educationCertification.requestStatuses.CERTIFIED: {
-        andClause.push({ isEducationCertified: true })
-        break
-      }
-    }
     // A team import waiting for confirmation is hidden: its placeholder people are not listed.
     const hiddenTeams = await Organizations.find({ hidden: true }, { fields: { _id: 1 } }).fetchAsync()
     if (hiddenTeams.length) andClause.push({ orgId: { $nin: hiddenTeams.map((team) => team._id) } })
     const all = await Meteor.users
       .find({
         $and: andClause,
-      }, { fields: { profile: 1, emails: 1, orgId: 1, isEducationCertified: 1, requestingEducationCertification: 1, createdAt: 1 } })
+      }, { fields: { profile: 1, emails: 1, orgId: 1, createdAt: 1 } })
       .fetchAsync()
     return all.splice(0, 100)
   }

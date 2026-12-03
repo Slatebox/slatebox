@@ -85,7 +85,8 @@ test("the save core appends each save's moves to its event row, with its time", 
   await move([["a", "done"], ["b", "todo"]]);
   // A save that moves no card (a rename) logs no moves.
   await core.save({ slateId: "s1", actor: { kind: "person", userId: "u" }, source: "workshop", build: () => ({ set: { "creative.model.workshop": { ...board([["a", "done"], ["b", "todo"]]), title: "Renamed" } } }) });
-  assert.deepEqual(events.map((row) => row.moves ?? null), [[{ card: "a", from: "todo", to: "review" }], [{ card: "a", from: "review", to: "done" }], null]);
+  // Restated (group exercises, 2026-12-03): each move names who saved it (by), so an exercise counts who moved cards.
+  assert.deepEqual(events.map((row) => row.moves ?? null), [[{ card: "a", from: "todo", to: "review", by: "u" }], [{ card: "a", from: "review", to: "done", by: "u" }], null]);
   assert.deepEqual(events.map((row) => row.at), [1000, 1000 + 2 * DAY, 1000 + 2 * DAY]);
   const log = await readMoveLog({ find: (q, options) => ({ toArray: async () => events.filter((row) => row.slateId === q.slateId && row.moves).sort((a, b) => b.revision - a.revision).slice(0, options.limit) }) }, "s1");
   assert.deepEqual(timeInLane(log, 1000 + 3 * DAY), [{ laneId: "review", visits: 1, days: 2 }]);

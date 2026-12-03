@@ -83,9 +83,16 @@ export const HASHED_FIELDS_V2 = Object.freeze([
   ...HASHED_FIELDS, 'name', 'orgId', 'expiresAt', 'recordVersion', 'previousExpiresAt', 'publicAtSignOff',
 ])
 
+// A course certificate (Slatebox Learn, server/learn/certificates.mjs) is a record of its own kind, on a chain per
+// course: who earned it, the course version and its contentHash, the score, when it was issued and when it lapses.
+export const HASHED_FIELDS_CERTIFICATE = Object.freeze([
+  '_id', 'kind', 'recordVersion', 'chainId', 'seq', 'previous', 'orgId', 'learner', 'course', 'badge',
+  'score', 'checks', 'steps', 'issuedAt', 'expiresAt', 'issuer', 'renews',
+])
+
 export function recordHash(row) {
   const covered = {}
-  const fields = row.recordVersion === 2 ? HASHED_FIELDS_V2 : HASHED_FIELDS
+  const fields = row.kind === 'certificate' ? HASHED_FIELDS_CERTIFICATE : row.recordVersion === 2 ? HASHED_FIELDS_V2 : HASHED_FIELDS
   for (const key of fields) if (row[key] !== undefined && row[key] !== null) covered[key] = row[key]
   return sha256Hex(Buffer.from(canonicalJson(covered), 'utf8'))
 }
@@ -95,6 +102,8 @@ const time = (value) => (value === null || value === undefined ? null : new Date
 
 /** Could the record before this one have expired by now (so this one may start the walk)? */
 export function earlierCouldExpire(row, at) {
+  // Certificates are never removed from their store: a chain of them always starts at seq 1.
+  if (row.kind === 'certificate') return false
   if (row.recordVersion === 2) {
     const before = time(row.previousExpiresAt)
     return before !== null && before <= at

@@ -6,18 +6,14 @@
 import React, { useEffect } from 'react'
 import { Link as RouterLink, useLocation } from '../router'
 import { Meteor } from 'meteor/meteor'
-import { useAtom } from 'jotai'
 import AppPage from '../common/AppPage'
 import Grid from '@mui/material/Grid2'
 import InputAdornment from '@mui/material/InputAdornment'
 import Button from '@mui/material/Button'
-import MenuItem from '@mui/material/MenuItem'
-import Select from '@mui/material/Select'
 import Typography from '@mui/material/Typography'
 import TextField from '@mui/material/TextField'
 import Box from '@mui/material/Box'
 import CONSTANTS from '../../api/common/constants'
-import { globalMessage } from '../jotai/atoms'
 import useServerAdmin from '../common/useServerAdmin'
 import { ADMIN_SECTIONS, CLOUD_SECTIONS, INSTALLS_SECTION, SELF_HOST_SECTIONS, installStatsOn, selfHostedServer } from '../../api/common/server-admin.mjs'
 import { growthOn } from '../../api/common/growth.mjs'
@@ -27,6 +23,7 @@ import FreeBudget from './admin/FreeBudget'
 import TeamImports from './admin/TeamImports'
 import IntegrationsStatus from './admin/IntegrationsStatus'
 import LibraryQueueCard from './admin/LibraryQueueCard'
+import EducationQueueCard from './admin/EducationQueueCard'
 import AIControlCard from './admin/ai/AIControlCard'
 import UpdatesCard from './admin/updates/UpdatesCard'
 import MadeWithCard from './admin/MadeWithCard'
@@ -44,10 +41,6 @@ export default function AdminTools() {
     return () => { live = false }
   }, [])
   const [users, setUsers] = React.useState([])
-  const [filter, setFilter] = React.useState(
-    CONSTANTS.educationCertification.requestStatuses.PENDING
-  )
-  const [, setGlobalMessage] = useAtom(globalMessage)
   const hasUberMenschClaim = useServerAdmin() === true
   // /admin#recipes and /admin#live (the Do more sheet's links): scroll to that section once it is drawn.
   // Its contents load lazily (EnterpriseSlot), so try a few times until the section has height.
@@ -67,52 +60,9 @@ export default function AdminTools() {
   }, [hash, hasUberMenschClaim])
 
   const searchUsers = async () => {
-    const allUsers = await Meteor.callAsync(CONSTANTS.methods.users.search, {
-      search: txtSearch,
-      filter,
-    })
-    setUsers(allUsers)
+    const allUsers = await Meteor.callAsync(CONSTANTS.methods.users.search, { search: txtSearch })
+    setUsers(allUsers || [])
   }
-
-  useEffect(() => {
-    if (hasUberMenschClaim) searchUsers()
-  }, [filter, hasUberMenschClaim])
-
-  const certifyUserForEducation = (userId) => async () => {
-    const copyUsers = [...users]
-    const cert = await Meteor.callAsync(
-      CONSTANTS.methods.users.certifyForEducation,
-      {
-        userId,
-      }
-    )
-    const index = copyUsers.findIndex((u) => u._id === userId)
-
-    copyUsers[index].isEducationCertified = cert
-    setUsers(copyUsers)
-    setGlobalMessage({
-      visible: true,
-      text: `Set this user to be certified for education: ${cert}`,
-      severity: 'info',
-      autoHide: 10000,
-    })
-  }
-
-  const filterableCertifications = [
-    {
-      name: 'None',
-      key: 'none',
-      value: null,
-    },
-    {
-      name: 'Already Certified',
-      value: CONSTANTS.educationCertification.requestStatuses.CERTIFIED,
-    },
-    {
-      name: 'Requested Certification',
-      value: CONSTANTS.educationCertification.requestStatuses.PENDING,
-    },
-  ]
 
   return (
     <AppPage title="Server admin" subtitle="How this Slatebox server is doing, and the tools to run it.">
@@ -182,6 +132,12 @@ export default function AdminTools() {
             <Grid size={12}>
               <LibraryQueueCard />
             </Grid>
+            {/* Free Slatebox Pro for teachers and staff: schools waiting for a person to check (Slatebox Cloud only) */}
+            {growthOn(Meteor.settings) && (
+              <Grid size={12}>
+                <EducationQueueCard />
+              </Grid>
+            )}
             {/* Slatebox Cloud's team addresses (enterprise/client/TeamAddressesAdmin.jsx); empty elsewhere */}
             <Grid size={12}>
               <EnterpriseSlot name="admin.teamAddresses" />
@@ -203,30 +159,6 @@ export default function AdminTools() {
               <TeamImports />
             </Grid>
             <Grid size={12}>
-              <Grid container>
-                <Grid>
-                  <Box mb={5}>
-                    <Select
-                      minRows={4}
-                      value={filter}
-                      onChange={(e) => {
-                        setFilter(e.target.value)
-                      }}
-                    >
-                      {filterableCertifications?.map((v) => [
-                        <MenuItem
-                          key={v.key || v.value}
-                          value={v.key || v.value}
-                        >
-                          <Typography variant="h6" color="secondary">
-                            {v.name}
-                          </Typography>
-                        </MenuItem>,
-                      ])}
-                    </Select>
-                  </Box>
-                </Grid>
-              </Grid>
               <TextField
                 name="txtSearch"
                 variant="outlined"
@@ -253,17 +185,10 @@ export default function AdminTools() {
               />
             </Grid>
             {users.map((user) => (
-              // code for mapping over users
-              <Grid size={12}>
-                <Typography variant="h6" color="secondary">
-                  <Box p={2}>
-                    <Button onClick={certifyUserForEducation(user._id)}>
-                      {user.isEducationCertified ? 'decertify' : 'certify'} for
-                      education
-                    </Button>{' '}
-                    {user.profile?.firstName} {user.profile?.lastName} -{' '}
-                    {user.emails?.[0]?.address || 'not yet invited'}
-                  </Box>
+              <Grid size={12} key={user._id}>
+                <Typography>
+                  {user.profile?.firstName} {user.profile?.lastName} -{' '}
+                  {user.emails?.[0]?.address || 'not yet invited'}
                 </Typography>
               </Grid>
             ))}

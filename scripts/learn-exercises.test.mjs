@@ -1,0 +1,169 @@
+// Group exercises as lessons (Slatebox Learn U5b): an exercise step drafted and kept as a board, run by its facilitator
+// with injects kept on the server until revealed, private rounds, a dot vote and the timer; participants credited when
+// it ends only when they joined and took part; the move log's `by`. Through the real registry, stores, slate save core
+// and engine over in-memory stores (scripts/learn-build-world.mjs).
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { learnWorld, toolAnswer, OUTLINE } from './learn-build-world.mjs'
+import { buildExerciseBoard, creditOf, sessionView, EXERCISE_TEMPLATE_IDS, roleCards } from '../web/app/imports/api/common/learn/exercises.mjs'
+import { contributionsOf, ideaCounts, voteCounts } from '../web/app/server/learn/sessions.mjs'
+import { moveAnnotation, moveCountsSince } from '../web/app/server/workshop-move-log.mjs'
+import { fakeCollection } from './project-test-stores.mjs'
+
+const INJECTS = ['A video of the CEO asks finance to wire money today.', 'The video is spreading on social media.']
+
+test('the templates are boards of plain data the engine accepts; role cards; credit needs joining and taking part', async () => {
+  const { createRequire } = await import('node:module')
+  const appRequire = createRequire(new URL('../web/app/package.json', import.meta.url))
+  const { validateWorkshop } = appRequire('slateboxjs/workshops/model')
+  appRequire('slateboxjs/workshops/behaviour')
+  for (const id of EXERCISE_TEMPLATE_IDS) assert.doesNotThrow(() => validateWorkshop(structuredClone(buildExerciseBoard(id))), id)
+  const board = buildExerciseBoard('incident-tabletop', { roles: ['Lead', 'Comms'] })
+  assert.deepEqual(board.lanes.map((l) => l.label), ['Injects and roles', 'Detect', 'Contain', 'Communicate', 'Recover'])
+  assert.deepEqual(roleCards(board), [{ cardId: 'role-1', name: 'Lead' }, { cardId: 'role-2', name: 'Comms' }])
+  assert.ok(board.behaviour.rules.every((rule) => rule.kind === 'capacity'), 'its rules are data')
+  assert.equal(creditOf({ joinedAt: new Date(), contributions: { ideas: 0, votes: 0, moves: 0 } }), false, 'joined, did nothing')
+  assert.equal(creditOf({ contributions: { ideas: 3 } }), false, 'never joined')
+  assert.equal(creditOf({ joinedAt: new Date(), contributions: { moves: 1 } }), true)
+  // counts per round: reading a round again replaces its counts, never adds them twice (sessions.tally keeps only the
+  // rounds the run started itself: see the tabletop test)
+  const session = { ideaRounds: { r1: { ben: 2 }, r2: { ben: 1, cy: 1 } }, voteRounds: { v1: { ben: 3 } }, moves: { dee: 2 } }
+  assert.deepEqual(contributionsOf(session, 'ben'), { ideas: 3, votes: 3, moves: 0 })
+  assert.deepEqual(ideaCounts({ ideas: [{ by: 'a' }, { by: 'a' }, { by: 'b' }] }), { a: 2, b: 1 })
+  assert.deepEqual(voteCounts({ ballots: { a: { notes: ['n1', 'n1', 'n2'] }, b: { notes: [] } } }), { a: 3 })
+  // an inject not yet revealed carries no words for anyone, the facilitator included
+  const view = sessionView({ _id: 's', facilitatorId: 'ana', injects: [{ id: 'i1', text: 'secret', revealedAt: null }], participants: {}, roles: {}, state: 'running' }, { userId: 'ana' })
+  assert.deepEqual(view.injects, [{ id: 'i1', text: null, revealedAt: null }])
+})
+
+test('the move log names who moved each card (by), and counts them since a time', async () => {
+  const board = (lane) => ({ lanes: [], cards: [{ id: 'a', laneId: lane }] })
+  const current = { creative: { model: { kind: 'workshop', workshop: board('todo') } } }
+  assert.deepEqual(moveAnnotation(current, { 'creative.model.workshop': board('done') }, 'dee'), { moves: [{ card: 'a', from: 'todo', to: 'done', by: 'dee' }] })
+  assert.deepEqual(moveAnnotation(current, { 'creative.model.workshop': board('done') }), { moves: [{ card: 'a', from: 'todo', to: 'done' }] }, 'no by when nobody is named')
+  const events = fakeCollection([
+    { _id: 's:2', slateId: 's', revision: 2, at: 1000, moves: [{ card: 'a', from: 'x', to: 'y', by: 'dee' }] },
+    { _id: 's:3', slateId: 's', revision: 3, at: 5000, moves: [{ card: 'a', from: 'y', to: 'z', by: 'dee' }, { card: 'b', from: null, to: 'z', by: 'ben' }] },
+    { _id: 's:4', slateId: 's', revision: 4, at: new Date(6000), moves: [{ card: 'c', from: 'x', to: 'y', by: 'cy' }] },
+  ])
+  assert.deepEqual(await moveCountsSince(events, 's', 2000), { dee: 1, cy: 1 }, 'a card coming onto the board is not a move; before the start is not counted')
+})
+
+async function exerciseWorld() {
+  const t = await learnWorld()
+  t.answers.push(toolAnswer(OUTLINE))
+  const proposed = await t.run(t.person('ana'), 'learn.build.propose', { topic: 'AI and security' })
+  const kept = await t.run(t.person('ana'), 'learn.build.apply', { suggestionId: proposed.suggestionId })
+  const projectId = kept.projectId
+  const shareId = kept.applied.steps.find((s) => s.stepId === 'tabletop').shareId
+  t.answers.push(toolAnswer({ template: 'incident-tabletop', title: 'Deepfake drill', prompt: 'What do you do first?', roles: ['Incident lead', 'Finance', 'Comms'], injects: INJECTS.map((text) => ({ text })) }))
+  const draft = await t.run(t.person('ana'), 'learn.build.draftStep', { projectId, stepId: 'tabletop' })
+  assert.equal(draft.draft.injects, 2, 'a draft shows how many injects, never their words')
+  await t.run(t.person('ana'), 'learn.build.apply', { suggestionId: draft.suggestionId })
+  for (const userId of ['ben', 'cy', 'dee']) await t.run(t.person('ana'), 'projects.share', { projectId, userId, role: 'viewer' })
+  const at = { projectId, stepId: 'tabletop' }
+  return { t, projectId, shareId, at }
+}
+
+test('a tabletop: injects stay on the server until the facilitator reveals each; facilitator-only controls; credit for joining and taking part', async () => {
+  const { t, projectId, shareId, at } = await exerciseWorld()
+  const slateOf = () => t.w.slates.findOne({ shareId })
+  // the board is on the slate: role cards in its Injects lane, no inject anywhere on it
+  const board = (await slateOf()).creative.model.workshop
+  assert.deepEqual(board.cards.map((c) => c.label), ['Role: Incident lead', 'Role: Finance', 'Role: Comms'])
+  for (const text of INJECTS) assert.ok(!JSON.stringify(await slateOf()).includes(text), 'no inject on the slate')
+  // only an editor runs it
+  await assert.rejects(t.run(t.person('ben'), 'learn.exercise.start', at), { status: 403, code: 'forbidden' })
+  await assert.rejects(t.run(t.person('ben'), 'learn.exercise.join', at), { status: 404, code: 'no_session' })
+  // a vote left on the slate from before the run: never counted toward anyone's credit
+  const before = await t.deps.voting.start(await slateOf(), { userId: 'ana', label: 'Ana' }, {})
+  const started = (await t.run(t.person('ana'), 'learn.exercise.start', at)).session
+  assert.deepEqual([started.state, started.phase, started.facilitator, started.injectsLeft], ['running', 'waiting', true, 2])
+  // nobody reads an inject before it is revealed: not a participant, not the slate
+  for (const who of ['ben', 'ana']) {
+    const seen = (await t.run(t.person(who), 'learn.exercise.get', at)).session
+    assert.deepEqual(seen.injects.map((i) => i.text), [null, null], who)
+    for (const text of INJECTS) assert.ok(!JSON.stringify(seen).includes(text))
+  }
+  // joining: a role each, in order; someone outside the course never learns it exists
+  assert.equal((await t.run(t.person('ben'), 'learn.exercise.join', at)).session.myRole, 'Incident lead')
+  assert.equal((await t.run(t.person('cy'), 'learn.exercise.join', at)).session.myRole, 'Finance')
+  await t.run(t.person('dee'), 'learn.exercise.join', at)
+  await assert.rejects(t.run(t.person('eve'), 'learn.exercise.join', at), { status: 404 })
+  // the facilitator's controls are theirs only
+  for (const [id, input] of [['learn.exercise.next', {}], ['learn.exercise.reveal', {}], ['learn.exercise.close', {}]]) {
+    await assert.rejects(t.run(t.person('ben'), id, { ...at, ...input }), { status: 403, code: 'facilitator_only' }, id)
+  }
+  // Next inject: the first one, as a note, with a private round on it; the second still has no words
+  const next = (await t.run(t.person('ana'), 'learn.exercise.next', at)).session
+  assert.equal(next.phase, 'round')
+  const benSees = (await t.run(t.person('ben'), 'learn.exercise.get', at)).session
+  assert.deepEqual(benSees.injects.map((i) => i.text), [INJECTS[0], null])
+  assert.ok((await slateOf()).nodes.some((n) => n.options.text === `Inject 1: ${INJECTS[0]}`))
+  assert.ok(!JSON.stringify(await slateOf()).includes(INJECTS[1]))
+  // ben adds an idea; cy does nothing; dee moves a card on the board
+  const idea = await t.run(t.person('ben'), 'learn.exercise.idea', { ...at, text: 'Call the CEO back on a known number.' })
+  assert.deepEqual(idea.mine.map((m) => m.text), ['Call the CEO back on a known number.'])
+  await assert.rejects(t.run(t.person('eve'), 'learn.exercise.idea', { ...at, text: 'x' }), { status: 404 })
+  await assert.rejects(t.run(t.person('ben'), 'learn.exercise.vote', { ...at, noteId: 'x' }), { status: 409, code: 'wrong_phase' })
+  const slate = await slateOf()
+  const moved = structuredClone(slate.creative.model.workshop)
+  moved.cards[1].laneId = 'contain'
+  t.clock.add(1000)
+  await t.saveCore.save({ slateId: slate._id, actor: { kind: 'person', userId: 'dee' }, source: 'workshop', build: () => ({ set: { 'creative.model.workshop': moved } }) })
+  assert.ok(t.events.docs().some((row) => row.moves?.some((m) => m.by === 'dee' && m.to === 'contain')), 'the move log names dee')
+  // Reveal: the round's ideas become notes, then a dot vote; ben puts a dot on one
+  const revealed = (await t.run(t.person('ana'), 'learn.exercise.reveal', at)).session
+  assert.equal(revealed.phase, 'vote')
+  const ideaNote = (await slateOf()).nodes.find((n) => n.options.text === 'Call the CEO back on a known number.')
+  assert.ok(ideaNote, 'the idea is a note now')
+  assert.deepEqual(revealed.choices, [{ noteId: ideaNote.options.id, text: 'Call the CEO back on a known number.' }], 'what people vote on')
+  await t.run(t.person('ben'), 'learn.exercise.vote', { ...at, noteId: ideaNote.options.id })
+  // the facilitator's Timer is the slate's own shared timer (timer.set): running since the inject, two minutes for the vote
+  assert.equal((await t.deps.voting.read((await slateOf())._id)).timer.state, 'running')
+  // End, with a debrief: ben (an idea, a dot) and dee (a card moved) are credited; cy joined and did nothing
+  const closed = (await t.run(t.person('ana'), 'learn.exercise.close', { ...at, debrief: true })).session
+  assert.deepEqual([closed.state, closed.creditedCount], ['closed', 2])
+  assert.deepEqual((await t.run(t.person('ben'), 'learn.exercise.get', at)).session.myContributions, { ideas: 1, votes: 1, moves: 0 })
+  const run = await t.learn.sessions.get(closed.sessionId)
+  assert.ok(!Object.hasOwn(run.voteRounds, before.round.id), 'the earlier vote was not counted')
+  for (const [who, credited] of [['ben', true], ['dee', true], ['cy', false]]) {
+    const view = (await t.run(t.person(who), 'learn.exercise.get', at)).session
+    assert.equal(view.credited, credited, who)
+    const progress = (await t.run(t.person(who), 'learn.progress', { projectId })).progress
+    assert.equal(progress.steps.find((s) => s.stepId === 'tabletop').done, credited, `${who}'s course step`)
+  }
+  const debrief = (await slateOf()).nodes.find((n) => n.options.text.startsWith('Debrief:'))
+  assert.match(debrief.options.text, /3 people took part; 2 earned credit\./)
+  assert.match(debrief.options.text, /Chosen most: Call the CEO back on a known number\./)
+  // ended: nothing more counts; ending again changes nothing
+  await assert.rejects(t.run(t.person('ben'), 'learn.exercise.idea', { ...at, text: 'late' }), { status: 409, code: 'closed' })
+  assert.equal((await t.run(t.person('ana'), 'learn.exercise.close', at)).session.creditedCount, 2)
+  assert.equal((await t.run(t.person('ana'), 'learn.exercise.get', at)).session.state, 'closed')
+})
+
+test('a private round exercise opens its round on start; a guest takes part by the course link; an async run ends at its time', async () => {
+  const { t, projectId } = await exerciseWorld()
+  // a second exercise: a retro on a slate of the course
+  await t.w.slate('retro', 'ana', projectId)
+  const path = (await t.w.projects.findOne({ _id: projectId })).course.path
+  await t.run(t.person('ana'), 'learn.updatePath', { projectId, path: [...path, { stepId: 'retro', kind: 'exercise', slateId: 'retro', exercise: { format: 'retro', mode: 'async' } }] })
+  const at = { projectId, stepId: 'retro' }
+  await assert.rejects(t.run(t.person('ana'), 'learn.exercise.start', { ...at, schedule: 'async' }), { status: 400 }, 'an async run needs a closing time')
+  const closesAt = new Date(t.clock.now() + 60 * 60 * 1000).toISOString()
+  const started = (await t.run(t.person('ana'), 'learn.exercise.start', { ...at, schedule: 'async', closesAt })).session
+  assert.deepEqual([started.phase, started.mode], ['round', 'async'])
+  assert.equal((await t.deps.ideas.read('retro')).round.status, 'open', 'its private round is open')
+  // a guest with the course's link joins and adds an idea
+  const share = await t.run(t.person('ana'), 'projects.share', { projectId, link: 'viewer' })
+  const linkKey = share.link.url.split('/p/')[1]
+  await assert.rejects(t.run(t.guest('gina'), 'learn.exercise.join', at), { status: 404 })
+  await t.run(t.guest('gina'), 'learn.exercise.join', { ...at, linkKey })
+  await t.run(t.guest('gina'), 'learn.exercise.idea', { ...at, linkKey, text: 'More pairing.' })
+  // past its closing time it ends (and credits) the first time anyone reads it
+  t.clock.add(2 * 60 * 60 * 1000)
+  const read = (await t.run(t.guest('gina'), 'learn.exercise.get', { ...at, linkKey })).session
+  assert.deepEqual([read.state, read.credited], ['closed', true])
+  const progress = t.progressStore.docs().find((doc) => doc.guestId === 'gina')
+  assert.equal(progress.steps.retro.credited, true, 'kept under the guest, claimed when they sign up')
+})

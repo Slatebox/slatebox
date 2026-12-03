@@ -52,7 +52,8 @@ import { proPriceWords } from '../../imports/api/pro/prices.mjs'
 // 'infographic' and 'infographic-hero' (owner 2026-12-02): planning an infographic (its fact sheet, content and
 // vision check, one request) and its optional hero picture (one request a picture, capped per infographic by
 // settings.infographics.heroRegenerations, server/infographics/config.mjs).
-export const AGENT_FEATURES = Object.freeze(['welcome', 'generation', 'workshop', 'lane-chat', 'map-chat', 'shape', 'project-organize', 'picture-diagram', 'walkthrough-listen', 'walkthrough', 'architecture', 'infographic', 'infographic-hero'])
+// 'course-build' (Slatebox Learn, 2026-12-03): the agent proposing a course outline or drafting one of its steps.
+export const AGENT_FEATURES = Object.freeze(['welcome', 'generation', 'workshop', 'lane-chat', 'map-chat', 'shape', 'project-organize', 'picture-diagram', 'walkthrough-listen', 'walkthrough', 'architecture', 'infographic', 'infographic-hero', 'course-build'])
 
 // The one place the defaults live. The operator changes them with settings.metering.agentAllowance
 // (checked at start) and an administrator in Admin → AI control → Free agent allowance (stored in the

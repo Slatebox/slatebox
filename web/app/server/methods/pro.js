@@ -16,7 +16,7 @@ import { actionSecret, applyDefaultCard, cardOf, cardSessionKey, cardSessionPara
 import { sessionAnswer } from '../pay-attempt.mjs'
 import { canSetFirstPassword, claimAnswer, claimGuestPurchase, mergeGuestPurchase, MERGE_LINK_DAYS } from '../pro-claim.mjs'
 import { asMethodError, inAppOn, stripeClient } from './wallet'
-import { alert, meterOn, meterSettings, setProCardReader } from '../metering/meteor'
+import { alert, educatorNow, meterOn, meterSettings, setProCardReader } from '../metering/meteor'
 import { BILLING_CONTACT_URL } from '../../imports/api/common/contact.mjs'
 import { handleBusiness, membersChanged, setProSync } from './business'
 import { requireCloudLicense } from '../cloud-lock-meteor'
@@ -307,6 +307,8 @@ Meteor.methods({
     if (HELD_STATUSES.has(user.pro?.status)) throw new Meteor.Error('pro-already', PRO_COPY.already)
     const settings = await meterSettings()
     if (!proOnSale(settings)) throw new Meteor.Error('pro-not-yet', PRO_COPY.notYet)
+    // a verified teacher or staff member has it free: no checkout, no card (education.mjs)
+    if (educatorNow(user, settings, Date.now())) throw new Meteor.Error('pro-education', PRO_COPY.education)
     const stripe = stripeClient()
     const price = await proPrice(stripe, interval)
     // our own probe or audit walk: the session's metadata says so, and the funnel leaves it out

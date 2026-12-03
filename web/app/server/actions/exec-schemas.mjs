@@ -174,7 +174,8 @@ export const describeOutput = {
           modes: { type: 'array', items: { type: 'string' } },
           dts: { type: 'string' },
         },
-        required: ['name', 'title', 'kind'],
+        // title is left out of a tool-only method's index entry (education, 2026-12-03), as summary is
+        required: ['name', 'kind'],
       },
     },
     types: { type: 'string' },

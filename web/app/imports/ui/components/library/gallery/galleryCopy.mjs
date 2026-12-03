@@ -2,12 +2,14 @@
 // category chips, the count line, a card's author, provenance and use lines, the license line, the query string the
 // list keeps its filters in, and the ?copy=1 deep link from slatebox.com, which runs once.
 import { CATEGORY_LABELS, LIBRARY_CATEGORIES, LIBRARY_KINDS } from '../../../../api/common/library-model.mjs'
+import { minutesText } from '../../../../api/common/learn/course-model.mjs'
 
 export const KIND_TABS = Object.freeze([
   { id: null, label: 'All' },
   { id: 'component', label: 'Smart components' },
   { id: 'slate', label: 'Slates' },
   { id: 'presentation', label: 'Presentations' },
+  { id: 'course', label: 'Courses' },
 ])
 export const CATEGORY_CHIPS = Object.freeze([{ id: null, label: 'All' }, ...LIBRARY_CATEGORIES.map(id => ({ id, label: CATEGORY_LABELS[id] }))])
 /**
@@ -31,7 +33,7 @@ export const emptyCategory = (filters, facets) => Boolean(filters?.category && !
 /** Which list a set of facets counts (its kind and words): another tab's counts never drop this tab's category. */
 export const facetScope = ({ kind, q } = {}) => `${kind || ''}|${(q || '').trim()}`
 export const SORTS = Object.freeze([{ id: 'new', label: 'New' }, { id: 'popular', label: 'Most used' }])
-export const KIND_NAMES = Object.freeze({ component: 'Smart component', slate: 'Slate', presentation: 'Presentation', recipe: 'Recipe' })
+export const KIND_NAMES = Object.freeze({ component: 'Smart component', slate: 'Slate', presentation: 'Presentation', recipe: 'Recipe', course: 'Course' })
 /** The kind tabs: Recipes only where recipes run here (library.stats says so), so a locked install never shows a dead tab. */
 export const kindTabsFor = ({ recipes = false } = {}) => (recipes ? [...KIND_TABS, { id: 'recipe', label: 'Recipes' }] : [...KIND_TABS])
 const VENDOR_NAMES = Object.freeze({ github: 'GitHub', linear: 'Linear', slack: 'Slack', google: 'Google' })
@@ -114,6 +116,7 @@ export function versionLine(item, _version) {
 export function previewLabel(item) {
   const p = item?.preview ?? {}
   if (item?.kind === 'recipe') return `The recipe ${item?.title ?? ''}: ${recipeTrigger(item)}. ${recipeFace(item)}`.trim()
+  if (item?.kind === 'course') return `The overview of the course ${item?.title ?? ''}${p.steps ? `, ${plural(p.steps, 'step')}` : ''}`.trim()
   const what = item?.kind === 'component' ? 'board' : item?.kind === 'presentation' ? 'presentation' : 'slate'
   return `A picture of the ${what} ${item?.title ?? ''}${p.notes ? `, ${plural(p.notes, item?.kind === 'component' ? 'card' : 'note')}` : ''}`.trim()
 }
@@ -158,13 +161,22 @@ export function readCopyRequest(search = '') {
 }
 
 /** The words an item's main button says. */
-export const actionLabel = kind => (kind === 'component' ? 'Add to a slate' : 'Open a copy')
+/** A library course before it is started: "About 2 hours · 24 steps · 3 knowledge checks", and its badge. */
+export function coursePreviewFacts(course) {
+  const path = course?.path || []
+  const checks = path.filter(step => step.kind === 'check').length
+  const parts = [minutesText(course?.minutes), plural(path.length, 'step'), checks ? plural(checks, 'knowledge check') : '', course?.recertMonths ? `taken again every ${course.recertMonths} months` : '']
+  return { line: parts.filter(Boolean).join(' · '), badge: course?.badge?.name ? `Badge: ${course.badge.name}` : null }
+}
+
+export const actionLabel = kind => (kind === 'component' ? 'Add to a slate' : kind === 'course' ? 'Start course' : 'Open a copy')
 
 /** A refusal from library.fork, in words a person can act on. */
 export function forkErrorText(error) {
   const code = error?.error ?? error?.code
   if (code === 'component_opens_new_slate') return error.reason || 'That slate can’t take another board. Add it on a new slate instead.'
   if (code === 'not_found') return 'This item is no longer in the library.'
+  if (code === 'sign_in_to_use') return error.reason || 'Sign up to start this course in your own drive.'
   if (code === 'forbidden') return 'You can view that slate but not add to it. Pick another, or a new slate.'
   return error?.reason || error?.message || 'That didn’t work. Try again in a moment.'
 }

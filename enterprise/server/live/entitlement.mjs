@@ -15,8 +15,10 @@ import { isCloudEdition } from '/imports/api/common/edition.mjs'
 import { businessActive } from '/imports/api/business/membership.mjs'
 import { proActive } from '/server/pro-billing.mjs'
 import { teamPool } from '/server/metering/pool.mjs'
+import { educationActive } from '/imports/api/education/entitlement.mjs'
 
-export const LIVE_PLANS = Object.freeze(['self-host', 'pro', 'business'])
+// education: a verified teacher or staff member (free Slatebox Pro for education, owner 2026-12-03)
+export const LIVE_PLANS = Object.freeze(['self-host', 'pro', 'business', 'education'])
 // why liveAccess says no (the words for each: enterprise/common/live/words.mjs refusalText)
 export const ACCESS_CODES = Object.freeze(['needs-account', 'needs-confirmed-email', 'needs-plan'])
 
@@ -31,18 +33,23 @@ const refuse = (code, extra = {}) => ({ on: false, code, ...extra })
  * joined members (business-billing.mjs billableMembers), used when the membership does not say how
  * many seats it pays for. cloud: whether this server is Slatebox Cloud (default: its edition; the
  * enterprise code that calls this only runs on Cloud with Cloud's own key).
- * → { on: true, plan: 'self-host' | 'pro', pool: null }
+ * → { on: true, plan: 'self-host' | 'pro' | 'education', pool: null }
  *   | { on: true, plan: 'business', pool: { id, members } }
- *   | { on: false, code, lapsed? } (lapsed: the person's team had Business and it has ended)
+ *   | { on: false, code, lapsed?, educationLapsed? } (lapsed: the person's team had Business and it has ended;
+ *     educationLapsed: their free access for teachers and staff needs renewing)
  */
-export function liveAccess({ settings, user, org = null, now = Date.now(), members = 1, cloud = isCloudEdition(settings) }) {
+export function liveAccess({ settings, user, org = null, now = Date.now(), members = 1, cloud = isCloudEdition(settings), educationOn = true }) {
   if (!user?._id || user.isAnonymous === true || user.isDisabled === true) return refuse('needs-account')
   if (!cloud) return { on: true, plan: 'self-host', pool: null }
   if (!emailConfirmed(user)) return refuse('needs-confirmed-email')
   if (proActive(user.pro, now)) return { on: true, plan: 'pro', pool: null }
+  // paid Pro wins; an educator's minutes are their own, never a Business seat's (pool.mjs)
+  if (educationOn !== false && educationActive(user.education, now)) return { on: true, plan: 'education', pool: null }
   const pool = teamPool({ user, org, members, now })
   if (pool) return { on: true, plan: 'business', pool: { id: pool.id, members: pool.members } }
   const mine = Boolean(user.orgId && org && org._id === user.orgId)
   const lapsed = mine && Boolean(org.business && typeof org.business === 'object') && !businessActive(org, now)
-  return refuse('needs-plan', lapsed ? { lapsed: true } : {})
+  // free access for teachers and staff that was not renewed in time: renew, never upgrade
+  const educationLapsed = user.education?.status === 'verified' || user.education?.status === 'lapsed'
+  return refuse('needs-plan', { ...(lapsed && { lapsed: true }), ...(educationLapsed && { educationLapsed: true }) })
 }

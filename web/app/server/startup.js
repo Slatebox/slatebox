@@ -484,6 +484,15 @@ Meteor.startup(async () => {
     } catch (error) {
       console.error('[library] slates', error?.message)
     }
+    // The courses Slatebox built (Slatebox Learn): each version's answers kept apart from the library. Its own guard too.
+    try {
+      const { seedLibraryCourses } = await import('./learn/meteor')
+      const courses = await seedLibraryCourses()
+      if (courses.created.length || courses.updated.length || courses.unpublished.length || courses.skipped.length)
+        console.log('[library] courses', JSON.stringify({ created: courses.created.length, updated: courses.updated.length, unpublished: courses.unpublished.length, skipped: courses.skipped }))
+    } catch (error) {
+      console.error('[library] courses', error?.message)
+    }
     // Community slates, approved templates and featured presentations become library items once
     // (keyed by migratedFrom, so a second run adds nothing). Community slates wait in the review
     // queue. It runs beside the start, never in its way; a finished run is remembered.

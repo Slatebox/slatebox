@@ -10,14 +10,22 @@
 // are bought by a person in the profile, never through a token (`links.pay` and `links.topUp` open
 // the in-app pay sheet there).
 
+import { educatorSummary, legacyEducationWord } from '../../imports/api/education/entitlement.mjs'
+
 export function displayName(user) {
   const full = [user.profile?.firstName, user.profile?.lastName].filter(Boolean).join(' ').trim()
   return full || user.emails?.[0]?.address?.split('@')[0] || ''
 }
 
-function educationOf(user) {
-  if (user.isEducationCertified) return 'certified'
-  return user.requestingEducationCertification ? 'requested' : 'none'
+// Free Slatebox Pro for teachers and staff (entitlement.mjs). `education` is the old word MCP 0.8.1
+// clients read (none | requested | certified); `educator` is the whole answer. Never the school
+// address or its hash.
+// A self-hosted instance has no education plan (available false, nothing on), in the same shape.
+function educatorOf(user, at, onHere, available) {
+  const summary = educatorSummary(available ? user.education : null, at)
+  const active = available && summary.active && onHere
+  // allowance: 'pro' while it is on (Pro's amounts, or the education ones an administrator set), else null
+  return { available, ...summary, active, allowance: active ? 'pro' : null }
 }
 
 // Which pane the account's pay link opens (imports/ui/components/billing/pay/pay-url.mjs reads it).
@@ -54,6 +62,9 @@ export function createAccounts({
   // only on Slatebox Cloud by its Cloud key (cloud-lock.mjs). A self-hosted server whose settings
   // say metering.enabled has no meter, so no credits, pay or top-up links. Tests may leave it out.
   meterOn = () => settings.metering?.enabled === true,
+  // Whether this person's Pro amounts come from free Slatebox Pro for education now (metering/meteor.js
+  // educatorFor): paid Pro wins, and the education plan can be off. Their links never pay.
+  educator = async () => false,
   now = Date.now,
 }) {
   const selfHosted = settings.public?.env === 'selfhost'
@@ -71,14 +82,17 @@ export function createAccounts({
       metered ? agentAllowance(user) : null,
     ])
     const pro = metered ? proSummary(user) ?? null : null
+    const at = now()
+    const teaching = !selfHosted && metered && await educator(user) === true
     return {
       id: user._id,
       name: displayName(user),
       email: user.emails?.[0]?.address ?? null,
       emailVerified: Boolean(user.emails?.[0]?.verified),
       team: org ? { id: org._id, name: org.name ?? '', owner: Boolean(user.isOrgOwner), claims } : null,
-      education: selfHosted ? null : educationOf(user),
-      ai: { canDraftWorkshops: Boolean(canDraft), included: included ?? null, pro, agentAllowance: allowanceOf(allowance, now()) },
+      education: selfHosted ? null : legacyEducationWord(user.education, at),
+      educator: educatorOf(user, at, metered ? teaching : true, !selfHosted),
+      ai: { canDraftWorkshops: Boolean(canDraft), included: included ?? null, pro, agentAllowance: allowanceOf(allowance, at) },
       token: principal.kind === 'agent'
         ? { id: principal.tokenId, name: principal.tokenName, scopes: [...principal.scopes] }
         : null,
@@ -87,11 +101,13 @@ export function createAccounts({
         developer: link('/profile?tab=developer'),
         // Credits, and the in-app pay sheet opened on it (?pay=): Get Pro, or Your Pro once it is on,
         // or the card when its last payment failed; and a top-up. A person pays there, never a token.
-        ...(metered && {
-          credits: link('/profile?tab=credits'),
+        ...(metered && { credits: link('/profile?tab=credits') }),
+        // a verified teacher or staff member pays nothing: their own key is on Credits, and no pay or top-up link
+        ...(metered && !teaching && {
           pay: link(`/profile?tab=credits&pay=${payAction(pro)}`),
           topUp: link('/profile?tab=credits&pay=topup'),
         }),
+        ...(!selfHosted && { education: link('/profile?tab=education') }),
       },
     }
   }

@@ -59,7 +59,6 @@ export async function createTeamFor(user, teamName) {
   await Organizations.insertAsync({
     _id: orgId,
     name,
-    isEducationInstitution: Boolean(user.isEducationCertified),
     createdByUserId: user._id,
     createdOn: new Date().valueOf(),
   })
@@ -87,7 +86,7 @@ export async function createTeamFor(user, teamName) {
 // the caller, never a person the request names.
 method[CONSTANTS.methods.organizations.create] = async function createOrganization(opts) {
   check(opts, Match.ObjectIncluding({ name: String }))
-  const user = this.userId && await Meteor.users.findOneAsync(this.userId, { fields: { isAnonymous: 1, orgId: 1, isEducationCertified: 1 } })
+  const user = this.userId && await Meteor.users.findOneAsync(this.userId, { fields: { isAnonymous: 1, orgId: 1 } })
   if (!user || user.isAnonymous) throw new Meteor.Error('team-denied', 'Save your account before making a team.')
   if (user.orgId && !multiTeam()) return user.orgId
   return createTeamFor(user, opts.name)

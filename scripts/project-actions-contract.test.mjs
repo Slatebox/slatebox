@@ -1,7 +1,8 @@
 // The projects actions (server/actions/projects-*.mjs) are one surface: a Meteor method, an /api/v1
 // route, an exec call, an MCP tool and a CLI command each, with their scopes; the generated contract
-// holds all fifteen (restated, project folders 2026-11-30: moving slates between folders, a person's
-// view, and Auto-organize's propose, get, apply and undo joined the nine); what widens access, deletes
+// holds all seventeen (restated, project folders 2026-11-30: moving slates between folders, a person's
+// view, and Auto-organize's propose, get, apply and undo joined the nine; Learn U1 2026-12-03 added
+// adding a library item and listing a project's items by kind); what widens access, deletes
 // or keeps an Auto-organize is held in a script; and each runs the projects core through the registry
 // with its checks.
 import test from 'node:test'
@@ -32,9 +33,12 @@ const EXPECTED = {
   'projects.organize.get': ['read', 'projects:read', 'GET /api/v1/projects/{projectId}/organize', 'get_project_organization'],
   'projects.organize.apply': ['write', 'projects:write', 'POST /api/v1/projects/organize/{proposalId}/apply', 'apply_project_organization'],
   'projects.organize.undo': ['write', 'projects:write', 'POST /api/v1/projects/organize/{proposalId}/undo', 'undo_project_organization'],
+  // library items in a project (Learn U1, 2026-12-03): add a copy of one, list what a project holds by kind
+  'projects.items.add': ['write', 'projects:write', 'POST /api/v1/projects/{projectId}/items', 'add_library_item_to_project'],
+  'projects.items.list': ['read', 'projects:read', 'GET /api/v1/projects/{projectId}/items', 'list_project_items'],
 }
 
-test('the contract holds the fifteen projects actions, with their scopes, routes and tools', () => {
+test('the contract holds the seventeen projects actions, with their scopes, routes and tools', () => {
   const contract = generated('contract.json')
   const ids = contract.actions.filter((action) => action.id.startsWith('projects.')).map((action) => action.id).sort()
   assert.deepEqual(ids, Object.keys(EXPECTED).sort())
@@ -78,7 +82,7 @@ test('what widens access is held for a yes; deleting is destructive; every write
   for (const id of ['projects.organize.propose', 'projects.organize.apply', 'projects.organize.undo']) assert.equal(registry.get(id).idempotency, 'required', id)
   for (const id of ['projects.organize.moveSlates', 'projects.view.set']) assert.equal(registry.get(id).idempotency, 'optional', id)
   assert.deepEqual(registry.get('projects.delete').modes, ['save', 'preview'])
-  for (const id of ['projects.create', 'projects.update', 'projects.delete', 'projects.moveSlate', 'projects.share', 'projects.organize.moveSlates', 'projects.organize.apply', 'projects.organize.undo']) {
+  for (const id of ['projects.create', 'projects.update', 'projects.delete', 'projects.moveSlate', 'projects.share', 'projects.organize.moveSlates', 'projects.organize.apply', 'projects.organize.undo', 'projects.items.add']) {
     assert.ok((ACTION_AUDIT[id] || registry.get(id).audit)?.inside, `${id} is recorded by the projects core`)
   }
   // the existing slate actions take a project

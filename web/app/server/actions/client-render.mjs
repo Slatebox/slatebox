@@ -39,7 +39,8 @@ export const listedForEveryone = (method) => method.toolset !== ADMIN_TOOLSET
 // description (its budget is spent on the methods scripts chain together): feedback.send is one call an
 // agent makes on its own (send_feedback), never part of a canvas script; so is tidying a project's folders
 // (organize: projects.organize.moveSlates, projects.view.set and Auto-organize's projects.organize.*), which a
-// script can still call (describe names them). So is drafting (smartComponents.draft, 2026-11-30):
+// script can still call (describe names them), and filling one from the library (projects.items.add,
+// projects.items.list, Learn U1 2026-12-03): its two names would otherwise fold slates.*. So is drafting (smartComponents.draft, 2026-11-30):
 // one slow, metered model call that makes a builder slate (draft_smart_component), which a script then edits.
 // Reading sign-offs (attestations.list, get) is one check an agent makes on its own too. Presenting live
 // (presentations.live.*) is a session the agent leads step by step, apart from any canvas script.
@@ -54,7 +55,8 @@ export const listedForEveryone = (method) => method.toolset !== ADMIN_TOOLSET
 // So are infographics (2026-12-02, infographics.*): planning one is a slow, metered model call, and the rest act on its
 // record; the budget was full (3,497 of 3,500), so a line of theirs would fold slates.* (the canvas conversation
 // names infographics.create in its own instructions, prompts/exec.mjs).
-export const TOOL_ONLY_TOOLSETS = Object.freeze(['feedback', 'organize', 'drafting', 'signoffs', 'presenting', 'team', 'embeds', 'facilitation', 'exports', 'safety', 'cards', 'infographics'])
+// education: free Slatebox Pro for teachers and staff (education.get, .verify, .request), typed tools and describe
+export const TOOL_ONLY_TOOLSETS = Object.freeze(['feedback', 'organize', 'drafting', 'signoffs', 'presenting', 'team', 'embeds', 'facilitation', 'exports', 'safety', 'cards', 'infographics', 'learning', 'education'])
 const inExecDescription = (method) => listedForEveryone(method) && !TOOL_ONLY_TOOLSETS.includes(method.toolset)
 export const DESCRIBE_BUDGET = 40000
 const REF = '#/components/schemas/'
@@ -605,9 +607,16 @@ export const listedTemplates = (tools) => tools.resourceTemplates.map(servedTemp
 // bound, 100 came to 40,348. 80 since private ideas (2026-11-30): with the six ideas.* methods bound, 90 came to
 // 40,670. 76 since walkthroughs (2026-12-01): with list_walkthroughs, get_walkthrough and delete_walkthrough
 // bound, 80 came to 40,354. 74 since empty the trash (2026-12-02): with empty_trash (trash.purgeAll) bound, 76 came
-// to 40,033.
+// to 40,033. 68 since course certificates (Learn U4, 2026-12-03): with list_certificates, get_certificate,
+// assign_course, unassign_course and course_report bound, 74 came to 40,343. 57 since the course builder and group
+// exercises (Learn U5, 2026-12-03): with their fifteen learning tools bound, 68 came to about 42,200 (40,992 once a tool-only method's
+// index entry left out its empty summary, which it has done since).
+// 54 since library items in projects (Learn U1, 2026-12-03): with add_library_item_to_project and list_project_items
+// bound, 57 came to 40,180.
+// 34 since Learn and Join by phone together (2026-12-03): with the eighteen rooms.* methods bound beside Learn,
+// 54 came to 42,076 (34 gives 39,998). The index is at its floor: the next method needs a structural cut, not a shorter summary.
 const SENTENCES = /[^]*?[.!?](?=\s+[A-Z("“]|$)/g
-export const INDEX_SUMMARY_MAX = 74
+export const INDEX_SUMMARY_MAX = 34
 export function firstSentence(text) {
   const whole = String(text ?? '')
   const [first = whole, second = ''] = whole.match(SENTENCES) ?? []
@@ -658,12 +667,17 @@ export function describeClient(manifest, input = {}, { instance } = {}) {
     rules: manifest.rules,
     methods: chosen.map((method) => ({
       name: method.name,
-      title: method.title,
+      // A tool-only method gives no title in the index either: its typed tool carries its own title and description,
+      // and its name says what it is (education, 2026-12-03: with education.get, .verify and .request bound beside Learn
+      // and Join by phone, the index came to 40,421 at the summary floor; this cut, not a shorter summary, keeps it in budget).
+      // A query or methods give the title as for every method.
+      ...((detailed || !TOOL_ONLY_TOOLSETS.includes(method.toolset)) && { title: method.title }),
       // The index (no methods, no query) gives each method's first sentence; a query or methods give the whole summary.
       // A tool-only method (TOOL_ONLY_TOOLSETS: one call an agent makes on its own, a typed tool with its own
       // description) gives none in the index, so the index keeps within DESCRIBE_BUDGET as such tools are added
       // (infographics.*, 2026-12-02); a query or methods give it whole as for every method.
-      summary: detailed ? method.summary : TOOL_ONLY_TOOLSETS.includes(method.toolset) ? '' : firstSentence(method.summary),
+      // (a tool-only method's index entry leaves the empty summary out: Learn U5, 2026-12-03)
+      ...((detailed || !TOOL_ONLY_TOOLSETS.includes(method.toolset)) && { summary: detailed ? method.summary : firstSentence(method.summary) }),
       kind: method.kind,
       // The index leaves out a method's flags when it has none beyond its kind; a query or methods always give them.
       ...((detailed || describedFlags(method, detailed).length) && { flags: describedFlags(method, detailed) }),

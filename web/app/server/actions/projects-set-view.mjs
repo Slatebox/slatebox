@@ -6,7 +6,7 @@ import { projectIdInput, projectsOf } from './project-schemas.mjs'
 import { PROJECT_SORTS, PROJECT_VIEWS } from '../projects/core.mjs'
 
 const viewProperties = {
-  view: { type: 'string', enum: [...PROJECT_VIEWS], description: 'grid (pictures), list (rows) or large (bigger pictures with descriptions).' },
+  view: { type: 'string', enum: [...PROJECT_VIEWS], description: 'grid (pictures), list (rows), large (bigger pictures with descriptions) or path (a course\'s path of steps, where the project is a course).' },
   sort: { type: 'string', enum: [...PROJECT_SORTS] },
   dir: { type: 'string', enum: ['asc', 'desc'] },
   tree: { type: 'boolean', description: 'Show the folder tree beside the slates.' },

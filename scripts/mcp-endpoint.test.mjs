@@ -142,16 +142,30 @@ test("the server card follows typedTools: exec and describe only when typed tool
 // good, held for the person to agree; it was 138).
 // Restated (infographics, 2026-12-02): 146 tools, seven infographics actions (plan, create, get, update, themes, hero and
 // export) added to the 139. Send to Canva is the person's alone (a Meteor method, no tool): it writes into their Canva.
+// Restated (knowledge checks, 2026-12-03): 152 tools, six learn actions (start_check_attempt, answer_check, submit_check,
+// list_check_attempts, set_check_key and get_check_key) added to the 146.
+// Restated (courses, 2026-12-03): 160 tools, six course actions (set_course, update_course_path, publish_course,
+// get_course_progress, mark_step_seen, list_my_learning) and the slate trail (get_slate_trail, set_slate_parent).
+// Restated (certificates and assignments, 2026-12-03): 165 tools, five Learn U4 actions (list_certificates,
+// get_certificate, assign_course, unassign_course, course_report) added to the 160.
+// Restated (course builder and group exercises, 2026-12-03): 180 tools, seven course builder actions (propose_course_outline,
+// list_course_suggestions, apply_course_suggestion, undo_course_suggestion, draft_course_step, revise_course_step,
+// review_course) and eight group exercise actions (start_exercise, join_exercise, get_exercise, next_inject,
+// reveal_exercise_round, end_exercise, add_exercise_idea, cast_exercise_vote) added to the 165.
+// Restated (library items in projects, Learn U1 2026-12-03): 182 tools, two more, add_library_item_to_project and
+// list_project_items (projects.items.add, projects.items.list), added to the 180.
 // Restated (Join by phone, 2026-12-03): 157 tools, the eleven rooms.* host actions (open_room, get_room_results and
 // the rest) added to the 146. The card is the generated contract, as with infographics: a server with the switch off
 // leaves them out of its tool list (scripts/rooms-server.test.mjs).
 // Restated (Join by phone reveal, 2026-12-03): 164 tools, seven more rooms.* (ask_the_room, list_room_asks,
 // remove_room_ask, show_room_join_card, reveal_room, list_room_people, list_room_questions) added to the 157.
-test("the app's server card comes from the action registry: 164 tools, 6 prompts, as generated", async () => {
+// Restated (Learn + Join by phone together, 2026-12-03): 200 tools, the 182 above with the eighteen rooms.* actions.
+// Restated (education, 2026-12-03): 203 tools, three education.* actions (get, verify, request) added to the 200.
+test("the app's server card comes from the action registry: 203 tools, 6 prompts, as generated", async () => {
   const tools = renderExecTool(buildClientManifest(createAppRegistry()));
   const card = buildServerCard({ tools, version: "1.0", appOrigin: ORIGIN });
   const generated = JSON.parse(await readFile(new URL("../web/app/server/actions/generated/exec-tool.json", import.meta.url), "utf8"));
-  assert.equal(card.tools.length, 164);
+  assert.equal(card.tools.length, 203);
   assert.equal(card.prompts.length, 6);
   assert.equal(card.resources.length, 3);
   assert.equal(card.resourceTemplates.length, 2);

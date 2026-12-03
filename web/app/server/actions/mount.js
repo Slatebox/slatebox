@@ -36,6 +36,7 @@ import apiTokenService from '../api-token-auth.mjs'
 import { createAppRegistry } from './index.mjs'
 import { enterpriseHost } from '../enterprise-loader.mjs'
 import { accounts, describer } from '../instance/meteor'
+import { educationService } from '../education/meteor'
 import { createIdempotencyStore, ensureIdempotencyIndexes } from './idempotency.mjs'
 import { createRateLimiter, createWindowQuota } from './rate-limit.mjs'
 import { principalFromToken } from './principal.mjs'
@@ -89,6 +90,8 @@ import { voting } from '../voting/meteor'
 import { linkProtection, SlateLinkSecrets } from '../link-protection/meteor'
 import { trash } from '../trash/meteor'
 import { ideas } from '../ideas/meteor'
+import { learn } from '../learn/meteor'
+import { slateTrail } from '../methods/slate-trail'
 import { rooms, roomFeeds, roomAsks } from '../rooms/meteor'
 import { walkthroughs } from '../walkthroughs/meteor'
 import { createInfographicsService } from '../infographics/meteor'
@@ -382,10 +385,18 @@ deps.feedback = feedbackService
 deps.slateVersions = slateVersions
 // growth.prompt (server/growth): a next-step offer shown or chosen, counted in the paid funnel on Slatebox Cloud only
 deps.growthPrompts = growthPrompts
+// free Slatebox Pro for teachers and staff (server/education/meteor.js): Slatebox Cloud only
+deps.education = educationService
 // votes.* and timer.set (server/voting): dot voting and the shared timer on a slate
 deps.voting = voting
 // ideas.* (server/ideas): private rounds on a slate, revealed together
 deps.ideas = ideas
+// learn.* (server/learn): knowledge checks, their attempts and their answers kept apart from the board
+deps.learn = learn
+// Start course in the library: the course pack's starter, with the presentation copy the library's own forks use
+learn.connectLibrary({ copyPresentation: (...args) => deps.copyPresentation(...args), loadUser: (...args) => deps.loadUser(...args) })
+// trail.get and trail.setParent (server/methods/slate-trail.js): each slate as the caller may open it
+deps.slateTrail = slateTrail
 // rooms.* (server/rooms): Join by phone, the host's side; roomFeeds shows a host's change on this pod at once
 deps.rooms = rooms
 deps.roomFeeds = roomFeeds

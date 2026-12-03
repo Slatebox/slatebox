@@ -14,6 +14,7 @@ import {
   workshopLean,
   workshopPresentationLanes,
   workshopPresentationScenes,
+  quizAnswerRule,
 } from 'slateboxjs/workshops/model'
 import { budgetCommitted, launchFinish, pipelineForecast, runwayMonths, scheduleLaunch } from 'slateboxjs/workshops/rules'
 import { visibleLiveSession } from './methods/live-presentation.mjs'
@@ -45,6 +46,18 @@ function weighRead(board) {
  * operations: the operation kinds the operations route takes on this board.
  * edits: the edits workshop_edits takes on this board (the engine's table, read for it).
  */
+function quizRead(board) {
+  const graded = new Map((quizAnswerRule(board)?.questions ?? []).map((question) => [question.qid, question]))
+  return {
+    mode: board.quiz.mode,
+    tray: board.quiz.tray,
+    questions: board.quiz.questions.map((stage) => ({
+      qid: stage.qid, prompt: stage.prompt, lanes: stage.lanes, ...(stage.labels && { labels: stage.labels }), cards: stage.cards,
+      type: graded.get(stage.qid)?.type ?? null, keyRef: graded.get(stage.qid)?.keyRef ?? null,
+    })),
+  }
+}
+
 export function readWorkshop(board, slate, { operations, edits, now = Date.now() } = {}) {
   const kind = workshopBoardKind(board)
   const release = board.kind === 'release-plan'
@@ -122,6 +135,9 @@ export function readWorkshop(board, slate, { operations, edits, now = Date.now()
       ...(line.label && { label: line.label }),
     })),
     ...(board.nest && { nest: board.nest }),
+    // A knowledge check: its questions, the columns each answers in and its chips, and how each is graded. Never its
+    // answers: they are kept apart from the board (server/learn), and learn.submit grades with them.
+    ...(board.quiz && { quiz: quizRead(board) }),
     outcomes: resolveWorkshopSignals(board),
     // One scene per lane or step, in presentation order, as the Present view steps through them.
     scenes: scenes.map((scene) => ({

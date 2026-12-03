@@ -21,11 +21,20 @@ const FILE_NAME = /^[A-Za-z0-9][A-Za-z0-9 ._()-]{0,118}[A-Za-z0-9)]$/
 const ATTESTATION_ID = /^[A-Za-z0-9_-]{1,64}$/
 
 let provider = null
+// More places a bundle may come from, asked in turn when the provider has none for an id (a course certificate, for a
+// team's admins: enterprise/server/learn). Each is (principal, id, { accept }) → bundle or null.
+const sources = []
 
 /** Called once by the attestation code: provider(principal, attestationId, { accept }) → bundle or null. */
 export function registerEvidenceBundles(fn) {
   if (fn !== null && typeof fn !== 'function') throw new Error('evidence: the bundle provider is a function')
   provider = fn
+}
+
+/** Another place a bundle may come from (see sources above). */
+export function addEvidenceSource(fn) {
+  if (typeof fn !== 'function') throw new Error('evidence: a bundle source is a function')
+  sources.push(fn)
 }
 
 /** Whether signed-off versions can be sent anywhere yet (a provider is registered). */
@@ -66,7 +75,11 @@ export async function evidenceBundleFor(principal, attestationId, { from = provi
   if (typeof from !== 'function') throw new EvidenceRefused(503, 'unavailable', 'Signed-off versions are not available on this server yet.')
   if (typeof attestationId !== 'string' || !ATTESTATION_ID.test(attestationId)) throw new EvidenceRefused(400, 'invalid_request', 'Pick a signed-off version to send.')
   const wanted = accept.filter((type) => EVIDENCE_TYPES.includes(type))
-  const bundle = await from(principal, attestationId, { accept: wanted })
+  let bundle = await from(principal, attestationId, { accept: wanted })
+  for (const source of from === provider ? sources : []) {
+    if (bundle) break
+    bundle = await source(principal, attestationId, { accept: wanted })
+  }
   if (!bundle) throw new EvidenceRefused(404, 'not_found', 'That signed-off version is not there, or you cannot see it.')
   return checkBundle(bundle, { accept: wanted })
 }

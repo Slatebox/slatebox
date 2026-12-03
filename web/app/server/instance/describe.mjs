@@ -73,6 +73,10 @@ export function createInstanceDescriber({
   execLimits = EXEC_LIMITS,
   // whether the default model's provider has a usable key (Admin → AI control); read per answer
   aiAvailable = async () => false,
+  // whether Slatebox verifies teachers and staff here now (free Slatebox Pro for education,
+  // server/education/meteor.js): Slatebox Cloud with the education plan on. Read per answer, so
+  // slatebox.com can check before it says so.
+  educationVerify = async () => false,
 }) {
   const origin = givenOrigin.replace(/\/$/, '')
   const [major, minor] = CONTRACT_VERSION.split('.').map(Number)
@@ -112,6 +116,8 @@ export function createInstanceDescriber({
       connect: { mcp: `npx --no-install slatebox-mcp --base-url ${origin}`, hosted: `${origin}/mcp`, guide: AGENT_GUIDE },
       // Reserved for the outbound link to Slatebox (P39): none until an administrator links.
       link: { level: 'none', policy: null },
+      // Free Slatebox Pro for teachers and staff: whether this server verifies them now
+      education: { verify: !selfHosted(settings) && (await educationVerify().catch(() => false)) === true },
     }
   }
 

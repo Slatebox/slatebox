@@ -21,7 +21,7 @@ function checkInput(input) {
 
 // The toolsets whose methods are typed tools only, never lines of the exec description (the app's
 // server/actions/client-render.mjs TOOL_ONLY_TOOLSETS; test/describe-parity.test.js holds the two lists equal).
-export const TOOL_ONLY_TOOLSETS = Object.freeze(["feedback", "organize", "drafting", "signoffs", "presenting", "team", "embeds", "facilitation", "exports", "safety", "cards", "infographics"]);
+export const TOOL_ONLY_TOOLSETS = Object.freeze(["feedback", "organize", "drafting", "signoffs", "presenting", "team", "embeds", "facilitation", "exports", "safety", "cards", "infographics", "learning", "education"]);
 
 // The start of a summary, what the describe index shows so the index of every method stays within the budget: its
 // first sentence, and the next one too when the first is short (under 60 characters), cut at a word to at most
@@ -32,9 +32,15 @@ export const TOOL_ONLY_TOOLSETS = Object.freeze(["feedback", "organize", "drafti
 // bound, 100 came to 40,348. 80 since private ideas (2026-11-30): with the six ideas.* methods bound, 90 came to
 // 40,670. 76 since walkthroughs (2026-12-01): with list_walkthroughs, get_walkthrough and delete_walkthrough
 // bound, 80 came to 40,354. 74 since empty the trash (2026-12-02): with empty_trash (trash.purgeAll) bound, 76 came
-// to 40,033.
+// to 40,033. 68 since course certificates (Learn U4, 2026-12-03): with list_certificates, get_certificate,
+// assign_course, unassign_course and course_report bound, 74 came to 40,343.
+// 57 since the course builder and group exercises (Learn U5, 2026-12-03).
+// 54 since library items in projects (Learn U1, 2026-12-03): with add_library_item_to_project and list_project_items
+// bound, 57 came to 40,180.
+// 34 since Learn and Join by phone together (2026-12-03): with the eighteen rooms.* methods bound beside Learn,
+// 54 came to 42,076 (34 gives 39,998). The index is at its floor: the next method needs a structural cut, not a shorter summary.
 const SENTENCES = /[^]*?[.!?](?=\s+[A-Z("“]|$)/g;
-export const INDEX_SUMMARY_MAX = 74;
+export const INDEX_SUMMARY_MAX = 34;
 export function firstSentence(text) {
   const whole = String(text ?? "");
   const [first = whole, second = ""] = whole.match(SENTENCES) ?? [];
@@ -85,10 +91,15 @@ export function describeClient(manifest, input = {}, { instance } = {}) {
     rules: manifest.rules,
     methods: chosen.map((method) => ({
       name: method.name,
-      title: method.title,
+      // A tool-only method gives no title in the index either: its typed tool carries its own title and description,
+      // and its name says what it is (education, 2026-12-03: with education.get, .verify and .request bound beside Learn
+      // and Join by phone, the index came to 40,421 at the summary floor; this cut, not a shorter summary, keeps it in budget).
+      // A query or methods give the title as for every method.
+      ...((detailed || !TOOL_ONLY_TOOLSETS.includes(method.toolset)) && { title: method.title }),
       // The index (no methods, no query) gives each method's first sentence; a query or methods give the whole summary.
       // A tool-only method gives none in the index (the hosted describe, 2026-12-02); a query or methods give it whole.
-      summary: detailed ? method.summary : TOOL_ONLY_TOOLSETS.includes(method.toolset) ? "" : firstSentence(method.summary),
+      // (a tool-only method's index entry leaves the empty summary out: Learn U5, 2026-12-03)
+      ...((detailed || !TOOL_ONLY_TOOLSETS.includes(method.toolset)) && { summary: detailed ? method.summary : firstSentence(method.summary) }),
       kind: method.kind,
       // The index leaves out a method's flags when it has none beyond its kind; a query or methods always give them.
       ...((detailed || describedFlags(method, detailed).length) && { flags: describedFlags(method, detailed) }),

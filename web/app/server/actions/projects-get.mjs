@@ -48,6 +48,11 @@ export default defineAction({
       },
       ownerName: { type: 'string' },
       sharedByLink: { type: 'boolean', description: 'Anyone with the project\'s link can open it (and its slates).' },
+      course: {
+        type: ['object', 'null'],
+        description: 'The project is a course (Slatebox Learn): its title, published version and how many steps. learn.progress reads it whole.',
+        properties: { title: { type: 'string' }, version: { type: 'integer' }, steps: { type: 'integer' } },
+      },
     },
     required: [...projectOutput.required, 'path', 'folders', 'slateCount'],
   },

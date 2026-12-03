@@ -8,10 +8,10 @@ import {
   reviewStateOf, slugify, transition,
 } from "../web/app/imports/api/common/library-model.mjs";
 
-test("the categories are the engine catalogue's groups less All; the kinds are five, three listed (an integration is a gallery card; a recipe is listed only where recipes run)", () => {
+test("the categories are the engine catalogue's groups less All; the kinds are six, four listed (an integration is a gallery card; a recipe is listed only where recipes run; a course is Slatebox's own)", () => {
   assert.deepEqual(LIBRARY_CATEGORIES, catalogGroups.map((group) => group.id).filter((id) => id !== "all"));
-  assert.deepEqual(LIBRARY_KINDS, ["component", "slate", "presentation", "integration", "recipe"]);
-  assert.deepEqual(LISTED_KINDS, ["component", "slate", "presentation"]);
+  assert.deepEqual(LIBRARY_KINDS, ["component", "slate", "presentation", "integration", "recipe", "course"]);
+  assert.deepEqual(LISTED_KINDS, ["component", "slate", "presentation", "course"]);
   assert.equal(LIBRARY_LICENSE, "CC-BY-4.0");
   assert.equal(categoryLockSentence("decide"), "A branch stays in its parent's category, Decide.");
 });

@@ -13,6 +13,7 @@ import EmptyState from '../components/EmptyState'
 import usePhoneView from '../common/usePhoneView'
 import useProjects, { useProjectsChanged } from '../components/projects/useProjects'
 import NewProjectDialog from '../components/projects/NewProjectDialog'
+import MyLearning from '../components/projects/MyLearning'
 import { PROJECT_COLORS, ROLE_WORDS, githubReturnNote, projectPath, sortDrives } from '../components/projects/projectsModel.mjs'
 import { Meteor } from 'meteor/meteor'
 
@@ -57,6 +58,8 @@ export default function Projects() {
           {!phone && <Button variant="contained" disableElevation size="large" sx={{ borderRadius: 6, px: 3 }} onClick={() => setMaking(true)}>New project</Button>}
         </EmptyState>
       )}
+      {/* Courses this person has started (Slatebox Learn): only when there are some. */}
+      <MyLearning grid={grid} />
       {owned.length > 0 && (
         <Box component="section" aria-labelledby="own-projects">
           <Typography id="own-projects" component="h2" variant="h6" sx={{ mb: 1 }}>Your projects</Typography>

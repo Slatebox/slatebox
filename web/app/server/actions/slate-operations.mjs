@@ -21,6 +21,9 @@ import { undoRecord } from './slate-undo-record.mjs'
 import { applyPlanToJSON, normalizePlan } from 'slateboxjs/operations'
 import { architecturePlan } from '../../imports/api/common/architecture-look.mjs'
 import { fitModelPlan } from './model-plan-fit.mjs'
+import { answerKeysOf } from '../learn/split.mjs'
+import { splitAnswerKeys } from '../../imports/api/common/learn/quiz.mjs'
+import { MAIN_BOARD, slateAsBoard } from '../../imports/api/common/slate-boards.mjs'
 
 // Where update_slate's keys are stored: the fields the engine applier writes on
 // the slate's options (slateboxjs/operations SLATE_KEYS). The line colour also
@@ -82,14 +85,37 @@ const result = {
   required: ['ok', 'mode', 'shareId', 'message', 'operations', 'report'],
 }
 
+// A knowledge check's answers in a workshop edit (an answer rule's questions with `key`): taken out of the edit, so the
+// board never holds them, checked against the board the edit makes, and kept in the key store once it is saved
+// (server/learn/split.mjs). → { plan, keep } where keep() stores them (nothing when the plan carried none).
+function withoutAnswerKeys(slate, plan, deps) {
+  const operations = Array.isArray(plan?.operations) ? plan.operations : []
+  const at = operations.findIndex((op) => op?.kind === 'workshop_edits' && Array.isArray(op.edits) && Object.keys(splitAnswerKeys(op.edits).keys).length)
+  if (at < 0) return { plan, keep: async () => {} }
+  if (!deps.learn?.keys) throw problem(501, 'not_available', 'Knowledge checks are not available on this server, so their answers can\'t be kept.')
+  const op = operations[at]
+  const boardId = typeof op.boardId === 'string' ? op.boardId : MAIN_BOARD
+  const workshop = slateAsBoard(slate, boardId)?.creative?.model?.workshop
+  let split
+  try {
+    split = workshop ? answerKeysOf(workshop, op.edits) : { ...splitAnswerKeys(op.edits), keys: {} }
+  } catch (error) {
+    if (error?.name === 'LearnError') throw problem(error.status, error.code, error.message)
+    throw error
+  }
+  const next = { ...plan, operations: operations.map((item, i) => (i === at ? { ...op, edits: split.edits } : item)) }
+  return { plan: next, keep: () => (Object.keys(split.keys).length ? deps.learn.keys.set(slate._id, boardId, split.keys) : Promise.resolve()) }
+}
+
 // A workshop or map edit goes to the workshop core; anything else to the canvas reducer.
 async function applyToWorkshop(principal, input, { deps, mode, idempotencyKey, resource: slate }) {
   let outcome
+  const { plan, keep } = withoutAnswerKeys(slate, input.plan, deps)
   try {
     outcome = await deps.applyWorkshopOperations({
       slate,
       token: tokenLike(principal),
-      plan: input.plan,
+      plan,
       userMessage: input.userMessage ?? '',
       dryRun: mode === 'preview',
       key: idempotencyKey ?? undefined,
@@ -98,6 +124,8 @@ async function applyToWorkshop(principal, input, { deps, mode, idempotencyKey, r
     if (error?.status && error.status < 500 && error.code) throw error
     throw problem(500, 'workshop_save_failed', 'The request could not be completed. Retry with the same key.')
   }
+  // The answers are kept once the board that grades them is saved (never on a preview).
+  if (mode !== 'preview' && outcome.status < 300) await keep()
   // The core's own receipt still says dryRun; the registry states the mode instead.
   const { dryRun: _dryRun, ...body } = outcome.body
   return { status: outcome.status, body }

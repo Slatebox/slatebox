@@ -1,0 +1,190 @@
+# Courses
+
+A course is a project with a path of its own slates. There is no separate learning system: the slates are the
+lessons, the project's sharing says who can take the course, and the canvas is where people learn. Courses are part
+of Slatebox Learn, free for everyone and MIT licensed.
+
+## The path
+
+Each step of the path is a slate of the project:
+
+- **Lesson** (`read`): a slate to read. It counts as done once it has been open 20 seconds in learn mode and every
+  drill-in under it has been opened.
+- **Overview** (`present`): a slate played as a deck. Present opens when the step opens, and the step is done once the
+  deck reaches its last slide.
+- **Knowledge check** (`check`): a quiz board (see [Knowledge checks](knowledge-checks.md)). It is done once the
+  learner's own attempt scores at least its pass mark. An attempt an agent made is practice and never counts.
+- **Group exercise** (`exercise`): done once the facilitator credits the learner.
+
+A step can be a drill-in moment under a lesson or an overview (`parentStepId`), one level deep. The "›" notes on the
+overview open them, and the slate trail shows the way back up (`trail.setParent` sets the slate above another).
+
+A path holds at most 60 steps, and every step's slate must be in the project. Moving a step's slate out of the
+project asks first and then takes the step out of the course.
+
+## Learn mode
+
+`/canvas/<shareId>?learn=<projectId>` opens a step with the course bar: the course's name, "Step 4 of 18", Back and
+Next. The project page's Course tab shows the path with ticks, the learner's highest check scores and a progress
+ring, and Start or Continue opens the next step. "My learning" on the Projects page lists the courses a person has
+started.
+
+Anyone who can open the project can take its course, including a guest with the project's link. A guest's progress
+and check attempts move to their account when they sign up.
+
+## Publishing
+
+Editors build the path; managers publish. Publishing freezes what learners take as a hash of the path, each step
+slate's saved revision and the revision of each slate's answers (`contentHash`). The version goes up by one only when
+that hash changed. Publishing is refused while a step's slate is outside the project, a check step's slate has no
+knowledge check, or a check has questions with no answers kept.
+
+## Actions
+
+Every surface (the app, `/api/v1`, exec scripts, MCP tools and the CLI) calls the same actions:
+
+| Action | MCP tool | Who |
+|---|---|---|
+| `learn.setCourse` | `set_course` | an editor (a manager to take the course away) |
+| `learn.updatePath` | `update_course_path` | an editor |
+| `learn.publishCourse` | `publish_course` | a manager |
+| `learn.progress` | `get_course_progress` | anyone who can open the project |
+| `learn.markSeen` | `mark_step_seen` | the learner |
+| `learn.mine` | `list_my_learning` | the learner |
+| `trail.get` | `get_slate_trail` | anyone who can open the slate |
+| `trail.setParent` | `set_slate_parent` | an editor of the slate || `learn.certificates` | `list_certificates` | the learner: their own certificates |
+| `learn.getCertificate` | `get_certificate` | anyone with the certificate's id |
+| `learn.assign` | `assign_course` | a manager |
+| `learn.unassign` | `unassign_course` | a manager |
+| `learn.report` | `course_report` | a manager or the owner |
+
+## Badges and certificates
+
+A course has a badge (`badge.name`, `badge.color`, `badge.criteria`; the course title when none is set). A learner who
+completes the course earns its certificate on their own: there is no action that issues one. It is issued when:
+
+- the learner is signed in (a guest's progress is claimed when they sign up, and the certificate is issued then);
+- every required step is done; and
+- every required knowledge check was passed by an attempt the learner made in the app. An attempt an agent started,
+  answered or submitted is practice: it never earns a certificate. The attempts are read again when the certificate
+  is issued, never taken from the progress record.
+
+A learner holds one certificate per course. With `recertMonths` (the course's, or the one on their assignment) it lapses
+that many months after it was issued. From 30 days before then, passing the checks again issues the next certificate,
+which names the one it renews.
+
+Each certificate is a record on the same hash chain the signed-off diagram versions use
+(`server/attestations/core.mjs`), one chain per course. The record's hash covers the learner's name, the course, its
+version and `contentHash`, the score, the dates and the issuer. The team's activity log keeps a
+`learn.credential_issued` entry with the record's place in the chain, so a changed or removed certificate is seen.
+
+Anyone with a certificate's address checks it:
+
+- `/verify/<id>`: the badge, who earned it, the course and version, the score, the dates, and whether the course's
+  chain of certificates checks out, with Copy the address, Add to LinkedIn (LinkedIn's own add-to-profile link) and
+  the badge to download;
+- `/verify/<id>.json`: the record;
+- `/verify/<id>/badge.svg` and `/verify/<id>/badge.png`: the badge.
+
+A certificate never shows the learner's account id or email address. Certificates stay when a project or an account is
+deleted, because each is chained to the course's others.
+
+## Assigning a course and the learners report
+
+A manager asks a person (by email address or account), their own team, or an address with no account yet to take the
+course, with a due date and, if wanted, their own `recertMonths`. Anyone who cannot open the project is let in as a
+viewer through the project's Share, so its limits and activity log entries apply. An address with no account gets a
+project invitation (Slatebox sends no email: send them the project's address); when they sign in with that address
+verified, the invitation becomes their access and the assignment becomes theirs. A role someone already has is never lowered.
+
+The Course tab shows managers and the owner a Learners table: everyone assigned and everyone who started, with their
+status (not started, in progress, finished, certified, certificate lapsed), steps done, highest score of their own on
+each check, certificate and lapse date, due date and whether it is overdue. Download CSV saves it. Members, editors and
+learners never see anyone else's progress.
+
+## Team extras (Enterprise License)
+
+For a team's owners and admins, in `enterprise/server/learn` (team admins only):
+
+- `learn.teamReport` (`team_learning_report`): every course of the team's projects and every member;
+- `learn.teamRules.get` and `learn.teamRules.set` (`get_team_course_rules`, `set_team_course_rules`): courses the team
+  assigns to every member and to everyone who joins later, with a due date, how often they are taken again, and a
+  reminder before a certificate lapses;
+- a member's certificate as a PDF, sent to a compliance tool through Send to compliance tool.
+
+## Building a course with the agent
+
+An editor of the project builds the course with the agent on the Course tab (Build with the agent), or over MCP, the
+API and exec. The agent only proposes; the author keeps or discards each part, and a kept part can be undone for 30 days.
+
+- **Outline** (`learn.build.propose`, MCP `propose_course_outline`): from a topic, a document's text or a page (read
+  first, as outside data), the agent proposes modules and steps: lessons, an overview (a timeline whose drill-in moments
+  are in date order), knowledge checks and group exercises, each lesson's goal and two to four key facts, each with the
+  address it comes from. A fact with no address is kept and marked. Proposing changes nothing in the project.
+- **Keep or discard** (`learn.build.apply`, `apply_course_suggestion`): keep all of it or some steps (by ref). Keeping it
+  makes the course (a new project when the outline named none), an empty slate per step in the project, and keeps each
+  lesson's facts for the drafts and the review. `keep: []` discards it. A script or agent waits for a person's yes.
+- **Draft a step** (`learn.build.draftStep`, `draft_course_step`) and **change it** (`learn.build.revise`,
+  `revise_course_step`, in the author's words):
+  - a lesson: its notes, and a few moments worth a closer look, each a slate of its own linked from the lesson with a
+    "›" note, its trail parent the lesson and a drill-in step under it (a lesson that is itself a drill-in keeps them as
+    linked slates only: drill-ins go one level deep);
+  - an overview: its dated moments, each linking with a "›" note to the moment's slate, and its deck;
+  - a knowledge check: its questions, each testing one lesson fact that has a source (named by factId). A question that
+    cites none is thrown away in code, and a check whose lessons have no fact with a source is refused. Its answers go
+    to the key store when it is kept, never onto the slate;
+  - a group exercise: its board (from a template), prompt, roles and injects. The injects stay on the server.
+- **Undo** (`learn.build.undo`, `undo_course_suggestion`): an outline's steps leave the course (exactly as it was before
+  when nobody changed it since), the slates it made go while nobody changed them, and a project it made goes while it
+  holds nothing else. A step's draft: the slate goes back to how it was; refused when someone changed the slate since.
+- **Review** (`learn.build.review`, `review_course`): a checklist of fixes before publishing: what stops publishing,
+  a lesson with no knowledge check after it, a fact with no source, an overview that does not link each moment, a
+  timeline out of date order, and minutes that do not fit the steps. It spends nothing.
+
+After every kept change the course is checked; a keep that would break the path is refused with a plain sentence.
+Each proposal or draft is one agent request (surface `learn`, meter feature `course-build`): the free agent allowance,
+then Pro credits, a balance or the person's own key. The model is chosen in Admin, AI control, and the prompts are
+versioned there (`server/ai-control/prompts/learn.mjs`).
+
+## Courses in the library
+
+Slatebox puts two courses in the library, as items of kind `course`, refreshed at every start like the other built-in
+items (`server/learn/course-pack.mjs`, content in `imports/api/common/learn/library-courses/`):
+
+- **AI from 2010 to 2026**: an overview played as a deck, a drill-in slate for each of 19 moments in date order, a
+  knowledge check after each era, a badge, and a closing retro (optional, run with your team).
+- **Security awareness basics**: lessons on phishing, passwords and multifactor sign-in, social engineering, data
+  handling and reporting, a check after each, a phishing tabletop (optional, run with your team), and a badge that
+  lapses after 12 months.
+
+Every fact sits on its slate as a note that names its source and opens it. Each fact keeps a phrase copied from its
+page when it was written; `node scripts/learn-course-sources.mjs` fetches every page again and says which facts a page
+no longer confirms. A fact no page confirmed was left out, so the AI course has no 2026 moment yet.
+
+On a library item page, the course shows its path and each step's slate, walked with Back and Next, without making
+anything. **Start course** (`library.fork`, MCP `use_library_item`; preview mode gives the path) makes a project of the
+person's own with every step's slate, the overview's deck, the drill-in links and trail, and the course published, the
+same course an author builds with the agent. Starting needs an account: a guest is asked to sign up first.
+
+A library version is read by everyone, so it never holds a check's answers or an exercise's injects. Those are kept by
+version in their own store (`learnCoursePacks`) and reach the key store of the person who starts the course, where only
+the course's editors read them.
+
+## Group exercises
+
+An exercise step is a smart component on its slate (lanes, cards and drag rules as data, so chat can reshape it) run
+with the slate's private rounds, dot votes and shared timer. Templates: incident tabletop (Injects and roles, Detect,
+Contain, Communicate, Recover), private round then reveal, dot-vote decision and retro.
+
+- The facilitator, an editor of the course, runs it from the strip under the course bar or over MCP:
+  `learn.exercise.start` (`start_exercise`), `learn.exercise.next` (`next_inject`: the next inject as a note, with a
+  private round on it and the timer), `learn.exercise.reveal` (`reveal_exercise_round`: the ideas as notes, then a dot
+  vote), the slate's timer (`timer.set`), and `learn.exercise.close` (`end_exercise`, with an optional debrief note).
+  Nobody else can use these controls.
+- Learners join (`learn.exercise.join`, a guest with the course's link too), add private ideas
+  (`learn.exercise.idea`) and put dots on the revealed ideas (`learn.exercise.vote`). `learn.exercise.get` reads it: an
+  inject not yet revealed has no words for anyone.
+- A run is live (while the facilitator presents or huddles) or in people's own time until its closing time
+  (`schedule: 'async'`, `closesAt`); past that it ends the first time anyone reads it.
+- Ending it credits the exercise step to everyone who joined and took part: an idea, a dot, or a card moved on its
+  board while it ran (the move log names who moved each card). Someone who joined and did nothing is not credited.

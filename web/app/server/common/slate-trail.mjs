@@ -1,4 +1,4 @@
-// The trail above a slate and what its linked slates are, for the canvas's trail bar (slates.trail).
+// The trail above a slate and what its linked slates are, for the canvas's trail bar (trail.get).
 // MIT. Pure: the reads are given.
 //
 //   look(shareId) -> { readable: true, name, level, up } for a slate the caller may open,

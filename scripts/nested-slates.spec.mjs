@@ -105,10 +105,10 @@ test.beforeAll(async ({ browser }) => {
   await addLinkedNote(page, l2, { id: 'n-l2-plain', text: 'Checkout notes', x: 100, y: 400, link: at(l3) })
   await addLinkedNote(page, l3, { id: 'n-l3-note', text: 'Checkout', x: 100, y: 100 })
   for (const [child, parent] of [[l2, l1], [l3, l2]]) {
-    await page.evaluate((a) => window.Meteor.callAsync('slates.setParent', a), { shareId: child, parent })
+    await page.evaluate((a) => window.Meteor.callAsync('trail.setParent', a), { shareId: child, parent })
   }
   // a parent that would make a loop is refused
-  const loop = await page.evaluate((a) => window.Meteor.callAsync('slates.setParent', a).then(() => 'set', (e) => e.error), { shareId: l1, parent: l3 })
+  const loop = await page.evaluate((a) => window.Meteor.callAsync('trail.setParent', a).then(() => 'set', (e) => e.error), { shareId: l1, parent: l3 })
   expect(loop).toBe('invalid-argument')
   guestState = await context.storageState()
   await context.close()

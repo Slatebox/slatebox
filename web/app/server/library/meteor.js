@@ -21,6 +21,7 @@ import { createRefineAI } from './refine-ai.mjs'
 import { createLibraryNotifier } from './notify.mjs'
 import { libraryIntegrations } from './integration-hooks.mjs'
 import { libraryRecipes } from './recipe-hooks.mjs'
+import { libraryCourses } from './course-hooks.mjs'
 import req from '../methods/ai/req'
 import { runAIAction } from '../metering/context.mjs'
 import { aiRefusal, canStartAI } from '../metering/meteor'
@@ -97,6 +98,8 @@ export function createAppLibrary(shared) {
     integrations: libraryIntegrations,
     // Banked recipes: filled by enterprise code where recipes run (recipe-hooks.mjs), else none.
     recipes: libraryRecipes,
+    // Courses: filled by the learn code at start (course-hooks.mjs).
+    courses: libraryCourses,
     agentsPaused: async (slateId) => Boolean(shared.suggestions && (await shared.suggestions.controlsOf(slateId))?.paused),
   })
 }

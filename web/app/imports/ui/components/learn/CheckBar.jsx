@@ -1,0 +1,39 @@
+// A knowledge check on the canvas (Slatebox Learn): a small strip like the course bar, never over the notes. The
+// question itself is the board on the canvas (its title, its columns and the learner's own chips, which they drag);
+// the strip says which question it is and how many are answered, turns the questions (‹ ›), submits the attempt, and
+// once graded says the score and the question's sentence (right or not quite, and why) with Try again.
+// `check` is useCheckTaking's answer.
+import React from 'react'
+import Box from '@mui/material/Box'
+import Button from '@mui/material/Button'
+import { checkStripWords, questionSentence } from '../../../api/common/learn/check-taking.mjs'
+
+export default function CheckBar({ check, top = 12 }) {
+  if (!check?.taking) return null
+  const { attempt, index, count, qid, answered, busy, said } = check
+  const submitted = attempt?.state === 'submitted'
+  // Graded: the question's sentence. Before the first chip moves: how to answer.
+  const sentence = questionSentence(attempt, qid) || (attempt?.state === 'open' && answered === 0 ? 'Drag each answer chip into the column you choose, then Submit.' : '')
+  const control = { size: 'small', disabled: busy || !attempt, sx: { minWidth: 0, px: 1, height: 28, textTransform: 'none' } }
+  return (
+    <Box role="group" aria-label="Knowledge check" data-check-bar={qid || ''}
+      sx={{ position: 'absolute', top, left: 12, zIndex: 6, minHeight: 32, display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 0.5, px: 1, py: 0.25,
+        bgcolor: 'rgba(255,255,255,0.96)', border: '1px solid rgba(45,108,223,0.35)', borderRadius: 1.5, boxShadow: '0 1px 3px rgba(0,0,0,0.08)', maxWidth: 'calc(100% - 24px)' }}>
+      {count > 1 && <Button {...control} disabled={busy || index === 0} aria-label="Previous question" data-check-prev="" onClick={() => check.turn(-1)}>‹</Button>}
+      <Box component="span" aria-live="polite" sx={{ fontSize: 13, mx: 0.5 }} data-check-status="">
+        {checkStripWords({ index, count, attempt, answered })}
+      </Box>
+      {count > 1 && <Button {...control} disabled={busy || index >= count - 1} aria-label="Next question" data-check-next="" onClick={() => check.turn(1)}>›</Button>}
+      {attempt && !submitted && (
+        <Button {...control} variant="contained" disableElevation data-check-submit="" onClick={check.submit}>Submit</Button>
+      )}
+      {submitted && <Button {...control} variant="outlined" data-check-again="" onClick={check.again}>Try again</Button>}
+      {(said || sentence) && (
+        <Box component="span" sx={{ fontSize: 13, color: said ? 'error.main' : 'text.secondary', flexBasis: '100%', px: 0.5, pb: 0.25 }} data-check-said="">
+          {said || sentence}
+        </Box>
+      )}
+      {!attempt && !said && <Box component="span" sx={{ fontSize: 13, color: 'text.secondary' }}>Opening your attempt…</Box>}
+    </Box>
+  )
+}

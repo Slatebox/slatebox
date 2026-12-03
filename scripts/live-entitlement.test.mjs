@@ -216,3 +216,13 @@ test('live.status on Cloud tells the upgrade notice which one action to offer a 
   assert.equal(here.gate, undefined)
   assert.deepEqual(asked, ['ana'], 'never asked off Cloud')
 })
+
+test('education: a verified teacher or staff member listens on Cloud on their own month; paid Pro wins; a lapse asks to renew', () => {
+  const teacher = confirmed({ education: { status: 'verified', expiresAt: NOW + 300 * DAY } })
+  assert.deepEqual(liveAccess({ settings: cloud, user: teacher, now: NOW }), { on: true, plan: 'education', pool: null })
+  assert.equal(liveAccess({ settings: cloud, user: { ...teacher, pro }, now: NOW }).plan, 'pro')
+  assert.equal(liveAccess({ settings: cloud, user: { ...teacher, emails: [{ address: 'ana@example.com', verified: false }] }, now: NOW }).code, 'needs-confirmed-email')
+  assert.deepEqual(liveAccess({ settings: cloud, user: confirmed({ education: { status: 'verified', expiresAt: NOW - 30 * DAY } }), now: NOW }), { on: false, code: 'needs-plan', educationLapsed: true })
+  assert.deepEqual(liveAccess({ settings: cloud, user: confirmed({ education: { status: 'pending' } }), now: NOW }), { on: false, code: 'needs-plan' })
+  assert.equal(liveAccess({ settings: selfHost, user: teacher, now: NOW }).plan, 'self-host')
+})

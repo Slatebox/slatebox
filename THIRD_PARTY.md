@@ -56,3 +56,14 @@ these icons):
   affiliated with, sponsored by or endorsed by Google.
 - Kubernetes is a registered trademark of The Linux Foundation. Use of it as a trademark is subject to
   The Linux Foundation's Trademark Usage Guidelines (<https://www.linuxfoundation.org/trademark-usage/>).
+
+## School domains (free Slatebox Pro for teachers and staff)
+
+`web/app/server/education/data/` holds the lists the educator check reads
+(`web/app/server/education/domains.mjs`). `scripts/build-academic-domains.mjs` writes both files, and
+`scripts/education-domains.test.mjs` checks them.
+
+| Source | What | Terms |
+| --- | --- | --- |
+| [JetBrains swot](https://github.com/JetBrains/swot), commit `f61c599718b12ab746fb56b5cbce955273d4171a` | `academic-domains.json`: swot's school domains and academic suffixes, minus its stoplist and abused list (kept beside them, never treated as academic). | MIT License. Copyright (c) 2013 Lee Reilly. The license is kept with the copied lists' notice here: permission is granted, free of charge, to use, copy, modify, merge, publish, distribute, sublicense and sell copies, provided the copyright notice and this permission notice are included in all copies or substantial portions; the lists are provided "as is", without warranty of any kind. |
+| [NCES Common Core of Data](https://nces.ed.gov/ccd/), local education agency directory 2023-24 (`ccd_lea_029_2324_w_1a_073124`) | `k12-districts.json`: the website hosts of US public school districts, one district per host, without hosted site builders, government hosts or mail providers. | Public domain (a work of the US government) |

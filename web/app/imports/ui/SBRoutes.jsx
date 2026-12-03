@@ -36,6 +36,8 @@ const Schools = lazy(() => import('./pages/Schools'))
 const SignUp = lazy(() => import('./pages/SignUp'))
 const InstallRecipe = lazy(() => import('./pages/InstallRecipe'))
 const AdminTools = lazy(() => import('./pages/AdminTools'))
+const AdminEducation = lazy(() => import('./pages/admin/AdminEducation'))
+const EducationVerify = lazy(() => import('./pages/EducationVerify'))
 const AIControl = lazy(() => import('./pages/admin/ai/AIControl'))
 // Admin › Updates, on a self-hosted server only (Slatebox Cloud has no such page)
 const Updates = lazy(() => import('./pages/admin/updates/Updates'))
@@ -217,6 +219,8 @@ export default function SBRoutes() {
       <Route path="/credits" element={<Credits />} />
       {/* Slatebox for schools: sign-in a school has not approved yet, sites to allow, student privacy (public) */}
       <Route path="/schools" element={<Schools />} />
+      {/* Free Slatebox Pro for teachers and staff: the school email link lands here (signed out, it asks to sign in first) */}
+      <Route path="/education/verify" element={<EducationVerify />} />
       <Route path="/pro" element={<GetPro />} />
       <Route path="/business" element={<GetBusiness />} />
       <Route
@@ -263,6 +267,7 @@ export default function SBRoutes() {
       {selfHostedServer(Meteor.settings) && <Route path="/admin/registration" element={<PrivateRoute><AdminRoute><Registration /></AdminRoute></PrivateRoute>} />}
       {selfHostedServer(Meteor.settings) && <Route path="/admin/phones" element={<PrivateRoute><AdminRoute><AdminPhones /></AdminRoute></PrivateRoute>} />}
       {installConnectOn(Meteor.settings) && <Route path="/admin/cloud-connect" element={<PrivateRoute><AdminRoute><CloudConnect /></AdminRoute></PrivateRoute>} />}
+      {growthOn(Meteor.settings) && <Route path="/admin/education" element={<PrivateRoute><AdminRoute><AdminEducation /></AdminRoute></PrivateRoute>} />}
       {growthOn(Meteor.settings) && <Route path="/admin/growth" element={<PrivateRoute><AdminRoute><Growth /></AdminRoute></PrivateRoute>} />}
       {installStatsOn(Meteor.settings) && <Route path="/admin/installs" element={<PrivateRoute><AdminRoute><Installs /></AdminRoute></PrivateRoute>} />}
       {/* The recipe install wizard: every recipe and every way in (slatebox.com's Install this recipe and Build it in

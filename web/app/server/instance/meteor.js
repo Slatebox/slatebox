@@ -16,7 +16,7 @@ import {
 import { actions } from '../actions/index.mjs'
 import { RATE_LIMITS } from '../actions/rate-limit.mjs'
 import { createAccounts } from './account-summary.mjs'
-import { agentAllowanceFor, canStartAI, includedThisMonth, meterOn, proSummaryFor } from '../metering/meteor'
+import { agentAllowanceFor, canStartAI, educatorFor, includedThisMonth, meterOn, meterSettings, proSummaryFor } from '../metering/meteor'
 import { createInstanceDescriber } from './describe.mjs'
 import { cloudOn } from '../cloud-lock-meteor'
 import { resolveInstanceIdentity } from './identity.mjs'
@@ -49,6 +49,7 @@ export const accounts = createAccounts({
   includedThisMonth,
   proSummary: (user) => proSummaryFor(user),
   agentAllowance: agentAllowanceFor,
+  educator: educatorFor,
   canGenerate,
   // the meter's own answer: on only on Slatebox Cloud by its Cloud key, whatever metering.enabled says
   meterOn,
@@ -94,6 +95,11 @@ export const describer = createInstanceDescriber({
   accounts,
   env: process.env,
   cloud: cloudOn,
+  // free Slatebox Pro for teachers and staff: verifying here now (Cloud, with the meter and the education plan on)
+  educationVerify: async () => {
+    const { educationHere } = await import('../education/meteor.js')
+    return educationHere() && (await meterSettings()).education?.on !== false
+  },
   // AI drafting is available when the default model's provider has a key in Admin → AI control
   aiAvailable: async () => {
     const { aiControl, aiKeys } = await import('../ai-control/index.mjs')

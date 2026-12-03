@@ -113,6 +113,9 @@
 // method (facts), sections and callouts may name an icon and a note, every portrait page has a hero (plan), and the
 // tools' schemas say so (retry, edit). infographic:facts, :plan, :retry and :edit were recorded again; every other site
 // kept its bytes.
+// Knowledge checks (Learn U2, 2026-12-03): the engine's edit table gained set_quiz, set_rule's questions and the answer
+// rule kind, so the two library sites (their generated edit table; no prompt text changed) were recorded again. Every
+// other site kept its bytes.
 // Every prompt in the registry is asked for by one of those recordings, so every one is proven; and
 // a published version really reaches the request, while no published version (or no snapshot)
 // serves the built-in text. (The recordings no longer carry a provider, model or fallback per call:

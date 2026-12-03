@@ -29,6 +29,7 @@ import FeedbackChatCard from './feedback/FeedbackChatCard'
 import {markAgentKept} from './GuestSaveNudge'
 import {FEEDBACK_WORDS,KINDS as FEEDBACK_KINDS,feedbackDraft,isFeedbackRequest} from '../../api/common/feedback.mjs'
 import {infographicsHere} from '../../api/common/infographics/flag.mjs'
+import {readAddToProjectRequest} from '../../api/common/project-items.mjs'
 import {leftOutLine,usedLookWords} from './infographics/picker-model.mjs'
 
 // The library (a view inside this conversation) and its cards: the library chunk, loaded on demand.
@@ -246,6 +247,16 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
       }
       remember({id,message,reply:'',pending:true})
       pendingTurn.current=id
+      // "Add the retro to project Launch": a copy of a library item in one of the person's projects, with no agent call.
+      // Anything that only looks like it (no such project or item) goes on as usual.
+      if(readAddToProjectRequest(message)) {
+        const added=await import('../../api/client/projectLibraryChat.js').then(m=>m.addLibraryItemFromChat(message))
+        if(turn!==asked.current) return
+        if(added) {
+          remember({id,message,reply:added.reply})
+          return replyAnswer(added.reply)
+        }
+      }
       // The library reads "Add a retro" and answers "what can I add?" here, with no AI call.
       const lib=await libraryModule().catch(()=>null)
       if(turn!==asked.current) return

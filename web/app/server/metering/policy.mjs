@@ -7,6 +7,7 @@ import { GUEST_AGENT_REASON } from '../../imports/api/common/guest-save.mjs'
 import { DEFAULT_GUEST_ALLOWANCE, DEFAULT_GUEST_ALLOWANCE_PER_ADDRESS, DEFAULT_PERSONAL_ALLOWANCE, GUEST_NO_ADDRESS, allowanceCheck, guestAllowanceCheck, guestUsedUpWords, resolveGuestAllowance, resolvePersonalAllowance, usedUpWords } from './allowance.mjs'
 import { resolveAbsorbed } from './absorbed.mjs'
 import { DEFAULT_AGENT_ALLOWANCE, agentAllowanceCheck, agentPausedWords, agentUsedUpWords, resolveAgentAllowance } from './agent-allowance.mjs'
+import { DEFAULT_EDUCATION, resolveEducation } from './education-settings.mjs'
 
 // Pro's monthly price in words, from the one place it is written (pro/prices.mjs)
 const PRO_MONTH = proPriceWords('month').label
@@ -110,6 +111,8 @@ export const DEFAULT_METERING = Object.freeze({
   // the free agent allowance (agent-allowance.mjs): agent requests a day for guests and people without
   // the included amount, per address, and what they may cost a person and all of Cloud a day
   agentAllowance: DEFAULT_AGENT_ALLOWANCE,
+  // free Slatebox Pro for verified teachers and staff (education.mjs): null amounts are Pro's
+  education: DEFAULT_EDUCATION,
   marginPercent: 5,
   // cardFee: 'included' (processing folded into the price) or 'absorb' (imports/api/billing/top-up.mjs)
   topUp: Object.freeze({ minCents: 1000, firstMaxCents: 2500, maxBalanceCents: 50000, holdHours: 24, cardFee: 'included' }),
@@ -247,6 +250,8 @@ export function resolveMetering({ stored = {}, deploy = {}, ownKeys = false } = 
     agentAllowance: resolveAgentAllowance({ deploy: deploy?.agentAllowance, stored: stored?.agentAllowance }),
     // deploy settings metering.absorbed, then an administrator's: the day's ceiling on failed attempts Slatebox pays for (absorbed.mjs)
     absorbed: resolveAbsorbed({ deploy: deploy?.absorbed, stored: stored?.absorbed }),
+    // deploy settings metering.education, then an administrator's (Admin › Education; checked the same way)
+    education: resolveEducation({ deploy: deploy?.education, stored: stored?.education }),
     // whether own AI and call keys pay here (own-keys.mjs): the vault and the administrator's switch
     // say so at each read (meteor.js), never a stored meter setting
     ownKeys: ownKeys === true,
@@ -461,7 +466,9 @@ export const isPlanPaid = input => input?.planPaid === true && PLAN_PAID_FEATURE
  * planPaid: true only from server code that checked the person's plan (PLAN_PAID_FEATURES): route plan.
  * usage.allowanceToday: { feature: uses today } (allowance.mjs allowanceUsage). allowanceTaken: the
  *   allowance's hold was refused ('used-up' | 'paused', meter-core.mjs), so the meter decides.
- * person: { id, anonymous, emailVerified, freeStopped, included?, pro?, proPastDue?, creditShare?, pool? }
+ * person: { id, anonymous, emailVerified, freeStopped, included?, pro?, proPastDue?, creditShare?, pool?, education? }
+ *   education: a verified teacher or staff member (education.mjs): settings given are already theirs
+ *   (creditsForEducation), and an ok free decision carries it for the hold.
  *   pool: a Slatebox Business team's shared pool ({ id, members }, pool.mjs); settings and the month's
  *   usage given are then the team's (meteor.js routeFor), and an ok free decision carries it.
  *   included: whether the monthly amount is theirs (Slatebox Pro, or anyone before
@@ -609,7 +616,7 @@ function meterRoute(input) {
   }
   const free = freeCheck(args)
   // a Business pool member (pool.mjs): the hold and the record use the team's month counter
-  if (!free) return { ok: true, route: 'free', payer: { type: 'user', id: person.id }, kind, level, ...(pro && { pro: true }), ...(share !== null && { creditShare: share }), ...(person.pool && { pool: person.pool }) }
+  if (!free) return { ok: true, route: 'free', payer: { type: 'user', id: person.id }, kind, level, ...(pro && { pro: true }), ...(share !== null && { creditShare: share }), ...(person.pool && { pool: person.pool }), ...(person.education && { education: true }) }
   const paid = balanceRoute(args)
   if (paid?.ok) return paid
 

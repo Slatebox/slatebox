@@ -52,8 +52,8 @@ const ESTIMATES_BEFORE = {
 // minute), and folding a window of it into the slate as a conversation turn (2,000 and 50,000 µ$).
 // Living architecture's architect (2026-12-01) is one action of at most 8 forced calls over a repository's names, under
 // its own key so the free agent allowance pays for it first (20,000 and 500,000 µ$).
-const ESTIMATES_ADDED = { interview: 2000, 'personal.suggest': 3000, 'personal.build': 5000, 'start.interview': 2000, 'start.build': 5000, 'profile.sources': 2000, 'profile.import': 3000, voice: 50_000, 'voice-chat': 50_000, 'voice-interview': 50_000, 'call-listen': 8000, 'call-build': 2000, 'project-organize': 6000, 'picture-diagram': 8000, walkthrough: 3000, 'walkthrough-listen': 120_000, architecture: 20_000, infographic: 45_000, 'infographic-hero': 80_000 }
-const CEILINGS_ADDED = { interview: 50_000, 'personal.suggest': 50_000, 'personal.build': 50_000, 'start.interview': 50_000, 'start.build': 50_000, 'profile.sources': 50_000, 'profile.import': 50_000, voice: 200_000, 'voice-chat': 200_000, 'voice-interview': 200_000, 'call-listen': 20_000, 'call-build': 50_000, 'project-organize': 80_000, 'picture-diagram': 200_000, walkthrough: 50_000, 'walkthrough-listen': 240_000, architecture: 500_000, infographic: 420_000, 'infographic-hero': 450_000 }
+const ESTIMATES_ADDED = { interview: 2000, 'personal.suggest': 3000, 'personal.build': 5000, 'start.interview': 2000, 'start.build': 5000, 'profile.sources': 2000, 'profile.import': 3000, voice: 50_000, 'voice-chat': 50_000, 'voice-interview': 50_000, 'call-listen': 8000, 'call-build': 2000, 'project-organize': 6000, 'picture-diagram': 8000, walkthrough: 3000, 'walkthrough-listen': 120_000, architecture: 20_000, infographic: 45_000, 'infographic-hero': 80_000, 'course-build': 8000 }
+const CEILINGS_ADDED = { interview: 50_000, 'personal.suggest': 50_000, 'personal.build': 50_000, 'start.interview': 50_000, 'start.build': 50_000, 'profile.sources': 50_000, 'profile.import': 50_000, voice: 200_000, 'voice-chat': 200_000, 'voice-interview': 200_000, 'call-listen': 20_000, 'call-build': 50_000, 'project-organize': 80_000, 'picture-diagram': 200_000, walkthrough: 50_000, 'walkthrough-listen': 240_000, architecture: 500_000, infographic: 420_000, 'infographic-hero': 450_000, 'course-build': 120_000 }
 const CEILINGS_BEFORE = { generation: 200_000, vision: 200_000, presentation: 200_000, shape: 60_000 }
 
 test('every request feature reaches the same choice as before the catalogue', () => {
@@ -117,7 +117,7 @@ test('library and connectors have landed: both are in this build; connectors run
   assert.equal(surface('connectors').edition, null)
   const inBuild = SURFACES.filter((s) => s.inBuild && s.useKey).map((s) => s.id)
   assert.deepEqual(inBuild, ['default', 'chat', 'chat.route', 'generation', 'generation.notes', 'presentation', 'walkthrough', 'vision', 'vision.diagram', 'images', 'infographic', 'infographic.critique', 'images.accent', 'shape',
-    'workshop', 'workshop.draft', 'canvas', 'agent.slatebox', 'library', 'connectors', 'projects.organize', 'recipes', 'interview', 'personal.suggest', 'profile.sources', 'profile.import', 'start.interview', 'voice', 'voice.chat', 'voice.interview'])
+    'workshop', 'workshop.draft', 'canvas', 'agent.slatebox', 'library', 'connectors', 'projects.organize', 'learn', 'recipes', 'interview', 'personal.suggest', 'profile.sources', 'profile.import', 'start.interview', 'voice', 'voice.chat', 'voice.interview'])
   // Picture or document to diagram (2026-11-30): a part of its own, following Reading images until bound.
   assert.deepEqual(followChain('vision.diagram'), ['vision.diagram', 'vision', 'default'])
   assert.equal(surfaceForRequest('picture-diagram'), 'vision.diagram')

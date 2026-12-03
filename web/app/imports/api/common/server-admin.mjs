@@ -77,6 +77,7 @@ export const SELF_HOST_SECTIONS = Object.freeze([
 /** Pages only Slatebox Cloud has (the growth funnel: imports/api/common/growth.mjs growthOn). */
 export const CLOUD_SECTIONS = Object.freeze([
   Object.freeze({ id: 'growth', to: '/admin/growth', title: 'Growth', detail: 'Which links bring people, and how far they get' }),
+  Object.freeze({ id: 'education', to: '/admin/education', title: 'Education', detail: 'Free Slatebox Pro for teachers and staff: schools to review, who is verified, grants and revokes' }),
 ])
 
 /**

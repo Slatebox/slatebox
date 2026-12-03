@@ -6,6 +6,7 @@
 // users.invite / users.resendEnrollment, and organizations.removeMember (the slates and the account, one call).
 import React, { useMemo, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
+import { educationActive } from '../../../api/education/entitlement.mjs'
 import { useTracker } from 'meteor/react-meteor-data'
 import { useSetAtom } from 'jotai'
 import { Link as RouterLink } from '../../router'
@@ -242,7 +243,8 @@ export default function ManageOrganization() {
   const setMessage = useSetAtom(globalMessage)
   const org = useTracker(() => Organizations.findOne())
   const me = useTracker(() => Meteor.userId())
-  const edu = Boolean(org?.isEducationInstitution)
+  // a verified teacher or staff member's team reads as a classroom (free Slatebox Pro for education)
+  const edu = educationActive(useTracker(() => Meteor.user()?.education))
   const nouns = edu
     ? { team: 'Classroom', person: 'student', people: 'students' }
     : { team: 'Team', person: 'member', people: 'members' }

@@ -62,6 +62,9 @@ const CLOUD = Object.freeze({
   ...COMMON,
   zoomWaiting: 'Starting the agent from inside Zoom arrives once Zoom turns it on for the Slatebox app. Until then, use Listen to a call on the slate, which works with Zoom, Meet and Teams.',
   upgrade: 'Listening to calls is part of Slatebox Pro and Business. Upgrade to let the agent build slates from your calls.',
+  // a verified teacher or staff member (free Slatebox Pro for education): their own month, never a pay prompt
+  educationUsed: 'This month\'s listening minutes are used up. They come back on the 1st. Free for teachers and staff, with no card.',
+  educationLapsed: 'Your free access for teachers and staff needs renewing. Renew it in your profile to let the agent listen again.',
   upgradeAction: 'See Pro and Business',
   allowanceLeft: (minutes) => `${minutes} listening ${minutes === 1 ? 'minute' : 'minutes'} left this month.`,
   allowanceUsed: 'This month\'s listening minutes are used up. They come back on the 1st.',
@@ -106,7 +109,7 @@ export const MESSAGE_CODES = Object.freeze([
  * The sentence for why listening cannot start, in this edition's words. plan: 'business' says the
  * team's pooled minutes; lapsed: the team's Business has ended. → string | null (an unknown code)
  */
-export function liveMessage(code, { cloud = false, plan = null, lapsed = false } = {}) {
+export function liveMessage(code, { cloud = false, plan = null, lapsed = false, educationLapsed = false } = {}) {
   const words = cloud ? CLOUD : SELF_HOST
   switch (code) {
     case 'needs-account': return words.needsAccount
@@ -121,10 +124,10 @@ export function liveMessage(code, { cloud = false, plan = null, lapsed = false }
     case 'provider-blocked': return words.providerBlocked
     case 'person-off': return words.personOff
     // a self-hosted server has no plans, minutes or budget: these never arise there
-    case 'needs-plan': return cloud ? (lapsed ? CLOUD.lapsed : CLOUD.upgrade) : SELF_HOST.turnedOff
+    case 'needs-plan': return cloud ? (educationLapsed ? CLOUD.educationLapsed : lapsed ? CLOUD.lapsed : CLOUD.upgrade) : SELF_HOST.turnedOff
     case 'budget': return cloud ? CLOUD.dailyPause : SELF_HOST.held
     case 'allowance-off': return cloud ? CLOUD.allowanceOff : SELF_HOST.turnedOff
-    case 'allowance-used': return cloud ? (plan === 'business' ? CLOUD.poolUsed : CLOUD.allowanceUsed) : SELF_HOST.held
+    case 'allowance-used': return cloud ? (plan === 'business' ? CLOUD.poolUsed : plan === 'education' ? CLOUD.educationUsed : CLOUD.allowanceUsed) : SELF_HOST.held
     default: return null
   }
 }

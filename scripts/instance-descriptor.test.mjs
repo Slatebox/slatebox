@@ -57,7 +57,7 @@ let world;
 function makeWorld(settings = cloudSettings(), { cloudKey = settings.public?.env === "prod" } = {}) {
   const users = memoryMeteorCollection("user");
   users.docs.push(
-    { _id: "owner", emails: [{ address: "ada@example.com", verified: true }], profile: { firstName: "Ada", lastName: "Lovelace" }, requestingEducationCertification: true },
+    { _id: "owner", emails: [{ address: "ada@example.com", verified: true }], profile: { firstName: "Ada", lastName: "Lovelace" }, education: { status: "pending", track: "higher-ed", domain: "example.edu", emailHash: "h", source: "email-link" } },
     { _id: "member", emails: [{ address: "bo@example.com", verified: false }], profile: {}, orgId: "org-1" },
     { _id: "guest", isAnonymous: true, emails: [{ address: "guest-x@anonymous.slatebox.invalid", verified: false }] },
   );
@@ -146,6 +146,8 @@ test("GET /instance answers without a token with identity, contract and how to s
       guide: "https://docs.slatebox.com/developers/slateboxapi/terminal-and-agents/",
     },
     link: { level: "none", policy: null },
+    // free Slatebox Pro for teachers and staff: off until the server says it verifies them
+    education: { verify: false },
   });
   noSecret(open.body);
   // A credential that fails is told so; it does not fall back to the public view.
@@ -213,6 +215,8 @@ test("GET /me returns the caller's account and what is included this month and t
     emailVerified: true,
     team: null,
     education: "requested",
+    // free Slatebox Pro for teachers and staff: a check is pending, nothing is on yet, never the school address or its hash
+    educator: { available: true, status: "pending", active: false, track: "higher-ed", domain: "example.edu", source: "email-link", verifiedOn: null, renewsBy: null, inGrace: false, allowance: null },
     // The meter's own numbers, the ones Profile → Credits shows, and the person's Slatebox Pro.
     ai: { canDraftWorkshops: true, included: world.free.owner, pro: world.pro.owner, agentAllowance: null },
     token: { id, name: "Agent", scopes: ["slates:read", "slates:write"] },
@@ -224,6 +228,7 @@ test("GET /me returns the caller's account and what is included this month and t
       // owner has Pro, so it opens Your Pro
       pay: "https://app.slatebox.com/profile?tab=credits&pay=manage",
       topUp: "https://app.slatebox.com/profile?tab=credits&pay=topup",
+      education: "https://app.slatebox.com/profile?tab=education",
     },
   });
   world.free.owner.aiLeftToday = 0;
@@ -271,6 +276,8 @@ test("Cloud and a self-hosted instance answer the same shape with different fact
   // No plan prompts on self-host: no plan, no education, no meter, no Pro, no Credits link.
   assert.equal("plan" in selfFull.account, false);
   assert.equal(selfFull.account.education, null);
+  assert.equal(selfFull.account.educator.available, false);
+  assert.equal(selfFull.account.educator.active, false);
   assert.equal(selfFull.account.ai.included, null);
   assert.equal(selfFull.account.ai.pro, null);
   assert.deepEqual(selfFull.account.links, { profile: "https://boards.example.org/profile", developer: "https://boards.example.org/profile?tab=developer" });

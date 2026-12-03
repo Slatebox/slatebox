@@ -36,8 +36,8 @@ function setup({ on = true } = {}) {
 }
 
 test('the Recipes filter shows only where recipes run, and a locked install takes no recipe', async () => {
-  assert.deepEqual(listedKinds(), ['component', 'slate', 'presentation'])
-  assert.deepEqual(listedKinds({ recipesOn: true }), ['component', 'slate', 'presentation', 'recipe'])
+  assert.deepEqual(listedKinds(), ['component', 'slate', 'presentation', 'course'])
+  assert.deepEqual(listedKinds({ recipesOn: true }), ['component', 'slate', 'presentation', 'course', 'recipe'])
   const { library } = setup({ on: false })
   assert.deepEqual(await library.list(person('ana'), { kind: 'recipe' }), { items: [], total: 0 })
   await assert.rejects(library.saveDraft(person('ana'), { kind: 'recipe', spec: triage() }), { status: 404, code: 'recipes_off' })

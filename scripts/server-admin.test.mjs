@@ -74,7 +74,7 @@ test('no admin gate reads uberMensch through the team claim check', () => {
     assert.doesNotMatch(read(file), /userHasClaim\([\s\S]{0,80}uberMensch/, file)
   }
   const users = read('server/methods/users.js')
-  assert.equal((users.match(/await isInstanceAdmin\(Meteor\.userId\(\)\)/g) || []).length, 2, 'users.search and users.certifyForEducation')
+  assert.equal((users.match(/await isInstanceAdmin\(Meteor\.userId\(\)\)/g) || []).length, 1, 'users.search (the old education certification methods are gone: server/education/meteor.js requireAdmin)')
   // the other server gates read the row alone already
   assert.match(read('server/permissions.js'), /Permissions\.findOneAsync\(\{ userId, claimId: CONSTANTS\.claims\.uberMensch\._id \}/)
   assert.match(read('server/library/meteor.js'), /Permissions\.findOneAsync\(\{ userId, claimId: CONSTANTS\.claims\.uberMensch\._id \}/)

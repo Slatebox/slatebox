@@ -28,6 +28,9 @@ import apiTokensCreate from './api-tokens-create.mjs'
 import apiTokensRevoke from './api-tokens-revoke.mjs'
 import instanceDescribe from './instance-describe.mjs'
 import accountGet from './account-get.mjs'
+import educationGet from './education-status.mjs'
+import educationVerify from './education-verify.mjs'
+import educationRequest from './education-request.mjs'
 import execRun from './exec-run.mjs'
 import execGet from './exec-get.mjs'
 import aiGet from './ai-get.mjs'
@@ -80,6 +83,7 @@ import projectsDelete from './projects-delete.mjs'
 import projectsSlates from './projects-slates.mjs'
 import projectsMoveSlate from './projects-move-slate.mjs'
 import projectsMoveSlates from './projects-move-slates.mjs'
+import projectItemActions from './projects-items.mjs'
 import projectsSetView from './projects-set-view.mjs'
 import projectsOrganize from './projects-organize.mjs'
 import projectsAccess from './projects-access.mjs'
@@ -90,6 +94,12 @@ import growthPromptActions from './growth-prompt.mjs'
 import voteActions from './votes.mjs'
 import ideaActions from './ideas.mjs'
 import walkthroughActions from './walkthroughs.mjs'
+import learnActions from './learn.mjs'
+import learnCourseActions from './learn-courses.mjs'
+import learnCredentialActions from './learn-credentials.mjs'
+import learnBuildActions from './learn-build.mjs'
+import learnExerciseActions from './learn-exercise.mjs'
+import slateTrailActions from './slate-trail.mjs'
 
 export const actions = [
   slatesGet,
@@ -117,6 +127,10 @@ export const actions = [
   apiTokensRevoke,
   instanceDescribe,
   accountGet,
+  // free Slatebox Pro for teachers and staff (server/education): Slatebox Cloud only
+  educationGet,
+  educationVerify,
+  educationRequest,
   execRun,
   execGet,
   aiGet,
@@ -184,6 +198,8 @@ export const actions = [
   projectsSlates,
   projectsMoveSlate,
   projectsMoveSlates,
+  // library items in a project: add one (a copy), list what a project holds by kind (server/actions/projects-items.mjs)
+  ...projectItemActions,
   projectsSetView,
   ...projectsOrganize,
   projectsAccess,
@@ -201,6 +217,18 @@ export const actions = [
   ...ideaActions,
   // walkthroughs on a slate (server/walkthroughs): a voice over the presentation, played back on the canvas
   ...walkthroughActions,
+  // knowledge checks (server/learn): attempts graded on the server, answers kept apart from the board, free for everyone
+  ...learnActions,
+  // courses (server/learn/courses.mjs): a project's path of slates, a learner's progress, publishing a version
+  ...learnCourseActions,
+  // certificates, assignments and the learners report (server/learn/certificates.mjs, assignments.mjs, report.mjs)
+  ...learnCredentialActions,
+  // building a course with the agent (server/learn/builder.mjs): outlines and step drafts the author keeps or discards
+  ...learnBuildActions,
+  // group exercises as lessons (server/learn/sessions.mjs): the facilitator's controls and a participant's part
+  ...learnExerciseActions,
+  // nested slates: the trail above a slate and its parent (a course's drill-ins sit under their overview)
+  ...slateTrailActions,
   // Join by phone (server/rooms): the host's side of a room people answer in from their phones
   ...roomActions,
 ]

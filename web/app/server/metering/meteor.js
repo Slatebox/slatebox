@@ -14,7 +14,9 @@ import {
 import { currentAIAction, installMeter } from './context.mjs'
 import { auditContext, viaOf } from '../audit/recorder.mjs'
 import { COPY, HOLDS, allowanceSummary, budgetLevel, creditsForShare, dayKey, fullUseMicros, meteringEnabled, monthKey, proCreditsInWords, proNeeded, proSwitchValue, refundableCents, resolveMetering, route } from './policy.mjs'
-import { proCreditShare, proExempt, proIncluded, proOnSale, proPastDue, proSummary } from '../pro-billing.mjs'
+import { proActive, proCreditShare, proExempt, proIncluded, proOnSale, proPastDue, proSummary } from '../pro-billing.mjs'
+import { creditsForEducation, educationOn, educatorFlags } from './education.mjs'
+import { planSource } from '../../imports/api/education/entitlement.mjs'
 import { ESTIMATES, callCostMicros, configurePrices } from './prices.mjs'
 import { recordUsage } from './record.mjs'
 import { absorbedAlerts } from './absorbed.mjs'
@@ -165,13 +167,15 @@ async function refusalFlags(user, details = {}) {
   // payments run only on Slatebox Cloud by its Cloud key, with a Stripe key (cloud-lock.mjs)
   const sold = paymentsOn()
   const settings = await meterSettings()
-  return {
+  const flags = {
     proState: user && !user.isAnonymous ? proSummary(user.pro, Date.now()) : null,
     proAvailable: sold && proOnSale(settings),
     topUpsAvailable: sold,
     ownKeysAvailable: settings.ownKeys,
     ...(details.wallet === 'team' && { teamAdmin: await isTeamAdmin(user) }),
   }
+  // a verified teacher or staff member is offered their own key past the allowance, never a payment (education.mjs)
+  return educatorNow(user, settings, Date.now()) ? educatorFlags(flags) : flags
 }
 
 // The pay sheet's action for a refusal of this person, and the flags it was worked out from (read once).
@@ -209,22 +213,45 @@ export async function refusalError(user, code, message, details = {}) {
   return new Meteor.Error(code, message, out)
 }
 
+// A verified teacher or staff member, now, with no paid Pro (paid Pro wins; the two never add up):
+// free Slatebox Pro for education (entitlement.mjs planSource), where the education plan is on.
+export const educatorNow = (user, settings, now = Date.now()) => Boolean(user) && educationOn(settings)
+  && planSource(user, now, { proActive, graceDays: settings?.education?.graceDays }) === 'education'
+
 // included: the month's amount is theirs (Slatebox Pro where Pro is needed, everyone where it is
 // not: self-host); pro: live Pro, so the shared budget's stages do not apply (policy.mjs route).
-const personOf = (user, settings, now = Date.now(), pool = null) => inPool(user ? {
-  id: user._id, anonymous: Boolean(user.isAnonymous), emailVerified: Boolean(user.emails?.[0]?.verified),
-  freeStopped: user.freeStopped === true,
-  included: proIncluded(user.pro, now, settings),
-  pro: proExempt(user.pro, now, settings),
-  proPastDue: proPastDue(user.pro),
-  // the month Pro starts in (or ends in, once it will not renew) gives only its share of credits
-  creditShare: proCreditShare(user.pro, now, settings),
-} : null, pool)
-/** The meter's settings with this person's allowances for this month (their creditShare, or their team's pool). */
-export const settingsForUser = (user, settings, now = Date.now(), pool = null) => (pool
-  ? creditsForPool(settings, pool)
-  : creditsForShare(settings, user ? proCreditShare(user.pro, now, settings) : 1))
-export const userFields = { fields: { isAnonymous: 1, emails: 1, orgId: 1, profile: 1, freeStopped: 1, pro: 1 } }
+// A verified educator is included and exempt the same way, with the whole month (creditShare 1).
+const personOf = (user, settings, now = Date.now(), pool = null) => {
+  if (!user) return null
+  const educator = educatorNow(user, settings, now)
+  return inPool({
+    id: user._id, anonymous: Boolean(user.isAnonymous), emailVerified: Boolean(user.emails?.[0]?.verified),
+    freeStopped: user.freeStopped === true,
+    included: educator || proIncluded(user.pro, now, settings),
+    pro: educator || proExempt(user.pro, now, settings),
+    proPastDue: !educator && proPastDue(user.pro),
+    // the month Pro starts in (or ends in, once it will not renew) gives only its share of credits
+    creditShare: educator ? 1 : proCreditShare(user.pro, now, settings),
+    ...(educator && { education: true }),
+  }, pool)
+}
+/** Whether free Slatebox Pro for education is this person's now, by the meter's own settings (account.get, checkout). */
+export async function educatorFor(user) {
+  if (!user || user.isAnonymous || !meterOn()) return false
+  return educatorNow(user, await meterSettings(), Date.now())
+}
+
+// The meter's settings for this person's month: their team's pool, or an educator's (education.mjs), else as they are.
+const meterSettingsFor = (user, settings, now, pool) => {
+  if (pool) return creditsForPool(settings, pool)
+  return educatorNow(user, settings, now) ? creditsForEducation(settings) : settings
+}
+/** The meter's settings with this person's allowances for this month (their creditShare, their team's pool, or an educator's). */
+export const settingsForUser = (user, settings, now = Date.now(), pool = null) => {
+  if (pool || educatorNow(user, settings, now)) return meterSettingsFor(user, settings, now, pool)
+  return creditsForShare(settings, user ? proCreditShare(user.pro, now, settings) : 1)
+}
+export const userFields = { fields: { isAnonymous: 1, emails: 1, orgId: 1, profile: 1, freeStopped: 1, pro: 1, education: 1 } }
 
 // Slatebox Business's shared pool (pool.mjs): the team and how many members it pays for, read
 // per request (one document); the joined members of a staff-written contract are counted at most
@@ -265,7 +292,7 @@ export async function routeFor({ user, kind, feature, estimateMicros, minutes, r
   ])
   const decision = route({
     kind, person: personOf(user, settings, now, pool), teamId: user?.orgId || null, keys: { personal: personalKeys, team: teamKeys },
-    usage, wallets: { personal, team }, global, estimateMicros, minutes, running, countsAsDraft, feature, settings: pool ? creditsForPool(settings, pool) : settings, now,
+    usage, wallets: { personal, team }, global, estimateMicros, minutes, running, countsAsDraft, feature, settings: meterSettingsFor(user, settings, now, pool), now,
     allowanceTaken, planPaid: planPaid === true,
   })
   return { decision, settings, usage, global, wallets: { personal, team } }
@@ -557,7 +584,7 @@ export async function includedThisMonth(user) {
   const [usage, global] = await Promise.all([usageFor(user._id, now, pool), globalTotals(now)])
   const personal = await walletState('user:' + user._id, now, settings)
   const team = user.orgId ? await walletState('org:' + user.orgId, now, settings) : null
-  const { keys: _keys, ...included } = allowanceSummary({ person: personOf(user, settings, now, pool), usage, wallets: { personal, team }, global, settings: pool ? creditsForPool(settings, pool) : settings, now, teamId: user.orgId })
+  const { keys: _keys, ...included } = allowanceSummary({ person: personOf(user, settings, now, pool), usage, wallets: { personal, team }, global, settings: meterSettingsFor(user, settings, now, pool), now, teamId: user.orgId })
   return included
 }
 
@@ -681,7 +708,9 @@ Meteor.methods({
     const label = family => keys.find(k => family === 'daily' ? k.provider === 'daily' : k.provider !== 'daily')?.label ?? null
     return {
       metered: true,
-      ...allowanceSummary({ person: personOf(user, settings, now, pool), usage, wallets: { personal, team }, global, settings: pool ? creditsForPool(settings, pool) : settings, now, teamId: user.orgId, keys: { ai: label('ai'), daily: label('daily') } }),
+      // a verified teacher or staff member: Pro's amounts free, their own key past them, never a payment
+      ...(educatorNow(user, settings, now) && { education: true }),
+      ...allowanceSummary({ person: personOf(user, settings, now, pool), usage, wallets: { personal, team }, global, settings: meterSettingsFor(user, settings, now, pool), now, teamId: user.orgId, keys: { ai: label('ai'), daily: label('daily') } }),
       // the free agent allowance today (agent-allowance.mjs): null for anyone with the included amount
       agentAllowance: await agentAllowanceToday({ person: personOf(user, settings, now, pool), usage, global, settings, now }),
       firstTopUp: !personal.firstTopUpAt,

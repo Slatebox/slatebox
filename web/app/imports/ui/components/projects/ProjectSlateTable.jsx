@@ -1,4 +1,4 @@
-// The project page's List view: one row per slate, with its name, its folder (when subfolders are
+// The project page's List view: one row per slate, with its kind (a slate, infographic, smart component or deck), its name, its folder (when subfolders are
 // listed too), when it changed, its owner and who can open it, a box to select it and its menu. Rows
 // are dragged like cards (the selection when the row is selected).
 import React from 'react'
@@ -17,6 +17,8 @@ import { slateAuthorLabel } from '../slateAuthorLabel.mjs'
 import SlateMenu from '../SlateMenu'
 import { sharedLabel, shortDate } from './projectsModel.mjs'
 import { endDrag } from './projectDrag'
+import ProjectItemIcon from './ProjectItemIcon'
+import { projectItemKind } from '../../../api/common/project-items.mjs'
 
 const visuallyHidden = { position: 'absolute', width: '1px', height: '1px', p: 0, m: '-1px', overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap', border: 0 }
 
@@ -60,6 +62,7 @@ export default function ProjectSlateTable({ slates, projectRole, projectSharedBy
                     <DragIndicatorIcon fontSize="small" />
                   </Box>
                 )}
+                <Box component="span" sx={{ display: 'flex', color: 'text.secondary', flex: 'none' }}><ProjectItemIcon kind={projectItemKind(slate)} /></Box>
                 <Link component="button" type="button" underline="hover" onClick={() => onOpen(slate)} sx={{ fontWeight: 600, textAlign: 'left', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: '100%', display: 'block' }}>{name}</Link>
                 </Box>
               </TableCell>

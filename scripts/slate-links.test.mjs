@@ -144,7 +144,7 @@ test('trailFocusAllows: the keys act from the canvas, the page and the trail, ne
   }
 })
 
-// slates.trail: the walk up options.up, as the caller sees each slate
+// trail.get: the walk up options.up, as the caller sees each slate
 const world = (rows) => async (id) => rows[id] ?? null
 
 test('walkTrail: top first, stops at a cycle, the depth cap, and the first slate the caller cannot open (never named)', async () => {

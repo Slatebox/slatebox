@@ -245,7 +245,6 @@ export function createTeamImporter({
           _id: orgId,
           name,
           createdOn: now(),
-          isEducationInstitution: false,
           hidden: true,
           teamImport: { id: importId, state: 'pending' },
           teamImportId: importId,

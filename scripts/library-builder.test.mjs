@@ -309,7 +309,7 @@ test("submit asks for a name when the account has none, saves it to the profile,
   // and both submit surfaces ask before they send.
   const app = (path) => readFileSync(new URL("../web/app/" + path, import.meta.url), "utf8");
   const users_js = app("server/methods/users.js");
-  const method = users_js.slice(users_js.indexOf("method[CONSTANTS.methods.users.setCreditName]"), users_js.indexOf("method[CONSTANTS.methods.users.certifyForEducation]"));
+  const method = users_js.slice(users_js.indexOf("method[CONSTANTS.methods.users.setCreditName]"), users_js.indexOf("method[CONSTANTS.methods.users.resetPassword]"));
   assert.match(method, /if \(user\.isAnonymous\) throw new Meteor\.Error\('sign_in_to_publish'/);
   assert.match(method, /\$set: \{ 'profile\.firstName': read\.firstName, 'profile\.lastName': read\.lastName \}/);
   assert.match(app("server/library/meteor.js"), /\[user\.profile\?\.firstName, user\.profile\?\.lastName\]/);

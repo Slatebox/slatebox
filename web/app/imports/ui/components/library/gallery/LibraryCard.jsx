@@ -3,6 +3,9 @@ import { Link as RouterLink } from '../../../router'
 import Card from '@mui/material/Card'
 import CardActionArea from '@mui/material/CardActionArea'
 import CardContent from '@mui/material/CardContent'
+import CardActions from '@mui/material/CardActions'
+import Button from '@mui/material/Button'
+import LibraryAddOutlinedIcon from '@mui/icons-material/LibraryAddOutlined'
 import Typography from '@mui/material/Typography'
 import Stack from '@mui/material/Stack'
 import Chip from '@mui/material/Chip'
@@ -36,8 +39,11 @@ export function RecipeFace({ item, height = 168 }) {
   )
 }
 
-/** One item in the gallery: its picture, kind and category, title, summary, who made it, where it came from, and how much it is used. */
-export default function LibraryCard({ item }) {
+/**
+ * One item in the gallery: its picture, kind and category, title, summary, who made it, where it came from, and how much it is used.
+ * onAddToProject: "Add to project", given only for a kind a project takes and to someone with a project they can add to.
+ */
+export default function LibraryCard({ item, onAddToProject = null }) {
   const from = provenanceLine(item)
   const uses = usesLine(item)
   return (
@@ -58,6 +64,11 @@ export default function LibraryCard({ item }) {
           </Typography>
         </CardContent>
       </CardActionArea>
+      {onAddToProject && (
+        <CardActions sx={{ pt: 0, px: 1.5, pb: 1.5 }}>
+          <Button size="small" startIcon={<LibraryAddOutlinedIcon />} onClick={() => onAddToProject(item)} data-library-add-project={item.slug}>Add to project</Button>
+        </CardActions>
+      )}
     </Card>
   )
 }

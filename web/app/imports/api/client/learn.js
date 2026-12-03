@@ -1,0 +1,81 @@
+import { Meteor } from 'meteor/meteor'
+import { Random } from 'meteor/random'
+
+// Courses from the browser (Slatebox Learn): one thin wrapper per learn.* course action
+// (server/actions/learn-courses.mjs), the same handlers and checks that tokens, exec, the MCP server and the CLI reach.
+// A refusal rejects with a Meteor.Error whose `error` is the action's code and whose reason is the sentence to show.
+
+const call = (method, input = {}) => Meteor.callAsync(method, input)
+// A write sent again after a reconnect is the same request (the registry's idempotency record).
+const once = (method, input = {}) => Meteor.callAsync(method, input, { idempotencyKey: Random.id(24) })
+
+// Learn mode: the course a slate was opened from, kept for this tab so a drill-in ("›") keeps the course bar.
+const LEARN_KEY = 'sb-learn'
+export function rememberLearning(value) {
+  try {
+    if (value) sessionStorage.setItem(LEARN_KEY, JSON.stringify(value))
+    else sessionStorage.removeItem(LEARN_KEY)
+  } catch { /* private mode: the address's ?learn= alone */ }
+}
+export function recalledLearning() {
+  try { return JSON.parse(sessionStorage.getItem(LEARN_KEY) || 'null') } catch { return null }
+}
+/** The address that opens a step's slate in learn mode. */
+export const learnPath = (shareId, projectId) => `/canvas/${shareId}?learn=${encodeURIComponent(projectId)}`
+
+const learnApi = {
+  /** @param {{projectId: string, linkKey?: string}} input  @returns {Promise<{course, progress}>} */
+  progress: (input) => call('learn.progress', input),
+  /** @param {{projectId: string, stepId: string, event?: 'open'|'stay'|'lastSlide', linkKey?: string}} input */
+  markSeen: (input) => call('learn.markSeen', input),
+  /** @returns {Promise<{courses: object[]}>} the courses this person has started */
+  mine: () => call('learn.mine', {}),
+  /** @param {{projectId: string, course: object|null, rev?: number}} input */
+  setCourse: (input) => once('learn.setCourse', input),
+  /** @param {{projectId: string, path: object[], rev?: number}} input */
+  updatePath: (input) => once('learn.updatePath', input),
+  /** @param {{projectId: string}} input */
+  publish: (input) => once('learn.publishCourse', input),
+  /** @param {{projectId?: string}} [input]  @returns {Promise<{certificates: object[]}>} this person's certificates */
+  certificates: (input = {}) => call('learn.certificates', input),
+  /** @param {{certificateId: string}} input */
+  getCertificate: (input) => call('learn.getCertificate', input),
+  /** @param {{projectId: string, userId?: string, email?: string, teamId?: string, dueAt?: string|null, recertMonths?: number|null}} input */
+  assign: (input) => once('learn.assign', input),
+  /** @param {{projectId: string, assignmentId: string}} input */
+  unassign: (input) => once('learn.unassign', input),
+  /** @param {{projectId: string}} input  @returns {Promise<object>} the course's learners (managers) */
+  report: (input) => call('learn.report', input),
+  // Building the course with the agent (learn.build.*): outlines and step drafts to keep, discard (keep []) or undo.
+  build: {
+    /** @param {{projectId?: string, topic?: string, url?: string, audience?: string, minutes?: number}} input */
+    propose: (input) => once('learn.build.propose', input),
+    /** @param {{projectId?: string, suggestionId?: string}} input */
+    list: (input) => call('learn.build.list', input),
+    /** @param {{suggestionId: string, keep?: 'all'|string[]}} input */
+    apply: (input) => once('learn.build.apply', input),
+    /** @param {{suggestionId: string}} input */
+    undo: (input) => once('learn.build.undo', input),
+    /** @param {{projectId: string, stepId: string}} input */
+    draftStep: (input) => once('learn.build.draftStep', input),
+    /** @param {{projectId: string, stepId: string, feedback: string}} input */
+    revise: (input) => once('learn.build.revise', input),
+    /** @param {{projectId: string}} input */
+    review: (input) => call('learn.build.review', input),
+  },
+  // Group exercises (learn.exercise.*): the facilitator's controls and a participant's part.
+  exercise: {
+    start: (input) => once('learn.exercise.start', input),
+    join: (input) => once('learn.exercise.join', input),
+    get: (input) => call('learn.exercise.get', input),
+    next: (input) => once('learn.exercise.next', input),
+    reveal: (input) => once('learn.exercise.reveal', input),
+    close: (input) => once('learn.exercise.close', input),
+    idea: (input) => once('learn.exercise.idea', input),
+    vote: (input) => once('learn.exercise.vote', input),
+  },
+  /** The slate's shared timer (timer.set), the exercise's Timer. @param {{shareId: string, action: string, seconds?: number}} input */
+  timer: (input) => once('timer.set', input),
+}
+
+export default learnApi

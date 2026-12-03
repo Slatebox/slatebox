@@ -1,0 +1,101 @@
+// Team learning (Slatebox Learn U4's enterprise extras, enterprise/server/learn): the report across a team's courses,
+// rules that assign a course to every member (and later joiners) and remind before a certificate lapses, and a member's
+// certificate as compliance evidence. Team owners and admins only. Over the MIT learn world (learn-test-world.mjs).
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { createTeamLearning, cleanRules } from '../enterprise/server/learn/service.mjs'
+import { teamLearningActions } from '../enterprise/server/learn/actions.mjs'
+import { addEvidenceSource, evidenceBundleFor, registerEvidenceBundles } from '../web/app/server/evidence/bundles.mjs'
+import { DAY, world } from './learn-test-world.mjs'
+
+async function team() {
+  const t = await world()
+  const rules = new Map()
+  const reminded = new Map()
+  const notes = []
+  // t1: ana (owner of the course's drive), ben, cy, dee (dee is a team admin); hal joins later
+  const memberIds = ['ana', 'ben', 'cy', 'dee']
+  const admins = new Set(['dee', 'ana'])
+  const service = createTeamLearning({
+    teamPerson: async (userId, orgId) => (orgId === 't1' && (memberIds.includes(userId) || userId === 'hal') ? { isAdmin: admins.has(userId) } : null),
+    teamCourses: async (orgId) => (await t.w.projects.find({ orgId }).toArray()).filter((drive) => drive.course && drive.rootId === drive._id),
+    members: async () => memberIds.map((_id) => ({ _id, joinedAt: new Date('2026-11-01T00:00:00Z') })),
+    rowsFor: (drive, course) => t.learn.report.rowsFor(drive, course),
+    assignments: t.learn.assignments,
+    certificates: t.learn.certificates,
+    rules: { get: async (orgId) => rules.get(orgId) ?? null, save: async (orgId, list, { by, at }) => rules.set(orgId, { rules: list, by, at }) },
+    reminders: { sent: async (id) => reminded.has(id), mark: async (id, { at }) => reminded.set(id, at) },
+    notify: async (userId, note) => notes.push({ userId, ...note }),
+    now: t.clock.now,
+  })
+  return { ...t, service, rules, notes, memberIds }
+}
+
+test('team report: every course and member for the team\'s admins; members and other teams are refused', async () => {
+  const t = await team()
+  await t.run(t.person('ana'), 'projects.share', { projectId: t.projectId, userId: 'ben', role: 'viewer' })
+  await t.read(t.person('ben'))
+  await t.submit(t.person('ben'), 2)
+  const report = await t.service.report(t.person('dee'), { orgId: 't1' })
+  assert.deepEqual(report.courses.map((c) => [c.title, c.learners, c.certified]), [['AI 2010-2026', 1, 1]])
+  assert.deepEqual(report.people.map((p) => [p.name, p.courses[0].status]), [['Ben', 'certified']])
+  await assert.rejects(t.service.report(t.person('ben'), { orgId: 't1' }), { status: 403 })
+  await assert.rejects(t.service.report(t.person('eve'), { orgId: 't1' }), { status: 404 })
+  await assert.rejects(t.service.report(t.guest('gina'), { orgId: 't1' }), { status: 403 })
+})
+
+test('rules: a course assigned to every member on save and to later joiners on the sweep, due dueDays on; reminders once before a certificate lapses', async () => {
+  const t = await team()
+  // only a team course, only by an admin
+  await assert.rejects(t.service.setRules(t.person('ben'), { orgId: 't1', rules: [{ projectId: t.projectId }] }), { status: 403 })
+  await assert.rejects(t.service.setRules(t.person('dee'), { orgId: 't1', rules: [{ projectId: 'nope' }] }), { code: 'not_a_team_course' })
+  assert.throws(() => cleanRules([{ projectId: 'a' }, { projectId: 'a' }], new Set(['a'])), /another rule names/)
+  const set = await t.service.setRules(t.person('dee'), { orgId: 't1', rules: [{ projectId: t.projectId, dueDays: 14, recertMonths: 12, remindDays: 30 }] })
+  assert.equal(set.applied.assigned, 3, 'ben, cy and dee; the owner is not assigned their own course')
+  const report = await t.run(t.person('ana'), 'learn.report', { projectId: t.projectId })
+  assert.deepEqual(report.learners.map((r) => [r.userId, r.assigned, r.dueAt]).sort(), [
+    ['ben', true, '2026-12-17T00:00:00.000Z'], ['cy', true, '2026-12-17T00:00:00.000Z'], ['dee', true, '2026-12-17T00:00:00.000Z'],
+  ])
+  assert.equal(await t.w.access.roleFor({ _id: 'cy' }, t.projectId), 'viewer', 'let in as a viewer')
+  // the sweep again: nothing new; then hal joins and gets it
+  assert.equal((await t.service.apply('t1')).assigned, 0)
+  t.memberIds.push('hal')
+  assert.equal((await t.service.apply('t1')).assigned, 1)
+  // ben certifies (12 months, the rule's), then 11 months on he is reminded once
+  await t.read(t.person('ben'))
+  await t.submit(t.person('ben'), 2)
+  const [cert] = await t.learn.certificates.store.forCourse(t.projectId)
+  assert.ok(cert.expiresAt)
+  assert.equal((await t.service.apply('t1')).reminded, 0)
+  t.clock.add(340 * DAY)
+  assert.equal((await t.service.apply('t1')).reminded, 1)
+  assert.equal((await t.service.apply('t1')).reminded, 0, 'once')
+  assert.deepEqual([t.notes[0].userId, t.notes[0].url], ['ben', `/projects/${t.projectId}?tab=course`])
+  assert.match(t.notes[0].text, /Your certificate for AI 2010-2026 lapses on 2027-12-0\d\. Take its checks again to renew it\./)
+  assert.deepEqual((await t.service.getRules(t.person('ana'), { orgId: 't1' })).rules, set.rules)
+})
+
+test('a member\'s certificate as compliance evidence: its PDF for the team\'s admins, through the evidence path; nobody else', async () => {
+  const t = await team()
+  await t.run(t.person('ana'), 'projects.share', { projectId: t.projectId, userId: 'ben', role: 'viewer' })
+  await t.read(t.person('ben'))
+  const { credential } = await t.submit(t.person('ben'), 2)
+  registerEvidenceBundles(async () => null)
+  addEvidenceSource((principal, id, opts) => t.service.evidenceFor(principal, id, opts))
+  const bundle = await evidenceBundleFor(t.person('dee'), credential.certificateId, { accept: ['application/pdf'] })
+  assert.equal(bundle.mimeType, 'application/pdf')
+  assert.match(bundle.fileName, /^certificate-ai-2010-2026-2026-12-0\d\.pdf$/)
+  assert.match(bundle.description, /^Ben finished "AI 2010-2026" \(version 1\)/)
+  await assert.rejects(evidenceBundleFor(t.person('ben'), credential.certificateId, { accept: ['application/pdf'] }), { status: 404 }, 'the learner is no admin')
+  await assert.rejects(evidenceBundleFor(t.person('dee'), credential.certificateId, { accept: ['application/zip'] }), { status: 404 })
+  registerEvidenceBundles(null)
+})
+
+test('the actions: team admins only, in the team toolset; registered from enterprise/ only', () => {
+  const actions = teamLearningActions(() => ({}))
+  assert.deepEqual(actions.map((a) => [a.id, a.tool.name, a.toolset]), [
+    ['learn.teamReport', 'team_learning_report', 'team'],
+    ['learn.teamRules.get', 'get_team_course_rules', 'team'],
+    ['learn.teamRules.set', 'set_team_course_rules', 'team'],
+  ])
+})

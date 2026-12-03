@@ -22,6 +22,7 @@ import { attestationPdf, slateSvg } from './render.mjs'
 import { writeZip } from '../diagram-import/zip.mjs'
 import { mountAttestationRoutes as mountRoutes } from './routes.mjs'
 import { EvidenceRefused, registerEvidenceBundles } from '../evidence/bundles.mjs'
+import { learn } from '../learn/meteor'
 
 const SlateAttestations = new Mongo.Collection('slateAttestations')
 const AttestationKeys = new Mongo.Collection('attestationKeys')
@@ -86,7 +87,13 @@ addRemovalHooks({ slatesRemoved: (ids) => store.dropContent(ids) })
 export function mountAttestationRoutes(app) {
   // The caller's own address behind the proxies in front of the app (as /api/v1 counts it).
   const forwardedCount = Number.parseInt(process.env.HTTP_FORWARDED_COUNT, 10) || 0
-  mountRoutes(app, { attestations, addressOf: (req) => clientAddress(req, forwardedCount) })
+  mountRoutes(app, {
+    attestations,
+    addressOf: (req) => clientAddress(req, forwardedCount),
+    // course certificates (server/learn/certificates.mjs) share /verify/<id>; their badge as a PNG too
+    certificates: learn.certificates,
+    badgePng: async (svg) => (await renderSvgToPng(svg, { density: 144, timeoutMs: 15000, maxInputBytes: 64 * 1024, limitInputPixels: 4e6 })).png,
+  })
 }
 
 Meteor.startup(async () => {

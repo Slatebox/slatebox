@@ -224,19 +224,30 @@ test("describe: the index by default, declarations on request, a query finds at 
 test("describe's index gives each method the start of its summary; a query or methods give all of it", () => {
   const index = describeClient(manifest).methods;
   const full = (name) => manifest.methods.find((m) => m.name === name).summary;
-  for (const method of index) assert.ok(full(method.name).startsWith(method.summary), method.name);
+  for (const method of index) {
+    const toolOnly = TOOL_ONLY_TOOLSETS.includes(manifest.methods.find((m) => m.name === method.name).toolset)
+    // a tool-only method (its own typed tool) gives no summary in the index; every other gives the start of its own
+    if (toolOnly) assert.equal(method.summary, undefined, method.name)
+    else assert.ok(method.summary && full(method.name).startsWith(method.summary), method.name)
+  }
   const copy = index.find((m) => m.name === "slates.copy");
   assert.ok(copy.summary.length < full("slates.copy").length);
   assert.equal(describeClient(manifest, { methods: ["slates.copy"] }).methods[0].summary, full("slates.copy"));
   assert.equal(describeClient(manifest, { query: "copy" }).methods.find((m) => m.name === "slates.copy").summary, full("slates.copy"));
   // A first sentence under 60 characters takes the next one with it.
-  assert.equal(firstSentence("Short one. And the next one says more. A third."), "Short one. And the next one says more.");
+  // (a fixture within INDEX_SUMMARY_MAX, 34 since Learn and Join by phone: the cut at a word is checked just below)
+  assert.equal(firstSentence("Short one. Next says more. A third."), "Short one. Next says more.");
+  assert.equal(firstSentence("Short one. And the next one says more. A third."), "Short one. And the next one says");
   assert.equal(firstSentence("No full stop at all"), "No full stop at all");
   // Said once: the index gives each method's inputs (its name and title are the entry's own fields), and its
   // modes only where a write does more than save. A query or methods give the declaration and every mode.
   for (const method of index) {
     const whole = manifest.methods.find((m) => m.name === method.name);
-    assert.equal(whole.index, `${method.name}${method.index}: ${method.title}`, method.name);
+    // Restated (education, 2026-12-03): a tool-only method gives no title in the index either (its typed tool has its own),
+    // so its line is checked against the manifest's title; every other method's entry carries its title.
+    const toolOnly = TOOL_ONLY_TOOLSETS.includes(whole.toolset);
+    if (toolOnly) assert.equal(method.title, undefined, method.name);
+    assert.equal(whole.index, `${method.name}${method.index}: ${toolOnly ? whole.title : method.title}`, method.name);
     assert.equal(method.kind, whole.kind, method.name);
     assert.deepEqual(method.modes, whole.modes.some((mode) => mode !== "save") ? whole.modes : undefined, method.name);
   }

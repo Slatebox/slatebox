@@ -12,7 +12,7 @@ export const libraryFork = defineAction({
   id: 'library.fork',
   title: 'Use a library item',
   description:
-    'Use a library item: a slate or presentation becomes a new private slate of yours (a presentation with its deck), a smart component goes onto a new slate, or beside the boards of a slate you can edit (targetShareId; a slate holds up to 8 boards, past that 409 component_opens_new_slate; an agent gets 423 agents_paused while people there paused agents), and a recipe is added to one of your projects (projectId) as a draft that waits for your own picks (slots) and connections (missing): nothing of its author\'s comes along. The copy remembers where it came from. Preview first to see the board and where it goes (canvas); save makes it. topic names the board ("Retro: Q3 launch").',
+    'Use a library item: a slate or presentation becomes a new private slate of yours (a presentation with its deck), a smart component goes onto a new slate, or beside the boards of a slate you can edit (targetShareId; a slate holds up to 8 boards, past that 409 component_opens_new_slate; an agent gets 423 agents_paused while people there paused agents), a recipe is added to one of your projects (projectId) as a draft that waits for your own picks (slots) and connections (missing): nothing of its author\'s comes along, and a course starts as a new project of yours with every step\'s slate and the course on it (projectId; sign-in needed; preview gives its path). The copy remembers where it came from. Preview first to see the board and where it goes (canvas); save makes it. topic names the board ("Retro: Q3 launch").',
   scope: 'slates:write',
   principals: ['person', 'guest', 'agent'],
   modes: ['save', 'preview'],
@@ -37,10 +37,12 @@ export const libraryFork = defineAction({
       slots: { type: 'array', items: { type: 'object' }, description: 'A recipe: what to pick before it turns on.' },
       missing: { type: 'array', items: { type: 'object' }, description: 'A recipe: integrations to connect first, with where Connect goes.' },
       card: { type: 'array', items: { type: 'object' }, description: 'A recipe preview: its When, Reads, Keeps and Posts lines.' },
+      projectId: { type: 'string', description: 'A course: the project it started in (learn.progress takes it).' },
+      course: { type: 'object', description: 'A course preview: its title, minutes, badge and path ({ stepId, kind, title, parentStepId? }).' },
     },
     required: ['shareId', 'itemId', 'version'],
   },
-  tool: { name: 'use_library_item', title: 'Use a library item', description: 'Copy a slate or presentation from the shared library into a new private slate, add a smart component (a board with rules, such as a retro) to a slate, or add a recipe to one of your projects to pick and turn on.' },
+  tool: { name: 'use_library_item', title: 'Use a library item', description: 'Copy a slate or presentation from the shared library into a new private slate, add a smart component (a board with rules, such as a retro) to a slate, add a recipe to one of your projects to pick and turn on, or start a course in a new project.' },
   handler: (principal, input, { deps, mode }) => deps.library.fork(principal, input, { mode }),
 })
 

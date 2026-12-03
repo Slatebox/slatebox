@@ -190,7 +190,7 @@ test('slatebox.com\'s ?copy=1 runs once: the page reads the flag, then puts the 
 })
 
 test('the gallery\'s words: tabs, chips, author, provenance, uses, license, version, and the URL its filters live in', () => {
-  assert.deepEqual(KIND_TABS.map(tab => tab.label), ['All', 'Smart components', 'Slates', 'Presentations'])
+  assert.deepEqual(KIND_TABS.map(tab => tab.label), ['All', 'Smart components', 'Slates', 'Presentations', 'Courses'])
   assert.deepEqual(CATEGORY_CHIPS.map(chip => chip.label), ['All', 'Plan', 'Decide', 'Meetings', 'Track', 'Map', 'Make & print'])
   assert.equal(countLine({ components: { total: 1 }, slates: 2, presentations: 1 }), '1 smart component, 2 slates, 1 presentation')
   assert.equal(authorLine({ origin: 'builtin', authorName: 'Slatebox' }), 'Built by Slatebox')

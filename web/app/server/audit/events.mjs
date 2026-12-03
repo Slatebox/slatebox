@@ -166,6 +166,14 @@ export const AUDIT_ACTIONS = Object.freeze({
   'project.reorganized': { group: 'projects', text: 'reorganized {target}: {count} slates moved, {mode}' },
   'project.reorganize_undone': { group: 'projects', text: 'undid a reorganize of {target}: {count} slates put back' },
   // Feedback (server/feedback): never the text, only its kind and where it went
+  // Free Slatebox Pro for teachers and staff (server/education): who was verified, granted, turned off or
+  // lapsed, and the schools an administrator added or blocked
+  'education.verified': { group: 'education', text: 'verified as a teacher or staff member ({source})' },
+  'education.granted': { group: 'education', text: 'gave {target} free access for teachers and staff for a year' },
+  'education.revoked': { group: 'education', text: 'turned off free access for teachers and staff for {target}: {reason}' },
+  'education.lapsed': { group: 'education', text: 'ended free access for teachers and staff for {target}: not renewed' },
+  'education.domain.added': { group: 'education', text: 'added {target} to the recognized schools' },
+  'education.domain.blocked': { group: 'education', text: 'blocked {target} from school verification' },
   'feedback.sent': { group: 'feedback', text: 'sent feedback ({kind}) to {to}' },
   'feedback.statusChanged': { group: 'feedback', text: 'marked a feedback item {to}' },
   'feedback.replied': { group: 'feedback', text: 'replied to a feedback item by email' },
@@ -198,6 +206,25 @@ export const AUDIT_ACTIONS = Object.freeze({
   'ideas.started': { group: 'voting', text: 'started a private round on {target}' },
   'ideas.revealed': { group: 'voting', text: 'revealed the private round on {target} ({count} ideas)' },
   'ideas.cleared': { group: 'voting', text: 'cleared the private round on {target}' },
+  // Knowledge checks (server/learn): never the answers, only that they were changed
+  'learn.keySet': { group: 'slates', text: 'changed the answers of the knowledge check on {target}' },
+  // Courses (server/learn/courses.mjs): a project's course record and its published versions
+  'learn.course_changed': { group: 'projects', text: 'changed the course {target} ({mode})' },
+  'learn.course_published': { group: 'projects', text: 'published the course {target}: version {count}' },
+  // Certificates and assignments (Learn U4): a certificate's place in its course's chain (seq, chain) is kept here,
+  // so a certificate changed or removed later is seen on /verify
+  'learn.credential_issued': { group: 'projects', text: 'earned the certificate of the course {target} ({count}%)' },
+  'learn.assigned': { group: 'projects', text: 'assigned the course {target} ({mode})' },
+  'learn.unassigned': { group: 'projects', text: 'took back an assignment of the course {target}' },
+  // Building a course with the agent (server/learn/builder.mjs): a kept outline is learn.course_changed; an undo is its own
+  'learn.build_undone': { group: 'projects', text: 'undid a kept course suggestion on {target} ({mode})' },
+  // Group exercises (server/learn/sessions.mjs): a run started and ended, with how many earned the step
+  'learn.exercise_started': { group: 'projects', text: 'started a group exercise of the course {target} ({mode})' },
+  'learn.exercise_closed': { group: 'projects', text: 'ended a group exercise of the course {target}: {count} credited' },
+  // Team learning (enterprise/server/learn): the courses a team assigns on its own
+  'learn.team_rules_changed': { group: 'members', text: 'changed the team\'s course rules ({count})' },
+  // Nested slates: the slate shown above another in its trail
+  'slate.parent_set': { group: 'slates', text: 'set the slate above {target}: {to}' },
   // The log itself
   'audit.exported': { group: 'log', text: 'exported the activity log ({format})' },
   'audit.viewedByStaff': { group: 'log', text: 'opened the activity log (Slatebox staff)' },
@@ -228,6 +255,8 @@ export const DETAIL_KEYS = Object.freeze([
   'documentId', 'evidenceTarget',
   // Slatebox Cloud Connect: which vendor, which service, which agent feature (fixed codes)
   'vendor', 'service', 'surface',
+  // course certificates (Slatebox Learn): the certificate (its place in the chain is seq and chain, above)
+  'certificateId',
 ])
 export const DETAIL_MAX = 120
 export const NAME_MAX = 120

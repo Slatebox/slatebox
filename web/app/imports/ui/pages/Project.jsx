@@ -43,6 +43,7 @@ import ProjectViewBar from '../components/projects/ProjectViewBar'
 import MoveToFolderDialog from '../components/projects/MoveToFolderDialog'
 import OrganizeDialog from '../components/projects/OrganizeDialog'
 import ProjectShareDialog from '../components/projects/ProjectShareDialog'
+import CoursePanel from '../components/projects/CoursePanel'
 import { useProjectsChanged } from '../components/projects/useProjects'
 import { currentDrag, startDrag, subscribeDrag } from '../components/projects/projectDrag'
 import {
@@ -63,10 +64,14 @@ export default function Project() {
   const changed = useProjectsChanged()
   const [answer, setAnswer] = useState(null)
   const [failed, setFailed] = useState('')
-  const [chosenTab, setTab] = useState(params.get('tab') === 'recipes' ? 'recipes' : 'slates')
+  const asked = params.get('tab')
+  const [chosenTab, setTab] = useState(['recipes', 'course', 'files', 'slates'].includes(asked) ? asked : null)
   // The Recipes tab exists only where enterprise code fills it: anywhere else the page is its slates.
   const recipesHere = useSyncExternalStore(enterpriseSlots.subscribe, () => Boolean(enterpriseSlots.get('project.recipes')))
-  const tab = chosenTab === 'recipes' && recipesHere ? 'recipes' : 'slates'
+  // A project that is a course (Slatebox Learn) opens on its Course tab, its slates under Files; in a folder, on its slates.
+  const hasCourse = Boolean(answer?.drive?.course)
+  const tab = chosenTab === 'recipes' && recipesHere ? 'recipes'
+    : hasCourse && (chosenTab === 'course' || (!chosenTab && !folderId)) ? 'course' : 'slates'
   const [sharing, setSharing] = useState(false)
   const [listKey, setListKey] = useState(0)
   const [view, setView] = useState(null)
@@ -129,6 +134,13 @@ export default function Project() {
     }, 500)
   }, [drive?._id, userId, linkKey, params])
 
+  // The Course tab is the project's "Course path" view, kept for this person like the others (projects.view.set).
+  const chooseTab = (next) => {
+    setTab(next === 'slates' && hasCourse ? 'files' : next)
+    if (hasCourse && drive && userId && !linkKey && (next === 'course' || next === 'slates')) {
+      projectsApi.setView({ projectId: drive._id, view: next === 'course' ? 'path' : (view?.view || 'grid') }).catch(() => {})
+    }
+  }
   const say = (text) => { setSpoken(''); setTimeout(() => setSpoken(text), 30) }
   const nameOfPlace = (id) => (id === drive?._id ? drive.name : folders.find((f) => f._id === id)?.name || 'the folder')
 
@@ -223,8 +235,9 @@ export default function Project() {
   const showTree = view.tree && !phone
   const header = (
     <>
-      <ProjectHeader drive={drive} here={here} role={role} abilities={abilities} tab={tab} onTab={setTab} linkKey={linkKey}
-        onShare={() => setSharing(true)} onChanged={refresh} />
+      <ProjectHeader drive={drive} here={here} role={role} abilities={abilities} tab={tab} onTab={chooseTab} linkKey={linkKey}
+        onShare={() => setSharing(true)} onChanged={refresh}
+        onAddedFromLibrary={linkKey || phone ? null : (made) => { setNotice({ text: made.words }); say(made.words); changed(); refresh() }} />
       {githubNote && (
         <Alert severity={githubNote.severity} sx={{ my: 1 }} data-github-returned="" onClose={() => { params.delete('github'); setParams(params, { replace: true }) }}>{githubNote.text}</Alert>
       )}
@@ -298,6 +311,13 @@ export default function Project() {
             )}
             empty={emptyNode} />
         </Box>
+      ) : tab === 'course' ? (
+        <AppPage data-project-page={drive._id}>
+          {header}
+          <Box role="tabpanel" id="project-panel-course" aria-labelledby="project-tab-course">
+            <CoursePanel drive={drive} linkKey={linkKey} onChanged={changed} />
+          </Box>
+        </AppPage>
       ) : (
         <AppPage data-project-page={drive._id}>
           {header}

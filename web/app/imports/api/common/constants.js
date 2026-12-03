@@ -408,8 +408,6 @@ const CONSTANTS = {
       verificationMailAvailable: 'users.verificationMailAvailable',
       sendVerification: 'users.sendVerification',
       search: 'users.search',
-      certifyForEducation: 'users.certifyForEducation',
-      requestEducationCertification: 'users.requestEducationCertification',
       get: 'users.get',
       update: 'users.update',
       resetPassword: 'users.resetPassword',
@@ -490,8 +488,8 @@ const CONSTANTS = {
       createSnapshot: 'slates.createSnapshot',
       getSnapshots: 'slates.getSnapshots',
       // nested-slate navigation: the trail above a slate and its linked slates; a slate's parent
-      trail: 'slates.trail',
-      setParent: 'slates.setParent',
+      trail: 'trail.get',
+      setParent: 'trail.setParent',
     },
     slateAccess: {
       get: 'slateAccess.get',
@@ -751,12 +749,6 @@ const CONSTANTS = {
       label: 'Remove comments from slates',
       description: 'Remove slate comments',
       bound: ['canRemoveComments'],
-    },
-  },
-  educationCertification: {
-    requestStatuses: {
-      CERTIFIED: 'CERTIFIED',
-      PENDING: 'PENDING',
     },
   },
 }

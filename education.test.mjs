@@ -1,0 +1,260 @@
+// Slatebox for schools (imports/api/common/education.mjs): Share to Classroom's link, the sign-in scope
+// sets (students get openid, email and profile only), the plain screens for a school that has not
+// approved Slatebox (Google access_not_configured, Microsoft admin approval), and the Integrations page's
+// Education category (only what works today).
+// Run: node --import ./scripts/enterprise-resolve.mjs --test scripts/education.test.mjs
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { test } from 'node:test'
+import {
+  CLASSROOM_SHARE, CLASSROOM_WORDS, GOOGLE_INTEGRATION_SCOPES, SCHOOL_WORDS, SIGN_IN_SCOPES, allowlistFor, classroomShareUrl, educationTiles,
+  googleScopesFor, itMessage, microsoftAdminConsentUrl, readSchoolsPage, schoolRedirectFor, schoolSignInProblem, slateClassroomLink,
+} from '../web/app/imports/api/common/education.mjs'
+import { PROVIDERS } from '../web/app/imports/api/common/social-signin.mjs'
+import { googleAuthorizeUrl, microsoftConnectUrl } from '../web/app/imports/api/common/signin-methods.mjs'
+import { MICROSOFT_SCOPE } from '../web/app/imports/api/common/microsoft-signin.mjs'
+import { GOOGLE_SCOPES } from '../enterprise/server/google/google.mjs'
+import { CATEGORIES, buildTiles, findTile, moreTiles, tabTiles } from '../enterprise/common/integrations-overview.mjs'
+
+const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8')
+const ORIGIN = 'https://app.slatebox.com'
+const MS_ID = '1b2c3d4e-0000-4abc-8def-0123456789ab'
+const GOOGLE_ID = '1021091009743-abc123.apps.googleusercontent.com'
+
+// ---------- Share to Classroom ----------
+
+test('a slate\'s Classroom link: only an unlisted or public link with its access key', () => {
+  assert.equal(slateClassroomLink({ visibility: 'unlisted', grant: { type: 'unlisted', accessKey: 'AbC123_-x' }, origin: ORIGIN }), 'https://app.slatebox.com/canvas/AbC123_-x')
+  assert.equal(slateClassroomLink({ visibility: 'public', grant: { type: 'public', accessKey: 'k9k9k9' }, origin: 'https://class.example.edu/' }), 'https://class.example.edu/canvas/k9k9k9')
+  assert.equal(slateClassroomLink({ visibility: 'private', grant: { type: 'private', accessKey: 'k9k9k9' }, origin: ORIGIN }), null, 'a private slate has no link a student can open')
+  assert.equal(slateClassroomLink({ visibility: 'unlisted', grant: null, origin: ORIGIN }), null, 'no link made yet')
+  assert.equal(slateClassroomLink({ visibility: 'unlisted', grant: { type: 'public', accessKey: 'k9k9k9' }, origin: ORIGIN }), null, 'a grant of another kind')
+  assert.equal(slateClassroomLink({ visibility: 'unlisted', grant: { type: 'unlisted', accessKey: '../x?y' }, origin: ORIGIN }), null, 'an odd key')
+  assert.equal(slateClassroomLink({ visibility: 'unlisted', grant: { type: 'unlisted', accessKey: 'k9k9k9' }, origin: 'javascript:alert(1)' }), null)
+})
+
+test('the Classroom share address: classroom.google.com/share with the link and title, URL-encoded', () => {
+  const href = classroomShareUrl({ link: 'https://app.slatebox.com/canvas/AbC123', title: '  Photosynthesis & the  "light" reactions ' })
+  const url = new URL(href)
+  assert.equal(`${url.origin}${url.pathname}`, CLASSROOM_SHARE)
+  assert.equal(CLASSROOM_SHARE, 'https://classroom.google.com/share')
+  assert.deepEqual([...url.searchParams.keys()], ['url', 'title'])
+  assert.equal(url.searchParams.get('url'), 'https://app.slatebox.com/canvas/AbC123')
+  assert.equal(url.searchParams.get('title'), 'Photosynthesis & the "light" reactions')
+  assert.match(href, /url=https%3A%2F%2Fapp\.slatebox\.com%2Fcanvas%2FAbC123/)
+  assert.doesNotMatch(href, /[ "]/, 'nothing left unencoded')
+  assert.equal(new URL(classroomShareUrl({ link: 'https://app.slatebox.com/canvas/k', title: 'x'.repeat(500) })).searchParams.get('title').length, 200)
+  assert.deepEqual([...new URL(classroomShareUrl({ link: 'https://app.slatebox.com/canvas/k' })).searchParams.keys()], ['url'], 'no empty title')
+})
+
+test('the Classroom share address never carries who is sharing (user ids, emails, query or fragment)', () => {
+  const href = classroomShareUrl({ link: 'https://app.slatebox.com/canvas/AbC123?userId=u_42&email=ann%40school.edu#me', title: 'Cells' })
+  const url = new URL(href)
+  assert.equal(url.searchParams.get('url'), 'https://app.slatebox.com/canvas/AbC123')
+  assert.doesNotMatch(decodeURIComponent(href), /userId|u_42|ann@school\.edu|email|#me/)
+  assert.equal(classroomShareUrl({ link: 'https://ann:secret@app.slatebox.com/canvas/k' }), null, 'no credentials in a link')
+  assert.equal(classroomShareUrl({ link: 'javascript:alert(1)' }), null)
+  assert.equal(classroomShareUrl({ link: '' }), null)
+  assert.equal(classroomShareUrl({}), null)
+})
+
+test('the Share dialog offers Share to Classroom only with a link a student can open, else says how to make one', () => {
+  const src = read('web/app/imports/ui/components/slate/SlateSharing.jsx')
+  assert.match(src, /slateClassroomLink\(\{ visibility, grant: link, origin: window\.location\.origin \}\)/)
+  assert.match(src, /classroomShareUrl\(\{ link: classLink, title: slate\?\.options\?\.name/)
+  assert.match(src, /classroomUrl \? <>/, 'the button only with an address')
+  assert.match(src, /href=\{classroomUrl\} target="_blank" rel="noopener noreferrer" data-share-classroom=""/, 'a plain link in a new tab')
+  assert.match(src, /CLASSROOM_WORDS\.needsLink/, 'no link yet: how to make one')
+  assert.doesNotMatch(src, /apis\.google\.com|platform\.js|g-sharetoclassroom|gapi/, 'no Google script on the page')
+  assert.match(CLASSROOM_WORDS.needsLink, /Unlisted.*Create link.*Public.*Make public/)
+})
+
+// ---------- Sign-in scopes ----------
+
+test('sign-in asks Google and Microsoft for exactly openid, email and profile', () => {
+  assert.deepEqual([...SIGN_IN_SCOPES], ['openid', 'email', 'profile'])
+  assert.deepEqual(PROVIDERS.google.scopes, ['openid', 'email', 'profile'])
+  assert.deepEqual(PROVIDERS.microsoft.scopes, ['openid', 'email', 'profile'])
+  assert.deepEqual(googleScopesFor(), ['openid', 'email', 'profile'])
+  assert.deepEqual(googleScopesFor('signIn'), ['openid', 'email', 'profile'])
+  assert.deepEqual(MICROSOFT_SCOPE.split(' ').sort(), ['email', 'openid', 'profile'])
+  // Connected sign-ins (Profile) ask the same
+  const google = new URL(googleAuthorizeUrl({ clientId: GOOGLE_ID, redirectUri: `${ORIGIN}/_oauth/google`, state: 's' }))
+  assert.deepEqual(google.searchParams.get('scope').split(' ').sort(), ['email', 'openid', 'profile'])
+  assert.equal(google.searchParams.get('access_type'), null, 'no offline access at sign-in')
+  const ms = new URL(microsoftConnectUrl({ clientId: MS_ID, redirectUri: `${ORIGIN}/_oauth/microsoft`, state: 's' }))
+  assert.deepEqual(ms.searchParams.get('scope').split(' ').sort(), ['email', 'openid', 'profile'])
+})
+
+test('wider Google access (drive.file) only when a person connects the Google integration', () => {
+  assert.deepEqual(googleScopesFor('integration'), ['https://www.googleapis.com/auth/drive.file'])
+  assert.deepEqual([...GOOGLE_INTEGRATION_SCOPES], [...GOOGLE_SCOPES], 'the same set the Drive connector asks for')
+  for (const scope of SIGN_IN_SCOPES) assert.ok(!GOOGLE_INTEGRATION_SCOPES.includes(scope))
+  // the sign-in button passes the provider's scopes and nothing else
+  const client = read('web/app/imports/api/client/social-signin.js')
+  assert.match(client, /requestPermissions: provider\.scopes,/)
+  assert.doesNotMatch(client, /googleapis\.com\/auth|requestOfflineToken|forceApprovalPrompt/)
+  // the Drive connector's consent is its own popup, never added to sign-in's grant
+  const drive = read('enterprise/client/google.js')
+  assert.match(drive, /scope: DRIVE_FILE,/)
+  assert.match(drive, /include_granted_scopes: false/)
+})
+
+// ---------- A school that has not approved Slatebox ----------
+
+test('Google\'s access_not_configured and admin_policy_enforced are the school screen; other errors are not', () => {
+  assert.equal(schoolSignInProblem('google', { error: 'access_not_configured' }), 'google')
+  assert.equal(schoolSignInProblem('google', { error: 'ACCESS_NOT_CONFIGURED' }), 'google')
+  assert.equal(schoolSignInProblem('google', { error: 'access_denied', error_subtype: 'access_not_configured' }), 'google')
+  assert.equal(schoolSignInProblem('google', { error: 'admin_policy_enforced' }), 'google')
+  assert.equal(schoolSignInProblem('google', { error: 'access_denied' }), null, 'a person who pressed Cancel')
+  assert.equal(schoolSignInProblem('google', { error: 'redirect_uri_mismatch' }), null)
+  assert.equal(schoolSignInProblem('google', {}), null)
+  assert.equal(schoolSignInProblem('google', null), null)
+})
+
+test('Microsoft\'s admin-approval codes are the school screen; a cancel or another error is not', () => {
+  assert.equal(schoolSignInProblem('microsoft', { error: 'access_denied', error_description: 'AADSTS90094: Admin consent is required for the permissions requested by this application.' }), 'microsoft')
+  assert.equal(schoolSignInProblem('microsoft', { error: 'invalid_client', error_description: 'AADSTS65001: The user or administrator has not consented to use the application.' }), 'microsoft')
+  assert.equal(schoolSignInProblem('microsoft', { error: 'access_denied', error_description: 'AADSTS90095: Admin consent is required ... request approval.' }), 'microsoft')
+  assert.equal(schoolSignInProblem('microsoft', { error: 'access_denied', error_codes: '90094' }), 'microsoft')
+  assert.equal(schoolSignInProblem('microsoft', { error: 'consent_required' }), 'microsoft')
+  assert.equal(schoolSignInProblem('microsoft', { error: 'access_denied', error_subcode: 'cancel', error_description: 'AADSTS65004: User declined to consent.' }), null, 'a person who declined')
+  assert.equal(schoolSignInProblem('microsoft', { error: 'invalid_request', error_description: 'AADSTS900144: The request body must contain client_id' }), null)
+  assert.equal(schoolSignInProblem('github', { error: 'access_not_configured' }), null, 'only Google and Microsoft')
+})
+
+test('/_oauth/<service> sends a school answer to /schools, and leaves sign-in (a code) to Meteor', () => {
+  assert.equal(schoolRedirectFor('google', { error: 'access_not_configured', state: 'x' }), '/schools?problem=google')
+  assert.equal(schoolRedirectFor('microsoft', { error: 'access_denied', error_description: 'AADSTS90094: x' }), '/schools?problem=microsoft')
+  assert.equal(schoolRedirectFor('microsoft', { admin_consent: 'True', tenant: 't' }), '/schools?approved=microsoft')
+  assert.equal(schoolRedirectFor('microsoft', { admin_consent: 'False', error: 'access_denied' }), '/schools?problem=microsoft')
+  assert.equal(schoolRedirectFor('google', { code: 'abc', state: 'x' }), null, 'a sign-in goes on to Meteor')
+  assert.equal(schoolRedirectFor('microsoft', { code: 'abc', admin_consent: 'True' }), null)
+  assert.equal(schoolRedirectFor('google', { error: 'access_denied' }), null, 'a cancel goes on to Meteor')
+  // the server hook: raw handlers (before Meteor's oauth), GET only, a fixed path, never the provider's words
+  const hook = read('web/app/server/social-signin/school-answers.js')
+  assert.match(hook, /WebApp\.rawHandlers\.use\(`\/_oauth\/\$\{service\}`/)
+  assert.match(hook, /req\.method !== 'GET'\) return next\(\)/)
+  assert.match(read('web/app/server/social-signin/meteor.js'), /import '\.\/school-answers'/)
+})
+
+test('the /schools page reads only known problems', () => {
+  assert.deepEqual(readSchoolsPage('?problem=google'), { problem: 'google', approved: null })
+  assert.deepEqual(readSchoolsPage('problem=microsoft'), { problem: 'microsoft', approved: null })
+  assert.deepEqual(readSchoolsPage('?approved=microsoft'), { problem: null, approved: 'microsoft' })
+  assert.deepEqual(readSchoolsPage('?problem=<script>&approved=google'), { problem: null, approved: null })
+  assert.deepEqual(readSchoolsPage(''), { problem: null, approved: null })
+})
+
+test('the message for IT: Google Admin steps to mark Slatebox Trusted, with the client id when known', () => {
+  const text = itMessage('google', { clientId: GOOGLE_ID, origin: ORIGIN })
+  assert.match(text, /access_not_configured/)
+  assert.match(text, /Security > Access and data control > API controls > Manage Third-Party App Access/)
+  assert.match(text, /Configure new app/)
+  assert.match(text, new RegExp(GOOGLE_ID.replace(/\./g, '\\.')))
+  assert.match(text, /Trusted/)
+  assert.match(text, /openid, email, profile/)
+  assert.match(text, /https:\/\/app\.slatebox\.com\/schools/)
+  assert.doesNotMatch(itMessage('google', { clientId: 'not a client id' }), /not a client id/, 'only a real client id')
+  assert.match(itMessage('google', {}), /search for Slatebox/)
+  assert.match(SCHOOL_WORDS.google.title, /school needs to approve Slatebox/)
+})
+
+test('the message for IT: Microsoft admin consent link and the Entra steps', () => {
+  const consent = microsoftAdminConsentUrl({ clientId: MS_ID, origin: ORIGIN })
+  const url = new URL(consent)
+  assert.equal(`${url.origin}${url.pathname}`, 'https://login.microsoftonline.com/organizations/adminconsent')
+  assert.equal(url.searchParams.get('client_id'), MS_ID)
+  assert.equal(url.searchParams.get('redirect_uri'), 'https://app.slatebox.com/_oauth/microsoft', 'the redirect the app already registers')
+  assert.equal(microsoftAdminConsentUrl({ clientId: 'nope', origin: ORIGIN }), null)
+  const text = itMessage('microsoft', { clientId: MS_ID, origin: ORIGIN })
+  assert.ok(text.includes(consent))
+  assert.match(text, /Enterprise applications > Slatebox > Permissions/)
+  assert.match(text, /Grant admin consent/)
+  assert.match(itMessage('microsoft', {}), /Consent on behalf of your organization/, 'no client id: the sign-in way')
+  assert.equal(itMessage('github'), '')
+  for (const t of [text, itMessage('google', { clientId: GOOGLE_ID })]) assert.doesNotMatch(t, /\bcolour|organisation|licence\b/i, 'US spelling')
+})
+
+test('the sites to allow: the app, its relay, Cloud files, video, sign-in and Classroom', () => {
+  const cloud = allowlistFor({ origin: ORIGIN, wsUrl: 'wss://collab.slatebox.com', videoUrl: 'https://slatebox.daily.co' }).map((r) => r.host)
+  assert.deepEqual(cloud, ['app.slatebox.com', 'collab.slatebox.com', 'files.slatebox.com', 'slatebox.daily.co', 'accounts.google.com', 'login.microsoftonline.com', 'classroom.google.com'])
+  const self = allowlistFor({ origin: 'https://boards.school.edu', wsUrl: 'wss://boards.school.edu/live' }).map((r) => r.host)
+  assert.deepEqual(self, ['boards.school.edu', 'accounts.google.com', 'login.microsoftonline.com', 'classroom.google.com'], 'a self-hosted server: its own host carries the relay')
+})
+
+test('the /schools page is public, and the sign-in buttons point there', () => {
+  const routes = read('web/app/imports/ui/SBRoutes.jsx')
+  assert.match(routes, /<Route path="\/schools" element=\{<Schools \/>\} \/>/, 'no sign-in needed')
+  const page = read('web/app/imports/ui/pages/Schools.jsx')
+  assert.match(page, /readSchoolsPage\(location\.search\)/)
+  assert.match(page, /Copy message for IT/)
+  assert.match(page, /13 and over/)
+  assert.match(page, /No ads/)
+  assert.match(page, /never use student content or data to train/)
+  assert.match(page, /never asked to buy anything/)
+  const buttons = read('web/app/imports/ui/social/SocialSignIn.jsx')
+  assert.match(buttons, /to="\/schools"/)
+})
+
+// ---------- The Integrations page's Education category ----------
+
+const eduOf = (model) => model.tiles.filter((t) => t.category === 'education')
+
+test('Education is a page category, and its tiles are only what works here', () => {
+  assert.ok(CATEGORIES.some((c) => c.id === 'education' && c.label === 'Education'))
+  // nothing set up: Share to Classroom only (it needs no setup)
+  assert.deepEqual(eduOf(buildTiles({ education: { signIn: [] } })).map((t) => t.id), ['edu:classroom'])
+  // no education input at all: no Education tiles (older callers unchanged)
+  assert.deepEqual(eduOf(buildTiles({})), [])
+  // Google and Microsoft sign-in set up, Google on: all four
+  const model = buildTiles({ education: { signIn: ['google', 'github', 'microsoft'] }, google: { enabled: true, configured: true } })
+  assert.deepEqual(eduOf(model).map((t) => t.id).sort(), ['edu:classroom', 'edu:google-drive', 'edu:google-signin', 'edu:microsoft-signin'])
+  // Google switched on but not set up here: no Drive tile in Education
+  const unset = buildTiles({ education: { signIn: ['google'] }, google: { enabled: true, configured: false }, isAdmin: true })
+  assert.ok(!eduOf(unset).some((t) => t.id === 'edu:google-drive'))
+})
+
+test('every Education tile has a real action, counts as no connection and needs no attention', () => {
+  const model = buildTiles({ education: { signIn: ['google', 'microsoft'] }, google: { enabled: true, configured: true } })
+  for (const t of eduOf(model)) {
+    assert.equal(t.status, 'available', t.id)
+    assert.ok(t.primaryAction && t.primaryAction.label, `${t.id} has an action`)
+    if (t.primaryAction.kind === 'href') assert.match(t.primaryAction.href, /^\/schools#(google|microsoft|classroom)$/)
+    else {
+      assert.equal(t.primaryAction.kind, 'tile')
+      assert.ok(findTile(model.tiles, t.primaryAction.tile), `${t.id} opens a tile that exists`)
+    }
+    assert.doesNotMatch(`${t.name} ${t.job} ${t.primaryAction.label}`, /coming soon|\bAI\b/i, t.id)
+  }
+  assert.equal(model.counts.connected, 0)
+  assert.equal(model.attention.length, 0)
+  const browse = tabTiles(model.tiles, 'browse')
+  assert.ok(browse.some((g) => g.category === 'education' && g.label === 'Education' && g.tiles.length === 4))
+  assert.ok(moreTiles(model.tiles, 'connected').some((g) => g.category === 'education'))
+  assert.ok(!moreTiles(model.tiles, 'agents').some((g) => g.category === 'education'), 'not an agent to connect')
+  assert.deepEqual(tabTiles(model.tiles, 'browse', { q: 'classroom' }).flatMap((g) => g.tiles.map((t) => t.id)), ['edu:classroom'])
+})
+
+test('the sign-in tiles say what sign-in asks for; the data drives the cards', () => {
+  const [google] = educationTiles({ signIn: ['google'] })
+  assert.match(google.job, /openid, email, profile only/)
+  assert.deepEqual(educationTiles({ signIn: ['microsoft'] }).map((t) => t.id), ['edu:microsoft-signin', 'edu:classroom'])
+  assert.deepEqual(educationTiles({}).map((t) => t.id), ['edu:classroom'])
+  const page = read('enterprise/client/IntegrationsPage.jsx')
+  assert.match(page, /education: \{ signIn:/)
+  assert.match(page, /action\.kind === 'href'\) return navigate\(action\.href\)/)
+  assert.match(page, /if \(tile\.action\) return act\(tile\)/, 'a tile\'s body runs its action (no empty sheet)')
+})
+
+// ---------- Docs ----------
+
+test('the school docs are there: student privacy, the DPA draft and the IT guide', () => {
+  const privacy = read('docs/education/student-privacy.md')
+  for (const words of [/No ads/i, /never sell/i, /train/i, /buy anything|purchases/i, /Subprocessors/i, /Deepgram/, /delet/i]) assert.match(privacy, words)
+  const dpa = read('docs/education/dpa-template.md')
+  assert.match(dpa, /Draft, under legal review/)
+  const it = read('docs/education/school-it-allowlist.md')
+  for (const words of [/app\.slatebox\.com/, /collab\.slatebox\.com/, /files\.slatebox\.com/, /Manage Third-Party App Access/, /Trusted/, /under 18/i, /adminconsent/]) assert.match(it, words)
+})

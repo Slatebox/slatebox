@@ -29,6 +29,8 @@ export const PRO_COPY = Object.freeze({
   invalid: 'This payment link is not valid.',
   priceChanged: 'Slatebox Pro cannot be bought just now. Try again later.',
   notYet: 'Slatebox Pro is not sold on this server.',
+  // a verified teacher or staff member has Pro's amounts free (education.mjs): nothing to buy
+  education: 'You already have everything in Slatebox Pro free, as a verified teacher or staff member. There is nothing to pay.',
 })
 
 // Pro is on sale where included AI and calls need it (settings.free.proRequiredFrom 'now' on

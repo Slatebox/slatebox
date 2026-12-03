@@ -1,6 +1,6 @@
 // In-memory stand-ins for the MongoDB driver collections the projects code reads and writes
-// (server/projects): findOne, find().toArray() with sort and limit, insertOne, updateOne (upsert),
-// updateMany, deleteOne, deleteMany and countDocuments, over selectors with dotted paths, null for a
+// (server/projects): findOne, find().toArray() with sort and limit, insertOne, updateOne (upsert; $set, $unset,
+// $inc and $push), updateMany, deleteOne, deleteMany and countDocuments, over selectors with dotted paths, null for a
 // missing field, $in, $ne, $exists, $regex, $or and $and. And a world: the projects core on them.
 import { createProjectAccess } from '../web/app/server/projects/project-access.mjs'
 import { createProjectsCore } from '../web/app/server/projects/core.mjs'
@@ -55,6 +55,13 @@ function apply(doc, update) {
   for (const [path, value] of Object.entries(update.$set || {})) put(doc, path, structuredClone(value))
   for (const path of Object.keys(update.$unset || {})) put(doc, path, undefined)
   for (const [path, value] of Object.entries(update.$inc || {})) put(doc, path, (get(doc, path) || 0) + value)
+  // $push with $each and $slice (the slate save core keeps its recent touches so)
+  for (const [path, value] of Object.entries(update.$push || {})) {
+    const items = value && typeof value === 'object' && Array.isArray(value.$each) ? value.$each : [value]
+    let list = [...(get(doc, path) || []), ...structuredClone(items)]
+    if (value && typeof value === 'object' && Number.isInteger(value.$slice)) list = value.$slice < 0 ? list.slice(value.$slice) : list.slice(0, value.$slice)
+    put(doc, path, list)
+  }
 }
 
 export function fakeCollection(initial = []) {

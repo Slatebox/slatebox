@@ -1792,7 +1792,11 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
         showControls
         isEmbedded={false}
         isEditable
-        onViewChange={live?.onViewChange}
+        onViewChange={(step) => {
+          live?.onViewChange?.(step)
+          // learn mode (LearnBar.jsx) counts an overview's last slide
+          window.dispatchEvent(new CustomEvent('slatebox:present-view', { detail: { shareId: slate.shareId, index: step, count: curPresentation?.viewpoints?.length ?? 0 } }))
+        }}
         startAt={resume?.step}
         showFooter={showFooter}
         baseUrl={baseUrl}

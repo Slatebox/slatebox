@@ -166,3 +166,13 @@ test('a call on the pool is never cut off because the pool ran out (terms A3); o
   // and the usual limits still hold for a pool call
   assert.equal(tick({ call, presence: { count: 2 }, now: NOW + CALL_LIMITS.maxHours * 3_600_000, minutesLeft: { voice: 0, video: 0 }, level: 0 }).decision, 'end')
 })
+
+test('a verified teacher or staff member (free Slatebox Pro for education) has their own amounts: no pool, no seat', () => {
+  const business = { status: 'active', members: 4, currentPeriodEnd: NOW + 20 * DAY }
+  const teacher = member({ education: { status: 'verified', expiresAt: NOW + 300 * DAY } })
+  assert.equal(teamPool({ user: teacher, org: org(business), now: NOW }), null)
+  const lapsed = member({ education: { status: 'verified', expiresAt: NOW - 30 * DAY } })
+  assert.deepEqual(teamPool({ user: lapsed, org: org(business), now: NOW }), { id: 't1', members: 4 }, 'lapsed: the pool again')
+  const revoked = member({ education: { status: 'revoked', expiresAt: NOW + 300 * DAY } })
+  assert.ok(teamPool({ user: revoked, org: org(business), now: NOW }))
+})

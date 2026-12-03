@@ -7,11 +7,11 @@
 // Kinds, categories, statuses, audiences, the metadata limits, slugs and the one lifecycle
 // table. No database and no Meteor here: server/library/core.mjs stores what this module checks.
 
-export const LIBRARY_KINDS = Object.freeze(['component', 'slate', 'presentation', 'integration', 'recipe'])
+export const LIBRARY_KINDS = Object.freeze(['component', 'slate', 'presentation', 'integration', 'recipe', 'course'])
 // The engine catalogue's groups less "All", which is a filter, not a category (slateboxjs/catalog catalogGroups).
 export const LIBRARY_CATEGORIES = Object.freeze(['plan', 'decide', 'meetings', 'track', 'map', 'make'])
 export const CATEGORY_LABELS = Object.freeze({ plan: 'Plan', decide: 'Decide', meetings: 'Meetings', track: 'Track', map: 'Map', make: 'Make & print' })
-export const KIND_LABELS = Object.freeze({ component: 'smart component', slate: 'slate', presentation: 'presentation', integration: 'integration', recipe: 'recipe' })
+export const KIND_LABELS = Object.freeze({ component: 'smart component', slate: 'slate', presentation: 'presentation', integration: 'integration', recipe: 'recipe', course: 'course' })
 // Who sees an item: only its author (private), the author's team (team: no review, the team's own
 // trust, as sharing a project is), or everyone once a reviewer approved it (public). Any kind.
 export const LIBRARY_AUDIENCES = Object.freeze(['private', 'team', 'public'])
@@ -100,7 +100,8 @@ export const secretInPathSentence = (found) =>
   `Its address seems to hold a private code in its path (${found?.why || 'a secret'}). Published, everyone who connected it would act as your account. Suggest an address without it, for a server that signs each person in.`
 // The kinds the public library lists and exports unless one is asked for by name: an integration is a
 // card in Connect an integration, not something to open on a canvas.
-export const LISTED_KINDS = Object.freeze(['component', 'slate', 'presentation'])
+// A course (Slatebox Learn) is listed too: Slatebox's own for now (server/learn/course-pack.mjs), started as a project.
+export const LISTED_KINDS = Object.freeze(['component', 'slate', 'presentation', 'course'])
 /** The kinds listed here: recipes too where recipes run (their hooks are filled), so a locked install never shows a dead filter. */
 export const listedKinds = ({ recipesOn = false } = {}) => (recipesOn ? [...LISTED_KINDS, 'recipe'] : [...LISTED_KINDS])
 export const LIBRARY_STATUSES = Object.freeze(['draft', 'submitted', 'in_review', 'changes_requested', 'published', 'rejected', 'unpublished'])

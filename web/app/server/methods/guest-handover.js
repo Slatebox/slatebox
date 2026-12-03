@@ -8,6 +8,7 @@ import CONSTANTS from '../../imports/api/common/constants'
 import { Slates, SlateAccess, SlateSnapshots, SlatePresentations, SlatePresentationConversations } from '../../imports/api/common/models'
 import { SlateTrash } from '../trash/meteor'
 import { attributionToCarry, handOverGuest } from '../../imports/api/common/guest-handover.mjs'
+import { learn } from '../learn/meteor'
 
 const reassign = (collection, field = 'userId', also = []) => async (fromId, toId) =>
   collection.rawCollection().updateMany({ [field]: fromId }, { $set: { [field]: toId, ...Object.fromEntries(also.map(f => [f, toId])) } })
@@ -26,6 +27,8 @@ const deps = {
     { name: 'shares', move: reassign(SlateAccess, 'owningUserId') },
     // a slate in the guest's trash: the row and the slate kept in it
     { name: 'trash', move: reassign(SlateTrash, 'userId', ['slate.userId']) },
+    // what they learned as the guest: their knowledge check attempts and their progress through courses (server/learn)
+    { name: 'learning', move: (fromId, toId) => learn.claimGuest(fromId, toId) },
   ],
   // an account made during the guest's visit (Continue with Google, GitHub or Microsoft makes a new one) keeps where the guest came from
   carryAttribution: async (guestId, memberId) => {

@@ -2,6 +2,7 @@
 /* eslint-disable react/jsx-props-no-spreading */
 import React from 'react'
 import { Meteor } from 'meteor/meteor'
+import { educationActive } from '../../../api/education/entitlement.mjs'
 import { useAtom, useSetAtom } from 'jotai'
 import Typography from '@mui/material/Typography'
 import Stepper from '@mui/material/Stepper'
@@ -43,7 +44,7 @@ const styles = {
 }
 
 function getSteps() {
-  const isEd = Meteor.user()?.isEducationCertified
+  const isEd = educationActive(Meteor.user()?.education)
   return [
     `Create Your ${isEd ? 'Classroom' : 'Team'}`,
     `Add ${isEd ? 'Classroom Students' : 'Team Members'}`,
@@ -54,7 +55,7 @@ function getSteps() {
 // another: a person already in a team makes a further one (server/teams): it becomes their current
 // team, and the page opens it once the invitations are sent.
 export default function CreateOrganization({ privateBetaAccess, another = false }) {
-  const isEd = Meteor.user()?.isEducationCertified
+  const isEd = educationActive(Meteor.user()?.education)
   const [currentInvites, setCurrentInvites] = useAtom(organizationInvites)
   const setOrgCreated = useSetAtom(orgCreated)
   const [warningOpen, setWarningOpen] = React.useState(false)
@@ -175,7 +176,7 @@ export default function CreateOrganization({ privateBetaAccess, another = false 
                   <b>{teamName}</b>
                 </Typography>
                 . You will send the email invites on the next step.
-                {Meteor.user().isEducationCertified
+                {isEd
                   ? <> You can add as many classroom students as you&apos;d like!</>
                   : <> Invite as many people as you like. Each member can create unlimited slates.</>}
               </Typography>

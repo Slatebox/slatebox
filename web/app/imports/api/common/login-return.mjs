@@ -5,7 +5,8 @@
 // finishing Add to Slack begun at Slack (?slack=<flow id>, /integrations/slack/installed), to finishing Slatebox
 // added from Zoom's side (?zoominstall=<flow id>, /integrations/zoom/installed), to a recipe being set
 // up (?install=<key>&i=…|project=…|words=…, /recipes/install/<key>: the install wizard, slatebox.com's Install this
-// recipe and Build it in Slatebox), to Profile (?to=profile: the phone app's Delete account, whose browser is never
+// recipe and Build it in Slatebox), to confirming a school email for free Slatebox Pro for teachers and staff
+// (?education=<token> or ?education=1, /education/verify), to Profile (?to=profile: the phone app's Delete account, whose browser is never
 // signed in), or to the pay sheet a &pay= link
 // asked for (Login.jsx adds billing/pay/pay-url.mjs loginReturn), otherwise home. A login
 // link opens in a new tab, so the place is also remembered (thirty minutes, read once). Only
@@ -18,6 +19,8 @@ const DEVICE_CODE = /^[BCDFGHJKLMNPQRSTVWXZ]{4}-[BCDFGHJKLMNPQRSTVWXZ]{4}$/
 const JOIN_TOKEN = /^[A-Za-z0-9_-]{43}$/
 // An install begun at Slack, waiting for this browser to sign in (enterprise/server/signin.mjs FLOW_ID).
 const INSTALL_FLOW = /^f[A-Za-z0-9_-]{20,64}$/
+// A school email link's token (server/education/verify.mjs: 32 random bytes, base64url).
+const EDUCATION_TOKEN = /^[A-Za-z0-9_-]{43}$/
 const KEY = 'slatebox.workshopLogin'
 // A Join by phone room that asks people to sign in (?phone=<CODE>): back to its page, /j/<CODE>
 // (imports/api/common/rooms/code.mjs alphabet). That page is not part of the app: Login.jsx loads it in full.
@@ -55,7 +58,7 @@ const allowed = (path) =>
     /^\/team-move\/join\?token=[A-Za-z0-9_-]{43}$/.test(path) || path === '/zoom/panel' ||
     /^\/integrations\/(slack|zoom)\/installed\?flow=f[A-Za-z0-9_-]{20,64}$/.test(path) ||
     /^\/profile\?tab=credits&pay=(pro|topup|card|manage)$/.test(path) || path === '/profile' || path === '/profile?tab=sign-in' || RECIPE_INSTALL.test(path) ||
-    ARCH_JOIN.test(path) || PHONE_PAGE.test(path)))
+    ARCH_JOIN.test(path) || PHONE_PAGE.test(path) || /^\/education\/verify(\?token=[A-Za-z0-9_-]{43})?$/.test(path)))
 
 /**
  * The sign-in page's query that comes back to a place (only a recipe being set up), for a link to
@@ -93,6 +96,10 @@ export function loginDestination(query) {
   // an architecture slate whose team the person asked to join: back to it, to send the request
   const arch = query.get('arch')
   if (ARCH_SLATE.test(arch || '')) return `/canvas/${arch}?join=1`
+  // a school email link opened while signed out: back to finish it; ?education=1: start there
+  const education = query.get('education')
+  if (EDUCATION_TOKEN.test(education || '')) return `/education/verify?token=${education}`
+  if (education === '1') return '/education/verify'
   // the phone app's Delete account (and its Profile row): Profile, where Delete My Account is. The
   // app's browser starts signed out, and a fresh visit to /profile itself starts a guest instead.
   if (query.get('to') === 'profile') return '/profile'

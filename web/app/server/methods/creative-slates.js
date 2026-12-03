@@ -16,6 +16,9 @@ import { creativeSlates, nativeSlateStarters } from '../../imports/api/common/cr
 import { maxWorkshopFragmentLength } from '../../imports/api/common/portableWorkshopSlate.mjs'
 import { slateSaveCore, fencedSlateSaveCore } from '../slate-save'
 import { playWorkshopChanges, readWorkshopChanges, drawingAfter, tradeKey, tradesAfter, isRuleChange } from './workshop-play.mjs'
+import { splitAnswerKeys } from '../../imports/api/common/learn/quiz.mjs'
+import { readQuizKey } from 'slateboxjs/workshops/model'
+import { learn } from '../learn/meteor'
 import { storeTradePictures, storeWorkshopPictures } from './workshop-pictures.mjs'
 import { recordedUndo, replaceWorkshop } from './workshop-replace.mjs'
 import { moverName } from '../../imports/api/common/mover-name.mjs'
@@ -206,6 +209,15 @@ Meteor.methods({
     const invalid = () => new Meteor.Error('invalid-model', 'That change could not be saved.')
     let changes
     try { changes = readWorkshopChanges(input) } catch { throw invalid() }
+    // A rule control's (or the board chat's) answer rule may carry a knowledge check's answers: they go to the key
+    // store, never on the board (server/learn).
+    let answerKeys = {}
+    changes = changes.map(change => {
+      if (!change.edits) return change
+      const { edits, keys } = splitAnswerKeys(change.edits)
+      answerKeys = { ...answerKeys, ...keys }
+      return { ...change, edits }
+    })
     // A picture held in the page goes with its card: it is stored with the slate's pictures first.
     try { changes = await storeTradePictures(changes, { slateId: shareId, store: pictureStore() }) } catch (error) {
       if (error?.refused) throw new Meteor.Error('refused', error.refused.reason, { laneId: error.refused.laneId ?? null, at: error.at })
@@ -241,8 +253,14 @@ Meteor.methods({
       }
       let model
       try { model = config.normalize({ kind: config.kind, version: 1, workshop: played.workshop }) } catch { throw invalid() }
+      let keys = null
+      if (Object.keys(answerKeys).length) {
+        try { keys = readQuizKey(played.workshop, answerKeys) } catch (error) { throw new Meteor.Error('refused', String(error?.message || 'That answer does not fit its question.').slice(0, 300), { revision }) }
+      }
       const nodes = drawn ? drawingAfter(drawn.nodes, played.drawing) : null
       const drawing = nodes && JSON.stringify(nodes) !== JSON.stringify(drawn.nodes ?? []) ? { nodes, lastSaved: drawn.lastSaved ?? null } : null
+      // Answers alone (the board's rule already reads as it should): they are kept, and the board stays as it is.
+      if (keys && !drawing && JSON.stringify(model.workshop) === JSON.stringify(before.workshop)) await learn.keys.set(slate._id, boardKey, keys, { by: this.userId })
       if (!drawing && JSON.stringify(model.workshop) === JSON.stringify(before.workshop)) return { revision, through: counter, model: before, previous: null, trades: slate.creative.trades ?? {}, ...(played.warnings?.length && { warnings: played.warnings }) }
       // The trades are recorded in the same write, with the revision they make: every screen, and
       // the room through the next to load the slate, follow this record (see tradesAfter).
@@ -253,6 +271,7 @@ Meteor.methods({
       // person, while nothing has changed since. A trade of a note and a card is undone on the canvas.
       const undo = drawing ? null : recordedUndo(before.workshop, revision + 1, this.userId)
       if (await storeModel(slate, config, model, revision, this.userId, drawing, recorded, undo, access.slateBase)) {
+        if (keys) await learn.keys.set(slate._id, boardKey, keys, { by: this.userId })
         await rememberInvitedEdit(this.userId, slate, shareId)
         // A warn rule let a card land: its sentence, for the board and the chat to say.
         return { revision: revision + 1, through: counter + 1, model, previous: before, trades, ...(played.warnings?.length && { warnings: played.warnings }) }

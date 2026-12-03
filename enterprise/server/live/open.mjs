@@ -141,7 +141,7 @@ export function createLiveOpen(deps) {
     if (!cfg.enabled || cfg.on === false) return { refused: { code: 'turned-off' } }
     const { user = null, org = null, members = 1 } = (userId && (await person(userId))) || {}
     const access = liveAccess({ settings, user, org, members, now: at, cloud })
-    if (!access.on) return { refused: { code: access.code, ...(access.lapsed && { lapsed: true }) } }
+    if (!access.on) return { refused: { code: access.code, ...(access.lapsed && { lapsed: true }), ...(access.educationLapsed && { educationLapsed: true }) } }
     if (!slate || !(await canEdit(user._id, slate))) return { refused: { code: 'no-edit', plan: access.plan } }
     const off = await switches({ user, org, slate, ...(meetingLink && { meetingLink }) })
     if (off) return { refused: { code: off.code || 'turned-off', message: off.message, plan: access.plan } }
@@ -256,7 +256,7 @@ export function createLiveOpen(deps) {
     if (!cfg.enabled || cfg.on === false) return { reason: 'blocked', code: 'turned-off' }
     const { user = null, org = null, members = 1 } = (await person(binding.userId)) || {}
     const access = liveAccess({ settings, user, org, members, now: now(), cloud })
-    if (!access.on) return { reason: 'plan', code: access.code, ...(access.lapsed && { lapsed: true }) }
+    if (!access.on) return { reason: 'plan', code: access.code, ...(access.lapsed && { lapsed: true }), ...(access.educationLapsed && { educationLapsed: true }) }
     const slate = await findSlate({ slateId: binding.slateId })
     if (!slate || !(await canEdit(user._id, slate))) return { reason: 'blocked', code: 'no-edit' }
     const off = await switches({ user, org, slate })

@@ -95,6 +95,14 @@ const projectsApi = {
   /** @param {{shareId: string, projectId: string|null}} input  null: out of any project */
   moveSlate: (input) => call('projects.moveSlate', input),
   /**
+   * A copy of a library item (a slate, infographic, smart component or presentation) in the project or one of its folders.
+   * @param {{projectId: string, itemId: string, folderId?: string, name?: string}} input
+   * @returns {Promise<{shareId: string, itemId: string, version: number, kind: string, name: string, projectId: string, url: string}>}
+   */
+  addLibraryItem: (input) => once('projects.items.add', input),
+  /** What a project holds by kind. @param {{projectId: string, kind?: string, linkKey?: string}} input */
+  items: (input) => call('projects.items.list', input),
+  /**
    * Move slates between the folders of one project, all or none (drag and drop, Move to…, Undo).
    * @param {{projectId: string, moves: Array<{shareId: string, projectId: string, from?: string}>}} input
    * @returns {Promise<{projectId: string, moved: number, slates: Array<{shareId, from, projectId, moved}>}>}

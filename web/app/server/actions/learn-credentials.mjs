@@ -1,0 +1,223 @@
+// Certificates, assignments and the learners report (Slatebox Learn U4) on every surface: the app (Meteor methods over
+// DDP), /api/v1, exec scripts, the MCP tools and the CLI. The rules are in server/learn/certificates.mjs,
+// assignments.mjs and report.mjs. Free for everyone (MIT).
+//   learn.certificates     your own certificates (list_certificates)
+//   learn.getCertificate   one certificate by its id, as anyone with its address reads it (get_certificate)
+//   learn.assign           a manager: ask a person, a team or an address to take the course (assign_course)
+//   learn.unassign         a manager: take an assignment back (unassign_course)
+//   learn.report           a manager: the course's learners, their progress, scores and certificates (course_report)
+// A certificate is issued on its own when a learner completes a course (learn.markSeen, learn.submit, learn.progress
+// answer it as progress.credential): there is no action that issues one.
+import { defineAction } from './registry.mjs'
+import { problem } from './errors.mjs'
+import { projectIdInput } from './project-schemas.mjs'
+import { RECERT_MONTHS } from '../../imports/api/common/learn/course-model.mjs'
+import { LEARNER_STATUSES } from '../../imports/api/common/learn/report.mjs'
+
+const TOOLSET = 'learning'
+
+const learnPart = (deps, part, words) => {
+  if (!deps.learn?.[part]) throw problem(501, 'not_available', words)
+  return deps.learn[part]
+}
+const asProblem = (error) => (error?.name === 'LearnError'
+  ? problem(error.status, error.code, error.message, error.details && { details: error.details })
+  : error)
+const run = async (fn) => {
+  try { return await fn() } catch (error) { throw asProblem(error) }
+}
+
+const certificateIdInput = { type: 'string', minLength: 17, maxLength: 40, pattern: '^[A-Za-z0-9]+$', description: 'The certificate\'s id: the end of its /verify/<id> address.' }
+const certificateOutput = {
+  type: 'object',
+  properties: {
+    certificateId: { type: 'string' },
+    kind: { type: 'string', enum: ['certificate'] },
+    learner: { type: 'object', properties: { name: { type: 'string' } }, description: 'Who earned it, by name (never an address).' },
+    course: { type: 'object', properties: { projectId: { type: 'string' }, title: { type: 'string' }, version: { type: 'integer' }, contentHash: { type: ['string', 'null'] } } },
+    badge: { type: 'object', properties: { name: { type: 'string' }, color: { type: 'string' }, icon: { type: 'string' }, criteria: { type: 'string' } } },
+    score: { type: 'object', properties: { score: { type: 'integer' }, max: { type: 'integer' }, percent: { type: 'integer' } }, description: 'The highest score of the learner\'s own attempts at the course\'s knowledge checks, added up.' },
+    checks: { type: 'array', items: { type: 'object' } },
+    steps: { type: 'integer', description: 'How many required steps the course had.' },
+    issuer: { type: 'string', description: 'The team the course belongs to, else Slatebox.' },
+    issuedAt: { type: 'string' },
+    expiresAt: { type: ['string', 'null'], description: 'When it lapses (the course\'s recertMonths, or the learner\'s assignment\'s); null: never.' },
+    expired: { type: 'boolean' },
+    renews: { type: ['string', 'null'], description: 'The certificate this one renewed.' },
+    seq: { type: 'integer', description: 'Its place in the course\'s chain of certificates.' },
+    entryHash: { type: 'string' },
+    chain: { type: 'string' },
+    previous: { type: 'string' },
+    chainOk: { type: 'boolean', description: 'Whether the course\'s chain of certificates checks out (every record unchanged, none missing).' },
+    verifyUrl: { type: 'string', description: 'The public page anyone checks it at.' },
+    badgeUrls: { type: 'object', properties: { svg: { type: 'string' }, png: { type: 'string' } } },
+    linkedInUrl: { type: 'string', description: 'LinkedIn\'s Add to profile address, filled in.' },
+    mine: { type: 'boolean' },
+  },
+  required: ['certificateId', 'learner', 'course', 'issuedAt', 'verifyUrl'],
+}
+const assignmentOutput = {
+  type: 'object',
+  properties: {
+    assignmentId: { type: 'string' },
+    projectId: { type: 'string' },
+    assignee: { type: 'object', properties: { userId: { type: 'string' }, teamId: { type: 'string' }, email: { type: 'string' } } },
+    dueAt: { type: ['string', 'null'] },
+    recertMonths: { type: ['integer', 'null'] },
+    createdAt: { type: 'string' },
+  },
+  required: ['assignmentId', 'projectId', 'assignee'],
+}
+const courseTarget = (input) => ({ type: 'project', id: input.projectId })
+
+export const learnCertificates = defineAction({
+  id: 'learn.certificates',
+  title: 'My certificates',
+  description: 'The certificates you earned by finishing courses, newest first (one course\'s with projectId): the badge, the course and its version, your score, when each was issued and when it lapses, and the /verify address anyone checks it at.',
+  toolset: TOOLSET,
+  kind: 'read',
+  scope: 'projects:read',
+  principals: ['person', 'guest', 'agent'],
+  mounts: { ddp: true, http: { method: 'GET', path: '/learning/certificates', operationId: 'listCertificates' } },
+  input: { type: 'object', properties: { projectId: projectIdInput }, additionalProperties: false },
+  output: { type: 'object', properties: { certificates: { type: 'array', items: certificateOutput } }, required: ['certificates'] },
+  tool: { name: 'list_certificates', title: 'List my certificates', description: 'List the course certificates you earned, with their badges, scores, dates and check addresses.' },
+  handler: (principal, input, { deps }) => run(() => learnPart(deps, 'certificates', 'Certificates are not available on this server.').mine(principal, input)),
+})
+
+export const learnGetCertificate = defineAction({
+  id: 'learn.getCertificate',
+  title: 'Read a certificate',
+  description: 'A course certificate by its id, as anyone with its address reads it: who earned it (by name), the course and version, the score, when it was issued and when it lapses, and whether the course\'s chain of certificates checks out. mine: it is yours.',
+  toolset: TOOLSET,
+  kind: 'read',
+  scope: 'projects:read',
+  principals: ['person', 'guest', 'agent'],
+  mounts: { ddp: true, http: { method: 'GET', path: '/learning/certificates/{certificateId}', operationId: 'getCertificate' } },
+  input: { type: 'object', properties: { certificateId: certificateIdInput }, required: ['certificateId'], additionalProperties: false },
+  output: { type: 'object', properties: { certificate: certificateOutput }, required: ['certificate'] },
+  tool: { name: 'get_certificate', title: 'Read a certificate', description: 'Read a course certificate by its id and check that its record is unbroken.' },
+  handler: (principal, input, { deps }) => run(() => learnPart(deps, 'certificates', 'Certificates are not available on this server.').get(principal, input)),
+})
+
+export const learnAssign = defineAction({
+  id: 'learn.assign',
+  title: 'Assign a course',
+  description:
+    'Ask someone to take a project\'s course: a person (userId, or email when they have an account), your team (teamId) or an address with no account yet (email: they are invited to the project, and the course is theirs once they sign in with that address verified). Anyone who cannot open the project yet is let in as a viewer (a role they have is never lowered). dueAt: when it is due; recertMonths: how often it must be taken again (0, 6, 12 or 24), for this assignment. Assigning the same person again changes the due date. A manager of the project.',
+  toolset: TOOLSET,
+  kind: 'write',
+  scope: 'projects:write',
+  principals: ['person', 'agent'],
+  idempotent: true,
+  idempotency: 'optional',
+  replay: 'rerun',
+  successStatus: 200,
+  mounts: { ddp: true, http: { method: 'POST', path: '/projects/{projectId}/course/assignments', operationId: 'assignCourse' } },
+  input: {
+    type: 'object',
+    properties: {
+      projectId: projectIdInput,
+      userId: { type: 'string', minLength: 1, maxLength: 64, pattern: '^[A-Za-z0-9_-]+$' },
+      email: { type: 'string', minLength: 3, maxLength: 254 },
+      teamId: { type: 'string', minLength: 1, maxLength: 64, pattern: '^[A-Za-z0-9_-]+$', description: 'Your own team: everyone in it.' },
+      dueAt: { type: ['string', 'null'], maxLength: 40, description: 'A date, such as 2026-12-31.' },
+      recertMonths: { type: ['integer', 'null'], enum: [...RECERT_MONTHS, null] },
+    },
+    required: ['projectId'],
+    additionalProperties: false,
+  },
+  output: {
+    type: 'object',
+    properties: {
+      assignment: assignmentOutput,
+      granted: { type: 'boolean', description: 'They could not open the project, and were let in as a viewer.' },
+      invited: { type: 'boolean', description: 'An address with no account: invited to the project.' },
+      updated: { type: 'boolean', description: 'They were assigned already: the due date and recertMonths changed.' },
+    },
+    required: ['assignment', 'granted', 'invited'],
+  },
+  audit: { action: 'learn.assigned', target: courseTarget, details: (input, output) => ({ mode: input.teamId ? 'team' : output?.invited ? 'invite' : 'person', projectId: input.projectId }) },
+  tool: { name: 'assign_course', title: 'Assign a course', description: 'Assign a project\'s course to a person, your team or an email address, with a due date; lets them in as viewers when needed.' },
+  handler: (principal, input, { deps }) => run(() => learnPart(deps, 'assignments', 'Assigning courses is not available on this server.').assign(principal, input)),
+})
+
+export const learnUnassign = defineAction({
+  id: 'learn.unassign',
+  title: 'Take back a course assignment',
+  description: 'Take back an assignment of a project\'s course (learn.report names each assignmentId). The access it gave stays: change that in the project\'s Share. A manager of the project.',
+  toolset: TOOLSET,
+  kind: 'write',
+  scope: 'projects:write',
+  principals: ['person', 'agent'],
+  idempotency: 'optional',
+  replay: 'rerun',
+  successStatus: 200,
+  mounts: { ddp: true, http: { method: 'DELETE', path: '/projects/{projectId}/course/assignments/{assignmentId}', operationId: 'unassignCourse' } },
+  input: {
+    type: 'object',
+    properties: { projectId: projectIdInput, assignmentId: { type: 'string', pattern: '^[a-f0-9]{24}$' } },
+    required: ['projectId', 'assignmentId'],
+    additionalProperties: false,
+  },
+  output: { type: 'object', properties: { ok: { type: 'boolean' }, assignmentId: { type: 'string' } }, required: ['ok', 'assignmentId'] },
+  audit: { action: 'learn.unassigned', target: courseTarget, details: (input) => ({ projectId: input.projectId }) },
+  tool: { name: 'unassign_course', title: 'Take back a course assignment', description: 'Take back an assignment of a project\'s course.' },
+  handler: (principal, input, { deps }) => run(() => learnPart(deps, 'assignments', 'Assigning courses is not available on this server.').unassign(principal, input)),
+})
+
+const learnerRow = {
+  type: 'object',
+  properties: {
+    userId: { type: 'string' },
+    name: { type: 'string' },
+    assigned: { type: 'boolean' },
+    viaTeam: { type: 'boolean', description: 'Assigned through their team.' },
+    assignmentId: { type: ['string', 'null'] },
+    dueAt: { type: ['string', 'null'] },
+    overdue: { type: 'boolean' },
+    status: { type: 'string', enum: [...LEARNER_STATUSES] },
+    done: { type: 'integer' },
+    required: { type: 'integer' },
+    percent: { type: 'integer' },
+    startedAt: { type: ['string', 'null'] },
+    completedAt: { type: ['string', 'null'] },
+    checks: { type: 'array', items: { type: 'object' }, description: 'Each knowledge check: their highest score of their own (score, max, percent; null when none).' },
+    certificateId: { type: ['string', 'null'] },
+    certificateUrl: { type: ['string', 'null'] },
+    issuedAt: { type: ['string', 'null'] },
+    expiresAt: { type: ['string', 'null'] },
+  },
+  required: ['userId', 'name', 'status', 'done', 'required', 'percent'],
+}
+
+export const learnReport = defineAction({
+  id: 'learn.report',
+  title: 'Course learners report',
+  description:
+    'A course\'s learners, for the managers and the owner of its project: everyone it was assigned to (in person or through their team) and everyone who started it, with their status (not started, in progress, finished, certified, certificate lapsed), steps done, highest score of their own on each knowledge check, certificate and when it lapses, due date and whether it is overdue; addresses invited and not signed up yet; and how many guests took it by its link. Members and editors are refused: each learner reads only their own progress.',
+  toolset: TOOLSET,
+  kind: 'read',
+  scope: 'projects:read',
+  principals: ['person', 'agent'],
+  mounts: { ddp: true, http: { method: 'GET', path: '/projects/{projectId}/course/report', operationId: 'getCourseReport' } },
+  input: { type: 'object', properties: { projectId: projectIdInput }, required: ['projectId'], additionalProperties: false },
+  output: {
+    type: 'object',
+    properties: {
+      projectId: { type: 'string' },
+      title: { type: 'string' },
+      version: { type: 'integer' },
+      checks: { type: 'array', items: { type: 'object', properties: { stepId: { type: 'string' }, title: { type: 'string' }, passMark: { type: 'integer' } } } },
+      learners: { type: 'array', items: learnerRow },
+      invited: { type: 'array', items: { type: 'object', properties: { assignmentId: { type: 'string' }, email: { type: 'string' }, dueAt: { type: ['string', 'null'] }, status: { type: 'string' } } } },
+      guests: { type: 'integer' },
+      totals: { type: 'object' },
+    },
+    required: ['projectId', 'title', 'learners', 'invited', 'totals'],
+  },
+  tool: { name: 'course_report', title: 'Report on a course\'s learners', description: 'See who was assigned a course, who started it, their progress, check scores and certificates (managers).' },
+  handler: (principal, input, { deps }) => run(() => learnPart(deps, 'report', 'The learners report is not available on this server.').report(principal, input)),
+})
+
+export default [learnCertificates, learnGetCertificate, learnAssign, learnUnassign, learnReport]

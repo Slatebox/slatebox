@@ -8,9 +8,9 @@ import { LIBRARY_LIMITS, libraryError } from '../../imports/api/common/library-m
 import { describeSpec, specIntegrations, stripRecipe, validateSpec } from '../../imports/api/common/recipe-spec.mjs'
 
 // Beyond what a copy leaves behind (slate-copy.mjs): the people and conversations on the slate,
-// its library fields, an import's bookkeeping and the directory flags.
+// its library fields (libraryRef: what a project holds it as), an import's bookkeeping and the directory flags.
 const PRIVATE_FIELDS = ['comments', 'collaborators', 'chatHistory', 'aiHistory', 'messages', 'conversation', 'nativeConversation',
-  'library', 'libraryOrigin', 'teamImportId', 'importedVisibility', 'importedFrom', 'boardSeq', 'guestEditKey', 'invitationLease',
+  'library', 'libraryOrigin', 'libraryRef', 'teamImportId', 'importedVisibility', 'importedFrom', 'boardSeq', 'guestEditKey', 'invitationLease',
   // the project the author's slate sits in (also in sourceOnly; named here so it never depends on it)
   'projectId']
 // creationBrief is the prompt the person first wrote to make the slate; collabBaseline is the slate as

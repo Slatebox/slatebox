@@ -86,6 +86,9 @@ import CreativeSlate from '../components/CreativeSlate'
 import useWorkshopOnCanvas from '../components/workshop/useWorkshopOnCanvas'
 import MoveAnywayDialog from '../components/workshop/MoveAnywayDialog'
 import SlateTrail, { SlateLinkSheet, useSlateTrail, pulseNote, reducedMotion } from '../components/SlateTrail'
+import LearnBar, { useLearnMode } from '../components/learn/LearnBar'
+import CheckBar from '../components/learn/CheckBar'
+import useCheckTaking from '../components/learn/useCheckTaking'
 import { SHEET_SETTLE_MS, linkOrigins, slateLinkOf, trailFocusAllows, trailKey, trailLabel } from '../../api/common/slate-links.mjs'
 import useConversationPreview from '../components/useConversationPreview'
 import { cardsPredateLook } from '../../api/common/workshop-look.mjs'
@@ -1443,8 +1446,13 @@ export default function Canvas() {
     embedded: Boolean(asEmbed), guestAdmitted: guestEditLink === id, boardId: boardId ?? 'main', serial, avoid: avoidFor(boardId), frames: boardId === framer, plainCards,
     // A builder slate of the shared library shows its board's rule controls at all times; any other, on a selected board.
     controls: nativeBoard?.library?.mode === 'build' ? 'always' : 'selected' })
+  // Learn mode (?learn=<projectId>) and a knowledge check on this slate: a learner takes the check on its own board,
+  // one question at a time, their chips theirs alone (on a course's check step, or when they cannot edit the slate).
+  const learnMode = useLearnMode(asEmbed ? null : id)
+  const checkTaking = useCheckTaking({ shareId: id, enabled: Boolean(workshopSlate && !asEmbed), learnStepKind: learnMode.place?.step.kind ?? null })
   const workshop = useWorkshopOnCanvas({
     ...boardOptions('main'),
+    check: checkTaking.check,
     engine: workshopSlate ? slate.current?.v2 : null, shareId: id, enabled: workshopSlate, embedded: Boolean(asEmbed),
     guestAdmitted: guestEditLink === id, namesSlate: workshopTitled,
     // The place is saved with the slate's next save, so notes put beside the workshop stay beside it.
@@ -1849,6 +1857,14 @@ export default function Canvas() {
             {trailOn && (
               <SlateTrail trail={slateTrail.trail} links={slateTrail.links} status={slateTrail.status} phone={phone}
                 canvas={canvasRef.current} onMenu={slateTrail.refreshLinks} open={(shareId, opts) => openSlateRef.current?.(shareId, opts)} />
+            )}
+            {/* Learn mode (?learn=<projectId>): the course bar, "Step 4 of 18", Back and Next, under the trail when it shows. */}
+            {boardLoaded && !asEmbed && !overlayKind && slate.current && (
+              <LearnBar shareId={slate.current.shareId ?? id} mode={learnMode} check={checkTaking} top={trailOn && (slateTrail.trail.length > 1 || slateTrail.links.length > 0) ? 52 : 12} />
+            )}
+            {/* A knowledge check opened outside a course (by someone who cannot edit it): its strip, where the course bar would be. */}
+            {boardLoaded && !asEmbed && !overlayKind && slate.current && !learnMode.place && (
+              <CheckBar check={checkTaking} top={trailOn && (slateTrail.trail.length > 1 || slateTrail.links.length > 0) ? 52 : 12} />
             )}
             {trailOn && <SlateLinkSheet target={linkSheet} status={slateTrail.status} onClose={() => { if (Date.now() - linkSheetAt.current >= SHEET_SETTLE_MS) setLinkSheet(null) }}
               onOpen={(target) => { setLinkSheet(null); openSlateRef.current?.(target.shareId, { noteId: target.noteId }) }} />}

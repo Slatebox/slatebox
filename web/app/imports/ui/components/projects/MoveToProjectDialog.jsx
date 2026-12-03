@@ -2,6 +2,8 @@
 // "Not in a project" when it is in one. The server checks the move again (projects.moveSlate).
 import React, { useEffect, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
+import { useTheme } from '@mui/material/styles'
+import confirmService from '../../common/confirm'
 import Dialog from '@mui/material/Dialog'
 import DialogTitle from '@mui/material/DialogTitle'
 import DialogContent from '@mui/material/DialogContent'
@@ -23,6 +25,7 @@ import { moveTargets, projectErrorWords } from './projectsModel.mjs'
 
 export default function MoveToProjectDialog({ open, slate, onClose, onMoved }) {
   const projects = useProjects()
+  const theme = useTheme()
   const phone = usePhoneView()
   const changed = useProjectsChanged()
   const [busy, setBusy] = useState(false)
@@ -36,7 +39,16 @@ export default function MoveToProjectDialog({ open, slate, onClose, onMoved }) {
     setBusy(true)
     setError('')
     try {
-      await projectsApi.moveSlate({ shareId: slate.shareId, projectId })
+      try {
+        await projectsApi.moveSlate({ shareId: slate.shareId, projectId })
+      } catch (e) {
+        // a step of its project's course: moving it out takes the step out of the course, so ask first
+        if (e?.error !== 'course_step') throw e
+        const course = e?.details?.details?.course ?? e?.details?.course
+        const message = `“${name}” is a step of the course${course ? ` “${course}”` : ''}. Moving it out of the project takes it out of the course too.`
+        if (!await confirmService.show({ theme, title: 'Take it out of the course?', message })) { setBusy(false); return }
+        await projectsApi.moveSlate({ shareId: slate.shareId, projectId, removeCourseStep: true })
+      }
       changed()
       onMoved(projectId)
     } catch (e) {

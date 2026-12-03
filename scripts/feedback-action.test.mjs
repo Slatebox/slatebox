@@ -50,7 +50,8 @@ test('feedback.send: anyone signed in, guests and agents; a write that waits for
   // Restated (export, 2026-11-30): exporting a file (exports.slate, exports.presentation) is tool-only too.
   // Restated (sharing safety, 2026-11-30): a link password or end date and the trash (safety) are tool-only too.
   // Restated (infographics, 2026-12-02): infographics.* are tool-only too (client-render.mjs).
-  assert.deepEqual(TOOL_ONLY_TOOLSETS, ['feedback', 'organize', 'drafting', 'signoffs', 'presenting', 'team', 'embeds', 'facilitation', 'exports', 'safety', 'cards', 'infographics'])
+  // Restated (knowledge checks, 2026-12-03): learn.* (taking a check and its answers) are tool-only too; education.* (free Pro for teachers) too.
+  assert.deepEqual(TOOL_ONLY_TOOLSETS, ['feedback', 'organize', 'drafting', 'signoffs', 'presenting', 'team', 'embeds', 'facilitation', 'exports', 'safety', 'cards', 'infographics', 'learning', 'education'])
   const manifest = buildClientManifest(registry)
   const tools = renderExecTool(manifest)
   const tool = tools.typed.find((t) => t.method === 'feedback.send')

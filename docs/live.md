@@ -275,6 +275,7 @@ once at start (`enterprise/live/config.mjs`).
 | `allowances.proMinutesPerMonth` | `300` | Slatebox Cloud: listening minutes a month for Slatebox Pro (0 turns it off) |
 | `allowances.businessMinutesPerSeatPerMonth` | `600` | Slatebox Cloud: listening minutes a month per Business seat, pooled for the team |
 | `allowances.afterCallWeight` | `0.25` | Slatebox Cloud: what one minute of an imported past meeting counts as |
+| `allowances.educationMinutesPerMonth` | `null` | Slatebox Cloud: listening minutes a month for a verified teacher or staff member, their own like Pro. `null` uses `proMinutesPerMonth` |
 | `dailyBudgetMicros` | `25000000` | Slatebox Cloud: what all listening and building may cost Slatebox in a day, in micro-dollars; once reached, no new session starts until the next day (0: none starts) |
 | `hold` | `'none'` | `'none'`, `'new-sessions'` (no new session starts) or `'all'` (running sessions also close at the end of their current minute) |
 | `retentionDays` | `30` | The most days any team keeps transcripts (0: none). Teams may choose fewer |
@@ -373,6 +374,9 @@ they cost is on the pricing page, not here.
 - **Business** includes 10 listening hours a month per seat, pooled for the whole team
   (`allowances.businessMinutesPerSeatPerMonth`, the same seat pool the meter uses). A person with
   both draws on Pro first.
+- **Verified teachers and staff** (free Slatebox Pro for education) get Pro's listening hours
+  for themselves (`allowances.educationMinutesPerMonth`, Pro's when `null`), at no cost and with no
+  card. They are never a Business seat, and paid Pro wins for someone who has both.
 - **Free accounts** see an honest upgrade prompt instead of **Start listening**: "Listening to
   calls is part of Slatebox Pro and Business."
 - A minute is taken before it is heard. When the minutes run out the agent says so a minute ahead,

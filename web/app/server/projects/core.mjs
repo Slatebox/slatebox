@@ -35,12 +35,14 @@ import {
 } from '../../imports/api/common/project-roles.mjs'
 import { privateSlateDocument } from '../private-slate-document.mjs'
 import { checkPlacement, PROJECT_ID } from './place.mjs'
+import { PROJECT_ITEM_FIELDS, PROJECT_ITEM_KINDS, projectItemKind } from '../../imports/api/common/project-items.mjs'
 
 export const PROJECT_LIMITS = Object.freeze({ drivesPerOwner: 200, foldersPerDrive: 500, grantsPerDrive: 500, listMax: 200, movesPerCall: 100, viewDrives: 200 })
 
 // How a person lists a project's slates (the project page's view, sort and folder tree). The server
 // keeps it per person, per project, and the last one chosen is the default for projects not yet set.
-export const PROJECT_VIEWS = Object.freeze(['grid', 'list', 'large'])
+// path: a course's path of steps (the Course tab), where the project is a course
+export const PROJECT_VIEWS = Object.freeze(['grid', 'list', 'large', 'path'])
 export const PROJECT_SORTS = Object.freeze(['updated', 'name', 'created', 'owner'])
 export const DEFAULT_PROJECT_VIEW = Object.freeze({ view: 'grid', sort: 'updated', dir: 'desc', tree: true, nested: false })
 // A sort's field on a slate, and its direction when none is given.
@@ -343,6 +345,8 @@ export function createProjectsCore({
       view: who.user.isAnonymous ? { ...DEFAULT_PROJECT_VIEW } : await viewFor(who.user._id, drive._id),
       ownerName: await nameOf(drive.ownerId),
       sharedByLink: Boolean(link?.role && link.role !== 'none'),
+      // a course (Slatebox Learn): its title, version and how many steps; learn.progress reads the rest
+      course: drive.course ? { title: drive.course.title, version: drive.course.version || 0, steps: (drive.course.path || []).length } : null,
     }
   }
 
@@ -520,6 +524,24 @@ export function createProjectsCore({
     return rows
   }
 
+  // What a project holds, newest first, each with its kind (project-items.mjs: a slate, an infographic, a smart
+  // component or a presentation): for anyone with a role in it, as listSlates. kind: that kind only, among the
+  // newest ITEMS_SCANNED slates.
+  const ITEMS_SCANNED = 500
+  async function listItems(principal, projectId, { kind = null, nested = true, limit = 50, linkKey = null } = {}) {
+    const who = await caller(principal)
+    await withRole(who, projectId, 'open', linkKey)
+    if (kind !== null && !PROJECT_ITEM_KINDS.includes(kind)) throw invalid(`kind is one of ${PROJECT_ITEM_KINDS.join(', ')}.`)
+    const ids = await folderIds(projectId, { nested })
+    const most = Math.min(Math.max(limit, 1), 100)
+    const rows = await slates.find({ projectId: { $in: ids } }, {
+      projection: { _id: 1, shareId: 1, userId: 1, lastSaved: 1, projectId: 1, 'options.name': 1, ...PROJECT_ITEM_FIELDS },
+      sort: { lastSaved: -1 },
+      limit: kind ? ITEMS_SCANNED : most,
+    }).toArray()
+    return rows.map((row) => ({ ...row, kind: projectItemKind(row) })).filter((row) => !kind || row.kind === kind).slice(0, most)
+  }
+
   const movedEntry = (slate, from, to, fromDrive, toDrive) => ({
     action: 'project.slate_moved',
     target: { type: 'slate', id: slate.shareId, name: slate.options?.name || 'Untitled slate' },
@@ -610,7 +632,30 @@ export function createProjectsCore({
     return { deleted: Boolean(out?.deleted ?? true) }
   }
 
-  async function moveSlate(principal, shareId, toProjectId) {
+  // The steps of the drive's course (Slatebox Learn) a slate is: a slate leaving the drive leaves the course.
+  async function courseStepsOf(drive, slateId) {
+    if (!drive) return { course: null, steps: [] }
+    const course = (await projects.findOne({ _id: drive._id }, { projection: { course: 1 } }))?.course || null
+    return { course, steps: (course?.path || []).filter((step) => step.slateId === slateId) }
+  }
+  // Take a slate's steps out of the drive's course (and any drill-in under them comes up a level), on its revision.
+  async function removeCourseSteps(driveId, slateId) {
+    for (let attempt = 0; attempt < 8; attempt += 1) {
+      const course = (await projects.findOne({ _id: driveId }, { projection: { course: 1 } }))?.course
+      if (!course?.path?.some((step) => step.slateId === slateId)) return 0
+      const gone = new Set(course.path.filter((step) => step.slateId === slateId).map((step) => step.stepId))
+      const path = course.path.filter((step) => !gone.has(step.stepId)).map((step) => {
+        if (!gone.has(step.parentStepId)) return step
+        const { parentStepId: _up, ...rest } = step
+        return rest
+      })
+      const result = await projects.updateOne({ _id: driveId, 'course.rev': course.rev ?? 0 }, { $set: { 'course.path': path, 'course.rev': (course.rev ?? 0) + 1 } })
+      if (result.matchedCount) return gone.size
+    }
+    return 0
+  }
+
+  async function moveSlate(principal, shareId, toProjectId, { removeCourseStep = false } = {}) {
     const who = await caller(principal)
     registered(who)
     if (typeof shareId !== 'string' || !shareId) throw problem(404, 'not_found', 'Slate not found or unavailable.')
@@ -647,10 +692,18 @@ export function createProjectsCore({
         ? 'You need to be an editor of that project to put a slate in it.'
         : 'Only the slate\'s owner, or a manager of its project moving it within that project, can move it.')
     }
+    // A step of the project's course: moving it out of the project takes it out of the course, so it is asked first.
+    const leaving = Boolean(fromDrive) && !sameDrive
+    const { course, steps } = leaving ? await courseStepsOf(fromDrive, slate._id) : { course: null, steps: [] }
+    if (steps.length && !removeCourseStep) {
+      throw problem(409, 'course_step', `This slate is ${steps.length === 1 ? 'a step' : steps.length + ' steps'} of the course "${course.title}". Moving it out of the project takes ${steps.length === 1 ? 'that step' : 'those steps'} out of the course. Move it with removeCourseStep to go ahead.`,
+        { details: { course: course.title, steps: steps.map((step) => ({ stepId: step.stepId, kind: step.kind, title: step.title || '' })) } })
+    }
     const result = await slates.updateOne({ _id: slate._id, projectId: from }, { $set: { projectId: to }, $inc: { sharingRevision: 1 } })
     if (result && result.matchedCount === 0) throw problem(409, 'slate_changed', 'The slate moved while this was asked. Retry.')
     await record(movedEntry(slate, from, to, fromDrive, toDrive))
-    return { shareId, projectId: to, moved: true }
+    const removedSteps = steps.length ? await removeCourseSteps(fromDrive._id, slate._id) : 0
+    return { shareId, projectId: to, moved: true, ...(removedSteps && { removedSteps }) }
   }
 
   async function grantsOf(driveId) {
@@ -963,6 +1016,7 @@ export function createProjectsCore({
     update,
     remove,
     listSlates,
+    listItems,
     moveSlate,
     moveSlates,
     deleteOwnSlate,

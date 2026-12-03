@@ -52,6 +52,7 @@ const { makeLibrary } = await import(new URL("../../scripts/library-test-stores.
 // Projects: the real projects core over in-memory stores (scripts/project-test-stores.mjs), with the
 // probe's owner as one more person in it.
 const { projectWorld, fakeCollection } = await import(new URL("../../scripts/project-test-stores.mjs", app));
+const { checkPlacement } = await import(new URL("server/projects/place.mjs", app));
 const { createProjectOrganizer } = await import(new URL("server/projects/organize.mjs", app));
 // Send feedback: the real feedback service over in-memory stores (scripts/feedback-test-stores.mjs), as on Slatebox Cloud.
 const { makeFeedback } = await import(new URL("../../scripts/feedback-test-stores.mjs", app));
@@ -59,6 +60,21 @@ const { makeFeedback } = await import(new URL("../../scripts/feedback-test-store
 const { createVoting } = await import(new URL("server/voting/core.mjs", app));
 // Private ideas: the real store too (its rules: scripts/private-ideas.test.mjs).
 const { createIdeas } = await import(new URL("server/ideas/core.mjs", app));
+// Knowledge checks: the real key store and attempts over in-memory collections (their rules: scripts/learn-checks.test.mjs).
+const { createLearnKeys } = await import(new URL("server/learn/keys.mjs", app));
+const { createLearnAttempts } = await import(new URL("server/learn/attempts.mjs", app));
+const { buildQuizBoard } = await import(new URL("imports/api/common/learn/quiz.mjs", app));
+// Courses (Learn U3): the real progress store and course rules over the projects world (their rules: scripts/learn-courses.test.mjs).
+const { createLearnProgress } = await import(new URL("server/learn/progress.mjs", app));
+const { createCourses } = await import(new URL("server/learn/courses.mjs", app));
+// Certificates, assignments and the learners report (Learn U4; their rules: scripts/learn-credentials.test.mjs).
+const { createCertificateStore, createCertificates } = await import(new URL("server/learn/certificates.mjs", app));
+const { createLearnAssignments } = await import(new URL("server/learn/assignments.mjs", app));
+const { createLearnReport } = await import(new URL("server/learn/report.mjs", app));
+// The course builder and group exercises (Learn U5; their rules: scripts/learn-build.test.mjs, learn-exercises.test.mjs).
+const { createCourseBuilder } = await import(new URL("server/learn/builder.mjs", app));
+const { createLearnSessions } = await import(new URL("server/learn/sessions.mjs", app));
+const { createSlateIO } = await import(new URL("server/learn/slate-io.mjs", app));
 // Join by phone (rooms.*): the real store over in-memory collections (its rules: scripts/rooms-server.test.mjs).
 const { createRooms } = await import(new URL("server/rooms/core.mjs", app));
 const { roomCollections, fakeCollection: roomCollection } = await import(new URL("../../scripts/rooms-test-stores.mjs", app));
@@ -149,6 +165,8 @@ async function instance(t) {
       lanes: [{ id: "ready", label: "Pitches" }, { id: "slot", label: "Friday", capacity: 1 }, { id: "done", label: "Archive" }],
       cards: [{ id: "horn", label: "Horn", laneId: "ready", allowedLaneIds: ["ready", "slot"] }, { id: "chorus", label: "Chorus", laneId: "slot" }] }),
     workshopSlate("map", validateWorkshop(map)),
+    // A knowledge check: one question, its answer rule naming where its answer is kept (none kept yet).
+    workshopSlate("quiz", buildQuizBoard({ title: "Check", questions: [{ type: "single", prompt: "Who wrote the first program?", choices: ["Babbage", "Lovelace"], answer: "Lovelace" }] }).workshop),
   ]);
   const runs = collection();
   // Wave 2 (P05a): every writer saves through the app's save core, over the same collection.
@@ -249,8 +267,52 @@ async function instance(t) {
     },
     voting: createVoting({ collection: memoryDriverCollection(), newId: () => "round1" }),
     ideas: createIdeas({ collection: memoryDriverCollection(), newId: () => "idea" + Math.random().toString(36).slice(2, 8) }),
+    learn: (() => {
+      const keys = createLearnKeys({ collection: memoryDriverCollection() });
+      const attempts = createLearnAttempts({ collection: memoryDriverCollection() });
+      const progress = createLearnProgress({ collection: fakeCollection() });
+      const store = createCertificateStore({ collection: fakeCollection() });
+      const certificates = Object.assign(createCertificates({ store, users: projectsWorld.users, attempts, origin: () => "https://app.example" }), { store });
+      const assignments = createLearnAssignments({ collection: fakeCollection(), projectsCore: projectsWorld.core });
+      const report = createLearnReport({ projectsCore: projectsWorld.core, progress, assignments, certificates, teamMembers: async (teamId) => projectsWorld.users.find({ orgId: teamId }).toArray() });
+      const courses = createCourses({ projects: projectsWorld.projects, slates: projectsWorld.slates, access: projectsWorld.access, keys, attempts, progress, certificates, appOrigin: () => "https://app.example" });
+      // the builder writes the projects world's slates through a save core of their own; the agent answers in turn
+      const projectSaves = createSlateSaveCore({ slates: projectsWorld.slates, events: fakeCollection() });
+      const slateIO = createSlateIO({ saveCore: projectSaves, applyPlan: applyPlanToJSON, removeSlate: async (_p, slate) => projectsWorld.slates.deleteOne({ _id: slate._id }), setParent: async () => {} });
+      const answers = [
+        { json: { content: [{ type: "tool_use", input: { title: "Probe AI course", modules: [{ title: "Basics", steps: [
+          { ref: "intro", kind: "read", title: "What a model is", goal: "The idea.", facts: [{ text: "A model learns from examples.", source: "https://en.wikipedia.org/wiki/Machine_learning" }] },
+          { ref: "drill", kind: "exercise", title: "A tabletop", format: "incident-tabletop" },
+        ] }] } }] } },
+        { json: { content: [{ type: "tool_use", input: { notes: [{ text: "A model learns from examples.", factIds: ["intro-f1"] }] } }] } },
+        { json: { content: [{ type: "tool_use", input: { notes: [{ text: "Models learn from examples, simply put.", factIds: ["intro-f1"] }] } }] } },
+      ];
+      const builder = createCourseBuilder({
+        suggestions: fakeCollection(), buildStore: fakeCollection(), projects: projectsWorld.projects, slates: projectsWorld.slates, projectsCore: projectsWorld.core,
+        courses, keys, slateIO, request: async () => answers.shift(), run: async (fn) => fn({ route: "allowance", spentMicros: 0 }),
+        newId: (() => { let n = 0; return () => `cs${++n}`; })(), appOrigin: () => "https://app.example",
+      });
+      const sessions = createLearnSessions({ collection: fakeCollection(), newId: () => "run1" });
+      return { keys, attempts, progress, courses, certificates, assignments, report, builder, sessions, moveCounts: async () => ({}) };
+    })(),
+    // The slate trail (trail.*): the projects world's slates as their owner or a project role opens them.
+    slateTrail: (() => {
+      const parents = new Map();
+      return {
+        lookFor: (principal) => async (shareId) => {
+          const slate = await projectsWorld.slates.findOne({ shareId });
+          if (!slate) return null;
+          const role = slate.userId === principal.userId ? "owner" : slate.projectId ? await projectsWorld.access.roleFor({ _id: principal.userId }, slate.projectId, { token: true }) : null;
+          if (!role) return { readable: false };
+          return { readable: true, edit: ["owner", "manager", "editor"].includes(role), name: slate.options.name, level: null, up: parents.has(shareId) ? { shareId: parents.get(shareId) } : null };
+        },
+        setParent: async (shareId, parent) => (parent ? parents.set(shareId, parent) : parents.delete(shareId)),
+      };
+    })(),
     feedback: feedbackWorld.service,
     projects: projectsWorld.core,
+    // where a new slate may go (place.mjs): projects.items.add puts a library item's copy in a project
+    placeSlate: (user, projectId, options) => checkPlacement({ access: projectsWorld.access }, user, projectId, options),
     projectOrganizer,
     library: library.library,
     // Infographics: the model answers a fact sheet and a plan in turn (a stand-in, nothing is spent).
@@ -843,6 +905,17 @@ return { mine: added.round.mine.length, counted: read.round.ideas, status: shown
   const clearedIdeas = await confirmed(`return slatebox.ideas.clear({ shareId: "canvas" })`, ["removes"]);
   assert.equal(clearedIdeas.round, null);
 
+  // Knowledge checks (learn.*): set a check's answer (kept apart from the board) and read it back, then take the check as
+  // the agent's person: start, answer, submit (graded on the server; an agent's attempt is practice) and list.
+  const checked = await ok(`const set = await slatebox.learn.setKey({ shareId: "quiz", keys: { "k-q1": { lane: "c2" } } })
+const key = await slatebox.learn.getKey({ shareId: "quiz" })
+const start = await slatebox.learn.startAttempt({ shareId: "quiz" })
+const answered = await slatebox.learn.answer({ shareId: "quiz", attemptId: start.attemptId, rev: start.rev, placements: [{ cardId: "q1-answer", laneId: "c2" }] })
+const done = await slatebox.learn.submit({ shareId: "quiz", attemptId: start.attemptId })
+const list = await slatebox.learn.attempts({ shareId: "quiz" })
+return { missing: set.missing, lane: key.keys["k-q1"].lane, rev: answered.rev, score: done.scoreText, via: done.via, sentence: done.perQuestion[0].sentence, attempts: list.attempts.length }`);
+  assert.deepEqual(checked, { missing: [], lane: "c2", rev: 2, score: "1 of 1", via: "agent", sentence: "Question 1: right.", attempts: 1 });
+
   // Walkthroughs (walkthroughs.*): list the canvas's, read one to cite it (summary, chapters, what was said; never the
   // player's deck), and delete it (held: it removes the recording).
   const walked = await ok(`const list = await slatebox.walkthroughs.list({ shareId: "canvas" })
@@ -1000,6 +1073,12 @@ return slatebox.library.saveDraft({ shareId, title: "Probe triage", summary: "So
   const movedIn = await confirmed(P(`return slatebox.projects.moveSlate({ shareId: "s-m1", projectId: DRIVE })`), ["widens_access"]);
   assert.deepEqual([movedIn.projectId, movedIn.moved], [drive.projectId, true]);
   assert.deepEqual((await ok(P(`return slatebox.projects.slates({ projectId: DRIVE })`))).slates.map((s) => s.shareId), ["s-m1"]);
+  // Library items (Learn U1, 2026-12-03): a copy of a library item in the project, and what the project holds by kind
+  // (this probe's library writes the app's slates store, apart from the projects world's, so the list holds s-m1 only).
+  const addedItem = await ok(P(`return slatebox.projects.items.add({ projectId: DRIVE, itemId: "retro" })`));
+  assert.deepEqual([addedItem.kind, addedItem.projectId], ["component", drive.projectId]);
+  assert.deepEqual([(await stored(addedItem.shareId)).projectId, (await stored(addedItem.shareId)).libraryRef.kind], [drive.projectId, "component"]);
+  assert.deepEqual((await ok(P(`return slatebox.projects.items.list({ projectId: DRIVE })`))).items.map((i) => [i.shareId, i.kind]), [["s-m1", "slate"]]);
   const sharedDrive = await confirmed(P(`return slatebox.projects.share({ projectId: DRIVE, userId: "ben", role: "viewer" })`), ["widens_access"]);
   assert.deepEqual(sharedDrive.grants.map((g) => [g.userId, g.role]), [["ben", "viewer"]]);
   assert.equal((await ok(P(`return slatebox.projects.access({ projectId: DRIVE })`))).owner.userId, "owner");
@@ -1020,6 +1099,66 @@ return slatebox.library.saveDraft({ shareId, title: "Probe triage", summary: "So
   assert.deepEqual([keptTree.status, keptTree.applied.moved, keptTree.applied.foldersMade], ["applied", 2, 1]);
   const undoneTree = await confirmed(`return slatebox.projects.organize.undo({ proposalId: ${JSON.stringify(proposal.proposalId)} })`, ["widens_access"]);
   assert.deepEqual([undoneTree.status, undoneTree.undone.restored], ["undone", 2]);
+  // Courses (learn.*): make the drive a course with a teammate's slate as its one lesson, change its path, read it and
+  // mark the lesson seen as its learner, publish it, list the person's learning; and nest one slate under another
+  // (trail.setParent) and read its trail (trail.get).
+  await projectsWorld.slate("m4", "ben", drive.projectId);
+  const course = await ok(P(`const set = await slatebox.learn.setCourse({ projectId: DRIVE, course: { title: "Probe course", path: [{ stepId: "one", kind: "read", shareId: "s-m4" }] } })
+const path = await slatebox.learn.updatePath({ projectId: DRIVE, rev: set.course.rev, path: [{ stepId: "one", kind: "read", shareId: "s-m4", title: "First" }, { stepId: "two", kind: "read", shareId: "s-m3", parentStepId: "one" }] })
+const seen = await slatebox.learn.markSeen({ projectId: DRIVE, stepId: "two", event: "open" })
+const read = await slatebox.learn.progress({ projectId: DRIVE })
+const published = await slatebox.learn.publishCourse({ projectId: DRIVE })
+const mine = await slatebox.learn.mine({})
+return { rev: path.course.rev, steps: read.course.path.map((s) => s.title), seen: seen.progress.steps.find((s) => s.stepId === "two").seen, version: published.version, mine: mine.courses.map((c) => c.title) }`));
+  assert.deepEqual(course, { rev: 2, steps: ["First", "Slate m3"], seen: true, version: 1, mine: ["Probe course"] });
+  // Certificates, assignments and the learners report (Learn U4): assign the course to a person and take it back, read
+  // the learners as its owner, list the person's certificates (none yet); a certificate that is not there is a 404.
+  const learners = await ok(P(`const given = await slatebox.learn.assign({ projectId: DRIVE, email: "fay@example.com", dueAt: "2026-12-31" })
+const report = await slatebox.learn.report({ projectId: DRIVE })
+const back = await slatebox.learn.unassign({ projectId: DRIVE, assignmentId: given.assignment.assignmentId })
+const certificates = await slatebox.learn.certificates({})
+return { granted: given.granted, assigned: report.learners.filter((row) => row.assigned).map((row) => row.name), back: back.ok, certificates: certificates.certificates.length }`));
+  assert.deepEqual(learners, { granted: true, assigned: ["Fay"], back: true, certificates: 0 });
+  const noCertificate = await exec(`return slatebox.learn.getCertificate({ certificateId: "nocertificate00000000" })`);
+  assert.deepEqual([noCertificate.error?.status, noCertificate.error?.code], [404, "not_found"]);
+  // The course builder (Learn U5a): the agent proposes an outline (nothing changes), keeping it is held for the person's
+  // yes; the agent drafts a lesson and revises it, the review lists what to fix (the course's first lesson and this one
+  // have no check after them), and the kept outline is undone (held too).
+  const outline = await ok(P(`const o = await slatebox.learn.build.propose({ projectId: DRIVE, topic: "What AI is, for new hires" })
+const listed = await slatebox.learn.build.list({ projectId: DRIVE })
+return { id: o.suggestionId, status: o.status, steps: o.outline.modules[0].steps.map((s) => s.ref), listed: listed.suggestions.length }`));
+  assert.deepEqual([outline.status, outline.steps, outline.listed], ["proposed", ["intro", "drill"], 1]);
+  const keptOutline = await confirmed(`return slatebox.learn.build.apply({ suggestionId: ${JSON.stringify(outline.id)} })`, ["widens_access"]);
+  assert.deepEqual(keptOutline.applied.steps.map((s) => s.stepId), ["intro", "drill"]);
+  const stepDraft = await ok(P(`const d = await slatebox.learn.build.draftStep({ projectId: DRIVE, stepId: "intro" })
+const r = await slatebox.learn.build.revise({ projectId: DRIVE, stepId: "intro", feedback: "Simpler words" })
+const review = await slatebox.learn.build.review({ projectId: DRIVE })
+return { first: d.draft.notes[0].text, revised: r.draft.notes[0].text, from: r.revisedFrom === d.suggestionId, items: review.items.map((i) => i.code) }`));
+  assert.deepEqual(stepDraft, { first: "A model learns from examples.", revised: "Models learn from examples, simply put.", from: true, items: ["lesson_without_check", "lesson_without_check"] });
+  // Group exercises (Learn U5b): the facilitator starts the tabletop (no injects drafted: it waits), a learner joins and
+  // reads it; an idea or a dot before a round is refused, as is Next with no inject left; ending it credits nobody.
+  const ran = await ok(P(`const start = await slatebox.learn.exercise.start({ projectId: DRIVE, stepId: "drill" })
+const joined = await slatebox.learn.exercise.join({ projectId: DRIVE, stepId: "drill" })
+const got = await slatebox.learn.exercise.get({ projectId: DRIVE, stepId: "drill" })
+return { phase: start.session.phase, joined: joined.session.joined, injects: got.session.injects.length }`));
+  assert.deepEqual(ran, { phase: "waiting", joined: true, injects: 0 });
+  for (const [code, status, problem] of [
+    [`slatebox.learn.exercise.idea({ projectId: DRIVE, stepId: "drill", text: "Isolate it" })`, 409, "wrong_phase"],
+    [`slatebox.learn.exercise.vote({ projectId: DRIVE, stepId: "drill", noteId: "n1" })`, 409, "wrong_phase"],
+    [`slatebox.learn.exercise.next({ projectId: DRIVE, stepId: "drill" })`, 409, "no_injects_left"],
+    [`slatebox.learn.exercise.reveal({ projectId: DRIVE, stepId: "drill" })`, 409, "no_round"],
+  ]) {
+    const refused = await exec(P(`return ${code}`));
+    assert.deepEqual([refused.error?.status, refused.error?.code], [status, problem], code);
+  }
+  const ended = await ok(P(`return slatebox.learn.exercise.close({ projectId: DRIVE, stepId: "drill" })`));
+  assert.deepEqual([ended.session.state, ended.session.creditedCount], ["closed", 0]);
+  const undoneOutline = await confirmed(`return slatebox.learn.build.undo({ suggestionId: ${JSON.stringify(outline.id)} })`, ["removes", "widens_access"]);
+  assert.equal(undoneOutline.status, "undone");
+  const nested = await ok(`const set = await slatebox.trail.setParent({ shareId: "s-m3", parent: "s-m4" })
+const trail = await slatebox.trail.get({ shareId: "s-m3", links: ["s-m2"] })
+return { parent: set.parent, trail: trail.trail.map((e) => e.shareId), links: trail.links.map((l) => l.state) }`);
+  assert.deepEqual(nested, { parent: "s-m4", trail: ["s-m4", "s-m3"], links: ["open"] });
   const unknownDrive = await exec(`return slatebox.projects.get({ projectId: "nope" })`);
   assert.equal(unknownDrive.error?.status, 404);
   const removedDrive = await confirmed(P(`return slatebox.projects.delete({ projectId: DRIVE })`), ["removes"]);
@@ -1037,6 +1176,18 @@ return slatebox.library.saveDraft({ shareId, title: "Probe triage", summary: "So
   const privateEmbed = await exec(`return slatebox.embeds.get({ url: "http://127.0.0.1/canvas/canvas" })`);
   assert.deepEqual([privateEmbed.error?.status, privateEmbed.error?.code, privateEmbed.error?.details], [403, "not_embeddable", { shareId: "canvas", kind: "slate", reason: "private" }]);
 
+  // Free Pro for teachers (education.*) is Slatebox Cloud only: this app world has no education service, so reading
+  // it answers 404 not_on_this_server; verify and request need profile:write, which the probe token does not carry
+  // (403 insufficient_scope). Each refusal keeps its status and code (the service itself: scripts/education*.test.mjs).
+  for (const [code, expected] of [
+    [`return slatebox.education.get({})`, [404, "not_on_this_server"]],
+    [`return slatebox.education.verify({ email: "teacher@school.example.edu", attest: true })`, [403, "insufficient_scope"]],
+    [`return slatebox.education.request({ email: "teacher@school.example.edu", schoolName: "Probe School", website: "https://school.example.edu", attest: true })`, [403, "insufficient_scope"]],
+  ]) {
+    const refused = await exec(code);
+    assert.equal(refused.status, "failed", JSON.stringify(refused));
+    assert.deepEqual([refused.error?.status, refused.error?.code], expected);
+  }
   // Join by phone (rooms.*): open a room on the slate (the code and QR link answered once), ask the room a poll, a
   // phone answers it (the store's own join and respond: the phones' routes are not on /api/v1), read the counts,
   // lock and unlock, a new code, moderate a question, close answers (the recount), and take a seat out and end the

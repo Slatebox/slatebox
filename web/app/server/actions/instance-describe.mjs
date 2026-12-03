@@ -29,6 +29,7 @@ export default defineAction({
       signIn: { type: 'object' },
       connect: { type: 'object' },
       link: { type: 'object' },
+      education: { type: 'object', description: 'verify: whether this server verifies teachers and staff for Slatebox Pro at no cost now (Slatebox Cloud only).' },
       build: { type: 'object' },
       capabilities: { type: 'object' },
       limits: { type: 'object' },

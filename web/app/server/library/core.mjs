@@ -69,6 +69,8 @@ export function previewOf(content) {
   // a recipe's card face: its trigger, when it repeats in words, and the integrations it reads and posts through
   if (content.kind === 'recipe') return { kind: 'recipe', notes: 0, trigger: content.spec?.when?.kind || (content.spec?.engine ? 'builtin' : null), repeat: recipeRepeat(content.spec), integrations: content.integrations || [], lines: (content.card || []).map((l) => l.text).slice(0, 4) }
   if (content.kind === 'component') return { kind: 'component', boardKind: boardKindOf(content.workshop), notes: content.workshop?.cards?.length ?? 0 }
+  // a course's card: its overview's notes, and how many steps and checks its path holds
+  if (content.kind === 'course') return { kind: 'course', notes: content.slate?.nodes?.length ?? 0, steps: content.course?.path?.length ?? 0, checks: (content.course?.path || []).filter((step) => step.kind === 'check').length }
   const board = slateBoards(content.slate)[0]
   return { kind: content.kind, ...(board && { boardKind: boardKindOf(board.model.workshop) }), notes: content.slate?.nodes?.length ?? 0 }
 }
@@ -136,6 +138,8 @@ export function createLibraryCore(deps) {
     countReviewers = async () => Number.POSITIVE_INFINITY,
     integrations = () => null,
     recipes = () => null,
+    // Courses (kind course): course-hooks.mjs, filled by the learn code at start; until then a course is not started.
+    courses = () => null,
     // Whether people on a slate paused its agents (agents.control): an agent's call that changes that slate is refused,
     // as its slates.applyOperations is (423 agents_paused).
     agentsPaused = async () => false,
@@ -426,15 +430,23 @@ export function createLibraryCore(deps) {
   }
 
   // ---------- forks and branches ----------
-  async function newSlate(principal, content, { name, libraryOrigin, library } = {}) {
+  // placement: the project or folder it goes in, as place.mjs checked it ({ projectId, orgId }): a slate in a
+  // project is its team's. libraryRef: what a project holds it as (projects.items.add).
+  async function newSlate(principal, content, { name, libraryOrigin, library, placement = null, libraryRef = null } = {}) {
     const user = await loadUser(principal.userId)
     if (!user) throw fail(404, 'not_found', 'Your account could not be found.')
     const shareId = await generateShareId()
     const id = newId()
     const row = content.slate
-      ? copyDocument(content.slate, { id, shareId, user, now: now(), name, libraryOrigin })
+      ? copyDocument(content.slate, { id, shareId, user, now: now(), name, libraryOrigin, placement })
       : privateSlateDocument({ content: { ...content.row, ...(libraryOrigin && { libraryOrigin }) }, id, user, shareId, now: now() })
+    if (!content.slate && placement?.projectId) {
+      row.projectId = placement.projectId
+      if (placement.orgId) row.orgId = placement.orgId
+      else delete row.orgId
+    }
     if (library) row.library = library
+    if (libraryRef) row.libraryRef = { ...libraryRef }
     const made = await saveCore.create({ row, actor: principal, source: 'library' })
     return { shareId, revision: made.revision ?? 1, user, row }
   }
@@ -456,6 +468,7 @@ export function createLibraryCore(deps) {
     if (item.kind === 'integration') throw fail(400, 'invalid_request', 'An integration is connected from Connect an integration, not copied.', { field: 'itemId' })
     const version = await visibleVersion(item, privileged, input.version, teamMember)
     if (item.kind === 'recipe') return installRecipe(principal, item, version, input, mode)
+    if (item.kind === 'course') return startCourse(principal, item, version, input, mode)
     // Kept on the copy and every later copy: the credit its licence asks for (whose it is, and where from).
     const origin = { itemId: item._id, version: version.n, kind: item.kind, title: item.title, ...(item.authorName && { authorName: item.authorName }) }
     if (item.kind !== 'component') {
@@ -514,6 +527,56 @@ export function createLibraryCore(deps) {
     return { shareId: slate.shareId, revision: saved.revision, boardId: made.boardId, itemId: item._id, version: version.n }
   }
 
+  // ---------- an item added to a project (projects.items.add) ----------
+  // What a project holds the copy as: a smart component (a slate holding its board), an infographic (a slate or deck
+  // whose slate keeps an infographic record, its plan and look: options.infographic), a presentation (with its deck)
+  // or a slate.
+  const projectKindOf = (item, version) => (item.kind === 'component' ? 'component' : version.content?.slate?.options?.infographic ? 'infographic' : item.kind)
+  const PROJECT_ITEM_KINDS = new Set(['component', 'slate', 'presentation'])
+
+  /**
+   * Server only (projects.items.add): a library item copied into a project, as a new slate of the caller's in
+   * the project or folder `placement` names (checked first by place.mjs: an editor of it). The copy keeps
+   * libraryRef { itemId, kind, rev } (the version it was made from) and the credit every fork keeps (libraryOrigin).
+   * The item itself never changes; its use is counted. → { shareId, revision, itemId, version, kind, name, projectId }
+   */
+  async function addToProject(principal, input, { placement, mode = 'save' } = {}) {
+    if (!placement?.projectId) throw fail(400, 'invalid_request', 'Pick the project it goes in.', { field: 'projectId' })
+    const { item, privileged, teamMember } = await readableItem(principal, input.itemId)
+    if (!PROJECT_ITEM_KINDS.has(item.kind)) {
+      throw fail(400, 'invalid_request', item.kind === 'recipe'
+        ? 'A recipe is not copied into a project. Add it from its page, and it keeps the project up to date.'
+        : 'An integration is connected from Connect an integration, not added to a project.', { field: 'itemId' })
+    }
+    const version = await visibleVersion(item, privileged, input.version, teamMember)
+    // A version only the item's team reads (shared with the team, never reviewed) goes into that team's projects only:
+    // a project may have people from outside the team. Its author and reviewers may put theirs anywhere they edit.
+    if (!privileged && version.n !== item.publishedVersion && (placement.orgId || null) !== (item.team?.orgId || null))
+      throw fail(403, 'team_only', 'This item is shared with your team only. Add it to one of your team’s projects.')
+    const kind = projectKindOf(item, version)
+    const origin = { itemId: item._id, version: version.n, kind: item.kind, title: item.title, ...(item.authorName && { authorName: item.authorName }) }
+    let content
+    let name
+    if (item.kind === 'component') {
+      const workshop = validateWorkshop({ ...structuredClone(version.content.workshop), title: boardTitle(item, version) })
+      name = input.name || workshop.title
+      content = boardSlateContent(workshop, name)
+    } else {
+      if (!version.content?.slate) throw fail(409, 'no_content', 'This library item has nothing to copy yet.')
+      name = input.name || version.meta?.title || item.title
+      content = version.content
+    }
+    const answer = { itemId: item._id, version: version.n, kind, name, projectId: placement.projectId }
+    if (mode === 'preview') return { shareId: null, ...answer }
+    await spend(principal, 'fork')
+    const made = await newSlate(principal, content, { name, libraryOrigin: origin, placement, libraryRef: { itemId: item._id, kind, rev: version.n } })
+    // A presentation's deck (an infographic deck's too) comes along as the copier's own private presentation, as library.fork's does.
+    if (item.kind === 'presentation' && version.content.deck)
+      await copyPresentation({ ...version.content.deck, isPublished: false, isPublic: false, libraryCopy: true }, { shareId: made.shareId, sourceShareId: null, user: made.user, now: now() })
+    await bump(item, item.kind === 'component' ? 'adds' : 'copies', principal)
+    return { shareId: made.shareId, revision: made.revision, ...answer }
+  }
+
   // Using a recipe: a draft in one of the person's projects, from the item's spec, that waits for their own
   // picks and connections. Nothing of its author's comes along (the spec never held any of it).
   async function installRecipe(principal, item, version, input, mode) {
@@ -534,6 +597,21 @@ export function createLibraryCore(deps) {
     await spend(principal, 'fork')
     await bump(item, 'copies', principal)
     return { shareId: null, itemId: item._id, version: version.n, instanceId: made.instanceId, slots: made.slots || [], missing: made.missing || [] }
+  }
+
+  // Starting a course: a project of the person's own with every step's slate, the course on it, published (Preview
+  // makes nothing: the path, to read before starting). The learn code does the work (course-hooks.mjs).
+  async function startCourse(principal, item, version, input, mode) {
+    if (input.targetShareId) throw fail(400, 'invalid_request', 'A course starts as a project of your own, not on a slate.', { field: 'targetShareId' })
+    const hooks = courses()
+    if (!hooks) throw fail(409, 'course_unavailable', 'This course can’t be started just now. Try again in a moment.')
+    if (mode === 'preview') return { ...(await hooks.preview(principal, { item, version })), itemId: item._id, version: version.n }
+    await allowanceLeft(principal, 'fork')
+    const made = await hooks.start(principal, { item, version, name: input.name })
+    // the day's allowance is spent only by a course that was started (a refused one spends nothing)
+    await spend(principal, 'fork')
+    await bump(item, 'copies', principal)
+    return { shareId: made.shareId, projectId: made.projectId, name: made.name, itemId: item._id, version: version.n }
   }
 
   async function branch(principal, input = {}) {
@@ -768,6 +846,7 @@ export function createLibraryCore(deps) {
   async function submit(principal, input) {
     if (principal.kind === 'guest') throw fail(403, 'sign_in_to_publish', 'Sign up to publish to the library (/signup). Your slates come with you.')
     if (!LIBRARY_KINDS.includes(input.kind)) throw fail(400, 'invalid_request', 'kind is component, slate, presentation, recipe or integration.', { field: 'kind' })
+    if (input.kind === 'course') throw fail(400, 'invalid_request', 'The library\'s courses come from Slatebox for now. Share a course by sharing its project.', { field: 'kind' })
     const note = readMessage(input.note, { required: false })
     const actor = await authorActor(principal)
     let item, content, created = false
@@ -1295,7 +1374,7 @@ export function createLibraryCore(deps) {
   }
 
   return {
-    isReviewer, list, get, stats, export: exportPage, mine, fork, branch, canBuildDrafted, buildDrafted, saveDraft, saveMade, submit, withdraw, discard, comment, setAudience,
+    isReviewer, list, get, stats, export: exportPage, mine, fork, addToProject, branch, canBuildDrafted, buildDrafted, saveDraft, saveMade, submit, withdraw, discard, comment, setAudience,
     review: {
       queue, open, refine, update, approve,
       requestChanges: (principal, input) => decide(principal, input, 'review.requestChanges', 'changes_requested', 'sent back'),

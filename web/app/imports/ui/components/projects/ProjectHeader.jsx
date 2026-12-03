@@ -17,9 +17,12 @@ import Chip from '@mui/material/Chip'
 import MoreVertIcon from '@mui/icons-material/MoreVert'
 import PersonAddAlt1OutlinedIcon from '@mui/icons-material/PersonAddAlt1Outlined'
 import AddIcon from '@mui/icons-material/Add'
+import LibraryAddOutlinedIcon from '@mui/icons-material/LibraryAddOutlined'
+import AddFromLibraryDialog from './AddFromLibraryDialog'
 import confirmService from '../../common/confirm'
 import EnterpriseSlot from '../../common/EnterpriseSlot'
 import projectsApi from '../../../api/client/projects'
+import learnApi from '../../../api/client/learn'
 import { useProjectsChanged } from './useProjects'
 import {
   DESCRIPTION_MAX, NAME_MAX, PROJECT_COLORS, ROLE_WORDS, deleteDriveCopy, newSlatePath, projectErrorWords, validateDescription, validateProjectName,
@@ -36,7 +39,7 @@ export function ProjectTab({ id, selected, onSelect, children }) {
   )
 }
 
-export default function ProjectHeader({ drive, here, role, abilities, tab, onTab, onShare, onChanged, linkKey }) {
+export default function ProjectHeader({ drive, here, role, abilities, tab, onTab, onShare, onChanged, linkKey, onAddedFromLibrary = null }) {
   const theme = useTheme()
   const history = useNavigate()
   const changed = useProjectsChanged()
@@ -46,6 +49,7 @@ export default function ProjectHeader({ drive, here, role, abilities, tab, onTab
   const [menu, setMenu] = useState(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [fromLibrary, setFromLibrary] = useState(false)
   const nameCheck = validateProjectName(name)
   const descriptionCheck = validateDescription(description)
 
@@ -71,6 +75,17 @@ export default function ProjectHeader({ drive, here, role, abilities, tab, onTab
       history('/projects', { replace: true })
     } catch (e) { setError(projectErrorWords(e)) }
   }
+
+  // Make this a course: the project's own name to start with; its path is built on the Course tab (or by an agent).
+  async function makeCourse() {
+    setMenu(null)
+    try {
+      await learnApi.setCourse({ projectId: drive._id, course: { title: drive.name } })
+      changed()
+      onTab('course')
+    } catch (e) { setError(projectErrorWords(e)) }
+  }
+  const canMakeCourse = abilities.addSlates && !drive.course && !linkKey && here?._id === drive._id
 
   const dot = PROJECT_COLORS[drive.color] || null
   return (
@@ -107,8 +122,10 @@ export default function ProjectHeader({ drive, here, role, abilities, tab, onTab
         {!editing && (
           <Box sx={{ display: 'flex', gap: 1, alignItems: 'center', flexWrap: 'wrap' }}>
             {abilities.addSlates && <Button variant="contained" disableElevation startIcon={<AddIcon />} onClick={() => history(newSlatePath(here?._id || drive._id))}>Add a slate</Button>}
+            {/* a slate, infographic, smart component or presentation from the library, copied here (projects.items.add) */}
+            {abilities.addSlates && onAddedFromLibrary && <Button variant="outlined" startIcon={<LibraryAddOutlinedIcon />} onClick={() => setFromLibrary(true)} data-add-from-library="">Add from library</Button>}
             {abilities.share && <Button variant="outlined" startIcon={<PersonAddAlt1OutlinedIcon />} onClick={onShare}>Share</Button>}
-            {(abilities.rename || abilities.deleteDrive) && (
+            {(abilities.rename || abilities.deleteDrive || canMakeCourse) && (
               <IconButton aria-label="Project options" onClick={(e) => setMenu(e.currentTarget)}><MoreVertIcon /></IconButton>
             )}
           </Box>
@@ -116,12 +133,20 @@ export default function ProjectHeader({ drive, here, role, abilities, tab, onTab
       </Box>
       {error && <Typography role="alert" color="error" variant="body2">{error}</Typography>}
       <Box role="tablist" aria-label="Project" sx={{ display: 'flex', gap: 0.5, borderBottom: 1, borderColor: 'divider' }}>
-        <ProjectTab id="slates" selected={tab === 'slates'} onSelect={() => onTab('slates')}>Slates</ProjectTab>
+        {/* A course (Slatebox Learn): its path first, the slates under Files. */}
+        {drive.course && <ProjectTab id="course" selected={tab === 'course'} onSelect={() => onTab('course')}>Course</ProjectTab>}
+        <ProjectTab id="slates" selected={tab === 'slates'} onSelect={() => onTab('slates')}>{drive.course ? 'Files' : 'Slates'}</ProjectTab>
         {/* Recipes: agents that keep this project's slates up to date (enterprise code; nothing where it does not run). */}
         <EnterpriseSlot name="project.recipesTab" projectId={drive._id} role={role} selected={tab === 'recipes'} onSelect={() => onTab('recipes')} Tab={ProjectTab} />
       </Box>
+      {abilities.addSlates && onAddedFromLibrary && (
+        <AddFromLibraryDialog open={fromLibrary} projectId={drive._id} folderId={here?._id || null} placeName={here && here._id !== drive._id ? here.name : drive.name}
+          onClose={() => setFromLibrary(false)}
+          onAdded={(made) => { setFromLibrary(false); onAddedFromLibrary(made) }} />
+      )}
       <Menu anchorEl={menu} open={Boolean(menu)} onClose={() => setMenu(null)}>
         {abilities.rename && <MenuItem onClick={() => { setMenu(null); setEditing(true) }}>Rename and describe</MenuItem>}
+        {canMakeCourse && <MenuItem onClick={makeCourse} data-make-course="">Make this a course</MenuItem>}
         {abilities.deleteDrive && <MenuItem onClick={deleteDrive} sx={{ color: 'error.main' }}>Delete project</MenuItem>}
       </Menu>
     </Box>

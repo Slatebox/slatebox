@@ -1,0 +1,300 @@
+// The courses Slatebox puts in the library (imports/api/common/learn/library-courses), and what Preview and Start
+// course do with one. No Meteor.
+//
+//   coursePackContent(entry)   → { content, secrets }: what the library publishes (kind course: the course record
+//                                and each step's slate, drawn by the engine's own applier, the overview's deck) and
+//                                what it never does (each check's answers, each exercise's injects)
+//   seedCoursePack(deps)       publish or refresh them at every start: builtin-course-<slug>, a version only when the
+//                              content or its answers changed; the answers by version in their own store
+//   createCourseStarter(deps)  library.fork for a course: preview (the path, nothing made) and start (a project of the
+//                              person's own with every step's slate, the answers in the key store, the drill-in
+//                              links and trail, the overview's deck, the facts for the review, the course published)
+//
+// A library version is read by everyone (library.get, the gallery, exports), so it holds no answer and no inject: the
+// answers sit in the secrets store and reach the key store of the person who starts the course, where only the
+// course's editors read them.
+import { createHash } from 'node:crypto'
+import { BUILTIN_AUTHOR, LIBRARY_LICENSE } from '../../imports/api/common/library-model.mjs'
+import { LIBRARY_COURSES } from '../../imports/api/common/learn/library-courses/index.mjs'
+import { buildQuizBoard } from '../../imports/api/common/learn/quiz.mjs'
+import { buildExerciseBoard } from '../../imports/api/common/learn/exercises.mjs'
+import { cleanCourse } from '../../imports/api/common/learn/course-model.mjs'
+import { DRAFT_NOTE, DRILL_NOTE_STYLE, drillNoteText } from '../../imports/api/common/learn/course-build.mjs'
+import { componentSet } from '../../imports/api/common/component-add.mjs'
+import { checkSize, contentHash } from '../library/snapshot.mjs'
+import { previewOf } from '../library/core.mjs'
+import { storedSlateLayout } from '../methods/presentationLayout.mjs'
+import { sanitizeLayout } from '../methods/presentationRequest.mjs'
+import { deckRecord } from '../methods/presentationDeck.mjs'
+import { applyPlanToJSON } from 'slateboxjs/operations'
+import 'slateboxjs/workshops/behaviour'
+import { validateWorkshop } from 'slateboxjs/workshops/model'
+
+const SYSTEM = { kind: 'system', userId: null, name: 'Slatebox' }
+export const COURSE_PACK_PREFIX = 'builtin-course-'
+const fail = (status, code, message, details) => Object.assign(new Error(message), { status, code, ...(details && { details }) })
+const BOARD_AT = Object.freeze({ x: 40, y: 40 })
+const BELOW_NOTE = Object.freeze({ x: 40, y: 260 })
+
+/** "en.wikipedia.org/wiki/AlexNet": a source as a fact note shows it. */
+export const sourceLabel = (url) => {
+  const at = new URL(url)
+  return (at.hostname.replace(/^www\./, '') + at.pathname.replace(/\/$/, '')).slice(0, 90)
+}
+/** A fact note's words: the fact, then where it comes from. */
+export const factNoteText = (fact) => `${fact.text}\nSource: ${sourceLabel(fact.source)}`
+
+const note = (id, text, { x, y, width = DRAFT_NOTE.width, height = DRAFT_NOTE.height, style = null }) => ({
+  kind: 'add_nodes', count: 1, ids: [id], shape: 'rectangle', text, x: Math.round(x), y: Math.round(y), width, height, ...(style && { style }),
+})
+
+/** Notes in rows of three (as a kept agent draft lays them out): [{ text, style? }]. */
+function gridOperations(stepId, items, origin = { x: 200, y: 200 }) {
+  const { width, height, gap, columns } = DRAFT_NOTE
+  return items.map((item, i) => note(`${stepId}-${i + 1}`, item.text, {
+    x: origin.x + (i % columns) * (width + gap), y: origin.y + Math.floor(i / columns) * (height + gap), style: item.style,
+  }))
+}
+
+const draw = (title, operations) => applyPlanToJSON({ options: { name: title, description: '' }, nodes: [] }, { message: 'Slatebox', operations }, { userMessage: 'Slatebox', requireMatches: true }).slate
+
+/** A step's drill-ins: the read steps under it, in path order. */
+const childrenOf = (entry, stepId) => entry.steps.filter((step) => step.parentStepId === stepId)
+
+function readSlate(entry, step) {
+  const kids = childrenOf(entry, step.stepId)
+  const items = [
+    ...(step.notes || []).map((text) => ({ text })),
+    ...(step.facts || []).map((fact) => ({ text: factNoteText(fact), style: { link: fact.source } })),
+    ...(step.after || []).map((text) => ({ text })),
+    ...kids.map((kid) => ({ text: drillNoteText(kid.title, kid.when), style: { ...DRILL_NOTE_STYLE }, drill: kid.stepId })),
+  ]
+  const operations = gridOperations(step.stepId, items)
+  const drills = Object.fromEntries(items.map((item, i) => [item.drill, operations[i].ids[0]]).filter(([kid]) => kid).map(([kid, id]) => [id, kid]))
+  return { slate: draw(step.title, operations), drills }
+}
+
+// The overview: its words across the top, a column per era (its heading, then each moment as a "›" note that opens
+// the moment's slate), and its closing words under the columns.
+function overviewSlate(entry, step) {
+  const { width, height, gap } = DRAFT_NOTE
+  const kids = childrenOf(entry, step.stepId)
+  const operations = [note(`${step.stepId}-intro`, step.intro, { x: 200, y: 40, width: width * 3 + gap * 2, height: 110 })]
+  const drills = {}
+  let bottom = 0
+  step.eras.forEach((era, col) => {
+    const x = 200 + col * (width + gap)
+    operations.push(note(`${step.stepId}-${era.id}`, era.heading, { x, y: 190, height: 80 }))
+    kids.filter((kid) => kid.era === era.id).forEach((kid, row) => {
+      const id = `${step.stepId}-${kid.stepId}`
+      const y = 310 + row * (height + gap)
+      operations.push(note(id, `${kid.short}\n${drillNoteText(kid.title, kid.when)}`, { x, y, style: { ...DRILL_NOTE_STYLE } }))
+      drills[id] = kid.stepId
+      bottom = Math.max(bottom, y + height)
+    })
+  })
+  operations.push(note(`${step.stepId}-closing`, step.closing, { x: 200, y: bottom + gap, width: width * 3 + gap * 2, height: 90 }))
+  return { slate: draw(step.title, operations), drills }
+}
+
+// A slate holding a board as its first board (as the library stores one), with optional notes above it.
+function boardSlate(title, workshop, nodes = [], at = BOARD_AT) {
+  const board = validateWorkshop(structuredClone(workshop))
+  const set = componentSet(board, at)
+  return { options: { name: title, description: '', workshopOrigin: set['options.workshopOrigin'] }, nodes, nativeCanvasDrawing: true, creative: set.creative }
+}
+
+// The deck Present plays for the overview, made without an agent: the app's own composer over the slate's notes.
+function overviewDeck(title, slate) {
+  const { layout } = sanitizeLayout(storedSlateLayout(slate))
+  const made = deckRecord({ layout, direction: null, name: title, scenes: [] })
+  return { name: title, description: '', showNarrative: false, viewpoints: made.viewpoints, direction: made.direction, style: made.style, presentationData: layout }
+}
+
+const pathStep = (step) => ({
+  stepId: step.stepId, kind: step.kind, title: step.title,
+  ...(step.parentStepId && { parentStepId: step.parentStepId }),
+  ...(step.required === false && { required: false }),
+  ...(step.kind === 'check' && step.passMark !== undefined && { passMark: step.passMark }),
+  ...(step.kind === 'exercise' && { exercise: { format: step.exercise.template, minPeople: step.exercise.minPeople ?? 2, mode: step.exercise.mode || 'live' } }),
+})
+
+/** An entry's library content and its secrets. Throws when the course would not pass its own checks. */
+export function coursePackContent(entry) {
+  const steps = {}
+  const secrets = { keys: {}, exercises: {} }
+  for (const step of entry.steps) {
+    const own = { ...(step.when && { when: step.when }), ...(step.facts?.length && { facts: step.facts.map(({ id, text, source }) => ({ id, text, source })) }) }
+    if (step.kind === 'read') {
+      Object.assign(own, readSlate(entry, step))
+    } else if (step.kind === 'present') {
+      Object.assign(own, overviewSlate(entry, step))
+      own.deck = overviewDeck(step.title, own.slate)
+    } else if (step.kind === 'check') {
+      const { workshop, keys } = buildQuizBoard({ title: step.title, mode: 'graded', questions: step.questions.map(({ factId: _f, ...question }) => question) })
+      own.slate = boardSlate(step.title, workshop)
+      secrets.keys[step.stepId] = keys
+    } else {
+      const { template, title, prompt, roles = [], injects = [] } = step.exercise
+      const board = buildExerciseBoard(template, { title, roles })
+      own.slate = boardSlate(step.title, board, draw(step.title, [note(`${step.stepId}-prompt`, prompt, { x: 40, y: 40, width: 700, height: 160 })]).nodes, BELOW_NOTE)
+      secrets.exercises[step.stepId] = { template, title, prompt, roles: [...roles], injects: injects.map((text, i) => ({ id: `i${i + 1}`, text })) }
+    }
+    if (own.drills && !Object.keys(own.drills).length) delete own.drills
+    steps[step.stepId] = own
+  }
+  // the record as the course's own check reads it (each step's slate stands in by its stepId)
+  const course = cleanCourse({ ...entry.course, path: entry.steps.map((step) => ({ ...pathStep(step), slateId: step.stepId })) })
+  const record = {
+    title: course.title, summary: course.summary, level: course.level, minutes: course.minutes, completion: { passMark: course.completion.passMark },
+    badge: course.badge, recertMonths: course.recertMonths, path: entry.steps.map(pathStep),
+  }
+  const cover = entry.steps.find((step) => step.kind === 'present') || entry.steps[0]
+  return { content: { kind: 'course', course: record, steps, slate: steps[cover.stepId].slate }, secrets }
+}
+
+const versionHash = (content, secrets) => createHash('sha256').update(contentHash(content)).update(JSON.stringify(secrets)).digest('hex')
+
+/**
+ * Seed or refresh the library's courses. → { created, updated, unchanged, unpublished, skipped } (ids).
+ * deps: items, versions, events, secrets (collections), newId, now (ms), courses (defaults to LIBRARY_COURSES).
+ */
+export async function seedCoursePack({ items, versions, events, secrets, newId, now = Date.now, courses = LIBRARY_COURSES }) {
+  const report = { created: [], updated: [], unchanged: [], unpublished: [], skipped: [] }
+  const at = () => new Date(now())
+  const ids = new Set()
+  for (const [index, entry] of courses.entries()) {
+    const _id = COURSE_PACK_PREFIX + entry.slug
+    ids.add(_id)
+    const { content, secrets: hidden } = coursePackContent(entry)
+    const sizeBytes = checkSize(content)
+    const hash = versionHash(content, hidden)
+    const meta = { title: entry.title, summary: entry.summary, description: entry.description, synonyms: [] }
+    const fields = {
+      kind: 'course', origin: 'builtin', slug: entry.slug, title: entry.title, summary: entry.summary, description: entry.description, synonyms: [],
+      categoryLocked: false, authorId: null, authorName: BUILTIN_AUTHOR, status: 'published', reviewStatus: null,
+      license: LIBRARY_LICENSE, catalogOrder: index, preview: previewOf(content),
+    }
+    // a slug is unique: one another item already holds is left to it
+    const holder = await items.findOne({ slug: entry.slug })
+    if (holder && holder._id !== _id) {
+      report.skipped.push(_id)
+      continue
+    }
+    const existing = await items.findOne({ _id })
+    const current = existing?.publishedVersion ? await versions.findOne({ itemId: _id, n: existing.publishedVersion }) : null
+    if (existing && current?.contentHash === hash && existing.status === 'published' &&
+      ['title', 'summary', 'description'].every((field) => existing[field] === meta[field])) {
+      report.unchanged.push(_id)
+      continue
+    }
+    const n = current?.contentHash === hash ? existing.publishedVersion : (existing?.versionCount || 0) + 1
+    if (n !== existing?.publishedVersion) {
+      // the answers first: a version is never published before its answers are kept
+      await secrets.updateOne({ _id: `${_id}:${n}` }, { $set: { itemId: _id, n, ...structuredClone(hidden), updatedAt: at() } }, { upsert: true })
+      await versions.insertOne({ _id: `${_id}:${n}`, itemId: _id, n, source: 'builtin', createdAt: at(), createdBy: null, meta, content, contentHash: hash, sizeBytes })
+    }
+    if (!existing) {
+      await items.insertOne({ _id, ...fields, provenance: {}, versionCount: 1, publishedVersion: 1, publishedAt: at(), counts: { copies: 0, adds: 0, branches: 0 }, popularity: 0, createdAt: at(), updatedAt: at() })
+      await events.insertOne({ _id: newId(), itemId: _id, at: at(), actor: SYSTEM, type: 'created', version: 1 })
+      report.created.push(_id)
+      continue
+    }
+    const set = { ...fields, updatedAt: at() }
+    if (n !== existing.publishedVersion) {
+      Object.assign(set, { versionCount: n, publishedVersion: n, publishedAt: existing.publishedAt ?? at() })
+      await events.insertOne({ _id: newId(), itemId: _id, at: at(), actor: SYSTEM, type: 'approved', version: n, message: 'Updated with Slatebox.' })
+    }
+    await items.updateOne({ _id }, { $set: set })
+    report.updated.push(_id)
+  }
+  const stale = await items.find({ origin: 'builtin', kind: 'course', status: 'published' }).toArray()
+  for (const item of stale) {
+    if (ids.has(item._id)) continue
+    await items.updateOne({ _id: item._id }, { $set: { status: 'unpublished', updatedAt: at() } })
+    await events.insertOne({ _id: newId(), itemId: item._id, at: at(), actor: SYSTEM, type: 'unpublished', message: 'No longer part of Slatebox.' })
+    report.unpublished.push(item._id)
+  }
+  return report
+}
+
+/** What Preview tells about a course: its record and path, nothing made. */
+export const coursePreview = (content) => {
+  const { course } = content
+  return {
+    title: course.title, summary: course.summary, level: course.level, minutes: course.minutes, badge: course.badge, recertMonths: course.recertMonths,
+    path: course.path.map((step) => ({ stepId: step.stepId, kind: step.kind, title: step.title, ...(step.parentStepId && { parentStepId: step.parentStepId }), ...(step.required === false && { required: false }) })),
+  }
+}
+
+/**
+ * library.fork for a course.
+ *   projectsCore     caller, create (a project), createSlate (with content), remove
+ *   courses          server/learn/courses.mjs (setCourse, publish)
+ *   keys             the key store; buildStore  the learnBuild collection; secrets  the course pack's answers
+ *   slateIO          server/learn/slate-io.mjs (linkNotes, setParent, remove)
+ *   copyPresentation (deck, { shareId, sourceShareId, user, now })  the overview's deck as the person's own
+ *   loadUser(userId) → the user as copyPresentation takes it
+ */
+export function createCourseStarter({ projectsCore, courses, keys, buildStore, secrets, slateIO, copyPresentation = null, loadUser, appOrigin = () => '', now = () => Date.now() }) {
+  const linkTo = (shareId) => new URL(`/canvas/${shareId}`, appOrigin()).href
+
+  async function start(principal, { item, version, name }) {
+    if (!principal?.userId || principal.kind === 'guest') throw fail(403, 'sign_in_to_use', 'Sign up to start a course in your own drive. Preview it first if you like.')
+    // starting one makes a project: an agent's token needs projects:write too (library.fork itself asks only slates:write)
+    if (principal.kind === 'agent' && !principal.scopes?.includes('projects:write'))
+      throw fail(403, 'insufficient_scope', 'Starting a course makes a project. This access token needs the projects:write scope.', { requiredScope: 'projects:write' })
+    const who = await projectsCore.caller(principal)
+    if (who.user?.isAnonymous) throw fail(403, 'sign_in_to_use', 'Sign up to start a course in your own drive. Preview it first if you like.')
+    const content = version.content
+    const hidden = await secrets.findOne({ _id: `${item._id}:${version.n}` })
+    if (content?.kind !== 'course' || !hidden) throw fail(409, 'course_unavailable', 'This course can’t be started just now. Try again in a moment.')
+    const origin = { itemId: item._id, version: version.n, kind: 'course', title: item.title, ...(item.authorName && { authorName: item.authorName }) }
+    const made = await projectsCore.create(principal, { name: (name || content.course.title).slice(0, 120) })
+    const projectId = made.projectId
+    const slates = {}
+    try {
+      for (const step of content.course.path) {
+        const own = content.steps[step.stepId]
+        const slate = structuredClone(own.slate)
+        slate.options = { ...slate.options, name: step.title }
+        const out = await projectsCore.createSlate(principal, projectId, { name: step.title, source: 'library', content: { ...slate, libraryOrigin: origin } })
+        slates[step.stepId] = { _id: out.slateId, shareId: out.shareId, revision: out.revision, projectId }
+      }
+      for (const step of content.course.path) {
+        const own = content.steps[step.stepId]
+        const slate = slates[step.stepId]
+        if (own.drills) await slateIO.linkNotes(principal, slate, Object.fromEntries(Object.entries(own.drills).map(([nodeId, kid]) => [nodeId, linkTo(slates[kid].shareId)])))
+        if (step.parentStepId) await slateIO.setParent(slate.shareId, slates[step.parentStepId].shareId)
+        if (hidden.keys?.[step.stepId]) await keys.set(slate._id, 'main', hidden.keys[step.stepId], { by: principal.userId })
+        if (own.deck && copyPresentation) {
+          const user = await loadUser(principal.userId)
+          await copyPresentation({ ...structuredClone(own.deck), isPublished: false, isPublic: false, libraryCopy: true }, { shareId: slate.shareId, sourceShareId: null, user, now: now() })
+        }
+      }
+      // each step's goal, facts, date and exercise, as the course builder keeps them (the review and the exercises read them)
+      const kept = {}
+      for (const step of content.course.path) {
+        const own = content.steps[step.stepId]
+        const exercise = hidden.exercises?.[step.stepId]
+        kept[step.stepId] = { goal: '', facts: structuredClone(own.facts || []), ...(own.when && { when: own.when }), ...(exercise && { exercise: structuredClone(exercise) }), fromLibrary: item._id }
+      }
+      await buildStore.insertOne({ _id: projectId, steps: kept, rev: 1, updatedAt: new Date(now()) })
+      const { path, ...record } = content.course
+      await courses.setCourse(principal, { projectId, course: { ...record, path: path.map((step) => ({ ...step, slateId: slates[step.stepId]._id })) } })
+      await courses.publish(principal, { projectId })
+    } catch (error) {
+      // nothing is left half made: the slates made for it, then the project
+      for (const slate of Object.values(slates)) await slateIO.remove(principal, slate).catch(() => null)
+      await projectsCore.remove(principal, projectId).catch(() => null)
+      throw error
+    }
+    const first = content.course.path[0]
+    return { shareId: slates[first.stepId].shareId, projectId, name: content.course.title }
+  }
+
+  return {
+    preview: (principal, { version }) => ({ shareId: null, name: version.content.course.title, course: coursePreview(version.content) }),
+    start,
+  }
+}

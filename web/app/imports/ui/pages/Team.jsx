@@ -16,6 +16,7 @@ import { Organizations } from '../../api/common/models'
 import CONSTANTS from '../../api/common/constants'
 import { registrationDetails } from '../jotai/atoms'
 import { multiTeamHere } from '../components/teams/TeamSwitcher'
+import { educationActive } from '../../api/education/entitlement.mjs'
 
 export default function Team() {
   const setRegistrationDetails = useSetAtom(registrationDetails)
@@ -23,7 +24,7 @@ export default function Team() {
   const user = useTracker(() => Meteor.user())
   // the account's team field comes with users.me (the same subscription InitSubscriptions holds)
   const meReady = useTracker(() => Boolean(Meteor.userId()) && Meteor.subscribe(CONSTANTS.publications.users.me).ready())
-  const orgNameType = user?.isEducationCertified ? 'Classroom' : 'Team'
+  const orgNameType = educationActive(user?.education) ? 'Classroom' : 'Team'
   const lower = orgNameType.toLowerCase()
 
   // the shared page layout: full width, the same edges as every other page

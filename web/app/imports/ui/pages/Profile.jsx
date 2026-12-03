@@ -27,6 +27,9 @@ import PhoneDevices from '../components/profile/PhoneDevices'
 import AISettings from '../components/profile/AISettings'
 import AboutYou from '../components/profile/AboutYou'
 import SignInSettings from '../components/profile/SignInSettings'
+import EducationPane from '../components/profile/EducationPane'
+import Chip from '@mui/material/Chip'
+import { educationActive } from '../../api/education/entitlement.mjs'
 import { enterpriseState } from '../../api/common/edition.mjs'
 import { adminLinksFor } from '../../api/common/server-admin.mjs'
 import useServerAdmin from '../common/useServerAdmin'
@@ -41,7 +44,9 @@ const BASE_DAILY_URL = Meteor.settings.public.dailyBaseUrl
 // /profile?tab=sign-in opens Sign-in (passkeys and the password; the passkey notice email links there).
 // /profile?tab=devices opens Devices (phones signed in with the Slatebox phone app, and the QR code that pairs one).
 const metered = Meteor.settings.public.metered === true
-const TABS = { profile: 1, about: 'about', 'sign-in': 'sign-in', devices: 'devices', developer: 4, ai: 'ai', ...(metered ? { credits: 'credits', free: 'credits' } : {}) }
+const EDUCATION_BADGE = 'Education'
+// /profile?tab=education opens Education (free Slatebox Pro for teachers and staff), on Slatebox Cloud.
+const TABS = { profile: 1, about: 'about', 'sign-in': 'sign-in', devices: 'devices', developer: 4, ai: 'ai', ...(metered ? { credits: 'credits', free: 'credits', education: 'education' } : {}) }
 
 export default function Profile() {
   const theme = useTheme()
@@ -177,21 +182,6 @@ export default function Profile() {
     })
   }
 
-  const handleCertifyForEducation = async () => {
-    if (!Meteor.user().requestingEducationCertification) {
-      await Meteor.callAsync(
-        CONSTANTS.methods.users.requestEducationCertification
-      )
-    } else {
-      setMessage({
-        visible: true,
-        text: `You have already requested certification.`,
-        severity: 'error',
-        autoHide: 60000,
-      })
-    }
-  }
-
   const handleAccountDeletion = async () => {
     if (!Meteor.user().orgId) {
       const deleteTitle = `Confirm Account Removal`
@@ -259,7 +249,7 @@ export default function Profile() {
   // one column, three fields wide enough to read and no wider
   const field = { maxWidth: 480 }
   return (
-    <AppPage title={user ? t('profile.header') : null}>
+    <AppPage title={user ? t('profile.header') : null} actions={user && educationActive(user.education) ? <Chip label={EDUCATION_BADGE} color="secondary" variant="outlined" data-education-badge="" /> : null}>
       {user && (
         <>
           <AccountTabs value={tabValue} onChange={changeTab}>
@@ -268,6 +258,7 @@ export default function Profile() {
             <Tab label="About you" value="about" id="scrollable-auto-tab-about" aria-controls="scrollable-auto-tabpanel-about" />
             <Tab label="Sign-in" value="sign-in" id="scrollable-auto-tab-sign-in" aria-controls="scrollable-auto-tabpanel-sign-in" />
             {metered && <Tab label="Credits" value="credits" id="scrollable-auto-tab-credits" aria-controls="scrollable-auto-tabpanel-credits" />}
+            {metered && <Tab label="Education" value="education" id="scrollable-auto-tab-education" aria-controls="scrollable-auto-tabpanel-education" />}
             <Tab label="Models" value="ai" id="scrollable-auto-tab-ai" aria-controls="scrollable-auto-tabpanel-ai" />
             <Tab label="Devices" value="devices" id="scrollable-auto-tab-devices" aria-controls="scrollable-auto-tabpanel-devices" />
             <Tab label="Developer" value={4} id="scrollable-auto-tab-4" aria-controls="scrollable-auto-tabpanel-4" />
@@ -312,41 +303,6 @@ export default function Profile() {
                 <FinePrint>{t('profile.reVerificationNote')}</FinePrint>
               </AccountSection>
 
-
-              {user && !user.isEducationCertified ? (
-                <AccountSection title="Education Certification">
-                  <Typography>
-                    {user.requestingEducationCertification ? (
-                      <>
-                        {t('profile.alreadyRequestedEducationCertification')}
-                      </>
-                    ) : (
-                      <>{t('profile.requestEducationCertification')}</>
-                    )}
-                  </Typography>
-                  {!user.requestingEducationCertification && (
-                    <AccountActions>
-                      <Button
-                        onClick={handleCertifyForEducation}
-                        variant="outlined"
-                        color="secondary"
-                      >
-                        Request Education Certification &rarr;
-                      </Button>
-                    </AccountActions>
-                  )}
-                </AccountSection>
-              ) : (
-                <AccountSection title="Education Certification">
-                  <Typography>
-                    {user.requestingEducationCertification ? (
-                      <>{t('profile.alreadyRequestedEducationCertified')}</>
-                    ) : (
-                      <>{t('profile.alreadyEducationCertified')}</>
-                    )}
-                  </Typography>
-                </AccountSection>
-              )}
 
               {user && !user?.orgId ? (
                 <AccountSection>
@@ -498,6 +454,11 @@ export default function Profile() {
               />
             </AccountPanel>
           </TabPanel>
+          {metered && (
+            <TabPanel value={tabValue} index="education">
+              <EducationPane />
+            </TabPanel>
+          )}
           <TabPanel value={tabValue} index="about">
             <AboutYou />
           </TabPanel>

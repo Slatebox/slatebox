@@ -577,7 +577,7 @@ test('build your own recipe: describe first in the wizard, chat and the slate me
   assert.match(routes, /<Route path="\/recipes\/new" element=\{<RecipeNewRedirect \/>\} \/>/, 'older links still land in the wizard')
   // the library's recipe face and its tab
   const { kindTabsFor, previewLabel, recipeFace, recipeTrigger } = await import('../web/app/imports/ui/components/library/gallery/galleryCopy.mjs')
-  assert.deepEqual(kindTabsFor().map((t) => t.id), [null, 'component', 'slate', 'presentation'])
+  assert.deepEqual(kindTabsFor().map((t) => t.id), [null, 'component', 'slate', 'presentation', 'course'])
   assert.equal(kindTabsFor({ recipes: true }).at(-1).label, 'Recipes')
   assert.equal(recipeFace({ preview: { integrations: ['linear', 'slack'], lines: ['Mondays 9:00', 'Open issues in Linear in Web', 'A Triage board, in lanes by status on a new slate, "Bugs"', 'The link to #eng in Slack. It asks you first'] } }), 'Reads Linear · Keeps a Triage board, in lanes by status · Posts to Slack (asks first)')
   // the card's header says when the recipe repeats (beside the cycle icon), never "Built into Slatebox"

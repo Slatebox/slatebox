@@ -1,0 +1,329 @@
+// The courses Slatebox puts in the library (Slatebox Learn U6): AI from 2010 to 2026 and Security awareness basics.
+// Their seed content is checked as a course (checkCourse, sources on every fact, answers kept apart from every slate, no
+// all-caps placeholder words), the library's startup seed publishes both with their answers in their own store, and
+// Preview, Start course and passing a knowledge check work end to end through the real library core, projects core,
+// learn stores, slate save core and engine over in-memory stores.
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { readFileSync } from 'node:fs'
+import { LIBRARY_COURSES } from '../web/app/imports/api/common/learn/library-courses/index.mjs'
+import { COURSE_PACK_PREFIX, coursePackContent, createCourseStarter, factNoteText, seedCoursePack } from '../web/app/server/learn/course-pack.mjs'
+import { checkCourse, cleanCourse, COURSE_LIMITS } from '../web/app/imports/api/common/learn/course-model.mjs'
+import { cleanSource, STEP_MINUTES } from '../web/app/imports/api/common/learn/course-build.mjs'
+import { LIBRARY_LIMITS } from '../web/app/imports/api/common/library-model.mjs'
+import { capsPlaceholders } from '../web/app/server/ai-control/lint.mjs'
+import { coursePreviewFacts } from '../web/app/imports/ui/components/library/gallery/galleryCopy.mjs'
+import { libraryCollection, makeLibrary } from './library-test-stores.mjs'
+import { learnWorld } from './learn-build-world.mjs'
+
+const AI = 'ai-2010-2026'
+const SECURITY = 'security-awareness'
+const entryOf = (slug) => LIBRARY_COURSES.find((entry) => entry.slug === slug)
+const factsOf = (entry) => entry.steps.flatMap((step) => step.facts || [])
+const boardOf = (slate) => slate.creative?.model?.workshop
+// Acronyms the courses name on purpose (agencies, models, a contest); anything else in capitals is a placeholder.
+const NAMED = new Set(['CISA', 'NIST', 'NCSC', 'MFA', 'IBM', 'GAN', 'GPT', 'GPT-1', 'GPT-2', 'GPT-3', 'GPT-4', 'BERT', 'CASP14'])
+const textsOf = (value, out = []) => {
+  if (typeof value === 'string') out.push(value)
+  else if (Array.isArray(value)) value.forEach((item) => textsOf(item, out))
+  else if (value && typeof value === 'object') Object.values(value).forEach((item) => textsOf(item, out))
+  return out
+}
+
+/** The placements that answer every question of a quiz board right, from its answers. */
+function rightPlacements(workshop, keys) {
+  const placements = []
+  for (const [i, question] of workshop.quiz.questions.entries()) {
+    const key = keys[`k-${question.qid}`]
+    if (key.lane) placements.push({ cardId: question.cards[0], laneId: key.lane, index: 0 })
+    else if (key.lanes) key.lanes.forEach((laneId, j) => placements.push({ cardId: question.cards[j], laneId, index: 0 }))
+    else if (key.order) key.order.forEach((cardId, j) => placements.push({ cardId, laneId: question.lanes[j], index: 0 }))
+    else Object.entries(key.pairs).forEach(([cardId, laneId]) => placements.push({ cardId, laneId, index: 0 }))
+    assert.ok(i < 12)
+  }
+  return placements
+}
+
+// ---- the seed content ------------------------------------------------------------------------------------------
+
+test('both courses pass checkCourse: every step\'s slate stands in, every check has a quiz board with every answer kept', () => {
+  assert.deepEqual(LIBRARY_COURSES.map((entry) => entry.slug), [AI, SECURITY])
+  for (const entry of LIBRARY_COURSES) {
+    const { content, secrets } = coursePackContent(entry)
+    const course = cleanCourse({ ...content.course, path: content.course.path.map((step) => ({ ...step, slateId: step.stepId })) })
+    const slateFacts = {}
+    const keyFacts = {}
+    for (const step of course.path) {
+      const board = boardOf(content.steps[step.stepId].slate)
+      const refs = board?.quiz ? board.behaviour.rules.find((rule) => rule.kind === 'answer').questions.map((q) => q.keyRef) : null
+      slateFacts[step.stepId] = { inProject: true, checks: refs ? { main: refs } : {} }
+      if (secrets.keys[step.stepId]) keyFacts[step.stepId] = { main: Object.keys(secrets.keys[step.stepId]) }
+    }
+    const checked = checkCourse(course, slateFacts, keyFacts)
+    assert.deepEqual(checked.problems, [], entry.slug)
+    assert.ok(course.path.length <= COURSE_LIMITS.steps)
+    // the minutes the course says fit what its steps take (review_course's rule)
+    const need = course.path.reduce((sum, step) => sum + STEP_MINUTES[step.kind], 0)
+    assert.ok(need <= course.minutes * 1.5 && need >= course.minutes * 0.5, `${entry.slug}: ${need} of ${course.minutes} minutes`)
+    // the library's own limits, and the version fits in one library version
+    assert.ok(entry.title.length <= LIBRARY_LIMITS.title && entry.summary.length <= LIBRARY_LIMITS.summary && entry.description.length <= LIBRARY_LIMITS.description, entry.slug)
+    assert.ok(JSON.stringify(content).length < LIBRARY_LIMITS.versionBytes / 4, entry.slug + ' stays small')
+  }
+})
+
+test('the AI course: an overview deck, a drill-in per moment in date order, a check per era, a badge and a retro', () => {
+  const entry = entryOf(AI)
+  const { content, secrets } = coursePackContent(entry)
+  const path = content.course.path
+  const moments = path.filter((step) => step.parentStepId === 'overview')
+  assert.equal(path[0].kind, 'present')
+  assert.equal(moments.length, 19)
+  assert.ok(moments.every((step) => step.kind === 'read'))
+  const whens = moments.map((step) => content.steps[step.stepId].when)
+  assert.deepEqual(whens, [...whens].sort(), 'the moments are in date order')
+  assert.equal(whens[0], '2010')
+  assert.deepEqual(path.filter((step) => step.kind === 'check').map((step) => step.stepId), ['check-era-1', 'check-era-2', 'check-era-3'])
+  // each era's check comes after that era's last moment and before the next era's first
+  const order = path.map((step) => step.stepId)
+  assert.ok(order.indexOf('check-era-1') > order.indexOf('alphago') && order.indexOf('check-era-1') < order.indexOf('transformer'))
+  assert.ok(order.indexOf('check-era-2') > order.indexOf('anthropic') && order.indexOf('check-era-2') < order.indexOf('chatgpt'))
+  assert.deepEqual(path.at(-1), { stepId: 'retro', kind: 'exercise', title: 'Retro: what this means for us', required: false, exercise: { format: 'retro', minPeople: 2, mode: 'async' } })
+  assert.equal(content.course.badge.name, 'AI history: 2010 to 2026')
+  // the overview links every moment with a "›" note, and its deck plays its notes
+  const overview = content.steps.overview
+  assert.deepEqual(Object.values(overview.drills).sort(), moments.map((step) => step.stepId).sort())
+  for (const id of Object.keys(overview.drills)) assert.match(overview.slate.nodes.find((node) => node.options.id === id).options.text, /› *$/)
+  assert.ok(overview.deck.viewpoints.length >= 2)
+  assert.deepEqual(content.slate, overview.slate, 'the library card shows the overview')
+  assert.equal(secrets.exercises.retro.template, 'retro')
+})
+
+test('the security course: five lessons each followed by a check, a tabletop with injects, a badge that lapses after 12 months', () => {
+  const { content, secrets } = coursePackContent(entryOf(SECURITY))
+  const path = content.course.path
+  assert.deepEqual(path.map((step) => step.kind), ['read', 'check', 'read', 'check', 'read', 'check', 'read', 'check', 'read', 'check', 'exercise'])
+  assert.deepEqual(path.filter((step) => step.kind === 'read').map((step) => step.stepId), ['phishing', 'passwords-mfa', 'social-engineering', 'data-handling', 'incident-reporting'])
+  assert.equal(content.course.recertMonths, 12)
+  assert.equal(content.course.badge.name, 'Security awareness')
+  assert.equal(secrets.exercises.tabletop.template, 'incident-tabletop')
+  assert.equal(secrets.exercises.tabletop.injects.length, 4)
+  // sources from CISA, NIST and the NCSC
+  const hosts = new Set(factsOf(entryOf(SECURITY)).map((fact) => new URL(fact.source).hostname))
+  assert.deepEqual([...hosts].sort(), ['csrc.nist.gov', 'pages.nist.gov', 'www.cisa.gov', 'www.ncsc.gov.uk'])
+})
+
+test('every fact has an http(s) source, sits on its step\'s slate as a note that names and opens it, and no other lesson note states a year', () => {
+  for (const entry of LIBRARY_COURSES) {
+    const { content } = coursePackContent(entry)
+    const ids = new Set()
+    for (const step of entry.steps) {
+      for (const fact of step.facts || []) {
+        assert.ok(!ids.has(fact.id), fact.id + ' is unique')
+        ids.add(fact.id)
+        assert.equal(cleanSource(fact.source), fact.source, fact.id)
+        assert.match(fact.source, /^https:\/\//, fact.id)
+        assert.ok(typeof fact.check === 'string' && fact.check.length >= 12, fact.id + ': a phrase copied from its page')
+        const shown = content.steps[step.stepId].slate.nodes.find((node) => node.options.text === factNoteText(fact))
+        assert.ok(shown, fact.id + ' is on the slate')
+        assert.equal(shown.options.link?.data, fact.source, fact.id + ' opens its source')
+      }
+      if (step.kind !== 'read') continue
+      for (const node of content.steps[step.stepId].slate.nodes) {
+        const fact = (step.facts || []).some((item) => node.options.text === factNoteText(item))
+        if (!fact) assert.doesNotMatch(node.options.text, /\b(19|20)\d\d\b/, `${entry.slug} ${step.stepId}: a dated sentence is a fact with a source`)
+      }
+    }
+    // every moment the overview links has at least one fact with a source
+    for (const step of entry.steps.filter((item) => item.parentStepId)) assert.ok(step.facts?.length, step.stepId + ' has sourced facts')
+  }
+})
+
+test('every check question tests a lesson fact with a source, and every answer is in the answers store, never in the library content', () => {
+  for (const entry of LIBRARY_COURSES) {
+    const facts = new Map(factsOf(entry).map((fact) => [fact.id, fact]))
+    const { content, secrets } = coursePackContent(entry)
+    for (const step of entry.steps.filter((item) => item.kind === 'check')) {
+      for (const question of step.questions) assert.ok(facts.get(question.factId)?.source, `${step.stepId}: "${question.prompt}" cites a fact with a source`)
+      const board = boardOf(content.steps[step.stepId].slate)
+      assert.equal(board.quiz.mode, 'graded')
+      const rule = board.behaviour.rules.find((item) => item.kind === 'answer')
+      assert.deepEqual(rule.questions.map((q) => q.keyRef).sort(), Object.keys(secrets.keys[step.stepId]).sort())
+      for (const question of rule.questions) assert.deepEqual(Object.keys(question).filter((key) => !['qid', 'type', 'keyRef', 'explain'].includes(key)), [], 'a rule names where the answer is kept, never the answer')
+      assert.ok(board.cards.every((card) => card.laneId === 'answers'), 'every answer chip starts in the tray')
+    }
+    // nothing of the answers or the injects is in what the library publishes
+    const published = JSON.stringify(content)
+    assert.doesNotMatch(published, /"(keys|pairs|injects)":|"order":\[/)
+    for (const exercise of Object.values(secrets.exercises)) for (const inject of exercise.injects) assert.ok(!published.includes(inject.text), 'an inject stays on the server')
+  }
+})
+
+test('no all-caps placeholder words in anything a course says (AGENTS.md prompt-content hygiene)', () => {
+  for (const entry of LIBRARY_COURSES) {
+    const { content, secrets } = coursePackContent(entry)
+    for (const text of textsOf([entry.title, entry.summary, entry.description, content, secrets.exercises])) {
+      const found = capsPlaceholders(text).filter((token) => !NAMED.has(token))
+      assert.deepEqual(found, [], text.slice(0, 80))
+      assert.doesNotMatch(text, /\b[A-Z]{3,}(?:[ _][A-Z]{3,})+\b/, text.slice(0, 80))
+    }
+  }
+})
+
+// ---- the library's seed --------------------------------------------------------------------------------------
+
+test('the startup seed publishes both courses with their answers in their own store; seeding again changes nothing; a changed answer is a new version', async () => {
+  const stores = { items: libraryCollection(), versions: libraryCollection(), events: libraryCollection(), secrets: libraryCollection() }
+  let n = 0
+  const newId = () => 'e' + ++n
+  const first = await seedCoursePack({ ...stores, newId })
+  assert.deepEqual(first.created, [COURSE_PACK_PREFIX + AI, COURSE_PACK_PREFIX + SECURITY])
+  for (const item of stores.items.docs) {
+    assert.deepEqual([item.kind, item.origin, item.status, item.authorName, item.publishedVersion], ['course', 'builtin', 'published', 'Slatebox', 1])
+    assert.equal(item.preview.kind, 'course')
+    const version = stores.versions.docs.find((row) => row.itemId === item._id)
+    const kept = stores.secrets.docs.find((row) => row._id === `${item._id}:1`)
+    assert.ok(Object.keys(kept.keys).length >= 3, 'every check\'s answers')
+    assert.doesNotMatch(JSON.stringify(version), /"keys":|"injects":/)
+  }
+  const again = await seedCoursePack({ ...stores, newId })
+  assert.deepEqual([again.created, again.updated, again.unchanged.length], [[], [], 2])
+  // an answer changed (the course's words the same): a new version, and its answers kept beside it
+  const entry = structuredClone(entryOf(SECURITY))
+  entry.steps.find((step) => step.stepId === 'check-phishing').questions[1].answer = true
+  const changed = await seedCoursePack({ ...stores, newId, courses: [entryOf(AI), entry] })
+  assert.deepEqual(changed.updated, [COURSE_PACK_PREFIX + SECURITY])
+  assert.equal(stores.items.docs.find((item) => item.slug === SECURITY).publishedVersion, 2)
+  assert.ok(stores.secrets.docs.find((row) => row._id === `${COURSE_PACK_PREFIX}${SECURITY}:2`))
+  // a course gone from the list is unpublished, never deleted
+  const gone = await seedCoursePack({ ...stores, newId, courses: [entryOf(AI)] })
+  assert.deepEqual(gone.unpublished, [COURSE_PACK_PREFIX + SECURITY])
+})
+
+test('the app seeds the courses at every start, and the library\'s Start course is wired to the learn code', () => {
+  const startup = readFileSync(new URL('../web/app/server/startup.js', import.meta.url), 'utf8')
+  assert.match(startup, /seedLibraryCourses\(\)/)
+  const learnMeteor = readFileSync(new URL('../web/app/server/learn/meteor.js', import.meta.url), 'utf8')
+  assert.match(learnMeteor, /export const seedLibraryCourses = \(\) => seedCoursePack\(/)
+  assert.match(learnMeteor, /setLibraryCourses\(createCourseStarter\(/)
+  assert.match(readFileSync(new URL('../web/app/server/actions/mount.js', import.meta.url), 'utf8'), /learn\.connectLibrary\(/)
+  assert.match(readFileSync(new URL('../web/app/server/library/meteor.js', import.meta.url), 'utf8'), /courses: libraryCourses/)
+})
+
+test('the library item page: a course shows its path and each step\'s picture with Back and Next, and Start course opens the new project', () => {
+  const preview = readFileSync(new URL('../web/app/imports/ui/components/library/gallery/CoursePreview.jsx', import.meta.url), 'utf8')
+  assert.match(preview, /Step \{at \+ 1\} of \{path\.length\}/)
+  assert.match(preview, /data-course-back/)
+  assert.match(preview, /data-course-next/)
+  assert.match(preview, /<LibraryStill/)
+  assert.doesNotMatch(preview, /libraryApi\.fork/, 'the preview makes nothing')
+  const page = readFileSync(new URL('../web/app/imports/ui/pages/LibraryItem.jsx', import.meta.url), 'utf8')
+  assert.match(page, /item\?\.kind === 'course' && <CoursePreview/)
+  assert.match(page, /made\.projectId \? `\/projects\/\$\{made\.projectId\}`/)
+  assert.equal(coursePreviewFacts({ minutes: 50, recertMonths: 12, badge: { name: 'Security awareness' }, path: [{ kind: 'read' }, { kind: 'check' }] }).line, 'About 50 minutes · 2 steps · 1 knowledge check · taken again every 12 months')
+})
+
+// ---- Preview, Start course and a passed check ----------------------------------------------------------------
+
+async function courseWorld() {
+  const t = await learnWorld()
+  const secrets = libraryCollection()
+  const decks = []
+  const starter = createCourseStarter({
+    projectsCore: t.w.core, courses: t.learn.courses, keys: t.learn.keys, buildStore: t.buildStore, secrets, slateIO: t.slateIO,
+    copyPresentation: async (deck, where) => { decks.push({ deck, ...where }) },
+    loadUser: async (userId) => ({ _id: userId, orgId: null }),
+    appOrigin: () => 'https://app.example',
+  })
+  // the canvas's own rule, as far as these tests need it: a slate's owner reads and edits it
+  t.deps.resolveSlateForUser = async (shareId, userId) => {
+    const slate = await t.w.slates.findOne({ shareId })
+    if (!slate) return null
+    return { slate, canRead: slate.userId === userId, canEdit: slate.userId === userId }
+  }
+  const lib = makeLibrary({ slates: t.w.slates, saveCore: t.saveCore, seed: false, courses: () => starter })
+  await seedCoursePack({ items: lib.items, versions: lib.versions, events: lib.events, secrets, newId: () => 'ev' + Math.random().toString(36).slice(2) })
+  return { t, lib, decks, secrets }
+}
+
+test('Preview shows the path and makes nothing; a guest is asked to sign up; Start course makes the person\'s own published course', async () => {
+  const { t, lib, decks } = await courseWorld()
+  const before = { projects: t.w.projects.docs().length, slates: t.w.slates.docs().length }
+  const preview = await lib.library.fork(t.person('ana'), { itemId: COURSE_PACK_PREFIX + AI }, { mode: 'preview' })
+  assert.equal(preview.shareId, null)
+  assert.equal(preview.course.path.length, 24)
+  assert.equal(preview.course.title, 'AI from 2010 to 2026')
+  assert.equal(coursePreviewFacts(preview.course).line, 'About 2 hours · 24 steps · 3 knowledge checks')
+  assert.deepEqual({ projects: t.w.projects.docs().length, slates: t.w.slates.docs().length }, before, 'a preview makes nothing')
+  await assert.rejects(lib.library.fork(t.guest('gina'), { itemId: COURSE_PACK_PREFIX + AI }), { status: 403, code: 'sign_in_to_use' })
+  assert.equal(t.w.projects.docs().length, before.projects)
+
+  const made = await lib.library.fork(t.person('ana'), { itemId: COURSE_PACK_PREFIX + AI })
+  assert.ok(made.projectId && made.shareId)
+  const drive = await t.w.projects.findOne({ _id: made.projectId })
+  assert.equal(drive.ownerId, 'ana')
+  assert.equal(drive.course.version, 1, 'published')
+  assert.equal(drive.course.path.length, 24)
+  const slates = await t.w.slates.find({ projectId: made.projectId }).toArray()
+  assert.equal(slates.length, 24, 'a slate per step, all in the project')
+  const byId = new Map(slates.map((slate) => [slate._id, slate]))
+  const stepSlate = (stepId) => byId.get(drive.course.path.find((step) => step.stepId === stepId).slateId)
+  // the overview's "›" notes open each moment's slate, and each moment's trail goes back up to the overview
+  const overview = stepSlate('overview')
+  assert.equal(overview.shareId, made.shareId, 'Start opens on the first step')
+  const linked = overview.nodes.filter((node) => node.options.link?.data?.startsWith('https://app.example/canvas/')).map((node) => node.options.link.data.split('/').pop())
+  assert.equal(linked.length, 19)
+  assert.deepEqual(new Set(linked), new Set(drive.course.path.filter((step) => step.parentStepId === 'overview').map((step) => byId.get(step.slateId).shareId)))
+  assert.equal(t.parents.get(stepSlate('alexnet').shareId), overview.shareId)
+  assert.equal(decks.length, 1)
+  assert.equal(decks[0].shareId, overview.shareId)
+  assert.equal(decks[0].deck.libraryCopy, true)
+  // the answers are in the key store and on no slate; the review (with the facts kept for it) finds nothing to fix
+  for (const step of drive.course.path.filter((item) => item.kind === 'check')) {
+    assert.equal(Object.keys((await t.learn.keys.boardKeys(step.slateId, 'main')).keys).length, 4)
+  }
+  assert.doesNotMatch(JSON.stringify(slates), /"pairs":|"order":\[|"keys":/)
+  for (const slate of slates) {
+    const rule = boardOf(slate)?.behaviour?.rules?.find((item) => item.kind === 'answer')
+    for (const question of rule?.questions || []) assert.equal('key' in question || 'lane' in question, false, 'no answer on a started slate')
+  }
+  const review = await t.run(t.person('ana'), 'learn.build.review', { projectId: made.projectId })
+  assert.deepEqual(review.items, [])
+  assert.equal(review.ok, true)
+  // an agent may start one for its person, with a token that may make projects
+  await assert.rejects(lib.library.fork(t.token('ana', ['slates:write']), { itemId: COURSE_PACK_PREFIX + SECURITY }), { status: 403, code: 'insufficient_scope' })
+  const byAgent = await lib.library.fork(t.token('ana'), { itemId: COURSE_PACK_PREFIX + SECURITY })
+  assert.equal((await t.w.projects.findOne({ _id: byAgent.projectId })).course.version, 1)
+  // the copy remembers where it came from, and counts as a use of the library item
+  assert.equal(overview.libraryOrigin.itemId, COURSE_PACK_PREFIX + AI)
+  assert.equal((await lib.items.findOne({ _id: COURSE_PACK_PREFIX + AI })).counts.copies, 1)
+})
+
+test('a learner passes a knowledge check of a started course, and the course counts it', async () => {
+  const { t, lib, secrets } = await courseWorld()
+  const made = await lib.library.fork(t.person('ana'), { itemId: COURSE_PACK_PREFIX + SECURITY })
+  const drive = await t.w.projects.findOne({ _id: made.projectId })
+  const step = drive.course.path.find((item) => item.stepId === 'check-phishing')
+  const slate = await t.w.slates.findOne({ _id: step.slateId })
+  const keys = (await secrets.findOne({ _id: `${COURSE_PACK_PREFIX}${SECURITY}:1` })).keys['check-phishing']
+  // a wrong answer first: graded on the server, never told the right one
+  const tryOne = await t.run(t.person('ana'), 'learn.startAttempt', { shareId: slate.shareId })
+  const wrong = rightPlacements(boardOf(slate), keys).map((p) => (p.cardId === 'q2-answer' ? { ...p, laneId: p.laneId === 'c1' ? 'c2' : 'c1' } : p))
+  await t.run(t.person('ana'), 'learn.answer', { shareId: slate.shareId, attemptId: tryOne.attemptId, rev: tryOne.rev, placements: wrong })
+  const missed = await t.run(t.person('ana'), 'learn.submit', { shareId: slate.shareId, attemptId: tryOne.attemptId })
+  assert.ok(missed.score < missed.max)
+  // then every answer right
+  const tryTwo = await t.run(t.person('ana'), 'learn.startAttempt', { shareId: slate.shareId })
+  assert.equal(tryTwo.n, 2)
+  await t.run(t.person('ana'), 'learn.answer', { shareId: slate.shareId, attemptId: tryTwo.attemptId, rev: tryTwo.rev, placements: rightPlacements(boardOf(slate), keys) })
+  const passed = await t.run(t.person('ana'), 'learn.submit', { shareId: slate.shareId, attemptId: tryTwo.attemptId })
+  assert.equal(passed.score, passed.max)
+  assert.ok(passed.perQuestion.every((q) => q.correct))
+  const progress = await t.run(t.person('ana'), 'learn.progress', { projectId: made.projectId })
+  const done = progress.progress.steps.find((item) => item.stepId === 'check-phishing')
+  assert.ok(done.done, 'the check step is done')
+  assert.equal(drive.course.recertMonths, 12)
+  // the tabletop's injects reached the course's build record (for its sessions), not the slate
+  const build = await t.buildStore.findOne({ _id: made.projectId })
+  assert.equal(build.steps.tabletop.exercise.injects.length, 4)
+  assert.ok(!JSON.stringify(await t.w.slates.find({ projectId: made.projectId }).toArray()).includes('a reporter asks'))
+})

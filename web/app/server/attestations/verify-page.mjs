@@ -78,8 +78,9 @@ a { color: #1f6feb; }
 .small { font-size: .9rem; opacity: .8; }
 `
 
-/** The page for a record (core.mjs get). */
-export function verifyPage(record, { nonce, appName = 'Slatebox' } = {}) {
+/** The page for a record (core.mjs get), or for a course certificate (server/learn/certificates.mjs publicRecord). */
+export function verifyPage(record, { nonce, appName = 'Slatebox', badge = '' } = {}) {
+  if (record?.kind === 'certificate') return certificatePage(record, { nonce, appName, badge })
   const chain = record.chainOk === false
     ? '<span class="badge warn">The chain of sign-offs on this slate does not check out</span>'
     : '<span class="badge good">Unbroken</span>'
@@ -130,4 +131,75 @@ ${files}
 
 export function notFoundPage({ appName = 'Slatebox' } = {}) {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>Not found · ${esc(appName)}</title><style>${STYLE}</style></head><body><main><h1>No signed-off version here</h1><p class="lead">Check the address. A record is kept for at least 24 months after it was made.</p></main></body></html>`
+}
+
+// A course certificate (Slatebox Learn): the badge, who earned it, the course and the version they took, the score,
+// when it was issued and when it lapses, whether the course's chain of certificates checks out, and what to do with it
+// (download the badge, copy the address, add it to LinkedIn). The page's one script copies the address.
+const CERT_SCRIPT = `
+const copy = document.getElementById('share')
+const said = document.getElementById('shared')
+if (copy) copy.addEventListener('click', () => {
+  const done = () => { said.textContent = 'Address copied.' }
+  if (navigator.clipboard) navigator.clipboard.writeText(document.body.dataset.url).then(done, () => { said.textContent = document.body.dataset.url })
+  else said.textContent = document.body.dataset.url
+})
+`
+const dateOnly = (iso) => new Date(iso).toLocaleDateString('en-US', { dateStyle: 'long', timeZone: 'UTC' })
+
+/** A certificate's page. badge: the badge SVG markup (certificate-render.mjs badgeSvg), drawn inline. */
+export function certificatePage(record, { nonce, appName = 'Slatebox', badge = '' } = {}) {
+  const lapsed = record.expired === true
+  const chain = record.chainOk === false
+    ? '<span class="badge warn">The chain of certificates for this course does not check out</span>'
+    : '<span class="badge good">Unbroken</span>'
+  const validity = !record.expiresAt
+    ? 'Does not lapse'
+    : lapsed
+      ? `<span class="badge warn">Lapsed on ${esc(dateOnly(record.expiresAt))}</span>`
+      : `Valid until ${esc(dateOnly(record.expiresAt))}`
+  const score = record.score?.max ? `${esc(record.score.score)} of ${esc(record.score.max)} (${esc(record.score.percent)}%)` : 'No knowledge checks in this course'
+  const rows = [
+    ['Earned by', esc(record.learner?.name)],
+    ['Course', `${esc(record.course?.title)}, version ${esc(record.course?.version)}`],
+    ['Badge', esc(record.badge?.name)],
+    record.badge?.criteria && ['What it takes', esc(record.badge.criteria)],
+    ['Score', score],
+    ['Issued', `${esc(dateOnly(record.issuedAt))} by ${esc(record.issuer)}`],
+    ['Validity', validity],
+    record.renews && ['Renews', `<a href="${esc(record.renews)}">The certificate before this one</a>`],
+    ['Record SHA-256', `<code>${esc(record.entryHash)}</code>`],
+    ['Chain', chain],
+  ].filter(Boolean)
+  const links = [
+    `<a href="${esc(record.badgeUrls?.svg)}" download>Download the badge (SVG)</a>`,
+    `<a href="${esc(record.badgeUrls?.png)}" download>Download the badge (PNG)</a>`,
+    `<a href="${esc(record.linkedInUrl)}" rel="noopener noreferrer">Add to LinkedIn</a>`,
+    `<a href="${esc(record.verifyUrl)}.json">The record as JSON</a>`,
+  ]
+  return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>${esc(record.badge?.name || record.course?.title)} · Certificate · ${esc(appName)}</title>
+<style>${STYLE}
+.seal { width: 9rem; height: 9rem; float: right; margin: 0 0 1rem 1rem; }
+.seal svg { width: 100%; height: 100%; }
+.actions { display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; align-items: center; margin: 0 0 1.5rem; }
+</style>
+</head>
+<body data-url="${esc(record.verifyUrl)}">
+<main>
+<div class="seal">${badge}</div>
+<h1>${esc(record.learner?.name)} earned ${esc(record.badge?.name || record.course?.title)}</h1>
+<p class="lead">${lapsed ? 'This certificate has lapsed: the course must be taken again to renew it.' : `A certificate for finishing a course in ${esc(appName)}.`} Anyone with this address can check it.</p>
+<dl>${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>
+<div class="actions"><button id="share" type="button">Copy the address</button>${links.join('')}<span id="shared" class="small" role="status" aria-live="polite"></span></div>
+<p class="small">The record's hash covers who earned it, the course version and its content, the score and the dates. Each certificate for this course is chained to the one before it, and the course team's activity log keeps an entry for each, so a changed or removed certificate shows here.</p>
+</main>
+<script nonce="${esc(nonce)}" data-cfasync="false">${CERT_SCRIPT}</script>
+</body>
+</html>`
 }

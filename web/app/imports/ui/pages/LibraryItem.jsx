@@ -17,6 +17,10 @@ import libraryApi from '../../api/client/library'
 import { categoryLabel } from '../../api/common/library-model.mjs'
 import LibraryStill, { rememberContent } from '../components/library/gallery/LibraryStill'
 import AddToSlateDialog from '../components/library/gallery/AddToSlateDialog'
+import CoursePreview from '../components/library/gallery/CoursePreview'
+import AddToProjectDialog, { useEditableProjects } from '../components/projects/AddToProjectDialog'
+import { canAddToProject } from '../../api/common/project-items.mjs'
+import LibraryAddOutlinedIcon from '@mui/icons-material/LibraryAddOutlined'
 import usePhoneView from '../common/usePhoneView'
 import MadeWithSlatebox from '../components/MadeWithSlatebox'
 import { recipeInstallPath } from '../../api/common/login-return.mjs'
@@ -51,6 +55,9 @@ export default function LibraryItem() {
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState(null)
   const [picking, setPicking] = useState(false)
+  // Add to project: for someone with a project they can add to (an editor or more).
+  const drives = useEditableProjects()
+  const [addingToProject, setAddingToProject] = useState(false)
   const [moves, setMoves] = useState([])
   // Use this recipe (?use=1 from older links): the recipe install wizard.
   const useAsked = new URLSearchParams(location.search).get('use') === '1'
@@ -97,7 +104,8 @@ export default function LibraryItem() {
     try {
       const made = await libraryApi.fork({ itemId: item.id, ...(target && { targetShareId: target.shareId }) })
       setPicking(false)
-      navigate(`/canvas/${made.shareId}`)
+      // a course starts as a project of the person's own: its Course tab, with the path and Start
+      navigate(made.projectId ? `/projects/${made.projectId}` : `/canvas/${made.shareId}`)
     } catch (err) {
       setFailure(forkErrorText(err))
       setBusy(false)
@@ -140,7 +148,8 @@ export default function LibraryItem() {
               </Box>
             </Box>
           )}
-          {item && item.kind !== 'recipe' && <LibraryStill itemId={item.id} content={content} title={item.title} label={previewLabel(item)} height={{ xs: 260, sm: 380, md: 480 }} eager fitShape />}
+          {item?.kind === 'course' && <CoursePreview item={item} content={content} />}
+          {item && item.kind !== 'recipe' && item.kind !== 'course' && <LibraryStill itemId={item.id} content={content} title={item.title} label={previewLabel(item)} height={{ xs: 260, sm: 380, md: 480 }} eager fitShape />}
           {!item && <Skeleton variant="rounded" height={420} />}
           {item?.kind === 'presentation' && (
             <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
@@ -175,6 +184,9 @@ export default function LibraryItem() {
                 ) : (
                   <Button variant="contained" startIcon={<ContentCopyIcon />} onClick={() => use(null)} disabled={busy} data-library-use>{busy ? 'Opening…' : actionLabel(item.kind)}</Button>
                 )}
+                {canAddToProject(item.kind) && drives?.length > 0 && (
+                  <Button variant="outlined" startIcon={<LibraryAddOutlinedIcon />} onClick={() => setAddingToProject(true)} disabled={busy} data-library-add-project>Add to project</Button>
+                )}
                 {item.kind === 'component' && (
                   <Button variant="outlined" startIcon={<CallSplitIcon />} component={RouterLink} to={`/new#build=${encodeURIComponent(item.id)}`} data-library-branch>Branch off</Button>
                 )}
@@ -184,7 +196,9 @@ export default function LibraryItem() {
                   ? 'You pick where it goes and connect your own; nothing of its author\'s comes along. You see what it makes before anything is saved.'
                   : item.kind === 'component'
                     ? 'Branch off to change how it works by chatting with Slatebox, then share your version with the library.'
-                    : 'Your copy is private to you until you share it.'}
+                    : item.kind === 'course'
+                      ? 'Start course makes a project of your own with every step, where your progress and badge are kept. Walk through the steps here first.'
+                      : 'Your copy is private to you until you share it.'}
               </Typography>
               </>)}
 
@@ -219,6 +233,10 @@ export default function LibraryItem() {
       {/* "Made with Slatebox" (made-with.mjs): a published item is open to everyone. */}
       {item && <Box sx={{ display: 'flex' }}><MadeWithSlatebox surface="library" placement="inline" /></Box>}
       {item && <AddToSlateDialog open={picking} title={item.title} busy={busy} onPick={use} onClose={() => setPicking(false)} />}
+      {item && canAddToProject(item.kind) && drives?.length > 0 && (
+        <AddToProjectDialog open={addingToProject} item={item} drives={drives} onClose={() => setAddingToProject(false)}
+          onAdded={(made) => { setAddingToProject(false); navigate(`/canvas/${made.shareId}`) }} />
+      )}
       {item?.kind === 'recipe' && useAsked && <Navigate to={recipeInstallPath(item.id)} replace />}
     </AppPage>
   )

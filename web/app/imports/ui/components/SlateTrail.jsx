@@ -2,7 +2,7 @@
 // link to it, and the slates it links to, at the top left of the canvas. Going in and out of linked
 // slates is one click (or Enter on a linked note, Alt+↑ to go up); every step is a real history entry,
 // so the browser's Back works too. The rules are in imports/api/common/slate-links.mjs; the server
-// walks the parents and redacts what the viewer cannot open (slates.trail).
+// walks the parents and redacts what the viewer cannot open (trail.get).
 import React from 'react'
 import { Meteor } from 'meteor/meteor'
 import Box from '@mui/material/Box'
@@ -57,7 +57,8 @@ export function useSlateTrail({ shareId, v2 }) {
     writeSession(LINKS_KEY, { from: shareId, links })
     let answer = { trail: [], links: [] }
     try {
-      answer = await Meteor.callAsync(CONSTANTS.methods.slates.trail, { shareId, links: links.map((l) => l.shareId) })
+      // at most 40 linked slates are looked up (trail.get)
+      answer = await Meteor.callAsync(CONSTANTS.methods.slates.trail, { shareId, links: links.map((l) => l.shareId).slice(0, 40) })
     } catch {
       /* offline or refused: the session's trail alone */
     }

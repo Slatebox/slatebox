@@ -347,9 +347,9 @@ export function createSlateSaveCore({ slates, events, now = Date.now, onEventErr
         options
       )
       if (written.matchedCount) {
-        // The cards this save moved between lanes, with the row's time. A board it can't read logs none.
+        // The cards this save moved between lanes, with the row's time and who moved them. A board it can't read logs none.
         let moved = {}
-        try { moved = moveAnnotation(current, set) } catch { /* Not a board the log can read. */ }
+        try { moved = moveAnnotation(current, set, actor?.userId ?? null) } catch { /* Not a board the log can read. */ }
         await append(
           { _id: `${slateId}:${next}`, slateId, revision: next, at, source, actor: actorRow(actor), notes, properties: diff.properties, fields: diff.fields, ...moved },
           session

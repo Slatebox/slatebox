@@ -1,0 +1,262 @@
+// Slatebox Learn, the Meteor side: the key store, the attempts, progress through courses, the courses themselves,
+// their certificates, assignments and learners report, the course builder and group exercises (core: keys.mjs,
+// attempts.mjs, progress.mjs, courses.mjs, certificates.mjs, assignments.mjs, report.mjs, builder.mjs, sessions.mjs;
+// the actions every surface calls: server/actions/learn.mjs, learn-courses.mjs, learn-credentials.mjs,
+// learn-build.mjs and learn-exercise.mjs).
+import { Meteor } from 'meteor/meteor'
+import { Mongo } from 'meteor/mongo'
+import { Accounts } from 'meteor/accounts-base'
+import { Random } from 'meteor/random'
+import { LibraryEvents, LibraryItems, LibraryVersions, Organizations, Projects, Slates } from '../../imports/api/common/models'
+import { isCloudEdition } from '../../imports/api/common/edition.mjs'
+import { addRemovalHooks } from '../removal-hooks.mjs'
+import { projectAccess } from '../projects/access-meteor'
+import { projectsHost } from '../projects/host.mjs'
+import { projectsCore } from '../projects/meteor'
+import { audit } from '../audit/recorder.mjs'
+import { AuditEvents } from '../audit/meteor'
+import { activeMemberships } from '../teams/memberships.mjs'
+import { createLearnKeys } from './keys.mjs'
+import { createLearnAttempts } from './attempts.mjs'
+import { createLearnProgress } from './progress.mjs'
+import { createCourses } from './courses.mjs'
+import { createCertificateStore, createCertificates, lastIssuedFrom } from './certificates.mjs'
+import { createLearnAssignments } from './assignments.mjs'
+import { createLearnReport } from './report.mjs'
+import { BUILD_FEATURE, createCourseBuilder } from './builder.mjs'
+import { createLearnSessions } from './sessions.mjs'
+import { createSlateIO } from './slate-io.mjs'
+import { createCourseStarter, seedCoursePack } from './course-pack.mjs'
+import { setLibraryCourses } from '../library/course-hooks.mjs'
+import { applyPlanToJSON } from 'slateboxjs/operations'
+import { validateWorkshop } from 'slateboxjs/workshops/model'
+import { catalogSamples } from 'slateboxjs/workshops/samples'
+import req from '../methods/ai/req'
+import { runAIAction } from '../metering/context.mjs'
+import { actionEstimateMicros } from '../metering/prices.mjs'
+import { refusalDetails } from '../metering/refusal-pay.mjs'
+import { problem } from '../actions/errors.mjs'
+import { slateSaveCore, SlateEvents } from '../slate-save'
+import { slateTrail } from '../methods/slate-trail'
+import { trash } from '../trash/meteor'
+import { moveCountsSince } from '../workshop-move-log.mjs'
+
+export const LearnKeys = new Mongo.Collection('learnKeys')
+export const LearnAttempts = new Mongo.Collection('learnAttempts')
+export const LearnProgress = new Mongo.Collection('learnProgress')
+export const LearnCertificates = new Mongo.Collection('learnCertificates')
+export const LearnAssignments = new Mongo.Collection('learnAssignments')
+// Building a course with the agent (builder.mjs): its outlines and step drafts, and each step's goal, facts and exercise
+export const CourseSuggestions = new Mongo.Collection('courseSuggestions')
+export const LearnBuild = new Mongo.Collection('learnBuild')
+// Group exercises (sessions.mjs): each run of an exercise step, its injects kept here until revealed
+export const LearnSessions = new Mongo.Collection('learnSessions')
+// The library's courses (course-pack.mjs): each version's answers and exercise injects, never in the library version
+export const LearnCoursePacks = new Mongo.Collection('learnCoursePacks')
+
+const keys = createLearnKeys({ collection: LearnKeys.rawCollection() })
+const attempts = createLearnAttempts({ collection: LearnAttempts.rawCollection() })
+const progress = createLearnProgress({ collection: LearnProgress.rawCollection() })
+const appOrigin = () => Meteor.settings.public?.baseUrl || Meteor.absoluteUrl()
+// The projects core, read when called (it is made in projects/meteor.js, which may load after this file).
+const projects = {
+  get stores() { return projectsCore.stores },
+  get access() { return projectsCore.access },
+  caller: (...args) => projectsCore.caller(...args),
+  withRole: (...args) => projectsCore.withRole(...args),
+  share: (...args) => projectsCore.share(...args),
+}
+const teamIdsOf = async (userId) => activeMemberships(await Meteor.users.findOneAsync(userId, { fields: { orgId: 1, teams: 1 } })).map((m) => m.orgId)
+const assignments = createLearnAssignments({ collection: LearnAssignments.rawCollection(), projectsCore: projects })
+const certificateStore = createCertificateStore({ collection: LearnCertificates.rawCollection() })
+const certificates = Object.assign(createCertificates({
+  store: certificateStore,
+  users: Meteor.users.rawCollection(),
+  attempts,
+  record: (entry) => audit.record(entry),
+  // read when called: the activity log's collection may be made after this file loads
+  lastIssued: (args) => lastIssuedFrom(AuditEvents.rawCollection(), { cloud: isCloudEdition(Meteor.settings) })(args),
+  recertFor: async (projectId, userId) => assignments.recertFor(projectId, userId, await teamIdsOf(userId)),
+  teamName: async (orgId) => (await Organizations.findOneAsync({ _id: orgId }, { fields: { name: 1 } }))?.name || '',
+  newId: () => Random.id(24),
+  origin: appOrigin,
+}), { store: certificateStore })
+
+// The course builder's writes to slates: through the save core, as the person keeping a draft; a slate an undo takes
+// away goes to the trash (restorable for 30 days); a lesson's moments get their trail parent; an overview its deck.
+const slateIO = createSlateIO({
+  // read when called, as the other services here are (the save core loads with the slate methods)
+  saveCore: { save: (request) => slateSaveCore.save(request) },
+  applyPlan: applyPlanToJSON,
+  validate: validateWorkshop,
+  samples: catalogSamples,
+  removeSlate: (principal, slate) => trash.put(slate, { by: principal?.userId || null }),
+  setParent: (shareId, parentShareId) => slateTrail.setParent(shareId, parentShareId),
+  // read when called: methods/presentations.js loads its own dependencies (the planner, the meter)
+  async present(principal, slate) {
+    const { createPresentationFor } = await import('../methods/presentations')
+    return createPresentationFor({ userId: principal.userId, shareId: slate.shareId, brief: '', style: null, palette: null, preview: false })
+  },
+})
+
+// The agent's requests (feature course-build): the model is chosen in Admin, AI control (surface learn), never named
+// here; each is one agent request (the free allowance, then Pro credits, a balance or the person's own key). The meter's
+// refusal keeps its code and words, as a 402 every surface shows as it is.
+async function runBuild(fn, principal) {
+  try {
+    return await runAIAction({ feature: BUILD_FEATURE, kind: 'ai', estimateMicros: actionEstimateMicros(BUILD_FEATURE), userId: principal.userId }, fn)
+  } catch (error) {
+    if (error instanceof Meteor.Error && typeof error.error === 'string' && !Number.isInteger(error.status))
+      throw problem(402, error.error, error.reason || 'The agent could not work on this course just now.', refusalDetails(error) ? { details: refusalDetails(error) } : undefined)
+    throw error
+  }
+}
+// A page the author named (https): its site read the way the start page reads one (server/common/site-reader.mjs:
+// public addresses only, robots.txt, capped per person a day), as outside data.
+async function readSource(url, principal) {
+  const { siteReader } = await import('../start/meteor')
+  const host = new URL(url).hostname
+  const read = await siteReader.read(host, { userId: principal.userId, guest: false })
+  return { ok: Boolean(read?.ok), text: read?.text || '', address: url, reason: read?.reason || null }
+}
+
+const sessions = createLearnSessions({ collection: LearnSessions.rawCollection(), newId: () => Random.id(17) })
+
+export const learn = {
+  keys,
+  attempts,
+  progress,
+  sessions,
+  // cards each person moved on a slate's boards since a time (the move log's by), for an exercise's credit
+  moveCounts: (slateId, since) => moveCountsSince(SlateEvents.rawCollection(), slateId, since),
+  courses: createCourses({
+    projects: Projects.rawCollection(),
+    slates: Slates.rawCollection(),
+    access: projectAccess,
+    keys,
+    attempts,
+    progress,
+    certificates,
+    appOrigin,
+  }),
+  certificates,
+  assignments,
+  report: createLearnReport({ projectsCore: projects, progress, assignments, certificates }),
+  /**
+   * A guest signs up (server/methods/guest-handover.js): their attempts and their progress become the account's, and
+   * the courses they completed as the guest earn their certificates.
+   */
+  async claimGuest(guestId, userId) {
+    const moved = await attempts.claimGuest(guestId, userId)
+    const total = moved + (await progress.claimGuest(guestId, userId))
+    if (total) await learn.courses.certifyPending(userId)
+    return total
+  },
+}
+
+learn.builder = createCourseBuilder({
+  suggestions: CourseSuggestions.rawCollection(),
+  buildStore: LearnBuild.rawCollection(),
+  projects: Projects.rawCollection(),
+  slates: Slates.rawCollection(),
+  projectsCore: {
+    caller: (...args) => projectsCore.caller(...args),
+    withRole: (...args) => projectsCore.withRole(...args),
+    create: (...args) => projectsCore.create(...args),
+    createSlate: (...args) => projectsCore.createSlate(...args),
+    remove: (...args) => projectsCore.remove(...args),
+  },
+  courses: learn.courses,
+  keys,
+  slateIO,
+  readSource,
+  request: (options, principal) => req({ feature: BUILD_FEATURE, ...options, allowPlainText: true, userId: principal?.userId, maxTokens: 12000 }),
+  run: (fn, principal) => runBuild(fn, principal),
+  audit,
+  newId: () => Random.id(),
+  now: () => new Date(),
+  appOrigin,
+})
+
+/**
+ * Start course in the library (library.fork, kind course): a project of the person's own with the course, made the way
+ * the course builder makes one. mount.js calls it once its shared deps (the presentation copy) exist.
+ */
+learn.connectLibrary = ({ copyPresentation, loadUser }) => setLibraryCourses(createCourseStarter({
+  projectsCore: {
+    caller: (...args) => projectsCore.caller(...args),
+    create: (...args) => projectsCore.create(...args),
+    createSlate: (...args) => projectsCore.createSlate(...args),
+    remove: (...args) => projectsCore.remove(...args),
+  },
+  courses: learn.courses,
+  keys,
+  buildStore: LearnBuild.rawCollection(),
+  secrets: LearnCoursePacks.rawCollection(),
+  slateIO,
+  copyPresentation,
+  loadUser,
+  appOrigin,
+}))
+
+/** The courses Slatebox puts in the library, published or refreshed at every start (server/startup.js). */
+export const seedLibraryCourses = () => seedCoursePack({
+  items: LibraryItems.rawCollection(), versions: LibraryVersions.rawCollection(), events: LibraryEvents.rawCollection(),
+  secrets: LearnCoursePacks.rawCollection(), newId: () => Random.id(),
+})
+
+// Someone signs in with a verified address that courses were assigned to: the assignments become theirs (the project
+// invitations themselves are claimed by projects/meteor.js). Never fails the sign-in.
+Accounts.onLogin((attempt) => {
+  const user = attempt?.user
+  if (!user?._id || user.isAnonymous) return
+  assignments.claim(user).catch((error) => console.error('[learn] assignments', error?.message)) // eslint-disable-line no-console
+})
+
+const indexed = (promise) => promise.catch((error) => console.error('[learn] index', error?.message)) // eslint-disable-line no-console
+// A learner's attempts are read by slate, board and learner; progress by learner and by course.
+indexed(LearnAttempts.rawCollection().createIndex({ slateId: 1, boardId: 1, learner: 1 }))
+indexed(LearnAttempts.rawCollection().createIndex({ guestId: 1 }, { sparse: true }))
+indexed(LearnProgress.rawCollection().createIndex({ userId: 1 }, { sparse: true }))
+indexed(LearnProgress.rawCollection().createIndex({ guestId: 1 }, { sparse: true }))
+indexed(LearnProgress.rawCollection().createIndex({ projectId: 1 }))
+indexed(certificateStore.ensureIndexes())
+indexed(LearnAssignments.rawCollection().createIndex({ projectId: 1 }))
+indexed(LearnAssignments.rawCollection().createIndex({ 'assignee.userId': 1 }, { sparse: true }))
+indexed(LearnAssignments.rawCollection().createIndex({ 'assignee.email': 1 }, { sparse: true }))
+indexed(LearnAssignments.rawCollection().createIndex({ 'assignee.teamId': 1 }, { sparse: true }))
+// suggestions are read by project (or, before one is made, by their author) and go after their purgeAt
+indexed(CourseSuggestions.rawCollection().createIndex({ driveId: 1, created: -1 }))
+indexed(CourseSuggestions.rawCollection().createIndex({ 'applied.driveId': 1 }, { sparse: true }))
+indexed(CourseSuggestions.rawCollection().createIndex({ createdBy: 1, driveId: 1 }))
+indexed(CourseSuggestions.rawCollection().createIndex({ purgeAt: 1 }, { expireAfterSeconds: 0 }))
+// one drafting request per project (or person) at a time, across servers; one live run of a step at a time
+indexed(CourseSuggestions.rawCollection().createIndex({ lockKey: 1 }, { unique: true, partialFilterExpression: { status: { $eq: 'drafting' } } }))
+indexed(LearnSessions.rawCollection().createIndex({ slateId: 1, stepId: 1 }, { unique: true, partialFilterExpression: { live: { $eq: true } } }))
+indexed(LearnSessions.rawCollection().createIndex({ slateId: 1, stepId: 1, state: 1 }))
+indexed(LearnSessions.rawCollection().createIndex({ projectId: 1 }))
+
+// A deleted slate takes its answers and every attempt at its checks; a deleted account takes its attempts and its
+// progress; a deleted project takes everyone's progress through its course.
+addRemovalHooks({
+  async slatesRemoved(ids) {
+    await LearnKeys.rawCollection().deleteMany({ _id: { $in: ids } })
+    await LearnAttempts.rawCollection().deleteMany({ slateId: { $in: ids } })
+    await sessions.removeSlate(ids)
+  },
+  async accountRemoved(userId) {
+    if (!/^[A-Za-z0-9_-]{1,64}$/.test(userId)) return
+    await LearnAttempts.rawCollection().deleteMany({ $or: [{ userId }, { guestId: userId }] })
+    await LearnKeys.rawCollection().updateMany({ updatedBy: userId }, { $set: { updatedBy: null } })
+    await progress.removeLearner(userId)
+    await assignments.removeLearner(userId)
+    // their part in group exercises (counts, a role) goes; the runs stay for everyone else
+    await LearnSessions.rawCollection().updateMany({ [`participants.${userId}`]: { $exists: true } }, { $unset: { [`participants.${userId}`]: '', [`roles.${userId}`]: '' } })
+  },
+})
+// Certificates stay when a project or an account goes: a certificate is a record its holder (and anyone they gave its
+// address) still checks, and each is chained to the course's others.
+projectsHost.hooks.deleted.push((projectId) => progress.removeCourse(projectId))
+projectsHost.hooks.deleted.push((projectId) => assignments.removeCourse(projectId))
+projectsHost.hooks.deleted.push((projectId) => sessions.removeCourse(projectId))
+projectsHost.hooks.deleted.push((projectId) => LearnBuild.rawCollection().deleteOne({ _id: projectId }))

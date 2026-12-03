@@ -11,7 +11,7 @@ import { loadSlate } from './slate-access.mjs'
 import { boardIdInput, shareIdInput } from './slate-schemas.mjs'
 import applyOperations from './slate-operations.mjs'
 import { MAIN_BOARD, slateAsBoard } from '../../imports/api/common/slate-boards.mjs'
-import { COMPONENT_DRAFT_KINDS, COMPONENT_DRAFT_LIMITS, REFINE_LIMITS } from '../library/component-draft.mjs'
+import { COMPONENT_DRAFT_KINDS, COMPONENT_DRAFT_LIMITS, QUIZ_LIMITS, REFINE_LIMITS } from '../library/component-draft.mjs'
 
 const serviceOf = (deps) => {
   if (!deps.componentDrafts) throw problem(501, 'not_available', 'Drafting smart components is not available on this server.')
@@ -22,7 +22,7 @@ export const smartComponentsDraft = defineAction({
   id: 'smartComponents.draft',
   title: 'Draft a smart component',
   description:
-    'Builds a custom smart component (a board of lanes, cards and drag rules) from plain words. Say what the board is for, its lanes, what the cards are and the drag rules ("a hiring pipeline: Applied, Screen, Onsite, Offer; Onsite holds five; a card moves one step at a time"). The agent drafts it (metered as a board draft; one a minute, a wait shared with your own board builder; refused first once the daily smart components are used up), held to the same quality gate, and it opens on a new private builder slate of yours (shareId). Change it there with workshop_edits (apply_operations), then keep it with library.saveDraft (private to you) and share it with library.setAudience or library.submit. kind grid drafts a printable page instead. A draft the gate turns down is refused with 422 weak_draft and the problems it found (details.problems): say more and try again.',
+    'Builds a custom smart component (a board of lanes, cards and drag rules) from plain words. Say what the board is for, its lanes, what the cards are and the drag rules ("a hiring pipeline: Applied, Screen, Onsite, Offer; Onsite holds five; a card moves one step at a time"). The agent drafts it (metered as a board draft; one a minute, a wait shared with your own board builder; refused first once the daily smart components are used up), held to the same quality gate, and it opens on a new private builder slate of yours (shareId). Change it there with workshop_edits (apply_operations), then keep it with library.saveDraft (private to you) and share it with library.setAudience or library.submit. kind grid drafts a printable page instead. kind quiz builds a knowledge check from the questions you write (questions: single, multi, truefalse, order or match, each with its answer and an optional explanation; grading practice or graded): its answers are kept apart from the board, so learners never receive them, and people take it with learn.startAttempt, learn.answer and learn.submit. A draft the gate turns down is refused with 422 weak_draft and the problems it found (details.problems): say more and try again.',
   // a tool of its own, not a line of exec's description (client-render.mjs TOOL_ONLY_TOOLSETS)
   toolset: 'drafting',
   kind: 'write',
@@ -37,7 +37,29 @@ export const smartComponentsDraft = defineAction({
     properties: {
       description: { type: 'string', minLength: COMPONENT_DRAFT_LIMITS.descriptionMin, maxLength: COMPONENT_DRAFT_LIMITS.descriptionMax, description: 'What the component is for, in plain words: its lanes, its cards and the rules for moving them.' },
       title: { type: 'string', minLength: 1, maxLength: COMPONENT_DRAFT_LIMITS.title, description: 'Its name (the draft names it otherwise).' },
-      kind: { type: 'string', enum: [...COMPONENT_DRAFT_KINDS], description: 'component (by default): a board of lanes with drag rules; grid: a printable page.' },
+      kind: { type: 'string', enum: [...COMPONENT_DRAFT_KINDS], description: 'component (by default): a board of lanes with drag rules; grid: a printable page; quiz: a knowledge check from questions.' },
+      grading: { type: 'string', enum: ['practice', 'graded'], description: 'kind quiz: practice (the board may warn while chips are placed, by default) or graded.' },
+      questions: {
+        type: 'array',
+        minItems: 1,
+        maxItems: QUIZ_LIMITS.questions,
+        description: 'kind quiz: its questions. single {prompt, choices[2-4], answer}; truefalse {prompt, answer: true|false}; multi {prompt, choices[2-4], answer[]}; order {prompt, items[2-4] first to last}; match {prompt, targets[2-4], pairs[{item, target}]}; each may have explain.',
+        items: {
+          type: 'object',
+          properties: {
+            type: { type: 'string', enum: ['single', 'multi', 'truefalse', 'order', 'match'] },
+            prompt: { type: 'string', minLength: 1, maxLength: QUIZ_LIMITS.prompt },
+            choices: { type: 'array', items: { type: 'string', maxLength: QUIZ_LIMITS.choice }, maxItems: QUIZ_LIMITS.choices },
+            answer: { description: 'single: the right choice (text or index); truefalse: true or false; multi: the right choices.' },
+            items: { type: 'array', items: { type: 'string', maxLength: QUIZ_LIMITS.choice }, maxItems: QUIZ_LIMITS.choices },
+            targets: { type: 'array', items: { type: 'string', maxLength: QUIZ_LIMITS.choice }, maxItems: QUIZ_LIMITS.choices },
+            pairs: { type: 'array', maxItems: QUIZ_LIMITS.matchItems, items: { type: 'object', properties: { item: { type: 'string', maxLength: QUIZ_LIMITS.chip }, target: {} }, required: ['item', 'target'], additionalProperties: false } },
+            explain: { type: 'string', maxLength: QUIZ_LIMITS.explain },
+          },
+          required: ['type', 'prompt'],
+          additionalProperties: false,
+        },
+      },
     },
     required: ['description'],
     additionalProperties: false,
@@ -52,7 +74,7 @@ export const smartComponentsDraft = defineAction({
       title: { type: 'string' },
       outline: {
         type: 'object',
-        properties: { lanes: { type: 'array', items: { type: 'string' } }, cards: { type: 'integer' }, rules: { type: 'integer' } },
+        properties: { lanes: { type: 'array', items: { type: 'string' } }, cards: { type: 'integer' }, rules: { type: 'integer' }, questions: { type: 'integer', description: 'kind quiz: how many questions.' } },
         description: 'What was drafted, in brief: its lanes, and how many cards and rules.',
       },
     },

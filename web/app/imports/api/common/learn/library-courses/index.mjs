@@ -1,0 +1,21 @@
+// The courses Slatebox puts in the library (Slatebox Learn): server/learn/course-pack.mjs seeds each at every start as
+// builtin-course-<slug>, kind course, origin builtin. Start course (library.fork) makes a project of the person's own
+// with the course on it, the same course an author builds with the agent; Preview reads it without a copy.
+//
+// An entry: { slug, title (<= 80), summary (<= 160), description (<= 2000), course: { title, summary, level, minutes,
+// completion: { passMark }, badge: { name, color, criteria }, recertMonths }, steps }. A step:
+//   read      { stepId, kind, title, notes: [text], facts: [{ id, text, source, check }], after: [text], parentStepId?, when? }
+//             (on its slate: the notes, then a note per fact with its source, then the after notes)
+//   present   { stepId, kind, title, intro, closing, eras: [{ id, heading }] }: its drill-ins are the read steps whose
+//             parentStepId it is, in date order, each with `era`, `when` and a one-line `short`
+//   check     { stepId, kind, title, passMark, questions }: buildQuizBoard's questions, each naming the fact it tests
+//             (factId); the answers go to the key store when a person starts the course, never onto the slate
+//   exercise  { stepId, kind, title, required?, exercise: { template, mode, minPeople, title, prompt, roles, injects } }:
+//             the injects stay on the server until the facilitator reveals each one
+// Every fact has the http(s) page it comes from, and `check`, a phrase copied from that page when it was written
+// (scripts/learn-course-sources.mjs looks for it again). Copy rules: plain words, US spelling, "agent" not "AI" (except
+// where AI is the subject), no ALL-CAPS placeholder words.
+import { AI_2010_2026 } from './ai-2010-2026.mjs'
+import { SECURITY_AWARENESS } from './security-awareness.mjs'
+
+export const LIBRARY_COURSES = Object.freeze([AI_2010_2026, SECURITY_AWARENESS])

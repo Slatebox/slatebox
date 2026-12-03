@@ -64,3 +64,10 @@ condition = "AND"
 paths = ['''(^|/)web/app/server/passkeys/core\.mjs$''']
 regexTarget = "match"
 regexes = ['''[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}''']
+
+[[allowlists]]
+description = "Not secrets: school website hostnames (e.g. buckeyevalley.k12.oh.us, whose name holds the letters k-e-y) in the public school domain lists built from JetBrains swot and NCES (scripts/build-academic-domains.mjs). Only values that are plain hostnames are allowed."
+condition = "AND"
+paths = ['''(^|/)web/app/server/education/data/(academic-domains|k12-districts)\.json$''']
+regexTarget = "secret"
+regexes = ['''^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$''']

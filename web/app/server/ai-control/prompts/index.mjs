@@ -21,8 +21,9 @@ import projects from './projects.mjs'
 import vision from './vision.mjs'
 import walkthrough from './walkthrough.mjs'
 import infographic from './infographic.mjs'
+import learn from './learn.mjs'
 
-export const prompts = createPromptRegistry([shape, workshop, exec, agent, presentation, library, connectors, interview, personal, voice, profileSources, profileImport, start, recipes, live, projects, vision, walkthrough, infographic])
+export const prompts = createPromptRegistry([shape, workshop, exec, agent, presentation, library, connectors, interview, personal, voice, profileSources, profileImport, start, recipes, live, projects, vision, walkthrough, infographic, learn])
 
 /** The text a call site sends for a prompt: a pinned or published version, else version 0. */
 export const promptText = (id, values) => prompts.text(id, values)

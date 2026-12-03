@@ -22,6 +22,8 @@ Welcome! This documentation provides technical details, architectural insights, 
   - [Install registration](install-registration.md) (opt-in: what the installer sends, the Cloud endpoint, removal, retention)
   - [Dot voting and the shared timer](voting.md) (Vote and timer on the canvas, the rules agents vote by too, hidden until the reveal, `votes.*` and `set_timer`)
   - [Private ideas](private-ideas.md) (Private ideas on the canvas: everyone writes alone, ideas revealed together as notes, without names by default; `ideas.*`, `start_private_round`, `reveal_private_round`)
+  - [Knowledge checks](knowledge-checks.md) (Slatebox Learn: a quiz board graded on the server, answers kept apart from the board; `learn.*`, `start_check_attempt`, `submit_check`)
+  - [Courses](courses.md) (Slatebox Learn: a project's path of slates taken in learn mode, progress, publishing a version; `set_course`, `get_course_progress`, `publish_course`)
   - [Walkthroughs](walkthroughs.md) (your voice over a slate's presentation, played back with the slate moving; transcript, chapters and summary; `walkthroughs.*`, `get_walkthrough`)
   - [Send feedback](feedback.md) (the button in every Slatebox, Ask Slatebox and `send_feedback`, Admin › Feedback, what a self-hosted install sends and how to turn it off)
   - [Embeds](embeds.md) (a live slate in Notion, Confluence, Jira and any web page: oEmbed, discovery, what embeds, owner steps)

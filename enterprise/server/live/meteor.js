@@ -134,7 +134,7 @@ Accounts.onLogin(async (attempt) => {
   } catch { /* signed in; Zoom asks for a code again next time */ }
 })
 Accounts.onLoginFailure((attempt) => pendingPairs.refused(attempt))
-const PERSON_FIELDS = { _id: 1, isAnonymous: 1, isDisabled: 1, emails: 1, orgId: 1, isOrgOwner: 1, pro: 1, profile: 1, liveListenOff: 1 }
+const PERSON_FIELDS = { _id: 1, isAnonymous: 1, isDisabled: 1, emails: 1, orgId: 1, isOrgOwner: 1, pro: 1, profile: 1, liveListenOff: 1, education: 1 }
 const DAY_MS = 86400_000
 
 // A team's owner, or a member holding the team's admin claim.
@@ -225,6 +225,8 @@ export async function startLiveGating({ settings, cloud, log = console, api = nu
   async function person(userId) {
     const user = await Meteor.users.findOneAsync({ _id: userId }, { fields: PERSON_FIELDS })
     if (!user) return { user: null }
+    // free Slatebox Pro for teachers and staff (entitlement.mjs) counts only while the meter's education plan is on
+    if (user.education && (await meterSettings()).education?.on === false) delete user.education
     const org = user.orgId ? await Organizations.findOneAsync({ _id: user.orgId }, { fields: { _id: 1, business: 1, live: 1 } }) : null
     // the seats a team pays for: Stripe's quantity when bought in the app, else its joined members
     let members = 1

@@ -174,6 +174,15 @@ export const slateComponents = {
       }),
       description: 'Boards that weigh one lane against another (pros and cons): which way the board leans. Change it with workshop_edits set_weighing.',
     },
+    quiz: {
+      type: 'object',
+      description: 'A knowledge check: practice or graded, the tray its answer chips start in, and its questions (each with the columns it answers in, what they say on that question, its chips, and how it is graded). Never its answers: take it with learn.startAttempt, learn.answer and learn.submit.',
+      properties: {
+        mode: { type: 'string', enum: ['practice', 'graded'] },
+        tray: text,
+        questions: { type: 'array', items: { type: 'object', properties: { qid: text, prompt: text, lanes: { type: 'array', items: text }, labels: { type: 'array', items: text }, cards: { type: 'array', items: text }, type: { type: ['string', 'null'] }, keyRef: { type: ['string', 'null'] } } } },
+      },
+    },
     experience: { type: ['string', 'null'], description: 'The starter experience this board is, or null.' },
     fixed: {
       ...record({ lanes: nullableText, cards: nullableText }),

@@ -11,8 +11,11 @@
 // before the drafting so a refused draft is never billed.
 import { buildProblems } from '../personal/core.mjs'
 import { repairComponent } from '../../imports/api/common/builder-freeform.mjs'
+import { buildQuizBoard, QUIZ_LIMITS } from '../../imports/api/common/learn/quiz.mjs'
+import { readQuizKey, validateWorkshop } from 'slateboxjs/workshops/model'
+import 'slateboxjs/workshops/behaviour'
 
-export const COMPONENT_DRAFT_KINDS = Object.freeze(['component', 'grid'])
+export const COMPONENT_DRAFT_KINDS = Object.freeze(['component', 'grid', 'quiz'])
 export const COMPONENT_DRAFT_LIMITS = Object.freeze({ descriptionMin: 10, descriptionMax: 1200, title: 120 })
 export const COMPONENT_DRAFT_WORDS = Object.freeze({
   guest: 'Sign up to keep your own smart components.',
@@ -29,17 +32,45 @@ const fail = (status, code, message, details) => Object.assign(new Error(message
  *   chat({ userId, map, input })       smartComponents.refine: one turn of the board's own conversation (workshops.js
  *                                      chatForAgent) → { reply, workshop | null, override?, action? }
  *   editsBetween(before, after)        the workshop_edits that turn one board into the other (the engine's kits)
+ *   saveKeys({ shareId, boardId, keys, userId })
+ *                                      kind quiz: keep a knowledge check's answers in the key store (server/learn), never
+ *                                      on the board
  * }
  */
 export const REFINE_LIMITS = Object.freeze({ words: 1200 })
-export function createComponentDrafts({ draft, library, chat = null, editsBetween = null }) {
+export { QUIZ_LIMITS }
+export function createComponentDrafts({ draft, library, chat = null, editsBetween = null, saveKeys = null }) {
+  /**
+   * kind quiz: a knowledge check built from the questions the agent wrote (no drafting, so nothing is metered): a board
+   * of columns whose cards are answer chips, its answer rule, and its answers kept apart from the board.
+   */
+  async function draftQuiz(principal, input, description) {
+    if (!saveKeys) throw fail(501, 'not_available', 'Knowledge checks are not available on this server.')
+    if (!Array.isArray(input.questions) || !input.questions.length) throw fail(400, 'invalid_request', 'A knowledge check needs its questions.', { field: 'questions' })
+    const title = (typeof input.title === 'string' && input.title.trim() ? input.title.trim() : description.split(/[.\n]/)[0].trim() || 'Knowledge check').slice(0, COMPONENT_DRAFT_LIMITS.title)
+    let built
+    try {
+      built = buildQuizBoard({ title, mode: input.grading || 'practice', questions: input.questions, by: 'Slatebox', at: new Date().toISOString() })
+      const board = validateWorkshop(structuredClone(built.workshop))
+      built = { workshop: board, keys: readQuizKey(board, built.keys) }
+    } catch (error) {
+      throw fail(error?.status || 400, error?.code || 'invalid_request', String(error?.message || 'Those questions could not make a knowledge check.').slice(0, 300), error?.details)
+    }
+    await library.canBuildDrafted(principal)
+    const made = await library.buildDrafted(principal, { workshop: built.workshop, title })
+    await saveKeys({ shareId: made.shareId, boardId: made.boardId, keys: built.keys, userId: principal.userId })
+    return { shareId: made.shareId, revision: made.revision, boardId: made.boardId, kind: 'quiz', title, outline: { ...outlineOf(built.workshop, 'component'), questions: built.workshop.quiz.questions.length } }
+  }
+
   async function draftComponent(principal, input = {}) {
     if (!principal?.userId || principal.kind === 'guest') throw fail(403, 'sign_in_to_publish', COMPONENT_DRAFT_WORDS.guest)
     const kind = input.kind || 'component'
-    if (!COMPONENT_DRAFT_KINDS.includes(kind)) throw fail(400, 'invalid_request', 'kind is component or grid.', { field: 'kind' })
+    if (!COMPONENT_DRAFT_KINDS.includes(kind)) throw fail(400, 'invalid_request', 'kind is component, grid or quiz.', { field: 'kind' })
+    if (kind !== 'quiz' && (input.questions !== undefined || input.grading !== undefined)) throw fail(400, 'invalid_request', 'questions and grading are for kind quiz.', { field: 'questions' })
     const description = typeof input.description === 'string' ? input.description.trim() : ''
     if (description.length < COMPONENT_DRAFT_LIMITS.descriptionMin || description.length > COMPONENT_DRAFT_LIMITS.descriptionMax)
       throw fail(400, 'invalid_request', `Describe it in ${COMPONENT_DRAFT_LIMITS.descriptionMin} to ${COMPONENT_DRAFT_LIMITS.descriptionMax} characters.`, { field: 'description' })
+    if (kind === 'quiz') return draftQuiz(principal, input, description)
     // today's branch allowance first: the drafting is billed, so a draft that would be refused is never made
     await library.canBuildDrafted(principal)
     const drafted = await draft({ userId: principal.userId, brief: description, format: kind })

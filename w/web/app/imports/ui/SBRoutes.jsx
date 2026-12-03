@@ -1,0 +1,304 @@
+/* eslint-disable react/jsx-props-no-spreading */
+/* eslint-disable react/jsx-boolean-value */
+/* eslint-disable no-underscore-dangle */
+import React, { Suspense, lazy, useEffect } from 'react'
+import { Meteor } from 'meteor/meteor'
+import { recipeInstallPath } from '../api/common/login-return.mjs'
+import { Navigate, Route, Routes, useParams, useSearchParams } from './router'
+import { useTracker } from 'meteor/react-meteor-data'
+import { businessSheetPath, oldProLink } from './components/billing/pay/pay-url.mjs'
+import MySlates from './pages/MySlates'
+import Canvas from './pages/Canvas'
+import AIPassthrough from './pages/AIPassthrough'
+import NotFound from './pages/NotFound'
+import { adminRouteState, installStatsOn, selfHostedServer } from '../api/common/server-admin.mjs'
+import { growthOn } from '../api/common/growth.mjs'
+import useServerAdmin from './common/useServerAdmin'
+import CONSTANTS from '../api/common/constants'
+import CSSUnicorn from './components/ai/Unicorn'
+import { enterpriseState } from '../api/common/edition.mjs'
+import { installConnectOn } from '../api/common/connect-protocol.mjs'
+import { signedOutPath } from '../api/client/signOut'
+import PhoneViewGate from './components/PhoneViewGate'
+import EnterpriseSlot from './common/EnterpriseSlot'
+
+// Pages a first visit never opens (a slate, the start page and My Slates stay in the first load): each loads
+// when its route is first opened.
+const TeamSlates = lazy(() => import('./pages/TeamSlates'))
+const Team = lazy(() => import('./pages/Team'))
+const Profile = lazy(() => import('./pages/Profile'))
+const GetPro = lazy(() => import('./pages/GetPro'))
+const RecoverPassword = lazy(() => import('./pages/RecoverPassword'))
+const ResetPassword = lazy(() => import('./pages/ResetPassword'))
+const VerifyEmail = lazy(() => import('./pages/VerifyEmail'))
+const LoginLink = lazy(() => import('./pages/LoginLink'))
+const Schools = lazy(() => import('./pages/Schools'))
+const SignUp = lazy(() => import('./pages/SignUp'))
+const InstallRecipe = lazy(() => import('./pages/InstallRecipe'))
+const AdminTools = lazy(() => import('./pages/AdminTools'))
+const AIControl = lazy(() => import('./pages/admin/ai/AIControl'))
+// Admin › Updates, on a self-hosted server only (Slatebox Cloud has no such page)
+const Updates = lazy(() => import('./pages/admin/updates/Updates'))
+// Admin › Registration, on a self-hosted server only: the opt-in registration the installer sent
+const Registration = lazy(() => import('./pages/admin/Registration'))
+// Admin › Phones: the Slatebox phone app on a self-hosted server
+const AdminPhones = lazy(() => import('./pages/admin/Phones'))
+// Send feedback's queue: Slatebox Cloud's for the Slatebox team, a self-hosted server's for its admin
+const AdminFeedback = lazy(() => import('./pages/admin/Feedback'))
+// Admin › Sign-in providers: Continue with Google, GitHub and Microsoft (server/social-signin)
+const SignInProviders = lazy(() => import('./pages/admin/SignInProviders'))
+// Admin › Slatebox Cloud Connect, on a self-hosted server with settings.public.selfhost.cloudConnect on
+const CloudConnect = lazy(() => import('./pages/admin/CloudConnect'))
+const Growth = lazy(() => import('./pages/admin/Growth'))
+// Admin › Installs, on Slatebox Cloud only: self-host adoption from public download counts
+const Installs = lazy(() => import('./pages/admin/Installs'))
+const TeamSettings = lazy(() => import('./pages/TeamSettings'))
+// The activity log: a team's (its owner and admins) and the server administrator's view of all of them
+const TeamAudit = lazy(() => import('./pages/TeamAudit'))
+const AdminAudit = lazy(() => import('./pages/admin/AdminAudit'))
+const BrandingSettings = lazy(() => import('./pages/BrandingSettings'))
+const SimulateUrlAction = lazy(() => import('./components/SimulateUrlAction'))
+// The shared library: the public gallery and an item's page (signed out too), your own items, and the review queue.
+const Library = lazy(() => import('./pages/Library'))
+const Integrations = lazy(() => import('./pages/Integrations'))
+// Projects: every drive the person has, one project (or a folder in it), and a project's link.
+const Projects = lazy(() => import('./pages/Projects'))
+const Project = lazy(() => import('./pages/Project'))
+const ProjectLink = lazy(() => import('./pages/ProjectLink'))
+// sharing safety (server/link-protection, server/trash): a protected link's gate, and the trash
+const LinkGate = lazy(() => import('./pages/LinkGate'))
+const Trash = lazy(() => import('./pages/Trash'))
+const LibraryItem = lazy(() => import('./pages/LibraryItem'))
+const MyLibrary = lazy(() => import('./pages/MyLibrary'))
+const LibraryReview = lazy(() => import('./pages/LibraryReview'))
+const LibraryIntegrationReview = lazy(() => import('./pages/LibraryIntegrationReview'))
+const Credits = lazy(() => import('./pages/Credits'))
+
+// /recipes/new?words=… (older links): the install wizard building one from those words.
+// The address before the wizard (/recipes/new?words=…&from=<library item>): that item's wizard, else built from the words.
+function RecipeNewRedirect() {
+  const [params] = useSearchParams()
+  const from = params.get('from')
+  return <Navigate to={recipeInstallPath(from || 'new', { words: from ? null : params.get('words') || null }) || recipeInstallPath('new', { words: params.get('words') || null })} replace />
+}
+
+function PrivateRoute({ children }) {
+  const isAuthorized =
+    Meteor.loggingIn && (Meteor.loggingIn() || Meteor.userId())
+  // Someone who signed out goes to the sign-in page; a first visit starts as a guest.
+  if (!isAuthorized) {
+    return <Navigate to={signedOutPath()} replace />
+  }
+
+  return children
+}
+
+// The server admin pages (/admin, /admin/ai, /admin/library): for an administrator of this server
+// (the uberMensch claim alone; no team needed). Anyone else meets the page an unknown address shows.
+// The server decides (admin.status) and checks again on every admin method.
+function AdminRoute({ children }) {
+  const admin = useServerAdmin()
+  const loggingIn = useTracker(() => Meteor.loggingIn())
+  const state = adminRouteState({ loggingIn, userId: Meteor.userId(), admin })
+  if (state === 'wait') return null
+  if (state === 'notfound') return <NotFound />
+  return children
+}
+
+function SlateCreateRoute() {
+  const [searchparams] = useSearchParams()
+  const bearer = searchparams.get('bearer')
+  const dateString = searchparams.get('dateString')
+  const referralCode = searchparams.get('referralCode')
+  const welcomeMessage = searchparams.get('welcomeMessage')
+  const extendedPrompt = searchparams.get('extendedPrompt')
+  const templateId = searchparams.get('templateId')
+  const isEmbedded = searchparams.get('isEmbedded') === 'true'
+  if (!bearer || !dateString) {
+    return <Navigate to="/start" replace />
+  }
+  const [hasAuth, setAuth] = React.useState('unknown')
+  useEffect(() => {
+    async function checkAuth() {
+      const isAuth = await Meteor.callAsync(
+        CONSTANTS.methods.auth.isAuthenticated,
+        {
+          bearer,
+          dateString,
+        }
+      )
+      setAuth(isAuth ? 'authorized' : 'unauthorized')
+    }
+    checkAuth()
+  }, [])
+
+  if (hasAuth === 'unauthorized') {
+    return <Navigate to="/start" replace />
+  }
+  if (hasAuth === 'authorized') {
+    return (
+      <AIPassthrough
+        referralCode={!Meteor.userId() ? referralCode : null}
+        welcomeMessage={welcomeMessage}
+        extendedPrompt={extendedPrompt}
+        templateId={templateId}
+        isEmbedded={isEmbedded}
+      />
+    )
+  }
+  return <CSSUnicorn />
+}
+
+// /profile. The old site link (/profile?tab=credits, ?buy=pro-monthly|pro-yearly) goes to /pro for
+// anyone who is not a member yet, so nobody meets a sign-up wall before paying (pay-url.mjs oldProLink).
+function ProfileRoute() {
+  const [params] = useSearchParams()
+  const credits = ['credits', 'free'].includes(params.get('tab'))
+  const account = useTracker(() => {
+    if (!credits) return 'skip'
+    if (Meteor.loggingIn()) return 'loading'
+    if (!Meteor.userId()) return 'none'
+    if (!Meteor.subscribe(CONSTANTS.publications.users.me).ready()) return 'loading'
+    const user = Meteor.user()
+    if (typeof user?.isAnonymous !== 'boolean') return 'loading'
+    return user.isAnonymous ? 'guest' : 'member'
+  }, [credits])
+  if (account === 'loading') return null
+  // /profile?tab=integrations: the Integrations page, where enterprise code runs (Profile otherwise).
+  if (params.get('tab') === 'integrations' && enterpriseState(Meteor.settings).unlocked) return <Navigate to="/integrations" replace />
+  const to = account === 'skip' ? null : oldProLink(params, account)
+  if (to) return <Navigate to={to} replace />
+  return <PrivateRoute><Profile /></PrivateRoute>
+}
+
+// A link from one slate to another (Make a copy, a notification) opens the other slate afresh.
+function CanvasForSlate() {
+  const { id } = useParams()
+  return <Canvas key={id} />
+}
+
+// A folder or another project opens afresh (its own list, paging and tab).
+function ProjectFor() {
+  const { projectId, folderId } = useParams()
+  return <Project key={`${projectId}/${folderId || ''}`} />
+}
+
+// /business?plan=monthly|yearly: the site's "Get Slatebox Business". The team page with the sheet
+// preselected; the team page asks a visitor to sign in or make a team first (pay-url.mjs).
+function GetBusiness() {
+  const [params] = useSearchParams()
+  return <Navigate replace to={businessSheetPath(params)} />
+}
+
+export default function SBRoutes() {
+  return (
+    <Suspense fallback={null}>
+    <Routes>
+      <Route
+        path="/"
+        element={
+          <PrivateRoute>
+            <MySlates />
+          </PrivateRoute>
+        }
+      />
+      <Route path="/profile" element={<ProfileRoute />} />
+      <Route path="/integrations" element={<PrivateRoute><Integrations /></PrivateRoute>} />
+      {/* Add to Slack begun at Slack: sign in or make an account, then it is finished here (enterprise code) */}
+      <Route path="/integrations/slack/installed" element={<EnterpriseSlot name="page.slackInstalled" />} />
+      <Route path="/integrations/zoom/installed" element={<EnterpriseSlot name="page.zoomInstalled" />} />
+      {/* Slatebox Live's side panel inside a Zoom meeting (enterprise code; renders nothing elsewhere) */}
+      <Route path="/zoom/panel" element={<EnterpriseSlot name="page.zoomPanel" />} />
+      <Route path="/projects" element={<PrivateRoute><Projects /></PrivateRoute>} />
+      <Route path="/projects/:projectId/:folderId?" element={<PrivateRoute><ProjectFor /></PrivateRoute>} />
+      <Route path="/p/:accessKey" element={<ProjectLink />} />
+      <Route path="/link/:key" element={<LinkGate />} />
+      <Route path="/trash" element={<PrivateRoute><Trash /></PrivateRoute>} />
+      <Route path="/credits" element={<Credits />} />
+      {/* Slatebox for schools: sign-in a school has not approved yet, sites to allow, student privacy (public) */}
+      <Route path="/schools" element={<Schools />} />
+      <Route path="/pro" element={<GetPro />} />
+      <Route path="/business" element={<GetBusiness />} />
+      <Route
+        path="/team/slates"
+        element={
+          <PrivateRoute>
+            <TeamSlates />
+          </PrivateRoute>
+        }
+      />
+      <Route
+        path="/team/settings"
+        element={
+          <PrivateRoute>
+            <TeamSettings />
+          </PrivateRoute>
+        }
+      />
+      <Route path="/team/audit" element={<PrivateRoute><TeamAudit /></PrivateRoute>} />
+      <Route
+        path="/team/branding"
+        element={
+          <PrivateRoute>
+            <BrandingSettings />
+          </PrivateRoute>
+        }
+      />
+      <Route
+        path="/team"
+        element={
+          <PrivateRoute>
+            <Team />
+          </PrivateRoute>
+        }
+      />
+      <Route path="/admin" element={<PrivateRoute><AdminRoute><AdminTools /></AdminRoute></PrivateRoute>} />
+      <Route path="/admin/library" element={<PrivateRoute><AdminRoute><LibraryReview /></AdminRoute></PrivateRoute>} />
+      <Route path="/admin/library/review/:itemId" element={<PrivateRoute><AdminRoute><LibraryIntegrationReview /></AdminRoute></PrivateRoute>} />
+      <Route path="/admin/ai" element={<PrivateRoute><AdminRoute><AIControl /></AdminRoute></PrivateRoute>} />
+      <Route path="/admin/audit" element={<PrivateRoute><AdminRoute><AdminAudit /></AdminRoute></PrivateRoute>} />
+      <Route path="/admin/feedback" element={<PrivateRoute><AdminRoute><AdminFeedback /></AdminRoute></PrivateRoute>} />
+      <Route path="/admin/sign-in" element={<PrivateRoute><AdminRoute><SignInProviders /></AdminRoute></PrivateRoute>} />
+      {selfHostedServer(Meteor.settings) && <Route path="/admin/updates" element={<PrivateRoute><AdminRoute><Updates /></AdminRoute></PrivateRoute>} />}
+      {selfHostedServer(Meteor.settings) && <Route path="/admin/registration" element={<PrivateRoute><AdminRoute><Registration /></AdminRoute></PrivateRoute>} />}
+      {selfHostedServer(Meteor.settings) && <Route path="/admin/phones" element={<PrivateRoute><AdminRoute><AdminPhones /></AdminRoute></PrivateRoute>} />}
+      {installConnectOn(Meteor.settings) && <Route path="/admin/cloud-connect" element={<PrivateRoute><AdminRoute><CloudConnect /></AdminRoute></PrivateRoute>} />}
+      {growthOn(Meteor.settings) && <Route path="/admin/growth" element={<PrivateRoute><AdminRoute><Growth /></AdminRoute></PrivateRoute>} />}
+      {installStatsOn(Meteor.settings) && <Route path="/admin/installs" element={<PrivateRoute><AdminRoute><Installs /></AdminRoute></PrivateRoute>} />}
+      {/* The recipe install wizard: every recipe and every way in (slatebox.com's Install this recipe and Build it in
+          Slatebox, the library, a project's Recipes tab, chat). Someone signed out makes an account inside it. */}
+      <Route path="/recipes/install/:key" element={<InstallRecipe />} />
+      {/* The older address for building one from words: the wizard, with its words */}
+      <Route path="/recipes/new" element={<RecipeNewRedirect />} />
+      <Route path="/library" element={<Library />} />
+      <Route
+        path="/library/mine"
+        element={
+          <PrivateRoute>
+            <MyLibrary />
+          </PrivateRoute>
+        }
+      />
+      <Route path="/library/:slug" element={<LibraryItem />} />
+      <Route path="/canvas/:id?/:nodeId?/:asEmbed?" element={<CanvasForSlate />} />
+      <Route path="/ai/:prompt?" element={<PhoneViewGate><SlateCreateRoute /></PhoneViewGate>} />
+      <Route path="/verify-email/:token" element={<VerifyEmail />} />
+      <Route path="/login-link/:token" element={<LoginLink />} />
+      <Route
+        path="/enroll-account/:token"
+        element={<ResetPassword asEnroll={true} />}
+      />
+      <Route path="/recover/:email?" element={<RecoverPassword />} />
+      <Route path="/reset-password/:token" element={<ResetPassword />} />
+      <Route path="/signup" element={<SignUp />} />
+      {['dev', 'test'].includes(Meteor.settings.public.env) && (
+        <Route
+          path="/simulate/:type/:identifier"
+          element={<SimulateUrlAction />}
+        />
+      )}
+      <Route path="*" element={<NotFound />} />
+    </Routes>
+    </Suspense>
+  )
+}

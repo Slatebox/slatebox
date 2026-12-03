@@ -13,9 +13,12 @@ import ToggleButton from '@mui/material/ToggleButton'
 import ToggleButtonGroup from '@mui/material/ToggleButtonGroup'
 import Button from '@mui/material/Button'
 import Alert from '@mui/material/Alert'
+import Snackbar from '@mui/material/Snackbar'
 import SearchIcon from '@mui/icons-material/Search'
 import libraryApi from '../../api/client/library'
 import LibraryCard from '../components/library/gallery/LibraryCard'
+import AddToProjectDialog, { useEditableProjects } from '../components/projects/AddToProjectDialog'
+import { canAddToProject } from '../../api/common/project-items.mjs'
 import ForYou from '../components/personal/ForYou'
 import usePhoneView from '../common/usePhoneView'
 import { categoryChipsFor, chipAriaLabel, countLine, emptyCategory, facetScope, galleryQuery, kindTabsFor, listInput, readGalleryQuery, SORTS } from '../components/library/gallery/galleryCopy.mjs'
@@ -40,6 +43,11 @@ export default function Library() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
   const asked = useRef(0)
+  // Add to project: only for someone with a project they can add to (an editor or more), never on a phone.
+  const drives = useEditableProjects()
+  const [adding, setAdding] = useState(null)
+  const [added, setAdded] = useState(null)
+  const addToProject = !phoneView && drives?.length ? (item) => setAdding(item) : null
 
   // The tab says Library while it is open, and gets its title back when the person leaves (a slate sets none of its own).
   useEffect(() => {
@@ -158,7 +166,7 @@ export default function Library() {
         aria-busy={loading}
         sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, minmax(0, 1fr))', md: 'repeat(3, minmax(0, 1fr))', xl: 'repeat(4, minmax(0, 1fr))' } }}
       >
-        {list.items.map(item => <LibraryCard key={item.id} item={item} />)}
+        {list.items.map(item => <LibraryCard key={item.id} item={item} onAddToProject={addToProject && canAddToProject(item.kind) ? addToProject : null} />)}
       </Box>
 
       {list.next && (
@@ -166,6 +174,12 @@ export default function Library() {
           <Button variant="outlined" onClick={more} disabled={loading}>Show more</Button>
         </Box>
       )}
+      {addToProject && (
+        <AddToProjectDialog open={Boolean(adding)} item={adding} drives={drives} onClose={() => setAdding(null)}
+          onAdded={(made) => { setAdding(null); setAdded(made) }} />
+      )}
+      <Snackbar open={Boolean(added)} onClose={() => setAdded(null)} autoHideDuration={8000} message={added?.words}
+        action={added ? <Button color="inherit" size="small" onClick={() => navigate(`/canvas/${added.shareId}`)}>Open</Button> : null} />
     </AppPage>
   )
 }

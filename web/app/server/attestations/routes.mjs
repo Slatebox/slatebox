@@ -6,9 +6,14 @@
 // cookie, so every request here is a visitor's. A visitor reads a record's public part, and all of
 // it only when the slate is public now and was public when it was signed off. People who can open
 // the slate read the note, the sources and the files in Versions.
+//
+// A course certificate (Slatebox Learn, server/learn/certificates.mjs) has the same address: /verify/<id> shows it,
+// /verify/<id>.json is its record, and /verify/<id>/badge.svg and badge.png are its badge. A certificate is public
+// to anyone with its address (that is what it is for); it never names the learner's account or address.
 import { randomBytes } from 'node:crypto'
 import { principalFromVisitor } from '../actions/principal.mjs'
 import { notFoundPage, verifyHeaders, verifyPage } from './verify-page.mjs'
+import { badgeSvg } from '../learn/certificate-render.mjs'
 
 /** A small per-address budget for the public pages: the verifier and the files it links to. */
 export function createBudget({ now = () => Date.now() } = {}) {
@@ -29,7 +34,8 @@ const newNonce = () => randomBytes(18).toString('base64').replace(/[^A-Za-z0-9]/
 
 /**
  * deps: attestations (core.mjs createAttestations), addressOf(req), budget? (createBudget),
- * nonce?(), log?(message, detail)
+ * nonce?(), log?(message, detail), certificates? ({ publicRecord(id) → record | null }: server/learn/certificates.mjs),
+ * badgePng?(svg) → Buffer (render-svg)
  */
 export function mountAttestationRoutes(app, deps) {
   const { attestations, addressOf } = deps
@@ -37,6 +43,31 @@ export function mountAttestationRoutes(app, deps) {
   const nonceOf = deps.nonce || newNonce
   const log = deps.log || ((message, detail) => console.error(message, detail)) // eslint-disable-line no-console
   const visitor = (req) => principalFromVisitor(addressOf(req))
+  const certificateOf = async (id) => (deps.certificates ? deps.certificates.publicRecord(id) : null)
+  const badgeOf = (record) => badgeSvg({ name: record.badge?.name || record.course?.title, color: record.badge?.color, issuer: record.issuer, expired: record.expired })
+
+  // A certificate's badge, as an SVG or a PNG to download (and to put on a profile or a page).
+  app.get('/verify/:id/badge.:ext', async (req, res) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff')
+    const png = req.params.ext === 'png'
+    if (!png && req.params.ext !== 'svg') return res.status(404).type('text/plain').send('Not found.')
+    if (!allowed(addressOf(req), png ? 10 : 1, 120)) return res.status(429).type('text/plain').send('Too many requests. Try again in a minute.')
+    try {
+      const record = await certificateOf(req.params.id)
+      if (!record) return res.status(404).type('text/plain').send('There is no certificate with this id.')
+      const svg = badgeOf(record)
+      const name = `${String(record.badge?.name || 'badge').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 50) || 'badge'}.${png ? 'png' : 'svg'}`
+      res.setHeader('Cache-Control', 'public, max-age=300')
+      res.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; sandbox")
+      res.setHeader('Content-Disposition', `inline; filename="${name}"`)
+      if (!png) return res.status(200).type('image/svg+xml').send(svg)
+      if (!deps.badgePng) return res.status(404).type('text/plain').send('Not found.')
+      return res.status(200).type('image/png').send(await deps.badgePng(svg))
+    } catch (error) {
+      log('[learn] badge failed', error?.message)
+      return res.status(500).type('text/plain').send('The badge could not be made. Try again shortly.')
+    }
+  })
 
   // The public part of a record as JSON, for a script or another tool that checks a file.
   app.get('/verify/:id.json', async (req, res) => {
@@ -44,6 +75,8 @@ export function mountAttestationRoutes(app, deps) {
     res.setHeader('X-Content-Type-Options', 'nosniff')
     if (!allowed(addressOf(req), 1, 120)) return res.status(429).json({ error: { code: 'rate_limited', message: 'Too many requests. Try again in a minute.' } })
     try {
+      const certificate = await certificateOf(req.params.id)
+      if (certificate) return res.status(200).json(certificate)
       const record = await attestations.get(visitor(req), { attestationId: req.params.id })
       const { downloads: _hidden, ...open } = record
       return res.status(200).json(record.access === 'full' ? record : open)
@@ -56,6 +89,11 @@ export function mountAttestationRoutes(app, deps) {
     if (!allowed(addressOf(req), 1, 120)) return res.status(429).type('text/plain').send('Too many requests. Try again in a minute.')
     const nonce = nonceOf()
     try {
+      const certificate = await certificateOf(req.params.id)
+      if (certificate) {
+        res.set(verifyHeaders(nonce))
+        return res.status(200).send(verifyPage(certificate, { nonce, badge: badgeOf(certificate) }))
+      }
       const record = await attestations.get(visitor(req), { attestationId: req.params.id })
       res.set(verifyHeaders(nonce))
       return res.status(200).send(verifyPage(record, { nonce }))

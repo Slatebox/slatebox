@@ -14,6 +14,7 @@
 // components/teams/team-settings-model.mjs. ?section=<id> opens a section.
 import React from 'react'
 import { Meteor } from 'meteor/meteor'
+import { educationActive } from '../../api/education/entitlement.mjs'
 import { useTracker } from 'meteor/react-meteor-data'
 import { Link as RouterLink, useSearchParams } from '../router'
 import Alert from '@mui/material/Alert'
@@ -304,7 +305,8 @@ export default function TeamSettings() {
   const orgId = user?.orgId
   const owner = Boolean(user?.isOrgOwner)
   const org = useTracker(() => Organizations.findOne(), [])
-  const education = Boolean(user?.isEducationCertified || org?.isEducationInstitution)
+  // a verified teacher or staff member's team is a classroom (free Slatebox Pro for education)
+  const education = educationActive(user?.education)
   const noun = education ? 'classroom' : 'team'
   const people = education ? 'students' : 'members'
 

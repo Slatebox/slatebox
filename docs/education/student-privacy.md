@@ -15,11 +15,12 @@ then, please do not invite students under 13.
 - **No sale of data.** We never sell student data, rent it, or share it for advertising.
 - **No profiling.** We do not build behavioral profiles of students, and we do not track students
   across other sites.
-- **No training on student data.** We never use student content or data to train AI models. Agent
-  providers receive only the request a feature needs, and we ask each provider for no-training and
-  zero data retention terms where it offers them.
-- **No purchases required.** Slatebox is free, and a student never has to pay to use it. Paid extras
-  (more agent use, for example) are meant for teachers and schools.
+- **No training on student data.** Student content and data are never used to train AI models, ours
+  or anyone else's. Agent providers receive only the request a feature needs, and we use only
+  providers whose terms do not let them train on what we send. Where a provider offers zero data
+  retention, we ask for it.
+- **No purchases for students.** Students are never asked to buy anything. Paid features are offered
+  to teachers and schools only.
 - **The school is in charge.** For school accounts, the school decides how student data is used, and
   we use it only to run Slatebox for the school (the "school official" role under FERPA).
 - **Least access at sign-in.** Sign-in asks Google and Microsoft for name, email address and profile

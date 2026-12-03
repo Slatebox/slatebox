@@ -349,7 +349,6 @@
             },
             "required": [
               "name",
-              "title",
               "kind"
             ]
           }
@@ -405,7 +404,7 @@
     {
       "name": "get_account",
       "title": "Read your account",
-      "description": "Read the person's Slatebox account: name, team, what they can use, the agent requests left today and whether the Slatebox agent can draft for them.\n\nAccount. Your name, address and whether it is verified, team and claims, AI drafting access, what is included this month (ai.included, null on a server with no meter), the agent requests left today in the daily allowance and when it starts again (ai.agentAllowance: left, perDay, resetsAt; null with no meter or with the included amount), whether you have Slatebox Pro (ai.pro, null without it), the token you called with, and the addresses where you change what a token may not (profile, and Credits for Slatebox Pro and top-ups). Getting Pro or topping up is done by a person in the app, never through a token: links.pay opens Credits with its pay sheet (Get Pro, or Your Pro once they have it) and links.topUp opens a top-up there. Education is null on a self-hosted instance.",
+      "description": "Read the person's Slatebox account: name, team, what they can use, the agent requests left today and whether the Slatebox agent can draft for them.\n\nAccount. Your name, address and whether it is verified, team and claims, AI drafting access, what is included this month (ai.included, null on a server with no meter), the agent requests left today in the daily allowance and when it starts again (ai.agentAllowance: left, perDay, resetsAt; null with no meter or with the included amount), whether you have Slatebox Pro (ai.pro, null without it), the token you called with, and the addresses where you change what a token may not (profile, and Credits for Slatebox Pro and top-ups). Getting Pro or topping up is done by a person in the app, never through a token: links.pay opens Credits with its pay sheet (Get Pro, or Your Pro once they have it) and links.topUp opens a top-up there. A verified teacher or staff member has everything in Slatebox Pro at no cost (educator.active): their links carry no pay or top-up, and past the month's amount only their own key works. education is null on a self-hosted instance, and educator.available is false there.",
       "inputSchema": {
         "type": "object",
         "properties": {},
@@ -1188,6 +1187,149 @@
       },
       "method": "components.list",
       "kind": "read"
+    },
+    {
+      "name": "get_education",
+      "title": "Read the person's teacher or staff status",
+      "description": "Read whether the person is verified as a teacher or school staff member on Slatebox Cloud, their school, and when it renews.\n\nEducation. Slatebox Pro at no cost for verified teachers and school staff: the person's status (none, pending, review, verified, denied, revoked, lapsed), whether it is active, the school type (k12 or higher-ed) and the school's domain, how they verified, when it renews (once a year), and whether a person at Slatebox is checking their school. Past the month's agent use and listening time, only their own key works: nothing is ever paid. Never the school address. Slatebox Cloud only: a self-hosted server answers 404 not_on_this_server.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Read the person's teacher or staff status",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "method": "education.get",
+      "kind": "read"
+    },
+    {
+      "name": "request_education_review",
+      "title": "Ask Slatebox to check a school",
+      "description": "Ask a person at Slatebox to check a school it does not recognize yet, so the person can be verified as a teacher or staff member.\n\nAsk Slatebox to check a school. For a school Slatebox does not recognize yet (education.verify answered unrecognized): sends the school's name and website, the person's school email address, country (two letters), school type (k12 or higher-ed) and role (teacher, staff, faculty, administrator, librarian or other) to a person at Slatebox, who checks it, usually within two working days, and emails the link if it is a school. attest is true only when the person told you they teach or work at that school and are not a student. Slatebox Cloud only.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string",
+            "maxLength": 254
+          },
+          "schoolName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 160
+          },
+          "website": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "country": {
+            "type": "string",
+            "maxLength": 2
+          },
+          "track": {
+            "type": "string",
+            "enum": [
+              "k12",
+              "higher-ed"
+            ]
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "teacher",
+              "staff",
+              "faculty",
+              "administrator",
+              "librarian",
+              "other"
+            ]
+          },
+          "attest": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          },
+          "confirm": {
+            "type": "string",
+            "pattern": "^cf_[A-Za-z0-9]{24}$",
+            "description": "The confirmation id from a confirmation_required result, once the person agreed."
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "pattern": "^[!-~]{1,128}$",
+            "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+          }
+        },
+        "required": [
+          "email",
+          "schoolName",
+          "website",
+          "attest"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Ask Slatebox to check a school",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "method": "education.request",
+      "kind": "write"
+    },
+    {
+      "name": "verify_education",
+      "title": "Send a teacher or staff verification link",
+      "description": "Send the link that verifies the person as a teacher or school staff member to their school email, when they ask for Slatebox for teachers.\n\nVerify a teacher or staff member. Sends a link to the person's school email address that verifies them as a teacher or school staff member, for Slatebox Pro at no cost on Slatebox Cloud. attest is true only when the person told you they teach or work at that school and are not a student; they confirm it again when they open the link. The answer says sent (a link went out, it works once for 24 hours and only for this account) or review (a person at Slatebox checks first). Never the link or its token. A school Slatebox does not know answers unrecognized with canRequest: use education.request. Personal addresses, student addresses and addresses already used by another account are refused. Slatebox Cloud only.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string",
+            "maxLength": 254,
+            "description": "The person's school email address, such as ms.lee@school.org."
+          },
+          "attest": {
+            "type": "boolean",
+            "enum": [
+              true
+            ],
+            "description": "The person said they teach or work at this school and are not a student."
+          },
+          "confirm": {
+            "type": "string",
+            "pattern": "^cf_[A-Za-z0-9]{24}$",
+            "description": "The confirmation id from a confirmation_required result, once the person agreed."
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "pattern": "^[!-~]{1,128}$",
+            "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+          }
+        },
+        "required": [
+          "email",
+          "attest"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Send a teacher or staff verification link",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "method": "education.verify",
+      "kind": "write"
     },
     {
       "name": "get_embed",
@@ -2938,6 +3080,1851 @@
       "kind": "write"
     },
     {
+      "name": "answer_check",
+      "title": "Answer a knowledge check",
+      "description": "Place answer chips in a knowledge check attempt: each chip in one of its question's columns.\n\nAnswer a knowledge check. Say where your answer chips are in your open attempt: every chip you placed, each in one of its question's columns (or back in the tray), with its place in that column. It replaces your placements, on the attempt's revision (rev): a stale rev is refused with 409 stale. Your placements are yours alone: the board everyone sees does not move.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "shareId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "The slate ID from its address: /canvas/<shareId>."
+          },
+          "boardId": {
+            "type": "string",
+            "pattern": "^[a-z0-9]{1,12}$",
+            "description": "The board (slates.get boards[].id; main is the first). Required when the slate holds several boards."
+          },
+          "attemptId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "rev": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "The attempt's revision you answered on (learn.startAttempt or the last learn.answer)."
+          },
+          "placements": {
+            "type": "array",
+            "maxItems": 24,
+            "items": {
+              "type": "object",
+              "properties": {
+                "cardId": {
+                  "type": "string",
+                  "maxLength": 64,
+                  "description": "An answer chip (a card of the check)."
+                },
+                "laneId": {
+                  "type": "string",
+                  "maxLength": 64,
+                  "description": "The column it is in: one of its question's columns, or the tray (not answered)."
+                },
+                "index": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 24,
+                  "description": "Its place in that column, from 0."
+                }
+              },
+              "required": [
+                "cardId",
+                "laneId"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "confirm": {
+            "type": "string",
+            "pattern": "^cf_[A-Za-z0-9]{24}$",
+            "description": "The confirmation id from a confirmation_required result, once the person agreed."
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "pattern": "^[!-~]{1,128}$",
+            "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+          }
+        },
+        "required": [
+          "shareId",
+          "attemptId",
+          "rev",
+          "placements"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Answer a knowledge check",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "method": "learn.answer",
+      "kind": "write"
+    },
+    {
+      "name": "assign_course",
+      "title": "Assign a course",
+      "description": "Assign a project's course to a person, your team or an email address, with a due date; lets them in as viewers when needed.\n\nAssign a course. Ask someone to take a project's course: a person (userId, or email when they have an account), your team (teamId) or an address with no account yet (email: they are invited to the project, and the course is theirs once they sign in with that address verified). Anyone who cannot open the project yet is let in as a viewer (a role they have is never lowered). dueAt: when it is due; recertMonths: how often it must be taken again (0, 6, 12 or 24), for this assignment. Assigning the same person again changes the due date. A manager of the project.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "projectId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "A project (a drive) or one of its folders."
+          },
+          "userId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9_-]+$"
+          },
+          "email": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 254
+          },
+          "teamId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "Your own team: everyone in it."
+          },
+          "dueAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 40,
+            "description": "A date, such as 2026-12-31."
+          },
+          "recertMonths": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "enum": [
+              0,
+              6,
+              12,
+              24,
+              null
+            ]
+          },
+          "confirm": {
+            "type": "string",
+            "pattern": "^cf_[A-Za-z0-9]{24}$",
+            "description": "The confirmation id from a confirmation_required result, once the person agreed."
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "pattern": "^[!-~]{1,128}$",
+            "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+          }
+        },
+        "required": [
+          "projectId"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Assign a course",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "method": "learn.assign",
+      "kind": "write"
+    },
+    {
+      "name": "list_check_attempts",
+      "title": "List knowledge check attempts",
+      "description": "List your attempts at a knowledge check with their scores; editors may list every learner's scores.\n\nKnowledge check attempts. Your attempts at a knowledge check on a slate, first to last, with their scores. everyone: true (people who can edit the slate) lists every learner's attempts, scores only: never anyone's placements.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "shareId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "The slate ID from its address: /canvas/<shareId>."
+          },
+          "boardId": {
+            "type": "string",
+            "pattern": "^[a-z0-9]{1,12}$",
+            "description": "The board (slates.get boards[].id; main is the first). Required when the slate holds several boards."
+          },
+          "everyone": {
+            "type": "boolean",
+            "default": false,
+            "description": "Every learner's scores (people who can edit the slate)."
+          }
+        },
+        "required": [
+          "shareId"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "List knowledge check attempts",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "method": "learn.attempts",
+      "kind": "read"
+    },
+    {
+      "name": "apply_course_suggestion",
+      "title": "Keep a course suggestion",
+      "description": "Keep all or some of the agent's course outline, or a step's draft: it builds the course and its slates. Waits for the person's yes.\n\nKeep a course suggestion. Keep what the agent suggested, or put it aside with keep []. An outline: all of it, or the steps named in keep (by ref): it makes the course on the project (a new project when the outline named none), an empty slate per step and keeps each lesson's facts; a drill-in kept without its overview comes up a level. A step's draft: it writes the step's slate (a lesson's notes and its \"›\" links to new moment slates, an overview's dated moments linking to their slates, a knowledge check whose answers go to the key store and never onto the slate, or an exercise board). The course is checked after: a keep that would break the path is refused, and what still stops it being published comes back in applied.problems. It can be undone for 30 days (learn.build.undo). A script or agent waits for a person's yes.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "suggestionId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "A suggestion, as learn.build.propose, learn.build.draftStep or learn.build.list give it."
+          },
+          "keep": {
+            "oneOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "all"
+                ]
+              },
+              {
+                "type": "array",
+                "maxItems": 40,
+                "items": {
+                  "type": "string",
+                  "maxLength": 64
+                }
+              }
+            ],
+            "default": "all",
+            "description": "\"all\", or an outline's step refs to keep. An empty list puts the suggestion aside (discards it). A step's draft is kept whole."
+          },
+          "confirm": {
+            "type": "string",
+            "pattern": "^cf_[A-Za-z0-9]{24}$",
+            "description": "The confirmation id from a confirmation_required result, once the person agreed."
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "pattern": "^[!-~]{1,128}$",
+            "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+          }
+        },
+        "required": [
+          "suggestionId"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Keep a course suggestion",
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "method": "learn.build.apply",
+      "kind": "write"
+    },
+    {
+      "name": "draft_course_step",
+      "title": "Draft a course step with the agent",
+      "description": "Draft a course step: a lesson, an overview timeline, a knowledge check (every question cites a lesson fact) or a group exercise. Changes nothing until it is kept.\n\nDraft a course step. Ask the agent to draft one step of a course from its goal and the key facts of its lessons: a lesson's notes and a few moments worth a closer look (each its own slate, linked with a \"›\" note), an overview's dated moments, a knowledge check's questions (each tests one lesson fact that has a source, named by factId; a question with none is thrown away, and a check is refused when its lessons have no facts with a source), or an exercise (an incident tabletop with roles and injects, a private round, a dot-vote decision or a retro). The draft changes nothing: keep it with learn.build.apply. A newer draft of the same step puts an older one aside. One agent request. An editor of the project.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "projectId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "A project (a drive) or one of its folders."
+          },
+          "stepId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$",
+            "description": "The step, by its stepId in the course's path."
+          },
+          "confirm": {
+            "type": "string",
+            "pattern": "^cf_[A-Za-z0-9]{24}$",
+            "description": "The confirmation id from a confirmation_required result, once the person agreed."
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "pattern": "^[!-~]{1,128}$",
+            "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+          }
+        },
+        "required": [
+          "projectId",
+          "stepId"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Draft a course step with the agent",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "method": "learn.build.draftStep",
+      "kind": "write"
+    },
+    {
+      "name": "list_course_suggestions",
+      "title": "Read course suggestions",
+      "description": "Read the agent's outlines and step drafts for a course, and whether a kept one can still be undone.\n\nCourse suggestions. A course's suggestions from the agent, newest first (the last 30): outlines and step drafts waiting to be kept, kept ones (and whether they can still be undone), discarded and undone ones. With no projectId: your own outlines that name no project yet. Or one, by suggestionId. An editor of the project.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "projectId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "A project (a drive) or one of its folders."
+          },
+          "suggestionId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "A suggestion, as learn.build.propose, learn.build.draftStep or learn.build.list give it."
+          }
+        },
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Read course suggestions",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "method": "learn.build.list",
+      "kind": "read"
+    },
+    {
+      "name": "propose_course_outline",
+      "title": "Plan a course with the agent",
+      "description": "Plan a course (modules, lessons, an overview, knowledge checks, exercises, key facts with sources) from a topic, a document or a page. Changes nothing until it is kept.\n\nPropose a course outline. Ask the agent to plan a course: its modules and steps (lessons, an overview, knowledge checks, group exercises; drill-in moments under an overview, in date order), each lesson's goal and two to four key facts, each with the address it comes from. From a topic in plain words, a document's text (documentText) or a web page (url, read first). It changes nothing: keep all or some of it with learn.build.apply (with no projectId, keeping it makes a new project). One agent request (your daily agent requests, then Pro credits or your own key). An editor of the project, signed in.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "projectId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "The project the course is for (left out: keeping the outline makes a new project)."
+          },
+          "topic": {
+            "type": "string",
+            "maxLength": 300,
+            "description": "What the course is about, in plain words (\"security basics for a sales team\")."
+          },
+          "documentText": {
+            "type": "string",
+            "maxLength": 20000,
+            "description": "A document to build it from (a policy, a runbook), as text."
+          },
+          "url": {
+            "type": "string",
+            "maxLength": 500,
+            "description": "A page to build it from (https), read first."
+          },
+          "audience": {
+            "type": "string",
+            "maxLength": 160,
+            "description": "Who it is for."
+          },
+          "minutes": {
+            "type": "integer",
+            "minimum": 5,
+            "maximum": 600,
+            "default": 30,
+            "description": "About how long it should take."
+          },
+          "confirm": {
+            "type": "string",
+            "pattern": "^cf_[A-Za-z0-9]{24}$",
+            "description": "The confirmation id from a confirmation_required result, once the person agreed."
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "pattern": "^[!-~]{1,128}$",
+            "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+          }
+        },
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Plan a course with the agent",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "method": "learn.build.propose",
+      "kind": "write"
+    },
+    {
+      "name": "review_course",
+      "title": "Review a course before publishing",
+      "description": "Check a course: every lesson has a check, every fact a source, the overview links each moment, the timeline is in order and the minutes fit. Answers a checklist of fixes.\n\nReview a course. A checklist of what to fix in a course before publishing it, each item with its fix: what stops publishing (a check with no board or no answers, a slate outside the project, no steps), a lesson with no knowledge check after it, a fact with no source, an overview that does not link each moment, a timeline out of date order, and minutes that do not fit its steps. No agent request; it changes nothing. An editor of the project.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "projectId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "A project (a drive) or one of its folders."
+          }
+        },
+        "required": [
+          "projectId"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Review a course before publishing",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "method": "learn.build.review",
+      "kind": "read"
+    },
+    {
+      "name": "revise_course_step",
+      "title": "Revise a course step",
+      "description": "Have the agent draft a course step again, changed the way you say. Changes nothing until it is kept.\n\nRevise a course step. Ask the agent to draft a step again from its latest draft, changed the way feedback says (\"simpler words\", \"one more question on 2017\"). The same rules as learn.build.draftStep; keep it with learn.build.apply. One agent request. An editor of the project.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "projectId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "A project (a drive) or one of its folders."
+          },
+          "stepId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$",
+            "description": "The step, by its stepId in the course's path."
+          },
+          "feedback": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 600,
+            "description": "How to change it, in plain words."
+          },
+          "confirm": {
+            "type": "string",
+            "pattern": "^cf_[A-Za-z0-9]{24}$",
+            "description": "The confirmation id from a confirmation_required result, once the person agreed."
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "pattern": "^[!-~]{1,128}$",
+            "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+          }
+        },
+        "required": [
+          "projectId",
+          "stepId",
+          "feedback"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Revise a course step",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "method": "learn.build.revise",
+      "kind": "write"
+    },
+    {
+      "name": "undo_course_suggestion",
+      "title": "Undo a kept course suggestion",
+      "description": "Take back a kept course outline or step draft, within 30 days, leaving anything someone changed since. Waits for the person's yes.\n\nUndo a kept course suggestion. Take back a kept outline or step draft within 30 days. An outline: its steps leave the course (the course is as it was before, when nobody changed it since), the slates it made go while nobody changed them, and a project it made goes while it holds nothing. A step's draft: the slate goes back to how it was, the moments it made go, a check's answers go back; refused when someone changed the slate since (their work would be lost). undone.left names what stayed and why. A script or agent waits for a person's yes.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "suggestionId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "A suggestion, as learn.build.propose, learn.build.draftStep or learn.build.list give it."
+          },
+          "confirm": {
+            "type": "string",
+            "pattern": "^cf_[A-Za-z0-9]{24}$",
+            "description": "The confirmation id from a confirmation_required result, once the person agreed."
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "pattern": "^[!-~]{1,128}$",
+            "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+          }
+        },
+        "required": [
+          "suggestionId"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Undo a kept course suggestion",
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "method": "learn.build.undo",
+      "kind": "write"
+    },
+    {
+      "name": "list_certificates",
+      "title": "List my certificates",
+      "description": "List the course certificates you earned, with their badges, scores, dates and check addresses.\n\nMy certificates. The certificates you earned by finishing courses, newest first (one course's with projectId): the badge, the course and its version, your score, when each was issued and when it lapses, and the /verify address anyone checks it at.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "projectId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "A project (a drive) or one of its folders."
+          }
+        },
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "List my certificates",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "method": "learn.certificates",
+      "kind": "read"
+    },
+    {
+      "name": "end_exercise",
+      "title": "End a group exercise",
+      "description": "End a running group exercise: participants who took part are credited with the step, and a debrief note can be added.\n\nEnd a group exercise. The facilitator ends the exercise. Everyone who joined and took part (an idea, a dot or a card moved on its board while it ran) is credited with the step in the course; someone who joined and did nothing is not. debrief true adds a note to the slate: how many took part and what was chosen most. Ending it again changes nothing.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "projectId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "A project (a drive) or one of its folders."
+          },
+          "stepId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$",
+            "description": "The exercise step, by its stepId in the course's path."
+          },
+          "debrief": {
+            "type": "boolean",
+            "default": false,
+            "description": "Add a debrief note to the slate."
+          },
+          "confirm": {
+            "type": "string",
+            "pattern": "^cf_[A-Za-z0-9]{24}$",
+            "description": "The confirmation id from a confirmation_required result, once the person agreed."
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "pattern": "^[!-~]{1,128}$",
+            "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+          }
+        },
+        "required": [
+          "projectId",
+          "stepId"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "End a group exercise",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "method": "learn.exercise.close",
+      "kind": "write"
+    },
+    {
+      "name": "get_exercise",
+      "title": "Read a group exercise",
+      "description": "Read a course's group exercise: its phase, the injects revealed so far, how many take part and whether it counts for you.\n\nGroup exercise. A course's group exercise as you may read it: whether it runs, its phase, your role, how many take part, the injects revealed so far (one not yet revealed has no words for anyone), your contributions and whether it counts for you. session is null before it first starts.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "projectId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "A project (a drive) or one of its folders."
+          },
+          "stepId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$",
+            "description": "The exercise step, by its stepId in the course's path."
+          },
+          "linkKey": {
+            "type": "string",
+            "minLength": 16,
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "The key of a link to the project (/p/<key>), for someone who opens it by link. Not used by tokens."
+          }
+        },
+        "required": [
+          "projectId",
+          "stepId"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Read a group exercise",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "method": "learn.exercise.get",
+      "kind": "read"
+    },
+    {
+      "name": "add_exercise_idea",
+      "title": "Add an idea to an exercise",
+      "description": "Add a private idea to a running exercise's round as a participant, or take one back.\n\nAdd an exercise idea. A participant adds a private idea to the exercise's open round (or takes one back with remove): only they see it until the facilitator reveals the round. text is 1 to 280 characters. Join first.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "projectId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "A project (a drive) or one of its folders."
+          },
+          "stepId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$",
+            "description": "The exercise step, by its stepId in the course's path."
+          },
+          "linkKey": {
+            "type": "string",
+            "minLength": 16,
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "The key of a link to the project (/p/<key>), for someone who opens it by link. Not used by tokens."
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 2000
+          },
+          "remove": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "confirm": {
+            "type": "string",
+            "pattern": "^cf_[A-Za-z0-9]{24}$",
+            "description": "The confirmation id from a confirmation_required result, once the person agreed."
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "pattern": "^[!-~]{1,128}$",
+            "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+          }
+        },
+        "required": [
+          "projectId",
+          "stepId"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Add an idea to an exercise",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "method": "learn.exercise.idea",
+      "kind": "write"
+    },
+    {
+      "name": "join_exercise",
+      "title": "Join a group exercise",
+      "description": "Join a course's running group exercise as a participant.\n\nJoin a group exercise. Take part in a course's group exercise: anyone who may open the course (a guest with its link too). You get the next role of a tabletop. Taking part (an idea, a dot, a card moved) earns the step when the facilitator ends it.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "projectId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "A project (a drive) or one of its folders."
+          },
+          "stepId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$",
+            "description": "The exercise step, by its stepId in the course's path."
+          },
+          "linkKey": {
+            "type": "string",
+            "minLength": 16,
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "The key of a link to the project (/p/<key>), for someone who opens it by link. Not used by tokens."
+          },
+          "confirm": {
+            "type": "string",
+            "pattern": "^cf_[A-Za-z0-9]{24}$",
+            "description": "The confirmation id from a confirmation_required result, once the person agreed."
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "pattern": "^[!-~]{1,128}$",
+            "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+          }
+        },
+        "required": [
+          "projectId",
+          "stepId"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Join a group exercise",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "method": "learn.exercise.join",
+      "kind": "write"
+    },
+    {
+      "name": "next_inject",
+      "title": "Reveal the next inject",
+      "description": "Reveal the next inject of a running incident tabletop as a note, with a private round and the timer.\n\nNext inject. The facilitator reveals the next inject of an incident tabletop: it goes on the slate as a note, and a private round opens on it with the timer. The round before is counted first.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "projectId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "A project (a drive) or one of its folders."
+          },
+          "stepId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$",
+            "description": "The exercise step, by its stepId in the course's path."
+          },
+          "confirm": {
+            "type": "string",
+            "pattern": "^cf_[A-Za-z0-9]{24}$",
+            "description": "The confirmation id from a confirmation_required result, once the person agreed."
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "pattern": "^[!-~]{1,128}$",
+            "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+          }
+        },
+        "required": [
+          "projectId",
+          "stepId"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Reveal the next inject",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "method": "learn.exercise.next",
+      "kind": "write"
+    },
+    {
+      "name": "reveal_exercise_round",
+      "title": "Reveal an exercise round",
+      "description": "Reveal a running exercise's private round as notes and open a dot vote on them.\n\nReveal the round. The facilitator reveals the open private round: every idea goes on the slate as a note (without names), and a dot vote opens on the notes. Each person's ideas are counted for their credit first (counts only, never the words).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "projectId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "A project (a drive) or one of its folders."
+          },
+          "stepId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$",
+            "description": "The exercise step, by its stepId in the course's path."
+          },
+          "confirm": {
+            "type": "string",
+            "pattern": "^cf_[A-Za-z0-9]{24}$",
+            "description": "The confirmation id from a confirmation_required result, once the person agreed."
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "pattern": "^[!-~]{1,128}$",
+            "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+          }
+        },
+        "required": [
+          "projectId",
+          "stepId"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Reveal an exercise round",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "method": "learn.exercise.reveal",
+      "kind": "write"
+    },
+    {
+      "name": "start_exercise",
+      "title": "Start a group exercise",
+      "description": "Start (facilitate) a course's group exercise on its slate: a private round on its prompt, or an incident tabletop ready for its first inject.\n\nStart a group exercise. Run a course's group exercise step on its slate. You become its facilitator (an editor of the project). A private round, a dot-vote decision or a retro opens a private round on the step's prompt with the shared timer; an incident tabletop waits for Next inject. schedule async (with closesAt) leaves it open for people to take part in their own time, until then; live runs while you present or huddle. Starting a run that is open already carries on with it.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "projectId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "A project (a drive) or one of its folders."
+          },
+          "stepId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$",
+            "description": "The exercise step, by its stepId in the course's path."
+          },
+          "schedule": {
+            "type": "string",
+            "enum": [
+              "live",
+              "async"
+            ],
+            "description": "live (by default: the step's own) or async (people take part in their own time until closesAt)."
+          },
+          "closesAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "async: when it ends."
+          },
+          "confirm": {
+            "type": "string",
+            "pattern": "^cf_[A-Za-z0-9]{24}$",
+            "description": "The confirmation id from a confirmation_required result, once the person agreed."
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "pattern": "^[!-~]{1,128}$",
+            "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+          }
+        },
+        "required": [
+          "projectId",
+          "stepId"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Start a group exercise",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "method": "learn.exercise.start",
+      "kind": "write"
+    },
+    {
+      "name": "cast_exercise_vote",
+      "title": "Vote in an exercise",
+      "description": "Put a dot on a revealed note in a running exercise's vote as a participant, or take one back.\n\nVote in an exercise. A participant puts one of their dots on a revealed note in the exercise's vote, or takes one back (remove). The vote's own budget and rules. Join first.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "projectId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "A project (a drive) or one of its folders."
+          },
+          "stepId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$",
+            "description": "The exercise step, by its stepId in the course's path."
+          },
+          "linkKey": {
+            "type": "string",
+            "minLength": 16,
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "The key of a link to the project (/p/<key>), for someone who opens it by link. Not used by tokens."
+          },
+          "noteId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "remove": {
+            "type": "boolean",
+            "default": false
+          },
+          "confirm": {
+            "type": "string",
+            "pattern": "^cf_[A-Za-z0-9]{24}$",
+            "description": "The confirmation id from a confirmation_required result, once the person agreed."
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "pattern": "^[!-~]{1,128}$",
+            "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+          }
+        },
+        "required": [
+          "projectId",
+          "stepId",
+          "noteId"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Vote in an exercise",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "method": "learn.exercise.vote",
+      "kind": "write"
+    },
+    {
+      "name": "get_certificate",
+      "title": "Read a certificate",
+      "description": "Read a course certificate by its id and check that its record is unbroken.\n\nRead a certificate. A course certificate by its id, as anyone with its address reads it: who earned it (by name), the course and version, the score, when it was issued and when it lapses, and whether the course's chain of certificates checks out. mine: it is yours.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "certificateId": {
+            "type": "string",
+            "minLength": 17,
+            "maxLength": 40,
+            "pattern": "^[A-Za-z0-9]+$",
+            "description": "The certificate's id: the end of its /verify/<id> address."
+          }
+        },
+        "required": [
+          "certificateId"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Read a certificate",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "method": "learn.getCertificate",
+      "kind": "read"
+    },
+    {
+      "name": "get_check_key",
+      "title": "Read a knowledge check's answers",
+      "description": "Read the answers of a knowledge check (editors only).\n\nRead a knowledge check's answers. Read the answers of a knowledge check, by keyRef, and which questions have none yet. Only people who can edit the slate, and their agents.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "shareId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "The slate ID from its address: /canvas/<shareId>."
+          },
+          "boardId": {
+            "type": "string",
+            "pattern": "^[a-z0-9]{1,12}$",
+            "description": "The board (slates.get boards[].id; main is the first). Required when the slate holds several boards."
+          }
+        },
+        "required": [
+          "shareId"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Read a knowledge check's answers",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "method": "learn.getKey",
+      "kind": "read"
+    },
+    {
+      "name": "mark_step_seen",
+      "title": "Mark a course step seen",
+      "description": "Record that a course step was opened, read, or its overview deck finished.\n\nMark a course step seen. Tell the course what you saw of a step: event open (its slate opened in learn mode), stay (still open: a lesson counts as read 20 seconds after it opened, on the server's clock) or lastSlide (an overview's deck reached its last slide). Answers your progress. The learner, or their agent.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "projectId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "A project (a drive) or one of its folders."
+          },
+          "stepId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$"
+          },
+          "event": {
+            "type": "string",
+            "enum": [
+              "open",
+              "stay",
+              "lastSlide"
+            ],
+            "default": "open"
+          },
+          "linkKey": {
+            "type": "string",
+            "minLength": 16,
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "The key of a link to the project (/p/<key>), for someone who opens it by link. Not used by tokens."
+          },
+          "confirm": {
+            "type": "string",
+            "pattern": "^cf_[A-Za-z0-9]{24}$",
+            "description": "The confirmation id from a confirmation_required result, once the person agreed."
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "pattern": "^[!-~]{1,128}$",
+            "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+          }
+        },
+        "required": [
+          "projectId",
+          "stepId"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Mark a course step seen",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "method": "learn.markSeen",
+      "kind": "write"
+    },
+    {
+      "name": "list_my_learning",
+      "title": "List my courses",
+      "description": "List the courses you have started, with how far along you are.\n\nMy learning. The courses you have started, newest first: how many of their required steps you have done, and whether you completed them.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "List my courses",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "method": "learn.mine",
+      "kind": "read"
+    },
+    {
+      "name": "get_course_progress",
+      "title": "Read a course and your progress",
+      "description": "Read a project's course: its steps, which you have done, your highest check scores and the next step.\n\nCourse progress. A project's course and your place in it: every step (with the address that opens it in learn mode), which are done, your highest score on each knowledge check, how many of the required steps are done, the next step and whether you completed it. A step is done: a lesson (read) once open 20 seconds in learn mode with every drill-in under it opened; an overview (present) once its deck reached the last slide; a check once an attempt of your own (never an agent's practice) scored at least its pass mark; an exercise once you were credited. Anyone who may open the project; linkKey for a project opened by link.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "projectId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "A project (a drive) or one of its folders."
+          },
+          "linkKey": {
+            "type": "string",
+            "minLength": 16,
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "The key of a link to the project (/p/<key>), for someone who opens it by link. Not used by tokens."
+          }
+        },
+        "required": [
+          "projectId"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Read a course and your progress",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "method": "learn.progress",
+      "kind": "read"
+    },
+    {
+      "name": "publish_course",
+      "title": "Publish a course",
+      "description": "Publish a course's current path and slates as a new version for learners.\n\nPublish a course. Publish a course: what learners take is frozen as a hash of the path, each step slate's saved revision and its answers' revision (contentHash), and the version goes up by one when that changed since the last publish (changed false: nothing to publish). Refused (409 course_not_ready) while a step's slate is outside the project, a check step's slate has no knowledge check or a check has questions with no answers kept. A manager of the project.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "projectId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "A project (a drive) or one of its folders."
+          },
+          "confirm": {
+            "type": "string",
+            "pattern": "^cf_[A-Za-z0-9]{24}$",
+            "description": "The confirmation id from a confirmation_required result, once the person agreed."
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "pattern": "^[!-~]{1,128}$",
+            "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+          }
+        },
+        "required": [
+          "projectId"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Publish a course",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "method": "learn.publishCourse",
+      "kind": "write"
+    },
+    {
+      "name": "course_report",
+      "title": "Report on a course's learners",
+      "description": "See who was assigned a course, who started it, their progress, check scores and certificates (managers).\n\nCourse learners report. A course's learners, for the managers and the owner of its project: everyone it was assigned to (in person or through their team) and everyone who started it, with their status (not started, in progress, finished, certified, certificate lapsed), steps done, highest score of their own on each knowledge check, certificate and when it lapses, due date and whether it is overdue; addresses invited and not signed up yet; and how many guests took it by its link. Members and editors are refused: each learner reads only their own progress.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "projectId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "A project (a drive) or one of its folders."
+          }
+        },
+        "required": [
+          "projectId"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Report on a course's learners",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "method": "learn.report",
+      "kind": "read"
+    },
+    {
+      "name": "set_course",
+      "title": "Make a project a course",
+      "description": "Make a project a course or change its course: title, level, minutes and the path of slates (lessons, overviews, knowledge checks, exercises).\n\nSet a project's course. Make a project a course, or change its course: title, summary, level, minutes, the path of steps (each a slate of the project, by slateId or shareId: read for a lesson, present for an overview deck, check for a knowledge check, exercise for a group exercise; parentStepId makes a drill-in moment under a read or present step, one level deep), the pass mark, the badge and how often it must be taken again (recertMonths). Only the fields sent change. Answers the course and the problems that still stop it being published. course null stops the project being a course (a manager). An editor of the project, signed in.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "projectId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "A project (a drive) or one of its folders."
+          },
+          "course": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "The course record (only the fields you send change), or null to stop the project being a course.",
+            "properties": {
+              "title": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120
+              },
+              "summary": {
+                "type": "string",
+                "maxLength": 600
+              },
+              "level": {
+                "type": "string",
+                "enum": [
+                  "intro",
+                  "core",
+                  "advanced"
+                ]
+              },
+              "minutes": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 600
+              },
+              "path": {
+                "type": "array",
+                "maxItems": 60,
+                "items": {
+                  "type": "object",
+                  "description": "One step: a slate of the project, by slateId or shareId.",
+                  "properties": {
+                    "stepId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64,
+                      "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$",
+                      "description": "Its own short id, used once in the path."
+                    },
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "read",
+                        "present",
+                        "check",
+                        "exercise"
+                      ],
+                      "description": "read: a lesson; present: an overview played as a deck; check: a knowledge check (a quiz board); exercise: a group exercise."
+                    },
+                    "slateId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64,
+                      "pattern": "^[A-Za-z0-9_-]+$"
+                    },
+                    "shareId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64,
+                      "pattern": "^[A-Za-z0-9_-]+$"
+                    },
+                    "title": {
+                      "type": "string",
+                      "maxLength": 120,
+                      "description": "What the step is called (else its slate's name)."
+                    },
+                    "required": {
+                      "type": "boolean",
+                      "default": true
+                    },
+                    "parentStepId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64,
+                      "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$",
+                      "description": "A drill-in moment: the read or present step it sits under (one level deep)."
+                    },
+                    "passMark": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 100,
+                      "description": "A check step's pass mark, in percent (else the course's)."
+                    },
+                    "boardId": {
+                      "type": "string",
+                      "pattern": "^[a-z0-9]{1,12}$",
+                      "description": "A check step: the board that is the check (main by default)."
+                    },
+                    "exercise": {
+                      "type": "object",
+                      "properties": {
+                        "format": {
+                          "type": "string",
+                          "maxLength": 40
+                        },
+                        "minPeople": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 50
+                        },
+                        "mode": {
+                          "type": "string",
+                          "enum": [
+                            "live",
+                            "async"
+                          ]
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "stepId",
+                    "kind"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "completion": {
+                "type": "object",
+                "properties": {
+                  "passMark": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 100
+                  }
+                },
+                "additionalProperties": false
+              },
+              "badge": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "maxLength": 80
+                  },
+                  "color": {
+                    "type": "string",
+                    "pattern": "^#[0-9a-fA-F]{6}$"
+                  },
+                  "icon": {
+                    "type": "string",
+                    "pattern": "^[0-9]{1,12}$",
+                    "description": "A Noun Project icon id."
+                  },
+                  "criteria": {
+                    "type": "string",
+                    "maxLength": 300
+                  }
+                },
+                "additionalProperties": false
+              },
+              "recertMonths": {
+                "type": "integer",
+                "enum": [
+                  0,
+                  6,
+                  12,
+                  24
+                ]
+              }
+            },
+            "additionalProperties": false
+          },
+          "rev": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "The course revision you read: a stale one is refused (409 stale)."
+          },
+          "confirm": {
+            "type": "string",
+            "pattern": "^cf_[A-Za-z0-9]{24}$",
+            "description": "The confirmation id from a confirmation_required result, once the person agreed."
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "pattern": "^[!-~]{1,128}$",
+            "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+          }
+        },
+        "required": [
+          "projectId",
+          "course"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Make a project a course",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "method": "learn.setCourse",
+      "kind": "write"
+    },
+    {
+      "name": "set_check_key",
+      "title": "Set a knowledge check's answers",
+      "description": "Set the answers of a knowledge check (kept apart from the board; only editors read them).\n\nSet a knowledge check's answers. Set the answers of a knowledge check, by the keyRef its answer rule names for each question. They are kept apart from the board, so no read of the slate (the board, exports, the library, versions) carries them; learn.submit grades with them on the server. Each answer is checked against its question: { lane } for single and truefalse, { lanes } for multi, { order } for order (every chip, first to last), { pairs } for match. null takes an answer away. Needs edit access.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "shareId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "The slate ID from its address: /canvas/<shareId>."
+          },
+          "boardId": {
+            "type": "string",
+            "pattern": "^[a-z0-9]{1,12}$",
+            "description": "The board (slates.get boards[].id; main is the first). Required when the slate holds several boards."
+          },
+          "keys": {
+            "type": "object",
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "description": "One question's answer: { lane } (single, truefalse), { lanes } (multi), { order: chip ids first to last } or { pairs: { chipId: laneId } } (match).",
+                  "properties": {
+                    "lane": {
+                      "type": "string",
+                      "maxLength": 64
+                    },
+                    "lanes": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "maxLength": 64
+                      },
+                      "maxItems": 4
+                    },
+                    "order": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "maxLength": 64
+                      },
+                      "maxItems": 6
+                    },
+                    "pairs": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "string",
+                        "maxLength": 64
+                      }
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "description": "Answers by keyRef."
+          },
+          "confirm": {
+            "type": "string",
+            "pattern": "^cf_[A-Za-z0-9]{24}$",
+            "description": "The confirmation id from a confirmation_required result, once the person agreed."
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "pattern": "^[!-~]{1,128}$",
+            "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+          }
+        },
+        "required": [
+          "shareId",
+          "keys"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Set a knowledge check's answers",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "method": "learn.setKey",
+      "kind": "write"
+    },
+    {
+      "name": "start_check_attempt",
+      "title": "Start a knowledge check",
+      "description": "Start or carry on a knowledge check on a slate (a quiz board): your open attempt, or a new one after a submitted attempt.\n\nStart a knowledge check. Start (or carry on) a knowledge check on a slate: your open attempt at it, or a new one when your last was submitted (n + 1, a try again). You answer with learn.answer and get your score with learn.submit. An attempt an agent starts or answers is practice: it never earns a certificate. Anyone who may open the slate takes its checks.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "shareId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "The slate ID from its address: /canvas/<shareId>."
+          },
+          "boardId": {
+            "type": "string",
+            "pattern": "^[a-z0-9]{1,12}$",
+            "description": "The board (slates.get boards[].id; main is the first). Required when the slate holds several boards."
+          },
+          "confirm": {
+            "type": "string",
+            "pattern": "^cf_[A-Za-z0-9]{24}$",
+            "description": "The confirmation id from a confirmation_required result, once the person agreed."
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "pattern": "^[!-~]{1,128}$",
+            "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+          }
+        },
+        "required": [
+          "shareId"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Start a knowledge check",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "method": "learn.startAttempt",
+      "kind": "write"
+    },
+    {
+      "name": "submit_check",
+      "title": "Submit a knowledge check",
+      "description": "Submit a knowledge check attempt: graded on the server; answers the score, each question's marks and a sentence. Never the answers.\n\nSubmit a knowledge check. Submit your open attempt: it is graded on the server against the check's answers, which you never receive. Answers your score (scoreText, such as \"3 of 4\") and, for each question, whether it is right, its points, the chips that are right or not (marks) and a sentence with the author's explanation, never the right answer. Submitting again answers the same result. To try again, learn.startAttempt opens attempt n + 1.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "shareId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "The slate ID from its address: /canvas/<shareId>."
+          },
+          "boardId": {
+            "type": "string",
+            "pattern": "^[a-z0-9]{1,12}$",
+            "description": "The board (slates.get boards[].id; main is the first). Required when the slate holds several boards."
+          },
+          "attemptId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "confirm": {
+            "type": "string",
+            "pattern": "^cf_[A-Za-z0-9]{24}$",
+            "description": "The confirmation id from a confirmation_required result, once the person agreed."
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "pattern": "^[!-~]{1,128}$",
+            "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+          }
+        },
+        "required": [
+          "shareId",
+          "attemptId"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Submit a knowledge check",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "method": "learn.submit",
+      "kind": "write"
+    },
+    {
+      "name": "unassign_course",
+      "title": "Take back a course assignment",
+      "description": "Take back an assignment of a project's course.\n\nTake back a course assignment. Take back an assignment of a project's course (learn.report names each assignmentId). The access it gave stays: change that in the project's Share. A manager of the project.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "projectId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "A project (a drive) or one of its folders."
+          },
+          "assignmentId": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{24}$"
+          },
+          "confirm": {
+            "type": "string",
+            "pattern": "^cf_[A-Za-z0-9]{24}$",
+            "description": "The confirmation id from a confirmation_required result, once the person agreed."
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "pattern": "^[!-~]{1,128}$",
+            "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+          }
+        },
+        "required": [
+          "projectId",
+          "assignmentId"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Take back a course assignment",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "method": "learn.unassign",
+      "kind": "write"
+    },
+    {
+      "name": "update_course_path",
+      "title": "Change a course's steps",
+      "description": "Replace the path of steps of a course: lessons, overviews, knowledge checks and exercises, in order.\n\nUpdate a course's path. Replace a course's path of steps, the whole list in order (each a slate of the project by slateId or shareId; drill-ins name parentStepId). A slate outside the project is refused. Name the course revision you read as rev to be refused (409 stale) when someone changed it since. An editor of the project.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "projectId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "A project (a drive) or one of its folders."
+          },
+          "path": {
+            "type": "array",
+            "maxItems": 60,
+            "items": {
+              "type": "object",
+              "description": "One step: a slate of the project, by slateId or shareId.",
+              "properties": {
+                "stepId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64,
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$",
+                  "description": "Its own short id, used once in the path."
+                },
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "read",
+                    "present",
+                    "check",
+                    "exercise"
+                  ],
+                  "description": "read: a lesson; present: an overview played as a deck; check: a knowledge check (a quiz board); exercise: a group exercise."
+                },
+                "slateId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64,
+                  "pattern": "^[A-Za-z0-9_-]+$"
+                },
+                "shareId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64,
+                  "pattern": "^[A-Za-z0-9_-]+$"
+                },
+                "title": {
+                  "type": "string",
+                  "maxLength": 120,
+                  "description": "What the step is called (else its slate's name)."
+                },
+                "required": {
+                  "type": "boolean",
+                  "default": true
+                },
+                "parentStepId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64,
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$",
+                  "description": "A drill-in moment: the read or present step it sits under (one level deep)."
+                },
+                "passMark": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 100,
+                  "description": "A check step's pass mark, in percent (else the course's)."
+                },
+                "boardId": {
+                  "type": "string",
+                  "pattern": "^[a-z0-9]{1,12}$",
+                  "description": "A check step: the board that is the check (main by default)."
+                },
+                "exercise": {
+                  "type": "object",
+                  "properties": {
+                    "format": {
+                      "type": "string",
+                      "maxLength": 40
+                    },
+                    "minPeople": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 50
+                    },
+                    "mode": {
+                      "type": "string",
+                      "enum": [
+                        "live",
+                        "async"
+                      ]
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "stepId",
+                "kind"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "rev": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "confirm": {
+            "type": "string",
+            "pattern": "^cf_[A-Za-z0-9]{24}$",
+            "description": "The confirmation id from a confirmation_required result, once the person agreed."
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "pattern": "^[!-~]{1,128}$",
+            "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+          }
+        },
+        "required": [
+          "projectId",
+          "path"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Change a course's steps",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "method": "learn.updatePath",
+      "kind": "write"
+    },
+    {
       "name": "branch_library_component",
       "title": "Branch off a smart component",
       "description": "Start your own smart component on a new slate: a copy of one from the library to change, or an empty one (itemId \"new\").\n\nBranch off a component. Start building a smart component on a new private slate (a builder slate): a copy of a library component to change (itemId), or an empty one (itemId \"new\"). Grow it by chat and with the controls on the board, then library.saveDraft and library.submit. A branch keeps its parent's category.",
@@ -3088,7 +5075,8 @@
               "slate",
               "presentation",
               "integration",
-              "recipe"
+              "recipe",
+              "course"
             ],
             "description": "One kind only. Integrations are exported only when asked for by name."
           }
@@ -3109,7 +5097,7 @@
     {
       "name": "use_library_item",
       "title": "Use a library item",
-      "description": "Copy a slate or presentation from the shared library into a new private slate, add a smart component (a board with rules, such as a retro) to a slate, or add a recipe to one of your projects to pick and turn on.\n\nUse a library item. Use a library item: a slate or presentation becomes a new private slate of yours (a presentation with its deck), a smart component goes onto a new slate, or beside the boards of a slate you can edit (targetShareId; a slate holds up to 8 boards, past that 409 component_opens_new_slate; an agent gets 423 agents_paused while people there paused agents), and a recipe is added to one of your projects (projectId) as a draft that waits for your own picks (slots) and connections (missing): nothing of its author's comes along. The copy remembers where it came from. Preview first to see the board and where it goes (canvas); save makes it. topic names the board (\"Retro: Q3 launch\").",
+      "description": "Copy a slate or presentation from the shared library into a new private slate, add a smart component (a board with rules, such as a retro) to a slate, add a recipe to one of your projects to pick and turn on, or start a course in a new project.\n\nUse a library item. Use a library item: a slate or presentation becomes a new private slate of yours (a presentation with its deck), a smart component goes onto a new slate, or beside the boards of a slate you can edit (targetShareId; a slate holds up to 8 boards, past that 409 component_opens_new_slate; an agent gets 423 agents_paused while people there paused agents), a recipe is added to one of your projects (projectId) as a draft that waits for your own picks (slots) and connections (missing): nothing of its author's comes along, and a course starts as a new project of yours with every step's slate and the course on it (projectId; sign-in needed; preview gives its path). The copy remembers where it came from. Preview first to see the board and where it goes (canvas); save makes it. topic names the board (\"Retro: Q3 launch\").",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -3240,7 +5228,8 @@
               "slate",
               "presentation",
               "integration",
-              "recipe"
+              "recipe",
+              "course"
             ]
           },
           "category": {
@@ -3468,7 +5457,8 @@
               "slate",
               "presentation",
               "integration",
-              "recipe"
+              "recipe",
+              "course"
             ]
           },
           "source": {
@@ -4023,7 +6013,8 @@
               "slate",
               "presentation",
               "integration",
-              "recipe"
+              "recipe",
+              "course"
             ]
           },
           "itemId": {
@@ -5383,6 +7374,139 @@
       "kind": "read"
     },
     {
+      "name": "add_library_item_to_project",
+      "title": "Add a library item to a project",
+      "description": "Copy a slate, infographic, smart component or presentation from the shared library into one of the person's projects (or a folder of it), as a new slate there.\n\nAdd library item to project. Add an item from the shared library to a project: a slate, an infographic (its plan and look come along), a smart component (a new slate holding its board) or a presentation (with its deck). It is a copy, a new slate of yours in the project, or in folderId, one of its folders; the library item is not changed. The copy remembers the item and version it came from (libraryRef). Only an editor of the project may add (403 forbidden for a viewer or commenter). Recipes are added from their own page, integrations from Connect an integration. Preview first to see what it adds.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "projectId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "A project (a drive) or one of its folders."
+          },
+          "itemId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "The item: its id or its slug (library.list items[].id or .slug)."
+          },
+          "folderId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "A folder of the project to put it in (the project itself by default)."
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "A version number (item.publishedVersion by default)."
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "The new slate's name (the item's title by default)."
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "save",
+              "preview"
+            ],
+            "default": "save",
+            "description": "save (the default) writes; preview returns what would change and saves nothing. The response says which happened."
+          },
+          "confirm": {
+            "type": "string",
+            "pattern": "^cf_[A-Za-z0-9]{24}$",
+            "description": "The confirmation id from a confirmation_required result, once the person agreed."
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "pattern": "^[!-~]{1,128}$",
+            "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+          }
+        },
+        "required": [
+          "projectId",
+          "itemId"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Add a library item to a project",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "method": "projects.items.add",
+      "kind": "write"
+    },
+    {
+      "name": "list_project_items",
+      "title": "List what a project holds",
+      "description": "List the slates, infographics, smart components and presentations in one of the person's projects, by kind, with each one's link.\n\nList project items. List what a project holds, newest first, each with its kind: slate, infographic, component (a smart component's board) or presentation, and the library item it was added from (libraryRef) when it came from the library. kind lists that kind only. Anyone with a role in the project may, a drive link's holder too (linkKey).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "projectId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "A project (a drive) or one of its folders."
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "slate",
+              "infographic",
+              "component",
+              "presentation"
+            ],
+            "description": "slate, infographic, component (a smart component's board) or presentation."
+          },
+          "nested": {
+            "type": "boolean",
+            "default": true,
+            "description": "Include what its folders hold."
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100,
+            "default": 50
+          },
+          "linkKey": {
+            "type": "string",
+            "minLength": 16,
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "The key of a link to the project (/p/<key>). Not used by tokens."
+          }
+        },
+        "required": [
+          "projectId"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "List what a project holds",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "method": "projects.items.list",
+      "kind": "read"
+    },
+    {
       "name": "list_projects",
       "title": "List your projects",
       "description": "List the person's projects (shared drives that hold slates and folders), owned and shared, with their role in each.\n\nList projects. List your projects: those you own first, then those shared with you. Each is a shareable drive of slates, with your role in it. With parentId, list the folders in that project or folder instead.",
@@ -5412,7 +7536,7 @@
     {
       "name": "move_slate_to_project",
       "title": "Move a slate into a project",
-      "description": "Put one of the person's slates in a project or folder, move it between them, or take it out of its project.\n\nMove slate to project. Put a slate in a project or folder, or take it out (projectId null). It moves it to another project or folder, or back to its owner's slates. The slate's owner may move it into any project they can edit; a manager of its project may move any slate within that project or give it back to its owner. Everyone in a project can open its slates at their role there.",
+      "description": "Put one of the person's slates in a project or folder, move it between them, or take it out of its project.\n\nMove slate to project. Put a slate in a project or folder, or take it out (projectId null). It moves it to another project or folder, or back to its owner's slates. The slate's owner may move it into any project they can edit; a manager of its project may move any slate within that project or give it back to its owner. Everyone in a project can open its slates at their role there. A slate that is a step of its project's course is refused (409 course_step) unless removeCourseStep says to take it out of the course.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -5432,6 +7556,11 @@
             "maxLength": 64,
             "pattern": "^[A-Za-z0-9_-]+$",
             "description": "The project or folder it goes in; null takes it out of its project."
+          },
+          "removeCourseStep": {
+            "type": "boolean",
+            "default": false,
+            "description": "The slate is a step of its project's course (409 course_step): move it anyway, and take it out of the course."
           },
           "confirm": {
             "type": "string",
@@ -5979,9 +8108,10 @@
             "enum": [
               "grid",
               "list",
-              "large"
+              "large",
+              "path"
             ],
-            "description": "grid (pictures), list (rows) or large (bigger pictures with descriptions)."
+            "description": "grid (pictures), list (rows), large (bigger pictures with descriptions) or path (a course's path of steps, where the project is a course)."
           },
           "sort": {
             "type": "string",
@@ -8755,7 +10885,7 @@
     {
       "name": "draft_smart_component",
       "title": "Build a smart component from words",
-      "description": "Build a custom smart component (a board of lanes, cards and drag rules) or a printable page from plain words, on a new private builder slate; then change it with edit_slate and save it with save_library_draft.\n\nDraft a smart component. Builds a custom smart component (a board of lanes, cards and drag rules) from plain words. Say what the board is for, its lanes, what the cards are and the drag rules (\"a hiring pipeline: Applied, Screen, Onsite, Offer; Onsite holds five; a card moves one step at a time\"). The agent drafts it (metered as a board draft; one a minute, a wait shared with your own board builder; refused first once the daily smart components are used up), held to the same quality gate, and it opens on a new private builder slate of yours (shareId). Change it there with workshop_edits (apply_operations), then keep it with library.saveDraft (private to you) and share it with library.setAudience or library.submit. kind grid drafts a printable page instead. A draft the gate turns down is refused with 422 weak_draft and the problems it found (details.problems): say more and try again.",
+      "description": "Build a custom smart component (a board of lanes, cards and drag rules) or a printable page from plain words, on a new private builder slate; then change it with edit_slate and save it with save_library_draft.\n\nDraft a smart component. Builds a custom smart component (a board of lanes, cards and drag rules) from plain words. Say what the board is for, its lanes, what the cards are and the drag rules (\"a hiring pipeline: Applied, Screen, Onsite, Offer; Onsite holds five; a card moves one step at a time\"). The agent drafts it (metered as a board draft; one a minute, a wait shared with your own board builder; refused first once the daily smart components are used up), held to the same quality gate, and it opens on a new private builder slate of yours (shareId). Change it there with workshop_edits (apply_operations), then keep it with library.saveDraft (private to you) and share it with library.setAudience or library.submit. kind grid drafts a printable page instead. kind quiz builds a knowledge check from the questions you write (questions: single, multi, truefalse, order or match, each with its answer and an optional explanation; grading practice or graded): its answers are kept apart from the board, so learners never receive them, and people take it with learn.startAttempt, learn.answer and learn.submit. A draft the gate turns down is refused with 422 weak_draft and the problems it found (details.problems): say more and try again.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -8775,9 +10905,99 @@
             "type": "string",
             "enum": [
               "component",
-              "grid"
+              "grid",
+              "quiz"
             ],
-            "description": "component (by default): a board of lanes with drag rules; grid: a printable page."
+            "description": "component (by default): a board of lanes with drag rules; grid: a printable page; quiz: a knowledge check from questions."
+          },
+          "grading": {
+            "type": "string",
+            "enum": [
+              "practice",
+              "graded"
+            ],
+            "description": "kind quiz: practice (the board may warn while chips are placed, by default) or graded."
+          },
+          "questions": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 12,
+            "description": "kind quiz: its questions. single {prompt, choices[2-4], answer}; truefalse {prompt, answer: true|false}; multi {prompt, choices[2-4], answer[]}; order {prompt, items[2-4] first to last}; match {prompt, targets[2-4], pairs[{item, target}]}; each may have explain.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "single",
+                    "multi",
+                    "truefalse",
+                    "order",
+                    "match"
+                  ]
+                },
+                "prompt": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 300
+                },
+                "choices": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "maxLength": 60
+                  },
+                  "maxItems": 4
+                },
+                "answer": {
+                  "description": "single: the right choice (text or index); truefalse: true or false; multi: the right choices."
+                },
+                "items": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "maxLength": 60
+                  },
+                  "maxItems": 4
+                },
+                "targets": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "maxLength": 60
+                  },
+                  "maxItems": 4
+                },
+                "pairs": {
+                  "type": "array",
+                  "maxItems": 6,
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "item": {
+                        "type": "string",
+                        "maxLength": 80
+                      },
+                      "target": {}
+                    },
+                    "required": [
+                      "item",
+                      "target"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "explain": {
+                  "type": "string",
+                  "maxLength": 300
+                }
+              },
+              "required": [
+                "type",
+                "prompt"
+              ],
+              "additionalProperties": false
+            }
           },
           "confirm": {
             "type": "string",
@@ -9207,6 +11427,104 @@
         "openWorldHint": false
       },
       "method": "timer.set",
+      "kind": "write"
+    },
+    {
+      "name": "get_slate_trail",
+      "title": "Read a slate's trail",
+      "description": "Read the slates above a slate (its parents, top first) and whether the slates it links to are open to you.\n\nSlate trail. Where a slate sits among nested slates: the slates above it (its parent, the parent's parent ...), top first and ending with this slate, as far as you may open them; and, for the linked slates you name (links: share ids its notes link to), whether each is open to you (with its name and level), not shared with you (never named), in your trash, or deleted. A slate you may not open answers an empty trail.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "shareId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "The slate ID from its address: /canvas/<shareId>."
+          },
+          "links": {
+            "type": "array",
+            "maxItems": 40,
+            "items": {
+              "type": "string",
+              "maxLength": 64
+            },
+            "description": "Share ids of slates this slate links to."
+          },
+          "confirm": {
+            "type": "string",
+            "pattern": "^cf_[A-Za-z0-9]{24}$",
+            "description": "The confirmation id from a confirmation_required result, once the person agreed."
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "pattern": "^[!-~]{1,128}$",
+            "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+          }
+        },
+        "required": [
+          "shareId"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Read a slate's trail",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "method": "trail.get",
+      "kind": "write"
+    },
+    {
+      "name": "set_slate_parent",
+      "title": "Set a slate's parent",
+      "description": "Nest a slate under another (the parent shown above it in the trail), or take it out (null).\n\nSet a slate's parent. Set the slate shown above this one when it is opened on its own (parent: a share id), or none (null): the trail at the top of the canvas walks up through it. A course's drill-in moments sit under their overview this way. The parent must be another slate you may open, never one below this slate (no loops). People who can edit the slate.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "shareId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "The slate ID from its address: /canvas/<shareId>."
+          },
+          "parent": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 64,
+            "description": "The parent slate's share id, or null for none."
+          },
+          "confirm": {
+            "type": "string",
+            "pattern": "^cf_[A-Za-z0-9]{24}$",
+            "description": "The confirmation id from a confirmation_required result, once the person agreed."
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "pattern": "^[!-~]{1,128}$",
+            "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+          }
+        },
+        "required": [
+          "shareId",
+          "parent"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Set a slate's parent",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "method": "trail.setParent",
       "kind": "write"
     },
     {

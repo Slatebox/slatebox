@@ -29,13 +29,38 @@ export function workshopMovesBetween(before, after) {
   return moves.slice(0, MOVES_PER_SAVE)
 }
 
-/** What the save core adds to a save's event row: its moves, when it moved any card. */
-export function moveAnnotation(current, set) {
+/**
+ * What the save core adds to a save's event row: its moves, when it moved any card. `by` is who saved it (the
+ * person, or the person an agent acts for): each move names them, so a group exercise counts who moved cards
+ * (server/learn/sessions.mjs). Only ids: never a card's words.
+ */
+export function moveAnnotation(current, set, by = null) {
   const after = workshopInSet(set)
   if (after === undefined) return {}
   const before = current?.creative?.model?.kind === 'workshop' ? current.creative.model.workshop : null
   const moves = workshopMovesBetween(before, after)
-  return moves.length ? { moves } : {}
+  if (!moves.length) return {}
+  return { moves: typeof by === 'string' && by ? moves.map((move) => ({ ...move, by })) : moves }
+}
+
+/**
+ * How many cards each person moved on a slate's boards since a time, from the move log's `by`:
+ * { [userId]: n }. A card coming onto a board, or leaving it, is not a move between lanes and is not counted.
+ */
+export async function moveCountsSince(events, slateId, since, limit = 500) {
+  const after = new Date(since ?? 0).getTime()
+  // the row's time is a number (the save core's clock) or a date: read the last saves that moved a card, then by time
+  const rows = await events.find({ slateId, moves: { $exists: true } }, { projection: { at: 1, moves: 1 }, sort: { revision: -1 }, limit }).toArray()
+  const counts = {}
+  for (const row of rows) {
+    const at = row.at instanceof Date ? row.at.getTime() : Number(row.at)
+    if (!Number.isFinite(at) || at < after) continue
+    for (const move of Array.isArray(row.moves) ? row.moves : []) {
+      if (!move?.by || !move.from || !move.to) continue
+      counts[move.by] = (counts[move.by] || 0) + 1
+    }
+  }
+  return counts
 }
 
 /**

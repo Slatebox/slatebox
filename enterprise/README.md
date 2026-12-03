@@ -76,6 +76,15 @@ What a team's owners and admins let agents do for its members (Team settings ›
 - The app asks the hook in the registry (a token's write: `403 policy_blocked`), `surfaceOffFor` (voice and each part's pre-check; voice's availability probe is answered without an `agent.blocked` row), `req.js` (part, provider, the person's words; a self-hosted operator's workshop model too) and generated pictures (`agent-policy/images.mjs`); `server/service.mjs` asks it for outside agents (`policy` dep: discover, connect, sign in, keys, invite, ask). A policy that can't be read stops the request (rule `unreadable`, logged and recorded; the last policy read still applies).
 - `client/AgentPolicy.jsx` (slot `team.agentPolicy`). Tests: `scripts/agent-policy.test.mjs`.
 
+### What is built (team learning, 2026-12-03)
+
+The team-admin extras of Slatebox Learn. Courses, certificates, assignments and one course's learners report are MIT and free (`web/app/server/learn`, [docs/courses.md](../docs/courses.md)).
+
+- `server/learn/service.mjs`: for a team's owner and admins only. `report` (every course of the team's projects and every member: certified, in progress, lapsed, lapsing within 30 days, overdue), `getRules` / `setRules` (courses the team assigns to every member and to later joiners, due `dueDays` after they joined, with `recertMonths` and a reminder `remindDays` before a certificate lapses; applied on save and on an hourly sweep), `evidenceFor` (a member's certificate as a PDF for Send to compliance tool, through `addEvidenceSource` in the MIT `web/app/server/evidence/bundles.mjs`).
+- `server/learn/actions.mjs`: `learn.teamReport` (`GET /api/v1/teams/{orgId}/learning/report`, `team_learning_report`), `learn.teamRules.get` and `.set` (`GET`/`PUT /api/v1/teams/{orgId}/learning/rules`, `get_team_course_rules`, `set_team_course_rules`; a change is logged as `learn.team_rules_changed`).
+- `server/learn/meteor.js`: rules in `learnTeamRules`, reminders sent in `learnReminders` (one per certificate), a reminder as an in-app message linking to the course. Registered whatever the invited agents' kill switch says.
+- Tests: `scripts/learn-team.test.mjs` (in `npm run test:enterprise`).
+
 ### What is built (Slatebox Live, 2026-11-29)
 
 The agent that builds a slate from a call, as people talk. Part of Slatebox Pro and Business on Slatebox Cloud; on for every signed-in account on a self-hosted server. Full guide: [docs/live.md](../docs/live.md).

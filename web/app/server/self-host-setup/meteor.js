@@ -54,7 +54,7 @@ export async function completeSetupWith(token, makeAccount, { teamName, via }) {
   if (!(await Permissions.findOneAsync({ userId, claimId: CONSTANTS.claims.uberMensch._id }))) {
     await Permissions.insertAsync({ userId, claimId: CONSTANTS.claims.uberMensch._id })
   }
-  const user = await Meteor.users.findOneAsync({ _id: userId }, { fields: { orgId: 1, isEducationCertified: 1 } })
+  const user = await Meteor.users.findOneAsync({ _id: userId }, { fields: { orgId: 1 } })
   const teamId = user.orgId || await createTeamFor(user, teamName || 'Our team')
   await SystemSettings.rawCollection().updateOne({ _id: SETUP_ID }, completedModifier(userId, { via, teamId }))
   markSetUp()

@@ -125,7 +125,7 @@ test('settings.live: every default filled in, and a wrong value is the default, 
   assert.equal(config.enabled, true)
   assert.deepEqual({ ...config.zoom }, { rtms: false, panel: false, import: true })
   assert.deepEqual({ ...config.limits }, { sessionMinutes: 180, idleMinutes: 10, perPod: 20, perPerson: 1 })
-  assert.deepEqual({ ...config.allowances }, { proMinutesPerMonth: 300, businessMinutesPerSeatPerMonth: 600, afterCallWeight: 0.25 })
+  assert.deepEqual({ ...config.allowances }, { proMinutesPerMonth: 300, businessMinutesPerSeatPerMonth: 600, afterCallWeight: 0.25, educationMinutesPerMonth: null })
   assert.equal(config.dailyBudgetMicros, LIVE_DEFAULTS.dailyBudgetMicros)
   assert.equal(config.retentionDays, 30)
   assert.deepEqual([...config.problems], [])

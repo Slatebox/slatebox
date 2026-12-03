@@ -8,6 +8,7 @@
 // the pool a decision carries.
 import { businessActive } from '../../imports/api/business/membership.mjs'
 import { proActive } from '../pro-billing.mjs'
+import { educationActive } from '../../imports/api/education/entitlement.mjs'
 import { monthKey } from './policy.mjs'
 
 /** The team month counter a pool draws on. */
@@ -22,6 +23,8 @@ export const poolMonthKey = (teamId, now) => `org:${teamId}:${monthKey(now)}`
 export function teamPool({ user, org, members = 1, now = Date.now() }) {
   if (!user || user.isAnonymous || !user.orgId || !org || org._id !== user.orgId) return null
   if (proActive(user.pro, now)) return null
+  // a verified teacher or staff member has Pro's amounts of their own and is no Business seat
+  if (educationActive(user.education, now)) return null
   if (!businessActive(org, now)) return null
   const paid = org.business.members
   const count = Number.isInteger(paid) && paid > 0 ? paid : Math.floor(Number(members) || 1)

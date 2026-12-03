@@ -69,9 +69,12 @@ function changedLane(change, workshop) {
  * each other) and one view: only the board that `frames` the page fits the view when it is drawn and
  * when the canvas changes size; any board fits it when it is put in focus. `avoid`: the room the other
  * boards keep, which a note put "beside the board" goes past.
+ * `check`: a learner taking the board's knowledge check (learn/useCheckTaking): { view, onMove, version }. The board
+ * is drawn as check.view makes it (one question, the learner's own chips) and only its answer chips move, on a
+ * view-only slate too (the engine's `answering`); a move goes to check.onMove (their attempt), never to the board.
  */
 export default function useWorkshopOnCanvas({ engine, shareId, enabled, embedded, guestAdmitted, namesSlate, onTitle, origin, onPlaced,
-  boardId = MAIN, serial = alone, avoid, frames = true, controls = 'selected', plainCards = false }) {
+  boardId = MAIN, serial = alone, avoid, frames = true, controls = 'selected', plainCards = false, check = null }) {
   const main = boardId === MAIN
   const { state, subscribed, connected } = useTracker(() => {
     if (!enabled || !shareId || !boardId) return { state: null, subscribed: false, connected: true }
@@ -90,6 +93,11 @@ export default function useWorkshopOnCanvas({ engine, shareId, enabled, embedded
   const workshop = enabled && state?.model?.kind === 'workshop' ? state.model.workshop : null
   const editable = Boolean(workshop && state.canEdit && !embedded)
   const boardKind = BOARD_KINDS.includes(workshop?.kind) ? workshop.kind : null
+  // Taking a knowledge check: the board as the learner sees it, their moves theirs alone.
+  const taking = Boolean(check)
+  const checkRef = useRef(check)
+  checkRef.current = check
+  const drawnModel = useCallback(model => (checkRef.current ? checkRef.current.view(model) : model), [])
 
   const [controller, setController] = useState(null)
   const [failure, setFailure] = useState('')
@@ -201,7 +209,8 @@ export default function useWorkshopOnCanvas({ engine, shareId, enabled, embedded
     // delivered, or what a save of this person's own came back with if that is newer. At the same
     // revision the server's copy wins: it stamps a rule's audit line and revision itself.
     if (latest.revision >= known.current.revision) known.current = { revision: latest.revision, model: latest.model }
-    if (!same(board.value, known.current.model.workshop)) board.update(known.current.model.workshop)
+    const wanted = drawnModel(known.current.model.workshop)
+    if (!same(board.value, wanted)) board.update(wanted)
     refit.current?.()
     const refusal = turnedDown.current
     if (refusal) {
@@ -447,8 +456,10 @@ export default function useWorkshopOnCanvas({ engine, shareId, enabled, embedded
     const style = workshopStyle(engine.freeNodes?.() ?? [], { plainCards })
     roundCards.current = ((style.card?.cornerRadius ?? style.cornerRadius) ?? 0) > 0
     try {
-      board = attachWorkshop(engine, first.model.workshop, {
+      board = attachWorkshop(engine, drawnModel(first.model.workshop), {
         readOnly: true,
+        // A learner taking the check moves its answer chips only, on a view-only slate too.
+        ...(checkRef.current && { answering: true }),
         // A further board names its notes in its scope (b2:card-…), so two boards made from one preset never share a name.
         ...(!main && { scope: boardId }),
         // The room the other boards keep: a note put beside this board goes past them.
@@ -463,7 +474,7 @@ export default function useWorkshopOnCanvas({ engine, shareId, enabled, embedded
         overrideBy: () => moverName(Meteor.user()),
         // The rule controls (drawn once their chunk has loaded): a control's edits go through the same door a drag does,
         // as a change of the rules alone, saved at once with Undo.
-        controls: controlsRef.current,
+        controls: checkRef.current ? 'off' : controlsRef.current,
         onRuleEdit(edits, sentence) {
           if (!edits?.length || !edits.every(edit => RULE_EDITS.includes(edit?.kind))) return false
           const change = { edits }
@@ -477,6 +488,11 @@ export default function useWorkshopOnCanvas({ engine, shareId, enabled, embedded
           return answer.then(saved => saved === true)
         },
         onChange(_next, change) {
+          // Taking the check: a chip moved between columns is the learner's answer (their attempt), never the board's.
+          if (checkRef.current) {
+            if (!change?.cardId || !change.laneId || change.cardToNote || change.noteToCard || change.rename || change.edits) return Promise.resolve(false)
+            return Promise.resolve(checkRef.current.onMove(_next, change)).then(ok => { setTimeout(reconcile, 0); return ok === true }, () => { setTimeout(reconcile, 0); return false })
+          }
           // A card that became a note goes to the server with the note, so the board and the
           // drawing are saved in one write.
           const note = change.cardToNote && engine.nodes?.one?.(change.cardToNote.noteId)
@@ -713,7 +729,7 @@ export default function useWorkshopOnCanvas({ engine, shareId, enabled, embedded
       setShapeNotice(null)
       setFocus(null)
     }
-  }, [engine, ready, reconcile, kits, boardId, plainCards])
+  }, [engine, ready, reconcile, kits, boardId, plainCards, taking])
 
   // The board's notes say it is in focus (the engine's mark, the hook for a kit's focused-only parts), and the
   // canvas carries `focusing` meanwhile, which brings everything that is not this board down to 32%.
@@ -731,10 +747,12 @@ export default function useWorkshopOnCanvas({ engine, shareId, enabled, embedded
   // while a change of this person's own is on its way or a card is held.
   useEffect(() => { if (engine && workshop) settleTrades(state) }, [engine, workshop, state?.revision, state?.trades, state?.through, settleTrades])
 
-  useEffect(() => { controller?.setReadOnly(!editable) }, [controller, editable])
+  // The learner's view changed (a chip they placed, a question turned, a grade): drawn again.
+  useEffect(() => { if (controller && taking) reconcile() }, [controller, taking, check?.version, reconcile])
+  useEffect(() => { controller?.setReadOnly(!(editable || taking)) }, [controller, editable, taking])
   // The rule controls: their chunk loads once a board that can be edited may show them (it registers itself with every
   // board), and the board is told when they show.
-  const wantsControls = Boolean(controller && editable && controlsMode !== 'off')
+  const wantsControls = Boolean(controller && editable && !taking && controlsMode !== 'off')
   useEffect(() => {
     if (!wantsControls) return undefined
     let gone = false
