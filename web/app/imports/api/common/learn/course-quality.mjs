@@ -28,6 +28,8 @@ export const QUALITY_LIMITS = Object.freeze({
   rubricMin: 3,
   rubricMean: 3.5,
 })
+/** The disclaimer chapter of a sensitive course sits among its first this-many steps. */
+export const DISCLAIMER_WITHIN = 3
 export const ENGAGEMENT_KINDS = Object.freeze(['poll', 'confidence', 'predict'])
 /** What the 'course-rubric' prompt scores, 1 to 5 each. */
 export const RUBRIC_KEYS = Object.freeze(['accuracy', 'clarity', 'depth', 'engagement', 'sources'])
@@ -93,8 +95,20 @@ export function scriptLinks(script) {
     if (step.kind === 'video') add(step.media?.url, step.id)
     for (const credit of step.credits || []) add(credit?.url, step.id)
     for (const cite of Array.isArray(step.cites) ? step.cites : []) add(cite, step.id)
+    if (typeof step.hero?.image === 'string' && !step.hero.image.startsWith('/')) add(step.hero.image, step.id)
   }
   return links
+}
+
+const INLINE_URL = /\b(?:https?:\/\/|www\.)[^\s<>"')\]]+|\b[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:com|net|org|io|co|ly|xyz|info|biz|me|app|site|shop|link|click|top|ru|cn)\/[^\s<>"')\]]*/gi
+/** Web addresses typed into learner-visible text (bodies, prompts, choices): a course links through its sources only. */
+export function inlineUrls(script) {
+  const found = []
+  for (const step of script?.steps || []) {
+    if (!plain(step)) continue
+    for (const match of courseText({ steps: [step] }).matchAll(INLINE_URL)) found.push({ url: match[0], where: step.id })
+  }
+  return found
 }
 
 // ---- time ---------------------------------------------------------------------------------------------------------
@@ -216,7 +230,8 @@ const byteLength = (value) => new TextEncoder().encode(value).length
  *   ownCourses        the author's other courses: [{ id, title?, signature? | text? | script? }] → refuse at 0.85
  *   otherCourses      other public courses, same shape → warn at 0.85
  *   now               Date or ms (the checks' clock; verifiedAt must be within 24 hours of it)
- *   config            { reputable, shorteners, spamHosts, domainAllowlist } to override the lists here
+ *   config            { reputable, shorteners, spamHosts, domainAllowlist, imageHosts } to override the lists here
+ *                     (imageHosts: the hosts of the app's own image store; a hero image elsewhere fails 'links')
  */
 export function courseQuality(input = {}) {
   const { script, course = null, minutes, eraCheckQuestions = {}, sensitive = [], rubric = null, ownCourses = [], otherCourses = [], config = {} } = input
@@ -272,12 +287,17 @@ export function courseQuality(input = {}) {
   item('cites', 'Every question and prediction cites a source in the course', uncited.length === 0, { detail: uncited.length ? `Missing or unknown cite: ${uncited.map((s) => s.id).join(', ')}.` : undefined, fixHint: 'Point each question at the source it is drawn from (one of the course\'s artifacts).' })
 
   // freshness of verification
-  const verifiable = [...scriptArtifacts(script).map((a) => ({ what: a.title || a.url, at: a.verifiedAt })), ...ofKind('video').map((s) => ({ what: s.media?.title || s.id, at: s.media?.verifiedAt }))]
+  const verifiable = [
+    ...scriptArtifacts(script).map((a) => ({ what: a.title || a.url, at: a.verifiedAt })),
+    ...ofKind('video').map((s) => ({ what: s.media?.title || s.id, at: s.media?.verifiedAt })),
+    // a quote is attributed to a real person: its source page is checked for the quote like any artifact
+    ...ofKind('exhibit').filter((s) => plain(s.quote)).map((s) => ({ what: `the quote in ${s.id}`, at: s.quote.verifiedAt })),
+  ]
   const stale = verifiable.filter(({ at }) => {
     const t = Date.parse(at)
     return !Number.isFinite(t) || t > now + 5 * 60 * 1000 || now - t > QUALITY_LIMITS.verifiedHours * 3600 * 1000
   })
-  item('verified', `Every source and video was checked in the last ${QUALITY_LIMITS.verifiedHours} hours`, verifiable.length > 0 && stale.length === 0, { detail: stale.length ? `Not checked recently: ${stale.slice(0, 5).map((s) => s.what).join('; ')}.` : undefined, fixHint: 'Run the source check again before publishing.' })
+  item('verified', `Every source, quote and video was checked in the last ${QUALITY_LIMITS.verifiedHours} hours`, verifiable.length > 0 && stale.length === 0, { detail: stale.length ? `Not checked recently: ${stale.slice(0, 5).map((s) => s.what).join('; ')}.` : undefined, fixHint: 'Run the source check again before publishing.' })
 
   // time estimate
   const estimate = estimateMinutes(script, { eraCheckQuestions })
@@ -289,6 +309,14 @@ export function courseQuality(input = {}) {
   const spamHosts = config.spamHosts || SPAM_HOSTS
   const allowlist = config.domainAllowlist || DOMAIN_ALLOWLIST
   const links = scriptLinks(script)
+  const imageHosts = config.imageHosts || []
+  const insecure = links.filter(({ url }) => {
+    const parsed = parse(url)
+    const host = parsed?.hostname.toLowerCase() || ''
+    return !parsed || parsed.protocol !== 'https:' || !host.includes('.') || /^\d{1,3}(\.\d{1,3}){3}$/.test(host) || host.startsWith('[') || host === 'localhost' || host.endsWith('.local') || host.endsWith('.internal')
+  })
+  const foreignImages = steps.filter((step) => typeof step.hero?.image === 'string' && !step.hero.image.startsWith('/') && !imageHosts.some((entry) => hostMatches(hostOf(step.hero.image), entry)))
+  const inline = inlineUrls(script)
   const short = links.filter(({ url }) => shorteners.some((entry) => hostMatches(hostOf(url), entry)))
   const tracked = links.filter(({ url }) => hasTracking(url))
   const spam = links.filter(({ url }) => {
@@ -303,22 +331,26 @@ export function courseQuality(input = {}) {
   }
   const crowded = [...perDomain].filter(([domain, n]) => n > QUALITY_LIMITS.perDomain && !allowlist.some((entry) => hostMatches(domain, entry) || domain === entry))
   const hygieneDetail = [
+    insecure.length && `Not a public https address: ${insecure.map((l) => l.url).join(', ')}.`,
+    inline.length && `Addresses typed into the text: ${inline.map((l) => `${l.url} (${l.where})`).join(', ')}.`,
+    foreignImages.length && `Pictures from another site: ${foreignImages.map((s) => s.id).join(', ')}.`,
     short.length && `Shortened links: ${short.map((l) => l.url).join(', ')}.`,
     tracked.length && `Tracking tags: ${tracked.map((l) => l.url).join(', ')}.`,
     spam.length && `Hosts we don't cite: ${[...new Set(spam.map((l) => hostOf(l.url)))].join(', ')}.`,
     crowded.length && `Too many sources from one site: ${crowded.map(([d, n]) => `${d} (${n})`).join(', ')}.`,
   ].filter(Boolean).join(' ')
-  item('links', 'Links are clean: full addresses, no tracking tags, varied sites', !short.length && !tracked.length && !spam.length && !crowded.length, {
+  item('links', 'Links are clean: full addresses, no tracking tags, varied sites', !insecure.length && !inline.length && !foreignImages.length && !short.length && !tracked.length && !spam.length && !crowded.length, {
     detail: hygieneDetail || undefined,
-    fixHint: `Link to the page itself, drop utm/ref/aff tags, and cite at most ${QUALITY_LIMITS.perDomain} sources from any one site.`,
+    fixHint: `Attach links as sources (not in the text), use the page's full https address without utm/ref/aff tags, use pictures from the course's own image set, and cite at most ${QUALITY_LIMITS.perDomain} sources from any one site.`,
   })
 
   // sensitive topics
   const kinds = (Array.isArray(sensitive) ? sensitive : [sensitive]).filter((kind) => SENSITIVE_KINDS.includes(kind))
   if (kinds.length) {
-    const chapters = ofKind('chapter').map((step) => `${text(step.headline)} ${text(step.body)}`)
+    // "opens with": a chapter among the first DISCLAIMER_WITHIN steps, not somewhere a learner may never reach
+    const chapters = steps.slice(0, DISCLAIMER_WITHIN).filter((step) => step.kind === 'chapter').map((step) => `${text(step.headline)} ${text(step.body)}`)
     const missing = kinds.filter((kind) => !chapters.some((body) => body.includes(DISCLAIMER_TEXT[kind])))
-    item('disclaimer', 'A sensitive topic opens with its disclaimer', missing.length === 0, { detail: missing.length ? `Missing: ${missing.map((k) => DISCLAIMER_TEXT[k]).join(' ')}` : undefined, fixHint: 'Add a chapter near the start whose text begins with the disclaimer.' })
+    item('disclaimer', 'A sensitive topic opens with its disclaimer', missing.length === 0, { detail: missing.length ? `Missing: ${missing.map((k) => DISCLAIMER_TEXT[k]).join(' ')}` : undefined, fixHint: 'Put the disclaimer in a chapter within the first three steps.' })
     const share = reputableShare(script, config.reputable || REPUTABLE_SOURCES)
     item('reputable', `At least ${Math.round(QUALITY_LIMITS.reputableShare * 100)}% of sources are reputable`, share >= QUALITY_LIMITS.reputableShare, { detail: `${Math.round(share * 100)}% reputable.`, fixHint: 'Swap sources for government, university, health-body or journal pages.' })
   }

@@ -243,3 +243,45 @@ test('scriptArtifacts lists each url once; a non-script fails cleanly without th
   assert.equal(result.ok, false)
   assert.ok(failing(result).includes('schema'))
 })
+
+test('links: https with a public host only, no addresses typed into the text, pictures from the course\'s own image set', () => {
+  const insecure = baseScript()
+  insecure.steps[9].artifact = art('http://plain.example.org/x', 'Plain')
+  assert.ok(failing(courseQuality(input({ script: insecure }))).includes('links')) // the schema refuses http too
+  const internal = baseScript()
+  internal.steps[9].artifact = art('https://192.168.1.4/x', 'Router')
+  assert.deepEqual(failing(courseQuality(input({ script: internal }))), ['links'])
+  const typed = baseScript()
+  typed.steps[0].body = 'Get 50% off flour at www.cheap-flour.example/deal today.'
+  const result = courseQuality(input({ script: typed }))
+  assert.deepEqual(failing(result), ['links'])
+  assert.match(itemOf(result, 'links').detail, /cheap-flour/)
+  const spamInChoice = baseScript()
+  spamInChoice.steps[2].options = ['Yes', 'No, buy at bread.shop/now']
+  assert.deepEqual(failing(courseQuality(input({ script: spamInChoice }))), ['links'])
+  const hero = baseScript()
+  hero.steps[1].hero = { ...hero.steps[1].hero, image: 'https://tracker.example.com/pixel.png' }
+  assert.deepEqual(failing(courseQuality(input({ script: hero }))), ['links'])
+  assert.deepEqual(failing(courseQuality(input({ script: hero, config: { imageHosts: ['tracker.example.com'] } }))), [])
+})
+
+test('a quote is checked like a source: stale or unchecked fails "verified"', () => {
+  const quote = { text: 'The best bread takes time', by: 'A baker', source: 'https://www.nasa.gov/history/apollo', check: 'bread takes time' }
+  const script = baseScript()
+  script.steps[1].quote = { ...quote }
+  assert.deepEqual(failing(courseQuality(input({ script }))), ['verified'])
+  script.steps[1].quote.verifiedAt = FRESH
+  assert.deepEqual(failing(courseQuality(input({ script }))), [])
+})
+
+test('the disclaimer must open a sensitive course (a chapter in the first three steps)', () => {
+  const script = baseScript()
+  script.steps[0].body = `${DISCLAIMER_TEXT.medical} Talk to a doctor about your own health.`
+  script.steps[9].artifact = art('https://www.cdc.gov/nutrition/', 'Nutrition')
+  script.steps[1].artifacts = [A.arxiv, art('https://www.nih.gov/x', 'NIH page')]
+  assert.deepEqual(failing(courseQuality(input({ script, sensitive: ['medical'] }))), [])
+  const late = structuredClone(script)
+  late.steps[0].body = 'How flour, water and time became the loaf.'
+  late.steps.splice(late.steps.length - 1, 0, { id: 'disc', kind: 'chapter', era: 'modern', title: 'Note', pathStepId: 'overview', kicker: 'Note', headline: 'Note', body: DISCLAIMER_TEXT.medical })
+  assert.ok(failing(courseQuality(input({ script: late, sensitive: ['medical'] }))).includes('disclaimer'))
+})
