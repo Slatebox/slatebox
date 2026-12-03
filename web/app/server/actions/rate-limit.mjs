@@ -61,7 +61,7 @@ export function createRateLimiter({ collection, now = Date.now, limits = RATE_LI
  * (the page, the person's agents and their personal tokens all count against the one person).
  * windows: [{ count, seconds }]; a count that is not a positive integer is no limit. A refused call
  * is given back, so trying again while refused never pushes the next window further away.
- * → take(key, windows) → { allowed: true } | { allowed: false, limit, seconds, retryAfter }
+ * → take(key, windows) → { allowed: true } | { allowed: false, limit, seconds, retryAfter }; count(key, seconds); giveBack(key, seconds)
  */
 export function createWindowQuota({ collection, now = Date.now }) {
   return {
@@ -89,6 +89,18 @@ export function createWindowQuota({ collection, now = Date.now }) {
       if (!refused) return { allowed: true }
       await Promise.all(taken.map((id) => collection.updateOne({ _id: id }, { $inc: { count: -1 } }).catch(() => {})))
       return { allowed: false, ...refused }
+    },
+    // How many were taken in the window running now (none: 0), for words such as "2 left today".
+    async count(key, seconds) {
+      const slot = Math.floor(now() / (seconds * 1000))
+      const doc = await collection.findOne({ _id: `quota:${key}:${seconds}:${slot}` })
+      return Math.max(0, doc?.count || 0)
+    },
+    // Gives one back in the window running now: a take that a later check refused (a guest's build whose
+    // network address had none left), so the person's own count is not spent on nothing.
+    async giveBack(key, seconds) {
+      const slot = Math.floor(now() / (seconds * 1000))
+      await collection.updateOne({ _id: `quota:${key}:${seconds}:${slot}`, count: { $gt: 0 } }, { $inc: { count: -1 } }).catch(() => {})
     },
   }
 }

@@ -130,6 +130,8 @@ export const ACTION_AUDIT = Object.freeze({
   'ai.update': { off: AI_CONTROL },
   'ai.control.reset': { off: AI_CONTROL },
   'ai.control.setGlobal': { off: AI_CONTROL },
+  // the public course builder caps (server/learn/public-caps-meteor.js): the handler records course-caps-changed itself
+  'learn.publicCourses.caps.set': { inside: 'the course builder caps record course-caps-changed with what changed and what it was before (server/learn/public-caps-meteor.js)' },
   'ai.providers.add': { off: AI_CONTROL },
   'ai.providers.save': { off: AI_CONTROL },
   'ai.providers.archive': { off: AI_CONTROL },

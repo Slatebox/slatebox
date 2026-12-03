@@ -4339,6 +4339,239 @@ declare namespace slatebox.learn {
   }>;
 }
 
+declare namespace slatebox.learn.publicCourses.caps {
+  /** Course builder caps. Returns the public course builder caps in force for each tier (guest, unconfirmed, member, pro, ownKey: builds started a day, published a day, what a build may cost in micro-dollars, the longest course in minutes, revisions a build), guest builds per network address, what all builds on Slatebox Cloud and guests' builds may cost a day, and reports a day; the defaults, the deploy settings and what an administrator saved (which wins); and today's spend and counts. metered false: this server has no meter, so the cost caps are off and only the publish and report caps apply. Administrators only. @scope ai:admin:read */
+  function get(input: Record<string, unknown>): Promise<{
+    metered: boolean;
+    caps: {
+      /** (at least 0) */
+      guestBuildsPerDay?: number;
+      /** (at least 0) */
+      guestPublishesPerDay?: number;
+      /** (at least 0) */
+      guestBuildMicros?: number;
+      /** (at least 0) */
+      guestMaxMinutes?: number;
+      /** (at least 0) */
+      guestRevisions?: number;
+      /** (at least 0) */
+      unconfirmedBuildsPerDay?: number;
+      /** (at least 0) */
+      unconfirmedPublishesPerDay?: number;
+      /** (at least 0) */
+      unconfirmedBuildMicros?: number;
+      /** (at least 0) */
+      unconfirmedMaxMinutes?: number;
+      /** (at least 0) */
+      unconfirmedRevisions?: number;
+      /** (at least 0) */
+      memberBuildsPerDay?: number;
+      /** (at least 0) */
+      memberPublishesPerDay?: number;
+      /** (at least 0) */
+      memberBuildMicros?: number;
+      /** (at least 0) */
+      memberMaxMinutes?: number;
+      /** (at least 0) */
+      memberRevisions?: number;
+      /** (at least 0) */
+      proBuildsPerDay?: number;
+      /** (at least 0) */
+      proPublishesPerDay?: number;
+      /** (at least 0) */
+      proBuildMicros?: number;
+      /** (at least 0) */
+      proMaxMinutes?: number;
+      /** (at least 0) */
+      proRevisions?: number;
+      /** (at least 0) */
+      ownKeyBuildsPerDay?: number;
+      /** (at least 0) */
+      ownKeyPublishesPerDay?: number;
+      /** (at least 0) */
+      ownKeyMaxMinutes?: number;
+      /** (at least 0) */
+      ownKeyRevisions?: number;
+      /** (at least 0) */
+      guestBuildsPerAddressPerDay?: number;
+      /** (at least 0) */
+      cloudMicrosPerDay?: number;
+      /** (at least 0) */
+      guestCloudMicrosPerDay?: number;
+      /** (at least 0) */
+      reportsPerDay?: number;
+      [key: string]: unknown;
+    };
+    defaults: {
+      /** (at least 0) */
+      guestBuildsPerDay?: number;
+      /** (at least 0) */
+      guestPublishesPerDay?: number;
+      /** (at least 0) */
+      guestBuildMicros?: number;
+      /** (at least 0) */
+      guestMaxMinutes?: number;
+      /** (at least 0) */
+      guestRevisions?: number;
+      /** (at least 0) */
+      unconfirmedBuildsPerDay?: number;
+      /** (at least 0) */
+      unconfirmedPublishesPerDay?: number;
+      /** (at least 0) */
+      unconfirmedBuildMicros?: number;
+      /** (at least 0) */
+      unconfirmedMaxMinutes?: number;
+      /** (at least 0) */
+      unconfirmedRevisions?: number;
+      /** (at least 0) */
+      memberBuildsPerDay?: number;
+      /** (at least 0) */
+      memberPublishesPerDay?: number;
+      /** (at least 0) */
+      memberBuildMicros?: number;
+      /** (at least 0) */
+      memberMaxMinutes?: number;
+      /** (at least 0) */
+      memberRevisions?: number;
+      /** (at least 0) */
+      proBuildsPerDay?: number;
+      /** (at least 0) */
+      proPublishesPerDay?: number;
+      /** (at least 0) */
+      proBuildMicros?: number;
+      /** (at least 0) */
+      proMaxMinutes?: number;
+      /** (at least 0) */
+      proRevisions?: number;
+      /** (at least 0) */
+      ownKeyBuildsPerDay?: number;
+      /** (at least 0) */
+      ownKeyPublishesPerDay?: number;
+      /** (at least 0) */
+      ownKeyMaxMinutes?: number;
+      /** (at least 0) */
+      ownKeyRevisions?: number;
+      /** (at least 0) */
+      guestBuildsPerAddressPerDay?: number;
+      /** (at least 0) */
+      cloudMicrosPerDay?: number;
+      /** (at least 0) */
+      guestCloudMicrosPerDay?: number;
+      /** (at least 0) */
+      reportsPerDay?: number;
+      [key: string]: unknown;
+    };
+    stored: Record<string, unknown>;
+    deploy: Record<string, unknown>;
+    today: {
+      day?: string;
+      spentMicros?: number;
+      heldMicros?: number;
+      guestSpentMicros?: number;
+      guestHeldMicros?: number;
+      builds?: number;
+      guestBuilds?: number;
+      publishes?: number;
+      [key: string]: unknown;
+    } | null;
+    [key: string]: unknown;
+  }>;
+}
+
+declare namespace slatebox.learn.publicCourses.caps {
+  /** Change course builder caps. Changes the public course builder caps. caps: any of guestBuildsPerDay, guestPublishesPerDay, guestBuildMicros, guestMaxMinutes, guestRevisions, unconfirmedBuildsPerDay, unconfirmedPublishesPerDay, unconfirmedBuildMicros, unconfirmedMaxMinutes, unconfirmedRevisions, memberBuildsPerDay, memberPublishesPerDay, memberBuildMicros, memberMaxMinutes, memberRevisions, proBuildsPerDay, proPublishesPerDay, proBuildMicros, proMaxMinutes, proRevisions, ownKeyBuildsPerDay, ownKeyPublishesPerDay, ownKeyMaxMinutes, ownKeyRevisions, guestBuildsPerAddressPerDay, cloudMicrosPerDay, guestCloudMicrosPerDay, reportsPerDay; each a whole number (0 turns that part off; amounts are micro-dollars), or null to go back to the deploy value or the default. Saved values win over the deploy settings, every server picks them up within 15 seconds, and each change is recorded as course-caps-changed. Administrators only. @scope ai:admin @idempotent */
+  function set(input: {
+    caps: {
+      /** (at least 0) */
+      guestBuildsPerDay?: number | null;
+      /** (at least 0) */
+      guestPublishesPerDay?: number | null;
+      /** (at least 0) */
+      guestBuildMicros?: number | null;
+      /** (at least 0) */
+      guestMaxMinutes?: number | null;
+      /** (at least 0) */
+      guestRevisions?: number | null;
+      /** (at least 0) */
+      unconfirmedBuildsPerDay?: number | null;
+      /** (at least 0) */
+      unconfirmedPublishesPerDay?: number | null;
+      /** (at least 0) */
+      unconfirmedBuildMicros?: number | null;
+      /** (at least 0) */
+      unconfirmedMaxMinutes?: number | null;
+      /** (at least 0) */
+      unconfirmedRevisions?: number | null;
+      /** (at least 0) */
+      memberBuildsPerDay?: number | null;
+      /** (at least 0) */
+      memberPublishesPerDay?: number | null;
+      /** (at least 0) */
+      memberBuildMicros?: number | null;
+      /** (at least 0) */
+      memberMaxMinutes?: number | null;
+      /** (at least 0) */
+      memberRevisions?: number | null;
+      /** (at least 0) */
+      proBuildsPerDay?: number | null;
+      /** (at least 0) */
+      proPublishesPerDay?: number | null;
+      /** (at least 0) */
+      proBuildMicros?: number | null;
+      /** (at least 0) */
+      proMaxMinutes?: number | null;
+      /** (at least 0) */
+      proRevisions?: number | null;
+      /** (at least 0) */
+      ownKeyBuildsPerDay?: number | null;
+      /** (at least 0) */
+      ownKeyPublishesPerDay?: number | null;
+      /** (at least 0) */
+      ownKeyMaxMinutes?: number | null;
+      /** (at least 0) */
+      ownKeyRevisions?: number | null;
+      /** (at least 0) */
+      guestBuildsPerAddressPerDay?: number | null;
+      /** (at least 0) */
+      cloudMicrosPerDay?: number | null;
+      /** (at least 0) */
+      guestCloudMicrosPerDay?: number | null;
+      /** (at least 0) */
+      reportsPerDay?: number | null;
+    };
+  }): Promise<({
+    changed: boolean;
+    [key: string]: unknown;
+  }) & { mode: "save" }>;
+}
+
+declare namespace slatebox.learn.publicCourses {
+  /** What you can build today. What you may still do today with public courses: how many course builds you can start (null: no limit), how many courses you can publish, the course lengths open to you, whether course building is busy for the day, and all of it in plain words. Guests, saved accounts, confirmed members, Pro and Business, and people whose own key pays have different caps. Reading the course catalog never counts. @scope projects:read */
+  function today(input: Record<string, unknown>): Promise<{
+    tier: "guest" | "unconfirmed" | "member" | "pro" | "ownKey";
+    caps: {
+      tier?: "guest" | "unconfirmed" | "member" | "pro" | "ownKey";
+      metered?: boolean;
+      /** null: no limit (no meter on this server). */
+      buildsPerDay?: number | null;
+      publishesPerDay?: number;
+      /** What one build may cost Slatebox, in micro-dollars; null: no limit (your own key pays, or no meter). */
+      buildMicros?: number | null;
+      maxMinutes?: number;
+      revisionsPerBuild?: number | null;
+      /** The course lengths (minutes) you can pick. */
+      lengths?: number[];
+      [key: string]: unknown;
+    };
+    buildsLeft: number | null;
+    publishesLeft: number;
+    /** Course building is busy for the rest of the day (UTC); reading courses goes on. */
+    busy: boolean;
+    words: string;
+    [key: string]: unknown;
+  }>;
+}
+
 declare namespace slatebox.learn {
   /** Publish a course. Publish a course: what learners take is frozen as a hash of the path, each step slate's saved revision and its answers' revision (contentHash), and the version goes up by one when that changed since the last publish (changed false: nothing to publish). Refused (409 course_not_ready) while a step's slate is outside the project, a check step's slate has no knowledge check or a check has questions with no answers kept. A manager of the project. @scope projects:write @idempotent */
   function publishCourse(input: {

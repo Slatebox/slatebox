@@ -9385,6 +9385,353 @@
       }
     },
     {
+      "name": "learn.publicCourses.caps.get",
+      "id": "learn.publicCourses.caps.get",
+      "title": "Course builder caps",
+      "summary": "Returns the public course builder caps in force for each tier (guest, unconfirmed, member, pro, ownKey: builds started a day, published a day, what a build may cost in micro-dollars, the longest course in minutes, revisions a build), guest builds per network address, what all builds on Slatebox Cloud and guests' builds may cost a day, and reports a day; the defaults, the deploy settings and what an administrator saved (which wins); and today's spend and counts. metered false: this server has no meter, so the cost caps are off and only the publish and report caps apply. Administrators only.",
+      "kind": "read",
+      "readOnly": true,
+      "destructive": false,
+      "openWorld": false,
+      "confirm": false,
+      "scope": "ai:admin:read",
+      "modes": [],
+      "idempotency": "none",
+      "http": {
+        "method": "GET",
+        "path": "/api/v1/ai/control/course-builder",
+        "pathParams": [],
+        "queryParams": [],
+        "bodyParams": []
+      },
+      "index": "learn.publicCourses.caps.get({}): Course builder caps",
+      "toolset": "admin",
+      "types": [],
+      "dts": "declare namespace slatebox.learn.publicCourses.caps {\n  /** Course builder caps. Returns the public course builder caps in force for each tier (guest, unconfirmed, member, pro, ownKey: builds started a day, published a day, what a build may cost in micro-dollars, the longest course in minutes, revisions a build), guest builds per network address, what all builds on Slatebox Cloud and guests' builds may cost a day, and reports a day; the defaults, the deploy settings and what an administrator saved (which wins); and today's spend and counts. metered false: this server has no meter, so the cost caps are off and only the publish and report caps apply. Administrators only. @scope ai:admin:read */\n  function get(input: Record<string, unknown>): Promise<{\n    metered: boolean;\n    caps: {\n      /** (at least 0) */\n      guestBuildsPerDay?: number;\n      /** (at least 0) */\n      guestPublishesPerDay?: number;\n      /** (at least 0) */\n      guestBuildMicros?: number;\n      /** (at least 0) */\n      guestMaxMinutes?: number;\n      /** (at least 0) */\n      guestRevisions?: number;\n      /** (at least 0) */\n      unconfirmedBuildsPerDay?: number;\n      /** (at least 0) */\n      unconfirmedPublishesPerDay?: number;\n      /** (at least 0) */\n      unconfirmedBuildMicros?: number;\n      /** (at least 0) */\n      unconfirmedMaxMinutes?: number;\n      /** (at least 0) */\n      unconfirmedRevisions?: number;\n      /** (at least 0) */\n      memberBuildsPerDay?: number;\n      /** (at least 0) */\n      memberPublishesPerDay?: number;\n      /** (at least 0) */\n      memberBuildMicros?: number;\n      /** (at least 0) */\n      memberMaxMinutes?: number;\n      /** (at least 0) */\n      memberRevisions?: number;\n      /** (at least 0) */\n      proBuildsPerDay?: number;\n      /** (at least 0) */\n      proPublishesPerDay?: number;\n      /** (at least 0) */\n      proBuildMicros?: number;\n      /** (at least 0) */\n      proMaxMinutes?: number;\n      /** (at least 0) */\n      proRevisions?: number;\n      /** (at least 0) */\n      ownKeyBuildsPerDay?: number;\n      /** (at least 0) */\n      ownKeyPublishesPerDay?: number;\n      /** (at least 0) */\n      ownKeyMaxMinutes?: number;\n      /** (at least 0) */\n      ownKeyRevisions?: number;\n      /** (at least 0) */\n      guestBuildsPerAddressPerDay?: number;\n      /** (at least 0) */\n      cloudMicrosPerDay?: number;\n      /** (at least 0) */\n      guestCloudMicrosPerDay?: number;\n      /** (at least 0) */\n      reportsPerDay?: number;\n      [key: string]: unknown;\n    };\n    defaults: {\n      /** (at least 0) */\n      guestBuildsPerDay?: number;\n      /** (at least 0) */\n      guestPublishesPerDay?: number;\n      /** (at least 0) */\n      guestBuildMicros?: number;\n      /** (at least 0) */\n      guestMaxMinutes?: number;\n      /** (at least 0) */\n      guestRevisions?: number;\n      /** (at least 0) */\n      unconfirmedBuildsPerDay?: number;\n      /** (at least 0) */\n      unconfirmedPublishesPerDay?: number;\n      /** (at least 0) */\n      unconfirmedBuildMicros?: number;\n      /** (at least 0) */\n      unconfirmedMaxMinutes?: number;\n      /** (at least 0) */\n      unconfirmedRevisions?: number;\n      /** (at least 0) */\n      memberBuildsPerDay?: number;\n      /** (at least 0) */\n      memberPublishesPerDay?: number;\n      /** (at least 0) */\n      memberBuildMicros?: number;\n      /** (at least 0) */\n      memberMaxMinutes?: number;\n      /** (at least 0) */\n      memberRevisions?: number;\n      /** (at least 0) */\n      proBuildsPerDay?: number;\n      /** (at least 0) */\n      proPublishesPerDay?: number;\n      /** (at least 0) */\n      proBuildMicros?: number;\n      /** (at least 0) */\n      proMaxMinutes?: number;\n      /** (at least 0) */\n      proRevisions?: number;\n      /** (at least 0) */\n      ownKeyBuildsPerDay?: number;\n      /** (at least 0) */\n      ownKeyPublishesPerDay?: number;\n      /** (at least 0) */\n      ownKeyMaxMinutes?: number;\n      /** (at least 0) */\n      ownKeyRevisions?: number;\n      /** (at least 0) */\n      guestBuildsPerAddressPerDay?: number;\n      /** (at least 0) */\n      cloudMicrosPerDay?: number;\n      /** (at least 0) */\n      guestCloudMicrosPerDay?: number;\n      /** (at least 0) */\n      reportsPerDay?: number;\n      [key: string]: unknown;\n    };\n    stored: Record<string, unknown>;\n    deploy: Record<string, unknown>;\n    today: {\n      day?: string;\n      spentMicros?: number;\n      heldMicros?: number;\n      guestSpentMicros?: number;\n      guestHeldMicros?: number;\n      builds?: number;\n      guestBuilds?: number;\n      publishes?: number;\n      [key: string]: unknown;\n    } | null;\n    [key: string]: unknown;\n  }>;\n}",
+      "tool": {
+        "name": "get_course_builder_caps",
+        "title": "Get course builder caps",
+        "description": "Read the public course builder caps by tier and today's spend. Administrators only.\n\nCourse builder caps. Returns the public course builder caps in force for each tier (guest, unconfirmed, member, pro, ownKey: builds started a day, published a day, what a build may cost in micro-dollars, the longest course in minutes, revisions a build), guest builds per network address, what all builds on Slatebox Cloud and guests' builds may cost a day, and reports a day; the defaults, the deploy settings and what an administrator saved (which wins); and today's spend and counts. metered false: this server has no meter, so the cost caps are off and only the publish and report caps apply. Administrators only.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        },
+        "annotations": {
+          "title": "Get course builder caps",
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
+      "name": "learn.publicCourses.caps.set",
+      "id": "learn.publicCourses.caps.set",
+      "title": "Change course builder caps",
+      "summary": "Changes the public course builder caps. caps: any of guestBuildsPerDay, guestPublishesPerDay, guestBuildMicros, guestMaxMinutes, guestRevisions, unconfirmedBuildsPerDay, unconfirmedPublishesPerDay, unconfirmedBuildMicros, unconfirmedMaxMinutes, unconfirmedRevisions, memberBuildsPerDay, memberPublishesPerDay, memberBuildMicros, memberMaxMinutes, memberRevisions, proBuildsPerDay, proPublishesPerDay, proBuildMicros, proMaxMinutes, proRevisions, ownKeyBuildsPerDay, ownKeyPublishesPerDay, ownKeyMaxMinutes, ownKeyRevisions, guestBuildsPerAddressPerDay, cloudMicrosPerDay, guestCloudMicrosPerDay, reportsPerDay; each a whole number (0 turns that part off; amounts are micro-dollars), or null to go back to the deploy value or the default. Saved values win over the deploy settings, every server picks them up within 15 seconds, and each change is recorded as course-caps-changed. Administrators only.",
+      "kind": "write",
+      "readOnly": false,
+      "destructive": false,
+      "openWorld": false,
+      "confirm": false,
+      "scope": "ai:admin",
+      "modes": [
+        "save"
+      ],
+      "idempotency": "optional",
+      "http": {
+        "method": "PATCH",
+        "path": "/api/v1/ai/control/course-builder",
+        "pathParams": [],
+        "queryParams": [],
+        "bodyParams": [
+          "caps"
+        ]
+      },
+      "index": "learn.publicCourses.caps.set({caps}): Change course builder caps",
+      "toolset": "admin",
+      "types": [],
+      "dts": "declare namespace slatebox.learn.publicCourses.caps {\n  /** Change course builder caps. Changes the public course builder caps. caps: any of guestBuildsPerDay, guestPublishesPerDay, guestBuildMicros, guestMaxMinutes, guestRevisions, unconfirmedBuildsPerDay, unconfirmedPublishesPerDay, unconfirmedBuildMicros, unconfirmedMaxMinutes, unconfirmedRevisions, memberBuildsPerDay, memberPublishesPerDay, memberBuildMicros, memberMaxMinutes, memberRevisions, proBuildsPerDay, proPublishesPerDay, proBuildMicros, proMaxMinutes, proRevisions, ownKeyBuildsPerDay, ownKeyPublishesPerDay, ownKeyMaxMinutes, ownKeyRevisions, guestBuildsPerAddressPerDay, cloudMicrosPerDay, guestCloudMicrosPerDay, reportsPerDay; each a whole number (0 turns that part off; amounts are micro-dollars), or null to go back to the deploy value or the default. Saved values win over the deploy settings, every server picks them up within 15 seconds, and each change is recorded as course-caps-changed. Administrators only. @scope ai:admin @idempotent */\n  function set(input: {\n    caps: {\n      /** (at least 0) */\n      guestBuildsPerDay?: number | null;\n      /** (at least 0) */\n      guestPublishesPerDay?: number | null;\n      /** (at least 0) */\n      guestBuildMicros?: number | null;\n      /** (at least 0) */\n      guestMaxMinutes?: number | null;\n      /** (at least 0) */\n      guestRevisions?: number | null;\n      /** (at least 0) */\n      unconfirmedBuildsPerDay?: number | null;\n      /** (at least 0) */\n      unconfirmedPublishesPerDay?: number | null;\n      /** (at least 0) */\n      unconfirmedBuildMicros?: number | null;\n      /** (at least 0) */\n      unconfirmedMaxMinutes?: number | null;\n      /** (at least 0) */\n      unconfirmedRevisions?: number | null;\n      /** (at least 0) */\n      memberBuildsPerDay?: number | null;\n      /** (at least 0) */\n      memberPublishesPerDay?: number | null;\n      /** (at least 0) */\n      memberBuildMicros?: number | null;\n      /** (at least 0) */\n      memberMaxMinutes?: number | null;\n      /** (at least 0) */\n      memberRevisions?: number | null;\n      /** (at least 0) */\n      proBuildsPerDay?: number | null;\n      /** (at least 0) */\n      proPublishesPerDay?: number | null;\n      /** (at least 0) */\n      proBuildMicros?: number | null;\n      /** (at least 0) */\n      proMaxMinutes?: number | null;\n      /** (at least 0) */\n      proRevisions?: number | null;\n      /** (at least 0) */\n      ownKeyBuildsPerDay?: number | null;\n      /** (at least 0) */\n      ownKeyPublishesPerDay?: number | null;\n      /** (at least 0) */\n      ownKeyMaxMinutes?: number | null;\n      /** (at least 0) */\n      ownKeyRevisions?: number | null;\n      /** (at least 0) */\n      guestBuildsPerAddressPerDay?: number | null;\n      /** (at least 0) */\n      cloudMicrosPerDay?: number | null;\n      /** (at least 0) */\n      guestCloudMicrosPerDay?: number | null;\n      /** (at least 0) */\n      reportsPerDay?: number | null;\n    };\n  }): Promise<({\n    changed: boolean;\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
+      "tool": {
+        "name": "set_course_builder_caps",
+        "title": "Change course builder caps",
+        "description": "Change the public course builder caps (0 turns a part off, null goes back to the default). Administrators only.\n\nChange course builder caps. Changes the public course builder caps. caps: any of guestBuildsPerDay, guestPublishesPerDay, guestBuildMicros, guestMaxMinutes, guestRevisions, unconfirmedBuildsPerDay, unconfirmedPublishesPerDay, unconfirmedBuildMicros, unconfirmedMaxMinutes, unconfirmedRevisions, memberBuildsPerDay, memberPublishesPerDay, memberBuildMicros, memberMaxMinutes, memberRevisions, proBuildsPerDay, proPublishesPerDay, proBuildMicros, proMaxMinutes, proRevisions, ownKeyBuildsPerDay, ownKeyPublishesPerDay, ownKeyMaxMinutes, ownKeyRevisions, guestBuildsPerAddressPerDay, cloudMicrosPerDay, guestCloudMicrosPerDay, reportsPerDay; each a whole number (0 turns that part off; amounts are micro-dollars), or null to go back to the deploy value or the default. Saved values win over the deploy settings, every server picks them up within 15 seconds, and each change is recorded as course-caps-changed. Administrators only.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "caps": {
+              "type": "object",
+              "properties": {
+                "guestBuildsPerDay": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 0
+                },
+                "guestPublishesPerDay": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 0
+                },
+                "guestBuildMicros": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 0
+                },
+                "guestMaxMinutes": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 0
+                },
+                "guestRevisions": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 0
+                },
+                "unconfirmedBuildsPerDay": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 0
+                },
+                "unconfirmedPublishesPerDay": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 0
+                },
+                "unconfirmedBuildMicros": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 0
+                },
+                "unconfirmedMaxMinutes": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 0
+                },
+                "unconfirmedRevisions": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 0
+                },
+                "memberBuildsPerDay": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 0
+                },
+                "memberPublishesPerDay": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 0
+                },
+                "memberBuildMicros": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 0
+                },
+                "memberMaxMinutes": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 0
+                },
+                "memberRevisions": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 0
+                },
+                "proBuildsPerDay": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 0
+                },
+                "proPublishesPerDay": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 0
+                },
+                "proBuildMicros": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 0
+                },
+                "proMaxMinutes": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 0
+                },
+                "proRevisions": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 0
+                },
+                "ownKeyBuildsPerDay": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 0
+                },
+                "ownKeyPublishesPerDay": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 0
+                },
+                "ownKeyMaxMinutes": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 0
+                },
+                "ownKeyRevisions": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 0
+                },
+                "guestBuildsPerAddressPerDay": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 0
+                },
+                "cloudMicrosPerDay": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 0
+                },
+                "guestCloudMicrosPerDay": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 0
+                },
+                "reportsPerDay": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 0
+                }
+              },
+              "additionalProperties": false,
+              "minProperties": 1
+            },
+            "confirm": {
+              "type": "string",
+              "pattern": "^cf_[A-Za-z0-9]{24}$",
+              "description": "The confirmation id from a confirmation_required result, once the person agreed."
+            },
+            "idempotencyKey": {
+              "type": "string",
+              "pattern": "^[!-~]{1,128}$",
+              "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+            }
+          },
+          "required": [
+            "caps"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "title": "Change course builder caps",
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
+      "name": "learn.publicCourses.today",
+      "id": "learn.publicCourses.today",
+      "title": "What you can build today",
+      "summary": "What you may still do today with public courses: how many course builds you can start (null: no limit), how many courses you can publish, the course lengths open to you, whether course building is busy for the day, and all of it in plain words. Guests, saved accounts, confirmed members, Pro and Business, and people whose own key pays have different caps. Reading the course catalog never counts.",
+      "kind": "read",
+      "readOnly": true,
+      "destructive": false,
+      "openWorld": false,
+      "confirm": false,
+      "scope": "projects:read",
+      "modes": [],
+      "idempotency": "none",
+      "http": {
+        "method": "GET",
+        "path": "/api/v1/learn/public-courses/today",
+        "pathParams": [],
+        "queryParams": [],
+        "bodyParams": []
+      },
+      "index": "learn.publicCourses.today({}): What you can build today",
+      "toolset": "learning",
+      "types": [],
+      "dts": "declare namespace slatebox.learn.publicCourses {\n  /** What you can build today. What you may still do today with public courses: how many course builds you can start (null: no limit), how many courses you can publish, the course lengths open to you, whether course building is busy for the day, and all of it in plain words. Guests, saved accounts, confirmed members, Pro and Business, and people whose own key pays have different caps. Reading the course catalog never counts. @scope projects:read */\n  function today(input: Record<string, unknown>): Promise<{\n    tier: \"guest\" | \"unconfirmed\" | \"member\" | \"pro\" | \"ownKey\";\n    caps: {\n      tier?: \"guest\" | \"unconfirmed\" | \"member\" | \"pro\" | \"ownKey\";\n      metered?: boolean;\n      /** null: no limit (no meter on this server). */\n      buildsPerDay?: number | null;\n      publishesPerDay?: number;\n      /** What one build may cost Slatebox, in micro-dollars; null: no limit (your own key pays, or no meter). */\n      buildMicros?: number | null;\n      maxMinutes?: number;\n      revisionsPerBuild?: number | null;\n      /** The course lengths (minutes) you can pick. */\n      lengths?: number[];\n      [key: string]: unknown;\n    };\n    buildsLeft: number | null;\n    publishesLeft: number;\n    /** Course building is busy for the rest of the day (UTC); reading courses goes on. */\n    busy: boolean;\n    words: string;\n    [key: string]: unknown;\n  }>;\n}",
+      "tool": {
+        "name": "get_public_course_allowance",
+        "title": "Public course allowance today",
+        "description": "How many public courses you can still build and publish today, and the course lengths open to you, in plain words.\n\nWhat you can build today. What you may still do today with public courses: how many course builds you can start (null: no limit), how many courses you can publish, the course lengths open to you, whether course building is busy for the day, and all of it in plain words. Guests, saved accounts, confirmed members, Pro and Business, and people whose own key pays have different caps. Reading the course catalog never counts.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        },
+        "annotations": {
+          "title": "Public course allowance today",
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
       "name": "learn.publishCourse",
       "id": "learn.publishCourse",
       "title": "Publish a course",

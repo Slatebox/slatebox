@@ -241,6 +241,20 @@ const personOf = (user, settings, now = Date.now(), pool = null) => {
     ...(educator && { education: true }),
   }, pool)
 }
+/**
+ * Who a person is to the public course caps (imports/api/common/learn/public-course-caps.mjs publicCourseTier):
+ * { anonymous, emailVerified, pro (live Pro, a Business team's pool or education), ownKey (their own agent connection
+ * answers the public course builder, where own keys are on) }, or null with no person.
+ */
+export async function courseCapsPersonFor(user, feature = 'course-public-build', now = Date.now()) {
+  if (!user) return null
+  const settings = await meterSettings()
+  const pool = await poolFor(user, now)
+  const person = personOf(user, settings, now, pool)
+  const scope = settings.ownKeys === true ? await ownAIScope(user, 'ai', feature) : null
+  return { anonymous: person.anonymous, emailVerified: person.emailVerified, pro: person.pro === true || Boolean(pool), ownKey: Boolean(scope) }
+}
+
 /** Whether free Slatebox Pro for education is this person's now, by the meter's own settings (account.get, checkout). */
 export async function educatorFor(user) {
   if (!user || user.isAnonymous || !meterOn()) return false
@@ -492,7 +506,9 @@ export async function checkAlerts(now) {
 // ingress, when no forwarded address is read) for everyone, so neither is counted (limits.mjs).
 // Outside a method (the API, exec and MCP over HTTP), the request's own address from its audit context
 // (actions/http.mjs, mcp/endpoint.mjs), so the free agent allowance's count per address holds there too.
-function callerAddress() {
+// The caller's network address (a method's connection, or an HTTP request's), or null when not known or a proxy's.
+// Exported for the public course caps (server/learn/public-caps-meteor.js): guests are counted per address.
+export function callerAddress() {
   // eslint-disable-next-line no-underscore-dangle
   const address = DDP._CurrentMethodInvocation.get()?.connection?.clientAddress || auditContext()?.address || null
   return address && !isProxyAddress(address) ? address : null

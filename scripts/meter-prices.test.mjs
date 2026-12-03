@@ -100,6 +100,9 @@ test('fixed prices, estimates and per-action ceilings', () => {
     infographic: 45_000, 'infographic-hero': 80_000,
     // Building courses with the agent (2026-12-03): one forced call proposing an outline or drafting one step
     'course-build': 8000,
+    // Public courses (2026-12-03): one call of a public course build, on its own ledger (server/learn/public-caps.mjs),
+    // priced as the course builder's rows are
+    'course-public-build': 8000,
   })
   assert.equal(actionCeilingMicros('infographic'), 420_000)
   assert.equal(actionCeilingMicros('infographic-hero'), 450_000)
@@ -107,6 +110,7 @@ test('fixed prices, estimates and per-action ceilings', () => {
   assert.equal(actionCeilingMicros('architecture'), 500_000)
   assert.equal(actionCeilingMicros('project-organize'), 80_000)
   assert.equal(actionCeilingMicros('course-build'), 120_000)
+  assert.equal(actionCeilingMicros('course-public-build'), 120_000)
   assert.equal(actionCeilingMicros('picture-diagram'), 200_000)
   assert.equal(actionCeilingMicros('roster-picture'), 100_000)
   assert.equal(actionCeilingMicros('interview'), 50_000)

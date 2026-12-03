@@ -5236,6 +5236,25 @@
       "kind": "read"
     },
     {
+      "name": "get_public_course_allowance",
+      "title": "Public course allowance today",
+      "description": "How many public courses you can still build and publish today, and the course lengths open to you, in plain words.\n\nWhat you can build today. What you may still do today with public courses: how many course builds you can start (null: no limit), how many courses you can publish, the course lengths open to you, whether course building is busy for the day, and all of it in plain words. Guests, saved accounts, confirmed members, Pro and Business, and people whose own key pays have different caps. Reading the course catalog never counts.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Public course allowance today",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "method": "learn.publicCourses.today",
+      "kind": "read"
+    },
+    {
       "name": "publish_course",
       "title": "Publish a course",
       "description": "Publish a course's current path and slates as a new version for learners.\n\nPublish a course. Publish a course: what learners take is frozen as a hash of the path, each step slate's saved revision and its answers' revision (contentHash), and the version goes up by one when that changed since the last publish (changed false: nothing to publish). Refused (409 course_not_ready) while a step's slate is outside the project, a check step's slate has no knowledge check or a check has questions with no answers kept. A manager of the project.",

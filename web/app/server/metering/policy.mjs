@@ -445,12 +445,17 @@ function guestRoute(input, person) {
 // meter then pays from the shared budget, never from a person's own key, their Pro credits or their
 // balance, and they are charged nothing. A browser's input never sets it.
 export const PLAN_PAID_FEATURES = Object.freeze(['call-build', 'call-listen'])
+// Building a public course by conversation (server/learn/public-caps.mjs, owner 2026-12-03): Slatebox pays on its own
+// bindings, guests included, inside the build's own ledger ('course-public-build': a spending limit a build by tier and
+// Cloud's day). Its server code sets planPaid only after the ledger set the call's share aside; an own key's build never
+// sets it (the key pays). Never the free agent allowance (agent-allowance.mjs AGENT_FEATURES does not list it).
+export const SPONSORED_FEATURES = Object.freeze(['course-public-build'])
 
 // The plan route: the shared budget's AI pause and an administrator's stop on the person still stop
 // it; nothing else here does.
 function planRoute(input) {
   const { kind, person, settings } = input
-  if (!person || person.anonymous) return refuse('guest', copyFor(settings || {}).guestAI)
+  if (!person || (person.anonymous && !SPONSORED_FEATURES.includes(input.feature))) return refuse('guest', copyFor(settings || {}).guestAI)
   if (person.freeStopped) return refuse('free-stopped', copyFor(settings || {}).freeStopped)
   if (settings) {
     const { level } = budgetLevel({ ...(input.global || {}), budget: settings.budget })
@@ -458,7 +463,7 @@ function planRoute(input) {
   }
   return { ok: true, route: 'plan', payer: { type: 'user', id: person.id }, kind }
 }
-export const isPlanPaid = input => input?.planPaid === true && PLAN_PAID_FEATURES.includes(input.feature)
+export const isPlanPaid = input => input?.planPaid === true && (PLAN_PAID_FEATURES.includes(input.feature) || SPONSORED_FEATURES.includes(input.feature))
 
 /**
  * route({ kind: 'ai'|'imageSearch'|'imageGeneration'|'voice'|'video', person, teamId, keys, usage, wallets, global,
