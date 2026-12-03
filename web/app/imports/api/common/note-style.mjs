@@ -642,9 +642,17 @@ export function placeBar({ frame, bar, canvas, anchorTop = null }) {
 
 // ── Workshop cards ──────────────────────────────────────────────────────────────────────────
 /** What a workshop card's bar offers: only what the workshop allows. */
-export function cardBar({ workshop, cardId, destinations, asksFirst, editable, canEdit, author, conversation }) {
+export function cardBar({ workshop, cardId, destinations, asksFirst, editable, canEdit, author, conversation, answering = false }) {
   const card = workshop?.cards?.find((c) => c.id === cardId)
   if (!card) return { controls: [], lanes: [], moveLabel: '' }
+  // A learner's answer chip on a knowledge check (its author too, taking it on a course step): Move to is their answer,
+  // and nothing else is offered (no rename, no Ask, no taking it off the board everyone else sees).
+  if (answering) {
+    const open = new Set((destinations(workshop, cardId) || []).map((l) => l.id))
+    const lanes = workshop.lanes.filter((l) => open.has(l.id) || l.id === card.laneId).map((l) => ({ id: l.id, label: l.label, here: l.id === card.laneId }))
+    const current = workshop.lanes.find((l) => l.id === card.laneId)
+    return { card, lanes, controls: lanes.length > 1 ? ['move'] : [], moveLabel: `Move to: ${current?.label ?? ''}` }
+  }
   // A lane the rules refuse that the card may still be moved to anyway (asksFirst) is listed too, in the board's order,
   // marked "asks first": choosing it opens "Move anyway?". On a phone this menu is how a card is moved.
   const open = new Set((destinations(workshop, cardId) || []).map((l) => l.id))

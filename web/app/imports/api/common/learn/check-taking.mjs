@@ -89,3 +89,66 @@ export function checkErrorWords(error) {
   if (code === 'stale') return 'Your answers changed in another tab. They are shown as they are now.'
   return error?.reason || 'That did not go through. Try again.'
 }
+
+const samePlacements = (a, b) => JSON.stringify(a ?? []) === JSON.stringify(b ?? [])
+
+/**
+ * The learner's answers on their way to the server (learn.answer), drawn at once. A drop is the learner's the moment
+ * they let go: `current()` is their attempt with every move made so far, sent or not, so the canvas never draws a chip
+ * back in the tray while its answer is on the way (owner 2026-12-03: "the nodes flip back to the answers column every
+ * time i drop them", on a slow connection). One answer is in flight at a time, on the revision the last one came back
+ * with; moves made meanwhile go together in the next. A revision another tab moved on (stale) is read again and the
+ * learner's latest placements are sent on it. Any other refusal puts the chips back where the server has them.
+ *
+ * send({ attemptId, rev, placements }) -> attempt; reread() -> attempt; onShown(attempt) after every change of what to
+ * draw; onRefused(error) when a move did not go through.
+ */
+export function createAnswerSync({ send, reread, onShown = () => {}, onRefused = () => {} } = {}) {
+  let server = null
+  let local = null
+  let flying = null
+  const current = () => (server && local ? { ...server, placements: local } : server)
+  const pump = () => {
+    if (flying || !local || !server || server.state !== 'open') return flying
+    flying = (async () => {
+      for (let tries = 0; local && server?.state === 'open'; tries++) {
+        const sent = local
+        try {
+          server = await send({ attemptId: server.attemptId, rev: server.rev, placements: sent })
+          if (samePlacements(local, sent)) local = null
+          if (samePlacements(local, server.placements)) local = null
+          onShown(current())
+          tries = -1
+        } catch (error) {
+          if (error?.error === 'stale' && tries < 2) {
+            try { server = await reread() } catch (again) { local = null; onShown(current()); onRefused(again); break }
+            if (server?.state !== 'open') { local = null; onShown(current()); onRefused(error); break }
+            continue
+          }
+          local = null
+          onShown(current())
+          onRefused(error)
+          break
+        }
+      }
+    })().finally(() => { flying = null; if (local && server?.state === 'open') pump() })
+    return flying
+  }
+  return {
+    current,
+    /** The attempt as the server last answered it, with nothing on the way. */
+    reset(attempt) { server = attempt ?? null; local = null; onShown(current()) },
+    /** A move: the learner's placements now. False when there is no open attempt to answer. */
+    move(placements) {
+      if (!server || server.state !== 'open') return false
+      local = placements
+      onShown(current())
+      pump()
+      return true
+    },
+    /** Whether an answer is on the way or waiting to go. */
+    get pending() { return Boolean(flying || local) },
+    /** Resolves once every move made so far has been answered (before a submit grades them). */
+    async idle() { while (flying || (local && server?.state === 'open')) await (flying ?? pump()) },
+  }
+}

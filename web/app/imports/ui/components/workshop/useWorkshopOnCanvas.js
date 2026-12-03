@@ -98,6 +98,9 @@ export default function useWorkshopOnCanvas({ engine, shareId, enabled, embedded
   const checkRef = useRef(check)
   checkRef.current = check
   const drawnModel = useCallback(model => (checkRef.current ? checkRef.current.view(model) : model), [])
+  // Someone taking the check (its author too, on a course's check step) answers it: the board itself is not theirs to
+  // change here, so the card bar, a card taken off and a rename are not offered (a Move to is their answer).
+  const editsBoard = editable && !taking
 
   const [controller, setController] = useState(null)
   const [failure, setFailure] = useState('')
@@ -558,11 +561,19 @@ export default function useWorkshopOnCanvas({ engine, shareId, enabled, embedded
     // above the board (board.frameAt); fitted to their size at 100% a tall board's title ends up under the toolbar.
     const bounds = zoom => {
       const { width: w, height: h } = kit ? board.bounds : workshopLanePlaces(shown.current ?? board.value, { layout: board.layout })
-      const clear = measure() < 600 ? 52 : 0
+      // Taking a check: the course bar and the check strip lie over the top of the canvas; the question (the board's
+      // title row) starts below them.
+      const clear = Math.max(measure() < 600 ? 52 : 0, stripClear() / Math.max(0.05, zoom || 1))
       const chrome = (zoom && board.frameAt?.(zoom)) || board.frame || board.bounds
       const left = Math.min(board.origin.x, chrome.x), top = Math.min(board.origin.y, chrome.y) - clear
       const right = Math.max(board.origin.x + w, chrome.x + chrome.width), bottom = Math.max(board.origin.y + h, chrome.y + chrome.height)
       return { x: left, y: top, width: right - left, height: bottom - top }
+    }
+    // How far down the canvas (px) the check strip reaches, while the learner takes a check; 0 otherwise.
+    const stripClear = () => {
+      if (!checkRef.current || !element) return 0
+      const strip = document.querySelector('[data-check-bar]')?.getBoundingClientRect()
+      return strip ? Math.max(0, strip.bottom - element.getBoundingClientRect().top + 8) : 0
     }
     // Whether the whole of a box is on screen now.
     const inView = box => {
@@ -852,7 +863,9 @@ export default function useWorkshopOnCanvas({ engine, shareId, enabled, embedded
     // What the canvas shows now: a proposal, the board a held or staged card would make, or the workshop.
     visible: proposal ?? candidate ?? controller?.value ?? newest.workshop,
     revision: newest.revision,
-    editable,
+    editable: editsBoard,
+    // Taking the board's knowledge check: its answer chips move, and a move is the learner's answer.
+    taking,
     embedded: Boolean(embedded),
     canJoin: Boolean(state.canJoin && guestAdmitted && !embedded),
     joining,
@@ -905,7 +918,16 @@ export default function useWorkshopOnCanvas({ engine, shareId, enabled, embedded
     move: (cardId, laneId) => {
       const board = live.current
       const current = board?.value
-      if (!editable || !board || !current || preview) return false
+      // Taking the check: the chip goes there on the learner's own view, and the move is their answer (never the board's).
+      if (taking && checkRef.current && board && current) {
+        const next = workshopCandidate(current, cardId, laneId)
+        if (!next) return false
+        board.update(next)
+        const ok = checkRef.current.onMove(next, { cardId, laneId })
+        setTimeout(reconcile, 0)
+        return ok === true
+      }
+      if (!editsBoard || !board || !current || preview) return false
       const next = workshopCandidate(current, cardId, laneId)
       if (!next) {
         const reason = workshopRefusal(current, cardId, laneId) || 'That move is not available.'
@@ -940,7 +962,7 @@ export default function useWorkshopOnCanvas({ engine, shareId, enabled, embedded
     // waiting), made by the server on the board as it stands, and Undo puts it back.
     removeCard: (cardId) => {
       const current = known.current?.model.workshop
-      if (!editable || !current || !current.cards.some(card => card.id === cardId)) return Promise.resolve(false)
+      if (!editsBoard || !current || !current.cards.some(card => card.id === cardId)) return Promise.resolve(false)
       if (boardKind) {
         queueChange({ edits: [{ kind: 'remove_card', card: { id: cardId } }], cardId })
         playRef.current()
@@ -958,7 +980,7 @@ export default function useWorkshopOnCanvas({ engine, shareId, enabled, embedded
     rename: name => {
       const label = String(name ?? '').replace(/\s+/g, ' ').trim()
       const current = known.current?.model.workshop
-      if (!editable || !current || !live.current) return
+      if (!editsBoard || !current || !live.current) return
       if (label === current.title) return
       try { validateWorkshop({ ...current, title: label }) } catch {
         const problem = label ? 'A name can have up to 120 characters, without < or >. The name was not changed.' : 'A slate needs a name. The name was not changed.'

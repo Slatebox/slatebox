@@ -116,6 +116,7 @@ export default function StyleBar({
     canEdit: nodes[0] ? v2?.capabilitiesOf?.(nodes[0])?.canEdit !== false : false,
     author,
     conversation,
+    answering: Boolean(workshop.taking),
   }) : null
 
   React.useLayoutEffect(() => {

@@ -8,7 +8,8 @@ import test from 'node:test'
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { buildQuizBoard } from '../web/app/imports/api/common/learn/quiz.mjs'
-import { answeredCount, checkErrorWords, checkQuestions, checkStageView, checkStripWords, placementsAfterMove, questionSentence, takesCheck } from '../web/app/imports/api/common/learn/check-taking.mjs'
+import { answeredCount, checkErrorWords, checkQuestions, checkStageView, checkStripWords, createAnswerSync, placementsAfterMove, questionSentence, takesCheck } from '../web/app/imports/api/common/learn/check-taking.mjs'
+import { cardBar } from '../web/app/imports/api/common/note-style.mjs'
 
 const appRequire = createRequire(new URL('../web/app/package.json', import.meta.url))
 const { validateWorkshop, workshopCandidate, gradeQuiz } = appRequire('slateboxjs/workshops/model')
@@ -111,4 +112,133 @@ test('the wiring: the canvas draws the learner\'s view, their moves go to learn.
   assert.match(bar, /if \(graded\.credential\?\.verifyUrl\) setEarned\(graded\.credential\)/)
   // plain words, US spelling, "agent" not "AI"
   for (const text of [strip, taking]) assert.doesNotMatch(text, /\bAI\b|colour|behaviour(?!s?\b.*slateboxjs)/)
+})
+
+// A server with a slow learn.answer (owner 2026-12-03 on TEST: "the nodes flip back to the answers column every time i
+// drop them"): each call waits until the test lets it answer, and a stale rev is refused as the server refuses it.
+function slowServer(attempt) {
+  const state = { ...attempt }
+  const waiting = []
+  const calls = []
+  const send = (input) => {
+    calls.push(input)
+    return new Promise((resolve, reject) => waiting.push(() => {
+      if (input.rev !== state.rev) return reject(Object.assign(new Error('stale'), { error: 'stale' }))
+      Object.assign(state, { rev: state.rev + 1, placements: input.placements })
+      resolve({ ...state })
+    }))
+  }
+  const answerOne = async () => { waiting.shift()?.(); for (let i = 0; i < 5; i++) await Promise.resolve() }
+  return { state, send, calls, answerOne, reread: async () => ({ ...state }) }
+}
+const open1 = { attemptId: 'a1', state: 'open', rev: 1, placements: [] }
+
+test('a dropped chip stays where it was let go while its answer is on the way, and after (the snapback)', async () => {
+  const server = slowServer(open1)
+  const shown = []
+  const sync = createAnswerSync({ send: server.send, reread: server.reread, onShown: (a) => shown.push(a) })
+  sync.reset({ ...open1 })
+  // q1's chip to AlexNet: drawn there at once, before the server has answered.
+  let view = checkStageView(board, { placements: sync.current().placements, qid: 'q1' })
+  assert.equal(sync.move(placementsAfterMove(board, sync.current().placements, workshopCandidate(view, 'q1-answer', 'c1'), 'q1')), true)
+  // The canvas redraws (the pointer let go, the subscription delivered the board): the chip is still in c1.
+  view = checkStageView(board, { placements: sync.current().placements, qid: 'q1' })
+  assert.deepEqual(view.cards.map((c) => [c.id, c.laneId]), [['q1-answer', 'c1']])
+  assert.equal(sync.pending, true)
+  await server.answerOne()
+  assert.equal(sync.pending, false)
+  assert.deepEqual(sync.current().placements, [{ cardId: 'q1-answer', laneId: 'c1', index: 0 }])
+  assert.equal(sync.current().rev, 2)
+  assert.ok(shown.length >= 2)
+})
+
+test('a second drop while the first answer is on the way is never refused as stale: it goes next, on the new revision', async () => {
+  const server = slowServer(open1)
+  const refused = []
+  const sync = createAnswerSync({ send: server.send, reread: server.reread, onRefused: (e) => refused.push(e) })
+  sync.reset({ ...open1 })
+  for (const [slot, cardId] of ['q3-i1', 'q3-i2'].entries()) {
+    const view = checkStageView(board, { placements: sync.current().placements, qid: 'q3' })
+    sync.move(placementsAfterMove(board, sync.current().placements, workshopCandidate(view, cardId, 'c' + (slot + 1)), 'q3'))
+  }
+  // Both chips drawn where they were let go, one answer in flight.
+  assert.deepEqual(sync.current().placements.map((p) => p.cardId).sort(), ['q3-i1', 'q3-i2'])
+  assert.equal(server.calls.length, 1)
+  await server.answerOne()
+  assert.equal(server.calls.length, 2)
+  assert.equal(server.calls[1].rev, 2, 'sent on the revision the first answer came back with')
+  await server.answerOne()
+  await sync.idle()
+  assert.deepEqual(refused, [])
+  assert.deepEqual(server.state.placements.map((p) => p.cardId).sort(), ['q3-i1', 'q3-i2'])
+})
+
+test('another tab moved the attempt on: read again and the learner\'s latest placements sent on it; a refusal puts the chips back', async () => {
+  const server = slowServer(open1)
+  const refused = []
+  const sync = createAnswerSync({ send: server.send, reread: server.reread, onRefused: (e) => refused.push(e) })
+  sync.reset({ ...open1 })
+  server.state.rev = 5 // another tab answered meanwhile
+  const view = checkStageView(board, { placements: [], qid: 'q1' })
+  sync.move(placementsAfterMove(board, [], workshopCandidate(view, 'q1-answer', 'c2'), 'q1'))
+  await server.answerOne() // stale
+  await server.answerOne() // sent again on rev 5
+  await sync.idle()
+  assert.deepEqual(refused, [])
+  assert.deepEqual(server.state.placements, [{ cardId: 'q1-answer', laneId: 'c2', index: 0 }])
+  // A refusal that is not stale: the chips go back to where the server has them, and the strip says why.
+  const failing = createAnswerSync({ send: () => Promise.reject(Object.assign(new Error('no'), { error: 'rate_limited' })), reread: server.reread, onRefused: (e) => refused.push(e) })
+  failing.reset({ ...open1 })
+  failing.move([{ cardId: 'q1-answer', laneId: 'c1', index: 0 }])
+  await failing.idle()
+  assert.deepEqual(failing.current().placements, [])
+  assert.equal(refused.at(-1).error, 'rate_limited')
+  // No open attempt: nothing to answer, the chip goes back.
+  const closed = createAnswerSync({ send: server.send, reread: server.reread })
+  closed.reset({ ...open1, state: 'submitted' })
+  assert.equal(closed.move([{ cardId: 'q1-answer', laneId: 'c1', index: 0 }]), false)
+})
+
+test('submit grades every chip let go: the answers on their way are answered first, and a right answer counts as right', async () => {
+  const server = slowServer(open1)
+  const sync = createAnswerSync({ send: server.send, reread: server.reread })
+  sync.reset({ ...open1 })
+  let placements = []
+  for (const [qid, cardId, lane] of [['q1', 'q1-answer', 'c1'], ['q2', 'q2-answer', 'c1']]) {
+    const view = checkStageView(board, { placements, qid })
+    placements = placementsAfterMove(board, placements, workshopCandidate(view, cardId, lane), qid)
+    sync.move(placements)
+  }
+  const idle = sync.idle()
+  await server.answerOne()
+  await server.answerOne()
+  await idle
+  const grade = gradeQuiz(board, server.state.placements, keys)
+  const [q1, q2] = grade.perQuestion
+  assert.equal(q1.correct, true, 'AlexNet in c1 is right')
+  assert.equal(q2.correct, true, 'True in c1 is right')
+  assert.equal(q1.points, 1)
+})
+
+test('the card bar of an answer chip: Move to only, never rename, Ask or remove (the author taking their own check too)', () => {
+  const view = checkStageView(board, { placements: [], qid: 'q1' })
+  const destinations = (w, id) => w.lanes.filter((l) => workshopCandidate(w, id, l.id))
+  const bar = cardBar({ workshop: view, cardId: 'q1-answer', destinations, asksFirst: () => true, editable: true, canEdit: true, author: true, conversation: true, answering: true })
+  assert.deepEqual(bar.controls, ['move'])
+  assert.ok(bar.lanes.length > 1)
+  assert.ok(bar.lanes.every((l) => !l.asks))
+  const owner = cardBar({ workshop: view, cardId: 'q1-answer', destinations, asksFirst: () => false, editable: true, canEdit: true, author: true, conversation: true })
+  assert.ok(owner.controls.includes('remove'), 'editing the check outside a course keeps the author\'s bar')
+})
+
+test('the wiring of the fix: drops go through createAnswerSync, submit waits for it, a Move to while taking is the learner\'s answer', () => {
+  const taking = ui('components/learn/useCheckTaking.js')
+  assert.match(taking, /createAnswerSync\(\{/)
+  assert.match(taking, /await sync\.idle\(\)\s*\n\s*const now = attemptRef\.current/)
+  assert.match(taking, /return sync\.move\(placementsAfterMove\(whole, now\.placements, drawn, qid\)\)/)
+  const hook = ui('components/workshop/useWorkshopOnCanvas.js')
+  assert.match(hook, /const editsBoard = editable && !taking/)
+  assert.match(hook, /editable: editsBoard,/)
+  assert.match(hook, /if \(taking && checkRef\.current && board && current\) \{/)
+  assert.match(ui('components/stylebar/StyleBar.jsx'), /answering: Boolean\(workshop\.taking\),/)
 })

@@ -3,7 +3,7 @@ import { Meteor } from 'meteor/meteor'
 import { Random } from 'meteor/random'
 import { useTracker } from 'meteor/react-meteor-data'
 import { CreativeStates } from '../../../api/client/creativeSlateStates'
-import { answeredCount, checkErrorWords, checkQuestions, checkStageView, placementsAfterMove, takesCheck } from '../../../api/common/learn/check-taking.mjs'
+import { answeredCount, checkErrorWords, checkQuestions, checkStageView, createAnswerSync, placementsAfterMove, takesCheck } from '../../../api/common/learn/check-taking.mjs'
 
 // Taking a knowledge check on the canvas (Slatebox Learn): the learner's own attempt at the slate's check, one question
 // at a time. The board is drawn by the slate's own workshop (useWorkshopOnCanvas `check`): this hook says what it shows
@@ -27,16 +27,31 @@ export default function useCheckTaking({ shareId, enabled = true, learnStepKind 
   const boardRef = React.useRef(board)
   boardRef.current = board
   const show = React.useCallback((next) => { attemptRef.current = next; setAttempt(next); setVersion((n) => n + 1) }, [])
+  const shareRef = React.useRef(shareId)
+  shareRef.current = shareId
+
+  // The learner's answers on their way to the server: a drop is drawn where they let go at once, and stays there
+  // while its answer is on the way (createAnswerSync). One answer in flight at a time, on the latest revision.
+  const syncRef = React.useRef(null)
+  if (!syncRef.current) {
+    syncRef.current = createAnswerSync({
+      send: (input) => once('learn.answer', { shareId: shareRef.current, ...input }),
+      reread: () => once('learn.startAttempt', { shareId: shareRef.current }),
+      onShown: (next) => show(next),
+      onRefused: (error) => setSaid(checkErrorWords(error)),
+    })
+  }
+  const sync = syncRef.current
 
   // The learner's open attempt, or a new one: read when the check is first shown, and again after a refusal.
   const start = React.useCallback(async () => {
     try {
-      show(await once('learn.startAttempt', { shareId }))
+      sync.reset(await once('learn.startAttempt', { shareId }))
       setSaid('')
     } catch (error) { setSaid(checkErrorWords(error)) }
-  }, [shareId, show])
+  }, [shareId, sync])
   React.useEffect(() => {
-    setAttempt(null)
+    sync.reset(null)
     setIndex(0)
     setSaid('')
     if (!taking) return
@@ -53,39 +68,34 @@ export default function useCheckTaking({ shareId, enabled = true, learnStepKind 
     return checkStageView(workshop, { placements: now?.placements ?? [], perQuestion: now?.state === 'submitted' ? now.perQuestion : null, qid })
   }, [qid])
 
-  // A chip moved on the canvas: the learner's placements for this question as the canvas now has them, sent as their
-  // answer on the attempt's revision. False puts the chip back (a submitted attempt, a refusal).
-  const onMove = React.useCallback(async (drawn) => {
+  // A chip moved on the canvas: the learner's placements for this question as the canvas now has them. They are
+  // theirs at once (drawn where they let go) and go to their attempt in turn (learn.answer). False puts the chip back
+  // (a submitted attempt, none open yet).
+  const onMove = React.useCallback((drawn) => {
     const now = attemptRef.current
     const whole = boardRef.current
     if (!now || now.state !== 'open' || !whole || !qid) {
       if (now?.state === 'submitted') setSaid('This attempt is submitted. Choose Try again to answer again.')
       return false
     }
-    const placements = placementsAfterMove(whole, now.placements, drawn, qid)
-    try {
-      show(await once('learn.answer', { shareId, attemptId: now.attemptId, rev: now.rev, placements }))
-      setSaid('')
-      return true
-    } catch (error) {
-      setSaid(checkErrorWords(error))
-      if (error?.error === 'stale') start()
-      else setVersion((n) => n + 1)
-      return false
-    }
-  }, [shareId, qid, show, start])
+    setSaid('')
+    return sync.move(placementsAfterMove(whole, now.placements, drawn, qid))
+  }, [qid, sync])
 
   const submit = React.useCallback(async () => {
-    const now = attemptRef.current
-    if (!now || now.state !== 'open') return
+    if (!attemptRef.current || attemptRef.current.state !== 'open') return
     setBusy(true)
     try {
+      // Every chip let go before Submit is graded: the answers on their way are answered first.
+      await sync.idle()
+      const now = attemptRef.current
+      if (!now || now.state !== 'open') return
       const graded = await once('learn.submit', { shareId, attemptId: now.attemptId })
-      show(graded)
+      sync.reset(graded)
       setSaid('')
       onSubmitted?.(graded)
     } catch (error) { setSaid(checkErrorWords(error)) } finally { setBusy(false) }
-  }, [shareId, show, onSubmitted])
+  }, [shareId, sync, onSubmitted])
 
   const again = React.useCallback(async () => {
     setBusy(true)
