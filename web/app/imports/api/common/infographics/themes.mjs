@@ -82,7 +82,7 @@ const editorial = {
 const boldNavy = {
   id: 'bold-navy',
   name: 'Bold Navy',
-  blurb: 'Deep navy night, a bright teal headline and glowing marks',
+  blurb: 'Deep navy night, a bright white headline and glowing teal marks',
   type: {
     display: style('Space Grotesk', 92, 700, { tracking: -0.04, lineHeight: 0.98, case: 'none' }),
     h2: style('Space Grotesk', 30, 700, { tracking: -0.02, lineHeight: 1.12 }),
