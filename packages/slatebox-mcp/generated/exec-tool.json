@@ -7345,6 +7345,15 @@
                 "type": "string",
                 "maxLength": 40
               },
+              "source": {
+                "type": "string",
+                "enum": [
+                  "whiteboard",
+                  "diagram",
+                  "document"
+                ],
+                "description": "whiteboard (every note drawn as a sticky note), diagram or document."
+              },
               "shapes": {
                 "type": "array",
                 "minItems": 1,
