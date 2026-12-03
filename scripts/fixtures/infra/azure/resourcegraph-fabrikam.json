@@ -1,0 +1,22 @@
+{
+  "totalRecords": 1,
+  "count": 1,
+  "data": [
+    {
+      "id": "/subscriptions/bbbbbbbb-0000-4000-8000-000000000003/resourceGroups/shared-rg/providers/Microsoft.App/containerApps/shared-api",
+      "name": "shared-api",
+      "type": "microsoft.app/containerapps",
+      "kind": "",
+      "location": "westeurope",
+      "resourceGroup": "shared-rg",
+      "subscriptionId": "bbbbbbbb-0000-4000-8000-000000000003",
+      "tenantId": "22222222-2222-4222-8222-222222222222",
+      "sku": null,
+      "properties": {
+        "provisioningState": "Succeeded"
+      }
+    }
+  ],
+  "facets": [],
+  "resultTruncated": "false"
+}

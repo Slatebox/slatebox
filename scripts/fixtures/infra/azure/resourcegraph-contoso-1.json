@@ -1,0 +1,294 @@
+{
+  "totalRecords": 21,
+  "count": 7,
+  "data": [
+    {
+      "id": "/subscriptions/aaaaaaaa-0000-4000-8000-000000000001/resourceGroups/prod-rg/providers/Microsoft.Network/virtualNetworks/prod-vnet",
+      "name": "prod-vnet",
+      "type": "microsoft.network/virtualnetworks",
+      "kind": "",
+      "location": "eastus",
+      "resourceGroup": "prod-rg",
+      "subscriptionId": "aaaaaaaa-0000-4000-8000-000000000001",
+      "tenantId": "11111111-1111-4111-8111-111111111111",
+      "sku": null,
+      "properties": {
+        "provisioningState": "Succeeded",
+        "addressSpace": {
+          "addressPrefixes": [
+            "10.0.0.0/16"
+          ]
+        },
+        "subnets": [
+          {
+            "id": "/subscriptions/aaaaaaaa-0000-4000-8000-000000000001/resourceGroups/prod-rg/providers/Microsoft.Network/virtualNetworks/prod-vnet/subnets/app",
+            "name": "app",
+            "properties": {
+              "addressPrefix": "10.0.1.0/24",
+              "networkSecurityGroup": {
+                "id": "/subscriptions/AAAAAAAA-0000-4000-8000-000000000001/RESOURCEGROUPS/PROD-RG/PROVIDERS/MICROSOFT.NETWORK/NETWORKSECURITYGROUPS/APP-NSG"
+              }
+            }
+          },
+          {
+            "id": "/subscriptions/aaaaaaaa-0000-4000-8000-000000000001/resourceGroups/prod-rg/providers/Microsoft.Network/virtualNetworks/prod-vnet/subnets/data",
+            "name": "data",
+            "properties": {
+              "addressPrefix": "10.0.2.0/24",
+              "delegations": [
+                {
+                  "name": "pg",
+                  "properties": {
+                    "serviceName": "Microsoft.DBforPostgreSQL/flexibleServers"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "id": "/subscriptions/aaaaaaaa-0000-4000-8000-000000000001/resourceGroups/prod-rg/providers/Microsoft.Network/virtualNetworks/prod-vnet/subnets/aks",
+            "name": "aks",
+            "properties": {
+              "addressPrefix": "10.0.8.0/21"
+            }
+          },
+          {
+            "id": "/subscriptions/aaaaaaaa-0000-4000-8000-000000000001/resourceGroups/prod-rg/providers/Microsoft.Network/virtualNetworks/prod-vnet/subnets/appgw",
+            "name": "appgw",
+            "properties": {
+              "addressPrefix": "10.0.3.0/24"
+            }
+          }
+        ],
+        "virtualNetworkPeerings": [
+          {
+            "name": "to-stage",
+            "properties": {
+              "peeringState": "Connected",
+              "remoteVirtualNetwork": {
+                "id": "/subscriptions/aaaaaaaa-0000-4000-8000-000000000002/resourceGroups/stage-rg/providers/Microsoft.Network/virtualNetworks/stage-vnet"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "/subscriptions/aaaaaaaa-0000-4000-8000-000000000001/resourceGroups/prod-rg/providers/Microsoft.Network/networkSecurityGroups/app-nsg",
+      "name": "app-nsg",
+      "type": "microsoft.network/networksecuritygroups",
+      "kind": "",
+      "location": "eastus",
+      "resourceGroup": "prod-rg",
+      "subscriptionId": "aaaaaaaa-0000-4000-8000-000000000001",
+      "tenantId": "11111111-1111-4111-8111-111111111111",
+      "sku": null,
+      "properties": {
+        "provisioningState": "Succeeded",
+        "securityRules": [
+          {
+            "name": "allow-https",
+            "properties": {
+              "access": "Allow",
+              "direction": "Inbound",
+              "destinationPortRange": "443"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "/subscriptions/aaaaaaaa-0000-4000-8000-000000000001/resourceGroups/prod-rg/providers/Microsoft.Compute/virtualMachines/api-vm-1",
+      "name": "api-vm-1",
+      "type": "microsoft.compute/virtualmachines",
+      "kind": "",
+      "location": "eastus",
+      "resourceGroup": "prod-rg",
+      "subscriptionId": "aaaaaaaa-0000-4000-8000-000000000001",
+      "tenantId": "11111111-1111-4111-8111-111111111111",
+      "sku": null,
+      "properties": {
+        "provisioningState": "Succeeded",
+        "hardwareProfile": {
+          "vmSize": "Standard_D2s_v5"
+        },
+        "storageProfile": {
+          "osDisk": {
+            "osType": "Linux"
+          }
+        },
+        "osProfile": {
+          "adminUsername": "azureuser",
+          "computerName": "api-vm-1"
+        },
+        "networkProfile": {
+          "networkInterfaces": [
+            {
+              "id": "/subscriptions/aaaaaaaa-0000-4000-8000-000000000001/resourceGroups/prod-rg/providers/Microsoft.Network/networkInterfaces/api-vm-1-nic"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "/subscriptions/aaaaaaaa-0000-4000-8000-000000000001/resourceGroups/prod-rg/providers/Microsoft.Network/networkInterfaces/api-vm-1-nic",
+      "name": "api-vm-1-nic",
+      "type": "microsoft.network/networkinterfaces",
+      "kind": "",
+      "location": "eastus",
+      "resourceGroup": "prod-rg",
+      "subscriptionId": "aaaaaaaa-0000-4000-8000-000000000001",
+      "tenantId": "11111111-1111-4111-8111-111111111111",
+      "sku": null,
+      "properties": {
+        "virtualMachine": {
+          "id": "/subscriptions/aaaaaaaa-0000-4000-8000-000000000001/resourceGroups/prod-rg/providers/Microsoft.Compute/virtualMachines/api-vm-1"
+        },
+        "networkSecurityGroup": {
+          "id": "/subscriptions/aaaaaaaa-0000-4000-8000-000000000001/resourceGroups/prod-rg/providers/Microsoft.Network/networkSecurityGroups/app-nsg"
+        },
+        "ipConfigurations": [
+          {
+            "id": "/subscriptions/aaaaaaaa-0000-4000-8000-000000000001/resourceGroups/prod-rg/providers/Microsoft.Network/networkInterfaces/api-vm-1-nic/ipConfigurations/ipconfig1",
+            "name": "ipconfig1",
+            "properties": {
+              "primary": true,
+              "privateIPAddress": "10.0.1.4",
+              "subnet": {
+                "id": "/subscriptions/aaaaaaaa-0000-4000-8000-000000000001/resourceGroups/prod-rg/providers/Microsoft.Network/virtualNetworks/prod-vnet/subnets/app"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "/subscriptions/aaaaaaaa-0000-4000-8000-000000000001/resourceGroups/prod-rg/providers/Microsoft.Network/loadBalancers/api-lb",
+      "name": "api-lb",
+      "type": "microsoft.network/loadbalancers",
+      "kind": "",
+      "location": "eastus",
+      "resourceGroup": "prod-rg",
+      "subscriptionId": "aaaaaaaa-0000-4000-8000-000000000001",
+      "tenantId": "11111111-1111-4111-8111-111111111111",
+      "sku": {
+        "name": "Standard",
+        "tier": "Regional"
+      },
+      "properties": {
+        "frontendIPConfigurations": [
+          {
+            "name": "fe",
+            "properties": {
+              "privateIPAddress": "10.0.1.10",
+              "subnet": {
+                "id": "/subscriptions/aaaaaaaa-0000-4000-8000-000000000001/resourceGroups/prod-rg/providers/Microsoft.Network/virtualNetworks/prod-vnet/subnets/app"
+              }
+            }
+          }
+        ],
+        "backendAddressPools": [
+          {
+            "name": "api",
+            "properties": {
+              "backendIPConfigurations": [
+                {
+                  "id": "/subscriptions/aaaaaaaa-0000-4000-8000-000000000001/resourceGroups/prod-rg/providers/Microsoft.Network/networkInterfaces/api-vm-1-nic/ipConfigurations/ipconfig1"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "/subscriptions/aaaaaaaa-0000-4000-8000-000000000001/resourceGroups/prod-rg/providers/Microsoft.Network/applicationGateways/edge-agw",
+      "name": "edge-agw",
+      "type": "microsoft.network/applicationgateways",
+      "kind": "",
+      "location": "eastus",
+      "resourceGroup": "prod-rg",
+      "subscriptionId": "aaaaaaaa-0000-4000-8000-000000000001",
+      "tenantId": "11111111-1111-4111-8111-111111111111",
+      "sku": null,
+      "properties": {
+        "sku": {
+          "name": "WAF_v2",
+          "tier": "WAF_v2"
+        },
+        "webApplicationFirewallConfiguration": {
+          "enabled": true
+        },
+        "gatewayIPConfigurations": [
+          {
+            "name": "gw",
+            "properties": {
+              "subnet": {
+                "id": "/subscriptions/aaaaaaaa-0000-4000-8000-000000000001/resourceGroups/prod-rg/providers/Microsoft.Network/virtualNetworks/prod-vnet/subnets/appgw"
+              }
+            }
+          }
+        ],
+        "backendAddressPools": [
+          {
+            "name": "web",
+            "properties": {
+              "backendAddresses": [
+                {
+                  "fqdn": "contoso-web.azurewebsites.net"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "/subscriptions/aaaaaaaa-0000-4000-8000-000000000001/resourceGroups/prod-rg/providers/Microsoft.ContainerService/managedClusters/prod-aks",
+      "name": "prod-aks",
+      "type": "microsoft.containerservice/managedclusters",
+      "kind": "",
+      "location": "eastus",
+      "resourceGroup": "prod-rg",
+      "subscriptionId": "aaaaaaaa-0000-4000-8000-000000000001",
+      "tenantId": "11111111-1111-4111-8111-111111111111",
+      "sku": {
+        "name": "Base",
+        "tier": "Standard"
+      },
+      "properties": {
+        "kubernetesVersion": "1.30.4",
+        "fqdn": "prod-aks-dns-abc.hcp.eastus.azmk8s.io",
+        "networkProfile": {
+          "networkPlugin": "azure"
+        },
+        "agentPoolProfiles": [
+          {
+            "name": "system",
+            "count": 3,
+            "vmSize": "Standard_D4s_v5",
+            "mode": "System",
+            "osType": "Linux",
+            "vnetSubnetID": "/subscriptions/aaaaaaaa-0000-4000-8000-000000000001/resourceGroups/prod-rg/providers/Microsoft.Network/virtualNetworks/prod-vnet/subnets/aks"
+          },
+          {
+            "name": "user",
+            "count": 2,
+            "minCount": 1,
+            "maxCount": 5,
+            "vmSize": "Standard_D8s_v5",
+            "mode": "User",
+            "osType": "Linux",
+            "vnetSubnetID": "/subscriptions/aaaaaaaa-0000-4000-8000-000000000001/resourceGroups/prod-rg/providers/Microsoft.Network/virtualNetworks/prod-vnet/subnets/aks"
+          }
+        ],
+        "servicePrincipalProfile": {
+          "clientId": "msi"
+        }
+      }
+    }
+  ],
+  "facets": [],
+  "resultTruncated": "false",
+  "$skipToken": "page-2"
+}

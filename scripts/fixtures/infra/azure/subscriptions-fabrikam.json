@@ -1,0 +1,22 @@
+{
+  "value": [
+    {
+      "id": "/subscriptions/bbbbbbbb-0000-4000-8000-000000000003",
+      "authorizationSource": "RoleBased",
+      "managedByTenants": [],
+      "subscriptionId": "bbbbbbbb-0000-4000-8000-000000000003",
+      "tenantId": "22222222-2222-4222-8222-222222222222",
+      "displayName": "Fabrikam Shared",
+      "state": "Enabled",
+      "subscriptionPolicies": {
+        "locationPlacementId": "Public_2014-09-01",
+        "quotaId": "PayAsYouGo_2014-09-01",
+        "spendingLimit": "Off"
+      }
+    }
+  ],
+  "count": {
+    "type": "Total",
+    "value": 1
+  }
+}

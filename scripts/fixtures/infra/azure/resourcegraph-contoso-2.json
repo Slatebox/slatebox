@@ -1,0 +1,239 @@
+{
+  "totalRecords": 21,
+  "count": 13,
+  "data": [
+    {
+      "id": "/subscriptions/aaaaaaaa-0000-4000-8000-000000000001/resourceGroups/prod-rg/providers/Microsoft.Web/serverfarms/prod-plan",
+      "name": "prod-plan",
+      "type": "microsoft.web/serverfarms",
+      "kind": "linux",
+      "location": "eastus",
+      "resourceGroup": "prod-rg",
+      "subscriptionId": "aaaaaaaa-0000-4000-8000-000000000001",
+      "tenantId": "11111111-1111-4111-8111-111111111111",
+      "sku": {
+        "name": "P1v3",
+        "tier": "PremiumV3",
+        "capacity": 2
+      },
+      "properties": {
+        "numberOfWorkers": 2
+      }
+    },
+    {
+      "id": "/subscriptions/aaaaaaaa-0000-4000-8000-000000000001/resourceGroups/prod-rg/providers/Microsoft.Web/sites/contoso-web",
+      "name": "contoso-web",
+      "type": "microsoft.web/sites",
+      "kind": "app,linux",
+      "location": "eastus",
+      "resourceGroup": "prod-rg",
+      "subscriptionId": "aaaaaaaa-0000-4000-8000-000000000001",
+      "tenantId": "11111111-1111-4111-8111-111111111111",
+      "sku": null,
+      "properties": {
+        "state": "Running",
+        "defaultHostName": "contoso-web.azurewebsites.net",
+        "serverFarmId": "/subscriptions/aaaaaaaa-0000-4000-8000-000000000001/resourceGroups/prod-rg/providers/Microsoft.Web/serverfarms/prod-plan",
+        "virtualNetworkSubnetId": "/subscriptions/aaaaaaaa-0000-4000-8000-000000000001/resourceGroups/prod-rg/providers/Microsoft.Network/virtualNetworks/prod-vnet/subnets/app"
+      }
+    },
+    {
+      "id": "/subscriptions/aaaaaaaa-0000-4000-8000-000000000001/resourceGroups/prod-rg/providers/Microsoft.Web/sites/contoso-jobs",
+      "name": "contoso-jobs",
+      "type": "microsoft.web/sites",
+      "kind": "functionapp,linux",
+      "location": "eastus",
+      "resourceGroup": "prod-rg",
+      "subscriptionId": "aaaaaaaa-0000-4000-8000-000000000001",
+      "tenantId": "11111111-1111-4111-8111-111111111111",
+      "sku": null,
+      "properties": {
+        "state": "Running",
+        "defaultHostName": "contoso-jobs.azurewebsites.net",
+        "serverFarmId": "/subscriptions/aaaaaaaa-0000-4000-8000-000000000001/resourceGroups/prod-rg/providers/Microsoft.Web/serverfarms/prod-plan"
+      }
+    },
+    {
+      "id": "/subscriptions/aaaaaaaa-0000-4000-8000-000000000001/resourceGroups/prod-rg/providers/Microsoft.Sql/servers/contoso-sql",
+      "name": "contoso-sql",
+      "type": "microsoft.sql/servers",
+      "kind": "v12.0",
+      "location": "eastus",
+      "resourceGroup": "prod-rg",
+      "subscriptionId": "aaaaaaaa-0000-4000-8000-000000000001",
+      "tenantId": "11111111-1111-4111-8111-111111111111",
+      "sku": null,
+      "properties": {
+        "fullyQualifiedDomainName": "contoso-sql.database.windows.net",
+        "version": "12.0",
+        "administratorLogin": "sqladmin"
+      }
+    },
+    {
+      "id": "/subscriptions/aaaaaaaa-0000-4000-8000-000000000001/resourceGroups/prod-rg/providers/Microsoft.Sql/servers/contoso-sql/databases/orders",
+      "name": "orders",
+      "type": "microsoft.sql/servers/databases",
+      "kind": "",
+      "location": "eastus",
+      "resourceGroup": "prod-rg",
+      "subscriptionId": "aaaaaaaa-0000-4000-8000-000000000001",
+      "tenantId": "11111111-1111-4111-8111-111111111111",
+      "sku": {
+        "name": "GP_S_Gen5",
+        "tier": "GeneralPurpose"
+      },
+      "properties": {
+        "status": "Online"
+      }
+    },
+    {
+      "id": "/subscriptions/aaaaaaaa-0000-4000-8000-000000000001/resourceGroups/prod-rg/providers/Microsoft.DBforPostgreSQL/flexibleServers/contoso-pg",
+      "name": "contoso-pg",
+      "type": "microsoft.dbforpostgresql/flexibleservers",
+      "kind": "",
+      "location": "eastus",
+      "resourceGroup": "prod-rg",
+      "subscriptionId": "aaaaaaaa-0000-4000-8000-000000000001",
+      "tenantId": "11111111-1111-4111-8111-111111111111",
+      "sku": {
+        "name": "Standard_D2ds_v5",
+        "tier": "GeneralPurpose"
+      },
+      "properties": {
+        "version": "16",
+        "fullyQualifiedDomainName": "contoso-pg.postgres.database.azure.com",
+        "administratorLogin": "pgadmin",
+        "network": {
+          "delegatedSubnetResourceId": "/subscriptions/aaaaaaaa-0000-4000-8000-000000000001/resourceGroups/prod-rg/providers/Microsoft.Network/virtualNetworks/prod-vnet/subnets/data"
+        }
+      }
+    },
+    {
+      "id": "/subscriptions/aaaaaaaa-0000-4000-8000-000000000001/resourceGroups/prod-rg/providers/Microsoft.DocumentDB/databaseAccounts/contoso-cosmos",
+      "name": "contoso-cosmos",
+      "type": "microsoft.documentdb/databaseaccounts",
+      "kind": "GlobalDocumentDB",
+      "location": "eastus",
+      "resourceGroup": "prod-rg",
+      "subscriptionId": "aaaaaaaa-0000-4000-8000-000000000001",
+      "tenantId": "11111111-1111-4111-8111-111111111111",
+      "sku": null,
+      "properties": {
+        "documentEndpoint": "https://contoso-cosmos.documents.azure.com:443/"
+      }
+    },
+    {
+      "id": "/subscriptions/aaaaaaaa-0000-4000-8000-000000000001/resourceGroups/prod-rg/providers/Microsoft.Storage/storageAccounts/contosoassets",
+      "name": "contosoassets",
+      "type": "microsoft.storage/storageaccounts",
+      "kind": "StorageV2",
+      "location": "eastus",
+      "resourceGroup": "prod-rg",
+      "subscriptionId": "aaaaaaaa-0000-4000-8000-000000000001",
+      "tenantId": "11111111-1111-4111-8111-111111111111",
+      "sku": {
+        "name": "Standard_GRS",
+        "tier": "Standard"
+      },
+      "properties": {
+        "primaryEndpoints": {
+          "blob": "https://contosoassets.blob.core.windows.net/"
+        }
+      }
+    },
+    {
+      "id": "/subscriptions/aaaaaaaa-0000-4000-8000-000000000001/resourceGroups/prod-rg/providers/Microsoft.Network/privateEndpoints/assets-pe",
+      "name": "assets-pe",
+      "type": "microsoft.network/privateendpoints",
+      "kind": "",
+      "location": "eastus",
+      "resourceGroup": "prod-rg",
+      "subscriptionId": "aaaaaaaa-0000-4000-8000-000000000001",
+      "tenantId": "11111111-1111-4111-8111-111111111111",
+      "sku": null,
+      "properties": {
+        "subnet": {
+          "id": "/subscriptions/aaaaaaaa-0000-4000-8000-000000000001/resourceGroups/prod-rg/providers/Microsoft.Network/virtualNetworks/prod-vnet/subnets/data"
+        },
+        "privateLinkServiceConnections": [
+          {
+            "name": "blob",
+            "properties": {
+              "privateLinkServiceId": "/subscriptions/aaaaaaaa-0000-4000-8000-000000000001/resourceGroups/prod-rg/providers/Microsoft.Storage/storageAccounts/contosoassets",
+              "groupIds": [
+                "blob"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "/subscriptions/aaaaaaaa-0000-4000-8000-000000000001/resourceGroups/prod-rg/providers/Microsoft.Network/dnszones/contoso.com",
+      "name": "contoso.com",
+      "type": "microsoft.network/dnszones",
+      "kind": "",
+      "location": "global",
+      "resourceGroup": "prod-rg",
+      "subscriptionId": "aaaaaaaa-0000-4000-8000-000000000001",
+      "tenantId": "11111111-1111-4111-8111-111111111111",
+      "sku": null,
+      "properties": {
+        "numberOfRecordSets": 12,
+        "nameServers": [
+          "ns1-01.azure-dns.com."
+        ]
+      }
+    },
+    {
+      "id": "/subscriptions/aaaaaaaa-0000-4000-8000-000000000001/resourceGroups/prod-rg/providers/Microsoft.Cache/Redis/contoso-cache",
+      "name": "contoso-cache",
+      "type": "microsoft.cache/redis",
+      "kind": "",
+      "location": "eastus",
+      "resourceGroup": "prod-rg",
+      "subscriptionId": "aaaaaaaa-0000-4000-8000-000000000001",
+      "tenantId": "11111111-1111-4111-8111-111111111111",
+      "sku": null,
+      "properties": {
+        "provisioningState": "Succeeded",
+        "hostName": "contoso-cache.redis.cache.windows.net",
+        "sku": {
+          "name": "Standard"
+        }
+      }
+    },
+    {
+      "id": "/subscriptions/aaaaaaaa-0000-4000-8000-000000000001/resourceGroups/prod-rg/providers/Microsoft.ServiceBus/namespaces/contoso-bus",
+      "name": "contoso-bus",
+      "type": "microsoft.servicebus/namespaces",
+      "kind": "",
+      "location": "eastus",
+      "resourceGroup": "prod-rg",
+      "subscriptionId": "aaaaaaaa-0000-4000-8000-000000000001",
+      "tenantId": "11111111-1111-4111-8111-111111111111",
+      "sku": {
+        "name": "Standard",
+        "tier": "Standard"
+      },
+      "properties": {
+        "provisioningState": "Succeeded"
+      }
+    },
+    {
+      "id": "/subscriptions/aaaaaaaa-0000-4000-8000-000000000001/resourceGroups/prod-rg/providers/Microsoft.KeyVault/vaults/should-not-appear",
+      "name": "should-not-appear",
+      "type": "microsoft.keyvault/vaults",
+      "kind": "",
+      "location": "eastus",
+      "resourceGroup": "prod-rg",
+      "subscriptionId": "aaaaaaaa-0000-4000-8000-000000000001",
+      "tenantId": "11111111-1111-4111-8111-111111111111",
+      "sku": null,
+      "properties": {}
+    }
+  ],
+  "facets": [],
+  "resultTruncated": "false",
+  "$skipToken": "page-3"
+}

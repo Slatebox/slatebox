@@ -1,0 +1,6 @@
+{
+  "error": {
+    "code": "RateLimiting",
+    "message": "Please provide below info when asking for support: timestamp = 2026-12-03T00:00:00.0000000Z, correlationId = 00000000-0000-0000-0000-000000000000."
+  }
+}
