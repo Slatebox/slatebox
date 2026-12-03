@@ -681,6 +681,18 @@ test('a Drive save lands in its inviter\'s own Drive: only they approve it, even
   assert.equal(google.state.uploads.length, uploads + 1)
 })
 
+test('choosing what a Drive agent sees answers with who approves it as everywhere else: its inviter, even on a row that says editors', async () => {
+  const world = makeWorld({ writes: [{ tool: 'save_slate_to_drive', arguments: { format: 'pdf' } }] })
+  const { integrationId } = await world.google.connect(world.ada, { code: 'good-code' })
+  const agent = await world.connectors.integrationInvite(world.ada, { shareId: 'shareA', integrationId })
+  await world.connections.update(agent.connectionId, { approvers: 'editors' })
+  const seen = await world.connectors.setActing(world.ada, { connectionId: agent.connectionId, sees: 'slate' })
+  assert.equal(seen.sees, 'slate')
+  assert.equal(seen.approvers, 'inviter')
+  const acted = await world.connectors.setActing(world.ada, { connectionId: agent.connectionId, actWithoutAsking: 'off' })
+  assert.equal(acted.approvers, 'inviter')
+})
+
 test('"back up the board" and "save it to my drive as a PNG" make the save card; "send a summary of the files to my drive" (not the slate) never gets a slate save by default', async () => {
   const world = makeWorld({ writes: [] })
   const { integrationId } = await world.google.connect(world.ada, { code: 'good-code' })

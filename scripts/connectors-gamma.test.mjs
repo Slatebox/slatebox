@@ -245,6 +245,43 @@ test('nothing it may see: no planner, no card, and the person hears how to share
   assert.match(asked.say, /Gamma sees only what you type/)
 })
 
+test('the slate sent out in other words ("export the board to Gamma as a deck", "send this slate to Gamma"): the same one Gamma card from the notes', async () => {
+  for (const request of ['export the board to Gamma as a deck', 'send this slate to Gamma']) {
+    const w = gammaWorld()
+    const asked = await w.service.call(w.ada, { connectionId: 'cg', request })
+    assert.deepEqual(w.calls, [], request)
+    const cards = w.outside.rows.filter((r) => r.kind === 'card')
+    assert.equal(cards.length, 1, request)
+    assert.equal(cards[0].label, 'Make Gamma presentation', request)
+    assert.equal(cards[0].args.inputText, 'Launch plan\n\nPricing: free for teams', request)
+    assert.equal(cards[0].cost, 'Approving uses your Gamma credits (more with pictures).', request)
+    assert.equal(asked.cards.length, 1, request)
+  }
+})
+
+test('the slate sent out to Gamma still honors It may see: nothing it may see, nothing planned', async () => {
+  const w = gammaWorld({ contextLevel: 'request' })
+  const asked = await w.service.call(w.ada, { connectionId: 'cg', request: 'export this slate to Gamma as a deck' })
+  assert.equal(w.prompts.length, 0)
+  assert.equal(w.outside.rows.length, 0)
+  assert.match(asked.say, /Gamma sees only what you type/)
+})
+
+test('"save this slate to my drive" asked of Gamma: no Gamma card, no lookup; it says where saving is done', async () => {
+  const w = gammaWorld()
+  const asked = await w.service.call(w.ada, { connectionId: 'cg', request: 'save this slate to my drive' })
+  assert.equal(w.prompts.length, 0)
+  assert.deepEqual(w.calls, [])
+  assert.equal(w.outside.rows.length, 0)
+  assert.match(asked.say, /^Gamma can't save or send this slate from here\. Use Export/)
+})
+
+test('Gamma\'s approvers stay its inviter\'s choice (it is not an own-account integration): editors may be chosen', async () => {
+  const w = gammaWorld()
+  const set = await w.service.setActing(w.ada, { connectionId: 'cg', approvers: 'editors' })
+  assert.equal(set.approvers, 'editors')
+})
+
 test('its inviter chooses what it sees on its chip (audited, in its activity); nobody else may', async () => {
   const w = gammaWorld({ contextLevel: 'request' })
   await assert.rejects(w.service.setActing(w.sam, { connectionId: 'cg', sees: 'slate' }), (e) => e.code === 'inviter_only')
