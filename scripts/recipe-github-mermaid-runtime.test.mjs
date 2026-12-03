@@ -951,3 +951,23 @@ test('the install wizard: keeping the diagrams in the repo gives no permission a
   const grants = await w.store.grants.find({ instanceId: companion._id, revokedAt: null }).toArray()
   assert.deepEqual(grants.map((g) => [g.kind, g.scope]), [['github.pull_request', companionScope(REPO)]])
 })
+
+test('Living architecture: code\'s "Comment on pull requests": on at create gives its person the permission for its repositories; off takes it back; on again gives it again', async () => {
+  const { w, gh } = setup()
+  const ana = w.person('ana')
+  const drive = w.projects.addDrive({ ownerId: 'ana', name: 'Living architecture: code' })
+  await gh.vendor.stores.installations.upsert('42', { account: 'acme', repos: [REPO], allRepos: false, suspended: false })
+  await gh.vendor.stores.installations.linkUser('42', 'ana')
+  const config = { repos: [REPO], labels: false, prComments: true }
+  const { recipe } = await w.service.create(ana, drive, { recipeId: 'github-architecture', config })
+  const live = () => w.store.grants.find({ instanceId: recipe.instanceId, kind: 'github.pr_comment', revokedAt: null }).toArray()
+  assert.deepEqual((await live()).map((g) => g.scope), [{ repos: [REPO] }])
+  const off = await w.service.update(ana, recipe.instanceId, { config: { ...config, prComments: false } })
+  assert.deepEqual([await live(), off.permissionsCancelled], [[], 1])
+  await w.service.update(ana, recipe.instanceId, { config })
+  assert.equal((await live()).length, 1)
+  // an agent turning it on gives no permission: its comments wait for approval
+  await w.service.update(ana, recipe.instanceId, { config: { ...config, prComments: false } })
+  await w.service.update(w.agent('ana'), recipe.instanceId, { config })
+  assert.deepEqual(await live(), [])
+})

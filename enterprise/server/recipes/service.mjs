@@ -434,6 +434,15 @@ export function createRecipeService(deps) {
       // "Comment on pull requests" turned on just now, or its repositories changed while on: the permission follows
       const commentsOn = grant !== false && set.config?.prComments === true && (instance.config?.prComments !== true || JSON.stringify(set.config.repos || []) !== JSON.stringify(instance.config?.repos || []))
       if (instance.recipeId === ARCHITECTURE && commentsOn) await grantPrComments(principal, { ...instance, ...set })
+      // turned off: the permission to comment goes with it (Settings no longer lists a permission nothing uses)
+      if (instance.recipeId === ARCHITECTURE && set.config && set.config.prComments === false && instance.config?.prComments !== false) {
+        const live = (await permissions.liveGrants(instance._id).catch(() => [])).filter((g) => g.kind === 'github.pr_comment')
+        if (live.length) {
+          await grants.updateMany({ instanceId: instance._id, kind: 'github.pr_comment', revokedAt: null }, { $set: { revokedAt: new Date(clock()), revokedBy: principal.userId, reason: 'switched_off' } })
+          cancelled += live.length
+          await record('recipe.permission_revoked', instance, { kind: 'github.pr_comment', outcome: 'switched_off' })
+        }
+      }
       return { recipe: await publicInstance({ ...instance, ...set }, principal.userId), ...(cancelled && { permissionsCancelled: cancelled }) }
     },
 

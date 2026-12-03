@@ -525,9 +525,10 @@ export function startRecipes({ via = null, isUnlocked = () => true, projects, re
 
   // Living architecture in two (2026-12-03): Pull request impact folded into Living architecture: code, once
   // per database, under a lease (migrations/fold-github-2026-12.mjs); a failure is logged and tried at the next start.
+  // Every row it changes or removes is copied to recipeMigrationBackups first (undoFold puts them back).
   Meteor.setTimeout(() => {
     const db = MongoInternals.defaultRemoteCollectionDriver().mongo.db
-    runFoldOnce({ migrations: db.collection('recipeMigrations'), instances: store.instances, grants: store.grants, ledger: store.ledger, notes: store.notes, runs: store.runs, cards: store.cards, clock, log })
+    runFoldOnce({ migrations: db.collection('recipeMigrations'), backups: db.collection('recipeMigrationBackups'), instances: store.instances, grants: store.grants, ledger: store.ledger, notes: store.notes, runs: store.runs, cards: store.cards, clock, log })
       .then((out) => out && log({ kind: 'migration', level: 'info', code: 'fold_github_done', msg: `folded ${out.folded.length}, kept ${out.kept.length}, updated ${out.updated}` }))
       .catch((error) => console.warn('[recipes] fold-github migration failed', error?.message))
   }, 20000)
