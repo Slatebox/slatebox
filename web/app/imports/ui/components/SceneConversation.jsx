@@ -40,7 +40,7 @@ export default function SceneConversation({model, config, revision, saving, prev
       {item && <Typography variant="body2">Selected · {item.label} <Button size="small" onClick={onClear}>Clear selection</Button></Typography>}
       <Box sx={{display:'flex', flexWrap:'wrap',gap:.5,my:1}}>{examples.map((s,i)=><Button size="small" key={objects[i]?.id || 'route'} onClick={()=>suggest(s)}>{objects[i]?.caption || 'Change hanging order'}</Button>)}</Box>
       <TextField inputRef={input} autoFocus={Boolean(item)} fullWidth size="small" label="Message Slatebox" value={text}
-        placeholder={item?'Rename it to …':'Set '+objects[0].caption+' to …'} inputProps={{maxLength:500}} onChange={e=>setText(e.target.value)} />
+        placeholder={item?'Rename it to …':'Set '+objects[0].caption+' to …'} inputProps={{maxLength:500,'aria-label':'Message Slatebox'}} onChange={e=>setText(e.target.value)} />
       <Button type="submit" disabled={saving||!text.trim()}>Preview change</Button>
     </Box>}
     {error && <Typography role="alert" color="error">{error}</Typography>}

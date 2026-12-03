@@ -252,7 +252,8 @@ export function ConversationComposer({ shareId, inputRef, value, onChange, onSub
       sx={held ? {[short]:{display:'none'}} : undefined}
       disabled={held} placeholder={placeholder} helperText={held ? undefined : helperText}
       // The label always sits on the outline: a multiline box's label otherwise lies over its placeholder or its text.
-      slotProps={{ htmlInput: { maxLength, 'aria-describedby': held ? reasonId : undefined,
+      // Its name is "Message Slatebox" whatever the placeholder says (the placeholder changes with the slate).
+      slotProps={{ htmlInput: { maxLength, 'aria-label': 'Message Slatebox', 'aria-describedby': held ? reasonId : undefined,
         // With the @ picker: the box is a combobox whose list is the agents to mention.
         ...(mentions && { role: 'combobox', 'aria-autocomplete': 'list', 'aria-expanded': picking && choices.length > 0, 'aria-controls': picking ? listId : undefined,
           'aria-activedescendant': picking && active >= 0 && choices[active] ? `${listId}-${active}` : undefined }) }, inputLabel: { shrink: true } }}
