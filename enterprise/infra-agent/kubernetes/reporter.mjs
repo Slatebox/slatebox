@@ -2,7 +2,7 @@
 // Not MIT: see enterprise/README.md.
 //
 // The Slatebox cluster reporter: runs in one small pod, reads the cluster with its ServiceAccount
-// (GET only, through kube-client.mjs; the ClusterRole allows get/list/watch and nothing else), and
+// (GET only, through kube-client.mjs; the ClusterRole allows get and list and nothing else), and
 // posts a snapshot OUT to Slatebox every few minutes. Nothing connects in to it: it opens no port.
 // Its one write is that POST, to SLATEBOX_SNAPSHOT_URL, with its own token (SLATEBOX_TOKEN, from
 // its Secret as an env var). It never logs the token, and never reads Secrets.

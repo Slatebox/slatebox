@@ -15,7 +15,7 @@
 export const SNAPSHOT_VERSION = 1
 
 // The list endpoints, in the order they are read. The ClusterRole (manifest.mjs, the Helm chart)
-// grants get/list/watch on exactly these and nothing else.
+// grants get and list on exactly these and nothing else (no watch: it never streams).
 export const RESOURCES = Object.freeze([
   { key: 'namespaces', group: '', version: 'v1', plural: 'namespaces' },
   { key: 'nodes', group: '', version: 'v1', plural: 'nodes' },

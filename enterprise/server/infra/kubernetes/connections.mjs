@@ -117,7 +117,23 @@ export function createConnections({ store, clock = Date.now, origin = () => '', 
       const docs = await connections.find({ ownerId, state: { $ne: 'revoked' } }).toArray()
       return docs.map(publicConnection)
     },
-    /** The latest snapshot a connection's reporter sent → { receivedAt, snapshot } or null. */
+    /**
+     * The snapshot reader one person's inventory run gets (the provider's ctx.snapshots): latest() of a
+     * connection that is not theirs, or was removed, is null, so one person's run can never draw
+     * another's cluster whatever id it is handed.
+     */
+    snapshotsFor(ownerId) {
+      return Object.freeze({
+        latest: async (connectionId) => {
+          if (typeof ownerId !== 'string' || !ownerId || typeof connectionId !== 'string') return null
+          const doc = await connections.findOne({ _id: connectionId })
+          if (!doc || doc.ownerId !== ownerId || doc.state === 'revoked') return null
+          const row = await snapshots.findOne({ _id: connectionId })
+          return row ? { receivedAt: row.receivedAt, snapshot: JSON.parse(row.json) } : null
+        },
+      })
+    },
+    /** The latest snapshot a connection's reporter sent → { receivedAt, snapshot } or null. Not owner-checked: inventory runs use snapshotsFor(ownerId). */
     async latest(connectionId) {
       const row = await snapshots.findOne({ _id: connectionId })
       if (!row) return null

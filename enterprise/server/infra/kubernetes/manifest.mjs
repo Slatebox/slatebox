@@ -6,7 +6,7 @@
 // enterprise/infra-agent/kubernetes/chart (a test keeps the two rule sets equal):
 //   Namespace slatebox-agent
 //   ServiceAccount slatebox-agent
-//   ClusterRole slatebox-agent-reader      get, list, watch on the lists collect.mjs reads; no Secrets,
+//   ClusterRole slatebox-agent-reader      get and list on the lists collect.mjs reads; no Secrets,
 //                                          no pods/exec, no logs, no writes of any kind
 //   ClusterRoleBinding slatebox-agent-reader
 //   Secret slatebox-agent-token            the reporter's own Slatebox token (its only Secret; the
@@ -20,7 +20,7 @@ import { SNAPSHOT_PATH } from './connections.mjs'
 export const REPORTER_IMAGE = 'ghcr.io/slatebox/k8s-reporter'
 export const REPORTER_VERSION = '0.1.0'
 export const NAMESPACE = 'slatebox-agent'
-export const READ_VERBS = Object.freeze(['get', 'list', 'watch'])
+export const READ_VERBS = Object.freeze(['get', 'list'])
 
 /** The ClusterRole's rules: one per API group, read verbs only. */
 export function rbacRules() {

@@ -8,7 +8,7 @@ A small read-only program that runs in one pod in your cluster, reads what Slate
 
 Namespaces, nodes (region, zone, machine type, pool), Deployments, StatefulSets, DaemonSets (replicas, images, which ConfigMaps and volume claims they name), Services, Ingresses, Gateways, ConfigMap **names** (asked for as metadata only, never their contents) and PersistentVolumeClaims (size, storage class).
 
-It never reads Secrets, environment values, annotations or logs, and it changes nothing. Its ClusterRole (`chart/templates/clusterrole.yaml`) allows only `get`, `list` and `watch` on the lists above. Slatebox keeps only an allowlist of fields from each snapshot, whatever is sent.
+It never reads Secrets, environment values, annotations or logs, and it changes nothing. Its ClusterRole (`chart/templates/clusterrole.yaml`) allows only `get` and `list` on the lists above. Slatebox keeps only an allowlist of fields from each snapshot, whatever is sent.
 
 ## Install
 

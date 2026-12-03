@@ -18,7 +18,7 @@ import { sanitizeSnapshot } from '../enterprise/server/infra/kubernetes/sanitize
 import { createConnections, MANIFEST_PATH, SNAPSHOT_PATH } from '../enterprise/server/infra/kubernetes/connections.mjs'
 import { createIntake, INTAKE_LIMITS } from '../enterprise/server/infra/kubernetes/intake.mjs'
 import { rbacRules, renderManifest, READ_VERBS } from '../enterprise/server/infra/kubernetes/manifest.mjs'
-import { kubernetesRoutes } from '../enterprise/server/infra/kubernetes/routes.mjs'
+import { addressOf, kubernetesRoutes } from '../enterprise/server/infra/kubernetes/routes.mjs'
 import { createKubernetesService } from '../enterprise/server/infra/kubernetes/service.mjs'
 import { kubernetesActions } from '../enterprise/server/infra/kubernetes/actions.mjs'
 import { registerInfraKubernetes } from '../enterprise/server/infra/kubernetes/index.mjs'
@@ -189,12 +189,13 @@ test('read-only: no code path names a write verb toward a cluster; the reporter\
   for (const bad of ['http://slatebox.example/infra/k8s/snapshots', 'https://203.0.113.10:6443/api/v1/namespaces', 'https://slatebox.example/infra/k8s/snapshots?x=1', 'https://u:p@slatebox.example/infra/k8s/snapshots', 'nope']) assert.throws(() => snapshotUrl(bad), bad)
 })
 
-test('read-only: the ClusterRole (manifest and Helm chart) allows get, list and watch on the named lists only', () => {
+test('read-only: the ClusterRole (manifest and Helm chart) allows get and list on the named lists only (no watch)', () => {
   const rules = rbacRules()
   const all = rules.flatMap((rule) => rule.resources)
   assert.deepEqual(new Set(all), new Set(RESOURCES.map((r) => r.plural)))
   for (const rule of rules) {
     assert.deepEqual(rule.verbs, [...READ_VERBS])
+    assert.ok(!rule.verbs.includes('watch'), 'no watch: the reporter never streams')
     assert.ok(!rule.resources.some((r) => /^(secrets|pods|\*|.*\/.*)$/.test(r)), 'no Secrets, pods, wildcards or subresources')
     assert.ok(!rule.apiGroups.includes('*'))
   }
@@ -371,6 +372,42 @@ test('the routes: the manifest once per code, the snapshot with its raw body', a
   assert.equal(wait.statusCode, 503)
 })
 
+test('the snapshot route reads no body until the token checks out, and counts refusals by the caller behind the proxy', async () => {
+  const { intake, token } = await connectedCluster()
+  let reads = 0
+  const lazy = () => { reads += 1; return Promise.resolve(Buffer.from(JSON.stringify({ v: 1, items: {} }))) }
+  assert.equal((await intake.handle({ headers: {}, rawBody: lazy, ip: '203.0.113.20' })).status, 401)
+  assert.equal((await intake.handle({ headers: { authorization: 'Bearer sbk8s.' + 'a'.repeat(24) + '.' + 'b'.repeat(43) }, rawBody: lazy, ip: '203.0.113.20' })).status, 401)
+  assert.equal(reads, 0, 'a caller without a live token never makes the server read its body')
+  assert.equal((await intake.handle({ headers: { authorization: `Bearer ${token}` }, rawBody: lazy, ip: '203.0.113.20' })).status, 202)
+  assert.equal(reads, 1)
+  // behind one proxy, the caller is the X-Forwarded-For entry the proxy wrote, not the proxy itself
+  const req = (xff) => ({ socket: { remoteAddress: '10.0.0.5' }, headers: { 'x-forwarded-for': xff } })
+  assert.equal(addressOf(req('198.51.100.1, 203.0.113.50'), 1), '203.0.113.50')
+  assert.equal(addressOf(req('spoofed, 203.0.113.50'), 1), '203.0.113.50', 'entries the caller wrote further left are never trusted')
+  assert.equal(addressOf(req('203.0.113.50'), 0), '10.0.0.5')
+  // refusals from one caller behind the proxy do not lock out another
+  const { intake: shared, token: good } = await connectedCluster()
+  for (let i = 0; i < INTAKE_LIMITS.badAuthPerWindow; i += 1) await shared.handle({ headers: {}, rawBody: lazy, ip: addressOf(req('203.0.113.66'), 1) })
+  assert.equal((await shared.handle({ headers: {}, rawBody: lazy, ip: addressOf(req('203.0.113.66'), 1) })).status, 429)
+  assert.equal((await shared.handle({ headers: { authorization: `Bearer ${good}` }, rawBody: lazy, ip: addressOf(req('203.0.113.77'), 1) })).status, 202)
+})
+
+test('tenant isolation: an inventory run reads only its own person\'s live clusters', async () => {
+  const { connections, intake, made, token } = await connectedCluster()
+  assert.equal((await post(intake, token, await collect(fakeCluster().get))).status, 202)
+  const id = made.connection.id
+  assert.ok(await connections.snapshotsFor('u1').latest(id), 'the owner sees it')
+  assert.equal(await connections.snapshotsFor('u2').latest(id), null, 'another person never does')
+  assert.equal(await connections.snapshotsFor('').latest(id), null)
+  const other = await kubernetes.inventory({ connection: { id, name: 'theirs', mode: 'agent' }, snapshots: connections.snapshotsFor('u2') })
+  assert.equal(other.resources.length, 0)
+  const mine = await kubernetes.inventory({ connection: { id, name: 'prod-eu', mode: 'agent' }, snapshots: connections.snapshotsFor('u1') })
+  assert.ok(mine.resources.length > 5)
+  await connections.revoke({ ownerId: 'u1', connectionId: id })
+  assert.equal(await connections.snapshotsFor('u1').latest(id), null, 'a removed connection is gone for its owner too')
+})
+
 test('actions: people connect and disconnect, agents may list, every write is audited; off unless switched on', async () => {
   const actions = kubernetesActions(() => null)
   const registry = createAppRegistry({ extraActions: actions })
@@ -405,7 +442,7 @@ async function inventoryOf({ maxResources, regions, staleBy = 0 } = {}) {
 test('the adapter: the interface, and the cluster as resources and edges', async () => {
   assert.equal(kubernetes.id, 'kubernetes')
   assert.equal(kubernetes.connect.kind, 'agent')
-  assert.ok(kubernetes.connect.scopes.includes('core/namespaces:get,list,watch'))
+  assert.ok(kubernetes.connect.scopes.includes('core/namespaces:get,list'))
   assert.ok(!kubernetes.connect.scopes.some((s) => /secret/.test(s)))
   const out = await inventoryOf()
   for (const r of out.resources) {

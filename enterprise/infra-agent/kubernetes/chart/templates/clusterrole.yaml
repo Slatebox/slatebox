@@ -1,5 +1,5 @@
 # Copyright (c) 2026 Slatebox LLC. Licensed under the Slatebox Enterprise License (enterprise/LICENSE).
-# Read-only: get, list and watch on the lists the reporter reads, and nothing else. No Secrets, no
+# Read-only: get and list on the lists the reporter reads, and nothing else. No Secrets, no
 # pods/exec, no logs, no writes. Kept equal to manifest.mjs rbacRules() by scripts/infra-kubernetes.test.mjs.
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
@@ -10,13 +10,13 @@ metadata:
 rules:
   - apiGroups: [""]
     resources: ["namespaces", "nodes", "services", "configmaps", "persistentvolumeclaims"]
-    verbs: ["get", "list", "watch"]
+    verbs: ["get", "list"]
   - apiGroups: ["apps"]
     resources: ["deployments", "statefulsets", "daemonsets"]
-    verbs: ["get", "list", "watch"]
+    verbs: ["get", "list"]
   - apiGroups: ["networking.k8s.io"]
     resources: ["ingresses"]
-    verbs: ["get", "list", "watch"]
+    verbs: ["get", "list"]
   - apiGroups: ["gateway.networking.k8s.io"]
     resources: ["gateways"]
-    verbs: ["get", "list", "watch"]
+    verbs: ["get", "list"]

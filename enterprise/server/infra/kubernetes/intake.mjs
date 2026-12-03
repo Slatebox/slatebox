@@ -9,7 +9,9 @@
 //   202 { counts, nextInSeconds }: kept as that cluster's latest snapshot (the one before is replaced)
 // What is kept is the allowlist (sanitize.mjs), never what was sent. The token is never logged,
 // stored or echoed; log lines name the connection and the outcome only.
-// Framework-free: routes.mjs passes the raw body and headers in and writes the answer out.
+// Framework-free: routes.mjs passes the headers and a body reader in and writes the answer out. The
+// body is read only after the token checks out, so a caller without one never makes the server take
+// in 4 MB.
 import { sanitizeSnapshot } from './sanitize.mjs'
 
 export const INTAKE_LIMITS = Object.freeze({ bodyBytes: 4 * 1024 * 1024, minIntervalMs: 60_000, badAuthPerWindow: 20, badAuthWindowMs: 10 * 60_000, suggestedSeconds: 300 })
@@ -47,7 +49,8 @@ export function createIntake({ connections, store, clock = Date.now, limits = IN
       log({ kind: 'k8s_snapshot_refused', code: 'bad_token' })
       return answer(401, { error: { code: 'bad_token', message: 'This reporter token is not valid. Install the reporter again from Slatebox.' } })
     }
-    const body = Buffer.isBuffer(rawBody) ? rawBody : Buffer.from(String(rawBody ?? ''))
+    const got = typeof rawBody === 'function' ? await rawBody() : rawBody
+    const body = Buffer.isBuffer(got) ? got : Buffer.from(String(got ?? ''))
     if (body.length > limits.bodyBytes) return answer(413, { error: { code: 'too_large', message: 'The snapshot is over 4 MB.' } })
     let parsed
     try {
