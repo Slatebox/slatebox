@@ -694,7 +694,7 @@ const LISTED = [
     places: [
       { place: 'export.saveTo', key: 'canva-design', action: 'slates.saveToCanva', verb: 'deck', label: 'Canva design', formats: ['design'], lands: 'link-note' },
       { place: 'export.saveTo', key: 'canva-graphic', action: 'slates.saveToCanva', verb: 'picture', label: 'Canva graphic', formats: ['graphic'], lands: 'link-note' },
-      { place: 'import.from', key: 'canva-design', action: 'canva.importDesign', pick: 'canva.designs', verb: 'import', label: 'From Canva', lands: 'notes' },
+      { place: 'import.from', key: 'canva-import', action: 'canva.importDesign', pick: 'canva.designs', verb: 'import', label: 'From Canva', lands: 'notes' },
     ],
   },
   {

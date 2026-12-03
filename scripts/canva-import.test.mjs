@@ -331,13 +331,13 @@ test('the message says what came in and what came in as a picture', () => {
 
 test('Canva shows in Import as data: an import entry that sends nothing and picks from canva.designs', () => {
   const [found] = entriesFor(GALLERY, 'import.from').filter((e) => e.card.id === 'canva')
-  assert.equal(found.entryId, 'canva.canva-design')
-  assert.deepEqual(found.entry, { place: 'import.from', key: 'canva-design', action: 'canva.importDesign', pick: 'canva.designs', verb: 'import', label: 'From Canva', lands: 'notes' })
+  assert.equal(found.entryId, 'canva.canva-import')
+  assert.deepEqual(found.entry, { place: 'import.from', key: 'canva-import', action: 'canva.importDesign', pick: 'canva.designs', verb: 'import', label: 'From Canva', lands: 'notes' })
   assert.equal(entrySends(found.entry), 'none')
   const card = GALLERY.find((c) => c.id === 'canva')
   const checked = checkPlaces(card.places, card)
   assert.deepEqual(checked.problems, [])
-  assert.equal(checked.places[0].pick, 'canva.designs')
+  assert.equal(checked.places.find((e) => e.key === 'canva-import').pick, 'canva.designs')
   // Against the registry: the action and the read it picks from exist.
   const registry = createAppRegistry({ extraActions: canvaImportActions(() => null) })
   assert.deepEqual(checkPlaces(card.places, card, { actions: registry }).problems, [])

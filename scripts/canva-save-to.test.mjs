@@ -25,7 +25,7 @@ const PPTX = 'application/vnd.openxmlformats-officedocument.presentationml.prese
 // ---------- the registry entries ----------
 
 test('Canva shows in Export > Save to as two entries running slates.saveToCanva: a design and a graphic, landing as a linked note', () => {
-  const actions = new Map([['slates.saveToCanva', { destructive: false }]])
+  const actions = new Map([['slates.saveToCanva', { destructive: false }], ['canva.importDesign', { destructive: false }], ['canva.designs', { kind: 'read', destructive: false }]])
   const { places, problems } = checkPlaces(CANVA.places, CANVA, { actions })
   assert.deepEqual(problems, [])
   const by = Object.fromEntries(places.map((e) => [e.key, e]))
