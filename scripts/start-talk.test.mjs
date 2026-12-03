@@ -19,6 +19,10 @@ import { starterOrigin } from '../web/app/imports/api/common/agent-starters.mjs'
 import { protectedOptions } from '../web/app/server/methods/native-slate-save.mjs'
 import { parseComponentDraft } from '../web/app/server/methods/workshop-component-draft.mjs'
 
+// The conversation with every board kind offered (SLATEBOX_INFOGRAPHICS on); with infographics off, see
+// scripts/infographics-flag.test.mjs.
+process.env.SLATEBOX_INFOGRAPHICS = '1'
+
 const app = (path) => readFileSync(new URL(`../web/app/${path}`, import.meta.url), 'utf8')
 
 const K12 = {
