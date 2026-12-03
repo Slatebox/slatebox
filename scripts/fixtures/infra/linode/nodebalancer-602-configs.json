@@ -1,0 +1,18 @@
+{
+ "data": [
+  {
+   "id": 702,
+   "port": 80,
+   "protocol": "tcp",
+   "algorithm": "leastconn",
+   "nodes_status": {
+    "up": 2,
+    "down": 0
+   },
+   "nodebalancer_id": 602
+  }
+ ],
+ "page": 1,
+ "pages": 1,
+ "results": 1
+}

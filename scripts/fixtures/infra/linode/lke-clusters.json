@@ -1,0 +1,24 @@
+{
+ "data": [
+  {
+   "id": 201,
+   "label": "prod-k8s",
+   "region": "us-east",
+   "k8s_version": "1.31",
+   "status": "ready",
+   "tags": [
+    "prod"
+   ],
+   "control_plane": {
+    "high_availability": true
+   },
+   "created": "2026-05-01T10:00:00",
+   "updated": "2026-11-01T10:00:00",
+   "apl_enabled": false,
+   "tier": "standard"
+  }
+ ],
+ "page": 1,
+ "pages": 1,
+ "results": 1
+}

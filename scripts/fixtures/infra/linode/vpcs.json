@@ -1,0 +1,52 @@
+{
+ "data": [
+  {
+   "id": 401,
+   "label": "prod-vpc",
+   "description": "production network",
+   "region": "us-east",
+   "created": "2026-05-01T10:00:00",
+   "updated": "2026-05-01T10:00:00",
+   "subnets": [
+    {
+     "id": 501,
+     "label": "app",
+     "ipv4": "10.0.1.0/24",
+     "linodes": [
+      {
+       "id": 101,
+       "interfaces": [
+        {
+         "id": 1,
+         "active": true
+        }
+       ]
+      },
+      {
+       "id": 102,
+       "interfaces": [
+        {
+         "id": 2,
+         "active": true
+        }
+       ]
+      }
+     ],
+     "created": "2026-05-01T10:00:00",
+     "updated": "2026-05-01T10:00:00"
+    },
+    {
+     "id": 502,
+     "label": "data",
+     "ipv4": "10.0.2.0/24",
+     "linodes": [],
+     "created": "2026-05-01T10:00:00",
+     "updated": "2026-05-01T10:00:00"
+    }
+   ]
+  }
+ ],
+ "page": 1,
+ "pages": 1,
+ "results": 1
+}

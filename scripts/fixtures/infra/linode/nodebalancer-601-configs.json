@@ -1,0 +1,22 @@
+{
+ "data": [
+  {
+   "id": 701,
+   "port": 443,
+   "protocol": "https",
+   "algorithm": "roundrobin",
+   "stickiness": "none",
+   "check": "http",
+   "check_path": "/health",
+   "nodes_status": {
+    "up": 2,
+    "down": 0
+   },
+   "nodebalancer_id": 601,
+   "ssl_commonname": "example.com"
+  }
+ ],
+ "page": 1,
+ "pages": 1,
+ "results": 1
+}

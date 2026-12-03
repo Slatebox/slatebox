@@ -1,0 +1,48 @@
+{
+ "data": [
+  {
+   "id": 601,
+   "label": "web-lb",
+   "region": "us-east",
+   "hostname": "nb-45-79-20-1.newark.nodebalancer.linode.com",
+   "ipv4": "45.79.20.1",
+   "ipv6": "2600:3c03:1::2d4f:1401",
+   "client_conn_throttle": 0,
+   "tags": [],
+   "transfer": {
+    "in": 10.1,
+    "out": 20.2,
+    "total": 30.3
+   },
+   "created": "2026-05-01T10:00:00",
+   "updated": "2026-05-01T10:00:00",
+   "lke_cluster": null
+  },
+  {
+   "id": 602,
+   "label": "ccm-ingress",
+   "region": "us-east",
+   "hostname": "nb-45-79-20-2.newark.nodebalancer.linode.com",
+   "ipv4": "45.79.20.2",
+   "ipv6": null,
+   "client_conn_throttle": 0,
+   "tags": [],
+   "transfer": {
+    "in": 1,
+    "out": 2,
+    "total": 3
+   },
+   "created": "2026-05-01T10:00:00",
+   "updated": "2026-05-01T10:00:00",
+   "lke_cluster": {
+    "id": 201,
+    "label": "prod-k8s",
+    "type": "lkecluster",
+    "url": "/v4/lke/clusters/201"
+   }
+  }
+ ],
+ "page": 1,
+ "pages": 1,
+ "results": 2
+}

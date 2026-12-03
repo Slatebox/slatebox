@@ -1,0 +1,26 @@
+{
+ "data": [
+  {
+   "label": "assets",
+   "region": "us-east",
+   "cluster": "us-east-1",
+   "hostname": "assets.us-east-1.linodeobjects.com",
+   "s3_endpoint": "us-east-1.linodeobjects.com",
+   "endpoint_type": "E1",
+   "objects": 1520,
+   "size": 188318981,
+   "created": "2026-05-01T10:00:00"
+  },
+  {
+   "label": "legacy-backups",
+   "cluster": "eu-central-1",
+   "hostname": "legacy-backups.eu-central-1.linodeobjects.com",
+   "objects": 3,
+   "size": 1024,
+   "created": "2026-05-01T10:00:00"
+  }
+ ],
+ "page": 1,
+ "pages": 1,
+ "results": 2
+}

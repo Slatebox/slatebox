@@ -1,0 +1,87 @@
+{
+ "data": [
+  {
+   "id": 901,
+   "label": "web-fw",
+   "status": "enabled",
+   "tags": [],
+   "created": "2026-05-01T10:00:00",
+   "updated": "2026-05-01T10:00:00",
+   "rules": {
+    "inbound_policy": "DROP",
+    "outbound_policy": "ACCEPT",
+    "inbound": [
+     {
+      "action": "ACCEPT",
+      "protocol": "TCP",
+      "ports": "443",
+      "label": "https",
+      "addresses": {
+       "ipv4": [
+        "0.0.0.0/0"
+       ],
+       "ipv6": [
+        "::/0"
+       ]
+      }
+     },
+     {
+      "action": "ACCEPT",
+      "protocol": "TCP",
+      "ports": "22",
+      "label": "ssh-office",
+      "addresses": {
+       "ipv4": [
+        "203.0.113.7/32"
+       ]
+      }
+     }
+    ],
+    "outbound": []
+   },
+   "entities": [
+    {
+     "id": 101,
+     "type": "linode",
+     "label": "web-1",
+     "url": "/v4/linode/instances/101"
+    },
+    {
+     "id": 102,
+     "type": "linode",
+     "label": "web-2",
+     "url": "/v4/linode/instances/102"
+    },
+    {
+     "id": 601,
+     "type": "nodebalancer",
+     "label": "web-lb",
+     "url": "/v4/nodebalancers/601"
+    }
+   ]
+  },
+  {
+   "id": 902,
+   "label": "eu-fw",
+   "status": "enabled",
+   "tags": [],
+   "rules": {
+    "inbound_policy": "DROP",
+    "outbound_policy": "ACCEPT",
+    "inbound": [],
+    "outbound": []
+   },
+   "entities": [
+    {
+     "id": 105,
+     "type": "linode",
+     "label": "batch-eu",
+     "url": "/v4/linode/instances/105"
+    }
+   ]
+  }
+ ],
+ "page": 1,
+ "pages": 1,
+ "results": 2
+}

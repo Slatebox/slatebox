@@ -1,0 +1,25 @@
+{
+ "data": [
+  {
+   "id": 1001,
+   "domain": "example.com",
+   "type": "master",
+   "status": "active",
+   "soa_email": "admin@example.com",
+   "tags": [],
+   "ttl_sec": 300,
+   "description": "",
+   "group": "",
+   "master_ips": [],
+   "axfr_ips": [],
+   "expire_sec": 0,
+   "refresh_sec": 0,
+   "retry_sec": 0,
+   "created": "2026-05-01T10:00:00",
+   "updated": "2026-05-01T10:00:00"
+  }
+ ],
+ "page": 1,
+ "pages": 1,
+ "results": 1
+}

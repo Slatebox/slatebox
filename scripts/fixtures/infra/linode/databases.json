@@ -1,0 +1,54 @@
+{
+ "data": [
+  {
+   "id": 1201,
+   "label": "orders-pg",
+   "engine": "postgresql",
+   "version": "16.4",
+   "region": "us-east",
+   "type": "g6-dedicated-2",
+   "cluster_size": 3,
+   "status": "active",
+   "encrypted": true,
+   "allow_list": [
+    "192.168.130.0/24"
+   ],
+   "hosts": {
+    "primary": "lin-1201-pgsql-primary.servers.linodedb.net",
+    "secondary": "lin-1201-pgsql-primary-private.servers.linodedb.net"
+   },
+   "port": 5432,
+   "ssl_connection": true,
+   "updates": {
+    "frequency": "weekly",
+    "duration": 3,
+    "hour_of_day": 0,
+    "day_of_week": 1
+   },
+   "private_network": {
+    "vpc_id": 401,
+    "subnet_id": 502,
+    "public_access": false
+   },
+   "created": "2026-05-01T10:00:00",
+   "updated": "2026-05-01T10:00:00"
+  },
+  {
+   "id": 1202,
+   "label": "cache-mysql",
+   "engine": "mysql",
+   "version": "8.0.35",
+   "region": "us-east",
+   "type": "g6-nanode-1",
+   "cluster_size": 1,
+   "status": "active",
+   "allow_list": [],
+   "hosts": {
+    "primary": "lin-1202-mysql-primary.servers.linodedb.net"
+   }
+  }
+ ],
+ "page": 1,
+ "pages": 1,
+ "results": 2
+}

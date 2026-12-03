@@ -1,0 +1,111 @@
+{
+ "data": [
+  {
+   "id": 103,
+   "label": "lke201-pool301-a",
+   "region": "us-east",
+   "type": "g6-standard-2",
+   "status": "running",
+   "image": "linode/ubuntu24.04",
+   "group": "",
+   "tags": [],
+   "ipv4": [
+    "45.79.10.3",
+    "192.168.130.13"
+   ],
+   "ipv6": "2600:3c03::f03c:91ff:fe03:1/128",
+   "hypervisor": "kvm",
+   "specs": {
+    "disk": 81920,
+    "memory": 4096,
+    "vcpus": 2,
+    "gpus": 0,
+    "transfer": 4000
+   },
+   "alerts": {
+    "cpu": 180
+   },
+   "backups": {
+    "enabled": false
+   },
+   "created": "2026-05-01T10:00:00",
+   "updated": "2026-11-01T10:00:00",
+   "watchdog_enabled": true,
+   "lke_cluster_id": 201,
+   "disk_encryption": "enabled",
+   "host_uuid": "3a3ddd59d9a78bb8de041391075df44de62bfec8"
+  },
+  {
+   "id": 104,
+   "label": "lke201-pool301-b",
+   "region": "us-east",
+   "type": "g6-standard-2",
+   "status": "running",
+   "image": "linode/ubuntu24.04",
+   "group": "",
+   "tags": [],
+   "ipv4": [
+    "45.79.10.4",
+    "192.168.130.14"
+   ],
+   "ipv6": "2600:3c03::f03c:91ff:fe04:1/128",
+   "hypervisor": "kvm",
+   "specs": {
+    "disk": 81920,
+    "memory": 4096,
+    "vcpus": 2,
+    "gpus": 0,
+    "transfer": 4000
+   },
+   "alerts": {
+    "cpu": 180
+   },
+   "backups": {
+    "enabled": false
+   },
+   "created": "2026-05-01T10:00:00",
+   "updated": "2026-11-01T10:00:00",
+   "watchdog_enabled": true,
+   "lke_cluster_id": 201,
+   "disk_encryption": "enabled",
+   "host_uuid": "3a3ddd59d9a78bb8de041391075df44de62bfec8"
+  },
+  {
+   "id": 105,
+   "label": "batch-eu",
+   "region": "eu-central",
+   "type": "g6-standard-2",
+   "status": "running",
+   "image": "linode/ubuntu24.04",
+   "group": "",
+   "tags": [],
+   "ipv4": [
+    "172.104.1.5"
+   ],
+   "ipv6": "2600:3c03::f03c:91ff:fe05:1/128",
+   "hypervisor": "kvm",
+   "specs": {
+    "disk": 81920,
+    "memory": 4096,
+    "vcpus": 2,
+    "gpus": 0,
+    "transfer": 4000
+   },
+   "alerts": {
+    "cpu": 180
+   },
+   "backups": {
+    "enabled": false
+   },
+   "created": "2026-05-01T10:00:00",
+   "updated": "2026-11-01T10:00:00",
+   "watchdog_enabled": true,
+   "lke_cluster_id": null,
+   "disk_encryption": "enabled",
+   "host_uuid": "3a3ddd59d9a78bb8de041391075df44de62bfec8"
+  }
+ ],
+ "page": 2,
+ "pages": 2,
+ "results": 5
+}

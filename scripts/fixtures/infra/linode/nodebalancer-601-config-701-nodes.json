@@ -1,0 +1,27 @@
+{
+ "data": [
+  {
+   "id": 801,
+   "address": "192.168.130.11:80",
+   "label": "web-1",
+   "status": "UP",
+   "weight": 50,
+   "mode": "accept",
+   "config_id": 701,
+   "nodebalancer_id": 601
+  },
+  {
+   "id": 802,
+   "address": "192.168.130.12:80",
+   "label": "web-2",
+   "status": "UP",
+   "weight": 50,
+   "mode": "accept",
+   "config_id": 701,
+   "nodebalancer_id": 601
+  }
+ ],
+ "page": 1,
+ "pages": 1,
+ "results": 2
+}

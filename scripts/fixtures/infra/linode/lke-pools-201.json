@@ -1,0 +1,37 @@
+{
+ "data": [
+  {
+   "id": 301,
+   "type": "g6-standard-4",
+   "count": 2,
+   "label": null,
+   "nodes": [
+    {
+     "id": "301-aaaa",
+     "instance_id": 103,
+     "status": "ready"
+    },
+    {
+     "id": "301-bbbb",
+     "instance_id": 104,
+     "status": "ready"
+    }
+   ],
+   "autoscaler": {
+    "enabled": true,
+    "min": 2,
+    "max": 6
+   },
+   "disks": [],
+   "tags": [
+    "prod"
+   ],
+   "disk_encryption": "enabled",
+   "labels": {},
+   "taints": []
+  }
+ ],
+ "page": 1,
+ "pages": 1,
+ "results": 1
+}
