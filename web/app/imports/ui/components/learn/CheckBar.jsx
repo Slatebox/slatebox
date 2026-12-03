@@ -6,8 +6,27 @@
 import React from 'react'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
+import IconButton from '@mui/material/IconButton'
+import Tooltip from '@mui/material/Tooltip'
+import VolumeUpIcon from '@mui/icons-material/VolumeUp'
+import VolumeOffIcon from '@mui/icons-material/VolumeOff'
+import { onSoundsChange, setSoundsOn, soundsOn } from '../../delight/sounds'
 import { checkStripWords, questionSentence } from '../../../api/common/learn/check-taking.mjs'
 import CheckKeys from './CheckKeys'
+
+// Sounds for the check (and every component that celebrates): off until the person turns them on, one setting for all.
+function SoundsToggle() {
+  const [on, setOn] = React.useState(soundsOn)
+  React.useEffect(() => onSoundsChange(setOn), [])
+  const label = on ? 'Turn sounds off' : 'Turn sounds on'
+  return (
+    <Tooltip title={label}>
+      <IconButton size="small" aria-label={label} aria-pressed={on} data-check-sounds={on ? 'on' : 'off'} onClick={() => setSoundsOn(!on)} sx={{ p: 0.5 }}>
+        {on ? <VolumeUpIcon fontSize="small" /> : <VolumeOffIcon fontSize="small" />}
+      </IconButton>
+    </Tooltip>
+  )
+}
 
 export default function CheckBar({ check, top = 12 }) {
   if (!check?.taking) return null
@@ -29,6 +48,7 @@ export default function CheckBar({ check, top = 12 }) {
         <Button {...control} variant="contained" disableElevation data-check-submit="" onClick={check.submit}>Submit</Button>
       )}
       {submitted && <Button {...control} variant="outlined" data-check-again="" onClick={check.again}>Try again</Button>}
+      <SoundsToggle />
       {(said || sentence) && (
         <Box component="span" sx={{ fontSize: 13, color: said ? 'error.main' : 'text.secondary', flexBasis: '100%', px: 0.5, pb: 0.25 }} data-check-said="">
           {said || sentence}

@@ -1449,7 +1449,10 @@ export default function Canvas() {
   // Learn mode (?learn=<projectId>) and a knowledge check on this slate: a learner takes the check on its own board,
   // one question at a time, their chips theirs alone (on a course's check step, or when they cannot edit the slate).
   const learnMode = useLearnMode(asEmbed ? null : id)
-  const checkTaking = useCheckTaking({ shareId: id, enabled: Boolean(workshopSlate && !asEmbed), learnStepKind: learnMode.place?.step.kind ?? null })
+  // The canvas's engine, for the check's delight effects (a ripple as a chip lands, a glow on a right answer).
+  const getCheckEngine = React.useCallback(() => slate.current?.v2 ?? null, [])
+  const checkTaking = useCheckTaking({ shareId: id, enabled: Boolean(workshopSlate && !asEmbed), learnStepKind: learnMode.place?.step.kind ?? null,
+    engine: getCheckEngine, passMark: learnMode.place?.step.passMark ?? null })
   const workshop = useWorkshopOnCanvas({
     ...boardOptions('main'),
     check: checkTaking.check,
