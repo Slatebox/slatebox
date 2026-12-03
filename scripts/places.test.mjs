@@ -14,7 +14,7 @@ import { checkCardEdit, liveGallery } from '../enterprise/server/gallery-admin.m
 import { createConnectorService, memoryStore } from '../enterprise/server/service.mjs'
 import { proposeKnownWrite } from '../enterprise/server/write-proposal.mjs'
 import { normalizeTools } from '../enterprise/server/tools.mjs'
-import { cardText } from '../enterprise/server/outside.mjs'
+import { cardText, publicCard } from '../enterprise/server/outside.mjs'
 import { packContext } from '../enterprise/server/context.mjs'
 import { connectorActions, placeActions } from '../enterprise/server/actions.mjs'
 import { googleActions } from '../enterprise/server/google/actions.mjs'
@@ -497,4 +497,44 @@ test('places.addStep: a landed note becomes the last step of the person\'s own d
   await assert.rejects(action.handler({ kind: 'person', userId: 'sam' }, { shareId: 'shareP', nodeId: 'gammaNote' }, { deps, resource: slate }), (e) => e.code === 'no_presentation')
   await assert.rejects(action.handler({ kind: 'person', userId: 'ada' }, { shareId: 'shareP', nodeId: 'gone' }, { deps, resource: slate }), (e) => e.code === 'not_found')
   assert.ok(!/\bAI\b/.test(JSON.stringify([action.description, action.tool])), 'agent, not AI')
+})
+
+// ---------- review fixes (2026-12-03) ----------
+
+test('a person\'s "Make a Gamma version": the card knows the note its result landed as, so "Add as step" can add it', async () => {
+  const w = world()
+  const ran = await w.service.placesRun(w.ada, { shareId: 'shareP', entryId: 'gamma.gamma-deck' })
+  const cardId = ran.cards[0].cardId
+  const row = () => w.outside.rows.find((r) => r._id === cardId)
+  assert.equal(row().nodeId, null, 'a person\'s place card is shown in their popover, not as a note')
+  await w.service.approve(w.ada, { cardId })
+  await run(w.queued)
+  const notes = (await w.live.store.list('slateP')).flatMap((a) => a.items).filter((i) => i.kind === 'add')
+  const ready = notes.find((i) => /^Ready in Gamma/.test(i.node.options.text))
+  assert.ok(ready, 'the finished result lands as a linked note')
+  assert.equal(row().resultNodeId, String(ready.node.options.id), 'the card keeps the id of its result note')
+  const shown = publicCard(row(), 'ada')
+  assert.equal(shown.resultNodeId, row().resultNodeId, 'the app reads it from the card')
+  assert.equal(shown.link, 'https://gamma.app/docs/q1')
+})
+
+test('invite from places.run never defaults to the whole slate: only a person chooses it; an entry with nothing to send invites nothing', async () => {
+  const w = world({ gammaHere: false })
+  w.integrations.rows.find((r) => r._id === 'ig').defaultContextLevel = 'slate'
+  // an agent (a token): nothing it may see, so it is refused before anything is invited
+  await assert.rejects(w.service.placesRun(w.adaToken, { shareId: 'shareP', entryId: 'gamma.gamma-deck' }), (e) => e.code === 'needs_see' && /person chooses/.test(e.message))
+  assert.equal(w.connections.rows.filter((r) => r.galleryId === 'gamma').length, 0, 'nothing invited')
+  // a person who chose nothing: the same
+  await assert.rejects(w.service.placesRun(w.ada, { shareId: 'shareP', entryId: 'gamma.gamma-deck' }), (e) => e.code === 'needs_see')
+  assert.equal(w.connections.rows.filter((r) => r.galleryId === 'gamma').length, 0)
+  assert.equal(w.outside.rows.length, 0)
+  // a person who chose the whole slate here, on purpose: invited with it
+  await w.service.placesRun(w.ada, { shareId: 'shareP', entryId: 'gamma.gamma-deck', sees: 'slate' })
+  assert.equal(w.connections.rows.find((r) => r.galleryId === 'gamma').contextLevel, 'slate')
+  // a narrower default still counts (the selection), and an agent may then run with the selection
+  const v = world({ gammaHere: false })
+  v.integrations.rows.find((r) => r._id === 'ig').defaultContextLevel = 'selection'
+  const ran = await v.service.placesRun(v.adaToken, { shareId: 'shareP', entryId: 'gamma.gamma-deck', selection: ['n2'] })
+  assert.equal(v.connections.rows.find((r) => r.galleryId === 'gamma').contextLevel, 'selection')
+  assert.equal(v.outside.rows.find((r) => r._id === ran.cards[0].cardId).args.inputText, 'Pricing: free for teams')
 })

@@ -1502,8 +1502,13 @@ export function createConnectorService({
     if (!doc) {
       const integration = (await integrations.find({ ownerId: principal.userId })).find((i) => sameCard(i, card))
       if (!integration) refuse(409, 'needs_connect', `Connect ${plainText(card.name, 40)} first, on the Integrations page.`, { cardId: card.id })
-      // Invited here now, with what it may see chosen by the person (else their integration's default).
-      doc = await placeOnSlate(principal, slate, integration, { by: 'place', contextLevel: sees || null, view })
+      // Invited here now, with what it may see chosen by the person. Never the whole slate unless a person
+      // chose it here: their integration's default counts only when it is narrower.
+      const fallback = ['request', 'selection'].includes(integration.defaultContextLevel) ? integration.defaultContextLevel : 'request'
+      const level = sees || fallback
+      // An entry made from the notes it may see, with none it may see: said first, nothing invited.
+      if (write.content && level === 'request') refuse(409, 'needs_see', `${plainText(card.name, 40)} would see only what is typed to it here, so it has no notes to work from. A person chooses what it may see: run this from the ${PLACES[entry.place].where} in the app, or invite it with It may see set.`, { sees: 'request' })
+      doc = await placeOnSlate(principal, slate, integration, { by: 'place', contextLevel: level, view })
     } else if (sees && sees !== doc.contextLevel) {
       // Changed on purpose, as its chip does it (audited, in its activity): the inviter's alone.
       await setActing(principal, { connectionId: doc._id, sees })
@@ -1708,7 +1713,7 @@ export function createConnectorService({
     else if (card.origin === 'place' && set.state === 'done' && !card.nodeId) {
       const name = plainText(doc.name, 32) || 'The agent'
       const what = card.preview?.title || card.label
-      later(() => landResult(card, doc, made.link ? `Ready in ${name}: ${what}` : `${what}: done in ${name}.`, made.link).catch(() => {}), 0)
+      later(() => landAndKeep(card, doc, made.link ? `Ready in ${name}: ${what}` : `${what}: done in ${name}.`, made.link).catch(() => {}), 0)
     }
     return card
   }
@@ -1819,13 +1824,23 @@ export function createConnectorService({
     const fresh = await connections.findOne({ _id: doc._id })
     const found = fresh ? await Promise.resolve(access.forUser?.(fresh.shareId, fresh.ownerId)).catch(() => null) : null
     if (found?.slate) await retextCard(card, fresh, found.slate)
-    await landResult(card, doc, text, link, media)
+    await landAndKeep(card, doc, text, link, media)
   }
 
   // Where a finished change's result lands on the slate: ONE function. A made thing shown in place (media:
   // a finished gamma, feat/gamma-embed) lands as that note; otherwise one linked note from the agent near
   // its card (placeNote). A place entry's result is the same note; the app offers "Add as step".
+  // -> the id of the note it landed as (or null), which the card keeps (resultNodeId).
   const landResult = (card, doc, text, link, media = null) => placeNote(card, doc, text, link, media)
+
+  // The result landed, and the card told which note it is: a person's place card has no note of its own
+  // (it was shown in their popover), so "Add as step" adds this one.
+  async function landAndKeep(card, doc, text, link, media = null) {
+    const resultNodeId = await landResult(card, doc, text, link, media)
+    if (typeof resultNodeId !== 'string' || !resultNodeId) return
+    await outside.update(card._id, { resultNodeId, updatedAt: new Date(now()) })
+    card.resultNodeId = resultNodeId
+  }
 
   // One note from the agent near its card (a suggestion like any of its answers), when it may still
   // work here: the made thing itself when it is shown in place (media), else a note with its link.
@@ -1841,12 +1856,16 @@ export function createConnectorService({
     const note = media ? { key: 'made', media, text: plainText(text, CARD_LIMITS.body) } : { key: 'made', wide: true, text: plainText(text, CARD_LIMITS.body), ...(link && { link }) }
     const groups = [{ label: `From ${plainText(fresh.name, 32)}`, layout: 'column', notes: [note], lines: [], ...(card.nodeId && { near: 'card' }) }]
     const items = itemsFromLayout({ groups, slate, aliases: card.nodeId ? { card: card.nodeId } : {}, selection: [], serverName: fresh.name, view: null, message: `${plainText(fresh.name, 40)}: ${plainText(text, 120)}`, busy })
+    let landed = null
     for (const item of items) {
       const current = await access.reload(slate.shareId).catch(() => null)
-      const saved = await applyOperations(agent, { shareId: slate.shareId, plan: item.plan, expectedRevision: current?.revision ?? slate.revision ?? 0 }, 'save').catch(() => null)
+      const answer = await applyOperations(agent, { shareId: slate.shareId, plan: item.plan, expectedRevision: current?.revision ?? slate.revision ?? 0 }, 'save').catch(() => null)
       // A note shown in place that this slate's engine refused (one that cannot show it): its link instead.
-      if (media && (!saved || saved.status >= 400)) return placeNote(card, doc, text, link, null)
+      if (media && (!answer || answer.status >= 400)) return placeNote(card, doc, text, link, null)
+      const placed = Boolean(answer?.body?.suggestion?.actionId || answer?.body?.outcome === 'saved')
+      if (placed && !landed) landed = item.groups.at(-1)?.created?.[0] || null
     }
+    return landed
   }
 
   // Who may approve a card: its inviter (the same rule as asking), or anyone who may edit the slate

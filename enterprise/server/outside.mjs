@@ -277,6 +277,8 @@ export function publicCard(doc, viewerId = null) {
     ...(doc.cost && { cost: doc.cost }),
     // A card made from a place entry (places.run: "Make a Gamma version" in the Present menu).
     ...(doc.origin === 'place' && { origin: 'place', entryId: doc.entryId || null, place: doc.place || null }),
+    // The note its finished result landed as (a linked note beside the slate): what "Add as step" adds.
+    ...(doc.resultNodeId && { resultNodeId: doc.resultNodeId }),
     decidedBy: doc.decidedBy || null,
     actedWithoutAsking: Boolean(doc.actedWithoutAsking),
     mine: Boolean(viewerId && doc.ownerId === viewerId),

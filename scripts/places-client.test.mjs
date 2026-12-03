@@ -185,7 +185,7 @@ function assertNoVendor(source, where) {
 test('lint: the app\'s place hosts (Present menu, Export > Save to) name no vendor; which agents show is data', () => {
   assert.ok(ids().includes('gamma') && ids().includes('googledrive'))
   assert.ok(vendors().includes('Gamma') && vendors().includes('Google'))
-  for (const file of ['web/app/imports/ui/common/usePlaceItems.jsx', 'web/app/imports/ui/components/slate/SlateExport.jsx', 'web/app/imports/ui/components/slate/ExportCards.jsx', 'web/app/imports/ui/components/slate/ExportCard.jsx']) assertNoVendor(read(file), file)
+  for (const file of ['web/app/imports/ui/common/usePlaceItems.jsx', 'web/app/imports/ui/components/slate/placeDraw.js', 'web/app/imports/ui/components/slate/SlateExport.jsx', 'web/app/imports/ui/components/slate/ExportCards.jsx', 'web/app/imports/ui/components/slate/ExportCard.jsx']) assertNoVendor(read(file), file)
   const toolbar = read('web/app/imports/ui/components/CanvasToolbar.jsx')
   const items = toolbar.slice(toolbar.indexOf('const presentItems = ['), toolbar.indexOf('const menuItem ='))
   const menu = toolbar.slice(toolbar.indexOf('<HeaderMenu label="Present"'), toolbar.indexOf('{placeItems.view}'))

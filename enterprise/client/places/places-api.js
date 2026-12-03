@@ -63,7 +63,10 @@ export const placesApi = {
   },
 }
 
-/** How a finished card lands: the linked note it is on, and its link. One function, replaceable. */
+/**
+ * How a finished card lands: the note its result landed as (resultNodeId: the linked note beside the slate;
+ * else the card's own note, which carries the link once made), and its link. One function, replaceable.
+ */
 export function landResult(card) {
-  return { nodeId: card?.nodeId || null, link: card?.link || null }
+  return { nodeId: card?.resultNodeId || card?.nodeId || null, link: card?.link || null }
 }

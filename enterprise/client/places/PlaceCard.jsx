@@ -25,6 +25,8 @@ import { openExportWindow } from '/imports/api/client/exportWindow.mjs'
 
 const POLL_MS = 3000
 const POLL_FOR_MS = 10 * 60 * 1000
+// A made card's result note lands just after it is marked done: read it again for this long to find it.
+const NOTE_WAIT_MS = 30 * 1000
 const errorText = (e) => e?.reason || e?.message || 'That did not work. Try again.'
 
 export default function PlaceCard({ entry, shareId, anchorEl = null, selection = [], context = {}, onClose }) {
@@ -63,10 +65,15 @@ export default function PlaceCard({ entry, shareId, anchorEl = null, selection =
     })()
   }, [state.step]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Approved: read the card again until it is made (a deck tool may take a minute), failed or declined.
+  // Approved: read the card again until it is made (a deck tool may take a minute), failed or declined; and,
+  // once made, a little longer for the note its result lands as, which "Add as step" adds.
+  const wantsStep = entry.then === 'present-step' || entry.lands.includes('present-step')
+  const cardLanded = state.card ? landResult(state.card) : null
+  const awaitingNote = state.step === 'done' && Boolean(state.card?.cardId) && wantsStep && !cardLanded?.nodeId
   useEffect(() => {
-    if (state.step !== 'sending' || !state.card?.cardId) return undefined
-    const until = Date.now() + POLL_FOR_MS
+    const polling = state.step === 'sending' || awaitingNote
+    if (!polling || !state.card?.cardId) return undefined
+    const until = Date.now() + (state.step === 'sending' ? POLL_FOR_MS : NOTE_WAIT_MS)
     let timer = null
     const look = async () => {
       try {
@@ -77,7 +84,7 @@ export default function PlaceCard({ entry, shareId, anchorEl = null, selection =
     }
     timer = setTimeout(look, POLL_MS)
     return () => clearTimeout(timer)
-  }, [state.step, state.card?.cardId]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [state.step, state.card?.cardId, awaitingNote]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const act = (fn) => async () => {
     setBusy(true)
@@ -113,12 +120,12 @@ export default function PlaceCard({ entry, shareId, anchorEl = null, selection =
     if (!state.local) await placesApi.decline(state.card.cardId)
     send({ type: 'decline' })
   })
-  const landed = state.step === 'done' ? (state.card ? landResult(state.card) : state.result || {}) : null
+  const landed = state.step === 'done' ? (cardLanded || state.result || {}) : null
   const addStep = act(async () => {
     const answer = await placesApi.addAsStep({ shareId, nodeId: landed.nodeId })
     send({ type: 'added', step: answer?.step ?? null })
   })
-  const canStep = (entry.then === 'present-step' || entry.lands.includes('present-step')) && Boolean(landed?.nodeId)
+  const canStep = wantsStep && Boolean(landed?.nodeId)
   const preview = state.card?.preview || {}
   const mayApprove = state.card ? state.card.mine !== false : false
 
