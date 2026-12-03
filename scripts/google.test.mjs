@@ -536,7 +536,7 @@ test('Google not set up on this server (no client id and secret): Save to offers
   assert.match(meteor, /nativeOn: \(address\) => \(address === GOOGLE_ADDRESS \? googleService\.usable\(\)/)
   const service = readFileSync(new URL('../enterprise/server/service.mjs', import.meta.url), 'utf8')
   const placeCards = service.slice(service.indexOf('async function placeCards()'), service.indexOf('const sameCard = '))
-  assert.match(placeCards, /if \(!\(await nativeOn\(card\.url\)\.catch\(\(\) => false\)\)\) continue/)
+  assert.match(placeCards, /if \(!\(await Promise\.resolve\(\)\.then\(\(\) => nativeOn\(card\.url\)\)\.catch\(\(\) => false\)\)\) continue/)
   const action = source.slice(source.indexOf('function useGoogleAction'), source.indexOf('export function GoogleImport'))
   assert.ok(action.indexOf('if (!status.configured)') > 0 && action.indexOf('if (!status.configured)') < action.indexOf('connectGoogle(status.clientId)'), 'checked before Google is asked')
   assert.match(source, /export const GOOGLE_NOT_SET_UP = 'Google is not set up on this server yet\.'/)
