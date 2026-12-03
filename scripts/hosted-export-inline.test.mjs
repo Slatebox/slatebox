@@ -77,6 +77,18 @@ test('the engine\'s export comes through whole: notes, text, lines, markers, gra
   assert.equal(clean(svg), svg)
 })
 
+test('a fill that points at a pattern or gradient whose id begins with a digit (the engine\'s UUIDs) is kept', () => {
+  const uuid = '6F1E5363-3B64-4C2A-9E71-0D5B2A9C1F10'
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><defs><pattern id="${uuid}" width="1" height="1"><image href="${PNG}" width="10" height="10"/></pattern><linearGradient id="9a-grad"><stop offset="0" stop-color="#fff"/></linearGradient></defs><path d="M0 0H50V50Z" fill="url(#${uuid})"/><rect width="10" height="10" style="fill:url(#9a-grad)"/></svg>`
+  const { svg: out, removed } = sanitizeExportSvg(svg)
+  const doc = assertDrawingOnly(out)
+  assert.equal(doc.getElementsByTagName('path')[0].getAttribute('fill'), `url(#${uuid})`)
+  assert.match(doc.getElementsByTagName('rect')[0].getAttribute('style'), /fill:\s*url\(#9a-grad\)/)
+  assert.deepEqual(removed, { elements: 0, attributes: 0 })
+  // an address out is still refused, whatever it starts with
+  assert.equal(safeStyle('fill:url(1.svg#x)'), false)
+})
+
 test('script, HTML, handlers, links out and animations never reach the stored file', () => {
   const hostile = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:h="http://www.w3.org/1999/xhtml" onload="alert(1)" ONLOAD="alert(2)">
 <script>alert(3)</script><script xlink:href="https://evil.example/x.js"/>

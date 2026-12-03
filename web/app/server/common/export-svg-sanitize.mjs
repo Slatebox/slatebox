@@ -50,7 +50,8 @@ const LOCAL_HREF = new Set(['use', 'textPath', 'linearGradient', 'radialGradient
 const DATA_IMAGE = /^data:image\/(?:png|jpeg|gif|webp|svg\+xml)(?:;charset=[\w-]+)?;base64,[A-Za-z0-9+/=\s]*$/
 // A font or picture a style may load (a style's @font-face, a fill pattern).
 const DATA_STYLE = /^data:(?:font\/[\w.+-]+|application\/(?:font-woff2?|x-font-[\w-]+|font-sfnt|vnd\.ms-fontobject|octet-stream)|image\/(?:png|jpeg|gif|webp|svg\+xml))(?:;charset=[\w-]+)?;base64,[A-Za-z0-9+/=\s]*$/
-const LOCAL_REF = /^#[A-Za-z_][\w.:-]*$/
+// An id in this file. The engine names patterns and gradients by UUID, which may begin with a digit.
+const LOCAL_REF = /^#[\w.:-]+$/
 // CSS functions that load an address given as a string (CSS Images 4 image(), CSS Values 4 src()).
 const LOADS_BY_STRING = /\b(?:image|src)\(/
 
