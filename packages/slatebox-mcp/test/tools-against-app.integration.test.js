@@ -1164,6 +1164,10 @@ return { granted: given.granted, assigned: report.learners.filter((row) => row.a
   assert.deepEqual(learners, { granted: true, assigned: ["Fay"], back: true, certificates: 0 });
   const noCertificate = await exec(`return slatebox.learn.getCertificate({ certificateId: "nocertificate00000000" })`);
   assert.deepEqual([noCertificate.error?.status, noCertificate.error?.code], [404, "not_found"]);
+  // revoking (signed certificates, OB3) removes, so an agent's revoke is held for its person's yes, never done outright
+  const heldRevoke = await exec(`return slatebox.learn.revokeCertificate({ certificateId: "nocertificate00000000", reason: "test" })`);
+  assert.equal(heldRevoke.status, "confirmation_required");
+  assert.deepEqual([heldRevoke.calls[0].method, heldRevoke.calls[0].code, heldRevoke.confirmation.reasons[0].rule], ["learn.revokeCertificate", "confirmation_required", "removes"]);
   // The course builder (Learn U5a): the agent proposes an outline (nothing changes), keeping it is held for the person's
   // yes; the agent drafts a lesson and revises it, the review lists what to fix (the course's first lesson and this one
   // have no check after them), and the kept outline is undone (held too).
