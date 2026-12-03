@@ -94,7 +94,9 @@ Roboto+Mono \
 Roboto+Slab"
 ENV GOOGLE_FONTS=${GOOGLE_FONTS}
 
-# Install OS runtime dependencies and font dependencies
+# Install OS runtime dependencies and font dependencies. py3-fonttools gives pyftsubset (an infographic's
+# SVG export embeds only the letters it uses, as woff2: py3-brotli; server/infographics/export.mjs runs it per
+# export, so it lives in the runtime image, not a build stage).
 RUN apk --no-cache add \
     bash \
     ca-certificates \
@@ -102,7 +104,10 @@ RUN apk --no-cache add \
     wget \
     unzip \
     ttf-liberation \
-    curl
+    curl \
+    py3-fonttools \
+    py3-brotli && \
+    pyftsubset --help >/dev/null
 
 # Create fonts directory and install fonts
 RUN mkdir -p /usr/share/fonts/googlefonts && \

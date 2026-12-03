@@ -65,6 +65,11 @@ const { parseComponentDraft } = await import(new URL("server/methods/workshop-co
 // Agent parity 2 (2026-11-30): a board changed in words (its conversation a stand-in), a slate's versions, presenting live.
 const { boardEditsBetween } = await import(new URL("server/library/board-edits.mjs", app));
 const { createSlateVersions } = await import(new URL("server/slate-versions/core.mjs", app));
+// Infographics (2026-12-03): the planning model is a stand-in (scripts/infographic-fakes.mjs: answers in turn, no
+// spend) and so is the compiler; the actions, their gate and their refusals are the app's. Their full rules:
+// scripts/infographic-actions.test.mjs.
+const { call: toolCall, fakeCompiler, scriptedModel } = await import(new URL("../../scripts/infographic-fakes.mjs", app));
+const { infographicsConfig } = await import(new URL("server/infographics/config.mjs", app));
 
 const at = (doc, path) => path.split(".").reduce((value, key) => value?.[key], doc);
 function put(doc, path, value) {
@@ -233,6 +238,33 @@ async function instance(t) {
     projects: projectsWorld.core,
     projectOrganizer,
     library: library.library,
+    // Infographics: the model answers a fact sheet and a plan in turn (a stand-in, nothing is spent).
+    infographics: (() => {
+      const kept = new Map();
+      const model = scriptedModel([
+        toolCall("record_facts", { facts: [{ id: "f1", text: "Hybrid share", value: 52, unit: "%", display: "52%", source: "s1", quote: "52% of US workers were on a hybrid schedule" }] }),
+        toolCall("plan_infographic", { title: "Remote work in 2026", keyMessage: "Most US workers now mix office and home.",
+          sections: [{ id: "stats", kind: "stat", heading: "Where people work", data: { items: [{ label: "Hybrid", value: { fact: "f1" } }] } }, { id: "foot", kind: "footer", data: { sources: true } }] }),
+      ]);
+      return {
+        config: () => infographicsConfig({}),
+        ask: model.ask,
+        metered: async (_principal, _which, fn) => ({ value: await fn(), cost: { route: "allowance", micros: 0 } }),
+        readUrl: async () => { throw new Error("no page is read in this probe"); },
+        render: null,
+        plans: {
+          put: async (userId, plan, key) => { const id = `plan${kept.size + 1}`; kept.set(id, { userId, plan, key }); return id; },
+          get: async (userId, id) => (kept.get(id)?.userId === userId ? kept.get(id).plan : null),
+          find: async (userId, key) => { const hit = [...kept.entries()].reverse().find(([, v]) => v.userId === userId && v.key === key); return hit ? { planId: hit[0], plan: hit[1].plan } : null; },
+        },
+        makePicture: async () => { throw new Error("no picture is made in this probe"); },
+        newId: (() => { let n = 0; return () => `ig${++n}`; })(),
+        themeById: (id) => ({ id }),
+        ...fakeCompiler(),
+        recompileSection: () => [],
+        checkContent: () => { throw new Error("infographics: checkContent is not built yet (AppA)"); },
+      };
+    })(),
     // Sign-offs (attestations.list and get): the core's rules have their own tests (scripts/attestations.test.mjs); here, the routes.
     attestations: {
       list: async (_p, { shareId }) => ({ shareId, current: { revision: 1, contentHash: "a".repeat(64), reviewed: true }, chain: { ok: true, checked: 1, problem: null }, attestations: [{ attestationId: "attAbcdefgh123456789", contentHash: "a".repeat(64) }] }),
@@ -984,6 +1016,27 @@ return slatebox.library.saveDraft({ shareId, title: "Probe triage", summary: "So
   assert.deepEqual([embedded.type, embedded.kind, embedded.embed_url, embedded.width, embedded.height], ["rich", "presentation", "http://127.0.0.1/present/canvas", 480, 270]);
   const privateEmbed = await exec(`return slatebox.embeds.get({ url: "http://127.0.0.1/canvas/canvas" })`);
   assert.deepEqual([privateEmbed.error?.status, privateEmbed.error?.code, privateEmbed.error?.details], [403, "not_embeddable", { shareId: "canvas", kind: "slate", reason: "private" }]);
+
+  // Infographics: the looks; a plan from pasted text (the stand-in model: a fact sheet, then the plan; three looks);
+  // a preview of it on the slate places nothing; reading, changing, a hero picture and an export of a slate that holds
+  // no infographic are refused with the reason (an agent's Keep and the rest: scripts/infographic-actions.test.mjs).
+  const looks = await ok(`return slatebox.infographics.themes({})`);
+  assert.ok(looks.themes.length >= 4 && looks.kinds.data.includes("funnel"));
+  const igPlan = await ok(`return slatebox.infographics.plan({ brief: "Remote work in 2026", text: "In 2026, 52% of US workers were on a hybrid schedule." })`);
+  assert.deepEqual([typeof igPlan.planId, igPlan.variants.length, igPlan.factSheet.facts.length], ["string", 3, 1]);
+  const igPreview = await ok(`return slatebox.infographics.create({ planId: ${JSON.stringify(igPlan.planId)}, shareId: "canvas", mode: "preview" })`);
+  assert.equal(igPreview.outcome, "preview");
+  assert.ok(igPreview.operations.some((op) => op.kind === "update_slate"));
+  assert.equal((await stored("canvas")).options?.infographic, undefined, "a preview places nothing");
+  for (const [code, status, problem] of [
+    [`slatebox.infographics.get({ shareId: "canvas" })`, 404, "no_infographic"],
+    [`slatebox.infographics.update({ shareId: "canvas", title: "Remote work" })`, 404, "no_infographic"],
+    [`slatebox.infographics.hero({ shareId: "canvas" })`, 404, "no_infographic"],
+    [`slatebox.infographics.export({ shareId: "canvas", format: "svg" })`, 422, "not_an_infographic"],
+  ]) {
+    const refused = await exec(`return ${code}`);
+    assert.deepEqual([refused.error?.status, refused.error?.code], [status, problem], code);
+  }
 
   assert.deepEqual([...called].sort(), [...defaultGenerated().methods.keys()].sort(), "every client method was called");
 });
