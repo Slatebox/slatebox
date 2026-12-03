@@ -13,11 +13,11 @@ Records audit trails, attestations, exports, link protection, and software licen
 ```mermaid
 flowchart LR
   subgraph ga_4wucqzmb2db7["Audit Security and Licensing"]
-    ga_5lz77oks3oxb["Audit<br>data: auditChains, auditCheckpoints +4"]
-    ga_ciunjrvyz5aa["Link protection<br>data: slateLinkSecrets, slateLinkUnlocks"]
-    ga_cklv3odwglfw["Team export<br>data: teamExportKeys, teamImportMap +2"]
-    ga_kl74xstau5wy["Attestations<br>data: attestationKeys, slateAttestations"]
-    ga_rqurwysgryve["Licenses<br>data: enterpriseLicenseCounters +1"]
+    ga_5lz77oks3oxb["Audit<br>Records audit chains events exports"]
+    ga_ciunjrvyz5aa["Link protection<br>Protects slate links with secrets"]
+    ga_cklv3odwglfw["Team export<br>Handles team export import transfer"]
+    ga_kl74xstau5wy["Attestations<br>Stores verifiable attestations and…"]
+    ga_rqurwysgryve["Licenses<br>Manages enterprise software licenses…"]
   end
   ga_kl74xstau5wy -->|"reads and writes"| ga_5lz77oks3oxb
 ```

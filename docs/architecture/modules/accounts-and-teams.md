@@ -13,10 +13,10 @@ Handles sign-in, profiles, phones and passkeys, plus creating and securing teams
 ```mermaid
 flowchart LR
   subgraph ga_u4kuj4gt4ydm["Accounts and Teams"]
-    ga_dzyehqzxdmv2["Interface parts"]
-    ga_ey4xkqtvxeqx["SSO"]
-    ga_hbvmffif43by["Social"]
-    ga_ygmfwoyuuw45["Passkeys"]
+    ga_dzyehqzxdmv2["Account Interface Components<br>Reusable UI for account screens"]
+    ga_ey4xkqtvxeqx["SSO<br>Single sign-on sign-in"]
+    ga_hbvmffif43by["Social Sign-In<br>Sign in via social providers"]
+    ga_ygmfwoyuuw45["Passkeys<br>Passkey sign-in and management"]
   end
   ga_dzyehqzxdmv2 -->|"shows"| ga_ygmfwoyuuw45
   ga_hbvmffif43by -->|"shows"| ga_ey4xkqtvxeqx

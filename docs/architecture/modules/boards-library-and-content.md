@@ -13,13 +13,13 @@ Manages projects, board libraries, shapes, onboarding, voting, feedback, and wal
 ```mermaid
 flowchart LR
   subgraph ga_4yjwrwnz7ll5["Boards Library and Content"]
-    ga_ek25mrmfyu2i["Feedback<br>data: feedback, feedbackShots"]
-    ga_mgxaz463z55c["Voting<br>data: slateVotes"]
-    ga_pigaqe73xbku["Shapes<br>data: shapeGenerations, shapes"]
-    ga_qe7aj55mslm6["Start<br>data: siteReadCounts"]
-    ga_qhcmwm6kez5f["Walkthroughs<br>data: slateWalkthroughAudio +1"]
-    ga_vjkecixgd42q["Library<br>data: libraryCounters"]
-    ga_zcmiroqeoxy2[/"Projects<br>methods: projects.*"/]
+    ga_ek25mrmfyu2i["Feedback<br>Collects feedback and feedback screenshots"]
+    ga_mgxaz463z55c["Voting<br>Manages votes and voting notes"]
+    ga_pigaqe73xbku["Shape Library<br>Manages shapes and icon search"]
+    ga_qe7aj55mslm6["Onboarding Start Content<br>Provides interview talk and tile content"]
+    ga_qhcmwm6kez5f["Walkthroughs<br>Manages walkthroughs audio and transcripts"]
+    ga_vjkecixgd42q["Board Library<br>Manages board library items and counters"]
+    ga_zcmiroqeoxy2[/"Projects<br>Handles project access and organization"/]
   end
 
   ga_ek25mrmfyu2i ~~~ ga_mgxaz463z55c

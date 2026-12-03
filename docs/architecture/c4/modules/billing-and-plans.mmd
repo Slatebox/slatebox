@@ -1,4 +1,4 @@
-%% slatebox:189acd3450 rev:2 hash:c2c4b6938997c68b
+%% slatebox:189acd3450 rev:4 hash:96070f8d65fdcda7
 flowchart LR
   subgraph ga_53ynn4ypeisi[" "]
     ga_6jb6ffnq43nd["Modules: Billing and Plans"]
@@ -10,10 +10,10 @@ flowchart LR
     ga_wkv3fycacrm2["Up: Components: Browser app ›"]
   end
   subgraph ga_5xnmq27l3m24["Billing and Plans"]
-    ga_3kgemnebm7gx("Pro")
-    ga_fqizlnocbnun("Business")
-    ga_hbmz2pxmro6v["Interface<br>calls Google Workspace, Stripe"]
-    ga_r2abnv7nn7ev["Billing"]
+    ga_3kgemnebm7gx("Pro Plans<br>Lists pro plan prices")
+    ga_fqizlnocbnun["Business Billing<br>Lists business billing catalog items"]
+    ga_hbmz2pxmro6v["Billing Interface<br>Shows balances charges credits panels"]
+    ga_r2abnv7nn7ev["Billing Next Step<br>Determines users next billing step"]
   end
   ga_hbmz2pxmro6v -->|"uses"| ga_3kgemnebm7gx
   ga_hbmz2pxmro6v -->|"uses"| ga_fqizlnocbnun
