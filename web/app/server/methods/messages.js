@@ -47,4 +47,17 @@ method[CONSTANTS.methods.messages.recreateMessagesForComment] = async function r
   return updates
 }
 
+// The bell's "Mark all as read": the caller's own unread notifications (system messages, the set
+// the bell counts and lists), in one write. → { marked: number }
+method[CONSTANTS.methods.messages.markAllRead] = async function markAllRead() {
+  if (!this.userId) throw new Meteor.Error('sign-in', 'Sign in to read your notifications.')
+  // through the Meteor collection (not the raw one), so the bell's list updates at once
+  const marked = await Messages.updateAsync(
+    { userId: this.userId, type: CONSTANTS.messageTypes.system, read: false },
+    { $set: { read: true } },
+    { multi: true },
+  )
+  return { marked: marked || 0 }
+}
+
 Meteor.methods(method)

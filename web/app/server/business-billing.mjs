@@ -17,6 +17,7 @@
 import { randomUUID } from 'node:crypto'
 import { HELD_STATUSES, PRO_GRACE_MS, chargePaidAnInvoice, proActive, refundTargetOfInvoice } from './pro-billing.mjs'
 import { SHEET_INTEGRATION, attemptPart, checkUi, checkoutMinute, sessionAnswer, sessionUi } from './pay-attempt.mjs'
+import { probeMetadata, reportUnlinked } from './unlinked-subscriptions.mjs'
 import { businessActive } from '../imports/api/business/membership.mjs'
 import { BUSINESS_PRICES } from '../imports/api/business/catalog.mjs'
 
@@ -165,8 +166,10 @@ export const businessCheckoutKey = (orgId, interval, members, now, { ui = 'hoste
  * its own customer: the buyer's personal Pro customer is never the team's, so no team admin ever
  * sees the buyer's own card or receipts.
  */
-export function businessCheckoutParams({ orgId, userId, email, customerId = null, priceId, members, baseUrl, ui = 'hosted', endPro = null, now = Date.now() }) {
-  const metadata = { product: 'business', orgId, userId, ...(endPro && { endPro }) }
+export function businessCheckoutParams({ orgId, userId, email, customerId = null, priceId, members, baseUrl, ui = 'hosted', endPro = null, probe = false, now = Date.now() }) {
+  // probe: our own probe's checkout (unlinked-subscriptions.mjs), so its test-mode subscription never
+  // alerts once the probe removes its team
+  const metadata = { product: 'business', orgId, userId, ...(endPro && { endPro }), ...probeMetadata(probe) }
   const buyer = customerId ? { customer: customerId, customer_update: { address: 'auto', name: 'auto' } } : { customer_email: email }
   const back = `${baseUrl}/team?business={CHECKOUT_SESSION_ID}`
   return {
@@ -188,10 +191,10 @@ export function businessCheckoutParams({ orgId, userId, email, customerId = null
 }
 
 /** Makes the Business session. → { ui:'elements', clientSecret, sessionId } | { ui:'hosted', url, sessionId } */
-export async function startBusinessCheckout({ stripe }, { orgId, userId, email, customerId = null, price, interval, members, baseUrl, ui = 'hosted', attemptId, inApp, endPro = null, now = Date.now() }) {
+export async function startBusinessCheckout({ stripe }, { orgId, userId, email, customerId = null, price, interval, members, baseUrl, ui = 'hosted', attemptId, inApp, endPro = null, probe = false, now = Date.now() }) {
   const mode = sessionUi(ui, inApp)
   const key = businessCheckoutKey(orgId, interval, members, now, { ui: mode, attemptId, endPro })
-  const params = businessCheckoutParams({ orgId, userId, email, customerId, priceId: price.id, members, baseUrl, ui: mode, endPro, now })
+  const params = businessCheckoutParams({ orgId, userId, email, customerId, priceId: price.id, members, baseUrl, ui: mode, endPro, probe, now })
   return sessionAnswer(mode, await stripe.checkout.sessions.create(params, { idempotencyKey: key }))
 }
 
@@ -299,8 +302,10 @@ export async function syncBusinessSubscription(deps, subscriptionId, { orgId = n
   const customerId = idOf(sub.customer)
   const org = await store.findOrg({ orgId: sub.metadata?.orgId || orgId, subscriptionId: sub.id, customerId })
   if (!org) {
-    await alert(`A Slatebox Business subscription has no team: ${sub.id} (${customerId}).`)
-    return { kind: 'business', handled: true, org: null }
+    // unlinked-subscriptions.mjs: a held one alerts (once a day, plain words, Admin link); an ended
+    // one or a probe's test-mode one does not
+    const unlinked = await reportUnlinked(deps, { kind: 'business', sub, customerId, held: HELD_STATUSES.has(sub.status) })
+    return { kind: 'business', handled: true, org: null, unlinked }
   }
   const stored = org.business
   if (stored?.source === 'stripe' && stored.subscriptionId && stored.subscriptionId !== sub.id) {

@@ -22,6 +22,7 @@ import useServerAdmin from '../common/useServerAdmin'
 import { ADMIN_SECTIONS, CLOUD_SECTIONS, INSTALLS_SECTION, SELF_HOST_SECTIONS, installStatsOn, selfHostedServer } from '../../api/common/server-admin.mjs'
 import { growthOn } from '../../api/common/growth.mjs'
 import AdminOverview from './admin/AdminOverview'
+import UnlinkedSubscriptions from './admin/UnlinkedSubscriptions'
 import FreeBudget from './admin/FreeBudget'
 import TeamImports from './admin/TeamImports'
 import IntegrationsStatus from './admin/IntegrationsStatus'
@@ -152,6 +153,12 @@ export default function AdminTools() {
             <Grid size={12}>
               <AdminOverview />
             </Grid>
+            {/* Paid subscriptions with no account or team (the bell's alert links to #unlinked-subscriptions); where Stripe is set up */}
+            {Meteor.settings.public.stripe?.publishableKey && (
+              <Grid size={12}>
+                <UnlinkedSubscriptions />
+              </Grid>
+            )}
             <Grid size={12}>
               <Typography component="h2" variant="h5" sx={{ fontWeight: 750, mt: 2 }}>Tools</Typography>
             </Grid>

@@ -33,6 +33,23 @@ export const unreadColor = '#c2412d'
 // Opening a notification (its slate, its details) counts it as read.
 const markRead = (message) => { if (!message.read) Messages.updateAsync({ _id: message._id }, { $set: { read: true } }).catch(() => {}) }
 
+// An alert's ids and the rest (admin-alerts.mjs details), and how many times it was raised today,
+// small under its headline.
+export function messageNote(message) {
+  const parts = []
+  if (typeof message.details === 'string' && message.details) parts.push(message.details)
+  if (Number.isFinite(message.repeats) && message.repeats > 1) parts.push(`Raised ${message.repeats} times since ${new Date(message.firstAt ?? message.timestamp).toLocaleString()}.`)
+  return parts.join(' ')
+}
+
+function Note({ message }) {
+  const note = messageNote(message)
+  return <>
+    {note && <Typography variant="caption" component="div" data-message-details="" sx={{ color: 'text.secondary', overflowWrap: 'anywhere' }}>{note}</Typography>}
+    <Typography variant="caption" component="div" sx={{ color: 'text.secondary' }}>{new Date(message.timestamp).toLocaleString()}</Typography>
+  </>
+}
+
 // `onFollow` closes the list when a notification takes the person to its slate.
 function RenderMessage({ message, onFollow }) {
   const theme = useTheme()
@@ -52,7 +69,7 @@ function RenderMessage({ message, onFollow }) {
   if (message.action?.type === CONSTANTS.messageActionTypes.link && typeof message.action.url === 'string' && message.action.url.startsWith('/')) {
     return <Box>
       <Link component={RouterLink} to={message.action.url} onClick={() => { markRead(message); onFollow?.() }} variant="body2" sx={{ fontWeight: message.read ? 400 : 700 }}>{message.text}</Link>
-      <Typography variant="caption" component="div" sx={{ color: 'text.secondary' }}>{new Date(message.timestamp).toLocaleString()}</Typography>
+      <Note message={message} />
     </Box>
   }
   if (message.action?.type === CONSTANTS.messageActionTypes.modal) {
@@ -61,7 +78,7 @@ function RenderMessage({ message, onFollow }) {
   }
   return <Box>
     <Typography variant="body2" sx={{ fontWeight: message.read ? 400 : 700 }}>{message.text}</Typography>
-    <Typography variant="caption" sx={{ color: 'text.secondary' }}>{new Date(message.timestamp).toLocaleString()}</Typography>
+    <Note message={message} />
   </Box>
 }
 
@@ -72,11 +89,21 @@ export default function MessagesMenu({ variant = 'button', onOpen, onFollow }) {
     Messages.find({ type: CONSTANTS.messageTypes.system }, { sort: { timestamp: -1 } }).fetch())
   const unread = useUnreadNotifications()
   const [anchorEl, setAnchorEl] = React.useState(null)
+  const heading = React.useRef(null)
+  const [status, setStatus] = React.useState('')
   const name = unread ? `Notifications, ${unread} unread` : 'Notifications'
-  const open = (e) => { setAnchorEl(e.currentTarget); onOpen?.() }
+  const open = (e) => { setAnchorEl(e.currentTarget); setStatus(''); onOpen?.() }
+  // "Mark all as read" sits in the list's header, beside the unread count, so it is in view however
+  // long the list is (owner 2026-12-02: it was at the bottom, off screen). One server write
+  // (messages.markAllRead). The button goes once nothing is unread: focus moves to the heading and
+  // the status line says so, so a keyboard user is not left on nothing.
   const markAllRead = async () => {
-    for (const m of messages.filter((x) => !x.read)) {
-      await Messages.updateAsync({ _id: m._id }, { $set: { read: true } })
+    try {
+      await Meteor.callAsync(CONSTANTS.methods.messages.markAllRead)
+      setStatus('All notifications marked as read.')
+      heading.current?.focus()
+    } catch {
+      setStatus('Could not mark them as read. Try again.')
     }
   }
 
@@ -103,21 +130,25 @@ export default function MessagesMenu({ variant = 'button', onOpen, onFollow }) {
         anchorOrigin={{ vertical: 'bottom', horizontal: variant === 'row' ? 'left' : 'right' }}
         transformOrigin={{ vertical: 'top', horizontal: variant === 'row' ? 'left' : 'right' }}
         slotProps={{ paper: { role: 'dialog', 'aria-label': 'Notifications',
-          sx: { width: 360, maxWidth: 'calc(100vw - 24px)', maxHeight: '70dvh', mt: 1, py: 1 } } }}>
-        <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', px: 2, pb: 1 }}>
-          <Typography component="h2" variant="overline" sx={{ fontWeight: 700 }}>Notifications</Typography>
-          {unread > 0 && <Typography variant="caption">{unread} unread</Typography>}
+          sx: { width: 360, maxWidth: 'calc(100vw - 24px)', maxHeight: '70dvh', mt: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden' } } }}>
+        <Box data-notifications-header="" sx={{ flex: 'none', display: 'flex', alignItems: 'center', gap: 1, px: 2, pt: 1, pb: .5,
+          borderBottom: 1, borderColor: 'divider' }}>
+          <Typography component="h2" variant="overline" ref={heading} tabIndex={-1} sx={{ fontWeight: 700, outline: 'none' }}>Notifications</Typography>
+          {unread > 0 && <Typography variant="caption" sx={{ color: 'text.secondary' }}>{unread} unread</Typography>}
+          {unread > 0 && <Button size="small" onClick={markAllRead} data-mark-all-read="" sx={{ ml: 'auto', textTransform: 'none', whiteSpace: 'nowrap' }}>
+            Mark all as read
+          </Button>}
         </Box>
-        {messages.length ? <Box component="ul" sx={{ listStyle: 'none', m: 0, p: 0 }}>
-          {messages.map((message) => <Box component="li" key={message._id || message.timestamp}
-            sx={{ display: 'flex', gap: 1.5, px: 2, py: 1 }}>
-            {message.priority === 10 ? <AnnouncementIcon fontSize="small" /> : <InfoIcon fontSize="small" />}
-            <RenderMessage message={message} onFollow={() => { setAnchorEl(null); onFollow?.() }} />
-          </Box>)}
-        </Box> : <Typography variant="body2" sx={{ px: 2, py: 1 }}>No notifications yet.</Typography>}
-        {unread > 0 && <Box sx={{ borderTop: 1, borderColor: 'divider', mt: 1, pt: 1, textAlign: 'center' }}>
-          <Button onClick={markAllRead}>Mark all as read</Button>
-        </Box>}
+        <Box role="status" aria-live="polite" sx={{ position: 'absolute', width: '1px', height: '1px', overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap' }}>{status}</Box>
+        <Box sx={{ flex: '1 1 auto', minHeight: 0, overflowY: 'auto', py: 1 }}>
+          {messages.length ? <Box component="ul" sx={{ listStyle: 'none', m: 0, p: 0 }}>
+            {messages.map((message) => <Box component="li" key={message._id || message.timestamp}
+              sx={{ display: 'flex', gap: 1.5, px: 2, py: 1 }}>
+              {message.priority === 10 ? <AnnouncementIcon fontSize="small" /> : <InfoIcon fontSize="small" />}
+              <RenderMessage message={message} onFollow={() => { setAnchorEl(null); onFollow?.() }} />
+            </Box>)}
+          </Box> : <Typography variant="body2" sx={{ px: 2, py: 1 }}>No notifications yet.</Typography>}
+        </Box>
       </Popover>
     </>
   )

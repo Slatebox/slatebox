@@ -260,6 +260,12 @@ const CONSTANTS = {
       removeInstallRegistration: 'admin.removeInstallRegistration',
       // The orphan photo sweep (server/upload-removal.js): a dry run unless apply
       orphanPhotos: 'admin.orphanPhotos',
+      // Unlinked subscriptions (server/admin/unlinked-meteor.js): paid ones with no account or team
+      unlinked: {
+        list: 'admin.unlinked.list',
+        cancel: 'admin.unlinked.cancel',
+        resolve: 'admin.unlinked.resolve',
+      },
     },
     // Send feedback (server/feedback/meteor.js; sending itself is the feedback.send action): where this
     // server's feedback can go, Admin › Feedback (the server administrator only), and a self-hosted
@@ -591,6 +597,8 @@ const CONSTANTS = {
     },
     messages: {
       recreateMessagesForComment: 'messages.recreateMessagesForComment',
+      // The bell's "Mark all as read": every unread notification of the caller's, in one write
+      markAllRead: 'messages.markAllRead',
     },
     daily: {
       join: 'daily.join',

@@ -385,12 +385,12 @@ export function teamAddressReleased({ firstName, host, days = 120, url, logoUrl 
 }
 
 /** The meter's alert to the instance's alert address (staff, not customers). */
-export function meterAlert({ text, adminUrl, logoUrl }) {
+export function meterAlert({ text, details = null, adminUrl, logoUrl }) {
   return renderEmail({
     subject: 'Slatebox meter and billing',
     preheader: String(text || '').slice(0, 120),
     headline: 'Meter and billing alert',
-    paragraphs: [String(text || '')],
+    paragraphs: [String(text || ''), ...(details ? [String(details)] : [])],
     cta: adminUrl ? { label: 'Open the admin area', url: adminUrl, textLabel: 'Admin area' } : null,
     reason: "You got this email because this address is set as this Slatebox instance's meter alert address.",
     logoUrl,

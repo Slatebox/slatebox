@@ -9,6 +9,8 @@ import CONSTANTS from '../../imports/api/common/constants'
 import { Audit, LibraryItems, LoginLinks, Organizations, PersonalTiles, Slates } from '../../imports/api/common/models'
 import { verificationMailAvailable } from '../instance/meteor'
 import { PRO_LOOKUP_KEYS, PRO_PRICES } from '../../imports/api/pro/catalog.mjs'
+import { probeBuyer } from '../unlinked-subscriptions.mjs'
+import { noteUnlinked } from '../admin/unlinked-meteor'
 import { HELD_STATUSES, PRO_COPY, checkProPrice, handleBillingEvent, proActiveFlipped, proOnSale, startProCheckout, syncSubscription } from '../pro-billing.mjs'
 import { actionSecret, applyDefaultCard, cardOf, cardSessionKey, cardSessionParams, handleSetupEvent, invoiceRows, previewSwitch, setRenewal, switchInterval } from '../pro-manage.mjs'
 import { sessionAnswer } from '../pay-attempt.mjs'
@@ -68,7 +70,7 @@ export const billingStore = {
   audit: entry => Audit.insertAsync({ ...entry, created: Date.now() }),
 }
 
-export const billingDeps = () => ({ stripe: stripeClient(), store: billingStore, alert, now: () => Date.now() })
+export const billingDeps = () => ({ stripe: stripeClient(), store: billingStore, alert, noteUnlinked, now: () => Date.now() })
 
 // A guest's Pro purchase (pro-claim.mjs): the account side of the payment, in Mongo.
 const escapeRegex = text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
@@ -310,6 +312,7 @@ Meteor.methods({
     const session = await managed(() => startProCheckout({ stripe }, {
       userId: user._id, email: guest ? null : user.emails?.[0]?.address, customerId: user.pro?.customerId ?? null, price, interval,
       baseUrl: Meteor.settings.public.baseUrl, ui, attemptId, inApp: inAppOn(), guest, now: Date.now(),
+      probe: probeBuyer({ user, headers: this.connection?.httpHeaders }),
     }))
     // the pay funnel: a session was made (the sheet makes one as soon as it opens Get Pro)
     growthPay(user._id, 'checkout-started', 'pro')

@@ -16,6 +16,7 @@ import { alert, meterOn, meterSettings } from '../metering/meteor'
 import { BILLING_CONTACT_URL } from '../../imports/api/common/contact.mjs'
 import { requireCloudLicense } from '../cloud-lock-meteor'
 import { growthTopUp } from '../growth/meteor'
+import { probeBuyer, probeMetadata } from '../unlinked-subscriptions.mjs'
 
 // Every Stripe call goes through this client, pinned to one API version (pay-settings.mjs
 // STRIPE_API_VERSION, or settings.stripe.apiVersion), the same one the browser's SDK uses. Only on
@@ -46,7 +47,8 @@ export function asMethodError(error) {
 export async function payerCustomer(user) {
   if (user.pro?.customerId) return user.pro.customerId
   const customer = await stripeClient().customers.create(
-    { email: user.emails?.[0]?.address, metadata: { userId: user._id } },
+    // a probe's customer is marked too (unlinked-subscriptions.mjs probeSubscription reads it)
+    { email: user.emails?.[0]?.address, metadata: { userId: user._id, ...probeMetadata(probeBuyer({ user })) } },
     { idempotencyKey: `customer:${user._id}` },
   )
   const users = Meteor.users.rawCollection()

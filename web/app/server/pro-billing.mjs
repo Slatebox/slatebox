@@ -9,6 +9,7 @@
 import { PRO_SWITCH, monthShare, proNeeded } from './metering/policy.mjs'
 import { PRO_PRODUCT, intervalOfLookupKey } from '../imports/api/pro/catalog.mjs'
 import { SHEET_INTEGRATION, attemptPart, checkUi, checkoutMinute, sessionAnswer, sessionUi } from './pay-attempt.mjs'
+import { probeMetadata, reportUnlinked } from './unlinked-subscriptions.mjs'
 
 // A renewal webhook can arrive a little after the period ends; credits stay on meanwhile.
 export const PRO_GRACE_MS = 48 * 3600_000
@@ -156,10 +157,12 @@ export const proCheckoutKey = (userId, interval, now, { ui = 'hosted', attemptId
  * redirect to Stripe's page. With a customer, the sheet offers to save the card (redisplayed only
  * with that consent: allow_redisplay 'always'; never widened to 'limited').
  */
-export function proCheckoutParams({ userId, email, customerId = null, priceId, baseUrl, ui = 'hosted', guest = false, now = Date.now() }) {
+export function proCheckoutParams({ userId, email, customerId = null, priceId, baseUrl, ui = 'hosted', guest = false, probe = false, now = Date.now() }) {
   // a guest (the site's "Get Slatebox Pro", no sign-up first) gives their email in the sheet itself:
   // nothing is prefilled, and the claim after payment decides what the address does (pro-claim.mjs)
-  const metadata = { product: 'pro', userId, ...(guest && { guest: '1' }) }
+  // probe: our own probe's checkout (unlinked-subscriptions.mjs probeBuyer), marked so its test-mode
+  // subscription never alerts the administrators once the probe removes its account
+  const metadata = { product: 'pro', userId, ...(guest && { guest: '1' }), ...probeMetadata(probe) }
   let buyer = { customer_email: email }
   if (customerId) buyer = { customer: customerId, customer_update: { address: 'auto', name: 'auto' } }
   else if (guest) buyer = {}
@@ -186,10 +189,10 @@ export function proCheckoutParams({ userId, email, customerId = null, priceId, b
  * Makes the Pro session. → { ui:'elements', clientSecret, sessionId } | { ui:'hosted', url, sessionId }.
  * The sheet's mode only where in-app payments are on (inApp); otherwise today's redirect.
  */
-export async function startProCheckout({ stripe }, { userId, email, customerId = null, price, interval, baseUrl, ui = 'hosted', attemptId, inApp, guest = false, now = Date.now() }) {
+export async function startProCheckout({ stripe }, { userId, email, customerId = null, price, interval, baseUrl, ui = 'hosted', attemptId, inApp, guest = false, probe = false, now = Date.now() }) {
   const mode = sessionUi(ui, inApp)
   const key = proCheckoutKey(userId, interval, now, { ui: mode, attemptId })
-  const params = proCheckoutParams({ userId, email, customerId, priceId: price.id, baseUrl, ui: mode, guest, now })
+  const params = proCheckoutParams({ userId, email, customerId, priceId: price.id, baseUrl, ui: mode, guest, probe, now })
   return sessionAnswer(mode, await stripe.checkout.sessions.create(params, { idempotencyKey: key }))
 }
 
@@ -220,7 +223,7 @@ const clearsHold = (stored, sub) => (stored?.hold && stored.subscriptionId !== s
 // subscription passes the time it started that read with it. Stamping after the read would let a
 // read that started earlier but returned later look newer, and overwrite the fresher state.
 export async function syncSubscription(deps, subscriptionId, { userId = null, sub: given = null, fetchedAt: givenAt = null } = {}) {
-  const { stripe, store, alert, now } = deps
+  const { stripe, store, now } = deps
   if (given && givenAt == null) throw new Error('syncSubscription: pass fetchedAt (taken before the read) with sub')
   const fetchedAt = given ? givenAt : now()
   const sub = given || await stripe.subscriptions.retrieve(subscriptionId, { expand: ['items.data.price'] })
@@ -229,8 +232,10 @@ export async function syncSubscription(deps, subscriptionId, { userId = null, su
   const customerId = idOf(sub.customer)
   const user = await store.findProUser({ userId: sub.metadata?.userId || userId, customerId, subscriptionId: sub.id })
   if (!user) {
-    await alert(`A Slatebox Pro subscription has no account: ${sub.id} (${customerId}).`)
-    return { kind, handled: true, user: null }
+    // unlinked-subscriptions.mjs: a held one alerts (once a day, plain words, Admin link); an ended
+    // one or a probe's test-mode one does not
+    const unlinked = await reportUnlinked(deps, { kind: 'pro', sub, customerId, held: HELD_STATUSES.has(sub.status) })
+    return { kind, handled: true, user: null, unlinked }
   }
   const stored = user.pro
   if (stored?.subscriptionId && stored.subscriptionId !== sub.id) {

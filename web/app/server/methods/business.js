@@ -15,6 +15,8 @@ import {
   handleBusinessEvent, matchBusinessMembers, mayManageBusiness, offerOfPrice, pricingPageDiffers, proCreditPreview, setBusinessRenewal, startBusinessCheckout, syncBusinessSubscription,
 } from '../business-billing.mjs'
 import { HELD_STATUSES, proActive } from '../pro-billing.mjs'
+import { probeBuyer } from '../unlinked-subscriptions.mjs'
+import { noteUnlinked } from '../admin/unlinked-meteor'
 import { asMethodError, inAppOn, stripeClient } from './wallet'
 import { alert, meterOn } from '../metering/meteor'
 import { paymentsOn, requireCloudLicense } from '../cloud-lock-meteor'
@@ -88,7 +90,7 @@ export const proMoveStore = {
 }
 
 export const businessDeps = () => ({
-  stripe: stripeClient(), store: businessStore, alert, now: () => Date.now(), priceIds: businessPriceIds(Meteor.settings), proMove: proMoveStore,
+  stripe: stripeClient(), store: businessStore, alert, noteUnlinked, now: () => Date.now(), priceIds: businessPriceIds(Meteor.settings), proMove: proMoveStore,
 })
 
 // Payments run only on Slatebox Cloud by its Cloud key, with a Stripe key (cloud-lock.mjs), and the meter on.
@@ -255,6 +257,7 @@ Meteor.methods({
       orgId: org._id, userId: user._id, email: user.emails?.[0]?.address, customerId: org.business?.customerId ?? null,
       price, interval, members: await businessStore.countMembers(org._id, { include: ending ? user._id : null }),
       baseUrl: Meteor.settings.public.baseUrl, ui, attemptId, inApp: inAppOn(), endPro: ending, now: Date.now(),
+      probe: probeBuyer({ user, headers: this.connection?.httpHeaders }),
     }))
     // the pay funnel: a session was made (the sheet makes one as soon as it opens Get Business)
     growthPay(user._id, 'checkout-started', 'business')

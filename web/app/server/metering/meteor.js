@@ -39,6 +39,7 @@ import { creditsForPool, inPool, poolMonthKey, teamPool } from './pool.mjs'
 import { MEMBER_FIELDS, billableMembers } from '../business-billing.mjs'
 import { emailLogoUrl } from '../email/setup'
 import { meterAlert } from '../email/templates.mjs'
+import { alertMessageId, deliverAlert } from '../admin-alerts.mjs'
 
 // Decided once at startup: a Cloud server without metering.enabled stops here (policy.mjs), and
 // the meter runs only on Slatebox Cloud by its signed Cloud key (cloud-lock.mjs): a self-hosted
@@ -358,20 +359,51 @@ export async function recordCallMinutes(call, charge, now) {
 }
 
 // ---------- alerts ----------
-async function sendAlert(text, now) {
-  const admins = await Permissions.find({ claimId: CONSTANTS.claims.uberMensch._id }, { fields: { userId: 1 } }).fetchAsync()
-  for (const { userId } of admins) {
-    await Messages.insertAsync({ timestamp: now, userId, text, read: false, priority: 10, type: CONSTANTS.messageTypes.system })
-  }
+// admin-alerts.mjs: a notification for each administrator; a keyed alert (the same key within a day)
+// bumps the one it raised instead of adding another, and is emailed only the first time.
+// Through the Meteor collection, so an open bell updates at once.
+const messagesIo = {
+  async updateOne(filter, modifier, { upsert = false } = {}) {
+    if (upsert) {
+      const out = await Messages.upsertAsync(filter, modifier)
+      return { modifiedCount: out?.insertedId ? 0 : (out?.numberAffected || 0), upsertedCount: out?.insertedId ? 1 : 0 }
+    }
+    return { modifiedCount: await Messages.updateAsync(filter, modifier) }
+  },
+  insertOne: doc => Messages.insertAsync(doc),
+}
+const alertIo = {
+  async admins() {
+    const rows = await Permissions.find({ claimId: CONSTANTS.claims.uberMensch._id }, { fields: { userId: 1 } }).fetchAsync()
+    return rows.map(row => row.userId)
+  },
+  messages: messagesIo,
+  insertId: () => Random.id(),
+  kinds: { system: CONSTANTS.messageTypes.system, link: CONSTANTS.messageActionTypes.link },
+  // no administrator to hold the notification: the email itself is kept to once a window per key
+  async firstInWindow(key, now, windowMs) {
+    const _id = 'alert-mail:' + alertMessageId(key, 'none')
+    const raw = SystemSettings.rawCollection()
+    const restarted = await raw.updateOne({ _id, at: { $lt: now - windowMs } }, { $set: { at: now } })
+    if (restarted.modifiedCount) return true
+    const made = await raw.updateOne({ _id }, { $setOnInsert: { at: now } }, { upsert: true }).catch(error => (error?.code === 11000 ? {} : Promise.reject(error)))
+    return Boolean(made.upsertedCount)
+  },
+}
+
+async function sendAlert(input, now) {
+  const { alert, fresh } = await deliverAlert(alertIo, input, now)
+  if (!fresh) return
   const settings = await meterSettings()
   const to = Meteor.settings.metering?.alertEmail || settings.alertEmail
   if (to && (process.env.MAIL_URL || Meteor.settings.packages?.email?.service)) {
     const origin = String(Meteor.settings.public?.baseUrl || Meteor.absoluteUrl()).replace(/\/+$/, '')
-    const mail = meterAlert({ text, adminUrl: `${origin}/admin`, logoUrl: emailLogoUrl() })
+    const mail = meterAlert({ text: alert.text, details: alert.details, adminUrl: `${origin}${alert.url || '/admin'}`, logoUrl: emailLogoUrl() })
     await Email.sendAsync({ from: Meteor.settings.mailFrom || 'no-reply@slatebox.com', to, subject: mail.subject, text: mail.text, html: mail.html }).catch(() => {})
   }
 }
-export const alert = text => sendAlert(text, Date.now())
+// input: text, or { key, text, details, url } (admin-alerts.mjs alertOf)
+export const alert = input => sendAlert(input, Date.now())
 
 async function once(key) {
   const result = await SystemSettings.rawCollection().updateOne({ _id: key }, { $setOnInsert: { created: Date.now() } }, { upsert: true })
