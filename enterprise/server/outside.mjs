@@ -74,11 +74,16 @@ const fullValue = (value) => {
 }
 const label = (key) => cap(String(key).replace(/Id$/, '').replace(/_/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase())
 
-// The whole card preview, and whether every argument fits on it in full.
-function previewParts(args = {}, fields = {}) {
+// The whole card preview, and whether every argument fits on it in full. content: { key, words }, an
+// argument Slatebox itself filled with the text of the slate's notes (a recipe's write.content, never
+// the planner): the card names it in words ("the text of 12 notes on this slate") instead of in full,
+// since what it sends is the notes the person sees right there.
+function previewParts(args = {}, fields = {}, content = null) {
   const a = args && typeof args === 'object' && !Array.isArray(args) ? args : {}
   const used = new Set()
   let fits = true
+  const notes = content && typeof content.key === 'string' && Object.hasOwn(a, content.key) ? content : null
+  if (notes) used.add(notes.key)
   const take = (key, max) => {
     used.add(key)
     const text = fullValue(a[key])
@@ -104,7 +109,7 @@ function previewParts(args = {}, fields = {}) {
     if (value && ['string', 'number'].includes(typeof a[key])) where.push(`${label(key)}: ${take(key, 80)}`)
   }
   // Every other argument it sends, by name: nothing is sent that the card does not show.
-  const more = []
+  const more = notes ? [`${label(notes.key)}: ${oneLine(notes.words).slice(0, CARD_LIMITS.value)}`] : []
   for (const key of Object.keys(a).sort()) {
     if (used.has(key)) continue
     const value = take(key, CARD_LIMITS.value)
@@ -129,10 +134,30 @@ function previewParts(args = {}, fields = {}) {
  * status), the item it changes (#42, ENG-12) and every other argument it sends (more), each in
  * full. fields: the recipe's names for each.
  */
-export const previewOf = (args = {}, fields = {}) => previewParts(args, fields).preview
+export const previewOf = (args = {}, fields = {}, content = null) => previewParts(args, fields, content).preview
 
 /** Whether every argument of a change fits on its card in full (one that does not is never proposed). */
-export const fitsOnCard = (args = {}, fields = {}) => previewParts(args, fields).fits
+export const fitsOnCard = (args = {}, fields = {}, content = null) => previewParts(args, fields, content).fits
+
+// What Slatebox sends as a change's content (a recipe's write.content): the text of the notes the
+// agent may see, top to bottom then left to right, one paragraph each (the slate's own words, as the
+// context packer scrubbed them). At most CONTENT_CHARS.
+export const CONTENT_CHARS = 20000
+export function notesContent(notes = []) {
+  const ordered = (Array.isArray(notes) ? notes : [])
+    .filter((note) => typeof note?.text === 'string' && note.text.trim())
+    .slice()
+    .sort((a, b) => (Number(a.y) || 0) - (Number(b.y) || 0) || (Number(a.x) || 0) - (Number(b.x) || 0))
+  const parts = []
+  let size = 0
+  for (const note of ordered) {
+    const text = note.text.trim()
+    if (size + text.length + 2 > CONTENT_CHARS) break
+    parts.push(text)
+    size += text.length + 2
+  }
+  return { text: parts.join('\n\n'), notes: parts.length }
+}
 
 /**
  * The words on a card's note, for its state, one line per part (plainText folds new lines away, so
@@ -143,7 +168,9 @@ export function cardText(card, options) {
   const what = [card.label, p.item].filter(Boolean).join(' ') + (p.title ? `: ${p.title}` : '')
   const parts = []
   if (card.state === 'done') {
-    parts.push(`Done · ${what}`, p.target, card.result?.link, card.actedWithoutAsking ? `${card.system} did this without asking.` : `Approved by ${card.decidedBy || 'someone'}.`)
+    // A change the server only started (write.follow): the link lands when it is made.
+    const making = !card.result?.link && card.result?.following ? `${card.system} is making it now. Its link lands on the slate when it is ready, or find it in ${card.system}.` : null
+    parts.push(`Done · ${what}`, p.target, card.result?.link, making, card.actedWithoutAsking ? `${card.system} did this without asking.` : `Approved by ${card.decidedBy || 'someone'}.`)
   } else if (card.state === 'running') parts.push(`Sending · ${what}`, p.target)
   else if (card.state === 'failed') parts.push(`Couldn't do · ${what}`, card.error || 'The server refused it.', 'Approve to try again, Decline to drop it.')
   else if (card.state === 'unclear')

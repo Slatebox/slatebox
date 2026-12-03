@@ -127,6 +127,7 @@ kit); once granted, the file goes in the brand-kit folder and the vendor moves t
 | Whimsical | `whimsical` | whimsical.com/brand redirects in a loop and whimsical.com/brand-assets needs a Whimsical login (checked 2026-11-30). |  |
 | Pipedrive | `pipedrive` | Not in Simple Icons. No brand or press kit found: pipedrive.com/en/brand, /media-kit and /about/press answer 404 (checked 2026-11-30). |  |
 | Apollo.io | `apollo` | No brand or press kit found: apollo.io/brand, /press, /media-kit and /brand-guidelines answer 404 (checked 2026-11-30). |  |
+| Gamma | `gamma` | Not in Simple Icons; gamma.app/brand refuses automated visits, so whether Gamma publishes a brand kit could not be checked (2026-12-02). | https://gamma.app/brand |
 | Bolt | `bolt` | Not in Simple Icons; bolt.new/~/brand is a Bolt project page, not a brand kit, and Bolt publishes no logo files (checked 2026-11-30). |  |
 | Claude | `claude` | Anthropic's trademark guidelines (anthropic.com/legal/trademark-guidelines) allow its marks only as it permits, in materials it approves first. | https://www.anthropic.com/legal/trademark-guidelines |
 | ChatGPT | `chatgpt` | OpenAI's brand guidelines (openai.com/brand) say not to use its logos without its permission; requests go to partnercomms@openai.com. | https://openai.com/brand/ |

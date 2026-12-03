@@ -278,7 +278,7 @@ test('gallery: curated by what an agent adds that Slatebox cannot do; drawing an
   // Slatebox draws diagrams itself; a person's own Excalidraw drawings come in by Import a diagram.
   assert.equal(cardFor('https://mcp.excalidraw.com/mcp'), null)
   assert.equal(cardFor('https://mcp.apexcharts.com/mcp'), null)
-  assert.deepEqual(RETIRED.map((c) => c.id), ['excalidraw', 'apexcharts', 'figma', 'adobeaem', 'gamma', 'intercom', 'square', 'microsoftdirectory'])
+  assert.deepEqual(RETIRED.map((c) => c.id), ['excalidraw', 'apexcharts', 'figma', 'adobeaem', 'intercom', 'square', 'microsoftdirectory'])
   // The invite gallery's order; Slack's card is native (its Web API), n8n's is at each team's own
   // address (OWN_ADDRESS_CARDS, next to Make), every other one an MCP server at its vendor's address.
   assert.deepEqual(GALLERY.map((c) => c.id), INVITE_CARDS.map((c) => c.id).filter((id) => id !== 'slack' && id !== 'n8n'))
@@ -292,7 +292,9 @@ test('gallery: curated by what an agent adds that Slatebox cannot do; drawing an
     'granola', 'asana', 'monday', 'clickup', 'trello', 'airtable', 'zapier', 'hubspot', 'stripe', 'posthog', 'jina', 'parallel',
     // the rest of the wide net (owner, 2026-11-26): each vendor's own remote server, probed that day
     'gitlab', 'vercel', 'netlify', 'supabase', 'neon', 'cloudflare', 'datadog', 'pagerduty', 'postman', 'v0',
-    'lucid', 'whimsical', 'webflow', 'framer', 'pitch', 'wix',
+    'lucid', 'whimsical', 'webflow', 'framer',
+    // Gamma approved Slatebox (2026-12-02): back from RETIRED, beside Pitch
+    'gamma', 'pitch', 'wix',
     'dropbox', 'dropboxdash', 'box', 'zoom', 'calendly',
     'todoist', 'coda', 'make', 'n8n', 'salesforce', 'typeform', 'attio', 'pipedrive', 'apollo', 'paypal', 'microsoftlearn', 'cloudflaredocs',
   ])
@@ -400,7 +402,9 @@ test('the invite dialog narrows the gallery with chips and a search box, and say
   // not even when the gallery could not be loaded
   assert.match(source, /filterCards\(gallery\.notSetUp \|\| \[\], filter\)/)
   assert.match(source, /Not set up on this server yet\./)
-  assert.match(source, /cards: GALLERY\.filter\(\(c\) => !c\.needsApp\), notSetUp: GALLERY\.filter\(\(c\) => c\.needsApp\)/)
+  // (nor a card its vendor approved for other addresses only: card.origins, Gamma's)
+  assert.match(source, /const readyHere = \(c\) => !c\.needsApp && \(!Array\.isArray\(c\.origins\) \|\| c\.origins\.includes\(hereOrigin\(\)\)\)/)
+  assert.match(source, /cards: GALLERY\.filter\(readyHere\), notSetUp: GALLERY\.filter\(\(c\) => !readyHere\(c\)\)/)
   assert.ok(!/setGallery\(\{ cards: GALLERY \}\)/.test(source), 'the fallback is filtered')
   // A closed dialog opens again on All with no search words.
   assert.match(source, /setFilter\(\{ group: 'all', query: '' \}\)/)
@@ -905,7 +909,8 @@ test('the gallery: the enabled cards, whether this person may invite (anyone sig
   const world = makeWorld()
   const ada = await world.service.gallery(world.ada)
   assert.equal(ada.canInvite, true)
-  const ready = INVITE_CARDS.filter((c) => !c.needsApp)
+  // (nor a card its vendor approved for Slatebox Cloud's addresses only, on a server at another one: Gamma)
+  const ready = INVITE_CARDS.filter((c) => !c.needsApp && !c.origins)
   assert.deepEqual(ada.cards.map((c) => c.id), ready.map((c) => c.id), 'a card whose vendor app is not set up yet is not offered')
   // n8n has no address of its own: the dialog gets what to paste under Custom, never its patterns.
   const n8n = ada.cards.find((c) => c.id === 'n8n')
@@ -931,7 +936,7 @@ test('the gallery: Slack, Asana and HubSpot appear once their vendor app is set 
   const before = await world.service.gallery(world.ada)
   assert.ok(!before.cards.some((c) => ['slack', 'asana', 'hubspot'].includes(c.id)))
   // still named, so a search for one says it is not set up here: words only, no address to invite
-  assert.deepEqual(before.notSetUp.map((c) => c.id).sort(), INVITE_CARDS.filter((c) => c.needsApp).map((c) => c.id).sort())
+  assert.deepEqual(before.notSetUp.map((c) => c.id).sort(), INVITE_CARDS.filter((c) => c.needsApp || c.origins).map((c) => c.id).sort())
   for (const card of before.notSetUp) assert.deepEqual(Object.keys(card).filter((k) => !['id', 'name', 'job', 'lands', 'group', 'keywords'].includes(k)), [], card.id)
   const withSlack = createConnectorService({ ...world.serviceOptions, oauthApps: { slack: { clientId: 'slack-app' }, asana: {} } })
   const after = await withSlack.gallery(world.ada)

@@ -55,6 +55,14 @@ const MY_TASK_WORDS = '\\bmy (open |overdue )?tasks\\b'
  * as usual. For servers whose argument names are theirs to change.
  */
 const ask = (key, label, keywords, tool) => ({ key, label, keywords, steps: [{ tool, args: 'plan' }] })
+// Gamma's asks to make something from the slate: a verb of making, then what it is ("turn this slate
+// into a Gamma deck", "make a doc of these notes in Gamma"). GAMMA_AS: the thing made, right after
+// "a", "an", "the", "some", "into" or "as" (or right after the verb: "create slides"). The thing named first wins ("a deck about a site redesign" is a deck:
+// matchWrite takes the earliest match of writes with clauses 'any').
+const GAMMA_MAKE = '^(turn|make|create|generate|build|convert|export|send|put|draft|design|publish)\\b'
+const GAMMA_AS = '\\b(into|as|a|an|the|some)\\s+(gamma\\s+)?'
+// get_generation_status until it says completed (or failed): its gammaUrl is the link.
+const GAMMA_FOLLOW = Object.freeze({ tool: 'get_generation_status', id: 'generationId', status: 'status', link: 'gammaUrl', done: Object.freeze(['completed']), failed: Object.freeze(['failed', 'not_found']) })
 
 const LISTED = [
   {
@@ -454,12 +462,16 @@ const LISTED = [
   // (protected resource metadata and an authorization server), or answered openly. Miro and Canva
   // are listed for a person's own boards and designs, not for drawing what Slatebox draws. Vetted
   // again 2026-11-29: servers that let only approved clients register (Figma, Adobe Experience
-  // Manager, Gamma, Intercom, Square) are RETIRED until their vendors approve Slatebox; Dropbox and
-  // Lovable refuse open registration, so they need an operator's app.
+  // Manager, Intercom, Square) are RETIRED until their vendors approve Slatebox; Dropbox and
+  // Lovable refuse open registration, so they need an operator's app. Gamma approved Slatebox
+  // 2026-12-02 for app.slatebox.com and test.slatebox.com, so its card is back (origins).
   // needsApp: the vendor offers no open automatic registration (no DCR anyone may use, no CIMD;
   // Salesforce's registration needs an initial access token), so the card shows once
   // an operator registers an app (settings.connectors.oauthApps.<provider>: docs/integrations.md).
   // Writes that move money, run code or SQL, or send to a whole list start off (tools: 'destructive').
+  // origins: a vendor that lets registration (DCR) through only for the redirect addresses it
+  // allowlisted for Slatebox: the card is offered on those Slatebox addresses alone (a self-hosted
+  // install's own address is not on the vendor's list, so its sign-in would always fail there).
 
   // ---- Developer tools ----
   {
@@ -670,6 +682,35 @@ const LISTED = [
     try: 'List the pages of our marketing site', signIn: 'oauth', cost: 'Uses your Framer account',
     recipe: { rounds: 1, calls: 2, intents: [], tools: { publish: 'destructive' } },
   },
+  // Gamma (approved 2026-12-02 for Slatebox Cloud's two addresses; DCR with PKCE at auth.gamma.app,
+  // scopes generate and gamma:read; tools from developers.gamma.app/mcp/mcp-tools-reference). Its
+  // generate only starts the work (a generation id), so its card waits on get_generation_status
+  // (follow) and the deck's link lands on the slate when Gamma is done. The deck is made from the
+  // notes the agent may see (content: inputText), never the planner's words; making one uses the
+  // person's Gamma credits, so each waits on a card. Reading, searching and exporting are free.
+  {
+    id: 'gamma', group: 'design', name: 'Gamma', url: 'https://mcp.gamma.app/mcp', job: 'Decks, docs and webpages',
+    lands: 'Turn a slate into a Gamma deck, doc or webpage: it sends the notes you select, or the whole slate, when you approve, and adds the link. It also finds your gammas as linked notes.',
+    try: 'Turn this slate into a Gamma deck', signIn: 'oauth', cost: 'Uses your Gamma credits',
+    origins: Object.freeze(['https://app.slatebox.com', 'https://test.slatebox.com']),
+    recipe: {
+      rounds: 1, calls: 2,
+      intents: [ask('gammas', 'From Gamma', [ASK_WORDS], ['search_gammas', 'get_gammas'])],
+      writes: [
+        { key: 'doc', label: 'Make Gamma document', tool: ['generate'], clauses: 'any', keywords: [`${GAMMA_MAKE}.*?${GAMMA_AS}(docs?|document|report|memo|one-pager|brief)\\b`], args: { format: 'document' }, content: 'inputText', fields: { title: ['title'], body: ['additionalInstructions'] }, follow: GAMMA_FOLLOW },
+        { key: 'webpage', label: 'Make Gamma webpage', tool: ['generate'], clauses: 'any', keywords: [`${GAMMA_MAKE}.*?${GAMMA_AS}(web ?page|website|site|landing page)\\b`], args: { format: 'webpage' }, content: 'inputText', fields: { title: ['title'], body: ['additionalInstructions'] }, follow: GAMMA_FOLLOW },
+        { key: 'deck', label: 'Make Gamma presentation', tool: ['generate'], clauses: 'any', keywords: [`${GAMMA_MAKE}.*?${GAMMA_AS}(deck|presentation|slides?|slideshow|pitch)\\b`, `${GAMMA_MAKE}.*?\\b(in|to|with|on|into|using) gamma\\b`, '^(make|create|generate|build|draft|design)\\s+(gamma\\s+)?(slides|decks?|presentations?)\\b'], args: { format: 'presentation' }, content: 'inputText', fields: { title: ['title'], body: ['additionalInstructions'] }, follow: GAMMA_FOLLOW },
+      ],
+      // Its names say what each does; these make sure: making, editing and moving use credits or
+      // change a gamma, so each waits on a card, and the status checks are lookups.
+      tools: {
+        generate: 'change', generate_multi_page_gamma: 'change', generate_from_template: 'change', generate_image: 'change', edit_gamma: 'change',
+        duplicate_gamma: 'change', move_gamma: 'change', rename_gamma: 'change',
+        get_generation_status: 'lookup', get_image_generation_status: 'lookup', get_edit_status: 'lookup', get_export_status: 'lookup', get_themes: 'lookup', get_folders: 'lookup',
+      },
+      lookAround: { steps: [{ tool: 'get_gammas', args: { createdByMe: true, limit: 5 } }] },
+    },
+  },
   {
     id: 'pitch', needsApp: 'pitch', group: 'design', name: 'Pitch', url: 'https://mcp.pitch.com/mcp', job: 'Presentations',
     lands: 'Brings your Pitch presentations and how shared ones are read onto the slate, and makes decks from templates when you approve.',
@@ -875,6 +916,7 @@ const KEYWORDS = Object.freeze({
   googlesheets: ['spreadsheet'],
   miroboard: ['whiteboard', 'stickies'],
   adobeaem: ['aem'],
+  gamma: ['deck', 'slides', 'presentation', 'powerpoint', 'webpage', 'document'],
   v0: ['vercel'],
   zoom: ['video', 'calls'],
 })
@@ -1087,7 +1129,6 @@ export const RETIRED = Object.freeze([
   // and has not approved Slatebox, so every sign-in failed. Back once the vendor approves Slatebox.
   { id: 'figma', name: 'Figma', url: 'https://mcp.figma.com/mcp', why: 'Figma lets only the apps in its catalog sign in, and Slatebox is not in it yet.' },
   { id: 'adobeaem', name: 'Adobe Experience Manager', url: 'https://mcp.adobeaemcloud.com/adobe/mcp/aem', why: 'Adobe lets only the apps it approved sign in, and has not approved Slatebox yet.' },
-  { id: 'gamma', name: 'Gamma', url: 'https://mcp.gamma.app/mcp', why: 'Gamma lets only the apps it approved sign in, and has not approved Slatebox yet.' },
   { id: 'intercom', name: 'Intercom', url: 'https://mcp.intercom.com/mcp', aliases: ['https://mcp.eu.intercom.com/mcp'], why: 'Intercom lets only the apps it approved sign in, and has not approved Slatebox yet.' },
   { id: 'square', name: 'Square', url: 'https://mcp.squareup.com/mcp', why: 'Square lets only the apps it approved sign in, and has not approved Slatebox yet.' },
   // Owner, 2026-11-29: Microsoft deprecated its MCP Server for Enterprise, and its replacement needs an

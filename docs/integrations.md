@@ -104,6 +104,7 @@ The last column says whether About you can use the tool to personalize Slatebox 
 | Design | Whimsical | `https://mcp.whimsical.com/mcp` | Whimsical |  |
 | Design | Webflow | `https://mcp.webflow.com/mcp` | Webflow |  |
 | Design | Framer | `https://mcp.framer.com/mcp` | Framer |  |
+| Design | Gamma | `https://mcp.gamma.app/mcp` | Gamma (Slatebox Cloud only, see below) | Yes |
 | Design | Pitch | `https://mcp.pitch.com/mcp` | Pitch (needs the operator's pitch app, see below) |  |
 | Design | Wix | `https://mcp.wix.com/mcp` | Wix |  |
 | Design | Adobe Firefly workflows | `https://run-workflow.adobe.io/mcp` | Adobe |  |
@@ -160,10 +161,23 @@ Notes on some of them:
   may ask Slatebox's operator to register Slatebox as a client before automatic registration works for
   a hosted install; **Adobe Firefly workflows** is for Adobe's Firefly enterprise customers. **Microsoft 365** needs your Microsoft 365
   administrator to turn it on.
-- **Not listed yet, and why**: **Figma**, **Adobe Experience Manager**, **Gamma**, **Intercom** and
+- **Gamma** turns a slate into a Gamma deck, doc or webpage. Gamma lets only redirect addresses it
+  approved register (DCR, with PKCE), and it approved Slatebox Cloud's two (2026-12-02):
+  `https://app.slatebox.com/connectors/oauth/callback` and `https://test.slatebox.com/connectors/oauth/callback`.
+  So the card is offered on those two addresses only; a self-hosted install on its own domain needs
+  Gamma's own approval of its callback first (Gamma's MCP access request form), and until then its card
+  says it is not set up. Ask it "turn this slate into a Gamma deck" (or "a doc", or "a webpage"):
+  Slatebox sends the text of the notes Gamma may see, the selected ones when you selected some, as
+  one card you approve; it never sends the planner's words as the content. Making one uses your Gamma
+  credits (Gamma charges per card, and more for pictures), so it always waits on a card unless you let
+  Gamma act without asking. Gamma answers with a generation id; Slatebox asks Gamma
+  how it is going (free) for up to four minutes and adds the link as Gamma's note when it is ready.
+  Gamma sees only what you type until you choose otherwise: on its chip, set **It may see** to the
+  notes you select or every note on this slate.
+- **Not listed yet, and why**: **Figma**, **Adobe Experience Manager**, **Intercom** and
   **Square** each run a remote MCP server, but (checked 2026-11-29) each lets only the clients it has
   approved register, and none has approved Slatebox yet, so every sign-in failed: Figma admits only the
-  apps in its MCP catalog; Adobe, Gamma, Intercom and Square allowlist each client's redirect address.
+  apps in its MCP catalog; Adobe, Intercom and Square allowlist each client's redirect address.
   They come back once each vendor approves Slatebox. An address pasted under Custom says it is not
   listed and why. A self-hosted install on its own domain would need its own approval from each of them.
   **Microsoft Entra directory** was listed until 2026-11-29: Microsoft deprecated its MCP Server for

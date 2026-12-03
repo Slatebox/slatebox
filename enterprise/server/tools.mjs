@@ -281,6 +281,18 @@ export function changeClauses(request) {
 }
 
 /**
+ * Every clause of a request (after "please", "@Gamma" and the like), whatever its verb. For a
+ * recipe's change whose own keywords name both its verbs and what it makes elsewhere ("turn the
+ * notes on this slate into a Gamma deck": agent-plans.mjs matchWrite, clauses 'any').
+ */
+export function requestClauses(request) {
+  const raw = String(request || '').slice(0, 1000)
+  return raw.split(/[.;!?\n]+|,\s*(?:and\s+|then\s+)?|\s+(?:and then|then|and also)\s+/i)
+    .map((clause) => clause.trim().replace(LEAD, '').trim())
+    .filter(Boolean)
+}
+
+/**
  * Whether the person's own words ask for a change one of these tools makes: a clause that asks for
  * a change (changeClauses) and names a thing the tool's name names (or its usual synonyms). The
  * planner never proposes a change for a request that does not ask for one, whatever the slate's

@@ -36,7 +36,7 @@ const OUT = {
   }),
   changes: obj({ cards: { type: 'array', items: cardOut }, activity: { type: 'array', items: { type: 'object' }, description: 'Act-without-asking and approver changes: connectionId, agentId, text, by, at.' }, agents: { type: 'array', items: { type: 'object' }, description: 'Each agent here: connectionId, agentId, name, actWithoutAsking, approvers (inviter or editors), mine.' } }),
   card: obj({ card: cardOut, kept: { type: 'boolean', description: 'approve: its card note was kept on the slate as the record of what was done.' }, say: { type: 'string' } }),
-  acting: obj({ connectionId: { type: 'string' }, actWithoutAsking: { type: 'boolean', description: 'Whether it acts without asking here now.' }, acting: { type: 'string', enum: ['on', 'off', 'inherit'] }, approvers: { type: 'string', enum: ['inviter', 'editors'] } }),
+  acting: obj({ connectionId: { type: 'string' }, actWithoutAsking: { type: 'boolean', description: 'Whether it acts without asking here now.' }, acting: { type: 'string', enum: ['on', 'off', 'inherit'] }, approvers: { type: 'string', enum: ['inviter', 'editors'] }, sees: { type: 'string', enum: ['request', 'selection', 'slate'], description: 'Set when sees was sent: what it may see here now.' } }),
 }
 
 const toolChoice = {
@@ -293,7 +293,7 @@ export function connectorActions(service) {
       id: 'connectors.setActing',
       title: 'Choose how an agent\'s changes are approved on a slate',
       // People only, like agents.control's Edit directly: an agent never widens an agent's rights.
-      description: 'On one slate: actWithoutAsking on (its changes outside Slatebox are made at once; destructive ones still wait), off (each waits on a card), or inherit (its integration\'s choice); approvers inviter (default) or editors (anyone who can edit may approve), set by the inviter or the slate\'s owner. Turning acting on is the inviter\'s alone; the slate\'s owner may turn it off, and that holds against the inviter until the owner sets inherit again. An integration\'s choice reaches only slates its inviter owns. Audited and shown in the agent\'s activity.',
+      description: 'On one slate: actWithoutAsking on (its changes outside Slatebox are made at once; destructive ones still wait), off (each waits on a card), or inherit (its integration\'s choice); approvers inviter (default) or editors (anyone who can edit may approve), set by the inviter or the slate\'s owner; sees (what it may see here: request, selection or slate), by the inviter alone. Turning acting on is the inviter\'s alone; the slate\'s owner may turn it off, and that holds against the inviter until the owner sets inherit again. An integration\'s choice reaches only slates its inviter owns. Audited and shown in the agent\'s activity.',
       toolset: 'connectors',
       kind: 'write',
       idempotency: 'optional',
@@ -301,7 +301,7 @@ export function connectorActions(service) {
       scope: 'slates:write',
       principals: ['person'],
       mounts: { ddp: true },
-      input: { type: 'object', properties: { connectionId, actWithoutAsking: { type: 'string', enum: ['on', 'off', 'inherit'] }, approvers: { type: 'string', enum: ['inviter', 'editors'] } }, required: ['connectionId'], additionalProperties: false },
+      input: { type: 'object', properties: { connectionId, actWithoutAsking: { type: 'string', enum: ['on', 'off', 'inherit'] }, approvers: { type: 'string', enum: ['inviter', 'editors'] }, sees: { type: 'string', enum: ['request', 'selection', 'slate'], description: 'What it may see on this slate, its inviter\'s choice alone: only what they type, plus the notes they select, or plus every note.' } }, required: ['connectionId'], additionalProperties: false },
       output: OUT.acting,
       handler: run('setActing'),
     }),

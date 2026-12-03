@@ -11,7 +11,7 @@
 //              extraction (short ids and names only, never the server's words), so the planner
 //              never reads what the server said; and a fixed way to turn the answer into notes.
 //   dedupe     notes with the same words in one group are one note.
-import { changeClauses, plainText } from './tools.mjs'
+import { changeClauses, plainText, requestClauses } from './tools.mjs'
 import { safeLink } from './results.mjs'
 
 export const AGENT_PLAN_LIMITS = Object.freeze({ steps: 4, calls: 5, runCalls: 6, each: 3, rounds: 3, notes: 12, valueChars: 100, rawBytes: 400000, patternChars: 200, patternText: 20000 })
@@ -474,6 +474,24 @@ const TOOL_KINDS = ['lookup', 'change', 'destructive']
 const FIELD_KEYS = ['title', 'body', 'target', 'item']
 const toolNameOk = (name) => typeof name === 'string' && /^[A-Za-z0-9_.-]{1,64}$/.test(name)
 
+// A change whose server only starts the work (Gamma's generate answers a generation id, and the link
+// comes once it is made): the lookup this code asks until it is done, with the id the change gave.
+//   tool    the lookup (it must be one the person allowed, with the hash they consented to)
+//   id      the id's path in the change's answer, and the lookup's argument of the same name
+//   status  the state's path in the lookup's answer; done and failed: its values that end the wait
+//   link    the path of the link to what was made, in the lookup's answer
+export const FOLLOW_LIMITS = Object.freeze({ everyMs: 6000, firstMs: 8000, maxMs: 4 * 60 * 1000 })
+const PATH = /^[A-Za-z0-9_.[\]*-]{1,80}$/
+const STATE_WORD = /^[A-Za-z0-9_-]{1,40}$/
+export function checkFollow(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
+  const list = (value) => [].concat(value || []).filter((v) => typeof v === 'string' && STATE_WORD.test(v)).slice(0, 6)
+  if (!toolNameOk(raw.tool) || !/^[A-Za-z0-9_-]{1,40}$/.test(String(raw.id || '')) || !PATH.test(String(raw.status || '')) || !PATH.test(String(raw.link || ''))) return null
+  const done = list(raw.done)
+  if (!done.length) return null
+  return { tool: raw.tool, id: raw.id, status: raw.status, link: raw.link, done, failed: list(raw.failed) }
+}
+
 /**
  * The write half of an agent plan (owner, 2026-11-24: agents read and write):
  *   tools   { toolName: 'lookup' | 'change' | 'destructive' }: an administrator's word for what a
@@ -481,7 +499,13 @@ const toolNameOk = (name) => typeof name === 'string' && /^[A-Za-z0-9_.-]{1,64}$
  *   writes  the changes the agent is known for, each { key, label, tool (or alternatives), keywords,
  *           fields }: when the request's words match, the change planner is offered only that tool,
  *           and its action card says label ("Create Linear issue") and shows the arguments named in
- *           fields (title, body, target, item) first.
+ *           fields (title, body, target, item) first. Optional:
+ *             clauses  'any': its keywords are tried on every clause of the request, not only on those
+ *                      that start with a verb of change (its own keywords name the verb: "turn this
+ *                      slate into a Gamma deck")
+ *             content  the argument Slatebox fills with the text of the notes the agent may see (the
+ *                      selection when there is one), never the planner; the card says how many notes
+ *             follow   the lookup asked until a started change is done (checkFollow)
  */
 export function checkWriteParts(raw) {
   const out = {}
@@ -504,7 +528,12 @@ export function checkWriteParts(raw) {
     const args = write.args && typeof write.args === 'object' && !Array.isArray(write.args)
       ? Object.fromEntries(Object.entries(write.args).filter(([k, v]) => /^[A-Za-z0-9_.-]{1,40}$/.test(k) && (typeof v === 'boolean' || (typeof v === 'number' && Number.isFinite(v)) || (typeof v === 'string' && v.length <= AGENT_PLAN_LIMITS.valueChars))).slice(0, 8))
       : {}
-    writes.push({ key, tool, keywords, label: plainText(write.label || '', 60) || null, ...(Object.keys(fields).length && { fields }), ...(Object.keys(args).length && { args }) })
+    writes.push({
+      key, tool, keywords, label: plainText(write.label || '', 60) || null, ...(Object.keys(fields).length && { fields }), ...(Object.keys(args).length && { args }),
+      ...(write.clauses === 'any' && { clauses: 'any' }),
+      ...(toolNameOk(write.content) && { content: write.content }),
+      ...(checkFollow(write.follow) && { follow: checkFollow(write.follow) }),
+    })
   }
   if (writes.length) out.writes = writes
   return out
@@ -516,19 +545,35 @@ export function checkWriteParts(raw) {
  * issues"), whose tool the agent may use: { write, tool } or null.
  */
 export function matchWrite(recipe, request, writableNames) {
-  const clauses = changeClauses(String(request || '').slice(0, 1000))
+  const text = String(request || '').slice(0, 1000)
+  const asking = changeClauses(text)
+  const every = requestClauses(text)
+  // Writes tried on every clause (clauses 'any') name what they make: the one whose words come first
+  // in the request wins ("a deck about a site redesign" is a deck, not a webpage).
+  let best = null
   for (const write of Array.isArray(recipe?.writes) ? recipe.writes : []) {
-    const ok = write.keywords.some((pattern) => {
+    const clauses = write.clauses === 'any' ? every : asking
+    let end = Infinity
+    for (const pattern of write.keywords) {
+      let re
       try {
-        const re = new RegExp(pattern, 'i')
-        return clauses.some((clause) => re.test(clause))
+        re = new RegExp(pattern, 'i')
       } catch {
-        return false
+        continue
       }
-    })
-    if (!ok) continue
+      for (const clause of clauses) {
+        const found = re.exec(clause)
+        if (found) end = Math.min(end, found.index + found[0].length)
+      }
+    }
+    if (end === Infinity) continue
     const tool = stepTool(write, writableNames)
-    if (tool) return { write, tool }
+    if (!tool) continue
+    if (write.clauses !== 'any') {
+      if (!best) return { write, tool }
+      continue
+    }
+    if (!best || end < best.end) best = { write, tool, end }
   }
-  return null
+  return best ? { write: best.write, tool: best.tool } : null
 }

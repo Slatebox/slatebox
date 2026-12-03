@@ -134,6 +134,7 @@ export const MONOGRAMS = Object.freeze({
   whimsical: Object.freeze({ title: 'Whimsical', reason: 'whimsical.com/brand redirects in a loop and whimsical.com/brand-assets needs a Whimsical login (checked 2026-11-30).' }),
   pipedrive: Object.freeze({ title: 'Pipedrive', reason: `Not in Simple Icons. ${NO_KIT('pipedrive.com/en/brand, /media-kit and /about/press answer 404')}` }),
   apollo: Object.freeze({ title: 'Apollo.io', reason: NO_KIT('apollo.io/brand, /press, /media-kit and /brand-guidelines answer 404') }),
+  gamma: Object.freeze({ title: 'Gamma', reason: 'Not in Simple Icons; gamma.app/brand refuses automated visits, so whether Gamma publishes a brand kit could not be checked (2026-12-02).', ask: 'https://gamma.app/brand' }),
   bolt: Object.freeze({ title: 'Bolt', reason: 'Not in Simple Icons; bolt.new/~/brand is a Bolt project page, not a brand kit, and Bolt publishes no logo files (checked 2026-11-30).' }),
   // Agents (slatebox.com's app builders): their makers allow their logos only with permission
   claude: Object.freeze({ title: 'Claude', reason: 'Anthropic\'s trademark guidelines (anthropic.com/legal/trademark-guidelines) allow its marks only as it permits, in materials it approves first.', ask: 'https://www.anthropic.com/legal/trademark-guidelines' }),

@@ -177,7 +177,10 @@ export const APPS_DOC = 'https://github.com/Slatebox/slatebox/blob/main/docs/int
 const visuallyHidden = { position: 'absolute', width: '1px', height: '1px', p: 0, m: '-1px', overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap', border: 0 }
 // The built-in cards, when the gallery could not be loaded: a vendor that needs a registered app is
 // never offered blind (its app may not be set up here), only named as not set up.
-export const fallbackGallery = () => ({ cards: GALLERY.filter((c) => !c.needsApp), notSetUp: GALLERY.filter((c) => c.needsApp) })
+// A card its vendor approved for Slatebox Cloud's addresses only (card.origins) is offered there alone.
+const hereOrigin = () => (typeof window !== 'undefined' && window.location ? window.location.origin : null)
+const readyHere = (c) => !c.needsApp && (!Array.isArray(c.origins) || c.origins.includes(hereOrigin()))
+export const fallbackGallery = () => ({ cards: GALLERY.filter(readyHere), notSetUp: GALLERY.filter((c) => !readyHere(c)) })
 
 // The two ways in, and the one line each says about itself.
 export const CONNECT_TABS = Object.freeze([

@@ -39,6 +39,8 @@ export const CARD_LOGOS = Object.freeze({
 const NEUTRAL_IDS = [
   'slack', 'microsoft365', 'microsoftlearn', 'adobefirefly', 'salesforce', 'coda', 'deepwiki', 'context7', 'jina', 'granola', 'monday',
   'whimsical', 'pipedrive', 'apollo', 'typeform',
+  // 2026-12-02: Gamma (back in the gallery once Gamma approved Slatebox's sign-in)
+  'gamma',
   // reviewed 2026-11-30: Google allows only the Drive logo to show an integration; Atlassian allows its
   // logos in partners' marketing, not in a product; Zoom, Box, Zapier and Wix are wordmarks in Simple Icons
   'gmail', 'googlecalendar', 'googledocs', 'googlesheets', 'googlechat', 'atlassian', 'trello', 'zoom', 'box', 'zapier', 'wix',

@@ -391,6 +391,10 @@ export function InvitedAgentControls({ agentId, shareId, canEdit = false, paused
     }
   }
   const remove = () => Meteor.callAsync('connectors.disconnect', { connectionId: c._id }).catch((e) => setNote(errorText(e)))
+  const changeSees = (sees) => {
+    setNote('')
+    return Meteor.callAsync('connectors.setActing', { connectionId: c._id, sees }).catch((e) => setNote(errorText(e)))
+  }
   const askInChat = () => {
     setChatOpen(true)
     setChatWith({ agentId: c.agentId, nonce: Date.now() })
@@ -403,6 +407,15 @@ export function InvitedAgentControls({ agentId, shareId, canEdit = false, paused
         {/* Invited before it left the gallery: it still works; the chip says why it is not listed. */}
         {!card && c.retired && <Typography variant="body2" data-agent-retired="">No longer in the gallery: {c.retired}</Typography>}
         {c.mine && <Typography variant="caption" color="text.secondary" component="div">{seesText(c.contextLevel)}</Typography>}
+        {/* What it may see here, its inviter's choice (the walkthrough's, changed later). */}
+        {c.mine && (
+          <TextField select size="small" label="It may see" value={c.contextLevel || 'request'} sx={{ mt: 1, minWidth: 240 }} inputProps={{ 'data-agent-sees': '' }}
+            onChange={(e) => changeSees(e.target.value)}>
+            <MenuItem value="request">Only what I ask</MenuItem>
+            <MenuItem value="selection">What I ask, and the notes I select</MenuItem>
+            <MenuItem value="slate">What I ask, and every note on this slate</MenuItem>
+          </TextField>
+        )}
         {c.mine && c.status === 'active' && (
           <>
             <Typography variant="caption" color="text.secondary" component="div" sx={{ mt: 0.5 }}>

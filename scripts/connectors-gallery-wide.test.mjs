@@ -24,7 +24,7 @@ const VENDOR = {
   gitlab: 'gitlab.com', vercel: 'vercel.com', netlify: 'netlify.app', supabase: 'supabase.com', neon: 'neon.tech', cloudflare: 'cloudflare.com',
   datadog: ['datadoghq.com', 'datadoghq.eu'], pagerduty: 'pagerduty.com', postman: 'postman.com', replit: ['replit.com', 'replit-mcp.com'], lovable: 'lovable.dev', v0: 'v0.app',
   miroboard: 'miro.com', canva: 'canva.com', lucid: 'lucid.app', whimsical: 'whimsical.com', webflow: 'webflow.com', framer: 'framer.com',
-  pitch: 'pitch.com', wix: 'wix.com', adobefirefly: 'adobe.io',
+  gamma: 'gamma.app', pitch: 'pitch.com', wix: 'wix.com', adobefirefly: 'adobe.io',
   microsoft365: 'cloud.microsoft', gmail: 'googleapis.com', googlecalendar: 'googleapis.com', googledocs: 'googleapis.com',
   googlesheets: 'googleapis.com', googlechat: 'googleapis.com', dropbox: 'dropbox.com', dropboxdash: 'dropbox.com', box: 'box.com', zoom: 'zoom.us', calendly: 'calendly.com',
   todoist: 'todoist.net', coda: ['superhuman.com', 'coda.io'], make: 'make.com', salesforce: 'salesforce.com', typeform: ['typeform.com', 'typeform.eu'], attio: 'attio.com',
@@ -41,6 +41,11 @@ const VERIFIED = {
   googlechat: ['list_messages', 'search_messages', 'search_conversations', 'send_message'],
   microsoftlearn: ['microsoft_docs_search', 'microsoft_code_sample_search', 'microsoft_docs_fetch'],
   cloudflaredocs: ['search_cloudflare_documentation', 'migrate_pages_to_workers_guide'],
+  // Gamma's published list (developers.gamma.app/mcp/mcp-tools-reference, read 2026-12-02)
+  gamma: ['generate', 'generate_multi_page_gamma', 'generate_from_template', 'get_generation_status', 'generate_image', 'get_image_generation_status',
+    'export_gamma', 'get_export_status', 'duplicate_gamma', 'edit_gamma', 'get_edit_status', 'move_gamma', 'rename_gamma', 'get_gammas', 'search_gammas',
+    'search_templates', 'read_gamma', 'get_gamma_outline', 'get_gamma_comments', 'get_themes', 'get_folders', 'feedback', 'get_gamma_analytics',
+    'get_gamma_card_analytics', 'get_gamma_viewer_analytics', 'get_gamma_viewer_detail_analytics'],
   lovable: ['get_me', 'list_workspaces', 'get_workspace', 'list_projects', 'get_project', 'create_project', 'deploy_project', 'remix_project', 'set_project_visibility',
     'set_folder_visibility', 'move_projects_to_folder', 'list_template_projects', 'list_design_systems', 'send_message', 'get_message', 'respond_to_approval', 'list_messages',
     'create_draft', 'list_drafts', 'get_draft', 'rename_draft', 'accept_draft', 'reject_draft'],
@@ -154,10 +159,15 @@ test('addresses that moved or have regional twins are the same card; the old Atl
   assert.equal(cardFor('https://mcp.eu.pagerduty.com/mcp').id, 'pagerduty')
   assert.equal(cardFor('https://api.typeform.eu/mcp').id, 'typeform')
   // Servers whose vendor approves each client first are not offered, and say why, at every address (Intercom's EU one too).
-  for (const url of ['https://mcp.figma.com/mcp', 'https://mcp.adobeaemcloud.com/adobe/mcp/aem', 'https://mcp.gamma.app/mcp', 'https://mcp.intercom.com/mcp', 'https://mcp.eu.intercom.com/mcp', 'https://mcp.squareup.com/mcp']) {
+  for (const url of ['https://mcp.figma.com/mcp', 'https://mcp.adobeaemcloud.com/adobe/mcp/aem', 'https://mcp.intercom.com/mcp', 'https://mcp.eu.intercom.com/mcp', 'https://mcp.squareup.com/mcp']) {
     assert.equal(cardFor(url), null, url)
     assert.match(retiredFor(url).why, /approved|catalog/, url)
   }
+  // Gamma approved Slatebox (2026-12-02) for Slatebox Cloud's two addresses only: listed, not retired,
+  // and offered on those origins alone (a self-hosted install's address is not on Gamma's list).
+  assert.equal(cardFor('https://mcp.gamma.app/mcp').id, 'gamma')
+  assert.equal(retiredFor('https://mcp.gamma.app/mcp'), null)
+  assert.deepEqual(GALLERY.find((c) => c.id === 'gamma').origins, ['https://app.slatebox.com', 'https://test.slatebox.com'])
   // Miro's resource keeps its trailing slash; the stored address is the canonical one.
   assert.equal(canonicalAddress(GALLERY.find((c) => c.id === 'miroboard').url), 'https://mcp.miro.com')
   assert.equal(cardFor('https://mcp.miro.com').id, 'miroboard')
@@ -175,7 +185,7 @@ test('a look-around is fixed lookups only: no planner, at most a few steps, noth
 
 test('a card\'s example ask runs one of its known asks (unless it asks for a change), and a broad ask never catches a request for a change', () => {
   // the example asks that are changes, or that only the planner answers well
-  const planned = ['cloudflare', 'lovable', 'v0', 'wix']
+  const planned = ['cloudflare', 'lovable', 'v0', 'wix', 'gamma']
   for (const card of INVITE_CARDS) {
     const recipe = checkAgentPlan(card.recipe)
     if (!recipe.intents.length || planned.includes(card.id)) continue
@@ -195,4 +205,7 @@ test('a card\'s example ask runs one of its known asks (unless it asks for a cha
   assert.equal(ask('hubspot', 'Update the Acme contact to closed won'), null)
   assert.equal(ask('atlassian', 'Show my open tickets'), 'my-issues')
   assert.equal(ask('sentry', 'What are the top new errors since yesterday\'s release?'), 'issues')
+  // Gamma's example ask is a change (a deck from the slate), never its search
+  assert.equal(ask('gamma', 'Turn this slate into a Gamma deck'), null)
+  assert.equal(ask('gamma', 'Find my pricing deck'), 'gammas')
 })

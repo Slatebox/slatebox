@@ -663,6 +663,7 @@ export function startConnectors({ via = null, isUnlocked = () => true } = {}) {
     signIn,
     probe,
     devOrigins: settings.devOrigins,
+    origin: appOrigin,
     audit: (entry) => console.log('[connectors]', JSON.stringify({ ...entry, at: new Date().toISOString() })),
     gallery,
     integrations: integrationsStore,

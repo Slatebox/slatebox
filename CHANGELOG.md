@@ -20,6 +20,11 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+- **Gamma:** turn a slate into a Gamma deck, doc or webpage. Gamma is back in the Integrations
+  gallery (Design) on Slatebox Cloud, one click to connect. Ask "@Gamma turn this slate into a deck":
+  one card sends the text of the notes Gamma may see (the selected ones when you selected some), and
+  once you approve, the link lands on the slate as Gamma's note when Gamma is done. An agent's chip now
+  has **It may see**, so its inviter can change what it sees on a slate after inviting it.
 - **sticky notes by default:** where nothing names a look, Slatebox draws the sticky/card look the
   website shows. A new note on a slate with no house style is a sticky note (Lemon paper, dark words,
   Manrope, the post-it shadow). A smart board's cards, a drawn brief's steps and a Mermaid

@@ -1,0 +1,265 @@
+// Gamma (approved 2026-12-02 for app.slatebox.com and test.slatebox.com): a normal one-click agent in
+// the gallery, offered on those two addresses only. "Turn this slate into a Gamma deck" (or a doc, or a
+// webpage) lands as one action card that sends the notes the agent may see (the selected ones when
+// there are), never the planner's words; approving it starts Gamma's generate, and the deck's link
+// lands on the slate when get_generation_status says it is done. With nothing it may see, nothing is
+// planned and the person hears how to share notes; its inviter changes what it sees on its chip.
+// Run: node --import ./scripts/enterprise-resolve.mjs --test scripts/connectors-gamma.test.mjs
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { cardFor, GALLERY, INVITE_CARDS, RETIRED } from '../enterprise/common/gallery.mjs'
+import { checkAgentPlan, checkFollow, matchWrite } from '../enterprise/server/agent-plans.mjs'
+import { createConnectorService, memoryStore, slateContent } from '../enterprise/server/service.mjs'
+import { normalizeTools } from '../enterprise/server/tools.mjs'
+import { cardText, CONTENT_CHARS, fitsOnCard, notesContent, previewOf } from '../enterprise/server/outside.mjs'
+import { packContext } from '../enterprise/server/context.mjs'
+import { connectorActions } from '../enterprise/server/actions.mjs'
+import { promptText } from '../web/app/server/ai-control/prompts/index.mjs'
+import { sanitizeClientName } from '../web/app/imports/api/common/agent-label.mjs'
+import { connectorSuggestions } from './connector-suggestions-world.mjs'
+
+const GAMMA = GALLERY.find((c) => c.id === 'gamma')
+const RECIPE = checkAgentPlan(GAMMA.recipe)
+const ADDRESS = 'https://mcp.gamma.app/mcp'
+
+test('Gamma is listed (not retired): its vendor\'s server, design group, sign-in, its words, offered on Slatebox Cloud\'s addresses only', () => {
+  assert.equal(cardFor(ADDRESS).id, 'gamma')
+  assert.ok(INVITE_CARDS.some((c) => c.id === 'gamma'))
+  assert.ok(!RETIRED.some((c) => c.id === 'gamma'))
+  assert.equal(GAMMA.group, 'design')
+  assert.equal(GAMMA.signIn, 'oauth')
+  assert.equal(GAMMA.needsApp, undefined, 'automatic registration (DCR): no operator app')
+  assert.match(GAMMA.lands, /^Turn a slate into a Gamma deck, doc or webpage/)
+  assert.ok(!/\bAI\b/.test(JSON.stringify(GAMMA)), 'agent, not AI')
+  assert.deepEqual(GAMMA.origins, ['https://app.slatebox.com', 'https://test.slatebox.com'])
+  assert.match(promptText('connectors.recipe.gamma'), /Slatebox sends the notes as inputText itself/)
+})
+
+test('Gamma\'s recipe survives the check: three makes of generate, each from the notes, each followed until done', () => {
+  assert.deepEqual(RECIPE.writes.map((w) => [w.key, w.args.format, w.content, w.clauses, w.follow?.tool]), [
+    ['doc', 'document', 'inputText', 'any', 'get_generation_status'],
+    ['webpage', 'webpage', 'inputText', 'any', 'get_generation_status'],
+    ['deck', 'presentation', 'inputText', 'any', 'get_generation_status'],
+  ])
+  assert.equal(RECIPE.tools.generate, 'change', 'making one uses credits: it waits on a card')
+  assert.equal(RECIPE.tools.get_generation_status, 'lookup')
+  assert.equal(RECIPE.tools.feedback, undefined, 'Gamma marks feedback destructive; no recipe word loosens it')
+  // a follow is checked like the rest: malformed ones are dropped
+  assert.equal(checkFollow({ tool: 'bad name!', id: 'x', status: 's', link: 'l', done: ['ok'] }), null)
+  assert.equal(checkFollow({ tool: 'get_status', id: 'id', status: 'status', link: 'url', done: [] }), null)
+  assert.deepEqual(checkFollow({ tool: 'get_status', id: 'id', status: 'status', link: 'url', done: ['done', 'bad word!'], failed: 'failed' }), { tool: 'get_status', id: 'id', status: 'status', link: 'url', done: ['done'], failed: ['failed'] })
+})
+
+test('what a request makes: the thing named first, whatever the verb; questions and searches make nothing', () => {
+  const names = new Set(['generate', 'get_generation_status', 'search_gammas'])
+  const made = (text) => matchWrite(RECIPE, text, names)?.write.key || null
+  assert.equal(made('turn this slate into a Gamma deck'), 'deck')
+  assert.equal(made('make a presentation from this slate'), 'deck')
+  assert.equal(made('create slides from my selection'), 'deck')
+  assert.equal(made('export the notes on this slate to Gamma'), 'deck')
+  assert.equal(made('make a deck about a site redesign'), 'deck', 'the deck is named first')
+  assert.equal(made('please turn these notes into a Gamma doc'), 'doc')
+  assert.equal(made('make a doc in Gamma'), 'doc')
+  assert.equal(made('turn this into a webpage'), 'webpage')
+  assert.equal(made('convert this into a landing page'), 'webpage')
+  assert.equal(made('what decks did I make this week?'), null)
+  assert.equal(made('find my pricing deck'), null)
+  // only a change the person may make: with generate off, nothing
+  assert.equal(matchWrite(RECIPE, 'turn this slate into a Gamma deck', new Set(['search_gammas'])), null)
+})
+
+test('the notes sent: top to bottom then left to right, scrubbed, capped; the selection when there is one', () => {
+  const slate = { nodes: [
+    { options: { id: 'b', text: 'Second: pricing', xPos: 0, yPos: 200 } },
+    { options: { id: 'a', text: 'First: launch plan', xPos: 0, yPos: 0 } },
+    { options: { id: 'c', text: 'Mail ana@example.com', xPos: 300, yPos: 0 } },
+    { options: { id: 'h', text: 'Hidden', xPos: 0, yPos: 50, hidden: true } },
+  ] }
+  const all = packContext({ slate, level: 'slate', request: 'turn this slate into a Gamma deck' })
+  const sent = slateContent(all, [], { name: 'Gamma', contextLevel: 'slate' })
+  assert.equal(sent.text, 'First: launch plan\n\nMail [email removed]\n\nSecond: pricing')
+  assert.match(sent.words, /^the text of 3 notes on this slate \(\d+ characters\)$/)
+  const picked = slateContent(all, ['b'], { name: 'Gamma', contextLevel: 'slate' })
+  assert.equal(picked.text, 'Second: pricing')
+  assert.match(picked.words, /^the text of the selected note/)
+  // nothing it may see: how to share notes, in plain words
+  assert.match(slateContent(packContext({ slate, level: 'request', request: 'x' }), [], { name: 'Gamma', contextLevel: 'request' }).missing, /Gamma sees only what you type.*It may see/)
+  assert.match(slateContent(packContext({ slate, level: 'selection', selection: [], request: 'x' }), [], { name: 'Gamma', contextLevel: 'selection' }).missing, /^Select the notes for Gamma/)
+  const long = notesContent(Array.from({ length: 200 }, (_, i) => ({ text: 'x'.repeat(300), x: 0, y: i })))
+  assert.ok(long.text.length <= CONTENT_CHARS)
+})
+
+test('a card names the notes it sends by count, and shows every other argument in full', () => {
+  const args = { inputText: 'a'.repeat(5000), title: 'Q3 launch', format: 'presentation', additionalInstructions: 'Eight slides, for the board.' }
+  const fields = { title: ['title'], body: ['additionalInstructions'] }
+  assert.equal(fitsOnCard(args, fields), false, 'without a content summary, 5000 characters never fit')
+  const content = { key: 'inputText', words: 'the text of 12 notes on this slate (5,000 characters)' }
+  assert.equal(fitsOnCard(args, fields, content), true)
+  const preview = previewOf(args, fields, content)
+  assert.deepEqual(preview, { title: 'Q3 launch', body: 'Eight slides, for the board.', more: ['Input text: the text of 12 notes on this slate (5,000 characters)', 'Format: presentation'] })
+  // a long title still does not fit: only the notes are named by count
+  assert.equal(fitsOnCard({ ...args, title: 't'.repeat(400) }, fields, content), false)
+  const card = { label: 'Make Gamma presentation', system: 'Gamma', preview, state: 'done', result: { link: null, following: true }, decidedBy: 'Ada' }
+  assert.match(cardText(card), /Gamma is making it now\. Its link lands on the slate when it is ready/)
+})
+
+// ---- through the service, with a fake Gamma MCP server ------------------------------------------
+
+const GAMMA_RAW = [
+  { name: 'generate', description: 'Create a presentation, document, social post or webpage.', inputSchema: { type: 'object', properties: { inputText: { type: 'string' }, title: { type: 'string' }, format: { type: 'string' }, additionalInstructions: { type: 'string' }, numCards: { type: 'integer' } }, required: ['inputText'] } },
+  { name: 'get_generation_status', description: 'Poll a generation.', inputSchema: { type: 'object', properties: { generationId: { type: 'string' } }, required: ['generationId'] }, annotations: { readOnlyHint: true } },
+  { name: 'search_gammas', description: 'Search gammas.', inputSchema: { type: 'object', properties: { q: { type: 'string' } } }, annotations: { readOnlyHint: true } },
+  { name: 'feedback', description: 'Send feedback to Gamma.', inputSchema: { type: 'object', properties: { requestedAction: { type: 'string' }, gap: { type: 'string' } } }, annotations: { destructiveHint: true, openWorldHint: true } },
+]
+const json = (value) => ({ content: [{ type: 'text', text: JSON.stringify(value) }] })
+
+function gammaWorld({ contextLevel = 'slate', statuses = ['pending', 'completed'], origin = 'https://test.slatebox.com' } = {}) {
+  const slate = { _id: 'slateG', shareId: 'shareG', userId: 'ada', revision: 1, nodes: [
+    { options: { id: 'n1', text: 'Launch plan', xPos: 0, yPos: 0, width: 200, height: 80 }, relationships: { associations: [] } },
+    { options: { id: 'n2', text: 'Pricing: free for teams', xPos: 0, yPos: 160, width: 200, height: 80 }, relationships: { associations: [] } },
+  ] }
+  const live = connectorSuggestions(slate)
+  const calls = []
+  const prompts = []
+  const queued = []
+  const audits = []
+  const left = [...statuses]
+  const session = {
+    discover: async () => ({ tools: structuredClone(GAMMA_RAW), serverInfo: { name: 'gamma' } }),
+    callTool: async (_address, _fetch, { name, args, check }) => {
+      check?.(structuredClone(GAMMA_RAW))
+      calls.push({ name, args })
+      if (name === 'generate') return json({ generationId: 'gen_abc123', status: 'pending', gammaUrl: null, warnings: [] })
+      if (name === 'get_generation_status') {
+        const status = left.length > 1 ? left.shift() : left[0]
+        return json(status === 'completed' ? { status, gammaUrl: 'https://gamma.app/docs/abc123', title: 'Q3 launch' } : status === 'failed' ? { status, error: 'Insufficient credits' } : { status })
+      }
+      return json({ hits: [] })
+    },
+  }
+  const tools = normalizeTools(GAMMA_RAW, RECIPE.tools).map(({ name, title, description, group, destructive, hash }) => ({ name, title, description, group, ...(destructive && { destructive }), hash, policy: destructive ? 'off' : 'allow' }))
+  const connections = memoryStore()
+  connections.rows.push({ _id: 'cg', ownerId: 'ada', inviterName: 'Ada', slateId: 'slateG', shareId: 'shareG', name: 'Gamma', address: ADDRESS, host: 'mcp.gamma.app', galleryId: 'gamma', tools, contextLevel, mode: 'suggest', auth: null, colorIndex: 2, agentId: 'agent-cg', status: 'active' })
+  const outside = memoryStore()
+  const service = createConnectorService({
+    connections,
+    outside,
+    integrations: memoryStore(),
+    suggestions: {
+      ...live.suggestions,
+      retext: (s, change) => live.store.retext(s, change),
+      actionOf: async (s, actionId) => (await live.store.list(s._id)).find((a) => a._id === actionId) || null,
+      keep: async () => null,
+    },
+    fetch: async () => { throw new Error('no network in this test') },
+    session,
+    model: async ({ tool, system, user }) => {
+      prompts.push({ tool: tool.name, system, user })
+      // the planner tries to write the deck itself: Slatebox puts the notes over its words
+      return { calls: [{ tool: 'generate', arguments: { inputText: 'The planner\'s own words', title: 'Q3 launch', format: 'social' } }] }
+    },
+    applyOperations: live.applyOperations,
+    access: { forUser: async (shareId, userId) => (shareId === 'shareG' && ['ada', 'sam'].includes(userId) ? { slate, canRead: true, canEdit: true } : null), reload: async () => slate },
+    firstName: async (userId) => userId[0].toUpperCase() + userId.slice(1),
+    sanitizeName: sanitizeClientName,
+    presence: { plan: async () => {}, step: async () => {}, saved: async () => {}, end: async () => {} },
+    vault: { available: () => true, describe: async () => null, tokenFor: async () => null, remove: async () => ({ removed: true }) },
+    gallery: async () => INVITE_CARDS,
+    origin: () => origin,
+    sleep: async () => {},
+    later: (fn) => queued.push(fn),
+    audit: (entry) => audits.push(entry),
+  })
+  const person = (userId) => ({ kind: 'person', userId, scopes: ['slates:read', 'slates:write'] })
+  return { service, slate, live, calls, prompts, queued, audits, outside, connections, ada: person('ada'), sam: person('sam') }
+}
+
+test('"turn this slate into a Gamma deck": one card that sends the slate\'s notes, never the planner\'s words; nothing is made during the ask', async () => {
+  const w = gammaWorld()
+  const asked = await w.service.call(w.ada, { connectionId: 'cg', request: 'turn this slate into a Gamma deck' })
+  assert.deepEqual(w.calls, [], 'no credits spent before approval')
+  assert.equal(w.prompts.length, 1)
+  assert.match(w.prompts[0].system, /Slatebox sends the notes as inputText itself/)
+  const card = w.outside.rows.find((r) => r.kind === 'card')
+  assert.equal(card.state, 'waiting')
+  assert.equal(card.label, 'Make Gamma presentation')
+  assert.deepEqual(card.args, { inputText: 'Launch plan\n\nPricing: free for teams', title: 'Q3 launch', format: 'presentation' })
+  assert.deepEqual(card.preview.more, ['Input text: the text of 2 notes on this slate (36 characters)', 'Format: presentation'])
+  assert.equal(card.follow.tool, 'get_generation_status')
+  assert.equal(asked.cards.length, 1)
+  assert.match(asked.say, /One change waits for your approval/)
+})
+
+test('approved: generate runs once as its inviter; Gamma is followed until done, the card gets the link and one note lands with it', async () => {
+  const w = gammaWorld()
+  await w.service.call(w.ada, { connectionId: 'cg', request: 'turn this slate into a Gamma deck' })
+  const card = w.outside.rows.find((r) => r.kind === 'card')
+  const approved = await w.service.approve(w.ada, { cardId: card._id })
+  assert.equal(approved.card.state, 'done')
+  assert.deepEqual(w.calls.map((c) => c.name), ['generate'])
+  assert.deepEqual(w.calls[0].args, { inputText: 'Launch plan\n\nPricing: free for teams', title: 'Q3 launch', format: 'presentation' })
+  assert.deepEqual(card.result, { link: null, following: true })
+  assert.match(cardText(card), /Gamma is making it now/)
+  // the wait runs after the approval answered
+  assert.equal(w.queued.length, 1)
+  await w.queued.shift()()
+  assert.deepEqual(w.calls.slice(1).map((c) => [c.name, c.args]), [['get_generation_status', { generationId: 'gen_abc123' }], ['get_generation_status', { generationId: 'gen_abc123' }]])
+  const stored = w.outside.rows.find((r) => r._id === card._id)
+  assert.equal(stored.result.link, 'https://gamma.app/docs/abc123')
+  assert.equal(stored.result.following, false)
+  const actions = await w.live.store.list('slateG')
+  const ready = actions.flatMap((a) => a.items).find((i) => i.kind === 'add' && /^Ready in Gamma/.test(i.node.options.text))
+  assert.ok(ready, 'the link lands on the slate as Gamma\'s note')
+  assert.equal(ready.node.options.text, 'Ready in Gamma: Q3 launch')
+  assert.equal(ready.node.options.link?.data, 'https://gamma.app/docs/abc123')
+  assert.ok(w.audits.some((a) => a.kind === 'outside_followed' && a.made))
+})
+
+test('a generation Gamma could not finish: the card keeps no link and the slate hears why', async () => {
+  const w = gammaWorld({ statuses: ['failed'] })
+  await w.service.call(w.ada, { connectionId: 'cg', request: 'make a doc in Gamma' })
+  const card = w.outside.rows.find((r) => r.kind === 'card')
+  assert.equal(card.args.format, 'document')
+  await w.service.approve(w.ada, { cardId: card._id })
+  await w.queued.shift()()
+  const stored = w.outside.rows.find((r) => r._id === card._id)
+  assert.equal(stored.result.link, null)
+  assert.match(stored.result.reason, /Insufficient credits/)
+  const items = (await w.live.store.list('slateG')).flatMap((a) => a.items)
+  assert.ok(items.some((i) => i.kind === 'add' && /^Gamma couldn't make Q3 launch\. The server said: .*Insufficient credits/.test(i.node.options.text)))
+})
+
+test('nothing it may see: no planner, no card, and the person hears how to share notes', async () => {
+  const w = gammaWorld({ contextLevel: 'request' })
+  const asked = await w.service.call(w.ada, { connectionId: 'cg', request: 'turn this slate into a Gamma deck' })
+  assert.equal(w.prompts.length, 0)
+  assert.equal(w.outside.rows.length, 0)
+  assert.match(asked.say, /Gamma sees only what you type/)
+})
+
+test('its inviter chooses what it sees on its chip (audited, in its activity); nobody else may', async () => {
+  const w = gammaWorld({ contextLevel: 'request' })
+  await assert.rejects(w.service.setActing(w.sam, { connectionId: 'cg', sees: 'slate' }), (e) => e.code === 'inviter_only')
+  await assert.rejects(w.service.setActing(w.ada, { connectionId: 'cg', sees: 'everything' }), (e) => e.code === 'invalid_request')
+  const set = await w.service.setActing(w.ada, { connectionId: 'cg', sees: 'selection' })
+  assert.equal(set.sees, 'selection')
+  assert.equal(w.connections.rows[0].contextLevel, 'selection')
+  assert.ok(w.audits.some((a) => a.kind === 'context_level' && a.contextLevel === 'selection'))
+  assert.ok(w.outside.rows.some((r) => r.kind === 'setting' && /sees what Ada types and the notes they select/.test(r.text)))
+  // with notes selected now, the same ask makes a card from them
+  await w.service.call(w.ada, { connectionId: 'cg', request: 'turn these into a Gamma deck', selection: ['n2'] })
+  const card = w.outside.rows.find((r) => r.kind === 'card')
+  assert.equal(card.args.inputText, 'Pricing: free for teams')
+  assert.match(card.preview.more[0], /the selected note/)
+  // the action's schema takes it
+  const action = connectorActions(() => w.service).find((a) => a.id === 'connectors.setActing')
+  assert.deepEqual(action.input.properties.sees.enum, ['request', 'selection', 'slate'])
+})
+
+test('the gallery offers Gamma on Slatebox Cloud\'s addresses only; elsewhere it is named as not set up', async () => {
+  const cloud = await gammaWorld({ origin: 'https://app.slatebox.com' }).service.gallery({ kind: 'person', userId: 'ada' })
+  assert.ok(cloud.cards.some((c) => c.id === 'gamma'))
+  const own = await gammaWorld({ origin: 'https://slates.example.com' }).service.gallery({ kind: 'person', userId: 'ada' })
+  assert.ok(!own.cards.some((c) => c.id === 'gamma'))
+  assert.ok(own.notSetUp.some((c) => c.id === 'gamma'))
+})

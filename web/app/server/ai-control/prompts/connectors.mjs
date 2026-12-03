@@ -475,7 +475,7 @@ export default definePrompts([
     slot: 'recipeGamma',
     title: "Invited agents: what to know about Gamma",
     // Appended to connectors.plan.system for an agent invited from its gallery card.
-    body: "For Gamma: list or search gammas with the request's words; making one uses the person's credits, so make one only when the request asks.",
+    body: "For Gamma: list or search gammas with the request's words. To make a presentation, document or webpage, Slatebox sends the notes as inputText itself: give a short title from the request and, only when the request says how (length, tone, audience, language), additionalInstructions in one plain sentence. Making one uses the person's Gamma credits, so make one only when the request asks.",
   },
   {
     id: 'connectors.recipe.pitch',
