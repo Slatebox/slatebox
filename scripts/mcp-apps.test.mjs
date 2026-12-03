@@ -67,6 +67,23 @@ test("the picture keeps each note's box, words, shape and colors, and nothing a 
   for (const leak of ["pictures.test", "link.test", "evil.test", "secret", "javascript"]) assert.equal(text.includes(leak), false, leak);
 });
 
+test("a line's pinned ends and curviness come through as numbers from 0 to 1, and nothing else", () => {
+  const slate = {
+    options: {},
+    nodes: [
+      { options: { id: "a", xPos: 0, yPos: 0, width: 100, height: 50 }, relationships: { associations: [
+        { id: "a-b", parentId: "a", childId: "b", sourceAnchor: { x: 1, y: 0.5 }, targetAnchor: { x: -3, y: "0.5", z: "url(x)" }, lineCurviness: 0.4 },
+        { id: "a-c", parentId: "a", childId: "c", sourceAnchor: "right", targetAnchor: { x: "javascript:1", y: 0 } },
+      ] } },
+      { options: { id: "b", xPos: 300, yPos: 0, width: 100, height: 50 } },
+      { options: { id: "c", xPos: 0, yPos: 300, width: 100, height: 50 } },
+    ],
+  };
+  const [ab, ac] = slateViewModel(slate).lines;
+  assert.deepEqual([ab.fromAnchor, ab.toAnchor, ab.curviness], [{ x: 1, y: 0.5 }, { x: 0, y: 0.5 }, 0.4]);
+  assert.deepEqual([ac.fromAnchor, ac.toAnchor, ac.curviness], [null, null, null]);
+});
+
 test("colors: hex, rgb()/hsl() and color words only", () => {
   for (const ok of ["#fff", "#A1B2C3", "#a1b2c3d4", "rgb(1,2,3)", "rgba(1, 2, 3, 0.5)", "hsl(120 50% 50%)", "Tomato", "transparent"])
     assert.ok(safeColor(ok), ok);

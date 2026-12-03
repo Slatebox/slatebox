@@ -137,6 +137,11 @@ function shapeOf(options) {
   return 'custom'
 }
 
+const anchorOf = (anchor) =>
+  anchor && typeof anchor === 'object' && Number.isFinite(Number(anchor.x)) && Number.isFinite(Number(anchor.y))
+    ? { x: num(anchor.x, 0.5, 0, 1), y: num(anchor.y, 0.5, 0, 1) }
+    : null
+
 function dashOf(style) {
   return style === 'dashed' || style === 'dotted' ? style : null
 }
@@ -204,6 +209,10 @@ export function slateViewModel(slate) {
         arrowStart: a.showParentArrow === true,
         straight: a.isStraightLine === true || a.lineType === 'straight' || a.lineType === 'linear',
         label: a.label ? text(a.label, 200) : null,
+        // An end pinned to a spot on its note's edge (x and y from 0 to 1 across the note), as the canvas keeps it.
+        curviness: a.lineCurviness === undefined || a.lineCurviness === null ? null : num(a.lineCurviness, 0.3, 0, 1),
+        fromAnchor: anchorOf(a.sourceAnchor),
+        toAnchor: anchorOf(a.targetAnchor),
       })
     }
   }

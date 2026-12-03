@@ -192,7 +192,12 @@ const routes = (drawing) => drawing.lines.filter((l) => l.fromEnd || l.toEnd).ma
 test('a line back over another runs round a side: the site flowchart\'s "not yet", the subgraphs\' "reports to"', () => {
   assert.deepEqual(routes(clean('flowchart', SITE_EXAMPLES.flowchart)), ['review->plan right/right'])
   assert.deepEqual(routes(clean('frames', SITE_EXAMPLES.frames)), ['b1->inner right/right'])
-  assert.deepEqual(routes(clean('mindmap', SITE_EXAMPLES.mindmap)), [])
+  // A mind map's lines are its own branches: each runs from the side facing the child to the child's facing side.
+  assert.deepEqual(routes(clean('mindmap', SITE_EXAMPLES.mindmap)), [
+    'root->idea2 right/left', 'idea2->idea3 right/left', 'idea2->idea4 right/left',
+    'root->idea5 left/right', 'idea5->idea6 left/right', 'idea5->idea7 left/right',
+    'root->idea8 left/right', 'idea8->idea9 left/right',
+  ])
   assert.deepEqual(routes(clean('gantt', SITE_EXAMPLES.gantt)), [])
 })
 
@@ -205,6 +210,76 @@ test('across the page the line back runs below; a note in the way sends it round
   const { drawn } = draw('flowchart TD\n  a --> b\n  b --> a')
   const box = drawn.bounds
   assert.ok(box.width > 120, 'the bounds take in the curve beside the notes')
+})
+
+// The mind map an agent draws for "a Q1 launch plan": a root, five branches, three or four leaves each.
+const LAUNCH_MAP = `mindmap
+  root((Q1 Launch Plan))
+    Goals
+      Hit 500 sign-ups
+      Ship v2 onboarding
+      Cut churn to 3%
+    Audience
+      Small product teams
+      Agency leads
+      Indie makers
+    Channels
+      Product Hunt
+      Newsletter
+      LinkedIn posts
+      Partner webinars
+    Milestones
+      Beta in January
+      Launch week Feb 10
+      Retro in March
+    Risks
+      Slipping dates
+      Thin budget
+      Support load`
+
+test('a mind map is drawn on both sides of its root, balanced, clockwise, wider than tall and compact', () => {
+  const { boxes, lines } = clean('launch map', LAUNCH_MAP)
+  const byText = new Map([...boxes.values()].map((b) => [b.text, b]))
+  const mid = (b) => ({ x: b.x + b.width / 2, y: b.y + b.height / 2 })
+  const root = mid(byText.get('Q1 Launch Plan'))
+  const branches = ['Goals', 'Audience', 'Channels', 'Milestones', 'Risks'].map((t) => byText.get(t))
+  const right = branches.filter((b) => mid(b).x > root.x)
+  const left = branches.filter((b) => mid(b).x < root.x)
+  assert.deepEqual(right.map((b) => b.text), ['Goals', 'Audience', 'Channels'])
+  assert.deepEqual(left.map((b) => b.text), ['Milestones', 'Risks'])
+  // Clockwise: the right side top down, the left side bottom up.
+  assert.ok(right.every((b, i) => i === 0 || mid(b).y > mid(right[i - 1]).y))
+  assert.ok(left.every((b, i) => i === 0 || mid(b).y < mid(left[i - 1]).y))
+  // Each leaf on its branch's side, further out, and the root in the middle of both sides.
+  for (const line of lines) {
+    const from = mid(boxes.get(line.from))
+    const to = mid(boxes.get(line.to))
+    assert.equal(Math.sign(to.x - from.x), Math.sign(to.x - root.x) || 1, `${line.from} -> ${line.to}`)
+  }
+  const all = [...boxes.values()]
+  const x1 = Math.min(...all.map((b) => b.x)), x2 = Math.max(...all.map((b) => b.x + b.width))
+  const y1 = Math.min(...all.map((b) => b.y)), y2 = Math.max(...all.map((b) => b.y + b.height))
+  assert.ok(x2 - x1 > (y2 - y1) * 1.3, `wider than tall: ${x2 - x1} x ${y2 - y1}`)
+  // Compact: the old one-sided drawing was about 2,100 x 2,070 for this map; this one is about 1,410 x 980.
+  assert.ok(x2 - x1 < 1600 && y2 - y1 < 1100, `compact: ${x2 - x1} x ${y2 - y1}`)
+  assert.ok(Math.abs((root.y - y1) - (y2 - root.y)) < 80, 'the root sits in the middle')
+})
+
+test('a mind map with one branch keeps it on the right; a large and deep one stays clear', () => {
+  const one = clean('one branch', 'mindmap\n  root((Plan))\n    Only\n      a\n      b')
+  const boxes = [...one.boxes.values()]
+  const root = boxes.find((b) => b.text === 'Plan')
+  assert.ok(boxes.every((b) => b === root || b.x > root.x + root.width))
+  const big = ['mindmap', '  root((Company))']
+  for (let i = 1; i <= 9; i += 1) {
+    big.push(`    Branch ${i} with a longer name`)
+    for (let j = 1; j <= 1 + (i % 4); j += 1) {
+      big.push(`      Leaf ${i}.${j}`)
+      if (j % 2) for (let k = 1; k <= 3; k += 1) big.push(`        Twig ${i}.${j}.${k} of the plan`)
+    }
+  }
+  const drawn = clean('big map', big.join('\n'))
+  assert.ok(drawn.lines.every((l) => (l.fromEnd === 'right' && l.toEnd === 'left') || (l.fromEnd === 'left' && l.toEnd === 'right')))
 })
 
 test('frame titles sit top left, so lines into a frame pass beside them', () => {

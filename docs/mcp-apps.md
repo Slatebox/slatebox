@@ -9,9 +9,14 @@ Both MCP servers serve it the same way: the hosted `/mcp` endpoint and the `slat
 
 ## What a person sees
 
-- The slate's notes and lines, with their shapes, colors and words.
+- The slate's notes and lines, with their shapes, colors and words, on the slate's own canvas: white,
+  or the color the slate chose. The canvas never takes the host's dark theme, so dark words and lines
+  always read.
+- The view opens readable. A slate that fits at a readable size is shown whole. A larger one opens on
+  its center at a readable size: a mind map's root and first branches, or a flow's first steps.
 - **Live** while the view follows edits. It checks for changes every 5 seconds while it is on screen.
 - Drag to move around. Use the buttons, or pinch, to zoom. **Fit** shows the whole slate.
+- **Full screen** opens the view again for the larger size, until the person moves or zooms.
 - **Open in Slatebox** opens the slate at its address. The person signs in there if they need to.
 - Select a note to read it. If the person may edit the slate, **Edit text** changes the note's text.
 - After 15 minutes the view pauses. **Refresh** shows the slate again with a fresh token.
@@ -98,6 +103,8 @@ read.
   access revoked), and the refresh limit shared by two servers.
 - `scripts/mcp-apps-viewer.test.mjs`: in Chromium, a host page frames the view on another origin
   under the CSP the spec has hosts build. It drives the protocol: drawing, live refresh, the token
-  in the header only, CSP blocking, Open in Slatebox, selection and editing.
+  in the header only, CSP blocking, Open in Slatebox, selection and editing. It also opens a
+  22-note mind map at Claude's inline size under a dark host theme: white canvas, words at least
+  about 9px, the root and its branches in view, a fresh view in full screen, and Fit showing all.
 - `packages/slatebox-mcp/test/apps.test.js`: the package serves the same view the same way, and
   takes view tokens out of its exec results.

@@ -161,3 +161,121 @@ window.addEventListener("message", (e) => {
   assert.ok(log.includes("ui/notifications/initialized"));
   assert.ok(log.includes("ui/notifications/size-changed"));
 });
+
+// ---- how a slate reads at the size a host gives the view --------------------------------
+// Claude draws the view inline about 620 wide with a stage about 320 tall; ChatGPT lets it grow to
+// the height it reports; full screen is the window. A slate opens readable (its words at least
+// ~9px on screen, its centre in view), on its own canvas (white, or the slate's own colour), never
+// on the host's dark theme; Fit shows all of it; full screen takes a fresh first view.
+const { applyPlanToJSON } = createRequire(new URL("../web/app/package.json", import.meta.url))("slateboxjs/operations");
+const LAUNCH_MAP = ["mindmap", "  root((Q1 Launch Plan))",
+  "    Goals", "      Hit 500 sign-ups", "      Ship v2 onboarding", "      Cut churn to 3%",
+  "    Audience", "      Small product teams", "      Agency leads", "      Indie makers",
+  "    Channels", "      Product Hunt", "      Newsletter", "      LinkedIn posts", "      Partner webinars",
+  "    Milestones", "      Beta in January", "      Launch week Feb 10", "      Retro in March",
+  "    Risks", "      Slipping dates", "      Thin budget", "      Support load"].join("\n");
+
+async function mindMapSlate() {
+  const { parseMermaid, diagramPlans, importOrigin } = await import("../web/app/imports/api/common/mermaid/index.mjs");
+  const drawn = diagramPlans(parseMermaid(LAUNCH_MAP), { origin: importOrigin([]) });
+  let slate = { shareId: "map", revision: 1, options: { name: "Q1 Launch Plan", mindMapMode: true }, nodes: [] };
+  for (const plan of drawn.plans) slate = applyPlanToJSON(slate, plan, { requireMatches: true }).slate;
+  return slate;
+}
+
+async function showIn(t, browser, picture, { width = 620, height = 402, theme = "dark", dims = { width: 620, maxHeight: 402 } } = {}) {
+  const host = express();
+  host.get("/view.html", (_req, res) => res.type("html").send(SLATE_VIEWER_HTML));
+  const result = {
+    content: [{ type: "text", text: "show_slate: done." }],
+    structuredContent: { status: "completed", result: { shareId: "map", name: picture.name, url: "https://app.slatebox.test/canvas/map", revision: 1, nodeCount: picture.nodes.length, canEdit: false } },
+    isError: false,
+    _meta: { [VIEW_META_KEY]: { picture } },
+  };
+  const ctx = { theme, displayMode: "inline", availableDisplayModes: ["inline", "fullscreen"], containerDimensions: dims, styles: { variables: theme === "dark" ? { "--color-background-secondary": "#1f1e1d", "--color-background-primary": "#262624" } : {} } };
+  host.get("/", (_req, res) => res.type("html").send(`<!doctype html><html><body style="margin:0">
+<iframe id="v" sandbox="allow-scripts allow-same-origin" style="width:${width}px;height:${height}px;border:0;display:block" src="/view.html"></iframe>
+<script>
+const frame = document.getElementById("v");
+const send = (m) => frame.contentWindow.postMessage(m, "*");
+window.send = send;
+window.addEventListener("message", (e) => {
+  const m = e.data;
+  if (m.method === "ui/initialize") send({ jsonrpc: "2.0", id: m.id, result: { protocolVersion: "2026-01-26", hostCapabilities: {}, hostContext: ${JSON.stringify(ctx)} } });
+  if (m.method === "ui/notifications/initialized") send({ jsonrpc: "2.0", method: "ui/notifications/tool-result", params: ${JSON.stringify(result)} });
+});
+</script></body></html>`));
+  const origin = `http://127.0.0.1:${await listen(t, host)}`;
+  const page = await browser.newPage({ viewport: { width: Math.max(width, 1000), height: Math.max(height, 720) } });
+  await page.goto(origin + "/");
+  const frame = await (await page.waitForSelector("#v")).contentFrame();
+  await frame.waitForFunction(() => document.querySelectorAll("#world .note").length > 0);
+  return { page, frame };
+}
+
+// What the person sees: the stage's box, each note's box on screen, and the size its words come out at.
+const seen = (frame) => frame.evaluate(() => {
+  const stage = document.getElementById("stage").getBoundingClientRect();
+  const scale = document.getElementById("world").getCTM().a;
+  const notes = [...document.querySelectorAll("#world .note")].map((g) => {
+    const r = g.getBoundingClientRect();
+    const text = g.querySelector("text");
+    return { text: text ? text.textContent : "", x: r.x, y: r.y, r: r.right, b: r.bottom, px: text ? Number(text.getAttribute("font-size")) * scale : 0 };
+  });
+  const inside = (n) => n.x >= stage.x - 1 && n.r <= stage.right + 1 && n.y >= stage.y - 1 && n.b <= stage.bottom + 1;
+  return { stage: { w: stage.width, h: stage.height }, background: getComputedStyle(document.getElementById("stage")).backgroundColor, ink: getComputedStyle(document.documentElement).getPropertyValue("--sb-canvas-ink").trim(), notes, shown: notes.filter(inside).map((n) => n.text), detail: document.getElementById("detail").textContent };
+});
+
+test("a mind map opens readable at Claude's inline size, on its own white canvas under a dark host; Fit shows all; full screen takes a fresh view", { timeout: 60000 }, async (t) => {
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const { page, frame } = await showIn(t, browser, slateViewModel(await mindMapSlate()));
+  let now = await seen(frame);
+  // The slate's own canvas, not the host's dark one: its dark words and lines read on it.
+  assert.equal(now.background, "rgb(255, 255, 255)");
+  assert.ok(now.stage.w > 600 && now.stage.h > 300 && now.stage.h < 340, JSON.stringify(now.stage));
+  // Readable: every word at least ~9px (it was 2.4px when the whole map was squeezed in).
+  assert.ok(now.notes.every((n) => n.px >= 8.5), now.notes.map((n) => n.px.toFixed(1)).join(","));
+  // The centre of the map is in view: its root and its five branches.
+  for (const name of ["Q1 Launch Plan", "Audience", "Channels", "Milestones", "Risks"]) assert.ok(now.shown.some((s) => s.startsWith(name)), `${name} in view: ${now.shown.join("|")}`);
+  assert.match(now.detail, /Fit to see the whole slate/);
+
+  // Full screen: the host makes the frame larger; the view opens afresh for it, larger still.
+  await page.evaluate(() => { document.getElementById("v").style.width = "1000px"; document.getElementById("v").style.height = "700px"; });
+  await page.evaluate(() => window.send({ jsonrpc: "2.0", method: "ui/notifications/host-context-changed", params: { displayMode: "fullscreen", containerDimensions: { width: 1000, height: 700 } } }));
+  await frame.waitForFunction(() => document.getElementById("stage").getBoundingClientRect().height > 560);
+  await frame.waitForFunction(() => document.querySelectorAll("#world .note").length === 22 && [...document.querySelectorAll("#world .note")].filter((g) => { const r = g.getBoundingClientRect(), s = document.getElementById("stage").getBoundingClientRect(); return r.x >= s.x - 1 && r.right <= s.right + 1 && r.y >= s.y - 1 && r.bottom <= s.bottom + 1; }).length === 22);
+  now = await seen(frame);
+  assert.equal(now.shown.length, 22, "the whole map reads in full screen");
+  assert.ok(now.notes.every((n) => n.px >= 8.5), now.notes.map((n) => n.px.toFixed(1)).join(","));
+  assert.equal(await frame.textContent("#expand"), "Exit full screen");
+
+  // Back inline, then Fit: all 22 notes in the 620 x 320 stage, however small.
+  await page.evaluate(() => { document.getElementById("v").style.width = "620px"; document.getElementById("v").style.height = "402px"; });
+  await page.evaluate(() => window.send({ jsonrpc: "2.0", method: "ui/notifications/host-context-changed", params: { displayMode: "inline", containerDimensions: { width: 620, maxHeight: 402 } } }));
+  await frame.waitForFunction(() => document.getElementById("stage").getBoundingClientRect().height < 340);
+  await frame.click("#fit");
+  now = await seen(frame);
+  assert.equal(now.shown.length, 22, now.shown.join("|"));
+  assert.match(now.detail, /^Select a note/);
+});
+
+test("a slate's own dark canvas is kept with light ink on it; a small slate is shown whole, not blown up", { timeout: 60000 }, async (t) => {
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const dark = { name: "Deck", background: "#070b2a", nodes: [
+    { id: "a", x: 0, y: 0, w: 220, h: 80, text: "One", shape: "rectangle", fill: "#1b2350", stroke: "#4cc9f0", strokeWidth: 2, color: "#ffffff", fontSize: 18, alignX: "middle", alignY: "middle" },
+    { id: "b", x: 320, y: 0, w: 220, h: 80, text: "Two", shape: "rectangle", fill: "#1b2350", stroke: "#4cc9f0", strokeWidth: 2, color: "#ffffff", fontSize: 18, alignX: "middle", alignY: "middle" },
+  ], lines: [{ id: "a-b", from: "a", to: "b", label: "then", color: null, width: null, opacity: null, arrowEnd: true, straight: false, fromAnchor: { x: 1, y: 0.5 }, toAnchor: { x: 0, y: 0.5 } }] };
+  const { frame } = await showIn(t, browser, dark, { theme: "light" });
+  const now = await seen(frame);
+  assert.equal(now.background, "rgb(7, 11, 42)");
+  assert.equal(now.ink, "#e5e7eb");
+  assert.deepEqual(now.shown, ["One", "Two"]);
+  // Shown whole and centred, its words no larger than 22px.
+  assert.ok(now.notes.every((n) => n.px <= 22.01), now.notes.map((n) => n.px).join(","));
+  // A line pinned to the facing sides leaves the right side's middle and enters the left side's middle.
+  const d = await frame.$eval("#world path", (p) => p.getAttribute("d"));
+  assert.match(d, /^M220,40 C/);
+  assert.match(d, / 320,40$/);
+});

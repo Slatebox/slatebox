@@ -706,6 +706,135 @@ export function layoutDiagram({ nodes, edges, groups: given = [], direction = 'T
   return { nodes: drawn.nodes, groups: drawn.groups, width: drawn.width, height: drawn.height, labelAt }
 }
 
+// ─── Mind maps ─────────────────────────────────────────────────────────────────────────
+const MIND_SIBLINGS = 20 // between two ideas under one parent
+const MIND_BRANCHES = 40 // between two branches' blocks
+const MIND_DEPTH = 64 // between an idea and its children, at least
+const MIND_ROOT = 110 // between the root and its branches, at least
+// A curve's handles are 0.285 of its span: a column this much of the rise away keeps it from swinging back.
+const MIND_SLOPE = 0.32
+
+/**
+ * A mind map around its root, on two sides: the branches are split so both sides are about as
+ * tall (the first ones on the right, top down; the rest on the left, bottom up: clockwise, as
+ * mind-map apps draw them), each idea in the middle of the block its children make, and each
+ * depth in a column whose near edges line up. A line from an idea to its child stays inside the
+ * idea's block and crosses no column on its way, so no line runs over a note. Wider than tall,
+ * so it reads at a glance where a one-sided tree is a tall column.
+ * nodes: [{id, width, height}], children: Map id -> [child ids] (the tree), root: the root's id.
+ * Returns what layoutDiagram returns ({nodes, groups, width, height, labelAt}).
+ */
+export function layoutMindMap({ nodes, children, root }) {
+  const size = new Map(nodes.map((n) => [n.id, { width: n.width, height: n.height }]))
+  const kids = (id) => (children.get(id) || []).filter((c) => size.has(c))
+  // Each idea once, parents before children (no recursion: a mind map may be 1,000 ideas deep).
+  const order = []
+  const depth = new Map([[root, 0]])
+  for (let i = 0, queue = [root]; i < queue.length; i += 1) {
+    const id = queue[i]
+    order.push(id)
+    for (const c of kids(id)) if (!depth.has(c)) { depth.set(c, depth.get(id) + 1); queue.push(c) }
+  }
+  const tree = (id) => kids(id).filter((c) => depth.get(c) === depth.get(id) + 1)
+  // The height of each idea's block: its own, or its children's blocks stacked.
+  const block = new Map()
+  for (let i = order.length - 1; i >= 0; i -= 1) {
+    const id = order[i]
+    const under = tree(id)
+    const gap = depth.get(id) === 0 ? MIND_BRANCHES : under.some((c) => tree(c).length) ? MIND_BRANCHES : MIND_SIBLINGS
+    const stacked = under.reduce((sum, c) => sum + block.get(c), 0) + gap * Math.max(0, under.length - 1)
+    block.set(id, Math.max(size.get(id).height, stacked))
+  }
+  const branches = tree(root)
+  const total = branches.reduce((sum, c) => sum + block.get(c), 0)
+  // k branches on the right (at least one on each side when there are two or more): the split
+  // with the two sides' heights closest, the right one the taller on a tie.
+  let split = branches.length
+  let best = Infinity
+  for (let k = 1, right = 0; k < branches.length; k += 1) {
+    right += block.get(branches[k - 1])
+    const off = Math.abs(2 * right - total)
+    if (off < best || (off === best && 2 * right >= total)) {
+      best = off
+      split = k
+    }
+  }
+  const sides = [
+    { dir: 1, ideas: branches.slice(0, split) },
+    { dir: -1, ideas: branches.slice(split).reverse() },
+  ]
+  const at = new Map()
+  const rootSize = size.get(root)
+  at.set(root, { x: -rootSize.width / 2, y: -rootSize.height / 2 })
+  for (const side of sides) {
+    if (!side.ideas.length) continue
+    // Top down: each idea in the middle of its block, its children's blocks stacked in it.
+    const middle = new Map()
+    const members = []
+    const height = side.ideas.reduce((sum, c) => sum + block.get(c), 0) + MIND_BRANCHES * (side.ideas.length - 1)
+    for (let i = 0, queue = [[side.ideas, -height / 2, MIND_BRANCHES]]; i < queue.length; i += 1) {
+      const [ideas, top, gap] = queue[i]
+      let y = top
+      for (const id of ideas) {
+        members.push(id)
+        middle.set(id, y + block.get(id) / 2)
+        const under = tree(id)
+        if (under.length) {
+          const inner = under.some((c) => tree(c).length) ? MIND_BRANCHES : MIND_SIBLINGS
+          const stacked = under.reduce((sum, c) => sum + block.get(c), 0) + inner * (under.length - 1)
+          queue.push([under, y + (block.get(id) - stacked) / 2, inner])
+        }
+        y += block.get(id) + gap
+      }
+    }
+    middle.set(root, 0)
+    // Then each depth's column, its near edges in line: far enough that the curve from each parent's
+    // facing side to its child's (handles 0.285 of its span, as the canvas draws it) never swings past
+    // the child's edge, and clear of the widest idea of the column before.
+    const parent = new Map()
+    for (const id of [root, ...members]) for (const c of tree(id)) parent.set(c, id)
+    const near = new Map([[0, -rootSize.width / 2]])
+    const widest = new Map([[0, rootSize.width]])
+    for (const id of members) widest.set(depth.get(id), Math.max(widest.get(depth.get(id)) ?? 0, size.get(id).width))
+    for (let d = 1; widest.has(d); d += 1) {
+      let edge = near.get(d - 1) + widest.get(d - 1) + MIND_SIBLINGS
+      for (const id of members) {
+        if (depth.get(id) !== d) continue
+        const p = parent.get(id)
+        const from = near.get(d - 1) + size.get(p).width
+        const rise = Math.abs(middle.get(id) - middle.get(p))
+        edge = Math.max(edge, from + Math.max(d === 1 ? MIND_ROOT : MIND_DEPTH, Math.ceil(rise * MIND_SLOPE) + CLEAR))
+      }
+      near.set(d, edge)
+    }
+    for (const id of members) {
+      const { width, height: h } = size.get(id)
+      const edge = near.get(depth.get(id))
+      at.set(id, { x: side.dir === 1 ? edge : -edge - width, y: middle.get(id) - h / 2 })
+    }
+  }
+  // Anything the tree does not reach (it should not happen) goes in a row below.
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity
+  for (const [id, p] of at) {
+    const s = size.get(id)
+    minX = Math.min(minX, p.x); minY = Math.min(minY, p.y)
+    maxX = Math.max(maxX, p.x + s.width); maxY = Math.max(maxY, p.y + s.height)
+  }
+  let rowX = minX
+  for (const n of nodes) {
+    if (at.has(n.id)) continue
+    at.set(n.id, { x: rowX, y: maxY + MIND_BRANCHES })
+    rowX += n.width + GAP_CROSS
+  }
+  for (const n of nodes) {
+    const p = at.get(n.id)
+    maxX = Math.max(maxX, p.x + n.width); maxY = Math.max(maxY, p.y + n.height)
+  }
+  const placed = new Map()
+  for (const [id, p] of at) placed.set(id, { x: Math.round(p.x - minX), y: Math.round(p.y - minY) })
+  return { nodes: placed, groups: new Map(), width: Math.round(maxX - minX), height: Math.round(maxY - minY), labelAt: new Map() }
+}
+
 // ─── Geometry ──────────────────────────────────────────────────────────────────────────
 const grow = (b, by) => ({ x: b.x - by, y: b.y - by, width: b.width + by * 2, height: b.height + by * 2 })
 const overlaps = (a, b) => a.x <= b.x + b.width && b.x <= a.x + a.width && a.y <= b.y + b.height && b.y <= a.y + a.height

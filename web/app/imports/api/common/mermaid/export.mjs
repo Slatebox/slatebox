@@ -515,6 +515,14 @@ function writeMindmap(graph, name) {
     const [open, close] = MIND_SHAPES[note.shape] || MIND_SHAPES.rectangle
     out.push(`${'  '.repeat(depth)}${named(id === rootNote?.id ? 'root' : id)}${open}${quoted(note.text)}${close}`)
     const kids = (tree.children.get(id) || []).map((k) => byId.get(k)).sort((a, b) => a.box.y - b.box.y || a.box.x - b.box.x)
+    // A root's branches go clockwise, as a mind map is drawn on two sides (layoutMindMap): the right
+    // side top down, then the left side bottom up. A one-sided map reads top down, as before.
+    const at = byId.get(id)?.box
+    if (id === tree.root && at) {
+      const middle = (box) => box.x + (box.width ?? 0) / 2
+      const left = kids.filter((kid) => middle(kid.box) < middle(at))
+      kids.splice(0, kids.length, ...kids.filter((kid) => !left.includes(kid)), ...left.reverse())
+    }
     for (const kid of kids) write(kid.id, depth + 1)
   }
   write(tree.root, 1)

@@ -2,7 +2,7 @@
 // (connect_nodes), the same plans an agent or the canvas conversation sends. The engine's
 // applier draws them, so an import is an ordinary edit: saved by the save core, sent to everyone
 // on the slate, and readable afterwards. Plans keep to the public limits (50 operations each).
-import { labelSize, layoutDiagram, noteSize } from './layout.mjs'
+import { labelSize, layoutDiagram, layoutMindMap, noteSize } from './layout.mjs'
 import { syncModelPlans } from './sync.mjs'
 import { boardOfChart } from './boards.mjs'
 import { BOARD_KINDS, DRAWN_KINDS } from './kinds.mjs'
@@ -219,7 +219,9 @@ export function drawingOf(model, base = NOTE_STYLE, { dress = base === NOTE_STYL
   if (model.type === 'mindmap') {
     const notes = []
     const lines = []
+    const children = new Map()
     const walk = (item) => {
+      children.set(item.id, item.children.map((child) => child.id))
       const shape = MIND_TO_SLATE[item.shape] || 'rectangle'
       // A mind-map app's picture (an imported XMind topic's image, stored as a photo): a photo note.
       if (item.photo) notes.push({ name: item.id, text: '', shape: 'rectangle', style: {}, photo: item.photo, ...photoLeafSize(item.photo) })
@@ -234,7 +236,7 @@ export function drawingOf(model, base = NOTE_STYLE, { dress = base === NOTE_STYL
     for (const relation of model.relations || []) {
       lines.push({ from: relation.from, to: relation.to, style: { showParentArrow: false, showChildArrow: true, lineDash: 'dashed', ...(relation.text && { label: relation.text.slice(0, 500) }) } })
     }
-    return { kind: 'mindmap', direction: 'LR', notes, frames: [], lines, warnings, mindMap: true }
+    return { kind: 'mindmap', direction: 'LR', notes, frames: [], lines, warnings, mindMap: true, tree: { root: model.root.id, children } }
   }
   if (model.type === 'gantt') {
     const notes = model.tasks.map((task) => {
@@ -303,7 +305,12 @@ export function diagramPlans(model, { existingIds = [], existingConnectorIds = [
   const noteId = new Map(drawing.notes.map((note) => [note.name, idFor(note.name)]))
   const endId = (name) => noteId.get(name) ?? frameIds.get(name)
 
-  const layout = layoutDiagram({
+  // A mind map is laid out around its root, on two sides (layoutMindMap); every other drawing in layers.
+  const layout = drawing.tree ? layoutMindMap({
+    nodes: drawing.notes.map((note) => ({ id: note.name, width: note.width, height: note.height })),
+    children: drawing.tree.children,
+    root: drawing.tree.root,
+  }) : layoutDiagram({
     nodes: drawing.notes.map((note) => ({ id: note.name, width: note.width, height: note.height, order: note.order })),
     edges: drawing.lines.map((line) => ({ from: line.from, to: line.to, label: line.style.label || '' })),
     groups: drawing.frames.map((frame) => ({
@@ -375,6 +382,12 @@ export function diagramPlans(model, { existingIds = [], existingConnectorIds = [
   })
   const sides = sideRoutes(drawing, layout, frameOf)
   const routed = []
+  // A mind map's own lines run from the side of an idea that faces its child to the child's facing side,
+  // as mind-map apps draw them: the right side to the left one on the right of the root, mirrored on its left.
+  const branched = []
+  const inTree = (line) => Boolean(drawing.tree?.children.get(line.from)?.includes(line.to))
+  const widthOf = new Map(drawing.notes.map((note) => [note.name, note.width]))
+  const middleX = (name) => layout.nodes.get(name).x + (widthOf.get(name) ?? 0) / 2
   for (const [index, line] of drawing.lines.entries()) {
     const from = endId(line.from)
     const to = endId(line.to)
@@ -401,7 +414,12 @@ export function diagramPlans(model, { existingIds = [], existingConnectorIds = [
     const style = side ? Object.fromEntries(Object.entries(line.style).filter(([key]) => key !== 'labelPosition')) : line.style
     operations.push({ kind: 'connect_nodes', from: { ids: [from] }, to: { ids: [to] }, ids: [id], style })
     if (side) routed.push({ id, side })
+    else if (drawing.tree && inTree(line) && layout.nodes.has(line.from) && layout.nodes.has(line.to)) {
+      const right = middleX(line.to) >= middleX(line.from)
+      branched.push({ id, fromEnd: right ? 'right' : 'left', toEnd: right ? 'left' : 'right' })
+    }
   }
+  for (const { id, fromEnd, toEnd } of branched) operations.push({ kind: 'update_connections', connectionIds: [id], changes: { fromEnd, toEnd } })
   // A line that would be drawn over another one running the other way leaves and enters its notes on one side,
   // curving round beside them (connect_nodes takes no ends, so the ends are set once the line is there).
   for (const { id, side } of routed) {
