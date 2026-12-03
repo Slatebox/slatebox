@@ -88,9 +88,11 @@ export function onDrillLine(point, boxes, slack = 8) {
  * engine has the press. `v2` is the canvas's engine (getNode). A press on the note's "↗" badge, anywhere on
  * a one-line link note, or on the drill line of a longer one (its drawn lines, `tspan`s, measured). On a
  * slate only viewed (`readOnly`) a press anywhere on a note linking to a slate opens it here: the engine
- * would follow the link anyway, in a new tab; nothing is selected there.
+ * would follow the link anyway, in a new tab; nothing is selected there. On a phone (`sheet`) that press on
+ * the rest of the note is left to the engine, which follows the link through the host: a sheet names the
+ * slate and one more tap opens it (the badge and the drill line still open on one tap).
  */
-export function drillTarget(v2, target, point, { touch = false, readOnly = false, origin = globalThis.location?.origin } = {}) {
+export function drillTarget(v2, target, point, { touch = false, readOnly = false, sheet = false, origin = globalThis.location?.origin } = {}) {
   const group = target?.closest?.('[data-node-id]')
   if (!group || !v2?.getNode) return null
   const node = v2.getNode(group.getAttribute('data-node-id'))
@@ -99,7 +101,7 @@ export function drillTarget(v2, target, point, { touch = false, readOnly = false
   const path = slatePathOf(options.link, origin)
   if (!path) return null
   if (target.closest('.node-link-badge')) return path
-  if (readOnly && !node.media?.hasMedia?.()) return path
+  if (readOnly && !sheet && !node.media?.hasMedia?.()) return path
   const line = drillLineOf(options.text)
   if (!line) return null
   if (wholeNoteIsLink(options.text)) return path

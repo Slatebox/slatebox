@@ -5,7 +5,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { CLOUD_ORIGINS, TRAIL_DEPTH, childLinksOf, linkOrigins, linkText, mergeTrail, slateLinkOf, stepTrail, trailKey, trailLabel } from '../web/app/imports/api/common/slate-links.mjs'
+import { CLOUD_ORIGINS, SHEET_SETTLE_MS, TRAIL_DEPTH, childLinksOf, linkOrigins, linkText, mergeTrail, slateLinkOf, stepTrail, trailFocusAllows, trailKey, trailLabel } from '../web/app/imports/api/common/slate-links.mjs'
 import { linkedSlates, parentAllowed, walkTrail } from '../web/app/server/common/slate-trail.mjs'
 
 const CLOUD = linkOrigins('https://app.slatebox.com')
@@ -94,6 +94,10 @@ test('stepTrail and mergeTrail: in, up (lighting the note you came through), fre
   assert.equal(trailLabel({ name: 'Containers — Slatebox', level: 'Containers' }), 'Containers — Slatebox')
 })
 
+test('SHEET_SETTLE_MS: longer than the tap\'s own mouse events, short enough that nobody notices', () => {
+  assert.ok(SHEET_SETTLE_MS >= 100 && SHEET_SETTLE_MS <= 600)
+})
+
 test('trailKey: Enter opens, Alt+↑ goes up, nothing else', () => {
   assert.equal(trailKey({ key: 'Enter' }), 'open')
   assert.equal(trailKey({ key: 'Enter', metaKey: true }), 'open')
@@ -107,6 +111,37 @@ test('trailKey: Enter opens, Alt+↑ goes up, nothing else', () => {
   assert.equal(trailKey({ key: 'Enter', metaKey: true }, { canEdit: true }), 'open')
   assert.equal(trailKey({ key: 'Enter', ctrlKey: true }, { canEdit: true }), 'open')
   assert.equal(trailKey({ key: 'ArrowUp', altKey: true }, { canEdit: true }), 'up')
+})
+
+// A stand-in for an element: its tag, the selectors its ancestors match, its attributes.
+const el = ({ tag = 'SPAN', within = [], attrs = [], editable = false } = {}) => ({
+  tagName: tag, isContentEditable: editable,
+  closest: (sel) => (sel.split(',').map((x) => x.trim()).some((x) => within.includes(x)) ? {} : null),
+  hasAttribute: (a) => attrs.includes(a),
+})
+test('trailFocusAllows: the keys act from the canvas, the page and the trail, never from a field or a menu', () => {
+  const inCanvas = el({ tag: 'g' })
+  const canvas = { contains: (x) => x === inCanvas }
+  const current = el({ within: ['[data-slate-trail]'], attrs: ['data-trail-current'] })
+  const button = el({ tag: 'BUTTON', within: ['[data-slate-trail]'] })
+  // the 2026-12-02 failure: after a step in, the focus sat in the trail and Alt+↑ did nothing
+  assert.equal(trailFocusAllows('up', current, canvas), true)
+  assert.equal(trailFocusAllows('open', current, canvas), true)
+  // a trail button: Alt+↑ still goes up; Enter presses the button, never opens the selected note
+  assert.equal(trailFocusAllows('up', button, canvas), true)
+  assert.equal(trailFocusAllows('open', button, canvas), false)
+  for (const what of ['up', 'open']) {
+    assert.equal(trailFocusAllows(what, null, canvas), true)
+    assert.equal(trailFocusAllows(what, el({ tag: 'BODY' }), canvas), true)
+    assert.equal(trailFocusAllows(what, inCanvas, canvas), true)
+    assert.equal(trailFocusAllows(what, el({ tag: 'DIV', editable: true }), canvas), false, 'a note\'s words')
+    assert.equal(trailFocusAllows(what, el({ tag: 'INPUT' }), canvas), false)
+    assert.equal(trailFocusAllows(what, el({ tag: 'TEXTAREA' }), canvas), false)
+    assert.equal(trailFocusAllows(what, el({ tag: 'LI', within: ['[role="menu"]', '[data-slate-trail]'] }), canvas), false)
+    assert.equal(trailFocusAllows(what, el({ tag: 'BUTTON', within: ['[role="dialog"]'] }), canvas), false)
+    assert.equal(trailFocusAllows(what, el({ tag: 'g', within: ['.node-link-badge'] }), canvas), false)
+    assert.equal(trailFocusAllows(what, el({ tag: 'BUTTON' }), canvas), false, 'elsewhere on the page')
+  }
 })
 
 // slates.trail: the walk up options.up, as the caller sees each slate
@@ -164,6 +199,13 @@ test('the app: the server keeps up and level (a page\'s save never sets them), a
   for (const hook of ['onFollowLink', 'linkGlyph', 'linkLabel', 'linkHitRadius']) assert.ok(canvas.includes(`${hook}:`), hook)
   assert.match(canvas, /<SlateTrail /)
   const trail = readFileSync(new URL('../web/app/imports/ui/components/SlateTrail.jsx', import.meta.url), 'utf8')
+  assert.ok(canvas.includes('trailFocusAllows(what, document.activeElement, canvasRef.current)'), 'the canvas asks trailFocusAllows')
+  assert.ok(canvas.includes('trailFocused.current === arrival'), 'the focus moves once per arrival')
+  assert.ok(canvas.includes("if (active?.closest?.('[data-slate-trail]')) active.blur?.()"), 'arriving, the canvas keeps the keyboard')
+  assert.ok(!canvas.includes("querySelector('[data-trail-current]')?.focus"), 'the focus is never parked in the trail')
+  assert.ok(trail.includes('data-trail-for={current.shareId}'), 'the trail names the slate it is for')
+  // the phone's sheet: the tap's own mouse events (on its backdrop, ~20 ms later) closed it at once
+  assert.ok(canvas.includes('linkSheetAt.current = Date.now()') && canvas.includes('Date.now() - linkSheetAt.current >= SHEET_SETTLE_MS'), 'the sheet outlives the tap that opened it')
   for (const words of ['aria-label="Slate trail"', 'Not shared with you', 'This slate was deleted.', 'This slate is in the trash.', 'Linked slates (', 'Back to ', '(Alt+↑)', '>Open<']) assert.ok(trail.includes(words), words)
   assert.ok(!/\bAI\b/.test(trail), 'agent, not AI')
 })

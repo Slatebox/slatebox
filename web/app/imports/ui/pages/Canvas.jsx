@@ -82,7 +82,7 @@ import CreativeSlate from '../components/CreativeSlate'
 import useWorkshopOnCanvas from '../components/workshop/useWorkshopOnCanvas'
 import MoveAnywayDialog from '../components/workshop/MoveAnywayDialog'
 import SlateTrail, { SlateLinkSheet, useSlateTrail, pulseNote, reducedMotion } from '../components/SlateTrail'
-import { linkOrigins, slateLinkOf, trailKey, trailLabel } from '../../api/common/slate-links.mjs'
+import { SHEET_SETTLE_MS, linkOrigins, slateLinkOf, trailFocusAllows, trailKey, trailLabel } from '../../api/common/slate-links.mjs'
 import useConversationPreview from '../components/useConversationPreview'
 import { cardsPredateLook } from '../../api/common/workshop-look.mjs'
 // A board's conversation (its lane, rule and map sentences) loads only on a slate that holds a board.
@@ -1520,6 +1520,9 @@ export default function Canvas() {
   trailOnRef.current = trailOn
   const slateTrail = useSlateTrail({ shareId: trailOn ? (slate.current.shareId ?? id) : null, v2: trailOn ? slate.current.v2 : null })
   const [linkSheet, setLinkSheet] = React.useState(null)
+  // When the phone's sheet opened: the tap that opened it (the engine follows the link on pointerup) is followed
+  // by the browser's mouse events for the same tap, which land on the sheet's backdrop and closed it at once.
+  const linkSheetAt = React.useRef(0)
   const [trailSpoken, setTrailSpoken] = React.useState('')
   React.useEffect(() => {
     const names = new Map()
@@ -1537,6 +1540,7 @@ export default function Canvas() {
     }
     if (phone && fromEngine && noteId) {
       const link = slateTrail.links.find(l => l.shareId === shareId) || { shareId, noteId, text: '' }
+      linkSheetAt.current = Date.now()
       setLinkSheet(link)
       return
     }
@@ -1567,13 +1571,22 @@ export default function Canvas() {
     }
     if (slateTrail.dir === 'up' && slateTrail.pulse) pulseNote(canvas, slateTrail.pulse)
   }, [trailOn, id, slateTrail.dir, slateTrail.pulse]) // eslint-disable-line react-hooks/exhaustive-deps
+  // Arriving, the canvas keeps the keyboard: the engine's keys (Enter edits, typing, arrows, Delete) and the
+  // trail's act only with the focus in the canvas or nowhere, so a focus left in the trail (the crumb or menu
+  // row just pressed) goes back to the page; the polite status above says where you are. Once per arrival:
+  // the trail is set again when the server's answer comes, and a late answer must not move the focus.
+  const trailFocused = React.useRef('')
   React.useEffect(() => {
     const t = slateTrail.trail
     if (!trailOn || t.length < 2 || (slateTrail.dir !== 'in' && slateTrail.dir !== 'up')) return
     const here = t[t.length - 1]
     if (here?.name) setTrailSpoken(`Opened ${trailLabel(here)}, ${t.length - 1} ${t.length - 1 === 1 ? 'level' : 'levels'} in.`)
-    document.querySelector('[data-trail-current]')?.focus?.({ preventScroll: true })
-  }, [trailOn, slateTrail.trail, slateTrail.dir])
+    const arrival = `${here?.shareId}|${slateTrail.dir}|${t.length}`
+    if (here?.shareId !== (slate.current?.shareId ?? id) || trailFocused.current === arrival) return
+    trailFocused.current = arrival
+    const active = document.activeElement
+    if (active?.closest?.('[data-slate-trail]')) active.blur?.()
+  }, [trailOn, id, slateTrail.trail, slateTrail.dir]) // eslint-disable-line react-hooks/exhaustive-deps
   // On a selected note that links to a slate, Enter opens it on a slate you only view; where you edit,
   // Enter types in the note as on every note (the engine) and Cmd/Ctrl+Enter opens it. Alt+↑ goes up the
   // trail. Only while the canvas has the keyboard: never in a field, a dialog, a menu or a note's words.
@@ -1583,13 +1596,13 @@ export default function Canvas() {
       const v2 = slate.current?.v2
       const what = trailKey(event, { canEdit: !v2?.isReadOnly?.() })
       if (!what) return
-      const active = document.activeElement
-      if (active && (active.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName))) return
-      if (active?.closest?.('[data-slate-trail], [role="menu"], [role="dialog"], .node-link-badge')) return
-      if (active && active !== document.body && !canvasRef.current?.contains(active)) return
+      // From the canvas or nowhere, and from the trail too (trailFocusAllows): a click on the canvas leaves the
+      // focus where it was, so a focus in the trail once kept Alt+↑ from ever working after a step in.
+      if (!trailFocusAllows(what, document.activeElement, canvasRef.current)) return
       if (what === 'up') {
         const t = slateTrail.trail
-        if (t.length < 2) return
+        // a trail still of the slate left (the render before this slate's step): nothing, never a wrong step
+        if (t.length < 2 || t[t.length - 1].shareId !== (slate.current?.shareId ?? id)) return
         event.preventDefault()
         event.stopPropagation()
         openSlateRef.current?.(t[t.length - 2].shareId)
@@ -1607,7 +1620,7 @@ export default function Canvas() {
     }
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)
-  }, [trailOn, selectionFrame, slateTrail.trail, slateTrail.origins])
+  }, [trailOn, id, selectionFrame, slateTrail.trail, slateTrail.origins]) // eslint-disable-line react-hooks/exhaustive-deps
   // A click or tap on a note's "… ›" line that links to another slate opens it here (Living architecture's
   // Up: and N components ›), before the engine selects the note and its group (useDrillLinks).
   // It opens them the canvas's one way (openSlateRef: the trail steps in, the canvas arrives).
@@ -1616,7 +1629,8 @@ export default function Canvas() {
     if (shareId && openSlateRef.current) openSlateRef.current(shareId)
     else history(path)
   }, [history])
-  useDrillLinks(boardLoaded && !creativeKind && !asEmbed ? slate.current : null, containerId, openDrillPath)
+  // On a phone a tap on the rest of a linked note goes to the engine, which follows the link through the sheet.
+  useDrillLinks(boardLoaded && !creativeKind && !asEmbed ? slate.current : null, containerId, openDrillPath, phone)
   // The fit keeps the diagram clear of the chips docked over the canvas (a recipe's, Listen to a call).
   useFitClear(boardLoaded && !creativeKind && !asEmbed ? slate.current?.v2 : null, canvasRef.current)
   // Heard while the chat is open, minimised or not: the drop that may bring it back comes after it went down.
@@ -1791,7 +1805,7 @@ export default function Canvas() {
               <SlateTrail trail={slateTrail.trail} links={slateTrail.links} status={slateTrail.status} phone={phone}
                 canvas={canvasRef.current} onMenu={slateTrail.refreshLinks} open={(shareId, opts) => openSlateRef.current?.(shareId, opts)} />
             )}
-            {trailOn && <SlateLinkSheet target={linkSheet} status={slateTrail.status} onClose={() => setLinkSheet(null)}
+            {trailOn && <SlateLinkSheet target={linkSheet} status={slateTrail.status} onClose={() => { if (Date.now() - linkSheetAt.current >= SHEET_SETTLE_MS) setLinkSheet(null) }}
               onOpen={(target) => { setLinkSheet(null); openSlateRef.current?.(target.shareId, { noteId: target.noteId }) }} />}
             <div role="status" aria-live="polite" style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)' }}>{trailSpoken}</div>
             {/* While the slate opens (a new one, or one reopened), the same calm moment as /new, over the canvas. */}

@@ -157,7 +157,7 @@ export default function SlateTrail({ trail, links, status, open, canvas, phone, 
   const openMenu = (ev) => { onMenu?.(); setMenu(ev.currentTarget) }
 
   return (
-    <Box component="nav" aria-label="Slate trail" data-slate-trail=""
+    <Box component="nav" aria-label="Slate trail" data-slate-trail="" data-trail-for={current.shareId}
       sx={{ position: 'absolute', top: 12, left: 12, zIndex: 6, height: 32, display: 'flex', alignItems: 'center', gap: 0.25, px: 0.5,
         bgcolor: 'rgba(255,255,255,0.96)', border: '1px solid rgba(31,42,55,0.14)', borderRadius: 1.5, boxShadow: '0 1px 3px rgba(0,0,0,0.08)', maxWidth: 'calc(100% - 24px)' }}>
       {parent && (

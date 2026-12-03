@@ -23,8 +23,10 @@ function hoverStyle() {
  * @param {object|null} slate the canvas's slate (null: off)
  * @param {string} canvasId the canvas element's id
  * @param {(path: string) => void} navigate the router's navigate
+ * @param {boolean} [sheet] a phone: a press on the rest of a linked note goes to the engine, and the host's
+ *   sheet (drillTarget's `sheet`)
  */
-export default function useDrillLinks(slate, canvasId, navigate) {
+export default function useDrillLinks(slate, canvasId, navigate, sheet = false) {
   useEffect(() => {
     const canvas = slate?.v2 && document.getElementById(canvasId)
     if (!canvas) return undefined
@@ -40,7 +42,7 @@ export default function useDrillLinks(slate, canvasId, navigate) {
     const onDown = (event) => {
       if (event.isPrimary === false) { press = null; return }
       if (event.button > 0 || event.shiftKey) { press = null; return }
-      const path = drillTarget(v2, event.target, at(event), { touch: event.pointerType === 'touch', readOnly: Boolean(v2.isReadOnly?.()) })
+      const path = drillTarget(v2, event.target, at(event), { touch: event.pointerType === 'touch', readOnly: Boolean(v2.isReadOnly?.()), sheet })
       press = path ? { path, from: at(event), pointerId: event.pointerId, newTab: event.metaKey || event.ctrlKey } : null
       if (press) swallow(event)
     }
@@ -60,7 +62,7 @@ export default function useDrillLinks(slate, canvasId, navigate) {
     const onCancel = () => { press = null }
     const onMove = (event) => {
       if (event.buttons || event.pointerType === 'touch') return
-      canvas.classList.toggle(HOVER, Boolean(drillTarget(v2, event.target, at(event), { readOnly: Boolean(v2.isReadOnly?.()) })))
+      canvas.classList.toggle(HOVER, Boolean(drillTarget(v2, event.target, at(event), { readOnly: Boolean(v2.isReadOnly?.()), sheet })))
     }
     const listen = [
       ['pointerdown', onDown], ['pointerup', onUp], ['pointercancel', onCancel], ['pointermove', onMove],
@@ -72,5 +74,5 @@ export default function useDrillLinks(slate, canvasId, navigate) {
       for (const [name, handler] of listen) canvas.removeEventListener(name, handler, { capture: true })
       canvas.classList.remove(HOVER)
     }
-  }, [slate, canvasId, navigate])
+  }, [slate, canvasId, navigate, sheet])
 }

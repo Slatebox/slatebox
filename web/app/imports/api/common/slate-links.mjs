@@ -13,6 +13,12 @@ export const CLOUD_ORIGINS = Object.freeze(['https://app.slatebox.com', 'https:/
 /** At most this many steps up a trail (server and client alike). */
 export const TRAIL_DEPTH = 6
 
+/**
+ * The phone's sheet for a tapped linked note ignores a close this soon after opening (ms): the browser's
+ * mouse events for the tap that opened it come after it, on its backdrop (measured: about 20 ms).
+ */
+export const SHEET_SETTLE_MS = 400
+
 const SHARE_ID = /^[A-Za-z0-9_-]{4,64}$/
 
 /** The origins a slate link may name here: this one, and on Cloud both Cloud origins. */
@@ -140,4 +146,19 @@ export function trailKey(event, { canEdit = false } = {}) {
   if (event.altKey && !event.metaKey && !event.ctrlKey && event.key === 'ArrowUp') return 'up'
   if (event.key === 'Enter' && !event.altKey && !event.shiftKey && (!canEdit || event.metaKey || event.ctrlKey)) return 'open'
   return null
+}
+
+/**
+ * Whether the trail's keys may act with the keyboard focus where it is (`active`, document.activeElement;
+ * `canvas`, the canvas element). Never in a field or a note's words, a menu, a dialog or a note's link badge
+ * (Enter there is theirs). From the trail too, since a click on the canvas leaves the focus where it was
+ * (the engine keeps it off the SVG): both keys from the trail's current item, Alt+↑ from its buttons, where
+ * it means nothing else (Enter there presses the button).
+ */
+export function trailFocusAllows(what, active, canvas) {
+  if (!active || active.tagName === 'BODY' || active.tagName === 'HTML') return true
+  if (active.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName || '')) return false
+  if (active.closest?.('[role="menu"], [role="dialog"], .node-link-badge')) return false
+  if (active.closest?.('[data-slate-trail]')) return what === 'up' || Boolean(active.hasAttribute?.('data-trail-current'))
+  return Boolean(canvas?.contains?.(active))
 }

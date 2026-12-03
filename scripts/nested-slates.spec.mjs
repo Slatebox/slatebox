@@ -1,10 +1,18 @@
 // Nested slates (2026-12-02): a note that links to another slate opens it in place, the trail bar goes back.
 // One guest builds three slates, top (L1) › middle (L2) › bottom (L3), with linked notes and parents, and a
-// second guest's slate that the first may not open. Then, in a fresh page: L1 → L2 by the badge, L2 → L3 by
-// Cmd/Ctrl+Enter on the selected note (plain Enter types in it: the guest edits), Alt+↑ twice back to L1,
-// the browser's Back; a cold open of L3 shows the whole trail; Cmd/Ctrl-click opens a new tab; the other
-// guest's slate shows "Not shared with you"; at phone width the trail collapses and a tapped linked note
-// (not a "… ›" drill line, which opens on one tap) opens a sheet with Open; reduced motion; no page errors.
+// second guest's slate that the first may not open (once, before the tests). Then three tests, each in a fresh
+// page of that guest, so a failure in one never hides the others:
+//  1. L1 → L2 by the badge, L2 → L3 by Cmd/Ctrl+Enter on the selected note (plain Enter types in it: the guest
+//     edits), arriving leaves the keyboard with the canvas (plain Enter edits an ordinary note), Alt+↑ back to
+//     L2 from the canvas and to L1 from the trail's Back button (before 2026-12-03 arriving parked the focus
+//     in the trail, where neither the trail's keys nor the engine's acted), the browser's Back; a cold open of
+//     L3 shows the whole trail; the other guest's slate shows "Not shared with you".
+//  2. Cmd/Ctrl-click on a badge opens a new tab and this one stays.
+//  3. On a phone (390px, touch: a slate opens in view mode there) the trail collapses and a tapped linked note
+//     (not a "… ›" drill line, which opens on one tap) opens a sheet with Open (44px tall), which dives; then,
+//     at desktop size with reduced motion, going in still works.
+// Every step waits for the slate it lands on by the trail's data-trail-for (never just "some notes drawn": the
+// slate left is still drawn for a moment), and no page errors anywhere.
 //
 // Against a deployed app (fresh guests, marked as probes; the user agent stays the browser's own):
 //   cd scripts && SLATEBOX_ORIGIN=https://test.slatebox.com npx playwright test nested-slates.spec.mjs
@@ -51,26 +59,47 @@ async function openCanvas(page, shareId) {
 
 const note = (page, id) => page.locator(`svg [data-node-id="${ids[id] || id}"]`)
 
-test('linked slates open in place, the trail goes back, and what you may not open is never named', async ({ browser }) => {
+const slates = {}
+let guestState = null
+const at = (s) => `${ORIGIN}/canvas/${s}`
+// Landed on a slate: its trail names it and one of its own notes is drawn (the slate left is still drawn
+// for a moment after the address changes, and its trail with it).
+async function landed(page, shareId, noteId) {
+  await page.waitForURL(at(shareId), { timeout: 30000 })
+  await expect(page.locator(`nav[data-trail-for="${shareId}"]`)).toBeVisible({ timeout: 90000 })
+  if (noteId) await expect(note(page, noteId)).toBeVisible({ timeout: 30000 })
+}
+async function guestPage(browser, options = {}) {
+  const context = await browser.newContext({ storageState: guestState, ...options })
+  const page = await context.newPage()
+  const errors = []
+  page.on('pageerror', (error) => errors.push(error.message))
+  context.on('page', (p) => p.on('pageerror', (error) => errors.push(error.message)))
+  // the guest's own slate first (a page of this origin), then the session's trail cleared
+  await page.goto(at(slates.l1))
+  await page.waitForFunction(() => Boolean(window.Meteor?.userId()), null, { timeout: 60000 })
+  await page.evaluate(() => sessionStorage.clear())
+  return { context, page, errors }
+}
+
+test.beforeAll(async ({ browser }) => {
+  test.setTimeout(420000)
   // the other guest's slate first (a slate the first guest may not open)
   const other = await browser.newContext()
   const otherPage = await other.newPage()
-  const secret = await newSlate(otherPage)
+  slates.secret = await newSlate(otherPage)
   console.log('guest:', await otherPage.evaluate(() => window.Meteor.userId()))
-  await addLinkedNote(otherPage, secret, { id: 'secret-note', text: 'Secret plans', x: 0, y: 0, link: 'https://example.com' })
+  await addLinkedNote(otherPage, slates.secret, { id: 'secret-note', text: 'Secret plans', x: 0, y: 0, link: 'https://example.com' })
   await other.close()
 
   const context = await browser.newContext()
   const page = await context.newPage()
-  const errors = []
-  page.on('pageerror', (error) => errors.push(error.message))
-  const l3 = await newSlate(page)
+  const l3 = slates.l3 = await newSlate(page)
   console.log('guest:', await page.evaluate(() => window.Meteor.userId()))
-  const l2 = await newSlate(page)
-  const l1 = await newSlate(page)
-  const at = (s) => `${ORIGIN}/canvas/${s}`
+  const l2 = slates.l2 = await newSlate(page)
+  const l1 = slates.l1 = await newSlate(page)
   await addLinkedNote(page, l1, { id: 'n-l1-child', text: 'Shop\n2 containers ›', x: 100, y: 100, link: at(l2) })
-  await addLinkedNote(page, l1, { id: 'n-l1-secret', text: 'Partner system ›', x: 500, y: 100, link: at(secret) })
+  await addLinkedNote(page, l1, { id: 'n-l1-secret', text: 'Partner system ›', x: 500, y: 100, link: at(slates.secret) })
   await addLinkedNote(page, l2, { id: 'n-l2-child', text: 'App server\n4 components ›', x: 100, y: 100, link: at(l3) })
   await addLinkedNote(page, l2, { id: 'n-l2-up', text: 'Up: System context: Shop ›', x: -400, y: 0, link: at(l1) })
   await addLinkedNote(page, l2, { id: 'n-l2-plain', text: 'Checkout notes', x: 100, y: 400, link: at(l3) })
@@ -81,9 +110,14 @@ test('linked slates open in place, the trail goes back, and what you may not ope
   // a parent that would make a loop is refused
   const loop = await page.evaluate((a) => window.Meteor.callAsync('slates.setParent', a).then(() => 'set', (e) => e.error), { shareId: l1, parent: l3 })
   expect(loop).toBe('invalid-argument')
+  guestState = await context.storageState()
+  await context.close()
+})
 
-  // A fresh trail: the session's stack cleared
-  await page.evaluate(() => sessionStorage.clear())
+test('linked slates open in place, the trail goes back, and what you may not open is never named', async ({ browser }) => {
+  const { l1, l2, l3 } = slates
+  const { context, page, errors } = await guestPage(browser)
+  // A fresh trail: the session's stack cleared (guestPage)
   await openCanvas(page, l1)
   await expect(trail(page)).toBeVisible({ timeout: 20000 })
 
@@ -99,8 +133,7 @@ test('linked slates open in place, the trail goes back, and what you may not ope
   await expect(badge).toHaveAttribute('aria-label', /^Open slate/)
   await expect(badge.locator('text')).toHaveText('⧉')
   await badge.click()
-  await page.waitForURL(at(l2), { timeout: 30000 })
-  await page.waitForFunction(() => document.querySelectorAll('svg [data-node-id]').length > 0, null, { timeout: 90000 })
+  await landed(page, l2, 'n-l2-child')
   await expect(trail(page).locator('[aria-current="page"]')).toBeVisible()
   await expect(trail(page).getByRole('button', { name: /^Back to / })).toBeVisible()
   // the "Up:" row is a parent, not a slate inside this one (the two notes inside open the same slate)
@@ -120,11 +153,9 @@ test('linked slates open in place, the trail goes back, and what you may not ope
   await page.mouse.click(box.x + 30, box.y + 20)
   await page.waitForTimeout(400)
   await page.keyboard.press('ControlOrMeta+Enter')
-  await page.waitForURL(at(l3), { timeout: 30000 })
+  await landed(page, l3, 'n-l3-note')
   await expect(trail(page).locator('li')).toHaveCount(3, { timeout: 20000 })
 
-  // Alt+↑ twice: back to L1, the note you came through lights once
-  await page.waitForFunction(() => document.querySelectorAll('svg [data-node-id]').length > 0, null, { timeout: 90000 })
   // an ordinary note (no slate link): plain Enter still edits it, nothing opens
   const plain = await note(page, 'n-l3-note').boundingBox()
   await page.mouse.click(plain.x + 30, plain.y + 20)
@@ -136,48 +167,77 @@ test('linked slates open in place, the trail goes back, and what you may not ope
   await page.waitForTimeout(300)
   await page.keyboard.press('Escape')
   await page.waitForTimeout(300)
+
+  // Alt+↑ twice: back to L1. Arriving never leaves the focus in the trail (the 2026-12-02 failure: there
+  // neither the trail's keys nor the engine's acted); the first from the canvas, the second from the trail's
+  // Back button (Alt+↑ acts from the trail too).
+  const focusInTrail = () => page.evaluate(() => Boolean(document.activeElement?.closest?.('[data-slate-trail]')))
+  expect(await focusInTrail()).toBe(false)
   await page.keyboard.press('Alt+ArrowUp')
-  await page.waitForURL(at(l2), { timeout: 30000 })
-  await page.waitForFunction(() => document.querySelectorAll('svg [data-node-id]').length > 0, null, { timeout: 90000 })
+  await landed(page, l2, 'n-l2-child')
+  await expect.poll(focusInTrail, { timeout: 10000 }).toBe(false)
+  await trail(page).getByRole('button', { name: /^Back to / }).focus()
   await page.keyboard.press('Alt+ArrowUp')
-  await page.waitForURL(at(l1), { timeout: 30000 })
+  await landed(page, l1, 'n-l1-child')
+  await expect.poll(focusInTrail, { timeout: 10000 }).toBe(false)
   // the browser's Back: one step, as people expect
   await page.goBack()
-  await page.waitForURL(at(l2), { timeout: 30000 })
+  await landed(page, l2, 'n-l2-child')
 
   // a cold open of L3 (a new tab, no session trail) shows the whole trail from the parents
   const cold = await context.newPage()
-  cold.on('pageerror', (error) => errors.push(error.message))
   await cold.evaluate(() => sessionStorage.clear()).catch(() => {})
   await openCanvas(cold, l3)
   await expect(trail(cold).locator('li')).toHaveCount(3, { timeout: 30000 })
 
-  // Cmd/Ctrl-click on a badge opens a new tab, this one stays
-  await openCanvas(cold, l1)
-  const [tab] = await Promise.all([context.waitForEvent('page'), note(cold, 'n-l1-child').locator('.node-link-badge').click({ modifiers: [process.platform === 'darwin' ? 'Meta' : 'Control'] })])
-  await tab.waitForURL(at(l2), { timeout: 30000 })
-  expect(cold.url()).toBe(at(l1))
-  await tab.close()
-
-  // phone width: the trail collapses; a tapped linked note opens a sheet, Open dives
-  await cold.setViewportSize({ width: 390, height: 844 })
-  await openCanvas(cold, l2)
-  await expect(trail(cold).getByRole('button', { name: 'Slate trail and linked slates' })).toBeVisible({ timeout: 20000 })
-  const phoneBox = await note(cold, 'n-l2-plain').boundingBox()
-  await cold.mouse.click(phoneBox.x + 20, phoneBox.y + 20)
-  const open = cold.getByRole('button', { name: 'Open', exact: true })
-  await expect(open).toBeVisible({ timeout: 10000 })
-  expect((await open.boundingBox()).height).toBeGreaterThanOrEqual(44)
-  await open.click()
-  await cold.waitForURL(at(l3), { timeout: 30000 })
-
-  // reduced motion: going in still works (a crossfade)
-  await cold.emulateMedia({ reducedMotion: 'reduce' })
-  await cold.setViewportSize({ width: 1440, height: 900 })
-  await openCanvas(cold, l1)
-  await note(cold, 'n-l1-child').locator('.node-link-badge').click()
-  await cold.waitForURL(at(l2), { timeout: 30000 })
-
   expect(errors).toEqual([])
   await context.close()
+})
+
+test('Cmd/Ctrl-click on a slate badge opens it in a new tab and this tab stays', async ({ browser }) => {
+  const { l1, l2 } = slates
+  const { context, page, errors } = await guestPage(browser)
+  await openCanvas(page, l1)
+  await expect(page.locator(`nav[data-trail-for="${l1}"]`)).toBeVisible({ timeout: 30000 })
+  const badge = note(page, 'n-l1-child').locator('.node-link-badge')
+  await expect(badge).toBeVisible({ timeout: 30000 })
+  const [tab] = await Promise.all([
+    context.waitForEvent('page', { timeout: 30000 }),
+    badge.click({ modifiers: [process.platform === 'darwin' ? 'Meta' : 'Control'] }),
+  ])
+  await tab.waitForURL(at(l2), { timeout: 30000 })
+  await expect(tab.locator(`nav[data-trail-for="${l2}"]`)).toBeVisible({ timeout: 90000 })
+  // this tab never moved
+  await page.waitForTimeout(1000)
+  expect(page.url()).toBe(at(l1))
+  await expect(page.locator(`nav[data-trail-for="${l1}"]`)).toBeVisible()
+  await tab.close()
+  expect(errors).toEqual([])
+  await context.close()
+})
+
+test('on a phone a tapped linked note opens a sheet whose Open dives; reduced motion still goes in', async ({ browser }) => {
+  const { l1, l2, l3 } = slates
+  const { context, page, errors } = await guestPage(browser, { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })
+  // the trail collapses
+  await openCanvas(page, l2)
+  await expect(trail(page).getByRole('button', { name: 'Slate trail and linked slates' })).toBeVisible({ timeout: 30000 })
+  const phoneBox = await note(page, 'n-l2-plain').boundingBox()
+  await page.touchscreen.tap(phoneBox.x + 20, phoneBox.y + 20)
+  const open = page.getByRole('button', { name: 'Open', exact: true })
+  await expect(open).toBeVisible({ timeout: 10000 })
+  expect((await open.boundingBox()).height).toBeGreaterThanOrEqual(44)
+  await expect(page.url()).toBe(at(l2))
+  await open.click()
+  await landed(page, l3, 'n-l3-note')
+  expect(errors).toEqual([])
+  await context.close()
+
+  // reduced motion (a desktop page): going in still works (a crossfade)
+  const desk = await guestPage(browser, { reducedMotion: 'reduce' })
+  await openCanvas(desk.page, l1)
+  await note(desk.page, 'n-l1-child').locator('.node-link-badge').click()
+  await landed(desk.page, l2, 'n-l2-child')
+  expect(desk.errors).toEqual([])
+  await desk.context.close()
 })

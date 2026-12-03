@@ -113,6 +113,14 @@ test('which press opens the slate: the Up row anywhere, a part only on its "… 
   assert.equal(drillTarget(v2, inside('mine'), { x: 100, y: 120 }, view), '/canvas/ctx123')
   assert.equal(drillTarget(v2, inside('gh'), { x: 100, y: 128 }, view), null)
   assert.equal(drillTarget(v2, inside('title'), { x: 100, y: 108 }, view), null)
+  // on a phone the rest of the note is the engine's (it follows the link through the host's sheet: one more
+  // tap); the drill line, the Up row and the badge still open on one tap
+  const phone = { ...view, sheet: true, touch: true }
+  assert.equal(drillTarget(v2, inside('mine'), { x: 100, y: 120 }, phone), null)
+  assert.equal(drillTarget(v2, inside('app'), { x: 100, y: 108 }, phone), null)
+  assert.equal(drillTarget(v2, inside('app'), { x: 100, y: 148 }, phone), '/canvas/ctx123')
+  assert.equal(drillTarget(v2, inside('up'), { x: 5, y: 5 }, phone), '/canvas/ctx123')
+  assert.equal(drillTarget(v2, badge('mine'), { x: 0, y: 0 }, phone), '/canvas/ctx123')
 })
 
 test('every slate link Living architecture draws is a drill line: crumbs are one line, boxes end in "… ›"', () => {
@@ -191,11 +199,14 @@ test('the sync chip: short, the file and the commit; its details keep the full l
 test('the canvas takes drill presses before the engine, and every fit goes clear of the docked chips', () => {
   const canvas = read('web/app/imports/ui/pages/Canvas.jsx')
   // the drill press opens its slate the canvas's one way (openSlateRef: the trail steps in), the router otherwise
-  assert.match(canvas, /useDrillLinks\(boardLoaded && !creativeKind && !asEmbed \? slate\.current : null, containerId, openDrillPath\)/)
+  // (on a phone, `phone`: the rest of a linked note goes to the engine and the host's sheet)
+  assert.match(canvas, /useDrillLinks\(boardLoaded && !creativeKind && !asEmbed \? slate\.current : null, containerId, openDrillPath, phone\)/)
+  assert.match(canvas, /const phone = useMediaQuery\('\(max-width:599\.95px\)'\)/)
   assert.match(canvas, /const openDrillPath = React\.useCallback\(\(path\) => \{[\s\S]{0,200}openSlateRef\.current\(shareId\)\s+else history\(path\)/)
   assert.match(canvas, /useFitClear\(boardLoaded && !creativeKind && !asEmbed \? slate\.current\?\.v2 : null, canvasRef\.current\)/)
   const hook = read('web/app/imports/ui/common/useDrillLinks.js')
   assert.match(hook, /\['pointerdown', onDown\]/)
+  assert.match(hook, /readOnly: Boolean\(v2\.isReadOnly\?\.\(\)\), sheet \}/)
   assert.match(hook, /addEventListener\(name, handler, \{ capture: true, passive: false \}\)/)
   assert.match(hook, /event\.stopPropagation\(\)/)
   const fit = read('web/app/imports/ui/common/useFitClear.js')
