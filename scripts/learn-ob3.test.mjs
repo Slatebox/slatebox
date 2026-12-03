@@ -69,7 +69,7 @@ test('issue -> verify: completing a course issues a signed OB 3.0 credential, li
   assert.deepEqual([vc.proof.type, vc.proof.cryptosuite, vc.proof.proofPurpose, vc.proof.verificationMethod], ['DataIntegrityProof', 'eddsa-rdfc-2022', 'assertionMethod', `${TEST_ISSUER.did}#key-test`])
   assert.equal(vc.validFrom, certificate.issuedAt.replace(/\.\d{3}Z$/, 'Z'))
   const { achievement } = vc.credentialSubject
-  assert.deepEqual([achievement.id, achievement.name, achievement.achievementType, achievement.version], [`urn:slatebox:course:${t.projectId}`, 'AI history', 'CertificateOfCompletion', '1'])
+  assert.deepEqual([achievement.id, achievement.name, achievement.achievementType, achievement.version], [`urn:slatebox:course:${t.projectId}`, 'AI 2010-2026 basics', 'CertificateOfCompletion', '1'])
   assert.match(achievement.description, /AI 2010-2026/)
   assert.ok(achievement.criteria.narrative)
   assert.match(achievement.image.id, /^data:image\/svg\+xml;base64,/)
@@ -96,10 +96,10 @@ test('issue -> verify: completing a course issues a signed OB 3.0 credential, li
   // /verify: who, what, when, and "Verified · signed by ..."
   const call = routesFor(t)
   const page = await call('/verify/:id', { id })
-  for (const words of ['Verified · signed by slatebox.test', 'Hal earned AI history', 'AI 2010-2026, version 1', 'Open Badges 3.0', 'Download the credential (JSON)', 'Badge with credential (PNG)', 'Badge with credential (SVG)', 'Add to LinkedIn']) assert.ok(page.body.includes(words), words)
+  for (const words of ['Verified · signed by slatebox.test', 'Hal earned AI 2010-2026 basics', 'AI 2010-2026, version 1', 'Open Badges 3.0', 'Download the credential (JSON)', 'Badge with credential (PNG)', 'Badge with credential (SVG)', 'Add to LinkedIn']) assert.ok(page.body.includes(words), words)
   const json = await call('/verify/:id/credential.:ext', { id, ext: 'json' })
   assert.deepEqual([json.statusCode, json.kind], [200, 'application/vc+ld+json'])
-  assert.match(json.headers['Content-Disposition'], /^attachment; filename="ai-history-cert\d+\.json"$/)
+  assert.match(json.headers['Content-Disposition'], /^attachment; filename="ai-2010-2026-basics-cert\d+\.json"$/)
   assert.deepEqual(JSON.parse(json.body), vc)
   // the badge with the credential baked in (OB 3.0 baking): the same credential comes out, and it still verifies
   const svg = await call('/verify/:id/credential.:ext', { id, ext: 'svg' })
@@ -236,7 +236,7 @@ test('Add to LinkedIn: the add-to-profile certification link, with Slatebox\'s o
   assert.equal(url.origin + url.pathname, 'https://www.linkedin.com/profile/add')
   assert.deepEqual(Object.fromEntries(url.searchParams), {
     startTask: 'CERTIFICATION_NAME',
-    name: 'AI history',
+    name: 'AI 2010-2026 basics',
     organizationId: '10812745',
     issueYear: '2026',
     issueMonth: '12',
@@ -476,22 +476,29 @@ test('a copied library course ("Start course") is its copier\'s: their name as i
 })
 
 test('spoofing: a course titled "Slatebox", or a team or person named like it, is never issued as Slatebox', async () => {
-  // the course and its badge titled "Slatebox": the issuer is still its author
-  const titled = await earnedOn(async (t) => { await personal(t); await retitle('Slatebox')(t) })
-  assert.deepEqual([titled.row.course.title, titled.row.badge.name, titled.row.issuer], ['Slatebox', 'Slatebox', 'Ana Lima'])
-  assert.deepEqual([titled.vc.issuer.name, titled.vc.credentialSubject.achievement.creator.name], ['Ana Lima', 'Ana Lima'])
-  assert.deepEqual([titled.linked.searchParams.get('organizationName'), titled.linked.searchParams.get('organizationId')], ['Ana Lima', null])
-  assert.ok(titled.page.includes('Slatebox · issued by Ana Lima · verified by slatebox.test'))
-  // a team named "Slatebox" (any spelling): marked as not Slatebox's, and never Slatebox's LinkedIn page
+  // public courses u09 (badge and issuer rules): such a course earns no certificate at all, so nothing names Slatebox
+  // (scripts/learn-credentials-issuer.test.mjs has the refusals in full)
+  const refusedOn = async (change) => {
+    const t = await world()
+    await change(t)
+    await t.run(t.person('ana'), 'projects.share', { projectId: t.projectId, userId: 'hal', role: 'viewer' })
+    await t.read(t.person('hal'))
+    const after = await t.submit(t.person('hal'), 2)
+    return { after, rows: t.certCollection.docs() }
+  }
+  // the course and its badge titled "Slatebox"
+  const titled = await refusedOn(async (t) => { await personal(t); await retitle('Slatebox')(t) })
+  assert.deepEqual([titled.after.credential, titled.rows.length], [null, 0])
+  // a team named "Slatebox" (any spelling)
   for (const name of ['Slatebox', 'SLATEBOX Inc.', 'Slate box', 'slatebox.com']) {
-    const team = await earnedOn(async () => {}, { teams: { t1: name } })
-    assert.equal(team.row.issuer, `${name} (independent author)`, name)
-    assert.deepEqual([team.vc.issuer.name, team.record.issuedBy.library, team.linked.searchParams.get('organizationId')], [`${name} (independent author)`, false, null], name)
-    assert.equal(team.linked.searchParams.get('organizationName'), `${name} (independent author)`)
+    const team = await refusedOn(async (t) => { t.teams.t1 = name })
+    assert.deepEqual([team.after.credential, team.rows.length], [null, 0], name)
   }
   // a person who named themselves "Slatebox"
-  const person = await earnedOn(async (t) => { await personal(t); await t.w.users.updateOne({ _id: 'ana' }, { $set: { profile: { firstName: 'Slatebox', lastName: '' } } }) })
-  assert.equal(person.row.issuer, 'Slatebox (independent author)')
+  const person = await refusedOn(async (t) => { await personal(t); await t.w.users.updateOne({ _id: 'ana' }, { $set: { profile: { firstName: 'Slatebox', lastName: '' } } }) })
+  assert.deepEqual([person.after.credential, person.rows.length], [null, 0])
+  // the name marker stays for a name that reached a certificate before these rules (an older record)
+  assert.equal(authorIssuerName('Slatebox'), 'Slatebox (independent author)')
   assert.equal(authorIssuerName('Team One'), 'Team One')
 })
 
@@ -505,7 +512,7 @@ test('a student under 13 (or of unknown age) is named by initials only: on /veri
     assert.equal(got.row.learner.name, shown, label)
     assert.equal(got.row.entryHash, recordHash(got.row), label)
     assert.deepEqual(got.record.learner, { name: shown }, label)
-    assert.ok(got.page.includes(`${shown} earned AI history`), label)
+    assert.ok(got.page.includes(`${shown} earned AI 2010-2026 basics`), label)
     if (shown !== 'Hal Ross') {
       assert.ok(!got.page.includes('Hal') && !JSON.stringify(got.record).includes('Hal'), label)
       assert.equal(got.certificate.credential, null, 'no signed credential under 13')
@@ -520,7 +527,7 @@ test('a student under 13 (or of unknown age) is named by initials only: on /veri
   assert.equal(before.row.learner.name, 'Hal Ross')
   await before.t.w.users.updateOne({ _id: 'hal' }, { $set: { classroom: { student: true, source: 'clever', ageBand: 'under13' } } })
   const again = await routesFor(before.t)('/verify/:id', { id: before.id })
-  assert.ok(again.body.includes('H. R. earned AI history') && !again.body.includes('Hal Ross'))
+  assert.ok(again.body.includes('H. R. earned AI 2010-2026 basics') && !again.body.includes('Hal Ross'))
   assert.equal((await routesFor(before.t)('/verify/:id.json', { id: before.id })).body.learner.name, 'H. R.')
   assert.deepEqual([initialsOf({ profile: { firstName: ' émile', lastName: 'zola' } }), initialsOf({ profile: {} })], ['É. Z.', 'A learner'])
 })

@@ -161,6 +161,26 @@ export function credentialStatus(record) {
   return { cls: 'bad', text: `Not verified · ${why || 'the signature does not check out'}` }
 }
 
+/**
+ * Where a certificate is shared from: a LinkedIn post and an X post of its /verify address (plain links: nothing is sent
+ * to either until the person posts it there). Never for a revoked one. → [{ id, label, href }]
+ */
+export function shareLinks(record) {
+  if (record?.revoked || !record?.verifyUrl) return []
+  const badge = record.badge?.name || record.course?.title || 'a course'
+  const linkedIn = new URL('https://www.linkedin.com/sharing/share-offsite/')
+  linkedIn.searchParams.set('url', record.verifyUrl)
+  const x = new URL('https://x.com/intent/post')
+  x.searchParams.set('text', `I earned ${badge}${record.issuedBy?.name ? `, issued by ${record.issuedBy.name}` : ''}.`)
+  x.searchParams.set('url', record.verifyUrl)
+  return [{ id: 'share-linkedin', label: 'Post on LinkedIn', href: linkedIn.href }, { id: 'share-x', label: 'Post on X', href: x.href }]
+}
+
+/** The line under a certificate's heading: the course, who issued it and who verified it ("verified by slatebox.com"). */
+export function issuedByLine(record) {
+  return `${record.course?.title} · issued by ${record.issuedBy?.name || record.issuer}${record.issuedBy?.verifiedBy ? ` · verified by ${record.issuedBy.verifiedBy}` : ''}`
+}
+
 /** A certificate's page. badge: the badge SVG markup (certificate-render.mjs badgeSvg), drawn inline. */
 export function certificatePage(record, { nonce, appName = 'Slatebox', badge = '' } = {}) {
   const lapsed = record.expired === true
@@ -196,8 +216,15 @@ export function certificatePage(record, { nonce, appName = 'Slatebox', badge = '
     !signed && `<a href="${esc(record.badgeUrls?.svg)}" download>Download the badge (SVG)</a>`,
     !signed && `<a href="${esc(record.badgeUrls?.png)}" download>Download the badge (PNG)</a>`,
     !record.revoked && `<a id="linkedin" href="${esc(record.linkedInUrl)}" rel="noopener noreferrer">Add to LinkedIn</a>`,
+    ...shareLinks(record).map((link) => `<a id="${link.id}" href="${esc(link.href)}" rel="noopener noreferrer">${esc(link.label)}</a>`),
     `<a href="${esc(record.verifyUrl)}.json">The record as JSON</a>`,
   ].filter(Boolean)
+  // what a link preview shows (LinkedIn, X, a chat): the badge picture, who earned it, who issued and verified it
+  const heading = `${record.learner?.name} earned ${record.badge?.name || record.course?.title}`
+  const preview = record.revoked ? '' : [
+    ['og:type', 'website'], ['og:title', heading], ['og:description', issuedByLine(record)], ['og:url', record.verifyUrl],
+    record.badgeUrls?.png && ['og:image', record.badgeUrls.png], ['og:site_name', appName],
+  ].filter(Boolean).map(([key, value]) => `<meta property="${key}" content="${esc(value)}">`).concat('<meta name="twitter:card" content="summary">').join('\n')
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -205,6 +232,7 @@ export function certificatePage(record, { nonce, appName = 'Slatebox', badge = '
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>${esc(record.badge?.name || record.course?.title)} · Certificate · ${esc(appName)}</title>
+${preview}
 <style>${STYLE}
 .seal { width: 9rem; height: 9rem; float: right; margin: 0 0 1rem 1rem; }
 .seal svg { width: 100%; height: 100%; }
@@ -214,8 +242,8 @@ export function certificatePage(record, { nonce, appName = 'Slatebox', badge = '
 <body data-url="${esc(record.verifyUrl)}">
 <main>
 <div class="seal">${badge}</div>
-<h1>${esc(record.learner?.name)} earned ${esc(record.badge?.name || record.course?.title)}</h1>
-<p id="issued-by" class="issued-by">${esc(record.course?.title)} · issued by ${esc(record.issuedBy?.name || record.issuer)}${record.issuedBy?.verifiedBy ? ` · verified by ${esc(record.issuedBy.verifiedBy)}` : ''}</p>
+<h1>${esc(heading)}</h1>
+<p id="issued-by" class="issued-by">${esc(issuedByLine(record))}</p>
 <p class="lead">${record.revoked ? 'This certificate was revoked by its issuer.' : lapsed ? 'This certificate has lapsed: the course must be taken again to renew it.' : `A certificate for finishing a course in ${esc(appName)}.`} Anyone with this address can check it.</p>
 <dl>${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>
 <div class="actions"><button id="share" type="button">Copy the address</button>${links.join('')}<span id="shared" class="small" role="status" aria-live="polite"></span></div>

@@ -4873,7 +4873,7 @@ declare namespace slatebox.learn.publicCourses {
 }
 
 declare namespace slatebox.learn {
-  /** Publish a course. Publish a course: what learners take is frozen as a hash of the path, each step slate's saved revision and its answers' revision (contentHash), and the version goes up by one when that changed since the last publish (changed false: nothing to publish). Refused (409 course_not_ready) while a step's slate is outside the project, a check step's slate has no knowledge check or a check has questions with no answers kept. A manager of the project. @scope projects:write @idempotent */
+  /** Publish a course. Publish a course: what learners take is frozen as a hash of the path, each step slate's saved revision and its answers' revision (contentHash), and the version goes up by one when that changed since the last publish (changed false: nothing to publish). Refused (409 course_not_ready) while a step's slate is outside the project, a check step's slate has no knowledge check or a check has questions with no answers kept; refused (409 certificate_policy) while the course title, badge name or issuer (the team, or the owner for a personal project) claims an authority the course does not have (Slatebox, official, accredited, certified by, or a brand or organization as if it gave the badge). certificate says what its certificates will name: the issuer (the author, verified by the server) and the badge (the course title or a short form of it). A manager of the project. @scope projects:write @idempotent */
   function publishCourse(input: {
     /** A project (a drive) or one of its folders. (1–64 characters) */
     projectId: string;
@@ -4931,6 +4931,17 @@ declare namespace slatebox.learn {
     version: number;
     contentHash: string;
     changed: boolean;
+    /** What the course's certificates will name. */
+    certificate?: {
+      /** The issuer: Slatebox for a Slatebox library course, else the team or the project owner (verified by the server that signs it). */
+      issuer: string;
+      /** The badge: the course title or a short form of it. */
+      badgeName: string;
+      library: boolean;
+      /** Set when the badge name was not the course title or a short form of it, so the badge is named after the title. */
+      note?: string;
+      [key: string]: unknown;
+    };
     [key: string]: unknown;
   }) & { mode: "save" }>;
 }
@@ -5269,6 +5280,10 @@ declare namespace slatebox.learn {
     problems: Array<{
       code: string;
       stepId?: string;
+      /** certificate_policy: the badge or issuer rule (reserved_word, brand, issuer, title). */
+      rule?: string;
+      /** certificate_policy: title, badgeName or issuer. */
+      field?: string;
       message: string;
       [key: string]: unknown;
     }>;
@@ -5535,6 +5550,10 @@ declare namespace slatebox.learn {
     problems: Array<{
       code: string;
       stepId?: string;
+      /** certificate_policy: the badge or issuer rule (reserved_word, brand, issuer, title). */
+      rule?: string;
+      /** certificate_policy: title, badgeName or issuer. */
+      field?: string;
       message: string;
       [key: string]: unknown;
     }>;

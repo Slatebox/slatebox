@@ -26,6 +26,8 @@ const SLATE_FIELDS = { _id: 1, shareId: 1, projectId: 1, revision: 1, 'options.n
 
 const fail = (status, code, message, details) => new LearnError(status, code, message, details)
 const notFound = () => fail(404, 'not_found', 'Project not found or unavailable.')
+/** What a course's certificates will say (certificates.mjs policyOf), as publishing answers it. */
+const certificateOf = (policy) => ({ issuer: policy.issuer, badgeName: policy.badgeName, library: policy.library, ...(policy.renamed && { note: 'The badge is named after the course title: a badge name is the course title or a short form of it.' }) })
 const fromCourseError = (error) => (error instanceof CourseError ? fail(error.status, error.code, error.message, error.details) : error)
 
 export function createCourses({ projects, slates, access, keys, attempts, progress, certificates = null, now = () => Date.now(), appOrigin = () => '' }) {
@@ -51,6 +53,12 @@ export function createCourses({ projects, slates, access, keys, attempts, progre
       console.error('[learn] certificate', error?.message) // eslint-disable-line no-console
       return null
     }
+  }
+
+  // What the badge and issuer rules refuse of a course (certificates.mjs policyOf), as publishing's problems.
+  async function policyProblems(drive, course) {
+    const policy = certificates?.policyOf ? await certificates.policyOf(drive, course) : null
+    return (policy?.problems || []).map(({ code, field, message }) => ({ code: 'certificate_policy', rule: code, field, message }))
   }
 
   // The drive, its course and the caller's role. A folder names its drive's course: the course sits on the drive.
@@ -206,7 +214,7 @@ export function createCourses({ projects, slates, access, keys, attempts, progre
     } catch (error) { throw fromCourseError(error) }
     const kept = await keep(drive, course, rev)
     const { view, facts } = await readView(drive, kept, role)
-    return { course: view, problems: checkCourse(kept, facts.slateFacts, facts.keyFacts).problems }
+    return { course: view, problems: [...checkCourse(kept, facts.slateFacts, facts.keyFacts).problems, ...await policyProblems(drive, kept)] }
   }
 
   return {
@@ -235,6 +243,9 @@ export function createCourses({ projects, slates, access, keys, attempts, progre
       const facts = await courseFacts(drive, course)
       const checked = checkCourse(course, facts.slateFacts, facts.keyFacts)
       if (!checked.ok) throw fail(409, 'course_not_ready', checked.problems[0].message + (checked.problems.length > 1 ? ` (and ${checked.problems.length - 1} more)` : ''), { problems: checked.problems })
+      // the badge and issuer rules (certificates.mjs policyOf): a course that claims an authority is never published
+      const policy = certificates?.policyOf ? await certificates.policyOf(drive, course) : null
+      if (policy?.problems.length) throw fail(409, 'certificate_policy', policy.problems[0].message + (policy.problems.length > 1 ? ` (and ${policy.problems.length - 1} more)` : ''), { problems: policy.problems })
       const contentHash = courseHash(course, facts)
       const changed = contentHash !== course.contentHash
       let kept = course
@@ -245,7 +256,7 @@ export function createCourses({ projects, slates, access, keys, attempts, progre
         if (!result.matchedCount) throw fail(409, 'stale', 'The course changed while it was published. Publish again.')
         kept = { ...course, version: (course.version || 0) + 1, contentHash, publishedAt: at, publishedRev: course.rev ?? 0 }
       }
-      return { course: courseView(drive, kept, role, facts.slateFacts), version: kept.version, contentHash, changed }
+      return { course: courseView(drive, kept, role, facts.slateFacts), version: kept.version, contentHash, changed, ...(policy && { certificate: certificateOf(policy) }) }
     },
 
     /** learn.progress: the course and where this learner is in it (their knowledge checks read afresh). */
@@ -379,7 +390,7 @@ export function createCourses({ projects, slates, access, keys, attempts, progre
       const drive = await projects.findOne({ _id: driveId })
       if (!drive?.course) return []
       const facts = await courseFacts(drive, drive.course)
-      return checkCourse(drive.course, facts.slateFacts, facts.keyFacts).problems
+      return [...checkCourse(drive.course, facts.slateFacts, facts.keyFacts).problems, ...await policyProblems(drive, drive.course)]
     },
 
     /**

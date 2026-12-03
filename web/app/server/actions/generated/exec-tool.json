@@ -5688,7 +5688,7 @@
     {
       "name": "publish_course",
       "title": "Publish a course",
-      "description": "Publish a course's current path and slates as a new version for learners.\n\nPublish a course. Publish a course: what learners take is frozen as a hash of the path, each step slate's saved revision and its answers' revision (contentHash), and the version goes up by one when that changed since the last publish (changed false: nothing to publish). Refused (409 course_not_ready) while a step's slate is outside the project, a check step's slate has no knowledge check or a check has questions with no answers kept. A manager of the project.",
+      "description": "Publish a course's current path and slates as a new version for learners.\n\nPublish a course. Publish a course: what learners take is frozen as a hash of the path, each step slate's saved revision and its answers' revision (contentHash), and the version goes up by one when that changed since the last publish (changed false: nothing to publish). Refused (409 course_not_ready) while a step's slate is outside the project, a check step's slate has no knowledge check or a check has questions with no answers kept; refused (409 certificate_policy) while the course title, badge name or issuer (the team, or the owner for a personal project) claims an authority the course does not have (Slatebox, official, accredited, certified by, or a brand or organization as if it gave the badge). certificate says what its certificates will name: the issuer (the author, verified by the server) and the badge (the course title or a short form of it). A manager of the project.",
       "inputSchema": {
         "type": "object",
         "properties": {

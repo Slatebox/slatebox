@@ -118,7 +118,7 @@ const courseOutput = {
 const problemsOutput = {
   type: 'array',
   description: 'What still stops the course being published (a check with no answers yet, no steps ...).',
-  items: { type: 'object', properties: { code: { type: 'string' }, stepId: { type: 'string' }, message: { type: 'string' } }, required: ['code', 'message'] },
+  items: { type: 'object', properties: { code: { type: 'string' }, stepId: { type: 'string' }, rule: { type: 'string', description: 'certificate_policy: the badge or issuer rule (reserved_word, brand, issuer, title).' }, field: { type: 'string', description: 'certificate_policy: title, badgeName or issuer.' }, message: { type: 'string' } }, required: ['code', 'message'] },
 }
 const progressOutput = {
   type: 'object',
@@ -207,7 +207,7 @@ export const learnPublishCourse = defineAction({
   id: 'learn.publishCourse',
   title: 'Publish a course',
   description:
-    'Publish a course: what learners take is frozen as a hash of the path, each step slate\'s saved revision and its answers\' revision (contentHash), and the version goes up by one when that changed since the last publish (changed false: nothing to publish). Refused (409 course_not_ready) while a step\'s slate is outside the project, a check step\'s slate has no knowledge check or a check has questions with no answers kept. A manager of the project.',
+    'Publish a course: what learners take is frozen as a hash of the path, each step slate\'s saved revision and its answers\' revision (contentHash), and the version goes up by one when that changed since the last publish (changed false: nothing to publish). Refused (409 course_not_ready) while a step\'s slate is outside the project, a check step\'s slate has no knowledge check or a check has questions with no answers kept; refused (409 certificate_policy) while the course title, badge name or issuer (the team, or the owner for a personal project) claims an authority the course does not have (Slatebox, official, accredited, certified by, or a brand or organization as if it gave the badge). certificate says what its certificates will name: the issuer (the author, verified by the server) and the badge (the course title or a short form of it). A manager of the project.',
   toolset: TOOLSET,
   kind: 'write',
   scope: 'projects:write',
@@ -218,7 +218,27 @@ export const learnPublishCourse = defineAction({
   successStatus: 200,
   mounts: { ddp: true, http: { method: 'POST', path: '/projects/{projectId}/course/publish', operationId: 'publishCourse' } },
   input: { type: 'object', properties: { projectId: projectIdInput }, required: ['projectId'], additionalProperties: false },
-  output: { type: 'object', properties: { course: courseOutput, version: { type: 'integer' }, contentHash: { type: 'string' }, changed: { type: 'boolean' } }, required: ['course', 'version', 'contentHash', 'changed'] },
+  output: {
+    type: 'object',
+    properties: {
+      course: courseOutput,
+      version: { type: 'integer' },
+      contentHash: { type: 'string' },
+      changed: { type: 'boolean' },
+      certificate: {
+        type: 'object',
+        description: 'What the course\'s certificates will name.',
+        properties: {
+          issuer: { type: 'string', description: 'The issuer: Slatebox for a Slatebox library course, else the team or the project owner (verified by the server that signs it).' },
+          badgeName: { type: 'string', description: 'The badge: the course title or a short form of it.' },
+          library: { type: 'boolean' },
+          note: { type: 'string', description: 'Set when the badge name was not the course title or a short form of it, so the badge is named after the title.' },
+        },
+        required: ['issuer', 'badgeName', 'library'],
+      },
+    },
+    required: ['course', 'version', 'contentHash', 'changed'],
+  },
   audit: { action: 'learn.course_published', target: courseTarget, details: (_input, output) => ({ count: output?.version ?? 0, hash: String(output?.contentHash || '').slice(0, 16) }) },
   tool: { name: 'publish_course', title: 'Publish a course', description: 'Publish a course\'s current path and slates as a new version for learners.' },
   handler: (principal, input, { deps }) => run(() => coursesOf(deps).publish(principal, input)),

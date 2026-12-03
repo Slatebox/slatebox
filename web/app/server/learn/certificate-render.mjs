@@ -86,6 +86,16 @@ export function linkedInAddUrl(view, { organizationId = null } = {}) {
 }
 
 const day = (iso) => new Date(iso).toISOString().slice(0, 10)
+// an author's certificate (not a library course's) says who verified it: the server it is checked on
+const verifiedByOf = (view) => {
+  if (view.issuedBy?.verifiedBy) return view.issuedBy.verifiedBy
+  if (view.issuedBy?.library !== false) return null
+  try {
+    return new URL(view.verifyUrl).host || null
+  } catch {
+    return null
+  }
+}
 
 /**
  * The certificate as a one-page PDF: who earned it, the course and its version, the score, the dates, the record's
@@ -120,7 +130,7 @@ export async function certificatePdf(view) {
   center(view.course.title, 362, 20, bold)
   center(`Version ${view.course.version}${view.score?.max ? ` · Score ${view.score.score} of ${view.score.max} (${view.score.percent}%)` : ''}`, 334, 12, font, quiet)
   if (view.badge?.name) center(`Badge: ${view.badge.name}`, 306, 12)
-  center(`Issued ${day(view.issuedAt)} by ${view.issuer}${view.expiresAt ? ` · Valid until ${day(view.expiresAt)}` : ''}`, 270, 12)
+  center(`Issued ${day(view.issuedAt)} by ${view.issuer}${verifiedByOf(view) ? ` · verified by ${verifiedByOf(view)}` : ''}${view.expiresAt ? ` · Valid until ${day(view.expiresAt)}` : ''}`, 270, 12)
   if (view.expired) center('This certificate has lapsed. Take the course again to renew it.', 248, 11, bold, rgb(0.48, 0.29, 0))
   center(`Certificate ${view.certificateId}`, 120, 10, mono, quiet)
   center(`Record SHA-256 ${view.entryHash}`, 104, 8, mono, quiet)

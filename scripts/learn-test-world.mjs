@@ -30,7 +30,7 @@ const QUESTIONS = [
 ]
 export const DAY = 86_400_000
 
-export async function world({ signing = true, key = TEST_KEY, teams = { t1: 'Team One' } } = {}) {
+export async function world({ signing = true, key = TEST_KEY, teams = { t1: 'Team One' }, teamDomains = {} } = {}) {
   const w = projectWorld({ users: [{ _id: 'gina', isAnonymous: true }, { _id: 'hal', profile: { firstName: 'Hal' }, emails: [{ address: 'hal@example.com', verified: true }] }] })
   let t = Date.parse('2026-12-03T10:00:00Z')
   const clock = { now: () => t, add: (ms) => { t += ms } }
@@ -66,6 +66,7 @@ export async function world({ signing = true, key = TEST_KEY, teams = { t1: 'Tea
     },
     recertFor: (projectId, userId) => assignments.recertFor(projectId, userId),
     teamName: async (orgId) => teams[orgId] || '',
+    teamDomains: async (orgId) => teamDomains[orgId] || [],
     libraryCourse: (drive) => isLibraryCourseDrive(drive, { items: libraryItems }),
     newId: () => 'cert' + String(++n).padStart(20, '0'),
     now: clock.now,
@@ -101,7 +102,7 @@ export async function world({ signing = true, key = TEST_KEY, teams = { t1: 'Tea
   await w.slate('chk', 'ana', drive.projectId, { revision: 5, creative: { revision: 1, model: { kind: 'workshop', workshop } } })
   await run(person('ana'), 'learn.setCourse', {
     projectId: drive.projectId,
-    course: { title: 'AI 2010-2026', path: [{ stepId: 'lesson', kind: 'read', slateId: 'les' }, { stepId: 'check', kind: 'check', slateId: 'chk', passMark: 50, title: 'AlexNet check' }], badge: { name: 'AI history', color: '#7c3aed' } },
+    course: { title: 'AI 2010-2026', path: [{ stepId: 'lesson', kind: 'read', slateId: 'les' }, { stepId: 'check', kind: 'check', slateId: 'chk', passMark: 50, title: 'AlexNet check' }], badge: { name: 'AI 2010-2026 basics', color: '#7c3aed' } },
   })
   await keys.set('chk', 'main', answers)
   await run(person('ana'), 'learn.publishCourse', { projectId: drive.projectId })
@@ -120,7 +121,7 @@ export async function world({ signing = true, key = TEST_KEY, teams = { t1: 'Tea
     await attempts.submit(slate, learner, { attemptId: a._id, boardId: 'main', via }, async () => ({ score, max: 2, perQuestion: [], keyRev: 1 }))
     return courses.afterSubmit(slate, principal)
   }
-  return { w, clock, learn, run, person, guest, token, projectId, read, submit, issued, certCollection, store, routes: null, credentials, vcCollections, ring, libraryItems }
+  return { w, clock, learn, run, person, guest, token, projectId, read, submit, issued, certCollection, store, routes: null, credentials, vcCollections, ring, libraryItems, teams, teamDomains }
 }
 
 export function routesFor(t) {

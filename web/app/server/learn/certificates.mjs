@@ -28,6 +28,12 @@
 // but the issuer profile and the achievement's creator name the author, with the note "Issued on Slatebox", and its
 // LinkedIn link names the author (organizationName), never Slatebox's organizationId. An author's name that reads as
 // Slatebox's is marked as not Slatebox's. Never the course's title, badge or content: an editor writes those.
+// The badge and issuer rules (policyOf, course-policy.mjs checkBadge) hold for every course but a library one: its
+// title, badge and issuer may not claim an authority it does not have (Slatebox, official, accredited, certified by,
+// or a brand or organization named as if it gave the badge: a team's name may be a protected brand only when one of
+// the team's verified sign-in domains is that brand's). Such a course is refused at publish (learn.publishCourse) and
+// its certificate is never issued (certify refuses: certificate_policy). The badge's name is the course title or a
+// short form of it: a badge named otherwise is issued under the course title.
 // A student under 13 or of unknown age (classroom mode) is named by their initials only ("A. R."): in the record (so
 // /verify, its JSON and the PDF), and no signed credential is made for them.
 //
@@ -40,6 +46,7 @@ import { LearnError } from './keys.mjs'
 import { badgeColor, badgeSvg, linkedInAddUrl } from './certificate-render.mjs'
 import { signerOf } from '../credentials/core.mjs'
 import { ageBandOfAccount, isStudentAccount } from '../../imports/api/common/classroom.mjs'
+import { BADGE_NAME_MAX, checkBadge, claimedAuthority } from '../../imports/api/common/learn/course-policy.mjs'
 
 export const CERTIFICATE_VERSION = 1
 export const CERTIFICATE_ID = /^[A-Za-z0-9]{17,40}$/
@@ -153,6 +160,19 @@ export const shownNameOf = (user) => (initialsOnly(user) ? initialsOf(user) : au
 export const PLATFORM_ISSUER = 'Slatebox'
 /** The note an author's credential carries: who signs it, and why. */
 export const ISSUED_ON = 'Issued on Slatebox. Slatebox hosts this course and signs this credential to attest that its record is genuine; the course author named here issued it.'
+/** Badge problems that only change the badge's name (it is issued under the course title); every other one refuses. */
+const BADGE_SHAPE = new Set(['badge_name', 'badge_long', 'badge_not_title'])
+export const CERTIFICATE_POLICY = 'certificate_policy'
+/**
+ * A team name that names a protected brand is that brand's own only when every brand it names is a label of one of
+ * the team's verified sign-in domains (google.com for "Google Cloud team"): anyone can call a team "Google".
+ */
+export function verifiedOrgName(name, domains = []) {
+  const labels = new Set((domains || []).flatMap((domain) => String(domain || '').toLowerCase().split('.')).filter(Boolean))
+  const brands = claimedAuthority(name).filter((entry) => entry.kind === 'brand')
+  if (!brands.length || !labels.size) return null
+  return brands.every((entry) => labels.has(entry.word.toLowerCase().replace(/[^a-z0-9]/g, ''))) ? name : null
+}
 /** An author's name (a team's or a person's) as a certificate shows it: one that reads as Slatebox's own is marked. */
 export function authorIssuerName(name) {
   const clean = String(name || '').replace(/\s+/g, ' ').trim().slice(0, 100) || 'Course author'
@@ -221,9 +241,10 @@ export function credentialInput(row, user, { verifyUrl, description = null }) {
  *   recertFor(projectId, userId) → months | null   the learner's assignment's (assignments.mjs)
  *   teamName(orgId) → the team's name, the issuer of a team's course (the project owner's name otherwise)
  *   libraryCourse(drive) → whether the drive is a Slatebox library course (course-pack.mjs isLibraryCourseDrive)
+ *   teamDomains(orgId) → [domain]  the team's verified sign-in domains (server/sso), for a team named like a brand
  *   newId() now() origin()
  */
-export function createCertificates({ store, users, attempts, record = async () => null, lastIssued = null, recertFor = async () => null, teamName = async () => '', libraryCourse = async () => false, newId = () => randomBytes(18).toString('base64').replace(/[^A-Za-z0-9]/g, '').slice(0, 24).padEnd(24, 'x'), now = () => Date.now(), origin = () => '', credentials = null, linkedInOrganizationId = () => null, canRevoke = async () => false, log = (message, detail) => console.error(message, detail) }) { // eslint-disable-line no-console
+export function createCertificates({ store, users, attempts, record = async () => null, lastIssued = null, recertFor = async () => null, teamName = async () => '', libraryCourse = async () => false, teamDomains = async () => [], newId = () => randomBytes(18).toString('base64').replace(/[^A-Za-z0-9]/g, '').slice(0, 24).padEnd(24, 'x'), now = () => Date.now(), origin = () => '', credentials = null, linkedInOrganizationId = () => null, canRevoke = async () => false, log = (message, detail) => console.error(message, detail) }) { // eslint-disable-line no-console
   if (!store || !users || !attempts) throw new Error('createCertificates needs store, users and attempts')
   const verifyUrl = (id) => (origin() ? new URL(`/verify/${id}`, origin()).href : `/verify/${id}`)
 
@@ -271,9 +292,32 @@ export function createCertificates({ store, users, attempts, record = async () =
   async function issuerOf(drive) {
     if (await libraryCourse(drive)) return { name: PLATFORM_ISSUER, issuedBy: { kind: 'library' } }
     const team = drive.orgId ? String((await teamName(drive.orgId)) || '').trim() : ''
-    if (team) return { name: authorIssuerName(team), issuedBy: { kind: 'team' } }
+    if (team) return { name: authorIssuerName(team), raw: team, issuedBy: { kind: 'team' } }
     const owner = drive.ownerId ? await users.findOne({ _id: drive.ownerId }, { projection: USER_FIELDS }) : null
-    return { name: authorIssuerName(owner && !owner.isAnonymous ? shownNameOf(owner) : ''), issuedBy: { kind: 'person' } }
+    const name = authorIssuerName(owner && !owner.isAnonymous ? shownNameOf(owner) : '')
+    return { name, raw: owner && !owner.isAnonymous ? shownNameOf(owner) || name : name, issuedBy: { kind: 'person' } }
+  }
+
+  /**
+   * What a course's certificate says and whether it may be issued at all (the badge and issuer rules, course-policy.mjs
+   * checkBadge): → { issuer, issuedBy, library, badgeName, problems: [{ code, field, message }], renamed }. problems:
+   * what refuses it (a title, badge or issuer claiming an authority); renamed: the badge is issued under the title.
+   */
+  async function policyOf(drive, course) {
+    const issuer = await issuerOf(drive)
+    const asked = String(course?.badge?.name || course?.title || '').slice(0, 80)
+    if (issuer.issuedBy.kind === 'library') return { issuer: issuer.name, issuedBy: issuer.issuedBy, library: true, badgeName: asked, problems: [], renamed: false }
+    const verifiedOrg = issuer.issuedBy.kind === 'team' ? verifiedOrgName(issuer.raw, await teamDomains(drive.orgId)) : null
+    const checked = checkBadge({ title: course?.title, badgeName: course?.badge?.name || course?.title, issuer: issuer.raw, verifiedOrg })
+    const renamed = checked.problems.some((problem) => BADGE_SHAPE.has(problem.code))
+    return {
+      issuer: issuer.name,
+      issuedBy: issuer.issuedBy,
+      library: false,
+      badgeName: renamed ? String(course?.title || '').slice(0, BADGE_NAME_MAX) : asked,
+      problems: checked.problems.filter((problem) => !BADGE_SHAPE.has(problem.code)),
+      renamed,
+    }
   }
 
   /** A record as /verify shows it: initials only for a student under 13 or of unknown age (also one issued before). */
@@ -381,10 +425,15 @@ export function createCertificates({ store, users, attempts, record = async () =
     }
     const score = checks.reduce((sum, c) => sum + c.score, 0)
     const max = checks.reduce((sum, c) => sum + c.max, 0)
+    // the badge and issuer rules: a course claiming an authority it does not have earns nobody its certificate
+    const policy = await policyOf(drive, course)
+    if (policy.problems.length) {
+      return refuse({ refused: CERTIFICATE_POLICY, message: `This course's certificate can't be issued until its author changes it: ${policy.problems[0].message}`, problems: policy.problems })
+    }
     const months = (await recertFor(drive._id, user._id)) ?? course.recertMonths ?? 0
-    const issuer = await issuerOf(drive)
+    const issuer = policy
     const badge = {
-      name: String(course.badge?.name || course.title).slice(0, 80),
+      name: policy.badgeName,
       color: badgeColor(course.badge?.color),
       ...(course.badge?.icon && { icon: course.badge.icon }),
       criteria: String(course.badge?.criteria || 'Finished every required step of the course and passed its knowledge checks.').slice(0, 300),
@@ -411,7 +460,7 @@ export function createCertificates({ store, users, attempts, record = async () =
         steps: deriveProgress(course, steps).required,
         issuedAt: at,
         ...(expiresAt && { expiresAt }),
-        issuer: String(issuer.name).slice(0, 120),
+        issuer: String(issuer.issuer).slice(0, 120),
         issuedBy: issuer.issuedBy,
         ...(latest && { renews: latest._id }),
         issueKey,
@@ -440,6 +489,7 @@ export function createCertificates({ store, users, attempts, record = async () =
 
   return {
     certify,
+    policyOf,
     view,
     chainFor,
     verifyUrl,
