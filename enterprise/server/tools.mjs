@@ -281,16 +281,21 @@ export function changeClauses(request) {
   return out
 }
 
-// "save this slate to my drive", "export the board to Notion", "send this canvas to Slack": the slate
-// itself, out of Slatebox (never "put these notes on the slate", which is made on it).
-const SEND_SLATE = /^(?:save|export|upload|back\s*up|send|share|copy|put|post|push|attach|publish|store)\b.{0,40}?\b(?:this|the|my|our)\s+(?:whole\s+|entire\s+)?(?:slate|canvas|board|diagram)\b/i
+// "save this slate to my drive", "export the board to Notion", "send this canvas to Slack", "save it to
+// my drive as a PNG": the slate itself, out of Slatebox (never "put these notes on the slate", which is
+// made on it). The slate's noun ends the thing sent ("share the board status with the team" is about
+// the board's status, and "copy the board called Roadmap" names a board elsewhere: neither matches).
+const SEND_VERB = '(?:save|export|upload|back\\s*up|send|share|copy|put|post|push|attach|publish|store)\\b'
+const SEND_SLATE = new RegExp(`^${SEND_VERB}.{0,40}?\\b(?:this|the|my|our)\\s+(?:whole\\s+|entire\\s+)?(?:slate|canvas|board|diagram)(?=$|\\s*[,:]|\\s+(?:to|into|onto|in|on|as|with|over|for)\\b)`, 'i')
+// "it", only with where it goes or what it becomes: "save it to my drive", "export it as a PDF".
+const SEND_IT = new RegExp(`^${SEND_VERB}\\s+it\\b.{0,30}?\\b(?:to\\s+(?:my\\s+|our\\s+|the\\s+)?(?:google\\s+)?drive|as\\s+(?:an?\\s+)?(?:pdf|png|svg|picture|image|file))\\b`, 'i')
 
 /** Whether a request asks for the slate itself to go somewhere else (saved, exported or sent). */
 export function asksToSendSlate(request) {
   const raw = String(request || '').slice(0, 1000)
   return raw.split(/[.;!?\n]+|,\s*(?:and\s+|then\s+)?|\s+(?:and then|then|and also|and)\s+/i).some((clause) => {
     const text = clause.trim().replace(LEAD, '').trim()
-    return SEND_SLATE.test(text) && !ON_SLATE.test(text)
+    return (SEND_SLATE.test(text) || SEND_IT.test(text)) && !ON_SLATE.test(text)
   })
 }
 

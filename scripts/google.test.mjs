@@ -646,9 +646,55 @@ test('asks to save, export or send the slate itself are recognized (and on-slate
   const { asksToSendSlate, changeClauses, sendSlatePointer } = await import('../enterprise/server/tools.mjs')
   for (const yes of ['save this slate to my drive', '@Google Drive - hey, save this slate to my drive', 'please export the board to Notion', 'send this canvas to Slack', 'can you back up this slate', 'upload my slate to Box'])
     assert.equal(asksToSendSlate(yes), true, yes)
+  for (const yes of ['save it to my drive as a PNG', 'export it as a PDF', 'back up the board', 'upload a png of this canvas'])
+    assert.equal(asksToSendSlate(yes), true, yes)
+  // the slate's noun ends what is sent: a board's status, or a board elsewhere named by its title, is not the slate
+  for (const no of ['share the board status with the team', '@Miro copy the board called Roadmap', 'export it', 'post the board\'s summary in #eng'])
+    assert.equal(asksToSendSlate(no), false, no)
   for (const no of ['summarize the picked files', 'put these notes on the slate', 'add a summary to this slate', 'what does this slate say about retries?', 'list my drive files'])
     assert.equal(asksToSendSlate(no), false, no)
   assert.deepEqual(changeClauses('save this slate to my drive'), ['save this slate to my drive'])
   assert.deepEqual(changeClauses('export this slate to my drive'), ['export this slate to my drive'])
   assert.match(sendSlatePointer('Linear'), /^Linear can't save or send this slate from here\. Use Export in the slate menu/)
+})
+
+// ---------- review (2026-12-02): the save is the inviter's alone; only real sends make a card ----------
+
+test('a Drive save lands in its inviter\'s own Drive: only they approve it, even where the slate lets editors approve, and editors cannot be chosen for it', async () => {
+  const world = makeWorld({ writes: [{ tool: 'save_slate_to_drive', arguments: { format: 'pdf' } }] })
+  const { integrationId } = await world.google.connect(world.ada, { code: 'good-code' })
+  const agent = await world.connectors.integrationInvite(world.ada, { shareId: 'shareA', integrationId })
+  await assert.rejects(world.connectors.setActing(world.ada, { connectionId: agent.connectionId, approvers: 'editors' }), (error) => error.code === 'inviter_approves' && /their own account/.test(error.message))
+  // even a connection row that says editors (set before this rule) is read as inviter-only
+  await world.connections.update(agent.connectionId, { approvers: 'editors' })
+  const uploads = google.state.uploads.length
+  await asked(world, agent.connectionId, 'save this slate to my drive')
+  const [card] = cardsOf(world)
+  assert.equal(card?.state, 'waiting')
+  const { approversOf } = await import('../enterprise/server/service.mjs')
+  assert.equal(approversOf(world.connections.rows.find((row) => row._id === agent.connectionId)), 'inviter', 'its card and the agent list say its inviter approves')
+  await assert.rejects(world.connectors.approve(world.sam, { cardId: card._id }), (error) => error.code === 'approver_only')
+  assert.equal(google.state.uploads.length, uploads, 'an editor\'s approval sends nothing to ada\'s Drive')
+  assert.equal(world.outside.rows.find((row) => row._id === card._id).state, 'waiting')
+  await world.connectors.approve(world.ada, { cardId: card._id })
+  assert.equal(world.outside.rows.find((row) => row._id === card._id).state, 'done')
+  assert.equal(google.state.uploads.length, uploads + 1)
+})
+
+test('"back up the board" and "save it to my drive as a PNG" make the save card; "send a summary of the files to my drive" (not the slate) never gets a slate save by default', async () => {
+  const world = makeWorld({ writes: [] })
+  const { integrationId } = await world.google.connect(world.ada, { code: 'good-code' })
+  const agent = await world.connectors.integrationInvite(world.ada, { shareId: 'shareA', integrationId })
+  for (const request of ['back up the board', 'save it to my drive as a PNG', 'upload a png of this canvas']) {
+    const before = cardsOf(world).length
+    const answer = await asked(world, agent.connectionId, request)
+    assert.equal(cardsOf(world).length, before + 1, `${request}: ${answer.say || ''}`)
+    assert.equal(cardsOf(world).at(-1).tool, 'save_slate_to_drive')
+    assert.ok(!/can't save or send/.test(answer.say || ''), request)
+  }
+  const before = cardsOf(world).length
+  for (const request of ['send a summary of the files to my drive', 'put a summary of the drive file on the slate']) {
+    await asked(world, agent.connectionId, request).catch(() => null)
+    assert.equal(cardsOf(world).length, before, `no slate save proposed for "${request}"`)
+  }
 })

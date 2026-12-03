@@ -211,6 +211,14 @@ export const actsWithoutAsking = (connection, integration, slate = null) => !alw
  * an answer nobody keeps, and a waiting approval card, are kept (Slack: a day, not 7 days).
  * → { onlyOwnerSees?: true, pendingMs?: number }
  */
+/**
+ * Who approves an agent's cards here: 'inviter' or 'editors' (its inviter's choice), except an
+ * integration whose changes land in its inviter's own account (Google Drive: their own Drive), which
+ * only its inviter approves, whatever the slate allows. From the built-in cards.
+ */
+export const ownAccountWrites = (address) => cardFor(address, NATIVE_CARDS)?.ownAccount === true || cardFor(address, INVITE_CARDS)?.ownAccount === true
+export const approversOf = (doc) => (ownAccountWrites(doc?.address) ? 'inviter' : APPROVERS.includes(doc?.approvers) ? doc.approvers : 'inviter')
+
 export const answerPolicy = (address) => {
   const card = cardFor(address, INVITE_CARDS)
   const hours = Number(card?.pendingHours)
@@ -314,7 +322,7 @@ export function publicConnection(doc, viewerId, cards = GALLERY) {
       ...(doc.changed?.length && { changed: doc.changed }),
     }),
     // Who approves its action cards, and whether it acts without asking here (on, off, or its integration's choice).
-    approvers: APPROVERS.includes(doc.approvers) ? doc.approvers : 'inviter',
+    approvers: approversOf(doc),
     acting: doc.acting === 'on' || doc.acting === 'off' ? doc.acting : 'inherit',
   }
 }
@@ -1065,14 +1073,22 @@ export function createConnectorService({
         const toolOf = new Map([...allowed, ...writable].map((tool) => [tool.name, tool]))
         // Read-me tools only explain the others: never offered, never laid out.
         const offered = allowed.filter((tool) => !isReferenceTool(tool, recipe))
+        // A native integration's known changes (Google Drive's save) live on its built-in card, which the
+        // invite gallery does not list: its writes are read from there when the gallery has no card.
+        const writeRecipe = recipe || checkAgentPlan(cardFor(doc.address, NATIVE_CARDS)?.recipe)
+        const writableNames = new Set(writable.map((tool) => tool.name))
+        // "Back up the board", "save it to my drive as a PNG": the slate sent out, by a known change here.
+        const sendsSlate = asksToSendSlate(text)
         // A change elsewhere is planned only when the person's own words ask for one these tools make.
-        // A recipe's change whose keywords name their own verbs (clauses 'any': "turn this slate into a
-        // Gamma deck") asks for a change too; every other recipe's change still needs asksForChange.
-        const anyClause = (recipe?.writes || []).filter((write) => write.clauses === 'any')
-        const wantsChange = writable.length > 0 && (asksForChange(text, writable) || Boolean(anyClause.length && matchWrite({ writes: anyClause }, text, new Set(writable.map((tool) => tool.name)))))
+        // A recipe's known change asked in its own words counts too, by one rule for the slate going
+        // elsewhere: its changes whose keywords name their own verbs (clauses 'any': "turn this slate
+        // into a Gamma deck") on any clause, and any of its changes when the words send the slate itself
+        // out ("save this slate to my drive", "export the board to Gamma as a deck").
+        const slateAsk = writeRecipe ? (sendsSlate ? writeRecipe : { writes: (writeRecipe.writes || []).filter((write) => write.clauses === 'any') }) : null
+        const wantsChange = writable.length > 0 && (asksForChange(text, writable) || Boolean(slateAsk?.writes?.length && matchWrite(slateAsk, text, writableNames)))
         // "Save this slate to <vendor>" with no tool here that does it: say where that is done (Export),
         // never a dead end and never a lookup nobody asked for (owner, 2026-12-02).
-        if (!wantsChange && asksToSendSlate(text)) return { groups: [], say: sendSlatePointer(doc.name), entries: [], proposals: [] }
+        if (!wantsChange && sendsSlate) return { groups: [], say: sendSlatePointer(doc.name), entries: [], proposals: [] }
         if (!offered.length && !wantsChange) refuse(409, 'no_tools', writable.length ? `${doc.name} only makes changes. Ask it for one, such as "file an issue for this".` : nothing)
         const offeredNames = new Set(offered.map((tool) => tool.name))
         const entries = []
@@ -1161,12 +1177,8 @@ export function createConnectorService({
         // The changes asked for: proposed, never made here (each lands as an action card).
         const proposals = []
         if (wantsChange) {
-          const names = new Set(writable.map((tool) => tool.name))
           // A recipe's known change, by the clauses that ask for one (never by a read question's words).
-          // A native integration's known changes (Google Drive's save) live on its built-in card, which the
-          // invite gallery does not list: its writes are read from there when the gallery has no card.
-          const writeRecipe = recipe || checkAgentPlan(cardFor(doc.address, NATIVE_CARDS)?.recipe)
-          const known = writeRecipe ? matchWrite(writeRecipe, text, names) : null
+          const known = writeRecipe ? matchWrite(writeRecipe, text, writableNames) : null
           const tools = known ? [toolOf.get(known.tool)] : writable
           const limit = Math.min(limits.calls, PLAN_LIMITS.writes, CARD_LIMITS.perAsk)
           // A change made from the slate's notes (write.content: Gamma's deck from this slate): Slatebox
@@ -1179,8 +1191,10 @@ export function createConnectorService({
             const { system, user } = writePlanPrompt({ serverName: doc.name, tools, packed, text: promptOf, calls: content ? 1 : limit, history: said, hint })
             const planned = checkWrites(await model({ feature: 'connectors', tool: planTool(promptOf), system, user, userId: principal.userId, shareId: slate.shareId }), tools, { limit: content ? 1 : limit, fixed })
             // A known change whose tool needs nothing it was not given ("save this slate to my drive"):
-            // proposed with its defaults when the planner proposed nothing, rather than a dead end.
-            if (known && !content && !planned.calls.length) {
+            // proposed with its defaults when the planner proposed nothing, rather than a dead end. Only
+            // when the words send the slate out ("put the file's summary on the slate" starts with put too),
+            // and never for a change made from the notes (Gamma's deck needs its planner's title).
+            if (known && sendsSlate && !content && !planned.calls.length) {
               const schema = toolOf.get(known.tool)?.inputSchema
               const args = fitArgs(schema, known.write.args || {})
               if (!checkArguments(schema, args)) planned.calls.push({ tool: known.tool, args })
@@ -1365,13 +1379,13 @@ export function createConnectorService({
 
   async function cardNotes(doc, cards) {
     const inviter = doc.inviterName || 'its inviter'
-    return cards.map((card, index) => ({ key: 'card' + index, wide: true, text: cardText(card, { inviter, approvers: doc.approvers }), ...(card.result?.link && { link: card.result.link }) }))
+    return cards.map((card, index) => ({ key: 'card' + index, wide: true, text: cardText(card, { inviter, approvers: approversOf(doc) }), ...(card.result?.link && { link: card.result.link }) }))
   }
 
   // The card's note says what became of it (only while its note still waits as a ghost).
   async function retextCard(card, doc, slate) {
     if (!card.actionId || !card.nodeId || !suggestions.retext) return
-    await suggestions.retext(slate, { actionId: card.actionId, nodeId: card.nodeId, text: cardText(card, { inviter: doc.inviterName, approvers: doc.approvers }), link: card.result?.link || null, card: { id: card._id, state: card.state } }).catch(() => {})
+    await suggestions.retext(slate, { actionId: card.actionId, nodeId: card.nodeId, text: cardText(card, { inviter: doc.inviterName, approvers: approversOf(doc) }), link: card.result?.link || null, card: { id: card._id, state: card.state } }).catch(() => {})
   }
 
   // Moves a card from one of these states to another, once (two approvals make a change once).
@@ -1586,7 +1600,8 @@ export function createConnectorService({
   function mayApprove(principal, card, doc, canEdit, acting) {
     if (!principal?.userId) return false
     // An integration whose answers only the asker sees (Slack): only its inviter, whatever approvers says.
-    if (principal.kind === 'person') return principal.userId === doc.ownerId || (doc.approvers === 'editors' && canEdit && !answerPolicy(doc.address).onlyOwnerSees)
+    // One whose changes land in its inviter's own account (their Google Drive): only its inviter.
+    if (principal.kind === 'person') return principal.userId === doc.ownerId || (approversOf(doc) === 'editors' && canEdit && !answerPolicy(doc.address).onlyOwnerSees)
     // Only a real API token: never a conversation, a teammate or an invited agent (all model-driven).
     if (isApiToken(principal)) return principal.userId === doc.ownerId && acting && !card.destructive
     return false
@@ -1800,6 +1815,8 @@ export function createConnectorService({
     }
     if (approvers !== undefined) {
       if (!APPROVERS.includes(approvers)) refuse(400, 'invalid_request', 'Choose inviter or editors.')
+      if (approvers === 'editors' && ownAccountWrites(doc.address))
+        refuse(409, 'inviter_approves', `Only ${doc.inviterName || 'the person who invited it'} approves ${doc.name}'s changes: they land in their own account.`)
       set.approvers = approvers
     }
     // What it may see here (the walkthrough's choice, changed later): its inviter's alone, since what
@@ -1827,7 +1844,7 @@ export function createConnectorService({
   const actingOf = (doc, integration, slate) => ({
     actWithoutAsking: actsWithoutAsking(doc, integration, slate),
     acting: doc.acting === 'on' || doc.acting === 'off' ? doc.acting : 'inherit',
-    approvers: APPROVERS.includes(doc.approvers) ? doc.approvers : 'inviter',
+    approvers: approversOf(doc),
     lockedByOwner: Boolean(doc.actingLockedBy),
   })
 
@@ -1858,7 +1875,7 @@ export function createConnectorService({
     rows.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
     const docs = await connections.find({ slateId: slate._id, status: { $ne: 'removed' } })
     const agents = []
-    for (const doc of docs) agents.push({ connectionId: doc._id, agentId: doc.agentId || null, name: doc.name, actWithoutAsking: actsWithoutAsking(doc, await integrationOf(doc), slate), approvers: APPROVERS.includes(doc.approvers) ? doc.approvers : 'inviter', lockedByOwner: Boolean(doc.actingLockedBy), mine: doc.ownerId === principal.userId })
+    for (const doc of docs) agents.push({ connectionId: doc._id, agentId: doc.agentId || null, name: doc.name, actWithoutAsking: actsWithoutAsking(doc, await integrationOf(doc), slate), approvers: approversOf(doc), lockedByOwner: Boolean(doc.actingLockedBy), mine: doc.ownerId === principal.userId })
     return {
       cards: rows.filter((row) => row.kind === 'card').slice(0, 50).map((row) => publicCard(row, principal.userId)),
       activity: rows.filter((row) => row.kind === 'setting').slice(0, 50).map((row) => ({ connectionId: row.connectionId, agentId: row.agentId, text: row.text, by: row.by, at: row.createdAt instanceof Date ? row.createdAt.toISOString() : row.createdAt })),

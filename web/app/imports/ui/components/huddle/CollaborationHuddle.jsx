@@ -2,7 +2,7 @@
 /* eslint-disable no-restricted-syntax */
 /* eslint-disable react/jsx-no-useless-fragment */
 /* eslint-disable no-underscore-dangle */
-import React, { useEffect, useCallback, useRef, useState } from 'react'
+import React, { useEffect, useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { useAtomValue, useAtom, useSetAtom } from 'jotai'
 import { createTheme, useTheme } from '@mui/material/styles'
 import { Meteor } from 'meteor/meteor'
@@ -24,6 +24,7 @@ import {
   useDaily,
 } from '@daily-co/daily-react'
 import CONSTANTS from '../../../api/common/constants'
+import { DOCK_MOVE, HUDDLE_TOP_VAR } from '../../../api/common/corner-dock.mjs'
 import promisify from '../../../api/client/promisify'
 import VideoParticipant from '../VideoParticipant'
 
@@ -113,6 +114,29 @@ export default function CollaborationHuddle({ slate }) {
   const [getHuddlePropertyDetails, setHuddlePropertyDetails] = useAtom(
     isHuddlePropertiesOpen
   )
+
+  // The tiles' row spans the canvas's foot: its top is kept for the bottom-left corner dock
+  // (CanvasCornerDock.jsx), which then stacks above it instead of over it.
+  const [tiles, setTiles] = useState(null)
+  useLayoutEffect(() => {
+    if (!tiles || typeof window === 'undefined') return undefined
+    const root = document.documentElement
+    const place = () => {
+      const box = tiles.getBoundingClientRect()
+      root.style.setProperty(HUDDLE_TOP_VAR, `${Math.max(0, Math.round(window.innerHeight - box.top))}px`)
+      window.dispatchEvent(new Event(DOCK_MOVE))
+    }
+    place()
+    const watch = typeof ResizeObserver === 'function' ? new ResizeObserver(place) : null
+    watch?.observe(tiles)
+    window.addEventListener('resize', place)
+    return () => {
+      watch?.disconnect()
+      window.removeEventListener('resize', place)
+      root.style.removeProperty(HUDDLE_TOP_VAR)
+      window.dispatchEvent(new Event(DOCK_MOVE))
+    }
+  }, [tiles])
 
   function endHuddle() {
     setCanTranscribe(false)
@@ -267,11 +291,13 @@ export default function CollaborationHuddle({ slate }) {
           {/* The call's tiles, while it is on: a row of their own above the corner's presence pill. */}
           {isHuddleEnabled && huddleType && (
             <Grid
+              ref={setTiles}
               container
               spacing={1}
               sx={{ ...styles.pinBottom, ...cssClass }}
               component="section"
               aria-label="Huddle"
+              data-canvas-chrome=""
             >
               {participantIds.map((sessionId) => (
                 <VideoParticipant

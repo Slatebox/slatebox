@@ -46,6 +46,8 @@ function cornerBoxes(page) {
     add('undo', document.querySelector('.sb-undo-redo'))
     add('presence', document.querySelector('[data-corner-presence]'))
     add('pen', document.querySelector('.sb-ink'))
+    // a huddle's row of call tiles, while one is on (the dock stacks above it)
+    add('huddle', document.querySelector('section[aria-label="Huddle"][data-canvas-chrome]'))
     document.querySelectorAll('[data-corner-dock-item]').forEach((item, i) => add(`dock-item-${i}:${item.firstElementChild?.getAttribute('data-live') !== null ? 'live' : item.firstElementChild?.tagName}`, item.firstElementChild))
     document.querySelectorAll('[data-agent-presence] [data-agent-tag]').forEach((el, i) => add(`agent-tag-${i}`, el))
     document.querySelectorAll('[data-agent-presence] [data-agent-plan]').forEach((el, i) => add(`agent-steps-${i}`, el))

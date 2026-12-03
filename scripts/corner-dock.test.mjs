@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { chromeFootInset, dockReserve, DOCK_ORDER } from '../web/app/imports/api/common/corner-dock.mjs'
+import { chromeFootInset, dockReserve, DOCK_BOTTOM, DOCK_MOVE, DOCK_ORDER, HUDDLE_TOP_VAR } from '../web/app/imports/api/common/corner-dock.mjs'
 
 const read = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf8')
 
@@ -72,8 +72,10 @@ test('the canvas mounts one dock above Undo/Redo and who\'s here; the Pen and th
   assert.equal((canvas.match(/<CanvasCornerDock /g) || []).length, 1)
   assert.match(canvas, /<CanvasCornerDock hidden=\{narrow && Boolean\(sheetOpen\)\} \/>/)
   const dock = read('web/app/imports/ui/components/CanvasCornerDock.jsx')
-  // just above the Undo/Redo + who's-here row (21px + 38px + 8px), above any board footer, under popovers (1300)
-  assert.match(dock, /bottom: 'calc\(var\(--sb-canvas-bottom, 0px\) \+ var\(--sb-board-footer, 0px\) \+ 67px\)'/)
+  // just above the Undo/Redo + who's-here row (21px + 38px + 8px), above any board footer, and 8px above
+  // a huddle's row of call tiles while one shows; under popovers (1300)
+  assert.equal(DOCK_BOTTOM, 'max(calc(var(--sb-canvas-bottom, 0px) + var(--sb-board-footer, 0px) + 67px), calc(var(--sb-huddle-top, 0px) + 8px))')
+  assert.match(dock, /bottom: DOCK_BOTTOM,/)
   assert.match(dock, /zIndex: 1200/)
   assert.match(dock, /flexDirection: 'column-reverse'/)
   assert.match(dock, /data-canvas-chrome=""/)
@@ -89,4 +91,24 @@ test('the canvas mounts one dock above Undo/Redo and who\'s here; the Pen and th
   // nothing in the corner uses the old in-between layers any more
   for (const path of ['enterprise/client/live/ListenButton.jsx', 'enterprise/client/live/ListeningBar.jsx'])
     assert.doesNotMatch(read(path).replace(/^const PLACE = .*$/m, ''), /zIndex: 12(10|50)/, path)
+})
+
+test('a huddle\'s row of call tiles (over the canvas\'s foot, above Undo/Redo) keeps its top for the dock, which stacks above it; agents\' pointers keep clear of it too', () => {
+  assert.equal(HUDDLE_TOP_VAR, '--sb-huddle-top')
+  const huddle = read('web/app/imports/ui/components/huddle/CollaborationHuddle.jsx')
+  assert.match(huddle, /import \{ DOCK_MOVE, HUDDLE_TOP_VAR \} from '[^']*corner-dock\.mjs'/)
+  assert.match(huddle, /root\.style\.setProperty\(HUDDLE_TOP_VAR, `\$\{Math\.max\(0, Math\.round\(window\.innerHeight - box\.top\)\)\}px`\)/)
+  assert.match(huddle, /root\.style\.removeProperty\(HUDDLE_TOP_VAR\)/)
+  // the tiles' row is the measured one, and it counts as canvas chrome for the agents' pointers
+  assert.match(huddle, /ref=\{setTiles\}[\s\S]{0,240}aria-label="Huddle"\s+data-canvas-chrome=""/)
+  // the dock measures itself again when it moves without resizing
+  const dock = read('web/app/imports/ui/components/CanvasCornerDock.jsx')
+  assert.match(dock, /window\.addEventListener\(DOCK_MOVE, place\)/)
+  assert.match(dock, /window\.removeEventListener\(DOCK_MOVE, place\)/)
+  assert.equal(DOCK_MOVE, 'sb-corner-dock-move')
+  // the strip it then covers is still capped at half the canvas
+  const canvas = { top: 64, bottom: 864, left: 0, right: 1200 }
+  const tiles = { top: 864 - 158, bottom: 864 - 68, left: 0, right: 1200 }
+  const dockAbove = { top: 864 - 158 - 8 - 37, bottom: 864 - 158 - 8, left: 16, right: 150 }
+  assert.equal(chromeFootInset([tiles, dockAbove], canvas), 158 + 8 + 37 + 8)
 })

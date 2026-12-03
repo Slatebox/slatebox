@@ -17,7 +17,7 @@
 import React, { useLayoutEffect, useRef, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import Box from '@mui/material/Box'
-import { DOCK_ORDER, dockReserve } from '../../api/common/corner-dock.mjs'
+import { DOCK_BOTTOM, DOCK_MOVE, DOCK_ORDER, dockReserve } from '../../api/common/corner-dock.mjs'
 
 export { DOCK_ORDER }
 
@@ -40,7 +40,8 @@ export const DOCK_RESIZED = 'sb-corner-dock-resized'
 
 /**
  * The dock: mounted once by the canvas page. Its bottom sits 8px above the Undo/Redo and who's-here
- * row (21px off the canvas's foot, 38px tall, above any board footer), its items stacked upward.
+ * row (21px off the canvas's foot, 38px tall, above any board footer), or 8px above a huddle's row of
+ * call tiles while one shows, its items stacked upward.
  */
 export default function CanvasCornerDock({ hidden = false }) {
   const ref = useRef(null)
@@ -69,9 +70,12 @@ export default function CanvasCornerDock({ hidden = false }) {
     const watch = typeof ResizeObserver === 'function' ? new ResizeObserver(place) : null
     watch?.observe(node)
     window.addEventListener('resize', place)
+    // Moved without changing size (a huddle's tiles came or went under it).
+    window.addEventListener(DOCK_MOVE, place)
     return () => {
       watch?.disconnect()
       window.removeEventListener('resize', place)
+      window.removeEventListener(DOCK_MOVE, place)
       root.style.removeProperty('--sb-corner-reserve')
     }
   }, [hidden])
@@ -80,7 +84,8 @@ export default function CanvasCornerDock({ hidden = false }) {
       sx={{
         position: 'fixed',
         left: 16,
-        bottom: 'calc(var(--sb-canvas-bottom, 0px) + var(--sb-board-footer, 0px) + 67px)',
+        // Above Undo/Redo and who's here, and above a huddle's row of call tiles while one shows.
+        bottom: DOCK_BOTTOM,
         zIndex: 1200,
         display: hidden ? 'none' : 'flex',
         flexDirection: 'column-reverse',

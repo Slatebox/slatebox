@@ -1035,6 +1035,9 @@ export const NATIVE_CARDS = Object.freeze([
     try: 'Summarize the picked files',
     signIn: 'google',
     cost: 'Uses your Google account',
+    // Its change (the save) lands in its inviter's own Drive: only they approve it, whatever the slate
+    // lets its editors approve (service.mjs approversOf).
+    ownAccount: true,
     recipe: {
       rounds: 1,
       calls: 2,

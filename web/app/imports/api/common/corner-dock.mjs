@@ -10,6 +10,17 @@ export const DOCK_ORDER = Object.freeze({
 })
 
 /**
+ * A huddle's row of call tiles spans the canvas's foot just above Undo/Redo: while it shows, it keeps
+ * its top (px from the window's bottom) in this variable and the dock sits above it, never over it.
+ * Fired on window when that changes, so the dock measures itself again.
+ */
+export const HUDDLE_TOP_VAR = '--sb-huddle-top'
+export const DOCK_MOVE = 'sb-corner-dock-move'
+
+/** The dock's bottom: above Undo/Redo and who's here (and any board footer), and above a huddle's tiles. */
+export const DOCK_BOTTOM = `max(calc(var(--sb-canvas-bottom, 0px) + var(--sb-board-footer, 0px) + 67px), calc(var(${HUDDLE_TOP_VAR}, 0px) + 8px))`
+
+/**
  * From the canvas's bottom edge up to the dock's top, in px (never under the Undo/Redo row's 67px):
  * what the Pen and the agents' resting pointers keep clear of.
  */
