@@ -3861,7 +3861,7 @@ declare namespace slatebox.slates {
 }
 
 declare namespace slatebox.slates {
-  /** Create a slate. Omitting kind creates a playable decision map from a brief of up to 160 characters. kind diagram makes editable notes and connections from your own steps (up to 1200 characters, connect two steps with → or ->) or from a named source. The token owner owns the new private slate. With projectId it is made in that project or folder, where the project's people can open it. @scope slates:write */
+  /** Create a slate. Omitting kind creates a playable decision map from a brief of up to 160 characters. kind diagram draws a flowchart of editable notes and connections from your own steps (up to 1200 characters, one path per line, connect two steps with → or ->, words on a line as ->|yes|; a step ending in ? is a decision, a diamond whose two lines read Yes and No unless labeled; a first line "Name:" names the slate), laid out in layers as an imported Mermaid flowchart is, or from a named source. The token owner owns the new private slate. With projectId it is made in that project or folder, where the project's people can open it. @scope slates:write */
   function create(input: {
     kind?: "map";
     /** (1–160 characters) */
@@ -3871,7 +3871,7 @@ declare namespace slatebox.slates {
   } | {
     kind: "diagram";
     source?: "sign-in-outage" | "call-status" | "interview-notes";
-    /** Plain text, including multiple lines. Connect two named steps using → or ->. Use up to 24 distinct notes including source notes. (1–1200 characters) */
+    /** Plain text, one path of steps per line; a first line ending in a colon ("Signup flow:") is the slate's name. Connect two named steps using → or ->; put words on a line as ->|yes|. A step named again is the same note, so a branch or a loop back is a line of its own. A step ending in ? is a decision (a diamond; its two lines read Yes and No unless labeled). Use up to 24 distinct notes including source notes. (1–1200 characters) */
     brief: string;
     /** Make the slate in this project or folder (you need to be an editor of it). (1–64 characters) */
     projectId?: string;

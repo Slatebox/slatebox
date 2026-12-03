@@ -17298,7 +17298,7 @@
       "post": {
         "operationId": "createSlate",
         "summary": "Create a slate",
-        "description": "Omitting kind creates a playable decision map from a brief of up to 160 characters. kind diagram makes editable notes and connections from your own steps (up to 1200 characters, connect two steps with → or ->) or from a named source. The token owner owns the new private slate. With projectId it is made in that project or folder, where the project's people can open it.",
+        "description": "Omitting kind creates a playable decision map from a brief of up to 160 characters. kind diagram draws a flowchart of editable notes and connections from your own steps (up to 1200 characters, one path per line, connect two steps with → or ->, words on a line as ->|yes|; a step ending in ? is a decision, a diamond whose two lines read Yes and No unless labeled; a first line \"Name:\" names the slate), laid out in layers as an imported Mermaid flowchart is, or from a named source. The token owner owns the new private slate. With projectId it is made in that project or folder, where the project's people can open it.",
         "x-required-scope": "slates:write",
         "x-slatebox": {
           "action": "slates.create",
@@ -17390,8 +17390,8 @@
                         "type": "string",
                         "minLength": 1,
                         "maxLength": 1200,
-                        "description": "Plain text, including multiple lines. Connect two named steps using → or ->. Use up to 24 distinct notes including source notes.",
-                        "example": "Field report → Support reply"
+                        "description": "Plain text, one path of steps per line; a first line ending in a colon (\"Signup flow:\") is the slate's name. Connect two named steps using → or ->; put words on a line as ->|yes|. A step named again is the same note, so a branch or a loop back is a line of its own. A step ending in ? is a decision (a diamond; its two lines read Yes and No unless labeled). Use up to 24 distinct notes including source notes.",
+                        "example": "Signup flow:\nVisit site -> Sign up -> Email delivered?\nEmail delivered? ->|yes| Onboarding\nEmail delivered? ->|no| Fix email address -> Sign up"
                       },
                       "projectId": {
                         "type": "string",

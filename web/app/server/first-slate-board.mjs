@@ -9,7 +9,7 @@ import { isoAt, nextMonday, planSamples, presetRules, scheduleLaunch, weekendAt 
 import { catalogSamples } from 'slateboxjs/workshops/samples'
 import { businessBoardFromBrief } from '../imports/api/common/business-board-brief.mjs'
 import { workshopFromLaneBrief } from '../imports/api/common/native-lane-brief.mjs'
-import { nativeSlateFromBrief } from '../imports/api/common/native-diagram-brief.mjs'
+import { nativeFlowchartFromBrief } from '../imports/api/common/native-diagram-brief.mjs'
 import { componentSet } from '../imports/api/common/component-add.mjs'
 import { FIRST_SLATE_VERSION, briefNote, launchNote } from '../imports/api/common/first-slate.mjs'
 
@@ -122,7 +122,7 @@ export function firstSlateContent(plan, { today } = {}) {
   const workshop = firstWorkshop(plan, { today })
   if (!workshop) {
     // Typed steps: the drawing as they wrote it, a note per step, to the right of the note.
-    const drawing = nativeSlateFromBrief(plan.board.brief)
+    const drawing = nativeFlowchartFromBrief(plan.board.brief)
     const right = NOTE_WIDTH + 80
     const nodes = drawing.nodes.map(node => ({ ...node, options: { ...node.options, xPos: (Number(node.options?.xPos) || 0) + right } }))
     return { options: { ...drawing.options, ...brief, name: plan.title || drawing.options.name, firstRun }, nodes: [note, ...nodes] }

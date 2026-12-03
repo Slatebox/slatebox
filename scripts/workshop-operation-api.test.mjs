@@ -795,14 +795,14 @@ test('private API slate creation shares the app starter, rejects ownership overr
   row = null
   await assert.rejects(run(req), { status: 410, code: 'slate_unavailable' })
 
-  const { nativeSlateFromBrief } = await import('../web/app/imports/api/common/native-diagram-brief.mjs')
+  const { nativeFlowchartFromBrief } = await import('../web/app/imports/api/common/native-diagram-brief.mjs')
   const { summarizeSlate: summarizeSlateForAI } = requireModel('slateboxjs/operations')
   for (const source of [undefined, 'call-status', 'sign-in-outage', 'interview-notes']) {
     const words = 'Field report -> Support response\nSupport response → Follow up'
     const body = {kind:'diagram', brief:words, ...(source ? {source} : {})}
     const create = {...req, key:'diagram-'+(source || 'blank'), body}
     const first = await run(create)
-    const expected = nativeSlateFromBrief(words,source)
+    const expected = nativeFlowchartFromBrief(words,source ?? null)
     assert.equal(first.status,201)
     assert.deepEqual(row.nodes,expected.nodes)
     assert.equal(row.creative,undefined)
@@ -819,6 +819,19 @@ test('private API slate creation shares the app starter, rejects ownership overr
     row=null
     await assert.rejects(run(create),{status:410})
   }
+
+  // create_slate's flowchart: named by its first line (the slate viewer's title), a decision as a diamond.
+  const signup = 'Signup flow:\nVisit site -> Sign up -> Email delivered?\nEmail delivered? -> Onboarding\nEmail delivered? -> Fix email address -> Sign up'
+  const named = {...req, key:'diagram-named', body:{kind:'diagram', brief:signup}}
+  const made = await run(named)
+  assert.equal(made.status,201)
+  assert.equal(row.options.name,'Signup flow')
+  assert.equal(row.options.creationBrief,signup)
+  assert.deepEqual(row.nodes,nativeFlowchartFromBrief(signup).nodes)
+  assert.equal(row.nodes.length,5)
+  assert.equal(row.nodes.find(n=>n.options.text==='Email delivered?').options.shapeHint,'diamond')
+  assert.deepEqual(await run(named),{status:200,body:made.body})
+  await assert.rejects(run({...named,body:{...named.body,brief:signup.replace('Signup flow','Sign-up')}}),{status:409})
 })
 
 test(

@@ -5873,7 +5873,7 @@
     {
       "name": "create_slate",
       "title": "Draw a flowchart, diagram or decision map",
-      "description": "Draw a flowchart, process diagram or decision map on a new private slate (a canvas the team can edit live) and return its link: steps written as \"A -> B\" (kind \"diagram\"), or a decision map from a one-line question. Mind maps and Gantt project plans are drawn from Mermaid by import_mermaid.\n\nCreate a slate. Omitting kind creates a playable decision map from a brief of up to 160 characters. kind diagram makes editable notes and connections from your own steps (up to 1200 characters, connect two steps with → or ->) or from a named source. The token owner owns the new private slate. With projectId it is made in that project or folder, where the project's people can open it.",
+      "description": "Draw a flowchart, process diagram or decision map on a new private slate (a canvas the team can edit live) and return its link: kind \"diagram\" with the slate's name on the first line (\"Signup flow:\"), then one path of steps per line written as \"A -> B\", a decision as a step ending in ? with its branches \"->|yes|\" and \"->|no|\" (laid out in layers); or a decision map from a one-line question. Mind maps and Gantt project plans are drawn from Mermaid by import_mermaid.\n\nCreate a slate. Omitting kind creates a playable decision map from a brief of up to 160 characters. kind diagram draws a flowchart of editable notes and connections from your own steps (up to 1200 characters, one path per line, connect two steps with → or ->, words on a line as ->|yes|; a step ending in ? is a decision, a diamond whose two lines read Yes and No unless labeled; a first line \"Name:\" names the slate), laid out in layers as an imported Mermaid flowchart is, or from a named source. The token owner owns the new private slate. With projectId it is made in that project or folder, where the project's people can open it.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -7867,7 +7867,7 @@
           "required": true
         }
       ],
-      "template": "Draw a flowchart of this process on a new Slatebox slate: {process}. Name each step in a few words, mark decisions as questions with labeled yes and no lines, and keep it to at most 24 steps. Draw it with create_slate (kind \"diagram\", steps joined with \"->\") or as a Mermaid flowchart with import_mermaid (or the same methods in an exec script). Reply with the slate link."
+      "template": "Draw a flowchart of this process on a new Slatebox slate: {process}. Name each step in a few words, mark decisions as questions with labeled yes and no lines, and keep it to at most 24 steps. Draw it with create_slate (kind \"diagram\", a first line naming it such as \"Signup flow:\", then one path per line with steps joined with \"->\" and a decision's branches as \"->|yes|\" and \"->|no|\") or as a Mermaid flowchart with import_mermaid (or the same methods in an exec script). Reply with the slate link."
     },
     {
       "name": "project_plan",

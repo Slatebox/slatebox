@@ -280,7 +280,7 @@ export const PROMPTS = [
     description: 'Turn a process or a list of steps into an editable flowchart.',
     arguments: [{ name: 'process', description: 'The process, or its steps in order.', required: true }],
     template:
-      'Draw a flowchart of this process on a new Slatebox slate: {process}. Name each step in a few words, mark decisions as questions with labeled yes and no lines, and keep it to at most 24 steps. Draw it with create_slate (kind "diagram", steps joined with "->") or as a Mermaid flowchart with import_mermaid (or the same methods in an exec script). Reply with the slate link.',
+      'Draw a flowchart of this process on a new Slatebox slate: {process}. Name each step in a few words, mark decisions as questions with labeled yes and no lines, and keep it to at most 24 steps. Draw it with create_slate (kind "diagram", a first line naming it such as "Signup flow:", then one path per line with steps joined with "->" and a decision\'s branches as "->|yes|" and "->|no|") or as a Mermaid flowchart with import_mermaid (or the same methods in an exec script). Reply with the slate link.',
   },
   {
     name: 'project_plan',

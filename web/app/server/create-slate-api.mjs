@@ -1,4 +1,4 @@
-import { nativeSlateFromBrief } from '../imports/api/common/native-diagram-brief.mjs'
+import { nativeFlowchartFromBrief } from '../imports/api/common/native-diagram-brief.mjs'
 import { summarizeSlate } from 'slateboxjs/operations'
 import { createHash } from 'node:crypto'
 import { workshopFromTeamBrief } from '../imports/api/common/team-map-brief.mjs'
@@ -29,7 +29,8 @@ function readCreation(body) {
     if ('source' in body && typeof source !== 'string') throw invalid('Supply a named diagram source.')
     let content
     try {
-      content = nativeSlateFromBrief(brief, source)
+      // A flowchart in layers (the Mermaid layout), its decisions as diamonds, named by its title row.
+      content = nativeFlowchartFromBrief(brief, source ?? null)
     } catch (error) { throw invalid(error.message) }
     // A valid legacy map brief cannot contain a NUL. Keep its prior fingerprint
     // byte-for-byte while separating diagram intents, including source selection.

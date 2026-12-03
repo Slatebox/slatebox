@@ -1,4 +1,4 @@
-import { nativeSlateFromBrief, readCreationBrief } from './native-diagram-brief.mjs'
+import { nativeFlowchartFromBrief, readCreationBrief } from './native-diagram-brief.mjs'
 import { createBudgetWorkshop, listeningRoom, normalizeListeningRoom } from 'slateboxjs/workshops/model'
 
 import { incidentTimeline, maxIncidentFragmentLength, readIncidentFragment } from './incident-timeline.mjs'
@@ -38,7 +38,7 @@ export const nativeSlateStarters = new Map([
         nodes: [], creative: { model, revision: 0 },
       }
     }
-    return nativeSlateFromBrief(brief, source)
+    return nativeFlowchartFromBrief(brief, source)
   }}],
   ['sign-in-outage', { source: signInOutage, readFragment: fragment => readNativeNotesFragment(signInOutage, fragment), maxLength: maxNativeNotesFragmentLength }],
   ['customer-file', { source: customerFile }],
