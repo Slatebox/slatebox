@@ -18,6 +18,7 @@ import React, { useLayoutEffect, useRef, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import Box from '@mui/material/Box'
 import { DOCK_BOTTOM, DOCK_MOVE, DOCK_ORDER, dockReserve } from '../../api/common/corner-dock.mjs'
+import { canvasReserve } from '../../api/client/canvas-reserve.mjs'
 
 export { DOCK_ORDER }
 
@@ -65,6 +66,9 @@ export default function CanvasCornerDock({ hidden = false }) {
       const dockTop = node.offsetParent === null && getComputedStyle(node).display === 'none' ? null : node.getBoundingClientRect().top
       root.style.setProperty('--sb-corner-reserve', `${dockReserve({ dockTop, innerHeight: window.innerHeight, canvasBottom })}px`)
       window.dispatchEvent(new Event(DOCK_RESIZED))
+      // The chips the fit keeps clear of (the recipe row, Listen to a call) moved with the dock, though
+      // their own size did not change (an item came or went under them, a huddle's tiles showed).
+      canvasReserve.changed()
     }
     place()
     const watch = typeof ResizeObserver === 'function' ? new ResizeObserver(place) : null

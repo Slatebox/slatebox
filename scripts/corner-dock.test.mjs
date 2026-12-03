@@ -80,6 +80,8 @@ test('the canvas mounts one dock above Undo/Redo and who\'s here; the Pen and th
   assert.match(dock, /flexDirection: 'column-reverse'/)
   assert.match(dock, /data-canvas-chrome=""/)
   assert.match(dock, /--sb-corner-reserve/)
+  // a dock that grows or moves tells the camera's fit: the chips it carries moved (useFitClear refits while the view is the fitted one)
+  assert.match(dock, /window\.dispatchEvent\(new Event\(DOCK_RESIZED\)\)\s*(\/\/.*\s*)*canvasReserve\.changed\(\)/)
   const ink = read('web/app/imports/ui/components/ink/ink.css')
   assert.match(ink, /top: calc\(\(100% - var\(--sb-corner-reserve, 0px\)\) \/ 2\);/)
   assert.match(ink, /max-height: calc\(100% - var\(--sb-corner-reserve, 0px\) - 24px\)/)
