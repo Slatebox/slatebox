@@ -148,6 +148,7 @@ import LibrarySlot from '../components/library/LibrarySlot'
 import { reloadPage } from '../voice/voiceReload'
 import MadeWithSlatebox from '../components/MadeWithSlatebox'
 import { canvasSurface, showMadeWith } from '../../api/common/made-with.mjs'
+import useInfographicSections from '../components/infographics/useInfographicSections'
 
 // With no connection after this long, a slate kept on this device opens from its copy (at once when the
 // browser knows it is offline).
@@ -204,6 +205,8 @@ export default function Canvas() {
 
   const theme = useTheme()
   const slate = React.useRef(null)
+  // An infographic's sections follow the person's edits: a number edited redraws its mark (A1).
+  const infographicSections = useInfographicSections(slate)
   const [nativeBoard,setNativeBoard] = React.useState(null)
   // A start conversation's plan just built (StartTalkPanel's Build it, then a reload): its drawing is asked of Ask Slatebox
   // once, as a starter is, so the person sees the preview and keeps it or not.
@@ -577,6 +580,7 @@ export default function Canvas() {
         }
 
         if (pkg.type && !viewEvents.has(pkg.type)) pendingEdit = pkg
+        if (pkg.type && !viewEvents.has(pkg.type)) infographicSections.onPackage(pkg)
         async function save() {
           // A pan can debounce a note edit into the same save. Clear only the edit this snapshot includes.
           const edit = pendingEdit
