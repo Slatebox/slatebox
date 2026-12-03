@@ -8,8 +8,15 @@ import get from './get.mjs'
 import update from './update.mjs'
 import themes from './themes.mjs'
 import hero from './hero.mjs'
+// AppD: infographics.export (+ infographics.fonts, the Export menu's font subsets, a Meteor method only) and
+// infographics.sendToCanva.
+import exportActions from './export.mjs'
+import canvaActions from './canva.mjs'
 
 export default [
   // AppC
   plan, create, get, update, themes, hero,
+  // AppD
+  ...exportActions,
+  ...canvaActions,
 ]

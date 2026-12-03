@@ -1,0 +1,691 @@
+// An infographic as an editable PowerPoint file (.pptx): one slide the size of the infographic's
+// frame, every note drawn as a real PowerPoint shape (docs/infographics-contract.md §7, P2-1).
+//   Shapes: p:sp, a preset outline for the plain shapes (rectangle, rounded rectangle, ellipse) and
+//     custGeom for everything else (the polygon shapes and a note's own path), so a shape stays a
+//     shape in PowerPoint, Keynote, Google Slides and Canva, never a picture of one.
+//   Fills: solid (backgroundColor) and gradFill (the engine's fillGradient: linear at its angle, or
+//     radial from its center), with the note's opacity.
+//   Shadows: one outerShdw from the engine's ELEVATION_LAYERS (PowerPoint keeps one outer shadow per
+//     shape: the wide layer, with both layers' strength). Glow: a:glow.
+//   Text: real runs in the note's own font family, size, weight (bold from 600), italic, letter
+//     spacing, line height and color; uppercase as PowerPoint's All caps, so the words stay the
+//     words the person wrote. Lowercase and capitalize are written as the drawn characters.
+//   Pictures: artwork, icons and the hero as p:pic, the SVG itself (svgBlip) with a PNG fallback, the
+//     way PowerPoint 365 saves an SVG; a raster picture as its PNG or JPEG.
+//   No native chart objects: a bar is a shape, as it is on the slate.
+//   Background: the slate's color or gradient as the slide's background; its glows as soft radial
+//     shapes behind everything. Paper grain is left out (said in the warnings).
+//   Sections: the notes of one section, in a row, become one group, so they move together.
+//
+// Everything lives inside infographicPptxBuilder(), which reads nothing from outside itself (no
+// imports, no module-level names), like export-pptx.mjs's pptxBuilder: the server may build a file in
+// a worker thread from its own source. scripts/infographic-pptx.test.mjs evaluates the source on its
+// own and refuses any outside name. Given the same slate and date, the bytes are the same.
+
+export function infographicPptxBuilder() {
+  const PPTX_MIME = 'application/vnd.openxmlformats-officedocument.presentationml.presentation'
+  // One canvas unit (a CSS pixel at 1x) in EMU: 914,400 to the inch at 96 to the inch.
+  const PX = 9525
+  // PowerPoint's slide size limits, in EMU: 1 inch to 56 inches a side.
+  const MIN_SIDE = 914400
+  const MAX_SIDE = 51206400
+  const MAX_TEXT = 20000
+  const MAX_SHAPES = 2000
+  const SVG_BLIP_EXT = '{96DAC541-7B7A-43D3-8B79-37D633B846F1}'
+  const SVG_NS = 'http://schemas.microsoft.com/office/drawing/2016/SVG/main'
+  // The engine's two-layer shadows (slateboxjs/operations ELEVATION_LAYERS), copied so this builder
+  // stays self-contained; scripts/infographic-pptx.test.mjs keeps the copy equal to the engine's.
+  const ELEVATION_LAYERS = {
+    e0: [],
+    e1: [{ dx: 0, dy: 1, blur: 1, opacity: 0.08 }, { dx: 0, dy: 4, blur: 6, opacity: 0.08 }],
+    e2: [{ dx: 0, dy: 2, blur: 2, opacity: 0.08 }, { dx: 0, dy: 8, blur: 12, opacity: 0.1 }],
+    e3: [{ dx: 0, dy: 3, blur: 3, opacity: 0.1 }, { dx: 0, dy: 14, blur: 20, opacity: 0.12 }],
+    e4: [{ dx: 0, dy: 4, blur: 4, opacity: 0.12 }, { dx: 0, dy: 22, blur: 32, opacity: 0.14 }],
+  }
+  // The polygon shapes, as shares of the note's box (server/common/slate-export-svg.mjs POLYGONS).
+  const POLYGONS = {
+    star: [[0.5, 0], [0.618, 0.382], [1, 0.382], [0.691, 0.618], [0.809, 1], [0.5, 0.764], [0.191, 1], [0.309, 0.618], [0, 0.382], [0.382, 0.382]],
+    triangle: [[0.5, 0], [1, 1], [0, 1]],
+    pentagon: [[0.5, 0], [0.976, 0.381], [0.794, 1], [0.206, 1], [0.024, 0.381]],
+    hexagon: [[0.25, 0], [0.75, 0], [1, 0.5], [0.75, 1], [0.25, 1], [0, 0.5]],
+    octagon: [[0.293, 0], [0.707, 0], [1, 0.293], [1, 0.707], [0.707, 1], [0.293, 1], [0, 0.707], [0, 0.293]],
+    trapezium: [[0.2, 0], [0.8, 0], [1, 1], [0, 1]],
+    parallelogram: [[0.2, 0], [1, 0], [0.8, 1], [0, 1]],
+    rarrow: [[0, 0.25], [0.7, 0.25], [0.7, 0], [1, 0.5], [0.7, 1], [0.7, 0.75], [0, 0.75]],
+    larrow: [[1, 0.25], [0.3, 0.25], [0.3, 0], [0, 0.5], [0.3, 1], [0.3, 0.75], [1, 0.75]],
+    diamond: [[0.5, 0], [1, 0.5], [0.5, 1], [0, 0.5]],
+  }
+  // The engine's rounded rectangle corner, in canvas units (ShapeRegistry ROUNDED_RECT_RADIUS).
+  const ROUNDED_RADIUS = 10
+  // The engine's text padding inside a note (Node.ts: 12 across, 10 down, split per side).
+  const PAD_X = 6
+  const PAD_Y = 5
+  const DEFAULTS = { fontSize: 14, fontFamily: 'Arial', fontColor: '#000000', borderColor: '#cccccc', borderWidth: 1, backgroundColor: '#f0f0f0' }
+
+  // eslint-disable-next-line no-control-regex
+  const FORBIDDEN = /[\u0000-\u0008\u000B\u000C\u000E-\u001F￾￿]|[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g
+  const xmlText = (value, max = MAX_TEXT) =>
+    String(value ?? '')
+      .slice(0, max)
+      .replace(FORBIDDEN, '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&apos;')
+  const encoder = new TextEncoder()
+  const utf8 = (text) => encoder.encode(text)
+  const int = (n) => Math.round(Number(n) || 0)
+  const emu = (px) => int(px * PX)
+  const num = (value, fallback) => (Number.isFinite(Number(value)) && value !== null && value !== '' ? Number(value) : fallback)
+  const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n))
+
+  // ---- colors ---------------------------------------------------------------------------------
+
+  const NAMED = { black: '000000', white: 'FFFFFF', red: 'FF0000', green: '008000', blue: '0000FF', yellow: 'FFFF00', gray: '808080', grey: '808080', orange: 'FFA500', purple: '800080', navy: '000080', teal: '008080', silver: 'C0C0C0', maroon: '800000', olive: '808000', lime: '00FF00', aqua: '00FFFF', cyan: '00FFFF', fuchsia: 'FF00FF', magenta: 'FF00FF', pink: 'FFC0CB', brown: 'A52A2A' }
+  const hex2 = (n) => clamp(int(n), 0, 255).toString(16).padStart(2, '0').toUpperCase()
+  function hslToRgb(h, s, l) {
+    const a = s * Math.min(l, 1 - l)
+    const f = (n) => {
+      const k = (n + h / 30) % 12
+      return l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1))
+    }
+    return [f(0) * 255, f(8) * 255, f(4) * 255]
+  }
+  /** A CSS color as { hex: 'RRGGBB', alpha: 0..1 }, or null for none, transparent or a color it cannot read. */
+  function colorOf(raw) {
+    const value = String(raw ?? '').trim().toLowerCase()
+    if (!value || value === 'none' || value === 'transparent') return null
+    let m = value.match(/^#([0-9a-f]{3,8})$/)
+    if (m) {
+      const h = m[1]
+      if (h.length === 3 || h.length === 4) {
+        const [r, g, b, a] = h.split('').map((c) => parseInt(c + c, 16))
+        return { hex: hex2(r) + hex2(g) + hex2(b), alpha: h.length === 4 ? a / 255 : 1 }
+      }
+      if (h.length === 6 || h.length === 8) return { hex: h.slice(0, 6).toUpperCase(), alpha: h.length === 8 ? parseInt(h.slice(6), 16) / 255 : 1 }
+      return null
+    }
+    m = value.match(/^rgba?\(\s*([\d.]+%?)[\s,]+([\d.]+%?)[\s,]+([\d.]+%?)(?:[\s,/]+([\d.]+%?))?\s*\)$/)
+    if (m) {
+      const channel = (v) => (v.endsWith('%') ? (parseFloat(v) / 100) * 255 : parseFloat(v))
+      const alpha = m[4] === undefined ? 1 : m[4].endsWith('%') ? parseFloat(m[4]) / 100 : parseFloat(m[4])
+      return { hex: hex2(channel(m[1])) + hex2(channel(m[2])) + hex2(channel(m[3])), alpha: clamp(alpha, 0, 1) }
+    }
+    m = value.match(/^hsla?\(\s*([\d.]+)(?:deg)?[\s,]+([\d.]+)%[\s,]+([\d.]+)%(?:[\s,/]+([\d.]+%?))?\s*\)$/)
+    if (m) {
+      const [r, g, b] = hslToRgb(parseFloat(m[1]) % 360, parseFloat(m[2]) / 100, parseFloat(m[3]) / 100)
+      const alpha = m[4] === undefined ? 1 : m[4].endsWith('%') ? parseFloat(m[4]) / 100 : parseFloat(m[4])
+      return { hex: hex2(r) + hex2(g) + hex2(b), alpha: clamp(alpha, 0, 1) }
+    }
+    if (NAMED[value]) return { hex: NAMED[value], alpha: 1 }
+    return null
+  }
+  const srgb = (color, extraAlpha = 1) => {
+    const alpha = clamp((color.alpha ?? 1) * extraAlpha, 0, 1)
+    return alpha >= 0.999 ? `<a:srgbClr val="${color.hex}"/>` : `<a:srgbClr val="${color.hex}"><a:alpha val="${int(alpha * 100000)}"/></a:srgbClr>`
+  }
+
+  // ---- fills ----------------------------------------------------------------------------------
+
+  /** The engine's NoteGradient (or a legacy "a-b" fill) as { type, angle, center, stops }, or null. */
+  function gradientOf(o) {
+    const g = o.fillGradient
+    if (g && typeof g === 'object' && Array.isArray(g.stops) && g.stops.length >= 2) {
+      const stops = g.stops
+        .map((stop) => ({ offset: clamp(num(stop?.offset, 0), 0, 1), color: colorOf(stop?.color), opacity: clamp(num(stop?.opacity, 1), 0, 1) }))
+        .filter((stop) => stop.color)
+      if (stops.length >= 2)
+        return { type: g.type === 'radial' ? 'radial' : 'linear', angle: num(g.angle, 90), center: { x: clamp(num(g.center?.x, 0.5), 0, 1), y: clamp(num(g.center?.y, 0.5), 0, 1) }, stops }
+    }
+    const legacy = typeof o.backgroundColor === 'string' && o.backgroundColor.includes('-') && !/^(rgb|hsl)/i.test(o.backgroundColor.trim()) ? o.backgroundColor.split('-').map(colorOf) : null
+    if (legacy && legacy.length >= 2 && legacy.every(Boolean))
+      return { type: 'linear', angle: 90, center: { x: 0.5, y: 0.5 }, stops: legacy.map((color, i) => ({ offset: i / (legacy.length - 1), color, opacity: 1 })) }
+    return null
+  }
+  function gradFill(gradient, extraAlpha = 1) {
+    const stops = gradient.stops.map((stop) => `<a:gs pos="${int(stop.offset * 100000)}">${srgb(stop.color, stop.opacity * extraAlpha)}</a:gs>`).join('')
+    if (gradient.type === 'radial') {
+      const { x, y } = gradient.center
+      return `<a:gradFill rotWithShape="1"><a:gsLst>${stops}</a:gsLst><a:path path="circle"><a:fillToRect l="${int(x * 100000)}" t="${int(y * 100000)}" r="${int((1 - x) * 100000)}" b="${int((1 - y) * 100000)}"/></a:path></a:gradFill>`
+    }
+    // The engine's angle runs clockwise from left-to-right (90 = top to bottom), as PowerPoint's does.
+    const angle = ((int(gradient.angle) % 360) + 360) % 360
+    return `<a:gradFill rotWithShape="1"><a:gsLst>${stops}</a:gsLst><a:lin ang="${angle * 60000}" scaled="0"/></a:gradFill>`
+  }
+  function fillOf(o) {
+    const alpha = clamp(num(o.opacity, 1), 0, 1)
+    const gradient = gradientOf(o)
+    if (gradient) return gradFill(gradient, alpha)
+    const color = colorOf(o.backgroundColor ?? DEFAULTS.backgroundColor)
+    return color ? `<a:solidFill>${srgb(color, alpha)}</a:solidFill>` : '<a:noFill/>'
+  }
+  function lineOf(o) {
+    const width = num(o.borderWidth, DEFAULTS.borderWidth)
+    const color = colorOf(o.borderColor ?? DEFAULTS.borderColor)
+    if (!(width > 0) || !color) return '<a:ln><a:noFill/></a:ln>'
+    const opacity = clamp(num(o.borderOpacity, 1), 0, 1) * clamp(num(o.opacity, 1), 0, 1)
+    const style = String(o.borderStyle || '')
+    const dash = style === 'dashed' || style === '-' || style === '--' ? 'dash' : style === 'dotted' || style === '.' ? 'sysDot' : style === '--.' || style === '-.' ? 'dashDot' : null
+    return `<a:ln w="${emu(width)}"><a:solidFill>${srgb(color, opacity)}</a:solidFill>${dash ? `<a:prstDash val="${dash}"/>` : ''}</a:ln>`
+  }
+  function effectsOf(o) {
+    const parts = []
+    const glow = o.glow && typeof o.glow === 'object' ? o.glow : null
+    const glowColor = glow ? colorOf(glow.color) : null
+    if (glowColor) parts.push(`<a:glow rad="${emu(clamp(num(glow.radius, 8), 1, 60))}">${srgb(glowColor, clamp(num(glow.opacity, 0.5), 0, 1))}</a:glow>`)
+    const layers = ELEVATION_LAYERS[o.elevation] || []
+    if (layers.length) {
+      // One outer shadow: the wide layer's offset and blur, as strong as both layers together.
+      const wide = layers[layers.length - 1]
+      const strength = clamp(layers.reduce((sum, layer) => sum + layer.opacity, 0), 0, 1)
+      const shadow = colorOf(o.shadowColor || '#0b1220') || { hex: '0B1220', alpha: 1 }
+      const dist = Math.hypot(wide.dx, wide.dy)
+      const dir = dist ? ((int((Math.atan2(wide.dy, wide.dx) * 180) / Math.PI) % 360) + 360) % 360 : 90
+      parts.push(`<a:outerShdw blurRad="${emu(wide.blur)}" dist="${emu(dist)}" dir="${dir * 60000}" algn="t" rotWithShape="0">${srgb(shadow, strength)}</a:outerShdw>`)
+    }
+    return parts.length ? `<a:effectLst>${parts.join('')}</a:effectLst>` : ''
+  }
+
+  // ---- geometry -------------------------------------------------------------------------------
+
+  // An SVG path's commands as absolute segments: M, L, C, Z (Q, S, T, H, V and A become L or C).
+  function pathSegments(d) {
+    const tokens = String(d || '').match(/[MmLlHhVvCcSsQqTtAaZz]|[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?/g) || []
+    const out = []
+    let i = 0
+    let cmd = null
+    let x = 0
+    let y = 0
+    let sx = 0
+    let sy = 0
+    let lastC = null
+    let lastQ = null
+    const isCmd = (t) => /^[A-Za-z]$/.test(t)
+    const next = () => Number(tokens[i++])
+    const has = (n) => i + n <= tokens.length && tokens.slice(i, i + n).every((t) => !isCmd(t))
+    while (i < tokens.length) {
+      if (isCmd(tokens[i])) cmd = tokens[i++]
+      if (!cmd) return []
+      const rel = cmd === cmd.toLowerCase()
+      const C = cmd.toUpperCase()
+      if (C === 'Z') {
+        out.push({ c: 'Z' })
+        x = sx
+        y = sy
+        lastC = lastQ = null
+        cmd = null
+        continue
+      }
+      const n = { M: 2, L: 2, H: 1, V: 1, C: 6, S: 4, Q: 4, T: 2, A: 7 }[C]
+      if (!n || !has(n)) return out
+      const v = Array.from({ length: n }, next)
+      const ax = (k) => (rel ? x + v[k] : v[k])
+      const ay = (k) => (rel ? y + v[k] : v[k])
+      if (C === 'M') {
+        x = ax(0); y = ay(1); sx = x; sy = y
+        out.push({ c: 'M', p: [x, y] })
+        cmd = rel ? 'l' : 'L'
+        lastC = lastQ = null
+      } else if (C === 'L' || C === 'H' || C === 'V') {
+        if (C === 'L') { x = ax(0); y = ay(1) } else if (C === 'H') x = rel ? x + v[0] : v[0]
+        else y = rel ? y + v[0] : v[0]
+        out.push({ c: 'L', p: [x, y] })
+        lastC = lastQ = null
+      } else if (C === 'C' || C === 'S') {
+        let c1
+        let c2
+        let end
+        if (C === 'C') { c1 = [ax(0), ay(1)]; c2 = [ax(2), ay(3)]; end = [ax(4), ay(5)] } else {
+          c1 = lastC ? [2 * x - lastC[0], 2 * y - lastC[1]] : [x, y]
+          c2 = [ax(0), ay(1)]
+          end = [ax(2), ay(3)]
+        }
+        out.push({ c: 'C', p: [...c1, ...c2, ...end] })
+        lastC = c2
+        lastQ = null
+        ;[x, y] = end
+      } else if (C === 'Q' || C === 'T') {
+        let q
+        let end
+        if (C === 'Q') { q = [ax(0), ay(1)]; end = [ax(2), ay(3)] } else {
+          q = lastQ ? [2 * x - lastQ[0], 2 * y - lastQ[1]] : [x, y]
+          end = [ax(0), ay(1)]
+        }
+        out.push({ c: 'C', p: [x + (2 / 3) * (q[0] - x), y + (2 / 3) * (q[1] - y), end[0] + (2 / 3) * (q[0] - end[0]), end[1] + (2 / 3) * (q[1] - end[1]), ...end] })
+        lastQ = q
+        lastC = null
+        ;[x, y] = end
+      } else if (C === 'A') {
+        const end = [ax(5), ay(6)]
+        for (const seg of arcToCubics(x, y, v[0], v[1], v[2], v[3], v[4], end[0], end[1])) out.push(seg)
+        ;[x, y] = end
+        lastC = lastQ = null
+      }
+    }
+    return out
+  }
+  // An elliptical arc as cubic Béziers (the SVG implementation notes' center parameterization).
+  function arcToCubics(x1, y1, rx, ry, angle, large, sweep, x2, y2) {
+    if (x1 === x2 && y1 === y2) return []
+    rx = Math.abs(rx)
+    ry = Math.abs(ry)
+    if (!rx || !ry) return [{ c: 'L', p: [x2, y2] }]
+    const phi = (angle * Math.PI) / 180
+    const cos = Math.cos(phi)
+    const sin = Math.sin(phi)
+    const dx = (x1 - x2) / 2
+    const dy = (y1 - y2) / 2
+    const px = cos * dx + sin * dy
+    const py = -sin * dx + cos * dy
+    const lambda = (px * px) / (rx * rx) + (py * py) / (ry * ry)
+    if (lambda > 1) { rx *= Math.sqrt(lambda); ry *= Math.sqrt(lambda) }
+    const sign = Number(large) === Number(sweep) ? -1 : 1
+    const sq = Math.max(0, (rx * rx * ry * ry - rx * rx * py * py - ry * ry * px * px) / (rx * rx * py * py + ry * ry * px * px))
+    const coef = sign * Math.sqrt(sq)
+    const cxp = (coef * rx * py) / ry
+    const cyp = (-coef * ry * px) / rx
+    const cx = cos * cxp - sin * cyp + (x1 + x2) / 2
+    const cy = sin * cxp + cos * cyp + (y1 + y2) / 2
+    const vec = (ux, uy, vx, vy) => {
+      const dot = ux * vx + uy * vy
+      const len = Math.hypot(ux, uy) * Math.hypot(vx, vy)
+      const a = Math.acos(clamp(dot / len, -1, 1))
+      return ux * vy - uy * vx < 0 ? -a : a
+    }
+    const t1 = vec(1, 0, (px - cxp) / rx, (py - cyp) / ry)
+    let dt = vec((px - cxp) / rx, (py - cyp) / ry, (-px - cxp) / rx, (-py - cyp) / ry)
+    if (!Number(sweep) && dt > 0) dt -= 2 * Math.PI
+    if (Number(sweep) && dt < 0) dt += 2 * Math.PI
+    const parts = Math.max(1, Math.ceil(Math.abs(dt) / (Math.PI / 2)))
+    const step = dt / parts
+    const k = (4 / 3) * Math.tan(step / 4)
+    const at = (t) => [cx + rx * Math.cos(t) * cos - ry * Math.sin(t) * sin, cy + rx * Math.cos(t) * sin + ry * Math.sin(t) * cos]
+    const d = (t) => [-rx * Math.sin(t) * cos - ry * Math.cos(t) * sin, -rx * Math.sin(t) * sin + ry * Math.cos(t) * cos]
+    const out = []
+    for (let n = 0; n < parts; n += 1) {
+      const a = t1 + n * step
+      const b = a + step
+      const [ax, ay] = at(a)
+      const [bx, by] = at(b)
+      const [dax, day] = d(a)
+      const [dbx, dby] = d(b)
+      out.push({ c: 'C', p: [ax + k * dax, ay + k * day, bx - k * dbx, by - k * dby, bx, by] })
+    }
+    return out
+  }
+  /** custGeom for segments drawn into a w x h box (EMU): the path's own bounds are stretched to the box, as the engine stretches it. */
+  // The curve's own bounds (a cubic's control points may lie outside it), as the engine fits a path to its note.
+  function curveBounds(segments) {
+    const xs = []
+    const ys = []
+    let at = null
+    const cubicExtrema = (p0, p1, p2, p3) => {
+      const a = -p0 + 3 * p1 - 3 * p2 + p3
+      const b = 2 * (p0 - 2 * p1 + p2)
+      const c = p1 - p0
+      const ts = []
+      if (Math.abs(a) < 1e-12) {
+        if (Math.abs(b) > 1e-12) ts.push(-c / b)
+      } else {
+        const disc = b * b - 4 * a * c
+        if (disc >= 0) ts.push((-b + Math.sqrt(disc)) / (2 * a), (-b - Math.sqrt(disc)) / (2 * a))
+      }
+      return ts.filter((t) => t > 0 && t < 1).map((t) => (1 - t) ** 3 * p0 + 3 * (1 - t) ** 2 * t * p1 + 3 * (1 - t) * t * t * p2 + t ** 3 * p3)
+    }
+    for (const seg of segments) {
+      if (seg.c === 'M' || seg.c === 'L') {
+        at = [seg.p[0], seg.p[1]]
+        xs.push(at[0])
+        ys.push(at[1])
+      } else if (seg.c === 'C') {
+        const [x1, y1, x2, y2, x, y] = seg.p
+        if (at) {
+          xs.push(...cubicExtrema(at[0], x1, x2, x))
+          ys.push(...cubicExtrema(at[1], y1, y2, y))
+        }
+        at = [x, y]
+        xs.push(x)
+        ys.push(y)
+      }
+    }
+    if (!xs.length) return null
+    const x = Math.min(...xs)
+    const y = Math.min(...ys)
+    return { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y }
+  }
+  function custGeom(segments, w, h, bounds = null) {
+    const box = bounds || curveBounds(segments)
+    if (!box) return null
+    const minX = box.x
+    const minY = box.y
+    const spanX = box.w || 1
+    const spanY = box.h || 1
+    const pt = (x, y) => `<a:pt x="${int(((x - minX) / spanX) * w)}" y="${int(((y - minY) / spanY) * h)}"/>`
+    const body = segments.map((seg) => {
+      if (seg.c === 'M') return `<a:moveTo>${pt(seg.p[0], seg.p[1])}</a:moveTo>`
+      if (seg.c === 'L') return `<a:lnTo>${pt(seg.p[0], seg.p[1])}</a:lnTo>`
+      if (seg.c === 'C') return `<a:cubicBezTo>${pt(seg.p[0], seg.p[1])}${pt(seg.p[2], seg.p[3])}${pt(seg.p[4], seg.p[5])}</a:cubicBezTo>`
+      return '<a:close/>'
+    }).join('')
+    return `<a:custGeom><a:avLst/><a:gdLst/><a:ahLst/><a:cxnLst/><a:rect l="0" t="0" r="r" b="b"/><a:pathLst><a:path w="${int(w)}" h="${int(h)}">${body}</a:path></a:pathLst></a:custGeom>`
+  }
+  /** The note's outline: { xml, kind } where kind is preset, polygon, path or box (an unknown named shape, drawn as its box). */
+  function geometryOf(o, w, h) {
+    const raw = String(o.vectorPath || o.shape || 'rectangle').trim()
+    const name = raw.toLowerCase()
+    if (/^m/i.test(raw)) {
+      const xml = custGeom(pathSegments(raw), w, h)
+      if (xml) return { xml, kind: 'path' }
+    }
+    if (name === 'ellipse' || name === 'circle') return { xml: '<a:prstGeom prst="ellipse"><a:avLst/></a:prstGeom>', kind: 'preset' }
+    if (name === 'roundedrectangle' || name === 'stickynote') {
+      const r = name === 'stickynote' ? 3 : ROUNDED_RADIUS
+      const adj = clamp(int(((r * PX) / Math.max(1, Math.min(w, h))) * 100000), 0, 50000)
+      return { xml: `<a:prstGeom prst="roundRect"><a:avLst><a:gd name="adj" fmla="val ${adj}"/></a:avLst></a:prstGeom>`, kind: 'preset' }
+    }
+    if (POLYGONS[name]) {
+      const pts = POLYGONS[name]
+      const segments = [{ c: 'M', p: pts[0] }, ...pts.slice(1).map((p) => ({ c: 'L', p })), { c: 'Z' }]
+      // Polygons are drawn on their unit box, so one that does not touch an edge keeps its place.
+      return { xml: custGeom(segments, w, h, { x: 0, y: 0, w: 1, h: 1 }), kind: 'polygon' }
+    }
+    return { xml: '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom>', kind: name === 'rectangle' || name === 'rect' || name === 'square' ? 'preset' : 'box' }
+  }
+
+  // ---- text -----------------------------------------------------------------------------------
+
+  const plainFamily = (family) => String(family || DEFAULTS.fontFamily).split(',')[0].trim().replace(/^['"]|['"]$/g, '') || DEFAULTS.fontFamily
+  function weightOf(o) {
+    if (o.fontWeight === 'bold') return 700
+    if (o.fontWeight === 'normal' || o.fontWeight === undefined || o.fontWeight === null) return 400
+    return clamp(num(o.fontWeight, 400), 100, 900)
+  }
+  // What the words look like drawn: lowercase and capitalize are written out; uppercase stays the
+  // person's words with PowerPoint's All caps on.
+  function drawnText(text, transform) {
+    if (transform === 'lowercase') return text.toLowerCase()
+    if (transform === 'capitalize') return text.replace(/(^|[\s\-–—/(“"'])(\p{L})/gu, (m, lead, ch) => lead + ch.toUpperCase())
+    return text
+  }
+  function textBodyOf(o, { w, h }) {
+    const words = String(o.text ?? '').replace(/\r\n?/g, '\n')
+    const anchor = { top: 't', middle: 'ctr', bottom: 'b' }[o.textYAlign] || 'ctr'
+    const algn = { left: 'l', center: 'ctr', middle: 'ctr', right: 'r', justify: 'just' }[o.textXAlign] || 'ctr'
+    const inset = clamp(num(o.textInset, 0), 0, 0.45)
+    const lr = emu(PAD_X) + int((w * inset) / 2)
+    const tb = emu(PAD_Y) + int((h * inset) / 2)
+    const bodyPr = `<a:bodyPr wrap="square" lIns="${lr}" tIns="${tb}" rIns="${lr}" bIns="${tb}" anchor="${anchor}" rtlCol="0"><a:noAutofit/></a:bodyPr>`
+    if (!words.trim()) return `<p:txBody>${bodyPr}<a:lstStyle/><a:p><a:endParaRPr lang="en-US"/></a:p></p:txBody>`
+    const sizePx = clamp(num(o.fontSize, DEFAULTS.fontSize), 1, 4000)
+    const sz = clamp(int(sizePx * 0.75 * 100), 100, 400000)
+    const weight = weightOf(o)
+    const color = colorOf(o.fontColor ?? o.foregroundColor ?? DEFAULTS.fontColor) || { hex: '000000', alpha: 1 }
+    const textAlpha = clamp(num(o.textOpacity, 1), 0, 1) * clamp(num(o.opacity, 1), 0, 1)
+    const family = xmlText(plainFamily(o.fontFamily), 64)
+    const spacing = num(o.letterSpacing, 0)
+    const spc = spacing ? ` spc="${clamp(int(spacing * sizePx * 0.75 * 100), -400000, 400000)}"` : ''
+    const transform = o.textTransform
+    const cap = transform === 'uppercase' ? ' cap="all"' : ''
+    const rPr = `<a:rPr lang="en-US" sz="${sz}"${weight >= 600 ? ' b="1"' : ' b="0"'}${o.fontStyle === 'italic' ? ' i="1"' : ''}${cap}${spc} dirty="0"><a:solidFill>${srgb(color, textAlpha)}</a:solidFill><a:latin typeface="${family}"/><a:ea typeface="${family}"/><a:cs typeface="${family}"/></a:rPr>`
+    const lineHeight = num(o.lineHeight, 0)
+    const lnSpc = lineHeight ? `<a:lnSpc><a:spcPct val="${clamp(int((lineHeight / 1.2) * 100000), 50000, 400000)}"/></a:lnSpc>` : ''
+    const paragraphs = drawnText(words.slice(0, MAX_TEXT), transform).split('\n')
+    const body = paragraphs.map((line) => `<a:p><a:pPr algn="${algn}">${lnSpc}</a:pPr>${line ? `<a:r>${rPr}<a:t>${xmlText(line)}</a:t></a:r>` : ''}<a:endParaRPr lang="en-US" sz="${sz}"/></a:p>`).join('')
+    return `<p:txBody>${bodyPr}<a:lstStyle/>${body}</p:txBody>`
+  }
+
+  // ---- zip (stored entries) -------------------------------------------------------------------
+
+  const CRC_TABLE = (() => {
+    const table = new Uint32Array(256)
+    for (let n = 0; n < 256; n += 1) {
+      let c = n
+      for (let k = 0; k < 8; k += 1) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1
+      table[n] = c >>> 0
+    }
+    return table
+  })()
+  function crc32(bytes) {
+    let c = 0xffffffff
+    for (let i = 0; i < bytes.length; i += 1) c = CRC_TABLE[(c ^ bytes[i]) & 0xff] ^ (c >>> 8)
+    return (c ^ 0xffffffff) >>> 0
+  }
+  function dosTime(date) {
+    const d = date instanceof Date && !Number.isNaN(+date) ? date : new Date(Date.UTC(2026, 0, 1))
+    const time = (d.getUTCHours() << 11) | (d.getUTCMinutes() << 5) | Math.floor(d.getUTCSeconds() / 2)
+    const day = ((Math.max(1980, d.getUTCFullYear()) - 1980) << 9) | ((d.getUTCMonth() + 1) << 5) | d.getUTCDate()
+    return { time, day }
+  }
+  function zip(files, date) {
+    const { time, day } = dosTime(date)
+    const locals = []
+    const centrals = []
+    let offset = 0
+    for (const file of files) {
+      const name = utf8(file.name)
+      const data = file.data
+      const crc = crc32(data)
+      const local = new Uint8Array(30 + name.length)
+      const lv = new DataView(local.buffer)
+      lv.setUint32(0, 0x04034b50, true)
+      lv.setUint16(4, 20, true)
+      lv.setUint16(6, 0x0800, true)
+      lv.setUint16(8, 0, true)
+      lv.setUint16(10, time, true)
+      lv.setUint16(12, day, true)
+      lv.setUint32(14, crc, true)
+      lv.setUint32(18, data.length, true)
+      lv.setUint32(22, data.length, true)
+      lv.setUint16(26, name.length, true)
+      local.set(name, 30)
+      const central = new Uint8Array(46 + name.length)
+      const cv = new DataView(central.buffer)
+      cv.setUint32(0, 0x02014b50, true)
+      cv.setUint16(4, 20, true)
+      cv.setUint16(6, 20, true)
+      cv.setUint16(8, 0x0800, true)
+      cv.setUint16(10, 0, true)
+      cv.setUint16(12, time, true)
+      cv.setUint16(14, day, true)
+      cv.setUint32(16, crc, true)
+      cv.setUint32(20, data.length, true)
+      cv.setUint32(24, data.length, true)
+      cv.setUint16(28, name.length, true)
+      cv.setUint32(42, offset, true)
+      central.set(name, 46)
+      locals.push(local, data)
+      centrals.push(central)
+      offset += local.length + data.length
+    }
+    const centralSize = centrals.reduce((sum, c) => sum + c.length, 0)
+    const end = new Uint8Array(22)
+    const ev = new DataView(end.buffer)
+    ev.setUint32(0, 0x06054b50, true)
+    ev.setUint16(8, files.length, true)
+    ev.setUint16(10, files.length, true)
+    ev.setUint32(12, centralSize, true)
+    ev.setUint32(16, offset, true)
+    const out = new Uint8Array(offset + centralSize + 22)
+    let at = 0
+    for (const part of [...locals, ...centrals, end]) {
+      out.set(part, at)
+      at += part.length
+    }
+    return out
+  }
+
+  // ---- the slide ------------------------------------------------------------------------------
+
+  const isPng = (bytes) => bytes && bytes.length > 7 && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47
+  const isJpeg = (bytes) => bytes && bytes.length > 2 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff
+  const boxOf = (o) => ({ x: num(o.xPos ?? o.x, 0), y: num(o.yPos ?? o.y, 0), w: Math.max(1, num(o.width, 100)), h: Math.max(1, num(o.height, 60)) })
+  const meets = (a, b) => a.x < b.x + b.width && a.x + a.w > b.x && a.y < b.y + b.height && a.y + a.h > b.y
+
+  /** The slide's background: the slate's gradient (its stops, or its colors) or color. */
+  function backgroundOf(cs = {}) {
+    const stops = Array.isArray(cs.backgroundGradientStops) && cs.backgroundGradientStops.length >= 2
+      ? cs.backgroundGradientStops.map((s) => ({ offset: clamp(num(s?.offset, 0), 0, 1), color: colorOf(s?.color), opacity: clamp(num(s?.opacity, 1), 0, 1) })).filter((s) => s.color)
+      : cs.backgroundColorAsGradient && Array.isArray(cs.backgroundGradientColors)
+        ? cs.backgroundGradientColors.map(colorOf).filter(Boolean).map((color, i, all) => ({ offset: all.length > 1 ? i / (all.length - 1) : 0, color, opacity: 1 }))
+        : []
+    if (stops.length >= 2) {
+      const radial = cs.backgroundGradientType === 'radial'
+      // The slate's angle is a CSS angle (0 runs bottom to top, 90 left to right).
+      const css = Number.isFinite(Number(cs.backgroundGradientAngle)) && cs.backgroundGradientAngle !== null ? Number(cs.backgroundGradientAngle) : cs.backgroundGradientStrategy === 'horizontal' ? 90 : 180
+      return gradFill({ type: radial ? 'radial' : 'linear', angle: css - 90, center: { x: 0.5, y: 0.5 }, stops })
+    }
+    const color = colorOf(cs.backgroundColor)
+    return color ? `<a:solidFill>${srgb(color)}</a:solidFill>` : '<a:solidFill><a:srgbClr val="FFFFFF"/></a:solidFill>'
+  }
+
+  /**
+   * The slate as an editable PPTX.
+   * @param slate the slate as saved ({ options: { name, containerStyle, infographic? }, nodes: [{ options }] })
+   * @param {{ frame: {x,y,width,height}, title?: string, date?: Date, pictures?: Record<string, {svg?: string, png?: Uint8Array, jpeg?: Uint8Array}> }} opts
+   *   frame: the artboard (record.frame.box); pictures: each picture note's art by note id, the SVG
+   *   (artwork, icons) with its PNG fallback, or a raster picture's bytes. A picture note with none
+   *   is drawn as its box and said in the warnings.
+   * → { bytes: Uint8Array, shapes: number, pictures: number, warnings: string[], width: number, height: number }
+   */
+  function slateToEditablePptx(slate, { frame, title = '', date = null, pictures = {} } = {}) {
+    if (!frame || !(frame.width > 0) || !(frame.height > 0)) throw new Error('The infographic has no frame to make a slide from.')
+    const warnings = new Set()
+    const slideW = clamp(emu(frame.width), MIN_SIDE, MAX_SIDE)
+    const slideH = clamp(emu(frame.height), MIN_SIDE, MAX_SIDE)
+    // A frame larger than PowerPoint's largest slide is drawn smaller, in proportion.
+    const fit = Math.min(1, MAX_SIDE / emu(frame.width), MAX_SIDE / emu(frame.height))
+    if (fit < 1) warnings.add('The frame is larger than PowerPoint\'s largest slide, so the slide is drawn smaller in proportion.')
+    const E = (px) => int(px * PX * fit)
+    const media = []
+    const rels = []
+    let rid = 2 // rId1 is the layout
+    let shapeId = 2
+    let pictureCount = 0
+    const nodes = (Array.isArray(slate?.nodes) ? slate.nodes : []).map((n) => n?.options).filter((o) => o && o.id !== undefined && o.id !== null)
+    const cs = slate?.options?.containerStyle || {}
+    const drawn = []
+    if (cs.backgroundGrain) warnings.add('Paper grain is left out: PowerPoint has no grain.')
+    // The background's glows: soft radial shapes under everything.
+    for (const glow of Array.isArray(cs.backgroundGlows) ? cs.backgroundGlows.slice(0, 4) : []) {
+      const color = colorOf(glow?.color)
+      const r = num(glow?.radius, 0)
+      if (!color || !(r > 0)) continue
+      const x = num(glow.x, 0) - frame.x - r
+      const y = num(glow.y, 0) - frame.y - r
+      const fill = gradFill({ type: 'radial', center: { x: 0.5, y: 0.5 }, stops: [{ offset: 0, color, opacity: clamp(num(glow.opacity, 0.5), 0, 1) }, { offset: 1, color, opacity: 0 }] })
+      drawn.push({ section: null, xml: `<p:sp><p:nvSpPr><p:cNvPr id="${shapeId}" name="Background glow ${shapeId}"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="${E(x)}" y="${E(y)}"/><a:ext cx="${E(2 * r)}" cy="${E(2 * r)}"/></a:xfrm><a:prstGeom prst="ellipse"><a:avLst/></a:prstGeom>${fill}<a:ln><a:noFill/></a:ln></p:spPr></p:sp>` })
+      shapeId += 1
+    }
+    let lines = 0
+    for (const node of Array.isArray(slate?.nodes) ? slate.nodes : []) lines += (node?.relationships?.associations || []).length
+    if (lines) warnings.add('Lines between notes are left out of the PowerPoint file.')
+    for (const o of nodes) {
+      if (drawn.length >= MAX_SHAPES) {
+        warnings.add(`Only the first ${MAX_SHAPES} notes are drawn.`)
+        break
+      }
+      const box = boxOf(o)
+      if (!meets(box, frame)) continue
+      if (o.hidden === true || o.isHidden === true) continue
+      const x = E(box.x - frame.x)
+      const y = E(box.y - frame.y)
+      const w = Math.max(1, E(box.w))
+      const h = Math.max(1, E(box.h))
+      const rot = num(o.rotate?.rotationAngle, 0)
+      const xfrm = `<a:xfrm${rot ? ` rot="${int((((rot % 360) + 360) % 360) * 60000)}"` : ''}><a:off x="${x}" y="${y}"/><a:ext cx="${w}" cy="${h}"/></a:xfrm>`
+      const role = typeof o.sbRole === 'string' ? o.sbRole : ''
+      const section = o.sbPart && typeof o.sbPart.section === 'string' ? o.sbPart.section : null
+      const label = xmlText(`${role || 'Note'} ${o.id}`.trim(), 120)
+      const art = pictures[String(o.id)]
+      const isPicture = Boolean(o.svgContent || o.artwork || o.image || art)
+      const parts = []
+      // A picture note's own box is drawn only when it is painted with a gradient: art sits on it.
+      const showsBox = !isPicture || Boolean(o.fillGradient && gradientOf(o))
+      if (!isPicture || showsBox) {
+        const { xml: geom, kind } = geometryOf(o, w, h)
+        if (kind === 'box') warnings.add('Some notes\' outlines have no PowerPoint shape and are drawn as their boxes.')
+        const hasText = !isPicture && String(o.text ?? '').trim()
+        const id = shapeId++
+        parts.push(`<p:sp><p:nvSpPr><p:cNvPr id="${id}" name="${label}"${o.sbAccent ? ` descr="${xmlText(String(o.sbAccent), 20)}"` : ''}/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr>${xfrm}${geom}${isPicture && !showsBox ? '<a:noFill/>' : fillOf(o)}${lineOf(o)}${effectsOf(o)}</p:spPr>${hasText ? textBodyOf(o, { w, h }) : textBodyOf({}, { w, h })}</p:sp>`)
+      }
+      if (isPicture) {
+        const raster = art?.png && isPng(art.png) ? { bytes: art.png, ext: 'png' } : art?.jpeg && isJpeg(art.jpeg) ? { bytes: art.jpeg, ext: 'jpeg' } : null
+        if (!raster) {
+          warnings.add('Some pictures could not be drawn and are left out.')
+        } else {
+          pictureCount += 1
+          const pngRid = `rId${rid++}`
+          const pngName = `image${media.length + 1}.${raster.ext}`
+          media.push({ name: `ppt/media/${pngName}`, data: raster.bytes, ext: raster.ext })
+          rels.push(`<Relationship Id="${pngRid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/${pngName}"/>`)
+          let svgExt = ''
+          if (typeof art.svg === 'string' && art.svg.trim().startsWith('<')) {
+            const svgRid = `rId${rid++}`
+            const svgName = `image${media.length + 1}.svg`
+            media.push({ name: `ppt/media/${svgName}`, data: utf8(art.svg), ext: 'svg' })
+            rels.push(`<Relationship Id="${svgRid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/${svgName}"/>`)
+            svgExt = `<a:extLst><a:ext uri="${SVG_BLIP_EXT}"><asvg:svgBlip xmlns:asvg="${SVG_NS}" r:embed="${svgRid}"/></a:ext></a:extLst>`
+          }
+          const alpha = clamp(num(o.opacity, 1), 0, 1)
+          const id = shapeId++
+          parts.push(`<p:pic><p:nvPicPr><p:cNvPr id="${id}" name="${label}"${o.sbAccent ? ` descr="${xmlText(o.sbAccent === 'raster' ? 'Agent-drawn image' : String(o.sbAccent), 40)}"` : ''}/><p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="${pngRid}">${alpha < 1 ? `<a:alphaModFix amt="${int(alpha * 100000)}"/>` : ''}${svgExt}</a:blip><a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr>${xfrm}<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>`)
+        }
+      }
+      if (parts.length) drawn.push({ section, xml: parts.join(''), box: { x, y, w, h } })
+    }
+    // A section's notes in a row become one group (the stacking order stays as it is).
+    const tree = []
+    for (let i = 0; i < drawn.length; ) {
+      const section = drawn[i].section
+      let j = i + 1
+      while (section && j < drawn.length && drawn[j].section === section) j += 1
+      const run = drawn.slice(i, j)
+      if (section && run.length > 1) {
+        const bx = Math.min(...run.map((d) => d.box.x))
+        const by = Math.min(...run.map((d) => d.box.y))
+        const bw = Math.max(...run.map((d) => d.box.x + d.box.w)) - bx
+        const bh = Math.max(...run.map((d) => d.box.y + d.box.h)) - by
+        const off = `<a:off x="${bx}" y="${by}"/><a:ext cx="${Math.max(1, bw)}" cy="${Math.max(1, bh)}"/>`
+        tree.push(`<p:grpSp><p:nvGrpSpPr><p:cNvPr id="${shapeId++}" name="${xmlText(`Section ${section}`, 120)}"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm>${off}<a:chOff x="${bx}" y="${by}"/><a:chExt cx="${Math.max(1, bw)}" cy="${Math.max(1, bh)}"/></a:xfrm></p:grpSpPr>${run.map((d) => d.xml).join('')}</p:grpSp>`)
+      } else {
+        tree.push(...run.map((d) => d.xml))
+      }
+      i = j
+    }
+    const NS = 'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"'
+    const head = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
+    const slideXml = `${head}<p:sld ${NS}><p:cSld><p:bg><p:bgPr>${backgroundOf(cs)}<a:effectLst/></p:bgPr></p:bg><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/><a:chOff x="0" y="0"/><a:chExt cx="0" cy="0"/></a:xfrm></p:grpSpPr>${tree.join('')}</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>`
+    const slideRels = `${head}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout" Target="../slideLayouts/slideLayout1.xml"/>${rels.join('')}</Relationships>`
+    const name = xmlText(title || slate?.options?.name || 'Infographic', 200)
+    const stamp = (date instanceof Date && !Number.isNaN(+date) ? date : new Date(Date.UTC(2026, 0, 1))).toISOString().replace(/\.\d{3}Z$/, 'Z')
+    const exts = new Set(media.map((m) => m.ext))
+    const files = [
+      ['[Content_Types].xml', `${head}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>${exts.has('png') ? '<Default Extension="png" ContentType="image/png"/>' : ''}${exts.has('jpeg') ? '<Default Extension="jpeg" ContentType="image/jpeg"/>' : ''}${exts.has('svg') ? '<Default Extension="svg" ContentType="image/svg+xml"/>' : ''}<Override PartName="/ppt/presentation.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml"/><Override PartName="/ppt/slideMasters/slideMaster1.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slideMaster+xml"/><Override PartName="/ppt/slideLayouts/slideLayout1.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slideLayout+xml"/><Override PartName="/ppt/slides/slide1.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slide+xml"/><Override PartName="/ppt/theme/theme1.xml" ContentType="application/vnd.openxmlformats-officedocument.theme+xml"/><Override PartName="/ppt/presProps.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.presProps+xml"/><Override PartName="/ppt/viewProps.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.viewProps+xml"/><Override PartName="/ppt/tableStyles.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.tableStyles+xml"/><Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/><Override PartName="/docProps/app.xml" ContentType="application/vnd.openxmlformats-officedocument.extended-properties+xml"/></Types>`],
+      ['_rels/.rels', `${head}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="ppt/presentation.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/><Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/extended-properties" Target="docProps/app.xml"/></Relationships>`],
+      ['docProps/core.xml', `${head}<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><dc:title>${name}</dc:title><dc:creator>Slatebox</dc:creator><dcterms:created xsi:type="dcterms:W3CDTF">${stamp}</dcterms:created><dcterms:modified xsi:type="dcterms:W3CDTF">${stamp}</dcterms:modified></cp:coreProperties>`],
+      ['docProps/app.xml', `${head}<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties"><Application>Slatebox</Application><Slides>1</Slides></Properties>`],
+      ['ppt/presentation.xml', `${head}<p:presentation ${NS} saveSubsetFonts="1"><p:sldMasterIdLst><p:sldMasterId id="2147483648" r:id="rId1"/></p:sldMasterIdLst><p:sldIdLst><p:sldId id="256" r:id="rId2"/></p:sldIdLst><p:sldSz cx="${slideW}" cy="${slideH}"/><p:notesSz cx="6858000" cy="9144000"/><p:defaultTextStyle><a:defPPr><a:defRPr lang="en-US"/></a:defPPr></p:defaultTextStyle></p:presentation>`],
+      ['ppt/_rels/presentation.xml.rels', `${head}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideMaster" Target="slideMasters/slideMaster1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide" Target="slides/slide1.xml"/><Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme" Target="theme/theme1.xml"/><Relationship Id="rId4" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/presProps" Target="presProps.xml"/><Relationship Id="rId5" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/viewProps" Target="viewProps.xml"/><Relationship Id="rId6" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/tableStyles" Target="tableStyles.xml"/></Relationships>`],
+      ['ppt/presProps.xml', `${head}<p:presentationPr ${NS}/>`],
+      ['ppt/viewProps.xml', `${head}<p:viewPr ${NS}><p:normalViewPr><p:restoredLeft sz="15620"/><p:restoredTop sz="94660"/></p:normalViewPr><p:gridSpacing cx="76200" cy="76200"/></p:viewPr>`],
+      ['ppt/tableStyles.xml', `${head}<a:tblStyleLst xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" def="{5C22544A-7EE6-4342-B048-85BDC9FD1C3A}"/>`],
+      ['ppt/slideMasters/slideMaster1.xml', `${head}<p:sldMaster ${NS}><p:cSld><p:bg><p:bgRef idx="1001"><a:schemeClr val="bg1"/></p:bgRef></p:bg><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/></p:spTree></p:cSld><p:clrMap bg1="lt1" tx1="dk1" bg2="lt2" tx2="dk2" accent1="accent1" accent2="accent2" accent3="accent3" accent4="accent4" accent5="accent5" accent6="accent6" hlink="hlink" folHlink="folHlink"/><p:sldLayoutIdLst><p:sldLayoutId id="2147483649" r:id="rId1"/></p:sldLayoutIdLst><p:txStyles><p:titleStyle><a:lvl1pPr><a:defRPr lang="en-US"/></a:lvl1pPr></p:titleStyle><p:bodyStyle><a:lvl1pPr><a:defRPr lang="en-US"/></a:lvl1pPr></p:bodyStyle><p:otherStyle><a:lvl1pPr><a:defRPr lang="en-US"/></a:lvl1pPr></p:otherStyle></p:txStyles></p:sldMaster>`],
+      ['ppt/slideMasters/_rels/slideMaster1.xml.rels', `${head}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout" Target="../slideLayouts/slideLayout1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme" Target="../theme/theme1.xml"/></Relationships>`],
+      ['ppt/slideLayouts/slideLayout1.xml', `${head}<p:sldLayout ${NS} type="blank" preserve="1"><p:cSld name="Blank"><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/></p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sldLayout>`],
+      ['ppt/slideLayouts/_rels/slideLayout1.xml.rels', `${head}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideMaster" Target="../slideMasters/slideMaster1.xml"/></Relationships>`],
+      ['ppt/theme/theme1.xml', `${head}<a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" name="Slatebox"><a:themeElements><a:clrScheme name="Slatebox"><a:dk1><a:srgbClr val="111827"/></a:dk1><a:lt1><a:srgbClr val="FFFFFF"/></a:lt1><a:dk2><a:srgbClr val="1F2937"/></a:dk2><a:lt2><a:srgbClr val="F3F4F6"/></a:lt2><a:accent1><a:srgbClr val="2563EB"/></a:accent1><a:accent2><a:srgbClr val="F59E0B"/></a:accent2><a:accent3><a:srgbClr val="10B981"/></a:accent3><a:accent4><a:srgbClr val="EF4444"/></a:accent4><a:accent5><a:srgbClr val="8B5CF6"/></a:accent5><a:accent6><a:srgbClr val="14B8A6"/></a:accent6><a:hlink><a:srgbClr val="2563EB"/></a:hlink><a:folHlink><a:srgbClr val="7C3AED"/></a:folHlink></a:clrScheme><a:fontScheme name="Slatebox"><a:majorFont><a:latin typeface="Inter"/><a:ea typeface=""/><a:cs typeface=""/></a:majorFont><a:minorFont><a:latin typeface="Inter"/><a:ea typeface=""/><a:cs typeface=""/></a:minorFont></a:fontScheme><a:fmtScheme name="Slatebox"><a:fillStyleLst><a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:fillStyleLst><a:lnStyleLst><a:ln w="9525"><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:ln><a:ln w="19050"><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:ln><a:ln w="28575"><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:ln></a:lnStyleLst><a:effectStyleLst><a:effectStyle><a:effectLst/></a:effectStyle><a:effectStyle><a:effectLst/></a:effectStyle><a:effectStyle><a:effectLst/></a:effectStyle></a:effectStyleLst><a:bgFillStyleLst><a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:bgFillStyleLst></a:fmtScheme></a:themeElements></a:theme>`],
+      ['ppt/slides/slide1.xml', slideXml],
+      ['ppt/slides/_rels/slide1.xml.rels', slideRels],
+    ].map(([n, text]) => ({ name: n, data: utf8(text) }))
+    for (const m of media) files.push({ name: m.name, data: m.data })
+    const bytes = zip(files, date)
+    return { bytes, shapes: drawn.length, pictures: pictureCount, warnings: [...warnings], width: slideW, height: slideH }
+  }
+
+  return { PPTX_MIME, ELEVATION_LAYERS, POLYGONS, colorOf, pathSegments, geometryOf, gradientOf, slateToEditablePptx }
+}
+
+/** The editable PPTX of an infographic slate (see infographicPptxBuilder's slateToEditablePptx). */
+export const slateToEditablePptx = (slate, opts) => infographicPptxBuilder().slateToEditablePptx(slate, opts)
+export const INFOGRAPHIC_PPTX_MIME = 'application/vnd.openxmlformats-officedocument.presentationml.presentation'
