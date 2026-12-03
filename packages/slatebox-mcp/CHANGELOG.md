@@ -13,6 +13,16 @@ release's highlights.
 
 ## [Unreleased]
 
+## [0.8.1] - 2026-12-03
+
+### Added
+
+- **import:** Import from Canva, and PowerPoint files as native notes ([21d0d162](https://github.com/Slatebox/slatebox/commit/21d0d1625d8f8f4a5f196f8548a88e97253906f3))
+
+### Fixed
+
+- **exec:** declarations name reserved-word methods validly (slates.delete, team.export) ([53a5cc5d](https://github.com/Slatebox/slatebox/commit/53a5cc5d459d5fcdbebce41a320bb47c8da20c22))
+
 ## [0.8.0] - 2026-12-03
 
 ### Fixed
@@ -366,7 +376,8 @@ First npm release of `slatebox-mcp`: read, add, update, delete, connect and arra
 authenticated Slatebox API (see 1.3.21 in the [app changelog](../../CHANGELOG.md)). It was published
 from history that predates the public repository, so it is not tagged here.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.8.0...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.8.1...HEAD
+[0.8.1]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.8.0...slatebox-mcp%400.8.1
 [0.8.0]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.7.3...slatebox-mcp%400.8.0
 [0.7.3]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.7.2...slatebox-mcp%400.7.3
 [0.7.2]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.7.1...slatebox-mcp%400.7.2
