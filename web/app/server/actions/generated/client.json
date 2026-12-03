@@ -634,7 +634,7 @@
       "index": "ai.bindings.set({changes,note?}): Set AI bindings",
       "toolset": "admin",
       "types": [],
-      "dts": "declare namespace slatebox.ai.bindings {\n  /** Set AI bindings. Sets which model each named part of Slatebox uses: use model (a model id from the Models list, <provider>:<model>), default (the default model), or off (that part answers \"turned off by your administrator\"). A model that cannot do what the part needs is refused. Only the rows that change are written, each with its own line in the change history; note is optional. Every server picks it up within seconds. Administrators only. @scope ai:admin @confirm @idempotent */\n  function set(input: {\n    /** (1–31 items) */\n    changes: Array<{\n      /** The part of Slatebox, for example shape or agent.slatebox; default is everything not set. */\n      surface: \"default\" | \"chat\" | \"chat.route\" | \"generation\" | \"presentation\" | \"walkthrough\" | \"vision\" | \"vision.diagram\" | \"images\" | \"shape\" | \"workshop\" | \"workshop.draft\" | \"canvas\" | \"agent.slatebox\" | \"library\" | \"connectors\" | \"projects.organize\" | \"recipes\" | \"recipes.architecture\" | \"interview\" | \"personal.suggest\" | \"profile.sources\" | \"profile.import\" | \"start.interview\" | \"voice\" | \"voice.chat\" | \"voice.interview\" | \"call.listen\" | \"call.build\" | \"walkthrough.listen\" | \"eval\";\n      use: \"default\" | \"model\" | \"off\";\n      /** With use model: <provider>:<model>. (at most 260 characters) */\n      model?: string;\n      /** A voice part with use model: one of the model's voices. Left out: the provider's own default voice. */\n      voice?: string;\n      /** With use model, on a chat model of an OpenAI-style provider: how hard the model thinks for this part only. Left out: the model's own effort. */\n      reasoningEffort?: \"minimal\" | \"low\" | \"medium\" | \"high\" | \"xhigh\" | \"max\";\n    }>;\n    /** Optional, kept in the change history. (at most 500 characters) */\n    note?: string;\n  }): Promise<({\n    changed?: string[];\n    generation?: number | null;\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
+      "dts": "declare namespace slatebox.ai.bindings {\n  /** Set AI bindings. Sets which model each named part of Slatebox uses: use model (a model id from the Models list, <provider>:<model>), default (the default model), or off (that part answers \"turned off by your administrator\"). A model that cannot do what the part needs is refused. Only the rows that change are written, each with its own line in the change history; note is optional. Every server picks it up within seconds. Administrators only. @scope ai:admin @confirm @idempotent */\n  function set(input: {\n    /** (1–34 items) */\n    changes: Array<{\n      /** The part of Slatebox, for example shape or agent.slatebox; default is everything not set. */\n      surface: \"default\" | \"chat\" | \"chat.route\" | \"generation\" | \"presentation\" | \"walkthrough\" | \"vision\" | \"vision.diagram\" | \"images\" | \"infographic\" | \"infographic.critique\" | \"images.accent\" | \"shape\" | \"workshop\" | \"workshop.draft\" | \"canvas\" | \"agent.slatebox\" | \"library\" | \"connectors\" | \"projects.organize\" | \"recipes\" | \"recipes.architecture\" | \"interview\" | \"personal.suggest\" | \"profile.sources\" | \"profile.import\" | \"start.interview\" | \"voice\" | \"voice.chat\" | \"voice.interview\" | \"call.listen\" | \"call.build\" | \"walkthrough.listen\" | \"eval\";\n      use: \"default\" | \"model\" | \"off\";\n      /** With use model: <provider>:<model>. (at most 260 characters) */\n      model?: string;\n      /** A voice part with use model: one of the model's voices. Left out: the provider's own default voice. */\n      voice?: string;\n      /** With use model, on a chat model of an OpenAI-style provider: how hard the model thinks for this part only. Left out: the model's own effort. */\n      reasoningEffort?: \"minimal\" | \"low\" | \"medium\" | \"high\" | \"xhigh\" | \"max\";\n    }>;\n    /** Optional, kept in the change history. (at most 500 characters) */\n    note?: string;\n  }): Promise<({\n    changed?: string[];\n    generation?: number | null;\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
       "tool": {
         "name": "set_ai_bindings",
         "title": "Set AI bindings",
@@ -645,7 +645,7 @@
             "changes": {
               "type": "array",
               "minItems": 1,
-              "maxItems": 31,
+              "maxItems": 34,
               "items": {
                 "type": "object",
                 "properties": {
@@ -661,6 +661,9 @@
                       "vision",
                       "vision.diagram",
                       "images",
+                      "infographic",
+                      "infographic.critique",
+                      "images.accent",
                       "shape",
                       "workshop",
                       "workshop.draft",
@@ -1062,7 +1065,7 @@
       "index": "ai.control.reset({target,surface?,promptId?,reason}): Reset AI control",
       "toolset": "admin",
       "types": [],
-      "dts": "declare namespace slatebox.ai.control {\n  /** Reset AI control. Returns AI configuration to its defaults. target binding removes one part's choice (surface), so it uses the default model again; bindings removes every part's choice and the default's, so the built-in default (Meta Muse Ember) answers everything; prompt returns one prompt (promptId) to its built-in text, prompts every prompt (their versions stay); all does every one. Providers, models and keys stay. AI turned off for everyone stays off. From a token, a reset that would switch back on a part an administrator turned off is refused. Needs a reason, which the audit trail keeps. Administrators only. @scope ai:admin @destructive @confirm @idempotent */\n  function reset(input: {\n    target: \"binding\" | \"bindings\" | \"prompt\" | \"prompts\" | \"all\";\n    /** For target binding: the part of Slatebox. */\n    surface?: \"default\" | \"chat\" | \"chat.route\" | \"generation\" | \"presentation\" | \"walkthrough\" | \"vision\" | \"vision.diagram\" | \"images\" | \"shape\" | \"workshop\" | \"workshop.draft\" | \"canvas\" | \"agent.slatebox\" | \"library\" | \"connectors\" | \"projects.organize\" | \"recipes\" | \"recipes.architecture\" | \"interview\" | \"personal.suggest\" | \"profile.sources\" | \"profile.import\" | \"start.interview\" | \"voice\" | \"voice.chat\" | \"voice.interview\" | \"call.listen\" | \"call.build\" | \"walkthrough.listen\" | \"eval\";\n    /** For target prompt: the prompt. */\n    promptId?: \"shape.system\" | \"shape.user\" | \"shape.retry\" | \"tool.propose_shapes\" | \"workshop.map.system\" | \"workshop.lane.system\" | \"workshop.chat.retry\" | \"tool.propose_map_edits\" | \"tool.propose_workshop_edits\" | \"workshop.draft.system\" | \"workshop.draft.component\" | \"workshop.draft.grid\" | \"workshop.draft.map\" | \"workshop.draft.release\" | \"workshop.draft.rules\" | \"workshop.draft.retry\" | \"workshop.draft.repair\" | \"tool.draft_workshop\" | \"tool.draft_component\" | \"tool.draft_grid\" | \"tool.draft_concept_map\" | \"tool.draft_release_plan\" | \"tool.revise_workshop_rules\" | \"exec.chat.system\" | \"exec.chat.fix\" | \"exec.chat.retry\" | \"agent.request.notes\" | \"presentation.segments\" | \"presentation.art\" | \"presentation.system\" | \"presentation.system.dynamic\" | \"presentation.system.slides\" | \"presentation.system.template\" | \"presentation.slate\" | \"presentation.user\" | \"presentation.brief\" | \"presentation.refine\" | \"tool.create-presentation\" | \"tool.create-presentation.image-query\" | \"tool.create-presentation.image-prompt\" | \"tool.create-presentation.image-why\" | \"library.refine.system\" | \"library.refine.request\" | \"library.refine.retry\" | \"tool.propose_library_refinement\" | \"connectors.plan.system\" | \"connectors.plan.writes\" | \"connectors.plan.next\" | \"connectors.plan.tool\" | \"connectors.layout.system\" | \"connectors.layout.budget\" | \"connectors.layout.tool\" | \"connectors.recipe.github\" | \"connectors.recipe.linear\" | \"connectors.recipe.huggingface\" | \"connectors.recipe.deepwiki\" | \"connectors.recipe.context7\" | \"connectors.recipe.wolfram\" | \"connectors.recipe.firecrawl\" | \"connectors.recipe.exa\" | \"connectors.recipe.notion\" | \"connectors.recipe.atlassian\" | \"connectors.recipe.slack\" | \"connectors.recipe.granola\" | \"connectors.recipe.asana\" | \"connectors.recipe.monday\" | \"connectors.recipe.clickup\" | \"connectors.recipe.trello\" | \"connectors.recipe.airtable\" | \"connectors.recipe.zapier\" | \"connectors.recipe.hubspot\" | \"connectors.recipe.stripe\" | \"connectors.recipe.posthog\" | \"connectors.recipe.sentry\" | \"connectors.recipe.gitlab\" | \"connectors.recipe.vercel\" | \"connectors.recipe.netlify\" | \"connectors.recipe.supabase\" | \"connectors.recipe.neon\" | \"connectors.recipe.cloudflare\" | \"connectors.recipe.datadog\" | \"connectors.recipe.pagerduty\" | \"connectors.recipe.postman\" | \"connectors.recipe.replit\" | \"connectors.recipe.lovable\" | \"connectors.recipe.v0\" | \"connectors.recipe.figma\" | \"connectors.recipe.miroboard\" | \"connectors.recipe.canva\" | \"connectors.recipe.lucid\" | \"connectors.recipe.whimsical\" | \"connectors.recipe.webflow\" | \"connectors.recipe.framer\" | \"connectors.recipe.gamma\" | \"connectors.recipe.pitch\" | \"connectors.recipe.wix\" | \"connectors.recipe.adobeaem\" | \"connectors.recipe.adobefirefly\" | \"connectors.recipe.microsoft365\" | \"connectors.recipe.gmail\" | \"connectors.recipe.googlecalendar\" | \"connectors.recipe.googledocs\" | \"connectors.recipe.googlesheets\" | \"connectors.recipe.googlechat\" | \"connectors.recipe.dropbox\" | \"connectors.recipe.dropboxdash\" | \"connectors.recipe.box\" | \"connectors.recipe.zoom\" | \"connectors.recipe.calendly\" | \"connectors.recipe.todoist\" | \"connectors.recipe.coda\" | \"connectors.recipe.make\" | \"connectors.recipe.salesforce\" | \"connectors.recipe.intercom\" | \"connectors.recipe.typeform\" | \"connectors.recipe.attio\" | \"connectors.recipe.pipedrive\" | \"connectors.recipe.apollo\" | \"connectors.recipe.square\" | \"connectors.recipe.paypal\" | \"connectors.recipe.microsoftlearn\" | \"connectors.recipe.cloudflaredocs\" | \"connectors.recipe.jina\" | \"connectors.recipe.parallel\" | \"interview.system\" | \"interview.opening\" | \"interview.retry\" | \"tool.remember\" | \"personal.suggest.system\" | \"personal.suggest.ask\" | \"personal.suggest.retry\" | \"tool.suggest_ideas\" | \"workshop.draft.personal\" | \"voice.chat.system\" | \"voice.chat.opening\" | \"voice.interview.system\" | \"voice.interview.opening\" | \"tool.send_to_slatebox\" | \"voice.tool-failed\" | \"voice.answer\" | \"voice.answer.none\" | \"voice.answer.discarded\" | \"voice.answer.unconfirmed\" | \"voice.answer.empty\" | \"voice.answer.busy\" | \"voice.late-answer\" | \"voice.resume\" | \"profile.sources.facts\" | \"profile.sources.sample\" | \"profile.sources.retry\" | \"profile.sources.tool\" | \"profile.import.facts\" | \"profile.import.sample\" | \"profile.import.retry\" | \"profile.import.tool\" | \"start.interview.system\" | \"start.interview.plan\" | \"start.interview.retry\" | \"tool.ask\" | \"tool.propose_plan\" | \"start.talk.system\" | \"start.interview.first\" | \"start.talk.plan\" | \"tool.talk_ask\" | \"tool.talk_plan\" | \"workshop.draft.tile\" | \"recipes.system\" | \"recipes.ledger\" | \"recipes.slack-digest.summary\" | \"recipes.slack-concepts.clusters\" | \"recipes.github-architecture.architecture_system\" | \"recipes.github-architecture.architecture_container\" | \"recipes.github-architecture.architecture_modules\" | \"recipes.github-pr-impact.pr_summary\" | \"recipes.linear-roadmap.roadmap_week\" | \"recipes.google-sheet-board.columns\" | \"recipes.google-design-doc.draft\" | \"recipes.webhook-render.text\" | \"recipes.draft\" | \"recipes.custom.shape\" | \"call.system\" | \"call.build\" | \"call.recap\" | \"call.steer\" | \"projects.organize.system\" | \"projects.organize.user\" | \"projects.organize.wish\" | \"tool.propose_organization\" | \"vision.diagram.system\" | \"vision.diagram.picture\" | \"vision.diagram.document\" | \"vision.diagram.draft\" | \"vision.diagram.wish\" | \"tool.draw_diagram\" | \"walkthrough.summary.system\" | \"walkthrough.summary.user\" | \"tool.name_walkthrough\";\n    /** (1–500 characters) */\n    reason: string;\n  }): Promise<({\n    target?: string;\n    removed?: string[];\n    prompts?: string[];\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
+      "dts": "declare namespace slatebox.ai.control {\n  /** Reset AI control. Returns AI configuration to its defaults. target binding removes one part's choice (surface), so it uses the default model again; bindings removes every part's choice and the default's, so the built-in default (Meta Muse Ember) answers everything; prompt returns one prompt (promptId) to its built-in text, prompts every prompt (their versions stay); all does every one. Providers, models and keys stay. AI turned off for everyone stays off. From a token, a reset that would switch back on a part an administrator turned off is refused. Needs a reason, which the audit trail keeps. Administrators only. @scope ai:admin @destructive @confirm @idempotent */\n  function reset(input: {\n    target: \"binding\" | \"bindings\" | \"prompt\" | \"prompts\" | \"all\";\n    /** For target binding: the part of Slatebox. */\n    surface?: \"default\" | \"chat\" | \"chat.route\" | \"generation\" | \"presentation\" | \"walkthrough\" | \"vision\" | \"vision.diagram\" | \"images\" | \"infographic\" | \"infographic.critique\" | \"images.accent\" | \"shape\" | \"workshop\" | \"workshop.draft\" | \"canvas\" | \"agent.slatebox\" | \"library\" | \"connectors\" | \"projects.organize\" | \"recipes\" | \"recipes.architecture\" | \"interview\" | \"personal.suggest\" | \"profile.sources\" | \"profile.import\" | \"start.interview\" | \"voice\" | \"voice.chat\" | \"voice.interview\" | \"call.listen\" | \"call.build\" | \"walkthrough.listen\" | \"eval\";\n    /** For target prompt: the prompt. */\n    promptId?: \"shape.system\" | \"shape.user\" | \"shape.retry\" | \"tool.propose_shapes\" | \"workshop.map.system\" | \"workshop.lane.system\" | \"workshop.chat.retry\" | \"tool.propose_map_edits\" | \"tool.propose_workshop_edits\" | \"workshop.draft.system\" | \"workshop.draft.component\" | \"workshop.draft.grid\" | \"workshop.draft.map\" | \"workshop.draft.release\" | \"workshop.draft.rules\" | \"workshop.draft.retry\" | \"workshop.draft.repair\" | \"tool.draft_workshop\" | \"tool.draft_component\" | \"tool.draft_grid\" | \"tool.draft_concept_map\" | \"tool.draft_release_plan\" | \"tool.revise_workshop_rules\" | \"exec.chat.system\" | \"exec.chat.fix\" | \"exec.chat.retry\" | \"agent.request.notes\" | \"presentation.segments\" | \"presentation.art\" | \"presentation.system\" | \"presentation.system.dynamic\" | \"presentation.system.slides\" | \"presentation.system.template\" | \"presentation.slate\" | \"presentation.user\" | \"presentation.brief\" | \"presentation.refine\" | \"tool.create-presentation\" | \"tool.create-presentation.image-query\" | \"tool.create-presentation.image-prompt\" | \"tool.create-presentation.image-why\" | \"library.refine.system\" | \"library.refine.request\" | \"library.refine.retry\" | \"tool.propose_library_refinement\" | \"connectors.plan.system\" | \"connectors.plan.writes\" | \"connectors.plan.next\" | \"connectors.plan.tool\" | \"connectors.layout.system\" | \"connectors.layout.budget\" | \"connectors.layout.tool\" | \"connectors.recipe.github\" | \"connectors.recipe.linear\" | \"connectors.recipe.huggingface\" | \"connectors.recipe.deepwiki\" | \"connectors.recipe.context7\" | \"connectors.recipe.wolfram\" | \"connectors.recipe.firecrawl\" | \"connectors.recipe.exa\" | \"connectors.recipe.notion\" | \"connectors.recipe.atlassian\" | \"connectors.recipe.slack\" | \"connectors.recipe.granola\" | \"connectors.recipe.asana\" | \"connectors.recipe.monday\" | \"connectors.recipe.clickup\" | \"connectors.recipe.trello\" | \"connectors.recipe.airtable\" | \"connectors.recipe.zapier\" | \"connectors.recipe.hubspot\" | \"connectors.recipe.stripe\" | \"connectors.recipe.posthog\" | \"connectors.recipe.sentry\" | \"connectors.recipe.gitlab\" | \"connectors.recipe.vercel\" | \"connectors.recipe.netlify\" | \"connectors.recipe.supabase\" | \"connectors.recipe.neon\" | \"connectors.recipe.cloudflare\" | \"connectors.recipe.datadog\" | \"connectors.recipe.pagerduty\" | \"connectors.recipe.postman\" | \"connectors.recipe.replit\" | \"connectors.recipe.lovable\" | \"connectors.recipe.v0\" | \"connectors.recipe.figma\" | \"connectors.recipe.miroboard\" | \"connectors.recipe.canva\" | \"connectors.recipe.lucid\" | \"connectors.recipe.whimsical\" | \"connectors.recipe.webflow\" | \"connectors.recipe.framer\" | \"connectors.recipe.gamma\" | \"connectors.recipe.pitch\" | \"connectors.recipe.wix\" | \"connectors.recipe.adobeaem\" | \"connectors.recipe.adobefirefly\" | \"connectors.recipe.microsoft365\" | \"connectors.recipe.gmail\" | \"connectors.recipe.googlecalendar\" | \"connectors.recipe.googledocs\" | \"connectors.recipe.googlesheets\" | \"connectors.recipe.googlechat\" | \"connectors.recipe.dropbox\" | \"connectors.recipe.dropboxdash\" | \"connectors.recipe.box\" | \"connectors.recipe.zoom\" | \"connectors.recipe.calendly\" | \"connectors.recipe.todoist\" | \"connectors.recipe.coda\" | \"connectors.recipe.make\" | \"connectors.recipe.salesforce\" | \"connectors.recipe.intercom\" | \"connectors.recipe.typeform\" | \"connectors.recipe.attio\" | \"connectors.recipe.pipedrive\" | \"connectors.recipe.apollo\" | \"connectors.recipe.square\" | \"connectors.recipe.paypal\" | \"connectors.recipe.microsoftlearn\" | \"connectors.recipe.cloudflaredocs\" | \"connectors.recipe.jina\" | \"connectors.recipe.parallel\" | \"interview.system\" | \"interview.opening\" | \"interview.retry\" | \"tool.remember\" | \"personal.suggest.system\" | \"personal.suggest.ask\" | \"personal.suggest.retry\" | \"tool.suggest_ideas\" | \"workshop.draft.personal\" | \"voice.chat.system\" | \"voice.chat.opening\" | \"voice.interview.system\" | \"voice.interview.opening\" | \"tool.send_to_slatebox\" | \"voice.tool-failed\" | \"voice.answer\" | \"voice.answer.none\" | \"voice.answer.discarded\" | \"voice.answer.unconfirmed\" | \"voice.answer.empty\" | \"voice.answer.busy\" | \"voice.late-answer\" | \"voice.resume\" | \"profile.sources.facts\" | \"profile.sources.sample\" | \"profile.sources.retry\" | \"profile.sources.tool\" | \"profile.import.facts\" | \"profile.import.sample\" | \"profile.import.retry\" | \"profile.import.tool\" | \"start.interview.system\" | \"start.interview.plan\" | \"start.interview.retry\" | \"tool.ask\" | \"tool.propose_plan\" | \"start.talk.system\" | \"start.interview.first\" | \"start.talk.plan\" | \"tool.talk_ask\" | \"tool.talk_plan\" | \"workshop.draft.tile\" | \"recipes.system\" | \"recipes.ledger\" | \"recipes.slack-digest.summary\" | \"recipes.slack-concepts.clusters\" | \"recipes.github-architecture.architecture_system\" | \"recipes.github-architecture.architecture_container\" | \"recipes.github-architecture.architecture_modules\" | \"recipes.github-pr-impact.pr_summary\" | \"recipes.linear-roadmap.roadmap_week\" | \"recipes.google-sheet-board.columns\" | \"recipes.google-design-doc.draft\" | \"recipes.webhook-render.text\" | \"recipes.draft\" | \"recipes.custom.shape\" | \"call.system\" | \"call.build\" | \"call.recap\" | \"call.steer\" | \"projects.organize.system\" | \"projects.organize.user\" | \"projects.organize.wish\" | \"tool.propose_organization\" | \"vision.diagram.system\" | \"vision.diagram.picture\" | \"vision.diagram.document\" | \"vision.diagram.draft\" | \"vision.diagram.wish\" | \"tool.draw_diagram\" | \"walkthrough.summary.system\" | \"walkthrough.summary.user\" | \"tool.name_walkthrough\" | \"infographic.facts\" | \"infographic.sources\" | \"infographic.plan\" | \"infographic.plan.facts\" | \"infographic.retry\" | \"infographic.edit\" | \"infographic.edit.request\" | \"tool.record_facts\" | \"tool.plan_infographic\" | \"tool.edit_infographic\" | \"infographic.critique\" | \"tool.critique_infographic\" | \"images.accent.hero\";\n    /** (1–500 characters) */\n    reason: string;\n  }): Promise<({\n    target?: string;\n    removed?: string[];\n    prompts?: string[];\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
       "tool": {
         "name": "reset_ai_control",
         "title": "Reset AI control",
@@ -1092,6 +1095,9 @@
                 "vision",
                 "vision.diagram",
                 "images",
+                "infographic",
+                "infographic.critique",
+                "images.accent",
                 "shape",
                 "workshop",
                 "workshop.draft",
@@ -1715,7 +1721,7 @@
       "index": "ai.prompts.get({id}): AI prompt",
       "toolset": "admin",
       "types": [],
-      "dts": "declare namespace slatebox.ai.prompts {\n  /** AI prompt. Returns one prompt: the built-in text (version 0), the text served now and where it comes from, every saved version newest first with its author, note and eval results, the values it may use, and the samples a test run can send. Administrators only. @scope ai:admin:read */\n  function get(input: {\n    /** The prompt, for example shape.system. */\n    id: \"shape.system\" | \"shape.user\" | \"shape.retry\" | \"tool.propose_shapes\" | \"workshop.map.system\" | \"workshop.lane.system\" | \"workshop.chat.retry\" | \"tool.propose_map_edits\" | \"tool.propose_workshop_edits\" | \"workshop.draft.system\" | \"workshop.draft.component\" | \"workshop.draft.grid\" | \"workshop.draft.map\" | \"workshop.draft.release\" | \"workshop.draft.rules\" | \"workshop.draft.retry\" | \"workshop.draft.repair\" | \"tool.draft_workshop\" | \"tool.draft_component\" | \"tool.draft_grid\" | \"tool.draft_concept_map\" | \"tool.draft_release_plan\" | \"tool.revise_workshop_rules\" | \"exec.chat.system\" | \"exec.chat.fix\" | \"exec.chat.retry\" | \"agent.request.notes\" | \"presentation.segments\" | \"presentation.art\" | \"presentation.system\" | \"presentation.system.dynamic\" | \"presentation.system.slides\" | \"presentation.system.template\" | \"presentation.slate\" | \"presentation.user\" | \"presentation.brief\" | \"presentation.refine\" | \"tool.create-presentation\" | \"tool.create-presentation.image-query\" | \"tool.create-presentation.image-prompt\" | \"tool.create-presentation.image-why\" | \"library.refine.system\" | \"library.refine.request\" | \"library.refine.retry\" | \"tool.propose_library_refinement\" | \"connectors.plan.system\" | \"connectors.plan.writes\" | \"connectors.plan.next\" | \"connectors.plan.tool\" | \"connectors.layout.system\" | \"connectors.layout.budget\" | \"connectors.layout.tool\" | \"connectors.recipe.github\" | \"connectors.recipe.linear\" | \"connectors.recipe.huggingface\" | \"connectors.recipe.deepwiki\" | \"connectors.recipe.context7\" | \"connectors.recipe.wolfram\" | \"connectors.recipe.firecrawl\" | \"connectors.recipe.exa\" | \"connectors.recipe.notion\" | \"connectors.recipe.atlassian\" | \"connectors.recipe.slack\" | \"connectors.recipe.granola\" | \"connectors.recipe.asana\" | \"connectors.recipe.monday\" | \"connectors.recipe.clickup\" | \"connectors.recipe.trello\" | \"connectors.recipe.airtable\" | \"connectors.recipe.zapier\" | \"connectors.recipe.hubspot\" | \"connectors.recipe.stripe\" | \"connectors.recipe.posthog\" | \"connectors.recipe.sentry\" | \"connectors.recipe.gitlab\" | \"connectors.recipe.vercel\" | \"connectors.recipe.netlify\" | \"connectors.recipe.supabase\" | \"connectors.recipe.neon\" | \"connectors.recipe.cloudflare\" | \"connectors.recipe.datadog\" | \"connectors.recipe.pagerduty\" | \"connectors.recipe.postman\" | \"connectors.recipe.replit\" | \"connectors.recipe.lovable\" | \"connectors.recipe.v0\" | \"connectors.recipe.figma\" | \"connectors.recipe.miroboard\" | \"connectors.recipe.canva\" | \"connectors.recipe.lucid\" | \"connectors.recipe.whimsical\" | \"connectors.recipe.webflow\" | \"connectors.recipe.framer\" | \"connectors.recipe.gamma\" | \"connectors.recipe.pitch\" | \"connectors.recipe.wix\" | \"connectors.recipe.adobeaem\" | \"connectors.recipe.adobefirefly\" | \"connectors.recipe.microsoft365\" | \"connectors.recipe.gmail\" | \"connectors.recipe.googlecalendar\" | \"connectors.recipe.googledocs\" | \"connectors.recipe.googlesheets\" | \"connectors.recipe.googlechat\" | \"connectors.recipe.dropbox\" | \"connectors.recipe.dropboxdash\" | \"connectors.recipe.box\" | \"connectors.recipe.zoom\" | \"connectors.recipe.calendly\" | \"connectors.recipe.todoist\" | \"connectors.recipe.coda\" | \"connectors.recipe.make\" | \"connectors.recipe.salesforce\" | \"connectors.recipe.intercom\" | \"connectors.recipe.typeform\" | \"connectors.recipe.attio\" | \"connectors.recipe.pipedrive\" | \"connectors.recipe.apollo\" | \"connectors.recipe.square\" | \"connectors.recipe.paypal\" | \"connectors.recipe.microsoftlearn\" | \"connectors.recipe.cloudflaredocs\" | \"connectors.recipe.jina\" | \"connectors.recipe.parallel\" | \"interview.system\" | \"interview.opening\" | \"interview.retry\" | \"tool.remember\" | \"personal.suggest.system\" | \"personal.suggest.ask\" | \"personal.suggest.retry\" | \"tool.suggest_ideas\" | \"workshop.draft.personal\" | \"voice.chat.system\" | \"voice.chat.opening\" | \"voice.interview.system\" | \"voice.interview.opening\" | \"tool.send_to_slatebox\" | \"voice.tool-failed\" | \"voice.answer\" | \"voice.answer.none\" | \"voice.answer.discarded\" | \"voice.answer.unconfirmed\" | \"voice.answer.empty\" | \"voice.answer.busy\" | \"voice.late-answer\" | \"voice.resume\" | \"profile.sources.facts\" | \"profile.sources.sample\" | \"profile.sources.retry\" | \"profile.sources.tool\" | \"profile.import.facts\" | \"profile.import.sample\" | \"profile.import.retry\" | \"profile.import.tool\" | \"start.interview.system\" | \"start.interview.plan\" | \"start.interview.retry\" | \"tool.ask\" | \"tool.propose_plan\" | \"start.talk.system\" | \"start.interview.first\" | \"start.talk.plan\" | \"tool.talk_ask\" | \"tool.talk_plan\" | \"workshop.draft.tile\" | \"recipes.system\" | \"recipes.ledger\" | \"recipes.slack-digest.summary\" | \"recipes.slack-concepts.clusters\" | \"recipes.github-architecture.architecture_system\" | \"recipes.github-architecture.architecture_container\" | \"recipes.github-architecture.architecture_modules\" | \"recipes.github-pr-impact.pr_summary\" | \"recipes.linear-roadmap.roadmap_week\" | \"recipes.google-sheet-board.columns\" | \"recipes.google-design-doc.draft\" | \"recipes.webhook-render.text\" | \"recipes.draft\" | \"recipes.custom.shape\" | \"call.system\" | \"call.build\" | \"call.recap\" | \"call.steer\" | \"projects.organize.system\" | \"projects.organize.user\" | \"projects.organize.wish\" | \"tool.propose_organization\" | \"vision.diagram.system\" | \"vision.diagram.picture\" | \"vision.diagram.document\" | \"vision.diagram.draft\" | \"vision.diagram.wish\" | \"tool.draw_diagram\" | \"walkthrough.summary.system\" | \"walkthrough.summary.user\" | \"tool.name_walkthrough\";\n  }): Promise<{\n    id?: string;\n    code?: Record<string, unknown>;\n    live?: Record<string, unknown>;\n    versions?: Array<Record<string, unknown>>;\n    [key: string]: unknown;\n  }>;\n}",
+      "dts": "declare namespace slatebox.ai.prompts {\n  /** AI prompt. Returns one prompt: the built-in text (version 0), the text served now and where it comes from, every saved version newest first with its author, note and eval results, the values it may use, and the samples a test run can send. Administrators only. @scope ai:admin:read */\n  function get(input: {\n    /** The prompt, for example shape.system. */\n    id: \"shape.system\" | \"shape.user\" | \"shape.retry\" | \"tool.propose_shapes\" | \"workshop.map.system\" | \"workshop.lane.system\" | \"workshop.chat.retry\" | \"tool.propose_map_edits\" | \"tool.propose_workshop_edits\" | \"workshop.draft.system\" | \"workshop.draft.component\" | \"workshop.draft.grid\" | \"workshop.draft.map\" | \"workshop.draft.release\" | \"workshop.draft.rules\" | \"workshop.draft.retry\" | \"workshop.draft.repair\" | \"tool.draft_workshop\" | \"tool.draft_component\" | \"tool.draft_grid\" | \"tool.draft_concept_map\" | \"tool.draft_release_plan\" | \"tool.revise_workshop_rules\" | \"exec.chat.system\" | \"exec.chat.fix\" | \"exec.chat.retry\" | \"agent.request.notes\" | \"presentation.segments\" | \"presentation.art\" | \"presentation.system\" | \"presentation.system.dynamic\" | \"presentation.system.slides\" | \"presentation.system.template\" | \"presentation.slate\" | \"presentation.user\" | \"presentation.brief\" | \"presentation.refine\" | \"tool.create-presentation\" | \"tool.create-presentation.image-query\" | \"tool.create-presentation.image-prompt\" | \"tool.create-presentation.image-why\" | \"library.refine.system\" | \"library.refine.request\" | \"library.refine.retry\" | \"tool.propose_library_refinement\" | \"connectors.plan.system\" | \"connectors.plan.writes\" | \"connectors.plan.next\" | \"connectors.plan.tool\" | \"connectors.layout.system\" | \"connectors.layout.budget\" | \"connectors.layout.tool\" | \"connectors.recipe.github\" | \"connectors.recipe.linear\" | \"connectors.recipe.huggingface\" | \"connectors.recipe.deepwiki\" | \"connectors.recipe.context7\" | \"connectors.recipe.wolfram\" | \"connectors.recipe.firecrawl\" | \"connectors.recipe.exa\" | \"connectors.recipe.notion\" | \"connectors.recipe.atlassian\" | \"connectors.recipe.slack\" | \"connectors.recipe.granola\" | \"connectors.recipe.asana\" | \"connectors.recipe.monday\" | \"connectors.recipe.clickup\" | \"connectors.recipe.trello\" | \"connectors.recipe.airtable\" | \"connectors.recipe.zapier\" | \"connectors.recipe.hubspot\" | \"connectors.recipe.stripe\" | \"connectors.recipe.posthog\" | \"connectors.recipe.sentry\" | \"connectors.recipe.gitlab\" | \"connectors.recipe.vercel\" | \"connectors.recipe.netlify\" | \"connectors.recipe.supabase\" | \"connectors.recipe.neon\" | \"connectors.recipe.cloudflare\" | \"connectors.recipe.datadog\" | \"connectors.recipe.pagerduty\" | \"connectors.recipe.postman\" | \"connectors.recipe.replit\" | \"connectors.recipe.lovable\" | \"connectors.recipe.v0\" | \"connectors.recipe.figma\" | \"connectors.recipe.miroboard\" | \"connectors.recipe.canva\" | \"connectors.recipe.lucid\" | \"connectors.recipe.whimsical\" | \"connectors.recipe.webflow\" | \"connectors.recipe.framer\" | \"connectors.recipe.gamma\" | \"connectors.recipe.pitch\" | \"connectors.recipe.wix\" | \"connectors.recipe.adobeaem\" | \"connectors.recipe.adobefirefly\" | \"connectors.recipe.microsoft365\" | \"connectors.recipe.gmail\" | \"connectors.recipe.googlecalendar\" | \"connectors.recipe.googledocs\" | \"connectors.recipe.googlesheets\" | \"connectors.recipe.googlechat\" | \"connectors.recipe.dropbox\" | \"connectors.recipe.dropboxdash\" | \"connectors.recipe.box\" | \"connectors.recipe.zoom\" | \"connectors.recipe.calendly\" | \"connectors.recipe.todoist\" | \"connectors.recipe.coda\" | \"connectors.recipe.make\" | \"connectors.recipe.salesforce\" | \"connectors.recipe.intercom\" | \"connectors.recipe.typeform\" | \"connectors.recipe.attio\" | \"connectors.recipe.pipedrive\" | \"connectors.recipe.apollo\" | \"connectors.recipe.square\" | \"connectors.recipe.paypal\" | \"connectors.recipe.microsoftlearn\" | \"connectors.recipe.cloudflaredocs\" | \"connectors.recipe.jina\" | \"connectors.recipe.parallel\" | \"interview.system\" | \"interview.opening\" | \"interview.retry\" | \"tool.remember\" | \"personal.suggest.system\" | \"personal.suggest.ask\" | \"personal.suggest.retry\" | \"tool.suggest_ideas\" | \"workshop.draft.personal\" | \"voice.chat.system\" | \"voice.chat.opening\" | \"voice.interview.system\" | \"voice.interview.opening\" | \"tool.send_to_slatebox\" | \"voice.tool-failed\" | \"voice.answer\" | \"voice.answer.none\" | \"voice.answer.discarded\" | \"voice.answer.unconfirmed\" | \"voice.answer.empty\" | \"voice.answer.busy\" | \"voice.late-answer\" | \"voice.resume\" | \"profile.sources.facts\" | \"profile.sources.sample\" | \"profile.sources.retry\" | \"profile.sources.tool\" | \"profile.import.facts\" | \"profile.import.sample\" | \"profile.import.retry\" | \"profile.import.tool\" | \"start.interview.system\" | \"start.interview.plan\" | \"start.interview.retry\" | \"tool.ask\" | \"tool.propose_plan\" | \"start.talk.system\" | \"start.interview.first\" | \"start.talk.plan\" | \"tool.talk_ask\" | \"tool.talk_plan\" | \"workshop.draft.tile\" | \"recipes.system\" | \"recipes.ledger\" | \"recipes.slack-digest.summary\" | \"recipes.slack-concepts.clusters\" | \"recipes.github-architecture.architecture_system\" | \"recipes.github-architecture.architecture_container\" | \"recipes.github-architecture.architecture_modules\" | \"recipes.github-pr-impact.pr_summary\" | \"recipes.linear-roadmap.roadmap_week\" | \"recipes.google-sheet-board.columns\" | \"recipes.google-design-doc.draft\" | \"recipes.webhook-render.text\" | \"recipes.draft\" | \"recipes.custom.shape\" | \"call.system\" | \"call.build\" | \"call.recap\" | \"call.steer\" | \"projects.organize.system\" | \"projects.organize.user\" | \"projects.organize.wish\" | \"tool.propose_organization\" | \"vision.diagram.system\" | \"vision.diagram.picture\" | \"vision.diagram.document\" | \"vision.diagram.draft\" | \"vision.diagram.wish\" | \"tool.draw_diagram\" | \"walkthrough.summary.system\" | \"walkthrough.summary.user\" | \"tool.name_walkthrough\" | \"infographic.facts\" | \"infographic.sources\" | \"infographic.plan\" | \"infographic.plan.facts\" | \"infographic.retry\" | \"infographic.edit\" | \"infographic.edit.request\" | \"tool.record_facts\" | \"tool.plan_infographic\" | \"tool.edit_infographic\" | \"infographic.critique\" | \"tool.critique_infographic\" | \"images.accent.hero\";\n  }): Promise<{\n    id?: string;\n    code?: Record<string, unknown>;\n    live?: Record<string, unknown>;\n    versions?: Array<Record<string, unknown>>;\n    [key: string]: unknown;\n  }>;\n}",
       "tool": {
         "name": "get_ai_prompt",
         "title": "Read an AI prompt",
@@ -1922,7 +1928,20 @@
                 "tool.draw_diagram",
                 "walkthrough.summary.system",
                 "walkthrough.summary.user",
-                "tool.name_walkthrough"
+                "tool.name_walkthrough",
+                "infographic.facts",
+                "infographic.sources",
+                "infographic.plan",
+                "infographic.plan.facts",
+                "infographic.retry",
+                "infographic.edit",
+                "infographic.edit.request",
+                "tool.record_facts",
+                "tool.plan_infographic",
+                "tool.edit_infographic",
+                "infographic.critique",
+                "tool.critique_infographic",
+                "images.accent.hero"
               ],
               "description": "The prompt, for example shape.system."
             }
@@ -2015,7 +2034,7 @@
       "index": "ai.prompts.render({id,version?,body?,wrap?,sample?}): Render AI prompt",
       "toolset": "admin",
       "types": [],
-      "dts": "declare namespace slatebox.ai.prompts {\n  /** Render AI prompt. Renders a prompt version (or text sent with the call) into the request a built-in sample sends, and reports its lint findings. No model is called and nothing is saved. Administrators only. @scope ai:admin:read @idempotent */\n  function render(input: {\n    /** The prompt, for example shape.system. */\n    id: \"shape.system\" | \"shape.user\" | \"shape.retry\" | \"tool.propose_shapes\" | \"workshop.map.system\" | \"workshop.lane.system\" | \"workshop.chat.retry\" | \"tool.propose_map_edits\" | \"tool.propose_workshop_edits\" | \"workshop.draft.system\" | \"workshop.draft.component\" | \"workshop.draft.grid\" | \"workshop.draft.map\" | \"workshop.draft.release\" | \"workshop.draft.rules\" | \"workshop.draft.retry\" | \"workshop.draft.repair\" | \"tool.draft_workshop\" | \"tool.draft_component\" | \"tool.draft_grid\" | \"tool.draft_concept_map\" | \"tool.draft_release_plan\" | \"tool.revise_workshop_rules\" | \"exec.chat.system\" | \"exec.chat.fix\" | \"exec.chat.retry\" | \"agent.request.notes\" | \"presentation.segments\" | \"presentation.art\" | \"presentation.system\" | \"presentation.system.dynamic\" | \"presentation.system.slides\" | \"presentation.system.template\" | \"presentation.slate\" | \"presentation.user\" | \"presentation.brief\" | \"presentation.refine\" | \"tool.create-presentation\" | \"tool.create-presentation.image-query\" | \"tool.create-presentation.image-prompt\" | \"tool.create-presentation.image-why\" | \"library.refine.system\" | \"library.refine.request\" | \"library.refine.retry\" | \"tool.propose_library_refinement\" | \"connectors.plan.system\" | \"connectors.plan.writes\" | \"connectors.plan.next\" | \"connectors.plan.tool\" | \"connectors.layout.system\" | \"connectors.layout.budget\" | \"connectors.layout.tool\" | \"connectors.recipe.github\" | \"connectors.recipe.linear\" | \"connectors.recipe.huggingface\" | \"connectors.recipe.deepwiki\" | \"connectors.recipe.context7\" | \"connectors.recipe.wolfram\" | \"connectors.recipe.firecrawl\" | \"connectors.recipe.exa\" | \"connectors.recipe.notion\" | \"connectors.recipe.atlassian\" | \"connectors.recipe.slack\" | \"connectors.recipe.granola\" | \"connectors.recipe.asana\" | \"connectors.recipe.monday\" | \"connectors.recipe.clickup\" | \"connectors.recipe.trello\" | \"connectors.recipe.airtable\" | \"connectors.recipe.zapier\" | \"connectors.recipe.hubspot\" | \"connectors.recipe.stripe\" | \"connectors.recipe.posthog\" | \"connectors.recipe.sentry\" | \"connectors.recipe.gitlab\" | \"connectors.recipe.vercel\" | \"connectors.recipe.netlify\" | \"connectors.recipe.supabase\" | \"connectors.recipe.neon\" | \"connectors.recipe.cloudflare\" | \"connectors.recipe.datadog\" | \"connectors.recipe.pagerduty\" | \"connectors.recipe.postman\" | \"connectors.recipe.replit\" | \"connectors.recipe.lovable\" | \"connectors.recipe.v0\" | \"connectors.recipe.figma\" | \"connectors.recipe.miroboard\" | \"connectors.recipe.canva\" | \"connectors.recipe.lucid\" | \"connectors.recipe.whimsical\" | \"connectors.recipe.webflow\" | \"connectors.recipe.framer\" | \"connectors.recipe.gamma\" | \"connectors.recipe.pitch\" | \"connectors.recipe.wix\" | \"connectors.recipe.adobeaem\" | \"connectors.recipe.adobefirefly\" | \"connectors.recipe.microsoft365\" | \"connectors.recipe.gmail\" | \"connectors.recipe.googlecalendar\" | \"connectors.recipe.googledocs\" | \"connectors.recipe.googlesheets\" | \"connectors.recipe.googlechat\" | \"connectors.recipe.dropbox\" | \"connectors.recipe.dropboxdash\" | \"connectors.recipe.box\" | \"connectors.recipe.zoom\" | \"connectors.recipe.calendly\" | \"connectors.recipe.todoist\" | \"connectors.recipe.coda\" | \"connectors.recipe.make\" | \"connectors.recipe.salesforce\" | \"connectors.recipe.intercom\" | \"connectors.recipe.typeform\" | \"connectors.recipe.attio\" | \"connectors.recipe.pipedrive\" | \"connectors.recipe.apollo\" | \"connectors.recipe.square\" | \"connectors.recipe.paypal\" | \"connectors.recipe.microsoftlearn\" | \"connectors.recipe.cloudflaredocs\" | \"connectors.recipe.jina\" | \"connectors.recipe.parallel\" | \"interview.system\" | \"interview.opening\" | \"interview.retry\" | \"tool.remember\" | \"personal.suggest.system\" | \"personal.suggest.ask\" | \"personal.suggest.retry\" | \"tool.suggest_ideas\" | \"workshop.draft.personal\" | \"voice.chat.system\" | \"voice.chat.opening\" | \"voice.interview.system\" | \"voice.interview.opening\" | \"tool.send_to_slatebox\" | \"voice.tool-failed\" | \"voice.answer\" | \"voice.answer.none\" | \"voice.answer.discarded\" | \"voice.answer.unconfirmed\" | \"voice.answer.empty\" | \"voice.answer.busy\" | \"voice.late-answer\" | \"voice.resume\" | \"profile.sources.facts\" | \"profile.sources.sample\" | \"profile.sources.retry\" | \"profile.sources.tool\" | \"profile.import.facts\" | \"profile.import.sample\" | \"profile.import.retry\" | \"profile.import.tool\" | \"start.interview.system\" | \"start.interview.plan\" | \"start.interview.retry\" | \"tool.ask\" | \"tool.propose_plan\" | \"start.talk.system\" | \"start.interview.first\" | \"start.talk.plan\" | \"tool.talk_ask\" | \"tool.talk_plan\" | \"workshop.draft.tile\" | \"recipes.system\" | \"recipes.ledger\" | \"recipes.slack-digest.summary\" | \"recipes.slack-concepts.clusters\" | \"recipes.github-architecture.architecture_system\" | \"recipes.github-architecture.architecture_container\" | \"recipes.github-architecture.architecture_modules\" | \"recipes.github-pr-impact.pr_summary\" | \"recipes.linear-roadmap.roadmap_week\" | \"recipes.google-sheet-board.columns\" | \"recipes.google-design-doc.draft\" | \"recipes.webhook-render.text\" | \"recipes.draft\" | \"recipes.custom.shape\" | \"call.system\" | \"call.build\" | \"call.recap\" | \"call.steer\" | \"projects.organize.system\" | \"projects.organize.user\" | \"projects.organize.wish\" | \"tool.propose_organization\" | \"vision.diagram.system\" | \"vision.diagram.picture\" | \"vision.diagram.document\" | \"vision.diagram.draft\" | \"vision.diagram.wish\" | \"tool.draw_diagram\" | \"walkthrough.summary.system\" | \"walkthrough.summary.user\" | \"tool.name_walkthrough\";\n    /** A saved version; 0 is the built-in text. (at least 0) */\n    version?: number;\n    /** The text. Values go in as {{name}}; {{#flag}}…{{/flag}} keeps text only when the flag is set, {{^flag}}…{{/flag}} only when it is not. (1–32768 characters) */\n    body?: string;\n    /** Per value: data encloses it in a <data> block so it reads as data, not instructions. */\n    wrap?: Record<string, \"none\" | \"data\">;\n    /** A built-in sample (ai.prompts.get lists them). Default: the first. (at most 40 characters) */\n    sample?: string;\n  }): Promise<({\n    sample?: string | null;\n    rendered?: Record<string, unknown> | null;\n    lint?: Record<string, unknown>;\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
+      "dts": "declare namespace slatebox.ai.prompts {\n  /** Render AI prompt. Renders a prompt version (or text sent with the call) into the request a built-in sample sends, and reports its lint findings. No model is called and nothing is saved. Administrators only. @scope ai:admin:read @idempotent */\n  function render(input: {\n    /** The prompt, for example shape.system. */\n    id: \"shape.system\" | \"shape.user\" | \"shape.retry\" | \"tool.propose_shapes\" | \"workshop.map.system\" | \"workshop.lane.system\" | \"workshop.chat.retry\" | \"tool.propose_map_edits\" | \"tool.propose_workshop_edits\" | \"workshop.draft.system\" | \"workshop.draft.component\" | \"workshop.draft.grid\" | \"workshop.draft.map\" | \"workshop.draft.release\" | \"workshop.draft.rules\" | \"workshop.draft.retry\" | \"workshop.draft.repair\" | \"tool.draft_workshop\" | \"tool.draft_component\" | \"tool.draft_grid\" | \"tool.draft_concept_map\" | \"tool.draft_release_plan\" | \"tool.revise_workshop_rules\" | \"exec.chat.system\" | \"exec.chat.fix\" | \"exec.chat.retry\" | \"agent.request.notes\" | \"presentation.segments\" | \"presentation.art\" | \"presentation.system\" | \"presentation.system.dynamic\" | \"presentation.system.slides\" | \"presentation.system.template\" | \"presentation.slate\" | \"presentation.user\" | \"presentation.brief\" | \"presentation.refine\" | \"tool.create-presentation\" | \"tool.create-presentation.image-query\" | \"tool.create-presentation.image-prompt\" | \"tool.create-presentation.image-why\" | \"library.refine.system\" | \"library.refine.request\" | \"library.refine.retry\" | \"tool.propose_library_refinement\" | \"connectors.plan.system\" | \"connectors.plan.writes\" | \"connectors.plan.next\" | \"connectors.plan.tool\" | \"connectors.layout.system\" | \"connectors.layout.budget\" | \"connectors.layout.tool\" | \"connectors.recipe.github\" | \"connectors.recipe.linear\" | \"connectors.recipe.huggingface\" | \"connectors.recipe.deepwiki\" | \"connectors.recipe.context7\" | \"connectors.recipe.wolfram\" | \"connectors.recipe.firecrawl\" | \"connectors.recipe.exa\" | \"connectors.recipe.notion\" | \"connectors.recipe.atlassian\" | \"connectors.recipe.slack\" | \"connectors.recipe.granola\" | \"connectors.recipe.asana\" | \"connectors.recipe.monday\" | \"connectors.recipe.clickup\" | \"connectors.recipe.trello\" | \"connectors.recipe.airtable\" | \"connectors.recipe.zapier\" | \"connectors.recipe.hubspot\" | \"connectors.recipe.stripe\" | \"connectors.recipe.posthog\" | \"connectors.recipe.sentry\" | \"connectors.recipe.gitlab\" | \"connectors.recipe.vercel\" | \"connectors.recipe.netlify\" | \"connectors.recipe.supabase\" | \"connectors.recipe.neon\" | \"connectors.recipe.cloudflare\" | \"connectors.recipe.datadog\" | \"connectors.recipe.pagerduty\" | \"connectors.recipe.postman\" | \"connectors.recipe.replit\" | \"connectors.recipe.lovable\" | \"connectors.recipe.v0\" | \"connectors.recipe.figma\" | \"connectors.recipe.miroboard\" | \"connectors.recipe.canva\" | \"connectors.recipe.lucid\" | \"connectors.recipe.whimsical\" | \"connectors.recipe.webflow\" | \"connectors.recipe.framer\" | \"connectors.recipe.gamma\" | \"connectors.recipe.pitch\" | \"connectors.recipe.wix\" | \"connectors.recipe.adobeaem\" | \"connectors.recipe.adobefirefly\" | \"connectors.recipe.microsoft365\" | \"connectors.recipe.gmail\" | \"connectors.recipe.googlecalendar\" | \"connectors.recipe.googledocs\" | \"connectors.recipe.googlesheets\" | \"connectors.recipe.googlechat\" | \"connectors.recipe.dropbox\" | \"connectors.recipe.dropboxdash\" | \"connectors.recipe.box\" | \"connectors.recipe.zoom\" | \"connectors.recipe.calendly\" | \"connectors.recipe.todoist\" | \"connectors.recipe.coda\" | \"connectors.recipe.make\" | \"connectors.recipe.salesforce\" | \"connectors.recipe.intercom\" | \"connectors.recipe.typeform\" | \"connectors.recipe.attio\" | \"connectors.recipe.pipedrive\" | \"connectors.recipe.apollo\" | \"connectors.recipe.square\" | \"connectors.recipe.paypal\" | \"connectors.recipe.microsoftlearn\" | \"connectors.recipe.cloudflaredocs\" | \"connectors.recipe.jina\" | \"connectors.recipe.parallel\" | \"interview.system\" | \"interview.opening\" | \"interview.retry\" | \"tool.remember\" | \"personal.suggest.system\" | \"personal.suggest.ask\" | \"personal.suggest.retry\" | \"tool.suggest_ideas\" | \"workshop.draft.personal\" | \"voice.chat.system\" | \"voice.chat.opening\" | \"voice.interview.system\" | \"voice.interview.opening\" | \"tool.send_to_slatebox\" | \"voice.tool-failed\" | \"voice.answer\" | \"voice.answer.none\" | \"voice.answer.discarded\" | \"voice.answer.unconfirmed\" | \"voice.answer.empty\" | \"voice.answer.busy\" | \"voice.late-answer\" | \"voice.resume\" | \"profile.sources.facts\" | \"profile.sources.sample\" | \"profile.sources.retry\" | \"profile.sources.tool\" | \"profile.import.facts\" | \"profile.import.sample\" | \"profile.import.retry\" | \"profile.import.tool\" | \"start.interview.system\" | \"start.interview.plan\" | \"start.interview.retry\" | \"tool.ask\" | \"tool.propose_plan\" | \"start.talk.system\" | \"start.interview.first\" | \"start.talk.plan\" | \"tool.talk_ask\" | \"tool.talk_plan\" | \"workshop.draft.tile\" | \"recipes.system\" | \"recipes.ledger\" | \"recipes.slack-digest.summary\" | \"recipes.slack-concepts.clusters\" | \"recipes.github-architecture.architecture_system\" | \"recipes.github-architecture.architecture_container\" | \"recipes.github-architecture.architecture_modules\" | \"recipes.github-pr-impact.pr_summary\" | \"recipes.linear-roadmap.roadmap_week\" | \"recipes.google-sheet-board.columns\" | \"recipes.google-design-doc.draft\" | \"recipes.webhook-render.text\" | \"recipes.draft\" | \"recipes.custom.shape\" | \"call.system\" | \"call.build\" | \"call.recap\" | \"call.steer\" | \"projects.organize.system\" | \"projects.organize.user\" | \"projects.organize.wish\" | \"tool.propose_organization\" | \"vision.diagram.system\" | \"vision.diagram.picture\" | \"vision.diagram.document\" | \"vision.diagram.draft\" | \"vision.diagram.wish\" | \"tool.draw_diagram\" | \"walkthrough.summary.system\" | \"walkthrough.summary.user\" | \"tool.name_walkthrough\" | \"infographic.facts\" | \"infographic.sources\" | \"infographic.plan\" | \"infographic.plan.facts\" | \"infographic.retry\" | \"infographic.edit\" | \"infographic.edit.request\" | \"tool.record_facts\" | \"tool.plan_infographic\" | \"tool.edit_infographic\" | \"infographic.critique\" | \"tool.critique_infographic\" | \"images.accent.hero\";\n    /** A saved version; 0 is the built-in text. (at least 0) */\n    version?: number;\n    /** The text. Values go in as {{name}}; {{#flag}}…{{/flag}} keeps text only when the flag is set, {{^flag}}…{{/flag}} only when it is not. (1–32768 characters) */\n    body?: string;\n    /** Per value: data encloses it in a <data> block so it reads as data, not instructions. */\n    wrap?: Record<string, \"none\" | \"data\">;\n    /** A built-in sample (ai.prompts.get lists them). Default: the first. (at most 40 characters) */\n    sample?: string;\n  }): Promise<({\n    sample?: string | null;\n    rendered?: Record<string, unknown> | null;\n    lint?: Record<string, unknown>;\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
       "tool": {
         "name": "render_ai_prompt",
         "title": "Render an AI prompt",
@@ -2110,7 +2129,7 @@
       "index": "ai.prompts.saveDraft({id,body,wrap?,note?,basedOn?}): Save AI prompt draft",
       "toolset": "admin",
       "types": [],
-      "dts": "declare namespace slatebox.ai.prompts {\n  /** Save AI prompt draft. Saves a new draft version of a prompt. Changes nothing live: a person publishes it after its checks pass. An agent's draft is marked as a suggestion. Returns the version and its lint findings. Administrators only. @scope ai:admin */\n  function saveDraft(input: {\n    /** The prompt, for example shape.system. */\n    id: \"shape.system\" | \"shape.user\" | \"shape.retry\" | \"tool.propose_shapes\" | \"workshop.map.system\" | \"workshop.lane.system\" | \"workshop.chat.retry\" | \"tool.propose_map_edits\" | \"tool.propose_workshop_edits\" | \"workshop.draft.system\" | \"workshop.draft.component\" | \"workshop.draft.grid\" | \"workshop.draft.map\" | \"workshop.draft.release\" | \"workshop.draft.rules\" | \"workshop.draft.retry\" | \"workshop.draft.repair\" | \"tool.draft_workshop\" | \"tool.draft_component\" | \"tool.draft_grid\" | \"tool.draft_concept_map\" | \"tool.draft_release_plan\" | \"tool.revise_workshop_rules\" | \"exec.chat.system\" | \"exec.chat.fix\" | \"exec.chat.retry\" | \"agent.request.notes\" | \"presentation.segments\" | \"presentation.art\" | \"presentation.system\" | \"presentation.system.dynamic\" | \"presentation.system.slides\" | \"presentation.system.template\" | \"presentation.slate\" | \"presentation.user\" | \"presentation.brief\" | \"presentation.refine\" | \"tool.create-presentation\" | \"tool.create-presentation.image-query\" | \"tool.create-presentation.image-prompt\" | \"tool.create-presentation.image-why\" | \"library.refine.system\" | \"library.refine.request\" | \"library.refine.retry\" | \"tool.propose_library_refinement\" | \"connectors.plan.system\" | \"connectors.plan.writes\" | \"connectors.plan.next\" | \"connectors.plan.tool\" | \"connectors.layout.system\" | \"connectors.layout.budget\" | \"connectors.layout.tool\" | \"connectors.recipe.github\" | \"connectors.recipe.linear\" | \"connectors.recipe.huggingface\" | \"connectors.recipe.deepwiki\" | \"connectors.recipe.context7\" | \"connectors.recipe.wolfram\" | \"connectors.recipe.firecrawl\" | \"connectors.recipe.exa\" | \"connectors.recipe.notion\" | \"connectors.recipe.atlassian\" | \"connectors.recipe.slack\" | \"connectors.recipe.granola\" | \"connectors.recipe.asana\" | \"connectors.recipe.monday\" | \"connectors.recipe.clickup\" | \"connectors.recipe.trello\" | \"connectors.recipe.airtable\" | \"connectors.recipe.zapier\" | \"connectors.recipe.hubspot\" | \"connectors.recipe.stripe\" | \"connectors.recipe.posthog\" | \"connectors.recipe.sentry\" | \"connectors.recipe.gitlab\" | \"connectors.recipe.vercel\" | \"connectors.recipe.netlify\" | \"connectors.recipe.supabase\" | \"connectors.recipe.neon\" | \"connectors.recipe.cloudflare\" | \"connectors.recipe.datadog\" | \"connectors.recipe.pagerduty\" | \"connectors.recipe.postman\" | \"connectors.recipe.replit\" | \"connectors.recipe.lovable\" | \"connectors.recipe.v0\" | \"connectors.recipe.figma\" | \"connectors.recipe.miroboard\" | \"connectors.recipe.canva\" | \"connectors.recipe.lucid\" | \"connectors.recipe.whimsical\" | \"connectors.recipe.webflow\" | \"connectors.recipe.framer\" | \"connectors.recipe.gamma\" | \"connectors.recipe.pitch\" | \"connectors.recipe.wix\" | \"connectors.recipe.adobeaem\" | \"connectors.recipe.adobefirefly\" | \"connectors.recipe.microsoft365\" | \"connectors.recipe.gmail\" | \"connectors.recipe.googlecalendar\" | \"connectors.recipe.googledocs\" | \"connectors.recipe.googlesheets\" | \"connectors.recipe.googlechat\" | \"connectors.recipe.dropbox\" | \"connectors.recipe.dropboxdash\" | \"connectors.recipe.box\" | \"connectors.recipe.zoom\" | \"connectors.recipe.calendly\" | \"connectors.recipe.todoist\" | \"connectors.recipe.coda\" | \"connectors.recipe.make\" | \"connectors.recipe.salesforce\" | \"connectors.recipe.intercom\" | \"connectors.recipe.typeform\" | \"connectors.recipe.attio\" | \"connectors.recipe.pipedrive\" | \"connectors.recipe.apollo\" | \"connectors.recipe.square\" | \"connectors.recipe.paypal\" | \"connectors.recipe.microsoftlearn\" | \"connectors.recipe.cloudflaredocs\" | \"connectors.recipe.jina\" | \"connectors.recipe.parallel\" | \"interview.system\" | \"interview.opening\" | \"interview.retry\" | \"tool.remember\" | \"personal.suggest.system\" | \"personal.suggest.ask\" | \"personal.suggest.retry\" | \"tool.suggest_ideas\" | \"workshop.draft.personal\" | \"voice.chat.system\" | \"voice.chat.opening\" | \"voice.interview.system\" | \"voice.interview.opening\" | \"tool.send_to_slatebox\" | \"voice.tool-failed\" | \"voice.answer\" | \"voice.answer.none\" | \"voice.answer.discarded\" | \"voice.answer.unconfirmed\" | \"voice.answer.empty\" | \"voice.answer.busy\" | \"voice.late-answer\" | \"voice.resume\" | \"profile.sources.facts\" | \"profile.sources.sample\" | \"profile.sources.retry\" | \"profile.sources.tool\" | \"profile.import.facts\" | \"profile.import.sample\" | \"profile.import.retry\" | \"profile.import.tool\" | \"start.interview.system\" | \"start.interview.plan\" | \"start.interview.retry\" | \"tool.ask\" | \"tool.propose_plan\" | \"start.talk.system\" | \"start.interview.first\" | \"start.talk.plan\" | \"tool.talk_ask\" | \"tool.talk_plan\" | \"workshop.draft.tile\" | \"recipes.system\" | \"recipes.ledger\" | \"recipes.slack-digest.summary\" | \"recipes.slack-concepts.clusters\" | \"recipes.github-architecture.architecture_system\" | \"recipes.github-architecture.architecture_container\" | \"recipes.github-architecture.architecture_modules\" | \"recipes.github-pr-impact.pr_summary\" | \"recipes.linear-roadmap.roadmap_week\" | \"recipes.google-sheet-board.columns\" | \"recipes.google-design-doc.draft\" | \"recipes.webhook-render.text\" | \"recipes.draft\" | \"recipes.custom.shape\" | \"call.system\" | \"call.build\" | \"call.recap\" | \"call.steer\" | \"projects.organize.system\" | \"projects.organize.user\" | \"projects.organize.wish\" | \"tool.propose_organization\" | \"vision.diagram.system\" | \"vision.diagram.picture\" | \"vision.diagram.document\" | \"vision.diagram.draft\" | \"vision.diagram.wish\" | \"tool.draw_diagram\" | \"walkthrough.summary.system\" | \"walkthrough.summary.user\" | \"tool.name_walkthrough\";\n    /** The text. Values go in as {{name}}; {{#flag}}…{{/flag}} keeps text only when the flag is set, {{^flag}}…{{/flag}} only when it is not. (1–32768 characters) */\n    body: string;\n    /** Per value: data encloses it in a <data> block so it reads as data, not instructions. */\n    wrap?: Record<string, \"none\" | \"data\">;\n    /** A short note kept with the version. (at most 200 characters) */\n    note?: string;\n    /** The version the text was edited from (0: the built-in text). A draft edited from a suggestion stays marked as one when it is published. (at least 0) */\n    basedOn?: number;\n  }): Promise<({\n    id?: string;\n    version?: number;\n    status?: string;\n    origin?: string;\n    lint?: Record<string, unknown>;\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
+      "dts": "declare namespace slatebox.ai.prompts {\n  /** Save AI prompt draft. Saves a new draft version of a prompt. Changes nothing live: a person publishes it after its checks pass. An agent's draft is marked as a suggestion. Returns the version and its lint findings. Administrators only. @scope ai:admin */\n  function saveDraft(input: {\n    /** The prompt, for example shape.system. */\n    id: \"shape.system\" | \"shape.user\" | \"shape.retry\" | \"tool.propose_shapes\" | \"workshop.map.system\" | \"workshop.lane.system\" | \"workshop.chat.retry\" | \"tool.propose_map_edits\" | \"tool.propose_workshop_edits\" | \"workshop.draft.system\" | \"workshop.draft.component\" | \"workshop.draft.grid\" | \"workshop.draft.map\" | \"workshop.draft.release\" | \"workshop.draft.rules\" | \"workshop.draft.retry\" | \"workshop.draft.repair\" | \"tool.draft_workshop\" | \"tool.draft_component\" | \"tool.draft_grid\" | \"tool.draft_concept_map\" | \"tool.draft_release_plan\" | \"tool.revise_workshop_rules\" | \"exec.chat.system\" | \"exec.chat.fix\" | \"exec.chat.retry\" | \"agent.request.notes\" | \"presentation.segments\" | \"presentation.art\" | \"presentation.system\" | \"presentation.system.dynamic\" | \"presentation.system.slides\" | \"presentation.system.template\" | \"presentation.slate\" | \"presentation.user\" | \"presentation.brief\" | \"presentation.refine\" | \"tool.create-presentation\" | \"tool.create-presentation.image-query\" | \"tool.create-presentation.image-prompt\" | \"tool.create-presentation.image-why\" | \"library.refine.system\" | \"library.refine.request\" | \"library.refine.retry\" | \"tool.propose_library_refinement\" | \"connectors.plan.system\" | \"connectors.plan.writes\" | \"connectors.plan.next\" | \"connectors.plan.tool\" | \"connectors.layout.system\" | \"connectors.layout.budget\" | \"connectors.layout.tool\" | \"connectors.recipe.github\" | \"connectors.recipe.linear\" | \"connectors.recipe.huggingface\" | \"connectors.recipe.deepwiki\" | \"connectors.recipe.context7\" | \"connectors.recipe.wolfram\" | \"connectors.recipe.firecrawl\" | \"connectors.recipe.exa\" | \"connectors.recipe.notion\" | \"connectors.recipe.atlassian\" | \"connectors.recipe.slack\" | \"connectors.recipe.granola\" | \"connectors.recipe.asana\" | \"connectors.recipe.monday\" | \"connectors.recipe.clickup\" | \"connectors.recipe.trello\" | \"connectors.recipe.airtable\" | \"connectors.recipe.zapier\" | \"connectors.recipe.hubspot\" | \"connectors.recipe.stripe\" | \"connectors.recipe.posthog\" | \"connectors.recipe.sentry\" | \"connectors.recipe.gitlab\" | \"connectors.recipe.vercel\" | \"connectors.recipe.netlify\" | \"connectors.recipe.supabase\" | \"connectors.recipe.neon\" | \"connectors.recipe.cloudflare\" | \"connectors.recipe.datadog\" | \"connectors.recipe.pagerduty\" | \"connectors.recipe.postman\" | \"connectors.recipe.replit\" | \"connectors.recipe.lovable\" | \"connectors.recipe.v0\" | \"connectors.recipe.figma\" | \"connectors.recipe.miroboard\" | \"connectors.recipe.canva\" | \"connectors.recipe.lucid\" | \"connectors.recipe.whimsical\" | \"connectors.recipe.webflow\" | \"connectors.recipe.framer\" | \"connectors.recipe.gamma\" | \"connectors.recipe.pitch\" | \"connectors.recipe.wix\" | \"connectors.recipe.adobeaem\" | \"connectors.recipe.adobefirefly\" | \"connectors.recipe.microsoft365\" | \"connectors.recipe.gmail\" | \"connectors.recipe.googlecalendar\" | \"connectors.recipe.googledocs\" | \"connectors.recipe.googlesheets\" | \"connectors.recipe.googlechat\" | \"connectors.recipe.dropbox\" | \"connectors.recipe.dropboxdash\" | \"connectors.recipe.box\" | \"connectors.recipe.zoom\" | \"connectors.recipe.calendly\" | \"connectors.recipe.todoist\" | \"connectors.recipe.coda\" | \"connectors.recipe.make\" | \"connectors.recipe.salesforce\" | \"connectors.recipe.intercom\" | \"connectors.recipe.typeform\" | \"connectors.recipe.attio\" | \"connectors.recipe.pipedrive\" | \"connectors.recipe.apollo\" | \"connectors.recipe.square\" | \"connectors.recipe.paypal\" | \"connectors.recipe.microsoftlearn\" | \"connectors.recipe.cloudflaredocs\" | \"connectors.recipe.jina\" | \"connectors.recipe.parallel\" | \"interview.system\" | \"interview.opening\" | \"interview.retry\" | \"tool.remember\" | \"personal.suggest.system\" | \"personal.suggest.ask\" | \"personal.suggest.retry\" | \"tool.suggest_ideas\" | \"workshop.draft.personal\" | \"voice.chat.system\" | \"voice.chat.opening\" | \"voice.interview.system\" | \"voice.interview.opening\" | \"tool.send_to_slatebox\" | \"voice.tool-failed\" | \"voice.answer\" | \"voice.answer.none\" | \"voice.answer.discarded\" | \"voice.answer.unconfirmed\" | \"voice.answer.empty\" | \"voice.answer.busy\" | \"voice.late-answer\" | \"voice.resume\" | \"profile.sources.facts\" | \"profile.sources.sample\" | \"profile.sources.retry\" | \"profile.sources.tool\" | \"profile.import.facts\" | \"profile.import.sample\" | \"profile.import.retry\" | \"profile.import.tool\" | \"start.interview.system\" | \"start.interview.plan\" | \"start.interview.retry\" | \"tool.ask\" | \"tool.propose_plan\" | \"start.talk.system\" | \"start.interview.first\" | \"start.talk.plan\" | \"tool.talk_ask\" | \"tool.talk_plan\" | \"workshop.draft.tile\" | \"recipes.system\" | \"recipes.ledger\" | \"recipes.slack-digest.summary\" | \"recipes.slack-concepts.clusters\" | \"recipes.github-architecture.architecture_system\" | \"recipes.github-architecture.architecture_container\" | \"recipes.github-architecture.architecture_modules\" | \"recipes.github-pr-impact.pr_summary\" | \"recipes.linear-roadmap.roadmap_week\" | \"recipes.google-sheet-board.columns\" | \"recipes.google-design-doc.draft\" | \"recipes.webhook-render.text\" | \"recipes.draft\" | \"recipes.custom.shape\" | \"call.system\" | \"call.build\" | \"call.recap\" | \"call.steer\" | \"projects.organize.system\" | \"projects.organize.user\" | \"projects.organize.wish\" | \"tool.propose_organization\" | \"vision.diagram.system\" | \"vision.diagram.picture\" | \"vision.diagram.document\" | \"vision.diagram.draft\" | \"vision.diagram.wish\" | \"tool.draw_diagram\" | \"walkthrough.summary.system\" | \"walkthrough.summary.user\" | \"tool.name_walkthrough\" | \"infographic.facts\" | \"infographic.sources\" | \"infographic.plan\" | \"infographic.plan.facts\" | \"infographic.retry\" | \"infographic.edit\" | \"infographic.edit.request\" | \"tool.record_facts\" | \"tool.plan_infographic\" | \"tool.edit_infographic\" | \"infographic.critique\" | \"tool.critique_infographic\" | \"images.accent.hero\";\n    /** The text. Values go in as {{name}}; {{#flag}}…{{/flag}} keeps text only when the flag is set, {{^flag}}…{{/flag}} only when it is not. (1–32768 characters) */\n    body: string;\n    /** Per value: data encloses it in a <data> block so it reads as data, not instructions. */\n    wrap?: Record<string, \"none\" | \"data\">;\n    /** A short note kept with the version. (at most 200 characters) */\n    note?: string;\n    /** The version the text was edited from (0: the built-in text). A draft edited from a suggestion stays marked as one when it is published. (at least 0) */\n    basedOn?: number;\n  }): Promise<({\n    id?: string;\n    version?: number;\n    status?: string;\n    origin?: string;\n    lint?: Record<string, unknown>;\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
       "tool": {
         "name": "save_ai_prompt_draft",
         "title": "Save an AI prompt draft",
@@ -2207,7 +2226,7 @@
       "index": "ai.prompts.test({id,version?,body?,wrap?,…}): Test AI prompt",
       "toolset": "admin",
       "types": [],
-      "dts": "declare namespace slatebox.ai.prompts {\n  /** Test AI prompt. Sends a prompt version (or text sent with the call) with a built-in sample through a part of Slatebox's binding (default: the prompt's own). Returns the request sent, the raw answer, whether that part could use it, the model, latency and cost. The answer is shown, never applied. Metered to the caller; 30 an hour per administrator. Administrators only. @scope ai:admin */\n  function test(input: {\n    /** The prompt, for example shape.system. */\n    id: \"shape.system\" | \"shape.user\" | \"shape.retry\" | \"tool.propose_shapes\" | \"workshop.map.system\" | \"workshop.lane.system\" | \"workshop.chat.retry\" | \"tool.propose_map_edits\" | \"tool.propose_workshop_edits\" | \"workshop.draft.system\" | \"workshop.draft.component\" | \"workshop.draft.grid\" | \"workshop.draft.map\" | \"workshop.draft.release\" | \"workshop.draft.rules\" | \"workshop.draft.retry\" | \"workshop.draft.repair\" | \"tool.draft_workshop\" | \"tool.draft_component\" | \"tool.draft_grid\" | \"tool.draft_concept_map\" | \"tool.draft_release_plan\" | \"tool.revise_workshop_rules\" | \"exec.chat.system\" | \"exec.chat.fix\" | \"exec.chat.retry\" | \"agent.request.notes\" | \"presentation.segments\" | \"presentation.art\" | \"presentation.system\" | \"presentation.system.dynamic\" | \"presentation.system.slides\" | \"presentation.system.template\" | \"presentation.slate\" | \"presentation.user\" | \"presentation.brief\" | \"presentation.refine\" | \"tool.create-presentation\" | \"tool.create-presentation.image-query\" | \"tool.create-presentation.image-prompt\" | \"tool.create-presentation.image-why\" | \"library.refine.system\" | \"library.refine.request\" | \"library.refine.retry\" | \"tool.propose_library_refinement\" | \"connectors.plan.system\" | \"connectors.plan.writes\" | \"connectors.plan.next\" | \"connectors.plan.tool\" | \"connectors.layout.system\" | \"connectors.layout.budget\" | \"connectors.layout.tool\" | \"connectors.recipe.github\" | \"connectors.recipe.linear\" | \"connectors.recipe.huggingface\" | \"connectors.recipe.deepwiki\" | \"connectors.recipe.context7\" | \"connectors.recipe.wolfram\" | \"connectors.recipe.firecrawl\" | \"connectors.recipe.exa\" | \"connectors.recipe.notion\" | \"connectors.recipe.atlassian\" | \"connectors.recipe.slack\" | \"connectors.recipe.granola\" | \"connectors.recipe.asana\" | \"connectors.recipe.monday\" | \"connectors.recipe.clickup\" | \"connectors.recipe.trello\" | \"connectors.recipe.airtable\" | \"connectors.recipe.zapier\" | \"connectors.recipe.hubspot\" | \"connectors.recipe.stripe\" | \"connectors.recipe.posthog\" | \"connectors.recipe.sentry\" | \"connectors.recipe.gitlab\" | \"connectors.recipe.vercel\" | \"connectors.recipe.netlify\" | \"connectors.recipe.supabase\" | \"connectors.recipe.neon\" | \"connectors.recipe.cloudflare\" | \"connectors.recipe.datadog\" | \"connectors.recipe.pagerduty\" | \"connectors.recipe.postman\" | \"connectors.recipe.replit\" | \"connectors.recipe.lovable\" | \"connectors.recipe.v0\" | \"connectors.recipe.figma\" | \"connectors.recipe.miroboard\" | \"connectors.recipe.canva\" | \"connectors.recipe.lucid\" | \"connectors.recipe.whimsical\" | \"connectors.recipe.webflow\" | \"connectors.recipe.framer\" | \"connectors.recipe.gamma\" | \"connectors.recipe.pitch\" | \"connectors.recipe.wix\" | \"connectors.recipe.adobeaem\" | \"connectors.recipe.adobefirefly\" | \"connectors.recipe.microsoft365\" | \"connectors.recipe.gmail\" | \"connectors.recipe.googlecalendar\" | \"connectors.recipe.googledocs\" | \"connectors.recipe.googlesheets\" | \"connectors.recipe.googlechat\" | \"connectors.recipe.dropbox\" | \"connectors.recipe.dropboxdash\" | \"connectors.recipe.box\" | \"connectors.recipe.zoom\" | \"connectors.recipe.calendly\" | \"connectors.recipe.todoist\" | \"connectors.recipe.coda\" | \"connectors.recipe.make\" | \"connectors.recipe.salesforce\" | \"connectors.recipe.intercom\" | \"connectors.recipe.typeform\" | \"connectors.recipe.attio\" | \"connectors.recipe.pipedrive\" | \"connectors.recipe.apollo\" | \"connectors.recipe.square\" | \"connectors.recipe.paypal\" | \"connectors.recipe.microsoftlearn\" | \"connectors.recipe.cloudflaredocs\" | \"connectors.recipe.jina\" | \"connectors.recipe.parallel\" | \"interview.system\" | \"interview.opening\" | \"interview.retry\" | \"tool.remember\" | \"personal.suggest.system\" | \"personal.suggest.ask\" | \"personal.suggest.retry\" | \"tool.suggest_ideas\" | \"workshop.draft.personal\" | \"voice.chat.system\" | \"voice.chat.opening\" | \"voice.interview.system\" | \"voice.interview.opening\" | \"tool.send_to_slatebox\" | \"voice.tool-failed\" | \"voice.answer\" | \"voice.answer.none\" | \"voice.answer.discarded\" | \"voice.answer.unconfirmed\" | \"voice.answer.empty\" | \"voice.answer.busy\" | \"voice.late-answer\" | \"voice.resume\" | \"profile.sources.facts\" | \"profile.sources.sample\" | \"profile.sources.retry\" | \"profile.sources.tool\" | \"profile.import.facts\" | \"profile.import.sample\" | \"profile.import.retry\" | \"profile.import.tool\" | \"start.interview.system\" | \"start.interview.plan\" | \"start.interview.retry\" | \"tool.ask\" | \"tool.propose_plan\" | \"start.talk.system\" | \"start.interview.first\" | \"start.talk.plan\" | \"tool.talk_ask\" | \"tool.talk_plan\" | \"workshop.draft.tile\" | \"recipes.system\" | \"recipes.ledger\" | \"recipes.slack-digest.summary\" | \"recipes.slack-concepts.clusters\" | \"recipes.github-architecture.architecture_system\" | \"recipes.github-architecture.architecture_container\" | \"recipes.github-architecture.architecture_modules\" | \"recipes.github-pr-impact.pr_summary\" | \"recipes.linear-roadmap.roadmap_week\" | \"recipes.google-sheet-board.columns\" | \"recipes.google-design-doc.draft\" | \"recipes.webhook-render.text\" | \"recipes.draft\" | \"recipes.custom.shape\" | \"call.system\" | \"call.build\" | \"call.recap\" | \"call.steer\" | \"projects.organize.system\" | \"projects.organize.user\" | \"projects.organize.wish\" | \"tool.propose_organization\" | \"vision.diagram.system\" | \"vision.diagram.picture\" | \"vision.diagram.document\" | \"vision.diagram.draft\" | \"vision.diagram.wish\" | \"tool.draw_diagram\" | \"walkthrough.summary.system\" | \"walkthrough.summary.user\" | \"tool.name_walkthrough\";\n    /** A saved version; 0 is the built-in text. (at least 0) */\n    version?: number;\n    /** The text. Values go in as {{name}}; {{#flag}}…{{/flag}} keeps text only when the flag is set, {{^flag}}…{{/flag}} only when it is not. (1–32768 characters) */\n    body?: string;\n    /** Per value: data encloses it in a <data> block so it reads as data, not instructions. */\n    wrap?: Record<string, \"none\" | \"data\">;\n    /** A built-in sample (ai.prompts.get lists them). Default: the first. (at most 40 characters) */\n    sample?: string;\n    /** Whose binding (model chain) to test against. */\n    surface?: \"default\" | \"chat\" | \"chat.route\" | \"generation\" | \"presentation\" | \"walkthrough\" | \"vision\" | \"vision.diagram\" | \"images\" | \"shape\" | \"workshop\" | \"workshop.draft\" | \"canvas\" | \"agent.slatebox\" | \"library\" | \"connectors\" | \"projects.organize\" | \"recipes\" | \"recipes.architecture\" | \"interview\" | \"personal.suggest\" | \"profile.sources\" | \"profile.import\" | \"start.interview\" | \"voice\" | \"voice.chat\" | \"voice.interview\" | \"call.listen\" | \"call.build\" | \"walkthrough.listen\" | \"eval\";\n  }): Promise<({\n    rendered?: Record<string, unknown>;\n    answer?: Record<string, unknown>;\n    parses?: Record<string, unknown>;\n    latencyMs?: number;\n    model?: string | null;\n    costMicros?: number;\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
+      "dts": "declare namespace slatebox.ai.prompts {\n  /** Test AI prompt. Sends a prompt version (or text sent with the call) with a built-in sample through a part of Slatebox's binding (default: the prompt's own). Returns the request sent, the raw answer, whether that part could use it, the model, latency and cost. The answer is shown, never applied. Metered to the caller; 30 an hour per administrator. Administrators only. @scope ai:admin */\n  function test(input: {\n    /** The prompt, for example shape.system. */\n    id: \"shape.system\" | \"shape.user\" | \"shape.retry\" | \"tool.propose_shapes\" | \"workshop.map.system\" | \"workshop.lane.system\" | \"workshop.chat.retry\" | \"tool.propose_map_edits\" | \"tool.propose_workshop_edits\" | \"workshop.draft.system\" | \"workshop.draft.component\" | \"workshop.draft.grid\" | \"workshop.draft.map\" | \"workshop.draft.release\" | \"workshop.draft.rules\" | \"workshop.draft.retry\" | \"workshop.draft.repair\" | \"tool.draft_workshop\" | \"tool.draft_component\" | \"tool.draft_grid\" | \"tool.draft_concept_map\" | \"tool.draft_release_plan\" | \"tool.revise_workshop_rules\" | \"exec.chat.system\" | \"exec.chat.fix\" | \"exec.chat.retry\" | \"agent.request.notes\" | \"presentation.segments\" | \"presentation.art\" | \"presentation.system\" | \"presentation.system.dynamic\" | \"presentation.system.slides\" | \"presentation.system.template\" | \"presentation.slate\" | \"presentation.user\" | \"presentation.brief\" | \"presentation.refine\" | \"tool.create-presentation\" | \"tool.create-presentation.image-query\" | \"tool.create-presentation.image-prompt\" | \"tool.create-presentation.image-why\" | \"library.refine.system\" | \"library.refine.request\" | \"library.refine.retry\" | \"tool.propose_library_refinement\" | \"connectors.plan.system\" | \"connectors.plan.writes\" | \"connectors.plan.next\" | \"connectors.plan.tool\" | \"connectors.layout.system\" | \"connectors.layout.budget\" | \"connectors.layout.tool\" | \"connectors.recipe.github\" | \"connectors.recipe.linear\" | \"connectors.recipe.huggingface\" | \"connectors.recipe.deepwiki\" | \"connectors.recipe.context7\" | \"connectors.recipe.wolfram\" | \"connectors.recipe.firecrawl\" | \"connectors.recipe.exa\" | \"connectors.recipe.notion\" | \"connectors.recipe.atlassian\" | \"connectors.recipe.slack\" | \"connectors.recipe.granola\" | \"connectors.recipe.asana\" | \"connectors.recipe.monday\" | \"connectors.recipe.clickup\" | \"connectors.recipe.trello\" | \"connectors.recipe.airtable\" | \"connectors.recipe.zapier\" | \"connectors.recipe.hubspot\" | \"connectors.recipe.stripe\" | \"connectors.recipe.posthog\" | \"connectors.recipe.sentry\" | \"connectors.recipe.gitlab\" | \"connectors.recipe.vercel\" | \"connectors.recipe.netlify\" | \"connectors.recipe.supabase\" | \"connectors.recipe.neon\" | \"connectors.recipe.cloudflare\" | \"connectors.recipe.datadog\" | \"connectors.recipe.pagerduty\" | \"connectors.recipe.postman\" | \"connectors.recipe.replit\" | \"connectors.recipe.lovable\" | \"connectors.recipe.v0\" | \"connectors.recipe.figma\" | \"connectors.recipe.miroboard\" | \"connectors.recipe.canva\" | \"connectors.recipe.lucid\" | \"connectors.recipe.whimsical\" | \"connectors.recipe.webflow\" | \"connectors.recipe.framer\" | \"connectors.recipe.gamma\" | \"connectors.recipe.pitch\" | \"connectors.recipe.wix\" | \"connectors.recipe.adobeaem\" | \"connectors.recipe.adobefirefly\" | \"connectors.recipe.microsoft365\" | \"connectors.recipe.gmail\" | \"connectors.recipe.googlecalendar\" | \"connectors.recipe.googledocs\" | \"connectors.recipe.googlesheets\" | \"connectors.recipe.googlechat\" | \"connectors.recipe.dropbox\" | \"connectors.recipe.dropboxdash\" | \"connectors.recipe.box\" | \"connectors.recipe.zoom\" | \"connectors.recipe.calendly\" | \"connectors.recipe.todoist\" | \"connectors.recipe.coda\" | \"connectors.recipe.make\" | \"connectors.recipe.salesforce\" | \"connectors.recipe.intercom\" | \"connectors.recipe.typeform\" | \"connectors.recipe.attio\" | \"connectors.recipe.pipedrive\" | \"connectors.recipe.apollo\" | \"connectors.recipe.square\" | \"connectors.recipe.paypal\" | \"connectors.recipe.microsoftlearn\" | \"connectors.recipe.cloudflaredocs\" | \"connectors.recipe.jina\" | \"connectors.recipe.parallel\" | \"interview.system\" | \"interview.opening\" | \"interview.retry\" | \"tool.remember\" | \"personal.suggest.system\" | \"personal.suggest.ask\" | \"personal.suggest.retry\" | \"tool.suggest_ideas\" | \"workshop.draft.personal\" | \"voice.chat.system\" | \"voice.chat.opening\" | \"voice.interview.system\" | \"voice.interview.opening\" | \"tool.send_to_slatebox\" | \"voice.tool-failed\" | \"voice.answer\" | \"voice.answer.none\" | \"voice.answer.discarded\" | \"voice.answer.unconfirmed\" | \"voice.answer.empty\" | \"voice.answer.busy\" | \"voice.late-answer\" | \"voice.resume\" | \"profile.sources.facts\" | \"profile.sources.sample\" | \"profile.sources.retry\" | \"profile.sources.tool\" | \"profile.import.facts\" | \"profile.import.sample\" | \"profile.import.retry\" | \"profile.import.tool\" | \"start.interview.system\" | \"start.interview.plan\" | \"start.interview.retry\" | \"tool.ask\" | \"tool.propose_plan\" | \"start.talk.system\" | \"start.interview.first\" | \"start.talk.plan\" | \"tool.talk_ask\" | \"tool.talk_plan\" | \"workshop.draft.tile\" | \"recipes.system\" | \"recipes.ledger\" | \"recipes.slack-digest.summary\" | \"recipes.slack-concepts.clusters\" | \"recipes.github-architecture.architecture_system\" | \"recipes.github-architecture.architecture_container\" | \"recipes.github-architecture.architecture_modules\" | \"recipes.github-pr-impact.pr_summary\" | \"recipes.linear-roadmap.roadmap_week\" | \"recipes.google-sheet-board.columns\" | \"recipes.google-design-doc.draft\" | \"recipes.webhook-render.text\" | \"recipes.draft\" | \"recipes.custom.shape\" | \"call.system\" | \"call.build\" | \"call.recap\" | \"call.steer\" | \"projects.organize.system\" | \"projects.organize.user\" | \"projects.organize.wish\" | \"tool.propose_organization\" | \"vision.diagram.system\" | \"vision.diagram.picture\" | \"vision.diagram.document\" | \"vision.diagram.draft\" | \"vision.diagram.wish\" | \"tool.draw_diagram\" | \"walkthrough.summary.system\" | \"walkthrough.summary.user\" | \"tool.name_walkthrough\" | \"infographic.facts\" | \"infographic.sources\" | \"infographic.plan\" | \"infographic.plan.facts\" | \"infographic.retry\" | \"infographic.edit\" | \"infographic.edit.request\" | \"tool.record_facts\" | \"tool.plan_infographic\" | \"tool.edit_infographic\" | \"infographic.critique\" | \"tool.critique_infographic\" | \"images.accent.hero\";\n    /** A saved version; 0 is the built-in text. (at least 0) */\n    version?: number;\n    /** The text. Values go in as {{name}}; {{#flag}}…{{/flag}} keeps text only when the flag is set, {{^flag}}…{{/flag}} only when it is not. (1–32768 characters) */\n    body?: string;\n    /** Per value: data encloses it in a <data> block so it reads as data, not instructions. */\n    wrap?: Record<string, \"none\" | \"data\">;\n    /** A built-in sample (ai.prompts.get lists them). Default: the first. (at most 40 characters) */\n    sample?: string;\n    /** Whose binding (model chain) to test against. */\n    surface?: \"default\" | \"chat\" | \"chat.route\" | \"generation\" | \"presentation\" | \"walkthrough\" | \"vision\" | \"vision.diagram\" | \"images\" | \"infographic\" | \"infographic.critique\" | \"images.accent\" | \"shape\" | \"workshop\" | \"workshop.draft\" | \"canvas\" | \"agent.slatebox\" | \"library\" | \"connectors\" | \"projects.organize\" | \"recipes\" | \"recipes.architecture\" | \"interview\" | \"personal.suggest\" | \"profile.sources\" | \"profile.import\" | \"start.interview\" | \"voice\" | \"voice.chat\" | \"voice.interview\" | \"call.listen\" | \"call.build\" | \"walkthrough.listen\" | \"eval\";\n  }): Promise<({\n    rendered?: Record<string, unknown>;\n    answer?: Record<string, unknown>;\n    parses?: Record<string, unknown>;\n    latencyMs?: number;\n    model?: string | null;\n    costMicros?: number;\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
       "tool": {
         "name": "test_ai_prompt",
         "title": "Test an AI prompt",
@@ -2258,6 +2277,9 @@
                 "vision",
                 "vision.diagram",
                 "images",
+                "infographic",
+                "infographic.critique",
+                "images.accent",
                 "shape",
                 "workshop",
                 "workshop.draft",
@@ -2638,7 +2660,7 @@
       },
       "index": "ai.update({level,connections?,remove?,use?,ownProviders?}): Set AI",
       "types": [],
-      "dts": "declare namespace slatebox.ai {\n  /** Set AI. Your own or your team's AI: adds or changes connections (a cloud provider with its key, or any OpenAI-compatible endpoint with its address, optional key and model), removes some, and chooses which connection each feature uses. level me changes yours, team your team's (team admins); level server only turns own AI on or off for everyone (ownProviders, administrators). A choice names me:<name>, team:<name>, or builtin for this server's model (set in Admin → AI control). Keys are stored encrypted and never returned. Returns the settings as ai.get does. A token needs ai:admin as well for level team or server. Own AI is optional, on Slatebox Cloud and self-hosted alike. On Slatebox Cloud requests it serves spend no Slatebox credits, and an address must be public https. @scope ai:settings @destructive @confirm @idempotent */\n  function update(input: {\n    /** me (yours), team (team admins) or server (administrators). */\n    level: \"me\" | \"team\" | \"server\";\n    /** (at most 20 items) */\n    connections?: Array<{\n      /** Your name for it, for example desk-model. */\n      name: string;\n      /** The provider: openai-compatible (any host or local server: Ollama, llama.cpp, vLLM, LM Studio and others), a named one (meta, openai, anthropic, deepinfra, together, groq, fireworks, openrouter, mistral, xai, gemini, and the voice providers openai-realtime and gemini-live), or one an administrator added. */\n      type: string;\n      /** For openai-compatible: the address up to /v1, for example http://host.docker.internal:11434/v1. (at most 500 characters) */\n      baseUrl?: string;\n      /** The model name the endpoint serves. (at most 200 characters) */\n      model?: string;\n      /** Stored encrypted and never shown again. Leave it out to keep the saved key; send an empty string to remove it. (at most 400 characters) */\n      apiKey?: string;\n      /** What the model can do, where you know it. Unset means try it; making images needs images: true. */\n      capabilities?: {\n        tools?: boolean;\n        vision?: boolean;\n        images?: boolean;\n      };\n      /** (256 to 200000) */\n      maxTokens?: number;\n      /** How the endpoint takes a forced tool call: named (the function by name), required (any tool, for an endpoint with no named form) or auto (the model decides, for an endpoint that refuses the others). */\n      toolChoice?: \"auto\" | \"named\" | \"required\";\n    }>;\n    /** (at most 20 items) */\n    remove?: string[];\n    /** Which connection each feature uses. An unset feature follows the one it belongs to (workshop follows chat), and default serves every feature not named. */\n    use?: {\n      /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */\n      default?: string | null;\n      /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */\n      chat?: string | null;\n      /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */\n      \"chat.route\"?: string | null;\n      /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */\n      generation?: string | null;\n      /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */\n      \"generation.notes\"?: string | null;\n      /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */\n      presentation?: string | null;\n      /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */\n      walkthrough?: string | null;\n      /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */\n      vision?: string | null;\n      /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */\n      \"vision.diagram\"?: string | null;\n      /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */\n      images?: string | null;\n      /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */\n      shape?: string | null;\n      /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */\n      workshop?: string | null;\n      /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */\n      \"workshop.draft\"?: string | null;\n      /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */\n      canvas?: string | null;\n      /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */\n      \"agent.slatebox\"?: string | null;\n      /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */\n      library?: string | null;\n      /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */\n      connectors?: string | null;\n      /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */\n      \"projects.organize\"?: string | null;\n      /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */\n      recipes?: string | null;\n      /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */\n      interview?: string | null;\n      /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */\n      \"personal.suggest\"?: string | null;\n      /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */\n      \"profile.sources\"?: string | null;\n      /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */\n      \"profile.import\"?: string | null;\n      /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */\n      \"start.interview\"?: string | null;\n      /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */\n      voice?: string | null;\n      /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */\n      \"voice.chat\"?: string | null;\n      /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */\n      \"voice.interview\"?: string | null;\n    };\n    ownProviders?: \"on\" | \"off\";\n  }): Promise<({\n    features: Array<Record<string, unknown>>;\n    /** Every feature and part a choice may name, with the one it follows while unset. */\n    surfaces?: Array<Record<string, unknown>>;\n    useKeys?: string[];\n    ownProviders: boolean;\n    keysAvailable?: boolean;\n    hosted?: boolean;\n    mine?: Record<string, unknown> | null;\n    team?: Record<string, unknown> | null;\n    server: Record<string, unknown>;\n    effective: Record<string, unknown>;\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
+      "dts": "declare namespace slatebox.ai {\n  /** Set AI. Your own or your team's AI: adds or changes connections (a cloud provider with its key, or any OpenAI-compatible endpoint with its address, optional key and model), removes some, and chooses which connection each feature uses. level me changes yours, team your team's (team admins); level server only turns own AI on or off for everyone (ownProviders, administrators). A choice names me:<name>, team:<name>, or builtin for this server's model (set in Admin → AI control). Keys are stored encrypted and never returned. Returns the settings as ai.get does. A token needs ai:admin as well for level team or server. Own AI is optional, on Slatebox Cloud and self-hosted alike. On Slatebox Cloud requests it serves spend no Slatebox credits, and an address must be public https. @scope ai:settings @destructive @confirm @idempotent */\n  function update(input: {\n    /** me (yours), team (team admins) or server (administrators). */\n    level: \"me\" | \"team\" | \"server\";\n    /** (at most 20 items) */\n    connections?: Array<{\n      /** Your name for it, for example desk-model. */\n      name: string;\n      /** The provider: openai-compatible (any host or local server: Ollama, llama.cpp, vLLM, LM Studio and others), a named one (meta, openai, anthropic, deepinfra, together, groq, fireworks, openrouter, mistral, xai, gemini, and the voice providers openai-realtime and gemini-live), or one an administrator added. */\n      type: string;\n      /** For openai-compatible: the address up to /v1, for example http://host.docker.internal:11434/v1. (at most 500 characters) */\n      baseUrl?: string;\n      /** The model name the endpoint serves. (at most 200 characters) */\n      model?: string;\n      /** Stored encrypted and never shown again. Leave it out to keep the saved key; send an empty string to remove it. (at most 400 characters) */\n      apiKey?: string;\n      /** What the model can do, where you know it. Unset means try it; making images needs images: true. */\n      capabilities?: {\n        tools?: boolean;\n        vision?: boolean;\n        images?: boolean;\n      };\n      /** (256 to 200000) */\n      maxTokens?: number;\n      /** How the endpoint takes a forced tool call: named (the function by name), required (any tool, for an endpoint with no named form) or auto (the model decides, for an endpoint that refuses the others). */\n      toolChoice?: \"auto\" | \"named\" | \"required\";\n    }>;\n    /** (at most 20 items) */\n    remove?: string[];\n    /** Which connection each feature uses. An unset feature follows the one it belongs to (workshop follows chat), and default serves every feature not named. */\n    use?: {\n      /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */\n      default?: string | null;\n      /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */\n      chat?: string | null;\n      /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */\n      \"chat.route\"?: string | null;\n      /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */\n      generation?: string | null;\n      /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */\n      \"generation.notes\"?: string | null;\n      /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */\n      presentation?: string | null;\n      /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */\n      walkthrough?: string | null;\n      /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */\n      vision?: string | null;\n      /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */\n      \"vision.diagram\"?: string | null;\n      /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */\n      images?: string | null;\n      /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */\n      infographic?: string | null;\n      /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */\n      \"infographic.critique\"?: string | null;\n      /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */\n      \"images.accent\"?: string | null;\n      /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */\n      shape?: string | null;\n      /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */\n      workshop?: string | null;\n      /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */\n      \"workshop.draft\"?: string | null;\n      /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */\n      canvas?: string | null;\n      /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */\n      \"agent.slatebox\"?: string | null;\n      /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */\n      library?: string | null;\n      /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */\n      connectors?: string | null;\n      /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */\n      \"projects.organize\"?: string | null;\n      /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */\n      recipes?: string | null;\n      /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */\n      interview?: string | null;\n      /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */\n      \"personal.suggest\"?: string | null;\n      /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */\n      \"profile.sources\"?: string | null;\n      /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */\n      \"profile.import\"?: string | null;\n      /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */\n      \"start.interview\"?: string | null;\n      /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */\n      voice?: string | null;\n      /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */\n      \"voice.chat\"?: string | null;\n      /** me:<name> or team:<name> for a connection, builtin for this server's model (Admin → AI control), null to clear. (at most 48 characters) */\n      \"voice.interview\"?: string | null;\n    };\n    ownProviders?: \"on\" | \"off\";\n  }): Promise<({\n    features: Array<Record<string, unknown>>;\n    /** Every feature and part a choice may name, with the one it follows while unset. */\n    surfaces?: Array<Record<string, unknown>>;\n    useKeys?: string[];\n    ownProviders: boolean;\n    keysAvailable?: boolean;\n    hosted?: boolean;\n    mine?: Record<string, unknown> | null;\n    team?: Record<string, unknown> | null;\n    server: Record<string, unknown>;\n    effective: Record<string, unknown>;\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
       "tool": {
         "name": "update_ai_settings",
         "title": "Change model connections and choices",
@@ -4117,6 +4139,1258 @@
           "destructiveHint": true,
           "idempotentHint": false,
           "openWorldHint": false
+        }
+      }
+    },
+    {
+      "name": "infographics.create",
+      "id": "infographics.create",
+      "title": "Make an infographic",
+      "summary": "Make an infographic as real notes: from a plan (planId from infographics.plan and the variant picked: v1, v2 or v3), from content you planned (content), or in one step from a brief, text, urls or a slate's notes (one agent request; the first look unless variant names another). themeId, layout and frame change the look. On shareId it is placed beside what the slate holds as your edit (an agent's edit is a suggestion people keep or discard; mode propose makes a person's one too); without shareId it is a new private slate. Every number comes from the fact sheet; numbers no source holds are refused (409 needs_approval) until the person says yes: pass their ids as approve. mode preview places nothing.",
+      "kind": "write",
+      "readOnly": false,
+      "destructive": false,
+      "openWorld": true,
+      "confirm": false,
+      "scope": "slates:write",
+      "modes": [
+        "save",
+        "preview"
+      ],
+      "idempotency": "optional",
+      "http": {
+        "method": "POST",
+        "path": "/api/v1/infographics",
+        "pathParams": [],
+        "queryParams": [],
+        "bodyParams": [
+          "planId",
+          "variant",
+          "content",
+          "brief",
+          "text",
+          "urls",
+          "noteIds",
+          "fromSlate",
+          "themeId",
+          "layout",
+          "frame",
+          "approve",
+          "shareId",
+          "name",
+          "projectId"
+        ]
+      },
+      "index": "infographics.create({planId?,variant?,content?,…}): Make an infographic",
+      "toolset": "infographics",
+      "types": [],
+      "dts": "declare namespace slatebox.infographics {\n  /** Make an infographic. Make an infographic as real notes: from a plan (planId from infographics.plan and the variant picked: v1, v2 or v3), from content you planned (content), or in one step from a brief, text, urls or a slate's notes (one agent request; the first look unless variant names another). themeId, layout and frame change the look. On shareId it is placed beside what the slate holds as your edit (an agent's edit is a suggestion people keep or discard; mode propose makes a person's one too); without shareId it is a new private slate. Every number comes from the fact sheet; numbers no source holds are refused (409 needs_approval) until the person says yes: pass their ids as approve. mode preview places nothing. @scope slates:write @modes save|preview @openWorld */\n  function create(input: {\n    /** A plan from infographics.plan (kept 30 minutes). (1–64 characters) */\n    planId?: string;\n    /** The look to land: v1, v2 or v3 (default v1). (at most 16 characters) */\n    variant?: string;\n    /** Content you planned yourself (words and fact references only; see infographics.themes for the kinds). */\n    content?: {\n      /** (1 to 1) */\n      v: number;\n      /** (1–90 characters) */\n      title: string;\n      /** (1–160 characters) */\n      subtitle?: string;\n      /** (1–40 characters) */\n      kicker?: string;\n      /** (1–200 characters) */\n      keyMessage: string;\n      /** (0–40 items) */\n      facts: Array<{\n        id: string;\n        /** (1–300 characters) */\n        text: string;\n        value?: number;\n        /** (1–24 characters) */\n        unit?: string;\n        /** (1–40 characters) */\n        display: string;\n        source: {\n          kind: \"url\" | \"document\" | \"slate\" | \"person\" | \"computed\" | \"none\";\n          /** (1–2000 characters) */\n          ref?: string;\n          /** (1–200 characters) */\n          title?: string;\n          /** (0–12 items) */\n          from?: string[];\n          /** (1–200 characters) */\n          method?: string;\n        };\n        status: \"sourced\" | \"computed\" | \"unsourced\";\n        approved?: boolean;\n      }>;\n      /** (1–12 items) */\n      sections: Array<{\n        id: string;\n        kind: \"stat\" | \"bar\" | \"ring\" | \"segmented\" | \"process\" | \"timeline\" | \"comparison\" | \"funnel\" | \"title\" | \"callout\" | \"legend\" | \"footer\" | \"hero\";\n        /** (1–80 characters) */\n        heading?: string;\n        emphasis?: \"hero\" | \"normal\" | \"minor\";\n        data: Record<string, unknown>;\n      }>;\n      /** (0–3 items) */\n      variants?: Array<{\n        themeId: \"editorial\" | \"bold-navy\" | \"friendly\" | \"civic-serif\";\n        layout: \"stack\" | \"bands\" | \"grid\" | \"road\";\n        /** (1–120 characters) */\n        why?: string;\n      }>;\n      /** (1–16 characters) */\n      lang?: string;\n    };\n    /** What the infographic is about, in the person's words. (1–4000 characters) */\n    brief?: string;\n    /** Text to make it from (an article, notes, a report). (1–40000 characters) */\n    text?: string;\n    /** Public https pages to make it from (read through the safe reader). (at most 3 items) */\n    urls?: string[];\n    /** With shareId: the selected notes to make it from (else the whole slate when fromSlate is true). (at most 200 items) */\n    noteIds?: string[];\n    /** With shareId and no noteIds: make it from every note on the slate. */\n    fromSlate?: boolean;\n    themeId?: \"editorial\" | \"bold-navy\" | \"friendly\" | \"civic-serif\";\n    layout?: \"stack\" | \"bands\" | \"grid\" | \"road\";\n    /** The page: portrait, wide, a4, story (portrait 1080 x 1350 by default). */\n    frame?: \"portrait\" | \"wide\" | \"a4\" | \"story\";\n    /** Ids of unsourced facts the person said yes to (only ask them, never decide for them). (at most 40 items) */\n    approve?: string[];\n    /** Place it on this slate (edit access). Leave out to make a new private slate. (1–80 characters) */\n    shareId?: string;\n    /** The new slate's name (without shareId; else the title). (1–200 characters) */\n    name?: string;\n    /** Make the new slate in this project or folder. (1–64 characters) */\n    projectId?: string;\n    /** preview returns what would change and saves nothing. (default \"save\") */\n    mode?: \"save\" | \"preview\";\n  }): Promise<({\n    ok: boolean;\n    mode: \"save\" | \"preview\" | \"propose\";\n    shareId: string | null;\n    url?: string | null;\n    /** (at least 0) */\n    revision?: number;\n    outcome: \"saved\" | \"suggested\" | \"preview\";\n    title?: string;\n    variant?: {\n      variantId?: string;\n      themeId?: string;\n      layout?: string;\n      frame?: string;\n      [key: string]: unknown;\n    };\n    notes: number;\n    planId?: string | null;\n    suggestions?: Array<Record<string, unknown>>;\n    /** mode preview: the operations it would place. */\n    operations?: Array<Record<string, unknown>>;\n    cost?: {\n      route?: string;\n      micros?: number;\n      [key: string]: unknown;\n    };\n    message: string;\n    [key: string]: unknown;\n  }) & { mode: \"save\" | \"preview\" }>;\n}",
+      "tool": {
+        "name": "create_infographic",
+        "title": "Make an infographic on a slate",
+        "description": "Land an infographic as editable notes: a planned look (planId, variant), your own content, or in one step from a brief, text, pages or notes. On a slate it is a suggestion people keep or discard; without shareId a new private slate. Unsourced numbers need the person's yes (approve).\n\nMake an infographic. Make an infographic as real notes: from a plan (planId from infographics.plan and the variant picked: v1, v2 or v3), from content you planned (content), or in one step from a brief, text, urls or a slate's notes (one agent request; the first look unless variant names another). themeId, layout and frame change the look. On shareId it is placed beside what the slate holds as your edit (an agent's edit is a suggestion people keep or discard; mode propose makes a person's one too); without shareId it is a new private slate. Every number comes from the fact sheet; numbers no source holds are refused (409 needs_approval) until the person says yes: pass their ids as approve. mode preview places nothing.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "planId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "description": "A plan from infographics.plan (kept 30 minutes)."
+            },
+            "variant": {
+              "type": "string",
+              "maxLength": 16,
+              "description": "The look to land: v1, v2 or v3 (default v1)."
+            },
+            "content": {
+              "type": "object",
+              "properties": {
+                "v": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 1
+                },
+                "title": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 90
+                },
+                "subtitle": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 160
+                },
+                "kicker": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 40
+                },
+                "keyMessage": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "facts": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z0-9_-]{1,64}$"
+                      },
+                      "text": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 300
+                      },
+                      "value": {
+                        "type": "number"
+                      },
+                      "unit": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 24
+                      },
+                      "display": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 40
+                      },
+                      "source": {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "url",
+                              "document",
+                              "slate",
+                              "person",
+                              "computed",
+                              "none"
+                            ]
+                          },
+                          "ref": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 2000
+                          },
+                          "title": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 200
+                          },
+                          "from": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+                            },
+                            "minItems": 0,
+                            "maxItems": 12
+                          },
+                          "method": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 200
+                          }
+                        },
+                        "required": [
+                          "kind"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "status": {
+                        "type": "string",
+                        "enum": [
+                          "sourced",
+                          "computed",
+                          "unsourced"
+                        ]
+                      },
+                      "approved": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "text",
+                      "display",
+                      "source",
+                      "status"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "minItems": 0,
+                  "maxItems": 40
+                },
+                "sections": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z0-9_-]{1,64}$"
+                      },
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "stat",
+                          "bar",
+                          "ring",
+                          "segmented",
+                          "process",
+                          "timeline",
+                          "comparison",
+                          "funnel",
+                          "title",
+                          "callout",
+                          "legend",
+                          "footer",
+                          "hero"
+                        ]
+                      },
+                      "heading": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 80
+                      },
+                      "emphasis": {
+                        "type": "string",
+                        "enum": [
+                          "hero",
+                          "normal",
+                          "minor"
+                        ]
+                      },
+                      "data": {
+                        "type": "object"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "kind",
+                      "data"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "minItems": 1,
+                  "maxItems": 12
+                },
+                "variants": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "themeId": {
+                        "type": "string",
+                        "enum": [
+                          "editorial",
+                          "bold-navy",
+                          "friendly",
+                          "civic-serif"
+                        ]
+                      },
+                      "layout": {
+                        "type": "string",
+                        "enum": [
+                          "stack",
+                          "bands",
+                          "grid",
+                          "road"
+                        ]
+                      },
+                      "why": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 120
+                      }
+                    },
+                    "required": [
+                      "themeId",
+                      "layout"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "minItems": 0,
+                  "maxItems": 3
+                },
+                "lang": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 16
+                }
+              },
+              "required": [
+                "v",
+                "title",
+                "keyMessage",
+                "facts",
+                "sections"
+              ],
+              "additionalProperties": false,
+              "description": "Content you planned yourself (words and fact references only; see infographics.themes for the kinds)."
+            },
+            "brief": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4000,
+              "description": "What the infographic is about, in the person's words."
+            },
+            "text": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 40000,
+              "description": "Text to make it from (an article, notes, a report)."
+            },
+            "urls": {
+              "type": "array",
+              "maxItems": 3,
+              "items": {
+                "type": "string",
+                "minLength": 9,
+                "maxLength": 2000,
+                "pattern": "^https://"
+              },
+              "description": "Public https pages to make it from (read through the safe reader)."
+            },
+            "noteIds": {
+              "type": "array",
+              "maxItems": 200,
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80
+              },
+              "description": "With shareId: the selected notes to make it from (else the whole slate when fromSlate is true)."
+            },
+            "fromSlate": {
+              "type": "boolean",
+              "description": "With shareId and no noteIds: make it from every note on the slate."
+            },
+            "themeId": {
+              "type": "string",
+              "enum": [
+                "editorial",
+                "bold-navy",
+                "friendly",
+                "civic-serif"
+              ]
+            },
+            "layout": {
+              "type": "string",
+              "enum": [
+                "stack",
+                "bands",
+                "grid",
+                "road"
+              ]
+            },
+            "frame": {
+              "type": "string",
+              "enum": [
+                "portrait",
+                "wide",
+                "a4",
+                "story"
+              ],
+              "description": "The page: portrait, wide, a4, story (portrait 1080 x 1350 by default)."
+            },
+            "approve": {
+              "type": "array",
+              "maxItems": 40,
+              "items": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_-]{1,64}$"
+              },
+              "description": "Ids of unsourced facts the person said yes to (only ask them, never decide for them)."
+            },
+            "shareId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "description": "Place it on this slate (edit access). Leave out to make a new private slate."
+            },
+            "name": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "The new slate's name (without shareId; else the title)."
+            },
+            "projectId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "description": "Make the new slate in this project or folder."
+            },
+            "mode": {
+              "type": "string",
+              "enum": [
+                "save",
+                "preview"
+              ],
+              "default": "save",
+              "description": "save (the default) writes; preview returns what would change and saves nothing. The response says which happened."
+            },
+            "confirm": {
+              "type": "string",
+              "pattern": "^cf_[A-Za-z0-9]{24}$",
+              "description": "The confirmation id from a confirmation_required result, once the person agreed."
+            },
+            "idempotencyKey": {
+              "type": "string",
+              "pattern": "^[!-~]{1,128}$",
+              "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+            }
+          },
+          "additionalProperties": false
+        },
+        "annotations": {
+          "title": "Make an infographic on a slate",
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": true
+        }
+      }
+    },
+    {
+      "name": "infographics.get",
+      "id": "infographics.get",
+      "title": "Read an infographic",
+      "summary": "Read a slate's infographic as data: its title, key message, sections (kind, heading, data, where it is, how many of its notes are on the slate), the fact sheet (every number with its source), the sources the footer prints, its theme, layout and frame, the hero picture's model and date, and the numbers still waiting for the person's yes. Change it with infographics.update. 404 no_infographic when the slate has none.",
+      "kind": "read",
+      "readOnly": true,
+      "destructive": false,
+      "openWorld": false,
+      "confirm": false,
+      "scope": "slates:read",
+      "modes": [],
+      "idempotency": "none",
+      "http": {
+        "method": "GET",
+        "path": "/api/v1/slates/{shareId}/infographic",
+        "pathParams": [
+          "shareId"
+        ],
+        "queryParams": [],
+        "bodyParams": []
+      },
+      "index": "infographics.get({shareId}): Read an infographic",
+      "toolset": "infographics",
+      "types": [],
+      "dts": "declare namespace slatebox.infographics {\n  /** Read an infographic. Read a slate's infographic as data: its title, key message, sections (kind, heading, data, where it is, how many of its notes are on the slate), the fact sheet (every number with its source), the sources the footer prints, its theme, layout and frame, the hero picture's model and date, and the numbers still waiting for the person's yes. Change it with infographics.update. 404 no_infographic when the slate has none. @scope slates:read */\n  function get(input: {\n    /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */\n    shareId: string;\n  }): Promise<{\n    ok: boolean;\n    shareId: string;\n    title: string;\n    keyMessage?: string;\n    themeId?: string;\n    layout?: string;\n    frame?: Record<string, unknown>;\n    content: Record<string, unknown>;\n    sections: Array<Record<string, unknown>>;\n    sources?: Array<Record<string, unknown>>;\n    unsourced?: Array<Record<string, unknown>>;\n    hero?: Record<string, unknown> | null;\n    [key: string]: unknown;\n  }>;\n}",
+      "tool": {
+        "name": "get_infographic",
+        "title": "Read a slate's infographic",
+        "description": "Read a slate's infographic as data: its sections, the fact sheet with every source, its look, and the numbers waiting for the person's yes.\n\nRead an infographic. Read a slate's infographic as data: its title, key message, sections (kind, heading, data, where it is, how many of its notes are on the slate), the fact sheet (every number with its source), the sources the footer prints, its theme, layout and frame, the hero picture's model and date, and the numbers still waiting for the person's yes. Change it with infographics.update. 404 no_infographic when the slate has none.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "shareId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "description": "The slate ID from its address: /canvas/<shareId>."
+            }
+          },
+          "required": [
+            "shareId"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "title": "Read a slate's infographic",
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
+      "name": "infographics.hero",
+      "id": "infographics.hero",
+      "title": "Make an infographic's hero picture",
+      "summary": "Make the hero picture at the top of a slate's infographic with the image model your administrator chose (no text in it: the words stay real notes), replacing the drawn hero. It carries an \"Agent-drawn image\" label and, unless credit is false, a line naming the model. An infographic gets its first picture and then up to 3 new ones (409 hero_cap after that). One agent request each (your free agent requests, then Pro credits or your own key); 403 hero_off when no image model is chosen.",
+      "kind": "write",
+      "readOnly": false,
+      "destructive": false,
+      "openWorld": true,
+      "confirm": false,
+      "scope": "slates:write",
+      "modes": [
+        "save"
+      ],
+      "idempotency": "optional",
+      "http": {
+        "method": "POST",
+        "path": "/api/v1/slates/{shareId}/infographic/hero",
+        "pathParams": [
+          "shareId"
+        ],
+        "queryParams": [],
+        "bodyParams": [
+          "credit"
+        ]
+      },
+      "index": "infographics.hero({shareId,credit?}): Make an infographic's hero picture",
+      "toolset": "infographics",
+      "types": [],
+      "dts": "declare namespace slatebox.infographics {\n  /** Make an infographic's hero picture. Make the hero picture at the top of a slate's infographic with the image model your administrator chose (no text in it: the words stay real notes), replacing the drawn hero. It carries an \"Agent-drawn image\" label and, unless credit is false, a line naming the model. An infographic gets its first picture and then up to 3 new ones (409 hero_cap after that). One agent request each (your free agent requests, then Pro credits or your own key); 403 hero_off when no image model is chosen. @scope slates:write @modes save @openWorld */\n  function hero(input: {\n    /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */\n    shareId: string;\n    /** Add the line \"Image made by <model>\" under the picture (default true). */\n    credit?: boolean;\n    /** preview returns what would change and saves nothing. (default \"save\") */\n    mode?: \"save\";\n  }): Promise<({\n    ok: boolean;\n    mode?: string;\n    shareId: string;\n    /** (at least 0) */\n    revision?: number;\n    outcome: \"saved\" | \"suggested\";\n    model?: string;\n    /** New pictures this infographic may still have. */\n    left?: number;\n    suggestions?: Array<Record<string, unknown>>;\n    cost?: {\n      route?: string;\n      micros?: number;\n      [key: string]: unknown;\n    };\n    message: string;\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
+      "tool": {
+        "name": "make_infographic_hero",
+        "title": "Make an infographic's hero picture",
+        "description": "Make the picture at the top of a slate's infographic with the chosen image model (no text in it), labeled as agent-drawn; a first picture and up to 3 new ones per infographic.\n\nMake an infographic's hero picture. Make the hero picture at the top of a slate's infographic with the image model your administrator chose (no text in it: the words stay real notes), replacing the drawn hero. It carries an \"Agent-drawn image\" label and, unless credit is false, a line naming the model. An infographic gets its first picture and then up to 3 new ones (409 hero_cap after that). One agent request each (your free agent requests, then Pro credits or your own key); 403 hero_off when no image model is chosen.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "shareId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "description": "The slate ID from its address: /canvas/<shareId>."
+            },
+            "credit": {
+              "type": "boolean",
+              "description": "Add the line \"Image made by <model>\" under the picture (default true)."
+            },
+            "confirm": {
+              "type": "string",
+              "pattern": "^cf_[A-Za-z0-9]{24}$",
+              "description": "The confirmation id from a confirmation_required result, once the person agreed."
+            },
+            "idempotencyKey": {
+              "type": "string",
+              "pattern": "^[!-~]{1,128}$",
+              "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+            }
+          },
+          "required": [
+            "shareId"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "title": "Make an infographic's hero picture",
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": true
+        }
+      }
+    },
+    {
+      "name": "infographics.plan",
+      "id": "infographics.plan",
+      "title": "Plan an infographic",
+      "summary": "Plan an infographic from what the person said (brief), text, up to 3 public https pages (urls) or a slate's notes (shareId with noteIds, or fromSlate). The agent writes a fact sheet, every number with the source that says it (a number no source holds is flagged unsourced: ask the person before using it), and the content (title, key message, sections: stat, bar, ring, segmented, process, timeline, comparison, funnel); code lays out three looks and checks them. Draws nothing. Returns planId (30 minutes), the fact sheet, unsourced fact ids and the variants; land one with infographics.create({ planId, variant }). One agent request (your free agent requests, then Pro credits or your own key).",
+      "kind": "write",
+      "readOnly": false,
+      "destructive": false,
+      "openWorld": true,
+      "confirm": false,
+      "scope": "slates:write",
+      "modes": [
+        "save"
+      ],
+      "idempotency": "optional",
+      "http": {
+        "method": "POST",
+        "path": "/api/v1/infographics/plan",
+        "pathParams": [],
+        "queryParams": [],
+        "bodyParams": [
+          "brief",
+          "text",
+          "urls",
+          "noteIds",
+          "fromSlate",
+          "shareId",
+          "frame",
+          "previews"
+        ]
+      },
+      "index": "infographics.plan({brief?,text?,urls?,…}): Plan an infographic",
+      "toolset": "infographics",
+      "types": [],
+      "dts": "declare namespace slatebox.infographics {\n  /** Plan an infographic. Plan an infographic from what the person said (brief), text, up to 3 public https pages (urls) or a slate's notes (shareId with noteIds, or fromSlate). The agent writes a fact sheet, every number with the source that says it (a number no source holds is flagged unsourced: ask the person before using it), and the content (title, key message, sections: stat, bar, ring, segmented, process, timeline, comparison, funnel); code lays out three looks and checks them. Draws nothing. Returns planId (30 minutes), the fact sheet, unsourced fact ids and the variants; land one with infographics.create({ planId, variant }). One agent request (your free agent requests, then Pro credits or your own key). @scope slates:write @openWorld */\n  function plan(input: {\n    /** What the infographic is about, in the person's words. (1–4000 characters) */\n    brief?: string;\n    /** Text to make it from (an article, notes, a report). (1–40000 characters) */\n    text?: string;\n    /** Public https pages to make it from (read through the safe reader). (at most 3 items) */\n    urls?: string[];\n    /** With shareId: the selected notes to make it from (else the whole slate when fromSlate is true). (at most 200 items) */\n    noteIds?: string[];\n    /** With shareId and no noteIds: make it from every note on the slate. */\n    fromSlate?: boolean;\n    /** A slate you can edit whose notes it is made from (with noteIds or fromSlate). (1–80 characters) */\n    shareId?: string;\n    /** The page: portrait, wide, a4, story (portrait 1080 x 1350 by default). */\n    frame?: \"portrait\" | \"wide\" | \"a4\" | \"story\";\n    /** Include each variant's operations (previewOps) for drawing previews. Default false. */\n    previews?: boolean;\n  }): Promise<({\n    ok: boolean;\n    planId: string | null;\n    title: string;\n    keyMessage?: string;\n    sections?: Array<{\n      id?: string;\n      kind?: string;\n      heading?: string;\n      [key: string]: unknown;\n    }>;\n    factSheet?: {\n      facts?: Array<{\n        id: string;\n        /** (1–300 characters) */\n        text: string;\n        value?: number;\n        /** (1–24 characters) */\n        unit?: string;\n        /** (1–40 characters) */\n        display: string;\n        source: {\n          kind: \"url\" | \"document\" | \"slate\" | \"person\" | \"computed\" | \"none\";\n          /** (1–2000 characters) */\n          ref?: string;\n          /** (1–200 characters) */\n          title?: string;\n          /** (0–12 items) */\n          from?: string[];\n          /** (1–200 characters) */\n          method?: string;\n        };\n        status: \"sourced\" | \"computed\" | \"unsourced\";\n        approved?: boolean;\n        [key: string]: unknown;\n      }>;\n      /** Fact id: why it is unsourced (the person decides whether to use it). */\n      checks?: Record<string, unknown>;\n      gaps?: string[];\n      sources?: Array<Record<string, unknown>>;\n      [key: string]: unknown;\n    };\n    /** Numbers no source holds: ask the person, then pass the ids they accept as approve. */\n    unsourced?: Array<{\n      id?: string;\n      text?: string;\n      display?: string;\n      [key: string]: unknown;\n    }>;\n    variants: Array<{\n      variantId?: string;\n      themeId?: string;\n      layout?: string;\n      why?: string;\n      notes?: number;\n      problems?: string[];\n      previewOps?: Array<Record<string, unknown>>;\n      [key: string]: unknown;\n    }>;\n    warnings?: string[];\n    cost?: {\n      route?: string;\n      micros?: number;\n      [key: string]: unknown;\n    };\n    message: string;\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
+      "tool": {
+        "name": "plan_infographic",
+        "title": "Plan an infographic (fact sheet and three looks)",
+        "description": "Plan an infographic from a brief, text, pages or a slate's notes: a fact sheet with a source for every number (unsourced ones flagged for the person), the content, and three checked looks. Draws nothing; land one with create_infographic.\n\nPlan an infographic. Plan an infographic from what the person said (brief), text, up to 3 public https pages (urls) or a slate's notes (shareId with noteIds, or fromSlate). The agent writes a fact sheet, every number with the source that says it (a number no source holds is flagged unsourced: ask the person before using it), and the content (title, key message, sections: stat, bar, ring, segmented, process, timeline, comparison, funnel); code lays out three looks and checks them. Draws nothing. Returns planId (30 minutes), the fact sheet, unsourced fact ids and the variants; land one with infographics.create({ planId, variant }). One agent request (your free agent requests, then Pro credits or your own key).",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "brief": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4000,
+              "description": "What the infographic is about, in the person's words."
+            },
+            "text": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 40000,
+              "description": "Text to make it from (an article, notes, a report)."
+            },
+            "urls": {
+              "type": "array",
+              "maxItems": 3,
+              "items": {
+                "type": "string",
+                "minLength": 9,
+                "maxLength": 2000,
+                "pattern": "^https://"
+              },
+              "description": "Public https pages to make it from (read through the safe reader)."
+            },
+            "noteIds": {
+              "type": "array",
+              "maxItems": 200,
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80
+              },
+              "description": "With shareId: the selected notes to make it from (else the whole slate when fromSlate is true)."
+            },
+            "fromSlate": {
+              "type": "boolean",
+              "description": "With shareId and no noteIds: make it from every note on the slate."
+            },
+            "shareId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "description": "A slate you can edit whose notes it is made from (with noteIds or fromSlate)."
+            },
+            "frame": {
+              "type": "string",
+              "enum": [
+                "portrait",
+                "wide",
+                "a4",
+                "story"
+              ],
+              "description": "The page: portrait, wide, a4, story (portrait 1080 x 1350 by default)."
+            },
+            "previews": {
+              "type": "boolean",
+              "description": "Include each variant's operations (previewOps) for drawing previews. Default false."
+            },
+            "confirm": {
+              "type": "string",
+              "pattern": "^cf_[A-Za-z0-9]{24}$",
+              "description": "The confirmation id from a confirmation_required result, once the person agreed."
+            },
+            "idempotencyKey": {
+              "type": "string",
+              "pattern": "^[!-~]{1,128}$",
+              "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+            }
+          },
+          "additionalProperties": false
+        },
+        "annotations": {
+          "title": "Plan an infographic (fact sheet and three looks)",
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": true
+        }
+      }
+    },
+    {
+      "name": "infographics.themes",
+      "id": "infographics.themes",
+      "title": "Infographic looks and kinds",
+      "summary": "List what an infographic can look like and hold: its themes (id, name, what it suits), layouts, page frames (sizes), the section kinds and what each one's data holds (every number is a { fact } reference), and the limits in use.",
+      "kind": "read",
+      "readOnly": true,
+      "destructive": false,
+      "openWorld": false,
+      "confirm": false,
+      "scope": "slates:read",
+      "modes": [],
+      "idempotency": "none",
+      "http": {
+        "method": "GET",
+        "path": "/api/v1/infographics/themes",
+        "pathParams": [],
+        "queryParams": [],
+        "bodyParams": []
+      },
+      "index": "infographics.themes({}): Infographic looks and kinds",
+      "toolset": "infographics",
+      "types": [],
+      "dts": "declare namespace slatebox.infographics {\n  /** Infographic looks and kinds. List what an infographic can look like and hold: its themes (id, name, what it suits), layouts, page frames (sizes), the section kinds and what each one's data holds (every number is a { fact } reference), and the limits in use. @scope slates:read */\n  function themes(input: Record<string, unknown>): Promise<{\n    ok: boolean;\n    themes: Array<{\n      id?: string;\n      name?: string;\n      blurb?: string;\n      [key: string]: unknown;\n    }>;\n    layouts: string[];\n    frames: Array<Record<string, unknown>>;\n    kinds: {\n      data?: string[];\n      chrome?: string[];\n      help?: string;\n      [key: string]: unknown;\n    };\n    limits?: Record<string, unknown>;\n    [key: string]: unknown;\n  }>;\n}",
+      "tool": {
+        "name": "list_infographic_themes",
+        "title": "List infographic looks and section kinds",
+        "description": "List the looks an infographic can take (themes, layouts, page sizes) and the section kinds with what each one holds.\n\nInfographic looks and kinds. List what an infographic can look like and hold: its themes (id, name, what it suits), layouts, page frames (sizes), the section kinds and what each one's data holds (every number is a { fact } reference), and the limits in use.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        },
+        "annotations": {
+          "title": "List infographic looks and section kinds",
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
+      "name": "infographics.update",
+      "id": "infographics.update",
+      "title": "Change an infographic",
+      "summary": "Change a slate's infographic as data: replace, add, remove or reorder sections (each { id, kind, heading?, data }, numbers as { fact } references), change the title or key message, pick another themeId, layout or frame, or say it in words (instructions; one agent request). Only what changed is drawn again, and notes moved by hand keep their place. newFacts adds numbers the person gave. On a slate an agent's change is a suggestion people keep or discard. Numbers no source holds need the person's yes (approve).",
+      "kind": "write",
+      "readOnly": false,
+      "destructive": false,
+      "openWorld": true,
+      "confirm": false,
+      "scope": "slates:write",
+      "modes": [
+        "save",
+        "preview"
+      ],
+      "idempotency": "optional",
+      "http": {
+        "method": "PATCH",
+        "path": "/api/v1/slates/{shareId}/infographic",
+        "pathParams": [
+          "shareId"
+        ],
+        "queryParams": [],
+        "bodyParams": [
+          "replace",
+          "add",
+          "remove",
+          "order",
+          "title",
+          "subtitle",
+          "kicker",
+          "keyMessage",
+          "themeId",
+          "layout",
+          "frame",
+          "newFacts",
+          "content",
+          "instructions",
+          "approve"
+        ]
+      },
+      "index": "infographics.update({shareId,replace?,add?,remove?,…}): Change an infographic",
+      "toolset": "infographics",
+      "types": [],
+      "dts": "declare namespace slatebox.infographics {\n  /** Change an infographic. Change a slate's infographic as data: replace, add, remove or reorder sections (each { id, kind, heading?, data }, numbers as { fact } references), change the title or key message, pick another themeId, layout or frame, or say it in words (instructions; one agent request). Only what changed is drawn again, and notes moved by hand keep their place. newFacts adds numbers the person gave. On a slate an agent's change is a suggestion people keep or discard. Numbers no source holds need the person's yes (approve). @scope slates:write @modes save|preview @openWorld */\n  function update(input: {\n    /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */\n    shareId: string;\n    /** Whole sections to put in place of the ones with the same id. (at most 12 items) */\n    replace?: Array<{\n      id: string;\n      kind: \"stat\" | \"bar\" | \"ring\" | \"segmented\" | \"process\" | \"timeline\" | \"comparison\" | \"funnel\" | \"title\" | \"callout\" | \"legend\" | \"footer\" | \"hero\";\n      /** (1–80 characters) */\n      heading?: string;\n      emphasis?: \"hero\" | \"normal\" | \"minor\";\n      data: Record<string, unknown>;\n    }>;\n    /** New sections, added before the footer. (at most 6 items) */\n    add?: Array<{\n      id: string;\n      kind: \"stat\" | \"bar\" | \"ring\" | \"segmented\" | \"process\" | \"timeline\" | \"comparison\" | \"funnel\" | \"title\" | \"callout\" | \"legend\" | \"footer\" | \"hero\";\n      /** (1–80 characters) */\n      heading?: string;\n      emphasis?: \"hero\" | \"normal\" | \"minor\";\n      data: Record<string, unknown>;\n    }>;\n    /** Ids of sections to take out. (at most 12 items) */\n    remove?: string[];\n    /** Every section id, in the new order. (at most 14 items) */\n    order?: string[];\n    /** (at most 90 characters) */\n    title?: string;\n    /** (at most 160 characters) */\n    subtitle?: string;\n    /** (at most 40 characters) */\n    kicker?: string;\n    /** (at most 200 characters) */\n    keyMessage?: string;\n    themeId?: \"editorial\" | \"bold-navy\" | \"friendly\" | \"civic-serif\";\n    layout?: \"stack\" | \"bands\" | \"grid\" | \"road\";\n    frame?: \"portrait\" | \"wide\" | \"a4\" | \"story\";\n    /** Numbers the person gave, each with their words as quote. (at most 8 items) */\n    newFacts?: Array<{\n      id: string;\n      text: string;\n      value?: number;\n      unit?: string;\n      display: string;\n      /** The person's exact words that give the number. */\n      quote?: string;\n      [key: string]: unknown;\n    }>;\n    /** A whole new content (instead of a patch). */\n    content?: {\n      /** (1 to 1) */\n      v: number;\n      /** (1–90 characters) */\n      title: string;\n      /** (1–160 characters) */\n      subtitle?: string;\n      /** (1–40 characters) */\n      kicker?: string;\n      /** (1–200 characters) */\n      keyMessage: string;\n      /** (0–40 items) */\n      facts: Array<{\n        id: string;\n        /** (1–300 characters) */\n        text: string;\n        value?: number;\n        /** (1–24 characters) */\n        unit?: string;\n        /** (1–40 characters) */\n        display: string;\n        source: {\n          kind: \"url\" | \"document\" | \"slate\" | \"person\" | \"computed\" | \"none\";\n          /** (1–2000 characters) */\n          ref?: string;\n          /** (1–200 characters) */\n          title?: string;\n          /** (0–12 items) */\n          from?: string[];\n          /** (1–200 characters) */\n          method?: string;\n        };\n        status: \"sourced\" | \"computed\" | \"unsourced\";\n        approved?: boolean;\n      }>;\n      /** (1–12 items) */\n      sections: Array<{\n        id: string;\n        kind: \"stat\" | \"bar\" | \"ring\" | \"segmented\" | \"process\" | \"timeline\" | \"comparison\" | \"funnel\" | \"title\" | \"callout\" | \"legend\" | \"footer\" | \"hero\";\n        /** (1–80 characters) */\n        heading?: string;\n        emphasis?: \"hero\" | \"normal\" | \"minor\";\n        data: Record<string, unknown>;\n      }>;\n      /** (0–3 items) */\n      variants?: Array<{\n        themeId: \"editorial\" | \"bold-navy\" | \"friendly\" | \"civic-serif\";\n        layout: \"stack\" | \"bands\" | \"grid\" | \"road\";\n        /** (1–120 characters) */\n        why?: string;\n      }>;\n      /** (1–16 characters) */\n      lang?: string;\n    };\n    /** The change in the person's words; the agent turns it into a patch. (1–2000 characters) */\n    instructions?: string;\n    /** Ids of unsourced facts the person said yes to (only ask them, never decide for them). (at most 40 items) */\n    approve?: string[];\n    /** preview returns what would change and saves nothing. (default \"save\") */\n    mode?: \"save\" | \"preview\";\n  }): Promise<({\n    ok: boolean;\n    mode: \"save\" | \"preview\" | \"propose\";\n    shareId: string;\n    /** (at least 0) */\n    revision?: number;\n    outcome: \"saved\" | \"suggested\" | \"preview\" | \"unchanged\";\n    /** The sections drawn again (all: the page). */\n    redrawn?: string[];\n    summary?: string;\n    notes?: string[];\n    suggestions?: Array<Record<string, unknown>>;\n    /** mode preview: the operations it would make. */\n    operations?: Array<Record<string, unknown>>;\n    cost?: {\n      route?: string;\n      micros?: number;\n      [key: string]: unknown;\n    };\n    message: string;\n    [key: string]: unknown;\n  }) & { mode: \"save\" | \"preview\" }>;\n}",
+      "tool": {
+        "name": "update_infographic",
+        "title": "Change an infographic",
+        "description": "Change a slate's infographic as data (sections, words, theme, layout, frame) or in the person's words; only what changed is drawn again, as a suggestion people keep or discard.\n\nChange an infographic. Change a slate's infographic as data: replace, add, remove or reorder sections (each { id, kind, heading?, data }, numbers as { fact } references), change the title or key message, pick another themeId, layout or frame, or say it in words (instructions; one agent request). Only what changed is drawn again, and notes moved by hand keep their place. newFacts adds numbers the person gave. On a slate an agent's change is a suggestion people keep or discard. Numbers no source holds need the person's yes (approve).",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "shareId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "description": "The slate ID from its address: /canvas/<shareId>."
+            },
+            "replace": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_-]{1,64}$"
+                  },
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "stat",
+                      "bar",
+                      "ring",
+                      "segmented",
+                      "process",
+                      "timeline",
+                      "comparison",
+                      "funnel",
+                      "title",
+                      "callout",
+                      "legend",
+                      "footer",
+                      "hero"
+                    ]
+                  },
+                  "heading": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80
+                  },
+                  "emphasis": {
+                    "type": "string",
+                    "enum": [
+                      "hero",
+                      "normal",
+                      "minor"
+                    ]
+                  },
+                  "data": {
+                    "type": "object"
+                  }
+                },
+                "required": [
+                  "id",
+                  "kind",
+                  "data"
+                ],
+                "additionalProperties": false
+              },
+              "maxItems": 12,
+              "description": "Whole sections to put in place of the ones with the same id."
+            },
+            "add": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_-]{1,64}$"
+                  },
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "stat",
+                      "bar",
+                      "ring",
+                      "segmented",
+                      "process",
+                      "timeline",
+                      "comparison",
+                      "funnel",
+                      "title",
+                      "callout",
+                      "legend",
+                      "footer",
+                      "hero"
+                    ]
+                  },
+                  "heading": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80
+                  },
+                  "emphasis": {
+                    "type": "string",
+                    "enum": [
+                      "hero",
+                      "normal",
+                      "minor"
+                    ]
+                  },
+                  "data": {
+                    "type": "object"
+                  }
+                },
+                "required": [
+                  "id",
+                  "kind",
+                  "data"
+                ],
+                "additionalProperties": false
+              },
+              "maxItems": 6,
+              "description": "New sections, added before the footer."
+            },
+            "remove": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "maxLength": 64
+              },
+              "maxItems": 12,
+              "description": "Ids of sections to take out."
+            },
+            "order": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "maxLength": 64
+              },
+              "maxItems": 14,
+              "description": "Every section id, in the new order."
+            },
+            "title": {
+              "type": "string",
+              "maxLength": 90
+            },
+            "subtitle": {
+              "type": "string",
+              "maxLength": 160
+            },
+            "kicker": {
+              "type": "string",
+              "maxLength": 40
+            },
+            "keyMessage": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "themeId": {
+              "type": "string",
+              "enum": [
+                "editorial",
+                "bold-navy",
+                "friendly",
+                "civic-serif"
+              ]
+            },
+            "layout": {
+              "type": "string",
+              "enum": [
+                "stack",
+                "bands",
+                "grid",
+                "road"
+              ]
+            },
+            "frame": {
+              "type": "string",
+              "enum": [
+                "portrait",
+                "wide",
+                "a4",
+                "story"
+              ]
+            },
+            "newFacts": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "text": {
+                    "type": "string"
+                  },
+                  "value": {
+                    "type": "number"
+                  },
+                  "unit": {
+                    "type": "string"
+                  },
+                  "display": {
+                    "type": "string"
+                  },
+                  "quote": {
+                    "type": "string",
+                    "description": "The person's exact words that give the number."
+                  }
+                },
+                "required": [
+                  "id",
+                  "text",
+                  "display"
+                ]
+              },
+              "maxItems": 8,
+              "description": "Numbers the person gave, each with their words as quote."
+            },
+            "content": {
+              "type": "object",
+              "properties": {
+                "v": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 1
+                },
+                "title": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 90
+                },
+                "subtitle": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 160
+                },
+                "kicker": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 40
+                },
+                "keyMessage": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "facts": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z0-9_-]{1,64}$"
+                      },
+                      "text": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 300
+                      },
+                      "value": {
+                        "type": "number"
+                      },
+                      "unit": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 24
+                      },
+                      "display": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 40
+                      },
+                      "source": {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "url",
+                              "document",
+                              "slate",
+                              "person",
+                              "computed",
+                              "none"
+                            ]
+                          },
+                          "ref": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 2000
+                          },
+                          "title": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 200
+                          },
+                          "from": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+                            },
+                            "minItems": 0,
+                            "maxItems": 12
+                          },
+                          "method": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 200
+                          }
+                        },
+                        "required": [
+                          "kind"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "status": {
+                        "type": "string",
+                        "enum": [
+                          "sourced",
+                          "computed",
+                          "unsourced"
+                        ]
+                      },
+                      "approved": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "text",
+                      "display",
+                      "source",
+                      "status"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "minItems": 0,
+                  "maxItems": 40
+                },
+                "sections": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z0-9_-]{1,64}$"
+                      },
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "stat",
+                          "bar",
+                          "ring",
+                          "segmented",
+                          "process",
+                          "timeline",
+                          "comparison",
+                          "funnel",
+                          "title",
+                          "callout",
+                          "legend",
+                          "footer",
+                          "hero"
+                        ]
+                      },
+                      "heading": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 80
+                      },
+                      "emphasis": {
+                        "type": "string",
+                        "enum": [
+                          "hero",
+                          "normal",
+                          "minor"
+                        ]
+                      },
+                      "data": {
+                        "type": "object"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "kind",
+                      "data"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "minItems": 1,
+                  "maxItems": 12
+                },
+                "variants": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "themeId": {
+                        "type": "string",
+                        "enum": [
+                          "editorial",
+                          "bold-navy",
+                          "friendly",
+                          "civic-serif"
+                        ]
+                      },
+                      "layout": {
+                        "type": "string",
+                        "enum": [
+                          "stack",
+                          "bands",
+                          "grid",
+                          "road"
+                        ]
+                      },
+                      "why": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 120
+                      }
+                    },
+                    "required": [
+                      "themeId",
+                      "layout"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "minItems": 0,
+                  "maxItems": 3
+                },
+                "lang": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 16
+                }
+              },
+              "required": [
+                "v",
+                "title",
+                "keyMessage",
+                "facts",
+                "sections"
+              ],
+              "additionalProperties": false,
+              "description": "A whole new content (instead of a patch)."
+            },
+            "instructions": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000,
+              "description": "The change in the person's words; the agent turns it into a patch."
+            },
+            "approve": {
+              "type": "array",
+              "maxItems": 40,
+              "items": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_-]{1,64}$"
+              },
+              "description": "Ids of unsourced facts the person said yes to (only ask them, never decide for them)."
+            },
+            "mode": {
+              "type": "string",
+              "enum": [
+                "save",
+                "preview"
+              ],
+              "default": "save",
+              "description": "save (the default) writes; preview returns what would change and saves nothing. The response says which happened."
+            },
+            "confirm": {
+              "type": "string",
+              "pattern": "^cf_[A-Za-z0-9]{24}$",
+              "description": "The confirmation id from a confirmation_required result, once the person agreed."
+            },
+            "idempotencyKey": {
+              "type": "string",
+              "pattern": "^[!-~]{1,128}$",
+              "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+            }
+          },
+          "required": [
+            "shareId"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "title": "Change an infographic",
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": true
         }
       }
     },
