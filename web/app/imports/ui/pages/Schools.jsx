@@ -120,7 +120,7 @@ export default function Schools() {
           <Typography component="li" variant="body2">No ads, anywhere a student can see.</Typography>
           <Typography component="li" variant="body2">We never sell student data or use it to build profiles.</Typography>
           <Typography component="li" variant="body2">We never use student content or data to train AI models.</Typography>
-          <Typography component="li" variant="body2">Students are never asked to buy anything.</Typography>
+          <Typography component="li" variant="body2">Slatebox is free. A student never has to pay to use it.</Typography>
           <Typography component="li" variant="body2">The school owns its data. We delete a student&apos;s data when the school asks.</Typography>
         </Box>
         <Typography {...body}>

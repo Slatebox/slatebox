@@ -6,9 +6,10 @@
 //   nothing waits on Google's "share finished" callback, which Google itself calls unreliable). It is
 //   offered only for a slate with a link a student can open (unlisted or public), and it carries that
 //   link and the slate's name, never who is sharing it.
-// - Sign-in asks Google and Microsoft for openid, email and profile only. Wider Google access
-//   (drive.file) is asked for only when a person connects Google on the Integrations page, through its
-//   own consent (enterprise/server/google/google.mjs), never at sign-in.
+// - Sign-in asks Google and Microsoft for openid, email and profile only. Wider Google access is asked
+//   for only when a person connects an integration, on that integration's own consent, never at
+//   sign-in: drive.file for Google Drive, Docs and Slides (enterprise/server/google/google.mjs), and
+//   each Google agent's or recipe's own scopes (enterprise/server/oauth.mjs, recipes/vendors/google).
 // - A school that has not approved Slatebox yet: Google's access_not_configured (accounts marked under
 //   18 in Google Workspace for Education, blocked until the admin configures the app) and
 //   admin_policy_enforced, and Microsoft's "needs admin approval" (AADSTS65001, 90094, 90095). Each
@@ -118,6 +119,9 @@ export function schoolRedirectFor(service, query = {}) {
   if (service === 'microsoft' && !q.code && typeof q.admin_consent === 'string') {
     return q.admin_consent.toLowerCase() === 'true' ? '/schools?approved=microsoft' : '/schools?problem=microsoft'
   }
+  // An admin who declines on the admin-consent page comes back with only an error: no code, and no
+  // state, since that request never came from Meteor's sign-in (which always sends one).
+  if (service === 'microsoft' && !q.code && !q.state && typeof q.error === 'string' && q.error) return '/schools?problem=microsoft'
   if (q.code) return null
   const problem = schoolSignInProblem(service, q)
   return problem ? `/schools?problem=${problem}` : null

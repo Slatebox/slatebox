@@ -132,6 +132,8 @@ test('/_oauth/<service> sends a school answer to /schools, and leaves sign-in (a
   assert.equal(schoolRedirectFor('google', { code: 'abc', state: 'x' }), null, 'a sign-in goes on to Meteor')
   assert.equal(schoolRedirectFor('microsoft', { code: 'abc', admin_consent: 'True' }), null)
   assert.equal(schoolRedirectFor('google', { error: 'access_denied' }), null, 'a cancel goes on to Meteor')
+  assert.equal(schoolRedirectFor('microsoft', { error: 'access_denied', error_description: 'The admin canceled the request' }), '/schools?problem=microsoft', 'an admin who declines admin consent (no state)')
+  assert.equal(schoolRedirectFor('microsoft', { error: 'access_denied', state: 'x' }), null, 'a Microsoft cancel goes on to Meteor')
   // the server hook: raw handlers (before Meteor's oauth), GET only, a fixed path, never the provider's words
   const hook = read('web/app/server/social-signin/school-answers.js')
   assert.match(hook, /WebApp\.rawHandlers\.use\(`\/_oauth\/\$\{service\}`/)
@@ -193,7 +195,7 @@ test('the /schools page is public, and the sign-in buttons point there', () => {
   assert.match(page, /13 and over/)
   assert.match(page, /No ads/)
   assert.match(page, /never use student content or data to train/)
-  assert.match(page, /never asked to buy anything/)
+  assert.match(page, /A student never has to pay to use it/)
   const buttons = read('web/app/imports/ui/social/SocialSignIn.jsx')
   assert.match(buttons, /to="\/schools"/)
 })

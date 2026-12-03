@@ -29,9 +29,10 @@ Slatebox works for classes today with school Google and Microsoft accounts, for 
 Continue with Google and Continue with Microsoft ask for `openid`, `email` and `profile` only: name,
 email address and profile picture. Nothing else is asked at sign-in, for students or anyone.
 
-Wider Google access is asked for only when a person connects Google on the Integrations page, on its
-own Google consent: `drive.file`, which reaches only files Slatebox made or the person picked. Students
-never see that consent unless they connect Google themselves.
+Wider Google access is asked for only when a person connects an integration, on that integration's
+own Google consent: `drive.file` for Google Drive, Docs and Slides (only files Slatebox made or the
+person picked), and a Google agent's or recipe's own scopes when someone connects one. Students never
+see those consents unless they connect an integration themselves.
 
 ## When the school has not approved Slatebox
 
