@@ -23,6 +23,7 @@ import {
   normalizeGenerationParentIds,
   shouldAttachGenerationOrphansToMain,
 } from './generation-response.mjs'
+import { SKIPPED_PICTURE_WORDS, skippedPictureLog, skippedPictureNotes } from './skipped-pictures.mjs'
 
 const pendingErrors = {}
 let queuePostProcessing = null
@@ -723,12 +724,25 @@ export default async function processConversation(aiOpts, skynet) {
         }
 
         // A note the model drew as raw SVG (templateDetails) is no longer drawn as a picture of it: infographics are
-        // made as real notes by infographics.create (server/infographics), so such a note is left out.
+        // made as real notes by infographics.create (server/infographics), so such a note is left out (said below).
         const addNote = !note.templateDetails
         if (addNote) {
           nodeDetails.add(n)
         }
       }
+    }
+    // Never silent: a picture left out is logged and said in the conversation.
+    const skipped = skippedPictureNotes(parsedResponse.notes).length
+    if (skipped) {
+      console.warn(skippedPictureLog(skipped, { kind: aiOpts.type ?? aiOpts.feature ?? null, conversation: aiOpts.id ?? null, shareId: aiOpts.shareId ?? null }))
+      await Messages.insertAsync({
+        author: `Slatebox AI`,
+        timestamp: new Date().valueOf(),
+        slateShareId: aiOpts.shareId,
+        userId: `ai`,
+        text: SKIPPED_PICTURE_WORDS,
+        type: CONSTANTS.messageTypes.chat,
+      })
     }
   }
 

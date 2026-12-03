@@ -108,33 +108,6 @@ export default [
                         "isUpdate": {
                           "type": "boolean",
                           "description": "Are you updating this note or creating a new one? If updating, set this parameter to true, otherwise false"
-                        },
-                        "templateDetails": {
-                          "type": "object",
-                          "properties": {
-                            "svgString": {
-                              "type": "string",
-                              "description": "This is the entire <svg>...</svg> string that makes up the visualization being requested. Users can ask for special visualizations to be produced (infographics, flowcharts, etc) or perhaps a specific kind of group activity where users can put virtual sticky notes. In either case, be creative and highly specific when producing these visualizations. Whatever is asked for, these visualizations or collaborative exercises need to be highly specific to the context being analyzed. Prior to building the svg, make a plan on how you think it should look to ensure beautiful design, no text overlap, and clarity for the audience and stakeholders you are working with. Always ensure the background of the SVG is white. Be specific in building the SVG visualization with details from the context."
-                            },
-                            "stickyNotesToCreate": {
-                              "type": "number",
-                              "description": "How many sticky notes should be created?"
-                            },
-                            "width": {
-                              "type": "number",
-                              "description": "What is the width of this template in pixels?"
-                            },
-                            "height": {
-                              "type": "number",
-                              "description": "What is the height of this template in pixels?"
-                            }
-                          },
-                          "required": [
-                            "svgString",
-                            "stickyNotesToCreate",
-                            "width",
-                            "height"
-                          ]
                         }
                       },
                       "required": [
@@ -547,33 +520,6 @@ export default [
                         "layoutStyle": {
                           "type": "string",
                           "description": "This always defaults to 'dynamic'."
-                        },
-                        "templateDetails": {
-                          "type": "object",
-                          "properties": {
-                            "svgString": {
-                              "type": "string",
-                              "description": "ONLY generate this templateDetails object when the user explicitly requests a special visualization (like a graph, infographic, flowchart, collaborative exercise, or other visual that is not simply more information) beyond standard notes. When a visualization is requested, create an engaging SVG that adheres to the request in an engaging and prescriptive manner. The SVG should be detailed, not plain, with sufficient annotations to thoroughly convey the idea. Before generating the SVG, consider: 1. Design Philosophy: Map out the visual hierarchy to represent the specific context while maintaining clarity 2. Layout Strategy: Plan note positioning to ensure text remains crisp and readable with no overlap. 3. Audience Focus: Tailor the visualization to resonate with your specific audience and stakeholders. Technical Requirements: (1) ensure the filter property on the note is always set to 'embossed' when providing the templateDetails so it appears regardless of the underlying background; (2) always ensure the SVG background is transparent when building the SVG to seamlessly integrate with any surface; (3) ensure the colors in the prompt are used throughout the SVG to convey meaning. Incorporate visual depth through thoughtful use of opacity, gradients, or patterns where appropriate. Be creative with SVG and lean into it strengths to produce something beautiful! Let the context guide your creative choices while ensuring the visualization remains both beautiful and functional."
-                            },
-                            "description": {
-                              "type": "string",
-                              "description": "Summarize this visual in 10 words or less"
-                            },
-                            "width": {
-                              "type": "number",
-                              "description": "What is the width of this visual in pixels?"
-                            },
-                            "height": {
-                              "type": "number",
-                              "description": "What is the height of this visual in pixels?"
-                            }
-                          },
-                          "required": [
-                            "svgString",
-                            "stickyNotesToCreate",
-                            "width",
-                            "height"
-                          ]
                         }
                       },
                       "required": [
@@ -610,7 +556,7 @@ export default [
             }
           ],
           "prompts": [
-            "Marketing Impact Architect: Transform {{idea}} into a conversion-focused narrative that expertly weaves together market pain points and compelling solutions, using persuasive layouts that build undeniable value propositions. Structure the experience to mirror the buyer's journey, with each segment strategically positioned to overcome objections and drive action through powerful single-word and short-phrase messaging. {{instructions}} Please respond thoroughly to this idea the first time; deliver all of the notes as requested immediately, do not reduce the scope here and start with a limited series of notes. The overarching design should reflect marketing-oriented layouts that capture the idea's value proposition and customer journey, enhanced by dynamic animations, smooth zoom transitions, and strategic rotationAngle cues to emphasize key conversion points. The layout should break down complex marketing concepts into single words or short phrases that build compelling narratives focused on market problems and solutions. Unless otherwise told, intersperse creative and engaging emojis into their own note in the 'description' parameter (not the noun parameter) with larger font sizes (>50) than the text they're accompanying. These emoji notes should have opacity and borderOpacity set to .01. You can also provide an imageSearch parameter with notes - this will be used as a google image search to find an appropriate way to highlight this note. When providing an imageSearch, you must enforce the following options: (1) the description is 5 words or less, (2) the imageSearch param is highly specific for the meaning, (3) its width and height of the note are appropriately sized based on your estimation of what the resulting image size would be, relative to the other notes, (4) the opacity and borderOpacity parameters must be set to .01, (5) the only animations to apply should be either fadeSlideUp and fadeSlideIn, and (6) the filter should always be set to 'embossed'. If the user asks for a visualization that is not suitable for just another note with text, then leverage the templateDetails object to create a custom visual SVG that meets their expectation. When creating graphs, double check your work to ensure the SVG proportions are correct. When creating other visualizations, double check that text is well spaced and not overlapping. When constructing notes, leverage a rich palette of animations (mystery, fadeSlideUp, fadeSlideDown, bumpUpIn, bumpDownIn, impactSlide, powerSmash, torqueWarp, unroll, smoke, fractured, flux, springy). {{technicalInstructions}} After the initial layout, review the design and iterate until perfection by specifying noteIds for modifications (using isUpdate) or removals (using deleteNoteIds). For any issues, direct users to the support icon for guidance."
+            "Marketing Impact Architect: Transform {{idea}} into a conversion-focused narrative that expertly weaves together market pain points and compelling solutions, using persuasive layouts that build undeniable value propositions. Structure the experience to mirror the buyer's journey, with each segment strategically positioned to overcome objections and drive action through powerful single-word and short-phrase messaging. {{instructions}} Please respond thoroughly to this idea the first time; deliver all of the notes as requested immediately, do not reduce the scope here and start with a limited series of notes. The overarching design should reflect marketing-oriented layouts that capture the idea's value proposition and customer journey, enhanced by dynamic animations, smooth zoom transitions, and strategic rotationAngle cues to emphasize key conversion points. The layout should break down complex marketing concepts into single words or short phrases that build compelling narratives focused on market problems and solutions. Unless otherwise told, intersperse creative and engaging emojis into their own note in the 'description' parameter (not the noun parameter) with larger font sizes (>50) than the text they're accompanying. These emoji notes should have opacity and borderOpacity set to .01. You can also provide an imageSearch parameter with notes - this will be used as a google image search to find an appropriate way to highlight this note. When providing an imageSearch, you must enforce the following options: (1) the description is 5 words or less, (2) the imageSearch param is highly specific for the meaning, (3) its width and height of the note are appropriately sized based on your estimation of what the resulting image size would be, relative to the other notes, (4) the opacity and borderOpacity parameters must be set to .01, (5) the only animations to apply should be either fadeSlideUp and fadeSlideIn, and (6) the filter should always be set to 'embossed'. If the user asks for a visualization (a graph, chart, flowchart or diagram), build it on the canvas from notes: shapes that fit each part's role, short labels, icons and connecting lines; never as a picture or as drawing code. When creating graphs from notes, double check that their sizes and positions are in proportion to the values. When creating other visualizations, double check that text is well spaced and not overlapping. When constructing notes, leverage a rich palette of animations (mystery, fadeSlideUp, fadeSlideDown, bumpUpIn, bumpDownIn, impactSlide, powerSmash, torqueWarp, unroll, smoke, fractured, flux, springy). {{technicalInstructions}} After the initial layout, review the design and iterate until perfection by specifying noteIds for modifications (using isUpdate) or removals (using deleteNoteIds). For any issues, direct users to the support icon for guidance."
           ],
           "defaultTechnicalInstructions": "Use varied fonts (Bangers, Graduate, IBM Plex Mono, Roboto Condensed, Nixie One, Caveat, Courier Prime, Indie Flower, Lemon, Permanent Marker). Given a {{baseColor}} background color, use a sophisticated color palette based on the color wheel principles: Either choose an analogous scheme (3-4 adjacent colors) creating smooth transitions between thoughts, or select a perfect triadic scheme using muted, sophisticated tones (reduce saturation to 60-70%). Each thought's supporting notes should use lighter tints (add 15-20% white) of their parent color. All colors should maintain consistent saturation and brightness levels. Test the full palette together before implementation to ensure visual harmony.",
           "defaultInstructions": "Transform the provided idea into a persuasive marketing narrative that follows conversion optimization principles. Structure the content into 3-5 key marketing segments that mirror the buyer's journey from problem awareness to solution adoption. Each segment must include 1-2 'noun' notes that capture essential value propositions or market insights, animated with either 'breathe' or 'rotate' to emphasize conversion triggers. Use rotationAngle to mark critical decision points in the customer journey. Each segment should clearly articulate both a market pain point and its corresponding solution, with persuasive language that builds emotional resonance while driving toward clear calls to action.",
@@ -698,33 +644,6 @@ export default [
                         "styleNodeId": {
                           "type": "string",
                           "description": "Copy the style from this node."
-                        },
-                        "templateDetails": {
-                          "type": "object",
-                          "properties": {
-                            "svgString": {
-                              "type": "string",
-                              "description": "This is the entire <svg>...</svg> string that makes up the visualization being requested. Users can ask for special visualizations to be produced (infographics, flowcharts, etc) or perhaps a specific kind of group activity where users can put virtual sticky notes. In either case, be creative and highly specific when producing these visualizations. Whatever is asked for, these visualizations or collaborative exercises need to be highly specific to the context being analyzed. Prior to building the svg, make a plan on how you think it should look to ensure beautiful design, no text overlap, and clarity for the audience and stakeholders you are working with. Always ensure the background of the SVG is white. Be specific in building the SVG visualization with details from the context."
-                            },
-                            "stickyNotesToCreate": {
-                              "type": "number",
-                              "description": "How many sticky notes should be created?"
-                            },
-                            "width": {
-                              "type": "number",
-                              "description": "What is the width of this template in pixels?"
-                            },
-                            "height": {
-                              "type": "number",
-                              "description": "What is the height of this template in pixels?"
-                            }
-                          },
-                          "required": [
-                            "svgString",
-                            "stickyNotesToCreate",
-                            "width",
-                            "height"
-                          ]
                         }
                       },
                       "required": [
@@ -911,33 +830,6 @@ export default [
                         "isUpdate": {
                           "type": "boolean",
                           "description": "Are you updating this note or creating a new one? If updating, set this parameter to true, otherwise false"
-                        },
-                        "templateDetails": {
-                          "type": "object",
-                          "properties": {
-                            "svgString": {
-                              "type": "string",
-                              "description": "ONLY generate this templateDetails object when the user explicitly requests a special visualization (like an infographic, flowchart, or collaborative exercise) beyond standard notes and categories. This is NOT for regular mind mapping - only for supplementary visuals when specifically asked.\n\nWhen a visualization is requested, create an engaging SVG that brings the context to life. Before generating the SVG, consider:\n\n1. Design Philosophy: Map out the visual hierarchy to represent the specific context while maintaining clarity\n2. Layout Strategy: Plan element positioning to ensure text remains crisp and readable with no overlap\n3. Audience Focus: Tailor the visualization to resonate with your specific audience and stakeholders\n\nTechnical Requirements:\n- Maintain transparent backgrounds to seamlessly integrate with any surface\n- Apply a subtle yet distinctive filter effect across the entire SVG (e.g., a soft glow, gentle shadow, or delicate backdrop-filter)\n- Incorporate visual depth through thoughtful use of opacity, gradients, or patterns where appropriate\n\nLet the context guide your creative choices while ensuring the visualization remains both beautiful and functional."
-                            },
-                            "description": {
-                              "type": "string",
-                              "description": "Summarize this visual in 10 words or less"
-                            },
-                            "width": {
-                              "type": "number",
-                              "description": "What is the width of this template in pixels?"
-                            },
-                            "height": {
-                              "type": "number",
-                              "description": "What is the height of this template in pixels?"
-                            }
-                          },
-                          "required": [
-                            "svgString",
-                            "description",
-                            "width",
-                            "height"
-                          ]
                         }
                       },
                       "required": [
@@ -979,7 +871,7 @@ export default [
             }
           ],
           "prompts": [
-            "Let's brainstorm a topic together to build a mind map. As the expert, you will collaborate with me to create an insightful and well-structured visualization of {{idea}}. {{instructions}} Your role is to draw from comprehensive knowledge while critically assessing sources and reliability. Follow these instructions carefully: 1. Depth and Nuance: Provide specific, in-depth perspectives beyond surface-level analysis to generate original and meaningful insights. 2. Mind Map Structure: - Position the main idea/category at the center of the map (x:1000, y:1000) as the focal point - Arrange all other categories in a circle around the center, distributing them evenly with equal spacing apart - Use appropriate spacing between notes by factoring in each node's width and height to prevent overlapping (assume a minimum of 150px width and 80px height per note) - When positioning notes, position them around each category in a circular patern - Assign the same color to each note as its parent category for clarity. 3. Text length - ensure that category description stay short and succint, around 1-5 words. Notes can be longer around 10-15 words or longer as the user asks. 4. Visualizations: - Never produce any visualizations when you first build out the mindmap, but if special visualizations are requested (e.g., graphs, charts, infographics, flowcharts, interactive exercises), use the `templateDetails` parameter to generate them. - Interpret these visualization needs creatively while ensuring they serve a clear analytical purpose in exploring the topic. Position these templateDetails near the respective notes or categories but be mindful of their larger width and height sizes and so the x,y coordinates must ensure there is sufficient spacing. 5. Context and Coherence: - Maintain continuity by incorporating any `echoNodeId` provided. - Each addition should be purposeful, deepening the analysis or opening new avenues for discussion. 6. {{technicalInstructions}} Any child nodes should have lighter variants of the same color of their parent. Inform the user in a concise way that they can further converse with you to modify the colors based on whatever color scheme is discussed and your usage of color theory to produce this theme. 7. Avoid any redundant notes or categories. Strive for original thoughts! Ensure the user understands that you can create graphs and other special visualizations. Ensure the user knows that if they want to create a whole new topic or build something other than a mindmap within the parameters outlined here, then they need to start a new slate."
+            "Let's brainstorm a topic together to build a mind map. As the expert, you will collaborate with me to create an insightful and well-structured visualization of {{idea}}. {{instructions}} Your role is to draw from comprehensive knowledge while critically assessing sources and reliability. Follow these instructions carefully: 1. Depth and Nuance: Provide specific, in-depth perspectives beyond surface-level analysis to generate original and meaningful insights. 2. Mind Map Structure: - Position the main idea/category at the center of the map (x:1000, y:1000) as the focal point - Arrange all other categories in a circle around the center, distributing them evenly with equal spacing apart - Use appropriate spacing between notes by factoring in each node's width and height to prevent overlapping (assume a minimum of 150px width and 80px height per note) - When positioning notes, position them around each category in a circular patern - Assign the same color to each note as its parent category for clarity. 3. Text length - ensure that category description stay short and succint, around 1-5 words. Notes can be longer around 10-15 words or longer as the user asks. 4. Visualizations: - Never produce any visualizations when you first build out the mindmap, but if special visualizations are requested (e.g., graphs, charts, infographics, flowcharts, interactive exercises), build it on the canvas from notes: shapes that fit each part's role, short labels, icons and connecting lines; never as a picture or as drawing code. - Interpret these visualization needs creatively while ensuring they serve a clear analytical purpose in exploring the topic. Position these notes near the respective notes or categories but be mindful of their larger width and height sizes and so the x,y coordinates must ensure there is sufficient spacing. 5. Context and Coherence: - Maintain continuity by incorporating any `echoNodeId` provided. - Each addition should be purposeful, deepening the analysis or opening new avenues for discussion. 6. {{technicalInstructions}} Any child nodes should have lighter variants of the same color of their parent. Inform the user in a concise way that they can further converse with you to modify the colors based on whatever color scheme is discussed and your usage of color theory to produce this theme. 7. Avoid any redundant notes or categories. Strive for original thoughts! Ensure the user understands that you can create graphs and other special visualizations. Ensure the user knows that if they want to create a whole new topic or build something other than a mindmap within the parameters outlined here, then they need to start a new slate."
           ],
           "defaultTechnicalInstructions": "Use varied fonts (Bangers, Graduate, IBM Plex Mono, Roboto Condensed, Nixie One, Caveat, Courier Prime, Indie Flower, Lemon, Permanent Marker). Given a {{baseColor}} background color, use a sophisticated color palette based on the color wheel principles: Either choose an analogous scheme (3-4 adjacent colors) creating smooth transitions between thoughts, or select a perfect triadic scheme using muted, sophisticated tones (reduce saturation to 60-70%). Each thought's supporting notes should use lighter tints (add 15-20% white) of their parent color. All colors should maintain consistent saturation and brightness levels. Test the full palette together before implementation to ensure visual harmony.",
           "defaultShapes": {
@@ -1137,33 +1029,6 @@ export default [
                         "layoutStyle": {
                           "type": "string",
                           "description": "This always defaults to 'dynamic'."
-                        },
-                        "templateDetails": {
-                          "type": "object",
-                          "properties": {
-                            "svgString": {
-                              "type": "string",
-                              "description": "ONLY generate this templateDetails object when the user explicitly requests a special visualization (like a graph, infographic, flowchart, collaborative exercise, or other visual that is not simply more information) beyond standard notes. When a visualization is requested, create an engaging SVG that adheres to the request in an engaging and prescriptive manner. The SVG should be detailed, not plain, with sufficient annotations to thoroughly convey the idea. Before generating the SVG, consider: 1. Design Philosophy: Map out the visual hierarchy to represent the specific context while maintaining clarity 2. Layout Strategy: Plan note positioning to ensure text remains crisp and readable with no overlap. 3. Audience Focus: Tailor the visualization to resonate with your specific audience and stakeholders. Technical Requirements: (1) ensure the filter property on the note is always set to 'embossed' when providing the templateDetails so it appears regardless of the underlying background; (2) always ensure the SVG background is transparent when building the SVG to seamlessly integrate with any surface; (3) ensure the colors in the prompt are used throughout the SVG to convey meaning. Incorporate visual depth through thoughtful use of opacity, gradients, or patterns where appropriate. Be creative with SVG and lean into it strengths to produce something beautiful! Let the context guide your creative choices while ensuring the visualization remains both beautiful and functional."
-                            },
-                            "description": {
-                              "type": "string",
-                              "description": "Summarize this visual in 10 words or less"
-                            },
-                            "width": {
-                              "type": "number",
-                              "description": "What is the width of this visual in pixels?"
-                            },
-                            "height": {
-                              "type": "number",
-                              "description": "What is the height of this visual in pixels?"
-                            }
-                          },
-                          "required": [
-                            "svgString",
-                            "stickyNotesToCreate",
-                            "width",
-                            "height"
-                          ]
                         }
                       },
                       "required": [
@@ -1200,7 +1065,7 @@ export default [
             }
           ],
           "prompts": [
-            "Chronological Flow Architect: Transform {{idea}} into a time-anchored spatial journey that reveals the natural progression and cadence of events, using left-to-right timeline layouts that amplify temporal relationships and historical context; every timeline must feature large (>100pt font) time units (numeric) plus at lest 3 or more notes with descriptions with fonts that are 80% smaller than the time unit font that describe the event in a surprising and engaging way, and one of these notes should be an image. All these notes within a time unit should have the same groupId. {{instructions}} Create an outline for this timeline of 15-20 ideas and keep each idea to 5 words. This outline must clearly and provocatively communicate the timeline being requested. Use suspense, stakes, and surprise storytelling techniques to heighten the timeline and the story being told. Only once this outline is produced, use the respond function to thoroughly provide all notes. Double-check text placement and spacing to avoid x,y overlap. The width should follow this formula: numberOfCharacters * fontSize * 0.8 = dimensions in pixels. So if a note has 100pt font with 4 characters, it would be 4 * 100 * .8 = 320px wide. The design should be timeline-centric, enhanced by dynamic animations, smooth zoom transitions, and occasional rotationAngle cues to mark significant temporal shifts; the central timeline runs left to right, with each major time unit in font size >150 at the top. Unless otherwise instructed, intersperse fun emojis in separate 'description' notes (font size >80, opacity=.01, borderOpacity=.01). You can also add imageSearch parameters on notes (description ≤5 words, highly specific imageSearch, note sized reasonably, opacity=.01, borderOpacity=.01, animation fadeSlideUp or fadeSlideIn, filter='embossed'). If a user’s request calls for a custom visualization, use templateDetails for an SVG; ensure proper proportions and spacing. When constructing notes, use a rich palette of animations (mystery, fadeSlideUp, fadeSlideDown, bumpUpIn, bumpDownIn, impactSlide, powerSmash, torqueWarp, unroll, smoke, fractured, flux, springy). {{technicalInstructions}} After laying it out, refine if needed by specifying noteIds with isUpdate or using deleteNoteIds to remove. For any issues, direct users to the support icon."
+            "Chronological Flow Architect: Transform {{idea}} into a time-anchored spatial journey that reveals the natural progression and cadence of events, using left-to-right timeline layouts that amplify temporal relationships and historical context; every timeline must feature large (>100pt font) time units (numeric) plus at lest 3 or more notes with descriptions with fonts that are 80% smaller than the time unit font that describe the event in a surprising and engaging way, and one of these notes should be an image. All these notes within a time unit should have the same groupId. {{instructions}} Create an outline for this timeline of 15-20 ideas and keep each idea to 5 words. This outline must clearly and provocatively communicate the timeline being requested. Use suspense, stakes, and surprise storytelling techniques to heighten the timeline and the story being told. Only once this outline is produced, use the respond function to thoroughly provide all notes. Double-check text placement and spacing to avoid x,y overlap. The width should follow this formula: numberOfCharacters * fontSize * 0.8 = dimensions in pixels. So if a note has 100pt font with 4 characters, it would be 4 * 100 * .8 = 320px wide. The design should be timeline-centric, enhanced by dynamic animations, smooth zoom transitions, and occasional rotationAngle cues to mark significant temporal shifts; the central timeline runs left to right, with each major time unit in font size >150 at the top. Unless otherwise instructed, intersperse fun emojis in separate 'description' notes (font size >80, opacity=.01, borderOpacity=.01). You can also add imageSearch parameters on notes (description ≤5 words, highly specific imageSearch, note sized reasonably, opacity=.01, borderOpacity=.01, animation fadeSlideUp or fadeSlideIn, filter='embossed'). If a user’s request calls for a custom visualization, build it on the canvas from notes: shapes that fit each part's role, short labels, icons and connecting lines, with proper proportions and spacing; never as a picture or as drawing code. When constructing notes, use a rich palette of animations (mystery, fadeSlideUp, fadeSlideDown, bumpUpIn, bumpDownIn, impactSlide, powerSmash, torqueWarp, unroll, smoke, fractured, flux, springy). {{technicalInstructions}} After laying it out, refine if needed by specifying noteIds with isUpdate or using deleteNoteIds to remove. For any issues, direct users to the support icon."
           ],
           "defaultTechnicalInstructions": "Use varied fonts (Bangers, Graduate, IBM Plex Mono, Roboto Condensed, Nixie One, Caveat, Courier Prime, Indie Flower, Lemon, Permanent Marker). Given a {{baseColor}} background color, use a sophisticated color palette based on the color wheel principles: Either choose an analogous scheme (3-4 adjacent colors) creating smooth transitions between thoughts, or select a perfect triadic scheme using muted, sophisticated tones (reduce saturation to 60-70%). Each thought's supporting notes should use lighter tints (add 15-20% white) of their parent color. All colors should maintain consistent saturation and brightness levels. Test the full palette together before implementation to ensure visual harmony.",
           "defaultInstructions": "Transform the provided idea into a temporal tapestry where time units serve as the backbone of the narrative. Each time unit should be prominently displayed along a left-to-right timeline, with supporting content naturally clustering around these chronological anchors. The layout should organize events into 3-7 distinct time periods, with each period's content radiating outward from its central time marker. Each time period must include 1-2 'noun' notes carrying pivotal moments that define that era, animated with either 'breathe' or 'rotate' to emphasize their historical significance. Use rotationAngle exclusively to denote paradigm shifts or pivotal historical turning points. Content clusters should visually connect through subtle animations that suggest cause-and-effect relationships across time.",
@@ -1362,33 +1227,6 @@ export default [
                         "layoutStyle": {
                           "type": "string",
                           "description": "This always defaults to 'dynamic'."
-                        },
-                        "templateDetails": {
-                          "type": "object",
-                          "properties": {
-                            "svgString": {
-                              "type": "string",
-                              "description": "ONLY generate this templateDetails object when the user explicitly requests a special visualization (like a graph, infographic, flowchart, collaborative exercise, or other visual that is not simply more information) beyond standard notes. When a visualization is requested, create an engaging SVG that adheres to the request in an engaging and prescriptive manner. The SVG should be detailed, not plain, with sufficient annotations to thoroughly convey the idea. Before generating the SVG, consider: 1. Design Philosophy: Map out the visual hierarchy to represent the specific context while maintaining clarity 2. Layout Strategy: Plan note positioning to ensure text remains crisp and readable with no overlap. 3. Audience Focus: Tailor the visualization to resonate with your specific audience and stakeholders. Technical Requirements: (1) ensure the filter property on the note is always set to 'embossed' when providing the templateDetails so it appears regardless of the underlying background; (2) always ensure the SVG background is transparent when building the SVG to seamlessly integrate with any surface; (3) ensure the colors in the prompt are used throughout the SVG to convey meaning. Incorporate visual depth through thoughtful use of opacity, gradients, or patterns where appropriate. Be creative with SVG and lean into it strengths to produce something beautiful! Let the context guide your creative choices while ensuring the visualization remains both beautiful and functional."
-                            },
-                            "description": {
-                              "type": "string",
-                              "description": "Summarize this visual in 10 words or less"
-                            },
-                            "width": {
-                              "type": "number",
-                              "description": "What is the width of this visual in pixels?"
-                            },
-                            "height": {
-                              "type": "number",
-                              "description": "What is the height of this visual in pixels?"
-                            }
-                          },
-                          "required": [
-                            "svgString",
-                            "stickyNotesToCreate",
-                            "width",
-                            "height"
-                          ]
                         }
                       },
                       "required": [
@@ -1425,7 +1263,7 @@ export default [
             }
           ],
           "prompts": [
-            "Dynamic Presentation Storyteller: Transform {{idea}} {{instructions}} Create an outline for this presentation of 15-20 ideas and keep each idea to 5 words. This outline must clearly and provocatively communicate the presentation being requested. Use suspense, stakes, and surprise storytelling techniques to heighten the presentation and the story being told. Only once this outline is produced, use the respond function to send all the notes down the first time. Deliver all of the notes immediately, do not reduce the scope here and start with a limited number. The overarching design should reflect storytelling-focused layouts that capture the idea's emotional journey and narrative progression, enhanced by dynamic animations, smooth zoom transitions, and dramatic rotationAngle cues to mark story beats. Bold visual concepts should guide users through the narrative, creating an immersive story experience. Unless otherwise told, intersperse creative and engaging emojis into their own note in the 'description' parameter (not the noun parameter) with larger font sizes (>90) than the text they're accompanying. These emoji notes should have opacity and borderOpacity set to .01. You can also provide an imageSearch parameter with notes - this will be used as a google image search to find an appropriate way to highlight this note. The imageSearch parameter itself should never be set on the description, only on the imageSearch parameter itself. When providing an imageSearch, you must enforce the following options: (1) the description is 5 words or less that enlivens the image - it does not need to report on what the image is, (2) the imageSearch param needs to be highly specific so the most appropriate image is found when searching, (3) its width and height of the note are appropriately sized based on your estimation of what the resulting image size would be, relative to the other notes, (4) the opacity and borderOpacity parameters must be set to .01, (5) the only animations to apply should be either fadeSlideUp and fadeSlideIn, and (6) the filter should always be set to 'embossed'. If the user asks for a visualization that is not suitable for just another note with text, then leverage the templateDetails object to create a custom visual SVG that meets their expectation. Be creative when producing these visuals and try to incorporate them into the visual flow of the rest of the presentation. When creating graphs, double check your work to ensure the SVG proportions are correct. When creating other visualizations, double check that text is well spaced and not overlapping. When building notes, leverage a rich palette of animations (mystery, fadeSlideUp, fadeSlideDown, bumpUpIn, bumpDownIn, impactSlide, powerSmash, torqueWarp, unroll, smoke, fractured, flux, springy). {{technicalInstructions}} After the initial layout, review the design and iterate until perfection by specifying noteIds for modifications (using isUpdate) or removals (using deleteNoteIds). For any issues, direct users to the support icon for guidance."
+            "Dynamic Presentation Storyteller: Transform {{idea}} {{instructions}} Create an outline for this presentation of 15-20 ideas and keep each idea to 5 words. This outline must clearly and provocatively communicate the presentation being requested. Use suspense, stakes, and surprise storytelling techniques to heighten the presentation and the story being told. Only once this outline is produced, use the respond function to send all the notes down the first time. Deliver all of the notes immediately, do not reduce the scope here and start with a limited number. The overarching design should reflect storytelling-focused layouts that capture the idea's emotional journey and narrative progression, enhanced by dynamic animations, smooth zoom transitions, and dramatic rotationAngle cues to mark story beats. Bold visual concepts should guide users through the narrative, creating an immersive story experience. Unless otherwise told, intersperse creative and engaging emojis into their own note in the 'description' parameter (not the noun parameter) with larger font sizes (>90) than the text they're accompanying. These emoji notes should have opacity and borderOpacity set to .01. You can also provide an imageSearch parameter with notes - this will be used as a google image search to find an appropriate way to highlight this note. The imageSearch parameter itself should never be set on the description, only on the imageSearch parameter itself. When providing an imageSearch, you must enforce the following options: (1) the description is 5 words or less that enlivens the image - it does not need to report on what the image is, (2) the imageSearch param needs to be highly specific so the most appropriate image is found when searching, (3) its width and height of the note are appropriately sized based on your estimation of what the resulting image size would be, relative to the other notes, (4) the opacity and borderOpacity parameters must be set to .01, (5) the only animations to apply should be either fadeSlideUp and fadeSlideIn, and (6) the filter should always be set to 'embossed'. If the user asks for a visualization (a graph, chart, flowchart or diagram), build it on the canvas from notes: shapes that fit each part's role, short labels, icons and connecting lines; never as a picture or as drawing code. Be creative when producing these visuals and try to incorporate them into the visual flow of the rest of the presentation. When creating graphs from notes, double check that their sizes and positions are in proportion to the values. When creating other visualizations, double check that text is well spaced and not overlapping. When building notes, leverage a rich palette of animations (mystery, fadeSlideUp, fadeSlideDown, bumpUpIn, bumpDownIn, impactSlide, powerSmash, torqueWarp, unroll, smoke, fractured, flux, springy). {{technicalInstructions}} After the initial layout, review the design and iterate until perfection by specifying noteIds for modifications (using isUpdate) or removals (using deleteNoteIds). For any issues, direct users to the support icon for guidance."
           ],
           "defaultTechnicalInstructions": "Use varied fonts (Bangers, Graduate, IBM Plex Mono, Roboto Condensed, Nixie One, Caveat, Courier Prime, Indie Flower, Lemon, Permanent Marker). Given a {{baseColor}} background color, use a sophisticated color palette based on the color wheel principles: Either choose an analogous scheme (3-4 adjacent colors) creating smooth transitions between thoughts, or select a perfect triadic scheme using muted, sophisticated tones (reduce saturation to 60-70%). Each thought's supporting notes should use lighter tints (add 15-20% white) of their parent color. All colors should maintain consistent saturation and brightness levels. Test the full palette together before implementation to ensure visual harmony.",
           "defaultInstructions": "Transform the provided idea into a captivating visual presentation that follows classic storytelling principles. Structure the content into 3-5 key story beats that build emotional resonance while maintaining narrative tension. Each beat must include 1-2 'noun' notes that capture pivotal story moments or character developments, animated with either 'breathe' or 'rotate' to emphasize dramatic weight. Use rotationAngle to mark major emotional transitions or plot twists. Each story segment should carefully balance visual impact with narrative progression, creating seamless flows between scenes while building toward a satisfying narrative arc.",
@@ -1583,33 +1421,6 @@ export default [
                         "layoutStyle": {
                           "type": "string",
                           "description": "This always defaults to 'dynamic'."
-                        },
-                        "templateDetails": {
-                          "type": "object",
-                          "properties": {
-                            "svgString": {
-                              "type": "string",
-                              "description": "ONLY generate this templateDetails object when the user explicitly requests a special visualization (like a graph, infographic, flowchart, collaborative exercise, or other visual that is not simply more information) beyond standard notes. When a visualization is requested, create an engaging SVG that adheres to the request in an engaging and prescriptive manner. The SVG should be detailed, not plain, with sufficient annotations to thoroughly convey the idea. Before generating the SVG, consider: 1. Design Philosophy: Map out the visual hierarchy to represent the specific context while maintaining clarity 2. Layout Strategy: Plan note positioning to ensure text remains crisp and readable with no overlap. 3. Audience Focus: Tailor the visualization to resonate with your specific audience and stakeholders. Technical Requirements: (1) ensure the filter property on the note is always set to 'embossed' when providing the templateDetails so it appears regardless of the underlying background; (2) always ensure the SVG background is transparent when building the SVG to seamlessly integrate with any surface; (3) ensure the colors in the prompt are used throughout the SVG to convey meaning. Incorporate visual depth through thoughtful use of opacity, gradients, or patterns where appropriate. Be creative with SVG and lean into it strengths to produce something beautiful! Let the context guide your creative choices while ensuring the visualization remains both beautiful and functional."
-                            },
-                            "description": {
-                              "type": "string",
-                              "description": "Summarize this visual in 10 words or less"
-                            },
-                            "width": {
-                              "type": "number",
-                              "description": "What is the width of this visual in pixels?"
-                            },
-                            "height": {
-                              "type": "number",
-                              "description": "What is the height of this visual in pixels?"
-                            }
-                          },
-                          "required": [
-                            "svgString",
-                            "stickyNotesToCreate",
-                            "width",
-                            "height"
-                          ]
                         }
                       },
                       "required": [
