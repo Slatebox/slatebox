@@ -54,7 +54,7 @@ async function member(label) {
   await page.evaluate(() => { for (const key of Object.keys(localStorage)) if (/meteor/i.test(key)) localStorage.removeItem(key) })
   const email = `archjoin-${label}-${tag()}@example.com`
   const password = randomBytes(18).toString('base64url')
-  await page.evaluate(({ e, p }) => new Promise((resolve, reject) => window.Accounts.createUser({ email: e, password: p, profile: { firstName: 'Probe', lastName: label } }, (err) => (err ? reject(err) : resolve()))), { e: email, p: password })
+  await page.evaluate(({ e, p, l }) => new Promise((resolve, reject) => window.Accounts.createUser({ email: e, password: p, profile: { firstName: 'Probe', lastName: l } }, (err) => (err ? reject(err) : resolve()))), { e: email, p: password, l: label })
   await page.waitForFunction(() => Boolean(window.Meteor.userId()), null, { timeout: 30000 })
   return { context, page, email }
 }

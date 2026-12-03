@@ -29,10 +29,17 @@ async function newSlate(page) {
   return shareIdOf(page.url())
 }
 
+// Seeds a note through the page's own engine on that slate (slates.applyOperations is an API/exec action, not a
+// Meteor method a page can call), then waits until the server holds it. The engine keeps the id it is given; if it
+// ever chose its own, ids[] maps the spec's name to it.
+const ids = {}
 async function addLinkedNote(page, shareId, { id, text, x, y, link }) {
-  const plan = { message: 'Nested slates spec', operations: [{ kind: 'add_nodes', count: 1, ids: [id], text, x, y, width: 220, height: 120, style: { link } }] }
-  const out = await page.evaluate((args) => window.Meteor.callAsync('slates.applyOperations', args).then((v) => v, (e) => ({ failed: e.error || e.message })), { shareId, plan, mode: 'save' })
-  expect(out?.failed, JSON.stringify(out)).toBeUndefined()
+  if (!page.url().endsWith(`/canvas/${shareId}`)) await page.goto(`${ORIGIN}/canvas/${shareId}`)
+  await page.waitForFunction(() => Boolean(window.slate?.v2?.addNode) && Boolean(window.Meteor?.userId()), null, { timeout: 90000 })
+  const before = await page.evaluate((key) => window.Meteor.callAsync('slates.get', { shareId: key }).then((v) => v?.slateBase?.nodes?.length ?? 0), shareId)
+  ids[id] = await page.evaluate((o) => window.slate.v2.addNode({ id: o.id, text: o.text, x: o.x, y: o.y, width: 220, height: 120,
+    ...(o.link ? { link: { show: true, type: 'url', data: o.link } } : {}) }).options.id, { id, text, x, y, link })
+  await expect.poll(() => page.evaluate((key) => window.Meteor.callAsync('slates.get', { shareId: key }).then((v) => v?.slateBase?.nodes?.length ?? 0), shareId), { timeout: 30000 }).toBeGreaterThan(before)
 }
 
 async function openCanvas(page, shareId) {
@@ -42,7 +49,7 @@ async function openCanvas(page, shareId) {
   await page.getByRole('button', { name: 'Got it' }).click({ timeout: 2000 }).catch(() => {})
 }
 
-const note = (page, id) => page.locator(`svg [data-node-id="${id}"]`)
+const note = (page, id) => page.locator(`svg [data-node-id="${ids[id] || id}"]`)
 
 test('linked slates open in place, the trail goes back, and what you may not open is never named', async ({ browser }) => {
   // the other guest's slate first (a slate the first guest may not open)
@@ -118,6 +125,17 @@ test('linked slates open in place, the trail goes back, and what you may not ope
 
   // Alt+↑ twice: back to L1, the note you came through lights once
   await page.waitForFunction(() => document.querySelectorAll('svg [data-node-id]').length > 0, null, { timeout: 90000 })
+  // an ordinary note (no slate link): plain Enter still edits it, nothing opens
+  const plain = await note(page, 'n-l3-note').boundingBox()
+  await page.mouse.click(plain.x + 30, plain.y + 20)
+  await expect.poll(() => page.evaluate((nid) => window.slate.v2.getSelectedNodes().map((n) => n.options.id).includes(nid), ids['n-l3-note'] || 'n-l3-note'), { timeout: 10000 }).toBe(true)
+  await page.keyboard.press('Enter')
+  await expect.poll(() => page.evaluate(() => Boolean(document.activeElement?.isContentEditable && document.activeElement.classList.contains('sb-inline-editor'))), { timeout: 10000 }).toBe(true)
+  expect(page.url()).toBe(at(l3))
+  await page.keyboard.press('Escape')
+  await page.waitForTimeout(300)
+  await page.keyboard.press('Escape')
+  await page.waitForTimeout(300)
   await page.keyboard.press('Alt+ArrowUp')
   await page.waitForURL(at(l2), { timeout: 30000 })
   await page.waitForFunction(() => document.querySelectorAll('svg [data-node-id]').length > 0, null, { timeout: 90000 })

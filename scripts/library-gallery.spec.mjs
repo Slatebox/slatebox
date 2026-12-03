@@ -61,7 +61,8 @@ test('a visitor browses, filters and adds a smart component to a new slate, as a
   // Filter by kind and category: the URL keeps them.
   await page.getByRole('tab', { name: 'Slates' }).click()
   await expect(page).toHaveURL(/kind=slate/)
-  await expect(page.locator('[data-library-card]').first()).toBeVisible()
+  // the list swaps from the components it showed: wait until every card is a slate before reading them
+  await expect.poll(() => page.locator('[data-library-card]').evaluateAll((cards) => cards.length > 0 && cards.every((card) => [...card.querySelectorAll('*')].some((n) => n.childElementCount === 0 && n.textContent.trim() === 'Slate'))), { timeout: 30000 }).toBe(true)
   for (const card of await page.locator('[data-library-card]').all()) await expect(card.getByText('Slate', { exact: true })).toBeVisible()
   await page.getByRole('tab', { name: 'Smart components' }).click()
   await page.getByRole('group', { name: 'Category' }).getByText('Decide', { exact: true }).click()
