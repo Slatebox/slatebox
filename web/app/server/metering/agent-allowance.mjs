@@ -49,7 +49,10 @@ import { proPriceWords } from '../../imports/api/pro/prices.mjs'
 // Pro covers the rest).
 // 'architecture': Living architecture's architect (owner 2026-12-01: its synthesis comes from the free
 // allowance first), one use a run that asks the agent (enterprise/server/recipes/metering.mjs claim).
-export const AGENT_FEATURES = Object.freeze(['welcome', 'generation', 'workshop', 'lane-chat', 'map-chat', 'shape', 'project-organize', 'picture-diagram', 'walkthrough-listen', 'walkthrough', 'architecture'])
+// 'infographic' and 'infographic-hero' (owner 2026-12-02): planning an infographic (its fact sheet, content and
+// vision check, one request) and its optional hero picture (one request a picture, capped per infographic by
+// settings.infographics.heroRegenerations, server/infographics/config.mjs).
+export const AGENT_FEATURES = Object.freeze(['welcome', 'generation', 'workshop', 'lane-chat', 'map-chat', 'shape', 'project-organize', 'picture-diagram', 'walkthrough-listen', 'walkthrough', 'architecture', 'infographic', 'infographic-hero'])
 
 // The one place the defaults live. The operator changes them with settings.metering.agentAllowance
 // (checked at start) and an administrator in Admin → AI control → Free agent allowance (stored in the
