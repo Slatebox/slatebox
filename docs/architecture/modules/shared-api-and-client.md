@@ -13,13 +13,13 @@ Common data models and client-side API helpers shared by accounts, boards, billi
 ```mermaid
 flowchart LR
   subgraph ga_snuuxnnphijt["Shared API and Client"]
-    ga_65eirssqxsim["Common data models<br>Shared data definitions across product areas"]
-    ga_bxfdsgqswzwr("Education<br>Shared education methods")
-    ga_dahqy45yqhlg["Client-side API helpers<br>Client API calls and state"]
+    ga_65eirssqxsim["Shared Data Models<br>Shared types and service definitions"]
+    ga_bxfdsgqswzwr("Education<br>Education entitlements and methods")
+    ga_dahqy45yqhlg["Client API Helpers<br>Browser API calls and client state"]
     ga_jmnonce5pwpv("Security<br>Shared security panel logic")
-    ga_l3cynyetfsbj("Infographics<br>Infographic compilation and models")
-    ga_qplxvxveb2u2("Learn<br>Shared learning check logic")
-    ga_y7xiikrvnr6h["Vendor icons<br>External vendor icon information"]
+    ga_l3cynyetfsbj("Infographics<br>Infographic compilation and data model")
+    ga_qplxvxveb2u2("Learn<br>Learning checks and keyboard helpers")
+    ga_y7xiikrvnr6h["Vendor icons<br>Vendor icon information and metadata"]
   end
   ga_dahqy45yqhlg -->|"uses"| ga_65eirssqxsim
 

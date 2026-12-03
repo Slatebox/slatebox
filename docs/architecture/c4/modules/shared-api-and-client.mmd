@@ -1,14 +1,14 @@
-%% slatebox:83e4f3037c rev:39 hash:63d363a2d9f338e1
+%% slatebox:83e4f3037c rev:41 hash:8bf3510147fabf90
 flowchart LR
-  ga_53ynn4ypeisi["Modules: Shared API and Client<br>As of Slatebox/slatebox @ f74d2ba<br>Shared API and Client: Common data models and client-side API helpers shared by accounts, boards, billing and integrations. Each box is one area of its code, with what it holds, and links to its folder on GitHub.<br>Icons from Noun Project (public domain): Cloud by Khulqi Rosyid, Server by YOSHA, hierarchy by Stephen Copinger.<br>Up: Components: Browser Application ›"]
+  ga_53ynn4ypeisi["Modules: Shared API and Client<br>As of Slatebox/slatebox @ 0f26b3f<br>Shared API and Client: Common data models and client-side API helpers shared by accounts, boards, billing and integrations. Each box is one area of its code, with what it holds, and links to its folder on GitHub.<br>Icons from Noun Project (public domain): Cloud by Khulqi Rosyid, Server by YOSHA, hierarchy by Stephen Copinger.<br>Up: Components: Browser Application ›"]
   subgraph ga_snuuxnnphijt["Shared API and Client"]
-    ga_65eirssqxsim["Common data models<br>Shared data definitions across product areas"]
-    ga_bxfdsgqswzwr("Education<br>Shared education methods")
-    ga_dahqy45yqhlg["Client-side API helpers<br>Client API calls and state"]
+    ga_65eirssqxsim["Shared Data Models<br>Shared types and service definitions"]
+    ga_bxfdsgqswzwr("Education<br>Education entitlements and methods")
+    ga_dahqy45yqhlg["Client API Helpers<br>Browser API calls and client state"]
     ga_jmnonce5pwpv("Security<br>Shared security panel logic")
-    ga_l3cynyetfsbj("Infographics<br>Infographic compilation and models")
-    ga_qplxvxveb2u2("Learn<br>Shared learning check logic")
-    ga_y7xiikrvnr6h["Vendor icons<br>External vendor icon information"]
+    ga_l3cynyetfsbj("Infographics<br>Infographic compilation and data model")
+    ga_qplxvxveb2u2("Learn<br>Learning checks and keyboard helpers")
+    ga_y7xiikrvnr6h["Vendor icons<br>Vendor icon information and metadata"]
   end
   ga_dahqy45yqhlg -->|"uses"| ga_65eirssqxsim
   click ga_53ynn4ypeisi "https://app.slatebox.com/canvas/c4a1159282" _blank

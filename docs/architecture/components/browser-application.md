@@ -30,6 +30,7 @@ flowchart LR
   ga_qkdv433onqxk["Video Call Services"]
   ga_sdgyot4mqbhf["Other Outside Services"]
   ga_34t4iuny4cop -->|"charges and meters [HTTPS]"| ga_j3j2qfd6trlp
+  ga_7raef7lcg7iv -->|"uses"| ga_2phce4lcsqt6
   ga_7zeojlqri3m5 -->|"syncs work items [HTTPS]"| ga_dt4nsc42i5oy
   ga_7zeojlqri3m5 -->|"hosts calls [HTTPS]"| ga_qkdv433onqxk
   ga_7zeojlqri3m5 -->|"reads code [HTTPS]"| ga_sdgyot4mqbhf
@@ -38,6 +39,7 @@ flowchart LR
   ga_nimkdlxuwktn -->|"calls methods and subscribes [DDP]"| ga_7raef7lcg7iv
   ga_nyj6sa2dcnal -->|"uses"| ga_2phce4lcsqt6
   ga_suk5je5xwyxn -->|"uses"| ga_2phce4lcsqt6
+  ga_suk5je5xwyxn -->|"uses"| ga_7raef7lcg7iv
   ga_suk5je5xwyxn -->|"uses"| ga_wtpkhx4aa547
   ga_va25nzmsh5po -->|"uses"| ga_2phce4lcsqt6
   ga_va25nzmsh5po -->|"uses"| ga_n2gnetnukxdz

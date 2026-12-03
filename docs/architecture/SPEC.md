@@ -2,7 +2,7 @@
 
 This is the Slatebox system itself.
 
-This file is kept by the Living architecture recipe from Slatebox/slatebox as of f74d2ba. Edits people make on the architecture slates are kept on the next update.
+This file is kept by the Living architecture recipe from Slatebox/slatebox as of 0f26b3f. Edits people make on the architecture slates are kept on the next update.
 
 ## System context
 
@@ -43,7 +43,7 @@ The parts that run or ship, each on its own.
 
 It is what people use in the browser. 10 components.
 
-- **App Shell and Pages**: Browser entry points, routing, shared layout and the main page screens users move between. Folders: `web/app/client`, `web/app/imports/ui/classes`, `web/app/imports/ui/common` and `web/app/imports/ui/jotai` and 1 more.
+- **App Shell and Pages**: Browser entry points, routing, shared layout and the main page screens users move between. Folders: `web/app/client`, `web/app/imports/ui/classes`, `web/app/imports/ui/classroom` and `web/app/imports/ui/common` and 2 more.
 - **Shared API and Client**: Common data models and client-side API helpers shared by accounts, boards, billing and integrations. Folders: `web/app/imports/api/client`.
 - **Accounts and Teams**: Profile settings, organizations and teams, and sign-in through passkeys, SSO, social accounts and phone pairing. Folders: `web/app/imports/ui/components/phones`, `web/app/imports/ui/components/profile`, `web/app/imports/ui/components/teams` and `web/app/imports/ui/passkeys` and 2 more.
 - **Billing and Plans**: Credits and balances, checkout and payment panes, and pro and business pricing and plan catalogues. Folders: `web/app/imports/ui/components/billing`.
@@ -58,7 +58,7 @@ It is what people use in the browser. 10 components.
 
 It serves the app, its methods and its API. 11 components.
 
-- **Core Server and Methods**: Runs the main Meteor server with core methods, actions and shared server utilities for boards, projects and everyday app features. Folders: `web/app/api`, `web/app/server/admin`, `web/app/server/agent-policy` and `web/app/server/bootstrap` and 38 more.
+- **Core Server and Methods**: Runs the main Meteor server with core methods, actions and shared server utilities for boards, projects and everyday app features. Folders: `web/app/api`, `web/app/server/admin`, `web/app/server/agent-policy` and `web/app/server/bootstrap` and 39 more.
 - **Accounts and Identity**: Handles user accounts, sign-in, single sign-on, OAuth, social login, profiles and team address provisioning. Folders: `enterprise/team-addresses`, `web/app/server/installs`, `web/app/server/oauth` and `web/app/server/profile` and 3 more.
 - **AI Agents and Control**: Provides AI agents, prompts, execution controls, MCP tool access and enterprise agent policies. Folders: `enterprise/server/agent-policy`, `web/app/server/agent-reach`, `web/app/server/agents` and `web/app/server/ai-control/prompts` and 3 more.
 - **Usage and Voice**: Tracks usage and allowances and supports voice metering, relay and walkthrough transcription. Folders: `web/app/server/metering`, `web/app/server/voice` and `web/app/server/walkthroughs`.
