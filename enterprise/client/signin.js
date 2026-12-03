@@ -85,11 +85,15 @@ export function followSignIn(win, { flowId }, { timeoutMs, closedGraceMs, onWind
   const poke = () => { if (document.visibilityState !== 'hidden') watch.poke() }
   window.addEventListener('focus', poke)
   document.addEventListener('visibilitychange', poke)
+  let settled = false
   watch.promise.finally(() => {
+    settled = true
     window.removeEventListener('focus', poke)
     document.removeEventListener('visibilitychange', poke)
   })
   claimFlow(flowId).then((authorizeUrl) => {
+    // Canceled while the server was asked: the window is not sent on.
+    if (settled) return
     try {
       // From here on the outside page cannot reach this one.
       win.opener = null
