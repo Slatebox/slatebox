@@ -4121,6 +4121,181 @@
       }
     },
     {
+      "name": "infographics.export",
+      "id": "infographics.export",
+      "title": "Export infographic",
+      "summary": "Export an infographic slate as a file: pptx (editable: every part a real PowerPoint shape and real text in the theme fonts, artwork and icons as SVG pictures with a PNG fallback, no chart objects; opens in PowerPoint, Keynote, Google Slides and Canva), svg or svg-design (drawn by the server: words as outlines, flat colors), or png (scale 1, 2 or 4). Only the infographic's frame is drawn. Returns a download address good for 15 minutes (url: GET it, no token), the file's name and size, and warnings (what the file leaves out, and any number with no source and no OK yet). Nothing is added to the picture.",
+      "kind": "write",
+      "readOnly": false,
+      "destructive": false,
+      "openWorld": false,
+      "confirm": false,
+      "scope": "slates:read",
+      "modes": [
+        "save"
+      ],
+      "idempotency": "optional",
+      "http": {
+        "method": "POST",
+        "path": "/api/v1/slates/{shareId}/infographic/export",
+        "pathParams": [
+          "shareId"
+        ],
+        "queryParams": [],
+        "bodyParams": [
+          "format",
+          "scale"
+        ]
+      },
+      "index": "infographics.export({shareId,format?,scale?}): Export infographic",
+      "toolset": "exports",
+      "types": [],
+      "dts": "declare namespace slatebox.infographics {\n  /** Export infographic. Export an infographic slate as a file: pptx (editable: every part a real PowerPoint shape and real text in the theme fonts, artwork and icons as SVG pictures with a PNG fallback, no chart objects; opens in PowerPoint, Keynote, Google Slides and Canva), svg or svg-design (drawn by the server: words as outlines, flat colors), or png (scale 1, 2 or 4). Only the infographic's frame is drawn. Returns a download address good for 15 minutes (url: GET it, no token), the file's name and size, and warnings (what the file leaves out, and any number with no source and no OK yet). Nothing is added to the picture. @scope slates:read */\n  function export(input: {\n    /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */\n    shareId: string;\n    /** pptx (editable), svg, svg-design (for design tools) or png. (default \"pptx\") */\n    format?: \"svg\" | \"svg-design\" | \"png\" | \"pptx\";\n    /** png: 1, 2 or 4 pixels per canvas pixel. (default 2) */\n    scale?: 1 | 2 | 4;\n  }): Promise<({\n    shareId: string;\n    name?: string;\n    format: \"svg\" | \"svg-design\" | \"png\" | \"pptx\";\n    mimeType: string;\n    fileName: string;\n    /** (at least 0) */\n    size: number;\n    /** (at least 1) */\n    pages: number;\n    /** The frame's width in pixels (png: as drawn). */\n    width?: number;\n    height?: number;\n    /** png: the scale drawn. */\n    scale?: number;\n    /** Download the file here (GET, no token): good for 15 minutes while you may still read the slate. */\n    url: string;\n    /** When the address stops working, ms since the epoch. */\n    expiresAt: number;\n    /** What the file leaves out or changes, and any number that has no source and no OK yet. */\n    warnings: string[];\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
+      "tool": {
+        "name": "export_infographic",
+        "title": "Export an infographic as a file",
+        "description": "Export an infographic as an editable PowerPoint file (pptx: real shapes and text, opens in PowerPoint, Keynote, Google Slides and Canva), an SVG or a PNG (1x, 2x or 4x). Returns a download link good for 15 minutes.\n\nExport infographic. Export an infographic slate as a file: pptx (editable: every part a real PowerPoint shape and real text in the theme fonts, artwork and icons as SVG pictures with a PNG fallback, no chart objects; opens in PowerPoint, Keynote, Google Slides and Canva), svg or svg-design (drawn by the server: words as outlines, flat colors), or png (scale 1, 2 or 4). Only the infographic's frame is drawn. Returns a download address good for 15 minutes (url: GET it, no token), the file's name and size, and warnings (what the file leaves out, and any number with no source and no OK yet). Nothing is added to the picture.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "shareId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "description": "The slate ID from its address: /canvas/<shareId>."
+            },
+            "format": {
+              "type": "string",
+              "enum": [
+                "svg",
+                "svg-design",
+                "png",
+                "pptx"
+              ],
+              "default": "pptx",
+              "description": "pptx (editable), svg, svg-design (for design tools) or png."
+            },
+            "scale": {
+              "type": "integer",
+              "enum": [
+                1,
+                2,
+                4
+              ],
+              "default": 2,
+              "description": "png: 1, 2 or 4 pixels per canvas pixel."
+            },
+            "confirm": {
+              "type": "string",
+              "pattern": "^cf_[A-Za-z0-9]{24}$",
+              "description": "The confirmation id from a confirmation_required result, once the person agreed."
+            },
+            "idempotencyKey": {
+              "type": "string",
+              "pattern": "^[!-~]{1,128}$",
+              "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+            }
+          },
+          "required": [
+            "shareId"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "title": "Export an infographic as a file",
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
+      "name": "infographics.sendToCanva",
+      "id": "infographics.sendToCanva",
+      "title": "Send infographic to Canva",
+      "summary": "Send an infographic to your own Canva through your Canva connection. target design (the default): Canva imports it as an editable design (real shapes, text and pictures from the editable PowerPoint file); the answer holds the design's link (url) and the way back to the slate (returnUrl). target graphic: the SVG goes to your Canva uploads as one picture, not editable. Without a Canva connection the answer says needsConnect and gives the file's download address (download.url, 15 minutes) to drop into Canva yourself.",
+      "kind": "write",
+      "readOnly": false,
+      "destructive": false,
+      "openWorld": true,
+      "confirm": false,
+      "scope": "slates:read",
+      "modes": [
+        "save"
+      ],
+      "idempotency": "optional",
+      "http": {
+        "method": "POST",
+        "path": "/api/v1/slates/{shareId}/infographic/canva",
+        "pathParams": [
+          "shareId"
+        ],
+        "queryParams": [],
+        "bodyParams": [
+          "target",
+          "svg"
+        ]
+      },
+      "index": "infographics.sendToCanva({shareId,target?,svg?}): Send infographic to Canva",
+      "toolset": "exports",
+      "types": [],
+      "dts": "declare namespace slatebox.infographics {\n  /** Send infographic to Canva. Send an infographic to your own Canva through your Canva connection. target design (the default): Canva imports it as an editable design (real shapes, text and pictures from the editable PowerPoint file); the answer holds the design's link (url) and the way back to the slate (returnUrl). target graphic: the SVG goes to your Canva uploads as one picture, not editable. Without a Canva connection the answer says needsConnect and gives the file's download address (download.url, 15 minutes) to drop into Canva yourself. @scope slates:read @openWorld */\n  function sendToCanva(input: {\n    /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */\n    shareId: string;\n    /** design: an editable Canva design. graphic: one picture in your Canva uploads. (default \"design\") */\n    target?: \"design\" | \"graphic\";\n    /** graphic only: the design-tools SVG the Export menu drew (else the server draws one). (at most 3145728 characters) */\n    svg?: string;\n  }): Promise<({\n    target: \"design\" | \"graphic\";\n    label: string;\n    /** The design in Canva. */\n    url?: string;\n    editUrl?: string;\n    name?: string;\n    /** The slate in Slatebox. */\n    returnUrl?: string;\n    /** Canva is not connected (or its import tool is turned off): connect it on the Integrations page, or download the file. */\n    needsConnect?: boolean;\n    reason?: string;\n    download: {\n      url: string;\n      fileName: string;\n      expiresAt: number;\n      [key: string]: unknown;\n    };\n    warnings: string[];\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
+      "tool": {
+        "name": "send_infographic_to_canva",
+        "title": "Send an infographic to Canva",
+        "description": "Send an infographic to your Canva as an editable design (target design) or as one picture in your uploads (target graphic), through your Canva connection. Returns the design's link, or needsConnect with a download link when Canva is not connected.\n\nSend infographic to Canva. Send an infographic to your own Canva through your Canva connection. target design (the default): Canva imports it as an editable design (real shapes, text and pictures from the editable PowerPoint file); the answer holds the design's link (url) and the way back to the slate (returnUrl). target graphic: the SVG goes to your Canva uploads as one picture, not editable. Without a Canva connection the answer says needsConnect and gives the file's download address (download.url, 15 minutes) to drop into Canva yourself.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "shareId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "description": "The slate ID from its address: /canvas/<shareId>."
+            },
+            "target": {
+              "type": "string",
+              "enum": [
+                "design",
+                "graphic"
+              ],
+              "default": "design",
+              "description": "design: an editable Canva design. graphic: one picture in your Canva uploads."
+            },
+            "svg": {
+              "type": "string",
+              "maxLength": 3145728,
+              "description": "graphic only: the design-tools SVG the Export menu drew (else the server draws one)."
+            },
+            "confirm": {
+              "type": "string",
+              "pattern": "^cf_[A-Za-z0-9]{24}$",
+              "description": "The confirmation id from a confirmation_required result, once the person agreed."
+            },
+            "idempotencyKey": {
+              "type": "string",
+              "pattern": "^[!-~]{1,128}$",
+              "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+            }
+          },
+          "required": [
+            "shareId"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "title": "Send an infographic to Canva",
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": true
+        }
+      }
+    },
+    {
       "name": "instance.describe",
       "id": "instance.describe",
       "title": "Server",
