@@ -128,7 +128,7 @@ export function VideoStep({ step, f, headingId }) {
   const [playing, setPlaying] = useState(false)
   const embed = videoEmbed(step.media, { play: true })
   return (
-    <Box data-step-kind="video" sx={{ display: 'grid', gap: { xs: 2, md: 2.5 }, alignContent: 'center', minHeight: '100%', maxWidth: { xs: 1100, md: 'min(1100px, calc((100vh - 360px) * 16 / 9))' }, mx: 'auto', width: '100%', py: { xs: 2, md: 3 } }}>
+    <Box data-step-kind="video" sx={{ display: 'grid', gap: { xs: 2, md: 2.5 }, alignContent: 'center', minHeight: '100%', maxWidth: { xs: 1100, md: 'min(1100px, calc((100vh - 440px) * 16 / 9))' }, mx: 'auto', width: '100%', py: { xs: 2, md: 3 } }}>
       <Typography component="p" sx={kickerSx(f)}>{`Watch · ${step.media.publisher}`}</Typography>
       <Heading id={headingId} f={f} sx={{ fontSize: { xs: 32, md: 52 }, lineHeight: 1.05 }}>{step.title}</Heading>
       <Box sx={{ position: 'relative', aspectRatio: '16 / 9', borderRadius: 3, overflow: 'hidden', bgcolor: '#000', boxShadow: '0 40px 80px -40px rgba(0,0,0,0.8)' }}>
@@ -394,7 +394,7 @@ export function FinaleStep({ step, f, headingId, badge, progress, eras = [], her
         )}
       </Box>
       {hero && (
-        <Box sx={{ position: 'relative', borderRadius: '999px 999px 24px 24px', overflow: 'hidden', aspectRatio: { xs: '2 / 1', md: '4 / 5' }, order: { xs: -1, md: 0 }, maxHeight: { xs: 160, md: 'none' }, boxShadow: '0 40px 80px -40px rgba(0,0,0,0.8)' }}>
+        <Box sx={{ position: 'relative', borderRadius: '999px 999px 24px 24px', overflow: 'hidden', display: { xs: 'none', md: 'block' }, aspectRatio: '4 / 5', boxShadow: '0 40px 80px -40px rgba(0,0,0,0.8)' }}>
           <HeroScene scene={hero.scene} alt="" palette={hero.palette} />
         </Box>
       )}
