@@ -28,12 +28,14 @@ const errorText = (error) => {
 /** Linear for recipes, for this person: { status, refresh } (the Integrations page's tiles read it too). */
 export function useLinearStatus() {
   const [status, setStatus] = useState(null)
+  // answered once (status or refusal): the Integrations page waits for it before picking its tab
+  const [ready, setReady] = useState(false)
   const refresh = () => Meteor.callAsync('linear.status', {}).then(setStatus).catch((e) => {
     enterpriseSlots.lockIfRefused(e)
     setStatus(null)
-  })
+  }).finally(() => setReady(true))
   useEffect(() => { refresh() }, [])
-  return { status, refresh }
+  return { status, refresh, ready }
 }
 
 /** The Integrations page's Linear section (in Linear's side sheet there: no card of its own). */

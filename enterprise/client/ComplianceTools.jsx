@@ -28,12 +28,14 @@ export const errorText = (error) => {
 /** The tools and this person's connections; refresh() asks again. */
 export function useComplianceTools() {
   const [state, setState] = useState(null)
+  // answered once (status or refusal): the Integrations page waits for it before picking its tab
+  const [ready, setReady] = useState(false)
   const refresh = () => Meteor.callAsync('evidence.destinations', {}).then(setState).catch((e) => {
     enterpriseSlots.lockIfRefused(e)
     setState(null)
-  })
+  }).finally(() => setReady(true))
   useEffect(() => { refresh() }, [])
-  return { state, refresh }
+  return { state, refresh, ready }
 }
 
 /** One-click tools: the window opens inside the click, then follows the tool's sign-in. */

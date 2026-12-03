@@ -25,12 +25,14 @@ const errorText = (error) => {
 /** Vanta's connection for this person: status, connect (in the click), disconnect. */
 export function useVanta() {
   const [status, setStatus] = useState(null)
+  // answered once (status or refusal): the Integrations page waits for it before picking its tab
+  const [ready, setReady] = useState(false)
   const refresh = () => Meteor.callAsync('vanta.status', {}).then(setStatus).catch((e) => {
     enterpriseSlots.lockIfRefused(e)
     setStatus(null)
-  })
+  }).finally(() => setReady(true))
   useEffect(() => { refresh() }, [])
-  return { status, refresh }
+  return { status, refresh, ready }
 }
 
 export function RegionPicker({ value, onChange, regions = [], disabled = false }) {

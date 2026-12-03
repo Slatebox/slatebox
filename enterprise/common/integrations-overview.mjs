@@ -297,11 +297,13 @@ export function matches(tile, query) {
   return words.every((word) => text.includes(word))
 }
 
-// [{ category, label, tiles }] in CATEGORIES order, featured first in each, then A-Z.
+// [{ category, label, tiles }] in CATEGORIES order; in each, what can connect before what is not set up
+// here (an admin's list), then featured first, then A-Z.
 const grouped = (list) => CATEGORIES.map((c) => ({
   category: c.id,
   label: c.label,
-  tiles: list.filter((t) => t.category === c.id).sort((a, b) => Number(b.featured) - Number(a.featured) || byName(a, b)),
+  tiles: list.filter((t) => t.category === c.id)
+    .sort((a, b) => STATE_RANK[a.status] - STATE_RANK[b.status] || Number(b.featured) - Number(a.featured) || byName(a, b)),
 })).filter((g) => g.tiles.length)
 
 /** The tiles a tab shows. Browse all: [{ category, label, tiles }] in CATEGORIES order. */
@@ -316,11 +318,12 @@ export function tabTiles(tiles = [], tab = 'connected', { q = '' } = {}) {
  * What is left to connect, under the tab's own tiles (owner, 2026-12-02: Ctrl-F "Gamma" on
  * /integrations as opened must find it), grouped like Browse all.
  * Connected: "More to connect", every tile Browse all shows (the same search).
- * Agents: every gallery agent not connected yet, each with its Connect.
+ * Agents: every gallery agent not connected yet, each with its Connect (a tile already on Connected,
+ * such as Google or Linear for recipes, is not listed again: its sheet connects its agent).
  */
 export function moreTiles(tiles = [], tab = 'connected', { q = '' } = {}) {
   if (tab === 'agents') {
-    return grouped(tiles.filter((t) => matches(t, q)
+    return grouped(tiles.filter((t) => matches(t, q) && !isOn(t)
       && t.parts.some((p) => p.kind === 'agent' && !p.row && p.state === 'available')
       && !t.parts.some((p) => p.kind === 'agent' && p.row)))
   }

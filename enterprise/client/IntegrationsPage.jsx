@@ -333,6 +333,7 @@ const keepTab = (tab) => {
 export default function IntegrationsPage() {
   const [state, setState] = useState({ integrations: null })
   const [google, setGoogle] = useState(null)
+  const [googleReady, setGoogleReady] = useState(false)
   const [mine, setMine] = useState(null)
   const [gallery, setGallery] = useState(null)
   const [error, setError] = useState('')
@@ -381,7 +382,7 @@ export default function IntegrationsPage() {
     loadGallery()
     if (catalog.state === 'on') { refreshCatalog(); loadMine() }
   }
-  useEffect(() => { refresh(); loadGoogle(false); loadGallery() }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { refresh(); loadGoogle(false).finally(() => live.current && setGoogleReady(true)); loadGallery() }, []) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (catalog.state === 'on') loadMine() }, [catalog.state]) // eslint-disable-line react-hooks/exhaustive-deps
   // Google's window must open inside the click: its script is loaded ahead.
   useEffect(() => { if (google?.enabled && google?.configured) preloadGoogle().catch(() => {}) }, [google?.enabled, google?.configured])
@@ -409,11 +410,20 @@ export default function IntegrationsPage() {
   // (defaultTab: the last one picked, else Connected once something is, else Browse all).
   const asked = parseLocation({ search: location.search, hash: location.hash })
   const sheetTile = asked.open && !loading ? findTile(model.tiles, asked.open) : null
-  const fallback = defaultTab({ connected: model.counts.connected, remembered, visible: tabs })
+  // Until the page knows everything that counts as connected (agents, Google, Linear, GitHub through
+  // recipes, compliance tools) and which tabs show, no tab is picked for it: no flash of one tab
+  // before another. Once picked, the opening tab holds while the person stays (connecting a first
+  // agent from Browse all does not move them to Connected).
+  // (a status that never answers holds it at most a few seconds)
+  const [waited, setWaited] = useState(false)
+  useEffect(() => { const timer = setTimeout(() => setWaited(true), 4000); return () => clearTimeout(timer) }, [])
+  const settling = loading || (!waited && (!googleReady || !linear.ready || !vanta.ready || !compliance.ready || catalog.state === 'loading'))
+  const [opened, setOpened] = useState(null)
+  const fallback = opened || defaultTab({ connected: model.counts.connected, remembered, visible: tabs })
+  useEffect(() => { if (!settling && !opened) setOpened(fallback) }, [settling]) // eslint-disable-line react-hooks/exhaustive-deps
   const tab = tabOr(asked.tab || (sheetTile ? ownerTab(sheetTile) : fallback), tabs, fallback)
-  // Until the page knows what is connected (and whether a remembered Recipes tab shows), no tab is
-  // picked for it: no flash of an empty Connected before Browse all.
-  const choosing = !asked.tab && (loading || (remembered === 'recipes' && catalog.state === 'loading'))
+  const choosing = !asked.tab && !sheetTile && settling
+  const waiting = loading || choosing
   // The older #fragments become their ?open= / ?tab= address.
   useEffect(() => {
     if (location.hash) navigate(hrefFor({ tab: asked.tab, open: asked.open }), { replace: true })
@@ -444,7 +454,8 @@ export default function IntegrationsPage() {
   }
   // Browse all's search, and the same search over Connected's "More to connect"
   const setSearch = (q) => navigate(hrefFor({ tab: tab === 'connected' ? 'connected' : 'browse', q }), { replace: true })
-  // "/" anywhere on the page (not while typing): Browse all, its search box focused.
+  // "/" anywhere on the page (not while typing): the search box (Browse all's, or Connected's "More to
+  // connect"), focused.
   useEffect(() => {
     const onKey = (e) => {
       if (e.key !== '/' || e.metaKey || e.ctrlKey || e.altKey) return
@@ -453,7 +464,7 @@ export default function IntegrationsPage() {
       if (document.querySelector('.MuiModal-root:not(.MuiModal-hidden)')) return
       e.preventDefault()
       wantSearch.current = true
-      if (tab !== 'browse') goTab('browse')
+      if (tab !== 'browse' && tab !== 'connected') goTab('browse')
       else search.current?.focus()
     }
     document.addEventListener('keydown', onKey)
@@ -575,10 +586,10 @@ export default function IntegrationsPage() {
           ))}
         </Tabs>
       </Box>
-      {loading && <LinearProgress aria-label="Loading your integrations" />}
+      {waiting && <LinearProgress aria-label="Loading your integrations" />}
       <Box role="tabpanel" id="integrations-panel" aria-labelledby={choosing ? undefined : `integrations-tab-${tab}`} data-integrations-panel={choosing ? '' : tab} sx={{ display: 'grid', gap: 2, minWidth: 0 }}>
-        {loading && <TileSkeletons phone={phone} />}
-        {!loading && tab === 'connected' && (
+        {waiting && <TileSkeletons phone={phone} />}
+        {!waiting && tab === 'connected' && (
           <>
             {shown.length ? <TileGrid phone={phone} data-integrations-connected-list="">{shown.map(tileOf)}</TileGrid> : (
               <Box sx={card} data-integrations-empty="connected">
@@ -593,7 +604,7 @@ export default function IntegrationsPage() {
             </Box>
           </>
         )}
-        {!loading && tab === 'agents' && (
+        {!waiting && tab === 'agents' && (
           <>
             {!shown.length && (
               <Box sx={card}><Typography variant="body2" color="text.secondary">No agents connected yet. Connect one below, or paste any MCP server&apos;s address under Connect an agent › Custom.</Typography></Box>
@@ -613,7 +624,7 @@ export default function IntegrationsPage() {
             )}
           </>
         )}
-        {!loading && tab === 'recipes' && (
+        {!waiting && tab === 'recipes' && (
           <>
             <Typography variant="body2" data-integrations-recipes-line="">
               {model.counts.recipes === 1 ? '1 recipe runs for you.' : `${model.counts.recipes} recipes run for you.`} Each Set up connects what it needs as part of it.
@@ -628,7 +639,7 @@ export default function IntegrationsPage() {
             <Typography variant="caption" color="text.secondary">Running recipes live in their project.</Typography>
           </>
         )}
-        {!loading && tab === 'compliance' && (
+        {!waiting && tab === 'compliance' && (
           <>
             <Typography variant="body2">Send signed-off versions to the tools your auditors use.</Typography>
             {shown.length ? <TileGrid phone={phone}>{shown.map(tileOf)}</TileGrid> : (
@@ -636,7 +647,7 @@ export default function IntegrationsPage() {
             )}
           </>
         )}
-        {!loading && tab === 'browse' && (
+        {!waiting && tab === 'browse' && (
           <>
             {searchBox}
             {!shown.length && <Typography variant="body2" color="text.secondary" data-integrations-search-none="">{searchNone}</Typography>}

@@ -306,11 +306,38 @@ test('Ctrl-F "Gamma": a fresh member finds it on Connected (More to connect), Ag
   const admin = world({ isAdmin: true })
   assert.ok(!ids(moreTiles(admin.tiles, 'agents')).includes('hubspot'))
   for (const t of moreTiles(admin.tiles, 'agents').flatMap((g) => g.tiles)) assert.ok(t.parts.some((p) => p.kind === 'agent' && p.state === 'available'), t.id)
+  // a tile already on Connected (Google's account, which holds the Drive agent) is not listed again
+  const member = world()
+  for (const t of moreTiles(member.tiles, 'agents').flatMap((g) => g.tiles)) assert.ok(t.status !== 'connected' && t.status !== 'attention', t.id)
+  assert.ok(!ids(moreTiles(member.tiles, 'agents')).includes('google'))
+  // no tile twice on one tab: Connected's own tiles and More to connect never overlap
+  for (const w of [member, admin, on]) {
+    const own = new Set(tabTiles(w.tiles, 'connected').map((t) => t.id))
+    const more = ids(moreTiles(w.tiles, 'connected'))
+    assert.equal(new Set(more).size, more.length)
+    for (const id of more) assert.ok(!own.has(id), id)
+    const agents = new Set(tabTiles(w.tiles, 'agents').map((t) => t.id))
+    for (const id of ids(moreTiles(w.tiles, 'agents'))) assert.ok(!agents.has(id), id)
+  }
+  // an admin's list: in each category, what can connect before what is not set up here
+  for (const g of moreTiles(admin.tiles, 'connected')) {
+    const firstUnset = g.tiles.findIndex((t) => t.status === 'unset')
+    if (firstUnset >= 0) assert.ok(g.tiles.slice(firstUnset).every((t) => t.status === 'unset'), g.category)
+  }
 })
 
 test('the page opens on the default tab, keeps the last tab picked per person, and lists what is left to connect', () => {
   const page = read('enterprise/client/IntegrationsPage.jsx')
-  assert.match(page, /const fallback = defaultTab\(\{ connected: model\.counts\.connected, remembered, visible: tabs \}\)/)
+  assert.match(page, /const fallback = opened \|\| defaultTab\(\{ connected: model\.counts\.connected, remembered, visible: tabs \}\)/)
+  // the tab is picked once everything that counts as connected has answered (Google, Linear, Vanta,
+  // compliance tools, recipes), then holds while the person stays
+  assert.match(page, /const settling = loading \|\| \(!waited && \(!googleReady \|\| !linear\.ready \|\| !vanta\.ready \|\| !compliance\.ready \|\| catalog\.state === 'loading'\)\)/)
+  assert.match(page, /if \(!settling && !opened\) setOpened\(fallback\)/)
+  assert.match(page, /const waiting = loading \|\| choosing/)
+  for (const t of ['connected', 'agents', 'recipes', 'compliance', 'browse']) assert.match(page, new RegExp(`\\{!waiting && tab === '${t}' && \\(`), `${t}: no panel drawn before its tab is picked`)
+  for (const file of ['LinearIntegration.jsx', 'VantaIntegration.jsx', 'ComplianceTools.jsx']) {
+    assert.match(read(`enterprise/client/${file}`), /\.finally\(\(\) => setReady\(true\)\)[\s\S]*refresh, ready \}/, `${file} says when it has answered`)
+  }
   assert.match(page, /tabOr\(asked\.tab \|\| \(sheetTile \? ownerTab\(sheetTile\) : fallback\), tabs, fallback\)/)
   assert.doesNotMatch(page, /: 'connected'\), tabs\)/, 'Connected is never the hard default')
   assert.match(page, /<Tabs value=\{choosing \? false : tab\}/, 'no tab picked until the page knows what is connected')
