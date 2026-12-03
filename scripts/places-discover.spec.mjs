@@ -97,7 +97,8 @@ test('Connect rows: shown, hidden on the server with Undo and Show hidden, and C
 
   // 2. Hide: gone at once, Undo brings it back
   await menu.getByRole('button', { name: 'Hide Connect Gamma' }).click()
-  const undo = page.getByRole('button', { name: 'Undo' })
+  // the message's own Undo (the canvas toolbar has an Undo button too)
+  const undo = page.locator('[role="alert"], [role="status"]').filter({ hasText: 'is hidden from your menus.' }).getByRole('button', { name: 'Undo' })
   await expect(undo).toBeVisible({ timeout: 15000 })
   await expect.poll(async () => (await list(page, shareId)).hidden, { timeout: 15000 }).toBe(1)
   expect((await list(page, shareId)).entries.some((e) => e.entryId === ROW)).toBe(false)
@@ -131,7 +132,10 @@ test('Connect rows: shown, hidden on the server with Undo and Show hidden, and C
   // the probe never signs in to Gamma: the way back is taken by hand, once, by its own person
   const back = await call(page, 'places.resumeTake', { token })
   expect(back.ok, back.reason || '').toBe(true)
-  expect(back.value).toEqual({ shareId, entryId: ROW, place: 'present.menu' })
+  // a write action's answer carries the registry's mode beside its own fields (registry.mjs)
+  const { mode, ...way } = back.value
+  expect(mode).toBe('save')
+  expect(way).toEqual({ shareId, entryId: ROW, place: 'present.menu' })
   const again = await call(page, 'places.resumeTake', { token })
   expect(again.ok).toBe(false)
   expect(again.reason).toMatch(/expired/)
