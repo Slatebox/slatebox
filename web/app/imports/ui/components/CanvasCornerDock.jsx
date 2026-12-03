@@ -41,8 +41,8 @@ export const DOCK_RESIZED = 'sb-corner-dock-resized'
 
 /**
  * The dock: mounted once by the canvas page. Its bottom sits 8px above the Undo/Redo and who's-here
- * row (21px off the canvas's foot, 38px tall, above any board footer), or 8px above a huddle's row of
- * call tiles while one shows, its items stacked upward.
+ * row (21px off the canvas's foot, 38px tall, above any board footer; on a phone 8px above Undo/Redo's
+ * taller column), or 8px above a huddle's row of call tiles while one shows, its items stacked upward.
  */
 export default function CanvasCornerDock({ hidden = false }) {
   const ref = useRef(null)
@@ -74,7 +74,7 @@ export default function CanvasCornerDock({ hidden = false }) {
     const watch = typeof ResizeObserver === 'function' ? new ResizeObserver(place) : null
     watch?.observe(node)
     window.addEventListener('resize', place)
-    // Moved without changing size (a huddle's tiles came or went under it).
+    // Moved without changing size (a huddle's tiles came or went under it, Undo/Redo became a column).
     window.addEventListener(DOCK_MOVE, place)
     return () => {
       watch?.disconnect()
@@ -95,7 +95,9 @@ export default function CanvasCornerDock({ hidden = false }) {
         flexDirection: 'column-reverse',
         alignItems: 'flex-start',
         gap: 1,
-        width: 'min(380px, calc(100vw - var(--sb-canvas-right, 0px) - 32px))',
+        // As wide as its widest item (the Listening bar's 380px, the recipe row's two chips side by side,
+        // never squeezed so a chip wraps or runs past its reserved box), never past the canvas's right.
+        maxWidth: 'calc(100vw - var(--sb-canvas-right, 0px) - 32px)',
         // Only the items take presses: the gaps between them are the canvas's.
         pointerEvents: 'none',
         '& > [data-corner-dock-item]': { pointerEvents: 'auto', maxWidth: '100%' },

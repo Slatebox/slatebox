@@ -4,6 +4,7 @@ import { IconButton, Snackbar, Tooltip } from '@mui/material'
 import UndoIcon from '@mui/icons-material/Undo'
 import RedoIcon from '@mui/icons-material/Redo'
 import { undoRedoKeys } from '../../api/common/undo-redo-keys.mjs'
+import { DOCK_MOVE, UNDO_RISE_VAR } from '../../api/common/corner-dock.mjs'
 
 const stop = (event) => event.stopPropagation()
 
@@ -28,12 +29,22 @@ export default function UndoRedoControls({ slate, narrow = false }) {
   }, [slate])
   // The pill sits in the bottom-left corner (a column on a phone), where the presence pill
   // (CornerPresence) would cover it: that starts right of where it ends (--sb-undo-redo-end, in the viewport).
+  // The corner dock (CanvasCornerDock.jsx) stacks above it: how far its top rises above the canvas's foot
+  // (UNDO_RISE_VAR; a phone's column is taller than the row) moves the dock when it changes.
   const pill = React.useRef(null)
   React.useLayoutEffect(() => {
     const node = pill.current
     if (!node || typeof document === 'undefined') return undefined
     const root = document.documentElement
-    const place = () => root.style.setProperty('--sb-undo-redo-end', `${Math.round(node.getBoundingClientRect().right)}px`)
+    const place = () => {
+      const box = node.getBoundingClientRect()
+      root.style.setProperty('--sb-undo-redo-end', `${Math.round(box.right)}px`)
+      const foot = element?.getBoundingClientRect?.().bottom
+      const rise = Number.isFinite(foot) && box.height > 0 ? Math.max(0, Math.round(foot - box.top)) : null
+      if (rise === null) root.style.removeProperty(UNDO_RISE_VAR)
+      else root.style.setProperty(UNDO_RISE_VAR, `${rise}px`)
+      window.dispatchEvent(new Event(DOCK_MOVE))
+    }
     place()
     const watch = typeof ResizeObserver === 'function' ? new ResizeObserver(place) : null
     watch?.observe(node)
@@ -42,6 +53,8 @@ export default function UndoRedoControls({ slate, narrow = false }) {
       watch?.disconnect()
       window.removeEventListener('resize', place)
       root.style.removeProperty('--sb-undo-redo-end')
+      root.style.removeProperty(UNDO_RISE_VAR)
+      window.dispatchEvent(new Event(DOCK_MOVE))
     }
   }, [narrow, element, slate])
   if (!element || !slate?.onUndoRedo) return null

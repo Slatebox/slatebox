@@ -17,8 +17,18 @@ export const DOCK_ORDER = Object.freeze({
 export const HUDDLE_TOP_VAR = '--sb-huddle-top'
 export const DOCK_MOVE = 'sb-corner-dock-move'
 
-/** The dock's bottom: above Undo/Redo and who's here (and any board footer), and above a huddle's tiles. */
-export const DOCK_BOTTOM = `max(calc(var(--sb-canvas-bottom, 0px) + var(--sb-board-footer, 0px) + 67px), calc(var(${HUDDLE_TOP_VAR}, 0px) + 8px))`
+/**
+ * How far the Undo/Redo pill's top rises above the canvas's foot, in px (UndoRedoControls.jsx keeps it):
+ * a row 59px tall from a tablet up, but on a phone a column of two 40px buttons (about 102px), which a
+ * dock resting on the 67px line would cover.
+ */
+export const UNDO_RISE_VAR = '--sb-undo-redo-rise'
+
+/**
+ * The dock's bottom: above Undo/Redo (row or a phone's column) and who's here (and any board footer),
+ * and above a huddle's tiles.
+ */
+export const DOCK_BOTTOM = `max(calc(var(--sb-canvas-bottom, 0px) + var(--sb-board-footer, 0px) + 67px), calc(var(--sb-canvas-bottom, 0px) + var(--sb-board-footer, 0px) + var(${UNDO_RISE_VAR}, 0px) + 8px), calc(var(${HUDDLE_TOP_VAR}, 0px) + 8px))`
 
 /**
  * From the canvas's bottom edge up to the dock's top, in px (never under the Undo/Redo row's 67px):

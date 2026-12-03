@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { chromeFootInset, dockReserve, DOCK_BOTTOM, DOCK_MOVE, DOCK_ORDER, HUDDLE_TOP_VAR } from '../web/app/imports/api/common/corner-dock.mjs'
+import { chromeFootInset, dockReserve, DOCK_BOTTOM, DOCK_MOVE, DOCK_ORDER, HUDDLE_TOP_VAR, UNDO_RISE_VAR } from '../web/app/imports/api/common/corner-dock.mjs'
 
 const read = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf8')
 
@@ -70,11 +70,14 @@ test('every corner item renders into the dock in its place; none keeps its own f
 test('the canvas mounts one dock above Undo/Redo and who\'s here; the Pen and the agents\' pointers keep clear of it', () => {
   const canvas = read('web/app/imports/ui/pages/Canvas.jsx')
   assert.equal((canvas.match(/<CanvasCornerDock /g) || []).length, 1)
-  assert.match(canvas, /<CanvasCornerDock hidden=\{narrow && Boolean\(sheetOpen\)\} \/>/)
+  // hidden only while a narrow window shows the chat's sheet; minimised, the sheet is gone and the dock is back
+  assert.match(canvas, /<CanvasCornerDock hidden=\{narrow && Boolean\(conversationVisible\)\} \/>/)
+  assert.match(canvas, /const conversationVisible = canShowConversation && nativeChatOpen && !minimised/)
   const dock = read('web/app/imports/ui/components/CanvasCornerDock.jsx')
-  // just above the Undo/Redo + who's-here row (21px + 38px + 8px), above any board footer, and 8px above
-  // a huddle's row of call tiles while one shows; under popovers (1300)
-  assert.equal(DOCK_BOTTOM, 'max(calc(var(--sb-canvas-bottom, 0px) + var(--sb-board-footer, 0px) + 67px), calc(var(--sb-huddle-top, 0px) + 8px))')
+  // just above the Undo/Redo + who's-here row (21px + 38px + 8px), above any board footer, 8px above
+  // Undo/Redo's top however tall it is (a phone's column), and 8px above a huddle's row of call tiles while
+  // one shows; under popovers (1300)
+  assert.equal(DOCK_BOTTOM, 'max(calc(var(--sb-canvas-bottom, 0px) + var(--sb-board-footer, 0px) + 67px), calc(var(--sb-canvas-bottom, 0px) + var(--sb-board-footer, 0px) + var(--sb-undo-redo-rise, 0px) + 8px), calc(var(--sb-huddle-top, 0px) + 8px))')
   assert.match(dock, /bottom: DOCK_BOTTOM,/)
   assert.match(dock, /zIndex: 1200/)
   assert.match(dock, /flexDirection: 'column-reverse'/)
@@ -113,4 +116,24 @@ test('a huddle\'s row of call tiles (over the canvas\'s foot, above Undo/Redo) k
   const tiles = { top: 864 - 158, bottom: 864 - 68, left: 0, right: 1200 }
   const dockAbove = { top: 864 - 158 - 8 - 37, bottom: 864 - 158 - 8, left: 16, right: 150 }
   assert.equal(chromeFootInset([tiles, dockAbove], canvas), 158 + 8 + 37 + 8)
+})
+
+test('on a phone Undo/Redo is a column (two 40px buttons): the dock rests above its top, not on the row\'s 67px line', () => {
+  assert.equal(UNDO_RISE_VAR, '--sb-undo-redo-rise')
+  const undo = read('web/app/imports/ui/components/UndoRedoControls.jsx')
+  assert.match(undo, /import \{ DOCK_MOVE, UNDO_RISE_VAR \} from '[^']*corner-dock\.mjs'/)
+  // measured from the canvas's foot (the engine's element), so the canvas's own moves do not stale it
+  assert.match(undo, /const foot = element\?\.getBoundingClientRect\?\.\(\)\.bottom/)
+  assert.match(undo, /Math\.max\(0, Math\.round\(foot - box\.top\)\)/)
+  assert.match(undo, /root\.style\.setProperty\(UNDO_RISE_VAR, `\$\{rise\}px`\)/)
+  assert.match(undo, /root\.style\.removeProperty\(UNDO_RISE_VAR\)/)
+  // and the dock measures itself again when it changes (it moves without resizing)
+  assert.ok((undo.match(/window\.dispatchEvent\(new Event\(DOCK_MOVE\)\)/g) || []).length >= 2)
+})
+
+test('the dock is as wide as its widest item, never a fixed 380px column that squeezes the recipe row past its reserved box', () => {
+  const dock = read('web/app/imports/ui/components/CanvasCornerDock.jsx')
+  assert.doesNotMatch(dock, /^\s*width: /m)
+  assert.match(dock, /maxWidth: 'calc\(100vw - var\(--sb-canvas-right, 0px\) - 32px\)'/)
+  assert.match(dock, /'& > \[data-corner-dock-item\]': \{ pointerEvents: 'auto', maxWidth: '100%' \}/)
 })

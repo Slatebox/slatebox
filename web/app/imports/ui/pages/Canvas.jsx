@@ -2066,8 +2066,9 @@ export default function Canvas() {
       )}
       {/* The bottom-left corner's one stack above Undo/Redo and who's here: Listen to a call, its bar and
           Action items, the recipes' chips and the guest save card render into it in a fixed order, never
-          over each other (CanvasCornerDock.jsx). Out of the way, like who's here, while a narrow window shows the chat. */}
-      {slate.current && !asEmbed && <CanvasCornerDock hidden={narrow && Boolean(sheetOpen)} />}
+          over each other (CanvasCornerDock.jsx). Out of the way while a narrow window shows the chat's sheet; back
+          as soon as it is minimised (the sheet is gone then, as the guest card and the recipe row always assumed). */}
+      {slate.current && !asEmbed && <CanvasCornerDock hidden={narrow && Boolean(conversationVisible)} />}
       {/* Outside agents invited onto this slate (enterprise code: Slatebox Cloud and every self-hosted install whose build carries it): they join the corner's agents, and "+ Invite agent" there opens its panel. Empty where the build has no enterprise code. */}
       {slate.current && !asEmbed && (
         <EnterpriseSlot name="canvas.agents" slate={slate.current} canEdit={!viewOnly && !commentOnly}
