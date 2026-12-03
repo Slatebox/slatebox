@@ -1,0 +1,2 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ListAllMyBucketsResult xmlns="http://s3.amazonaws.com/doc/2006-03-01/"><Owner><ID>aaaaaaaa-0000-4000-8000-000000000001:aaaaaaaa-0000-4000-8000-000000000001</ID></Owner><Buckets><Bucket><Name>uploads</Name><CreationDate>2026-10-03T10:00:00.000Z</CreationDate></Bucket></Buckets></ListAllMyBucketsResult>

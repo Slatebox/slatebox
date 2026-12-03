@@ -1,0 +1,712 @@
+{
+ "_source": "Shapes follow Scaleway's published API references (Instance v1, Kubernetes v1, Load Balancer v1, VPC v2, Managed Database v1, Redis v1, Domains v2beta1, Containers v1beta1, Functions v1beta1). Hand-recorded, no live calls; IDs and IPs are made up.",
+ "projectId": "aaaaaaaa-0000-4000-8000-000000000001",
+ "responses": {
+  "/vpc/v2/regions/fr-par/vpcs": {
+   "vpcs": [
+    {
+     "id": "11111111-0000-4000-8000-000000000001",
+     "name": "main-vpc",
+     "organization_id": "aaaaaaaa-0000-4000-8000-000000000001",
+     "project_id": "aaaaaaaa-0000-4000-8000-000000000001",
+     "region": "fr-par",
+     "tags": [],
+     "is_default": false,
+     "created_at": "2026-10-01T10:00:00Z",
+     "updated_at": "2026-10-01T10:00:00Z",
+     "private_network_count": 2,
+     "routing_enabled": true
+    }
+   ],
+   "total_count": 1
+  },
+  "/vpc/v2/regions/fr-par/private-networks": {
+   "private_networks": [
+    {
+     "id": "22222222-0000-4000-8000-000000000001",
+     "name": "app-net",
+     "organization_id": "aaaaaaaa-0000-4000-8000-000000000001",
+     "project_id": "aaaaaaaa-0000-4000-8000-000000000001",
+     "region": "fr-par",
+     "tags": [],
+     "created_at": "2026-10-01T10:00:00Z",
+     "updated_at": "2026-10-01T10:00:00Z",
+     "subnets": [
+      {
+       "id": "sn-1",
+       "created_at": "2026-10-01T10:00:00Z",
+       "updated_at": "2026-10-01T10:00:00Z",
+       "subnet": "172.16.0.0/22",
+       "project_id": "aaaaaaaa-0000-4000-8000-000000000001",
+       "private_network_id": "22222222-0000-4000-8000-000000000001",
+       "vpc_id": "11111111-0000-4000-8000-000000000001"
+      }
+     ],
+     "vpc_id": "11111111-0000-4000-8000-000000000001",
+     "dhcp_enabled": true
+    },
+    {
+     "id": "22222222-0000-4000-8000-000000000002",
+     "name": "data-net",
+     "organization_id": "aaaaaaaa-0000-4000-8000-000000000001",
+     "project_id": "aaaaaaaa-0000-4000-8000-000000000001",
+     "region": "fr-par",
+     "tags": [],
+     "created_at": "2026-10-01T10:00:00Z",
+     "updated_at": "2026-10-01T10:00:00Z",
+     "subnets": [
+      {
+       "id": "sn-2",
+       "subnet": "172.16.4.0/22",
+       "project_id": "aaaaaaaa-0000-4000-8000-000000000001",
+       "private_network_id": "22222222-0000-4000-8000-000000000002",
+       "vpc_id": "11111111-0000-4000-8000-000000000001"
+      }
+     ],
+     "vpc_id": "11111111-0000-4000-8000-000000000001",
+     "dhcp_enabled": true
+    }
+   ],
+   "total_count": 2
+  },
+  "/instance/v1/zones/fr-par-1/security_groups": {
+   "security_groups": [
+    {
+     "id": "33333333-0000-4000-8000-000000000001",
+     "name": "web-sg",
+     "description": "web",
+     "enable_default_security": true,
+     "inbound_default_policy": "drop",
+     "outbound_default_policy": "accept",
+     "organization": "aaaaaaaa-0000-4000-8000-000000000001",
+     "project": "aaaaaaaa-0000-4000-8000-000000000001",
+     "tags": [],
+     "organization_default": false,
+     "project_default": false,
+     "creation_date": "2026-10-01T10:00:00.000000+00:00",
+     "modification_date": "2026-10-01T10:00:00.000000+00:00",
+     "servers": [
+      {
+       "id": "44444444-0000-4000-8000-000000000001",
+       "name": "web-1"
+      },
+      {
+       "id": "44444444-0000-4000-8000-000000000002",
+       "name": "web-2"
+      }
+     ],
+     "stateful": true,
+     "state": "available",
+     "zone": "fr-par-1"
+    }
+   ]
+  },
+  "/instance/v1/zones/fr-par-1/servers": {
+   "servers": [
+    {
+     "id": "44444444-0000-4000-8000-000000000001",
+     "name": "web-1",
+     "organization": "aaaaaaaa-0000-4000-8000-000000000001",
+     "project": "aaaaaaaa-0000-4000-8000-000000000001",
+     "allowed_actions": [
+      "poweroff",
+      "terminate",
+      "reboot"
+     ],
+     "tags": [
+      "web"
+     ],
+     "commercial_type": "PRO2-S",
+     "creation_date": "2026-10-01T10:00:00.000000+00:00",
+     "dynamic_ip_required": false,
+     "enable_ipv6": false,
+     "hostname": "web-1",
+     "image": {
+      "id": "img-1",
+      "name": "Ubuntu 24.04"
+     },
+     "protected": false,
+     "private_ip": null,
+     "public_ip": {
+      "id": "ip-0",
+      "address": "51.15.0.1",
+      "dynamic": false,
+      "family": "inet"
+     },
+     "public_ips": [
+      {
+       "id": "ip-0",
+       "address": "51.15.0.1",
+       "dynamic": false,
+       "family": "inet",
+       "provisioning_mode": "manual"
+      }
+     ],
+     "mac_address": "de:00:00:00:00:00",
+     "modification_date": "2026-10-01T10:00:00.000000+00:00",
+     "state": "running",
+     "state_detail": "booted",
+     "volumes": {
+      "0": {
+       "id": "vol-0",
+       "name": "root",
+       "volume_type": "sbs_volume"
+      }
+     },
+     "security_group": {
+      "id": "33333333-0000-4000-8000-000000000001",
+      "name": "web-sg"
+     },
+     "maintenances": [],
+     "arch": "x86_64",
+     "private_nics": [
+      {
+       "id": "nic-0",
+       "server_id": "44444444-0000-4000-8000-000000000001",
+       "private_network_id": "22222222-0000-4000-8000-000000000001",
+       "mac_address": "02:00:00:00:00:00",
+       "state": "available",
+       "tags": []
+      }
+     ],
+     "zone": "fr-par-1",
+     "boot_type": "local",
+     "user_data": [
+      "cloud-init"
+     ]
+    },
+    {
+     "id": "44444444-0000-4000-8000-000000000002",
+     "name": "web-2",
+     "organization": "aaaaaaaa-0000-4000-8000-000000000001",
+     "project": "aaaaaaaa-0000-4000-8000-000000000001",
+     "allowed_actions": [
+      "poweroff",
+      "terminate",
+      "reboot"
+     ],
+     "tags": [
+      "web"
+     ],
+     "commercial_type": "PRO2-S",
+     "creation_date": "2026-10-01T10:00:00.000000+00:00",
+     "dynamic_ip_required": false,
+     "enable_ipv6": false,
+     "hostname": "web-2",
+     "image": {
+      "id": "img-1",
+      "name": "Ubuntu 24.04"
+     },
+     "protected": false,
+     "private_ip": null,
+     "public_ip": {
+      "id": "ip-1",
+      "address": "51.15.0.2",
+      "dynamic": false,
+      "family": "inet"
+     },
+     "public_ips": [
+      {
+       "id": "ip-1",
+       "address": "51.15.0.2",
+       "dynamic": false,
+       "family": "inet",
+       "provisioning_mode": "manual"
+      }
+     ],
+     "mac_address": "de:00:00:00:00:01",
+     "modification_date": "2026-10-01T10:00:00.000000+00:00",
+     "state": "running",
+     "state_detail": "booted",
+     "volumes": {
+      "0": {
+       "id": "vol-1",
+       "name": "root",
+       "volume_type": "sbs_volume"
+      }
+     },
+     "security_group": {
+      "id": "33333333-0000-4000-8000-000000000001",
+      "name": "web-sg"
+     },
+     "maintenances": [],
+     "arch": "x86_64",
+     "private_nics": [
+      {
+       "id": "nic-1",
+       "server_id": "44444444-0000-4000-8000-000000000002",
+       "private_network_id": "22222222-0000-4000-8000-000000000001",
+       "mac_address": "02:00:00:00:00:01",
+       "state": "available",
+       "tags": []
+      }
+     ],
+     "zone": "fr-par-1",
+     "boot_type": "local",
+     "user_data": [
+      "cloud-init"
+     ]
+    },
+    {
+     "id": "44444444-0000-4000-8000-000000000003",
+     "name": "worker-1",
+     "organization": "aaaaaaaa-0000-4000-8000-000000000001",
+     "project": "aaaaaaaa-0000-4000-8000-000000000001",
+     "allowed_actions": [
+      "poweroff",
+      "terminate",
+      "reboot"
+     ],
+     "tags": [
+      "web"
+     ],
+     "commercial_type": "PRO2-S",
+     "creation_date": "2026-10-01T10:00:00.000000+00:00",
+     "dynamic_ip_required": false,
+     "enable_ipv6": false,
+     "hostname": "worker-1",
+     "image": {
+      "id": "img-1",
+      "name": "Ubuntu 24.04"
+     },
+     "protected": false,
+     "private_ip": null,
+     "public_ip": {
+      "id": "ip-2",
+      "address": "51.15.0.3",
+      "dynamic": false,
+      "family": "inet"
+     },
+     "public_ips": [
+      {
+       "id": "ip-2",
+       "address": "51.15.0.3",
+       "dynamic": false,
+       "family": "inet",
+       "provisioning_mode": "manual"
+      }
+     ],
+     "mac_address": "de:00:00:00:00:02",
+     "modification_date": "2026-10-01T10:00:00.000000+00:00",
+     "state": "running",
+     "state_detail": "booted",
+     "volumes": {
+      "0": {
+       "id": "vol-2",
+       "name": "root",
+       "volume_type": "sbs_volume"
+      }
+     },
+     "security_group": {
+      "id": "33333333-0000-4000-8000-000000000001",
+      "name": "web-sg"
+     },
+     "maintenances": [],
+     "arch": "x86_64",
+     "private_nics": [
+      {
+       "id": "nic-2",
+       "server_id": "44444444-0000-4000-8000-000000000003",
+       "private_network_id": "22222222-0000-4000-8000-000000000002",
+       "mac_address": "02:00:00:00:00:02",
+       "state": "available",
+       "tags": []
+      }
+     ],
+     "zone": "fr-par-1",
+     "boot_type": "local",
+     "user_data": [
+      "cloud-init"
+     ]
+    }
+   ]
+  },
+  "/k8s/v1/regions/fr-par/clusters": {
+   "clusters": [
+    {
+     "id": "55555555-0000-4000-8000-000000000001",
+     "type": "kapsule",
+     "name": "prod-k8s",
+     "status": "ready",
+     "version": "1.31.2",
+     "region": "fr-par",
+     "organization_id": "aaaaaaaa-0000-4000-8000-000000000001",
+     "project_id": "aaaaaaaa-0000-4000-8000-000000000001",
+     "tags": [],
+     "cni": "cilium",
+     "description": "",
+     "cluster_url": "https://55555555-0000-4000-8000-000000000001.api.k8s.fr-par.scw.cloud:6443",
+     "dns_wildcard": "*.55555555-0000-4000-8000-000000000001.nodes.k8s.fr-par.scw.cloud",
+     "created_at": "2026-10-01T10:00:00Z",
+     "updated_at": "2026-10-01T10:00:00Z",
+     "autoscaler_config": {},
+     "auto_upgrade": {
+      "enabled": false
+     },
+     "upgrade_available": false,
+     "feature_gates": [],
+     "admission_plugins": [],
+     "open_id_connect_config": {},
+     "apiserver_cert_sans": [],
+     "private_network_id": "22222222-0000-4000-8000-000000000001",
+     "commitment_ends_at": "2026-10-01T10:00:00Z",
+     "acl_available": true
+    }
+   ],
+   "total_count": 1
+  },
+  "/k8s/v1/regions/fr-par/clusters/55555555-0000-4000-8000-000000000001/pools": {
+   "pools": [
+    {
+     "id": "55555555-0000-4000-8000-000000000002",
+     "cluster_id": "55555555-0000-4000-8000-000000000001",
+     "created_at": "2026-10-01T10:00:00Z",
+     "updated_at": "2026-10-01T10:00:00Z",
+     "name": "default",
+     "status": "ready",
+     "version": "1.31.2",
+     "node_type": "pro2_s",
+     "autoscaling": true,
+     "size": 3,
+     "min_size": 3,
+     "max_size": 6,
+     "container_runtime": "containerd",
+     "autohealing": true,
+     "tags": [],
+     "kubelet_args": {},
+     "upgrade_policy": {
+      "max_unavailable": 1,
+      "max_surge": 0
+     },
+     "zone": "fr-par-1",
+     "root_volume_type": "sbs_15k",
+     "public_ip_disabled": false,
+     "region": "fr-par"
+    }
+   ],
+   "total_count": 1
+  },
+  "/lb/v1/zones/fr-par-1/lbs": {
+   "lbs": [
+    {
+     "id": "66666666-0000-4000-8000-000000000001",
+     "name": "web-lb",
+     "description": "",
+     "status": "ready",
+     "instances": [],
+     "organization_id": "aaaaaaaa-0000-4000-8000-000000000001",
+     "project_id": "aaaaaaaa-0000-4000-8000-000000000001",
+     "ip": [
+      {
+       "id": "lbip-1",
+       "ip_address": "51.159.0.10",
+       "organization_id": "aaaaaaaa-0000-4000-8000-000000000001",
+       "project_id": "aaaaaaaa-0000-4000-8000-000000000001",
+       "lb_id": "66666666-0000-4000-8000-000000000001",
+       "reverse": "",
+       "tags": [],
+       "region": "fr-par",
+       "zone": "fr-par-1"
+      }
+     ],
+     "tags": [],
+     "frontend_count": 1,
+     "backend_count": 1,
+     "type": "lb-s",
+     "subscriber": null,
+     "ssl_compatibility_level": "ssl_compatibility_level_intermediate",
+     "created_at": "2026-10-01T10:00:00Z",
+     "updated_at": "2026-10-01T10:00:00Z",
+     "private_network_count": 1,
+     "route_count": 0,
+     "region": "fr-par",
+     "zone": "fr-par-1"
+    }
+   ],
+   "total_count": 1
+  },
+  "/lb/v1/zones/fr-par-1/lbs/66666666-0000-4000-8000-000000000001/backends": {
+   "backends": [
+    {
+     "id": "be-1",
+     "name": "web-backend",
+     "forward_protocol": "http",
+     "forward_port": 80,
+     "forward_port_algorithm": "roundrobin",
+     "sticky_sessions": "none",
+     "health_check": {
+      "port": 80,
+      "check_delay": 3000
+     },
+     "pool": [
+      "51.15.0.1",
+      "51.15.0.2"
+     ],
+     "lb": {
+      "id": "66666666-0000-4000-8000-000000000001"
+     },
+     "created_at": "2026-10-01T10:00:00Z",
+     "updated_at": "2026-10-01T10:00:00Z"
+    }
+   ],
+   "total_count": 1
+  },
+  "/lb/v1/zones/fr-par-1/lbs/66666666-0000-4000-8000-000000000001/private-networks": {
+   "private_network": [
+    {
+     "lb": {
+      "id": "66666666-0000-4000-8000-000000000001"
+     },
+     "ipam_config": {},
+     "private_network_id": "22222222-0000-4000-8000-000000000001",
+     "status": "ready",
+     "created_at": "2026-10-01T10:00:00Z",
+     "updated_at": "2026-10-01T10:00:00Z"
+    }
+   ],
+   "total_count": 1
+  },
+  "/redis/v1/zones/fr-par-1/clusters": {
+   "clusters": [
+    {
+     "id": "88888888-0000-4000-8000-000000000001",
+     "name": "sessions",
+     "project_id": "aaaaaaaa-0000-4000-8000-000000000001",
+     "status": "ready",
+     "version": "7.2.5",
+     "endpoints": [
+      {
+       "port": 6379,
+       "ips": [
+        "172.16.4.10"
+       ],
+       "id": "ep-r",
+       "private_network": {
+        "id": "22222222-0000-4000-8000-000000000002",
+        "service_ips": [
+         "172.16.4.10/22"
+        ],
+        "zone": "fr-par-1",
+        "provisioning_mode": "ipam"
+       }
+      }
+     ],
+     "tags": [],
+     "node_type": "RED1-MICRO",
+     "created_at": "2026-10-01T10:00:00Z",
+     "updated_at": "2026-10-01T10:00:00Z",
+     "tls_enabled": true,
+     "cluster_settings": [],
+     "acl_rules": [],
+     "cluster_size": 1,
+     "zone": "fr-par-1",
+     "user_name": "admin",
+     "upgradable_versions": []
+    }
+   ],
+   "total_count": 1
+  },
+  "/rdb/v1/regions/fr-par/instances": {
+   "instances": [
+    {
+     "id": "77777777-0000-4000-8000-000000000001",
+     "name": "orders-db",
+     "organization_id": "aaaaaaaa-0000-4000-8000-000000000001",
+     "project_id": "aaaaaaaa-0000-4000-8000-000000000001",
+     "status": "ready",
+     "engine": "PostgreSQL-16",
+     "upgradable_version": [],
+     "endpoint": null,
+     "tags": [],
+     "settings": [],
+     "backup_schedule": {
+      "frequency": 24,
+      "retention": 7,
+      "disabled": false
+     },
+     "is_ha_cluster": true,
+     "read_replicas": [],
+     "node_type": "db-pro2-xxs",
+     "volume": {
+      "type": "sbs_5k",
+      "size": 50000000000
+     },
+     "init_settings": [],
+     "endpoints": [
+      {
+       "id": "ep-1",
+       "ip": "172.16.4.20",
+       "port": 5432,
+       "name": null,
+       "private_network": {
+        "private_network_id": "22222222-0000-4000-8000-000000000002",
+        "service_ip": "172.16.4.20/22",
+        "zone": "fr-par-1",
+        "provisioning_mode": "ipam"
+       }
+      }
+     ],
+     "logs_policy": {},
+     "backup_same_region": false,
+     "maintenances": [],
+     "encryption": {
+      "enabled": true
+     },
+     "region": "fr-par",
+     "created_at": "2026-10-01T10:00:00Z"
+    }
+   ],
+   "total_count": 1
+  },
+  "/containers/v1beta1/regions/fr-par/namespaces": {
+   "namespaces": [
+    {
+     "id": "99999999-0000-4000-8000-000000000001",
+     "name": "api-ns",
+     "environment_variables": {
+      "MODE": "prod"
+     },
+     "organization_id": "aaaaaaaa-0000-4000-8000-000000000001",
+     "project_id": "aaaaaaaa-0000-4000-8000-000000000001",
+     "status": "ready",
+     "registry_namespace_id": "reg-1",
+     "error_message": null,
+     "registry_endpoint": "rg.fr-par.scw.cloud/funcscwapins",
+     "description": "",
+     "secret_environment_variables": [
+      {
+       "key": "DB_PASSWORD",
+       "hashed_value": "$argon2id$v=19$m=65536,t=1,p=2$SECRET-HASH-MUST-NOT-LEAK"
+      }
+     ],
+     "region": "fr-par",
+     "tags": [],
+     "vpc_integration_activated": true
+    }
+   ],
+   "total_count": 1
+  },
+  "/containers/v1beta1/regions/fr-par/containers": {
+   "containers": [
+    {
+     "id": "99999999-0000-4000-8000-000000000002",
+     "name": "api",
+     "namespace_id": "99999999-0000-4000-8000-000000000001",
+     "status": "ready",
+     "environment_variables": {
+      "API_TOKEN_PLAIN": "plain-env-value-must-not-leak"
+     },
+     "min_scale": 1,
+     "max_scale": 5,
+     "memory_limit": 1024,
+     "cpu_limit": 560,
+     "timeout": "300s",
+     "error_message": null,
+     "privacy": "public",
+     "description": "",
+     "registry_image": "rg.fr-par.scw.cloud/funcscwapins/api:latest",
+     "max_concurrency": 50,
+     "domain_name": "apins-api.functions.fnc.fr-par.scw.cloud",
+     "protocol": "http1",
+     "port": 8080,
+     "secret_environment_variables": [
+      {
+       "key": "STRIPE_KEY",
+       "hashed_value": "$argon2id$SECRET-HASH-MUST-NOT-LEAK"
+      }
+     ],
+     "http_option": "redirected",
+     "sandbox": "v2",
+     "local_storage_limit": 1000,
+     "region": "fr-par",
+     "private_network_id": "22222222-0000-4000-8000-000000000001"
+    }
+   ],
+   "total_count": 1
+  },
+  "/functions/v1beta1/regions/fr-par/namespaces": {
+   "namespaces": [
+    {
+     "id": "99999999-0000-4000-8000-000000000003",
+     "name": "jobs-ns",
+     "environment_variables": {},
+     "organization_id": "aaaaaaaa-0000-4000-8000-000000000001",
+     "project_id": "aaaaaaaa-0000-4000-8000-000000000001",
+     "status": "ready",
+     "registry_namespace_id": "reg-2",
+     "registry_endpoint": "",
+     "description": "",
+     "secret_environment_variables": [],
+     "region": "fr-par",
+     "tags": [],
+     "vpc_integration_activated": false
+    }
+   ],
+   "total_count": 1
+  },
+  "/functions/v1beta1/regions/fr-par/functions": {
+   "functions": [
+    {
+     "id": "99999999-0000-4000-8000-000000000004",
+     "name": "nightly-report",
+     "namespace_id": "99999999-0000-4000-8000-000000000003",
+     "status": "ready",
+     "environment_variables": {},
+     "min_scale": 0,
+     "max_scale": 2,
+     "runtime": "node22",
+     "memory_limit": 256,
+     "cpu_limit": 140,
+     "timeout": "300s",
+     "handler": "handler.handle",
+     "error_message": null,
+     "privacy": "private",
+     "description": "",
+     "domain_name": "jobsns-nightly.functions.fnc.fr-par.scw.cloud",
+     "secret_environment_variables": [],
+     "region": "fr-par",
+     "http_option": "redirected",
+     "runtime_message": "",
+     "sandbox": "v2"
+    }
+   ],
+   "total_count": 1
+  },
+  "/domain/v2beta1/dns-zones": {
+   "dns_zones": [
+    {
+     "domain": "example.com",
+     "subdomain": "",
+     "ns": [
+      "ns0.dom.scw.cloud",
+      "ns1.dom.scw.cloud"
+     ],
+     "ns_default": [
+      "ns0.dom.scw.cloud",
+      "ns1.dom.scw.cloud"
+     ],
+     "ns_master": [],
+     "status": "active",
+     "message": null,
+     "updated_at": "2026-10-01T10:00:00Z",
+     "project_id": "aaaaaaaa-0000-4000-8000-000000000001",
+     "linked_products": []
+    },
+    {
+     "domain": "example.com",
+     "subdomain": "api",
+     "ns": [
+      "ns0.dom.scw.cloud"
+     ],
+     "ns_default": [],
+     "ns_master": [],
+     "status": "active",
+     "updated_at": "2026-10-01T10:00:00Z",
+     "project_id": "aaaaaaaa-0000-4000-8000-000000000001",
+     "linked_products": []
+    }
+   ],
+   "total_count": 2
+  }
+ }
+}
