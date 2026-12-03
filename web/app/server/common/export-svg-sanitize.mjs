@@ -51,6 +51,8 @@ const DATA_IMAGE = /^data:image\/(?:png|jpeg|gif|webp|svg\+xml)(?:;charset=[\w-]
 // A font or picture a style may load (a style's @font-face, a fill pattern).
 const DATA_STYLE = /^data:(?:font\/[\w.+-]+|application\/(?:font-woff2?|x-font-[\w-]+|font-sfnt|vnd\.ms-fontobject|octet-stream)|image\/(?:png|jpeg|gif|webp|svg\+xml))(?:;charset=[\w-]+)?;base64,[A-Za-z0-9+/=\s]*$/
 const LOCAL_REF = /^#[A-Za-z_][\w.:-]*$/
+// CSS functions that load an address given as a string (CSS Images 4 image(), CSS Values 4 src()).
+const LOADS_BY_STRING = /\b(?:image|src)\(/
 
 const NAME = /[A-Za-z_][A-Za-z0-9_.:-]*/y
 const SPACE = /[ \t\r\n]*/y
@@ -103,6 +105,8 @@ export function safeStyle(css) {
   if (css.includes('\\') || css.includes('<')) return false
   const flat = squeezed(css)
   if (/@import|expression\(|javascript:|vbscript:|-moz-binding|behavior:|image-set\(|@namespace/.test(flat)) return false
+  // image("…") and src("…") load an address given as a string, outside url().
+  if (LOADS_BY_STRING.test(flat)) return false
   return urlsAllowed(css, (target) => LOCAL_REF.test(target) || DATA_STYLE.test(target))
 }
 
@@ -128,7 +132,7 @@ function keptAttribute(element, name, value, counts) {
   }
   if (local === 'style') return safeStyle(value) ? value : drop()
   const flat = squeezed(value)
-  if (/javascript:|vbscript:|data:/.test(flat)) return drop()
+  if (/javascript:|vbscript:|data:/.test(flat) || LOADS_BY_STRING.test(flat)) return drop()
   if (!urlsAllowed(value, (target) => LOCAL_REF.test(target))) return drop()
   return value
 }

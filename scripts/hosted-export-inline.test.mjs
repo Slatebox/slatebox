@@ -156,9 +156,13 @@ test('a style loads only data fonts and pictures and names only the file\'s own 
   assert.equal(safeStyle(`@font-face{font-family:X;src:url(${FONT}) format("woff2"),url('data:application/font-woff;base64,AAAA')}`), true)
   assert.equal(safeStyle('fill:url(#g);stroke:#000'), true)
   for (const css of ['fill:url(https://x)', 'fill:url(//x)', '@import "x.css"', 'width:expression(alert(1))', 'background:url(data:text/html;base64,AA)',
-    'x:url(#a) url(http://x)', 'fill:\\75rl(x)', '-moz-binding:url(#x)', 'b:image-set("x" 1x)', 'behavior: url(#x)', 'a:url(java\tscript:x)']) {
+    'x:url(#a) url(http://x)', 'fill:\\75rl(x)', '-moz-binding:url(#x)', 'b:image-set("x" 1x)', 'b:image("https://x/a.png")', 'b:-webkit-image("x")', '@font-face{src:src("https://x/f.woff2")}', 'behavior: url(#x)', 'a:url(java\tscript:x)']) {
     assert.equal(safeStyle(css), false, css)
   }
+  // An attribute value loads nothing by a string either.
+  const out = clean('<svg xmlns="http://www.w3.org/2000/svg"><rect fill="image(&quot;https://evil.example/a.png&quot;)" mask="src(\'https://evil.example/m\')" width="2"/></svg>')
+  assert.doesNotMatch(out, /evil|image\(|src\(/)
+  assert.match(out, /<rect width="2"\/>/)
 })
 
 test('how a stored file is served: an export opens, a person\'s file other than a picture downloads', () => {
@@ -191,7 +195,7 @@ test('how a stored file is served: an export opens, a person\'s file other than 
   assert.equal(storedFileHeaders({ contentType: 'text/html', length: 1 })['Content-Type'], 'application/octet-stream')
 })
 
-test('the CDN function adds nosniff to every file and the export policy to every SVG', () => {
+test('the CDN function adds nosniff to every file, the export policy to every SVG and a sandbox to everything but a PDF', () => {
   const source = read('scripts/hosted-exports/files-headers.cloudfront.js')
   const context = {}
   vm.runInNewContext(`${source}\nthis.handler = handler`, context)
@@ -200,12 +204,15 @@ test('the CDN function adds nosniff to every file and the export policy to every
   assert.equal(svg['x-content-type-options'].value, 'nosniff')
   assert.equal(svg['content-security-policy'].value, EXPORT_SVG_CSP)
   assert.equal(respond('image/svg+xml; charset=utf-8')['content-security-policy'].value, EXPORT_SVG_CSP)
-  for (const type of ['image/png', 'application/pdf', undefined]) {
+  const pdf = respond('application/pdf')
+  assert.equal(pdf['x-content-type-options'].value, 'nosniff')
+  assert.equal(pdf['content-security-policy'], undefined, 'a sandboxed PDF does not open in Chrome')
+  // Everything else is sandboxed: any XML type can hold XHTML script, and an old object may have any type.
+  for (const type of ['image/png', 'text/html', 'text/plain', 'application/xml', 'application/xhtml+xml', 'application/rss+xml', 'application/vnd.evil+xml', 'APPLICATION/X-ANYTHING', 'application/octet-stream', undefined]) {
     const h = respond(type)
     assert.equal(h['x-content-type-options'].value, 'nosniff', String(type))
-    assert.equal(h['content-security-policy'], undefined, String(type))
+    assert.equal(h['content-security-policy'].value, "default-src 'none'; sandbox", String(type))
   }
-  for (const type of ['text/html', 'text/plain', 'application/xml']) assert.equal(respond(type)['content-security-policy'].value, "default-src 'none'; sandbox", type)
   // cloudfront-js-2.0 takes plain functions; no import, export or module syntax.
   assert.doesNotMatch(source.replace(/^\s*\/\/.*$/gm, ''), /\bimport\b|\bexport\b|require\(/)
 })
