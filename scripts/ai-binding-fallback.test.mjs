@@ -155,4 +155,26 @@ test('the real req(): error and unusable answer go to the fallback once; our dea
   // hedged, the first call failing before the hedge: the fallback at once, as without a hedge
   assert.deepEqual(rows('hedgeFirstFailsEarly'), [['server:busy', 'provider_error', 'primary'], ['server:stub', 'success', 'fallback']])
   assert.ok(out.hedgeFirstFailsEarly.tookMs < 3000)
+  // today's absorbed ceiling (metering/absorbed.mjs). Under it, nothing changes: a failed attempt is retried, each
+  // retry has its own audit row and is absorbed, and the default model is asked after the last
+  assert.equal(out.underCapRetries.seen.length, 3)
+  assert.deepEqual(out.underCapRetries.audits.map((a) => a.status), ['retried', 'retried', 'provider_error'])
+  assert.equal(out.underCapRetries.absorbed, 3)
+  assert.deepEqual(out.underCapRetries.asked, ['part', 'default'])
+  // reached: one attempt only, whatever retries, fallback or hedge the request has
+  assert.equal(out.cappedError.seen.length, 1)
+  assert.deepEqual(out.cappedError.asked, ['part'])
+  assert.deepEqual(rows('cappedError'), [['server:busy', 'provider_error', 'primary']])
+  assert.equal(out.cappedError.result.abort, true)
+  assert.deepEqual(out.cappedHedge.asked, ['part'], 'no hedge is started')
+  assert.deepEqual(rows('cappedHedge'), [['server:slow', 'success', 'primary']])
+  assert.equal(out.cappedHedge.result.abort, false, 'the slow first call still answers')
+  assert.equal(out.cappedAnswers.result.abort, false, 'the feature keeps working')
+  assert.deepEqual(rows('cappedAnswers'), [['server:stub', 'success', 'primary']])
+  // reached during the request: the ceiling is read before each further attempt, with what is recorded so far (the
+  // first failure is recorded as it is retried), so the attempt after the one that reached it is the last: no more
+  // retries and no default model
+  assert.equal(out.capMidRequest.seen.length, 2)
+  assert.deepEqual(out.capMidRequest.asked, ['part'])
+  assert.deepEqual(out.capMidRequest.audits.map((a) => a.status), ['retried', 'provider_error'])
 })

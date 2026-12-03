@@ -17,6 +17,7 @@ import { COPY, HOLDS, allowanceSummary, budgetLevel, creditsForShare, dayKey, fu
 import { proCreditShare, proExempt, proIncluded, proOnSale, proPastDue, proSummary } from '../pro-billing.mjs'
 import { ESTIMATES, callCostMicros, configurePrices } from './prices.mjs'
 import { recordUsage } from './record.mjs'
+import { absorbedAlerts } from './absorbed.mjs'
 import { emptyWallet, spendableMicros } from './ledger.mjs'
 import { createMeter } from './meter-core.mjs'
 import { debitWithRelease, guardFilter } from './holds.mjs'
@@ -431,6 +432,9 @@ export async function checkAlerts(now) {
   if (now - lastAlertCheck < 60_000) return
   lastAlertCheck = now
   const settings = await meterSettings()
+  // failed provider attempts absorbed today: at half their ceiling and at it (absorbed.mjs), once each a day
+  const absorbedToday = await MeterTotals.findOneAsync({ _id: `global:${dayKey(now)}` }, { fields: { absorbedMicros: 1 } })
+  await absorbedAlerts({ absorbedMicros: absorbedToday?.absorbedMicros || 0, dailyMicros: settings.absorbed?.dailyMicros, day: dayKey(now), once, send: (text) => sendAlert(text, now) })
   const global = await globalTotals(now)
   const { percent, dailyCeilingHit } = budgetLevel({ ...global, budget: { ...settings.budget, hold: null } })
   for (const stage of [50, 70, 90, 100, 110]) {
@@ -488,7 +492,8 @@ installMeter(createMeter({
   },
   onSpend({ route: spentOn, now }) {
     // the personalization allowance and the paid plans' own features count in the shared budget too (record.mjs)
-    if (spentOn === 'free' || spentOn === 'allowance' || spentOn === 'plan') checkAlerts(now).catch(error => console.error('meter alert check failed', error.message))
+    // and failed attempts Slatebox absorbs (absorbed.mjs): their own day's ceiling alerts
+    if (spentOn === 'free' || spentOn === 'allowance' || spentOn === 'plan' || spentOn === 'absorbed') checkAlerts(now).catch(error => console.error('meter alert check failed', error.message))
   },
 }))
 

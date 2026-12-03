@@ -190,7 +190,7 @@ test('M3: a timeout, network error or 5xx after sending is absorbed: Slatebox pa
   assert.match(req, /absorbed: true/)
   // the thrown-error branch: a retried attempt gets its own audit row and is absorbed before it is retried
   const thrown = req.slice(req.indexOf('} catch (err) {'))
-  const retry = thrown.slice(thrown.indexOf('if (retryable)'))
+  const retry = thrown.slice(thrown.indexOf('if (retryable && !(await absorbedCapReached()))'))
   assert.ok(retry.indexOf("status: 'retried'") < retry.indexOf('continue'))
   assert.ok(retry.indexOf('absorb: true') < retry.indexOf('continue'))
   // the error-body branch: the same, with the usage the body reported

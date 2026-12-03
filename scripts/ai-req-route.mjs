@@ -87,7 +87,7 @@ export async function run(appRoot) {
     'meteor/meteor': { Meteor },
     'meteor/random': { Random: { id: () => `r${audits.length}${Math.random().toString(36).slice(2, 8)}` } },
     'imports/api/common/models': { AIAudit: { insertAsync: async (row) => { audits.push(row) } } },
-    'server/metering/context': { aiRequestGate: () => null, chargeProviderCall: async () => ({ stop: false }), currentAIAction: () => null },
+    'server/metering/context': { aiRequestGate: () => null, chargeProviderCall: async () => ({ stop: false }), currentAIAction: () => null, absorbedCapReached: async () => false },
     'server/methods/ai/ai-settings': { resolveRequestConnection: async ({ useDefault }) => { asked.push(useDefault ? 'default' : 'part'); return useDefault ? fallback : chosen } },
     'imports/api/common/utils': { default: { isJSON: (item) => { try { const parsed = JSON.parse(typeof item === 'string' ? item : JSON.stringify(item)); return Boolean(parsed) && typeof parsed === 'object' } catch { return false } } } },
   }

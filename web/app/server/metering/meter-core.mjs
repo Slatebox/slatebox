@@ -9,6 +9,7 @@ import { addressBucket, isProxyAddress } from './client-address.mjs'
 import { creditsForPool, poolMonthKey } from './pool.mjs'
 import { holdAllowance } from './allowance.mjs'
 import { DEFAULT_AGENT_ALLOWANCE, agentAddressKey, countAgentUse, holdAgentAllowance } from './agent-allowance.mjs'
+import { DEFAULT_ABSORBED, absorbedCapReached } from './absorbed.mjs'
 
 const defaultError = (code, message) => Object.assign(new Error(message), { error: code, reason: message })
 
@@ -159,6 +160,12 @@ export function createMeter({ enabled, io, settings: loadSettings, decide, crede
       action.agentAllowance = { tier: hold.tier, perDay: hold.perDay, left: counted.left, ...(counted.network && { network: true }) }
       try { await onAgentAllowance({ userId: action.userId, tier: hold.tier, left: counted.left, feature: action.feature }) } catch { /* never stops the request */ }
       return true
+    },
+    // Whether today's failed attempts reached their ceiling (absorbed.mjs): then req.js makes one attempt only.
+    async absorbedCapReached() {
+      const settings = await loadSettings()
+      const day = await io.get('counters', `global:${dayKey(now())}`)
+      return absorbedCapReached({ absorbedMicros: day?.absorbedMicros || 0, dailyMicros: settings.absorbed?.dailyMicros ?? DEFAULT_ABSORBED.dailyMicros })
     },
     async finish(action, { ok }) {
       action.finished = true

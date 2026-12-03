@@ -4,7 +4,7 @@ import fetch from 'node-fetch'
 import { sdkChatRequest } from './sdk-chat.cjs'
 import { localWorkshopRequest } from './workshop-provider.mjs'
 import { AIAudit } from '../../../imports/api/common/models'
-import { aiRequestGate, chargeProviderCall, currentAIAction } from '../../metering/context.mjs'
+import { absorbedCapReached, aiRequestGate, chargeProviderCall, currentAIAction } from '../../metering/context.mjs'
 import { resolveRequestConnection } from './ai-settings'
 import { connectionFetch } from './endpoint-policy.mjs'
 import { connectionRequest } from './connection-request.mjs'
@@ -321,7 +321,8 @@ async function requestFromProvider({ prompts, system, maxSize, userId: askedFor,
             responseStatus === 408 ||
             responseStatus === 429 ||
             responseStatus >= 500)
-        if (retryable) {
+        // past today's absorbed ceiling (metering/absorbed.mjs) a failed attempt is not tried again
+        if (retryable && !(await absorbedCapReached())) {
           // each retried attempt has its own audit row, and its cost is absorbed before the next is sent
           const absorbed = await recordProviderTelemetry({ aiOpts, user, provider, model, status: 'retried', duration: Date.now() - requestStartedAt,
             responseStatus, errCount: errs, error: `${timedOut ? 'timeout' : 'network_error'}: ${message} (attempt ${attempt})`, absorb: true })
@@ -377,7 +378,9 @@ async function requestFromProvider({ prompts, system, maxSize, userId: askedFor,
           : responseError.message || String(responseError)
       if (
         attempt <= maxInfraRetries &&
-        isRetryableProviderFailure(responseStatus, errorMessage)
+        isRetryableProviderFailure(responseStatus, errorMessage) &&
+        // past today's absorbed ceiling (metering/absorbed.mjs) a failed attempt is not tried again
+        !(await absorbedCapReached())
       ) {
         // each retried attempt has its own audit row; a 5xx (or no status) may still have been billed, and that
         // cost (or the usage its body reported) is absorbed before the next attempt is sent
@@ -721,7 +724,9 @@ function hedged(ask) {
     const startFallback = (role, first = null) => {
       if (hedging || settled) return
       hedging = true
-      askFallback(ask, { first, role, signal: hedgeCancel.signal })
+      // past today's absorbed ceiling no second call is started: the first call's answer stands
+      absorbedCapReached()
+        .then((capped) => (capped ? null : askFallback(ask, { first, role, signal: hedgeCancel.signal })))
         .then((answer) => { hedge = answer ?? { none: true } }, () => { hedge = { none: true } })
         .finally(decide)
     }
@@ -761,19 +766,25 @@ export default async function req(requested, localWorkshop) {
   const blocked = await policyBlocks(forUser, requested, route)
   if (blocked) return blocked
   const original = JSON.parse(JSON.stringify(requested.prompts || []))
+  // Past today's ceiling on absorbed spend (failed attempts Slatebox pays for, metering/absorbed.mjs), one attempt
+  // only: no retry, hedge or fallback that could add to it. The feature itself keeps working.
+  if (await absorbedCapReached()) {
+    return requestFromProvider({ ...requested, route, ...(ownFallback(route) && { routeRole: 'primary' }), infraRetries: 0 })
+  }
   // The part's binding names its own fallback model (AI control): asked once when this model fails, or started beside
   // it when the caller hedges (hedgeAfterMs). The default model's retry below is for parts without one, as before.
   if (ownFallback(route)) {
     const ask = { requested, route, original, request, userId: forUser }
     if (Number.isFinite(requested.hedgeAfterMs) && requested.hedgeAfterMs >= 0) return hedged(ask)
     const first = await requestFromProvider({ ...requested, route, routeRole: 'primary' })
-    if (!first?.abort || !fallbackFits(first, requested)) return first
+    if (!first?.abort || !fallbackFits(first, requested) || await absorbedCapReached()) return first
     return (await askFallback(ask, { first, role: 'fallback' })) ?? first
   }
   const first = await requestFromProvider({ ...requested, route })
   // The one built-in fallback: when the part's own server model fails as a service (5xx, 429,
   // timeout) after its retries, the default model is asked once, if it is another model.
   if (!first?.abort || first.failure !== 'infra' || route?.scope !== 'server' || !route.modelId) return first
+  if (await absorbedCapReached()) return first
   let fallback = null
   try {
     fallback = await resolveRequestConnection({ feature: requested.feature, request, userId: forUser, useDefault: true, forRequest: true })

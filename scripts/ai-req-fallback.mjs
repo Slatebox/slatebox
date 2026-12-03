@@ -51,12 +51,20 @@ export async function run(appRoot) {
   let chosen = null
   let second = null
   const asked = []
+  // today's absorbed ceiling (metering/absorbed.mjs): capped from the start, or once this many failed attempts were absorbed
+  let capped = false
+  let capAfterAbsorbed = Infinity
+  let absorbedCount = 0
   const Meteor = { isDevelopment: true, settings: { ai: { providerInfraRetries: 0 } }, users: { findOneAsync: async (id) => ({ _id: id }) }, userId: () => 'ana' }
   const stubs = {
     'meteor/meteor': { Meteor },
     'meteor/random': { Random: { id: () => `r${audits.length}${Math.random().toString(36).slice(2, 8)}` } },
     'imports/api/common/models': { AIAudit: { insertAsync: async (row) => { audits.push(row) } } },
-    'server/metering/context': { aiRequestGate: () => null, chargeProviderCall: async () => ({ stop: false }), currentAIAction: () => null },
+    'server/metering/context': {
+      aiRequestGate: () => null, currentAIAction: () => null,
+      chargeProviderCall: async (entry) => { if (entry?.absorbed) absorbedCount += 1; return { stop: false } },
+      absorbedCapReached: async () => capped || absorbedCount >= capAfterAbsorbed,
+    },
     'server/methods/ai/ai-settings': { resolveRequestConnection: async ({ useDefault, useFallback }) => { asked.push(useFallback ? 'fallback' : useDefault ? 'default' : 'part'); return useFallback ? second : useDefault ? null : chosen } },
     'imports/api/common/utils': { default: { isJSON: (item) => { try { const parsed = JSON.parse(typeof item === 'string' ? item : JSON.stringify(item)); return Boolean(parsed) && typeof parsed === 'object' } catch { return false } } } },
   }
@@ -73,7 +81,10 @@ export async function run(appRoot) {
   const turnsDownBad = ({ message }) => (/"bad"/.test(message?.content || '') ? { code: 'notUsable', retryPrompt: 'Again.' } : null)
   const pick = (row) => ({ connection: row.connection, attempt: row.attempt, model: row.model, status: row.status, routeRole: row.routeRole ?? null })
   const out = {}
-  const scenario = async (name, part, fallback, request = {}) => {
+  const scenario = async (name, part, fallback, request = {}, cap = {}) => {
+    capped = cap.capped === true
+    capAfterAbsorbed = cap.after ?? Infinity
+    absorbedCount = 0
     audits.length = 0
     seen.length = 0
     asked.length = 0
@@ -84,6 +95,7 @@ export async function run(appRoot) {
     const tookMs = Date.now() - started
     await sleep(1800) // a cancelled loser records its row once its request stops
     out[name] = { audits: audits.map(pick), seen: seen.map((s) => ({ path: s.path, authorization: s.authorization })), asked: [...asked], tookMs,
+      absorbed: absorbedCount,
       result: { abort: Boolean(result.abort), model: result.model ?? null, fallbackFrom: result.fallbackFrom ?? null, abortMessage: result.abortMessage ?? null } }
   }
   await scenario('error', withFallback('busy', 'busy-model'), fallbackRoute)
@@ -96,6 +108,15 @@ export async function run(appRoot) {
   await scenario('hedgeFallbackWins', withFallback('slow', 'slow-model'), fallbackRoute, { hedgeAfterMs: 200 })
   await scenario('hedgeBothFail', withFallback('slowbusy', 'slowbusy-model'), route('busy', 'busy-2', FALLBACK_KEY), { hedgeAfterMs: 100 })
   await scenario('hedgeFirstFailsEarly', withFallback('busy', 'busy-model'), fallbackRoute, { hedgeAfterMs: 5000 })
+  // today's absorbed ceiling: under it, a failed attempt is retried (each retry its own row) and goes to the default model
+  const plain = route('busy', 'busy-model', KEY)
+  await scenario('underCapRetries', plain, null, { infraRetries: 2 })
+  // reached before the request: one attempt, no retry, no fallback, no hedge; the feature still answers when it can
+  await scenario('cappedError', withFallback('busy', 'busy-model'), fallbackRoute, { infraRetries: 2 }, { capped: true })
+  await scenario('cappedHedge', withFallback('slow', 'slow-model'), fallbackRoute, { hedgeAfterMs: 200 }, { capped: true })
+  await scenario('cappedAnswers', withFallback('stub', 'muse-ember-1.0'), fallbackRoute, {}, { capped: true })
+  // reached during the request (its first failed attempt): no retry and no default model after it
+  await scenario('capMidRequest', plain, null, { infraRetries: 2 }, { after: 1 })
   server.close()
   return { ...out, keys: { KEY, FALLBACK_KEY } }
 }

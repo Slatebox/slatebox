@@ -122,6 +122,17 @@ export async function chargeProviderCall(entry) {
   return { stop: false }
 }
 
+// Whether today's absorbed spend reached its ceiling (absorbed.mjs): req.js then makes one attempt only, with no
+// retry, hedge or fallback. False with no meter, or when it cannot be read (the request is never stopped for it).
+export async function absorbedCapReached() {
+  if (!meterOn() || typeof meter?.absorbedCapReached !== 'function') return false
+  try {
+    return await meter.absorbedCapReached()
+  } catch {
+    return false
+  }
+}
+
 const FIXED_FEATURE = { imageSearch: 'image-search', imageGeneration: 'image-generation' }
 
 // A use with a fixed price (an image search, a generated image).

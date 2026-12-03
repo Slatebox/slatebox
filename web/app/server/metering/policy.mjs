@@ -5,6 +5,7 @@ import { CALL_PRICES, ESTIMATES } from './prices.mjs'
 import { BILLING_CONTACT_URL } from '../../imports/api/common/contact.mjs'
 import { GUEST_AGENT_REASON } from '../../imports/api/common/guest-save.mjs'
 import { DEFAULT_GUEST_ALLOWANCE, DEFAULT_GUEST_ALLOWANCE_PER_ADDRESS, DEFAULT_PERSONAL_ALLOWANCE, GUEST_NO_ADDRESS, allowanceCheck, guestAllowanceCheck, guestUsedUpWords, resolveGuestAllowance, resolvePersonalAllowance, usedUpWords } from './allowance.mjs'
+import { resolveAbsorbed } from './absorbed.mjs'
 import { DEFAULT_AGENT_ALLOWANCE, agentAllowanceCheck, agentPausedWords, agentUsedUpWords, resolveAgentAllowance } from './agent-allowance.mjs'
 
 // Pro's monthly price in words, from the one place it is written (pro/prices.mjs)
@@ -240,6 +241,8 @@ export function resolveMetering({ stored = {}, deploy = {}, ownKeys = false } = 
     ...resolveGuestAllowance({ deploy: deploy?.guestAllowance, stored: stored?.guestAllowance, deployPerAddress: deploy?.guestAllowancePerAddress, storedPerAddress: stored?.guestAllowancePerAddress }),
     // deploy settings metering.agentAllowance, then an administrator's (AI control → Free agent allowance; checked the same way)
     agentAllowance: resolveAgentAllowance({ deploy: deploy?.agentAllowance, stored: stored?.agentAllowance }),
+    // deploy settings metering.absorbed, then an administrator's: the day's ceiling on failed attempts Slatebox pays for (absorbed.mjs)
+    absorbed: resolveAbsorbed({ deploy: deploy?.absorbed, stored: stored?.absorbed }),
     // whether own AI and call keys pay here (own-keys.mjs): the vault and the administrator's switch
     // say so at each read (meteor.js), never a stored meter setting
     ownKeys: ownKeys === true,

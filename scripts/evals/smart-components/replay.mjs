@@ -90,7 +90,7 @@ export async function startReplay(appRoot = new URL('../../../web/app/', import.
       resolvePresentationSlate: async () => ({ canEdit: true, slateBase: state.slate }),
       resolveCreativeSlate: async () => ({ canEdit: true, slateBase: state.slate }),
     },
-    'server/metering/context': { runAIAction: (_, run) => (state.refuse ? Promise.reject(new MeteorError(state.refuse.error, state.refuse.reason, state.refuse.details)) : run()), aiRequestGate: () => null, chargeProviderCall: async () => ({ stop: false }), currentAIAction: () => null },
+    'server/metering/context': { runAIAction: (_, run) => (state.refuse ? Promise.reject(new MeteorError(state.refuse.error, state.refuse.reason, state.refuse.details)) : run()), aiRequestGate: () => null, chargeProviderCall: async () => ({ stop: false }), currentAIAction: () => null, absorbedCapReached: async () => false },
     'server/metering/meteor': { canStartAI: async (user) => Boolean(user && !user.isAnonymous && !state.noAI) },
     'server/methods/ai/ai-settings': { surfaceOffFor: async () => state.off ?? null, resolveRequestConnection: async () => route },
   }
