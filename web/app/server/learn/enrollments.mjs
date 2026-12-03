@@ -140,7 +140,11 @@ export function createEnrollments({
     }
     if (!certificates || !kept?.completedAt || !learner.userId) return { doc: kept, credential: null }
     try {
-      const out = await certificates.certify({ drive: { _id: courseKey(item._id), name: item.title }, course, learner, steps: kept.steps || {} })
+      // a built-in library course taken in the player (no copy, no drive of the learner's) is Slatebox's own course:
+      // the server's libraryCourse flag on the course it certifies, checked again by certificates (course-pack.mjs
+      // isLibraryCourseDrive: one of this pack's items, still origin builtin), never the course's title or badge
+      const drive = { _id: courseKey(item._id), name: item.title, ...(item.origin === 'builtin' && item.kind === 'course' && { libraryCourse: { itemId: item._id } }) }
+      const out = await certificates.certify({ drive, course, learner, steps: kept.steps || {} })
       const cert = out?.certificate
       if (!cert) return { doc: kept, credential: null }
       if (kept.credentialId !== cert.certificateId) kept = await progress.update(courseKey(item._id), learner, () => ({ credentialId: cert.certificateId }), { limit: false })

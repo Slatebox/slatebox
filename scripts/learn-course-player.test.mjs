@@ -7,7 +7,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { gradeQuiz, readPlacements } from 'slateboxjs/workshops/model'
 import { LIBRARY_COURSES } from '../web/app/imports/api/common/learn/library-courses/index.mjs'
-import { coursePackContent, seedCoursePack } from '../web/app/server/learn/course-pack.mjs'
+import { coursePackContent, isLibraryCourseDrive, seedCoursePack } from '../web/app/server/learn/course-pack.mjs'
 import {
   BODY_CONTRAST, DISPLAY_CONTRAST, ERA_PALETTES, boardQuestions, contrastRatio, gradeAnswer, placementsFrom, playerKey, readAnswer, resultsSummary,
   resumeIndex, scriptCounts, scriptFromCourse, splitScript, stepPlaceText, validateScript, videoEmbed, SCRIPT_VIDEO_PROVIDERS,
@@ -18,6 +18,8 @@ import { createLearnAttempts } from '../web/app/server/learn/attempts.mjs'
 import { checkSlateId, courseKey, createEnrollments } from '../web/app/server/learn/enrollments.mjs'
 import enrollActions from '../web/app/server/actions/learn-enroll.mjs'
 import { libraryCollection, matches } from './library-test-stores.mjs'
+import { TEST_ISSUER, world as certificateWorld } from './learn-test-world.mjs'
+import { SLATEBOX_LINKEDIN_ORGANIZATION_ID } from '../web/app/server/learn/certificate-render.mjs'
 
 const AI = LIBRARY_COURSES.find((entry) => entry.slug === 'ai-2010-2026')
 const pathOf = (entry) => coursePackContent(entry).content.course
@@ -387,4 +389,48 @@ test('the AI course as authored plays end to end: every step opened, every quest
   assert.ok(!JSON.stringify(version.content.script).match(/"(reveal|explain|answer)":/), 'no answer keys in the published course')
   const results = await w.svc.results(person('admin'), { itemId: ITEM })
   assert.equal(results.learners, 1)
+})
+
+test('the built-in AI course, completed in the player (no copy), issues a Slatebox-issued signed OB 3.0 credential', async () => {
+  // the real certificates and signer (learn-test-world), the built-in course seeded into the items they read
+  const t = await certificateWorld()
+  const items = t.libraryItems; const versions = store(); const events = store(); const secrets = store()
+  let n = 0
+  await seedCoursePack({ items, versions, events, secrets, newId: () => 'e' + (n += 1), now: t.clock.now, courses: [{ ...AI, script: sampleScript() }] })
+  const svc = createEnrollments({
+    enrollments: store(), responses: store(), items, versions, secrets, progress: t.learn.progress, attempts: t.learn.attempts,
+    certificates: t.learn.certificates, buildStore: store(), grade: { read: readPlacements, quiz: gradeQuiz }, isReviewer: async () => false,
+    now: t.clock.now, appOrigin: () => 'https://app.example',
+  })
+  const hal = person('hal')
+  const s = await svc.enroll(hal, { itemId: ITEM })
+  const version = await versions.findOne({ itemId: ITEM, n: 1 })
+  const hidden = await secrets.findOne({ _id: `${ITEM}:1` })
+  for (const step of s.script.steps.filter((x) => x.kind === 'eraCheck')) {
+    const board = version.content.steps[step.pathStepId].slate.creative.model.workshop
+    await svc.respond(hal, { itemId: ITEM, stepId: step.id, answer: { placements: rightPlacements(board, hidden.keys[step.pathStepId]) } })
+  }
+  for (const step of s.script.steps) {
+    await svc.step(hal, { itemId: ITEM, stepId: step.id })
+    t.clock.add(21_000)
+  }
+  const last = await svc.step(hal, { itemId: ITEM, stepId: 'finale', event: 'leave' })
+  assert.equal(last.progress.complete, true)
+  const row = t.certCollection.docs()[0]
+  assert.deepEqual([row.issuer, row.issuedBy], ['Slatebox', { kind: 'library' }], 'a built-in library course is Slatebox-issued')
+  const { certificate } = await t.learn.certificates.get(hal, { certificateId: row._id })
+  const vc = certificate.credentialJson
+  assert.deepEqual(vc.issuer, { id: TEST_ISSUER.did, type: ['Profile'], name: 'Slatebox', url: 'https://slatebox.test' })
+  assert.equal(vc.credentialSubject.achievement.creator, undefined)
+  assert.equal(new URL(certificate.linkedInUrl).searchParams.get('organizationId'), SLATEBOX_LINKEDIN_ORGANIZATION_ID)
+  // signed with the issuer's published did:web key, and the signature checks out
+  assert.equal(vc.proof.verificationMethod, `${TEST_ISSUER.did}#key-test`)
+  const check = await t.credentials.verifyCredential(vc)
+  assert.equal(check.ok, true, JSON.stringify(check.problems))
+
+  // the flag is checked again against the item: one that is no longer the built-in course is never "Slatebox"
+  const drive = { _id: courseKey(ITEM), libraryCourse: { itemId: ITEM } }
+  assert.equal(await isLibraryCourseDrive(drive, { items }), true)
+  await items.updateOne({ _id: ITEM }, { $set: { origin: 'user' } })
+  assert.equal(await isLibraryCourseDrive(drive, { items }), false)
 })
