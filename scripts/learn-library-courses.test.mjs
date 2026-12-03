@@ -21,8 +21,8 @@ const SECURITY = 'security-awareness'
 const entryOf = (slug) => LIBRARY_COURSES.find((entry) => entry.slug === slug)
 const factsOf = (entry) => entry.steps.flatMap((step) => step.facts || [])
 const boardOf = (slate) => slate.creative?.model?.workshop
-// Acronyms the courses name on purpose (agencies, models, a contest); anything else in capitals is a placeholder.
-const NAMED = new Set(['CISA', 'NIST', 'NCSC', 'MFA', 'IBM', 'GAN', 'GPT', 'GPT-1', 'GPT-2', 'GPT-3', 'GPT-4', 'BERT', 'CASP14'])
+// Acronyms the courses name on purpose (agencies, models, a contest, a museum, a talk series, a lab, a license, a company); anything else in capitals is a placeholder.
+const NAMED = new Set(['CISA', 'NIST', 'NCSC', 'MFA', 'IBM', 'GAN', 'GPT', 'GPT-1', 'GPT-2', 'GPT-3', 'GPT-4', 'BERT', 'CASP14', 'CHM', 'TED', 'EMBL-EBI', 'SIL', 'LLC'])
 const textsOf = (value, out = []) => {
   if (typeof value === 'string') out.push(value)
   else if (Array.isArray(value)) value.forEach((item) => textsOf(item, out))
@@ -112,7 +112,7 @@ test('the security course: five lessons each followed by a check, a tabletop wit
   assert.deepEqual([...hosts].sort(), ['csrc.nist.gov', 'pages.nist.gov', 'www.cisa.gov', 'www.ncsc.gov.uk'])
 })
 
-test('every fact has an http(s) source, sits on its step\'s slate as a note that names and opens it, and no other lesson note states a year', () => {
+test('every fact has an http(s) source, sits on its step\'s slate as a note that names and opens it, and any other lesson note that states a year opens its source', () => {
   for (const entry of LIBRARY_COURSES) {
     const { content } = coursePackContent(entry)
     const ids = new Set()
@@ -128,9 +128,14 @@ test('every fact has an http(s) source, sits on its step\'s slate as a note that
         assert.equal(shown.options.link?.data, fact.source, fact.id + ' opens its source')
       }
       if (step.kind !== 'read') continue
+      // the pages a dated note may open: the step's facts, and (a course with a guided script) its exhibit's artifacts and quote
+      const exhibit = entry.script?.steps.find((item) => item.kind === 'exhibit' && item.pathStepId === step.stepId)
+      const sources = new Set([...(step.facts || []).map((item) => item.source), ...(exhibit?.artifacts || []).map((item) => item.url), ...(exhibit?.quote ? [exhibit.quote.source] : [])])
       for (const node of content.steps[step.stepId].slate.nodes) {
+        if (typeof node.options.text !== 'string') continue
         const fact = (step.facts || []).some((item) => node.options.text === factNoteText(item))
-        if (!fact) assert.doesNotMatch(node.options.text, /\b(19|20)\d\d\b/, `${entry.slug} ${step.stepId}: a dated sentence is a fact with a source`)
+        if (fact || !/\b(19|20)\d\d\b/.test(node.options.text)) continue
+        assert.ok(sources.has(node.options.link?.data), `${entry.slug} ${step.stepId}: a dated note opens the page it comes from (${node.options.id})`)
       }
     }
     // every moment the overview links has at least one fact with a source

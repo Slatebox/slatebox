@@ -1,0 +1,546 @@
+{
+  "checkedAt": "2026-12-03",
+  "facts": {
+    "https://en.wikipedia.org/wiki/Google_DeepMind": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://en.wikipedia.org/wiki/IBM_Watson": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://en.wikipedia.org/wiki/AlexNet": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://arxiv.org/abs/1406.2661": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://en.wikipedia.org/wiki/OpenAI": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://en.wikipedia.org/wiki/AlphaGo_versus_Lee_Sedol": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://arxiv.org/abs/1706.03762": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://en.wikipedia.org/wiki/GPT-1": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://arxiv.org/abs/1810.04805": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://en.wikipedia.org/wiki/GPT-2": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://arxiv.org/abs/2005.14165": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://en.wikipedia.org/wiki/AlphaFold": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://en.wikipedia.org/wiki/Anthropic": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://en.wikipedia.org/wiki/ChatGPT": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://en.wikipedia.org/wiki/Llama_(language_model)": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://en.wikipedia.org/wiki/GPT-4": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://en.wikipedia.org/wiki/Claude_(language_model)": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://en.wikipedia.org/wiki/Artificial_Intelligence_Act": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://www.nobelprize.org/prizes/physics/2024/summary/": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://www.nobelprize.org/prizes/chemistry/2024/summary/": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://en.wikipedia.org/wiki/Model_Context_Protocol": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://en.wikipedia.org/wiki/DeepSeek": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://arxiv.org/abs/2501.12948": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://www.cisa.gov/secure-our-world/recognize-and-report-phishing": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://www.cisa.gov/secure-our-world/use-strong-passwords": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://pages.nist.gov/800-63-4/sp800-63b.html": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://www.cisa.gov/MFA": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://www.ncsc.gov.uk/collection/top-tips-for-staying-secure-online/use-a-strong-and-separate-password-for-email": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://www.cisa.gov/news-events/news/avoiding-social-engineering-and-phishing-attacks": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://csrc.nist.gov/pubs/sp/800/88/r2/final": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://www.ncsc.gov.uk/guidance/phishing": {
+      "status": 200,
+      "confirmed": true
+    },
+    "https://csrc.nist.gov/pubs/sp/800/61/r3/final": {
+      "status": 200,
+      "confirmed": true
+    }
+  },
+  "artifacts": {
+    "https://arxiv.org/abs/1312.5602": {
+      "status": 200,
+      "check": "Playing Atari with Deep Reinforcement Learning",
+      "confirmed": true
+    },
+    "https://www.nature.com/articles/nature14236": {
+      "status": 200,
+      "check": "Human-level control through deep reinforcement learning",
+      "confirmed": true
+    },
+    "https://www.ibm.com/history/watson-jeopardy": {
+      "status": 200,
+      "check": "Watson, Jeopardy! champion",
+      "confirmed": true
+    },
+    "https://research.ibm.com/publications/building-watson-an-overview-of-the-deepqa-project": {
+      "status": 200,
+      "check": "Building watson: An overview of the deepQA project",
+      "confirmed": true
+    },
+    "https://papers.nips.cc/paper_files/paper/2012/hash/c399862d3b9d6b76c8436e924a68c45b-Abstract.html": {
+      "status": 200,
+      "check": "ImageNet Classification with Deep Convolutional Neural Networks",
+      "confirmed": true
+    },
+    "https://arxiv.org/abs/1409.0575": {
+      "status": 200,
+      "check": "ImageNet Large Scale Visual Recognition Challenge",
+      "confirmed": true
+    },
+    "https://github.com/computerhistory/AlexNet-Source-Code": {
+      "status": 200,
+      "check": "This package contains the original 2012 AlexNet code",
+      "confirmed": true
+    },
+    "https://computerhistory.org/blog/chm-releases-alexnet-source-code/": {
+      "status": 200,
+      "check": "CHM Releases AlexNet Source Code",
+      "confirmed": true
+    },
+    "https://arxiv.org/abs/1406.2661": {
+      "status": 200,
+      "check": "Generative Adversarial Networks",
+      "confirmed": true
+    },
+    "https://openai.com/index/introducing-openai/": {
+      "status": 200,
+      "check": "Introducing OpenAI",
+      "confirmed": true
+    },
+    "https://www.nature.com/articles/nature16961": {
+      "status": 200,
+      "check": "Mastering the game of Go with deep neural networks and tree search",
+      "confirmed": true
+    },
+    "https://deepmind.google/research/alphago/": {
+      "status": 200,
+      "check": "it played Move 37",
+      "confirmed": true
+    },
+    "https://arxiv.org/abs/1706.03762": {
+      "status": 200,
+      "check": "Attention Is All You Need",
+      "confirmed": true
+    },
+    "https://research.google/blog/transformer-a-novel-neural-network-architecture-for-language-understanding/": {
+      "status": 200,
+      "check": "Transformer: A Novel Neural Network Architecture for Language Understanding",
+      "confirmed": true
+    },
+    "https://github.com/tensorflow/tensor2tensor": {
+      "status": 200,
+      "check": "Library of deep learning models and datasets",
+      "confirmed": true
+    },
+    "https://openai.com/index/language-unsupervised/": {
+      "status": 200,
+      "check": "Improving language understanding with unsupervised learning",
+      "confirmed": true
+    },
+    "https://arxiv.org/abs/1810.04805": {
+      "status": 200,
+      "check": "BERT: Pre-training of Deep Bidirectional Transformers for Language Understanding",
+      "confirmed": true
+    },
+    "https://research.google/blog/open-sourcing-bert-state-of-the-art-pre-training-for-natural-language-processing/": {
+      "status": 200,
+      "check": "Open Sourcing BERT",
+      "confirmed": true
+    },
+    "https://openai.com/index/better-language-models/": {
+      "status": 200,
+      "check": "Better language models and their implications",
+      "confirmed": true
+    },
+    "https://github.com/openai/gpt-2": {
+      "status": 200,
+      "check": "Language Models are Unsupervised Multitask Learners",
+      "confirmed": true
+    },
+    "https://openai.com/index/gpt-2-1-5b-release/": {
+      "status": 200,
+      "check": "GPT-2: 1.5B release",
+      "confirmed": true
+    },
+    "https://arxiv.org/abs/2005.14165": {
+      "status": 200,
+      "check": "Language Models are Few-Shot Learners",
+      "confirmed": true
+    },
+    "https://deepmind.google/blog/alphafold-a-solution-to-a-50-year-old-grand-challenge-in-biology/": {
+      "status": 200,
+      "check": "AlphaFold: a solution to a 50-year-old grand challenge in biology",
+      "confirmed": true
+    },
+    "https://www.nature.com/articles/s41586-021-03819-2": {
+      "status": 200,
+      "check": "Highly accurate protein structure prediction with AlphaFold",
+      "confirmed": true
+    },
+    "https://github.com/google-deepmind/alphafold": {
+      "status": 200,
+      "check": "Open source code for AlphaFold",
+      "confirmed": true
+    },
+    "https://alphafold.ebi.ac.uk/": {
+      "status": 200,
+      "check": "AlphaFold Protein Structure Database",
+      "confirmed": true
+    },
+    "https://arxiv.org/abs/2112.00861": {
+      "status": 200,
+      "check": "A General Language Assistant as a Laboratory for Alignment",
+      "confirmed": true
+    },
+    "https://arxiv.org/abs/2212.08073": {
+      "status": 200,
+      "check": "Constitutional AI: Harmlessness from AI Feedback",
+      "confirmed": true
+    },
+    "https://openai.com/index/chatgpt/": {
+      "status": 200,
+      "check": "Introducing ChatGPT",
+      "confirmed": true
+    },
+    "https://arxiv.org/abs/2203.02155": {
+      "status": 200,
+      "check": "Training language models to follow instructions with human feedback",
+      "confirmed": true
+    },
+    "https://arxiv.org/abs/2302.13971": {
+      "status": 200,
+      "check": "LLaMA: Open and Efficient Foundation Language Models",
+      "confirmed": true
+    },
+    "https://arxiv.org/abs/2303.08774": {
+      "status": 200,
+      "check": "GPT-4 Technical Report",
+      "confirmed": true
+    },
+    "https://www.anthropic.com/news/introducing-claude": {
+      "status": 200,
+      "check": "Introducing Claude",
+      "confirmed": true
+    },
+    "https://www.europarl.europa.eu/news/en/press-room/20240308IPR19015/artificial-intelligence-act-meps-adopt-landmark-law": {
+      "status": 200,
+      "check": "Artificial Intelligence Act: MEPs adopt landmark law",
+      "confirmed": true
+    },
+    "https://digital-strategy.ec.europa.eu/en/policies/regulatory-framework-ai": {
+      "status": 200,
+      "check": "Regulation (EU) 2024/1689",
+      "confirmed": true
+    },
+    "https://www.nobelprize.org/prizes/physics/2024/press-release/": {
+      "status": 200,
+      "check": "The Nobel Prize in Physics 2024",
+      "confirmed": true
+    },
+    "https://www.nobelprize.org/prizes/chemistry/2024/press-release/": {
+      "status": 200,
+      "check": "The Nobel Prize in Chemistry 2024",
+      "confirmed": true
+    },
+    "https://www.anthropic.com/news/model-context-protocol": {
+      "status": 200,
+      "check": "Introducing the Model Context Protocol",
+      "confirmed": true
+    },
+    "https://modelcontextprotocol.io/": {
+      "status": 200,
+      "check": "What is the Model Context Protocol",
+      "confirmed": true
+    },
+    "https://github.com/modelcontextprotocol": {
+      "status": 200,
+      "check": "Model Context Protocol",
+      "confirmed": true
+    },
+    "https://arxiv.org/abs/2501.12948": {
+      "status": 200,
+      "check": "DeepSeek-R1: Incentivizing Reasoning Capability in LLMs via Reinforcement Learning",
+      "confirmed": true
+    },
+    "https://huggingface.co/deepseek-ai/DeepSeek-R1": {
+      "status": 200,
+      "check": "deepseek-ai/DeepSeek-R1",
+      "confirmed": true
+    },
+    "https://www.nature.com/articles/s41586-025-09422-z": {
+      "status": 200,
+      "check": "DeepSeek-R1 incentivizes reasoning in LLMs through reinforcement learning",
+      "confirmed": true
+    },
+    "https://arxiv.org/abs/2210.03629": {
+      "status": 200,
+      "check": "ReAct: Synergizing Reasoning and Acting in Language Models",
+      "confirmed": true
+    },
+    "https://www.anthropic.com/research/building-effective-agents": {
+      "status": 200,
+      "check": "Building effective AI agents",
+      "confirmed": true
+    },
+    "https://www.anthropic.com/news/claude-3-7-sonnet": {
+      "status": 200,
+      "check": "Claude 3.7 Sonnet and Claude Code",
+      "confirmed": true
+    },
+    "https://www.anthropic.com/news/donating-the-model-context-protocol-and-establishing-of-the-agentic-ai-foundation": {
+      "status": 200,
+      "check": "Agentic AI Foundation",
+      "confirmed": true
+    },
+    "https://www.linuxfoundation.org/press/linux-foundation-announces-the-formation-of-the-agentic-ai-foundation": {
+      "status": 200,
+      "check": "Linux Foundation Announces the Formation of the Agentic AI Foundation",
+      "confirmed": true
+    }
+  },
+  "quotes": {
+    "x-deepmind": {
+      "source": "https://arxiv.org/abs/1312.5602",
+      "status": 200,
+      "confirmed": true
+    },
+    "x-watson": {
+      "source": "https://www.ibm.com/history/watson-jeopardy",
+      "status": 200,
+      "confirmed": true
+    },
+    "x-alexnet": {
+      "source": "https://papers.nips.cc/paper_files/paper/2012/hash/c399862d3b9d6b76c8436e924a68c45b-Abstract.html",
+      "status": 200,
+      "confirmed": true
+    },
+    "x-gans": {
+      "source": "https://arxiv.org/abs/1406.2661",
+      "status": 200,
+      "confirmed": true
+    },
+    "x-openai": {
+      "source": "https://openai.com/index/introducing-openai/",
+      "status": 200,
+      "confirmed": true
+    },
+    "x-alphago": {
+      "source": "https://deepmind.google/research/alphago/",
+      "status": 200,
+      "confirmed": true
+    },
+    "x-transformer": {
+      "source": "https://arxiv.org/abs/1706.03762",
+      "status": 200,
+      "confirmed": true
+    },
+    "x-gpt1-bert": {
+      "source": "https://arxiv.org/abs/1810.04805",
+      "status": 200,
+      "confirmed": true
+    },
+    "x-gpt2": {
+      "source": "https://openai.com/index/better-language-models/",
+      "status": 200,
+      "confirmed": true
+    },
+    "x-gpt3": {
+      "source": "https://arxiv.org/abs/2005.14165",
+      "status": 200,
+      "confirmed": true
+    },
+    "x-alphafold": {
+      "source": "https://www.nature.com/articles/s41586-021-03819-2",
+      "status": 200,
+      "confirmed": true
+    },
+    "x-anthropic": {
+      "source": "https://arxiv.org/abs/2212.08073",
+      "status": 200,
+      "confirmed": true
+    },
+    "x-chatgpt": {
+      "source": "https://openai.com/index/chatgpt/",
+      "status": 200,
+      "confirmed": true
+    },
+    "x-gpt4-claude-llama": {
+      "source": "https://arxiv.org/abs/2303.08774",
+      "status": 200,
+      "confirmed": true
+    },
+    "x-eu-ai-act": {
+      "source": "https://www.europarl.europa.eu/news/en/press-room/20240308IPR19015/artificial-intelligence-act-meps-adopt-landmark-law",
+      "status": 200,
+      "confirmed": true
+    },
+    "x-nobel": {
+      "source": "https://www.nobelprize.org/prizes/physics/2024/press-release/",
+      "status": 200,
+      "confirmed": true
+    },
+    "x-mcp": {
+      "source": "https://www.anthropic.com/news/model-context-protocol",
+      "status": 200,
+      "confirmed": true
+    },
+    "x-deepseek-r1": {
+      "source": "https://arxiv.org/abs/2501.12948",
+      "status": 200,
+      "confirmed": true
+    },
+    "x-agents": {
+      "source": "https://www.anthropic.com/research/building-effective-agents",
+      "status": 200,
+      "confirmed": true
+    }
+  },
+  "videos": {
+    "https://www.youtube.com/watch?v=d95J8yzvjbQ": {
+      "status": 200,
+      "title": "The Thinking Game | Full documentary | Tribeca Film Festival official selection",
+      "publisher": "Google DeepMind",
+      "confirmed": true
+    },
+    "https://www.youtube.com/watch?v=P18EdAKuC1U": {
+      "status": 200,
+      "title": "Watson and the Jeopardy! Challenge",
+      "publisher": "IBM Research",
+      "confirmed": true
+    },
+    "https://www.youtube.com/watch?v=40riCqvRoMs": {
+      "status": 200,
+      "title": "How we teach computers to understand pictures | Fei Fei Li",
+      "publisher": "TED",
+      "confirmed": true
+    },
+    "https://www.youtube.com/watch?v=WXuK6gekU1Y": {
+      "status": 200,
+      "title": "AlphaGo - The Movie | Full award-winning documentary",
+      "publisher": "Google DeepMind",
+      "confirmed": true
+    },
+    "https://www.youtube.com/watch?v=gg7WjuFs8F4": {
+      "status": 200,
+      "title": "AlphaFold: The making of a scientific breakthrough",
+      "publisher": "Google DeepMind",
+      "confirmed": true
+    },
+    "https://www.youtube.com/watch?v=outcGtbnMuQ": {
+      "status": 200,
+      "title": "GPT-4 Developer Livestream",
+      "publisher": "OpenAI",
+      "confirmed": true
+    },
+    "https://www.youtube.com/watch?v=WMtZ7GXaiC0": {
+      "status": 200,
+      "title": "World's first rules for artificial intelligence",
+      "publisher": "European Parliament",
+      "confirmed": true
+    },
+    "https://www.youtube.com/watch?v=SBGG4WNweEc": {
+      "status": 200,
+      "title": "Announcement of the 2024 Nobel Prize in Physics",
+      "publisher": "Nobel Prize",
+      "confirmed": true
+    },
+    "https://www.youtube.com/watch?v=bPjB9NRu8Jc": {
+      "status": 200,
+      "title": "Announcement of the 2024 Nobel Prize in Chemistry",
+      "publisher": "Nobel Prize",
+      "confirmed": true
+    },
+    "https://www.youtube.com/watch?v=CQywdSdi5iA": {
+      "status": 200,
+      "title": "The Model Context Protocol (MCP)",
+      "publisher": "Anthropic",
+      "confirmed": true
+    },
+    "https://www.youtube.com/watch?v=AJpK3YTTKZ4": {
+      "status": 200,
+      "title": "Introducing Claude Code",
+      "publisher": "Anthropic",
+      "confirmed": true
+    },
+    "https://www.youtube.com/watch?v=PLyCki2K0Lg": {
+      "status": 200,
+      "title": "Why we built—and donated—the Model Context Protocol (MCP)",
+      "publisher": "Anthropic",
+      "confirmed": true
+    }
+  }
+}

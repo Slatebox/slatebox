@@ -7,6 +7,8 @@
 // no moment from 2026 is here yet, because none had a source that said it plainly when the course was written.
 // AI is the subject of this course, so the copy says AI; plain words and US spelling otherwise.
 
+import { aiScript } from './ai-2010-2026.script.mjs'
+
 const WIKI = 'https://en.wikipedia.org/wiki/'
 const ARXIV = 'https://arxiv.org/abs/'
 
@@ -154,4 +156,6 @@ export const AI_2010_2026 = Object.freeze({
     recertMonths: 0,
   },
   steps,
+  // the guided player plays this (course v2): exhibits, official videos, artifacts and the learner's feedback in between
+  script: aiScript(CHECKS, MOMENTS),
 })

@@ -29,6 +29,7 @@ import { storedSlateLayout } from '../methods/presentationLayout.mjs'
 import { sanitizeLayout } from '../methods/presentationRequest.mjs'
 import { deckRecord } from '../methods/presentationDeck.mjs'
 import { applyPlanToJSON } from 'slateboxjs/operations'
+import { chapterDirection, chapterViewpoints, exhibitOperations, factNoteText, overviewOperations, sourceLabel, withInsets } from './course-exhibits.mjs'
 import 'slateboxjs/workshops/behaviour'
 import { validateWorkshop } from 'slateboxjs/workshops/model'
 
@@ -38,13 +39,7 @@ const fail = (status, code, message, details) => Object.assign(new Error(message
 const BOARD_AT = Object.freeze({ x: 40, y: 40 })
 const BELOW_NOTE = Object.freeze({ x: 40, y: 260 })
 
-/** "en.wikipedia.org/wiki/AlexNet": a source as a fact note shows it. */
-export const sourceLabel = (url) => {
-  const at = new URL(url)
-  return (at.hostname.replace(/^www\./, '') + at.pathname.replace(/\/$/, '')).slice(0, 90)
-}
-/** A fact note's words: the fact, then where it comes from. */
-export const factNoteText = (fact) => `${fact.text}\nSource: ${sourceLabel(fact.source)}`
+export { factNoteText, sourceLabel }
 
 const note = (id, text, { x, y, width = DRAFT_NOTE.width, height = DRAFT_NOTE.height, style = null }) => ({
   kind: 'add_nodes', count: 1, ids: [id], shape: 'rectangle', text, x: Math.round(x), y: Math.round(y), width, height, ...(style && { style }),
@@ -59,6 +54,13 @@ function gridOperations(stepId, items, origin = { x: 200, y: 200 }) {
 }
 
 const draw = (title, operations) => applyPlanToJSON({ options: { name: title, description: '' }, nodes: [] }, { message: 'Slatebox', operations }, { userMessage: 'Slatebox', requireMatches: true }).slate
+// a drawn exhibit or timeline: its notes in plans of at most 50 (the engine's operationsPerPlan), on the era's color
+function drawMany(title, operations, background) {
+  let slate = { options: { name: title, description: '' }, nodes: [] }
+  const all = [...operations, { kind: 'update_slate', changes: { background: { color: background } } }]
+  for (let i = 0; i < all.length; i += 50) slate = applyPlanToJSON(slate, { message: 'Slatebox: the course exhibit on its era background', operations: all.slice(i, i + 50) }, { userMessage: 'Slatebox draws the course exhibit on its era background', requireMatches: true }).slate
+  return slate
+}
 
 /** A step's drill-ins: the read steps under it, in path order. */
 const childrenOf = (entry, stepId) => entry.steps.filter((step) => step.parentStepId === stepId)
@@ -107,9 +109,9 @@ function boardSlate(title, workshop, nodes = [], at = BOARD_AT) {
 }
 
 // The deck Present plays for the overview, made without an agent: the app's own composer over the slate's notes.
-function overviewDeck(title, slate) {
+function overviewDeck(title, slate, direction = null) {
   const { layout } = sanitizeLayout(storedSlateLayout(slate))
-  const made = deckRecord({ layout, direction: null, name: title, scenes: [] })
+  const made = deckRecord({ layout, direction, name: title, scenes: [] })
   return { name: title, description: '', showNarrative: false, viewpoints: made.viewpoints, direction: made.direction, style: made.style, presentationData: layout }
 }
 
@@ -121,14 +123,47 @@ const pathStep = (step) => ({
   ...(step.kind === 'exercise' && { exercise: { format: step.exercise.template, minPeople: step.exercise.minPeople ?? 2, mode: step.exercise.mode || 'live' } }),
 })
 
+// A course with a guided script (course v2) draws its moments as exhibits and its overview as a timeline in era bands.
+function exhibitSlate(entry, step) {
+  const script = entry.script
+  const exhibits = script.steps.filter((s) => s.kind === 'exhibit')
+  const exhibit = exhibits.find((s) => s.pathStepId === step.stepId)
+  const era = script.eras.find((e) => e.id === exhibit.era)
+  const videos = script.steps.filter((s) => s.kind === 'video' && s.slateRef === step.stepId)
+  const { operations, insets } = exhibitOperations(step, exhibit, { era, index: exhibits.indexOf(exhibit) + 1, total: exhibits.length, videos })
+  return { slate: withInsets(drawMany(step.title, operations, era.palette.bg), insets) }
+}
+
+/** The eras that hold moments (the opening era frames the course, not the timeline). */
+const momentEras = (script) => script.eras.filter((era) => script.steps.some((s) => s.kind === 'exhibit' && s.era === era.id))
+
+function timelineSlate(entry, step) {
+  const { operations, insets, drills, chapters } = overviewOperations(entry, step, entry.script)
+  const slate = withInsets(drawMany(step.title, operations, momentEras(entry.script)[0].palette.bg), insets)
+  return { slate, drills, chapters }
+}
+
+/** The script as published: each chapter's deck viewpoints filled in from the deck that plays it. */
+function scriptWithDeck(script, viewpoints) {
+  return { ...script, steps: script.steps.map((s) => (s.kind === 'chapter' ? { ...s, deck: { ...s.deck, viewpoints: [viewpoints[s.deck.chapter]] } } : s)) }
+}
+
 /** An entry's library content and its secrets. Throws when the course would not pass its own checks. */
 export function coursePackContent(entry) {
   const steps = {}
   const secrets = { keys: {}, exercises: {} }
+  let chapterAt = null
   for (const step of entry.steps) {
     const own = { ...(step.when && { when: step.when }), ...(step.facts?.length && { facts: step.facts.map(({ id, text, source }) => ({ id, text, source })) }) }
-    if (step.kind === 'read') {
+    if (step.kind === 'read' && entry.script) {
+      Object.assign(own, exhibitSlate(entry, step))
+    } else if (step.kind === 'read') {
       Object.assign(own, readSlate(entry, step))
+    } else if (step.kind === 'present' && entry.script) {
+      const { slate, drills, chapters } = timelineSlate(entry, step)
+      Object.assign(own, { slate, drills })
+      own.deck = overviewDeck(step.title, slate, chapterDirection(entry.script, chapters))
+      chapterAt = chapterViewpoints(own.deck.viewpoints, chapters)
     } else if (step.kind === 'present') {
       Object.assign(own, overviewSlate(entry, step))
       own.deck = overviewDeck(step.title, own.slate)
@@ -154,12 +189,13 @@ export function coursePackContent(entry) {
   const cover = entry.steps.find((step) => step.kind === 'present') || entry.steps[0]
   // what the guided course player plays (course-script.mjs): the entry's own script, else one made from the course;
   // its predict and check answers sit with the quiz keys, never in the version
-  const played = entry.script ?? scriptFromCourse(entry)
+  const played = entry.script ? scriptWithDeck(entry.script, chapterAt || {}) : scriptFromCourse(entry)
   const checked = validateScript(played, record)
   if (!checked.ok) throw fail(500, 'invalid_course_script', `The ${entry.slug} course script has problems: ${checked.problems.map((p) => p.message).join(' ')}`, { problems: checked.problems })
   const split = splitScript(played)
   secrets.script = split.secrets
-  return { content: { kind: 'course', course: record, steps, slate: steps[cover.stepId].slate, script: split.script }, secrets }
+  // course slates are read-only to learners: the player shows them and Explore opens them view-only; Copy course edits
+  return { content: { kind: 'course', course: record, steps, slate: steps[cover.stepId].slate, script: split.script, readOnly: true }, secrets }
 }
 
 const versionHash = (content, secrets) => createHash('sha256').update(contentHash(content)).update(JSON.stringify(secrets)).digest('hex')
