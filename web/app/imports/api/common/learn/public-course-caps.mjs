@@ -8,8 +8,9 @@
 // then what an administrator saved in Admin → AI control → Course builder (SystemSettings 'learn', publicCourses), which
 // wins. Every saved change is audit-logged ('course-caps-changed'). 0 turns a part off.
 //
-// Self-host has no meter: the cost caps (builds a day, spending a build, revisions, the Cloud-wide spend) are off there,
-// and the publish and report caps stay on (a public page is public everywhere).
+// Self-host has no meter: the spending caps (spending a build, revisions, the Cloud-wide spend) are off there. Builds a
+// day (per person, and per network address for guests when one is known) stay on, with the publish, length and report
+// caps: the administrator's own provider key pays for every build there, so an open guest door still has a count.
 //
 // Pure: shared by the server (the ledger, the actions), the builder's page and the admin form. Tested in
 // scripts/learn-public-caps.test.mjs.
@@ -56,8 +57,9 @@ const LIMITS = Object.freeze({
 // The course lengths the builder offers (minutes); a tier offers those up to its MaxMinutes.
 export const COURSE_LENGTHS = Object.freeze([10, 15, 30])
 
-// The parts that bound what Slatebox pays (off on self-host, where there is no meter).
-const COST_KEYS = Object.freeze(Object.keys(DEFAULT_PUBLIC_COURSE_CAPS).filter((key) => /(BuildsPerDay|BuildMicros|Revisions|[cC]loudMicrosPerDay|BuildsPerAddressPerDay)$/.test(key)))
+// The parts that bound what Slatebox pays (off on self-host, where there is no meter). Builds a day are not among them:
+// they stay on everywhere.
+const COST_KEYS = Object.freeze(Object.keys(DEFAULT_PUBLIC_COURSE_CAPS).filter((key) => /(BuildMicros|Revisions|[cC]loudMicrosPerDay)$/.test(key)))
 export const isCostCap = (key) => COST_KEYS.includes(key)
 
 /**
@@ -108,7 +110,7 @@ export function publicCourseTier(person) {
 
 /**
  * One tier's caps: { tier, metered, buildsPerDay, publishesPerDay, buildMicros, maxMinutes, revisionsPerBuild, lengths }.
- * null means no limit: buildMicros for an own key or with no meter; buildsPerDay and revisionsPerBuild with no meter.
+ * null means no limit: buildMicros for an own key or with no meter; revisionsPerBuild with no meter.
  * 0 means that part is off.
  */
 export function capsForTier(caps, tier) {
@@ -119,7 +121,7 @@ export function capsForTier(caps, tier) {
   return {
     tier: t,
     metered,
-    buildsPerDay: metered ? c[`${t}BuildsPerDay`] ?? 0 : null,
+    buildsPerDay: c[`${t}BuildsPerDay`] ?? 0,
     publishesPerDay: c[`${t}PublishesPerDay`] ?? 0,
     buildMicros: !metered || NO_SPEND_LIMIT.includes(t) ? null : c[`${t}BuildMicros`] ?? 0,
     maxMinutes,

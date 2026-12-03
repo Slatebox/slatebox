@@ -16,7 +16,7 @@ export const COURSE_CAP_PARTS = Object.freeze([
 ])
 
 export const COURSE_CAP_GLOBALS = Object.freeze([
-  { key: 'guestBuildsPerAddressPerDay', label: 'Guest builds a day, per network address', help: 'Guests get none when no address is known.' },
+  { key: 'guestBuildsPerAddressPerDay', label: 'Guest builds a day, per network address', help: 'On Cloud, guests get none when no address is known; without a meter they are counted per person only then.' },
   { key: 'cloudMicrosPerDay', label: 'Most all builds may cost a day, all of Cloud ($)', help: "Past it: 'Course building is busy today, try tomorrow.' Reading courses goes on.", dollars: true },
   { key: 'guestCloudMicrosPerDay', label: "Most guests' builds may cost a day, all of Cloud ($)", help: 'Inside the Cloud cap, so members always keep the rest.', dollars: true },
   { key: 'reportsPerDay', label: 'Reports a day, per account and per network address', help: 'Stays on without a meter.' },

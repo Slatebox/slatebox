@@ -4340,7 +4340,7 @@ declare namespace slatebox.learn {
 }
 
 declare namespace slatebox.learn.publicCourses.caps {
-  /** Course builder caps. Returns the public course builder caps in force for each tier (guest, unconfirmed, member, pro, ownKey: builds started a day, published a day, what a build may cost in micro-dollars, the longest course in minutes, revisions a build), guest builds per network address, what all builds on Slatebox Cloud and guests' builds may cost a day, and reports a day; the defaults, the deploy settings and what an administrator saved (which wins); and today's spend and counts. metered false: this server has no meter, so the cost caps are off and only the publish and report caps apply. Administrators only. @scope ai:admin:read */
+  /** Course builder caps. Returns the public course builder caps in force for each tier (guest, unconfirmed, member, pro, ownKey: builds started a day, published a day, what a build may cost in micro-dollars, the longest course in minutes, revisions a build), guest builds per network address, what all builds on Slatebox Cloud and guests' builds may cost a day, and reports a day; the defaults, the deploy settings and what an administrator saved (which wins); and today's spend and counts. metered false: this server has no meter, so the spending and revision caps are off; builds a day, publish, length and report caps apply. Administrators only. @scope ai:admin:read */
   function get(input: Record<string, unknown>): Promise<{
     metered: boolean;
     caps: {
@@ -4552,8 +4552,8 @@ declare namespace slatebox.learn.publicCourses {
     caps: {
       tier?: "guest" | "unconfirmed" | "member" | "pro" | "ownKey";
       metered?: boolean;
-      /** null: no limit (no meter on this server). */
-      buildsPerDay?: number | null;
+      /** Course builds you can start a day (0: building is off for you). */
+      buildsPerDay?: number;
       publishesPerDay?: number;
       /** What one build may cost Slatebox, in micro-dollars; null: no limit (your own key pays, or no meter). */
       buildMicros?: number | null;

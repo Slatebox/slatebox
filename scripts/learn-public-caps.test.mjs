@@ -13,7 +13,7 @@ import {
   COURSE_BUSY_WORDS, DEFAULT_PUBLIC_COURSE_CAPS, PUBLIC_COURSE_TIERS, canBuild, capsForTier, checkPublicCourseCaps, courseBudgetWords,
   courseDayWords, isCostCap, publicCourseRefusalWords, publicCourseTier, resolvePublicCourseCaps,
 } from '../web/app/imports/api/common/learn/public-course-caps.mjs'
-import { LEDGER, buildKey, cloudDayKey, createPublicCourseLedger } from '../web/app/server/learn/public-caps.mjs'
+import { LEDGER, boundBuild, buildKey, cloudDayKey, createPublicCourseLedger } from '../web/app/server/learn/public-caps.mjs'
 import { createRateLimiter, createWindowQuota } from '../web/app/server/actions/rate-limit.mjs'
 import { guardsPass } from '../web/app/server/metering/holds.mjs'
 import { AGENT_FEATURES } from '../web/app/server/metering/agent-allowance.mjs'
@@ -123,21 +123,21 @@ test('tiers: a guest is a guest whatever else; an own key, then Pro or Business,
   assert.equal(publicCourseTier({ anonymous: false, emailVerified: false }), 'unconfirmed')
 })
 
-test('0 turns a part off; with no meter (self-host) the cost caps are off and the publish and report caps stay on', () => {
+test('0 turns a part off; with no meter (self-host) the spending caps are off and builds a day, publish and report caps stay on', () => {
   const off = resolvePublicCourseCaps({ stored: { guestBuildsPerDay: 0 } })
   assert.equal(canBuild(capsForTier(off, 'guest')), false)
   assert.equal(canBuild(capsForTier(resolvePublicCourseCaps({ stored: { memberMaxMinutes: 0 } }), 'member')), false, 'no length open: no build')
   const selfHost = resolvePublicCourseCaps({ metered: false })
   const guest = capsForTier(selfHost, 'guest')
   assert.equal(guest.metered, false)
-  assert.equal(guest.buildsPerDay, null)
+  assert.equal(guest.buildsPerDay, 2, 'builds a day stay on: the administrator\'s own key pays for them')
   assert.equal(guest.buildMicros, null)
   assert.equal(guest.revisionsPerBuild, null)
   assert.equal(guest.publishesPerDay, 1, 'publishing stays capped')
   assert.equal(selfHost.reportsPerDay, 20, 'reports stay capped')
   assert.equal(canBuild(guest), true)
-  for (const key of ['guestBuildsPerDay', 'memberBuildMicros', 'proRevisions', 'cloudMicrosPerDay', 'guestCloudMicrosPerDay', 'guestBuildsPerAddressPerDay']) assert.equal(isCostCap(key), true, key)
-  for (const key of ['guestPublishesPerDay', 'reportsPerDay', 'memberMaxMinutes']) assert.equal(isCostCap(key), false, key)
+  for (const key of ['memberBuildMicros', 'proRevisions', 'cloudMicrosPerDay', 'guestCloudMicrosPerDay']) assert.equal(isCostCap(key), true, key)
+  for (const key of ['guestBuildsPerDay', 'guestBuildsPerAddressPerDay', 'guestPublishesPerDay', 'reportsPerDay', 'memberMaxMinutes']) assert.equal(isCostCap(key), false, key)
 })
 
 // ---- the ledger ------------------------------------------------------------------------------------------------
@@ -262,6 +262,36 @@ test('revisions a build: the tier\'s count, then refused; no meter: no limit', a
   assert.equal(sh.counters.rows.size, 0, 'self-host: no address needed and nothing counted for cost')
 })
 
+test('a build record never raises its limits past the person\'s tier now', () => {
+  const caps = resolvePublicCourseCaps()
+  const forged = { buildId: 'b1', tier: 'ownKey', buildMicros: null, revisionsPerBuild: 1000 }
+  const asGuest = boundBuild(forged, capsForTier(caps, 'guest'))
+  assert.equal(asGuest.tier, 'guest')
+  assert.equal(asGuest.buildMicros, 750_000, 'an "own key" record held by a guest gets the guest limit, and Slatebox pays only that')
+  assert.equal(asGuest.revisionsPerBuild, 10)
+  const member = { buildId: 'b2', tier: 'member', buildMicros: 1_500_000, revisionsPerBuild: 25 }
+  assert.deepEqual(boundBuild(member, capsForTier(caps, 'pro')), member, 'an upgrade mid-build keeps the build\'s own limits')
+  assert.equal(boundBuild(member, capsForTier(caps, 'ownKey')).buildMicros, 1_500_000)
+  assert.equal(boundBuild({ tier: 'pro' }, capsForTier(caps, 'pro')), null, 'no build id: not a build')
+})
+
+test('self-host: builds a day stay counted per person (and per known address for guests), with no spend counted', async () => {
+  const selfHost = resolvePublicCourseCaps({ metered: false })
+  const sh = world({ caps: selfHost })
+  const start = (userId, addressBucket, buildId) => sh.ledger.startBuild({ caps: selfHost, tier: 'guest', userId, addressBucket, buildId })
+  assert.equal((await start('g1', null, 'b1')).ok, true, 'no address known: the person is counted')
+  assert.equal((await start('g1', null, 'b2')).ok, true)
+  const refused = await start('g1', null, 'b3')
+  assert.equal(refused.code, 'builds', "a guest's 2 a day hold without a meter too")
+  assert.equal((await start('g2', 'office', 'b4')).ok, true)
+  assert.equal((await start('g3', 'office', 'b5')).ok, true)
+  assert.equal((await start('g4', 'office', 'b6')).ok, true)
+  assert.equal((await start('g5', 'office', 'b7')).code, 'address', 'a known address is counted for guests without a meter too')
+  assert.equal(sh.counters.rows.size, 0, 'no spend or Cloud day counted without a meter')
+  const today = await sh.ledger.today({ caps: selfHost, tier: 'guest', userId: 'g1' })
+  assert.equal(today.buildsLeft, 0)
+})
+
 test('publishing: spaced like an action that reaches outside, then the tier\'s count a day; on self-host too', async () => {
   const w = world()
   const publish = (tier, userId) => w.ledger.takePublish({ caps: w.caps, tier, userId })
@@ -342,6 +372,10 @@ test('the Meteor glue: planPaid only when the ledger sponsored the call; settled
   assert.match(glue, /_id: 'learn'/)
   assert.match(glue, /resolvePublicCourseCaps\(\{ deploy: Meteor\.settings\.learn\?\.publicCourses \}\)/, 'a wrong deploy value stops the start')
   assert.match(glue, /isInstanceAdmin/)
+  assert.match(glue, /build: await boundedBuild\(current, userId, build\)/, 'a call is bounded by the tier now')
+  assert.match(glue, /takeRevision\(\{ build: await boundedBuild\(/, 'a revision is bounded by the tier now')
+  assert.match(glue, /ceilingMicros = actionCeilingMicros\(LEDGER\)/, 'the hold covers the meter\'s ceiling for one call')
+  assert.match(glue, /\(action\?\.spentMicros \|\| 0\) - before/, 'only this call\'s spend inside an outer request')
   assert.match(read('web/app/server/actions/mount.js'), /deps\.publicCourseCaps = publicCourseCaps/)
 })
 

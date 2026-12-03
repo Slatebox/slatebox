@@ -73,7 +73,7 @@ export default function CourseBuilderCaps() {
         Anyone can build a public course by talking with the agent at slatebox.com/courses. These caps keep it fair and keep the cost known.
         Course builds have their own spending limit and never use the free agent allowance. Days are UTC. 0 turns a part off.
       </Typography>
-      {!metered && <Alert severity="info">This server has no meter, so builds, spending and revisions have no limits here. The publish, length and report caps still apply.</Alert>}
+      {!metered && <Alert severity="info">This server has no meter, so spending and revisions have no limits here. Builds a day, and the publish, length and report caps still apply.</Alert>}
       {today && (
         <Box data-admin-course-today="">
           <Typography variant="subtitle1">Today ({today.day})</Typography>

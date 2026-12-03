@@ -53363,11 +53363,8 @@
                 "type": "boolean"
               },
               "buildsPerDay": {
-                "type": [
-                  "integer",
-                  "null"
-                ],
-                "description": "null: no limit (no meter on this server)."
+                "type": "integer",
+                "description": "Course builds you can start a day (0: building is off for you)."
               },
               "publishesPerDay": {
                 "type": "integer"
@@ -53438,7 +53435,7 @@
     {
       "id": "learn.publicCourses.caps.get",
       "title": "Course builder caps",
-      "description": "Returns the public course builder caps in force for each tier (guest, unconfirmed, member, pro, ownKey: builds started a day, published a day, what a build may cost in micro-dollars, the longest course in minutes, revisions a build), guest builds per network address, what all builds on Slatebox Cloud and guests' builds may cost a day, and reports a day; the defaults, the deploy settings and what an administrator saved (which wins); and today's spend and counts. metered false: this server has no meter, so the cost caps are off and only the publish and report caps apply. Administrators only.",
+      "description": "Returns the public course builder caps in force for each tier (guest, unconfirmed, member, pro, ownKey: builds started a day, published a day, what a build may cost in micro-dollars, the longest course in minutes, revisions a build), guest builds per network address, what all builds on Slatebox Cloud and guests' builds may cost a day, and reports a day; the defaults, the deploy settings and what an administrator saved (which wins); and today's spend and counts. metered false: this server has no meter, so the spending and revision caps are off; builds a day, publish, length and report caps apply. Administrators only.",
       "action": "learn.publicCourses.caps.get",
       "toolset": "admin",
       "readOnly": true,

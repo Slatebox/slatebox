@@ -15,14 +15,14 @@
 import { Meteor } from 'meteor/meteor'
 import { MongoInternals } from 'meteor/mongo'
 import { Audit, SystemSettings } from '../../imports/api/common/models'
-import { checkPublicCourseCaps, DEFAULT_PUBLIC_COURSE_CAPS, publicCourseTier, resolvePublicCourseCaps } from '../../imports/api/common/learn/public-course-caps.mjs'
-import { createPublicCourseLedger, LEDGER } from './public-caps.mjs'
+import { capsForTier, checkPublicCourseCaps, DEFAULT_PUBLIC_COURSE_CAPS, publicCourseTier, resolvePublicCourseCaps } from '../../imports/api/common/learn/public-course-caps.mjs'
+import { boundBuild, createPublicCourseLedger, LEDGER } from './public-caps.mjs'
 import { createRateLimiter, createWindowQuota } from '../actions/rate-limit.mjs'
 import { problem } from '../actions/errors.mjs'
 import { callerAddress, courseCapsPersonFor, meterIo, meterOn, userFields } from '../metering/meteor'
 import { addressBucket } from '../metering/client-address.mjs'
 import { runAIAction } from '../metering/context.mjs'
-import { actionEstimateMicros } from '../metering/prices.mjs'
+import { actionCeilingMicros, actionEstimateMicros } from '../metering/prices.mjs'
 import { isInstanceAdmin } from '../permissions'
 
 // a wrong deploy value stops the start, as the free agent allowance's does
@@ -54,6 +54,13 @@ async function tierFor(userId) {
 }
 
 const placeOf = (address = callerAddress()) => (address ? addressBucket(address) : null)
+
+// the build record bounded by the person's tier now (public-caps.mjs boundBuild)
+async function boundedBuild(current, userId, build) {
+  const bounded = boundBuild(build, capsForTier(current, await tierFor(userId)))
+  if (!bounded) throw problem(400, 'invalid_request', 'This course build is not known. Start a new build.')
+  return bounded
+}
 const refusal = (out) => problem(out.code === 'busy' ? 503 : 429, `course_${out.code.replace(/-/g, '_')}`, out.words, out.retryAfter ? { details: { retryAfter: out.retryAfter } } : undefined)
 
 export const publicCourseCaps = {
@@ -74,9 +81,11 @@ export const publicCourseCaps = {
   },
 
   /** One agent call of a build, inside the ledger and the meter. fn(action) → its answer. */
-  async runCall({ userId, build }, { estimateMicros = actionEstimateMicros(LEDGER) || 20_000, ceilingMicros = null } = {}, fn) {
+  // ceilingMicros defaults to the meter's own ceiling for the feature, so the hold covers what one call may really cost
+  // (the meter stops a call there), and Cloud's day cannot be passed by many builds' calls at once.
+  async runCall({ userId, build }, { estimateMicros = actionEstimateMicros(LEDGER) || 20_000, ceilingMicros = actionCeilingMicros(LEDGER) || null } = {}, fn) {
     const current = await caps()
-    const held = await ledger.holdCall({ caps: current, build, estimateMicros, ceilingMicros })
+    const held = await ledger.holdCall({ caps: current, build: await boundedBuild(current, userId, build), estimateMicros, ceilingMicros })
     if (!held.ok) throw refusal(held)
     let spent = 0
     try {
@@ -85,7 +94,9 @@ export const publicCourseCaps = {
         ...(Number.isFinite(ceilingMicros) && ceilingMicros > 0 && { ceilingMicros }),
         ...(held.sponsored && { planPaid: true }),
       }, async (action) => {
-        try { return await fn(action) } finally { spent = Math.round(action?.spentMicros || 0) }
+        // inside an outer request (a conversation turn), the action is that request's: count only this call's part
+        const before = action?.spentMicros || 0
+        try { return await fn(action) } finally { spent = Math.max(0, Math.round((action?.spentMicros || 0) - before)) }
       })
     } finally {
       await ledger.settleCall(held.hold, spent)
@@ -93,8 +104,8 @@ export const publicCourseCaps = {
   },
 
   /** One revision of a build. → { left }. Throws a problem when none is left. */
-  async takeRevision({ build }) {
-    const out = await ledger.takeRevision({ build })
+  async takeRevision({ userId, build }) {
+    const out = await ledger.takeRevision({ build: await boundedBuild(await caps(), userId, build) })
     if (!out.ok) throw refusal(out)
     return { left: out.left }
   },

@@ -12,7 +12,8 @@
 // - published courses a day per person (by tier), and a publish is spaced like an action that reaches outside
 //   (rate-limit.mjs openWorld: so many a minute per account);
 // - reports a day per account and per network address.
-// Self-host has no meter: its cost caps are off (capsForTier gives null), and the publish and report caps stay on.
+// Self-host has no meter: its spending caps are off (capsForTier gives null); builds a day (per person, and per known
+// network address for guests), publish and report caps stay on, since the administrator's own key pays there.
 //
 // Pure apart from the injected io, tested with in-memory stores (scripts/learn-public-caps.test.mjs):
 //   counters: { get(store, key), incIf(store, key, inc, guards, now) → boolean, add(store, key, fields, now) }
@@ -27,6 +28,20 @@ const DAY_SECONDS = 86_400
 const dayOf = (at) => new Date(at).toISOString().slice(0, 10)
 export const buildKey = (buildId) => `${LEDGER}:build:${buildId}`
 export const cloudDayKey = (at) => `${LEDGER}:day:${dayOf(at)}`
+
+// A build record lives on the draft, but its limits are never taken on trust: each call or revision is bounded by the
+// lower of the record and the person's tier now (a record edited or replayed from elsewhere cannot raise what Slatebox
+// pays), and a guest now is a guest for the ledger whatever the record says. nowCaps: capsForTier for the tier now.
+const lower = (a, b) => (a === null ? b : b === null ? a : Math.min(a, b))
+export function boundBuild(build, nowCaps) {
+  if (!build || typeof build !== 'object' || typeof build.buildId !== 'string' || !build.buildId) return null
+  return {
+    ...build,
+    tier: nowCaps.tier === 'guest' ? 'guest' : build.tier,
+    buildMicros: lower(build.buildMicros ?? null, nowCaps.buildMicros),
+    revisionsPerBuild: lower(build.revisionsPerBuild ?? null, nowCaps.revisionsPerBuild),
+  }
+}
 
 const refuse = (code, tierCaps, extra = {}) => ({ ok: false, code, words: publicCourseRefusalWords(code, { tier: tierCaps?.tier, limit: extra.limit ?? null }), ...extra })
 
@@ -64,22 +79,24 @@ export function createPublicCourseLedger({ counters, quota, limiter = null, now 
       const at = now()
       if (!canBuild(tierCaps)) return refuse('off', tierCaps)
       const build = { buildId, tier: tierCaps.tier, buildMicros: tierCaps.buildMicros, maxMinutes: tierCaps.maxMinutes, revisionsPerBuild: tierCaps.revisionsPerBuild, lengths: tierCaps.lengths }
-      if (!tierCaps.metered) return { ok: true, build }
-      if (await busy(caps, tierCaps.tier, at)) return refuse('busy', tierCaps)
+      if (tierCaps.metered && await busy(caps, tierCaps.tier, at)) return refuse('busy', tierCaps)
+      // a guest is counted by network address too; with none known, Cloud refuses (guest accounts cost nothing to make),
+      // and self-host (often behind its own proxy) counts the person only
+      const byAddress = tierCaps.tier === 'guest' && Boolean(addressBucket)
       if (tierCaps.tier === 'guest') {
-        if (!addressBucket) return refuse('no-address', tierCaps)
-        if (!(caps.guestBuildsPerAddressPerDay > 0)) return refuse('address', tierCaps)
+        if (!addressBucket && tierCaps.metered) return refuse('no-address', tierCaps)
+        if (byAddress && !(caps.guestBuildsPerAddressPerDay > 0)) return refuse('address', tierCaps)
       }
       const own = await quota.take(`${LEDGER}:builds:${userId}`, [{ count: tierCaps.buildsPerDay, seconds: DAY_SECONDS }])
       if (!own.allowed) return refuse('builds', tierCaps, { limit: tierCaps.buildsPerDay, retryAfter: own.retryAfter })
-      if (tierCaps.tier === 'guest') {
+      if (byAddress) {
         const place = await quota.take(`${LEDGER}:guest-builds:${addressBucket}`, [{ count: caps.guestBuildsPerAddressPerDay, seconds: DAY_SECONDS }])
         if (!place.allowed) {
           await quota.giveBack(`${LEDGER}:builds:${userId}`, DAY_SECONDS)
           return refuse('address', tierCaps, { retryAfter: place.retryAfter })
         }
       }
-      await counters.add('counters', cloudDayKey(at), { builds: 1, ...(tierCaps.tier === 'guest' && { guestBuilds: 1 }) }, at)
+      if (tierCaps.metered) await counters.add('counters', cloudDayKey(at), { builds: 1, ...(tierCaps.tier === 'guest' && { guestBuilds: 1 }) }, at)
       return { ok: true, build }
     },
 
