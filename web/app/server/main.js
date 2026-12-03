@@ -2,6 +2,9 @@ import { Meteor } from 'meteor/meteor'
 // Method, login and publication timing per 5-minute window, when settings.metrics.methodTiming is on
 // (server/metrics/method-timing.mjs). First, so it is listening before any client connects.
 import './metrics/meteor'
+// Connections closed per window, by cause, and the browsers' own one-line reports of each disconnect
+// (server/metrics/connection-metrics.mjs): how often people see "Reconnecting" or "offline".
+import './metrics/connection'
 // the in-app pay sheet's public settings, checked before any browser loads (pay-settings.mjs), and
 // the Cloud lock: payments and the meter run only on Slatebox Cloud by its signed key (cloud-lock.mjs)
 import './pay-settings-startup'
@@ -14,11 +17,16 @@ import 'slateboxjs/workshops/behaviour'
 import '../imports/api/common/library.mjs'
 import { engineIdentity } from './engine-identity.mjs'
 import { WebApp } from 'meteor/webapp'
-import { exitOnTerminate } from './shutdown.mjs'
+import { exitOnTerminate, ROLLOUT } from './shutdown.mjs'
 
-// A rollout's SIGTERM stops this server promptly (node runs as PID 1 in the image, which ignores signals it does not handle).
-// `meteor run` restarts its server the same way on every server edit: no drain wait there.
-exitOnTerminate({ server: WebApp.httpServer, drainMs: Meteor.isProduction ? 1000 : 0 })
+// A rollout's SIGTERM stops this server promptly (node runs as PID 1 in the image, which ignores signals it does not handle),
+// after it is out of the proxy's list, closing its browsers' connections a few at a time (shutdown.mjs).
+// `meteor run` restarts its server the same way on every server edit: no hold or drain wait there.
+exitOnTerminate({
+  server: WebApp.httpServer,
+  ...(Meteor.isProduction ? ROLLOUT : { holdMs: 0, spreadMs: 0, drainMs: 0 }),
+  connections: () => [...(Meteor.server?.sessions?.values?.() ?? [])].map(session => () => session.socket?.close?.()),
+})
 
 // Which engine build this server runs: the commit its dist was built from (dist/BUILD.json; Meteor resolves by path).
 console.log(engineIdentity(() => require('slateboxjs/dist/BUILD.json')))

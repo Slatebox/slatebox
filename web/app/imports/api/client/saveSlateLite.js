@@ -4,6 +4,7 @@ import { Meteor } from 'meteor/meteor'
 import CONSTANTS from '../common/constants'
 import promisify from './promisify'
 import { saveBaseOf, savePatch } from '../common/slate-save-patch.mjs'
+import { trackSave } from './connectionWatch'
 
 // The slate as a save sends it: what the engine exports, with where its workshop sits.
 export function exportForSave(slate) {
@@ -19,7 +20,7 @@ export function rememberSaveBase(slate, exportedSlate = exportForSave(slate)) {
   slate.saveBase = saveBaseOf(exportedSlate)
 }
 
-const saveSlateLite = async ({
+const saveSlateLiteOnce = async ({
   userId,
   orgId,
   slate,
@@ -86,5 +87,10 @@ const saveSlateLite = async ({
 
   return keepProof ? result : true
 }
+
+// Each save is counted by the connection notice (connectionWatch.js): after a disconnect it says "All
+// changes saved" once every save that waited is answered, or that one was not, with a Retry that saves the
+// slate as the page holds it then.
+const saveSlateLite = (options) => trackSave(saveSlateLiteOnce(options), () => saveSlateLite(options))
 
 export default saveSlateLite

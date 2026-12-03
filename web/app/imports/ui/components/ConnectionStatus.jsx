@@ -1,41 +1,70 @@
-import { Meteor } from 'meteor/meteor'
-import React, { useEffect } from 'react'
-import { useTracker } from 'meteor/react-meteor-data'
+import React, { useEffect, useSyncExternalStore } from 'react'
 import Snackbar from '@mui/material/Snackbar'
 import Alert from '@mui/material/Alert'
 import Button from '@mui/material/Button'
+import Box from '@mui/material/Box'
+import { WORDS } from '../../api/common/connection-notice.mjs'
+import {
+  connectionSnapshot, reconnectNow, retryFailed, startConnectionWatch, subscribeConnection,
+} from '../../api/client/connectionWatch'
 
-// A page that starts up is not connected for a moment: the notice waits this long.
-const SHOW_AFTER_MS = 2500
-
+// What the page says about its connection (imports/api/common/connection-notice.mjs): "You are offline"
+// only when the browser has no network, "Can't reach Slatebox" when nothing answers, and a calm
+// "Reconnecting…" (after a quiet few seconds) while the server comes back, as on every deploy.
 // With no connection the page keeps working (docs/offline.md): edits wait on this device and are
-// saved when the connection is back. The page is never reloaded for it, which would lose what waits.
+// saved when the connection is back; "All changes saved" says when they are. The page is never
+// reloaded for it, which would lose what waits.
+export function useConnectionNotice() {
+  useEffect(() => { startConnectionWatch() }, [])
+  return useSyncExternalStore(subscribeConnection, connectionSnapshot, connectionSnapshot)
+}
+
+const top = { vertical: 'top', horizontal: 'center' }
+// a small, quiet pill: nothing is wrong, the page is on its way back
+const calm = {
+  display: 'flex', alignItems: 'center', px: 1.5, py: 0.5, borderRadius: 4, fontSize: 13,
+  bgcolor: 'background.paper', color: 'text.secondary', border: 1, borderColor: 'divider', boxShadow: 1,
+}
+
 export default function ConnectionStatus() {
-  const connected = useTracker(() => Meteor.status().connected)
-  const [show, setShow] = React.useState(false)
+  const { kind, tryNow, after } = useConnectionNotice()
 
-  useEffect(() => {
-    if (connected) {
-      setShow(false)
-      return undefined
-    }
-    const timer = setTimeout(() => setShow(true), SHOW_AFTER_MS)
-    return () => clearTimeout(timer)
-  }, [connected])
-
-  // The browser says the network is back: try now rather than at the next retry.
-  useEffect(() => {
-    const retry = () => { if (!Meteor.status().connected) Meteor.reconnect() }
-    window.addEventListener('online', retry)
-    return () => window.removeEventListener('online', retry)
-  }, [])
-
-  return (
-    <Snackbar anchorOrigin={{ vertical: 'top', horizontal: 'center' }} open={show && !connected}>
-      <Alert severity="warning" data-offline-status
-        action={<Button color="inherit" size="small" onClick={() => Meteor.reconnect()}>Try now</Button>}>
-        You are offline. Keep working: your changes are saved when you are back online.
-      </Alert>
-    </Snackbar>
-  )
+  if (kind === 'offline' || kind === 'unreachable') {
+    return (
+      <Snackbar anchorOrigin={top} open>
+        <Alert severity="info" data-offline-status data-connection-status={kind} role="status"
+          action={<Button color="inherit" size="small" onClick={reconnectNow}>Try now</Button>}>
+          {WORDS[kind]}
+        </Alert>
+      </Snackbar>
+    )
+  }
+  if (kind === 'reconnecting') {
+    return (
+      <Snackbar anchorOrigin={top} open>
+        <Box data-connection-status="reconnecting" role="status" sx={calm}>
+          {WORDS.reconnecting}
+          {tryNow && <Button size="small" onClick={reconnectNow} sx={{ ml: 1, minWidth: 0, py: 0 }}>Try now</Button>}
+        </Box>
+      </Snackbar>
+    )
+  }
+  if (after === 'failed') {
+    return (
+      <Snackbar anchorOrigin={top} open>
+        <Alert severity="error" data-connection-status="failed" role="alert"
+          action={<Button color="inherit" size="small" onClick={retryFailed}>Retry</Button>}>
+          {WORDS.failed}
+        </Alert>
+      </Snackbar>
+    )
+  }
+  if (after === 'saving' || after === 'saved') {
+    return (
+      <Snackbar anchorOrigin={top} open>
+        <Box data-connection-status={after} role="status" sx={calm}>{WORDS[after]}</Box>
+      </Snackbar>
+    )
+  }
+  return null
 }
