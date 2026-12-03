@@ -366,7 +366,14 @@ const messagesIo = {
   async updateOne(filter, modifier, { upsert = false } = {}) {
     if (upsert) {
       const out = await Messages.upsertAsync(filter, modifier)
-      return { modifiedCount: out?.insertedId ? 0 : (out?.numberAffected || 0), upsertedCount: out?.insertedId ? 1 : 0 }
+      // Meteor names insertedId when the upsert made the document; where a driver leaves it out, the
+      // document made by this call is the one with a count of 1 since this moment
+      let made = Boolean(out?.insertedId)
+      if (!made) {
+        const doc = await Messages.findOneAsync({ _id: filter._id }, { fields: { repeats: 1, firstAt: 1 } })
+        made = doc?.repeats === 1 && doc?.firstAt === modifier.$setOnInsert?.firstAt
+      }
+      return { modifiedCount: made ? 0 : (out?.numberAffected || 0), upsertedCount: made ? 1 : 0 }
     }
     return { modifiedCount: await Messages.updateAsync(filter, modifier) }
   },

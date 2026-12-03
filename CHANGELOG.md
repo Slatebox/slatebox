@@ -27,6 +27,11 @@ shipped early. The next release is 2.0.0, which is above both lines.
   opens on **Browse all**, so every tool's name (Gamma too) is on the page as it opens. **Connected**
   now lists **More to connect** under what you connected, **Agents** lists the agents you have not
   connected yet with **Connect**, and the page opens on the tab you picked last.
+- **Notifications:** "Mark all as read" is in the list's header, beside the unread count, so it is
+  always in view. Server alerts that repeat (the same problem within a day) update one notification
+  with a count instead of adding another. Admin > Unlinked subscriptions lists paid subscriptions
+  with no account or team, with Open in Stripe, Cancel and refund, and Mark handled; the alert links
+  there and keeps the ids out of its headline.
 - **Gamma:** turn a slate into a Gamma deck, doc or webpage. Gamma is back in the Integrations
   gallery (Design) on Slatebox Cloud, one click to connect. Ask "@Gamma turn this slate into a deck":
   one card sends the text of the notes Gamma may see (the selected ones when you selected some), and

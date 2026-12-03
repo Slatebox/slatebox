@@ -1,3 +1,4 @@
+/* eslint-disable no-await-in-loop, no-restricted-syntax */
 // Alerts for this server's administrators: a notification in the bell for each of them (and the
 // metering alert email, server/metering/meteor.js sendAlert). No Meteor import (unit-tested in
 // scripts/admin-alerts.test.mjs).
@@ -18,7 +19,8 @@ const clip = (value, max) => (typeof value === 'string' && value.trim() ? value.
 
 /** An alert in one shape: { text, key, details, url } (null where absent). Throws on no text. */
 export function alertOf(input) {
-  const given = typeof input === 'string' ? { text: input } : (input && typeof input === 'object' ? input : {})
+  let given = input && typeof input === 'object' ? input : {}
+  if (typeof input === 'string') given = { text: input }
   const text = clip(given.text, 500)
   if (!text) throw new Error('alertOf: an alert needs text')
   const url = typeof given.url === 'string' && given.url.startsWith('/') && !given.url.startsWith('//') ? given.url : null
@@ -27,7 +29,7 @@ export function alertOf(input) {
 
 /** The one notification a keyed alert keeps per administrator: a fixed id, so two raised at once meet. */
 export function alertMessageId(key, userId) {
-  return 'alert-' + createHash('sha256').update(String(key)).digest('hex').slice(0, 24) + '-' + userId
+  return `alert-${createHash('sha256').update(String(key)).digest('hex').slice(0, 24)}-${userId}`
 }
 
 /** The notification an alert makes for one administrator (messageTypes.system, the bell's list). */
@@ -45,6 +47,11 @@ export function alertMessage(alert, userId, now, { system = 'system', link = 'li
   }
 }
 
+function withoutId(doc) {
+  const { _id, ...rest } = doc
+  return rest
+}
+
 /**
  * Raises a keyed alert's notification in `messages` (a raw collection: updateOne/insertOne).
  * → 'new' (first time in the window: unread, count 1) | 'repeat' (bumped: newest words, moved to the
@@ -54,7 +61,7 @@ export async function raiseKeyed(messages, doc, now, windowMs = ALERT_WINDOW_MS)
   const { _id } = doc
   const since = now - windowMs
   // seen before, but not within the window: it starts over as a new unread notification
-  const fresh = { ...doc, firstAt: now, repeats: 1, read: false }
+  const fresh = { ...doc, details: doc.details ?? null, firstAt: now, repeats: 1, read: false }
   const restarted = await messages.updateOne({ _id, firstAt: { $lt: since } }, { $set: withoutId(fresh) })
   if (restarted.modifiedCount) return 'new'
   const bump = {
@@ -71,11 +78,6 @@ export async function raiseKeyed(messages, doc, now, windowMs = ALERT_WINDOW_MS)
     await messages.updateOne({ _id }, { $set: bump.$set, $inc: bump.$inc })
     return 'repeat'
   }
-}
-
-function withoutId(doc) {
-  const { _id, ...rest } = doc
-  return rest
 }
 
 /**

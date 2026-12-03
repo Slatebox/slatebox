@@ -1,3 +1,4 @@
+/* eslint-disable no-underscore-dangle, no-await-in-loop, no-restricted-syntax */
 // Admin › Unlinked subscriptions (imports/ui/pages/admin/UnlinkedSubscriptions.jsx, /admin#unlinked-subscriptions):
 // paid Pro or Business subscriptions Slatebox could not place on an account or team
 // (server/unlinked-subscriptions.mjs reportUnlinked keeps them here and alerts). Plain methods for the
@@ -63,9 +64,7 @@ Meteor.methods({
     const open = await raw.find({ resolved: null }).sort({ lastSeenAt: -1 }).limit(100).toArray()
     const out = []
     for (const row of open) {
-      // eslint-disable-next-line no-await-in-loop
       if (await linkedNow(row)) {
-        // eslint-disable-next-line no-await-in-loop
         await raw.updateOne({ _id: row._id, resolved: null }, { $set: { resolved: { how: 'linked', at: Date.now() } } })
       } else {
         out.push(view(row))

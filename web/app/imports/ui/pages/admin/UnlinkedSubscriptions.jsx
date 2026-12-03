@@ -33,7 +33,10 @@ export default function UnlinkedSubscriptions() {
     if (!sure) return
     try {
       const out = await Meteor.callAsync(CONSTANTS.methods.admin.unlinked.cancel, { id: row.id })
-      setTold(out.refunded ? 'Cancelled and refunded.' : out.alreadyRefunded ? 'Cancelled. Its payment was already refunded.' : 'Cancelled. There was no payment to refund.')
+      let words = 'Cancelled. There was no payment to refund.'
+      if (out.refunded) words = 'Cancelled and refunded.'
+      else if (out.alreadyRefunded) words = 'Cancelled. Its payment was already refunded.'
+      setTold(words)
     } catch (err) { setTold(err.reason || 'Could not cancel it. Try again.') }
     load()
   }

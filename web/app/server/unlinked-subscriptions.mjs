@@ -102,11 +102,11 @@ export function stripeSubscriptionUrl(subscriptionId, livemode = true) {
  * → { cancelled: boolean, refunded: boolean, alreadyRefunded: boolean }
  */
 export async function cancelUnlinked({ stripe, refundTargetOfInvoice }, subscriptionId) {
-  const key = 'unlinked:' + subscriptionId
+  const key = `unlinked:${subscriptionId}`
   const sub = await stripe.subscriptions.retrieve(subscriptionId)
   let cancelled = false
   if (sub.status !== 'canceled' && sub.status !== 'incomplete_expired') {
-    await stripe.subscriptions.cancel(sub.id, { invoice_now: false, prorate: false }, { idempotencyKey: key + ':cancel' })
+    await stripe.subscriptions.cancel(sub.id, { invoice_now: false, prorate: false }, { idempotencyKey: `${key}:cancel` })
     cancelled = true
   }
   const invoiceId = idOf(sub.latest_invoice)
@@ -114,7 +114,7 @@ export async function cancelUnlinked({ stripe, refundTargetOfInvoice }, subscrip
   const target = invoice?.amount_paid > 0 ? refundTargetOfInvoice(invoice) : null
   if (!target) return { cancelled, refunded: false, alreadyRefunded: false }
   try {
-    await stripe.refunds.create({ ...target, metadata: { requestId: key, product: 'unlinked' } }, { idempotencyKey: key + ':refund' })
+    await stripe.refunds.create({ ...target, metadata: { requestId: key, product: 'unlinked' } }, { idempotencyKey: `${key}:refund` })
     return { cancelled, refunded: true, alreadyRefunded: false }
   } catch (error) {
     if (error?.code === 'charge_already_refunded') return { cancelled, refunded: false, alreadyRefunded: true }
