@@ -463,3 +463,20 @@ test('the subscription table lines each number up under its heading (only the pl
   assert.doesNotMatch(page, /td:first-of-type/)
   assert.match(page, /'& tr > :first-child': \{ textAlign: 'left'/)
 })
+
+test('agent usage: absorbed spend (failed attempts Slatebox paid for) is its own line, never a top spender', async () => {
+  const { usagePipelines, foldUsage } = await import('../web/app/server/admin/usage-core.mjs')
+  const pipelines = usagePipelines('2026-12')
+  assert.deepEqual(pipelines.top[0], { $match: { month: '2026-12', route: { $ne: 'absorbed' } } })
+  // the other aggregations still see the whole month (the total cost includes what was absorbed)
+  assert.deepEqual(pipelines.routes[0], { $match: { month: '2026-12' } })
+  const out = foldUsage({
+    routes: [{ _id: 'free', cost: 1_000, charge: 0 }, { _id: 'balance', cost: 2_000, charge: 2_300 }, { _id: 'absorbed', cost: 500, charge: 0 }],
+    top: [{ _id: { t: 'user', id: 'tim' }, costMicros: 1_000, chargeMicros: 0 }],
+  })
+  assert.deepEqual(out.spent, { includedMicros: 1_000, balanceMicros: 2_300, absorbedMicros: 500, costMicros: 3_500 })
+  assert.deepEqual(out.topSpenders, [{ payerType: 'user', payerId: 'tim', costMicros: 1_000, chargeMicros: 0 }])
+  // the server reads them from there, and the overview shows the absorbed line
+  assert.match(read('server/admin/meteor.js'), /usagePipelines\(month\)/)
+  assert.match(read('imports/ui/pages/admin/AdminOverview.jsx'), /spent\.absorbedMicros/)
+})

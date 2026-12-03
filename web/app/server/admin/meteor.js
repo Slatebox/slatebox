@@ -17,6 +17,7 @@ import { meterOn } from '../metering/meteor'
 import { keyMode } from '../pay-settings.mjs'
 import { businessPriceIds } from '../business-billing.mjs'
 import { createAdminDashboard } from './dashboard-core.mjs'
+import { foldUsage, usagePipelines } from './usage-core.mjs'
 import { agentSummary } from '../agent-reach/usage-core.mjs'
 import { agentUsageIo } from '../agent-reach/usage-meteor'
 import { selfHosted } from '../../imports/api/common/own-keys.mjs'
@@ -53,31 +54,10 @@ const io = {
   },
   async usage(month) {
     const events = raw(MeterEvents)
-    const match = { $match: { month } }
-    const [routes, byModel, byFeature, calls, top] = await Promise.all([
-      events.aggregate([match, { $group: { _id: '$route', cost: { $sum: '$costMicros' }, charge: { $sum: '$chargeMicros' } } }]).toArray(),
-      events.aggregate([{ $match: { month, kind: { $in: ['ai', 'imageSearch', 'imageGeneration'] } } },
-        { $group: { _id: '$model', costMicros: { $sum: '$costMicros' }, uses: { $sum: 1 } } }, { $sort: { costMicros: -1 } }, { $limit: 8 }]).toArray(),
-      events.aggregate([match, { $group: { _id: '$feature', costMicros: { $sum: '$costMicros' }, uses: { $sum: 1 } } }, { $sort: { costMicros: -1 } }, { $limit: 8 }]).toArray(),
-      events.aggregate([{ $match: { month, kind: { $in: ['voice', 'video'] } } }, { $group: { _id: '$kind', minutes: { $sum: '$units' } } }]).toArray(),
-      events.aggregate([match, { $group: { _id: { t: '$payerType', id: '$payerId' }, costMicros: { $sum: '$costMicros' }, chargeMicros: { $sum: '$chargeMicros' } } },
-        { $sort: { costMicros: -1 } }, { $limit: 5 }]).toArray(),
-    ])
-    const route = (name) => routes.find((r) => r._id === name) || { cost: 0, charge: 0 }
-    const minutes = (kind) => calls.find((c) => c._id === kind)?.minutes || 0
-    return {
-      spent: {
-        includedMicros: route('free').cost,
-        balanceMicros: route('balance').charge,
-        // failed provider attempts: Slatebox paid, nobody was charged (metering/record.mjs 'absorbed')
-        absorbedMicros: route('absorbed').cost,
-        costMicros: routes.reduce((sum, r) => sum + (r.cost || 0), 0),
-      },
-      byModel: byModel.map((row) => ({ name: row._id || 'Unknown', costMicros: row.costMicros, uses: row.uses })),
-      byFeature: byFeature.map((row) => ({ name: row._id || 'Unknown', costMicros: row.costMicros, uses: row.uses })),
-      calls: { voiceMinutes: minutes('voice'), videoMinutes: minutes('video') },
-      topSpenders: top.map((row) => ({ payerType: row._id.t, payerId: row._id.id, costMicros: row.costMicros, chargeMicros: row.chargeMicros })),
-    }
+    const pipelines = usagePipelines(month)
+    const names = Object.keys(pipelines)
+    const rows = await Promise.all(names.map((name) => events.aggregate(pipelines[name]).toArray()))
+    return foldUsage(Object.fromEntries(names.map((name, i) => [name, rows[i]])))
   },
   async grants(month, now) {
     const start = Date.parse(`${month}-01T00:00:00Z`)
