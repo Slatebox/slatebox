@@ -65,7 +65,7 @@ import { quarantine, safeLink } from './results.mjs'
 import { actsWithoutAsking as actsByChoice, APPROVERS, CARD_LIMITS, cardLabel, cardText, failureOf, isApiToken, linkOf, previewOf, publicCard } from './outside.mjs'
 import { CONTEXT_LEVELS, packContext } from './context.mjs'
 import { knownWriteArgs, proposalOf, proposeKnownWrite, slateContent } from './write-proposal.mjs'
-import { entriesFor, entryTitle, parseEntryId, PLACE_FORMAT_SENDS, PLACE_IDS, PLACES } from '../common/places.mjs'
+import { entriesFor, entryTitle, parseEntryId, PLACE_FORMAT_SENDS, PLACE_IDS, PLACE_STATES, PLACES } from '../common/places.mjs'
 import { tileIdOf } from '../common/integrations-overview.mjs'
 import { createPlaceMemory, hiddenMemoryStore } from './place-memory.mjs'
 // The plan and layout words: the registry's (a version an administrator published, else the code's).
@@ -341,6 +341,10 @@ export function createConnectorService({
   slateSettings = memoryStore(), // { findOne({ _id: slateId }), insert, update }: a slate owner's outsideAgents choice
   slateList = async () => [], // async (slateIds, viewerId) -> [{ slateId, shareId, name }]: those slates the viewer can still open
   nativeOn = async () => true, // async (address) -> whether a native integration (Google) works on this server now
+  // async (address, userId) -> a native integration's own state for a person's place entries ('ready',
+  // 'connect', 'unset': not set up on this server), or null to read it from their integration row
+  // (Canva keeps its connection in its own account row: enterprise/server/canva/canva.mjs placeState).
+  nativeState = async () => null,
   forget = async () => {}, // async (integration): what a native integration kept per slate, forgotten when it is disconnected
   outside = memoryStore(), // { insert, findOne, find, update, claim?(id, fromStates, set) -> bool }: action cards (kind 'card') and act-without-asking changes (kind 'setting')
   onAccount = () => {}, // ({ ref, userId, address, account: { uid, aid } }): whose vendor account a sign-in is, as discovery learns it (vendor-accounts.mjs)
@@ -1409,11 +1413,13 @@ export function createConnectorService({
       // card (Docs, Slides: pictures drawn in the browser) runs from a person's click only.
       const runs = entry.action && person && (card.ownAccount || card.kind === 'native') ? 'action' : write ? 'card' : 'person'
       let state
-      if (runs === 'action' || (runs === 'person' && entry.action)) state = integration?.status === 'active' ? 'ready' : integration?.status === 'paused' ? 'paused' : 'connect'
+      const own = card.kind === 'native' ? await Promise.resolve().then(() => nativeState(card.url, principal.userId)).catch(() => null) : null
+      if (own && PLACE_STATES.includes(own)) state = own
+      else if (runs === 'action' || (runs === 'person' && entry.action)) state = integration?.status === 'active' ? 'ready' : integration?.status === 'paused' ? 'paused' : 'connect'
       else if (doc) state = doc.status === 'paused' ? 'paused' : doc.status !== 'active' ? 'connect' : entry.sends === 'maySee' && (doc.contextLevel || 'request') === 'request' ? 'needs-see' : 'ready'
       else if (integration) state = integration.status === 'active' ? 'invite' : integration.status === 'paused' ? 'paused' : 'connect'
       else state = 'connect'
-      if (state === 'connect' && !discover) continue
+      if ((state === 'connect' || state === 'unset') && !discover) continue
       rows.push({
         entryId,
         place,
@@ -1434,6 +1440,8 @@ export function createConnectorService({
         sends: entry.sends,
         sendsWords: sendsWords(card, entry, doc),
         costWords: plainText(write?.cost || card.cost || '', 100),
+        // Not set up on this server: the row says so, and offers no Connect (no dead end).
+        ...(state === 'unset' && { hint: `${plainText(card.name, 40)} isn't set up on this server yet` }),
         lands: entry.lands,
         ...(entry.then && { then: entry.then }),
         ...(entry.formats && { formats: entry.formats }),
@@ -1442,13 +1450,14 @@ export function createConnectorService({
         ...(integration && { integrationId: integration._id }),
       })
     }
-    const rank = (row) => (row.state === 'invite' ? 1 : row.state === 'connect' ? 2 : 0)
+    const offering = (row) => row.state === 'connect' || row.state === 'unset'
+    const rank = (row) => (row.state === 'invite' ? 1 : offering(row) ? 2 : 0)
     const sorted = rows.map((row, index) => ({ row, index })).sort((a, b) => rank(a.row) - rank(b.row) || a.index - b.index).map(({ row }) => row)
-    const shown = sorted.filter((row) => row.state !== 'connect').slice(0, at.max)
+    const shown = sorted.filter((row) => !offering(row)).slice(0, at.max)
     // Connect rows the person hid stay hidden for them (and for agents acting for them); hidden counts
     // them, so the place can offer Show hidden.
     const hiddenIds = discover ? await placeMemory.hiddenOf(principal.userId) : new Set()
-    const offered = sorted.filter((row) => row.state === 'connect')
+    const offered = sorted.filter(offering)
     // One Connect row per agent ("Connect Canva" once, however many of its entries this place has),
     // so a second agent's row is not crowded out by the first one's other entries.
     const agents = new Set()
@@ -2800,10 +2809,10 @@ export function createConnectorService({
    * vendor's token says so (a JWT's uid and aid claims, unverified: used only to find the person
    * again when the vendor says its app was removed). Tokens never leave here.
    * writes: names of tools that make something, which the caller (a feature the person started,
-   * such as Send to Canva's import-design-from-url) may also call, when the person allowed them
+   * such as a vendor's import tool) may also call, when the person allowed them
    * and none is destructive. People only.
    * exports: names of tools that only make a copy of the person's own content for Slatebox to read
-   * (Import from Canva's export-design: Canva writes the design as a file; nothing in Canva changes),
+   * (a vendor's export tool: it writes the person's design as a file; nothing in their account changes),
    * callable for the person and for their own agents, when the person allowed them and none is destructive.
    * → { ref, name, account: { uid, aid } | null, result: run's answer }
    */

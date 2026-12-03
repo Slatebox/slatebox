@@ -14,10 +14,9 @@ import { parsePptx } from '../web/app/server/diagram-import/readers/pptx.mjs'
 import { writeZip } from '../web/app/server/diagram-import/zip.mjs'
 import { IMPORT_ACCEPT, IMPORT_TOOLS } from '../web/app/imports/api/common/diagram-formats.mjs'
 import { createAppRegistry } from '../web/app/server/actions/index.mjs'
-import { canvaArgs, canvaDesignId, canvaImportActions, canvaMessage, createCanvaImport, designsOf, exportProblemOf, exportUrlsOf, formatsOf, CANVA_TOOLS } from '../enterprise/server/canva-import.mjs'
-import { createConnectorService, memoryStore } from '../enterprise/server/service.mjs'
-import { normalizeTools } from '../enterprise/server/tools.mjs'
-import { GALLERY } from '../enterprise/common/gallery.mjs'
+import { canvaDesignId, canvaImportActions, canvaMessage, createCanvaImport } from '../enterprise/server/canva-import.mjs'
+import { GALLERY, NATIVE_CARDS } from '../enterprise/common/gallery.mjs'
+import { canvaRig } from './canva-fake.mjs'
 import { entriesFor, entrySends } from '../enterprise/common/places.mjs'
 import { checkPlaces } from '../enterprise/server/agent-plans.mjs'
 import { importPickState } from '../enterprise/client/places/place-model.mjs'
@@ -116,46 +115,8 @@ test('a design is named by its id or its canva.com/design link, nothing else', (
   for (const bad of ['https://evil.example/design/DAFxyz12345', 'http://www.canva.com/design/DAFxyz12345', 'x', 'DAF', 'https://www.canva.com/d/EXAMPLE1']) assert.equal(canvaDesignId(bad), null, bad)
 })
 
-test('Canva\'s answers are read in their own shapes: designs, formats, export links, a premium refusal', () => {
-  const found = designsOf({ data: { results: [
-    { id: 'DAF_EXAMPLE1', title: 'Q1 Marketing Presentation', url: 'https://www.canva.com/d/EXAMPLE1', thumbnail: { url: 'https://document-export.canva.com/t1' } },
-    { id: 'not-a-design', title: 'x' },
-    { id: 'DAF_EXAMPLE2', title: 'Event\u0000 Poster', url: 'https://evil.example/x', thumbnail: { url: 'https://evil.example/pixel.png' } },
-  ], continuation: 'NEXT' } })
-  assert.deepEqual(found, { designs: [
-    { id: 'DAF_EXAMPLE1', title: 'Q1 Marketing Presentation', url: 'https://www.canva.com/d/EXAMPLE1', thumbnail: 'https://document-export.canva.com/t1' },
-    { id: 'DAF_EXAMPLE2', title: 'Event Poster' },
-  ], continuation: 'NEXT' })
-  assert.deepEqual(designsOf({ text: JSON.stringify({ results: [{ id: 'DAF_EXAMPLE3', title: 'T' }] }) }).designs.map((d) => d.id), ['DAF_EXAMPLE3'])
-  assert.deepEqual(formatsOf({ data: { formats: { pdf: { page_numbers: [1, 2] }, PPTX: {}, mp4: { page_numbers: [3] } } } }), { pdf: [1, 2], pptx: null, mp4: [3] })
-  assert.equal(formatsOf({ text: 'nothing' }), null)
-  assert.deepEqual(exportUrlsOf({ data: { job: { id: 'j', status: 'success', urls: ['https://export-download.canva.com/E.pptx', 'https://evil.example/x.pptx'] } } }), ['https://export-download.canva.com/E.pptx'])
-  assert.deepEqual(exportUrlsOf({ text: 'Done: https://export-download.canva.com/E1.png, https://export-download.canva.com/E2.png.' }), ['https://export-download.canva.com/E1.png', 'https://export-download.canva.com/E2.png'])
-  assert.equal(exportProblemOf({ data: { job: { status: 'failed', error: { code: 'license_required' } } } }).code, 'canva_license')
-  assert.equal(exportProblemOf({ data: { job: { status: 'success', urls: ['https://export-download.canva.com/E.pptx'] } } }), null)
-})
+// ---------- the import over a stubbed Canva (its Connect API: scripts/canva-fake.mjs) ----------
 
-test('arguments come from each tool\'s own schema: the id, the format as a name or { type }, a plain intent', () => {
-  const asName = canvaArgs({ type: 'object', properties: { design_id: { type: 'string' }, format: { type: 'string' }, user_intent: { type: 'string' } }, required: ['design_id', 'format', 'user_intent'] }, { designId: 'DAF1xxxxx', format: 'pptx', intent: 'Bring it in.' })
-  assert.deepEqual(asName, { design_id: 'DAF1xxxxx', format: 'pptx', user_intent: 'Bring it in.' })
-  const asObject = canvaArgs({ type: 'object', properties: { design_id: { type: 'string' }, format: { type: 'object' } } }, { designId: 'DAF1xxxxx', format: 'png' })
-  assert.deepEqual(asObject.format, { type: 'png' })
-  assert.deepEqual(canvaArgs({ type: 'object', properties: { query: { type: 'string' }, continuation: { type: 'string' } } }, { query: 'launch', continuation: 'C' }), { query: 'launch', continuation: 'C' })
-})
-
-// ---------- the import over a stubbed Canva ----------
-
-// Canva's tools as its server lists them (names from canva.dev/docs/apps/mcp/tools).
-const SCHEMA = (props) => ({ type: 'object', properties: Object.fromEntries(props.map((p) => [p, { type: 'string' }])), required: props })
-const CANVA_LISTED = [
-  { name: 'search-designs', description: 'Search designs.', inputSchema: { type: 'object', properties: { query: { type: 'string' }, continuation: { type: 'string' }, user_intent: { type: 'string' } }, required: ['user_intent'] }, annotations: { readOnlyHint: true } },
-  { name: 'get-design', description: 'Get a design.', inputSchema: SCHEMA(['design_id', 'user_intent']), annotations: { readOnlyHint: true } },
-  { name: 'get-export-formats', description: 'Export formats.', inputSchema: SCHEMA(['design_id', 'user_intent']), annotations: { readOnlyHint: true } },
-  { name: 'export-design', description: 'Export a design to a downloadable file.', inputSchema: { type: 'object', properties: { design_id: { type: 'string' }, format: { type: 'string' }, user_intent: { type: 'string' } }, required: ['design_id', 'format', 'user_intent'] } },
-  { name: 'import-design-from-url', description: 'Import a design.', inputSchema: SCHEMA(['url', 'name', 'user_intent']) },
-  { name: 'merge-designs', description: 'Merge designs.', inputSchema: SCHEMA(['design_ids']) },
-  { name: 'cancel-editing-transaction', description: 'Cancel.', inputSchema: SCHEMA(['transaction_id']) },
-]
 const PNG = (w, h) => {
   const b = Buffer.alloc(33)
   Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).copy(b, 0)
@@ -166,66 +127,49 @@ const PNG = (w, h) => {
   return b
 }
 
-// The real connector service with Canva connected (its tools as the person allowed them), over a stubbed Canva.
-function canvaWorld({ formats = { pptx: {}, png: {}, pdf: {} }, exportAnswer = null, listed = CANVA_LISTED, status = 'active', connected = true } = {}) {
-  const integrations = memoryStore()
-  const card = GALLERY.find((c) => c.id === 'canva')
-  const tools = normalizeTools(listed, card.recipe.tools).map((tool) => ({ name: tool.name, group: tool.group, hash: tool.hash, policy: tool.destructive ? 'off' : 'allow', ...(tool.destructive && { destructive: true }) }))
-  if (connected) integrations.rows.push({ _id: 'i1', ownerId: 'ana', kind: 'mcp', address: card.url, host: 'mcp.canva.com', galleryId: 'canva', name: 'Canva', tools, status })
-  const calls = []
-  const answers = {
-    'search-designs': { structuredContent: { results: [{ id: 'DAF_LAUNCH01', title: 'Launch plan', url: 'https://www.canva.com/d/L1' }], continuation: 'NEXT' } },
-    'get-design': { structuredContent: { design: { id: 'DAF_LAUNCH01', title: 'Launch plan Q1', urls: { edit_url: 'https://www.canva.com/design/DAF_LAUNCH01/e/edit', view_url: 'https://www.canva.com/design/DAF_LAUNCH01/v/view' } } } },
-    'get-export-formats': { structuredContent: { formats } },
-  }
-  const session = {
-    discover: async () => ({ tools: listed }),
-    callTool: async (address, fetch, { name, args, check }) => {
-      check(listed)
-      calls.push({ name, args })
-      if (name === 'export-design') {
-        if (exportAnswer) return exportAnswer(args)
-        return { structuredContent: { job: { id: 'job1', status: 'success', urls: args.format === 'pptx' ? ['https://export-download.canva.com/E.pptx'] : ['https://export-download.canva.com/P1.png', 'https://export-download.canva.com/P2.png'] } } }
-      }
-      return answers[name] || { content: [{ type: 'text', text: '{}' }] }
-    },
-  }
-  const service = createConnectorService({
-    connections: memoryStore(), suggestions: {}, fetch: async () => { throw new Error('no network in this test') }, session,
-    model: async () => { throw new Error('never a model') }, applyOperations: async () => { throw new Error('never saves') },
-    access: {}, firstName: async () => 'Ana', sanitizeName: (s) => s, presence: {}, integrations, audit: () => {},
-  })
+// The real Canva service and vault over a stubbed Canva, with the person connected; the export's files
+// fetched by a stub of the app's SSRF-safe fetch.
+async function canvaWorld(options = {}) {
+  const rig = await canvaRig(options)
   const fetched = []
-  const fetchFile = async (url, options) => {
-    fetched.push({ url, ...options })
+  const fetchFile = async (url, opts) => {
+    fetched.push({ url, ...opts })
     if (url.endsWith('.pptx')) return { bytes: PPTX, contentType: 'application/vnd.openxmlformats-officedocument.presentationml.presentation' }
     return { bytes: PNG(1920, 1080), contentType: 'image/png' }
   }
   const audits = []
-  const canva = createCanvaImport(() => service, { fetchFile, audit: (entry) => audits.push(entry) })
-  return { service, canva, calls, fetched, audits }
+  const canva = createCanvaImport(() => rig.service, { fetchFile, audit: (entry) => audits.push(entry) })
+  const asked = () => rig.requests.map((r) => `${r.method} ${r.path.replace(/^\/rest/, '')}`)
+  return { rig, canva, fetched, audits, asked }
 }
 
-test('designs: the person\'s own search, its words passed on; not connected says how to connect, never an error', async () => {
-  const w = canvaWorld()
+test('designs: the person\'s own search, its words passed on; not connected or not set up says so, never an error', async () => {
+  const w = await canvaWorld()
   const out = await w.canva.designs(ana, { query: 'launch' })
-  assert.deepEqual(out, { connected: true, status: 'active', designs: [{ id: 'DAF_LAUNCH01', title: 'Launch plan', url: 'https://www.canva.com/d/L1' }], continuation: 'NEXT' })
-  assert.deepEqual(w.calls, [{ name: 'search-designs', args: { query: 'launch', user_intent: 'Find the person\'s Canva designs to pick one to import into Slatebox.' } }])
-  const none = await canvaWorld({ connected: false }).canva.designs(ana, {})
-  assert.equal(none.connected, false)
-  assert.equal(none.status, 'not_connected')
+  assert.equal(out.connected, true)
+  assert.equal(out.status, 'active')
+  assert.deepEqual(out.designs.map((d) => d.id), ['DAF_LAUNCH01', 'DAF_POSTER2'])
+  assert.equal(out.continuation, 'NEXT')
+  assert.equal(new URL(w.rig.requests[0].url).searchParams.get('query'), 'launch')
+  const none = await (await canvaWorld({ connected: false })).canva.designs(ana, {})
+  assert.deepEqual([none.connected, none.status], [false, 'not_connected'])
   assert.match(none.message, /Connect Canva on the Integrations page/)
-  const lapsed = await canvaWorld({ status: 'needs_sign_in' }).canva.designs(ana, {})
-  assert.deepEqual([lapsed.connected, lapsed.status], [false, 'needs_sign_in'])
+  const unset = await (await canvaWorld({ connected: false, app: null })).canva.designs(ana, {})
+  assert.deepEqual([unset.connected, unset.status, unset.message], [false, 'not_configured', 'Canva isn\'t set up on this server yet.'])
+  const lapsed = await canvaWorld()
+  lapsed.rig.state.tokens.clear()
+  lapsed.rig.state.refreshes.clear()
+  const again = await lapsed.canva.designs(ana, {})
+  assert.deepEqual([again.connected, again.status], [false, 'needs_sign_in'])
   // An agent acting for the person lists their designs too (a lookup).
-  assert.equal((await canvaWorld().canva.designs(agent, {})).designs.length, 1)
+  assert.equal((await (await canvaWorld()).canva.designs(agent, {})).designs.length, 2)
 })
 
-test('export: PowerPoint first, through export-design (a change the person allowed, for them and their agents), only from canva.com', async () => {
-  const w = canvaWorld()
+test('export: PowerPoint first, through an export job (nothing in Canva changes), only from canva.com', async () => {
+  const w = await canvaWorld()
   const read = await w.canva.readDesign(agent, 'DAF_LAUNCH01')
-  assert.deepEqual(w.calls.map((c) => c.name), ['get-design', 'get-export-formats', 'export-design'])
-  assert.deepEqual(w.calls[2].args, { design_id: 'DAF_LAUNCH01', format: 'pptx', user_intent: 'Export the person\'s own Canva design so Slatebox can bring it in as editable notes.' })
+  assert.deepEqual(w.asked(), ['GET /v1/designs/DAF_LAUNCH01', 'GET /v1/designs/DAF_LAUNCH01/export-formats', 'POST /v1/exports', 'GET /v1/exports/export-1', 'GET /v1/exports/export-1'])
+  assert.deepEqual(JSON.parse(w.rig.requests[2].body), { design_id: 'DAF_LAUNCH01', format: { type: 'pptx' } })
   assert.equal(read.exported, 'pptx')
   assert.equal(read.title, 'Launch plan Q1')
   assert.equal(read.url, 'https://www.canva.com/design/DAF_LAUNCH01/v/view')
@@ -233,17 +177,16 @@ test('export: PowerPoint first, through export-design (a change the person allow
   assert.equal(read.model.notes.filter((n) => n.frame).length, 3)
   assert.deepEqual(w.fetched.map((f) => f.url), ['https://export-download.canva.com/E.pptx'])
   assert.equal(w.fetched[0].maxBytes, 25 * 1024 * 1024)
-  // Never a tool Slatebox counts as destructive, nor one the import does not need.
-  assert.ok(!w.calls.some((c) => /merge|cancel|import-design/.test(c.name)))
+  // Only reads and the export: never an import, an upload or anything that changes a design.
+  assert.ok(!w.asked().some((line) => /imports|asset-uploads/.test(line)))
   assert.deepEqual(w.audits.map((a) => a.kind), ['canva_import'])
-  assert.deepEqual(CANVA_TOOLS.export, ['export-design', 'export_design'])
 })
 
 test('a design Canva cannot write as PowerPoint comes in as one picture a page, and says so', async () => {
-  const w = canvaWorld({ formats: { png: {}, pdf: {} } })
+  const w = await canvaWorld({ formats: { png: {}, pdf: {} } })
   const read = await w.canva.readDesign(ana, 'DAF_LAUNCH01')
   assert.equal(read.exported, 'png')
-  assert.deepEqual(w.calls.filter((c) => c.name === 'export-design').map((c) => c.args.format), ['png'])
+  assert.deepEqual(w.rig.requests.filter((r) => r.method === 'POST').map((r) => JSON.parse(r.body).format.type), ['png'])
   assert.equal(w.fetched.length, 2)
   assert.deepEqual(read.model.pages.map((p) => p.pictureOnly), [true, true])
   const pictured = read.model.notes.filter((n) => n.picture)
@@ -253,36 +196,23 @@ test('a design Canva cannot write as PowerPoint comes in as one picture a page, 
   const frame = read.model.notes.find((n) => n.frame)
   assert.deepEqual([frame.width, frame.height], [1280, 720], 'a page as wide as a slide, its own proportions')
   // A failed PowerPoint export (no formats said) falls back to pictures too.
-  const v = canvaWorld({ formats: null, exportAnswer: (args) => (args.format === 'pptx' ? { isError: true, content: [{ type: 'text', text: 'export failed' }] } : { structuredContent: { job: { status: 'success', urls: ['https://export-download.canva.com/P1.png'] } } }) })
+  const v = await canvaWorld({ formats: null, exportJob: (type) => (type === 'pptx' ? { status: 'failed', error: { code: 'internal_failure' } } : { status: 'success', urls: ['https://export-download.canva.com/P1.png'] }) })
   assert.equal((await v.canva.readDesign(ana, 'DAF_LAUNCH01')).exported, 'png')
 })
 
 test('Canva\'s refusals are told plainly; a download address off canva.com is never fetched', async () => {
-  await assert.rejects(canvaWorld({ exportAnswer: () => ({ structuredContent: { job: { status: 'failed', error: { code: 'license_required' } } } }) }).canva.readDesign(ana, 'DAF_LAUNCH01'), { status: 502, code: 'canva_license', message: /premium elements/ })
-  await assert.rejects(canvaWorld({ formats: { mp4: {} } }).canva.readDesign(ana, 'DAF_LAUNCH01'), { status: 422, code: 'canva_no_format', message: /offers mp4/ })
-  const off = canvaWorld({ exportAnswer: () => ({ structuredContent: { job: { status: 'success', urls: ['https://evil.example/E.pptx'] } } }) })
+  await assert.rejects((await canvaWorld({ exportJob: () => ({ status: 'failed', error: { code: 'license_required' } }) })).canva.readDesign(ana, 'DAF_LAUNCH01'), { status: 403, code: 'canva_license', message: /premium elements/ })
+  await assert.rejects((await canvaWorld({ formats: { mp4: {} } })).canva.readDesign(ana, 'DAF_LAUNCH01'), { status: 422, code: 'canva_no_format', message: /offers mp4/ })
+  const off = await canvaWorld({ exportJob: () => ({ status: 'success', urls: ['https://evil.example/E.pptx'] }) })
   await assert.rejects(off.canva.readDesign(ana, 'DAF_LAUNCH01'), { status: 502 })
   assert.equal(off.fetched.length, 0)
-  await assert.rejects(canvaWorld({ connected: false }).canva.readDesign(ana, 'DAF_LAUNCH01'), { status: 409, code: 'not_connected' })
-  // The person turned export off: never called, and they are told which tools to turn on.
-  const noExport = CANVA_LISTED.filter((t) => t.name !== 'export-design')
-  await assert.rejects(canvaWorld({ listed: noExport }).canva.readDesign(ana, 'DAF_LAUNCH01'), { status: 409, code: 'tool_off' })
-})
-
-test('readOwnTools: a change the caller names is callable when allowed (writes for people, exports for their agents too); a destructive one never', async () => {
-  const w = canvaWorld()
-  const seen = await w.service.readOwnTools(agent, { ref: 'canva', exports: ['export-design', 'merge-designs'], run: async ({ tools }) => tools.map((t) => t.name) })
-  assert.deepEqual(seen.result.sort(), ['export-design', 'get-design', 'get-export-formats', 'search-designs'])
-  const plain = await w.service.readOwnTools(agent, { ref: 'canva', run: async ({ tools }) => tools.map((t) => t.name) })
-  assert.ok(!plain.result.includes('export-design'), 'a change is never offered unless named')
-  // Send to Canva's write (import-design-from-url) reaches the person, never their agent.
-  const sent = await w.service.readOwnTools(ana, { ref: 'canva', writes: ['import-design-from-url'], run: async ({ tools }) => tools.map((t) => t.name) })
-  assert.ok(sent.result.includes('import-design-from-url'))
-  await assert.rejects(w.service.readOwnTools(agent, { ref: 'canva', writes: ['import-design-from-url'], run: async () => null }), { code: 'people_only' })
+  await assert.rejects((await canvaWorld({ connected: false })).canva.readDesign(ana, 'DAF_LAUNCH01'), { status: 409, code: 'not_connected' })
+  await assert.rejects((await canvaWorld({ connected: false, app: null })).canva.readDesign(ana, 'DAF_LAUNCH01'), { status: 409, code: 'not_configured' })
+  await assert.rejects((await canvaWorld()).canva.readDesign(ana, 'DAF_MISSING9'), { status: 404, code: 'canva_not_found' })
 })
 
 test('canva.importDesign draws the design as a new private slate that links back to Canva', async () => {
-  const w = canvaWorld()
+  const w = await canvaWorld()
   const made = []
   const stored = []
   const registry = createAppRegistry({
@@ -330,11 +260,12 @@ test('the message says what came in and what came in as a picture', () => {
 // ---------- the Import menu entry: data, one picker ----------
 
 test('Canva shows in Import as data: an import entry that sends nothing and picks from canva.designs', () => {
-  const [found] = entriesFor(GALLERY, 'import.from').filter((e) => e.card.id === 'canva')
+  assert.ok(!GALLERY.some((c) => c.id === 'canva'), 'built in (NATIVE_CARDS), not an MCP card')
+  const [found] = entriesFor(NATIVE_CARDS, 'import.from').filter((e) => e.card.id === 'canva')
   assert.equal(found.entryId, 'canva.canva-import')
   assert.deepEqual(found.entry, { place: 'import.from', key: 'canva-import', action: 'canva.importDesign', pick: 'canva.designs', verb: 'import', label: 'From Canva', lands: 'notes' })
   assert.equal(entrySends(found.entry), 'none')
-  const card = GALLERY.find((c) => c.id === 'canva')
+  const card = NATIVE_CARDS.find((c) => c.id === 'canva')
   const checked = checkPlaces(card.places, card)
   assert.deepEqual(checked.problems, [])
   assert.equal(checked.places.find((e) => e.key === 'canva-import').pick, 'canva.designs')
@@ -346,7 +277,8 @@ test('Canva shows in Import as data: an import entry that sends nothing and pick
   assert.match(checkPlaces([{ place: 'export.saveTo', key: 'x', action: 'canva.importDesign', pick: 'canva.designs', label: 'X' }], card).problems[0], /./)
 })
 
-test('the picker\'s states: loading, connect (again after a lapse), ready with what to pick', () => {
+test('the picker\'s states: loading, unset (not set up here), connect (again after a lapse), ready with what to pick', () => {
+  assert.equal(importPickState({ connected: false, status: 'not_configured', message: 'Canva isn\'t set up on this server yet.', designs: [] }).kind, 'unset')
   assert.equal(importPickState(null, { loading: true }).kind, 'loading')
   assert.deepEqual(importPickState({ connected: false, status: 'not_connected', message: 'Connect Canva on the Integrations page first.', designs: [] }), { kind: 'connect', message: 'Connect Canva on the Integrations page first.', again: false, items: [] })
   assert.equal(importPickState({ connected: false, status: 'needs_sign_in', designs: [] }).again, true)

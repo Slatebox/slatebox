@@ -14,6 +14,9 @@
 //   vanta  the public Vanta integration (Build Integrations › Public, "Uploads documents") that
 //          sends signed-off versions into Vanta documents: client id and client secret
 //          (enterprise/server/vanta/).
+//   canva  the Canva integration (Canva's Connect API, developer portal › Your integrations) that
+//          Save to Canva and Import from Canva use: client id and client secret (enterprise/server/canva/).
+//          Until it is added, every Canva place says "Canva isn't set up on this server yet".
 //   thoropass  the Thoropass partner app (its Integration Partner Program) that sends signed-off
 //          versions to Thoropass in one click: client id and client secret
 //          (enterprise/server/evidence/connectors/thoropass.mjs). Hidden until it and the Partner
@@ -23,5 +26,6 @@ export const NATIVE_APPS = Object.freeze({
   linear: Object.freeze({ name: 'Linear', signingSecret: true }),
   miro: Object.freeze({ name: 'Miro', signingSecret: false }),
   vanta: Object.freeze({ name: 'Vanta', signingSecret: false }),
+  canva: Object.freeze({ name: 'Canva', signingSecret: false }),
   thoropass: Object.freeze({ name: 'Thoropass', signingSecret: false }),
 })

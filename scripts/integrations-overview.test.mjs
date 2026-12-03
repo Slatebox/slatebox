@@ -331,7 +331,7 @@ test('the page opens on the default tab, keeps the last tab picked per person, a
   assert.match(page, /const fallback = opened \|\| defaultTab\(\{ connected: model\.counts\.connected, remembered, visible: tabs \}\)/)
   // the tab is picked once everything that counts as connected has answered (Google, Linear, Vanta,
   // compliance tools, recipes), then holds while the person stays
-  assert.match(page, /const settling = loading \|\| \(!waited && \(!googleReady \|\| !linear\.ready \|\| !vanta\.ready \|\| !compliance\.ready \|\| catalog\.state === 'loading'\)\)/)
+  assert.match(page, /const settling = loading \|\| \(!waited && \(!googleReady \|\| !linear\.ready \|\| !canva\.ready \|\| !vanta\.ready \|\| !compliance\.ready \|\| catalog\.state === 'loading'\)\)/)
   assert.match(page, /if \(!settling && !opened\) setOpened\(fallback\)/)
   assert.match(page, /const waiting = loading \|\| choosing/)
   for (const t of ['connected', 'agents', 'recipes', 'compliance', 'browse']) assert.match(page, new RegExp(`\\{!waiting && tab === '${t}' && \\(`), `${t}: no panel drawn before its tab is picked`)

@@ -330,13 +330,16 @@ and touches nothing else there.
 - `design` (labeled "Send to Canva", editable):
   1. Build the PPTX.
   2. Store it through `server/actions/export-files.mjs` (15-minute signed ticket).
-  3. Call the Canva MCP connector's `import-design-from-url` with that address.
+  3. Send the file to Canva's Connect API as a design import job (`POST /v1/imports`), as the
+     person, and poll it until Canva makes the design (`enterprise/server/canva/canva.mjs`; the
+     stored address stays as the download when Canva is not there; see [canva.md](canva.md)).
   4. Return the design's link.
-- `graphic` (labeled "Send to Canva as a graphic"): the designTools SVG through
-  `upload-asset-from-url`.
+- `graphic` (labeled "Send to Canva as a graphic"): the designTools SVG as an asset upload job
+  (`POST /v1/asset-uploads`) into the person's Canva uploads.
   - Product copy never calls this one editable.
 - If Canva isn't connected, return `needsConnect` (the UI offers the one-click connect) and offer
-  the download.
+  the download. Where the server has no Canva integration, `reason` is `not_configured` and the UI
+  says "Canva isn't set up on this server yet" instead of offering Connect.
 - Integrations are free everywhere.
 
 ## 8. Actions: exec, MCP, API, CLI (one registry entry each; `ACTIONS` in contract.mjs)

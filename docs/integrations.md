@@ -72,8 +72,8 @@ designs and boards, your customers and numbers, knowledge, the web and facts. Ev
 vendor's own remote MCP server at the vendor's own address. Unofficial third-party servers and gateways
 are not built in (paste any of them under **Custom**); **Community** cards are servers people suggested
 and Slatebox reviewed. Agents that only draw what Slatebox draws (Excalidraw,
-tldraw) are not listed; Miro and Canva are, because they bring in a person's own boards and
-designs. A card whose vendor needs an app the server's administrator registers
+tldraw) are not listed; Miro is, because it brings in a person's own boards. Canva is built in on
+its Connect API instead of a card here ([canva.md](canva.md)). A card whose vendor needs an app the server's administrator registers
 (see [Apps an operator registers](#apps-an-operator-registers)) shows greyed out, *Not set up on this
 server yet*, until that app is set up. Use the chips (**All**, **Work**, **Docs, chat and meetings**, **Developer tools**, **Design**,
 **Business**, **Research**, **Web and facts**) or the search box to find one. Any MCP server works
@@ -125,7 +125,6 @@ The last column says whether About you can use the tool to personalize Slatebox 
 | Developer tools | Lovable | `https://mcp.lovable.dev` | Lovable (needs the operator's lovable app, see below) | Yes |
 | Developer tools | v0 | `https://v0.app/api/mcp` | Vercel |  |
 | Design | Miro | `https://mcp.miro.com/` | Miro |  |
-| Design | Canva | `https://mcp.canva.com/mcp` | Canva | Yes |
 | Design | Lucid | `https://mcp.lucid.app/mcp` | Lucid (or an API key) |  |
 | Design | Whimsical | `https://mcp.whimsical.com/mcp` | Whimsical |  |
 | Design | Webflow | `https://mcp.webflow.com/mcp` | Webflow |  |
@@ -261,6 +260,7 @@ administrator does, for their own install. Each one needs:
 | --- | --- | --- | --- |
 | `slack` | Slack | api.slack.com/apps › Create New App › From a manifest: paste the manifest Admin › AI control › Integration apps › Slack shows (this server's address is already in it), install it to your workspace, then enter its client id, client secret and **signing secret** (settings: `oauthApps.slack.signingSecret`). A workspace admin may need to approve it | user: `search:read channels:read groups:read channels:history groups:history im:history mpim:history users:read chat:write reactions:write`; bot: `links:read links:write commands` |
 | `linear` | Linear for recipes (not the Linear gallery card, which is Linear's MCP server) | linear.app › Settings › API › OAuth applications › New: set the redirect URL above, make it public if people outside your own workspace will connect, turn on **Webhooks** with the URL `<your Slatebox address>/integrations/linear/events` and the events *Issues*, *Projects*, *Project updates*, *Cycles* and *Initiatives*, then enter its client id, client secret and webhook **signing secret** (settings: `oauthApps.linear.signingSecret`) | `read`, `issues:create`, `comments:create` (as the person: `actor=user`) |
+| `canva` | Canva: Save to Canva and Import from Canva, on Canva's Connect API ([canva.md](canva.md); until it is entered every Canva place says "Canva isn't set up on this server yet") | Canva Developer Portal › Your integrations › Create an integration (canva.com/developers/integrations): generate a secret, turn on the scopes, add the redirect URL above under Authentication; it also reads `SLATEBOX_CANVA_CLIENT_ID` and `SLATEBOX_CANVA_CLIENT_SECRET` from the environment | `design:meta:read design:content:read design:content:write asset:read asset:write` (PKCE) |
 | `vanta` | Vanta evidence (a signed-off version into a Vanta document, [evidence.md](evidence.md)) | Vanta › Settings › Developer Console (app.vanta.com/settings/developer-console) › Create: **Build Integrations**, distribution **Public**, **Uploads documents** checked, the redirect URL above. Public apps need Vanta's partner approval first (developer.vanta.com, *Become an integration partner*). Then enter its client id (`vci_…`) and client secret (`vcs_…`) | `self:write-document` only |
 | `thoropass` | Thoropass evidence (one click; shows once its Partner API settings are also entered, [evidence.md](evidence.md#for-admins)) | Thoropass's Integration Partner Program (thoropass.com/tipp) gives the partner app: register the redirect URL above, then enter its client id and client secret | what the Partner API names (`connectors.evidence.thoropass.scopes`) |
 | `asana` | Asana | Asana developer console: an app for MCP V2 (confidential client) | what the server names (`default`) |

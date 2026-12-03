@@ -52,6 +52,7 @@ export const VENDOR_CONSOLES = Object.freeze({
   slack: { label: 'Slack › Your apps', url: 'https://api.slack.com/apps' },
   linear: { label: 'Linear › Settings › API › OAuth applications', url: 'https://linear.app/settings/api/applications/new' },
   miro: { label: 'Miro › Your apps (a Developer team)', url: 'https://miro.com/app/settings/user-profile/apps' },
+  canva: { label: 'Canva Developer Portal › Your integrations', url: 'https://www.canva.com/developers/integrations' },
   thoropass: { label: 'Thoropass Integration Partner Program (an OAuth client comes with it)', url: 'https://www.thoropass.com/tipp' },
   asana: { label: 'Asana › My apps', url: 'https://app.asana.com/0/my-apps' },
   hubspot: { label: 'HubSpot developer portal', url: 'https://developers.hubspot.com' },

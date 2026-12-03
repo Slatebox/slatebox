@@ -63,6 +63,7 @@ import { setRecipeConnectors } from './recipes/vendors/connectors-hand-off.mjs'
 import { createLinearService, linearOnlyFetch } from './linear/linear.mjs'
 import { startSyncedCards } from './synced-cards/meteor.js'
 import { createMiroService, miroOnlyFetch, resolveMiroLimits, MIRO_ADDRESS, MIRO_RETENTION } from './miro/miro.mjs'
+import { createCanvaService, canvaOnlyFetch, withCanvaEnv, CANVA_ADDRESS } from './canva/canva.mjs'
 import { createEvidenceDestinations } from './evidence/service.mjs'
 import { evidenceConnectors } from './evidence/connectors/index.mjs'
 import { hostOnlyFetch } from './evidence/http.mjs'
@@ -114,6 +115,8 @@ const SlackReadGates = new Mongo.Collection('slackReadGates')
 const LinearAccounts = new Mongo.Collection('linearAccounts')
 // Who each person is in Miro (their team: never a token, which is in the vault).
 const MiroAccounts = new Mongo.Collection('miroAccounts')
+// Who each person is in Canva and whether their connection works (never a token: the vault holds it).
+const CanvaAccounts = new Mongo.Collection('canvaAccounts')
 // Vanta (evidence): each person's region and connection (never a token: the vault holds it), and
 // each file they sent into a Vanta document. Never published: read through vanta.status and vanta.sent.
 const VantaAccounts = new Mongo.Collection('vantaAccounts')
@@ -339,6 +342,11 @@ const miroAccountsStore = {
   remove: (userId) => MiroAccounts.removeAsync({ _id: userId }),
   all: () => MiroAccounts.find({}, { limit: 20000 }).fetchAsync(),
 }
+const canvaAccountsStore = {
+  get: (userId) => CanvaAccounts.findOneAsync({ _id: userId }),
+  put: ({ _id, ...doc }) => CanvaAccounts.upsertAsync({ _id }, { $set: doc }),
+  remove: (userId) => CanvaAccounts.removeAsync({ _id: userId }),
+}
 const vantaAccountsStore = {
   get: (userId) => VantaAccounts.findOneAsync({ _id: userId }),
   put: ({ _id, ...doc }) => VantaAccounts.upsertAsync({ _id }, { $set: doc }),
@@ -466,7 +474,8 @@ export function startConnectors({ via = null, isUnlocked = () => true } = {}) {
   const integrationApps = createIntegrationApps({
     rows: oauthAppRows,
     master,
-    settingsApps: () => settings.oauthApps,
+    // Canva's integration may also come from the environment (SLATEBOX_CANVA_CLIENT_ID and _SECRET): docs/canva.md.
+    settingsApps: () => withCanvaEnv(settings.oauthApps, process.env),
     origin: appOrigin,
     audit: (entry) => {
       console.log('[connectors]', JSON.stringify({ kind: entry.action, provider: entry.target.id, by: entry.actor?.userId ?? null, at: new Date().toISOString() }))
@@ -646,6 +655,19 @@ export function startConnectors({ via = null, isUnlocked = () => true } = {}) {
     audit: (entry) => console.log('[miro]', JSON.stringify({ ...entry, at: new Date().toISOString() })),
   })
   natives.miro = (flow, code) => miroService.finishInstall(flow, code)
+  // Canva (its Connect API, not its hosted MCP server, which refuses Slatebox's address): Canva's own
+  // hosts only, no redirects. Uploads carry a PowerPoint file or an SVG; Canva's answers are small.
+  const canvaFetch = canvaOnlyFetch(createMcpFetch({ devOrigins: settings.devOrigins, userAgent: settings.userAgent, methods: ['GET', 'POST'], maxRedirects: 0, maxBytes: 1024 * 1024, timeoutMs: 60000 }), { devOrigins: settings.devOrigins })
+  const canvaService = createCanvaService({
+    vault,
+    accounts: canvaAccountsStore,
+    signIn,
+    fetch: canvaFetch,
+    apps: () => integrationApps.apps(),
+    enabled: () => nativeEnabled('canva'),
+    audit: (entry) => console.log('[canva]', JSON.stringify({ ...entry, at: new Date().toISOString() })),
+  })
+  natives.canva = (flow, code, extra) => canvaService.finishInstall(flow, code, extra)
   // Vanta, for evidence (its Build Integrations API): Vanta's API hosts only, no redirects; an
   // upload carries a signed-off version's PDF (at most 20 MB, server/evidence/bundles.mjs).
   const vantaFetch = vantaOnlyFetch(createMcpFetch({ devOrigins: settings.devOrigins, userAgent: settings.userAgent, methods: ['POST'], maxRedirects: 0, maxBytes: 256 * 1024, timeoutMs: 60000 }), { devOrigins: settings.devOrigins })
@@ -732,7 +754,9 @@ export function startConnectors({ via = null, isUnlocked = () => true } = {}) {
     slateSettings: slateSettingsStore,
     slateList,
     // Google's card off in /admin/ai (or its client or key gone): Drive agents stop, and none joins.
-    nativeOn: (address) => (address === GOOGLE_ADDRESS ? googleService.usable() : address === SLACK_ADDRESS ? slackService.usable() : true),
+    nativeOn: (address) => (address === GOOGLE_ADDRESS ? googleService.usable() : address === SLACK_ADDRESS ? slackService.usable() : address === CANVA_ADDRESS ? nativeEnabled('canva') : true),
+    // Canva's place entries: ready, connect, or unset (not set up on this server: they say so, no Connect).
+    nativeState: (address, userId) => (address === CANVA_ADDRESS ? canvaService.placeState(userId) : null),
     // Async for every integration: the service awaits it (a plain null here once failed every non-Google disconnect).
     forget: async (integration) => (integration.address === GOOGLE_ADDRESS ? googleService.forget(integration.ownerId) : null),
     outside: outsideStore,
@@ -797,6 +821,7 @@ export function startConnectors({ via = null, isUnlocked = () => true } = {}) {
         await slackService.forgetPerson(id)
         await linearService.forgetPerson(id)
         await miroService.forgetPerson(id)
+        await canvaService.forgetPerson(id)
         await vantaService.forgetPerson(id)
         await evidenceService.forgetPerson(id)
         // Slatebox Cloud Connect forgets the person's pseudonymous id and grants (tried again later when Cloud can't be reached)
@@ -856,7 +881,7 @@ export function startConnectors({ via = null, isUnlocked = () => true } = {}) {
   // Hourly: forget (and revoke) only true orphans: a sign-in never finished (no integration) or tokens
   // with no account record. Linear, Miro, Vanta and compliance-tool sign-ins have no integration row:
   // their own account rows keep them (credential-accounts.mjs) until the person disconnects or the grant fails.
-  const hasAccount = createAccountRecords({ linear: linearAccountsStore, miro: miroAccountsStore, vanta: vantaAccountsStore, evidence: evidenceAccountsStore })
+  const hasAccount = createAccountRecords({ linear: linearAccountsStore, miro: miroAccountsStore, canva: canvaAccountsStore, vanta: vantaAccountsStore, evidence: evidenceAccountsStore })
   const sweep = () => {
     if (!isUnlocked()) return Promise.resolve()
     const kinds = {}
@@ -927,7 +952,7 @@ export function startConnectors({ via = null, isUnlocked = () => true } = {}) {
   })
   // Recipes read Slack and Google as the person who set them up, through the same vault, fetches and read gate.
   setRecipeConnectors({ vault, integrations: integrationsStore, slack: { fetch: slackFetch, config: slackConfig, gates: gatesStore }, google: { fetch: googleFetch, config: google }, linear: { fetch: linearFetch, accounts: linearAccountsStore, service: linearService } })
-  return { service, zoomInstall, google: googleService, slack: slackService, linear: linearService, syncedCards, miro: miroService, vanta: vantaService, evidence: evidenceService, slackEvents: slackEventsStore, signIn, origin: appOrigin, userFor, personFor, findGallery, configured, community: () => communitySource(), integrationApps, vault, signInFetch, connectFlows }
+  return { service, zoomInstall, google: googleService, slack: slackService, linear: linearService, syncedCards, miro: miroService, canva: canvaService, vanta: vantaService, evidence: evidenceService, slackEvents: slackEventsStore, signIn, origin: appOrigin, userFor, personFor, findGallery, configured, community: () => communitySource(), integrationApps, vault, signInFetch, connectFlows }
 }
 
 // Slatebox Cloud's Community cards on a self-hosted install: pulled at start and every few hours by one

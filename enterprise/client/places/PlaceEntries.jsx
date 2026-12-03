@@ -27,7 +27,7 @@ import IntegrationLogo from '../IntegrationLogo'
 import PlaceCard from './PlaceCard'
 import { placesApi } from './places-api'
 import { clientArgs } from './place-clients'
-import { connectHref, FORMAT_WORDS, listStep, placeEntries, resultOfRun, resumeEntryOf, rowHint, rowLabel, showHiddenLabel, withoutResumeEntry } from './place-model.mjs'
+import { connectHref, FORMAT_WORDS, listStep, placeEntries, resultOfRun, resumeEntryOf, rowHint, rowLabel, showHiddenLabel, unsetRow, withoutResumeEntry } from './place-model.mjs'
 
 export const PLACES_CHANGED = 'sb-places-changed'
 const errorText = (e) => e?.reason || e?.message || 'That did not work. Try again.'
@@ -108,7 +108,7 @@ function useResume({ shareId, host, entries, onOpen }) {
     found.then((entry) => {
       forget()
       // still not connected (the person came back without finishing): its row is where it was
-      if (entry && entry.state !== 'connect') onOpen(entry)
+      if (entry && entry.state !== 'connect' && !unsetRow(entry)) onOpen(entry)
     }).catch(forget)
   }, [host, shareId, entries]) // eslint-disable-line react-hooks/exhaustive-deps
 }
@@ -134,6 +134,8 @@ export default function PlaceEntries({ place, variant = 'items', shareId, select
 
   const setMessage = useSetAtom(globalMessage)
   const pick = (entry, anchorEl, format) => {
+    // Not set up on this server (Canva with no integration entered): say so, and go nowhere.
+    if (unsetRow(entry)) return setMessage({ visible: true, severity: 'info', autoHide: 8000, text: `${rowHint(entry)}.`, line2: 'An admin sets it up in Admin › AI control › Integration apps.' })
     if (entry.state === 'connect') return connect(entry)
     if (entry.oneClick && entry.state === 'ready') return oneClick(entry, format ?? entry.formats[0])
     setOpen({ entry, anchorEl })
@@ -190,7 +192,7 @@ export default function PlaceEntries({ place, variant = 'items', shareId, select
       icon: <Box component="span" sx={{ display: 'inline-flex' }}><IntegrationLogo card={entry.icon} decorative size={22} mark={14} radius="6px" fallback={<Box component="span" sx={{ width: 22, height: 22, borderRadius: '6px', bgcolor: 'action.selected' }} />} /></Box>,
       group: 'agent',
       run: (anchorEl) => pick(entry, anchorEl),
-      ...(entry.state === 'connect' && { dismiss: () => hide(entry), dismissLabel: `Hide ${rowLabel(entry)}` }),
+      ...((entry.state === 'connect' || unsetRow(entry)) && { dismiss: () => hide(entry), dismissLabel: `Hide ${rowLabel(entry)}` }),
     })).concat(hidden > 0 ? [{
       // the Connect rows the person hid here, back again
       key: `place-hidden-${place}`,
@@ -231,7 +233,7 @@ export default function PlaceEntries({ place, variant = 'items', shareId, select
                     <Typography component="span" variant="caption" color="text.secondary" sx={{ ml: 'auto', pl: 1, minWidth: 0, flexShrink: 1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', fontWeight: 400 }}>{hint}</Typography>
                   )}
                 </Button>
-                {entry.state === 'connect' && (
+                {(entry.state === 'connect' || unsetRow(entry)) && (
                   <IconButton size="small" aria-label={`Hide ${rowLabel(entry)}`} title="Hide" data-place-dismiss="" onClick={() => hide(entry)}><CloseIcon fontSize="small" /></IconButton>
                 )}
                 {choices.length > 1 && (

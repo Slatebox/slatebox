@@ -677,27 +677,6 @@ const LISTED = [
     recipe: { rounds: 1, calls: 2, intents: [ask('boards', 'From Miro', ['\\b(boards?|stick(y|ies)|frames?)\\b'], ['board_list_items', 'context_get_board_docs', 'board_search'])] },
   },
   {
-    id: 'canva', group: 'design', name: 'Canva', url: 'https://mcp.canva.com/mcp', job: 'Designs',
-    lands: 'Finds your Canva designs and folders and adds them as linked notes, and makes designs or exports you approve.',
-    try: 'Find our launch social posts in Canva', signIn: 'oauth', cost: 'Uses your Canva account',
-    // What it makes lands in its inviter's own Canva: only they approve it (service.mjs approversOf).
-    ownAccount: true,
-    recipe: {
-      rounds: 1, calls: 2,
-      intents: [ask('designs', 'Canva designs', [ASK_WORDS], ['search-designs', 'search_designs'])],
-      lookAround: { steps: [{ tool: ['search-designs', 'search_designs'], args: { query: '' } }] },
-    },
-    // Save to > Canva for any slate (enterprise/common/places.mjs): the person's own click shows the card
-    // first (what is sent, that it uses their Canva, where it lands), and Approve runs slates.saveToCanva
-    // into their own Canva, its link noted back on the slate. An agent's run is refused (runs_in_app).
-    // Import from Canva (enterprise/server/canva-import.mjs): pick a design, it comes in as notes you can edit.
-    places: [
-      { place: 'export.saveTo', key: 'canva-design', action: 'slates.saveToCanva', verb: 'deck', label: 'Canva design', formats: ['design'], lands: 'link-note' },
-      { place: 'export.saveTo', key: 'canva-graphic', action: 'slates.saveToCanva', verb: 'picture', label: 'Canva graphic', formats: ['graphic'], lands: 'link-note' },
-      { place: 'import.from', key: 'canva-import', action: 'canva.importDesign', pick: 'canva.designs', verb: 'import', label: 'From Canva', lands: 'notes' },
-    ],
-  },
-  {
     id: 'lucid', group: 'design', name: 'Lucid', url: 'https://mcp.lucid.app/mcp', job: 'Diagrams',
     lands: 'Finds your Lucidchart and Lucidspark documents and brings their contents onto the slate as linked notes.',
     try: 'Bring in the system architecture diagram', signIn: 'oauth', keyHint: 'Or paste a Lucid API key.', cost: 'Uses your Lucid account',
@@ -1049,7 +1028,14 @@ export const groupsIn = (cards = []) => GROUPS.filter((g) => cards.some((card) =
 // can hold a private channel's or a direct message's words, so they are shown only to the person who
 // asked (onlyAsker) until that person keeps them, and one nobody keeps goes after a day (pendingHours),
 // as do its waiting approval cards.
-export const NATIVE_ADDRESSES = Object.freeze({ googledrive: 'google://drive', slack: 'slack://workspace' })
+// Canva is native too (owner, 2026-12-03: "yes let's do canva's developer api"): Canva's hosted MCP
+// server lets only allowlisted apps sign people in and refuses Slatebox's address, so Slatebox reaches
+// Canva through its Connect API (enterprise/server/canva/), with the one Canva integration an operator
+// registers (needsApp: Admin › AI control › Integration apps › Canva; docs/canva.md). It is not invited
+// onto slates: it shows where Slatebox saves to and imports from (its places), connected with one click
+// on the Integrations page. Until the integration is entered, its places say "Canva isn't set up on
+// this server yet" (state unset) and offer no Connect.
+export const NATIVE_ADDRESSES = Object.freeze({ googledrive: 'google://drive', slack: 'slack://workspace', canva: 'canva://account' })
 // Asks Slack's agent knows: a thread by its permalink, a channel only when the request names one and
 // says read or latest, anything else a search (search.messages is not limited for unlisted apps;
 // reading a channel or a thread is, once a minute: enterprise/server/slack/slack.mjs).
@@ -1122,6 +1108,31 @@ export const NATIVE_CARDS = Object.freeze([
       tools: { search_messages: 'lookup', list_channels: 'lookup', read_channel: 'lookup', read_thread: 'lookup', post_message: 'change', add_reaction: 'change' },
       lookAround: { steps: [{ tool: 'search_messages', args: { query: 'from:me', limit: 5 } }] },
     },
+  },
+  {
+    id: 'canva',
+    kind: 'native',
+    needsApp: 'canva',
+    group: 'design',
+    name: 'Canva',
+    url: NATIVE_ADDRESSES.canva,
+    job: 'Designs',
+    lands: 'Saves a slate to your Canva as a design you can edit or as a graphic, with its link noted back on the slate, and brings your Canva designs in as notes you can edit.',
+    try: 'Save this slate to Canva',
+    signIn: 'canva',
+    cost: 'Uses your Canva account',
+    // What it makes lands in its own person's Canva: only they run it, from their own click.
+    ownAccount: true,
+    recipe: { rounds: 1, calls: 2, intents: [] },
+    // Save to > Canva for any slate (enterprise/common/places.mjs): the person's own click shows the card
+    // first (what is sent, that it uses their Canva, where it lands), and Approve runs slates.saveToCanva
+    // into their own Canva, its link noted back on the slate. An agent's run is refused (runs_in_app).
+    // Import from Canva (enterprise/server/canva-import.mjs): pick a design, it comes in as notes you can edit.
+    places: [
+      { place: 'export.saveTo', key: 'canva-design', action: 'slates.saveToCanva', verb: 'deck', label: 'Canva design', formats: ['design'], lands: 'link-note' },
+      { place: 'export.saveTo', key: 'canva-graphic', action: 'slates.saveToCanva', verb: 'picture', label: 'Canva graphic', formats: ['graphic'], lands: 'link-note' },
+      { place: 'import.from', key: 'canva-import', action: 'canva.importDesign', pick: 'canva.designs', verb: 'import', label: 'From Canva', lands: 'notes' },
+    ],
   },
 ])
 

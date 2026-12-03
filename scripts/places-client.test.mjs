@@ -298,7 +298,7 @@ test('Connect opens a tab inside the click, then sends it to Integrations with t
   assert.match(connect, /if \(tab\) \{\n\s+tab\.goHere\(href, /)
   // the slate opens into the card: the Present menu's renderer is the one host, for any place
   assert.match(entries, /useResume\(\{ shareId, host: variant === 'items' && place === 'present\.menu'/)
-  assert.match(entries, /if \(entry && entry\.state !== 'connect'\) onOpen\(entry\)/)
+  assert.match(entries, /if \(entry && entry\.state !== 'connect' && !unsetRow\(entry\)\) onOpen\(entry\)/)
   const page = read('enterprise/client/IntegrationsPage.jsx')
   assert.match(page, /const backToken = resumeTokenOf\(location\.search\)/)
   assert.match(page, /if \(!backToken \|\| goingBack\.current \|\| sheetTile\?\.status !== 'connected'\) return/)

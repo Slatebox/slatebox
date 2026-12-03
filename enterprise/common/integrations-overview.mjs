@@ -84,6 +84,7 @@ const FIX = Object.freeze({
   linear: { label: 'Connect again', pill: 'Connect again', rank: 0 },
   google: { label: 'Connect again', pill: 'Connect again', rank: 0 },
   vanta: { label: 'Connect again', pill: 'Connect again', rank: 0 },
+  canva: { label: 'Connect again', pill: 'Connect again', rank: 0 },
   compliance: { label: 'Connect again', pill: 'Connect again', rank: 0 },
   signIn: { label: 'Sign in again', pill: 'Needs sign-in', rank: 0 },
   review: { label: 'Review tools', pill: 'Tools changed', rank: 1 },
@@ -115,6 +116,17 @@ function linearPart(linear) {
   return { kind: 'native', vendor: 'linear', state: 'available', connect: 'linear' }
 }
 
+// Canva (its Connect API, enterprise/server/canva): Save to and Import from Canva. Not set up on this
+// server: everyone is told so in plain words (shown, not hidden: its Save to and Import rows say the same),
+// with no Connect button anywhere.
+export const CANVA_NOT_SET_UP = 'Canva isn\'t set up on this server yet'
+function canvaPart(canva) {
+  if (!canva.configured) return { kind: 'native', vendor: 'canva', state: 'unset', caption: CANVA_NOT_SET_UP, everyone: true }
+  if (canva.status === 'needs_sign_in') return { kind: 'native', vendor: 'canva', state: 'attention', caption: 'Save to and import', fix: fixOf('canva') }
+  if (canva.connected) return { kind: 'native', vendor: 'canva', state: 'connected', caption: 'Save to and import' }
+  return { kind: 'native', vendor: 'canva', state: 'available', connect: 'canva' }
+}
+
 function githubPart(recipes) {
   if (recipes.some((r) => r.connected)) return { kind: 'native', vendor: 'github', state: 'connected', caption: 'Recipes' }
   // GitHub connects inside a recipe's setup; with no app on this server there is nothing to connect.
@@ -138,7 +150,7 @@ function connectAction(parts) {
   if (ways.length !== 1) return { label: 'Connect', kind: 'open' }
   const [part] = ways
   if (part.kind === 'agent') return { label: 'Connect', kind: 'agent', card: part.card }
-  if (part.connect === 'google' || part.connect === 'linear') return { label: 'Connect', kind: part.connect }
+  if (part.connect === 'google' || part.connect === 'linear' || part.connect === 'canva') return { label: 'Connect', kind: part.connect }
   return { label: 'Connect', kind: 'open' }
 }
 
@@ -159,7 +171,7 @@ function finish(tile) {
   } else if (status === 'available') {
     primaryAction = tile.action ? { ...tile.action } : tile.link ? { label: tile.link.label, kind: 'tab', tab: tile.link.tab } : connectAction(tile.parts)
   } else {
-    caption = NOT_SET_UP_HERE
+    caption = tile.parts.find((p) => p.state === 'unset' && p.caption)?.caption || NOT_SET_UP_HERE
   }
   return { ...tile, status, statusText, primaryAction, caption, fix: attention?.fix || null }
 }
@@ -173,7 +185,7 @@ function finish(tile) {
  * A member never gets a tile (or a part) that is not set up on this server: only an admin can do
  * anything about it. On a self-hosted install no tile carries a cost line.
  */
-export function buildTiles({ integrations = [], google = null, linear = null, vanta = null, compliance = null, catalog = null, mine = null, gallery = null, education = null, selfHost = false, isAdmin = false } = {}) {
+export function buildTiles({ integrations = [], google = null, linear = null, canva = null, vanta = null, compliance = null, catalog = null, mine = null, gallery = null, education = null, selfHost = false, isAdmin = false } = {}) {
   const tiles = new Map()
   const tile = (id, base) => {
     if (!tiles.has(id)) tiles.set(id, { id, parts: [], featured: false, job: '', keywords: [], ...base })
@@ -222,6 +234,12 @@ export function buildTiles({ integrations = [], google = null, linear = null, va
     t.parts.push(linearPart(linear))
   }
 
+  // Canva: Save to and Import from Canva, on its Connect API
+  if (canva?.enabled) {
+    const t = tile('canva', { name: 'Canva', logoCard: 'canva', category: 'docs', job: 'Designs', keywords: ['design', 'graphic', 'presentation'], cost: selfHost ? null : 'Uses your Canva account' })
+    t.parts.push(canvaPart(canva))
+  }
+
   // recipes: GitHub connects for recipes inside a recipe's setup; each vendor lists what it powers
   const recipes = catalog?.state === 'on' && Array.isArray(catalog.recipes) ? catalog.recipes : []
   const githubRecipes = recipes.filter((r) => r.integration === 'github')
@@ -266,7 +284,7 @@ export function buildTiles({ integrations = [], google = null, linear = null, va
   // members never see what only an admin can set up
   let list = [...tiles.values()]
   if (!isAdmin) {
-    list = list.map((t) => ({ ...t, parts: t.parts.filter((p) => p.state !== 'unset') })).filter((t) => t.parts.length)
+    list = list.map((t) => ({ ...t, parts: t.parts.filter((p) => p.state !== 'unset' || p.everyone) })).filter((t) => t.parts.length)
   }
   const done = list.map(finish)
 

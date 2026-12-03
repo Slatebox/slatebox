@@ -52,8 +52,8 @@ export const infographicsSendToCanva = defineAction({
       editUrl: { type: 'string', format: 'uri' },
       name: { type: 'string' },
       returnUrl: { type: 'string', format: 'uri', description: 'The slate in Slatebox.' },
-      needsConnect: { type: 'boolean', description: 'Canva is not connected (or its import tool is turned off): connect it on the Integrations page, or download the file.' },
-      reason: { type: 'string' },
+      needsConnect: { type: 'boolean', description: 'Canva is not connected (or not set up on this server: reason not_configured): connect it on the Integrations page, or download the file.' },
+      reason: { type: 'string', description: 'Why it needs connecting: not_connected, needs_sign_in, or not_configured (Canva is not set up on this server).' },
       download: { type: 'object', properties: { url: { type: 'string', format: 'uri' }, fileName: { type: 'string' }, expiresAt: { type: 'integer' } }, required: ['url', 'fileName', 'expiresAt'] },
       warnings: { type: 'array', items: { type: 'string' } },
     },
@@ -68,7 +68,8 @@ export const infographicsSendToCanva = defineAction({
     try {
       return await runExport(principal, deps, () => sendToCanva({ principal, slate, deps: { ...deps, ...infographicDrawing(deps) } }, { target: input.target ?? 'design', svg: input.svg }))
     } catch (error) {
-      if (error?.code === 'canva_unusable' || error?.code === 'canva_refused') throw problem(502, error.code, error.message)
+      // Canva's own refusals (it did not take the file, asked to slow down, a timeout), in its plain words.
+      if (/^canva_/.test(String(error?.code || '')) && Number.isInteger(error?.status)) throw problem(error.status, error.code, error.message, error.extra)
       throw infographicProblem(error)
     }
   },

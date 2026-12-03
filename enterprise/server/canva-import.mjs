@@ -1,19 +1,20 @@
 // Copyright (c) 2026 Slatebox LLC. Licensed under the Slatebox Enterprise License (enterprise/LICENSE).
 // Not MIT: see enterprise/README.md.
 //
-// Import from Canva (owner, 2026-12-03: "yes to both Canva projects"): pick one of your Canva designs
-// and get it as notes you can edit. Through the person's own Canva connection (the gallery's canva
-// card, Canva's hosted MCP server) and only through service.readOwnTools: their connected card, its
-// tools as they allowed them, never a tool Canva or Slatebox counts as destructive, a few calls at most.
-//   find:    search-designs (a lookup): their designs, by words or most recent.
-//   export:  get-export-formats (a lookup) says what the design can be; export-design makes the file
-//            in Canva (a copy of their own design for Slatebox to read: it changes nothing in Canva).
-//            PowerPoint first: its text, shapes, lines and pictures come in as notes, lines and photo
-//            notes (the app's own PowerPoint reader, server/diagram-import/readers/pptx.mjs). A design
-//            Canva cannot write as PowerPoint comes in as one picture a page (PNG), and the answer says so.
+// Import from Canva (owner, 2026-12-03: "yes to both Canva projects"; "yes let's do canva's developer
+// api"): pick one of your Canva designs and get it as notes you can edit. Through the person's own
+// Canva connection on Canva's Connect API (./canva/canva.mjs: the integration Slatebox registers once,
+// connected with one click on the Integrations page), never anything Canva counts as a change.
+//   find:    their designs, by words or most recent (GET /v1/designs).
+//   export:  the formats Canva can write the design as, then an export job (a copy of their own design
+//            for Slatebox to read: it changes nothing in Canva), polled until done. PowerPoint first:
+//            its text, shapes, lines and pictures come in as notes, lines and photo notes (the app's own
+//            PowerPoint reader, server/diagram-import/readers/pptx.mjs). A design Canva cannot write as
+//            PowerPoint comes in as one picture a page (PNG), and the answer says so.
 //   fetch:   Canva's short-lived download address, only on canva.com, through the app's SSRF-safe fetch.
 // The design lands like every import (drawImport): a new private slate that links back to it, or
-// beside what a slate holds. Integrations are free everywhere: no plan check here.
+// beside what a slate holds. Not set up on this server: the picker says "Canva isn't set up on this
+// server yet", with no Connect button. Integrations are free everywhere: no plan check here.
 import { createHash } from 'node:crypto'
 import { defineAction } from '/server/actions/registry.mjs'
 import { problem } from '/server/actions/errors.mjs'
@@ -23,14 +24,7 @@ import { DiagramImportError, readDiagram } from '/server/diagram-import/index.mj
 import { withBudget } from '/server/diagram-import/budget.mjs'
 import { pictureKind, pictureTaker } from '/server/diagram-import/pictures.mjs'
 import { safeFetch } from '/server/common/safe-fetch.mjs'
-
-const names = (tool) => [tool, tool.replace(/-/g, '_')]
-export const CANVA_TOOLS = Object.freeze({
-  search: names('search-designs'),
-  design: names('get-design'),
-  formats: names('get-export-formats'),
-  export: names('export-design'),
-})
+import { CANVA_NOT_SET_UP, CANVA_WORDS, CanvaRefused, canvaHost } from './canva/canva.mjs'
 
 export const CANVA_IMPORT_LIMITS = Object.freeze({
   // A design as PowerPoint, as Canva writes it (pictures inside); what it unpacks to is bounded by the import's budget.
@@ -51,108 +45,7 @@ export function canvaDesignId(value) {
   return match ? match[1] : null
 }
 
-const https = (value) => (typeof value === 'string' && /^https:\/\/[^\s"<>]{1,2000}$/.test(value) ? value : null)
-const canvaHost = (value) => {
-  try {
-    const url = new URL(value)
-    return url.protocol === 'https:' && /(^|\.)canva\.com$/i.test(url.hostname) && !url.username && !url.password
-  } catch {
-    return false
-  }
-}
-
-// An answer's JSON: its structured content, else its text when that is JSON.
-function answerJson({ text = '', data = null } = {}) {
-  if (data && typeof data === 'object') return data
-  try {
-    return JSON.parse(text)
-  } catch {
-    return null
-  }
-}
-
 const clip = (value, n) => String(value ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n)
-
-/** search-designs' answer as designs: [{ id, title, url, thumbnail? }] and its continuation. */
-export function designsOf(answer) {
-  const json = answerJson(answer)
-  const list = Array.isArray(json?.results) ? json.results : Array.isArray(json?.items) ? json.items : Array.isArray(json?.designs) ? json.designs : Array.isArray(json) ? json : []
-  const designs = []
-  for (const item of list) {
-    const id = typeof item?.id === 'string' && DESIGN_ID.test(item.id) ? item.id : null
-    if (!id || designs.some((d) => d.id === id)) continue
-    const url = https(item.url) || https(item.urls?.view_url) || https(item.urls?.edit_url)
-    // Shown as a picture in the persons browser: only from Canvas own hosts (no tracking pixel from elsewhere).
-    const thumbnail = https(item.thumbnail?.url)
-    designs.push({ id, title: clip(item.title || item.name, 200) || 'Untitled design', ...(url && canvaHost(url) && { url }), ...(thumbnail && canvaHost(thumbnail) && { thumbnail }) })
-    if (designs.length >= CANVA_IMPORT_LIMITS.designs) break
-  }
-  const continuation = typeof json?.continuation === 'string' && json.continuation.length <= 2000 ? json.continuation : null
-  return { designs, continuation }
-}
-
-/** get-export-formats' answer: { pptx: pages|null, png: pages|null, ... } (null pages: every page), or null when it says nothing. */
-export function formatsOf(answer) {
-  const json = answerJson(answer)
-  const formats = json?.formats && typeof json.formats === 'object' ? json.formats : null
-  if (!formats) return null
-  const out = {}
-  for (const [key, value] of Object.entries(formats)) {
-    const pages = Array.isArray(value?.page_numbers) ? value.page_numbers.filter((n) => Number.isInteger(n) && n > 0) : null
-    out[key.toLowerCase()] = pages
-  }
-  return out
-}
-
-/** The download addresses in export-design's answer (job.urls), on canva.com only. */
-export function exportUrlsOf(answer) {
-  const json = answerJson(answer)
-  const job = json?.job || json
-  const listed = Array.isArray(job?.urls) ? job.urls : typeof job?.url === 'string' ? [job.url] : []
-  const found = listed.length ? listed : String(answer?.text || '').match(/https:\/\/[^\s"'<>)\]]+/g) || []
-  return [...new Set(found.map((u) => String(u).replace(/[.,;:!?]+$/, '')).filter((u) => https(u) && canvaHost(u)))]
-}
-
-/** What export-design said went wrong, in plain words (license_required: a premium element). */
-export function exportProblemOf(answer) {
-  const json = answerJson(answer)
-  const job = json?.job || json
-  const code = String(job?.error?.code || json?.error?.code || '').toLowerCase()
-  const text = `${code} ${answer?.text || ''}`
-  if (/license_required/i.test(text)) return { code: 'canva_license', message: 'Canva will not export this design: it holds premium elements your Canva plan does not include. Remove them in Canva, or use a design without them.' }
-  if (job?.status && !/success/i.test(job.status) && !exportUrlsOf(answer).length) return { code: 'canva_export_failed', message: `Canva did not finish the export (${clip(job.status, 40)}). Try again in a moment.` }
-  return null
-}
-
-/** Arguments from a tool's own input schema: the design's id, the format (a name or { type }), and a plain intent where it asks for one. */
-export function canvaArgs(schema, { designId, format = null, query = null, continuation = null, intent }) {
-  const props = schema && typeof schema === 'object' && schema.properties && typeof schema.properties === 'object' ? schema.properties : {}
-  const keys = Object.keys(props)
-  const args = {}
-  if (designId) {
-    const key = keys.find((k) => /^(design_?id|designId|id|design)$/i.test(k)) || 'design_id'
-    args[key] = designId
-  }
-  if (format) {
-    const key = keys.find((k) => /^(format|export_?format|type)$/i.test(k)) || 'format'
-    args[key] = props[key]?.type === 'object' ? { type: format } : format
-  }
-  if (query !== null) {
-    const key = keys.find((k) => /^(query|search|q|keywords?)$/i.test(k))
-    if (key && query) args[key] = query
-  }
-  if (continuation) {
-    const key = keys.find((k) => /^(continuation|cursor|page_?token)$/i.test(k))
-    if (key) args[key] = continuation
-  }
-  for (const k of Array.isArray(schema?.required) ? schema.required : []) {
-    if (k in args) continue
-    if (/intent|reason|purpose/i.test(k) && (props[k]?.type === 'string' || !props[k]?.type)) args[k] = intent
-  }
-  return args
-}
-
-const find = (tools, list) => tools.find((t) => list.includes(t.name)) || null
 
 // A PNG's size from its header, for a page brought in as a picture.
 function pngSize(bytes) {
@@ -182,102 +75,81 @@ export function picturePagesModel(files, { title = null } = {}) {
 }
 
 const refusal = (status, code, message) => Object.assign(new Error(message), { status, code })
-const CONNECT = { not_connected: 'Connect Canva on the Integrations page first.', needs_sign_in: 'Canva needs you to connect again on the Integrations page.', tools_changed: 'Canva\'s tools changed since you connected it. Look at them on the Integrations page first.', tool_off: 'Turn on Canva\'s search and export tools for Slatebox on the Integrations page.' }
+const asRefusal = (error) => (error instanceof CanvaRefused ? refusal(error.status, error.code, error.message) : error)
 
 /**
- * The Canva import over the running connector service (null while invited agents are off).
+ * The Canva import over the running Canva service (./canva/canva.mjs; null while it is not running).
  * fetchFile(url, { maxBytes, timeoutMs }) → { bytes, contentType }: the app's SSRF-safe fetch by default.
  */
-export function createCanvaImport(service, { fetchFile = (url, options) => safeFetch(url, { ...options, userAgent: 'Slatebox Canva import' }), audit = () => {} } = {}) {
-  const read = async (principal, { run, exports = [] }) => {
-    const running = service()
-    if (!running?.readOwnTools) throw refusal(409, 'not_connected', CONNECT.not_connected)
-    try {
-      return (await running.readOwnTools(principal, { ref: 'canva', run, exports })).result
-    } catch (error) {
-      if (CONNECT[error?.code]) throw refusal(409, error.code, CONNECT[error.code])
-      throw error
-    }
+export function createCanvaImport(canva, { fetchFile = (url, options) => safeFetch(url, { ...options, userAgent: 'Slatebox Canva import' }), audit = () => {} } = {}) {
+  const running = async () => {
+    const service = canva()
+    if (!service || !(await service.configured())) throw refusal(409, 'not_configured', CANVA_NOT_SET_UP)
+    return service
   }
 
-  /** Their designs, by words (or most recent), with a continuation. Not connected: { connected: false, status }. */
+  /** Their designs, by words (or most recent), with a continuation. Not set up or not connected: { connected: false, status, message }. */
   async function designs(principal, { query = '', continuation = null } = {}) {
     try {
-      const result = await read(principal, {
-        run: async ({ tools, call }) => {
-          const tool = find(tools, CANVA_TOOLS.search)
-          if (!tool) return { missing: true }
-          const answer = await call(tool.name, canvaArgs(tool.inputSchema, { query: clip(query, 120), continuation, intent: 'Find the person\'s Canva designs to pick one to import into Slatebox.' }))
-          if (answer.isError) return { failed: clip(answer.text, 300) }
-          return designsOf(answer)
-        },
-      })
-      if (result.missing) return { connected: true, status: 'tool_off', message: CONNECT.tool_off, designs: [], continuation: null }
-      if (result.failed) throw refusal(502, 'canva_unavailable', `Canva did not list your designs: ${result.failed}`)
-      return { connected: true, status: 'active', designs: result.designs, continuation: result.continuation }
+      const found = await (await running()).designs(principal, { query: clip(query, 120), continuation })
+      return { connected: true, status: 'active', designs: found.designs, continuation: found.continuation }
     } catch (error) {
-      if (error?.status === 409 && CONNECT[error.code]) return { connected: false, status: error.code, message: CONNECT[error.code], designs: [], continuation: null }
-      throw error
+      if (error?.status === 409 && CANVA_WORDS[error.code]) return { connected: false, status: error.code, message: CANVA_WORDS[error.code], designs: [], continuation: null }
+      throw asRefusal(error)
     }
   }
 
   /** One design exported as PowerPoint (else a picture a page): { format, files: [Buffer], title, url }. */
   async function exportDesign(principal, designId) {
-    const result = await read(principal, {
-      exports: CANVA_TOOLS.export,
-      run: async ({ tools, call }) => {
-        const exportTool = find(tools, CANVA_TOOLS.export)
-        if (!exportTool) return { missing: true }
-        const intent = 'Export the person\'s own Canva design so Slatebox can bring it in as editable notes.'
-        let title = null
-        let url = null
-        const designTool = find(tools, CANVA_TOOLS.design)
-        if (designTool) {
-          const answer = await call(designTool.name, canvaArgs(designTool.inputSchema, { designId, intent }))
-          const design = answerJson(answer)?.design
-          if (!answer.isError && design) {
-            title = clip(design.title, 200) || null
-            const link = https(design.urls?.view_url) || https(design.urls?.edit_url)
-            url = link && canvaHost(link) ? link : null
-          }
-        }
-        let formats = null
-        const formatsTool = find(tools, CANVA_TOOLS.formats)
-        if (formatsTool) {
-          const answer = await call(formatsTool.name, canvaArgs(formatsTool.inputSchema, { designId, intent }))
-          if (!answer.isError) formats = formatsOf(answer)
-        }
-        const order = formats ? ['pptx', 'png'].filter((f) => Object.hasOwn(formats, f)) : ['pptx', 'png']
-        if (!order.length) return { noFormat: formats ? Object.keys(formats) : [] }
-        let last = null
-        for (const format of order) {
-          const answer = await call(exportTool.name, canvaArgs(exportTool.inputSchema, { designId, format, intent }))
-          const trouble = answer.isError ? exportProblemOf(answer) || { code: 'canva_export_failed', message: `Canva did not export the design: ${clip(answer.text, 300)}` } : exportProblemOf(answer)
-          if (trouble?.code === 'canva_license') return { trouble }
-          const urls = trouble ? [] : exportUrlsOf(answer)
-          if (urls.length) return { format, urls, title, url }
-          last = trouble || { code: 'canva_export_failed', message: 'Canva answered with no file to download. Try again in a moment.' }
-        }
-        return { trouble: last }
-      },
-    })
-    if (result.missing) throw refusal(409, 'tool_off', CONNECT.tool_off)
-    if (result.noFormat) throw refusal(422, 'canva_no_format', `Canva cannot export this design as PowerPoint or pictures${result.noFormat.length ? ` (it offers ${result.noFormat.slice(0, 4).join(', ')})` : ''}, so Slatebox cannot bring it in.`)
-    if (result.trouble) throw refusal(502, result.trouble.code, result.trouble.message)
+    const service = await running()
+    let title = null
+    let url = null
+    let formats = null
+    try {
+      const design = await service.design(principal, designId).catch((error) => {
+        if (error?.code === 'canva_not_found' || error?.status === 409) throw error
+        return null
+      })
+      if (design) {
+        title = design.title || null
+        url = design.url || design.editUrl || null
+      }
+      formats = await service.exportFormats(principal, designId).catch((error) => {
+        if (error?.status === 409) throw error
+        return null
+      })
+    } catch (error) {
+      throw asRefusal(error)
+    }
+    const order = formats ? ['pptx', 'png'].filter((f) => formats.includes(f)) : ['pptx', 'png']
+    if (!order.length) throw refusal(422, 'canva_no_format', `Canva cannot export this design as PowerPoint or pictures${formats.length ? ` (it offers ${formats.slice(0, 4).join(', ')})` : ''}, so Slatebox cannot bring it in.`)
+    let exported = null
+    let last = null
+    for (const format of order) {
+      try {
+        exported = await service.exportDesign(principal, designId, format)
+        break
+      } catch (error) {
+        // A premium element, a design waiting on approval, or a connection that ended: no other format helps.
+        if (['canva_license', 'canva_approval', 'canva_rate_limited'].includes(error?.code) || error?.status === 409 || error?.status === 404) throw asRefusal(error)
+        last = error
+      }
+    }
+    if (!exported) throw asRefusal(last) || refusal(502, 'canva_export_failed', 'Canva did not finish the export. Try again in a moment.')
     const files = []
-    const urls = result.format === 'pptx' ? result.urls.slice(0, 1) : result.urls.slice(0, CANVA_IMPORT_LIMITS.pages)
+    const urls = exported.format === 'pptx' ? exported.urls.slice(0, 1) : exported.urls.slice(0, CANVA_IMPORT_LIMITS.pages)
     for (const link of urls) {
       // Only Canva's own download address (its redirects still checked as public by the fetch).
       if (!canvaHost(link)) throw refusal(502, 'canva_export_failed', 'Canva answered with a download address Slatebox does not fetch.')
       let fetched
       try {
-        fetched = await fetchFile(link, { maxBytes: result.format === 'pptx' ? CANVA_IMPORT_LIMITS.pptxBytes : CANVA_IMPORT_LIMITS.pageBytes, timeoutMs: CANVA_IMPORT_LIMITS.fetchMs })
+        fetched = await fetchFile(link, { maxBytes: exported.format === 'pptx' ? CANVA_IMPORT_LIMITS.pptxBytes : CANVA_IMPORT_LIMITS.pageBytes, timeoutMs: CANVA_IMPORT_LIMITS.fetchMs })
       } catch (error) {
         throw refusal(/too large/i.test(String(error?.message)) ? 413 : 502, 'canva_download_failed', `The exported design could not be downloaded from Canva: ${clip(error?.message || 'no answer', 200)}`)
       }
       files.push(fetched.bytes)
     }
-    return { format: result.format, files, title: result.title, url: result.url, more: result.format === 'png' && result.urls.length > urls.length ? result.urls.length - urls.length : 0 }
+    return { format: exported.format, files, title, url, more: exported.format === 'png' && exported.urls.length > urls.length ? exported.urls.length - urls.length : 0 }
   }
 
   /** The design read into the model the import draws: { model, exported, title, url, sha256 }. */
@@ -322,7 +194,7 @@ const PAGES_OUTPUT = {
   items: { type: 'object', properties: { page: { type: 'integer' }, title: { type: ['string', 'null'] }, notes: { type: 'integer' }, pictures: { type: 'integer' }, lines: { type: 'integer' }, pictureOnly: { type: 'boolean' } } },
 }
 
-/** The actions, over a getter for the Canva import (createCanvaImport) or null while invited agents are off. */
+/** The actions, over a getter for the Canva import (createCanvaImport) or null while enterprise code is starting. */
 export function canvaImportActions(canva) {
   const refuseConnectedApp = (principal) => {
     if (principal?.oauth) throw problem(403, 'connected_app_refused', NONE_CONNECTED_APP)
@@ -337,7 +209,7 @@ export function canvaImportActions(canva) {
     defineAction({
       id: 'canva.designs',
       title: 'Canva designs',
-      description: 'Your Canva designs, through your own Canva connection (Canva\'s search-designs): their ids, titles and links, matching query (else the most recent), up to 50, with a continuation for more. To pick one to import (canva.importDesign). Not connected: connected false and what to do (connect Canva on the Integrations page). Reads only.',
+      description: 'Your Canva designs, through your own Canva connection: their ids, titles and links, matching query (else the most recent), up to 50, with a continuation for more. To pick one to import (canva.importDesign). Not connected: connected false and what to do (status not_connected or needs_sign_in: connect Canva on the Integrations page; not_configured: Canva is not set up on this server). Reads only.',
       toolset: 'connectors',
       kind: 'read',
       openWorld: true,
@@ -350,7 +222,7 @@ export function canvaImportActions(canva) {
         type: 'object',
         properties: {
           connected: { type: 'boolean' },
-          status: { type: 'string', description: 'active, not_connected, needs_sign_in, tools_changed or tool_off.' },
+          status: { type: 'string', description: 'active, not_connected, needs_sign_in or not_configured (Canva is not set up on this server).' },
           message: { type: 'string' },
           designs: { type: 'array', items: { type: 'object', properties: { id: { type: 'string' }, title: { type: 'string' }, url: { type: 'string' }, thumbnail: { type: 'string' } } } },
           continuation: { type: ['string', 'null'] },
@@ -369,7 +241,7 @@ export function canvaImportActions(canva) {
     defineAction({
       id: 'canva.importDesign',
       title: 'Import from Canva',
-      description: 'Bring one of your Canva designs in as notes you can edit, through your own Canva connection: Canva exports it as PowerPoint (its export-design; nothing in Canva changes) and Slatebox reads it as it reads any PowerPoint file. Every page becomes a frame, side by side; its text boxes and shapes become notes with their words and colors, its connectors lines with their arrows and dashes, its tables one note of their rows, and its pictures photo notes where they sit. A page Canva holds as one picture comes in as that picture, and pages says so (pictureOnly). A design Canva cannot write as PowerPoint comes in as one picture a page (exported png). design is the design\'s id or its canva.com/design/... link (canva.designs lists yours). With shareId the design is drawn beside what that slate holds; without, it becomes a new private slate named after the design that links back to it in Canva. You need Canva connected on the Integrations page, with its search and export tools on. Canva refuses designs with premium elements your Canva plan does not include (canva_license). mode "preview" says what would be drawn without saving.',
+      description: 'Bring one of your Canva designs in as notes you can edit, through your own Canva connection: Canva exports it as PowerPoint (an export job; nothing in Canva changes) and Slatebox reads it as it reads any PowerPoint file. Every page becomes a frame, side by side; its text boxes and shapes become notes with their words and colors, its connectors lines with their arrows and dashes, its tables one note of their rows, and its pictures photo notes where they sit. A page Canva holds as one picture comes in as that picture, and pages says so (pictureOnly). A design Canva cannot write as PowerPoint comes in as one picture a page (exported png). design is the design\'s id or its canva.com/design/... link (canva.designs lists yours). With shareId the design is drawn beside what that slate holds; without, it becomes a new private slate named after the design that links back to it in Canva. You need Canva connected on the Integrations page (not_configured: Canva is not set up on this server). Canva refuses designs with premium elements your Canva plan does not include (canva_license). mode "preview" says what would be drawn without saving.',
       toolset: 'slates',
       kind: 'write',
       openWorld: true,

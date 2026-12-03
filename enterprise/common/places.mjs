@@ -43,7 +43,9 @@ export const PLACE_VERBS = Object.freeze(['deck', 'doc', 'save', 'import', 'pict
 //   paused     its agent's tools changed since they were allowed: look at them again first
 //   invite     this person connected the agent, but it is not on this slate yet: running it invites it
 //   connect    nothing connected yet (only with discover: true; at most the place's discover count)
-export const PLACE_STATES = Object.freeze(['ready', 'needs-see', 'paused', 'invite', 'connect'])
+//   unset      a built-in integration this server has not set up yet (Canva with no integration
+//              entered): shown like a Connect row, with its hint saying so, and nothing to click through to
+export const PLACE_STATES = Object.freeze(['ready', 'needs-see', 'paused', 'invite', 'connect', 'unset'])
 
 // Files an entry may offer (Drive's picture, PDF or slate file; a design or graphic for a picture).
 export const PLACE_FORMATS = Object.freeze(['png', 'pdf', 'svg', 'slate', 'design', 'graphic'])

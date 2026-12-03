@@ -2,15 +2,18 @@
 // registry (enterprise/common/gallery.mjs), the card they open (what is sent, that it uses the person's
 // Canva, where it lands), and slates.saveToCanva on paths every slate has, with infographics off:
 // a plain slate's notes as a PowerPoint file Canva imports as a design, its link noted back on the
-// slate. Refused when Canva's tools are turned off; never run by an agent; nothing sent before Approve.
+// slate. Canva is native on its Connect API (enterprise/server/canva/): where the server has no Canva
+// integration its rows say "Canva isn't set up on this server yet" and offer no Connect. Never run by an
+// agent; nothing sent before Approve.
 // Run: node --import ./scripts/enterprise-resolve.mjs --test scripts/canva-save-to.test.mjs
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { GALLERY, INVITE_CARDS } from '../enterprise/common/gallery.mjs'
+import { GALLERY, INVITE_CARDS, NATIVE_CARDS } from '../enterprise/common/gallery.mjs'
 import { entriesFor, PLACE_FORMAT_SENDS, PLACES } from '../enterprise/common/places.mjs'
 import { checkPlaces } from '../enterprise/server/agent-plans.mjs'
-import { createCanvaHandoff, canvaArgs } from '../enterprise/server/canva-handoff.mjs'
-import { cardLines, firstStep, nextStep, readEntry } from '../enterprise/client/places/place-model.mjs'
+import { createCanvaHandoff } from '../enterprise/server/canva-handoff.mjs'
+import { CanvaRefused } from '../enterprise/server/canva/canva.mjs'
+import { cardLines, firstStep, nextStep, placeEntries, readEntry, rowHint, rowLabel } from '../enterprise/client/places/place-model.mjs'
 import { createConnectorService, memoryStore } from '../enterprise/server/service.mjs'
 import { principalFromUser } from '../web/app/server/actions/principal.mjs'
 import { canvaFileOf, notesBox } from '../web/app/server/actions/slate-canva.mjs'
@@ -18,8 +21,8 @@ import { sendFileToCanva, setCanvaHandoff } from '../web/app/server/canva/send.m
 import { makeExecWorld } from './exec-test-world.mjs'
 import { connectorSuggestions } from './connector-suggestions-world.mjs'
 
-const CANVA = GALLERY.find((c) => c.id === 'canva')
-const CANVA_ADDRESS = 'https://mcp.canva.com/mcp'
+const CANVA = NATIVE_CARDS.find((c) => c.id === 'canva')
+const CANVA_ADDRESS = 'canva://account'
 const PPTX = 'application/vnd.openxmlformats-officedocument.presentationml.presentation'
 
 // ---------- the registry entries ----------
@@ -37,23 +40,23 @@ test('Canva shows in Export > Save to as two entries running slates.saveToCanva:
   // No browser step and no tool named: the entry is data, the action is the registry's.
   for (const entry of CANVA.places) assert.ok(!('client' in entry) && !('tool' in entry) && !('write' in entry))
   assert.ok(PLACES['export.saveTo'].lands.includes('link-note'))
+  // Built in on Canva's Connect API: no MCP card points at Canva's hosted server any more.
+  assert.equal(CANVA.kind, 'native')
+  assert.equal(CANVA.url, CANVA_ADDRESS)
+  assert.equal(CANVA.needsApp, 'canva')
+  assert.equal(GALLERY.some((c) => c.id === 'canva' || /canva\.com/.test(c.url)), false)
 })
 
 // ---------- places.list and places.run through the connector service ----------
 
-function world({ canva = 'active', tools = 'allow' } = {}) {
+// canva: the person's Canva as the Canva service says it (canva.mjs placeState): ready, connect or unset.
+function world({ canva = 'ready' } = {}) {
   const slate = { _id: 'slateC', shareId: 'shareC', userId: 'ada', revision: 1, options: { name: 'Launch plan' }, nodes: [
     { options: { id: 'n1', text: 'Launch plan', xPos: 0, yPos: 0, width: 200, height: 80 }, relationships: { associations: [] } },
   ] }
   const live = connectorSuggestions(slate)
   const calls = []
   const integrations = memoryStore()
-  const canvaTools = [
-    { name: 'search-designs', title: 'Search designs', description: '', group: 'lookup', hash: 'h1', policy: 'allow' },
-    { name: 'import-design-from-url', title: 'Import design', description: '', group: 'change', hash: 'h2', policy: tools },
-    { name: 'upload-asset-from-url', title: 'Upload asset', description: '', group: 'change', hash: 'h3', policy: tools },
-  ]
-  if (canva) integrations.rows.push({ _id: 'ic', ownerId: 'ada', kind: 'mcp', address: CANVA_ADDRESS, host: 'mcp.canva.com', galleryId: 'canva', name: 'Canva', tools: canvaTools, status: canva, defaultContextLevel: 'request', colorIndex: 1 })
   const service = createConnectorService({
     connections: memoryStore(),
     outside: memoryStore(),
@@ -73,6 +76,7 @@ function world({ canva = 'active', tools = 'allow' } = {}) {
     presence: { plan: async () => {}, step: async () => {}, saved: async () => {}, end: async () => {} },
     vault: { available: () => true, describe: async () => null, tokenFor: async () => null, remove: async () => ({ removed: true }) },
     gallery: async () => INVITE_CARDS,
+    nativeState: async (address, userId) => (address === CANVA_ADDRESS && userId === 'ada' ? canva : null),
     origin: () => 'https://slatebox.com',
     sleep: async () => {},
     later: () => {},
@@ -107,7 +111,7 @@ test('the card says what is sent, what it uses and where it lands; nothing runs 
 })
 
 test('without Canva connected, Save to shows one Connect Canva row (beside Gamma\'s), never crowded out by another agent\'s entries', async () => {
-  const w = world({ canva: null })
+  const w = world({ canva: 'connect' })
   const listed = await w.service.placesList(w.ada, { shareId: 'shareC', place: 'export.saveTo', discover: true })
   const connect = listed.entries.filter((e) => e.state === 'connect')
   assert.ok(connect.length <= PLACES['export.saveTo'].discover)
@@ -124,20 +128,48 @@ test('an agent never sends to the person\'s Canva: places.run refuses it, and no
   assert.equal(w.calls.length, 0)
 })
 
-// ---------- the hand-off: Canva's tools as the person allowed them ----------
+test('Canva not set up on this server: Save to shows one row saying so, with no Connect, and it leads nowhere', async () => {
+  const w = world({ canva: 'unset' })
+  const listed = await w.service.placesList(w.ada, { shareId: 'shareC', place: 'export.saveTo', discover: true })
+  const rows = listed.entries.filter((e) => e.cardId === 'canva')
+  assert.equal(rows.length, 1, 'once, however many Canva entries the place has')
+  assert.equal(rows[0].state, 'unset')
+  assert.equal(rows[0].hint, 'Canva isn\'t set up on this server yet')
+  assert.ok(!listed.entries.some((e) => e.cardId === 'canva' && e.state === 'connect'), 'no Connect Canva row')
+  // the app draws it as "Canva", with the words, and no Connect
+  const [entry] = placeEntries(rows, 'export.saveTo')
+  assert.equal(entry.state, 'unset')
+  assert.equal(rowLabel(entry), 'Canva')
+  assert.equal(rowHint(entry), 'Canva isn\'t set up on this server yet')
+  // without discover, nothing at all (no dead row in a menu that did not ask)
+  assert.ok(!(await w.service.placesList(w.ada, { shareId: 'shareC', place: 'export.saveTo' })).entries.some((e) => e.cardId === 'canva'))
+  assert.equal(w.calls.length, 0)
+})
 
-test('the hand-off refuses when Canva\'s import tool is turned off (tool_off), and calls nothing', async () => {
-  const called = []
-  const service = () => ({
-    readOwnTools: async (_who, { run }) => ({ result: await run({ tools: [{ name: 'search-designs', inputSchema: {} }], call: async (name) => { called.push(name); return { isError: false, text: '' } } }) }),
-  })
-  const handoff = createCanvaHandoff(service)
-  assert.deepEqual(await handoff({ principal: { kind: 'person', userId: 'ada' }, target: 'design', tool: 'import-design-from-url', url: 'https://x.test/f.pptx', title: 'Launch plan', what: 'slate' }), { needsConnect: true, reason: 'tool_off' })
-  assert.deepEqual(called, [])
-  // the plain sentence Canva asks for says what the file is
-  const args = canvaArgs({ properties: { url: { type: 'string' }, user_intent: { type: 'string' } }, required: ['url', 'user_intent'] }, { url: 'u', title: 'Launch plan', target: 'design', what: 'slate' })
-  assert.equal(args.user_intent, 'Import a slate made in Slatebox as an editable Canva design.')
-  assert.match(canvaArgs({ properties: { url: {}, user_intent: { type: 'string' } }, required: ['user_intent'] }, { url: 'u', target: 'design' }).user_intent, /an infographic/)
+// ---------- the hand-off: the person's own Canva, on its Connect API ----------
+
+test('the hand-off: not set up, not connected or signed out is needsConnect with its reason; Canva\'s refusals pass on in plain words', async () => {
+  const who = { kind: 'person', userId: 'ada' }
+  const file = { bytes: Buffer.from('PK'), mimeType: PPTX }
+  assert.deepEqual(await createCanvaHandoff(() => null)({ principal: who, target: 'design', title: 'T', file }), { needsConnect: true, reason: 'not_configured' })
+  assert.deepEqual(await createCanvaHandoff(() => ({ configured: async () => false }))({ principal: who, target: 'design', title: 'T', file }), { needsConnect: true, reason: 'not_configured' })
+  for (const code of ['not_connected', 'needs_sign_in']) {
+    const handoff = createCanvaHandoff(() => ({ configured: async () => true, importFile: async () => { throw new CanvaRefused(409, code, 'x') } }))
+    assert.deepEqual(await handoff({ principal: who, target: 'design', title: 'T', file }), { needsConnect: true, reason: code })
+  }
+  const busy = createCanvaHandoff(() => ({ configured: async () => true, importFile: async () => { throw new CanvaRefused(429, 'canva_rate_limited', 'Canva asked Slatebox to slow down.') } }))
+  await assert.rejects(busy({ principal: who, target: 'design', title: 'T', file }), (e) => e.status === 429 && e.code === 'canva_rate_limited')
+  // a design: the file itself goes to Canva's import, and the design's links come back
+  const sent = []
+  const service = {
+    configured: async () => true,
+    importFile: async (p, args) => { sent.push(['import', p.userId, args]); return { id: 'DAF7abcd', title: 'Launch plan', url: 'https://www.canva.com/design/DAF7abcd/view', editUrl: 'https://www.canva.com/design/DAF7abcd/edit' } },
+    uploadAsset: async (p, args) => { sent.push(['upload', p.userId, args]); return { id: 'Ma1', name: 'Launch plan' } },
+  }
+  const handoff = createCanvaHandoff(() => service)
+  assert.deepEqual(await handoff({ principal: who, target: 'design', title: 'Launch plan', what: 'slate', file }), { url: 'https://www.canva.com/design/DAF7abcd/view', editUrl: 'https://www.canva.com/design/DAF7abcd/edit', name: 'Launch plan' })
+  assert.deepEqual(await handoff({ principal: who, target: 'graphic', title: 'Launch plan', file: { bytes: Buffer.from('<svg/>'), mimeType: 'image/svg+xml' } }), { url: null, editUrl: null, name: 'Launch plan' })
+  assert.deepEqual(sent.map(([kind, userId, args]) => [kind, userId, args.mimeType, Buffer.from(args.bytes).toString()]), [['import', 'ada', PPTX, 'PK'], ['upload', 'ada', 'image/svg+xml', '<svg/>']])
 })
 
 // ---------- slates.saveToCanva on a plain slate, infographics off ----------
@@ -171,7 +203,10 @@ test('a plain slate\'s notes go to Canva as a PowerPoint design (infographics of
   assert.equal(w.kept[0].mimeType, PPTX)
   assert.match(w.kept[0].fileName, /\.pptx$/)
   assert.equal(Buffer.from(w.kept[0].bytes.slice(0, 2)).toString(), 'PK', 'a PowerPoint file (a zip)')
-  assert.deepEqual({ ...asked[0], principal: undefined }, { principal: undefined, target: 'design', tool: 'import-design-from-url', url: `https://slatebox.test/exports/${'T'.repeat(43)}/${w.kept[0].fileName}`, title: 'Demo', what: 'slate' })
+  assert.deepEqual({ ...asked[0], principal: undefined, file: undefined }, { principal: undefined, file: undefined, target: 'design', url: `https://slatebox.test/exports/${'T'.repeat(43)}/${w.kept[0].fileName}`, title: 'Demo', what: 'slate' })
+  // the file itself goes to Canva (its Connect API takes the bytes), the same file the download address holds
+  assert.equal(asked[0].file.mimeType, PPTX)
+  assert.deepEqual(Buffer.from(asked[0].file.bytes), Buffer.from(w.kept[0].bytes))
   // the way back: one linked note on the slate
   const after = w.slate('demo').nodes
   assert.equal(after.length, before + 1)
@@ -185,22 +220,25 @@ test('a graphic is a picture of the slate in the person\'s Canva uploads', async
   const w = appWorld()
   t.after(() => { setCanvaHandoff(null); w.close() })
   const asked = []
-  setCanvaHandoff(async (call) => { asked.push(call); return { url: 'https://www.canva.com/design/DAF8/view' } })
+  setCanvaHandoff(async (call) => { asked.push(call); return { url: null, name: 'Demo' } })
   const out = body(await w.registry.run(person, 'slates.saveToCanva', { shareId: 'demo', format: 'graphic' }))
   assert.equal(out.format, 'graphic')
   assert.equal(w.kept[0].mimeType, 'image/svg+xml')
-  assert.equal(asked[0].tool, 'upload-asset-from-url')
+  assert.equal(asked[0].target, 'graphic')
+  assert.equal(asked[0].file.mimeType, 'image/svg+xml')
   assert.match(out.say, /uploads as a graphic/)
 })
 
-test('Canva not connected, or its tool turned off: refused in plain words with the file to download; an agent is refused before anything is made', async (t) => {
+test('Canva not connected, or not set up on this server: refused in plain words with the file to download; an agent is refused before anything is made', async (t) => {
   const w = appWorld()
   t.after(() => { setCanvaHandoff(null); w.close() })
-  setCanvaHandoff(async () => ({ needsConnect: true, reason: 'tool_off' }))
+  setCanvaHandoff(async () => ({ needsConnect: true, reason: 'not_connected' }))
   const nodes = w.slate('demo').nodes.length
-  await assert.rejects(w.registry.run(person, 'slates.saveToCanva', { shareId: 'demo' }), (e) => e.status === 409 && e.code === 'tool_off' && /turned off/.test(e.message) && /\/exports\//.test(e.details?.download?.url || ''))
+  await assert.rejects(w.registry.run(person, 'slates.saveToCanva', { shareId: 'demo' }), (e) => e.status === 409 && e.code === 'needs_connect' && /Connect Canva/.test(e.message) && /\/exports\//.test(e.details?.download?.url || ''))
   setCanvaHandoff(null)
-  await assert.rejects(w.registry.run(person, 'slates.saveToCanva', { shareId: 'demo' }), (e) => e.status === 409 && e.code === 'needs_connect')
+  await assert.rejects(w.registry.run(person, 'slates.saveToCanva', { shareId: 'demo' }), (e) => e.status === 409 && e.code === 'not_configured' && /Canva isn't set up on this server yet/.test(e.message) && /\/exports\//.test(e.details?.download?.url || ''))
+  setCanvaHandoff(async () => { throw new CanvaRefused(504, 'canva_timeout', 'Canva is still working on it. Try again in a minute; nothing was lost.') })
+  await assert.rejects(w.registry.run(person, 'slates.saveToCanva', { shareId: 'demo' }), (e) => e.status === 504 && e.code === 'canva_timeout')
   assert.equal(w.slate('demo').nodes.length, nodes, 'no note without a design')
   const made = w.kept.length
   let reached = 0
@@ -220,6 +258,7 @@ test('the file for a slate: its notes framed with a margin; an empty slate is sa
   const kept = []
   const out = await sendFileToCanva({ principal: { userId: 'u' }, slate: { shareId: 's' }, made: { bytes: new Uint8Array([1]), mimeType: PPTX, fileName: 'a.pptx' }, deps: { exportFiles: { put: async (r) => { kept.push(r); return { ticket: 'k', expiresAt: 1 } } }, appOrigin: () => 'https://app.test' } })
   assert.equal(out.needsConnect, true)
+  assert.equal(out.reason, 'not_configured')
   assert.equal(out.download.url, 'https://app.test/exports/k/a.pptx')
 })
 

@@ -38,8 +38,8 @@ export function normalizeClientId(value) {
 }
 
 // Secrets that vendors issue and no client id ever has: Microsoft's carry a "~" (e.g. abc8Q~…),
-// Vanta's start with vcs_.
-const SECRET_MARKS = [/~/, /^vcs_/]
+// Vanta's start with vcs_, Canva's with cnvca.
+const SECRET_MARKS = [/~/, /^vcs_/, /^cnvca/]
 
 /**
  * Checks a tidied client id for a provider. → null when it is fine, else the plain message to show.

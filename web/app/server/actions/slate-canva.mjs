@@ -8,8 +8,8 @@
 // Once Canva answers, the design's link is noted back on the slate: one linked note beside it.
 // Only the person, from their own click in Slatebox, after its card showed what is sent, what it uses
 // and where it lands (the place card in the app): it writes into their Canva, which an agent with
-// access to the slate never does on its own (places.run answers runs_in_app for it). Canva's tools the
-// person turned off are never called (enterprise/server/canva-handoff.mjs through readOwnTools).
+// access to the slate never does on its own (places.run answers runs_in_app for it). The Canva call is
+// enterprise/server/canva-handoff.mjs, on Canva's Connect API with the person's own sign-in.
 import { defineAction } from './registry.mjs'
 import { problem } from './errors.mjs'
 import { loadSlate } from './slate-access.mjs'
@@ -80,7 +80,7 @@ export const slatesSaveToCanva = defineAction({
   id: 'slates.saveToCanva',
   title: 'Save slate to Canva',
   description:
-    'Save a slate you can edit to your own Canva through your Canva connection, from Save to in Slatebox. format design (the default): Canva imports a PowerPoint file as a design you can edit: an infographic\'s editable file, else the slate\'s presentation (one slide per step) when it has one, else its notes as shapes with their words. format graphic: a picture of the slate (SVG) in your Canva uploads. The design\'s link is noted back on the slate as a linked note. Refused when Canva is not connected or its import tool is turned off (needs_connect, tool_off), with the file\'s download address.',
+    'Save a slate you can edit to your own Canva through your Canva connection, from Save to in Slatebox. format design (the default): Canva imports a PowerPoint file as a design you can edit: an infographic\'s editable file, else the slate\'s presentation (one slide per step) when it has one, else its notes as shapes with their words. format graphic: a picture of the slate (SVG) in your Canva uploads. The design\'s link is noted back on the slate as a linked note. Refused when Canva is not connected (needs_connect) or not set up on this server (not_configured), with the file\'s download address.',
   toolset: 'exports',
   kind: 'write',
   openWorld: true,
@@ -132,13 +132,13 @@ export const slatesSaveToCanva = defineAction({
     try {
       sent = await sendFileToCanva({ principal, slate, made, target: format, title, what, deps })
     } catch (error) {
-      if (['canva_unusable', 'canva_refused'].includes(error?.code)) throw problem(502, error.code, error.message)
-      if (error?.status && error?.code) throw problem(error.status, error.code, error.message)
+      if (error?.status && error?.code) throw problem(error.status, error.code, error.message, error.extra)
       throw error
     }
     if (sent.needsConnect) {
       const details = { details: { download: sent.download } }
-      if (sent.reason === 'tool_off') throw problem(409, 'tool_off', `Canva's ${format === 'design' ? 'import' : 'upload'} tool is turned off for Slatebox. Turn it on in Canva's card on the Integrations page, or download the file and drop it into Canva.`, details)
+      if (sent.reason === 'not_configured') throw problem(409, 'not_configured', 'Canva isn\'t set up on this server yet. Download the file and drop it into Canva instead.', details)
+      if (sent.reason === 'needs_sign_in') throw problem(409, 'needs_connect', 'Canva needs you to connect again on the Integrations page, or download the file and drop it into Canva.', details)
       throw problem(409, 'needs_connect', 'Connect Canva on the Integrations page first, or download the file and drop it into Canva.', details)
     }
     const link = sent.editUrl || sent.url || null

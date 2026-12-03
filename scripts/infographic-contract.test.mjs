@@ -6,7 +6,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import {
-  ACTIONS, CANVA_TARGETS, CANVA_TOOLS, CHROME_KINDS, CONFIG_DEFAULTS, DATA_KINDS, DEFAULT_FRAME, DEFAULT_VARIANT_THEMES,
+  ACTIONS, CANVA_TARGETS, CHROME_KINDS, CONFIG_DEFAULTS, DATA_KINDS, DEFAULT_FRAME, DEFAULT_VARIANT_THEMES,
   EXPORT_FORMATS, FRAME_IDS, FRAME_PRESETS, METER_FEATURES, PROMPT_IDS, REQUEST_FEATURES, SECTION_KINDS, SURFACES,
   THEME_FONTS, THEME_IDS, VARIANT_COUNT,
 } from '../web/app/imports/api/common/infographics/contract.mjs'
@@ -98,7 +98,7 @@ test('action ids, routes and tool names fit the action registry', () => {
 
 test('exports and Canva targets', () => {
   assert.deepEqual([...EXPORT_FORMATS], ['svg', 'svg-design', 'png', 'pptx'])
-  assert.deepEqual(Object.keys(CANVA_TOOLS).sort(), [...CANVA_TARGETS].sort())
+  assert.deepEqual([...CANVA_TARGETS], ['design', 'graphic'])
 })
 
 test('the hero regeneration cap is the owner\'s 3', () => {

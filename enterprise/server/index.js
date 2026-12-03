@@ -34,6 +34,7 @@ import { registerConnectHub, registerConnectInstall } from './connect-hub/index.
 import { registerAgentPolicy } from './agent-policy/index.mjs'
 import { createCanvaHandoff } from './canva-handoff.mjs'
 import { canvaImportActions, createCanvaImport } from './canva-import.mjs'
+import { canvaActions } from './canva/actions.mjs'
 import { setCanvaHandoff } from '/server/canva/send.mjs'
 
 // library.cloud: a self-hosted install receives Slatebox Cloud's approved Community integrations (cloud-library.mjs).
@@ -63,13 +64,19 @@ export function register(api, context) {
     if (!started) throw starting()
     return started.service
   }
+  // Canva, on its Connect API (./canva/): canva.status, canva.connect, canva.disconnect. Shows as "not set
+  // up on this server yet" until an admin enters the Canva integration (Integration apps › Canva).
+  api.addActions(canvaActions(() => {
+    if (!started) throw starting()
+    return started.canva
+  }))
   // Send to Canva (infographics.sendToCanva) and Save to > Canva for any slate (slates.saveToCanva):
   // the person's own Canva connection imports the PowerPoint file as a design, or uploads the SVG as a
   // graphic (./canva-handoff.mjs).
-  setCanvaHandoff(createCanvaHandoff(() => started?.service ?? null, { audit: (entry) => console.log('[connectors]', JSON.stringify(entry)) }))
+  setCanvaHandoff(createCanvaHandoff(() => started?.canva ?? null, { audit: (entry) => console.log('[canva]', JSON.stringify(entry)) }))
   // Import from Canva (canva.designs, canva.importDesign): the person's own Canva connection exports a
   // design as PowerPoint, read into notes, lines and frames by the app's own import (./canva-import.mjs).
-  const canvaImport = createCanvaImport(() => started?.service ?? null, { audit: (entry) => console.log('[connectors]', JSON.stringify(entry)) })
+  const canvaImport = createCanvaImport(() => started?.canva ?? null, { audit: (entry) => console.log('[canva]', JSON.stringify(entry)) })
   api.addActions(canvaImportActions(() => (started ? canvaImport : null)))
   // Outside agents: open servers (S2a) and servers that need sign-in (S2b):
   // connectors.list/discover/signIn/signInStatus/useKey/connect/disconnect/call. Keeping and

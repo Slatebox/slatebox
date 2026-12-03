@@ -8,7 +8,7 @@
 // An entry, as this file hands it on:
 //   { id, place, label, icon, agentId, cardId, system, connectionId, state, cost, hint, sends, lands, then,
 //     formats, runs, action, oneClick, client }
-//   state: 'ready' | 'needs-see' | 'invite' | 'connect' | 'paused'
+//   state: 'ready' | 'needs-see' | 'invite' | 'connect' | 'paused' | 'unset'
 //   runs: 'card' (places.run makes a card that waits for Approve), 'action' (a built-in action into the
 //     person's own account, run from their own click: action names it), 'person' (only a person's click)
 //   oneClick: the person's own save to their own account (owner decision 1): runs on the click, with an
@@ -17,13 +17,14 @@
 
 import { hrefFor, tileIdOf } from '../../common/integrations-overview.mjs'
 
-export const STATES = Object.freeze(['ready', 'needs-see', 'invite', 'connect', 'paused'])
+export const STATES = Object.freeze(['ready', 'needs-see', 'invite', 'connect', 'paused', 'unset'])
 // Which states show. 'connect' rows ("Connect Gamma": at most the place's discover count, from the server)
 // open that agent's page on Integrations and can be dismissed; 'paused' bindings come with custom servers
-// and have no control here yet, so they do not show (no dead controls).
-export const SHOWN = Object.freeze(['ready', 'needs-see', 'invite', 'connect'])
+// and have no control here yet, so they do not show (no dead controls). 'unset' rows (a built-in
+// integration this server has not set up, such as Canva) say so in their hint and lead nowhere.
+export const SHOWN = Object.freeze(['ready', 'needs-see', 'invite', 'connect', 'unset'])
 export const RUNS = Object.freeze(['card', 'action', 'person'])
-const ORDER = { ready: 0, 'needs-see': 1, invite: 2, connect: 3, paused: 4 }
+const ORDER = { ready: 0, 'needs-see': 1, invite: 2, connect: 3, unset: 3, paused: 4 }
 export const LABEL_MAX = 40
 export const SEES = Object.freeze(['selection', 'slate'])
 
@@ -81,7 +82,7 @@ export function placeEntries(list, place) {
     .map(({ entry }) => entry)
     // One Connect row per agent, however many of its entries this place has.
     .filter((entry) => {
-      if (entry.state !== 'connect') return true
+      if (entry.state !== 'connect' && entry.state !== 'unset') return true
       const who = entry.cardId || entry.id
       if (connecting.has(who)) return false
       connecting.add(who)
@@ -89,12 +90,16 @@ export function placeEntries(list, place) {
     })
 }
 
-/** A row's words: its label, or "Connect Gamma" for an agent not connected yet. */
-export const rowLabel = (entry) => (entry.state === 'connect' ? `Connect ${entry.system || entry.label}`.slice(0, LABEL_MAX + 8) : entry.label)
+/** A row's words: its label, "Connect Gamma" for an agent not connected yet, or just "Canva" where it is not set up. */
+export const rowLabel = (entry) => (entry.state === 'connect' ? `Connect ${entry.system || entry.label}`.slice(0, LABEL_MAX + 8) : entry.state === 'unset' ? entry.system || entry.label : entry.label)
+
+/** A row that only says something (not set up on this server): nothing to run or connect. */
+export const unsetRow = (entry) => entry?.state === 'unset'
 
 /** The small grey words under a row: what it costs, else the server's hint, else what it needs first. */
 export function rowHint(entry) {
   if (entry.state === 'connect') return 'Not connected yet'
+  if (entry.state === 'unset') return entry.hint || 'Not set up on this server yet'
   if (entry.state === 'needs-see' || entry.state === 'invite') return entry.cost || 'Asks what it may see first'
   return entry.cost || entry.hint || ''
 }
@@ -262,11 +267,14 @@ export function listStep(answer, tries = 0) {
 
 /**
  * An import picker's state (ImportPicks: Import from Canva) from its pick action's answer
- * ({ connected, status, message?, designs }): loading, connect (again when a sign-in lapsed or the
- * tool's tools changed; tool_off says which tools to turn on), or ready with what to pick from.
+ * ({ connected, status, message?, designs }): loading, unset (not set up on this server: its message,
+ * and no Connect), connect (again when a sign-in lapsed or the tool's tools changed; tool_off says which
+ * tools to turn on), or ready with what to pick from.
  */
 export function importPickState(answer, { loading = false } = {}) {
   if (!answer) return { kind: loading ? 'loading' : 'connect', message: null, again: false, items: [] }
+  if (answer.status === 'not_configured')
+    return { kind: 'unset', message: typeof answer.message === 'string' && answer.message ? answer.message : 'This isn\'t set up on this server yet.', again: false, items: [] }
   if (!answer.connected || answer.status === 'tool_off' || answer.status === 'unavailable')
     return { kind: 'connect', message: typeof answer.message === 'string' ? answer.message : null, again: answer.status === 'needs_sign_in' || answer.status === 'tools_changed', items: [] }
   const items = (Array.isArray(answer.designs) ? answer.designs : [])

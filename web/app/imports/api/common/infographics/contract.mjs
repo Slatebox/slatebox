@@ -169,8 +169,6 @@ export const EXPORT_FORMATS = Object.freeze(['svg', 'svg-design', 'png', 'pptx']
 export const PNG_SCALES = Object.freeze([1, 2, 4])
 /** design: an editable Canva design (PPTX import). graphic: one picture in Canva (SVG upload). */
 export const CANVA_TARGETS = Object.freeze(['design', 'graphic'])
-/** The Canva MCP connector's tools Stage A calls (enterprise/common/gallery.mjs canva). */
-export const CANVA_TOOLS = Object.freeze({ design: 'import-design-from-url', graphic: 'upload-asset-from-url' })
 
 /** data-sb-accent values: a note drawn by an outside model (the hero). */
 export const ACCENTS = Object.freeze(['raster', 'svg'])

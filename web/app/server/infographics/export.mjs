@@ -12,9 +12,9 @@
 //   png drawn on the server (the agents' path: words drawn as outlines, the way design tools
 //   import an SVG best). The browser's Export menu draws svg and png with the engine instead.
 // sendToCanva: Stage A. design = the PPTX kept under a 15-minute download address
-//   (export-files.mjs) and imported by the person's Canva connection (import-design-from-url);
-//   graphic = the design-tools SVG uploaded to their Canva uploads (upload-asset-from-url), one
-//   picture. The Canva call itself is enterprise code (enterprise/server/canva-handoff.mjs), set
+//   (export-files.mjs) and imported by the person's Canva connection (Canva's Connect API: a design
+//   import job); graphic = the design-tools SVG uploaded to their Canva uploads (an asset upload
+//   job), one picture. The Canva call itself is enterprise code (enterprise/server/canva-handoff.mjs), set
 //   here by setCanvaHandoff when it runs; without it, or without a Canva connection, the answer is
 //   needsConnect with the file to download instead.
 import { spawn } from 'node:child_process'

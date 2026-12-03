@@ -15,6 +15,7 @@
 //   slack      slack://workspace its integration row (slack.mjs keep makes it with the sign-in)
 //   linear     linear://workspace  its linearAccounts row (no integration row)
 //   miro       miro://account   its miroAccounts row (no integration row)
+//   canva      canva://account  its canvaAccounts row (no integration row)
 //   vanta      vanta://documents   its vantaAccounts row (no integration row)
 //   evidence   evidence://<id>  its evidenceAccounts row, `${userId}:${id}` (a compliance tool)
 // A kind not listed here is kept (never revoke on doubt) and named in the sweep's log line, so a new
@@ -23,6 +24,7 @@ import { NATIVE_ADDRESSES } from '../common/gallery.mjs'
 
 export const LINEAR_ACCOUNT_ADDRESS = 'linear://workspace'
 export const MIRO_ACCOUNT_ADDRESS = 'miro://account'
+export const CANVA_ACCOUNT_ADDRESS = 'canva://account'
 export const VANTA_ACCOUNT_ADDRESS = 'vanta://documents'
 export const EVIDENCE_PREFIX = 'evidence://'
 
@@ -34,6 +36,7 @@ export function credentialKind(address) {
   if (value === NATIVE_ADDRESSES.slack) return 'slack'
   if (value === LINEAR_ACCOUNT_ADDRESS) return 'linear'
   if (value === MIRO_ACCOUNT_ADDRESS) return 'miro'
+  if (value === CANVA_ACCOUNT_ADDRESS) return 'canva'
   if (value === VANTA_ACCOUNT_ADDRESS) return 'vanta'
   if (value.startsWith(EVIDENCE_PREFIX) && /^[a-z][a-z0-9-]{1,30}$/.test(value.slice(EVIDENCE_PREFIX.length))) return 'evidence'
   return 'unknown'
@@ -58,6 +61,7 @@ export function createAccountRecords(accounts) {
     if (!row?.ownerId) return false
     if (kind === 'linear') return Boolean(await accounts.linear.get(row.ownerId))
     if (kind === 'miro') return Boolean(await accounts.miro.get(row.ownerId))
+    if (kind === 'canva') return accounts.canva ? Boolean(await accounts.canva.get(row.ownerId)) : null
     if (kind === 'vanta') return Boolean(await accounts.vanta.get(row.ownerId))
     if (kind === 'evidence') return Boolean(await accounts.evidence.get(row.ownerId, row.address.slice(EVIDENCE_PREFIX.length)))
     return null

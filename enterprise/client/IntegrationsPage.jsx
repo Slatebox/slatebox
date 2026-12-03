@@ -67,6 +67,7 @@ import {
 } from '../common/integrations-overview.mjs'
 import GoogleIntegration, { googleStatus } from './GoogleIntegration'
 import LinearIntegration, { useLinearStatus } from './LinearIntegration'
+import CanvaIntegration, { useCanvaStatus } from './CanvaIntegration'
 import ConnectedRecipes from './recipes/ConnectedRecipes'
 import { refreshCatalog, useCatalog } from './recipes/availability'
 import recipesApi from './recipes/recipesApi'
@@ -75,6 +76,7 @@ import VantaIntegration, { useVanta } from './VantaIntegration'
 import ComplianceTool, { useComplianceTools } from './ComplianceTools'
 import { connectSlack } from './slack'
 import { connectLinear } from './linear'
+import { connectCanva } from './canva'
 import { connectVanta } from './vanta'
 import { connectGoogle, preloadGoogle } from './google'
 import SuggestIntegration from './SuggestIntegration'
@@ -350,6 +352,7 @@ export default function IntegrationsPage() {
   const [start, setStart] = useState(null)
   const [remembered, setRemembered] = useState(readTab)
   const linear = useLinearStatus()
+  const canva = useCanvaStatus()
   const vanta = useVanta()
   const compliance = useComplianceTools()
   const catalog = useCatalog()
@@ -380,6 +383,7 @@ export default function IntegrationsPage() {
     refresh()
     loadGoogle(true)
     linear.refresh()
+    canva.refresh()
     vanta.refresh()
     compliance.refresh()
     loadGallery()
@@ -404,9 +408,9 @@ export default function IntegrationsPage() {
   // Education's sign-in tiles: only the providers set up here (none under SSO only)
   const signInServices = useSocialProviders().map((p) => p.service).join(',')
   const model = useMemo(() => buildTiles({
-    integrations: state.integrations || [], google, linear: linear.status, vanta: vanta.status, compliance: compliance.state,
+    integrations: state.integrations || [], google, linear: linear.status, canva: canva.status, vanta: vanta.status, compliance: compliance.state,
     catalog, mine, gallery, education: { signIn: signInServices ? signInServices.split(',') : [] }, selfHost, isAdmin: admin === true,
-  }), [state.integrations, google, linear.status, vanta.status, compliance.state, catalog, mine, gallery, signInServices, selfHost, admin])
+  }), [state.integrations, google, linear.status, canva.status, vanta.status, compliance.state, catalog, mine, gallery, signInServices, selfHost, admin])
   const loading = state.integrations === null || gallery === null
   const complianceOn = Boolean((compliance.state?.enabled && compliance.state.ready && compliance.state.destinations?.length) || (vanta.status?.enabled && vanta.status.configured && vanta.status.sendable))
   const tabs = visibleTabs({ recipesOn: catalog.state === 'on', complianceOn })
@@ -435,7 +439,7 @@ export default function IntegrationsPage() {
   // (a status that never answers holds it at most a few seconds)
   const [waited, setWaited] = useState(false)
   useEffect(() => { const timer = setTimeout(() => setWaited(true), 4000); return () => clearTimeout(timer) }, [])
-  const settling = loading || (!waited && (!googleReady || !linear.ready || !vanta.ready || !compliance.ready || catalog.state === 'loading'))
+  const settling = loading || (!waited && (!googleReady || !linear.ready || !canva.ready || !vanta.ready || !compliance.ready || catalog.state === 'loading'))
   const [opened, setOpened] = useState(null)
   const fallback = opened || defaultTab({ connected: model.counts.connected, remembered, visible: tabs })
   useEffect(() => { if (!settling && !opened) setOpened(fallback) }, [settling]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -535,6 +539,7 @@ export default function IntegrationsPage() {
     setError('')
     setNotice('')
     if (fix.kind === 'linear') return connectLinear({}).then((outcome) => said(outcome, 'Linear')).catch(failed)
+    if (fix.kind === 'canva') return connectCanva().then((outcome) => said(outcome, 'Canva')).catch(failed)
     if (fix.kind === 'google') return connectGoogle(google?.clientId).then(() => said(null, 'Google')).catch(failed)
     if (fix.kind === 'vanta') return connectVanta({ region: vanta.status?.region || 'us' }).then((outcome) => said(outcome, 'Vanta')).catch(failed)
     if (fix.kind === 'signIn' && rowOf(fix.integrationId)) return signInAgain(rowOf(fix.integrationId))
@@ -557,6 +562,7 @@ export default function IntegrationsPage() {
     }
     if (action.kind === 'agent') return connectCard(action.card)
     if (action.kind === 'linear') return connectLinear({}).then((outcome) => said(outcome, 'Linear')).catch(failed)
+    if (action.kind === 'canva') return connectCanva().then((outcome) => said(outcome, 'Canva')).catch(failed)
     if (action.kind === 'google') return connectGoogle(google?.clientId).then(() => said(null, 'Google')).catch(failed)
     return openSheet(tile)
   }
@@ -688,6 +694,7 @@ export default function IntegrationsPage() {
           <SheetContext.Provider value={sheetContext}>
             {sheetTile.id === 'google' && <GoogleIntegration integrations={state.integrations || []} onChanged={refreshAll} />}
             {sheetTile.id === 'linear' && nativePart && <LinearIntegration />}
+            {sheetTile.id === 'canva' && nativePart && <CanvaIntegration />}
             {sheetTile.id === 'github' && nativePart && (
               <SheetSection title="For recipes" data-integration-sheet-github="">
                 <Typography variant="body2">
@@ -718,7 +725,7 @@ export default function IntegrationsPage() {
                 <Box><Button variant="contained" size="small" data-integration-connect-agent="" onClick={() => connectCard(agentPart.card)}>Connect to slates</Button></Box>
               </SheetSection>
             )}
-            {sheetTile.parts.some((p) => p.state === 'unset') && (
+            {sheetTile.parts.some((p) => p.state === 'unset' && !p.everyone) && (
               <SheetSection title={sheetTile.parts.every((p) => p.state === 'unset') ? '' : 'Not set up here'} data-integration-sheet-unset="">
                 <Typography variant="body2">{NOT_SET_UP_HERE}.</Typography>
                 <Box><Button size="small" variant="outlined" component={Link} to="/admin/ai?tab=integration-apps">Open Integration apps</Button></Box>

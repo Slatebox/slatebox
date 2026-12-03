@@ -288,7 +288,7 @@ test('gallery: curated by what an agent adds that Slatebox cannot do; drawing an
     // also Miro, Figma, Canva, Adobe, Replit, Lovable") come next; Figma and Adobe Experience Manager wait on their
     // vendors' approval (RETIRED, 2026-11-29), Adobe is here as Firefly workflows
     'notion', 'atlassian', 'slack', 'sentry', 'microsoft365', 'gmail', 'googlecalendar', 'googledocs', 'googlesheets', 'googlechat',
-    'miroboard', 'canva', 'adobefirefly', 'replit', 'lovable',
+    'miroboard', 'adobefirefly', 'replit', 'lovable',
     'granola', 'asana', 'monday', 'clickup', 'trello', 'airtable', 'zapier', 'hubspot', 'stripe', 'posthog', 'jina', 'parallel',
     // the rest of the wide net (owner, 2026-11-26): each vendor's own remote server, probed that day
     'gitlab', 'vercel', 'netlify', 'supabase', 'neon', 'cloudflare', 'datadog', 'pagerduty', 'postman', 'v0',
@@ -339,9 +339,10 @@ test('gallery: every card is a well-formed listing (https address, unique id and
   }
   // Agents that only draw what Slatebox draws are not listed (owner, 2026-11-24): Excalidraw, Mermaid, tldraw, whiteboards.
   assert.ok(!GALLERY.some((c) => /excalidraw|mermaid|whiteboard|tldraw/i.test(c.name + c.url)))
-  // Miro and Canva are listed (owner, 2026-11-26: "also Miro, Figma, Canva"; Figma waits on Figma's approval): they bring in a
-  // person's own boards and designs, which Slatebox cannot read otherwise; their words say so, never that they draw for Slatebox.
-  for (const id of ['miroboard', 'canva']) assert.match(GALLERY.find((c) => c.id === id).lands, /\byour\b|\byou link\b/, id)
+  // Miro is listed (owner, 2026-11-26: "also Miro, Figma, Canva"; Figma waits on Figma's approval; Canva is built in on its
+  // Connect API since 2026-12-03, NATIVE_CARDS): it brings in a person's own boards, which Slatebox cannot read otherwise; its
+  // words say so, never that it draws for Slatebox.
+  for (const id of ['miroboard']) assert.match(GALLERY.find((c) => c.id === id).lands, /\byour\b|\byou link\b/, id)
   // The eight listed before come first, in their order.
   assert.deepEqual(GALLERY.slice(0, 8).map((c) => c.id), ['huggingface', 'github', 'linear', 'deepwiki', 'context7', 'wolfram', 'firecrawl', 'exa'])
   assert.ok(GALLERY.slice(8).every((c) => !c.featured))
@@ -368,7 +369,7 @@ test('gallery filter: a chip narrows to its group, search words narrow by name, 
   assert.equal(filterCards(GALLERY).length, GALLERY.length)
   assert.deepEqual(filterCards(GALLERY, { group: 'all' }).map((c) => c.id), GALLERY.map((c) => c.id))
   assert.deepEqual(filterCards(GALLERY, { group: 'business' }).map((c) => c.id), ['hubspot', 'stripe', 'posthog', 'salesforce', 'typeform', 'attio', 'pipedrive', 'apollo', 'paypal'])
-  assert.deepEqual(filterCards(GALLERY, { group: 'design' }).slice(0, 3).map((c) => c.id), ['miroboard', 'canva', 'adobefirefly'])
+  assert.deepEqual(filterCards(GALLERY, { group: 'design' }).slice(0, 3).map((c) => c.id), ['miroboard', 'adobefirefly', 'lucid'])
   assert.ok(filterCards(GALLERY, { group: 'dev' }).some((c) => c.id === 'sentry'))
   assert.deepEqual(filterCards(GALLERY, { group: 'web' }).map((c) => c.id), ['wolfram', 'firecrawl', 'exa', 'parallel'])
   assert.deepEqual(filterCards(GALLERY, { query: 'JIRA' }).map((c) => c.id), ['atlassian'])

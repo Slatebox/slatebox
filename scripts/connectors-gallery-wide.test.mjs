@@ -66,8 +66,12 @@ test('every card is its vendor\'s own server, at the vendor\'s own host (aliases
   }
   // The owner's list, each with a card (Microsoft and Google through their own remote servers; Slack
   // native on its Web API, offered in the same gallery).
-  for (const id of ['github', 'linear', 'notion', 'atlassian', 'slack', 'sentry', 'microsoft365', 'gmail', 'googlecalendar', 'miroboard', 'canva', 'adobefirefly', 'replit', 'lovable'])
+  for (const id of ['github', 'linear', 'notion', 'atlassian', 'slack', 'sentry', 'microsoft365', 'gmail', 'googlecalendar', 'miroboard', 'adobefirefly', 'replit', 'lovable'])
     assert.ok(INVITE_CARDS.some((c) => c.id === id), id)
+  // Canva is native on its Connect API (2026-12-03): its hosted MCP server refuses Slatebox's address,
+  // so nothing in the invite gallery points at mcp.canva.com; its card is built in (NATIVE_CARDS).
+  assert.equal(INVITE_CARDS.some((c) => c.id === 'canva'), false)
+  assert.equal(cardFor('https://mcp.canva.com/mcp', INVITE_CARDS), null)
   // Figma and Adobe Experience Manager let only clients they approved register (probed 2026-11-29): not offered until they approve Slatebox.
   for (const id of ['figma', 'adobeaem']) assert.ok(!INVITE_CARDS.some((c) => c.id === id) && RETIRED.some((c) => c.id === id), id)
   // Slack is no MCP server any more (2026-11-27): its card is native, nothing points at mcp.slack.com.

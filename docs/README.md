@@ -14,7 +14,7 @@ Welcome! This documentation provides technical details, architectural insights, 
   - [The next step, and how often it is taken](paid-funnel.md) (the chat's way on past the free allowance, the Business notices, agents' `details.next`, and the counts in Admin › Growth)
   - [Slatebox Live: the agent that builds a slate from a call](live.md) (listening to calls, Zoom, privacy, settings)
   - [Sharing safety](sharing-safety.md) (a password and an end date on a slate's link, and the 30-day trash; free for everyone)
-  - [Recipes](recipes.md) (and [building your own](recipes.md#build-your-own-recipe)), [The library](library.md), [Projects](projects.md), [Integrations](integrations.md), [Webhooks](webhooks.md)
+  - [Recipes](recipes.md) (and [building your own](recipes.md#build-your-own-recipe)), [The library](library.md), [Projects](projects.md), [Integrations](integrations.md), [Canva](canva.md), [Webhooks](webhooks.md)
   - [The architecture GitHub Action](architecture-action.md) (a diagram of each pull request's architecture change, with an optional review check)
   - [Zapier and Make: the server side](zapier.md) (how Zapier and Make sign in, and the API they call)
   - [Security architecture on a slate](security-architecture.md) (typed notes and lines, trust boundaries, STRIDE, the threat model, CRA Annex VII and FDA templates)

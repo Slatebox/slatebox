@@ -4,7 +4,7 @@
 // Agent places' Import entries that pick from a connected tool (Import from Canva), inside the app's
 // Import a diagram dialog: one picker for every such entry, driven by the gallery's data (an entry's
 // action, the read action it picks from, its label). Not connected: a Connect row to that tool on
-// Integrations. Connected: search, pick (or paste a link), import; the dialog says what came in and
+// Integrations. Not set up on this server: it says so, with nothing to click. Connected: search, pick (or paste a link), import; the dialog says what came in and
 // what came in as a picture. Nothing here names a vendor.
 import React, { useEffect, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
@@ -17,12 +17,12 @@ import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
 import { VendorName } from '/imports/ui/components/VendorLogo.jsx'
 import { enterpriseSlots } from '/imports/api/client/enterprise-slots.mjs'
-import { GALLERY } from '../../common/gallery.mjs'
+import { GALLERY, NATIVE_CARDS } from '../../common/gallery.mjs'
 import { entriesFor } from '../../common/places.mjs'
 import { hrefFor, tileIdOf } from '../../common/integrations-overview.mjs'
 import { importPickState } from './place-model.mjs'
 
-const PICKS = entriesFor(GALLERY, 'import.from').filter(({ entry }) => entry.action && entry.pick && entry.verb === 'import')
+const PICKS = entriesFor([...GALLERY, ...NATIVE_CARDS], 'import.from').filter(({ entry }) => entry.action && entry.pick && entry.verb === 'import')
 
 const say = (error) => {
   enterpriseSlots.lockIfRefused(error)
@@ -60,6 +60,9 @@ function PickSource({ card, entry, entryId, onImport, busy }) {
     <Box data-import-pick={entryId} data-import-pick-state={state.kind} sx={{ borderTop: '1px solid', borderColor: 'divider', pt: 2 }}>
       <Typography variant="subtitle2" component="h3"><VendorName vendor={card.id} size={24} mark={14}>{entry.label}</VendorName></Typography>
       {state.kind === 'loading' && <Typography variant="body2" color="text.secondary">Looking for your {name} designs…</Typography>}
+      {state.kind === 'unset' && (
+        <Typography variant="body2" color="text.secondary" data-import-pick-unset="">{state.message}</Typography>
+      )}
       {state.kind === 'connect' && (
         <>
           <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>{state.message || `Connect ${name} once, then pick a design. It comes in as notes you can edit.`}</Typography>
