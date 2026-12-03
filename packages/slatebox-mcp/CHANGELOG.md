@@ -13,6 +13,12 @@ release's highlights.
 
 ## [Unreleased]
 
+## [0.7.1] - 2026-12-03
+
+### Added
+
+- **ai-control:** a part's own fallback model, asked once when its model fails; presentation plans hedge with it ([6c899038](https://github.com/Slatebox/slatebox/commit/6c8990381d25804f0023892ce4df1828e3f52758))
+
 ## [0.7.0] - 2026-12-03
 
 ### Added
@@ -344,7 +350,8 @@ First npm release of `slatebox-mcp`: read, add, update, delete, connect and arra
 authenticated Slatebox API (see 1.3.21 in the [app changelog](../../CHANGELOG.md)). It was published
 from history that predates the public repository, so it is not tagged here.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.7.0...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.7.1...HEAD
+[0.7.1]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.7.0...slatebox-mcp%400.7.1
 [0.7.0]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.6.15...slatebox-mcp%400.7.0
 [0.6.15]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.6.14...slatebox-mcp%400.6.15
 [0.6.14]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.6.13...slatebox-mcp%400.6.14
