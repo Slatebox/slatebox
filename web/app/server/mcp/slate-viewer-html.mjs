@@ -504,8 +504,15 @@ footer { border-top: 1px solid var(--sb-border); padding: 6px 12px; display: fle
     if (line.path.end) canvasArrow(line.path.end, color, g);
     if (line.path.start) canvasArrow(line.path.start, color, g);
     if (line.label && line.path.labelAt) {
-      var label = el("text", { x: line.path.labelAt.x, y: line.path.labelAt.y + 4.5, "text-anchor": "middle", "class": "label" }, g);
+      // The canvas's label chip: the label sits on the line, so a chip behind it keeps it readable.
+      var lx = line.path.labelAt.x, ly = line.path.labelAt.y;
+      var chip = el("rect", { x: lx, y: ly - 10, width: 0, height: 20, rx: 3, fill: "#ffffff", "fill-opacity": 0.85 }, g);
+      var label = el("text", { x: lx, y: ly + 4.5, "text-anchor": "middle", "class": "label" }, g);
       label.textContent = line.label;
+      var tw = line.label.length * 6.5;
+      try { var bb = label.getBBox(); if (bb && bb.width > 0) tw = bb.width; } catch (e) { /* not laid out: estimate */ }
+      chip.setAttribute("x", String(lx - tw / 2 - 5));
+      chip.setAttribute("width", String(tw + 10));
     }
   }
 
