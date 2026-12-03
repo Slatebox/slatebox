@@ -186,6 +186,46 @@ test('a flowchart brief is named by name, else its title row, else its first ste
   assert.equal(titledSource.options.creationBrief, 'Call status:\nNew session -> Open support ticket')
 })
 
+// The ways an agent writes a flowchart's name: none of them is drawn as a step.
+test('a flowchart is named by "Name: X", a bare first row, or "X:" before the first path', () => {
+  const texts = (board) => board.nodes.map((n) => n.options.text)
+  for (const brief of [
+    'Name: Signup flow\n' + SIGNUP,
+    'Title: Signup flow\n' + SIGNUP,
+    'Signup flow\n' + SIGNUP,
+    'Signup flow.\n' + SIGNUP,
+    'Signup flow: ' + SIGNUP,
+  ]) {
+    const board = nativeFlowchartFromBrief(brief)
+    assert.equal(board.options.name, 'Signup flow', brief)
+    assert.equal(board.nodes.length, 9, brief)
+    assert.ok(texts(board).includes('Visit site'), brief)
+    assert.ok(!texts(board).some((t) => /Signup flow/.test(t)), brief)
+    assert.equal(board.options.creationBrief, brief)
+  }
+  // One row: the words before a colon name it, its path is drawn.
+  const one = nativeFlowchartFromBrief('Release flow: Idea -> Draft -> Ship')
+  assert.equal(one.options.name, 'Release flow')
+  assert.deepEqual(texts(one), ['Idea', 'Draft', 'Ship'])
+  // A numbered step keeps its words, as does a clock time.
+  assert.deepEqual(texts(nativeFlowchartFromBrief('Step 1: Visit site -> Sign up')), ['Step 1: Visit site', 'Sign up'])
+  assert.deepEqual(texts(nativeFlowchartFromBrief('9:00 standup -> Review')), ['9:00 standup', 'Review'])
+  // A bare row among other bare rows is a note, and a bare question is a decision, not a name.
+  assert.deepEqual(texts(nativeFlowchartFromBrief('Incident log\nOn-call owner\nPage -> Ack')), ['Incident log', 'On-call owner', 'Page', 'Ack'])
+  assert.equal(nativeFlowchartFromBrief('Ready to ship?\nIdea -> Ship').options.name, 'Ready to ship?')
+  assert.deepEqual(texts(nativeFlowchartFromBrief('Ready to ship?\nIdea -> Ship')), ['Ready to ship?', 'Idea', 'Ship'])
+  // Beside a source, a bare first row is still a pasted note.
+  const sourced = nativeFlowchartFromBrief('Incident log\nNew session -> Offer a callback', 'call-status')
+  assert.ok(sourced.nodes.some((n) => n.options.text === 'Incident log'))
+})
+
+test('numbered rows lose their numbers, as dashed rows lose their dashes', () => {
+  const board = nativeFlowchartFromBrief('Onboarding:\n1. Invite teammate -> Accept invite\n2) Accept invite -> Share slate')
+  assert.equal(board.options.name, 'Onboarding')
+  assert.deepEqual(board.nodes.map((n) => n.options.text), ['Invite teammate', 'Accept invite', 'Share slate'])
+  assert.deepEqual(nativeBriefPaths('- A -> B\n10. B -> C'), [['A', 'B'], ['B', 'C']])
+})
+
 test('words on a line: ->|label|, Mermaid\'s -- label -->, and a yes or no written as a step', () => {
   const graph = nativeBriefGraph([
     'Paid? ->|yes| Ship',

@@ -76,20 +76,41 @@ function stepsOf(line) {
 
 const splitSteps = line => stepsOf(line).steps
 
-const briefRows = brief => brief.split(/\r?\n/).map(line => line.trim().replace(/^[-*]\s+/, '')).filter(Boolean)
+// A row's list mark goes: "- A -> B", "* A -> B", "1. A -> B", "2) A -> B".
+const briefRows = brief => brief.split(/\r?\n/).map(line => line.trim().replace(/^(?:[-*]|\d{1,2}[.)])\s+/, '')).filter(Boolean)
 
 // Each row of a brief is a path of named steps, in the order its author wrote them.
 export function nativeBriefPaths(input) {
   return briefRows(normalizeBrief(input)).map(splitSteps)
 }
 
-// A brief's opening row naming the drawing, "Signup flow:" (a colon, no arrow): the slate's name, not a step.
-const TITLE_ROW = /^([^→|]{1,118}[^\s:→|]):$/
-const titleOf = (row) => (/->|→/.test(row) ? null : TITLE_ROW.exec(row)?.[1].trim() ?? null)
 const MAX_STEPS = 24
 // A step that asks a question is a decision: a diamond, its two lines labelled yes and no.
 const DECISION = /\?\s*$/
 const YES_NO = { yes: 'No', no: 'Yes' }
+
+// A brief's opening words naming the drawing, not a step: a row of its own, "Signup flow:" or
+// "Name: Signup flow"; a bare "Signup flow" above rows that are all paths (not beside a source,
+// whose pasted rows are notes); or before the first path, "Signup flow: Visit site -> Sign up"
+// ("Step 1: Visit site -> Sign up" keeps its words).
+const TITLE_ROW = /^([^→|]{1,118}[^\s:→|]):$/
+const NAME_ROW = /^(?:name|title)\s*:\s*([^→|]{1,120})$/i
+const INLINE_TITLE = /^([^:→|>]{1,80}[^\s:→|>]):\s+(\S.*)$/
+const NUMBERED = /^(?:step|stage|phase|part)\s*\d/i
+const ARROW = /->|→/
+function splitTitle(rows, { bare = true } = {}) {
+  const [first, ...rest] = rows
+  if (!first) return { title: null, rows }
+  if (!ARROW.test(first)) {
+    if (!rest.length) return { title: null, rows }
+    const title = NAME_ROW.exec(first)?.[1] ?? TITLE_ROW.exec(first)?.[1]
+      ?? (bare && !DECISION.test(first) && first.length <= 120 && rest.every(row => ARROW.test(row)) ? first.replace(/[.:]$/, '') : null)
+    return title?.trim() ? { title: title.trim(), rows: rest } : { title: null, rows }
+  }
+  const inline = INLINE_TITLE.exec(first)
+  if (inline && !NUMBERED.test(inline[1]) && ARROW.test(inline[2])) return { title: inline[1].trim(), rows: [inline[2], ...rest] }
+  return { title: null, rows }
+}
 
 /**
  * The steps of a brief as a graph: distinct steps by their words (first written first), and one
@@ -97,12 +118,10 @@ const YES_NO = { yes: 'No', no: 'Yes' }
  * unlabelled lines read yes then no; one labelled yes or no gives the other the opposite.
  */
 export function nativeBriefGraph(input) {
-  const rows = briefRows(normalizeBrief(input))
-  const title = rows.length > 1 ? titleOf(rows[0]) : null
+  const { title, rows: paths } = splitTitle(briefRows(normalizeBrief(input)))
   const named = text => text.replace(/\s+/g, ' ').trim().toLowerCase()
   const steps = new Map()
   const lines = new Map()
-  const paths = title ? rows.slice(1) : rows
   paths.forEach(row => {
     const { steps: path, labels } = stepsOf(row)
     let previous
@@ -263,9 +282,8 @@ export function nativeFlowchartFromBrief(input, source = null, { name } = {}) {
   const brief = normalizeBrief(input)
   if (source !== null) {
     // A title row names the slate here too; the source's drawing takes the rest.
-    const rows = briefRows(brief)
-    const title = rows.length > 1 ? titleOf(rows[0]) : null
-    const board = nativeSlateFromBrief(title ? rows.slice(1).join('\n') : brief, source)
+    const { title, rows } = splitTitle(briefRows(brief), { bare: false })
+    const board = nativeSlateFromBrief(title ? rows.join('\n') : brief, source)
     board.options.creationBrief = brief
     if (given ?? title) board.options.name = given ?? title
     return board
