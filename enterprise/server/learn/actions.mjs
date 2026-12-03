@@ -36,7 +36,7 @@ export function teamLearningActions(service) {
       ...base,
       id: 'learn.teamReport',
       title: 'Team learning report',
-      description: 'Every course of your team\'s projects and every member: how many are assigned, started, certified, in progress, not started, lapsed, lapsing within 30 days and overdue, the average score, and each member\'s status, progress, score on each knowledge check and certificate in each course. Your team\'s owner and admins. On Slatebox Cloud it comes with the Business plan (plan_required otherwise); free on a self-hosted server.',
+      description: 'Every course of your team\'s projects and every member: how many are assigned, started, certified, in progress, not started, lapsed, lapsing within 30 days and overdue, the average score, and each member\'s status, progress, score on each knowledge check and certificate in each course. Your team\'s owner and admins.',
       kind: 'read',
       scope: 'projects:read',
       mounts: { ddp: true, http: { method: 'GET', path: '/teams/{orgId}/learning/report', operationId: 'getTeamLearningReport' } },

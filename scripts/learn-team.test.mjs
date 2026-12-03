@@ -8,7 +8,6 @@ import { teamLearningActions } from '../enterprise/server/learn/actions.mjs'
 import { addEvidenceSource, evidenceBundleFor, registerEvidenceBundles } from '../web/app/server/evidence/bundles.mjs'
 import { DAY, world } from './learn-test-world.mjs'
 import { courseRows, peopleRows, teamReportCsv, teamReportFileName } from '../enterprise/common/learn-report.mjs'
-import { BUSINESS_WORDS, teamSecurityOn } from '../web/app/imports/api/common/team-security.mjs'
 
 async function team(extra = {}) {
   const t = await world()
@@ -127,16 +126,4 @@ test('team report screen data: who is assigned, started and finished per course,
   assert.match(csv[2], /^Cy,AI 2010-2026,Yes,Not started,0%,,,,,,,,$/)
   assert.equal(teamReportCsv({ people: [{ userId: 'x', name: '=HYPERLINK("x")', courses: [{ projectId: 'p', title: 'T', status: 'not_started' }] }] }).split('\r\n')[1].slice(0, 3), '"\'=')
   assert.match(teamReportFileName(new Date('2026-12-03T00:00:00Z')), /^team-learning-report-2026-12-03\.csv$/)
-})
-
-test('team report gating: Business on Cloud (plan_required in the plan words), every team on a self-hosted server', async () => {
-  const t = await team({ gateOn: async () => false, planWords: BUSINESS_WORDS.teamLearning })
-  await assert.rejects(t.service.report(t.person('dee'), { orgId: 't1' }), (e) => e.status === 403 && e.code === 'plan_required' && e.message === BUSINESS_WORDS.teamLearning)
-  // admins first: a member still hears forbidden, another team not found
-  await assert.rejects(t.service.report(t.person('ben'), { orgId: 't1' }), { status: 403, code: 'forbidden' })
-  const open = await team({ gateOn: async () => true })
-  assert.equal((await open.service.report(open.person('dee'), { orgId: 't1' })).orgId, 't1')
-  // the switch itself: Cloud needs an active Business; a self-hosted server is always on
-  assert.equal(teamSecurityOn({ settings: { public: { edition: 'self-host' } }, org: null }), true)
-  assert.equal(teamSecurityOn({ settings: { public: { edition: 'cloud' } }, org: null }), false)
 })

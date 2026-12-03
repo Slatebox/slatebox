@@ -4,6 +4,8 @@
 //
 // When no email goes (reason, in the order checked):
 //   off             the server turned course emails off (settings.learn.assignmentMail false), or sends no mail
+//   unconfirmed-assigner  on Slatebox Cloud, the person assigning has not confirmed their own email address (a fresh
+//                   throwaway account never gets to send mail from us)
 //   test-inbox      not production (settings.public.env is not prod or selfhost) and the address is not one of the
 //                   server's own test inboxes (settings.learn.testInboxes: addresses, or @domain): TEST never mails a
 //                   real person
@@ -15,7 +17,8 @@
 //   already-sent    this course was already emailed to this address
 //   busy-assigner   the person assigning sent ASSIGNMENT_MAIL_LIMITS.perAssignerHour in the last hour, or perAssignerDay in a day
 //   busy-address    the address got ASSIGNMENT_MAIL_LIMITS.perAddressDay course emails in a day
-// Re-assigning (a new due date) never sends again.
+// Re-assigning (a new due date) never sends again. The email goes to the address exactly as assigned (lowercase, a
+// +tag kept: the invitation is for that address); opt-outs and limits count by its normal form (no +tag).
 //
 // The stop page: GET and POST /course-mail/<token> (no account). The token is random and kept only as its hash. The
 // page shows two buttons; POST with choice=stop or choice=not-me (or the List-Unsubscribe one-click body) records the
@@ -83,6 +86,7 @@ export function courseAssignedMail({ courseTitle, assignerName, dueAt = null, ur
 
 /**
  * deps:
+ *   afterAssign's assigner: { _id, name, education?, unconfirmed? }   unconfirmed: on Cloud, no confirmed email address
  *   sent       { insert(row), byToken(hash) → row | null, count({ by } | { addressHash } | { addressHash, projectId }, since) → n,
  *                remove({ addressHash, projectId }) }
  *   optOuts    { has(addressHash) → bool, add(addressHash, { at, notMe }) }
@@ -98,6 +102,7 @@ export function createAssignmentMail({ sent, optOuts, send, serverBlock, classro
   async function blocked({ assigner, email, projectId, at }) {
     const server = await serverBlock(email)
     if (server) return server
+    if (assigner.unconfirmed) return 'unconfirmed-assigner'
     const classroom = await classroomBlock({ assigner, email })
     if (classroom) return classroom
     const hash = addressHash(email)
@@ -116,8 +121,9 @@ export function createAssignmentMail({ sent, optOuts, send, serverBlock, classro
      */
     async afterAssign({ assigner, drive, email, dueAt = null, updated = false }) {
       if (!email || updated || !assigner?._id || !drive?._id) return { emailed: false, reason: updated ? 'already-sent' : null }
-      const to = addressKey(email)
-      if (!to) return { emailed: false, reason: 'off' }
+      // the address as assigned (assignments.mjs keeps it lowercase and trimmed): the invitation and the forget are for it
+      const to = String(email).trim().toLowerCase()
+      if (!addressKey(to)) return { emailed: false, reason: 'off' }
       try {
         const at = now()
         const reason = await blocked({ assigner, email: to, projectId: drive._id, at })
@@ -216,6 +222,8 @@ export function pickedChoice(raw) {
 function readBody(req, limit) {
   if (typeof req.body === 'string') return Promise.resolve(req.body)
   if (req.body && typeof req.body === 'object' && !(req.body instanceof Uint8Array) && Object.keys(req.body).length) return Promise.resolve(new URLSearchParams(req.body).toString())
+  // a body parser already read the stream (body-parser marks it _body): nothing more will come
+  if (req._body || req.readableEnded) return Promise.resolve('')
   return new Promise((resolve, reject) => {
     const chunks = []
     let size = 0

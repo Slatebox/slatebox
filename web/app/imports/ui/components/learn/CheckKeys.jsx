@@ -40,7 +40,9 @@ export default function CheckKeys({ check }) {
   const at = Math.min(chipAt, chips.length - 1)
   const move = (index) => { focusNext.current = true; return index }
 
+  // busy: the last answer is saving. The buttons stay focusable (a disabled button drops the keyboard user's focus).
   async function place(lane) {
+    if (busy) return
     if (attempt?.state !== 'open') { setSaid(W.submitted); setPicked(null); return }
     const drawn = drawnAfterKeyboard(board, { placements: attempt.placements ?? [], qid: stage.qid, cardId: chip.id, laneId: lane.id })
     setPicked(null)
@@ -58,6 +60,7 @@ export default function CheckKeys({ check }) {
       setSaid(W.chip(chips[next]))
     } else if (event.key === 'Enter' || event.key === ' ') {
       event.preventDefault()
+      if (busy) return
       if (attempt?.state !== 'open') { setSaid(W.submitted); return }
       const target = chips[index]
       setChipAt(index)
@@ -91,7 +94,7 @@ export default function CheckKeys({ check }) {
         <Box role="toolbar" aria-label={`Columns for ${chip.label}`} aria-describedby="check-keys-hint" sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
           {lanes.map((lane, index) => (
             <Box component="button" type="button" key={lane.id} ref={(el) => { refs.current[index] = el }} tabIndex={index === laneAt ? 0 : -1}
-              disabled={busy} data-check-key-lane={lane.id} sx={item(lane.id === chip.laneId)}
+              aria-disabled={busy || undefined} data-check-key-lane={lane.id} sx={item(lane.id === chip.laneId)}
               onKeyDown={(event) => onLaneKey(event, index)} onClick={() => place(lane)} onFocus={() => setLaneAt(index)}>
               {lane.label}
             </Box>
@@ -101,7 +104,7 @@ export default function CheckKeys({ check }) {
         <Box role="toolbar" aria-label="Answer chips" aria-describedby="check-keys-hint" sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
           {chips.map((c, index) => (
             <Box component="button" type="button" key={c.id} ref={(el) => { refs.current[index] = el }} tabIndex={index === at ? 0 : -1}
-              disabled={busy} aria-label={W.chip(c)} data-check-key-chip={c.id} sx={item(c.placed)}
+              aria-disabled={busy || undefined} aria-label={W.chip(c)} data-check-key-chip={c.id} sx={item(c.placed)}
               onKeyDown={(event) => onChipKey(event, index)} onFocus={() => setChipAt(index)}
               onClick={() => onChipKey({ key: 'Enter', preventDefault: () => {} }, index)}>
               {c.label}

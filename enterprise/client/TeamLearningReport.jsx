@@ -4,8 +4,7 @@
 // Team settings › Data › Team learning report (slot team.learningReport): every course of the team, with who is
 // assigned, started and finished and the average score, then each person's status, progress and score in each course,
 // filtered by course, with Download CSV. learn.teamReport (the same action the API, exec and the MCP tool
-// team_learning_report call): the team's owner and admins. On Slatebox Cloud the server answers plan_required for a
-// team without the plan, and the screen says so in the words team-security.mjs keeps; a self-hosted server never does.
+// team_learning_report call): the team's owner and admins.
 import React, { useEffect, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
 import { useTracker } from 'meteor/react-meteor-data'
@@ -23,7 +22,6 @@ import TableRow from '@mui/material/TableRow'
 import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
 import { enterpriseSlots } from '/imports/api/client/enterprise-slots.mjs'
-import { BUSINESS_WORDS } from '/imports/api/common/team-security.mjs'
 import { REPORT_WORDS as W, courseRows, peopleRows, percentText, teamReportCsv, teamReportFileName } from '../common/learn-report.mjs'
 
 const day = (iso) => (iso ? new Date(iso).toLocaleDateString('en-US', { dateStyle: 'medium', timeZone: 'UTC' }) : '')
@@ -43,7 +41,7 @@ function download(report) {
 export default function TeamLearningReport() {
   const orgId = useTracker(() => Meteor.user()?.orgId || null, [])
   const [report, setReport] = useState(null)
-  const [state, setState] = useState('loading') // loading | ready | plan | forbidden | failed
+  const [state, setState] = useState('loading') // loading | ready | forbidden | failed
   const [message, setMessage] = useState('')
   const [course, setCourse] = useState('')
 
@@ -56,7 +54,7 @@ export default function TeamLearningReport() {
     }, (error) => {
       if (enterpriseSlots.lockIfRefused(error)) return
       const code = error?.error
-      setState(code === 'plan_required' ? 'plan' : code === 'forbidden' || code === 'not_found' ? 'forbidden' : 'failed')
+      setState(code === 'forbidden' || code === 'not_found' ? 'forbidden' : 'failed')
       setMessage(error?.reason || '')
     })
   }
@@ -82,7 +80,6 @@ export default function TeamLearningReport() {
       </Box>
 
       {state === 'loading' && <CircularProgress size={24} aria-label={W.loading} />}
-      {state === 'plan' && <Alert severity="info" data-team-learning-plan="">{BUSINESS_WORDS.teamLearning}</Alert>}
       {state === 'failed' && (
         <Alert severity="warning" action={<Button color="inherit" size="small" onClick={load}>{W.retry}</Button>}>{message || W.failed}</Alert>
       )}
