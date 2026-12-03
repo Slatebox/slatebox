@@ -145,7 +145,7 @@ export const AI_2010_2026 = Object.freeze({
   slug: 'ai-2010-2026',
   title: 'AI from 2010 to 2026',
   summary: 'A course: the moments and players that made modern AI, an overview deck, a slate per moment with sources, a check per era and a badge.',
-  description: 'Watch the overview, open each moment to read what happened and where the facts come from, and pass a short knowledge check after each era to earn the badge. Every dated fact links to the page it comes from. Start the course to take it in your own drive and track your progress, or run the closing retro with your team.',
+  description: 'Watch the overview, open each moment to read what happened and where the facts come from, and pass a short knowledge check after each era to earn the badge. Every dated fact links to the page it comes from. Start the course to walk through it step by step, with questions along the way; your progress, answers and badge are kept for you. Run the closing retro with your team.',
   course: {
     title: 'AI from 2010 to 2026',
     summary: 'The moments and players that made modern AI, from DeepMind and AlexNet to ChatGPT, the EU AI Act and agents. Watch the overview, open each moment, and pass the check for each era.',
