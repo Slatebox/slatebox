@@ -11,7 +11,9 @@
 // Case 1 asserts the cut is real, the dialog keeps waiting through it, and Allow ends in "Connected".
 // Case 2 closes the popup and opens the callback in a new tab with noopener (no opener at all): "Connected".
 // Run (roscoe or any machine with Chrome):
-//   cd scripts && npx playwright test -c playwright.config.mjs signin-popup-severed.spec.mjs
+//   cd scripts && NODE_OPTIONS="--import $PWD/enterprise-resolve.mjs" npx playwright test -c playwright.config.mjs signin-popup-severed.spec.mjs
+// (the resolver lets it import the real resultPage). Checked: with the old cancel-on-closed behavior
+// (closed grace 0) case 1 fails with "Sign-in was canceled.", the owner's screenshot.
 // SLATEBOX_CHROMIUM names a Chromium executable (else Playwright's own). SLATEBOX_SHOTS: a folder for screenshots.
 import http from 'node:http'
 import { randomBytes } from 'node:crypto'
