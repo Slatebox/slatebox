@@ -198,16 +198,9 @@ test('the pages: the worker is registered at start; the connection notice never 
   assert.match(device, /public\?\.offline === false/, 'a server can turn it off, removing any worker')
   assert.match(device, /holdInstallOffer\(/)
   const status = app('imports/ui/components/ConnectionStatus.jsx')
-  const watch = app('imports/api/client/connectionWatch.js')
-  for (const source of [status, watch]) {
-    assert.doesNotMatch(source, /location\.reload/, 'a reload would lose the edits that wait')
-    assert.doesNotMatch(source, /will not be saved/)
-  }
-  // "Try now" and a page back in view or back online ask again at once (connectionWatch.js).
-  assert.match(watch, /Meteor\.reconnect\(\)/)
-  assert.match(status, /onClick=\{reconnectNow\}>Try now</)
-  assert.match(watch, /window\.addEventListener\('online'/)
-  assert.match(watch, /document\.addEventListener\('visibilitychange'/)
+  assert.doesNotMatch(status, /location\.reload/, 'a reload would lose the edits that wait')
+  assert.match(status, /Meteor\.reconnect\(\)/)
+  assert.doesNotMatch(status, /will not be saved/)
   const signOut = app('imports/api/client/signOut.js')
   assert.match(signOut, /await forgetDevice\(\)/)
   assert.match(signOut, /if \(next\.clear\) \{ clearSession\(storage\(\)\); forgetDevice\(\) \}/)
@@ -303,23 +296,4 @@ test('Help lists Install app only where the browser can install, on a computer, 
   assert.match(help, /useEffect\(\(\) => onInstallOffer\(/)
   // The account menu says nothing about installing.
   assert.doesNotMatch(app('imports/ui/components/AccountMenu.jsx'), /install/i)
-})
-
-// Owner report 2026-12-02: "You are offline" on a good network, on every deploy (the notice watched only
-// Meteor.status().connected). The words come from connection-notice.mjs, by kind; scripts/connection-notice.test.mjs
-// and connection-watch.test.mjs hold the rules.
-test('the connection notice: "offline" only for the offline kind; saves counted; the canvas waits for its live document', () => {
-  const status = app('imports/ui/components/ConnectionStatus.jsx')
-  assert.doesNotMatch(status, /Meteor\.status\(\)\.connected/, 'not the bare connection flag')
-  const code = status.split('\n').filter(line => !line.trim().startsWith('//')).join('\n')
-  assert.doesNotMatch(code, /You are offline/, 'the words are connection-notice.mjs\'s, chosen by kind')
-  assert.match(status, /if \(kind === 'offline' \|\| kind === 'unreachable'\) \{[\s\S]*?\{WORDS\[kind\]\}/)
-  assert.doesNotMatch(status, /severity="warning"/, 'calm: nothing is wrong while a server comes back')
-  const device = app('imports/ui/components/DeviceSlates.jsx')
-  assert.match(device, /const offline = kind === 'offline' \|\| kind === 'unreachable'/)
-  assert.doesNotMatch(device, /Meteor\.status\(\)/)
-  assert.match(app('imports/api/client/saveSlateLite.js'), /const saveSlateLite = \(options\) => trackSave\(saveSlateLiteOnce\(options\), \(\) => saveSlateLite\(options\)\)/)
-  assert.match(app('imports/ui/pages/Canvas.jsx'), /setWaitingCheck\(\(\) => \{[\s\S]*?isCollabConnected/)
-  const watch = app('imports/api/client/connectionWatch.js')
-  assert.match(watch, /if \(retry\) Object\.assign\(retry, RETRY\)/, 'Meteor\'s reconnect timing (RETRY)')
 })

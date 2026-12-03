@@ -26,7 +26,6 @@ import addMediaNote from '../../api/client/addMediaNote'
 import saveSlateLite, { rememberSaveBase } from '../../api/client/saveSlateLite'
 // Slates kept on this device: opened with no connection, edits kept until the server has them (docs/offline.md).
 import { keepWhileOffline, openKept, rememberLoaded, rememberSaved, sendKept } from '../../api/client/offlineCanvas'
-import { setWaitingCheck } from '../../api/client/connectionWatch'
 import { watchCanvasKeys } from '../../api/client/canvasKeys'
 import CONSTANTS from '../../api/common/constants'
 import utils from '../../api/common/utils'
@@ -1257,14 +1256,6 @@ export default function Canvas() {
 
   // While the server cannot be reached, what this page holds is kept on this device (offlineCanvas.js).
   useEffect(() => (asEmbed ? undefined : keepWhileOffline(id, () => slate.current)), [id])
-  // After a disconnect, "All changes saved" also waits (a few seconds at most) for the slate's live
-  // document to be back with the relay (connectionWatch.js).
-  useEffect(() => setWaitingCheck(() => {
-    try {
-      const live = slate.current?.collab
-      return typeof live?.isCollabConnected === 'function' && !live.isCollabConnected()
-    } catch { return false }
-  }), [id])
 
   // hook for updating the slateName from outside the canvas -- via SlateSettings or Main
   useEffect(() => {

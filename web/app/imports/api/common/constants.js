@@ -214,10 +214,6 @@ const CONSTANTS = {
     presentationPrompts: 'presentationPrompts',
   },
   methods: {
-    // one anonymous line per disconnect, sent once connected again (server/metrics/connection.js)
-    connection: {
-      report: 'connection.report',
-    },
     videoHelpGuideLikes: {
       get: 'videoHelpGuideLikes.get',
       post: 'videoHelpGuideLikes.post',

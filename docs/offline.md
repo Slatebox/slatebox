@@ -18,26 +18,6 @@ normal browser tab: nothing to install. It is free on Slatebox Cloud and on ever
 - **Only your changes are sent.** A save carries what you changed since the server last held the slate (the save
   patch, `slate-save-patch.mjs`). A teammate's notes, words and moves made while you were offline stay.
 
-## The connection notice
-
-- **"You are offline"** only when the browser has no network (`navigator.onLine` is false).
-- **"Can't reach Slatebox"** when the network is there but nothing answers: a fetch of `/readyz` fails as a
-  network error. Any HTTP answer, even a 502 from the proxy while a server restarts, means the network works.
-- **"Reconnecting…"**, small and calm, when the server is coming back (a deploy, a laptop that woke): nothing
-  for the first 5 seconds, then the pill, with **Try now** after 15 seconds. A tab coming back into view, or
-  the window back into focus, tries at once and starts the 5 seconds again.
-- **"All changes saved"** after a notice, once every save that waited is answered (and the slate's live document
-  is back, for a few seconds at most). A save the server did not take says **"Some changes couldn't be saved"**
-  with **Retry**, which saves the slate as the page holds it then.
-- Reconnect timing: two tries half a second apart, then 1 s × 1.6ⁿ up to 30 s (Meteor's default was 10 ms,
-  then up to 5 minutes).
-- On a rollout the server keeps serving for 5 s while `/readyz` answers 503 and the proxy takes it out of
-  rotation, then closes its connections over 2 s and exits after 1 s more (`server/shutdown.mjs`).
-- Each disconnect sends one anonymous report once connected again (how long, how many tries, the cause the page
-  saw: offline, a hidden tab, a laptop asleep or the server, and what it showed). The server writes one
-  `[connections]` line per 5 minutes with these and its own closes (`shutdown` or `other`). No user, address
-  or slate is recorded.
-
 ## What needs a connection
 
 Sharing, slate settings, agents, comments, voting, live presentations and workshop slates. Slates someone shared
@@ -73,8 +53,6 @@ service worker installed earlier is then removed on the next visit.
 | Canvas wiring | `web/app/imports/api/client/offlineCanvas.js`, `Canvas.jsx` |
 | Offline notice, On this device | `ConnectionStatus.jsx`, `DeviceSlates.jsx` |
 | When Help lists Install app | `web/app/imports/api/common/install-app.mjs`, `HelpMenu.jsx` |
-| Connection notice rules, its watch, saves | `web/app/imports/api/common/connection-notice.mjs`, `web/app/imports/api/client/connectionWatch.js` |
-| Rollout drain, disconnect counts | `web/app/server/shutdown.mjs`, `web/app/server/metrics/connection-metrics.mjs` |
 | Tests | `npm run test:offline` |
 
 A desktop shell (a native app wrapper) is a later step.
