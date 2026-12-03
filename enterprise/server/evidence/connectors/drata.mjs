@@ -38,7 +38,7 @@ export const drata = Object.freeze({
   links: Object.freeze([
     link('Open Drata', 'https://app.drata.com'),
     link('Drata: making an API key', 'https://help.drata.com/en/articles/6695964-drata-public-api'),
-    link('Drata API docs', 'https://developers.drata.com/docs/'),
+    link('Drata API docs', 'https://developers.drata.com/'),
   ]),
   accept: [PDF, ZIP],
   maxBytes: 50 * MB,

@@ -89,11 +89,11 @@ export const MODEL_KEY_LINKS = Object.freeze({
   ]),
   openrouter: Object.freeze([
     vendorLink('Make a key at OpenRouter', 'https://openrouter.ai/keys'),
-    vendorLink('About OpenRouter keys', 'https://openrouter.ai/docs/api-keys'),
+    vendorLink('About OpenRouter keys', 'https://openrouter.ai/docs/api_reference/authentication'),
   ]),
   xai: Object.freeze([
     vendorLink('Make a key at xAI', 'https://console.x.ai/team/default/api-keys'),
-    vendorLink('xAI quickstart', 'https://docs.grok.com/docs/tutorial'),
+    vendorLink('xAI quickstart', 'https://docs.grok.com/developers/quickstart'),
   ]),
   'deepgram-live': DEEPGRAM,
   deepgram: DEEPGRAM,

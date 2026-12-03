@@ -370,7 +370,7 @@ const LISTED = [
     id: 'airtable', group: 'work', name: 'Airtable', url: 'https://mcp.airtable.com/mcp', job: 'Team databases',
     lands: 'Brings records from your Airtable bases onto the slate, such as content calendars and trackers, and adds or edits records you approve.',
     try: 'Put this month\'s content calendar on the slate', signIn: 'oauth', keyHint: 'Or paste an Airtable personal access token.', cost: 'Uses your Airtable account',
-    keyLinks: Object.freeze([link('Make a token on Airtable', 'https://airtable.com/create/tokens'), link('About Airtable tokens', 'https://support.airtable.com/docs/creating-personal-access-tokens')]),
+    keyLinks: Object.freeze([link('Make a token on Airtable', 'https://airtable.com/create/tokens'), link('About Airtable tokens', 'https://support.airtable.com/articles/9934989703-creating-personal-access-tokens')]),
     recipe: {
       rounds: 1, calls: 3,
       intents: [ask('records', 'Airtable records', [ASK_WORDS], ['list_records', 'search_records'])],
@@ -1091,7 +1091,7 @@ export const OWN_ADDRESS_CARDS = Object.freeze([
     try: 'Send each note to our feedback workflow',
     signIn: 'key',
     keyHint: 'Paste the token you set under Bearer auth on the trigger.',
-    keyLinks: Object.freeze([link('n8n: MCP Server Trigger', 'https://docs.n8n.io/integrations/builtin/core-nodes/n8n-nodes-langchain.mcptrigger/'), link('n8n: instance-level MCP', 'https://docs.n8n.io/advanced-ai/accessing-n8n-mcp-server/')]),
+    keyLinks: Object.freeze([link('n8n: MCP Server Trigger', 'https://docs.n8n.io/integrations/builtin/core-nodes/n8n-nodes-langchain.mcptrigger/'), link('n8n: instance-level MCP', 'https://docs.n8n.io/connect/connect-to-n8n-mcp-server')]),
     cost: 'Uses your n8n instance',
     alwaysAsk: true,
     ownAddress: Object.freeze({
@@ -1102,7 +1102,7 @@ export const OWN_ADDRESS_CARDS = Object.freeze([
       paths: Object.freeze(['^/mcp(-test)?/[^/]+(/sse)?$', '^/mcp-server/http$']),
       anyHost: Object.freeze([`^/mcp(-test)?/${UUID}(/sse)?$`, '^/mcp-server/http$']),
       // Each instance has its own host, so the docs, never a deep link.
-      links: Object.freeze([link('n8n: MCP Server Trigger', 'https://docs.n8n.io/integrations/builtin/core-nodes/n8n-nodes-langchain.mcptrigger/'), link('n8n: instance-level MCP', 'https://docs.n8n.io/advanced-ai/accessing-n8n-mcp-server/')]),
+      links: Object.freeze([link('n8n: MCP Server Trigger', 'https://docs.n8n.io/integrations/builtin/core-nodes/n8n-nodes-langchain.mcptrigger/'), link('n8n: instance-level MCP', 'https://docs.n8n.io/connect/connect-to-n8n-mcp-server')]),
     }),
     recipe: { rounds: 1, calls: 2, intents: [] },
   },

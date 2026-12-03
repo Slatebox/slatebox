@@ -32,7 +32,6 @@ export const onetrust = Object.freeze({
   // The OneTrust address is each customer's own (app, app-eu, app-uk, app-apac, …): its docs, no deep link.
   links: Object.freeze([
     link('OneTrust API quick start', 'https://developer.onetrust.com/onetrust/reference/quick-start-guide'),
-    link('OneTrust client credentials', 'https://developer.onetrust.com/onetrust/reference/oauth-20'),
   ]),
   accept: [PDF, ZIP],
   maxBytes: 64 * MB,

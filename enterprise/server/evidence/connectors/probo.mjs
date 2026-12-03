@@ -28,7 +28,7 @@ export const probo = Object.freeze({
   ],
   // The token page is on the person's own Probo host (us, eu or self-hosted): its docs, no deep link.
   links: Object.freeze([
-    link('Probo: making a token', 'https://www.probo.com/docs/api/mcp/authentication'),
+    link('Probo: making a token', 'https://www.probo.com/docs/developers/api/mcp/authentication'),
     link('Probo API overview', 'https://www.probo.com/docs/developers/api-overview'),
   ]),
   accept: [PDF],

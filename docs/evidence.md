@@ -74,7 +74,7 @@ only when you send one. It reads nothing else there and changes nothing else.
 4. In Vanta, check the file and submit the document.
 
 Links: [Vanta regions and sign-in](https://help.vanta.com/en/articles/14667543-vanta-eu-and-aus-regions-sign-in-integrations-and-data-residency)
-(app.vanta.com, app.eu.vanta.com, app.aus.vanta.com) · [How Vanta connects apps](https://developer.vanta.com/docs/oauth-flow).
+(app.vanta.com, app.eu.vanta.com, app.aus.vanta.com).
 
 **Integrations › Vanta evidence › Disconnect** ends Slatebox's access at Vanta at once. Files you
 sent stay in Vanta.
@@ -91,7 +91,7 @@ sent stay in Vanta.
    picked, renewed yearly.
 
 Links: [Drata: making an API key](https://help.drata.com/en/articles/6695964-drata-public-api) ·
-[Drata API docs](https://developers.drata.com/docs/). Drata publishes no Europe or Asia-Pacific app
+[Drata API docs](https://developers.drata.com/). Drata publishes no Europe or Asia-Pacific app
 address: open Drata where you always do.
 
 ### Sprinto
@@ -137,7 +137,7 @@ address: open Drata where you always do.
 
 Probo runs as Probo Cloud (`https://us.probo.com` or `https://eu.probo.com`) or on your own server.
 Paste the address you open Probo at and a token from your account menu in Probo (**Create token**;
-Probo shows it once: [Probo's guide](https://www.probo.com/docs/api/mcp/authentication)). Slatebox
+Probo shows it once: [Probo's guide](https://www.probo.com/docs/developers/api/mcp/authentication)). Slatebox
 checks both with Probo. To send, paste the internal control's id.
 
 ### Hyperproof, OneTrust and AuditBoard (turned on by your server's admin)

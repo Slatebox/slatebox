@@ -21,7 +21,6 @@ export function vantaDestination(service) {
     // Vanta has app.vanta.com, app.eu.vanta.com and app.aus.vanta.com; it prints no page to end an app's access.
     links: Object.freeze([
       link('Vanta regions and sign-in', 'https://help.vanta.com/en/articles/14667543-vanta-eu-and-aus-regions-sign-in-integrations-and-data-residency'),
-      link('How Vanta connects apps', 'https://developer.vanta.com/docs/oauth-flow'),
     ]),
     accept: ['application/pdf'],
     maxBytes: null,
