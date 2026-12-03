@@ -116,7 +116,8 @@ function canvasDom() {
 
 test('collaborators\' cursors and name tags, the grid and the group outline are left out of the copy, and only for the copy', () => {
   const { doc, el, engine } = canvasDom()
-  assert.deepEqual(liveOverlays({ v2: engine }, doc).map((e) => e.id).sort(), ['agents', 'cursor', 'grid', 'group-outline', 'host'])
+  // The agents' layer is the engine's own [data-export-never]: nothing to add for it.
+  assert.deepEqual(liveOverlays({ v2: engine }, doc).map((e) => e.id).sort(), ['cursor', 'grid', 'group-outline', 'host'])
   const seen = forExport(() => ['cursor', 'grid', 'group-outline', 'host', 'agents'].map((id) => el(id).hasAttribute(NEVER)), { slate: { v2: engine }, root: doc })
   assert.deepEqual(seen, [true, true, true, true, true])
   // After: the marks this export added are gone; the engine's own mark on the agents' layer stays.

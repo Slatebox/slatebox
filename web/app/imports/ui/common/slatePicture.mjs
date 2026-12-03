@@ -117,7 +117,11 @@ export function familiesIn(svg) {
   const take = (list) => decode(list).split(',').map(familyName).filter(Boolean).forEach((f) => families.add(f))
   for (const m of svg.matchAll(/\bfont-family\s*=\s*"([^"]*)"/g)) take(m[1])
   for (const m of svg.matchAll(/\bfont-family\s*=\s*'([^']*)'/g)) take(m[1])
-  for (const m of svg.matchAll(/font-family\s*:\s*([^;"}]+)/g)) take(m[1])
+  // A style attribute is read once its entities are decoded (a serializer writes &quot; inside it).
+  const fromCss = (css) => { for (const m of decode(css).matchAll(/font-family\s*:\s*([^;}]+)/g)) take(m[1]) }
+  for (const m of svg.matchAll(/\bstyle\s*=\s*"([^"]*)"/g)) fromCss(m[1])
+  for (const m of svg.matchAll(/\bstyle\s*=\s*'([^']*)'/g)) fromCss(m[1])
+  for (const m of svg.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/gi)) fromCss(m[1])
   return families
 }
 
@@ -262,8 +266,9 @@ async function readFace(face, fetcher) {
   return data
 }
 
-const cssString = (s) => `"${String(s).replace(/["\\\n\r]/g, '')}"`
-const cssToken = (s) => String(s).replace(/[;{}<>"\\]/g, '').trim()
+// Nothing in a rule can end its string, its rule or the <style> around it (a print frame puts the SVG in a page).
+const cssString = (s) => `"${String(s).replace(/["'\\\n\r<>{}]/g, '')}"`
+const cssToken = (s) => String(s).replace(/[;{}<>"'\\]/g, '').trim()
 
 /** One @font-face rule for a face and its data address. */
 export function faceRule(face, data) {
