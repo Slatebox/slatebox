@@ -16,6 +16,7 @@ import { LOCAL_SHARE_ID, LOCAL_TOKEN, startPod } from './rooms-local-server.mjs'
 import { createRooms, responseId } from '../web/app/server/rooms/core.mjs'
 import { createRoomFeeds, pollWatch } from '../web/app/server/rooms/feed.mjs'
 import { createRoomsRouter, ROOMS_FEEDS_PER_SEAT, ROOMS_PATH } from '../web/app/server/rooms/http.mjs'
+import { ROOM_LIMITS } from '../web/app/imports/api/common/rooms/limits.mjs'
 
 const skip = mongoUnavailable()
 // renewBeforeSeconds: a whole token's life (20 minutes), so the first heartbeat renews it.
@@ -74,16 +75,20 @@ test('join by code and by #k; #k skips the typed limits; wrong codes answer 429'
   assert.equal(byCode.headers.get('referrer-policy'), 'no-referrer')
   assert.equal(byCode.headers.get('access-control-allow-origin'), null)
   assert.equal(byCode.headers.get('set-cookie'), null)
-  for (let i = 0; i < 9; i += 1) assert.equal((await w.api('/j/api/join', { method: 'POST', body: { code: w.opened.body.code } })).status, 201)
+  // The typed limit per address bucket is ROOM_LIMITS.typedJoin (300 a minute, sized for a lecture hall on one network;
+  // coordinator 2026-12-03, was 10): the first join above and limit - 1 more get in, the next is 429.
+  assert.equal(ROOM_LIMITS.typedJoin.limit, 300)
+  for (let i = 0; i < ROOM_LIMITS.typedJoin.limit - 1; i += 1) assert.equal((await w.api('/j/api/join', { method: 'POST', body: { code: w.opened.body.code } })).status, 201)
   const limited = await w.api('/j/api/join', { method: 'POST', body: { code: w.opened.body.code } })
   assert.equal(limited.status, 429)
   assert.ok(Number(limited.headers.get('retry-after')) > 0)
   assert.equal((await w.api('/j/api/join', { method: 'POST', body: joinBody(w.opened) })).status, 201, 'the QR link still gets in')
-  // Wrong codes, from a fresh pod (its own limits): five 404s, then 429.
+  // Wrong codes, from a fresh pod (its own limits): ROOM_LIMITS.wrongCode (30 a minute, was 5) 404s, then 429.
   const other = await startPod(w.db, { timing: fast, feedTiming })
   t.after(() => other.close())
   const api2 = w.call(other.base)
-  for (let i = 0; i < 5; i += 1) assert.equal((await api2('/j/api/join', { method: 'POST', body: { code: 'ZZZ-ZZZ' } })).status, 404)
+  assert.equal(ROOM_LIMITS.wrongCode.limit, 30)
+  for (let i = 0; i < ROOM_LIMITS.wrongCode.limit; i += 1) assert.equal((await api2('/j/api/join', { method: 'POST', body: { code: 'ZZZ-ZZZ' } })).status, 404)
   assert.equal((await api2('/j/api/join', { method: 'POST', body: { code: 'ZZZ-ZZZ' } })).status, 429)
   assert.equal((await api2('/j/api/join', { method: 'POST', body: joinBody(w.opened) })).status, 201, '#k is not limited')
 })
