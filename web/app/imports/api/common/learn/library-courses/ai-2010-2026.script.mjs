@@ -230,7 +230,8 @@ const EXHIBITS = {
 
 // ---- the script --------------------------------------------------------------------------------------------------
 
-const video = (stepId, era, media) => ({ id: `v-${stepId}-${media.url.slice(-11)}`, pathStepId: stepId, era, kind: 'video', title: media.title, media, slateRef: stepId, credits: [videoCredit(media)] })
+// a video step's own heading and caption; the player's poster and the credit keep the publisher's exact title
+const video = (stepId, era, media, title, caption) => ({ id: `v-${stepId}-${media.url.slice(-11)}`, pathStepId: stepId, era, kind: 'video', title, caption, media, slateRef: stepId, credits: [videoCredit(media)] })
 const reader = (stepId, era, artifact, title) => ({ id: `r-${artifact.id}`, pathStepId: stepId, era, kind: 'artifact', title, artifact, reader: 'side' })
 // a chapter of the overview: its slate and the deck viewpoint that plays it (filled in when the deck is made)
 const chapter = (id, era, kicker, headline, deckChapter, hero, body) => ({ id, pathStepId: 'overview', era, kind: 'chapter', title: headline, kicker, headline, ...(body && { body }), hero, slateRef: 'overview', deck: { chapter: deckChapter, viewpoints: [] } })
@@ -263,15 +264,15 @@ export function aiScript(checks, moments) {
     poll('q-start-poll', 'overview', 'opening', 'Which do you think changed the most since 2010?', ['How computers see', 'How computers use language', 'How science is done', 'How work gets done']),
     // ---- era 1
     chapter('ch-era-1', 'era-1', '2010 to 2016', 'Deep learning takes off', 'era-1', { scene: 'science-lab', alt: 'A lab bench under a night sky: the research years.' }),
-    X.deepmind, video('deepmind', 'era-1', V.thinkingGame),
-    X.watson, video('watson', 'era-1', V.watson),
+    X.deepmind, video('deepmind', 'era-1', V.thinkingGame, 'Inside DeepMind', 'Google DeepMind\'s feature documentary follows Demis Hassabis and the lab\'s long bet on systems that learn.'),
+    X.watson, video('watson', 'era-1', V.watson, 'Watson on Jeopardy!', 'IBM Research on how its team built a system to answer Jeopardy! clues, puns and all.'),
     predict('q-predict-alexnet', 'alexnet', 'era-1', 'In the 2012 ImageNet contest, about how often was AlexNet\'s top-5 guess wrong?', ['About 5%', 'About 15%', 'About 35%', 'About 60%'], 'About 15%', 'Its top-5 error rate was 15.3%, far ahead of the next entry.', 'alexnet-f1'),
-    X.alexnet, reader('alexnet', 'era-1', A.alexnet, 'Read the AlexNet paper'), video('alexnet', 'era-1', V.feifei),
+    X.alexnet, reader('alexnet', 'era-1', A.alexnet, 'Read the AlexNet paper'), video('alexnet', 'era-1', V.feifei, 'Teaching computers to see', 'Fei-Fei Li, who led ImageNet, on why computers needed millions of labeled pictures before they could see.'),
     X.gans,
     poll('q-poll-gans', 'gans', 'era-1', 'A maker and a judge training each other: where would you use that idea?', ['Making images', 'Spotting fakes', 'Testing a design', 'Not sure yet']),
     X.openai,
     predict('q-predict-alphago', 'alphago', 'era-1', 'AlphaGo played Lee Sedol five games in Seoul. How did the match end?', ['5 to 0 for AlphaGo', '4 to 1 for AlphaGo', '3 to 2 for Lee Sedol', '4 to 1 for Lee Sedol'], '4 to 1 for AlphaGo', 'AlphaGo won four games to one; Lee Sedol won game four.', 'alphago-f1'),
-    X.alphago, video('alphago', 'era-1', V.alphago),
+    X.alphago, video('alphago', 'era-1', V.alphago, 'The match in Seoul', 'Google DeepMind\'s documentary on AlphaGo\'s five-game match against Lee Sedol, from inside the team.'),
     checkFrom(checks, 'q-check-watson', 'check-era-1', 1, 'era-1', 'alphago'),
     reflect('q-reflect-era-1', 'alphago', 'era-1', 'Which moment from this era surprised you most, and why?'),
     eraCheck('era-1', 'check-era-1', 'Era check: 2010 to 2016'),
@@ -285,7 +286,7 @@ export function aiScript(checks, moments) {
     poll('q-poll-gpt2', 'gpt2', 'era-2', 'Should a lab hold back a model until it understands the risks?', ['Yes, always', 'Sometimes', 'Rarely', 'No, share it']),
     predict('q-predict-gpt3', 'gpt3', 'era-2', 'GPT-3 was much larger than GPT-2. How many parameters did it have?', ['1.5 billion', '17 billion', '175 billion', '1.7 trillion'], '175 billion', 'GPT-3 had 175 billion parameters; the full GPT-2 had 1.5 billion.', 'gpt3-f1'),
     X.gpt3, reader('gpt3', 'era-2', A.gpt3, 'Read Language Models are Few-Shot Learners'),
-    X.alphafold, video('alphafold', 'era-2', V.alphafold),
+    X.alphafold, video('alphafold', 'era-2', V.alphafold, 'Solving protein folding', 'Google DeepMind\'s short film on the AlphaFold team and its result at the CASP14 contest.'),
     checkFrom(checks, 'q-check-alphafold', 'check-era-2', 3, 'era-2', 'alphafold'),
     X.anthropic,
     poll('q-poll-era-2', 'anthropic', 'era-2', 'Which do you think mattered more in this era?', ['The transformer', 'Pre-training on lots of text', 'Making models bigger', 'AI for science']),
@@ -295,14 +296,14 @@ export function aiScript(checks, moments) {
     chapter('ch-era-3', 'era-3', '2022 to 2026', 'Chatbots, rules and agents', 'era-3', { scene: 'data-cloud', alt: 'Servers linked to a cloud: AI at work everywhere.' }),
     X.chatgpt,
     checkFrom(checks, 'q-check-chatgpt', 'check-era-3', 0, 'era-3', 'chatgpt'),
-    X['gpt4-claude-llama'], video('gpt4-claude-llama', 'era-3', V.gpt4),
-    X['eu-ai-act'], video('eu-ai-act', 'era-3', V.aiAct),
+    X['gpt4-claude-llama'], video('gpt4-claude-llama', 'era-3', V.gpt4, 'GPT-4, live', 'OpenAI\'s developer livestream for GPT-4: the model at work on the day it was released.'),
+    X['eu-ai-act'], video('eu-ai-act', 'era-3', V.aiAct, 'Rules sorted by risk', 'The European Parliament explains the AI Act, which sorts uses of AI by how much risk they carry.'),
     poll('q-poll-ai-act', 'eu-ai-act', 'era-3', 'Do rules sorted by risk help or slow down teams like yours?', ['Mostly help', 'A bit of both', 'Mostly slow us down', 'Too early to tell']),
-    X.nobel, video('nobel', 'era-3', V.nobelPhysics), video('nobel', 'era-3', V.nobelChemistry),
-    X.mcp, video('mcp', 'era-3', V.mcp),
+    X.nobel, video('nobel', 'era-3', V.nobelPhysics, 'The physics prize', 'The Royal Swedish Academy of Sciences names John Hopfield and Geoffrey Hinton, for work that lets neural networks learn.'), video('nobel', 'era-3', V.nobelChemistry, 'The chemistry prize', 'The academy names David Baker for protein design, and Demis Hassabis and John Jumper for predicting protein structures.'),
+    X.mcp, video('mcp', 'era-3', V.mcp, 'One plug for every tool', 'Anthropic explains the Model Context Protocol, an open standard that connects agents to data and tools.'),
     predict('q-predict-deepseek', 'deepseek-r1', 'era-3', 'A week after DeepSeek-R1 launched, what happened to Nvidia\'s share price in one day?', ['It rose about 18%', 'It barely moved', 'It fell about 18%', 'Trading was halted'], 'It fell about 18%', 'Nvidia\'s share price dropped 18% on January 27, 2025.', 'deepseek-f1'),
     X['deepseek-r1'], reader('deepseek-r1', 'era-3', A.r1, 'Read the DeepSeek-R1 paper'),
-    X.agents, video('agents', 'era-3', V.claudeCode), video('agents', 'era-3', V.donated),
+    X.agents, video('agents', 'era-3', V.claudeCode, 'An agent that writes code', 'Anthropic introduces Claude Code, an agent that reads a codebase and makes changes from the terminal.'), video('agents', 'era-3', V.donated, 'Why MCP was given away', 'Anthropic on why it built the Model Context Protocol and handed it to an open foundation.'),
     checkFrom(checks, 'q-check-claude-code', 'check-era-3', 3, 'era-3', 'agents'),
     confidence('q-end-confidence', 'agents', 'era-3', 'Now: how well do you know the story of modern AI?'),
     reflect('q-reflect-era-3', 'agents', 'era-3', 'What is one task your team could hand to an agent next month?'),

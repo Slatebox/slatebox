@@ -145,7 +145,8 @@ function timelineSlate(entry, step) {
 
 /** The script as published: each chapter's deck viewpoints filled in from the deck that plays it. */
 function scriptWithDeck(script, viewpoints) {
-  return { ...script, steps: script.steps.map((s) => (s.kind === 'chapter' ? { ...s, deck: { ...s.deck, viewpoints: [viewpoints[s.deck.chapter]] } } : s)) }
+  // a chapter names its deck chapter (s.deck.chapter); one without (or with no such chapter in the deck) plays as is
+  return { ...script, steps: script.steps.map((s) => (s.kind === 'chapter' && s.deck?.chapter && viewpoints[s.deck.chapter] ? { ...s, deck: { ...s.deck, viewpoints: [viewpoints[s.deck.chapter]] } } : s)) }
 }
 
 /** An entry's library content and its secrets. Throws when the course would not pass its own checks. */
@@ -155,7 +156,7 @@ export function coursePackContent(entry) {
   let chapterAt = null
   for (const step of entry.steps) {
     const own = { ...(step.when && { when: step.when }), ...(step.facts?.length && { facts: step.facts.map(({ id, text, source }) => ({ id, text, source })) }) }
-    if (step.kind === 'read' && entry.script) {
+    if (step.kind === 'read' && entry.script?.steps?.some((s) => s.kind === 'exhibit' && s.pathStepId === step.stepId)) {
       Object.assign(own, exhibitSlate(entry, step))
     } else if (step.kind === 'read') {
       Object.assign(own, readSlate(entry, step))

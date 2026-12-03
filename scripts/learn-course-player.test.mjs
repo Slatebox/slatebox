@@ -131,11 +131,12 @@ test('player model: keys, resume, place, the privacy video player, era check pla
 
 // ---- enrolling and taking a course ---------------------------------------------------------------------------------
 
-async function world({ reviewers = ['admin'] } = {}) {
+async function world({ reviewers = ['admin'], authored = false } = {}) {
   let clock = Date.parse('2026-12-03T12:00:00Z')
   const now = () => clock
   const items = store(); const versions = store(); const events = store(); const secrets = store()
-  const courses = [{ ...AI, script: sampleScript() }]
+  // authored: the AI course as it ships (its own script, course v2); else the tiny sample with one of every kind
+  const courses = [authored ? AI : { ...AI, script: sampleScript() }]
   let n = 0
   await seedCoursePack({ items, versions, events, secrets, newId: () => 'e' + (n += 1), now, courses })
   const progressCol = store(); const attemptsCol = store(); const enrollments = store(); const responses = store(); const buildStore = store()
@@ -346,4 +347,44 @@ test('the actions: six learn.* actions on every surface, a learner\'s own record
     if (action.kind === 'write') assert.ok(action.audit?.off, action.id)
   }
   assert.deepEqual(enrollActions.find((a) => a.id === 'learn.courseResults').principals, ['person', 'agent'])
+})
+
+test('the AI course as authored plays end to end: every step opened, every question answered and recorded, the era checks passed, the badge earned', async () => {
+  assert.ok(AI.script, 'the flagship course ships its own script')
+  const w = await world({ authored: true })
+  const ann = person('ann')
+  const s = await w.svc.enroll(ann, { itemId: ITEM })
+  assert.equal(s.script.steps.length, AI.script.steps.length, 'the player gets the authored script, not one made from the course')
+  const version = await w.versions.findOne({ itemId: ITEM, n: 1 })
+  const hidden = await w.secrets.findOne({ _id: `${ITEM}:1` })
+  const answerFor = (step) => ({
+    poll: 0, predict: 0, confidence: Math.min(3, step.scale || 5), reflect: 'A few words of my own.',
+    check: step.question?.type === 'multi' ? [0] : 0,
+  })[step.kind]
+  let answered = 0
+  for (const step of s.script.steps) {
+    await w.svc.step(ann, { itemId: ITEM, stepId: step.id })
+    w.tick(21_000)
+    if (step.kind === 'eraCheck') {
+      const board = version.content.steps[step.pathStepId].slate.creative.model.workshop
+      const out = await w.svc.respond(ann, { itemId: ITEM, stepId: step.id, answer: { placements: rightPlacements(board, hidden.keys[step.pathStepId]) } })
+      assert.equal(out.correct, true, step.id)
+    } else if (answerFor(step) !== undefined) {
+      await w.svc.respond(ann, { itemId: ITEM, stepId: step.id, answer: answerFor(step) })
+      answered += 1
+    }
+  }
+  const last = s.script.steps.at(-1)
+  const out = await w.svc.step(ann, { itemId: ITEM, stepId: last.id, event: 'leave' })
+  assert.equal(out.progress.complete, true, 'every required path step is done from the player alone')
+  assert.ok(w.certified.length >= 1, 'the badge is earned')
+  const kinds = new Set(s.script.steps.map((x) => x.kind))
+  for (const kind of ['chapter', 'exhibit', 'video', 'poll', 'confidence', 'predict', 'check', 'reflect', 'eraCheck']) assert.ok(kinds.has(kind), `the course plays a ${kind} step`)
+  assert.equal(w.responses.docs.filter((r) => r.kind !== 'eraCheck').length, answered)
+  // predict reveals and check explanations come back once answered, never in the published script
+  const state = await w.svc.state(ann, { itemId: ITEM })
+  for (const step of s.script.steps.filter((x) => x.kind === 'predict')) assert.ok(state.answers[step.interactionId]?.reveal, `${step.id} reveals after the answer`)
+  assert.ok(!JSON.stringify(version.content.script).match(/"(reveal|explain|answer)":/), 'no answer keys in the published course')
+  const results = await w.svc.results(person('admin'), { itemId: ITEM })
+  assert.equal(results.learners, 1)
 })
