@@ -158,7 +158,7 @@ export default function CoursePlayerView({
           <IconButton onClick={() => setExploring(null)} aria-label="Close the slate" sx={{ color: 'var(--sb-ink)' }}><CloseIcon /></IconButton>
         </Box>
         {exploring && Still && <Box sx={{ bgcolor: '#fff', borderRadius: 2, overflow: 'hidden' }}><Still itemId={`player#${exploring}`} content={{ kind: 'slate', slate: slates[exploring] }} title={step.title} label={`${step.title}, view only`} height={{ xs: '70vh', md: '72vh' }} eager /></Box>}
-        <Typography sx={{ mt: 1, fontFamily: f.ui, fontSize: 13, color: 'var(--sb-muted)' }}>Course slates are read-only. To change this course, copy it to your own drive from its library page.</Typography>
+        <Typography sx={{ mt: 1, fontFamily: f.ui, fontSize: 13, color: 'var(--sb-muted)' }}>Course slates are read-only. To change this course, use Copy this course to edit it on its library page.</Typography>
       </Dialog>
     </Box>
   )
