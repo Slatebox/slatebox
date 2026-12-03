@@ -13,6 +13,10 @@ release's highlights.
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-03
+
+No user-facing changes are recorded in Conventional Commits for this release.
+
 ## [0.10.1] - 2026-12-03
 
 No user-facing changes are recorded in Conventional Commits for this release.
@@ -394,7 +398,8 @@ First npm release of `slatebox-mcp`: read, add, update, delete, connect and arra
 authenticated Slatebox API (see 1.3.21 in the [app changelog](../../CHANGELOG.md)). It was published
 from history that predates the public repository, so it is not tagged here.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.10.1...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.11.0...HEAD
+[0.11.0]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.10.1...slatebox-mcp%400.11.0
 [0.10.1]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.10.0...slatebox-mcp%400.10.1
 [0.10.0]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.9.0...slatebox-mcp%400.10.0
 [0.9.0]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.8.1...slatebox-mcp%400.9.0
