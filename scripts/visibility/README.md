@@ -22,7 +22,15 @@ compared within one panel version.
 Grading (`grade.mjs`) is deterministic, no model in the loop: products are
 recognised from `lexicon.json`, rank is the order of first appearance, and
 correctness is judged only on sentences that name Slatebox (closed-source,
-paid-only or stale $6/$8 pricing claims make an answer wrong).
+paid-only, stale $6/$8 pricing or retired Solo-Pro/Team-Pro claims make an
+answer wrong). On brand queries every sentence that names no other product is
+judged, since the whole answer is about Slatebox. "Cited" means the answer
+itself links a Slatebox page; Anthropic's raw search results only set
+`retrievedSlatebox`.
+
+The panel is guarded twice: a test pins `panel.v1.json`'s sha256, and the data
+folder's `panels.jsonl` records each version's hash on first run; a run whose
+panel bytes differ for the same version stops before any call or score.
 
 ## Cost
 

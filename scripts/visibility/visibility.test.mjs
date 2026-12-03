@@ -6,10 +6,11 @@ import os from 'node:os';
 import path from 'node:path';
 import { parseGemini, parseOpenAI, parseAnthropic, costUsd } from './engines.mjs';
 import { grade, gradeWithHosts, namedProducts } from './grade.mjs';
+import crypto from 'node:crypto';
 import { dailyRows, windowRows, climbers } from './score.mjs';
 import { summariseOwned, AI_REF_RE } from './owned.mjs';
 import { bestPosition } from './serp.mjs';
-import { sliceFor, loadPanel, stepScore, stepRegrade, same } from './run.mjs';
+import { sliceFor, loadPanel, checkPanelLedger, stepScore, stepRegrade, same } from './run.mjs';
 import { buildReport, niceMax } from './report.mjs';
 import { appendJsonl, readJsonl, latestBy, FILES } from './store.mjs';
 
@@ -23,6 +24,22 @@ test('panel v1 is frozen: 40 unique queries in the four groups', () => {
   assert.equal(new Set(p.queries.map((q) => q.id)).size, 40);
   assert.deepEqual([...new Set(p.queries.map((q) => q.group))].sort(), ['agent', 'brand', 'category', 'education']);
   for (const must of ['what is Slatebox', 'free Miro alternative', 'whiteboard MCP server', 'live polls by QR code free']) assert.ok(p.queries.some((q) => q.q === must), must);
+});
+
+test('panel v1 bytes are pinned (a silent edit fails here and at run time)', () => {
+  const bytes = fs.readFileSync(new URL('panel.v1.json', import.meta.url));
+  assert.equal(crypto.createHash('sha256').update(bytes).digest('hex'), 'ec65abbca1527ef47d9f392d5a665dc455135da9b90f1f05d2483647bd979cc5');
+});
+
+test('panel ledger records a version once and refuses changed bytes', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vis-ledger-'));
+  const p = loadPanel();
+  checkPanelLedger(dir, p);
+  checkPanelLedger(dir, p);
+  assert.equal(readJsonl(path.join(dir, 'panels.jsonl')).length, 1);
+  const edited = { ...p, queries: p.queries.slice(1) };
+  Object.defineProperty(edited, 'sha256', { value: 'f'.repeat(64) });
+  assert.throws(() => checkPanelLedger(dir, edited), /panel v1 changed/);
 });
 
 test('slices cover the panel exactly once every 3 days', () => {
@@ -89,6 +106,29 @@ test('grader: a reported outdated claim is not a claim by the engine', () => {
   assert.equal(g.flags.saysFree, true);
   assert.equal(g.flags.saysOpenSource, true);
   assert.equal(g.correct, true);
+});
+
+test('grader: on a brand query, stale pricing in a sentence without the name is still caught', () => {
+  // Real Gemini answer to "is Slatebox free" (2026-12-03), shortened.
+  const text = '**Yes, Slatebox is free to use, but it operates on a freemium model.**\n\n* **Paid Plans (Solo-Pro / Team-Pro):** If you need heavier usage, they offer paid subscription tiers starting around $6 to $8 per month.';
+  const brand = grade({ text }, { id: 'br-is-slatebox-free', group: 'brand' });
+  assert.equal(brand.flags.stalePricing, true);
+  assert.equal(brand.correct, false);
+  // Outside brand queries, a sentence about another product is not about Slatebox.
+  const cat = grade({ text: 'Slatebox is free and open source.\nMiro is proprietary and starts at $8 per user.' }, Q);
+  assert.equal(cat.correct, true);
+  // On a brand query, a sentence naming another product is still not judged.
+  const br2 = grade({ text: 'Slatebox is free and open source.\nMiro is proprietary.' }, { id: 'b', group: 'brand' });
+  assert.equal(br2.correct, true);
+});
+
+test('grader: an Anthropic search result is retrieved, not cited', () => {
+  const ans = { text: 'Try Excalidraw.', citations: [{ url: 'https://slatebox.com/', title: 'Slatebox', source: 'result' }] };
+  const g = gradeWithHosts(ans, Q);
+  assert.equal(g.citedSlatebox, false);
+  assert.equal(g.retrievedSlatebox, true);
+  const h = gradeWithHosts({ text: 'Try Slatebox.', citations: [{ url: 'https://slatebox.com/plans/', title: 'Plans' }] }, Q);
+  assert.equal(h.citedSlatebox, true);
 });
 
 test('cost estimate uses tokens plus per-search fee', () => {
