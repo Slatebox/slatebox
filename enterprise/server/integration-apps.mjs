@@ -73,6 +73,11 @@ export const VENDOR_CONSOLES = Object.freeze({
 export const APP_PROVIDERS = Object.freeze([...Object.keys(KNOWN_PROVIDERS), ...Object.keys(NATIVE_APPS).filter((provider) => !KNOWN_PROVIDERS[provider])])
 // The providers an administrator may set here: every one but Google (settings only).
 export const EDITABLE_PROVIDERS = Object.freeze(APP_PROVIDERS.filter((provider) => provider !== 'google'))
+// Dormant providers: kept in code, hidden everywhere unless switched on. Clever (owner decision 2026-12-03)
+// comes back with settings.roster.clever.enabled (web/app/server/roster/vendor-apps.mjs cleverEnabled).
+export const DORMANT_PROVIDERS = Object.freeze(['clever'])
+/** The providers hidden on this server: the dormant ones not switched on. */
+export const hiddenProviders = ({ clever = false } = {}) => DORMANT_PROVIDERS.filter((provider) => !(provider === 'clever' && clever === true))
 const ownerOf = (provider) => ({ ownerType: 'server', ownerId: 'connector-oauth-app', provider })
 const signingOwnerOf = (provider) => ({ ownerType: 'server', ownerId: 'connector-oauth-app', provider: `${provider}|signing` })
 const hasSigning = (provider) => Boolean(NATIVE_APPS[provider]?.signingSecret || KNOWN_PROVIDERS[provider]?.webhookSecret)
@@ -99,14 +104,23 @@ export function publicApp(doc) {
  *   settingsApps() → connectorSettings(...).oauthApps (already checked)
  *   origin()    → this Slatebox's public address (the redirect URL is built from it)
  *   audit?(entry) → records { action, actor, target, before, after, reason } (the AI control store's record)
+ *   clever?     Clever's switch (default off): while off, no Clever row, no Clever app, and set/clear refuse it
  *   now?(), cacheMs?, log?
  * }
  */
-export function createIntegrationApps({ rows, master, settingsApps = () => ({}), origin = () => '', audit = null, now = () => Date.now(), cacheMs = CACHE_MS, log = console }) {
+export function createIntegrationApps({ rows, master, settingsApps = () => ({}), origin = () => '', audit = null, clever = false, now = () => Date.now(), cacheMs = CACHE_MS, log = console }) {
   let cache = null
   let pending = null
+  const hidden = hiddenProviders({ clever })
+  const shown = APP_PROVIDERS.filter((provider) => !hidden.includes(provider))
+  const editable = EDITABLE_PROVIDERS.filter((provider) => !hidden.includes(provider))
 
-  const settingsNow = () => settingsApps() || {}
+  // the settings file's apps, without a dormant provider's
+  const settingsNow = () => {
+    const out = { ...(settingsApps() || {}) }
+    for (const provider of hidden) delete out[provider]
+    return out
+  }
 
   // A stored document's secret, opened; null when there is none or it cannot be read here.
   function secretOf(doc) {
@@ -133,7 +147,7 @@ export function createIntegrationApps({ rows, master, settingsApps = () => ({}),
   function merge(settings, docs) {
     const out = { ...settings }
     for (const doc of docs) {
-      if (!EDITABLE_PROVIDERS.includes(doc?._id) || typeof doc.clientId !== 'string' || !CLIENT_TEXT.test(doc.clientId)) continue
+      if (!editable.includes(doc?._id) || typeof doc.clientId !== 'string' || !CLIENT_TEXT.test(doc.clientId)) continue
       const key = signingKeyOf(doc._id)
       const { clientSecret: settingsSecret, clientId: settingsId, [key]: settingsSigning, ...kept } = settings[doc._id] || {}
       const sameApp = settingsId === doc.clientId
@@ -181,7 +195,7 @@ export function createIntegrationApps({ rows, master, settingsApps = () => ({}),
 
   function rowOf(provider, doc, settings) {
     const fromSettings = settings[provider] || null
-    const admin = doc && typeof doc.clientId === 'string' && CLIENT_TEXT.test(doc.clientId) && EDITABLE_PROVIDERS.includes(provider)
+    const admin = doc && typeof doc.clientId === 'string' && CLIENT_TEXT.test(doc.clientId) && editable.includes(provider)
     let source = 'none'
     if (admin) source = 'admin'
     else if (fromSettings?.clientId) source = 'settings'
@@ -202,7 +216,7 @@ export function createIntegrationApps({ rows, master, settingsApps = () => ({}),
     return {
       provider,
       name: nameOf(provider),
-      editable: EDITABLE_PROVIDERS.includes(provider),
+      editable: editable.includes(provider),
       source,
       clientId: admin ? doc.clientId : fromSettings?.clientId ?? null,
       settingsClientId: fromSettings?.clientId ?? null,
@@ -237,7 +251,7 @@ export function createIntegrationApps({ rows, master, settingsApps = () => ({}),
     const settings = settingsNow()
     const docs = new Map(((await rows.all()) || []).map((doc) => [doc._id, doc]))
     return {
-      apps: APP_PROVIDERS.map((provider) => rowOf(provider, docs.get(provider), settings)),
+      apps: shown.map((provider) => rowOf(provider, docs.get(provider), settings)),
       redirectUrl: redirectUriFor(origin()),
       secretsAvailable: Boolean(master),
     }
@@ -245,7 +259,7 @@ export function createIntegrationApps({ rows, master, settingsApps = () => ({}),
 
   function checkProvider(provider) {
     if (provider === 'google') throw refuse(400, 'invalid_request', 'Google\'s app is set in the settings file (connectors.oauthApps.google, and googleDocs.web for Drive), not here.')
-    if (!EDITABLE_PROVIDERS.includes(provider)) throw refuse(404, 'not_found', `There is no integration app ${provider}.`)
+    if (!editable.includes(provider)) throw refuse(404, 'not_found', `There is no integration app ${provider}.`)
   }
 
   function checkText(value, what) {

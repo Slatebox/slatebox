@@ -7239,7 +7239,7 @@ declare namespace slatebox.rosters {
 }
 
 declare namespace slatebox.rosters {
-  /** Roster status. The school roster connections the person oversees (Clever, ClassLink, a OneRoster feed, an uploaded file): each one's status, schools, last run with its counts and error code (never anyone's details), the classroom policy, and when a disconnected one's data is deleted. @scope classes:read */
+  /** Roster status. The school roster connections the person oversees (ClassLink, a OneRoster feed, an uploaded file): each one's status, schools, last run with its counts and error code (never anyone's details), the classroom policy, and when a disconnected one's data is deleted. @scope classes:read */
   function status(input: {
     connectionId?: string;
   }): Promise<{

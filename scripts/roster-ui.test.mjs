@@ -2,13 +2,14 @@
 // pages/ClassJoin.jsx, server/roster/school-signin.mjs): class links and cards read from the
 // address, the sign-in fragment, plain words for every refusal, the IT note, the school sign-in
 // buttons only for vendors that are set up, idempotent code exchange, the state check, and no
-// Clever or ClassLink card in the integrations gallery.
+// Clever or ClassLink card in the integrations gallery. Clever is dormant (2026-12-03): hidden unless
+// settings.roster.clever.enabled; its own tests run with the switch on.
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { classLine, copyTargets, itNote, newVerifier, readClassLink, readFragment, signInProblem, startUrl, SIGNIN_PROBLEMS } from '../web/app/imports/ui/classes/school-signin.mjs'
-import { createSchoolSignIn, redirectUriOf } from '../web/app/server/roster/school-signin.mjs'
-import { setRosterVendorApps, rosterVendorApps } from '../web/app/server/roster/vendor-apps.mjs'
+import { createSchoolSignIn, redirectUriOf, schoolProviders } from '../web/app/server/roster/school-signin.mjs'
+import { cleverEnabled, isCleverEnabled, setCleverEnabled, setRosterVendorApps, rosterVendorApps } from '../web/app/server/roster/vendor-apps.mjs'
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8')
 
@@ -31,7 +32,43 @@ test('plain words, US spelling, no all-caps tokens; the IT note names every way 
   }
   assert.equal(signInProblem('unknown-code'), SIGNIN_PROBLEMS.failed)
   const note = itNote({ origin: 'https://app.example.test' })
-  for (const word of ['Clever', 'ClassLink', 'OneRoster', 'PowerSchool', 'never demographics', 'https://app.example.test/classes']) assert.ok(note.includes(word), word)
+  for (const word of ['ClassLink', 'OneRoster', 'PowerSchool', 'never demographics', 'https://app.example.test/classes']) assert.ok(note.includes(word), word)
+  assert.doesNotMatch(note, /clever/i, 'Clever is dormant: the IT note never offers it')
+})
+
+test('Clever is dormant by default: one switch, settings.roster.clever.enabled; off means no app, no button, no route', async () => {
+  assert.equal(cleverEnabled(undefined), false)
+  assert.equal(cleverEnabled({}), false)
+  assert.equal(cleverEnabled({ roster: { clever: { enabled: 'true' } } }), false, 'only true turns it on')
+  assert.equal(cleverEnabled({ roster: { clever: { enabled: true } } }), true)
+  assert.equal(isCleverEnabled(), false, 'off until the server turns it on')
+  assert.deepEqual(schoolProviders(), ['classlink'])
+  assert.deepEqual(schoolProviders({ clever: true }), ['clever', 'classlink'])
+  // credentials entered for both: Clever still never reaches the sign-in or the sync
+  setRosterVendorApps(async () => ({ clever: { clientId: 'cid', clientSecret: 'sec' }, classlink: { clientId: 'lid', clientSecret: 'lsec' } }))
+  assert.deepEqual(await rosterVendorApps(), { clever: null, classlink: { clientId: 'lid', clientSecret: 'lsec' } })
+  const flow = createSchoolSignIn({ apps: async () => ({ clever: { clientId: 'cid', clientSecret: 'sec' }, classlink: { clientId: 'lid', clientSecret: 'lsec' } }), fetch: async () => { throw new Error('no call') }, origin: () => 'https://app.example.test', sealState: (d) => JSON.stringify(d), openState: (t) => JSON.parse(t), rosters: {}, issueTicket: async () => 't' })
+  assert.deepEqual(await flow.available(), ['classlink'], 'no "Log in with Clever" button')
+  await assert.rejects(flow.start('clever'), (e) => e.status === 404 && e.code === 'not_found')
+  await assert.rejects(flow.callback('clever', { query: { code: 'c1' } }), (e) => e.status === 404 && e.code === 'not_found')
+  assert.equal(flow.openLink(JSON.stringify({ kind: 'link', who: { source: 'clever', districtId: 'd1' } })), null)
+  // the switch on
+  setCleverEnabled(true)
+  assert.deepEqual(await rosterVendorApps(), { clever: { clientId: 'cid', clientSecret: 'sec' }, classlink: { clientId: 'lid', clientSecret: 'lsec' } })
+  setCleverEnabled(false)
+  setRosterVendorApps(null)
+  // the server: the switch read once from settings, a switched-off sign-in answers 404 at its addresses, Clever Secure Sync never read
+  const meteor = read('web/app/server/roster/meteor.js')
+  assert.match(meteor, /setCleverEnabled\(cleverEnabled\(Meteor\.settings\)\)/)
+  assert.match(meteor, /if \(!offered\.includes\(provider\)\) \{\n\s+handlers\.use\(`\/oauth\/\$\{provider\}`, \(_req, res\) => \{\n\s+res\.writeHead\(404/)
+  assert.match(meteor, /clever: \(_connection, token\) => \{\n\s+if \(!isCleverEnabled\(\)\) throw problem\(404/)
+  assert.match(read('enterprise/server/meteor.js'), /clever: cleverEnabled\(Meteor\.settings\)/)
+  // no Clever in the docs or in what the Classes page and the agent tools say
+  assert.doesNotMatch(read('docs/classes.md'), /clever/i)
+  assert.doesNotMatch(read('web/app/server/actions/rosters.mjs'), /clever/i)
+  assert.doesNotMatch(read('web/app/server/actions/generated/contract.json'), /clever/i)
+  const page = read('web/app/imports/ui/pages/Classes.jsx').split('\n').filter((line) => !/^\s*\/\//.test(line)).join('\n')
+  assert.doesNotMatch(page.replace(/p === 'clever' \? 'Clever' :/, ''), /Clever/)
 })
 
 test('school sign-in: no vendor app, no button and a "not set up yet" refusal', async () => {
@@ -39,13 +76,17 @@ test('school sign-in: no vendor app, no button and a "not set up yet" refusal', 
   assert.deepEqual(await rosterVendorApps(), { clever: null, classlink: null })
   const flow = createSchoolSignIn({ apps: rosterVendorApps, fetch: async () => { throw new Error('no call') }, origin: () => 'https://app.example.test', sealState: (d) => JSON.stringify(d), openState: (t) => JSON.parse(t), rosters: {}, issueTicket: async () => 't' })
   assert.deepEqual(await flow.available(), [])
-  await assert.rejects(flow.start('clever'), /not set up/)
+  await assert.rejects(flow.start('classlink'), /not set up/)
+  setCleverEnabled(true)
+  const withClever = createSchoolSignIn({ apps: rosterVendorApps, fetch: async () => { throw new Error('no call') }, origin: () => 'https://app.example.test', sealState: (d) => JSON.stringify(d), openState: (t) => JSON.parse(t), rosters: {}, issueTicket: async () => 't', clever: true })
+  await assert.rejects(withClever.start('clever'), /not set up/)
   setRosterVendorApps(async () => ({ clever: { clientId: 'cid', clientSecret: '' }, classlink: null }))
   assert.deepEqual(await rosterVendorApps(), { clever: null, classlink: null }, 'a client id without its secret is not set up')
+  setCleverEnabled(false)
   setRosterVendorApps(null)
 })
 
-test('Clever sign-in: a button checks its state; a portal launch has none; a code works once; an existing account gets a link hand-off', async () => {
+test('Clever sign-in (its switch on): a button checks its state; a portal launch has none; a code works once; an existing account gets a link hand-off', async () => {
   let tokenCalls = 0
   const fetch = async (url, init = {}) => {
     const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
@@ -74,6 +115,7 @@ test('Clever sign-in: a button checks its state; a portal launch has none; a cod
       },
     },
     issueTicket: async (userId, binding, verifier) => `ticket-for-${userId}-${binding || verifier}`,
+    clever: true,
   })
   const started = await flow.start('clever', { binding: 'b1', next: '/classes' })
   const authorize = new URL(started.url)
@@ -107,7 +149,7 @@ test('the routes and pages are wired: /classes in the app, the join pages outsid
   assert.doesNotMatch(read('enterprise/common/integrations-overview.mjs'), /clever|classlink/i)
   // the empty state offers the three ways in, in plain words
   const page = read('web/app/imports/ui/pages/Classes.jsx')
-  for (const words of ['Connect your school (Clever, ClassLink or your SIS)', 'Upload a picture of your roster', 'Type or paste names', 'My school has authorized using Slatebox for my class.']) assert.ok(page.includes(words), words)
+  for (const words of ['Connect your school (ClassLink or your SIS)', 'Upload a picture of your roster', 'Type or paste names', 'My school has authorized using Slatebox for my class.']) assert.ok(page.includes(words), words)
 })
 
 test('Copy forward is offered only into the teacher\'s own current classes, and the page says last term is read-only', () => {

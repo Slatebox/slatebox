@@ -11,15 +11,14 @@ Slatebox Classes brings a teacher's classes into Slatebox. Each teacher has thei
 | OneRoster CSV zip (1.1 or 1.2) | A teacher (their own classes) or a district admin (the whole district) | An export from the student information system |
 | OneRoster REST feed | A district admin | The feed's address, client ID and secret (PowerSchool, Infinite Campus, Skyward, Aeries, Ed-Fi) |
 | ClassLink | The district adds Slatebox in ClassLink | The ClassLink app in Admin › AI control › Integration apps |
-| Clever | The district adds Slatebox in Clever | The Clever app in Admin › AI control › Integration apps |
 
-Until the Clever or ClassLink app is entered, no Clever or ClassLink button shows anywhere and their sign-in addresses say "not set up yet".
+Until the ClassLink app is entered, no ClassLink button shows anywhere and its sign-in address says "not set up yet".
 
 ## How students sign in
 
 - **Under 13 (or grade unknown):** a printed sign-in card with a QR code, one per student. No email. Printing again makes new cards and the old ones stop working.
 - **13 and over:** the class code or QR link, then they pick their name (once). After that, their card. Where the district allows it (Classes › School rosters › "Students 13 and over may link Google or Microsoft sign-in", or `rosters.setPolicy` `studentSignIn`), a student 13 and over may link their Google or Microsoft sign-in to their class account in Profile › Sign-in. Never under 13 (or grade unknown), never another provider, and never from a teacher's own roster (typed names, their own file): only a district roster turns it on. When the district turns it off again, the linked sign-in stops working at once.
-- **Clever and ClassLink districts:** the Clever Portal, Instant Login, "Log in with Clever", or a ClassLink LaunchPad tile. A new launch replaces whoever was signed in on the device.
+- **ClassLink districts:** "Log in with ClassLink" or a ClassLink LaunchPad tile. A new launch replaces whoever was signed in on the device.
 
 A teacher adding students under 13 without a district ticks "My school has authorized using Slatebox for my class." The tick is kept with the teacher, the time and the wording's version.
 
@@ -37,9 +36,9 @@ No payments, upgrades, Slatebox Live or pricing, anywhere:
 ## What is kept
 
 - Students: first name, last initial, grade and age band. No email, no birth date, no photo, no password.
-- Never read: demographics (birth date, sex, race, ELL, IEP), parents, guardians and contacts. `demographics.csv` is never opened; Clever contacts are dropped.
+- Never read: demographics (birth date, sex, race, ELL, IEP), parents, guardians and contacts. `demographics.csv` is never opened.
 - Class codes and sign-in cards: only a fingerprint (an HMAC).
-- OneRoster and Clever secrets: encrypted with the server's key (`SLATEBOX_KEY_ENCRYPTION_KEY`).
+- OneRoster secrets: encrypted with the server's key (`SLATEBOX_KEY_ENCRYPTION_KEY`).
 
 ## Syncs
 
@@ -53,8 +52,7 @@ Disconnecting a roster ends its students' access at once. 30 days later the swee
 
 `classes.list`, `classes.get`, `classes.create`, `classes.readPhoto`, `classes.addStudents`, `classes.removeStudent`, `classes.rotateCode`, `classes.cards`, `classes.setGroupWork`, `classes.copyForward`, `rosters.status`, `rosters.sync`, `rosters.disconnect`, `rosters.importCsv`, `rosters.setPolicy`, `rosters.setSchoolBand`, `rosters.deleteStudent`, `rosters.export`. Token scopes: `classes:read`, `classes:write`. `rosters.connectOneRoster` is in the app only, because a person pastes the feed's secret.
 
-## Setting up Clever and ClassLink (operator)
+## Setting up ClassLink (operator)
 
-1. Clever: in the Clever developer dashboard, add an app named Slatebox. Redirect URI: `https://<your server>/oauth/clever`. Ask Clever for Secure Sync scopes. Enter its client ID and secret in Admin › AI control › Integration apps › Clever.
-2. ClassLink: in the ClassLink Partner Portal, add an OAuth2 app and a roster connection. Redirect URI: `https://<your server>/oauth/classlink`. Enter its client ID and secret in Admin › AI control › Integration apps › ClassLink. The secret is also the key Slatebox lists districts with through ClassLink's OneRoster proxy; confirm that in the Partner Portal.
-3. Each vendor's addresses can be changed without code in `settings.roster.clever` and `settings.roster.classlink` (keys `authorize`, `token`, `userinfo`, `me`, `info`, `proxy`).
+1. In the ClassLink Partner Portal, add an OAuth2 app and a roster connection. Redirect URI: `https://<your server>/oauth/classlink`. Enter its client ID and secret in Admin › AI control › Integration apps › ClassLink. The secret is also the key Slatebox lists districts with through ClassLink's OneRoster proxy; confirm that in the Partner Portal.
+2. ClassLink's addresses can be changed without code in `settings.roster.classlink` (keys `authorize`, `token`, `info`, `proxy`).

@@ -16334,7 +16334,7 @@
       "name": "rosters.status",
       "id": "rosters.status",
       "title": "Roster status",
-      "summary": "The school roster connections the person oversees (Clever, ClassLink, a OneRoster feed, an uploaded file): each one's status, schools, last run with its counts and error code (never anyone's details), the classroom policy, and when a disconnected one's data is deleted.",
+      "summary": "The school roster connections the person oversees (ClassLink, a OneRoster feed, an uploaded file): each one's status, schools, last run with its counts and error code (never anyone's details), the classroom policy, and when a disconnected one's data is deleted.",
       "kind": "read",
       "readOnly": true,
       "destructive": false,
@@ -16355,11 +16355,11 @@
       "index": "rosters.status({connectionId?}): Roster status",
       "toolset": "classes",
       "types": [],
-      "dts": "declare namespace slatebox.rosters {\n  /** Roster status. The school roster connections the person oversees (Clever, ClassLink, a OneRoster feed, an uploaded file): each one's status, schools, last run with its counts and error code (never anyone's details), the classroom policy, and when a disconnected one's data is deleted. @scope classes:read */\n  function status(input: {\n    connectionId?: string;\n  }): Promise<{\n    connections: Array<{\n      connectionId: string;\n      source: string;\n      sourceLabel?: string;\n      name?: string;\n      scope?: string;\n      status: string;\n      schools?: Array<{\n        schoolId?: string;\n        name?: string;\n        [key: string]: unknown;\n      }>;\n      lastRunAt?: string | null;\n      lastError?: string | null;\n      lastRun?: Record<string, unknown> | null;\n      policy?: Record<string, unknown>;\n      retentionDays?: number;\n      disconnectedAt?: string | null;\n      deleteAfter?: string | null;\n      [key: string]: unknown;\n    }>;\n    [key: string]: unknown;\n  }>;\n}",
+      "dts": "declare namespace slatebox.rosters {\n  /** Roster status. The school roster connections the person oversees (ClassLink, a OneRoster feed, an uploaded file): each one's status, schools, last run with its counts and error code (never anyone's details), the classroom policy, and when a disconnected one's data is deleted. @scope classes:read */\n  function status(input: {\n    connectionId?: string;\n  }): Promise<{\n    connections: Array<{\n      connectionId: string;\n      source: string;\n      sourceLabel?: string;\n      name?: string;\n      scope?: string;\n      status: string;\n      schools?: Array<{\n        schoolId?: string;\n        name?: string;\n        [key: string]: unknown;\n      }>;\n      lastRunAt?: string | null;\n      lastError?: string | null;\n      lastRun?: Record<string, unknown> | null;\n      policy?: Record<string, unknown>;\n      retentionDays?: number;\n      disconnectedAt?: string | null;\n      deleteAfter?: string | null;\n      [key: string]: unknown;\n    }>;\n    [key: string]: unknown;\n  }>;\n}",
       "tool": {
         "name": "roster_status",
         "title": "School roster status",
-        "description": "The school roster connections the person oversees, with each one's last sync.\n\nRoster status. The school roster connections the person oversees (Clever, ClassLink, a OneRoster feed, an uploaded file): each one's status, schools, last run with its counts and error code (never anyone's details), the classroom policy, and when a disconnected one's data is deleted.",
+        "description": "The school roster connections the person oversees, with each one's last sync.\n\nRoster status. The school roster connections the person oversees (ClassLink, a OneRoster feed, an uploaded file): each one's status, schools, last run with its counts and error code (never anyone's details), the classroom policy, and when a disconnected one's data is deleted.",
         "inputSchema": {
           "type": "object",
           "properties": {

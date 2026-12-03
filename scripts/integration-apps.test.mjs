@@ -8,7 +8,7 @@
 import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'
 import { test } from 'node:test'
-import { APP_PROVIDERS, CACHE_MS, EDITABLE_PROVIDERS, createIntegrationApps, integrationAppActions } from '../enterprise/server/integration-apps.mjs'
+import { APP_PROVIDERS, CACHE_MS, DORMANT_PROVIDERS, EDITABLE_PROVIDERS, createIntegrationApps, hiddenProviders, integrationAppActions } from '../enterprise/server/integration-apps.mjs'
 import { connectorSettings } from '../enterprise/server/connector-settings.mjs'
 import { chooseRegistration, KNOWN_PROVIDERS } from '../enterprise/server/oauth.mjs'
 import { createVault } from '../enterprise/server/credentials.mjs'
@@ -32,12 +32,12 @@ function rowMemory() {
   }
 }
 
-function setup({ settings = {}, master = newMaster(), clock = { t: Date.parse('2026-11-26T10:00:00Z') } } = {}) {
+function setup({ settings = {}, master = newMaster(), clock = { t: Date.parse('2026-11-26T10:00:00Z') }, clever = undefined } = {}) {
   const rows = rowMemory()
   const audited = []
   const oauthApps = connectorSettings({ connectors: { oauthApps: settings } }).oauthApps
   const store = createIntegrationApps({
-    rows, master, settingsApps: () => oauthApps, origin: () => 'https://slate.example.com/', now: () => clock.t,
+    rows, master, settingsApps: () => oauthApps, origin: () => 'https://slate.example.com/', now: () => clock.t, ...(clever !== undefined && { clever }),
     audit: async (entry) => void audited.push(entry), log: { warn() {} },
   })
   return { rows, store, audited, master, clock }
@@ -58,12 +58,10 @@ test('a secret is sealed and never returned: list and set show a fingerprint, th
   assert.ok(!JSON.stringify(audited).includes(SECRET), 'nor does the audit trail')
   assert.equal(listed.redirectUrl, 'https://slate.example.com/connectors/oauth/callback')
   assert.equal(listed.secretsAvailable, true)
-  assert.deepEqual(listed.apps.map((a) => a.provider), [...Object.keys(KNOWN_PROVIDERS), 'slack', 'linear', 'miro', 'vanta', 'canva', 'thoropass', 'clever', 'classlink'], 'one row per known provider, then the native apps (Slack, Linear, Miro, Vanta, Canva, Thoropass, and Clever and ClassLink for Slatebox Classes)')
-  // Clever and ClassLink each have a sign-in address of their own to register with the vendor
-  assert.equal(listed.apps.find((a) => a.provider === 'clever').redirectUrl, 'https://slate.example.com/oauth/clever')
+  assert.deepEqual(listed.apps.map((a) => a.provider), [...Object.keys(KNOWN_PROVIDERS), 'slack', 'linear', 'miro', 'vanta', 'canva', 'thoropass', 'classlink'], 'one row per known provider, then the native apps (Slack, Linear, Miro, Vanta, Canva, Thoropass, and ClassLink for Slatebox Classes); Clever is dormant')
+  // ClassLink has a sign-in address of its own to register with the vendor
   assert.equal(listed.apps.find((a) => a.provider === 'classlink').redirectUrl, 'https://slate.example.com/oauth/classlink')
-  assert.equal(listed.apps.find((a) => a.provider === 'clever').source, 'none', 'not set up until an admin enters it')
-  assert.deepEqual(APP_PROVIDERS, listed.apps.map((a) => a.provider))
+  assert.deepEqual(APP_PROVIDERS.filter((p) => p !== 'clever'), listed.apps.map((a) => a.provider))
   assert.equal(listed.apps.find((a) => a.provider === 'google').editable, false, 'Google is shown read-only')
   for (const app of listed.apps) assert.ok(app.console?.url?.startsWith('https://'), `${app.provider} links to its vendor console`)
   // the connectors get the opened secret
@@ -425,4 +423,24 @@ test('the new-client-id warning renders inside the card that owns its state, not
   }
   assert.match(row, /\{replacing && \(/)
   assert.ok(row.indexOf('{replacing && (') < row.indexOf('<ReasonDialog'), 'the warning sits in the AppRow render')
+})
+
+test('Clever is dormant by default: no row, no app even with credentials, set and clear refuse it; its switch brings it back', async () => {
+  assert.deepEqual([...DORMANT_PROVIDERS], ['clever'])
+  assert.deepEqual(hiddenProviders(), ['clever'])
+  assert.deepEqual(hiddenProviders({ clever: true }), [])
+  const off = setup({ settings: { clever: { clientId: 'clever-settings-id', clientSecret: 'clever-settings-secret' } } })
+  off.rows.docs.set('clever', { _id: 'clever', clientId: 'clever-admin-id', secret: null })
+  const listed = await off.store.list()
+  assert.ok(!listed.apps.some((a) => a.provider === 'clever'), 'no Clever row in Admin › Integration apps')
+  assert.equal((await off.store.apps()).clever, undefined, 'no Clever app reaches the routes, even with credentials in settings and admin')
+  await assert.rejects(off.store.set({ actor: ADMIN, provider: 'clever', clientId: 'cid', clientSecret: 'sec' }), (e) => e.status === 404)
+  await assert.rejects(off.store.clear({ actor: ADMIN, provider: 'clever' }), (e) => e.status === 404)
+  // the switch on (settings.roster.clever.enabled): the row, its sign-in address and the app come back
+  const on = setup({ clever: true, settings: { clever: { clientId: 'clever-settings-id', clientSecret: 'clever-settings-secret' } } })
+  const row = (await on.store.list()).apps.find((a) => a.provider === 'clever')
+  assert.equal(row.redirectUrl, 'https://slate.example.com/oauth/clever')
+  assert.equal(row.source, 'settings')
+  assert.equal((await on.store.apps()).clever.clientSecret, 'clever-settings-secret')
+  assert.deepEqual(APP_PROVIDERS, (await on.store.list()).apps.map((a) => a.provider))
 })

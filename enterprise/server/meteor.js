@@ -71,7 +71,7 @@ import { fetchPublicImage } from '/server/common/safe-fetch.mjs'
 import { createVantaService, vantaOnlyFetch } from './vanta/vanta.mjs'
 import { audit as activityLog } from '/server/audit/recorder.mjs'
 import { agentPolicyRefusal } from '/server/agent-policy/hooks.mjs'
-import { setRosterVendorApps } from '/server/roster/vendor-apps.mjs'
+import { cleverEnabled, setRosterVendorApps } from '/server/roster/vendor-apps.mjs'
 import { INVITE_CARDS, NATIVE_CARDS } from '../common/gallery.mjs'
 import { miroCallbackRefusal } from '../common/miro-words.mjs'
 import { randomBytes } from 'node:crypto'
@@ -478,6 +478,8 @@ export function startConnectors({ via = null, isUnlocked = () => true } = {}) {
     // Canva's integration may also come from the environment (SLATEBOX_CANVA_CLIENT_ID and _SECRET): docs/canva.md.
     settingsApps: () => withCanvaEnv(settings.oauthApps, process.env),
     origin: appOrigin,
+    // Clever is dormant: no row unless settings.roster.clever.enabled
+    clever: cleverEnabled(Meteor.settings),
     audit: (entry) => {
       console.log('[connectors]', JSON.stringify({ kind: entry.action, provider: entry.target.id, by: entry.actor?.userId ?? null, at: new Date().toISOString() }))
       return deps.aiControlStore?.record(entry)

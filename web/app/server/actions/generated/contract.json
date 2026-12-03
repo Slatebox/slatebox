@@ -21813,7 +21813,7 @@
     {
       "id": "rosters.status",
       "title": "Roster status",
-      "description": "The school roster connections the person oversees (Clever, ClassLink, a OneRoster feed, an uploaded file): each one's status, schools, last run with its counts and error code (never anyone's details), the classroom policy, and when a disconnected one's data is deleted.",
+      "description": "The school roster connections the person oversees (ClassLink, a OneRoster feed, an uploaded file): each one's status, schools, last run with its counts and error code (never anyone's details), the classroom policy, and when a disconnected one's data is deleted.",
       "action": "rosters.status",
       "toolset": "classes",
       "readOnly": true,

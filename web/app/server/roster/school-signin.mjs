@@ -24,6 +24,8 @@ import { cleverSignInOf, CLEVER_API } from './clever.mjs'
 import { classlinkAuthorizeUrl, classlinkFinishSignIn, CLASSLINK_ENDPOINTS } from './classlink.mjs'
 
 export const SCHOOL_PROVIDERS = Object.freeze(['clever', 'classlink'])
+/** The school sign-ins this server can offer: ClassLink, and Clever only when its switch is on. */
+export const schoolProviders = ({ clever = false } = {}) => SCHOOL_PROVIDERS.filter((provider) => provider !== 'clever' || clever === true)
 export const CALLBACK_PATHS = Object.freeze({ clever: '/oauth/clever', classlink: '/oauth/classlink' })
 // Clever's OIDC endpoints (clever.com/.well-known/openid-configuration); settings.roster.clever may override.
 export const CLEVER_ENDPOINTS = Object.freeze({
@@ -75,9 +77,12 @@ export async function cleverFinishSignIn({ code, clientId, clientSecret, redirec
  *   sealState(data) → cookie text, openState(text) → data | null     (sso/oidc.mjs, the server's key)
  *   rosters                       the roster service (signInRostered)
  *   issueTicket(userId, binding)  a one-time sign-in ticket (sso/tickets.mjs)
+ *   clever                        Clever's switch (vendor-apps.mjs cleverEnabled), off by default: while
+ *                                 off, Clever is no sign-in at all (not offered, its routes not found)
  */
-export function createSchoolSignIn({ apps, fetch, now = () => Date.now(), origin, endpoints = {}, sealState, openState, rosters, issueTicket }) {
+export function createSchoolSignIn({ apps, fetch, now = () => Date.now(), origin, endpoints = {}, sealState, openState, rosters, issueTicket, clever = false }) {
   const usedCodes = new Map()
+  const providers = schoolProviders({ clever })
   const appOf = async (provider) => {
     const app = ((await apps()) || {})[provider]
     return app?.clientId && app?.clientSecret ? app : null
@@ -86,13 +91,13 @@ export function createSchoolSignIn({ apps, fetch, now = () => Date.now(), origin
   /** Which providers are set up (the sign-in page shows only their buttons). */
   async function available() {
     const out = []
-    for (const provider of SCHOOL_PROVIDERS) if (await appOf(provider)) out.push(provider)
+    for (const provider of providers) if (await appOf(provider)) out.push(provider)
     return out
   }
 
   /** A button press: → { url, cookie } (the cookie holds the sealed state). */
   async function start(provider, { binding = null, next = '/classes' } = {}) {
-    if (!SCHOOL_PROVIDERS.includes(provider)) throw new RosterError(404, 'not_found', 'No such school sign-in.')
+    if (!providers.includes(provider)) throw new RosterError(404, 'not_found', 'No such school sign-in.')
     const app = await appOf(provider)
     if (!app) throw new RosterError(422, 'not_set_up', `${provider === 'clever' ? 'Clever' : 'ClassLink'} sign-in is not set up on this server yet.`)
     const state = randomBytes(18).toString('base64url')
@@ -107,7 +112,7 @@ export function createSchoolSignIn({ apps, fetch, now = () => Date.now(), origin
    *   cookie  the sealed state cookie, when a button started it
    */
   async function callback(provider, { query = {}, cookie = null } = {}) {
-    if (!SCHOOL_PROVIDERS.includes(provider)) throw new RosterError(404, 'not_found', 'No such school sign-in.')
+    if (!providers.includes(provider)) throw new RosterError(404, 'not_found', 'No such school sign-in.')
     const app = await appOf(provider)
     if (!app) throw new RosterError(422, 'not_set_up', 'This school sign-in is not set up on this server yet.')
     if (typeof query.error === 'string') throw new RosterError(400, 'vendor_refused', 'The sign-in was cancelled. Try again from your school portal.')
@@ -146,7 +151,7 @@ export function createSchoolSignIn({ apps, fetch, now = () => Date.now(), origin
   /** The roster identity a link hand-off names (sealed by callback; openState refuses an old one), or null. */
   function openLink(sealed) {
     const data = typeof sealed === 'string' && sealed.length <= 4096 ? openState(sealed) : null
-    return data?.kind === 'link' && data.who && SCHOOL_PROVIDERS.includes(data.who.source) ? data.who : null
+    return data?.kind === 'link' && data.who && providers.includes(data.who.source) ? data.who : null
   }
 
   return { available, start, callback, openLink }

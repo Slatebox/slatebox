@@ -453,7 +453,7 @@ export default function Classes() {
           <Typography variant="h6">Add your first class</Typography>
           <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>Bring your roster in the way that suits you. Students under 13 sign in with printed cards, no email needed.</Typography>
           <Box sx={{ display: 'flex', gap: 1, justifyContent: 'center', flexWrap: 'wrap' }}>
-            <Button variant="outlined" onClick={() => setConnecting(true)}>Connect your school (Clever, ClassLink or your SIS)</Button>
+            <Button variant="outlined" onClick={() => setConnecting(true)}>Connect your school (ClassLink or your SIS)</Button>
             <Button variant="outlined" onClick={() => setAdding(true)}>Upload a picture of your roster</Button>
             <Button variant="outlined" onClick={() => setAdding(true)}>Type or paste names</Button>
           </Box>

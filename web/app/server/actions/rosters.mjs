@@ -206,7 +206,7 @@ export const rostersStatus = defineAction({
   ...read,
   id: 'rosters.status',
   title: 'Roster status',
-  description: 'The school roster connections the person oversees (Clever, ClassLink, a OneRoster feed, an uploaded file): each one\'s status, schools, last run with its counts and error code (never anyone\'s details), the classroom policy, and when a disconnected one\'s data is deleted.',
+  description: 'The school roster connections the person oversees (ClassLink, a OneRoster feed, an uploaded file): each one\'s status, schools, last run with its counts and error code (never anyone\'s details), the classroom policy, and when a disconnected one\'s data is deleted.',
   mounts: { ddp: true, http: { method: 'GET', path: '/rosters', operationId: 'getRosterStatus' } },
   input: { type: 'object', properties: { connectionId: id }, additionalProperties: false },
   output: { type: 'object', properties: { connections: { type: 'array', items: connectionOut } }, required: ['connections'] },

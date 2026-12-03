@@ -41,13 +41,15 @@ import { createCleverClient } from './clever.mjs'
 import { createClassLinkProxy } from './classlink.mjs'
 import { PHOTO_FEATURE, photoDraft, photoRequest } from './photo.mjs'
 import { createJoinLimiter } from './class-codes.mjs'
-import { createSchoolSignIn, SCHOOL_PROVIDERS } from './school-signin.mjs'
-import { rosterVendorApps } from './vendor-apps.mjs'
+import { createSchoolSignIn, SCHOOL_PROVIDERS, schoolProviders } from './school-signin.mjs'
+import { cleverEnabled, isCleverEnabled, rosterVendorApps, setCleverEnabled } from './vendor-apps.mjs'
 import { DAY_MS } from './model.mjs'
 
 const db = () => MongoInternals.defaultRemoteCollectionDriver().mongo.db
 const collection = (name) => db().collection(name)
 const settings = () => Meteor.settings.roster || {}
+// Clever is dormant unless settings.roster.clever.enabled is true (vendor-apps.mjs): no button, no route, no sync
+setCleverEnabled(cleverEnabled(Meteor.settings))
 const origin = () => String(Meteor.settings.public?.baseUrl || Meteor.absoluteUrl()).replace(/\/$/, '')
 const master = loadMasterKey()
 const derive = (info) => (master ? Buffer.from(hkdfSync('sha256', master.key, Buffer.from('slatebox-classes'), Buffer.from(info), 32)) : null)
@@ -131,7 +133,10 @@ async function readPhoto(principal, bytes) {
 const readers = {
   csv: (bytes) => readOneRosterZip(bytes),
   oneroster: (connection, secret) => createOneRosterClient({ ...connection.credentials, clientSecret: secret, fetch: rosterFetch }),
-  clever: (_connection, token) => createCleverClient({ token, fetch: rosterFetch }),
+  clever: (_connection, token) => {
+    if (!isCleverEnabled()) throw problem(404, 'not_set_up', 'This roster source is not set up on this server.')
+    return createCleverClient({ token, fetch: rosterFetch })
+  },
   classlink: (connection) => ({
     async read() {
       const app = (await rosterVendorApps()).classlink
@@ -218,7 +223,8 @@ export const schoolSignIn = createSchoolSignIn({
   apps: rosterVendorApps,
   fetch: rosterFetch,
   origin,
-  endpoints: { clever: settings().clever || {}, classlink: settings().classlink || {} },
+  endpoints: { clever: (({ enabled, ...rest }) => rest)(settings().clever || {}), classlink: settings().classlink || {} },
+  clever: isCleverEnabled(),
   sealState: (data) => sealState(stateKey, data),
   openState: (text) => openState(stateKey, text),
   rosters,
@@ -235,7 +241,16 @@ function redirect(res, location, cookie) {
 }
 
 const handlers = WebApp.handlers || WebApp.connectHandlers
+const offered = schoolProviders({ clever: isCleverEnabled() })
 for (const provider of SCHOOL_PROVIDERS) {
+  // a school sign-in switched off (Clever, dormant): its addresses are not found, set up or not
+  if (!offered.includes(provider)) {
+    handlers.use(`/oauth/${provider}`, (_req, res) => {
+      res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' })
+      res.end('Not found')
+    })
+    continue
+  }
   handlers.use(`/oauth/${provider}/start`, async (req, res) => {
     const params = new URL(req.url, 'http://x').searchParams
     try {
