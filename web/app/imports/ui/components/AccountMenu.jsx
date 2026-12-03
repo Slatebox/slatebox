@@ -24,7 +24,8 @@ import { proPriceWords } from '../../api/pro/prices.mjs'
 import { usePaySheet } from './billing/pay/PaySheetHost'
 import { useProOffer } from './billing/pay/useProOffer'
 import { paymentsHere } from './billing/pay/pay-env'
-import { menuProItem } from './billing/pay/menu-pro.mjs'
+import { menuProItem, menuProMoment } from './billing/pay/menu-pro.mjs'
+import { reportPrompt } from './billing/report-prompt'
 import SocialSignIn from '../social/SocialSignIn'
 import { TeamsMenuSection, multiTeamHere } from './teams/TeamSwitcher'
 
@@ -101,6 +102,10 @@ export default function AccountMenu({ sheet = false }) {
   if (!user) return null
   const guest = isGuest
   const pro = menuProItem({ here: paymentsHere(), metered: metered(), guest, summary, offer, priceLabel: proPriceWords('month').label })
+  // The paid funnel (growth tick 21): the menu open with its Get Slatebox Pro row is shown (once a page load), the row chosen clicked.
+  const proMoment = menuProMoment(pro)
+  const menuOpen = Boolean(anchorEl)
+  React.useEffect(() => { if (menuOpen && proMoment) reportPrompt(proMoment, 'shown') }, [menuOpen, proMoment])
   const dark = (mode === 'system' ? systemMode : mode) === 'dark'
   const close = () => setAnchorEl(null)
   const go = (action) => () => { close(); action() }
@@ -134,7 +139,7 @@ export default function AccountMenu({ sheet = false }) {
       {guest && <MenuItem onClick={go(() => setLeaving(true))}>
         <ListItemIcon><Login fontSize="small" /></ListItemIcon><ListItemText>Sign in</ListItemText>
       </MenuItem>}
-      {pro && <MenuItem onClick={go(() => paySheet.open({ action: pro.action, from: 'profile', surface: 'menu' }))} onPointerEnter={paySheet.prefetch} data-account-pro={pro.action}>
+      {pro && <MenuItem onClick={go(() => { if (proMoment) reportPrompt(proMoment, 'clicked', 'pro'); paySheet.open({ action: pro.action, from: 'profile', surface: 'menu' }) })} onPointerEnter={paySheet.prefetch} data-account-pro={pro.action}>
         <ListItemIcon><AutoAwesome fontSize="small" /></ListItemIcon>
         <ListItemText primary={pro.label} secondary={pro.hint} secondaryTypographyProps={{ sx: { whiteSpace: 'normal' } }} />
       </MenuItem>}

@@ -79,13 +79,18 @@ test('the moments, their offers and their kinds: side steps beside the funnel, n
   assert.deepEqual([promptStep('shown'), promptStep('clicked', 'app'), promptStep('shown', 'agent'), promptStep('clicked', 'agent'), promptStep('converted', 'agent')],
     ['prompt-shown', 'prompt-clicked', 'prompt-agent-shown', 'prompt-agent-clicked', 'prompt-converted'])
   for (const step of PROMPT_STEPS) assert.ok(SIDE_STEPS.includes(step), step)
-  assert.deepEqual(PROMPT_MOMENTS, ['agent-limit', 'business-sso', 'business-scim', 'business-log', 'business-live', 'save-after-keep'])
+  assert.deepEqual(PROMPT_MOMENTS, ['agent-limit', 'business-sso', 'business-scim', 'business-log', 'business-live', 'save-after-keep', 'menu-pro'])
   assert.deepEqual(MOMENT_OFFERS['agent-limit'], ['sign-up', 'verify', 'pro', 'topup', 'own-key'])
   for (const moment of ['business-sso', 'business-scim', 'business-log']) assert.deepEqual(MOMENT_OFFERS[moment], ['business'])
   assert.deepEqual(MOMENT_OFFERS['business-live'], ['business', 'pro'])
   // growth tick 24: a guest kept an agent change and the save nudge asked; its one offer is saving (sign-up)
   assert.deepEqual(MOMENT_OFFERS['save-after-keep'], ['sign-up'])
   assert.equal(promptKind('save-after-keep', 'pro'), null)
+  // growth tick 21: the account menu opened with its Get Slatebox Pro row; its one offer is Pro
+  assert.deepEqual(MOMENT_OFFERS['menu-pro'], ['pro'])
+  assert.equal(promptKind('menu-pro', 'pro'), 'menu-pro.pro')
+  assert.equal(promptKind('menu-pro', 'business'), null)
+  assert.equal(promptKind('menu-pro', 'sign-up'), null)
   for (const offers of Object.values(MOMENT_OFFERS)) for (const offer of offers) assert.ok(PROMPT_OFFERS.includes(offer))
   assert.equal(promptKind('agent-limit'), 'agent-limit')
   assert.equal(promptKind('agent-limit', 'pro'), 'agent-limit.pro')
@@ -473,4 +478,20 @@ test('save-after-keep: a guest shown the save nudge after a Keep, the click, and
   const probeEvents = [...stores.events.rows.values()].filter((r) => r.step === 'prompt-shown' && r.kind === 'save-after-keep')
   assert.deepEqual(probeEvents.map((r) => r.probe === true).sort(), [false, true])
   assert.equal(count('prompt-shown', 'save-after-keep'), 1, 'the probe is not in the day rows')
+})
+
+test('menu-pro (growth tick 21): the account menu\'s Get Slatebox Pro row shown, chosen, and a Pro payment that converts it', async () => {
+  const states = { m21: { slate: true, share: false, invite: false, paid: {} } }
+  const { funnel, count, clock } = setup({ accounts: { m21: member() }, states })
+  await funnel.visit({ userId: 'm21', input: { source: 'direct', first: true } })
+  assert.equal(await funnel.prompt({ userId: 'm21', moment: 'menu-pro', stage: 'shown' }), true)
+  assert.equal(await funnel.prompt({ userId: 'm21', moment: 'menu-pro', stage: 'shown' }), false, 'once per account')
+  assert.equal(await funnel.prompt({ userId: 'm21', moment: 'menu-pro', stage: 'clicked', offer: 'business' }), false, 'not an offer it makes')
+  assert.equal(await funnel.prompt({ userId: 'm21', moment: 'menu-pro', stage: 'clicked', offer: 'pro' }), true)
+  assert.equal(count('prompt-shown', 'menu-pro'), 1)
+  assert.equal(count('prompt-clicked', 'menu-pro.pro'), 1)
+  clock.at += DAY
+  states.m21 = { ...states.m21, paid: { pro: true } }
+  await funnel.visit({ userId: 'm21', input: { source: 'direct' } })
+  assert.equal(count('prompt-converted', 'menu-pro.pro'), 1)
 })

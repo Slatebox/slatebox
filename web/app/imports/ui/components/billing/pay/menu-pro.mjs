@@ -26,3 +26,9 @@ export function menuProItem({ here = false, metered = false, guest = false, summ
   if (summary.proAvailable !== true) return null
   return { action: 'pro', label: 'Get Slatebox Pro', hint: hint(summary.credits) }
 }
+
+// The paid funnel's moment for the row (imports/api/common/growth.mjs PROMPT_MOMENTS, growth tick 21): the menu opened with
+// "Get Slatebox Pro" in it is shown, the row chosen is clicked (offer pro). Only that row: "Your Pro" or no row is null.
+export const MENU_PRO_MOMENT = 'menu-pro'
+/** item: menuProItem's answer → 'menu-pro' | null */
+export const menuProMoment = item => (item?.action === 'pro' ? MENU_PRO_MOMENT : null)

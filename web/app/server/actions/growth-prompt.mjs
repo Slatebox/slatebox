@@ -32,7 +32,8 @@ async function refusal(principal, input, deps) {
   if (input.via === 'agent' && (input.moment !== 'agent-limit' || input.stage !== 'clicked')) {
     throw problem(400, 'invalid_input', 'via agent is a click on a link an agent handed on, for agent-limit only.')
   }
-  if (input.moment === 'agent-limit') return
+  // the free agent requests, and the account menu's Get Slatebox Pro row: a guest's and a member's alike
+  if (input.moment === 'agent-limit' || input.moment === 'menu-pro') return
   if (GUEST_ONLY.has(input.moment)) {
     if (principal.kind !== 'guest') throw problem(403, 'forbidden', SAVED_ALREADY)
     return
@@ -48,7 +49,7 @@ const growthPrompt = defineAction({
   id: 'growth.prompt',
   title: 'Report a next-step offer',
   description:
-    'The page says that the person was shown one of Slatebox\'s next-step offers, or chose one, so Slatebox can tell which offers help. moment agent-limit: the day\'s agent allowance ran out. business-sso, business-scim, business-log: a team opened single sign-on, SCIM or the activity log, which come with Slatebox Business on Slatebox Cloud. business-live: listening to a call, which comes with Pro or Business there. save-after-keep: a guest kept an agent change and was asked to save their work (guests only). stage shown or clicked; clicked names the offer. via agent: the person opened one of the next-step links an agent passed on. Counted once per person per moment, first-party, and only on Slatebox Cloud: on a self-hosted server, or for someone who asked not to be tracked, nothing is kept and counted is false. Team moments need a team; Business and Live moments need a saved account.',
+    'The page says that the person was shown one of Slatebox\'s next-step offers, or chose one, so Slatebox can tell which offers help. moment agent-limit: the day\'s agent allowance ran out. business-sso, business-scim, business-log: a team opened single sign-on, SCIM or the activity log, which come with Slatebox Business on Slatebox Cloud. business-live: listening to a call, which comes with Pro or Business there. save-after-keep: a guest kept an agent change and was asked to save their work (guests only). menu-pro: the account menu opened with its Get Slatebox Pro row (a guest or a member). stage shown or clicked; clicked names the offer. via agent: the person opened one of the next-step links an agent passed on. Counted once per person per moment, first-party, and only on Slatebox Cloud: on a self-hosted server, or for someone who asked not to be tracked, nothing is kept and counted is false. Team moments need a team; Business and Live moments need a saved account.',
   toolset: 'funnel',
   kind: 'write',
   changesNoSlate: true,
@@ -60,9 +61,9 @@ const growthPrompt = defineAction({
   input: {
     type: 'object',
     properties: {
-      moment: { type: 'string', enum: [...PROMPT_MOMENTS], description: 'Which offer: agent-limit, business-sso, business-scim, business-log, business-live or save-after-keep.' },
+      moment: { type: 'string', enum: [...PROMPT_MOMENTS], description: 'Which offer: agent-limit, business-sso, business-scim, business-log, business-live, save-after-keep or menu-pro.' },
       stage: { type: 'string', enum: ['shown', 'clicked'], description: 'shown: the person saw it. clicked: they chose an offer (name it).' },
-      offer: { type: 'string', enum: [...PROMPT_OFFERS], description: 'With clicked: sign-up, verify, pro, topup or own-key (agent-limit); business (the Business moments); pro (business-live); sign-up (save-after-keep).' },
+      offer: { type: 'string', enum: [...PROMPT_OFFERS], description: 'With clicked: sign-up, verify, pro, topup or own-key (agent-limit); business (the Business moments); pro (business-live, menu-pro); sign-up (save-after-keep).' },
       via: { type: 'string', enum: [...PROMPT_VIAS], description: 'app (default): the page\'s own notice or button. agent: a next-step link an agent passed on, opened by the person.' },
     },
     required: ['moment', 'stage'],

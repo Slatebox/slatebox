@@ -5,6 +5,7 @@ import { menuProItem } from '../web/app/imports/ui/components/billing/pay/menu-p
 import { proBrings, sheetHeader, BUSINESS_BRINGS, LIVE_BRINGS, businessBrings, liveIncluded } from '../web/app/imports/ui/components/billing/pay/pay-copy.mjs'
 import { proPriceWords } from '../web/app/imports/api/pro/prices.mjs'
 import { proCreditsInWords } from '../web/app/server/metering/policy.mjs'
+import { menuProMoment } from '../web/app/imports/ui/components/billing/pay/menu-pro.mjs'
 
 // The paid upgrade moments (audit 2026-12-02, prod + test walks): Listen to a call offers the pay sheet where Pro is sold,
 // a guest's Pro sheet says what Pro brings, the account menu reaches Pro in one click, and the sheet says "agent".
@@ -71,6 +72,22 @@ test('account menu: one click to Pro on Cloud, with the price and what it brings
   // Pro already on, or its card to fix: Your Pro (never a second purchase)
   assert.deepEqual(menuProItem({ here: true, metered: true, summary: { ...summary, proState: { active: true } } }), { action: 'manage', label: 'Your Pro', hint: null })
   assert.equal(menuProItem({ here: true, metered: true, summary: { ...summary, proState: { pastDue: true } } }).action, 'manage')
+})
+
+test('account menu (growth tick 21): only the Get Slatebox Pro row is counted, shown when the menu opens with it, clicked when chosen', () => {
+  const summary = { metered: true, proAvailable: true, proState: null, credits }
+  assert.equal(menuProMoment(menuProItem({ here: true, metered: true, summary, priceLabel: PRICE })), 'menu-pro')
+  assert.equal(menuProMoment(menuProItem({ here: true, metered: true, guest: true, offer: { credits }, priceLabel: PRICE })), 'menu-pro')
+  // Your Pro, no row (self-host, Pro not sold here such as a verified educator, summary unread): nothing counted
+  assert.equal(menuProMoment(menuProItem({ here: true, metered: true, summary: { ...summary, proState: { active: true } } })), null)
+  assert.equal(menuProMoment(menuProItem({ here: true, metered: true, summary: { ...summary, proAvailable: false } })), null)
+  assert.equal(menuProMoment(menuProItem({ here: false, metered: true, summary, priceLabel: PRICE })), null)
+  assert.equal(menuProMoment(menuProItem({ here: true, metered: true, summary: null })), null)
+  assert.equal(menuProMoment(null), null)
+  const menu = app('imports/ui/components/AccountMenu.jsx')
+  assert.match(menu, /const proMoment = menuProMoment\(pro\)/)
+  assert.match(menu, /React\.useEffect\(\(\) => \{ if \(menuOpen && proMoment\) reportPrompt\(proMoment, 'shown'\) \}, \[menuOpen, proMoment\]\)/)
+  assert.match(menu, /if \(proMoment\) reportPrompt\(proMoment, 'clicked', 'pro'\); paySheet\.open\(\{ action: pro\.action, from: 'profile', surface: 'menu' \}\)/)
 })
 
 test('account menu: no Pro row on self-host, where Pro is not sold, or before the summary is read', () => {

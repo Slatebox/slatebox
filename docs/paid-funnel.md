@@ -17,6 +17,7 @@ counted there.
 | `business-log` | The same, for the activity log | The same. |
 | `business-live` | Listening to a call (Slatebox Live) without Pro or Business | **Get Slatebox Business** for a team owner or admin, **Get Slatebox Pro credits** for anyone else (or talk to us about either). Counted only when there is one of these to click. |
 | `save-after-keep` | A guest presses **Keep changes** on an agent change on their own slate (growth tick 24) | The save nudge asks right then, once per slate and never for a member, on a phone or over the conversation: **Save your work** (free), with what saving brings a day as the meter says it (13 agent requests instead of a guest's 10 by default). Guests only; its one offer is `sign-up`, converted by the account's signup. |
+| `menu-pro` | The account menu opens with its **Get Slatebox Pro** row (growth tick 21), for a guest or a member | The row itself: **Get Slatebox Pro** with the monthly price and what it brings, one click to the pay sheet (surface `menu`). Not counted for **Your Pro**, or where there is no row (Pro not sold here, a verified educator, a summary not read yet). Its one offer is `pro`. |
 
 The free allowance's words stay honest: the chat says what was free and that it comes back tomorrow, then the buttons.
 It never says the request "needs Pro". The words are in [free-agent-allowance.md](free-agent-allowance.md).
