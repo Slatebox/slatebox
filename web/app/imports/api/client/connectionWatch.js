@@ -15,7 +15,7 @@ import { Tracker } from 'meteor/tracker'
 import CONSTANTS from '../common/constants'
 import {
   connectionNotice, probeReach, afterReconnect, disconnectCause, RETRY,
-  PROBE_EVERY_MS, SAVED_SHOW_MS, COLLAB_WAIT_MS, QUIET_MS, OFFLINE_AFTER_MS,
+  PROBE_EVERY_MS, SAVED_SHOW_MS, COLLAB_WAIT_MS, QUIET_MS,
 } from '../common/connection-notice.mjs'
 
 const now = () => Date.now()
@@ -42,9 +42,6 @@ let viewTimer = null
 let probeTimer = null
 let afterTimer = null
 let started = false
-// when the browser last said it has no network (its 'offline' event), while it still says so
-let offlineAt = null
-let offlineTimer = null
 
 function publish() {
   const next = { kind: state.view.kind, tryNow: state.view.tryNow, after: state.after }
@@ -75,7 +72,6 @@ function recompute() {
   state.view = view
   if (episode && view.kind !== 'none') {
     episode.shown = true
-    if (!hidden()) episode.seenInView = true
     if (SEVERITY[view.kind] > SEVERITY[episode.notice ?? 'none']) episode.notice = view.kind
   }
   if (view.recheckIn != null) viewTimer = setTimeout(recompute, view.recheckIn)
@@ -123,9 +119,7 @@ function statusChanged(status) {
   if (state.episode) state.episode.retries = Math.max(state.episode.retries, status.retryCount ?? 0)
   if (was && !state.connected) {
     // a new disconnect
-    // with no network since earlier (the socket was dropped for it, wentOffline), "offline" is due already
-    const since = onLine() === false && offlineAt != null ? Math.min(now(), offlineAt) : now()
-    state.episode = { started: now(), since, retries: 0, shown: false, notice: 'none', sawOffline: onLine() === false,
+    state.episode = { started: now(), since: now(), retries: 0, shown: false, notice: 'none', sawOffline: onLine() === false,
       hidden: hidden(), slept: false, sawUnreachable: false, edited: state.pendingSaves > 0 }
     state.probe = null
     clearTimeout(afterTimer)
@@ -157,35 +151,11 @@ function tryNow() {
   if (!Meteor.status().connected && Meteor.status().status !== 'offline') Meteor.reconnect()
 }
 
-// Back in view (a background tab, a laptop that woke) or back online: try at once. Its quiet time starts
-// again only when no notice has been seen yet, so a chip the person is looking at never blinks out and
-// back (review 2026-12-02: a click into the window hid "Reconnecting…" for 5 s, then showed it again).
 function backInView() {
   if (state.connected) return
-  if (state.episode && !state.episode.seenInView) state.episode.since = Math.max(state.episode.since, now())
+  if (state.episode) state.episode.since = Math.max(state.episode.since, now())
   tryNow()
   recompute()
-}
-
-// The browser says it has no network. Meteor keeps the socket it had until its heartbeat runs out (17.5 s
-// + 15 s), so the page would say nothing for half a minute: after OFFLINE_AFTER_MS (a network switch is
-// quicker), drop the socket so the page says "You are offline" at once. Saves made meanwhile wait in
-// Meteor's queue either way and are sent on the connection that comes back.
-function wentOffline() {
-  offlineAt = now()
-  clearTimeout(offlineTimer)
-  offlineTimer = setTimeout(() => {
-    offlineTimer = null
-    if (onLine() === false && Meteor.status().connected) Meteor.reconnect({ _force: true })
-  }, OFFLINE_AFTER_MS)
-  recompute()
-}
-
-function cameOnline() {
-  offlineAt = null
-  clearTimeout(offlineTimer); offlineTimer = null
-  if (state.episode) state.episode.seenInView = false // offline to "Reconnecting…": a quiet moment first
-  backInView()
 }
 
 // Timers that stall for a long time: the laptop slept (or the browser froze the tab).
@@ -217,10 +187,9 @@ export function startConnectionWatch() {
     if (hidden()) { if (state.episode) state.episode.hidden = true; return }
     backInView()
   })
-  // focus only tries at once: the page was in view already, its quiet time is not restarted
-  window.addEventListener('focus', () => { if (!state.connected) { tryNow(); recompute() } })
-  window.addEventListener('online', cameOnline)
-  window.addEventListener('offline', wentOffline)
+  window.addEventListener('focus', backInView)
+  window.addEventListener('online', () => { backInView() })
+  window.addEventListener('offline', () => recompute())
   setInterval(tick, 5000)
 }
 
