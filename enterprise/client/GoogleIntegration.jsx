@@ -19,6 +19,7 @@ import IntegrationLogo from './IntegrationLogo'
 import ExportCard from '/imports/ui/components/slate/ExportCard.jsx'
 import { currentSlate, globalMessage } from '/imports/ui/jotai/atoms'
 import { enterpriseSlots } from '/imports/api/client/enterprise-slots.mjs'
+import { openExportWindow } from '/imports/api/client/exportWindow.mjs'
 import { connectGoogle, pickFiles, preloadGoogle } from './google'
 
 const errorText = (error) => {
@@ -113,12 +114,11 @@ function useGoogleAction() {
   const say = (text, line2, severity = 'info') => setMessage({ visible: true, text, line2, severity, autoHide: 6000 })
   const [status, refresh] = useGoogleStatus()
   const run = async (fn, { tab = null } = {}) => {
-    const drop = () => tab && !tab.closed && tab.close()
-    if (!status?.enabled) return drop()
+    if (!status?.enabled) return tab?.close()
     // No Google client on this server (Integrations says "Google is not set up on this server yet"):
     // nothing to connect to, so say that instead of Google's own "Missing required parameter client_id".
     if (!status.configured) {
-      drop()
+      tab?.fail(GOOGLE_NOT_SET_UP, 'An admin of this server connects Google under Integrations.')
       return say(GOOGLE_NOT_SET_UP, undefined, 'warning')
     }
     try {
@@ -128,18 +128,15 @@ function useGoogleAction() {
       }
       await fn()
     } catch (e) {
-      drop()
+      // The tab says what went wrong (never a blank page); the slate's page says it too.
+      tab?.fail(errorText(e))
       say(errorText(e), undefined, 'error')
     }
   }
-  // A tab for the result, opened inside the click (a tab opened after waiting is blocked as a pop-up);
-  // only when Google is connected already (otherwise Google's own window comes first).
-  const tabNow = () => {
-    if (!status?.connected) return null
-    const tab = window.open('', '_blank')
-    if (tab) tab.opener = null
-    return tab
-  }
+  // A tab for the result, opened inside the click (a tab opened after waiting is blocked as a pop-up),
+  // showing Slatebox's steps until the result opens in it (api/client/exportWindow.mjs); only when Google
+  // is connected already (otherwise Google's own window comes first).
+  const tabNow = (title, steps) => (status?.connected ? openExportWindow({ title, steps }) : null)
   return { status, run, say, tabNow }
 }
 
@@ -156,28 +153,36 @@ export function GoogleExport({ onExport }) {
   // Shown only where Google can be used: on, and set up on this server (a client id and secret).
   if (!status?.enabled || !status?.configured || !slate?.shareId) return null
   const png = () => new Promise((resolve) => onExport('png', { base64: true }, resolve))
-  const show = (tab, url) => {
-    if (tab && !tab.closed) tab.location.replace(url)
+  // The picture is drawn first; an empty one is not sent.
+  const picture = async () => {
+    const data = await png()
+    if (!data) throw new Error('The picture of the slate could not be drawn.')
+    return data
   }
+  const show = (tab, url) => tab?.go(url)
   const saveToDrive = () => {
-    const tab = tabNow()
+    const tab = tabNow('Saving to Google Drive…', ['Drawing the picture', 'Uploading', 'Opening in Drive'])
     run(async () => {
       say('Saving to Google Drive…')
-      const data = await png()
+      const data = await picture()
+      tab?.step(1)
       const saved = await Meteor.callAsync('google.saveToDrive', { shareId: slate.shareId, format: 'png', data })
+      tab?.step(2)
       say('Saved to Google Drive.', saved.webViewLink)
       show(tab, saved.webViewLink)
     }, { tab })
   }
   const exportDoc = (update) => {
-    const tab = tabNow()
+    const tab = tabNow(update ? 'Updating your Google Doc…' : 'Exporting to Google Docs…', ['Drawing the picture', update ? 'Updating the Doc' : 'Making the Doc', 'Opening in Docs'])
     run(async () => {
       say(update ? 'Updating your Google Doc…' : 'Exporting to Google Docs…')
       const image = await png()
+      tab?.step(1)
       const made = await Meteor.callAsync('google.exportDoc', { shareId: slate.shareId, image, ...(update && { update: true }) })
       setLast({ url: made.url, documentId: made.documentId })
       const done = update ? 'Google Doc updated' : 'Exported to Google Docs'
       say(made.picture === false && image ? `${done}, without the slate's picture (Google couldn't fetch it from this server).` : `${done}.`, made.url)
+      tab?.step(2)
       show(tab, made.url)
     }, { tab })
   }

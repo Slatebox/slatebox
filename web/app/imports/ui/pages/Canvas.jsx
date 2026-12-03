@@ -71,7 +71,7 @@ import KeepNativeSlate from '../components/KeepNativeSlate'
 import useCanvasTheme from '../common/useCanvasTheme'
 import useDrillLinks from '../common/useDrillLinks'
 import useFitClear from '../common/useFitClear'
-import { withNativeInk } from '../common/canvasTheme.mjs'
+import { forExport, slatePng, slateSvg } from '../common/slatePicture.mjs'
 import { registerCapture } from '../components/feedback/capture.mjs'
 import AgentStarters from '../components/AgentStarters'
 import ArchitectureViewerBar from '../components/ArchitectureViewerBar'
@@ -233,7 +233,7 @@ export default function Canvas() {
   useEffect(() => registerCapture(() => new Promise((resolve) => {
     const drawing = slate.current
     if (!drawing) return resolve(null)
-    return withNativeInk(() => drawing.png({ base64: true }, resolve))
+    return slatePng(drawing, { base64: true }, resolve)
   })), [])
   // "Browse all boards" on the first run opens the new slate with the library showing.
   // The state is cleared once acted on, so a reload of the slate does not open the library again.
@@ -322,7 +322,7 @@ export default function Canvas() {
       const o = drawing?.options
       if (!drawing || preview.busy || !o?.isPublic || o.isPrivate || o.isUnlisted) return
       preview.busy = true
-      withNativeInk(() => drawing.png({ base64: true }, async (base64) => {
+      slatePng(drawing, { base64: true }, async (base64) => {
         try {
           const urlDetails = await Meteor.callAsync(CONSTANTS.methods.utils.getCloudLink, o.id, base64, false, false, false, true)
           if (urlDetails?.slateImageUrl && slate.current === drawing) drawing.options.staticImage = urlDetails.slateImageUrl
@@ -332,7 +332,7 @@ export default function Canvas() {
         } finally {
           preview.busy = false
         }
-      }))
+      })
     }, wait)
   }
   const accessLevel = React.useRef({
@@ -636,7 +636,7 @@ export default function Canvas() {
           )
           if (!slate.current.savingTemplateImage) {
             slate.current.savingTemplateImage = true
-            withNativeInk(() => slate.current.png({ base64: true }, async (base64) => {
+            slatePng(slate.current, { base64: true }, async (base64) => {
               const urlDetails = await Meteor.callAsync(
                 CONSTANTS.methods.utils.getCloudLink,
                 slate?.current?.options.id,
@@ -657,7 +657,7 @@ export default function Canvas() {
                 guestCollaboratorId: collaborator.current?.instanceId,
               })
               slate.current.savingTemplateImage = false
-            }))
+            })
           }
         }
       },
@@ -959,7 +959,7 @@ export default function Canvas() {
     // for outside access
     window.slate = slate.current
     window.slate.pngLinkSync = async ({ slateId }) => {
-      const base64 = await withNativeInk(() => window.slate.pngSync({ base64: true }))
+      const base64 = await slatePng(window.slate, { base64: true })
       const res = await Meteor.callAsync(
         CONSTANTS.methods.utils.getCloudLink,
         slateId,
@@ -1980,11 +1980,13 @@ export default function Canvas() {
           <SlateOutputDialog
             onExport={(type, opts, cb) => {
               const s = slate.current
-              // A copy holds the slate's own colours, not the ink lifted for the dark canvas. The SVG export is
-              // the engine's (v2), which hands back the SVG text; the dialog reads it as { svg }. The engine's
-              // promise goes back to the dialog, so a picture that fails is said, not waited on.
-              if (type === 'svg') return withNativeInk(() => (s.v2 ?? s).svg(opts, (svg) => cb?.(typeof svg === 'string' ? { svg } : svg)))
-              return withNativeInk(() => s[type](opts, cb))
+              // A copy holds the slate's own colours, not the ink lifted for the dark canvas, its own faces
+              // written in, and none of the live overlays (cursors, name tags, the grid): slatePicture.mjs.
+              // The SVG comes back as text; the dialog reads it as { svg }. The promise goes back to the
+              // dialog, so a picture that fails is said, not waited on.
+              if (type === 'svg') return slateSvg(s, opts).then((svg) => cb?.({ svg }))
+              if (type === 'png') return slatePng(s, opts, cb)
+              return forExport(() => s[type](opts, cb), { slate: s })
             }}
             getOrientation={() => slate.current.getOrientation()}
             slate={slate.current}

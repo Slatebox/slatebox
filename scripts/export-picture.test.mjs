@@ -1,0 +1,208 @@
+// Pictures of the live slate, and the tab an export opens (owner report 2026-12-02: Save to Google Drive
+// sat on a blank about: page, and the PNG it saved was in a Times-like serif with a collaborator's cursor
+// and name tag in it).
+//  - web/app/imports/ui/common/slatePicture.mjs: the slate's faces written into the SVG (and so into the
+//    PNG drawn from it); collaborators' cursors, the grid and the group-selection outline left out.
+//  - web/app/imports/api/client/exportWindow.mjs: the tab shows Slatebox's steps until the result opens
+//    in it, or says what went wrong, with a Close button. Never blank.
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { readFileSync } from 'node:fs'
+import { JSDOM } from 'jsdom'
+import {
+  charactersIn, embedFonts, faceRule, facesFor, familiesIn, firstUrl, forExport, liveOverlays, NEVER, pageFontFaces, parseUnicodeRange, withStyle,
+} from '../web/app/imports/ui/common/slatePicture.mjs'
+import { openExportWindow, pendingPage } from '../web/app/imports/api/client/exportWindow.mjs'
+
+const read = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf8')
+
+const LATIN = 'U+0000-00FF,U+0131,U+0152-0153,U+2000-206F'
+const LATIN_EXT = 'U+0100-02BA,U+1E00-1E9F'
+const faces = [
+  { family: 'manrope', weight: '200 800', style: 'normal', stretch: '', unicodeRange: LATIN_EXT, url: 'https://app.test/fonts/manrope/manrope-latin-ext.woff2', format: 'woff2' },
+  { family: 'manrope', weight: '200 800', style: 'normal', stretch: '', unicodeRange: LATIN, url: 'https://app.test/fonts/manrope/manrope-latin.woff2', format: 'woff2' },
+  { family: 'lora', weight: '400', style: 'normal', stretch: '', unicodeRange: LATIN, url: 'https://app.test/fonts/lora/lora-latin-400.woff2', format: 'woff2' },
+  { family: 'caveat', weight: '400', style: 'normal', stretch: '', unicodeRange: LATIN, url: 'https://app.test/fonts/caveat/caveat-latin-400.woff2', format: 'woff2' },
+]
+const svgOf = (body) => `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 200" width="400" height="200">${body}</svg>`
+
+function fakeFetch() {
+  const calls = []
+  const fetcher = async (url) => {
+    calls.push(url)
+    if (url.includes('missing')) return { ok: false }
+    return { ok: true, blob: async () => new Blob([Buffer.from('wOF2' + url)], { type: 'application/octet-stream' }) }
+  }
+  return { fetcher, calls }
+}
+
+// ─── The faces ─────────────────────────────────────────────────────────────────────────────────────
+
+test('the families and characters an SVG draws: attributes, styles, entities', () => {
+  const svg = svgOf('<text font-family="Manrope, Arial, sans-serif">Plan &amp; ship</text><text style="font-family: &quot;Space Grotesk&quot;; font-size: 12px">x</text><g font-family=\'Lora\'><text>caf&#233;</text></g>')
+  assert.deepEqual([...familiesIn(svg)].sort(), ['arial', 'lora', 'manrope', 'sans-serif', 'space grotesk'])
+  const chars = charactersIn(svg)
+  for (const ch of 'Plan&shipcafé') assert.ok(chars.has(ch.codePointAt(0)), ch)
+  assert.ok(!chars.has('<'.codePointAt(0)), 'tags are not words')
+})
+
+test('unicode-range and src: parsed as a browser reads them', () => {
+  assert.deepEqual(parseUnicodeRange('U+0000-00FF, U+0131, U+4??'), [[0, 0xff], [0x131, 0x131], [0x400, 0x4ff]])
+  assert.deepEqual(parseUnicodeRange(''), [[0, 0x10ffff]])
+  assert.deepEqual(firstUrl(`url("manrope/manrope-latin.woff2") format("woff2"), url(x.woff) format('woff')`), { url: 'manrope/manrope-latin.woff2', format: 'woff2' })
+  assert.deepEqual(firstUrl("url(/brand/ArchivoNarrow-Bold.ttf) format('truetype')"), { url: '/brand/ArchivoNarrow-Bold.ttf', format: 'truetype' })
+  assert.equal(firstUrl('local(Arial)'), null)
+})
+
+test('only the faces the picture uses: its families, in the ranges its words fall in', () => {
+  const plain = facesFor(svgOf('<text font-family="Manrope">Outside agents</text>'), faces).map((f) => f.url)
+  assert.deepEqual(plain, ['https://app.test/fonts/manrope/manrope-latin.woff2'], 'latin only: no latin-ext, no Lora, no Caveat')
+  const accented = facesFor(svgOf('<text font-family="Manrope">Łódź</text><text font-family="Lora">Book</text>'), faces).map((f) => f.url)
+  assert.deepEqual(accented.sort(), ['https://app.test/fonts/lora/lora-latin-400.woff2', 'https://app.test/fonts/manrope/manrope-latin-ext.woff2', 'https://app.test/fonts/manrope/manrope-latin.woff2'])
+  assert.deepEqual(facesFor(svgOf('<text font-family="Arial">x</text>'), faces), [], 'a system face needs nothing')
+})
+
+test('embedFonts writes each face in as a data address, once per file, right inside <svg>', async () => {
+  const { fetcher, calls } = fakeFetch()
+  const svg = svgOf('<text font-family="Caveat" font-weight="bold">Handwritten</text>')
+  const out = await embedFonts(svg, { faces, fetcher })
+  assert.match(out, /^<\?xml[^>]*>\n<svg [^>]*><defs data-export-fonts=""><style type="text\/css"><!\[CDATA\[@font-face\{font-family:"caveat";src:url\("data:font\/woff2;base64,[A-Za-z0-9+/=]+"\) format\("woff2"\);font-weight:400;font-style:normal;unicode-range:U\+0000-00FF/)
+  assert.ok(out.endsWith('<text font-family="Caveat" font-weight="bold">Handwritten</text></svg>'))
+  assert.deepEqual(calls, ['https://app.test/fonts/caveat/caveat-latin-400.woff2'])
+  // Already written in: left as it is. A second picture reads the file from this page view's copy.
+  assert.equal(await embedFonts(out, { faces, fetcher }), out)
+  await embedFonts(svgOf('<text font-family="Caveat">Again</text>'), { faces, fetcher })
+  assert.equal(calls.length, 1)
+})
+
+test('a face that cannot be read is left out (those words fall back); no faces wanted, the SVG is unchanged', async () => {
+  const { fetcher } = fakeFetch()
+  const svg = svgOf('<text font-family="Gone">x</text>')
+  const gone = [{ family: 'gone', weight: '400', style: 'normal', unicodeRange: '', url: 'https://app.test/fonts/missing.woff2', format: 'woff2' }]
+  assert.equal(await embedFonts(svg, { faces: gone, fetcher }), svg)
+  assert.equal(await embedFonts(svgOf('<text font-family="Arial">x</text>'), { faces, fetcher }), svgOf('<text font-family="Arial">x</text>'))
+  // Rules cannot break out of the style: quotes and braces in a face's names are dropped.
+  assert.doesNotMatch(faceRule({ family: 'x"}</style>', weight: '400;}', style: 'normal', url: '' }, 'data:font/woff2;base64,AA'), /<\/style>|"\}|;\}/)
+  assert.equal(withStyle('not svg', '@font-face{}'), 'not svg')
+})
+
+test('the page\'s own @font-face rules, their addresses resolved against their stylesheet', () => {
+  const { window } = new JSDOM(`<!doctype html><html><head>
+    <style>@font-face { font-family: 'Manrope'; font-weight: 200 800; src: url('/fonts/manrope/manrope-latin-wght-normal.woff2') format('woff2'); unicode-range: U+0000-00FF; }
+    @media screen { @font-face { font-family: "Archivo Narrow"; font-weight: 700; src: url(/brand/ArchivoNarrow-Bold.ttf) format('truetype'); } }
+    .x { color: red }</style></head><body></body></html>`, { url: 'https://test.slatebox.com/canvas/abc' })
+  const found = pageFontFaces(window.document)
+  assert.deepEqual(found.map((f) => [f.family, f.url, f.format]), [
+    ['manrope', 'https://test.slatebox.com/fonts/manrope/manrope-latin-wght-normal.woff2', 'woff2'],
+    ['archivo narrow', 'https://test.slatebox.com/brand/ArchivoNarrow-Bold.ttf', 'truetype'],
+  ])
+})
+
+// ─── What is only drawn for the view ───────────────────────────────────────────────────────────────
+
+function canvasDom() {
+  const { window } = new JSDOM(`<svg id="c"><g data-node-id="a"><text>Note</text></g>
+    <g id="cursor"><polygon points="0,0"></polygon><g><text>Tim Heckel</text></g></g>
+    <g id="grid"></g><g id="group-outline"></g><g id="agents" data-export-never=""></g><g id="host" data-live-overlay=""></g></svg>`)
+  const doc = window.document
+  const el = (id) => doc.getElementById(id)
+  const engine = {
+    collab: { cursorElements: new Map([[7, { node: el('cursor') }]]) },
+    grid: { gridGroup: { node: el('grid') } },
+    groupResizeRotate: { node: el('group-outline') },
+  }
+  return { doc, el, engine }
+}
+
+test('collaborators\' cursors and name tags, the grid and the group outline are left out of the copy, and only for the copy', () => {
+  const { doc, el, engine } = canvasDom()
+  assert.deepEqual(liveOverlays({ v2: engine }, doc).map((e) => e.id).sort(), ['agents', 'cursor', 'grid', 'group-outline', 'host'])
+  const seen = forExport(() => ['cursor', 'grid', 'group-outline', 'host', 'agents'].map((id) => el(id).hasAttribute(NEVER)), { slate: { v2: engine }, root: doc })
+  assert.deepEqual(seen, [true, true, true, true, true])
+  // After: the marks this export added are gone; the engine's own mark on the agents' layer stays.
+  assert.deepEqual(['cursor', 'grid', 'group-outline', 'host'].map((id) => el(id).hasAttribute(NEVER)), [false, false, false, false])
+  assert.ok(el('agents').hasAttribute(NEVER))
+  assert.equal(doc.querySelectorAll('[data-export-never-live]').length, 0)
+  // An export that throws still takes its marks off.
+  assert.throws(() => forExport(() => { throw new Error('boom') }, { slate: engine, root: doc }), /boom/)
+  assert.equal(el('cursor').hasAttribute(NEVER), false)
+  // A promise comes back as it is (the copy is already made).
+  const p = Promise.resolve(1)
+  assert.equal(forExport(() => p, { slate: engine, root: doc }), p)
+})
+
+test('the engine leaves out every [data-export-never]: the attribute forExport marks with', () => {
+  assert.equal(NEVER, 'data-export-never')
+})
+
+// ─── The tab an export opens ───────────────────────────────────────────────────────────────────────
+
+function fakeTab() {
+  const { window } = new JSDOM('<!doctype html><html><head></head><body></body></html>', { url: 'about:blank' })
+  const tab = { document: window.document, closed: false, opener: {}, replaced: null, location: { replace(url) { tab.replaced = url } }, close() { tab.closed = true } }
+  return tab
+}
+const opener = (tab) => ({ location: { origin: 'https://app.slatebox.com' }, open: (url, target) => { opener.asked = [url, target]; return tab } })
+
+test('the tab shows Slatebox at once: the logo, the title, the steps (the first under way), never a blank page', () => {
+  const tab = fakeTab()
+  const handle = openExportWindow({ title: 'Saving to Google Drive…', steps: ['Drawing the picture', 'Uploading', 'Opening in Drive'], win: opener(tab) })
+  assert.deepEqual(opener.asked, ['', '_blank'], 'opened inside the click, as before')
+  assert.equal(tab.opener, null, 'the result page cannot reach back into the slate')
+  const doc = tab.document
+  assert.equal(doc.title, 'Saving to Google Drive… · Slatebox')
+  assert.equal(doc.querySelector('.brand img').getAttribute('src'), 'https://app.slatebox.com/brand/slatebox.svg')
+  assert.equal(doc.querySelector('h1').textContent, 'Saving to Google Drive…')
+  const states = () => [...doc.querySelectorAll('li[data-step]')].map((li) => [li.textContent, li.getAttribute('data-state')])
+  assert.deepEqual(states(), [['Drawing the picture', 'doing'], ['Uploading', 'todo'], ['Opening in Drive', 'todo']])
+  handle.step(1)
+  assert.deepEqual(states().map((s) => s[1]), ['done', 'doing', 'todo'])
+  handle.step(2)
+  assert.deepEqual(states().map((s) => s[1]), ['done', 'done', 'doing'])
+  assert.equal(handle.go('https://drive.google.com/file/d/abc/view'), true)
+  assert.equal(tab.replaced, 'https://drive.google.com/file/d/abc/view')
+  assert.deepEqual(states().map((s) => s[1]), ['done', 'done', 'done'])
+})
+
+test('a failure is said in the tab, with a hint and a Close button that closes it', () => {
+  const tab = fakeTab()
+  const handle = openExportWindow({ title: 'Exporting to Google Docs…', steps: ['Drawing the picture', 'Making the Doc', 'Opening in Docs'], win: opener(tab) })
+  handle.fail('Google said no.')
+  const doc = tab.document
+  assert.equal(doc.body.getAttribute('data-state'), 'failed')
+  assert.equal(doc.querySelector('h1').textContent, 'That did not work')
+  assert.equal(doc.querySelector('[data-error]').textContent, 'Google said no.')
+  assert.match(doc.querySelector('[data-hint]').textContent, /try again from Export/)
+  assert.equal(doc.querySelector('[data-close]').getAttribute('onclick'), null, 'no inline handler')
+  doc.querySelector('[data-close]').dispatchEvent(new doc.defaultView.MouseEvent('click'))
+  assert.equal(tab.closed, true)
+  assert.equal(tab.replaced, null)
+})
+
+test('only an https result is opened; a blocked pop-up gives no tab; words are written as text', () => {
+  const tab = fakeTab()
+  const handle = openExportWindow({ title: 't', steps: ['a'], win: opener(tab) })
+  assert.equal(handle.go('javascript:alert(1)'), false)
+  assert.equal(tab.replaced, null)
+  assert.equal(tab.document.body.getAttribute('data-state'), 'failed')
+  assert.equal(openExportWindow({ title: 't', win: { open: () => null } }), null)
+  assert.equal(openExportWindow({ title: 't', win: { open: () => { throw new Error('blocked') } } }), null)
+  const page = pendingPage({ title: '<img src=x onerror=alert(1)>', steps: ['<b>'] })
+  assert.doesNotMatch(page, /<img src=x|<b>/)
+  assert.match(page, /&lt;img src=x onerror=alert\(1\)&gt;/)
+})
+
+test('Save to Google Drive and Export to Google Docs open the tab with their steps, move it on, and fail into it', () => {
+  const source = read('enterprise/client/GoogleIntegration.jsx')
+  assert.match(source, /import \{ openExportWindow \} from '\/imports\/api\/client\/exportWindow\.mjs'/)
+  assert.doesNotMatch(source, /window\.open\(/, 'no bare blank tab')
+  assert.match(source, /tabNow\('Saving to Google Drive…', \['Drawing the picture', 'Uploading', 'Opening in Drive'\]\)/)
+  assert.match(source, /'Drawing the picture', update \? 'Updating the Doc' : 'Making the Doc', 'Opening in Docs'/)
+  const action = source.slice(source.indexOf('function useGoogleAction'), source.indexOf('export function GoogleExport'))
+  assert.match(action, /catch \(e\) \{[\s\S]*?tab\?\.fail\(errorText\(e\)\)/)
+  assert.match(action, /tab\?\.fail\(GOOGLE_NOT_SET_UP/)
+  const exportPanel = source.slice(source.indexOf('export function GoogleExport'), source.indexOf('export function GoogleImport'))
+  const save = exportPanel.slice(exportPanel.indexOf('const saveToDrive'), exportPanel.indexOf('const exportDoc'))
+  assert.ok(save.indexOf('tab?.step(1)') > save.indexOf('await picture()') && save.indexOf('tab?.step(2)') > save.indexOf("google.saveToDrive"), 'each step moves on when the one before is done')
+  assert.match(exportPanel, /const show = \(tab, url\) => tab\?\.go\(url\)/)
+})

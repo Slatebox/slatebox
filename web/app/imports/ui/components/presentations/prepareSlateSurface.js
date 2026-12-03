@@ -4,7 +4,7 @@ import {
   findPresentationBackground,
   resolvePresentationViewport,
 } from './presentationRuntime.mjs'
-import { withNativeInk } from '../../common/canvasTheme.mjs'
+import { forExport } from '../../common/slatePicture.mjs'
 
 const pause = (ms) => new Promise((resolve) => { setTimeout(resolve, ms) })
 
@@ -32,8 +32,9 @@ async function whenDrawn(slate, nodeIds) {
 export default async function prepareSlateSurface(slate, { drawn = [] } = {}) {
   await whenDrawn(slate, drawn)
   // The surface (and a published presentation's picture) holds the slate's own colours, not the
-  // ink lifted for the dark canvas: the export's clone is made inside withNativeInk.
-  const exported = await withNativeInk(() => exportPresentationSvg(slate, { skipOptimize: true, drawBorder: true, deferAnimations: true }))
+  // ink lifted for the dark canvas, and none of the live overlays (collaborators' cursors and name tags,
+  // the grid): the export's clone is made inside forExport (withNativeInk, slatePicture.mjs).
+  const exported = await forExport(() => exportPresentationSvg(slate, { skipOptimize: true, drawBorder: true, deferAnimations: true }), { slate })
   const { svg: rawSvg, orient } = exported
   if (!rawSvg || !orient) throw new Error('The slate could not be drawn for presenting.')
 

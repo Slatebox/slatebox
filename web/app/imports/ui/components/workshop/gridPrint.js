@@ -7,7 +7,7 @@
 //   A4 595.28 × 841.89), named after the sheet.
 // Before either, what would print badly is asked about (gridPrintProblems): "Page 2 needs a heading. Print anyway?"
 
-import { withNativeInk } from '../../common/canvasTheme.mjs'
+import { embedFonts, forExport, slatePng } from '../../common/slatePicture.mjs'
 import { picturesToPdf } from '../../../api/common/export-pdf.mjs'
 
 /** The slate's note for a board part (`column-page-1`, `card-tile-3`), on a slate of one board or many (`b2:…`, `…--2`). */
@@ -42,9 +42,11 @@ export async function gridPageSvgs(engine, job) {
   const svgs = []
   for (const page of job.pages) {
     // The slate's own export (Slate.svg, as the style bar's Copy as SVG uses it), in the page's ink, not a dark canvas's.
-    let svg = withNativeInk(() => engine.svg({ nodes: page.nodes, frame: page.frame, size: { width: page.size.in[0] + 'in', height: page.size.in[1] + 'in' }, noBackground: true }))
+    // Its faces written in: the print frame has none of the page's stylesheets (slatePicture.mjs).
+    let svg = forExport(() => engine.svg({ nodes: page.nodes, frame: page.frame, size: { width: page.size.in[0] + 'in', height: page.size.in[1] + 'in' }, noBackground: true }), { slate: engine })
     svg = svg.replace(/^<\?xml[^>]*>\s*/, '')
     if (inlinePictures) svg = await inlinePictures(svg)
+    svg = await embedFonts(svg)
     svgs.push({ ...page, svg })
   }
   return svgs
@@ -82,7 +84,7 @@ export const pdfName = title => (String(title || 'Printable page').replace(/[\\/
 export async function gridPdfBytes(engine, job, { title = '', date = new Date() } = {}) {
   const pictures = []
   for (const page of job.pages) {
-    const png = await withNativeInk(() => engine.png({ nodes: page.nodes, frame: page.frame, scale: 300 / 96, asBinary: true, noBackground: true }))
+    const png = await slatePng(engine, { nodes: page.nodes, frame: page.frame, scale: 300 / 96, asBinary: true, noBackground: true })
     pictures.push({ size: page.size.pt, png: new Uint8Array(await png.arrayBuffer()) })
   }
   return picturesToPdf(pictures, { title, date })

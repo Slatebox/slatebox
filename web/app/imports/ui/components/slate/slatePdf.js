@@ -9,6 +9,7 @@
 //   PNG at 1x, 2x or 4x.
 // All free, on every plan, with nothing added to the picture.
 import { withNativeInk } from '../../common/canvasTheme.mjs'
+import { slatePng } from '../../common/slatePicture.mjs'
 import { picturesToPdf } from '../../../api/common/export-pdf.mjs'
 import { picturesToPptx } from '../../../api/common/export-pptx.mjs'
 import { notesForSteps } from '../../../api/common/speaker-notes.mjs'
@@ -49,7 +50,8 @@ export function drawableScale(bounds, scale) {
 export const drawnDataUrl = (dataUrl) => (typeof dataUrl === 'string' && dataUrl.startsWith('data:image/png') && dataUrl.length >= 32 ? dataUrl : null)
 
 async function framedPng(engine, frame, scale, nodes) {
-  const blob = await withNativeInk(() => engine.png({ frame, scale, asBinary: true, ...(nodes && { nodes }) }))
+  // In the slate's own faces, without the live overlays (slatePicture.mjs).
+  const blob = await slatePng(engine, { frame, scale, asBinary: true, ...(nodes && { nodes }) })
   if (!blob || !blob.size) throw new Error('The picture could not be drawn.')
   return new Uint8Array(await blob.arrayBuffer())
 }

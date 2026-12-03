@@ -195,18 +195,29 @@ test('a copy of the drawing holds the slate\'s own colours, never the ink lifted
   assert.equal(withNativeInk(() => 'ok', dom('')), 'ok')
 })
 
-test('every copy of the live drawing is made inside withNativeInk', () => {
+test('every copy of the live drawing is made inside withNativeInk (through slatePicture.mjs: forExport, slatePng, slateSvg)', () => {
+  // slatePicture's one door to the live canvas runs the copy inside withNativeInk, and both its pictures go through it.
+  const picture = ui('common/slatePicture.mjs')
+  assert.match(picture, /return withNativeInk\(fn, root\)/)
+  assert.match(picture, /export async function slatePng[\s\S]*?forExport\(\(\) => engine\.svg\(/)
+  assert.match(picture, /export async function slateSvg[\s\S]*?forExport\(\(\) => engine\.svg\(opts\)/)
   const canvas = ui('pages/Canvas.jsx')
-  assert.match(canvas, /withNativeInk\(\(\) => \(s\.v2 \?\? s\)\.svg\(opts, /)
-  assert.match(canvas, /withNativeInk\(\(\) => s\[type\]\(opts, cb\)\)/)
+  assert.match(canvas, /if \(type === 'svg'\) return slateSvg\(s, opts\)/)
+  assert.match(canvas, /if \(type === 'png'\) return slatePng\(s, opts, cb\)/)
+  assert.match(canvas, /return forExport\(\(\) => s\[type\]\(opts, cb\), \{ slate: s \}\)/)
   // Download PNG saves the picture (it used to ask for one and drop it).
   assert.match(ui('components/slate/SlateExport.jsx'), /onExport\('png', \{ scale \}, \(dataUrl\) => \{/)
-  assert.match(canvas, /withNativeInk\(\(\) => slate\.current\.png\(\{ base64: true \}/)
-  assert.match(canvas, /withNativeInk\(\(\) => window\.slate\.pngSync\(/)
+  assert.match(canvas, /slatePng\(slate\.current, \{ base64: true \}/)
+  assert.match(canvas, /await slatePng\(window\.slate, \{ base64: true \}\)/)
+  // No live copy is made outside them.
+  assert.doesNotMatch(canvas, /\.png\(\{|\.pngSync\(|\(s\.v2 \?\? s\)\.svg\(/)
   const bar = ui('components/stylebar/NoteBar.jsx')
-  assert.match(bar, /withNativeInk\(\(\) => v2\.png\(/)
-  assert.match(bar, /withNativeInk\(\(\) => v2\.svg\(/)
-  assert.match(ui('components/presentations/prepareSlateSurface.js'), /await withNativeInk\(\(\) => exportPresentationSvg\(/)
+  assert.match(bar, /slatePng\(v2, \{/)
+  assert.match(bar, /forExport\(\(\) => v2\.svg\(/)
+  assert.match(ui('components/presentations/prepareSlateSurface.js'), /await forExport\(\(\) => exportPresentationSvg\(/)
+  assert.match(ui('components/slate/slatePdf.js'), /await slatePng\(engine, \{ frame, scale, asBinary: true/)
+  assert.match(ui('components/workshop/gridPrint.js'), /await slatePng\(engine, \{ nodes: page\.nodes/)
+  assert.match(ui('components/workshop/gridPrint.js'), /forExport\(\(\) => engine\.svg\(\{ nodes: page\.nodes/)
 })
 
 test('a plan\'s white task bars take the dark card surface; its weekends stay the muted columns', () => {

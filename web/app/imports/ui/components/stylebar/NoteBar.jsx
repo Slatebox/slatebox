@@ -1,5 +1,5 @@
 import React from 'react'
-import { withNativeInk } from '../../common/canvasTheme.mjs'
+import { forExport, slatePng } from '../../common/slatePicture.mjs'
 import { Meteor } from 'meteor/meteor'
 import { Slatebox } from 'slateboxjs'
 import { useAtom, useSetAtom } from 'jotai'
@@ -332,14 +332,16 @@ export default function NoteBar({
     const done = (what) => setMessage({ visible: true, text: `${several ? 'These notes' : 'This note'} ${what} copied to the clipboard.`, severity: 'info', autoHide: 6000 })
     const failed = (err) => setMessage({ visible: true, text: `Could not copy to the clipboard: ${err?.message ?? err}`, severity: 'error', autoHide: 8000 })
     if (kind === 'png') {
-      // The picture holds the note's own colours, not the ink lifted for the dark canvas.
-      withNativeInk(() => v2.png({ nodes: ids, noBackground: true, asBinary: true }, (blob) => {
+      // The picture holds the note's own colours, not the ink lifted for the dark canvas, in its own
+      // faces and without the live overlays (slatePicture.mjs).
+      slatePng(v2, { nodes: ids, noBackground: true, asBinary: true }, (blob) => {
         navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]).then(() => done('as a picture was'), failed)
-      }))
+      })
     } else {
-      withNativeInk(() => v2.svg({ nodes: ids, noBackground: true }, (res) => {
+      // Written to the clipboard inside the click (no wait for the faces): a browser may refuse a later write.
+      forExport(() => v2.svg({ nodes: ids, noBackground: true }, (res) => {
         navigator.clipboard.writeText(typeof res === 'string' ? res : res?.svg ?? '').then(() => done('as SVG was'), failed)
-      }))
+      }), { slate: v2 })
     }
   }
 
