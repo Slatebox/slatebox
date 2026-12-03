@@ -12,12 +12,22 @@
 //             same course names, or one on the allowlist (COURSE_VIDEO_PUBLISHERS, settings.learn.courseVideoPublishers)
 //
 // Confirmed items are stamped { status: 'verified', verifiedAt }; anything not confirmed is dropped with its reason, so
-// nothing unconfirmed reaches a draft. No Meteor: the fetch is injected (tests pass a fake, the server and the CLI use
+// nothing unconfirmed reaches a draft. The builder's candidates come from a model that read pages anyone can write, so
+// verifySources holds them to more than the hand-written library (BUILDER_RULES): a check phrase or quote long enough
+// to say something (a one-word check matches any page), an artifact's org named on its own page before that org may
+// vouch for a video's publisher, no redirect to another site (a link shortener could be pointed at spam later), and a
+// cap on how many candidates one call checks (each one is up to three fetches). No Meteor: the fetch is injected (tests pass a fake, the server and the CLI use
 // safeFetch).
 import { parseMediaUrl } from 'slateboxjs/operations'
 import { FetchRefused, safeFetch } from '../common/safe-fetch.mjs'
 
-export const SOURCE_LIMITS = Object.freeze({ pageBytes: 2 * 1024 * 1024, pageMs: 15_000, tries: 3, retryMs: 1500, minText: 600, quoteWords: 25 })
+export const SOURCE_LIMITS = Object.freeze({ pageBytes: 2 * 1024 * 1024, pageMs: 15_000, tries: 3, retryMs: 1500, minText: 600, quoteWords: 25, candidates: 60 })
+// For the builder's candidates only (verifySources). checkWords/checkChars: a check phrase has at least 3 words and 12
+// characters; quoteMinWords: a quote at least 3 words. redirectHosts: the only hosts whose links may land on another site
+// (a DOI resolves to its publisher's page).
+export const BUILDER_RULES = Object.freeze({ checkWords: 3, checkChars: 12, quoteMinWords: 3, redirectHosts: Object.freeze(['doi.org', 'dx.doi.org']) })
+// A page that answered one of these is gone or refused for good: it is not fetched again.
+const FINAL_STATUSES = new Set([400, 401, 404, 405, 410, 451])
 // The browser's own words: a few publishers answer anything else with a bot check. The same as the CLI always sent.
 export const SOURCE_USER_AGENT = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131 Safari/537.36'
 const PAGE_TYPES = ['text/html', 'application/xhtml+xml', 'text/plain', 'text/markdown', 'application/xml', 'text/xml']
@@ -72,7 +82,7 @@ export function safeFetchUrl({ userAgent = SOURCE_USER_AGENT, lookup, ca } = {})
   return async (url, { accept, allowHosts, contentTypes, maxBytes = SOURCE_LIMITS.pageBytes, timeoutMs = SOURCE_LIMITS.pageMs } = {}) => {
     try {
       const got = await safeFetch(url, { accept, allowHosts, contentTypes, maxBytes, timeoutMs, userAgent, ...(lookup && { lookup }), ...(ca && { ca }) })
-      return { status: got.status || 200, text: got.bytes.toString('utf8'), contentType: got.contentType }
+      return { status: got.status || 200, text: got.bytes.toString('utf8'), contentType: got.contentType, ...(got.url && { url: got.url }) }
     } catch (error) {
       return { status: error instanceof FetchRefused && error.status ? error.status : 0, text: '', error: error.message }
     }
@@ -80,7 +90,8 @@ export function safeFetchUrl({ userAgent = SOURCE_USER_AGENT, lookup, ca } = {})
 }
 
 /**
- * A checker. fetchUrl(url, { accept, allowHosts, contentTypes, maxBytes, timeoutMs }) answers { status, text, error? };
+ * A checker. fetchUrl(url, { accept, allowHosts, contentTypes, maxBytes, timeoutMs }) answers { status, text, url?, error? }
+ * (url: the address that answered, after redirects);
  * pages are cached for the checker's life, so a page many facts cite is fetched once.
  */
 export function createSourceVerifier({ fetchUrl = safeFetchUrl(), sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)), now = () => new Date(), videoPublishers = COURSE_VIDEO_PUBLISHERS } = {}) {
@@ -89,9 +100,10 @@ export function createSourceVerifier({ fetchUrl = safeFetchUrl(), sleep = (ms) =
     let got = { status: 0, text: '' }
     for (let i = 0; i < SOURCE_LIMITS.tries; i += 1) {
       const raw = await fetchUrl(url, { accept: 'text/html,application/xhtml+xml,text/plain;q=0.9,*/*;q=0.5', contentTypes: PAGE_TYPES })
-      got = { status: raw?.status || 0, text: pageWords(raw?.text), ...(raw?.error && { error: raw.error }) }
+      got = { status: raw?.status || 0, text: pageWords(raw?.text), url: typeof raw?.url === 'string' ? raw.url : url, ...(raw?.error && { error: raw.error }) }
       // a page behind a bot check now and then answers with a challenge: it is fetched again
       if (got.status === 200 && got.text.length > SOURCE_LIMITS.minText) return got
+      if (FINAL_STATUSES.has(got.status)) return got
       if (i < SOURCE_LIMITS.tries - 1) await sleep(SOURCE_LIMITS.retryMs)
     }
     return got
@@ -145,6 +157,15 @@ export function createSourceVerifier({ fetchUrl = safeFetchUrl(), sleep = (ms) =
   }
 
   const stamp = (item) => ({ ...item, status: 'verified', verifiedAt: now().toISOString() })
+  const hostOf = (address) => { try { return new URL(address).hostname.toLowerCase().replace(/^www\./, '') } catch { return '' } }
+  /** The page stayed on the site it was cited on (or was cited through a DOI). */
+  const staysOnSite = async (address) => {
+    const from = hostOf(address)
+    if (BUILDER_RULES.redirectHosts.includes(from)) return true
+    const got = await page(address)
+    return hostOf(got.url || address) === from
+  }
+  const saysEnough = (phrase) => wordsIn(phrase) >= BUILDER_RULES.checkWords && plainPhrase(phrase).length >= BUILDER_RULES.checkChars
 
   /**
    * The builder's research, checked: candidates are { kind: 'artifact', artifact, quote? } or { kind: 'video', media }
@@ -156,21 +177,30 @@ export function createSourceVerifier({ fetchUrl = safeFetchUrl(), sleep = (ms) =
     const quotes = []
     const videos = []
     const dropped = []
-    const list = Array.isArray(candidates) ? candidates : []
+    const all = Array.isArray(candidates) ? candidates : []
+    // each candidate costs up to three fetches: one call checks SOURCE_LIMITS.candidates at most, the rest are dropped
+    const list = all.slice(0, SOURCE_LIMITS.candidates)
+    for (const candidate of all.slice(SOURCE_LIMITS.candidates)) dropped.push({ candidate, reason: 'too_many' })
+    const citedOrgs = []
     for (const candidate of list.filter((c) => c?.kind === 'artifact')) {
       const artifact = candidate.artifact
       if (!artifact?.url || !artifact?.check) { dropped.push({ candidate, reason: 'artifact_incomplete' }); continue }
       const seen = await checkArtifact(artifact)
       if (!seen.confirmed) { dropped.push({ candidate, reason: seen.reason }); continue }
+      if (!saysEnough(artifact.check)) { dropped.push({ candidate, reason: 'check_short' }); continue }
+      if (!(await staysOnSite(artifact.url))) { dropped.push({ candidate, reason: 'redirected_off_site' }); continue }
       artifacts.push(stamp(artifact))
+      // an org vouches for a video's publisher only when the artifact's own page names it
+      const got = await page(artifact.url)
+      citedOrgs.push(...orgNames(artifact.org).filter((name) => holds(got, name)))
       if (candidate.quote) {
         const quote = { ...candidate.quote, source: candidate.quote.source || artifact.url }
-        const heard = await checkQuote(quote)
-        if (heard.confirmed) quotes.push(stamp({ ...quote, artifactUrl: artifact.url }))
-        else dropped.push({ candidate: { kind: 'quote', quote }, reason: heard.reason })
+        const heard = wordsIn(quote.text) < BUILDER_RULES.quoteMinWords ? { confirmed: false, reason: 'quote_short' } : await checkQuote(quote)
+        const onSite = heard.confirmed && (await staysOnSite(quote.source))
+        if (heard.confirmed && onSite) quotes.push(stamp({ ...quote, artifactUrl: artifact.url }))
+        else dropped.push({ candidate: { kind: 'quote', quote }, reason: heard.confirmed ? 'redirected_off_site' : heard.reason })
       }
     }
-    const citedOrgs = artifacts.map((artifact) => artifact.org).filter(Boolean)
     for (const candidate of list.filter((c) => c?.kind === 'video')) {
       const media = candidate.media
       if (!media?.url || !media?.title || !media?.publisher) { dropped.push({ candidate, reason: 'video_incomplete' }); continue }

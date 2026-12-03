@@ -10,7 +10,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import {
-  COURSE_VIDEO_PUBLISHERS, SOURCE_LIMITS, createSourceVerifier, orgNames, pageWords, plainPhrase, safeFetchUrl, sameOrganization, videoPublishersFrom,
+  BUILDER_RULES, COURSE_VIDEO_PUBLISHERS, SOURCE_LIMITS, createSourceVerifier, orgNames, pageWords, plainPhrase, safeFetchUrl, sameOrganization, videoPublishersFrom,
 } from '../web/app/server/learn/source-verify.mjs'
 
 const filler = ' '.repeat(10) + 'Lorem ipsum dolor sit amet. '.repeat(40)
@@ -196,6 +196,59 @@ test('a video\'s publisher counts only when the artifact naming it was confirmed
   assert.deepEqual(result.videos, [])
   assert.deepEqual(result.dropped.map((d) => d.reason), ['page_unavailable', 'publisher_unknown'])
   assert.deepEqual(await v.verifySources('not a list'), { artifacts: [], quotes: [], videos: [], dropped: [] })
+})
+
+test('builder guardrails: a one-word check or quote confirms nothing, even when the page holds it', async () => {
+  const { v } = verifier({ [PAPER]: ok('We present AlphaGo, a program by Google DeepMind. It beat a champion in 2016.') })
+  const result = await v.verifySources([
+    { kind: 'artifact', artifact: { id: 'short', url: PAPER, org: 'Google DeepMind', check: 'AlphaGo' } },
+    { kind: 'artifact', artifact: { id: 'fine', url: PAPER, org: 'Google DeepMind', check: 'We present AlphaGo' }, quote: { text: 'champion', by: 'x' } },
+  ])
+  assert.deepEqual(result.artifacts.map((a) => a.id), ['fine'])
+  assert.deepEqual(result.quotes, [])
+  assert.deepEqual(result.dropped.map((d) => d.reason), ['check_short', 'quote_short'])
+  assert.ok(BUILDER_RULES.checkWords >= 3 && BUILDER_RULES.checkChars >= 12 && BUILDER_RULES.quoteMinWords >= 3)
+})
+
+test('builder guardrails: an artifact org vouches for a video publisher only when its own page names it', async () => {
+  // a page the model was steered to, claiming an org it never names, cannot open the video allowlist to any channel
+  const { v } = verifier({
+    [PAPER]: ok('A short note about board games and a champion match.'),
+    [OEMBED_AT]: oembed('Watch this now', 'Spam Channel'),
+    [VIDEO]: { status: 200 },
+  })
+  const result = await v.verifySources([
+    { kind: 'artifact', artifact: { url: PAPER, org: 'Spam Channel', check: 'about board games' } },
+    { kind: 'video', media: { url: VIDEO, title: 'Watch this now', publisher: 'Spam Channel' } },
+  ])
+  assert.equal(result.artifacts.length, 1, 'the artifact itself is confirmed by its check phrase')
+  assert.deepEqual(result.videos, [])
+  assert.deepEqual(result.dropped.map((d) => d.reason), ['publisher_unknown'])
+})
+
+test('builder guardrails: a link that lands on another site is dropped (shorteners), a DOI and a same-site redirect are not', async () => {
+  const body = ok('We present AlphaGo, a program by Google DeepMind.')
+  const { v } = verifier({
+    'https://short.example/x': { ...body, url: 'https://spam.example/landing' },
+    'https://example.org/old': { ...body, url: 'https://www.example.org/new' },
+    'https://doi.org/10.1/abc': { ...body, url: 'https://journal.example/abc' },
+  })
+  const result = await v.verifySources([
+    { kind: 'artifact', artifact: { id: 'short', url: 'https://short.example/x', check: 'We present AlphaGo' } },
+    { kind: 'artifact', artifact: { id: 'same', url: 'https://example.org/old', check: 'We present AlphaGo' } },
+    { kind: 'artifact', artifact: { id: 'doi', url: 'https://doi.org/10.1/abc', check: 'We present AlphaGo' } },
+  ])
+  assert.deepEqual(result.artifacts.map((a) => a.id), ['same', 'doi'])
+  assert.deepEqual(result.dropped.map((d) => d.reason), ['redirected_off_site'])
+})
+
+test('builder guardrails: one call checks a capped number of candidates; a gone page is not fetched again', async () => {
+  const { v, web, sleeps } = verifier({})
+  const many = Array.from({ length: SOURCE_LIMITS.candidates + 5 }, (_, i) => ({ kind: 'artifact', artifact: { url: `https://example.org/${i}`, check: 'some words here' } }))
+  const result = await v.verifySources(many)
+  assert.equal(result.dropped.filter((d) => d.reason === 'too_many').length, 5)
+  assert.equal(web.calls.length, SOURCE_LIMITS.candidates, 'a 404 is asked for once, never three times')
+  assert.deepEqual(sleeps, [])
 })
 
 test('the safeFetch adapter never throws: a refused address answers status 0 and why', async () => {

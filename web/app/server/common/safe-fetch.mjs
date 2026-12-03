@@ -125,7 +125,9 @@ function requestOnce(url, { maxBytes, deadline, lookup, accept, userAgent, ca })
     // The connection goes to the address lookup checked (never a second answer), with the host's own
     // name for TLS (SNI and the certificate check) and the Host header.
     const req = https.request(url, {
-      method: 'GET', lookup, timeout: remaining, ...(ca && { ca }),
+      // ALPN http/1.1, as browsers, curl and undici send it: some publishers' bot checks (the European Parliament's)
+      // answer a TLS hello without ALPN with a 202 challenge page. This fetch only ever speaks HTTP/1.1.
+      method: 'GET', lookup, timeout: remaining, ALPNProtocols: ['http/1.1'], ...(ca && { ca }),
       headers: { 'user-agent': userAgent || 'Slatebox image fetch', accept: accept || '*/*' },
     }, (res) => {
       if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
@@ -167,7 +169,8 @@ function requestOnce(url, { maxBytes, deadline, lookup, accept, userAgent, ca })
 }
 
 // ca: extra certificate authorities to trust (tests only; certificates are always checked).
-// Answers { status, bytes, contentType } (status: the 2xx the address answered).
+// Answers { status, bytes, contentType, url } (status: the 2xx the address answered; url: the address that answered it,
+// after any redirects).
 export async function safeFetch(raw, { maxBytes = DEFAULT_MAX_BYTES, timeoutMs = DEFAULT_TIMEOUT_MS, contentTypes, lookup = publicLookup(), accept, allowHosts, userAgent, ca } = {}) {
   const deadline = Date.now() + timeoutMs
   let url = checkUrl(raw, allowHosts)
@@ -180,7 +183,7 @@ export async function safeFetch(raw, { maxBytes = DEFAULT_MAX_BYTES, timeoutMs =
     if (contentTypes && !contentTypes.includes(result.contentType)) {
       throw new FetchRefused(`The address did not answer with an allowed file type (${result.contentType || 'none'}).`)
     }
-    return result
+    return { ...result, url: url.href }
   }
   throw new FetchRefused('The address redirected too many times.')
 }

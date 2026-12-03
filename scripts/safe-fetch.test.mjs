@@ -28,7 +28,7 @@ const skip = tls ? false : 'openssl is not available to make a test certificate'
 // A TLS server on 127.0.0.1 with named routes; hits counts every request it was sent.
 async function server(routes) {
   const hits = []
-  const srv = https.createServer({ key: tls.key, cert: tls.cert }, (req, res) => {
+  const srv = https.createServer({ key: tls.key, cert: tls.cert, ALPNProtocols: ['http/1.1'] }, (req, res) => {
     hits.push(req.url)
     const route = routes[req.url]
     if (!route) { res.writeHead(404); return res.end() }
@@ -58,6 +58,14 @@ test('a public host is fetched over TLS, its certificate checked for its own nam
     assert.equal(out.contentType, 'image/png')
     // Without the test's certificate authority the certificate is refused: verification is never off.
     await assert.rejects(safeFetch(`https://public.test:${s.port}/a.png`, { lookup: lookupWith(), timeoutMs: 3000 }))
+  } finally { await s.close() }
+})
+
+test('the TLS hello offers ALPN http/1.1, as browsers do (some bot checks answer a hello without it with a 202)', { skip }, async () => {
+  const s = await server({ '/a': (req, res) => { res.writeHead(200, { 'content-type': 'text/plain' }); res.end(String(req.socket.alpnProtocol)) } })
+  try {
+    const out = await safeFetch(`https://public.test:${s.port}/a`, { lookup: lookupWith(), ca: tls.cert, timeoutMs: 3000 })
+    assert.equal(out.bytes.toString(), 'http/1.1')
   } finally { await s.close() }
 })
 
@@ -95,7 +103,10 @@ test('every redirect is checked again: to a private address, to a name that reso
       await assert.rejects(safeFetch(`https://public.test:${port}${path}`, opts), FetchRefused, path)
     }
     await assert.rejects(safeFetch(`https://public.test:${port}/loop`, opts), /redirected too many times/)
-    assert.equal((await safeFetch(`https://public.test:${port}/hop`, opts)).bytes.toString(), 'ok')
+    const hopped = await safeFetch(`https://public.test:${port}/hop`, opts)
+    assert.equal(hopped.bytes.toString(), 'ok')
+    assert.equal(hopped.url, `https://public.test:${port}/ok`, 'the answer names the address that gave it, after redirects')
+    assert.equal(hopped.status, 200)
     assert.ok(!s.hits.includes('/secret'), 'no redirect reached the private target')
   } finally { await s.close() }
 })
