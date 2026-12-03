@@ -46,7 +46,9 @@ export default async function run(ctx) {
   // The project's living architecture map (G1), when there is one: the names it already shows.
   let current = null
   if (typeof ctx.project?.slatesByRecipe === 'function') {
-    const maps = await ctx.project.slatesByRecipe('github-architecture', 'service-map').catch(() => [])
+    // (the runtime map is Living architecture: infrastructure's since 2026-12-03; an older code recipe's service map still counts)
+    const runtime = await ctx.project.slatesByRecipe('github-infrastructure', 'infra-runtime').catch(() => [])
+    const maps = runtime?.length ? runtime : await ctx.project.slatesByRecipe('github-architecture', 'service-map').catch(() => [])
     if (maps?.length) current = new Set(maps.flatMap((m) => (m.notes || []).map((n) => normalKey(n.text))).filter(Boolean))
   }
 

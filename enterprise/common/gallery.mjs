@@ -589,6 +589,33 @@ const LISTED = [
     try: 'Which Workers do we run, and on which routes?', signIn: 'oauth', cost: 'Uses your Cloudflare account',
     recipe: { rounds: 1, calls: 2, intents: [ask('docs', 'Cloudflare docs', ['\\b(docs?|how (do|to|can))\\b'], ['docs', 'search'])], tools: { execute: 'destructive' } },
   },
+  // The clouds Living architecture: infrastructure reads (2026-12-03): each provider's own hosted server,
+  // signed in on its own page. The recipe calls only their list and get tools (vendors/clouds/read.mjs);
+  // an agent on a slate asks before anything that changes a resource.
+  // DigitalOcean's router: one sign-in for every service (find_tools, retrieve_schema, invoke_tool,
+  // docs.digitalocean.com/reference/mcp, read 2026-12-03); invoke_tool can run any tool, so it stays off
+  // until someone turns it on.
+  {
+    id: 'digitalocean', group: 'dev', name: 'DigitalOcean', url: 'https://mcp.digitalocean.com/mcp', job: 'Cloud servers and apps',
+    lands: 'Lists your Droplets, Kubernetes clusters, databases, load balancers and apps as notes. Its tool that runs other tools stays off until you turn it on.',
+    try: 'Which Droplets and databases do we run, and where?', signIn: 'oauth', cost: 'Uses your DigitalOcean account',
+    recipe: { rounds: 1, calls: 2, intents: [ask('find', 'DigitalOcean resources', [ASK_WORDS], ['find_tools'])], tools: { invoke_tool: 'destructive' } },
+  },
+  // OVHcloud: one address per area (www.ovhcloud.com/en/public-cloud/mcp-server, read 2026-12-03)
+  {
+    id: 'ovhcloud', group: 'dev', name: 'OVHcloud', url: 'https://mcp.eu.ovhcloud.com/mcp', aliases: ['https://mcp.us.ovhcloud.com/mcp', 'https://mcp.ca.ovhcloud.com/mcp'], job: 'Cloud servers and clusters',
+    lands: 'Lists your OVHcloud projects, instances, Kubernetes clusters and databases as notes.',
+    try: 'Which instances and clusters run in our OVHcloud project?', signIn: 'oauth', cost: 'Uses your OVHcloud account',
+    recipe: { rounds: 1, calls: 2, intents: [ask('resources', 'OVHcloud resources', [ASK_WORDS], ['list_projects', 'list_instances'])] },
+  },
+  // Vultr: its hosted server, in public preview (docs.vultr.com/reference/mcp-server, read 2026-12-03);
+  // an administrator of the Vultr organization turns MCP on first
+  {
+    id: 'vultr', group: 'dev', name: 'Vultr', url: 'https://mcp.vultr.com/mcp', job: 'Cloud servers and clusters',
+    lands: 'Lists your Vultr instances, Kubernetes clusters, databases and load balancers as notes. Your Vultr admin turns on MCP access once first.',
+    try: 'Which Vultr instances do we run, and in which regions?', signIn: 'oauth', cost: 'Uses your Vultr account',
+    recipe: { rounds: 1, calls: 2, intents: [ask('resources', 'Vultr resources', [ASK_WORDS], ['list_instances', 'list-instances'])] },
+  },
   // Its address depends on the Datadog site: the other sites' addresses are this card too.
   {
     id: 'datadog', group: 'dev', name: 'Datadog', url: 'https://mcp.datadoghq.com/v1/mcp',
@@ -963,6 +990,9 @@ const KEYWORDS = Object.freeze({
   gamma: ['deck', 'slides', 'presentation', 'powerpoint', 'webpage', 'document'],
   v0: ['vercel'],
   zoom: ['video', 'calls'],
+  digitalocean: ['droplets', 'cloud', 'kubernetes', 'infrastructure'],
+  ovhcloud: ['ovh', 'cloud', 'kubernetes', 'infrastructure'],
+  vultr: ['cloud', 'kubernetes', 'infrastructure'],
 })
 
 // The order the gallery shows (owner, 2026-11-26, "GitHub, Linear, Notion, Jira, Slack, Sentry,

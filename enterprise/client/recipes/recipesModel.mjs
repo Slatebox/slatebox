@@ -216,7 +216,8 @@ export const COST_WORDS = Object.freeze({
 
 /** The catalog by integration, GitHub first and webhook/schedule recipes last. */
 export function groupCatalog(recipes) {
-  const list = Array.isArray(recipes) ? recipes : []
+  // a recipe kept only for instances made before it was folded into another (listed: false) is not offered
+  const list = (Array.isArray(recipes) ? recipes : []).filter((r) => r && r.listed !== false)
   return INTEGRATION_ORDER
     .map((integration) => ({
       integration,
@@ -281,6 +282,9 @@ export function configFields(schema) {
     else if (p.type === 'boolean') kind = 'boolean'
     // a group of yes/no settings ("Slates to keep": service map, modules, API surface): one switch each
     else if (p.type === 'object' && p.properties && Object.keys(p.properties).length && Object.values(p.properties).every((x) => x?.type === 'boolean')) kind = 'switches'
+    // a group of mixed settings folded away under one heading (Living architecture: code's "Pull requests"),
+    // shown only while the yes/no setting it names is on ('x-slatebox-when')
+    else if (p.type === 'object' && p.properties && Object.keys(p.properties).length) kind = 'group'
     else if (p.type === 'integer' || p.type === 'number') kind = 'number'
     else if (p.type === 'array' && Array.isArray(p.items?.enum)) kind = 'multiselect'
     else if (p.type === 'array') kind = 'list'
@@ -297,6 +301,8 @@ export function configFields(schema) {
       max: p.maximum ?? p.maxItems ?? p.maxLength ?? null,
       multiple: p.type === 'array',
       ...(kind === 'switches' && { switches: Object.entries(p.properties).map(([k, x]) => ({ key: k, label: x.title || SWITCH_WORDS[k] || humanize(k), default: x.default })) }),
+      ...(kind === 'group' && { schema: { type: 'object', properties: p.properties, required: p.required || [] } }),
+      ...(typeof p['x-slatebox-when'] === 'string' && { when: p['x-slatebox-when'] }),
     }
   })
 }
@@ -617,6 +623,7 @@ export function maintainedFrom(answer) {
 // What a recipe does on the slate, in one short phrase: "Redraws this map from acme/api on every merge".
 const DOES = Object.freeze({
   'github-architecture': (from) => `Redraws this map from ${from || 'GitHub'}`,
+  'github-infrastructure': (from) => `Maps the infrastructure from ${from || 'GitHub'}`,
   'github-mermaid-sync': (from) => `Keeps this diagram in step with ${from || 'GitHub'}`,
   'github-pr-impact': (from) => `Shows what pull requests change in ${from || 'GitHub'}`,
   'linear-roadmap': () => 'Updates this roadmap from Linear',

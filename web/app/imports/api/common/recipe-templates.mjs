@@ -8,17 +8,17 @@ import { RECIPE_SCHEMA } from './recipe-spec.mjs'
 const builtin = (engine, fields) => ({ schema: RECIPE_SCHEMA, engine, ...fields })
 
 export const RECIPE_TEMPLATES = Object.freeze([
+  // Living architecture, in two (owner 2026-12-03, "why 3 here?"): code (pull request comments and
+  // Mermaid files in the repository are its switches) and infrastructure. Pull request impact and
+  // Mermaid diagrams in your repository are no longer listed: the Library unpublishes their items.
   {
-    id: 'github-architecture', page: 'architecture-diagram-from-code', also: { id: 'github-pr-impact', label: 'Also add PR impact' },
-    spec: builtin('github-architecture', { name: 'Living architecture', summary: 'A living diagram of a repository: services, modules and how they connect, redrawn on every push to the default branch.', agentName: 'GitHub architect', category: 'map' }),
+    // (slatebox.com's Mermaid page opens it too: Mermaid files in the repository are its switch now)
+    id: 'github-architecture', page: 'architecture-diagram-from-code', pages: ['mermaid-diagrams-in-your-repo'], also: { id: 'github-infrastructure', label: 'Also map the infrastructure' },
+    spec: builtin('github-architecture', { name: 'Living architecture: code', summary: 'Services, modules, APIs and how they connect, from a repository: redrawn on every push, with pull request comments and Mermaid files kept in step.', agentName: 'GitHub architect', category: 'map' }),
   },
   {
-    id: 'github-pr-impact', page: null,
-    spec: builtin('github-pr-impact', { name: 'Pull request impact', summary: 'On each pull request, the parts of the architecture it touches, as a slate and one diagram comment on the pull request.', agentName: 'PR reviewer', category: 'map' }),
-  },
-  {
-    id: 'github-mermaid-sync', page: 'mermaid-diagrams-in-your-repo',
-    spec: builtin('github-mermaid-sync', { name: 'Mermaid diagrams in your repository', summary: 'Mermaid files in a repository kept in step with slates: edit either side, and the other follows through a pull request.', agentName: 'Diagram keeper', category: 'map' }),
+    id: 'github-infrastructure', page: null,
+    spec: builtin('github-infrastructure', { name: 'Living architecture: infrastructure', summary: 'What runs where, from your repository\'s infrastructure files and the clouds you connect, with drift marked.', agentName: 'Infrastructure mapper', category: 'map' }),
   },
   {
     id: 'linear-roadmap', page: 'linear-roadmap-board', also: { id: 'linear-release-map', label: 'Also map releases from GitHub' },
@@ -96,7 +96,8 @@ export const RECIPE_TEMPLATES = Object.freeze([
 /** The templates as library items list them: built-ins first, then the examples. */
 export const recipeTemplate = (id) => RECIPE_TEMPLATES.find((t) => t.id === id) || null
 /** The template a site page's Use button opens. */
-export const templateForPage = (page) => RECIPE_TEMPLATES.find((t) => t.page === page && !t.example) || RECIPE_TEMPLATES.find((t) => t.page === page) || null
+const onPage = (t, page) => t.page === page || (Array.isArray(t.pages) && t.pages.includes(page))
+export const templateForPage = (page) => RECIPE_TEMPLATES.find((t) => onPage(t, page) && !t.example) || RECIPE_TEMPLATES.find((t) => onPage(t, page)) || null
 /** Six chips for the describe box: the examples and the most used built-ins (recipeId: install that built-in instead). */
 export const RECIPE_CHIPS = Object.freeze([
   { label: 'Monday bug triage', words: 'Every Monday at 9, put open Linear bugs for my team on a triage board and post the link in Slack.' },
@@ -104,6 +105,6 @@ export const RECIPE_CHIPS = Object.freeze([
   { label: 'Roadmap from Linear', words: 'Keep a now, next, later roadmap of our Linear projects up to date.' },
   { label: 'Decision log', words: 'Whenever someone makes a decision in a Slack channel, add it to a decision log.' },
   // a built-in by name: the chip installs it (the recipe install wizard), never drafts a copy of it
-  { label: 'Living architecture', recipeId: 'github-architecture', words: 'Keep an architecture diagram of our repository up to date on every push.' },
+  { label: 'Living architecture: code', recipeId: 'github-architecture', words: 'Keep an architecture diagram of our repository up to date on every push.' },
   { label: 'Incident board', words: 'When our alerting tool posts to a webhook, add the alert to an incident review board.' },
 ])

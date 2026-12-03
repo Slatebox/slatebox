@@ -19,7 +19,8 @@ import { diffCounts, specDiff } from '/imports/api/common/architecture/spec-diff
 import { SPEC_VERSION } from '/imports/api/common/architecture/spec.mjs'
 import { factsAt } from '/imports/api/common/architecture/scan.mjs'
 import { commitUrl, shortSha } from '../_github-code/look.mjs'
-import { apiSurface, changeBoards, changeRows, serviceMap } from './render.mjs'
+import { apiSurface, changeBoards, changeRows } from './render.mjs'
+import { isPullTrigger, runPullRequests } from './pr.mjs'
 import { specViews } from './views.mjs'
 import { specFolders } from './folders.mjs'
 import { architectSpec, nameConcepts, readOverrides } from './architect.mjs'
@@ -84,8 +85,10 @@ async function takeOverrides(ctx, repo) {
 }
 
 export default async function run(ctx) {
+  // a pull request (Comment on pull requests): its own slate and comment, nothing else redrawn
+  if (isPullTrigger(ctx.run.trigger)) return runPullRequests(ctx)
   const config = { views: {}, labels: true, ...ctx.instance.config }
-  const views = { serviceMap: true, modules: true, api: true, code: true, ...config.views }
+  const views = { modules: true, api: true, code: true, ...config.views }
   const trigger = ctx.run.trigger || {}
   const now = ctx.now()
   const cursor = { repos: {}, deploys: {}, drills: [], ...(ctx.instance.cursor || {}) }
@@ -170,7 +173,7 @@ export default async function run(ctx) {
     cursor.repos[repo] = { sha: head.sha, at: now, ...visibility }
   }
 
-  // An inbound deploy stamp ({ env, version }) lands on the Containers view's legend (and the service map's).
+  // An inbound deploy stamp ({ env, version }) lands on the Containers view's legend.
   if (trigger.kind === 'inbound' && trigger.input?.env && trigger.input?.version) {
     cursor.deploys[trigger.input.env] = { version: trigger.input.version, service: trigger.input.service ?? null, at: now }
   }
@@ -228,13 +231,11 @@ export default async function run(ctx) {
     if (views.api && m.endpoints?.length) slates.push({ ...apiSurface(m, { now }), ...(spec && { folder: specFolders(spec).product }) })
     else if (views.api) noApi.push(`api/${repo}`)
   }
-  // the service map across repositories: only with two or more (one repository's is its Containers view)
-  if (views.serviceMap && models.length > 1) slates.push(serviceMap(models, { deploys: cursor.deploys, now }))
   slates.push(...changeBoards(await ctx.ledger.since(now - 365 * 86400000, 'change'), { now }))
   const summary = models.length
     ? `${models.map((m) => `${m.repo} @ ${shortSha(m.sha)}`).join(', ')}: ${slates.filter((s) => s.role === 'arch-components').length} container views, ${models.reduce((n, m) => n + m.services.length, 0)} services, ${models.reduce((n, m) => n + m.endpoints.length, 0)} endpoints.`
     : 'No repository read yet.'
-  // the service map of an earlier version, drawn now only across two or more repositories: with one, it goes
-  const drop = [...(models.length <= 1 ? ['service-map'] : []), ...noApi]
+  // (the service map is Living architecture: infrastructure's Runtime map now: retiredRoles deletes it)
+  const drop = [...noApi]
   return { desired: { slates, drop, ...(partial && { partial }) }, writes, summary, stats }
 }

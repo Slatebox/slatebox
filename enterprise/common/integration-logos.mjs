@@ -41,6 +41,8 @@ const NEUTRAL_IDS = [
   'whimsical', 'pipedrive', 'apollo', 'typeform',
   // 2026-12-02: Gamma (back in the gallery once Gamma approved Slatebox's sign-in)
   'gamma',
+  // 2026-12-03: the clouds Living architecture: infrastructure reads
+  'digitalocean', 'ovhcloud', 'vultr',
   // reviewed 2026-11-30: Google allows only the Drive logo to show an integration; Atlassian allows its
   // logos in partners' marketing, not in a product; Zoom, Box, Zapier and Wix are wordmarks in Simple Icons
   'gmail', 'googlecalendar', 'googledocs', 'googlesheets', 'googlechat', 'atlassian', 'trello', 'zoom', 'box', 'zapier', 'wix',

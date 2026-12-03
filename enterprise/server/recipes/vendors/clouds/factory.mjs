@@ -1,0 +1,46 @@
+// Copyright (c) 2026 Slatebox LLC. Licensed under the Slatebox Enterprise License (enterprise/LICENSE).
+// Not MIT: see enterprise/README.md.
+//
+// The clouds vendor as the recipes runtime starts it (enterprise/server/recipes/index.mjs
+// VENDOR_FACTORIES): the credentials vault and a guarded fetch borrowed from the running integrations
+// (connectors-hand-off, set by enterprise/server/meteor.js). MCP sessions go through mcp-session.mjs (the
+// person's token bound to the server's own origin); Hetzner's API through a fetch that reaches
+// api.hetzner.cloud only, GET only. Until the integrations start, or with them off, a cloud answers
+// "connect it again", never a token from anywhere else.
+import { recipeConnectors } from '../connectors-hand-off.mjs'
+import { listAllTools, withSession } from '../../../mcp-session.mjs'
+import { createCloudsVendor } from './index.mjs'
+
+const HETZNER_HOST = 'api.hetzner.cloud'
+const signInNeeded = () => Object.assign(new Error('Connect this cloud again.'), { name: 'SignInNeeded', code: 'needs_sign_in' })
+
+export function cloudsVendorFactory({ log = () => {} } = {}) {
+  const found = () => recipeConnectors()
+  const vault = () => {
+    const c = found()
+    if (!c?.vault || !c.clouds?.fetch) throw signInNeeded()
+    return c.vault
+  }
+  return createCloudsVendor({
+    tokenFor: (userId, address) => vault().tokenFor(userId, address),
+    saveKey: (userId, address, token) => vault().save({ userId, address, resource: address, issuer: 'key', kind: 'key', tokens: { accessToken: token } }),
+    removeKey: (userId, address) => vault().remove(userId, address),
+    hasCredential: async (userId, address) => {
+      const doc = await vault().describe(userId, address).catch(() => null)
+      return Boolean(doc && doc.status !== 'needs_sign_in')
+    },
+    mcpSession: (address, token, fn) => withSession(address, found().clouds.fetch, (client) => fn({
+      listTools: () => listAllTools(client),
+      callTool: (name, args) => client.callTool({ name, arguments: args || {} }),
+    }), { token }),
+    restGet: async (url, token) => {
+      const target = new URL(url)
+      if (target.protocol !== 'https:' || target.hostname !== HETZNER_HOST) throw Object.assign(new Error('Not Hetzner Cloud\'s API.'), { status: 400, code: 'blocked' })
+      const res = await found().clouds.fetch(target.href, { method: 'GET', headers: { authorization: `Bearer ${token}`, accept: 'application/json' } })
+      if (!res.ok) throw Object.assign(new Error(`Hetzner Cloud answered ${res.status}.`), { status: res.status, code: res.status === 401 ? 'needs_sign_in' : 'unreachable' })
+      return res.json()
+    },
+    log: (entry) => log({ ...entry }),
+  })
+}
+cloudsVendorFactory.routes = () => []

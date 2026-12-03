@@ -3,8 +3,10 @@
 //
 // The built-in recipes' manifests, for the catalog the UI shows (manifests only, so this stays
 // browser-safe). Each recipe adds one line here and one in enterprise/server/recipes/index.mjs
-// (RECIPE_MODULES), which carries its run.
+// (RECIPE_MODULES), which carries its run. Pull request impact and Diagrams as code stay here (listed:
+// false) for the instances made before they were folded into Living architecture: code (2026-12-03).
 import { manifest as githubArchitecture } from '../../recipes/github-architecture/manifest.mjs'
+import { manifest as githubInfrastructure } from '../../recipes/github-infrastructure/manifest.mjs'
 import { manifest as githubPrImpact } from '../../recipes/github-pr-impact/manifest.mjs'
 import { manifest as githubMermaidSync } from '../../recipes/github-mermaid-sync/manifest.mjs'
 import { manifest as slackDecisionLog } from '../../recipes/slack-decision-log/manifest.mjs'
@@ -20,7 +22,7 @@ import { manifest as linearCycleBoard } from '../../recipes/linear-cycle-board/m
 import { manifest as linearReleaseMap } from '../../recipes/linear-release-map/manifest.mjs'
 
 export const CATALOG = Object.freeze([
-  githubArchitecture, githubPrImpact, githubMermaidSync,
+  githubArchitecture, githubInfrastructure, githubPrImpact, githubMermaidSync,
   linearRoadmap, linearCycleBoard, linearReleaseMap,
   slackDecisionLog, slackTimeline, slackConcepts, slackDigest,
   googleSheetBoard, googleDesignDoc,
@@ -28,3 +30,5 @@ export const CATALOG = Object.freeze([
 ])
 
 export const manifestFor = (id) => CATALOG.find((m) => m.id === id) || null
+/** The recipes the catalog offers to add (not those kept only for older instances). */
+export const LISTED_CATALOG = Object.freeze(CATALOG.filter((m) => m.listed !== false))

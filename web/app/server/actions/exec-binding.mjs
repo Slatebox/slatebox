@@ -21,6 +21,8 @@
 //                      or an agent's. (A person's own recipes are their agent's too, outside Slatebox
 //                      included, since 2026-11-30: recipes.grant, recipes.revoke and recipes.decideWrite
 //                      are bound, behind recipes:grant, and the team's and server's switches still win.)
+//   recipes.clouds.*   A cloud's read-only key for Living architecture: infrastructure (Hetzner), pasted
+//                      once by the person in the app: a credential, like apiTokens, so never a script's.
 //   slates.addPhoto    A photo from the phone app, up to 8 MB: more than a script and its input
 //                      (128 KiB) or an MCP call (128 KiB) can carry, so it is the app's and the
 //                      API's door only. A script or a model adds a picture it has as a URL instead.
@@ -31,7 +33,7 @@
 // wrote goes under a labelled field (details.content, with who wrote it); anything else is a
 // channel for injected instructions into the agent reading the error.
 
-export const NEVER_BOUND = Object.freeze([/^apiTokens\./, /^exec\.(run|get)$/, /^teamMove\./, /^slates\.addPhoto$/, /^audit\./, /^recipes\.(team\.set|admin\.)/])
+export const NEVER_BOUND = Object.freeze([/^apiTokens\./, /^exec\.(run|get)$/, /^teamMove\./, /^slates\.addPhoto$/, /^audit\./, /^recipes\.(team\.set|admin\.|clouds\.)/])
 
 export const isNeverBound = (id) => NEVER_BOUND.some((rule) => rule.test(id))
 

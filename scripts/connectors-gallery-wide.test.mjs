@@ -21,7 +21,7 @@ const VENDOR = {
   firecrawl: 'firecrawl.dev', exa: 'exa.ai', notion: 'notion.com', atlassian: 'atlassian.com', granola: 'granola.ai', asana: 'asana.com',
   monday: 'monday.com', clickup: 'clickup.com', trello: 'trello.com', airtable: 'airtable.com', zapier: 'zapier.com', hubspot: 'hubspot.com', stripe: 'stripe.com',
   posthog: 'posthog.com', sentry: 'sentry.dev', jina: 'jina.ai', parallel: 'parallel.ai',
-  gitlab: 'gitlab.com', vercel: 'vercel.com', netlify: 'netlify.app', supabase: 'supabase.com', neon: 'neon.tech', cloudflare: 'cloudflare.com',
+  gitlab: 'gitlab.com', vercel: 'vercel.com', netlify: 'netlify.app', supabase: 'supabase.com', neon: 'neon.tech', cloudflare: 'cloudflare.com', digitalocean: 'digitalocean.com', ovhcloud: 'ovhcloud.com', vultr: 'vultr.com',
   datadog: ['datadoghq.com', 'datadoghq.eu'], pagerduty: 'pagerduty.com', postman: 'postman.com', replit: ['replit.com', 'replit-mcp.com'], lovable: 'lovable.dev', v0: 'v0.app',
   miroboard: 'miro.com', canva: 'canva.com', lucid: 'lucid.app', whimsical: 'whimsical.com', webflow: 'webflow.com', framer: 'framer.com',
   gamma: 'gamma.app', pitch: 'pitch.com', wix: 'wix.com', adobefirefly: 'adobe.io',

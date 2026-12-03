@@ -291,7 +291,7 @@ test('gallery: curated by what an agent adds that Slatebox cannot do; drawing an
     'miroboard', 'adobefirefly', 'replit', 'lovable',
     'granola', 'asana', 'monday', 'clickup', 'trello', 'airtable', 'zapier', 'hubspot', 'stripe', 'posthog', 'jina', 'parallel',
     // the rest of the wide net (owner, 2026-11-26): each vendor's own remote server, probed that day
-    'gitlab', 'vercel', 'netlify', 'supabase', 'neon', 'cloudflare', 'datadog', 'pagerduty', 'postman', 'v0',
+    'gitlab', 'vercel', 'netlify', 'supabase', 'neon', 'cloudflare', 'digitalocean', 'ovhcloud', 'vultr', 'datadog', 'pagerduty', 'postman', 'v0',
     'lucid', 'whimsical', 'webflow', 'framer',
     // Gamma approved Slatebox (2026-12-02): back from RETIRED, beside Pitch
     'gamma', 'pitch', 'wix',

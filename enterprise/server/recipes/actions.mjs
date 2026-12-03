@@ -13,7 +13,8 @@
 // Taking a permission back (recipes.revoke) narrows, so recipes:write is enough.
 // Never a token's, a script's or MCP's: recipes.admin.* (the install switch) and recipes.team.set (a team
 // admin's switch for every project of the team, like every team-wide setting): DDP only, people only, and
-// NEVER_BOUND. recipes.pauseMine and recipes.team.get (whether your team allows recipes) reach agents.
+// NEVER_BOUND; so are recipes.clouds.connect and .disconnect (a cloud's read-only key, a credential the
+// person pastes in the app). recipes.pauseMine and recipes.team.get (whether your team allows recipes) reach agents.
 // Literal routes come before /recipes/{instanceId} (Express matches in order).
 import { defineAction } from '/server/actions/registry.mjs'
 import { cardIdInput, draftOutput, empty, grantIdInput, hookIdInput, hookOutput, instanceIdInput, obj, open, projectIdInput, recipeOutput, runIdInput, runOutput, setupOutput, shareIdInput, specInput, triggerInput } from './schemas.mjs'
@@ -81,12 +82,12 @@ export function recipeActions(service) {
       ...recipesBase,
       id: 'recipes.pickerOptions',
       title: 'Choices for a recipe setting',
-      description: 'What a recipe setting\'s picker offers you: picker repos (the GitHub repositories the Slatebox app is installed on that you can see), channels (the Slack channels you are in), linear-teams (the Linear teams you see) or slates (the slates of projectId, for a sync map; editors of the project). → { options: [{ value, label }] }',
+      description: 'What a recipe setting\'s picker offers you: picker repos (the GitHub repositories the Slatebox app is installed on that you can see), channels (the Slack channels you are in), linear-teams (the Linear teams you see), slates (the slates of projectId, for a sync map; editors of the project) or infra-providers (the clouds Living architecture: infrastructure can read, each with whether you connected it). → { options: [{ value, label }] }',
       kind: 'read',
       scope: 'recipes:read',
       mounts: { ddp: true, http: { method: 'GET', path: '/recipes/picker-options', operationId: 'recipePickerOptions' } },
       tool: { name: 'recipes_picker_options', title: 'Choices for a recipe setting', description: 'List the GitHub repositories, Slack channels or Linear teams you can pick when you set up a recipe.' },
-      input: obj({ recipeId: { type: 'string', minLength: 1, maxLength: 60, pattern: '^[a-z][a-z0-9-]{2,40}$' }, picker: { type: 'string', enum: ['repos', 'channels', 'slates', 'linear-teams'] }, projectId: { type: 'string', minLength: 1, maxLength: 64 } }, ['recipeId', 'picker']),
+      input: obj({ recipeId: { type: 'string', minLength: 1, maxLength: 60, pattern: '^[a-z][a-z0-9-]{2,40}$' }, picker: { type: 'string', enum: ['repos', 'channels', 'slates', 'linear-teams', 'infra-providers'] }, projectId: { type: 'string', minLength: 1, maxLength: 64 } }, ['recipeId', 'picker']),
       output: open({ options: { type: 'array', items: open({ value: { type: 'string' }, label: { type: 'string' } }) } }),
       handler: call((s, p, i) => s.pickerOptions(p, i.recipeId, i.picker, i.projectId ?? null)),
     }),
@@ -580,6 +581,30 @@ export function recipeActions(service) {
       output: open({ orgId: { type: 'string' }, allowed: { type: 'boolean' } }),
       audit: { inside: SERVICE },
       handler: call((s, p, i) => s.teamSet(p, i.orgId, i.allowed)),
+    }),
+    defineAction({
+      ...people,
+      ...write,
+      id: 'recipes.clouds.connect',
+      title: 'Connect a cloud with a read-only key',
+      description: 'For Living architecture: infrastructure, a cloud read with an API key instead of a sign-in (Hetzner Cloud: a token with Read permission). The key is checked with one read, kept sealed, and never shown again. In the app only.',
+      scope: 'recipes:write',
+      input: obj({ provider: { type: 'string', enum: ['hetzner'] }, token: { type: 'string', minLength: 20, maxLength: 200, writeOnly: true, description: 'The read-only API token. Kept encrypted, never returned.' } }, ['provider', 'token']),
+      output: open({ connected: { type: 'boolean' } }),
+      audit: { inside: SERVICE },
+      handler: call((s, p, i) => s.cloudsConnect(p, i)),
+    }),
+    defineAction({
+      ...people,
+      ...write,
+      id: 'recipes.clouds.disconnect',
+      title: 'Forget a cloud\'s read-only key',
+      description: 'Forget the key Living architecture: infrastructure reads a cloud with (Hetzner Cloud). In the app only.',
+      scope: 'recipes:write',
+      input: obj({ provider: { type: 'string', enum: ['hetzner'] } }, ['provider']),
+      output: open({ connected: { type: 'boolean' } }),
+      audit: { inside: SERVICE },
+      handler: call((s, p, i) => s.cloudsDisconnect(p, i)),
     }),
     defineAction({
       ...people,

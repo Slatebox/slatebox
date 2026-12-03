@@ -12,7 +12,10 @@ const problems = (spec) => validateSpec(spec).problems.join(' | ')
 
 test('every template the library seeds is a valid spec', () => {
   for (const t of RECIPE_TEMPLATES) assert.deepEqual(validateSpec(t.spec), { ok: true, problems: [] }, t.id)
-  assert.ok(RECIPE_TEMPLATES.filter((t) => t.spec.engine !== 'custom').length >= 14)
+  // (2026-12-03: the three GitHub cards are two, Living architecture: code and infrastructure)
+  assert.ok(RECIPE_TEMPLATES.filter((t) => t.spec.engine !== 'custom').length >= 13)
+  assert.deepEqual(RECIPE_TEMPLATES.filter((t) => t.spec.category === 'map' && t.id.startsWith('github-')).map((t) => t.spec.name), ['Living architecture: code', 'Living architecture: infrastructure'])
+  assert.equal(templateForPage('mermaid-diagrams-in-your-repo').id, 'github-architecture', 'the Mermaid page opens the code recipe')
   assert.equal(templateForPage('weekly-status-update').id, 'slack-digest', 'a page opens its built-in first')
   assert.equal(templateForPage('client-call-record'), null, 'no Use button until call recipes ship')
 })
@@ -226,7 +229,7 @@ test('a pull request with its diagram: one repository, one .mmd or .md file insi
 test('the built-ins\' default triggers here are their manifests\' (the library card says when each repeats)', () => {
   assert.deepEqual(Object.keys(BUILTIN_RECIPE_TRIGGERS).sort(), [...BUILTIN_RECIPE_IDS].sort())
   for (const manifest of CATALOG) {
-    const defaults = manifest.triggers.filter((t) => t.default).map(({ kind, event, cron }) => ({ kind, ...(event && { event }), ...(cron && { cron }) }))
+    const defaults = manifest.triggers.filter((t) => t.default).map(({ kind, event, cron, when }) => ({ kind, ...(event && { event }), ...(when && { when }), ...(cron && { cron }) }))
     assert.deepEqual(BUILTIN_RECIPE_TRIGGERS[manifest.id], defaults, manifest.id)
   }
 })
@@ -234,9 +237,8 @@ test('the built-ins\' default triggers here are their manifests\' (the library c
 test('when a recipe repeats, in words from its spec: every built-in, a preset schedule, a recipe from words', () => {
   const said = Object.fromEntries(RECIPE_TEMPLATES.map((t) => [t.id, recipeRepeat(t.spec)]))
   assert.deepEqual(said, {
-    'github-architecture': 'On every push',
-    'github-pr-impact': 'On each pull request',
-    'github-mermaid-sync': 'On every push or slate save',
+    'github-architecture': 'On every push and each pull request',
+    'github-infrastructure': 'On every push',
     'linear-roadmap': 'When Linear projects change',
     'linear-release-map': 'On each release',
     'linear-cycle-board': 'When Linear changes',
@@ -264,7 +266,8 @@ test('when a recipe repeats, in words from its spec: every built-in, a preset sc
   assert.equal(scheduleRepeat('*/15 * * * *'), '96 times a day')
   // a built-in shared from an install carries its schedule as preset.cron (presetOf), yet installing it keeps its
   // events (presetCreate): the card still says the push, and a preset schedule a built-in never runs on is ignored
-  assert.equal(recipeRepeat({ engine: 'github-architecture', preset: { cron: '0 3 * * *' } }), 'On every push')
+  assert.equal(recipeRepeat({ engine: 'github-architecture', preset: { cron: '0 3 * * *' } }), 'On every push and each pull request')
+  assert.equal(recipeRepeat({ engine: 'github-infrastructure', preset: { cron: '0 3 * * *' } }), 'On every push')
   assert.equal(recipeRepeat({ engine: 'slack-concepts', preset: { cron: '0 9 * * 5' } }), 'Every Friday at 9:00')
   assert.equal(recipeRepeat({ engine: 'google-sheet-board', preset: { cron: '0 9 * * 1' } }), 'When the Google file changes')
   assert.equal(describeSpec({ engine: 'google-sheet-board', preset: { cron: '0 9 * * 1' } })[0].text, 'When the Google file changes', 'its When line never shows a schedule it does not run on')

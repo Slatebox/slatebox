@@ -164,18 +164,19 @@ test('the Slatebox recipes are public items by Slatebox, seeded idempotently; in
   const digest = store.items.docs.find((d) => d._id === 'builtin-recipe-slack-digest')
   // each card says when it repeats (recipeRepeat), never "Built into Slatebox"
   assert.equal(digest.preview.repeat, 'Every Monday at 7:30')
-  assert.equal(store.items.docs.find((d) => d._id === 'builtin-recipe-github-architecture').preview.repeat, 'On every push')
+  // (2026-12-03: Living architecture: code comments on pull requests too, while that switch is on)
+  assert.equal(store.items.docs.find((d) => d._id === 'builtin-recipe-github-architecture').preview.repeat, 'On every push and each pull request')
   assert.ok(store.items.docs.every((d) => typeof d.preview.repeat === 'string' && d.preview.repeat), 'every built-in says when it repeats')
   assert.deepEqual([digest.kind, digest.origin, digest.status, digest.authorName, digest.recipePage], ['recipe', 'builtin', 'published', 'Slatebox', 'weekly-status-update'])
   const again = await seedRecipeBuiltins(store)
   assert.deepEqual([again.created.length, again.updated.length, again.unchanged.length], [0, 0, RECIPE_TEMPLATES.length])
   // an item seeded before its card said when it repeats gets the words on the next start (same content)
-  const pr = store.items.docs.find((d) => d._id === 'builtin-recipe-github-pr-impact')
-  delete pr.preview.repeat
+  const infra = store.items.docs.find((d) => d._id === 'builtin-recipe-github-infrastructure')
+  delete infra.preview.repeat
   const refreshed = await seedRecipeBuiltins(store)
-  assert.deepEqual([refreshed.updated, refreshed.unchanged.length], [['builtin-recipe-github-pr-impact'], RECIPE_TEMPLATES.length - 1])
-  assert.equal(store.items.docs.find((d) => d._id === 'builtin-recipe-github-pr-impact').preview.repeat, 'On each pull request')
-  assert.equal(store.versions.docs.filter((v) => v.itemId === 'builtin-recipe-github-pr-impact').length, 1, 'no new version: only its face changed')
+  assert.deepEqual([refreshed.updated, refreshed.unchanged.length], [['builtin-recipe-github-infrastructure'], RECIPE_TEMPLATES.length - 1])
+  assert.equal(store.items.docs.find((d) => d._id === 'builtin-recipe-github-infrastructure').preview.repeat, 'On every push')
+  assert.equal(store.versions.docs.filter((v) => v.itemId === 'builtin-recipe-github-infrastructure').length, 1, 'no new version: only its face changed')
   const fewer = await seedRecipeBuiltins({ ...store, templates: RECIPE_TEMPLATES.slice(1) })
   assert.deepEqual(fewer.unpublished, ['builtin-recipe-github-architecture'])
   // a built-in's preset becomes its settings and schedule
@@ -210,7 +211,12 @@ test('a built-in\'s library summary claims no write its recipe does not make (Pu
     const writes = (manifest.writes || []).map((w) => w.kind)
     for (const [words, kind] of claims) if (words.test(t.spec.summary)) assert.ok(writes.includes(kind), `${t.id} says "${t.spec.summary}" but writes only ${writes.join(', ') || 'nothing'}`)
   }
-  const pr = RECIPE_TEMPLATES.find((t) => t.id === 'github-pr-impact').spec.summary
-  assert.match(pr, /one diagram comment on the pull request/)
-  assert.doesNotMatch(pr, /check/i)
+  // (2026-12-03: Pull request impact is Living architecture: code's switch, and that recipe does comment)
+  assert.equal(RECIPE_TEMPLATES.find((t) => t.id === 'github-pr-impact'), undefined, 'folded into Living architecture: code')
+  const code = RECIPE_TEMPLATES.find((t) => t.id === 'github-architecture').spec.summary
+  assert.match(code, /pull request comments/)
+  assert.ok(manifestFor('github-architecture').writes.some((w) => w.kind === 'github.pr_comment'))
+  const infra = RECIPE_TEMPLATES.find((t) => t.id === 'github-infrastructure').spec.summary
+  assert.doesNotMatch(infra, /comment|check|pull request/i)
+  assert.deepEqual(manifestFor('github-infrastructure').writes, [], 'read-only: it writes nothing outside Slatebox')
 })

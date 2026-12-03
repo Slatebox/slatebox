@@ -35,6 +35,82 @@ function usePickerOptions(recipeId, picker, projectId = null) {
   return options
 }
 
+// The clouds Living architecture: infrastructure reads (its live setting): each one with Connect (a sign-in
+// on the cloud's own page through Integrations, or a read-only key pasted once and never shown again), a
+// switch to read it, and the regions to read (all when none is picked).
+function InfraProvidersField({ field, recipeId, value, onChange, error }) {
+  const [options, setOptions] = useState(null)
+  const [keys, setKeys] = useState({})
+  const [busy, setBusy] = useState(null)
+  const [said, setSaid] = useState({})
+  const load = () => Meteor.callAsync('recipes.pickerOptions', { recipeId, picker: 'infra-providers' })
+    .then((a) => setOptions(Array.isArray(a?.options) ? a.options : []), () => setOptions([]))
+  useEffect(() => { load() }, [recipeId])
+  const rows = Array.isArray(value) ? value : []
+  const rowOf = (id) => rows.find((r) => r.provider === id) || null
+  const toggle = (id, on) => onChange(on ? [...rows.filter((r) => r.provider !== id), { provider: id }] : rows.filter((r) => r.provider !== id))
+  const setRegions = (id, regions) => onChange(rows.map((r) => (r.provider === id ? (regions.length ? { ...r, regions } : { provider: id }) : r)))
+  async function connectKey(o) {
+    setBusy(o.value)
+    try {
+      await Meteor.callAsync('recipes.clouds.connect', { provider: o.value, token: keys[o.value] || '' })
+      setKeys({ ...keys, [o.value]: '' })
+      setSaid({ ...said, [o.value]: 'Connected. The key is kept sealed and is not shown again.' })
+      if (!rowOf(o.value)) toggle(o.value, true)
+      await load()
+    } catch (e) {
+      setSaid({ ...said, [o.value]: e?.reason || e?.message || 'That key was not kept.' })
+    } finally {
+      setBusy(null)
+    }
+  }
+  async function forget(o) {
+    setBusy(o.value)
+    try {
+      await Meteor.callAsync('recipes.clouds.disconnect', { provider: o.value })
+      toggle(o.value, false)
+      await load()
+    } finally {
+      setBusy(null)
+    }
+  }
+  return (
+    <Box sx={{ display: 'grid', gap: 1 }} data-recipe-infra-providers="">
+      <Typography variant="body2" fontWeight={650}>{field.label}</Typography>
+      {field.help && <Typography variant="caption" color="text.secondary">{field.help}</Typography>}
+      {options === null && <Typography variant="caption" color="text.secondary">Loading the clouds…</Typography>}
+      {(options || []).map((o) => {
+        const row = rowOf(o.value)
+        return (
+          <Box key={o.value} sx={{ display: 'grid', gap: 0.75, p: 1.25, border: 1, borderColor: 'divider', borderRadius: 1 }} data-infra-provider={o.value}>
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
+              <FormControlLabel sx={{ mr: 'auto' }} control={<Switch checked={Boolean(row)} disabled={!o.connected} onChange={(e) => toggle(o.value, e.target.checked)} />} label={o.label} />
+              {o.connected
+                ? <Chip size="small" color="success" variant="outlined" label="Connected" />
+                : o.via === 'mcp' && <Button size="small" variant="contained" href={o.connectUrl} data-infra-connect={o.value}>Connect</Button>}
+              {o.connected && o.via === 'key' && <Button size="small" disabled={busy === o.value} onClick={() => forget(o)}>Forget the key</Button>}
+            </Box>
+            {!o.connected && o.via === 'key' && (
+              <Box sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) auto', gap: 1, alignItems: 'start' }}>
+                <TextField size="small" type="password" autoComplete="off" label="Read-only API token" value={keys[o.value] || ''} helperText={o.keyHint}
+                  onChange={(e) => setKeys({ ...keys, [o.value]: e.target.value })} slotProps={{ htmlInput: { spellCheck: false, maxLength: 200 } }} />
+                <Button variant="contained" disabled={busy === o.value || !(keys[o.value] || '').trim()} onClick={() => connectKey(o)} data-infra-connect={o.value}>Connect</Button>
+              </Box>
+            )}
+            {!o.connected && o.via === 'key' && (o.keyLinks || []).map((l) => <Typography key={l.href} variant="caption"><a href={l.href} target="_blank" rel="noopener noreferrer">{l.label}</a></Typography>)}
+            {row && o.regions?.length > 0 && (
+              <Autocomplete multiple size="small" options={o.regions} value={row.regions || []} onChange={(e, next) => setRegions(o.value, next)}
+                renderInput={(params) => <TextField {...params} label="Regions" helperText="All of them when none is picked." />} />
+            )}
+            {said[o.value] && <Typography variant="caption" color="text.secondary">{said[o.value]}</Typography>}
+          </Box>
+        )
+      })}
+      <Typography variant="caption" color={error ? 'error' : 'text.secondary'}>{error || 'Read-only: Slatebox lists and describes what runs there and never changes anything.'}</Typography>
+    </Box>
+  )
+}
+
 // Which slates of the project are kept as which files: a slate picker and a file name per row.
 function SlateMapsField({ field, recipeId, projectId, value, onChange, error }) {
   const options = usePickerOptions(recipeId, 'slates', projectId)
@@ -146,6 +222,20 @@ export default function ConfigForm({ schema, recipeId, projectId = null, value, 
         if (f.kind === 'slatemaps') return <SlateMapsField key={f.key} field={f} recipeId={recipeId} projectId={projectId} value={v} onChange={(x) => set(f.key, x)} error={error} />
         if (f.kind === 'files') return <FilesField key={f.key} field={f} value={v} onChange={(x) => set(f.key, x)} error={error} />
         if (f.kind === 'cron') return <CronField key={f.key} field={f} value={v} onChange={(x) => set(f.key, x)} error={error} />
+        if (f.kind === 'infra-providers') return <InfraProvidersField key={f.key} field={f} recipeId={recipeId} value={v} onChange={(x) => set(f.key, x)} error={error} />
+        // settings folded under one heading, shown while the switch they belong to is on
+        if (f.kind === 'group') {
+          const owner = f.when ? fields.find((x) => x.key === f.when) : null
+          if (owner && !switchOn(value?.[f.when], owner.default)) return null
+          return (
+            <Box key={f.key} component="details" sx={{ '& > summary': { cursor: 'pointer', fontWeight: 650, fontSize: 14 } }} data-recipe-group={f.key}>
+              <summary>{f.label}</summary>
+              <Box sx={{ pt: 1.5 }}>
+                <ConfigForm schema={f.schema} recipeId={recipeId} projectId={projectId} value={v && typeof v === 'object' ? v : {}} onChange={(x) => set(f.key, x)} errors={{}} githubReady={githubReady} />
+              </Box>
+            </Box>
+          )
+        }
         if (f.kind === 'switches') {
           // a group of yes/no settings, each on by its own default until set
           const group = v && typeof v === 'object' ? v : {}

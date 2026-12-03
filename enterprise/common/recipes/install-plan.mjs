@@ -34,13 +34,14 @@ export const STEP_LABELS = Object.freeze({
   choose: 'Choose', options: 'Options', preview: 'Preview', turnOn: 'Turn on',
 })
 export const PICK_DEFAULTS = Object.freeze(['all-if-at-most-max', 'only-one'])
-export const VENDOR_NAMES = Object.freeze({ github: 'GitHub', slack: 'Slack', linear: 'Linear', google: 'Google' })
+export const VENDOR_NAMES = Object.freeze({ github: 'GitHub', slack: 'Slack', linear: 'Linear', google: 'Google', clouds: 'your clouds' })
 
 // What Connect says each integration is given, in plain words, when the recipe says nothing of its own.
 const ACCESS = Object.freeze({
   github: 'Slatebox reads the repositories you pick and their history. It changes something on GitHub only when you allow it for this recipe.',
   slack: 'Slatebox reads the channels you pick, as you. It posts only when you allow it for this recipe.',
   linear: 'Slatebox reads your Linear teams and their issues, as you. It changes something in Linear only when you allow it for this recipe.',
+  clouds: 'Slatebox lists what runs in the clouds you connect, as you, and describes it. It never changes anything there.',
   google: 'Slatebox reads only the files you pick. It changes a file only when you allow it for this recipe.',
 })
 

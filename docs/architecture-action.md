@@ -40,6 +40,6 @@ With `slatebox-token` (an API token with `slates:write`, from Profile › Develo
 
 ## Where the code lives
 
-The extractors and the diff are Slatebox's MIT architecture core, `web/app/imports/api/common/architecture/` (relicensed from `enterprise/` on 2026-11-30): `model.mjs` builds a model of a repository, `diffModels` compares two, and `impact.mjs` turns the difference into the module view (`impactOf`, `impactMermaid`) and the system view (`systemImpact`, `systemMermaid`). The Pull request impact recipe (`enterprise/recipes/github-pr-impact`) uses the same core. The action copies it into its own `src/core` (`scripts/sync-core.sh`, which records the commit).
+The extractors and the diff are Slatebox's MIT architecture core, `web/app/imports/api/common/architecture/` (relicensed from `enterprise/` on 2026-11-30): `model.mjs` builds a model of a repository, `diffModels` compares two, and `impact.mjs` turns the difference into the module view (`impactOf`, `impactMermaid`) and the system view (`systemImpact`, `systemMermaid`). Living architecture: code's pull request comments (`enterprise/recipes/_github-code/pr-impact.mjs`, which Pull request impact also runs for the recipes added before it was folded in on 2026-12-03) use the same core. The action copies it into its own `src/core` (`scripts/sync-core.sh`, which records the commit).
 
 Tests: `npm run test:architecture` here; `npm test` in the action's repository.

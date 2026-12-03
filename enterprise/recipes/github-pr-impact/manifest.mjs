@@ -4,6 +4,9 @@
 // G2 PR impact: on every pull request, a small diagram of the modules and services it changes and
 // the dependencies it adds or drops, as a slate reviewers can annotate, and (with the permission)
 // as one Mermaid comment on the pull request, edited in place on each push. Browser-safe: data only.
+// Folded into Living architecture: code as its "Comment on pull requests" switch (owner 2026-12-03):
+// listed false, so the catalog no longer offers it; the instances made before keep running until the
+// migration moves them (enterprise/server/recipes/migrations/fold-github-2026-12.mjs).
 
 const REPO = { type: 'string', pattern: '^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$' }
 
@@ -11,6 +14,7 @@ export const manifest = Object.freeze({
   id: 'github-pr-impact',
   version: 1,
   label: 'Pull request impact',
+  listed: false,
   agentName: 'PR reviewer',
   integration: 'github',
   summary: 'Draws what each pull request changes in your architecture, on a slate reviewers can annotate, and as one diagram comment on the pull request.',

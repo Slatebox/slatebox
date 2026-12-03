@@ -22,7 +22,7 @@ export const SPEC_LIMITS = Object.freeze({
 
 // The recipes Slatebox carries as code: a spec with one of these engines only presets it.
 export const BUILTIN_RECIPE_IDS = Object.freeze([
-  'github-architecture', 'github-pr-impact', 'github-mermaid-sync',
+  'github-architecture', 'github-infrastructure', 'github-pr-impact', 'github-mermaid-sync',
   'linear-roadmap', 'linear-cycle-board', 'linear-release-map',
   'slack-decision-log', 'slack-timeline', 'slack-concepts', 'slack-digest',
   'google-sheet-board', 'google-design-doc', 'webhook-render', 'project-index',
@@ -31,7 +31,8 @@ export const BUILTIN_RECIPE_IDS = Object.freeze([
 // default: true), in the manifest's order, without their debounce. Here so the library's card can say when a
 // recipe repeats without the enterprise code; scripts/recipe-spec.test.mjs checks it against the manifests.
 export const BUILTIN_RECIPE_TRIGGERS = Object.freeze({
-  'github-architecture': [{ kind: 'vendor', event: 'github.push' }, { kind: 'schedule', cron: '0 3 * * *' }],
+  'github-architecture': [{ kind: 'vendor', event: 'github.push' }, { kind: 'vendor', event: 'github.pull_request', when: 'prComments' }, { kind: 'schedule', cron: '0 3 * * *' }],
+  'github-infrastructure': [{ kind: 'vendor', event: 'github.push' }, { kind: 'schedule', cron: '0 */6 * * *' }],
   'github-pr-impact': [{ kind: 'vendor', event: 'github.pull_request' }],
   'github-mermaid-sync': [{ kind: 'vendor', event: 'github.push' }, { kind: 'slate_saved' }, { kind: 'recipe_event', event: 'architecture.updated' }],
   'linear-roadmap': [{ kind: 'vendor', event: 'linear.project' }, { kind: 'schedule', cron: '0 3 * * *' }],
@@ -315,6 +316,8 @@ export function recipeRepeat(spec) {
   if (first?.kind === 'vendor' && typeof first.event === 'string') {
     const vendor = first.event.split('.')[0]
     const events = new Set(triggers.filter((t) => t.kind === 'vendor' && String(t.event).startsWith(vendor + '.')).map((t) => t.event))
+    // a push and the pull requests a switch turns on (Living architecture: code): both, in words
+    if (events.size === 2 && events.has('github.push') && events.has('github.pull_request')) return 'On every push and each pull request'
     if (events.size > 1 && REPEAT_VENDORS[vendor]) return `When ${REPEAT_VENDORS[vendor]} changes`
     // an event and its slates' saves both run it (Mermaid sync: either side): "On every push or slate save"
     const words = REPEAT_EVENTS[first.event]

@@ -226,7 +226,16 @@ export function createRecipeService(deps) {
   // partial: a recipe added before its picks are made (a library install, a copy) may miss its required
   // picks; it is checked in full before it previews or turns on.
   // a setting a recipe no longer has (manifest.retiredConfig) is dropped from a saved config, never refused
-  const liveConfig = (manifest, config) => (manifest?.retiredConfig?.length && config && typeof config === 'object' ? Object.fromEntries(Object.entries(config).filter(([k]) => !manifest.retiredConfig.includes(k))) : config)
+  // ("views.serviceMap": a setting inside an object setting, one level down)
+  const liveConfig = (manifest, config) => {
+    if (!manifest?.retiredConfig?.length || !config || typeof config !== 'object') return config
+    const out = Object.fromEntries(Object.entries(config).filter(([k]) => !manifest.retiredConfig.includes(k)))
+    for (const path of manifest.retiredConfig.filter((k) => k.includes('.'))) {
+      const [outer, inner] = path.split('.')
+      if (out[outer] && typeof out[outer] === 'object' && !Array.isArray(out[outer]) && inner in out[outer]) out[outer] = Object.fromEntries(Object.entries(out[outer]).filter(([k]) => k !== inner))
+    }
+    return out
+  }
   function checkConfig(manifest, given, { partial = false } = {}) {
     const config = liveConfig(manifest, given)
     const schema = partial ? { ...manifest.configSchema, required: [] } : manifest.configSchema
@@ -340,6 +349,7 @@ export function createRecipeService(deps) {
       if (watchSlates.length) syncMapChanged(watchSlates)
       await record('recipe.created', doc)
       if (doc.recipeId === ARCHITECTURE && doc.config?.keepInRepo) await refreshCompanions(doc._id, { principal, grant: true })
+      if (doc.recipeId === ARCHITECTURE && doc.config?.prComments === true) await grantPrComments(principal, doc)
       return { recipe: await publicInstance(doc, principal.userId), ...(await setupNeeds(principal, doc, entry)) }
     },
 
@@ -421,6 +431,9 @@ export function createRecipeService(deps) {
       // Turned on just now by the person it runs for: they get the permission the switch names.
       const switchedOn = grant !== false && set.config?.keepInRepo === true && instance.config?.keepInRepo !== true
       if (instance.recipeId === ARCHITECTURE && (set.config || set.applyMode || set.firstRunKept)) await refreshCompanions(instance._id, { principal, grant: switchedOn })
+      // "Comment on pull requests" turned on just now, or its repositories changed while on: the permission follows
+      const commentsOn = grant !== false && set.config?.prComments === true && (instance.config?.prComments !== true || JSON.stringify(set.config.repos || []) !== JSON.stringify(instance.config?.repos || []))
+      if (instance.recipeId === ARCHITECTURE && commentsOn) await grantPrComments(principal, { ...instance, ...set })
       return { recipe: await publicInstance({ ...instance, ...set }, principal.userId), ...(cancelled && { permissionsCancelled: cancelled }) }
     },
 
@@ -521,6 +534,7 @@ export function createRecipeService(deps) {
       const on = await activateWith(principal, instanceId, how)
       await record('recipe.updated', instance, { outcome: `applyMode=${how.applyMode}` })
       if (instance.recipeId === ARCHITECTURE && instance.config?.keepInRepo) await grantCompanions(principal, instance._id)
+      if (instance.recipeId === ARCHITECTURE && instance.config?.prComments === true) await grantPrComments(principal, instance)
       return on
     },
 
@@ -951,6 +965,25 @@ export function createRecipeService(deps) {
       return { options: (options || []).slice(0, 500) }
     },
 
+    /**
+     * A cloud's read-only key for Living architecture: infrastructure (Hetzner: it has no MCP server),
+     * pasted once by the person signed in: checked with one read, sealed in the vault, never shown again.
+     */
+    async cloudsConnect(principal, { provider, token }) {
+      if (principal?.kind !== 'person' || !principal.userId) refuse(403, 'session_required', 'Only you, signed in to Slatebox, can connect a cloud.')
+      if (!deps.clouds) refuse(409, 'recipes_off', RECIPES_OFF)
+      const out = await deps.clouds.connectKey(principal.userId, provider, token).catch((error) => refuse(error?.status || 400, error?.code || 'invalid_request', error?.message || 'That key was not kept.'))
+      await audit({ action: 'recipe.cloud_connected', details: { provider } }).catch?.(() => {})
+      return out
+    },
+    async cloudsDisconnect(principal, { provider }) {
+      if (principal?.kind !== 'person' || !principal.userId) refuse(403, 'session_required', 'Only you, signed in to Slatebox, can disconnect a cloud.')
+      if (!deps.clouds) refuse(409, 'recipes_off', RECIPES_OFF)
+      const out = await deps.clouds.disconnect(principal.userId, provider).catch((error) => refuse(error?.status || 400, error?.code || 'invalid_request', error?.message || 'Not disconnected.'))
+      await audit({ action: 'recipe.cloud_disconnected', details: { provider } }).catch?.(() => {})
+      return out
+    },
+
     /** Called when a person loses access to a project (removed from the team, unshared, account deleted). */
     // userId null: a team lost its grant on projectId, so every recipe there is checked. Each owner's
     // role is read again (a person unshared by name may still edit through their team).
@@ -1025,6 +1058,21 @@ export function createRecipeService(deps) {
 
   // The wizard's Turn on, with Living architecture keeping its diagrams in the repo: each of its Diagrams
   // as code gets the pull-request permission the switch names, from its person (one already given stays).
+  /**
+   * Living architecture: code's "Comment on pull requests" (on by default since 2026-12-03): the person it
+   * runs for gets the permission the switch names, once they saw it (create, the switch turned on, Turn
+   * on), scoped to the repositories it reads (a new list replaces the old: one live grant per kind).
+   */
+  async function grantPrComments(principal, instance, { repos = null } = {}) {
+    if (instance?.recipeId !== ARCHITECTURE || instance.config?.prComments === false || !mayReachOutside(principal) || instance.ownerId !== principal.userId) return
+    const list = repos || instance.config?.repos || []
+    if (!list.length) return
+    const live = await permissions.liveGrants(instance._id).catch(() => [])
+    const now = live.find((g) => g.kind === 'github.pr_comment')
+    if (now && JSON.stringify([...(now.scope?.repos || [])].sort()) === JSON.stringify([...list].sort())) return
+    await permissions.grant(principal.userId, instance, 'github.pr_comment', { repos: [...list] }).catch(() => null)
+  }
+
   async function grantCompanions(principal, archId) {
     if (!mayReachOutside(principal)) return
     for (const companion of await instances.find({ companionOf: archId }).toArray()) {

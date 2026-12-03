@@ -69,10 +69,10 @@ export const RESTARTED = 'That setup had ended, so this is a new one.'
 /** What Turn on lets Slatebox write, in words, for the settings the person just saw (or null). */
 export function turnOnWrites(view) {
   const named = view?.recipe?.install?.options || []
-  if (named.includes('keepInRepo') && view?.options?.keepInRepo === true) {
-    return 'Turning it on lets Slatebox open and update one pull request in each repository you picked, on the slatebox/architecture branch and only in docs/architecture/. You merge it. Take this back any time in its Settings.'
-  }
-  return null
+  const said = []
+  if (named.includes('prComments') && view?.options?.prComments === true) said.push('post one comment on each pull request in the repositories you picked, edited in place on each push')
+  if (named.includes('keepInRepo') && view?.options?.keepInRepo === true) said.push('open and update one pull request in each repository you picked, on the slatebox/architecture branch and only in docs/architecture/. You merge it')
+  return said.length ? `Turning it on lets Slatebox ${said.join(', and ')}. Take this back any time in its Settings.` : null
 }
 
 /** The recipe offered next on "Your slates are ready" (a template's also), as a wizard address in the same project. */

@@ -3,20 +3,14 @@
 //
 // G1's models as the slates the project keeps beside the architecture views (views.mjs): by key,
 // never by place, so a run says what should be there and reconcile changes only what differs.
-//   service-map      one slate across two or more repositories: a frame per repository, a layered
-//                    diagram by tier (ways in, services, queues, stores, outside), connections labeled
-//                    with their protocol; each part drawn by its role (roles.mjs: shape, colors, icon)
-//                    and the people using it when the map has a way in
 //   api/<repo>       a frame per tag or resource with its endpoints (each linking to its file and
 //                    line on GitHub), and a column of the services that call it; drawn only for a
 //                    repository with endpoints (run.mjs: a library's would be empty, 2026-12-02);
 //                    a grid the run keeps whole (keepGrid)
 //   changes          a lane board: This week, Last week, Earlier (24 cards; older ones on the archive)
 import { boardText } from '../../common/recipes/board-text.mjs'
-import { blobUrl, commitUrl, iconCredits, IMPACT, isTool, KIND_COLORS, roleLook, roleOf, shortSha, TIERS } from '../_github-code/look.mjs'
+import { blobUrl, commitUrl, iconCredits, IMPACT, KIND_COLORS, roleLook, roleOf, shortSha } from '../_github-code/look.mjs'
 
-// The roles people reach first: the map's users point at those nothing else calls.
-const ENTRY_ROLES = new Set(['frontend', 'mobile', 'cdn', 'gateway'])
 /** The legend of a slate, with the icons' credit when it shows any. */
 const withCredits = (notes, nodes) => {
   const credit = iconCredits(nodes)
@@ -35,34 +29,8 @@ function legend(models) {
   return models.map((m) => ({ key: `legend:${m.repo}`, text: `Synced from ${m.repo} @ ${shortSha(m.sha)}`, ...(m.sha && { link: { url: commitUrl(m.repo, m.sha) } }), anchor: 'legend' }))
 }
 
-export function serviceMap(models, { deploys = {}, now = Date.now() } = {}) {
-  const nodes = []
-  const edges = []
-  const frames = []
-  const notes = legend(models)
-  for (const m of models) {
-    const members = []
-    const called = new Set(m.serviceEdges.map((e) => e.to))
-    const entries = []
-    for (const s of m.services) {
-      members.push(s.key)
-      const role = roleOf(s)
-      if (ENTRY_ROLES.has(role) && !called.has(s.key) && !isTool(s)) entries.push(s.key)
-      nodes.push({ key: s.key, text: s.label, ...roleLook(role, { service: s }), group: TIERS[s.kind] ?? 1, ...(s.file && refOf(m) && { link: { url: blobUrl(m.repo, refOf(m), s.file) } }) })
-    }
-    for (const e of m.serviceEdges) edges.push({ from: e.from, to: e.to, ...(e.protocol && { label: e.protocol }) })
-    if (members.length) frames.push({ key: `repo:${m.repo}`, text: m.repo, members })
-    // The people using it, outside the repository's frame, pointing at its ways in.
-    if (entries.length) {
-      nodes.push({ key: `actor:${m.repo}`, text: 'Users', ...roleLook('actor'), group: 0 })
-      for (const to of entries) edges.push({ from: `actor:${m.repo}`, to })
-    }
-    for (const w of m.warnings.filter((x) => /^Helm/.test(x))) notes.push({ key: `warn:${m.repo}:${w.slice(0, 60)}`, text: w, anchor: 'legend' })
-  }
-  if (!nodes.length) notes.push({ key: 'empty', text: 'No services found yet: the map is drawn from docker-compose, Kubernetes, Terraform, Helm and serverless files.', anchor: 'top-left' })
-  for (const [env, d] of Object.entries(deploys).sort()) notes.push({ key: `deploy:${env}`, text: `Deployed ${d.version} to ${env}${d.service ? ` (${d.service})` : ''} · ${new Date(d.at).toISOString().slice(0, 10)}`, anchor: 'legend' })
-  return { role: 'service-map', key: 'service-map', name: 'Service map', graph: { nodes, edges, frames, layout: 'layered' }, notes: withCredits(notes, nodes) }
-}
+// (the service map moved to ../_github-code/service-map.mjs: Living architecture: infrastructure's Runtime map)
+export { serviceMap } from '../_github-code/service-map.mjs'
 
 export function apiSurface(m, { now = Date.now() } = {}) {
   const groups = new Map()

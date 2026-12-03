@@ -200,9 +200,10 @@ its card (`leftOut`).
 
 | Recipe | Agent | Runs on | Keeps |
 |---|---|---|---|
-| Living architecture (`github-architecture`) | GitHub architect | every push to the default branch (2-minute quiet time), 03:00 daily (change it in Settings), Run now, inbound data | A service map, a module graph and an API surface per repository, a "What changed" board. Extracts compose, k8s, Helm, Terraform, serverless, JS/TS, Python, Go, Java, Rust, Ruby, OpenAPI, GraphQL, proto, routes, CODEOWNERS and cycles. Turn on "Keep the diagrams in the repo too" to keep them as `.mmd` files through a pull request you merge. |
-| Diagrams as code (`github-mermaid-sync`) | Diagram keeper | someone edits a synced slate (10 minutes after that slate's last edit), Living architecture changing a synced slate, a push to the default branch that touches a synced file, Run now, Save to repo now | The slates you map, kept in step with Mermaid files in the repository: canvas changes go to one pull request on `slatebox/architecture`, merged file edits update the slates in place. |
-| Pull request impact (`github-pr-impact`) | PR reviewer | pull requests opened, updated, reopened, ready, closed | One slate per pull request in the Pull requests folder: what it adds, removes and touches. Can keep one diagram comment on the pull request (with your permission). |
+| Living architecture: code (`github-architecture`) | GitHub architect | every push to the default branch (2-minute quiet time), each pull request (while **Comment on pull requests** is on), 03:00 daily (change it in Settings), Run now, inbound data | Linked slates from the system down to each part (System context, Containers, Components, Data, Modules), an API surface per repository and a "What changed" board. On each pull request, one slate in the Pull requests folder and one diagram comment, edited in place on each push (with your permission, given when you turn the switch on). **Keep Mermaid files in the repository in step** keeps the views as `.mmd` files through a pull request you merge. Extracts JS/TS, Python, Go, Java, Rust, Ruby, OpenAPI, GraphQL, proto, routes, compose, Dockerfiles, CODEOWNERS and cycles. |
+| Living architecture: infrastructure (`github-infrastructure`) | Infrastructure mapper | every push to the default branch (2-minute quiet time), every 6 hours, Run now, inbound data | What runs where. An overview per repository (environments as frames; ways in, compute and data in bands; networks inside their environment), a slate per Kubernetes cluster (namespaces as frames: Ingress, Services, workloads, claims), "How it ships" from GitHub Actions deploy workflows (when they run, their jobs, the registry, where they deploy) and a Runtime map across repositories. Reads Terraform, Kubernetes manifests, Helm charts, docker-compose, GitHub Actions and Dockerfiles. Add what is actually running by connecting DigitalOcean, OVHcloud or Vultr (one-click sign-in) or Hetzner Cloud (a read-only token, pasted once): drift is marked on the boxes and on a Drift board ("In the repo, not running", "Running, not in any repository"). Read-only: it lists and describes, never changes anything, writes nothing outside Slatebox and uses no agent tokens. |
+| Diagrams as code (`github-mermaid-sync`) | Diagram keeper | someone edits a synced slate (10 minutes after that slate's last edit), Living architecture changing a synced slate, a push to the default branch that touches a synced file, Run now, Save to repo now | Kept for the recipes added before 2026-12-03 and as what Living architecture: code's Mermaid switch runs; not offered on its own any more. The slates you map, kept in step with Mermaid files in the repository: canvas changes go to one pull request on `slatebox/architecture`, merged file edits update the slates in place. |
+| Pull request impact (`github-pr-impact`) | PR reviewer | pull requests opened, updated, reopened, ready, closed | Folded into Living architecture: code (2026-12-03): one in the same project for the same person, covering one of its repositories, becomes that recipe's **Comment on pull requests** (same settings, same comments, same permission). One with no such recipe keeps running; it is not offered any more. |
 | Live roadmap from Linear (`linear-roadmap`) | Roadmap keeper | a Linear project, project update or initiative changes (2-minute quiet time), 03:00 daily, Run now; optionally issue changes | A Roadmap board per team (or initiative, or lead) with each open project in its target-date lane, a Dependencies map of which projects block which, and each project's latest health post. |
 | Cycle board from Linear (`linear-cycle-board`) | Cycle keeper | a Linear issue or cycle changes, 03:30 daily, Run now | One slate per team cycle in the Cycles folder: a board of its issues by status, what is blocked and by whom, and how its scope moved. |
 | Release map from Linear and GitHub (`linear-release-map`) | Release mapper | a GitHub release is published, 04:15 daily, Run now; optionally Linear issue changes | A frame per release with the Linear issues its commits name and each project's progress, and a board of what shipped but is still open in Linear. |
@@ -219,20 +220,19 @@ Without a recipe, the free [architecture GitHub Action](architecture-action.md) 
 
 ### Living architecture, kept in the repo too
 
-Turn on **Keep the diagrams in the repo too (as .mmd files, through a pull request you merge)** in
-Living architecture's setup or Settings. Slatebox then adds one Diagrams as code for each repository
+Turn on **Keep Mermaid files in the repository in step (through a pull request you merge)** in
+Living architecture: code's setup or Settings. Slatebox then adds one Diagrams as code for each repository
 it reads (named "Diagrams as code · acme/api", running for you) and keeps its list of slates for you:
 
 | Slate | File |
 |---|---|
-| Service map | `docs/architecture/service-map.mmd` |
 | Modules — acme/api | `docs/architecture/modules.mmd` |
 | API surface — acme/api | `docs/architecture/api.mmd` |
 | Modules — acme/api › billing (each module's own slate) | `docs/architecture/modules/billing.mmd` |
 
 A module's slate that appears later is added after the run that made it. Each repository keeps at
 most 40 slates as files (one run reads each file once, and a pull request carries at most 40 files):
-the Service map, Modules and API surface first, then the module slates of the modules with the most
+Modules and the API surface first, then the module slates of the modules with the most
 files. Turning it on yourself, signed in, gives each one the permission its words name: pull requests
 from `slatebox/architecture` only, changing only `docs/architecture/**`, so Slatebox opens and
 updates that pull request on its own; take it back in the Diagrams as code's Settings and each update

@@ -111,3 +111,11 @@ Agents get the same reading and writing as people, through the same actions: an 
 with `slates:write` imports onto slates it may edit, and one with `slates:read` exports. A
 token without edit access to the slate gets `403 forbidden` (or `404` when it can't see the
 slate), and nothing is written.
+
+## Mermaid files in your repository
+
+To keep a repository's architecture as Mermaid files that stay in step with its slates, turn on
+**Keep Mermaid files in the repository in step** in [Living architecture: code](recipes.md#the-built-in-recipes).
+Edits go both ways through one pull request on `slatebox/architecture` that you merge. (Until
+2026-12-03 this was its own recipe, "Mermaid diagrams in your repository"; the ones added then keep
+running.)

@@ -26,20 +26,23 @@ test('every built-in has a valid install block, named by its label (one name per
   assert.match(validateManifest({ ...arch, install: { ...arch.install, options: ['repos'] } }), /yes\/no settings/)
   assert.match(validateManifest({ ...arch, install: { ...arch.install, projectName: 'Something else' } }), /one name per recipe/)
   assert.match(validateManifest({ ...arch, install: { ...arch.install, pickDefaults: { repos: 'many' } } }), /all-if-at-most-max or only-one/)
-  // the library and the describe box say Living architecture too, and the chip installs the built-in
-  assert.equal(RECIPE_TEMPLATES.find((t) => t.id === 'github-architecture').spec.name, 'Living architecture')
-  const chip = RECIPE_CHIPS.find((c) => c.label === 'Living architecture')
+  // the library and the describe box say Living architecture: code too (2026-12-03: code and
+  // infrastructure), and the chip installs the built-in
+  assert.equal(RECIPE_TEMPLATES.find((t) => t.id === 'github-architecture').spec.name, 'Living architecture: code')
+  assert.equal(RECIPE_TEMPLATES.find((t) => t.id === 'github-infrastructure').spec.name, manifestFor('github-infrastructure').label)
+  const chip = RECIPE_CHIPS.find((c) => c.label === 'Living architecture: code')
   assert.equal(chip.recipeId, 'github-architecture')
 })
 
 test('Living architecture: Connect, then its options (keeping the diagrams in the repo, seen before anything is made), with its repositories ticked', () => {
   const block = installBlock(arch)
   assert.deepEqual(block.picks, ['repos'])
-  assert.deepEqual(block.options, ['keepInRepo', 'labels'])
+  // (2026-12-03: pull request comments and Mermaid files in the repository are its switches, both on in the wizard)
+  assert.deepEqual(block.options, ['prComments', 'keepInRepo', 'labels'])
   assert.equal(block.updates, 'Update on every push and nightly')
   // (restated 2026-12-01, redesign S10: the wizard says what it reads and that only names reach the agent)
-  assert.equal(accessWords(arch, 'github'), 'Reads code structure, READMEs and deploy files; sends names, never code, to the agent. It writes only to one branch, slatebox/architecture, and only to docs/architecture/, if you keep the diagrams in the repo.')
-  assert.deepEqual(defaultOptions(arch), { keepInRepo: true, labels: true }, 'keep the diagrams in the repo: on in the wizard')
+  assert.equal(accessWords(arch, 'github'), 'Reads code structure, READMEs and pull requests; sends names, never code, to the agent. It comments on a pull request and writes Mermaid files to one branch only when you allow it.')
+  assert.deepEqual(defaultOptions(arch), { prComments: true, keepInRepo: true, labels: true }, 'comments and keeping the diagrams in the repo: on in the wizard')
   assert.equal(arch.configSchema.properties.keepInRepo.default, false, 'the schema default stays as it is')
   const repos = Array.from({ length: 10 }, (_, k) => ({ value: `acme/r${k}` }))
   assert.deepEqual(defaultPicks(arch, { repos }), { repos: repos.map((r) => r.value) }, 'all ten')
@@ -63,8 +66,8 @@ test('Living architecture: Connect, then its options (keeping the diagrams in th
   assert.equal(currentStep(installPlan(arch, { connected: { github: true }, config: { repos: ['a/b'] }, optionsSeen: true, previewed: true })), 'turnOn')
   assert.equal(currentStep(back, 'options'), 'options', 'a step asked for by name')
   assert.equal(currentStep(back, 'describe'), 'options', 'not one in its plan')
-  // the switch maps to its triggers: on, a push and nightly (and Run now); off, Run now only
-  assert.deepEqual(triggersFor(arch, true).map((t) => t.kind), ['vendor', 'schedule', 'manual'])
+  // the switch maps to its triggers: on, a push, pull requests (queued only while their switch is on) and nightly (and Run now); off, Run now only
+  assert.deepEqual(triggersFor(arch, true).map((t) => t.event || t.kind), ['github.push', 'github.pull_request', 'schedule', 'manual'])
   assert.deepEqual(triggersFor(arch, false), [{ kind: 'manual' }])
   assert.equal(triggersFor(arch, true, 'America/Puerto_Rico').find((t) => t.kind === 'schedule').tz, 'America/Puerto_Rico')
 })
@@ -178,7 +181,9 @@ test('the wizard\'s rules: a gone setup starts again; Turn on says the pull requ
   assert.match(turnOnWrites(view(true)), /open and update one pull request in each repository you picked, on the slatebox\/architecture branch and only in docs\/architecture\//)
   assert.equal(turnOnWrites(view(false)), null, 'switched off: nothing to say')
   assert.equal(turnOnWrites({ recipe: { install: installBlock(manifestFor('slack-digest')) }, options: {} }), null)
-  assert.deepEqual(alsoOffer(recipeTemplate('github-architecture'), 'p1'), { label: 'Also add PR impact', to: '/recipes/install/github-pr-impact?project=p1' })
+  assert.deepEqual(alsoOffer(recipeTemplate('github-architecture'), 'p1'), { label: 'Also map the infrastructure', to: '/recipes/install/github-infrastructure?project=p1' })
+  // pull request comments: Turn on says them too
+  assert.match(turnOnWrites({ recipe: { install: installBlock(arch) }, options: { prComments: true, keepInRepo: false } }), /^Turning it on lets Slatebox post one comment on each pull request in the repositories you picked, edited in place on each push\. /)
   assert.deepEqual(alsoOffer(recipeTemplate('linear-roadmap'), null), { label: 'Also map releases from GitHub', to: '/recipes/install/linear-release-map' })
   assert.equal(alsoOffer(recipeTemplate('slack-digest'), 'p1'), null)
   assert.equal(alsoOffer({ also: { id: '../evil', label: 'x' } }, 'p1'), null)

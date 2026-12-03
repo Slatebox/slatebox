@@ -111,6 +111,9 @@ export const AUDIT_ACTIONS = Object.freeze({
   'recipe.hook_removed': { group: 'recipes', text: 'removed a webhook from {target}' },
   'recipe.hook_secret_rotated': { group: 'recipes', text: 'rotated a webhook secret of {target}' },
   'recipe.install_enabled': { group: 'recipes', text: 'turned recipes {outcome} on this server' },
+  // Living architecture: infrastructure's clouds (a read-only key, sealed; never the key itself)
+  'recipe.cloud_connected': { group: 'recipes', text: 'connected {provider} so a recipe can list what runs there' },
+  'recipe.cloud_disconnected': { group: 'recipes', text: 'disconnected {provider} from their recipes' },
   // Slatebox Live (enterprise/server/live): the agent that builds a slate from a call. Never what was said.
   'live.session.started': { group: 'live', text: 'started the agent listening to a call on {target} ({source})' },
   'live.session.ended': { group: 'live', text: 'stopped the agent listening to a call on {target} after {minutes} minutes and {windows} updates' },

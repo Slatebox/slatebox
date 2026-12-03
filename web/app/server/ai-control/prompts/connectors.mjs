@@ -352,6 +352,33 @@ export default definePrompts([
     body: "For Cloudflare: search its API and docs for what the request names (Workers, zones, routes); only read.",
   },
   {
+    id: 'connectors.recipe.digitalocean',
+    surface: 'connectors',
+    kind: 'system',
+    slot: 'recipeDigitalocean',
+    title: "Invited agents: what to know about DigitalOcean",
+    // Appended to connectors.plan.system for an agent invited from its gallery card.
+    body: "For DigitalOcean: find the tools for what the request names (Droplets, Kubernetes clusters, databases, apps) and only list or describe them.",
+  },
+  {
+    id: 'connectors.recipe.ovhcloud',
+    surface: 'connectors',
+    kind: 'system',
+    slot: 'recipeOvhcloud',
+    title: "Invited agents: what to know about OVHcloud",
+    // Appended to connectors.plan.system for an agent invited from its gallery card.
+    body: "For OVHcloud: list the projects first, then the instances, Kubernetes clusters or databases of the project the request names; only read.",
+  },
+  {
+    id: 'connectors.recipe.vultr',
+    surface: 'connectors',
+    kind: 'system',
+    slot: 'recipeVultr',
+    title: "Invited agents: what to know about Vultr",
+    // Appended to connectors.plan.system for an agent invited from its gallery card.
+    body: "For Vultr: list the instances, Kubernetes clusters, databases or load balancers the request names; only read.",
+  },
+  {
     id: 'connectors.recipe.datadog',
     surface: 'connectors',
     kind: 'system',

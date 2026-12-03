@@ -988,7 +988,9 @@ export function startConnectors({ via = null, isUnlocked = () => true } = {}) {
     ...(cloud && { cloudLibrary: await cloud.catalog.status() }),
   })
   // Recipes read Slack and Google as the person who set them up, through the same vault, fetches and read gate.
-  setRecipeConnectors({ vault, integrations: integrationsStore, slack: { fetch: slackFetch, config: slackConfig, gates: gatesStore }, google: { fetch: googleFetch, config: google }, linear: { fetch: linearFetch, accounts: linearAccountsStore, service: linearService } })
+  // and Living architecture: infrastructure reads the clouds a person connected (read-only; Hetzner's API: GET only)
+  const cloudsFetch = createMcpFetch({ devOrigins: settings.devOrigins, userAgent: settings.userAgent, methods: ['GET', 'POST', 'DELETE'], maxRedirects: 0, maxBytes: 4 * 1024 * 1024, timeoutMs: 20000 })
+  setRecipeConnectors({ vault, integrations: integrationsStore, slack: { fetch: slackFetch, config: slackConfig, gates: gatesStore }, google: { fetch: googleFetch, config: google }, linear: { fetch: linearFetch, accounts: linearAccountsStore, service: linearService }, clouds: { fetch: cloudsFetch } })
   return { service, zoomInstall, google: googleService, slack: slackService, linear: linearService, syncedCards, miro: miroService, canva: canvaService, vanta: vantaService, evidence: evidenceService, slackEvents: slackEventsStore, signIn, origin: appOrigin, userFor, personFor, findGallery, configured, community: () => communitySource(), integrationApps, vault, signInFetch, connectFlows }
 }
 

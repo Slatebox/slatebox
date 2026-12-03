@@ -23,6 +23,9 @@ export const manifest = Object.freeze({
   id: 'github-mermaid-sync',
   version: 1,
   label: 'Diagrams as code',
+  // offered as Living architecture: code's "Keep Mermaid files in the repository in step" (owner 2026-12-03): its
+  // companions and the slates people mapped by hand keep running; the catalog no longer offers it on its own
+  listed: false,
   agentName: 'Diagram keeper',
   integration: 'github',
   summary: 'Keeps your diagrams in the repository as Mermaid files: canvas changes become one pull request, merged file edits update the slates.',

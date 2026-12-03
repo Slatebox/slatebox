@@ -9,7 +9,10 @@ import { isValidCron, shortestGapMinutes } from './cron.mjs'
 import { COMMON_EVENT_NAMES, EVENT_NAME } from './events.mjs'
 
 export const RECIPE_ID = /^[a-z][a-z0-9-]{2,40}$/
-export const INTEGRATIONS = Object.freeze(['github', 'slack', 'google', 'linear'])
+// clouds: the clouds a person connects for Living architecture: infrastructure (read-only: DigitalOcean,
+// OVHcloud and Vultr through their hosted MCP servers, Hetzner through its API with a read-only token),
+// only ever an optional integration (enterprise/server/recipes/vendors/clouds)
+export const INTEGRATIONS = Object.freeze(['github', 'slack', 'google', 'linear', 'clouds'])
 // slate_saved: a person saved a slate in the recipe's sync map (config.maps), debounced per slate
 // from that slate's last save. recipe_event: another recipe in the project sent `event` after a run
 // that changed a slate in the sync map. Both need a sync map (the instance's watchSlates).
@@ -76,6 +79,12 @@ export function validateManifest(m, { data = false } = {}) {
     if (t.debounceMs !== undefined && (!Number.isInteger(t.debounceMs) || t.debounceMs < 0 || t.debounceMs > MAX_DEBOUNCE_MS)) return `triggers[${k}].debounceMs is 0 to 6 hours`
   }
   if (!isObjectSchema(m.configSchema)) return 'configSchema is an object schema that refuses undeclared fields'
+  // A trigger a yes/no setting turns on (Living architecture: code's pull request comments): no run is
+  // queued for it while the setting is off (triggerOn).
+  for (const [k, t] of m.triggers.entries()) {
+    if (t.when !== undefined && (typeof t.when !== 'string' || m.configSchema.properties[t.when]?.type !== 'boolean')) return `triggers[${k}].when names one of the recipe's yes/no settings`
+  }
+  if (m.listed !== undefined && typeof m.listed !== 'boolean') return 'listed is true or false'
   // An integration a recipe reads only when a setting asks for it (the weekly digest's Linear
   // section): opened for a run only then, so a recipe without it never needs it connected.
   if (m.optional !== undefined) {
@@ -179,6 +188,21 @@ export function optionalInUse(manifest, config = {}) {
   }).map(([vendor]) => vendor)
 }
 
+/**
+ * Whether an instance takes a trigger now: a trigger the manifest gates on a yes/no setting (when) only
+ * while that setting is on (its schema default when the instance never set it). trigger: the
+ * instance's own ({ kind, event }) or the event a vendor sent.
+ */
+export function triggerOn(manifest, instance, trigger) {
+  const spec = (manifest?.triggers || []).find((t) => t.kind === trigger?.kind && (t.kind !== 'vendor' && t.kind !== 'recipe_event' ? true : t.event === trigger?.event))
+  if (!spec?.when) return true
+  const value = instance?.config?.[spec.when]
+  return value === undefined ? manifest.configSchema?.properties?.[spec.when]?.default === true : value === true
+}
+
+/** Whether the catalog offers a recipe to add (a recipe kept only for instances made before it was folded into another is not). */
+export const isListed = (manifest) => manifest?.listed !== false
+
 /** The triggers an instance starts with: those marked default, else the first. */
 export function defaultTriggers(manifest, tz = 'UTC') {
   const picked = manifest.triggers.filter((t) => t.default)
@@ -195,6 +219,7 @@ export function defaultTriggers(manifest, tz = 'UTC') {
 export function publicManifest(m) {
   return {
     id: m.id, version: m.version, label: m.label, summary: m.summary, agentName: m.agentName, integration: m.integration, needs: m.needs,
+    ...(m.listed === false && { listed: false }),
     optional: Object.fromEntries(Object.entries(m.optional || {}).map(([vendor, o]) => [vendor, { scopes: [...o.scopes], when: o.when }])),
     triggers: m.triggers.map((t) => ({ ...t })), configSchema: m.configSchema, inputSchema: m.inputSchema,
     outputs: m.outputs.map((o) => ({ ...o })),

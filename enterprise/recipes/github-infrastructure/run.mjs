@@ -1,0 +1,147 @@
+// Copyright (c) 2026 Slatebox LLC. Licensed under the Slatebox Enterprise License (enterprise/LICENSE).
+// Not MIT: see enterprise/README.md.
+//
+// Living architecture: infrastructure's run. For each repository the trigger names (a push names one;
+// the 6-hourly schedule, Run now or an inbound call names all): its infrastructure files' facts at the
+// default branch's head (scan.mjs, as cheap as GitHub allows), the model (model.mjs). Then the clouds the
+// live setting names, through ctx.vendor.clouds (read-only: lists only; a cloud that does not answer is
+// logged and says nothing, so nothing is called missing because of it), read again at most every 30
+// minutes on a push and on every scheduled run. Drift (drift.mjs) against every repository's model, and
+// the slates (views.mjs). No agent request, no write outside Slatebox.
+//
+// Ledger rows: facts:<repo>, model:<repo>, live:<provider> (the last answer). Cursor: shas, the drift
+// keys last seen (drift_found/drift_cleared), the clusters drawn (their slates go when they go), deploy stamps.
+import { shortSha } from '../_github-code/look.mjs'
+import { infraFactsAt } from './scan.mjs'
+import { buildInfraModel } from './model.mjs'
+import { findDrift } from './drift.mjs'
+import { clusterSlate, deploysSlate, driftBoard, overviewSlate, runtimeSlate, VIEW_ROLES } from './views.mjs'
+
+export const LIVE_FRESH_MS = 30 * 60 * 1000
+
+function reposOf(trigger, config) {
+  const all = config.repos || []
+  if (trigger?.kind === 'vendor' && trigger.event === 'github.push') {
+    const named = [trigger.repo, ...(trigger.repos || [])].filter(Boolean)
+    return all.filter((r) => named.includes(r))
+  }
+  return all
+}
+
+const resourceKeys = (m) => (m?.resources || []).map((r) => r.key).sort().join('\n')
+
+/** What the connected clouds run, each provider's answer kept (live:<provider>) and reused while fresh on a push. */
+async function readClouds(ctx, config, { fresh }) {
+  const wanted = (config.live || []).filter((l) => l && typeof l.provider === 'string')
+  if (!wanted.length) return []
+  const clouds = ctx.vendor.clouds
+  const out = []
+  for (const entry of wanted) {
+    const kept = (await ctx.ledger.get(`live:${entry.provider}`)) ?? null
+    if (fresh && kept?.ok && ctx.now() - kept.at < LIVE_FRESH_MS && JSON.stringify(kept.regions || []) === JSON.stringify(entry.regions || [])) {
+      out.push(kept)
+      continue
+    }
+    if (!clouds) {
+      out.push({ provider: entry.provider, ok: false, error: 'not_connected' })
+      continue
+    }
+    let answer
+    try {
+      answer = await clouds.list({ provider: entry.provider, regions: entry.regions || [] })
+    } catch (error) {
+      answer = { provider: entry.provider, ok: false, error: error?.code || 'unreachable' }
+    }
+    if (!answer?.ok) {
+      ctx.log('warn', 'cloud_unanswered', `${entry.provider}: ${answer?.error === 'sign_in_needed' ? 'connect it again in the recipe\'s settings' : 'no answer this run'}; nothing is marked as drift for it`)
+      out.push({ provider: entry.provider, ok: false, error: answer?.error || 'unreachable' })
+      continue
+    }
+    const row = { provider: entry.provider, ok: true, at: ctx.now(), regions: entry.regions || [], kinds: answer.kinds || [], resources: (answer.resources || []).slice(0, 500) }
+    await ctx.ledger.upsert([{ key: `live:${entry.provider}`, kind: 'live', data: row }])
+    out.push(row)
+  }
+  return out
+}
+
+export default async function run(ctx) {
+  const config = { views: {}, live: [], ...ctx.instance.config }
+  const views = { overview: true, clusters: true, deploys: true, runtimeMap: true, ...config.views }
+  const trigger = ctx.run.trigger || {}
+  const now = ctx.now()
+  const cursor = { repos: {}, drift: {}, clusters: [], deploys: {}, ...(ctx.instance.cursor || {}) }
+  const github = ctx.vendor.github
+  const stats = { repos: 0, full: 0, incremental: 0, same: 0 }
+
+  for (const repo of reposOf(trigger, config)) {
+    const head = await github.head(repo)
+    const stored = (await ctx.ledger.get(`facts:${repo}`)) ?? null
+    const scan = await infraFactsAt(github, repo, head.sha, { config, stored })
+    stats.repos += 1
+    stats[scan.mode] += 1
+    if (scan.mode === 'same' && (await ctx.ledger.get(`model:${repo}`))) {
+      ctx.log('info', 'unchanged', `${repo} is at ${shortSha(head.sha)} as before`)
+      continue
+    }
+    const before = (await ctx.ledger.get(`model:${repo}`)) ?? null
+    const model = { ...buildInfraModel({ repo, sha: head.sha, facts: scan.facts }), branch: head.defaultBranch, at: now }
+    await ctx.ledger.upsert([
+      { key: `facts:${repo}`, kind: 'facts', data: { sha: scan.sha, configKey: scan.configKey, facts: scan.facts } },
+      { key: `model:${repo}`, kind: 'model', data: model },
+    ])
+    if (scan.skipped?.length) ctx.log('warn', 'files_skipped', `${scan.skipped.length} files over 1 MB in ${repo} were not read`)
+    ctx.log('info', `scan_${scan.mode}`, `${repo} @ ${shortSha(head.sha)}: ${model.resources.length} resources, ${model.clusters.length} clusters, ${model.deploys.length} deploy workflows`)
+    if (!before || resourceKeys(before) !== resourceKeys(model) || (before.deploys || []).length !== model.deploys.length)
+      ctx.emit('infrastructure.updated', { repo, sha: head.sha, resources: model.resources.length, clusters: model.clusters.length, workflows: model.deploys.length })
+    cursor.repos[repo] = { sha: head.sha, at: now }
+  }
+  if (trigger.kind === 'inbound' && trigger.input?.env && trigger.input?.version) {
+    cursor.deploys[trigger.input.env] = { version: trigger.input.version, service: trigger.input.service ?? null, at: now }
+  }
+
+  const models = []
+  for (const repo of config.repos || []) {
+    const m = await ctx.ledger.get(`model:${repo}`)
+    if (m) models.push(m)
+  }
+  // the clouds: read again on a schedule or by hand; a push reuses an answer younger than 30 minutes
+  const live = await readClouds(ctx, config, { fresh: trigger.kind === 'vendor' })
+  const drift = live.length ? findDrift(models, live) : null
+  if (drift) {
+    // the items each cloud gave last time (key → provider); a cloud that did not answer keeps its own
+    const before = cursor.drift && !Array.isArray(cursor.drift) ? cursor.drift : {}
+    const answered = new Set(drift.checked)
+    const carried = Object.fromEntries(Object.entries(before).filter(([, provider]) => !answered.has(provider)))
+    const current = Object.fromEntries(drift.items.map((d) => [d.key, d.provider]))
+    for (const d of drift.items.filter((x) => !(x.key in before)).slice(0, 20)) ctx.emit('infrastructure.drift_found', { type: d.type, provider: d.provider, kind: d.kind, name: d.name, ...(d.repo && { repo: d.repo }) })
+    for (const [k, provider] of Object.entries(before).filter(([x, p]) => answered.has(p) && !(x in current)).slice(0, 20)) ctx.emit('infrastructure.drift_cleared', { provider, key: k.slice(0, 200) })
+    cursor.drift = Object.fromEntries(Object.entries({ ...carried, ...current }).slice(0, 200))
+    if (drift.items.length) ctx.log('info', 'drift', `${drift.items.filter((d) => d.type === 'missing').length} in a repository and not running, ${drift.items.filter((d) => d.type === 'unmanaged').length} running and in no repository${drift.more ? ` (and ${drift.more} more)` : ''}`)
+  } else cursor.drift = {}
+
+  const slates = []
+  const drop = []
+  const clusters = []
+  for (const m of models) {
+    if (views.overview) slates.push(overviewSlate(m, { drift, alone: models.length === 1 }))
+    if (views.clusters) for (const c of m.clusters) {
+      slates.push(clusterSlate(m, c))
+      clusters.push(c.key)
+    }
+    if (views.deploys && m.deploys.length) slates.push(deploysSlate(m))
+    else drop.push(`${VIEW_ROLES.deploys}/${m.repo}`)
+  }
+  for (const k of (cursor.clusters || []).filter((x) => !clusters.includes(x))) drop.push(`${VIEW_ROLES.cluster}/${k}`)
+  cursor.clusters = clusters.slice(0, 100)
+  if (views.runtimeMap && (models.length > 1 || live.length)) slates.push(runtimeSlate(models, { drift, deploys: cursor.deploys }))
+  else drop.push(`${VIEW_ROLES.runtime}/runtime`)
+  if (live.length) slates.push(driftBoard(drift))
+  else drop.push(`${VIEW_ROLES.drift}/drift`)
+  ctx.setCursor(cursor)
+
+  const total = models.reduce((n, m) => n + m.resources.length, 0)
+  const summary = models.length
+    ? `${models.map((m) => `${m.repo} @ ${shortSha(m.sha)}`).join(', ')}: ${total} resources, ${clusters.length} cluster${clusters.length === 1 ? '' : 's'}${drift ? `, ${drift.items.length} drift item${drift.items.length === 1 ? '' : 's'}` : ''}.`
+    : 'No repository read yet.'
+  return { desired: { slates, drop }, writes: [], summary, stats }
+}

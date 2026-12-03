@@ -57,6 +57,8 @@ import { createDrafter, DRAFT_LIMITS, DRAFT_SCHEMA } from './draft.mjs'
 import { contentHash } from './reconcile.mjs'
 import { BOARD_TEXT, boardText } from '../../common/recipes/board-text.mjs'
 import { STATUS_ROLE } from './status-slate.mjs'
+import { triggerOn } from '../../common/recipes/manifest.mjs'
+import { runFoldOnce } from './migrations/fold-github-2026-12.mjs'
 import { createPauseMailer } from './pause-mail.mjs'
 import { usableIntegrationQuery } from './connected.mjs'
 import { libraryRecipeHooks } from './library.mjs'
@@ -278,7 +280,8 @@ export function startRecipes({ via = null, isUnlocked = () => true, projects, re
     const matched = await store.instances.find({ state: 'active', ...selector }, { limit: 200 }).toArray()
     for (const instance of matched) {
       const spec = instance.triggers?.find((t) => t.kind === 'vendor' && t.event === event.event)
-      if (spec) await queue.trigger(instance._id, event, { debounceMs: spec.debounceMs ?? debounceMs })
+      // a trigger a setting turns on (Living architecture: code's pull request comments) queues nothing while it is off
+      if (spec && triggerOn(recipeFor(instance)?.manifest, instance, { kind: 'vendor', event: event.event })) await queue.trigger(instance._id, event, { debounceMs: spec.debounceMs ?? debounceMs })
     }
     return matched.length
   }
@@ -317,6 +320,8 @@ export function startRecipes({ via = null, isUnlocked = () => true, projects, re
     if (integration === 'github' && vendors.get('github')) return (await vendors.get('github').stores.installations.forUser(userId)).length > 0
     const db = MongoInternals.defaultRemoteCollectionDriver().mongo.db
     if (integration === 'linear') return Boolean(await db.collection('linearAccounts').findOne({ _id: userId, status: 'active' }, { projection: { _id: 1 } }))
+    // the clouds are connected one by one in the recipe's settings (each answers for itself on a run): never a step that blocks
+    if (integration === 'clouds') return true
     // a row that needs signing in again (or paused) is not connected: Resume waits for the new sign-in
     return Boolean(await db.collection('integrations').findOne(usableIntegrationQuery(userId, integration), { projection: { _id: 1 } }))
   }
@@ -328,6 +333,8 @@ export function startRecipes({ via = null, isUnlocked = () => true, projects, re
     }
     if (picker === 'channels' && vendors.get('slack')?.channelsFor) return vendors.get('slack').channelsFor(userId)
     if (picker === 'linear-teams' && vendors.get('linear')?.teamsFor) return vendors.get('linear').teamsFor(userId)
+    // Living architecture: infrastructure's clouds: each one and whether the person connected it
+    if (picker === 'infra-providers' && vendors.get('clouds')?.connections) return vendors.get('clouds').connections(userId)
     return []
   }
   service = createRecipeService({
@@ -349,6 +356,8 @@ export function startRecipes({ via = null, isUnlocked = () => true, projects, re
     firstName,
     // a config picker's choices: the repositories the Slatebox GitHub App shows the person
     pickerOptions: (userId, _manifest, picker) => pickerOptionsFor(userId, picker),
+    // Living architecture: infrastructure's clouds: a pasted read-only key (Hetzner), kept sealed, never shown again
+    clouds: { connectKey: (userId, provider, token) => vendors.get('clouds').connectKey(userId, provider, token), disconnect: (userId, provider) => vendors.get('clouds').disconnect(userId, provider) },
     // recipes.draft: one metered call of recipes.draft for the person (their allowance or own key; an install's agent keys on self-host)
     drafter: createDrafter({
       ai: ({ userId, prompt }) => runAIAction({ feature: 'recipes', userId, detached: false, countsAsDraft: false }, async () => {
@@ -513,6 +522,15 @@ export function startRecipes({ via = null, isUnlocked = () => true, projects, re
     if (!opened?.slateBase || !opened.accessLevel) return this.ready()
     return collections.recipeNotes.find({ slateId: opened.slateBase._id, owner: 'recipe', gone: false, pending: false }, { fields: { instanceId: 1, slateId: 1, noteId: 1, kind: 1 } })
   })
+
+  // Living architecture in two (2026-12-03): Pull request impact folded into Living architecture: code, once
+  // per database, under a lease (migrations/fold-github-2026-12.mjs); a failure is logged and tried at the next start.
+  Meteor.setTimeout(() => {
+    const db = MongoInternals.defaultRemoteCollectionDriver().mongo.db
+    runFoldOnce({ migrations: db.collection('recipeMigrations'), instances: store.instances, grants: store.grants, ledger: store.ledger, notes: store.notes, runs: store.runs, cards: store.cards, clock, log })
+      .then((out) => out && log({ kind: 'migration', level: 'info', code: 'fold_github_done', msg: `folded ${out.folded.length}, kept ${out.kept.length}, updated ${out.updated}` }))
+      .catch((error) => console.warn('[recipes] fold-github migration failed', error?.message))
+  }, 20000)
 
   // A vendor says its instances lost their sign-in or access (an uninstalled App, a removed repository).
   const pause = async (selector, state = 'needs_sign_in') => {

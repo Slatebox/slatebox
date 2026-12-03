@@ -6,6 +6,10 @@
 // rebuilt from the code on every merge to the default branch, and a "What changed" board. People's own notes, words and moves on those slates stay theirs (reconcile, R1–R9).
 // keepInRepo adds a Diagrams as code per repository that keeps those slates as .mmd files through a
 // pull request a person merges (enterprise/server/recipes/companions.mjs).
+// v2 (owner 2026-12-03, "why 3 here?"): Living architecture: code. Pull request impact folds in as the
+// prComments switch (pr.mjs: one slate per pull request and one diagram comment, edited in place), and
+// Mermaid files in the repository are the keepInRepo switch; the service map moved to Living
+// architecture: infrastructure (github-infrastructure) as its Runtime map.
 // Browser-safe: data only (catalog.mjs reads it for the recipe picker).
 
 const REPO = { type: 'string', pattern: '^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$' }
@@ -13,14 +17,16 @@ const GLOBS = { type: 'array', maxItems: 40, items: { type: 'string', minLength:
 
 export const manifest = Object.freeze({
   id: 'github-architecture',
-  version: 1,
-  label: 'Living architecture',
+  version: 2,
+  label: 'Living architecture: code',
   agentName: 'GitHub architect',
   integration: 'github',
-  summary: 'Keeps the architecture of your repositories up to date on every merge, as linked slates from the system down to each part, with its API surface and a board of what changed.',
-  needs: { github: ['metadata:read', 'contents:read'] },
+  summary: 'Services, modules, APIs and how they connect, from your repositories, redrawn on every push: linked slates from the system down to each part, a board of what changed, and on each pull request a slate and one comment of what it changes.',
+  needs: { github: ['metadata:read', 'contents:read', 'pull_requests:read'] },
   triggers: Object.freeze([
     { kind: 'vendor', event: 'github.push', debounceMs: 120000, default: true },
+    // only while "Comment on pull requests" is on (manifest.mjs triggerOn): no run is queued otherwise
+    { kind: 'vendor', event: 'github.pull_request', debounceMs: 120000, default: true, when: 'prComments' },
     { kind: 'schedule', cron: '0 3 * * *', default: true },
     { kind: 'manual' },
     { kind: 'inbound' },
@@ -41,7 +47,6 @@ export const manifest = Object.freeze({
           modules: { type: 'boolean', default: true, title: 'System context, containers and components' },
           code: { type: 'boolean', default: true, title: 'Modules inside the larger parts', description: 'One level deeper: the areas of code inside each larger part, with what they hold (data, methods, routes, outside services).' },
           api: { type: 'boolean', default: true, title: 'API surface' },
-          serviceMap: { type: 'boolean', default: true, title: 'Service map across repositories (with two or more)' },
         },
       },
       labels: { type: 'boolean', default: true, title: 'Describe the architecture with the agent', description: 'Plain names and a purpose for each part, from file names and folder notes (never code). Off: parts are named by their folders, and the recipe uses no tokens.' },
@@ -60,8 +65,28 @@ export const manifest = Object.freeze({
       keepInRepo: {
         type: 'boolean',
         default: false,
-        title: 'Keep the diagrams in the repo too (as .mmd files, through a pull request you merge)',
-        description: 'Adds Diagrams as code for each repository: the architecture views kept as Mermaid files in docs/architecture/c4/, with SPEC.md (the architecture in words) and the API surface, on a slatebox/architecture branch of their own, in one pull request you merge. Turning this on lets Slatebox open and update that pull request on its own (only that branch, only docs/architecture/); you can take the permission back in its Settings. The files are a copy of the slates: edits to them are replaced on the next update. Nothing is written to your default branch. It starts once you keep the first diagrams.',
+        title: 'Keep Mermaid files in the repository in step (through a pull request you merge)',
+        description: 'The architecture views kept as Mermaid files in docs/architecture/c4/, with SPEC.md (the architecture in words) and the API surface, on a slatebox/architecture branch of their own, in one pull request you merge. Turning this on lets Slatebox open and update that pull request on its own (only that branch, only docs/architecture/); you can take the permission back in its Settings. Nothing is written to your default branch. It starts once you keep the first diagrams.',
+      },
+      prComments: {
+        type: 'boolean',
+        default: true,
+        title: 'Comment on pull requests',
+        description: 'On each pull request, a slate of the parts it changes and one diagram comment, edited in place on each push. The comment goes out only with your permission for this recipe.',
+      },
+      // what Pull request impact asked, folded away under the switch above
+      pullRequests: {
+        type: 'object',
+        additionalProperties: false,
+        title: 'Pull requests',
+        'x-slatebox-when': 'prComments',
+        properties: {
+          mode: { type: 'string', enum: ['both', 'slate', 'comment'], default: 'both', title: 'Where the impact goes', 'x-slatebox-labels': { both: 'A slate and a comment', slate: 'A slate only', comment: 'A comment only' } },
+          skipLabel: { type: 'string', maxLength: 50, default: 'no-slatebox', title: 'Skip pull requests with this label' },
+          includeDrafts: { type: 'boolean', default: false, title: 'Draft pull requests too' },
+          minFiles: { type: 'integer', minimum: 1, maximum: 100, default: 3, title: 'Smallest pull request', description: 'Changed files, unless a manifest or infrastructure file changed.' },
+          summary: { type: 'boolean', default: true, title: 'Summary in three bullets by the agent' },
+        },
       },
     },
   }),
@@ -74,6 +99,9 @@ export const manifest = Object.freeze({
       service: { type: 'string', maxLength: 100 },
       // a part to draw one level deeper (its modules), on request (architecture.drill): kept on later runs
       drill: { type: 'string', pattern: '^cmp:', minLength: 5, maxLength: 300 },
+      // one pull request drawn again on request (Run now on a pull request)
+      repo: REPO,
+      number: { type: 'integer', minimum: 1 },
     },
   }),
   outputs: Object.freeze([
@@ -83,7 +111,7 @@ export const manifest = Object.freeze({
     { role: 'arch-data', name: 'Data — {product}', kind: 'diagram', per: 'repo', folder: ['{repo}'] },
     { role: 'arch-modules', name: 'Modules — {product} › {component}', kind: 'diagram', per: 'component', on: 'larger parts, and any part asked for', folder: ['{repo}', '{container}'] },
     { role: 'api', name: 'API surface — {repo}', kind: 'diagram', per: 'repo', folder: ['{repo}'] },
-    { role: 'service-map', name: 'Service map', kind: 'diagram' },
+    { role: 'pr', name: '#{number} {title}', kind: 'diagram', per: 'pull request', on: 'with pull request comments on', folder: ['Pull requests'] },
     { role: 'changes', name: 'What changed', kind: 'board', component: 'team-board' },
     { role: 'changes-archive', name: 'What changed — archive', kind: 'diagram' },
   ]),
@@ -93,21 +121,28 @@ export const manifest = Object.freeze({
       scopeSchema: { type: 'object', additionalProperties: false, required: ['repos'], properties: { repos: { type: 'array', items: REPO, minItems: 1 } } },
       describe: (scope) => `Add a neutral "Slatebox architecture" check to pushes in ${(scope?.repos || []).join(', ')}`,
     },
+    {
+      kind: 'github.pr_comment',
+      scopeSchema: { type: 'object', additionalProperties: false, required: ['repos'], properties: { repos: { type: 'array', items: REPO, minItems: 1 } } },
+      describe: (scope) => `Post one impact comment on pull requests in ${(scope?.repos || []).join(', ')}, edited in place on each push`,
+    },
   ]),
-  events: Object.freeze(['architecture.updated', 'architecture.new_flow', 'architecture.cycle_detected', 'architecture.renamed']),
+  events: Object.freeze(['architecture.updated', 'architecture.new_flow', 'architecture.cycle_detected', 'architecture.renamed', 'pr_impact.ready', 'pr_impact.new_dependency', 'pr_impact.service_changed']),
   intercepts: Object.freeze(['graph.ready', 'output.ready']),
   cost: Object.freeze({ class: 'high', tokensPerRun: [0, 64000], vendorCallsPerRun: [2, 200] }),
   // the architect's requests are charged as 'architecture': the free agent allowance first (metering.mjs recipeFeature)
   aiFeature: 'architecture',
   // The install wizard (enterprise/common/recipes/install-plan.mjs): what it picks and asks, and its defaults.
-  install: { projectName: 'Living architecture', picks: ['repos'], options: ['keepInRepo', 'labels'], defaults: { keepInRepo: true }, pickDefaults: { repos: 'all-if-at-most-max' }, access: 'Reads code structure, READMEs and deploy files; sends names, never code, to the agent. It writes only to one branch, slatebox/architecture, and only to docs/architecture/, if you keep the diagrams in the repo.', updates: 'Update on every push and nightly' },
+  install: { projectName: 'Living architecture: code', picks: ['repos'], options: ['prComments', 'keepInRepo', 'labels'], defaults: { keepInRepo: true, prComments: true }, pickDefaults: { repos: 'all-if-at-most-max' }, access: 'Reads code structure, READMEs and pull requests; sends names, never code, to the agent. It comments on a pull request and writes Mermaid files to one branch only when you allow it.', updates: 'Update on every push and nightly' },
   // settings an earlier version had, dropped from a saved config before it is checked (the views no
   // longer draw module graphs)
-  retiredConfig: Object.freeze(['groupingDepth', 'colorByOwner', 'showExternal']),
+  // (v2: the service map moved to Living architecture: infrastructure)
+  retiredConfig: Object.freeze(['groupingDepth', 'colorByOwner', 'showExternal', 'views.serviceMap']),
   // slates an earlier version made and this one no longer draws (the module graph and its drill-downs):
   // the runner deletes them on the first run after the upgrade, with the folders made for them, once
   // empty (owner 2026-12-01: greenfield, no archive)
-  retiredRoles: Object.freeze(['modules', 'drill']),
+  // (v2: the service map, now infrastructure's Runtime map)
+  retiredRoles: Object.freeze(['modules', 'drill', 'service-map']),
   idPrefix: 'ga',
 })
 
