@@ -10,6 +10,7 @@ import { connectionFetch } from './endpoint-policy.mjs'
 import { connectionRequest } from './connection-request.mjs'
 import { carriesImages, featureTitle, surfaceFor } from './connections.mjs'
 import { chosenShapeAbort } from './shape-abort.mjs'
+import { aiDeadlineMessage } from './ai-deadline.mjs'
 import utils from '../../../imports/api/common/utils'
 import {
   AI_PROVIDERS,
@@ -235,7 +236,10 @@ async function requestFromProvider({ prompts, system, maxSize, userId: askedFor,
       const left = aiOpts.deadline ? aiOpts.deadline - Date.now() : Infinity
       if (left <= 0) return { abort: true, abortMessage: 'The request ran out of time.', fallbackBlocked: true, provider, model }
       const abortController = new AbortController()
-      const timeout = setTimeout(() => abortController.abort(), Math.min(timeoutMs, left))
+      // our own deadline: when it fires, the call took too long (it was not unreachable)
+      const deadlineMs = Math.min(timeoutMs, left)
+      let deadlineHit = false
+      const timeout = setTimeout(() => { deadlineHit = true; abortController.abort() }, deadlineMs)
       try {
         if (sdkPath) {
           try {
@@ -259,10 +263,15 @@ async function requestFromProvider({ prompts, system, maxSize, userId: askedFor,
             : await fetchResponse.json()
         }
       } catch (err) {
-        const message = chosenLabel ? `${chosenLabel} could not be reached` : localWorkshop ? 'Workshop provider request failed' : sdkPath ? 'Chat provider request failed' : err.message
-        // what went wrong underneath (a reset, a refused lookup, a timeout), for whoever reads the server log
-        console.error('unable to invoke', message, String(err?.cause?.code || err?.code || err?.name || '').slice(0, 60), String(err?.cause?.message || err?.message || '').slice(0, 200))
         const timedOut = err.name === 'AbortError'
+        const label = chosenLabel || (localWorkshop ? 'Workshop provider' : sdkPath ? 'Chat provider' : provider)
+        // our deadline stopped it: it took too long (logged as a deadline), never "could not be reached"
+        const message = deadlineHit
+          ? aiDeadlineMessage(label, deadlineMs)
+          : chosenLabel ? `${chosenLabel} could not be reached` : localWorkshop ? 'Workshop provider request failed' : sdkPath ? 'Chat provider request failed' : err.message
+        if (deadlineHit) console.warn(`[ai] ${message}`)
+        // what went wrong underneath (a reset, a refused lookup), for whoever reads the server log
+        else console.error('unable to invoke', message, String(err?.cause?.code || err?.code || err?.name || '').slice(0, 60), String(err?.cause?.message || err?.message || '').slice(0, 200))
         // a chosen model that timed out is not asked again: it would wait as long again
         const retryable =
           attempt <= maxInfraRetries &&
@@ -300,9 +309,7 @@ async function requestFromProvider({ prompts, system, maxSize, userId: askedFor,
         return {
           abort: true,
           abortMessage: timedOut
-            ? `Sorry, the AI request timed out after ${Math.round(
-                timeoutMs / 1000
-              )} seconds.`
+            ? `Sorry, the agent took too long to answer (over ${Math.round(deadlineMs / 1000)} seconds).`
             : `Sorry, I ran into a problem. ${message}.`,
           provider,
           model,

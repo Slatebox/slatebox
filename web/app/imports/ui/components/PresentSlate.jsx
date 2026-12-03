@@ -67,9 +67,9 @@ import SpeakerNotes from './presentations/SpeakerNotes'
 import PayNotice from './PayNotice'
 
 // How long the presenter waits for the AI's plan before it keeps the automatic one.
-// The server stops at 17 s (PLAN_TIME_LIMIT_MS), and finds the deck's pictures in what is left
-// of 19 s (DECK_TIME_LIMIT_MS); this is that and the way back.
-const PLAN_TIMEOUT_MS = 20_000
+// The server stops at 30 s (PLAN_TIME_LIMIT_MS: the model's slowest answers in a day took 24.5 s), and finds the
+// deck's pictures in what is left of 32 s (DECK_TIME_LIMIT_MS); this is that and the way back.
+const PLAN_TIMEOUT_MS = 33_000
 const PLANNING = 'Planning with Slatebox…'
 const noPlan = (why) => `Slatebox's plan is unavailable: ${why}${/[.!?]$/.test(why) ? '' : '.'} Showing an automatic grouping of the slate.`
 // What the presenter says when the planner answered without a plan: an empty slate is just said.

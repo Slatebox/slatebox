@@ -45,7 +45,7 @@ const watched = () => {
 }
 
 test('planning stops at the time limit: the local plan is kept and the meter gives the plan back', async () => {
-  assert.ok(PLAN_TIME_LIMIT_MS <= 20_000)
+  assert.ok(PLAN_TIME_LIMIT_MS <= 33_000)
   const { run, seen } = watched()
   let asked = null
   const started = Date.now()
@@ -72,7 +72,7 @@ test('planning stops at the time limit: the local plan is kept and the meter giv
   // The presenter waits a little longer than the server, so the server's answer reaches it.
   const presenter = readFileSync(new URL('../web/app/imports/ui/components/PresentSlate.jsx', import.meta.url), 'utf8')
   const waits = Number(presenter.match(/const PLAN_TIMEOUT_MS = ([\d_]+)/)[1].replace(/_/g, ''))
-  assert.ok(waits > PLAN_TIME_LIMIT_MS && waits <= 20_000, String(waits))
+  assert.ok(waits > PLAN_TIME_LIMIT_MS && waits <= 33_000, String(waits))
 })
 
 test('a slate of one or two notes is not planned: nothing is sent or counted, and there is no planning', async () => {

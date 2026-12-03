@@ -34,7 +34,7 @@ export const PLAN_OUTPUT_TOKENS = 4000
  * local plan, the meter gives the plan back, and nothing more is sent (the presenter waits a
  * little longer, PLAN_TIMEOUT_MS in PresentSlate, so the server's answer reaches it).
  */
-export const PLAN_TIME_LIMIT_MS = 17_000
+export const PLAN_TIME_LIMIT_MS = 30_000
 export const PLAN_TOO_SLOW = 'Slatebox took too long to plan this slate.'
 
 const finite = (value) => (Number.isFinite(Number(value)) ? Number(value) : null)

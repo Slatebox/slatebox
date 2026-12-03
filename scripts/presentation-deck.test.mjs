@@ -104,11 +104,12 @@ test('the style survives the live session: the deck a follower gets carries its 
   assert.deepEqual(liveDeckLook({ style: { id: 'calm' }, direction: { steps: [], filler: 'x'.repeat(70_000) } }), {})
 })
 
-test('pictures fit in what is left of the deck\'s time: the presenter still has its plan within 20 s', () => {
-  assert.ok(DECK_TIME_LIMIT_MS < 20_000)
+test('pictures fit in what is left of the deck\'s time: the presenter still has its plan within 33 s', () => {
+  assert.ok(DECK_TIME_LIMIT_MS < 33_000)
   assert.equal(pictureTime(0), 7000)
-  assert.ok(pictureTime(15_000) > 0 && pictureTime(15_000) <= 3700)
-  assert.equal(pictureTime(18_500), 0)
+  // the deck's 32 s: a plan back at 28 s leaves the pictures 3.7 s; one back at 31.5 s leaves none
+  assert.ok(pictureTime(28_000) > 0 && pictureTime(28_000) <= 3700)
+  assert.equal(pictureTime(31_500), 0)
 })
 
 test('agents read a deck and restyle it in one call: same steps, no AI, saved', async () => {
