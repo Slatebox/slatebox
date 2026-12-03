@@ -351,10 +351,7 @@ Meteor.startup(async () => {
   app.get('/readyz', async (req, res) => {
     res.setHeader('Cache-Control', 'no-store')
     // Stopping (a rollout's SIGTERM, shutdown.mjs): not ready, so the cluster sends no new browsers here.
-    if (isStopping()) {
-      res.status(503).json({ ok: false, stopping: true, service: 'slatebox-app' })
-      return
-    }
+    if (isStopping()) return res.status(503).json({ ok: false, stopping: true, service: 'slatebox-app' })
     try {
       await Slates.rawCollection().findOne({}, { projection: { _id: 1 } })
       res.status(200).json({ ok: true, service: 'slatebox-app' })

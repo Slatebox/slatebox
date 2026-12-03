@@ -57,11 +57,10 @@ export function createConnectionMetrics({ now = () => Date.now(), log = console.
   }
   // a uniform reservoir of SAMPLES values (`seen` so far) in w[name]
   const keep = (w, name, value, seen) => {
-    const list = w[name]
-    if (list.length < SAMPLES) list.push(value)
+    if (w[name].length < SAMPLES) w[name].push(value)
     else {
       const at = Math.floor(random() * seen)
-      if (at < SAMPLES) list[at] = value
+      if (at < SAMPLES) w[name][at] = value
     }
   }
 

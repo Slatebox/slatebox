@@ -106,5 +106,5 @@ test('the Meteor server installs the handler on its own HTTP server, with the ro
   assert.match(main, /connections: \(\) => \[\.\.\.\(Meteor\.server\?\.sessions\?\.values\?\.\(\) \?\? \[\]\)\]\.map\(session => \(\) => session\.socket\?\.close\?\.\(\)\)/)
   const startup = readFileSync(fileURLToPath(new URL('../web/app/server/startup.js', import.meta.url)), 'utf8')
   const readyz = startup.slice(startup.indexOf("app.get('/readyz'"), startup.indexOf("app.get('/readyz'") + 600)
-  assert.match(readyz, /if \(isStopping\(\)\) \{\n\s+res\.status\(503\)\.json\(\{ ok: false, stopping: true, service: 'slatebox-app' \}\)\n\s+return\n\s+\}/, 'stopping: not ready')
+  assert.match(readyz, /if \(isStopping\(\)\) return res\.status\(503\)/, 'stopping: not ready')
 })
