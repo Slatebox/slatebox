@@ -315,9 +315,12 @@ export function createRosterService({ stores, io }) {
         await seatPeople(connection, made, { students: { add: cls.studentIds, remove: [] }, coteachers: { add: cls.coTeacherIds, remove: [] } })
       }
     }
-    for (const change of plan.classes.update) {
+    for (const planned of plan.classes.update) {
+      let change = planned
       let row = await classes.findOne({ connectionId: connection._id, externalId: change.externalId })
       if (!row) continue
+      // last term's class is a read-only archive: a later sync may take people out of it, never put new students in
+      if (row.readOnly === true) change = { ...change, students: { ...change.students, add: [] } }
       const studentIds = [...(row.studentIds || []).filter((id) => !change.students.remove.includes(id)), ...change.students.add.filter((id) => !(row.studentIds || []).includes(id))]
       const coTeacherIds = [...(row.coTeacherIds || []).filter((id) => !change.coteachers.remove.includes(id)), ...change.coteachers.add.filter((id) => !(row.coTeacherIds || []).includes(id))]
       await classes.updateOne({ _id: row._id }, { $set: { ...change.set, studentIds, coTeacherIds } })
@@ -663,6 +666,13 @@ export function createRosterService({ stores, io }) {
     return io.readPhoto(principal, bytes)
   }
 
+  // last term's class (the rollover sweep set readOnly) or an archived one takes no new students, by any path: the same
+  // 403 and words as a share refused on its project (projects/core.mjs ARCHIVE_REFUSAL)
+  const PAST_TERM_REFUSAL = 'This class is from a past term and is read-only. Copy it forward from Classes to keep working on it.'
+  const refuseIfPastTerm = (row) => {
+    if (row.readOnly === true || row.archivedAt) refuse(403, 'read_only', PAST_TERM_REFUSAL)
+  }
+
   async function classOf(principal, classId, { manage = true } = {}) {
     if (!isId(classId)) refuse(400, 'invalid_request', 'Name a class.')
     const row = await classes.findOne({ _id: classId })
@@ -756,9 +766,10 @@ export function createRosterService({ stores, io }) {
     return { className: row.name, cards: out }
   }
 
-  /** Adds reviewed names to a class the teacher made. */
+  /** Adds reviewed names to a class the teacher made. A class from a past term is a read-only archive: no one joins it. */
   async function addStudents(principal, classId, { people = [], namesText = '' }) {
     const row = await classOf(principal, classId)
+    refuseIfPastTerm(row)
     if (row.source !== 'manual') refuse(409, 'roster_managed', 'Your school\'s roster manages this class. Changes come from the next sync.')
     const list = cleanPeople([...people, ...peopleFromText(namesText)], ROSTER_LIMITS.namesPerClass)
     if ((row.studentIds || []).length + list.length > ROSTER_LIMITS.namesPerClass) refuse(409, 'class_full', `A class holds at most ${ROSTER_LIMITS.namesPerClass} students.`)
@@ -892,6 +903,7 @@ export function createRosterService({ stores, io }) {
     if (!found) refuse(404, 'not_found', 'That class code does not work. Check it with your teacher.')
     const { row } = found
     if (secret && !(validSecret(secret) && sameHash(row.qrHash, hashOf(io.codeKey, 'qr', `${found.code}:${secret}`)))) refuse(404, 'not_found', 'That class link does not work. Ask your teacher for the new one.')
+    refuseIfPastTerm(row)
     if (treatedAsUnder13(row.ageBand)) refuse(403, 'card_needed', 'Use the sign-in card your teacher gave you.')
     if (!(row.studentIds || []).includes(studentId)) refuse(404, 'not_found', 'Pick your name from the list.')
     const connection = await connections.findOne({ _id: row.connectionId })

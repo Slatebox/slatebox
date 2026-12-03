@@ -12,7 +12,7 @@ import { readOneRosterZip } from '../web/app/server/roster/oneroster-csv.mjs'
 import { NEVER_STORED, RosterError } from '../web/app/server/roster/model.mjs'
 import { createProjectAccess } from '../web/app/server/projects/project-access.mjs'
 import { memoryCollection } from './fixtures/roster/memory-store.mjs'
-import { sampleZip, csv, USERS_11 } from './fixtures/roster/oneroster-sample.mjs'
+import { sampleZip, csv, USERS_11, ENROLLMENTS } from './fixtures/roster/oneroster-sample.mjs'
 
 const DAY = 24 * 60 * 60 * 1000
 
@@ -429,4 +429,47 @@ test('the district lets students 13 and over link Google or Microsoft sign-in; a
   await seedPerson(w, 'teacher')
   const own = await w.service.importCsv({ kind: 'person', userId: 'teacher' }, { bytes: sampleZip(), scope: 'teacher' })
   await assert.rejects(w.service.setPolicy({ kind: 'person', userId: 'teacher' }, own.connectionId, { studentSignIn: true }), (e) => e.code === 'district_only')
+})
+
+test('a class from a past term takes no new students by any path: typed names, the class code, a later roster sync (403 read_only)', async () => {
+  const w = world()
+  await seedPerson(w, 'teacher')
+  const me = { kind: 'person', userId: 'teacher' }
+  // a teacher's own class: this term's takes names; last term's (the rollover's readOnly) refuses them
+  const now = await w.service.createClass(me, { name: 'AP Bio', namesText: 'Ava Ng', ages: '13+' })
+  const later = await w.service.addStudents(me, now.classId, { namesText: 'Sam Ortiz' })
+  assert.deepEqual(later.students.map((s) => s.name), ['Ava N.', 'Sam O.'], 'a current-term class still takes names')
+  const past = await w.service.createClass(me, { name: 'Chem', namesText: 'Lee Park', ages: '13+' })
+  await w.stores.classes.updateOne({ _id: past.classId }, { $set: { readOnly: true } })
+  const refusedAdd = await w.service.addStudents(me, past.classId, { namesText: 'New Kid' }).then(() => null, (e) => e)
+  assert.ok(refusedAdd, 'adding names to a past-term class is refused')
+  assert.equal(refusedAdd.status, 403)
+  assert.equal(refusedAdd.code, 'read_only')
+  assert.match(refusedAdd.message, /past term and is read-only/)
+  assert.equal((await w.stores.classes.findOne({ _id: past.classId })).studentIds.length, 1, 'nobody was added')
+  // the class code: a student cannot take a seat in last term's class either
+  const looked = await w.service.lookupCode(past.code)
+  const secret = past.link.split('#k=')[1]
+  const refusedSeat = await w.service.claimSeat({ code: past.code, secret, studentId: looked.names[0].studentId }).then(() => null, (e) => e)
+  assert.equal(refusedSeat?.status, 403)
+  assert.equal(refusedSeat?.code, 'read_only')
+  // this term's class still seats a student by its code
+  const nowLooked = await w.service.lookupCode(now.code)
+  const joined = await w.service.claimSeat({ code: now.code, secret: now.link.split('#k=')[1], studentId: nowLooked.names[0].studentId })
+  assert.equal(await w.access.roleFor({ _id: joined.userId }, now.projectId), 'viewer')
+
+  // a district roster: after the rollover, a sync that adds a student to last term's class does not put them in it
+  const v = world()
+  await seedPerson(v, admin.userId)
+  const without = ENROLLMENTS.split('\r\n').filter((line) => !line.startsWith('e4,')).join('\r\n')
+  const { connectionId } = await v.service.importCsv(admin, { bytes: sampleZip({ overrides: { 'enrollments.csv': without } }), scope: 'district' })
+  assert.ok(!(await classRow(v, 'k-bio-3')).studentIds.includes('u2'))
+  v.tick(Date.parse('2027-01-17T00:00:00Z') - v.at())
+  await v.service.sweep()
+  assert.equal((await classRow(v, 'k-bio-3')).readOnly, true)
+  await v.service.importCsv(admin, { bytes: sampleZip(), connectionId })
+  const bio = await classRow(v, 'k-bio-3')
+  assert.ok(!bio.studentIds.includes('u2'), 'no new student in last term\'s class')
+  const u2 = (await identity(v, 'u2'))?.userId
+  if (u2) assert.equal(await v.access.roleFor({ _id: u2 }, bio.projectId), null, 'and no access to it')
 })
