@@ -65,7 +65,9 @@ import { quarantine, safeLink } from './results.mjs'
 import { actsWithoutAsking as actsByChoice, APPROVERS, CARD_LIMITS, cardLabel, cardText, failureOf, isApiToken, linkOf, previewOf, publicCard } from './outside.mjs'
 import { CONTEXT_LEVELS, packContext } from './context.mjs'
 import { knownWriteArgs, proposalOf, proposeKnownWrite, slateContent } from './write-proposal.mjs'
-import { entriesFor, entryTitle, parseEntryId, PLACES } from '../common/places.mjs'
+import { entriesFor, entryTitle, parseEntryId, PLACE_IDS, PLACES } from '../common/places.mjs'
+import { tileIdOf } from '../common/integrations-overview.mjs'
+import { createPlaceMemory } from './place-memory.mjs'
 // The plan and layout words: the registry's (a version an administrator published, else the code's).
 import { promptText } from '/server/ai-control/prompts/index.mjs'
 import { refusalDetails } from '/server/metering/refusal-pay.mjs'
@@ -343,6 +345,7 @@ export function createConnectorService({
   outside = memoryStore(), // { insert, findOne, find, update, claim?(id, fromStates, set) -> bool }: action cards (kind 'card') and act-without-asking changes (kind 'setting')
   onAccount = () => {}, // ({ ref, userId, address, account: { uid, aid } }): whose vendor account a sign-in is, as discovery learns it (vendor-accounts.mjs)
   policy = async () => null, // async (userId, { feature, server }) -> null | { rule, reason }: the person's team's agent policy (web/app/server/agent-policy/hooks.mjs)
+  placeMemory = createPlaceMemory({ hidden: memoryStore(), resumes: memoryStore() }), // place-memory.mjs: the Connect rows each person hid, and Connect's way back into a card
 }) {
   // How many outside reaches each person has running now: a few at once, never a flood.
   const running = new Map()
@@ -1439,8 +1442,13 @@ export function createConnectorService({
     const rank = (row) => (row.state === 'invite' ? 1 : row.state === 'connect' ? 2 : 0)
     const sorted = rows.map((row, index) => ({ row, index })).sort((a, b) => rank(a.row) - rank(b.row) || a.index - b.index).map(({ row }) => row)
     const shown = sorted.filter((row) => row.state !== 'connect').slice(0, at.max)
-    const connect = sorted.filter((row) => row.state === 'connect').slice(0, at.discover)
-    return { ...empty, entries: [...shown, ...connect] }
+    // Connect rows the person hid stay hidden for them (and for agents acting for them); hidden counts
+    // them, so the place can offer Show hidden.
+    const hiddenIds = discover ? await placeMemory.hiddenOf(principal.userId) : new Set()
+    const offered = sorted.filter((row) => row.state === 'connect')
+    const connect = offered.filter((row) => !hiddenIds.has(row.entryId)).slice(0, at.discover)
+    const hidden = offered.filter((row) => hiddenIds.has(row.entryId)).length
+    return { ...empty, entries: [...shown, ...connect], ...(discover && { hidden }) }
   }
 
   // The agent notes for cards an agent's run made: placed on the slate as one suggestion, so the
@@ -1463,6 +1471,60 @@ export function createConnectorService({
         await retextCard(card, doc, slate)
       }
     }
+  }
+
+  // ---------- Connect rows (slice 2): hide, show again, and the way back into a card ----------
+
+  // A person's own menus: an agent (token or outside agent) neither hides their rows nor starts or takes their way back.
+  const requireOwnPerson = (principal) => {
+    if (!signedInPerson(principal) || principal.kind !== 'person' || principal.connector) refuse(403, 'not_allowed', 'Only you can change what your menus show, in the app.')
+  }
+  // The place and card of an entry any built-in or gallery card declares, or null.
+  async function placeOfEntry(entryId) {
+    if (!parseEntryId(entryId)) return null
+    const cards = await placeCards()
+    for (const place of PLACE_IDS) {
+      const found = entriesFor(cards, place).find((e) => e.entryId === entryId)
+      if (found) return { place, card: found.card }
+    }
+    return null
+  }
+
+  /** places.hide: hide one Connect row from this person's menus (every place it shows in). */
+  async function placesHide(principal, { entryId }) {
+    requireOwnPerson(principal)
+    if (!(await placeOfEntry(entryId))) refuse(404, 'not_found', 'That is not an entry in Slatebox\'s menus.')
+    return placeMemory.hide(principal.userId, entryId)
+  }
+
+  /** places.restore: show hidden Connect rows again: one entry, one place's, or all of them. */
+  async function placesRestore(principal, { entryId = null, place = null } = {}) {
+    requireOwnPerson(principal)
+    if (place && !PLACES[place]) refuse(400, 'invalid_request', 'That is not a place in Slatebox.')
+    const entryIds = entryId ? [entryId] : place ? entriesFor(await placeCards(), place).map((e) => e.entryId) : null
+    return placeMemory.restore(principal.userId, { entryIds })
+  }
+
+  /**
+   * places.resume: a Connect row's way back. start: this person, on a slate they can edit, heading for an
+   * entry of a card not connected yet, gets a short-lived token (open says which page on Integrations
+   * connects it). take: Integrations hands the token back once connected; the slate opens into the card.
+   */
+  async function placesResumeStart(principal, { shareId, entryId }) {
+    requireOwnPerson(principal)
+    const found = await requireReader(principal, shareId)
+    if (!found.canEdit) refuse(403, 'not_allowed', 'Only people who can edit this slate use its menus.')
+    const at = await placeOfEntry(entryId)
+    if (!at) refuse(404, 'not_found', 'That is not an entry in Slatebox\'s menus.')
+    const made = await placeMemory.start(principal.userId, { shareId, entryId, place: at.place })
+    return { ...made, open: tileIdOf(at.card.id) }
+  }
+  async function placesResumeTake(principal, { token }) {
+    requireOwnPerson(principal)
+    const back = await placeMemory.take(principal.userId, token).catch((e) => refuse(e.status || 410, e.code || 'expired', e.message))
+    const found = await requireReader(principal, back.shareId).catch(() => null)
+    if (!found?.canEdit) refuse(403, 'not_allowed', 'You can no longer edit that slate.')
+    return back
   }
 
   /**
@@ -2838,6 +2900,10 @@ export function createConnectorService({
   return {
     placesList,
     placesRun,
+    placesHide,
+    placesRestore,
+    placesResumeStart,
+    placesResumeTake,
     lookAround,
     readOwnTools,
     disconnectRef,

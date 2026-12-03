@@ -39,6 +39,7 @@ import { exportSlateFile } from '/server/common/slate-export.mjs'
 import { createMcpFetch } from './mcp-fetch.mjs'
 import { callTool, discover } from './mcp-session.mjs'
 import { ConnectorRefused, createConnectorService, meterRefusal, profileIntegration, profileSource } from './service.mjs'
+import { createPlaceMemory } from './place-memory.mjs'
 import { connectorSettings } from './connector-settings.mjs'
 import { createIntegrationApps } from './integration-apps.mjs'
 import { cardFor, retiredFor } from '../common/gallery.mjs'
@@ -95,6 +96,10 @@ const GoogleSlateFiles = new Mongo.Collection('googleSlateFiles')
 const OutsideActions = new Mongo.Collection('mcpOutsideActions')
 // A self-hosted install's last good copy of Slatebox Cloud's Community cards (cloud-library.mjs): one row.
 const CloudCatalog = new Mongo.Collection('connectorCloudCatalog')
+// Agent places, slice 2 (place-memory.mjs): the Connect rows each person hid (one row per person), and
+// Connect's way back into a card (one row per token hash, gone after its quarter of an hour).
+const PlaceHidden = new Mongo.Collection('placeHidden')
+const PlaceResumes = new Mongo.Collection('placeResumes')
 // The OAuth apps an administrator entered (Admin › AI control › Integration apps): one row per
 // provider, the client secret sealed. Never published: read through connectors.apps.list.
 const ConnectorOAuthApps = new Mongo.Collection('connectorOAuthApps')
@@ -192,6 +197,17 @@ const outsideStore = {
     return changed > 0
   },
 }
+const placeMemory = createPlaceMemory({
+  hidden: storeOfLater(() => PlaceHidden),
+  resumes: {
+    ...storeOfLater(() => PlaceResumes),
+    // Taken once: only a token still open is handed back (two tabs taking it get it once).
+    async claim(id, from, set) {
+      const changed = await PlaceResumes.updateAsync({ _id: id, state: { $in: from } }, { $set: set })
+      return changed > 0
+    },
+  },
+})
 function storeOfLater(collection) {
   return {
     insert: (doc) => collection().insertAsync(doc),
@@ -695,6 +711,7 @@ export function startConnectors({ via = null, isUnlocked = () => true } = {}) {
     // Async for every integration: the service awaits it (a plain null here once failed every non-Google disconnect).
     forget: async (integration) => (integration.address === GOOGLE_ADDRESS ? googleService.forget(integration.ownerId) : null),
     outside: outsideStore,
+    placeMemory,
   })
   // Community cards: this server's approved suggestions (the library's review queue), then Slatebox
   // Cloud's on a self-hosted install (cloud-library.mjs), each checked again as a card.
@@ -759,11 +776,15 @@ export function startConnectors({ via = null, isUnlocked = () => true } = {}) {
         await evidenceService.forgetPerson(id)
         // Slatebox Cloud Connect forgets the person's pseudonymous id and grants (tried again later when Cloud can't be reached)
         await connectHost.pairing()?.forgetPerson(id)
+        // the Connect rows they hid and their ways back into a card (place-memory.mjs)
+        await PlaceHidden.removeAsync({ _id: id })
+        await PlaceResumes.removeAsync({ userId: id })
       },
     }),
   })
   Meteor.startup(async () => {
     await McpConnections.rawCollection().createIndex({ slateId: 1, status: 1 })
+    await PlaceResumes.rawCollection().createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 })
     await VantaDeliveries.rawCollection().createIndex({ ownerId: 1, attestationId: 1, sentAt: -1 })
     await EvidenceAccounts.rawCollection().createIndex({ ownerId: 1 })
     await EvidenceDeliveries.rawCollection().createIndex({ ownerId: 1, attestationId: 1, sentAt: -1 })

@@ -202,21 +202,36 @@ export function resultOfRun(answer) {
 /** The format words a one-click save's picker shows. */
 export const FORMAT_WORDS = Object.freeze({ png: 'PNG', pdf: 'PDF', slate: 'Slate file', slatebox: 'Slate file', svg: 'SVG' })
 
-/** Where a Connect row goes: that agent's page on Integrations, which connects it. */
-export const connectHref = (entry) => hrefFor({ open: tileIdOf(entry.cardId || '') })
+/**
+ * Where a Connect row goes: that agent's page on Integrations, which connects it. With a way back (a
+ * places.resumeStart token), Integrations brings the person back to this slate, into the entry's card.
+ */
+export function connectHref(entry, token = null) {
+  const base = hrefFor({ open: tileIdOf(entry.cardId || '') })
+  return token ? `${base}${base.includes('?') ? '&' : '?'}resume=${encodeURIComponent(token)}` : base
+}
 
-// A Connect row a person dismissed stays dismissed in this browser (per entry).
-export const DISMISS_KEY = 'sb-place-dismissed'
-export function dismissed(storage) {
+// The way back: Integrations reads the token (resume=), the slate reads the entry to open (place-entry=).
+const TOKEN = /^[A-Za-z0-9_-]{32,64}$/
+const ENTRY = /^[a-z0-9]{1,40}\.[a-z0-9-]{1,40}$/
+const paramOf = (search, name) => {
+  try { return new URLSearchParams(typeof search === 'string' ? search : '').get(name) } catch { return null }
+}
+/** The way-back token on an Integrations address, or null. */
+export const resumeTokenOf = (search) => { const t = paramOf(search, 'resume'); return t && TOKEN.test(t) ? t : null }
+/** The entry a slate opens into on arrival, or null. */
+export const resumeEntryOf = (search) => { const e = paramOf(search, 'place-entry'); return e && ENTRY.test(e) ? e : null }
+/** The slate address a way back lands on: the slate, opening the entry's card. */
+export const slateResumeHref = ({ shareId, entryId, place = null }) => `/canvas/${encodeURIComponent(shareId)}?place-entry=${encodeURIComponent(entryId)}${place ? `&place=${encodeURIComponent(place)}` : ''}`
+/** The address without the entry to open (once it is open, a reload does not open it again). */
+export function withoutResumeEntry(href) {
   try {
-    const list = JSON.parse(storage?.getItem(DISMISS_KEY) || '[]')
-    return new Set(Array.isArray(list) ? list.filter((id) => typeof id === 'string').slice(0, 200) : [])
+    const url = new URL(href, 'https://x.invalid')
+    url.searchParams.delete('place-entry')
+    return url.pathname + (url.search || '') + (url.hash || '')
   } catch {
-    return new Set()
+    return href
   }
 }
-export function dismiss(storage, id) {
-  const all = dismissed(storage)
-  all.add(id)
-  try { storage?.setItem(DISMISS_KEY, JSON.stringify([...all].slice(-200))) } catch { /* private mode: shown again next time */ }
-}
+/** How many hidden Connect rows a place's Show hidden offers: "Show 2 hidden". */
+export const showHiddenLabel = (n) => (n > 0 ? `Show ${n} hidden` : '')

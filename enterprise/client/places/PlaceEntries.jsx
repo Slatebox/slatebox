@@ -15,6 +15,7 @@ import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import IconButton from '@mui/material/IconButton'
 import CloseIcon from '@mui/icons-material/Close'
+import VisibilityOutlined from '@mui/icons-material/VisibilityOutlined'
 import ToggleButton from '@mui/material/ToggleButton'
 import ToggleButtonGroup from '@mui/material/ToggleButtonGroup'
 import Typography from '@mui/material/Typography'
@@ -26,13 +27,13 @@ import IntegrationLogo from '../IntegrationLogo'
 import PlaceCard from './PlaceCard'
 import { placesApi } from './places-api'
 import { clientArgs } from './place-clients'
-import { connectHref, dismiss, dismissed, FORMAT_WORDS, placeEntries, resultOfRun, rowHint, rowLabel } from './place-model.mjs'
+import { connectHref, FORMAT_WORDS, placeEntries, resultOfRun, resumeEntryOf, rowHint, rowLabel, showHiddenLabel, withoutResumeEntry } from './place-model.mjs'
 
 export const PLACES_CHANGED = 'sb-places-changed'
 const errorText = (e) => e?.reason || e?.message || 'That did not work. Try again.'
 
 function usePlaceList(place, shareId) {
-  const [list, setList] = useState([])
+  const [list, setList] = useState({ entries: [], hidden: 0 })
   const [tick, setTick] = useState(0)
   useEffect(() => {
     const again = () => setTick((n) => n + 1)
@@ -46,11 +47,10 @@ function usePlaceList(place, shareId) {
   }, [])
   useEffect(() => {
     let live = true
-    if (!shareId) { setList([]); return undefined }
-    placesApi.list({ shareId, place }).then((raw) => {
-      if (!live) return
-      const hidden = dismissed(window.localStorage)
-      setList(placeEntries(raw, place).filter((entry) => entry.state !== 'connect' || !hidden.has(entry.id)))
+    if (!shareId) { setList({ entries: [], hidden: 0 }); return undefined }
+    // Connect rows the person hid are left out by the server (on every device); hidden says how many.
+    placesApi.list({ shareId, place }).then(({ entries, hidden }) => {
+      if (live) setList({ entries: placeEntries(entries, place), hidden })
     })
     return () => { live = false }
   }, [place, shareId, tick])
@@ -82,8 +82,39 @@ function useOneClick({ shareId, context }) {
   }
 }
 
+// Back from connecting an agent (a Connect row's way back): the slate opens into the card the person was
+// heading for (?place-entry=<entryId>&place=<place>). The Present menu's renderer, there on every slate a
+// person edits, opens it, whichever place the entry is in; the address then drops it (a reload does not).
+function useResume({ shareId, host, entries, onOpen }) {
+  const done = useRef(false)
+  useEffect(() => {
+    if (!host || done.current || !shareId) return
+    const entryId = resumeEntryOf(window.location.search)
+    if (!entryId) return
+    const place = new URLSearchParams(window.location.search).get('place') || 'present.menu'
+    done.current = true
+    const forget = () => window.history.replaceState(window.history.state, '', withoutResumeEntry(withoutPlace(window.location.href)))
+    const fromHere = entries.find((entry) => entry.id === entryId)
+    const found = fromHere ? Promise.resolve(fromHere) : placesApi.list({ shareId, place }).then(({ entries: list }) => placeEntries(list, place).find((entry) => entry.id === entryId))
+    found.then((entry) => {
+      forget()
+      // still not connected (the person came back without finishing): its row is where it was
+      if (entry && entry.state !== 'connect') onOpen(entry)
+    }).catch(forget)
+  }, [host, shareId, entries]) // eslint-disable-line react-hooks/exhaustive-deps
+}
+function withoutPlace(href) {
+  try {
+    const url = new URL(href)
+    url.searchParams.delete('place')
+    return url.pathname + (url.search || '') + (url.hash || '')
+  } catch {
+    return href
+  }
+}
+
 export default function PlaceEntries({ place, variant = 'items', shareId, selection = [], onItems, draw }) {
-  const entries = usePlaceList(place, shareId)
+  const { entries, hidden } = usePlaceList(place, shareId)
   const [open, setOpen] = useState(null) // { entry, anchorEl }
   const slate = useAtomValue(currentSlate)
   // The host's own drawing (the Export dialog's), else the slate drawn on this page (the Present menu).
@@ -97,22 +128,45 @@ export default function PlaceEntries({ place, variant = 'items', shareId, select
     if (entry.oneClick && entry.state === 'ready') return oneClick(entry, format ?? entry.formats[0])
     setOpen({ entry, anchorEl })
   }
-  // A Connect row: that agent's page on Integrations, in a new tab (this slate stays open); its entries
-  // show here once it is connected. Dismissed, it stays away in this browser.
-  function connect(entry) {
-    window.open(connectHref(entry), '_blank', 'noopener')
+  // A Connect row: that agent's page on Integrations, in a new tab (this slate stays open). Once it is
+  // connected there, that tab comes back to this slate, straight into the entry's card (the way back is
+  // a short-lived token bound to this person, slate and entry). The tab is opened inside the click (one
+  // opened after waiting is blocked as a pop-up), then sent on.
+  async function connect(entry) {
+    const tab = window.open('', '_blank')
+    if (tab) tab.opener = null
+    try {
+      const back = await placesApi.resumeStart({ shareId, entryId: entry.id })
+      const href = connectHref(entry, back?.token)
+      if (tab) tab.location.href = href
+      else window.open(href, '_blank')
+    } catch {
+      // no way back (the server refused it): Integrations still connects it, and its entries show here
+      const href = connectHref(entry)
+      if (tab) tab.location.href = href
+      else window.open(href, '_blank')
+    }
   }
-  const [, setHidden] = useState(0)
-  const hide = (entry) => {
-    dismiss(window.localStorage, entry.id)
-    setHidden((n) => n + 1)
-    window.dispatchEvent(new Event(PLACES_CHANGED))
+  const setMessage = useSetAtom(globalMessage)
+  const changed = () => window.dispatchEvent(new Event(PLACES_CHANGED))
+  // Hide: gone from this person's menus on every device; Undo right away, or Show hidden later.
+  async function hide(entry) {
+    try {
+      await placesApi.hide(entry.id)
+      changed()
+      setMessage({ visible: true, text: `${rowLabel(entry)} is hidden from your menus.`, severity: 'info', autoHide: 8000,
+        action: { label: 'Undo', run: () => placesApi.restore({ entryId: entry.id }).then(changed).catch(() => {}) } })
+    } catch (e) {
+      setMessage({ visible: true, text: errorText(e), severity: 'error', autoHide: 6000 })
+    }
   }
+  const showHidden = () => placesApi.restore({ place }).then(changed).catch((e) => setMessage({ visible: true, text: errorText(e), severity: 'error', autoHide: 6000 }))
+  useResume({ shareId, host: variant === 'items' && place === 'present.menu', entries, onOpen: (entry) => setOpen({ entry, anchorEl: null }) })
 
   // The host's menu rows, reported only when they change.
   useEffect(() => {
     if (variant !== 'items' || !onItems) return
-    const key = entries.map((e) => `${e.id}:${e.state}:${rowLabel(e)}:${rowHint(e)}`).join('|')
+    const key = `${entries.map((e) => `${e.id}:${e.state}:${rowLabel(e)}:${rowHint(e)}`).join('|')}#${hidden}`
     if (key === reported.current) return
     reported.current = key
     onItems(entries.map((entry) => ({
@@ -122,9 +176,16 @@ export default function PlaceEntries({ place, variant = 'items', shareId, select
       icon: <Box component="span" sx={{ display: 'inline-flex' }}><IntegrationLogo card={entry.icon} decorative size={22} mark={14} radius="6px" fallback={<Box component="span" sx={{ width: 22, height: 22, borderRadius: '6px', bgcolor: 'action.selected' }} />} /></Box>,
       group: 'agent',
       run: (anchorEl) => pick(entry, anchorEl),
-      ...(entry.state === 'connect' && { dismiss: () => hide(entry), dismissLabel: `Hide ${entry.label}` }),
-    })))
-  }, [variant, entries]) // eslint-disable-line react-hooks/exhaustive-deps
+      ...(entry.state === 'connect' && { dismiss: () => hide(entry), dismissLabel: `Hide ${rowLabel(entry)}` }),
+    })).concat(hidden > 0 ? [{
+      // the Connect rows the person hid here, back again
+      key: `place-hidden-${place}`,
+      label: showHiddenLabel(hidden),
+      icon: <VisibilityOutlined fontSize="small" sx={{ color: 'text.secondary' }} />,
+      group: 'agent',
+      run: () => showHidden(),
+    }] : []))
+  }, [variant, entries, hidden]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => { if (variant === 'items') onItems?.([]) }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   const card = open && (
@@ -132,7 +193,7 @@ export default function PlaceEntries({ place, variant = 'items', shareId, select
       onClose={() => setOpen(null)} />
   )
   if (variant === 'items') return card || null
-  if (!entries.length) return card || null
+  if (!entries.length && !hidden) return card || null
 
   return (
     <>
@@ -168,6 +229,10 @@ export default function PlaceEntries({ place, variant = 'items', shareId, select
               </Box>
             )
           })}
+          {hidden > 0 && (
+            <Button size="small" color="secondary" startIcon={<VisibilityOutlined fontSize="small" />} sx={{ justifySelf: 'start' }}
+              onClick={showHidden} data-place-show-hidden="">{showHiddenLabel(hidden)}</Button>
+          )}
         </Box>
       </ExportCard>
       {card}

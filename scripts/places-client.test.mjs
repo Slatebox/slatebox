@@ -8,7 +8,8 @@ import assert from 'node:assert/strict'
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import {
-  cardLines, cardOfRun, connectHref, dismiss, dismissed, firstStep, landsWords, LABEL_MAX, nextStep, placeEntries, readEntry, resultOfRun, rowHint, rowLabel,
+  cardLines, cardOfRun, connectHref, firstStep, landsWords, LABEL_MAX, nextStep, placeEntries, readEntry, resultOfRun, resumeEntryOf, resumeTokenOf, rowHint, rowLabel,
+  showHiddenLabel, slateResumeHref, withoutResumeEntry,
 } from '../enterprise/client/places/place-model.mjs'
 import { GALLERY, NATIVE_CARDS } from '../enterprise/common/gallery.mjs'
 
@@ -252,7 +253,7 @@ test('an own-account action that is not the one-click save shows its card here f
   assert.match(card, /if \(!state\.local\) await placesApi\.decline\(state\.card\.cardId\)/)
 })
 
-test('Connect rows: "Connect Gamma", what it would offer, its Integrations page in a new tab, and dismissed for good in this browser', () => {
+test('Connect rows: "Connect Gamma", what it would offer, its Integrations page in a new tab with a way back; hidden on the server, for the person', () => {
   const c = readEntry({ ...gamma, state: 'connect', cardId: 'gamma', system: 'Gamma' })
   assert.equal(rowLabel(c), 'Connect Gamma')
   assert.equal(rowHint(c), 'Not connected yet')
@@ -260,17 +261,58 @@ test('Connect rows: "Connect Gamma", what it would offer, its Integrations page 
   // no tab: /integrations picks its opening tab (fix/integrations-default-tab); open= opens the tile's sheet
   assert.equal(connectHref(c), '/integrations?open=gamma')
   assert.equal(connectHref(readEntry({ ...drive, state: 'connect' })), '/integrations?open=google', 'the Drive card is the Google tile')
-  const store = new Map()
-  const storage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) }
-  assert.equal(dismissed(storage).size, 0)
-  dismiss(storage, 'gamma.gamma-deck')
-  assert.ok(dismissed(storage).has('gamma.gamma-deck'))
-  assert.equal(dismissed({ getItem: () => '{bad' }).size, 0)
+  // slice 2: the way back rides on the address, and a hidden row is the server's (every device), not this browser's
+  const token = 'A'.repeat(43)
+  assert.equal(connectHref(c, token), `/integrations?open=gamma&resume=${token}`)
   const entries = read('enterprise/client/places/PlaceEntries.jsx')
   assert.match(entries, /if \(entry\.state === 'connect'\) return connect\(entry\)/)
-  assert.match(entries, /window\.open\(connectHref\(entry\), '_blank', 'noopener'\)/)
-  assert.match(entries, /entry\.state !== 'connect' \|\| !hidden\.has\(entry\.id\)/)
+  assert.match(entries, /placesApi\.resumeStart\(\{ shareId, entryId: entry\.id \}\)/)
+  assert.match(entries, /await placesApi\.hide\(entry\.id\)/)
+  assert.doesNotMatch(entries, /localStorage/, 'nothing about Connect rows is kept in the browser')
   assert.match(read('enterprise/client/places/places-api.js'), /call\('places\.list', \{ shareId, place, discover: true \}\)/)
+})
+
+// ---------- slice 2 (U6): Connect resumes into the card; hide, Undo and Show hidden ----------
+
+test('the way back: Integrations reads only a well-formed token, the slate only a well-formed entry; the address drops it once opened', () => {
+  const token = 'abcDEF012_-'.repeat(4)
+  assert.equal(resumeTokenOf(`?open=gamma&resume=${token}`), token)
+  for (const bad of ['?resume=short', '?resume=' + 'a'.repeat(65), '?resume=bad%20token' + 'a'.repeat(30), '', '?open=gamma']) assert.equal(resumeTokenOf(bad), null, bad)
+  assert.equal(resumeEntryOf('?place-entry=gamma.gamma-deck&place=present.menu'), 'gamma.gamma-deck')
+  for (const bad of ['?place-entry=Gamma.x', '?place-entry=../x', '?place-entry=gamma', '?x=1']) assert.equal(resumeEntryOf(bad), null, bad)
+  assert.equal(slateResumeHref({ shareId: 'abc123', entryId: 'gamma.gamma-doc', place: 'export.saveTo' }), '/canvas/abc123?place-entry=gamma.gamma-doc&place=export.saveTo')
+  assert.equal(slateResumeHref({ shareId: 'a/b', entryId: 'gamma.gamma-deck' }), '/canvas/a%2Fb?place-entry=gamma.gamma-deck')
+  assert.equal(withoutResumeEntry('/canvas/abc?place-entry=gamma.gamma-deck&z=1#n'), '/canvas/abc?z=1#n')
+  assert.equal(showHiddenLabel(0), '')
+  assert.equal(showHiddenLabel(2), 'Show 2 hidden')
+})
+
+test('Connect opens a tab inside the click, then sends it to Integrations with the way back (or without, when refused); Integrations takes it once connected', () => {
+  const entries = read('enterprise/client/places/PlaceEntries.jsx')
+  // opened inside the click (a tab opened after waiting is blocked as a pop-up), with no handle back to this page
+  assert.match(entries, /const tab = window\.open\('', '_blank'\)\n\s+if \(tab\) tab\.opener = null/)
+  assert.match(entries, /const href = connectHref\(entry, back\?\.token\)/)
+  assert.match(entries, /\} catch \{\n\s+\/\/ no way back[^\n]*\n\s+const href = connectHref\(entry\)/)
+  // the slate opens into the card: the Present menu's renderer is the one host, for any place
+  assert.match(entries, /useResume\(\{ shareId, host: variant === 'items' && place === 'present\.menu'/)
+  assert.match(entries, /if \(entry && entry\.state !== 'connect'\) onOpen\(entry\)/)
+  const page = read('enterprise/client/IntegrationsPage.jsx')
+  assert.match(page, /const backToken = resumeTokenOf\(location\.search\)/)
+  assert.match(page, /if \(!backToken \|\| goingBack\.current \|\| sheetTile\?\.status !== 'connected'\) return/)
+  assert.match(page, /placesApi\.resumeTake\(backToken\)\n\s+\.then\(\(back\) => window\.location\.assign\(slateResumeHref\(back\)\)\)/)
+  assert.match(page, /data-integrations-way-back=""/)
+})
+
+test('hide: gone from the person\'s menus at once, with Undo; Show hidden brings a place\'s rows back, in the Present menu and in Save to', () => {
+  const entries = read('enterprise/client/places/PlaceEntries.jsx')
+  assert.match(entries, /action: \{ label: 'Undo', run: \(\) => placesApi\.restore\(\{ entryId: entry\.id \}\)/)
+  assert.match(entries, /const showHidden = \(\) => placesApi\.restore\(\{ place \}\)/)
+  assert.match(entries, /label: showHiddenLabel\(hidden\)/)
+  assert.match(entries, /data-place-show-hidden=""/)
+  // a Save to with only hidden rows still offers Show hidden; with nothing at all, nothing is drawn
+  assert.match(entries, /if \(!entries\.length && !hidden\) return card \|\| null/)
+  const api = read('enterprise/client/places/places-api.js')
+  for (const name of ['places.hide', 'places.restore', 'places.resumeStart', 'places.resumeTake']) assert.ok(api.includes(`call('${name}'`), name)
 })
 
 test('the one-click save and an own-account card call the entry\'s own action; a card entry never does', async () => {

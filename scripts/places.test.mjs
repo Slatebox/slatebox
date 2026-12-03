@@ -12,6 +12,7 @@ import { entriesFor, entryIdOf, entryTitle, parseEntryId, PLACE_IDS, PLACES } fr
 import { checkAgentPlan, checkPlaces } from '../enterprise/server/agent-plans.mjs'
 import { checkCardEdit, liveGallery } from '../enterprise/server/gallery-admin.mjs'
 import { createConnectorService, memoryStore } from '../enterprise/server/service.mjs'
+import { createPlaceMemory, HIDDEN_MAX, RESUME_MS } from '../enterprise/server/place-memory.mjs'
 import { proposeKnownWrite } from '../enterprise/server/write-proposal.mjs'
 import { normalizeTools } from '../enterprise/server/tools.mjs'
 import { cardText, publicCard } from '../enterprise/server/outside.mjs'
@@ -177,7 +178,7 @@ const GAMMA_RAW = [
 const json = (value) => ({ content: [{ type: 'text', text: JSON.stringify(value) }] })
 const consent = (raw, kinds) => normalizeTools(raw, kinds).map(({ name, title, description, group, destructive, hash }) => ({ name, title, description, group, ...(destructive && { destructive }), hash, policy: destructive ? 'off' : 'allow' }))
 
-function world({ contextLevel = 'slate', origin = 'https://test.slatebox.com', gammaHere = true, gammaConnected = true, driveHere = true, roles = { ada: 'edit', sam: 'edit', viv: 'read' }, outsideAgents = null, nativeOn } = {}) {
+function world({ placeMemory = null, contextLevel = 'slate', origin = 'https://test.slatebox.com', gammaHere = true, gammaConnected = true, driveHere = true, roles = { ada: 'edit', sam: 'edit', viv: 'read' }, outsideAgents = null, nativeOn } = {}) {
   const slate = { _id: 'slateP', shareId: 'shareP', userId: 'ada', revision: 1, options: { name: 'Q1 plan' }, nodes: [
     { options: { id: 'n1', text: 'Launch plan', xPos: 0, yPos: 0, width: 200, height: 80 }, relationships: { associations: [] } },
     { options: { id: 'n2', text: 'Pricing: free for teams', xPos: 0, yPos: 160, width: 200, height: 80 }, relationships: { associations: [] } },
@@ -210,6 +211,7 @@ function world({ contextLevel = 'slate', origin = 'https://test.slatebox.com', g
   if (outsideAgents) slateSettings.rows.push({ _id: 'slateP', outsideAgents })
   const service = createConnectorService({
     ...(nativeOn && { nativeOn }),
+    ...(placeMemory && { placeMemory }),
     connections,
     outside,
     integrations,
@@ -550,4 +552,129 @@ test('places.list works when the server wires nativeOn as a plain function, not 
   const off = world({ nativeOn: () => false })
   const saveTo = await off.service.placesList(off.ada, { shareId: 'shareP', place: 'export.saveTo' })
   assert.ok(Array.isArray(saveTo.entries), 'a native integration turned off is left out, not an error')
+})
+
+// ---------- slice 2 (U6): Connect rows hidden per person, on the server; Connect's way back into a card ----------
+
+function memory(clock = { t: 1_000_000 }) {
+  const hidden = memoryStore()
+  const resumes = memoryStore()
+  return { clock, hidden, resumes, store: createPlaceMemory({ hidden, resumes, now: () => clock.t }) }
+}
+
+test('place memory: a person hides and shows again their own Connect rows; another person\'s stay theirs; the list is capped', async () => {
+  const { store } = memory()
+  assert.deepEqual([...(await store.hiddenOf('ada'))], [])
+  await store.hide('ada', 'gamma.gamma-deck')
+  await store.hide('ada', 'gamma.gamma-deck')
+  await store.hide('ada', 'gamma.gamma-doc')
+  assert.deepEqual([...(await store.hiddenOf('ada'))], ['gamma.gamma-deck', 'gamma.gamma-doc'])
+  assert.deepEqual([...(await store.hiddenOf('sam'))], [], 'per person')
+  assert.deepEqual(await store.restore('ada', { entryIds: ['gamma.gamma-doc', 'nope.x'] }), { restored: ['gamma.gamma-doc'] })
+  assert.deepEqual(await store.restore('ada'), { restored: ['gamma.gamma-deck'] })
+  assert.equal((await store.hiddenOf('ada')).size, 0)
+  for (let i = 0; i < HIDDEN_MAX + 5; i++) await store.hide('ada', `card${i}.e`)
+  assert.equal((await store.hiddenOf('ada')).size, HIDDEN_MAX)
+  assert.ok(!(await store.hiddenOf('ada')).has('card0.e'), 'the oldest drop off')
+})
+
+test('the way back: a token bound to its person, taken once, within a quarter of an hour; only its hash is kept', async () => {
+  const { store, resumes, clock } = memory()
+  const made = await store.start('ada', { shareId: 'shareP', entryId: 'gamma.gamma-deck', place: 'present.menu' })
+  assert.match(made.token, /^[A-Za-z0-9_-]{43}$/)
+  assert.ok(!JSON.stringify(resumes.rows).includes(made.token), 'the token itself is never stored')
+  assert.equal(new Date(made.expiresAt).getTime(), clock.t + RESUME_MS)
+  // another person: as if there were no token
+  await assert.rejects(store.take('sam', made.token), (e) => e.code === 'not_found')
+  assert.deepEqual(await store.take('ada', made.token), { shareId: 'shareP', entryId: 'gamma.gamma-deck', place: 'present.menu' })
+  await assert.rejects(store.take('ada', made.token), (e) => e.code === 'expired', 'one use')
+  const late = await store.start('ada', { shareId: 'shareP', entryId: 'gamma.gamma-deck', place: 'present.menu' })
+  clock.t += RESUME_MS
+  await assert.rejects(store.take('ada', late.token), (e) => e.code === 'expired' && /expired/.test(e.message))
+  for (const bad of ['', 'short', 'x'.repeat(65), 'has space'.padEnd(40, 'x'), null, 7]) await assert.rejects(store.take('ada', bad), (e) => e.code === 'invalid_request', String(bad))
+})
+
+test('two takes at once get it once (the store\'s claim), not twice', async () => {
+  const { store } = memory()
+  const made = await store.start('ada', { shareId: 'shareP', entryId: 'gamma.gamma-deck', place: 'present.menu' })
+  const results = await Promise.allSettled([store.take('ada', made.token), store.take('ada', made.token)])
+  assert.deepEqual(results.map((r) => r.status).sort(), ['fulfilled', 'rejected'])
+})
+
+test('places.list leaves out the Connect rows a person hid (and says how many), for agents acting for them too; Show hidden brings them back', async () => {
+  const { store } = memory()
+  const w = world({ placeMemory: store, gammaHere: false, gammaConnected: false })
+  const before = await w.service.placesList(w.ada, { shareId: 'shareP', place: 'present.menu', discover: true })
+  assert.deepEqual(before.entries.filter((e) => e.state === 'connect').map((e) => e.entryId), ['gamma.gamma-deck'])
+  assert.equal(before.hidden, 0)
+  assert.deepEqual(await w.service.placesHide(w.ada, { entryId: 'gamma.gamma-deck' }), { hidden: true })
+  const after = await w.service.placesList(w.ada, { shareId: 'shareP', place: 'present.menu', discover: true })
+  assert.ok(!after.entries.some((e) => e.entryId === 'gamma.gamma-deck'))
+  assert.equal(after.hidden, 1)
+  // an agent acting for Ada sees what she sees
+  const agent = await w.service.placesList(w.adaToken, { shareId: 'shareP', place: 'present.menu', discover: true })
+  assert.ok(!agent.entries.some((e) => e.entryId === 'gamma.gamma-deck'))
+  // Sam's menu is his own
+  const sam = await w.service.placesList(w.sam, { shareId: 'shareP', place: 'present.menu', discover: true })
+  assert.equal(sam.hidden, 0)
+  // without discover, no Connect rows and no count
+  assert.equal('hidden' in (await w.service.placesList(w.ada, { shareId: 'shareP', place: 'present.menu' })), false)
+  // Show hidden for this place
+  assert.deepEqual(await w.service.placesRestore(w.ada, { place: 'present.menu' }), { restored: ['gamma.gamma-deck'] })
+  assert.equal((await w.service.placesList(w.ada, { shareId: 'shareP', place: 'present.menu', discover: true })).hidden, 0)
+  // hidden in one place, it is hidden wherever that entry shows; another entry of the card is its own
+  await w.service.placesHide(w.ada, { entryId: 'gamma.gamma-doc' })
+  const saveTo = await w.service.placesList(w.ada, { shareId: 'shareP', place: 'export.saveTo', discover: true })
+  assert.ok(!saveTo.entries.some((e) => e.entryId === 'gamma.gamma-doc'))
+})
+
+test('hide, show again and the way back are a person\'s own, in the app: a token, an outside agent or a guest is refused; unknown entries and places too', async () => {
+  const { store } = memory()
+  const w = world({ placeMemory: store, gammaHere: false, gammaConnected: false })
+  for (const who of [w.adaToken, { kind: 'agent', userId: 'ada', connector: { id: 'cg' } }, { kind: 'guest', userId: 'ada' }]) {
+    await assert.rejects(w.service.placesHide(who, { entryId: 'gamma.gamma-deck' }), (e) => e.code === 'not_allowed')
+    await assert.rejects(w.service.placesRestore(who, {}), (e) => e.code === 'not_allowed')
+    await assert.rejects(w.service.placesResumeStart(who, { shareId: 'shareP', entryId: 'gamma.gamma-deck' }), (e) => e.code === 'not_allowed')
+    await assert.rejects(w.service.placesResumeTake(who, { token: 'a'.repeat(43) }), (e) => e.code === 'not_allowed')
+  }
+  await assert.rejects(w.service.placesHide(w.ada, { entryId: 'gamma.not-an-entry' }), (e) => e.code === 'not_found')
+  await assert.rejects(w.service.placesRestore(w.ada, { place: 'toolbar.secret' }), (e) => e.code === 'invalid_request')
+})
+
+test('the way back through the service: Ada, on a slate she edits, heading for an entry; Integrations hands it back once; a viewer gets none', async () => {
+  const { store } = memory()
+  const w = world({ placeMemory: store, gammaHere: false, gammaConnected: false })
+  const back = await w.service.placesResumeStart(w.ada, { shareId: 'shareP', entryId: 'gamma.gamma-deck' })
+  assert.equal(back.open, 'gamma', 'the Integrations page that connects it')
+  assert.match(back.token, /^[A-Za-z0-9_-]{43}$/)
+  await assert.rejects(w.service.placesResumeTake(w.sam, { token: back.token }), (e) => e.code === 'not_found', 'another person')
+  assert.deepEqual(await w.service.placesResumeTake(w.ada, { token: back.token }), { shareId: 'shareP', entryId: 'gamma.gamma-deck', place: 'present.menu' })
+  await assert.rejects(w.service.placesResumeTake(w.ada, { token: back.token }), (e) => e.code === 'expired')
+  const drive = await w.service.placesResumeStart(w.ada, { shareId: 'shareP', entryId: 'googledrive.drive' })
+  assert.equal(drive.open, 'google', 'the Drive card is the Google tile')
+  await assert.rejects(w.service.placesResumeStart(w.viv, { shareId: 'shareP', entryId: 'gamma.gamma-deck' }), (e) => e.code === 'not_allowed')
+  await assert.rejects(w.service.placesResumeStart(w.ada, { shareId: 'shareP', entryId: 'gamma.nope' }), (e) => e.code === 'not_found')
+  await assert.rejects(w.service.placesResumeStart(w.ada, { shareId: 'nope', entryId: 'gamma.gamma-deck' }), (e) => e.code === 'not_found')
+})
+
+test('hide, show again and the way back are Meteor methods only, for people (no route, no tool), with plain words', async () => {
+  const { createAppRegistry } = await import('../web/app/server/actions/index.mjs')
+  const registry = createAppRegistry({ extraActions: [...connectorActions(() => ({})), ...placeActions(() => ({}))] })
+  for (const id of ['places.hide', 'places.restore', 'places.resumeStart', 'places.resumeTake']) {
+    const action = registry.get(id)
+    assert.ok(action, id)
+    assert.deepEqual(action.principals, ['person'], id)
+    assert.equal(action.mounts.ddp, true, id)
+    assert.equal(action.mounts.http, undefined, id)
+    assert.equal(action.tool, undefined, id)
+    assert.ok(!/\bAI\b/.test(`${action.title} ${action.description}`), id)
+  }
+  assert.deepEqual(registry.get('places.restore').input.properties.place.enum, PLACE_IDS)
+  assert.ok(registry.get('places.list').output.properties.hidden)
+  const seen = []
+  const fake = Object.fromEntries(['placesHide', 'placesRestore', 'placesResumeStart', 'placesResumeTake'].map((name) => [name, async (p, i) => (seen.push([name, p.kind, i]), { ok: name })]))
+  const actions = Object.fromEntries(placeActions(() => fake).map((a) => [a.id, a]))
+  assert.deepEqual(await actions['places.hide'].handler({ kind: 'person', userId: 'ada' }, { entryId: 'gamma.gamma-deck' }), { status: 200, body: { ok: 'placesHide' } })
+  assert.deepEqual(await actions['places.resumeTake'].handler({ kind: 'person', userId: 'ada' }, { token: 'x' }), { status: 200, body: { ok: 'placesResumeTake' } })
+  assert.deepEqual(seen.map((s) => s[0]), ['placesHide', 'placesResumeTake'])
 })

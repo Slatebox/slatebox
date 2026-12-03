@@ -20,15 +20,35 @@ const call = (name, args) => Meteor.callAsync(name, args).catch((error) => {
 })
 
 export const placesApi = {
-  /** The entries for one place on this slate (places.list). A server without places shows none. */
+  /**
+   * The entries for one place on this slate (places.list), and how many Connect rows the person hid there
+   * ({ entries, hidden }). A server without places shows none.
+   */
   async list({ shareId, place }) {
     try {
       // discover: up to the place's count of "Connect X" rows for agents not connected yet.
       const answer = await call('places.list', { shareId, place, discover: true })
-      return Array.isArray(answer) ? answer : Array.isArray(answer?.entries) ? answer.entries : []
+      const entries = Array.isArray(answer) ? answer : Array.isArray(answer?.entries) ? answer.entries : []
+      return { entries, hidden: Number.isInteger(answer?.hidden) ? answer.hidden : 0 }
     } catch {
-      return []
+      return { entries: [], hidden: 0 }
     }
+  },
+  /** Hide one Connect row from the person's menus (every device). */
+  hide(entryId) {
+    return call('places.hide', { entryId })
+  },
+  /** Show hidden Connect rows again: one entry, or one place's. */
+  restore({ entryId, place } = {}) {
+    return call('places.restore', { ...(entryId && { entryId }), ...(place && { place }) })
+  },
+  /** A Connect row's way back into this entry's card: { token, open }. */
+  resumeStart({ shareId, entryId }) {
+    return call('places.resumeStart', { shareId, entryId })
+  },
+  /** Integrations hands the way back once connected: { shareId, entryId, place }. */
+  resumeTake(token) {
+    return call('places.resumeTake', { token })
   },
   /**
    * Run one entry (places.run): a card waiting for Approve ({ cards }); nothing is sent before.

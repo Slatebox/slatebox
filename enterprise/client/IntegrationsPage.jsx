@@ -78,6 +78,8 @@ import { connectVanta } from './vanta'
 import { connectGoogle, preloadGoogle } from './google'
 import SuggestIntegration from './SuggestIntegration'
 import { SheetContext } from './sheet'
+import { placesApi } from './places/places-api'
+import { resumeTokenOf, slateResumeHref } from './places/place-model.mjs'
 import IntegrationSheet, { SheetSection } from './IntegrationSheet'
 import { IntegrationTile, OverviewStrip, TileGrid, TileSkeletons } from './IntegrationsOverview'
 import { AppPageHeader } from '/imports/ui/common/AppPage.jsx'
@@ -410,6 +412,19 @@ export default function IntegrationsPage() {
   // (defaultTab: the last one picked, else Connected once something is, else Browse all).
   const asked = parseLocation({ search: location.search, hash: location.hash })
   const sheetTile = asked.open && !loading ? findTile(model.tiles, asked.open) : null
+  // A Connect row's way back (Agent places): opened from a slate's menu with ?resume=, once this agent is
+  // connected the page hands the token back and returns to that slate, straight into the entry's card.
+  // A token that expired or was used says so here; the person stays on Integrations.
+  const backToken = resumeTokenOf(location.search)
+  const [backProblem, setBackProblem] = useState('')
+  const goingBack = useRef(false)
+  useEffect(() => {
+    if (!backToken || goingBack.current || sheetTile?.status !== 'connected') return
+    goingBack.current = true
+    placesApi.resumeTake(backToken)
+      .then((back) => window.location.assign(slateResumeHref(back)))
+      .catch((e) => setBackProblem(e?.reason || e?.message || 'That way back to your slate has expired. Open the slate again.'))
+  }, [backToken, sheetTile?.status]) // eslint-disable-line react-hooks/exhaustive-deps
   // Until the page knows everything that counts as connected (agents, Google, Linear, GitHub through
   // recipes, compliance tools) and which tabs show, no tab is picked for it: no flash of one tab
   // before another. Once picked, the opening tab holds while the person stays (connecting a first
@@ -578,6 +593,7 @@ export default function IntegrationsPage() {
       <OverviewStrip counts={model.counts} attention={model.attention} onFix={(item) => runFix(item.fix, item.tileId ? findTile(model.tiles, item.tileId) : null)} onMore={() => goTab('connected')} />
       {error && <Typography role="alert" color="error">{error}</Typography>}
       {notice && <Box sx={card} role="status" data-integrations-notice=""><Typography variant="body2">{notice}</Typography></Box>}
+      {backProblem && <Box sx={card} role="status" data-integrations-way-back=""><Typography variant="body2">{backProblem}</Typography></Box>}
       <Box sx={(t) => ({ borderBottom: '1px solid #e1e3d6', ...t.applyStyles('dark', { borderBottomColor: '#3a5244' }) })}>
         <Tabs value={choosing ? false : tab} onChange={(_event, next) => goTab(next)} aria-label="Integrations" variant="scrollable" scrollButtons="auto" allowScrollButtonsMobile sx={tabsSx}>
           {tabs.map((t) => (
