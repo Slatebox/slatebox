@@ -300,7 +300,8 @@ test('the dialog: hosted links are named buttons (no bare copy icons), only wher
 test('the dialog: Save to is the agent place\'s card (its entries from the server), in the same card as the others; the dialog stays free of gates', () => {
   const places = readFileSync(new URL('../enterprise/client/places/PlaceEntries.jsx', import.meta.url), 'utf8')
   assert.match(places, /<ExportCard title="Save to" description="[^"]+" data-export-card="save-to" data-place=\{place\}>/)
-  assert.match(places, /if \(!entries\.length\) return card \|\| null/, 'nothing connected: no empty Save to card')
+  // nothing to show and nothing hidden: no empty Save to card (rows the person hid leave Show hidden, a real control)
+  assert.match(places, /if \(!entries\.length && !hidden\) return card \|\| null/, 'nothing connected: no empty Save to card')
   const container = app('imports/ui/components/slate/SlateExport.jsx')
   assert.match(container, /saveTo=\{<EnterpriseSlot name="place\.export\.saveTo" variant="card" shareId=\{slate\?\.shareId\} draw=\{draw\} \/>\}/)
   assert.doesNotMatch(container + app('imports/ui/components/slate/ExportCards.jsx'), /\b(upgrade|Pro|plan|price)\b/)

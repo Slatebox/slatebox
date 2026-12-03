@@ -289,10 +289,12 @@ test('the way back: Integrations reads only a well-formed token, the slate only 
 
 test('Connect opens a tab inside the click, then sends it to Integrations with the way back (or without, when refused); Integrations takes it once connected', () => {
   const entries = read('enterprise/client/places/PlaceEntries.jsx')
-  // opened inside the click (a tab opened after waiting is blocked as a pop-up), with no handle back to this page
-  assert.match(entries, /const tab = window\.open\('', '_blank'\)\n\s+if \(tab\) tab\.opener = null/)
-  assert.match(entries, /const href = connectHref\(entry, back\?\.token\)/)
-  assert.match(entries, /\} catch \{\n\s+\/\/ no way back[^\n]*\n\s+const href = connectHref\(entry\)/)
+  // opened inside the click (a tab opened after waiting is blocked as a pop-up), the app's steps page, never blank
+  const connect = entries.slice(entries.indexOf('async function connect('), entries.indexOf('const setMessage = useSetAtom(globalMessage)\n  const changed'))
+  assert.ok(connect.indexOf('openExportWindow(') < connect.indexOf('await '), 'the tab opens inside the click')
+  assert.match(connect, /href = connectHref\(entry, back\?\.token\)/)
+  assert.match(connect, /\} catch \{\n\s+\/\/ no way back[^\n]*\n\s+href = connectHref\(entry\)/)
+  assert.match(connect, /if \(tab\) tab\.go\(absolute\(href\)\)/)
   // the slate opens into the card: the Present menu's renderer is the one host, for any place
   assert.match(entries, /useResume\(\{ shareId, host: variant === 'items' && place === 'present\.menu'/)
   assert.match(entries, /if \(entry && entry\.state !== 'connect'\) onOpen\(entry\)/)

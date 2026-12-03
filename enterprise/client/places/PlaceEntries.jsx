@@ -130,22 +130,21 @@ export default function PlaceEntries({ place, variant = 'items', shareId, select
   }
   // A Connect row: that agent's page on Integrations, in a new tab (this slate stays open). Once it is
   // connected there, that tab comes back to this slate, straight into the entry's card (the way back is
-  // a short-lived token bound to this person, slate and entry). The tab is opened inside the click (one
-  // opened after waiting is blocked as a pop-up), then sent on.
+  // a short-lived token bound to this person, slate and entry). The tab opens inside the click with the
+  // app's own steps page (a tab opened after waiting is blocked as a pop-up), then goes on.
   async function connect(entry) {
-    const tab = window.open('', '_blank')
-    if (tab) tab.opener = null
+    const absolute = (href) => new URL(href, window.location.origin).href
+    const tab = openExportWindow({ title: rowLabel(entry), steps: ['Keeping your place on this slate', 'Opening Integrations'] })
+    let href
     try {
       const back = await placesApi.resumeStart({ shareId, entryId: entry.id })
-      const href = connectHref(entry, back?.token)
-      if (tab) tab.location.href = href
-      else window.open(href, '_blank')
+      href = connectHref(entry, back?.token)
     } catch {
       // no way back (the server refused it): Integrations still connects it, and its entries show here
-      const href = connectHref(entry)
-      if (tab) tab.location.href = href
-      else window.open(href, '_blank')
+      href = connectHref(entry)
     }
+    if (tab) tab.go(absolute(href))
+    else window.location.assign(href)
   }
   const setMessage = useSetAtom(globalMessage)
   const changed = () => window.dispatchEvent(new Event(PLACES_CHANGED))
