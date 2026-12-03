@@ -14,6 +14,8 @@ import ArrowBackIcon from '@mui/icons-material/ArrowBack'
 import ArrowForwardIcon from '@mui/icons-material/ArrowForward'
 import { eraOfStep, paletteVars, playerKey, scriptCounts, stepPlaceText } from '../../../../api/common/learn/course-script.mjs'
 import { faces, SideReader } from './playerParts'
+import { delightFor, playerDelightEvent } from '../../../../api/common/delight.mjs'
+import { playDelight } from '../../../delight'
 import {
   ArtifactStep, ChapterStep, CheckStep, ConfidenceStep, EraCheckStep, ExerciseStep, ExhibitStep, FinaleStep, PollStep, PredictStep, ReflectStep, VideoStep,
 } from './PlayerSteps'
@@ -37,6 +39,17 @@ export default function CoursePlayerView({
   const counts = useMemo(() => scriptCounts(script), [script])
   const stage = useRef(null)
   const reduced = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+  // the check kit's delight (api/common/delight.mjs), played once when this step's answer comes back from the server:
+  // a right check or prediction chimes, an era check passed bursts; nothing before the server has graded it
+  const stepAnswer = step.kind === 'eraCheck' ? answers['check:' + step.pathStepId] : (step.interactionId ? answers[step.interactionId] : null)
+  const celebrated = useRef(new Set())
+  useEffect(() => {
+    const event = playerDelightEvent(step, stepAnswer)
+    const key = `${step.id}:${event}:${stepAnswer?.score ?? ''}:${stepAnswer?.at ?? ''}`
+    if (!event || celebrated.current.has(key)) return
+    celebrated.current.add(key)
+    playDelight(delightFor('knowledge-check', event), { reason: event })
+  }, [step.id, stepAnswer])
 
   // a new step: its heading takes focus (a screen reader reads where you are), the stage scrolls to the top
   useEffect(() => {
