@@ -212,7 +212,7 @@ export default function CoursePanel({ drive, linkKey = null, onChanged }) {
       {course.canEdit && (
         <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
           <Button variant={editing ? 'contained' : 'outlined'} disableElevation onClick={() => setEditing((on) => !on)} data-course-edit="">{editing ? 'Done editing' : 'Edit the path'}</Button>
-          <Button variant="outlined" onClick={() => setDetails(details ? null : { title: course.title, minutes: course.minutes || 0, level: course.level, summary: course.summary || '', badgeName: course.badge?.name || '', recertMonths: course.recertMonths || 0 })}>Title, badge and length</Button>
+          <Button variant="outlined" onClick={() => setDetails(details ? null : { title: course.title, minutes: course.minutes || 0, level: course.level, summary: course.summary || '', badgeName: course.badgeTypedName || course.badge?.name || '', recertMonths: course.recertMonths || 0 })}>Title, badge and length</Button>
           {course.canPublish && <Button variant="outlined" disabled={busy || !course.path.length} onClick={publish} data-course-publish="">Publish</Button>}
         </Box>
       )}
@@ -228,7 +228,7 @@ export default function CoursePanel({ drive, linkKey = null, onChanged }) {
           </Box>
           <Box sx={{ display: 'flex', gap: 1.5, flexWrap: 'wrap' }}>
             <TextField label="Badge name" value={details.badgeName} placeholder={details.title} onChange={(e) => setDetails({ ...details, badgeName: e.target.value })} slotProps={{ htmlInput: { maxLength: 80 } }} sx={{ flex: '1 1 240px' }}
-              helperText="Learners earn this badge when they finish. Their certificate shows it." />
+              helperText={course.badgeTypedName && details.badgeName === course.badgeTypedName ? `Certificates will say "${course.badge?.name}": a badge name is the course title or a short form of it.` : 'Learners earn this badge when they finish. Their certificate shows it.'} />
             <TextField select label="Take again" value={details.recertMonths} onChange={(e) => setDetails({ ...details, recertMonths: e.target.value })} sx={{ width: 190 }}
               helperText="When a certificate lapses">
               {Object.entries(RECERT_WORDS).map(([value, words]) => <MenuItem key={value} value={Number(value)}>{words}</MenuItem>)}

@@ -4409,7 +4409,10 @@ declare namespace slatebox.learn {
         passMark?: number;
         [key: string]: unknown;
       };
+      /** The badge; name is the one its certificate carries (the course title or a short form of it). */
       badge?: Record<string, unknown> | null;
+      /** The badge name the author typed, when it is not the course title or a short form of it (so certificates use the course title). */
+      badgeTypedName?: string | null;
       recertMonths?: number;
       role: string;
       canEdit: boolean;
@@ -4566,7 +4569,10 @@ declare namespace slatebox.learn {
         passMark?: number;
         [key: string]: unknown;
       };
+      /** The badge; name is the one its certificate carries (the course title or a short form of it). */
       badge?: Record<string, unknown> | null;
+      /** The badge name the author typed, when it is not the course title or a short form of it (so certificates use the course title). */
+      badgeTypedName?: string | null;
       recertMonths?: number;
       role: string;
       canEdit: boolean;
@@ -4898,7 +4904,10 @@ declare namespace slatebox.learn {
         passMark?: number;
         [key: string]: unknown;
       };
+      /** The badge; name is the one its certificate carries (the course title or a short form of it). */
       badge?: Record<string, unknown> | null;
+      /** The badge name the author typed, when it is not the course title or a short form of it (so certificates use the course title). */
+      badgeTypedName?: string | null;
       recertMonths?: number;
       role: string;
       canEdit: boolean;
@@ -5246,7 +5255,10 @@ declare namespace slatebox.learn {
         passMark?: number;
         [key: string]: unknown;
       };
+      /** The badge; name is the one its certificate carries (the course title or a short form of it). */
       badge?: Record<string, unknown> | null;
+      /** The badge name the author typed, when it is not the course title or a short form of it (so certificates use the course title). */
+      badgeTypedName?: string | null;
       recertMonths?: number;
       role: string;
       canEdit: boolean;
@@ -5516,7 +5528,10 @@ declare namespace slatebox.learn {
         passMark?: number;
         [key: string]: unknown;
       };
+      /** The badge; name is the one its certificate carries (the course title or a short form of it). */
       badge?: Record<string, unknown> | null;
+      /** The badge name the author typed, when it is not the course title or a short form of it (so certificates use the course title). */
+      badgeTypedName?: string | null;
       recertMonths?: number;
       role: string;
       canEdit: boolean;

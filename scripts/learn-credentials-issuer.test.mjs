@@ -10,7 +10,7 @@ import { test } from 'node:test'
 import { inflateSync } from 'node:zlib'
 import { routesFor, TEST_ISSUER, world } from './learn-test-world.mjs'
 import { certificatePdf } from '../web/app/server/learn/certificate-render.mjs'
-import { CERTIFICATE_POLICY, verifiedOrgName } from '../web/app/server/learn/certificates.mjs'
+import { CERTIFICATE_POLICY, registeredLabel, verifiedOrgName } from '../web/app/server/learn/certificates.mjs'
 import { shareLinks } from '../web/app/server/attestations/verify-page.mjs'
 
 const LIBRARY_ITEM = 'builtin-course-ai-2010-2026'
@@ -104,10 +104,17 @@ test('a team named like a brand issues as itself only with that brand\'s domain 
   assert.equal(verifiedOrgName('Google Cloud team', ['acme.com']), null)
   assert.equal(verifiedOrgName('Google and Microsoft', ['google.com']), null, 'every brand it names')
   assert.equal(verifiedOrgName('Slatebox', ['slatebox.com']), null, 'Slatebox is never a brand a team verifies')
+  // only the label the domain's owner registered: whoever owns acme.com can verify google.acme.com
+  assert.equal(verifiedOrgName('Google Cloud team', ['google.acme.com']), null, 'a subdomain names its owner, not the brand')
+  assert.equal(verifiedOrgName('Google Cloud team', ['com.google.acme.io']), null)
+  assert.equal(verifiedOrgName('Google Cloud team', ['cloud.google.com']), 'Google Cloud team', 'a subdomain of the brand\'s own domain')
+  assert.equal(verifiedOrgName('Oxford study group', ['oxford.ac.uk']), 'Oxford study group', 'a country registry\'s second level')
+  assert.deepEqual(['google.com', 'cloud.google.com', 'google.co.uk', 'google.acme.com', 'localhost', 'google.co'].map(registeredLabel), ['google', 'google', 'google', 'acme', null, 'google'])
   const ok = await finish(team('Google Cloud team', ['google.com']))
   assert.equal(ok.after.credential.issuedNow, true)
   assert.equal(ok.rows[0].issuer, 'Google Cloud team')
   await refused(team('Google Cloud team', ['acme.com']), {}, 'unverified brand team')
+  await refused(team('Google Cloud team', ['google.acme.com']), {}, 'brand only as a subdomain label')
   // Slatebox stays refused whatever domain the team verified
   await refused(team('Slatebox', ['slatebox.com']), {}, 'Slatebox team')
 })
@@ -121,6 +128,15 @@ test('a badge that is not the course title or a short form of it is issued under
   // a short form is kept
   const short = await finish(retitle('Budgets for teams', 'Budgets'))
   assert.equal(short.rows[0].badge.name, 'Budgets')
+  // what the learner is promised before finishing is the badge the certificate carries; the author still sees what they typed
+  const t = await world({ teams: { t1: 'Team One' } })
+  await t.run(t.person('ana'), 'learn.setCourse', { projectId: t.projectId, course: { title: 'Budgets for teams', badge: { name: 'Money wizard' } } })
+  await t.run(t.person('ana'), 'projects.share', { projectId: t.projectId, userId: 'hal', role: 'viewer' })
+  const shown = await t.run(t.person('hal'), 'learn.progress', { projectId: t.projectId })
+  assert.equal(shown.course.badge.name, 'Budgets for teams')
+  assert.equal(shown.course.badgeTypedName, 'Money wizard')
+  const kept = await t.run(t.person('ana'), 'learn.setCourse', { projectId: t.projectId, course: { title: 'Budgets for teams', badge: { name: 'Budgets' } } })
+  assert.deepEqual([kept.course.badge.name, kept.course.badgeTypedName], ['Budgets', null])
 })
 
 test('a Slatebox library course is still Slatebox\'s: the rules are for authors\' courses', async () => {
@@ -137,6 +153,11 @@ test('publishing a course that claims an authority is refused (409 certificate_p
   const set = await t.run(ana, 'learn.setCourse', { projectId: t.projectId, course: { title: 'Official budgets course', badge: { name: 'Budgets' } } })
   const policy = set.problems.filter((problem) => problem.code === 'certificate_policy')
   assert.deepEqual(policy.map((problem) => [problem.rule, problem.field]), [['reserved_word', 'title']])
+  // publishing's refusal lists its problems in the same shape setCourse does
+  await assert.rejects(t.run(ana, 'learn.publishCourse', { projectId: t.projectId }), (error) => {
+    assert.deepEqual(error.details.problems.map((problem) => [problem.code, problem.rule, problem.field]), [['certificate_policy', 'reserved_word', 'title']])
+    return true
+  })
   const built = (await import('../web/app/server/actions/registry.mjs'))
   assert.ok(built)
   await assert.rejects(t.run(ana, 'learn.publishCourse', { projectId: t.projectId }), (error) => {

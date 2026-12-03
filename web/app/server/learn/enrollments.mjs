@@ -37,6 +37,7 @@ import { progressView } from './courses.mjs'
 import { componentsOf, gradeComponent, isComponentId, legacyAnswer, maySeeTally, readComponentAnswer, releaseFor, tallyOf } from './component-answers.mjs'
 import { cleanCam, continuePlace, mergeEnrollment, nearestStop, pickAnswer, stepOfStop, stopOrder } from '../../imports/api/common/learn/course-resume.mjs'
 import { choicePlacements, nextCourse, ratingOf, readRecallAnswers, recallDeck, starsOfPlacements } from '../../imports/api/common/learn/recall.mjs'
+import { badgeView } from './certificates.mjs'
 
 const DWELL_MS = (READ_DWELL_SECONDS - 2) * 1000
 // Time on one step counts up to this much (a tab left open overnight is not an hour of reading).
@@ -349,7 +350,7 @@ export function createEnrollments({
         startedAt: iso(enrollment.startedAt), completedAt: iso(doc?.completedAt), migratedFrom: enrollment.migratedFrom || [],
         seen: enrollment.seen || [], playUrl: playUrl(item, enrollment.atStep ?? enrollment.at),
       },
-      course: { title: course.title, minutes: course.minutes || 0, badge: course.badge || null, passMark: course.completion.passMark, path: course.path.map(({ slateId: _s, ...step }) => step) },
+      course: { title: course.title, minutes: course.minutes || 0, badge: badgeView(item.origin === 'builtin' && item.kind === 'course' ? { libraryCourse: { itemId: item._id } } : {}, course), passMark: course.completion.passMark, path: course.path.map(({ slateId: _s, ...step }) => step) },
       script,
       ...(version.compiled && { slates: await courseSlatesOf(version) }),
       progress: { ...progressView(course, doc), ...(credential !== undefined && { credential }) },

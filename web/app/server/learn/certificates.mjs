@@ -163,15 +163,48 @@ export const ISSUED_ON = 'Issued on Slatebox. Slatebox hosts this course and sig
 /** Badge problems that only change the badge's name (it is issued under the course title); every other one refuses. */
 const BADGE_SHAPE = new Set(['badge_name', 'badge_long', 'badge_not_title'])
 export const CERTIFICATE_POLICY = 'certificate_policy'
+// Second-level labels under a two-letter country code that are a registry's, not an owner's (example.co.uk, example.com.au).
+const COUNTRY_SECOND_LEVEL = new Set(['co', 'com', 'org', 'net', 'ac', 'gov', 'edu', 'ne', 'or', 'go', 'gob', 'gouv', 'nic', 'ltd', 'plc'])
 /**
- * A team name that names a protected brand is that brand's own only when every brand it names is a label of one of
- * the team's verified sign-in domains (google.com for "Google Cloud team"): anyone can call a team "Google".
+ * The label a domain's owner registered: google for google.com, cloud.google.com and google.co.uk. Never a subdomain's
+ * own label: google.example.com is example's, since whoever owns example.com can prove google.example.com. null for one label.
+ */
+export function registeredLabel(domain) {
+  const labels = String(domain || '').toLowerCase().replace(/\.$/, '').split('.').filter(Boolean)
+  if (labels.length < 2) return null
+  const tld = labels[labels.length - 1]
+  const suffix = labels.length >= 3 && tld.length === 2 && COUNTRY_SECOND_LEVEL.has(labels[labels.length - 2]) ? 2 : 1
+  return labels[labels.length - 1 - suffix] || null
+}
+/**
+ * A team name that names a protected brand is that brand's own only when every brand it names is the registered label
+ * of one of the team's verified sign-in domains (google.com for "Google Cloud team"): anyone can call a team "Google",
+ * and anyone who owns example.com can verify google.example.com.
  */
 export function verifiedOrgName(name, domains = []) {
-  const labels = new Set((domains || []).flatMap((domain) => String(domain || '').toLowerCase().split('.')).filter(Boolean))
+  const labels = new Set((domains || []).map(registeredLabel).filter(Boolean))
   const brands = claimedAuthority(name).filter((entry) => entry.kind === 'brand')
   if (!brands.length || !labels.size) return null
   return brands.every((entry) => labels.has(entry.word.toLowerCase().replace(/[^a-z0-9]/g, ''))) ? name : null
+}
+/**
+ * The badge name a course's certificate carries, so every page a learner sees names the badge they will get: the
+ * badge's own name when it is the course title or a short form of it (course-policy.mjs checkBadge), else the course
+ * title. A Slatebox library course keeps its own name.
+ */
+export function issuedBadgeName(course, { library = false } = {}) {
+  const asked = String(course?.badge?.name || course?.title || '').slice(0, BADGE_NAME_MAX)
+  if (library) return asked
+  const { problems } = checkBadge({ title: course?.title, badgeName: course?.badge?.name || course?.title, issuer: 'author' })
+  return problems.some((problem) => BADGE_SHAPE.has(problem.code)) ? String(course?.title || '').slice(0, BADGE_NAME_MAX) : asked
+}
+/**
+ * A course's badge as pages show it, named as its certificate will name it (issuedBadgeName). A drive that names a
+ * library item keeps the badge's own name: only for showing it (certify checks the item itself, isLibraryCourseDrive).
+ */
+export function badgeView(drive, course) {
+  if (!course?.badge) return null
+  return { ...course.badge, name: issuedBadgeName(course, { library: typeof drive?.libraryCourse?.itemId === 'string' }) }
 }
 /** An author's name (a team's or a person's) as a certificate shows it: one that reads as Slatebox's own is marked. */
 export function authorIssuerName(name) {
@@ -305,18 +338,17 @@ export function createCertificates({ store, users, attempts, record = async () =
    */
   async function policyOf(drive, course) {
     const issuer = await issuerOf(drive)
-    const asked = String(course?.badge?.name || course?.title || '').slice(0, 80)
-    if (issuer.issuedBy.kind === 'library') return { issuer: issuer.name, issuedBy: issuer.issuedBy, library: true, badgeName: asked, problems: [], renamed: false }
+    if (issuer.issuedBy.kind === 'library') return { issuer: issuer.name, issuedBy: issuer.issuedBy, library: true, badgeName: issuedBadgeName(course, { library: true }), problems: [], renamed: false }
     const verifiedOrg = issuer.issuedBy.kind === 'team' ? verifiedOrgName(issuer.raw, await teamDomains(drive.orgId)) : null
     const checked = checkBadge({ title: course?.title, badgeName: course?.badge?.name || course?.title, issuer: issuer.raw, verifiedOrg })
-    const renamed = checked.problems.some((problem) => BADGE_SHAPE.has(problem.code))
+    const badgeName = issuedBadgeName(course)
     return {
       issuer: issuer.name,
       issuedBy: issuer.issuedBy,
       library: false,
-      badgeName: renamed ? String(course?.title || '').slice(0, BADGE_NAME_MAX) : asked,
+      badgeName,
       problems: checked.problems.filter((problem) => !BADGE_SHAPE.has(problem.code)),
-      renamed,
+      renamed: badgeName !== issuedBadgeName(course, { library: true }),
     }
   }
 

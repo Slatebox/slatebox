@@ -18,6 +18,7 @@ import { CourseError, checkCourse, cleanCourse, deriveProgress, percentOf, minut
 import { LearnError } from './keys.mjs'
 import { learnerOf } from './attempts.mjs'
 import { checkKeyRefs } from './check-board.mjs'
+import { badgeView } from './certificates.mjs'
 
 const ID = /^[A-Za-z0-9_-]{1,64}$/
 // A little slack under the dwell, for the clocks of a page and a server.
@@ -56,9 +57,9 @@ export function createCourses({ projects, slates, access, keys, attempts, progre
   }
 
   // What the badge and issuer rules refuse of a course (certificates.mjs policyOf), as publishing's problems.
+  const asProblems = (policy) => (policy?.problems || []).map(({ code, field, message }) => ({ code: 'certificate_policy', rule: code, field, message }))
   async function policyProblems(drive, course) {
-    const policy = certificates?.policyOf ? await certificates.policyOf(drive, course) : null
-    return (policy?.problems || []).map(({ code, field, message }) => ({ code: 'certificate_policy', rule: code, field, message }))
+    return asProblems(certificates?.policyOf ? await certificates.policyOf(drive, course) : null)
   }
 
   // The drive, its course and the caller's role. A folder names its drive's course: the course sits on the drive.
@@ -155,7 +156,10 @@ export function createCourses({ projects, slates, access, keys, attempts, progre
       changedSincePublished: Boolean(course.publishedAt) && (course.publishedRev ?? -1) !== (course.rev || 0),
       contentHash: course.contentHash || null,
       completion: course.completion,
-      badge: course.badge || null,
+      // badge.name: the badge the certificate will carry (certificates.mjs issuedBadgeName), so a learner is never
+      // promised another; badgeTypedName: what the author typed, when that differs (not the title or a short form of it)
+      badge: badgeView(drive, course),
+      badgeTypedName: course.badge?.name && badgeView(drive, course)?.name !== course.badge.name ? course.badge.name : null,
       recertMonths: course.recertMonths || 0,
       role,
       canEdit: atLeast(role, 'editor'),
@@ -245,7 +249,7 @@ export function createCourses({ projects, slates, access, keys, attempts, progre
       if (!checked.ok) throw fail(409, 'course_not_ready', checked.problems[0].message + (checked.problems.length > 1 ? ` (and ${checked.problems.length - 1} more)` : ''), { problems: checked.problems })
       // the badge and issuer rules (certificates.mjs policyOf): a course that claims an authority is never published
       const policy = certificates?.policyOf ? await certificates.policyOf(drive, course) : null
-      if (policy?.problems.length) throw fail(409, 'certificate_policy', policy.problems[0].message + (policy.problems.length > 1 ? ` (and ${policy.problems.length - 1} more)` : ''), { problems: policy.problems })
+      if (policy?.problems.length) throw fail(409, 'certificate_policy', policy.problems[0].message + (policy.problems.length > 1 ? ` (and ${policy.problems.length - 1} more)` : ''), { problems: asProblems(policy) })
       const contentHash = courseHash(course, facts)
       const changed = contentHash !== course.contentHash
       let kept = course

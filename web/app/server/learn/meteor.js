@@ -34,7 +34,7 @@ import { emailLogoUrl } from '../email/setup'
 import { authorNameOf } from '../common/slate-authors.mjs'
 import app from '../expressApp'
 import { createLearnReport } from './report.mjs'
-import { verifiedDomains } from '../scim/service.mjs'
+import { domainRoutes } from '../sso/domains.mjs'
 import { BUILD_FEATURE, createCourseBuilder } from './builder.mjs'
 import { createLearnSessions } from './sessions.mjs'
 import { createSlateIO } from './slate-io.mjs'
@@ -144,8 +144,12 @@ const certificates = Object.assign(createCertificates({
   teamName: async (orgId) => (await Organizations.findOneAsync({ _id: orgId }, { fields: { name: 1 } }))?.name || '',
   // Slatebox issues only its own library courses' certificates: the drive's server-side flag, never the course's words
   libraryCourse: (drive) => isLibraryCourseDrive(drive, { items: LibraryItems.rawCollection() }),
-  // a team named like a brand issues as that brand only with that brand's domain verified for its sign-in (server/sso)
-  teamDomains: async (orgId) => [...verifiedDomains(await MongoInternals.defaultRemoteCollectionDriver().mongo.db.collection('ssoConnections').find({ orgId }, { projection: { domains: 1 } }).toArray())],
+  // a team named like a brand issues as that brand only with that brand's domain verified for its sign-in (server/sso),
+  // and still routing (a domain whose record has been gone past the grace days no longer counts)
+  teamDomains: async (orgId) => {
+    const connections = await MongoInternals.defaultRemoteCollectionDriver().mongo.db.collection('ssoConnections').find({ orgId }, { projection: { domains: 1 } }).toArray()
+    return [...new Set(connections.flatMap((connection) => (connection?.domains || []).filter((entry) => entry?.domain && domainRoutes(entry)).map((entry) => String(entry.domain).toLowerCase())))]
+  },
   newId: () => Random.id(24),
   origin: appOrigin,
   // each certificate is also a signed Open Badges 3.0 credential (server/credentials: did:web:slatebox.com on Cloud)

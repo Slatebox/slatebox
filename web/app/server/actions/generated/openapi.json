@@ -29596,7 +29596,15 @@
                               "type": [
                                 "object",
                                 "null"
-                              ]
+                              ],
+                              "description": "The badge; name is the one its certificate carries (the course title or a short form of it)."
+                            },
+                            "badgeTypedName": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "description": "The badge name the author typed, when it is not the course title or a short form of it (so certificates use the course title)."
                             },
                             "recertMonths": {
                               "type": "integer"
@@ -30311,7 +30319,15 @@
                           "type": [
                             "object",
                             "null"
-                          ]
+                          ],
+                          "description": "The badge; name is the one its certificate carries (the course title or a short form of it)."
+                        },
+                        "badgeTypedName": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "description": "The badge name the author typed, when it is not the course title or a short form of it (so certificates use the course title)."
                         },
                         "recertMonths": {
                           "type": "integer"
@@ -30585,7 +30601,15 @@
                           "type": [
                             "object",
                             "null"
-                          ]
+                          ],
+                          "description": "The badge; name is the one its certificate carries (the course title or a short form of it)."
+                        },
+                        "badgeTypedName": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "description": "The badge name the author typed, when it is not the course title or a short form of it (so certificates use the course title)."
                         },
                         "recertMonths": {
                           "type": "integer"
@@ -30989,7 +31013,15 @@
                           "type": [
                             "object",
                             "null"
-                          ]
+                          ],
+                          "description": "The badge; name is the one its certificate carries (the course title or a short form of it)."
+                        },
+                        "badgeTypedName": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "description": "The badge name the author typed, when it is not the course title or a short form of it (so certificates use the course title)."
                         },
                         "recertMonths": {
                           "type": "integer"
@@ -35473,7 +35505,15 @@
                           "type": [
                             "object",
                             "null"
-                          ]
+                          ],
+                          "description": "The badge; name is the one its certificate carries (the course title or a short form of it)."
+                        },
+                        "badgeTypedName": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "description": "The badge name the author typed, when it is not the course title or a short form of it (so certificates use the course title)."
                         },
                         "recertMonths": {
                           "type": "integer"
