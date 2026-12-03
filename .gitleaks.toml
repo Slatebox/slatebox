@@ -71,3 +71,10 @@ condition = "AND"
 paths = ['''(^|/)web/app/server/education/data/(academic-domains|k12-districts)\.json$''']
 regexTarget = "secret"
 regexes = ['''^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$''']
+
+[[allowlists]]
+description = "Not a secret: the OAuth 1.0 signature example from RFC 5849 section 1.2 (consumer secret kd94hf93k423kf44 for photos.example.net, and the signature it gives), the published test vector the OneRoster OAuth 1.0a signer is checked against."
+condition = "AND"
+paths = ['''(^|/)scripts/roster-core\.test\.mjs$''']
+regexTarget = "secret"
+regexes = ['''^kd94hf93k423kf44$''', '''^LP\+MDU6H4L\+w\+fITwidLoNkPDcw=$''']
