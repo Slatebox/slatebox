@@ -83,6 +83,12 @@ test('a plain tab opens a recent slate offline, and the app never offers to inst
   // Help and support lists Install app; picking it shows the browser's dialog once, then the item goes.
   await page.goto(ORIGIN + '/')
   await page.waitForFunction(() => Boolean(window.Meteor?.userId()), null, { timeout: 90000 })
+  // Before the browser offers (a fresh page load), Help has no Install app item.
+  await page.locator('#help-menu-button').click()
+  await expect(page.locator('#help-menu')).toBeVisible()
+  await expect(page.locator('[data-help="install-app"]')).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await expect(page.locator('#help-menu')).toBeHidden()
   await browserOffers(page)
   await page.waitForTimeout(3000)
   expect(await offerShown(page), 'no install offer on My slates').toBe(0)
