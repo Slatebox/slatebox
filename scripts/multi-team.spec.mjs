@@ -71,7 +71,7 @@ async function signIn(browser, person, path) {
   await page.goto(ORIGIN + '/login?probe=1')
   await page.waitForFunction(() => Boolean(window.Meteor), null, { timeout: 60000 })
   await page.evaluate(({ email, password }) => new Promise((resolve, reject) =>
-    window.Meteor.loginWithPassword(email, password, (error) => (error ? reject(error) : resolve()))), person)
+    window.Meteor.loginWithPassword(email, password, (error) => (error ? reject(error) : resolve()))), { email: person.email, password: person.password })
   await ready(page, path)
   return { context, page }
 }
