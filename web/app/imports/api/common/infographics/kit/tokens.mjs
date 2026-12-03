@@ -4,7 +4,9 @@
 // engine repaints the slots (engine contract §4.3). A slot a theme leaves out keeps the markup's
 // own color, which is the default below (the Editorial look).
 //
-// Skin and hair are never tokens: people keep their own tones whatever the theme.
+// Skin and hair are never tokens: people keep their own tones whatever the theme. Shading is never a
+// token either: the engine allows 16 tokens a piece, so a body's deep side is the fixed dark
+// (art.mjs SHADE) under or over its token. The vocabulary is exactly 16 names, so any piece fits.
 //
 // Pure data: shared by the browser, the server and the node tests.
 
@@ -15,23 +17,17 @@ export const KIT_TOKENS = Object.freeze({
   'sky-3': Object.freeze(['sky at the horizon', '#F7A98A']),
   sun: Object.freeze(['the sun or a lamp', '#FFD27A']),
   glow: Object.freeze(['the soft halo around a light', '#FFC98A']),
-  far: Object.freeze(['far hills and buildings, top', '#6E5A9C']),
-  'far-deep': Object.freeze(['far hills and buildings, bottom', '#4E4680']),
-  near: Object.freeze(['near hills, top', '#3D3C6E']),
-  'near-deep': Object.freeze(['near hills, bottom', '#2A2C55']),
-  ground: Object.freeze(['desk, table or floor, top', '#C98B5E']),
-  'ground-deep': Object.freeze(['desk, table or floor, edge', '#8E5634']),
-  'accent-1': Object.freeze(['first object color', '#F2734E']),
-  'accent-2': Object.freeze(['second object color', '#1E9E8F']),
-  'accent-3': Object.freeze(['third object color', '#5B6CE0']),
-  leaf: Object.freeze(['leaves, light side', '#3FBF9F']),
-  'leaf-deep': Object.freeze(['leaves, dark side', '#16806F']),
-  metal: Object.freeze(['device bodies, light side', '#E9ECF3']),
-  'metal-deep': Object.freeze(['device bodies, dark side', '#B9C0D0']),
+  far: Object.freeze(['far hills and buildings', '#6E5A9C']),
+  near: Object.freeze(['near hills and fields', '#3D3C6E']),
+  ground: Object.freeze(['desk, table, floor or soil', '#C98B5E']),
+  'accent-1': Object.freeze(['warm object color (a heart, an apple, a flag): red or coral', '#F2734E']),
+  'accent-2': Object.freeze(['fresh object color: green or teal', '#1E9E8F']),
+  'accent-3': Object.freeze(['cool object color: blue or indigo', '#5B6CE0']),
+  leaf: Object.freeze(['leaves and plants', '#3FBF9F']),
+  metal: Object.freeze(['device bodies, poles and frames', '#E9ECF3']),
   screen: Object.freeze(['screens', '#1E2A4A']),
   paper: Object.freeze(['paper, walls and light surfaces', '#FBF7F0']),
-  shadow: Object.freeze(['contact shadows', '#1B2540']),
-  ink: Object.freeze(['fine detail lines', '#1B2540']),
+  ink: Object.freeze(['dark details: bezels, caps, roads', '#1B2540']),
 })
 
 export const KIT_TOKEN_NAMES = Object.freeze(Object.keys(KIT_TOKENS))
