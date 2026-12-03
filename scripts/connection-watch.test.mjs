@@ -128,6 +128,41 @@ test('edits a starting live document held back: their save goes out just after t
   assert.equal(p.now().after, 'none')
 })
 
+test('a live document that is slow to start: its held edits are still counted when they go out', async (t) => {
+  // LATE_SAVE_MS alone would miss a save the live document holds past 3 s (a slow link): the window stays
+  // open while it is still starting, then LATE_SAVE_MS more.
+  const p = await page(t)
+  let starting = true
+  p.watch.setWaitingCheck(() => starting)
+  p.drop()
+  await p.tick(6000)
+  p.back()
+  await p.settle()
+  await p.tick(4500)
+  starting = false
+  await p.tick(600)
+  let answer
+  const save = p.watch.trackSave(new Promise((resolve) => { answer = resolve }), () => {})
+  assert.equal(p.now().after, 'saving', '5.1 s after the reconnect, 0.6 s after the live document started')
+  answer(true)
+  await save
+  await p.tick(300)
+  assert.equal(p.now().after, 'saved')
+})
+
+test('a live document that never starts does not keep the window open past COLLAB_WAIT_MS', async (t) => {
+  const p = await page(t)
+  p.watch.setWaitingCheck(() => true)
+  p.drop()
+  await p.tick(6000)
+  p.back()
+  await p.settle()
+  await p.tick(12000)
+  await p.watch.trackSave(Promise.resolve(true), () => {})
+  await p.tick(300)
+  assert.equal(p.now().after, 'none')
+})
+
 test('a save long after the reconnect, or after a disconnect nobody saw, is not announced', async (t) => {
   const p = await page(t)
   p.drop()

@@ -38,7 +38,9 @@ const state = {
   failed: null,
   // after a reconnect that followed a notice with no save waiting: until when a new save is one that waited
   lateSavesUntil: 0,
+  lateFrom: 0,
 }
+let lateTimer = null
 let snapshot = { kind: 'none', tryNow: false, after: 'none' }
 let waitingCheck = null
 let viewTimer = null
@@ -108,6 +110,18 @@ function settleAfter() {
   publish()
 }
 
+// The held edits go out once the live document has started, however long that takes after the reconnect:
+// while it is still starting (at most COLLAB_WAIT_MS), the window stays open LATE_SAVE_MS past now.
+function holdLateSaves() {
+  clearTimeout(lateTimer); lateTimer = null
+  if (!state.lateSavesUntil || now() - state.lateFrom >= COLLAB_WAIT_MS) return
+  let starting = false
+  try { starting = Boolean(waitingCheck?.()) } catch { starting = false }
+  if (!starting) return
+  state.lateSavesUntil = Math.max(state.lateSavesUntil, now() + LATE_SAVE_MS)
+  lateTimer = setTimeout(holdLateSaves, 250)
+}
+
 function report(episode) {
   if (!state.everConnected) return
   const payload = {
@@ -134,6 +148,7 @@ function statusChanged(status) {
     clearTimeout(afterTimer)
     state.after = 'none'
     state.lateSavesUntil = 0
+    clearTimeout(lateTimer); lateTimer = null
   } else if (!was && state.connected) {
     const { episode } = state
     state.episode = null
@@ -148,7 +163,9 @@ function statusChanged(status) {
       } else if (episode.shown) {
         // Edits made meanwhile may not have reached a save yet (a page whose live document was still
         // starting holds them until it is): a save that starts in the next moments is theirs.
+        state.lateFrom = now()
         state.lateSavesUntil = now() + LATE_SAVE_MS
+        holdLateSaves()
       }
     }
     state.everConnected = true
@@ -253,6 +270,7 @@ export function trackSave(promise, retry) {
   if (state.episode) state.episode.edited = true
   else if (state.after === 'none' && now() < state.lateSavesUntil) {
     state.lateSavesUntil = 0
+    clearTimeout(lateTimer); lateTimer = null
     state.after = 'saving'
     state.afterSince = now()
     settleAfter()
