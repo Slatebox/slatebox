@@ -11,7 +11,7 @@ import { factRows, factSheetWords } from './picker-model.mjs'
 
 export default function FactSheetCard({ content, onApprove = null, busy = false }) {
   const rows = factRows(content)
-  const words = factSheetWords(rows)
+  const words = factSheetWords(rows, content)
   return (
     <Box component="section" aria-labelledby="ig-facts-heading" sx={{ border: 1, borderColor: 'divider', borderRadius: 2, p: 2 }}>
       <Typography id="ig-facts-heading" variant="subtitle1" component="h3" sx={{ fontWeight: 700 }}>{words.heading}</Typography>

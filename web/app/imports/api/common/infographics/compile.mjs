@@ -22,6 +22,7 @@ import { timelineAcross } from './components/timeline.mjs'
 import { lineWidth } from './components/text.mjs'
 import { checkContent, factMap, factsOf } from './model.mjs'
 import { themeById } from './themes.mjs'
+import { blend, contrastRatio } from './theme-check.mjs'
 import { DRAWN_ICONS, SCENES, SCENE_ANCHORS, findScenes, iconForWords, iconKey } from './kit/index.mjs'
 
 /**
@@ -661,6 +662,66 @@ function compileAt(content, options, titleScale) {
 }
 
 /** Placed sections → operations, record, boxes and problems. */
+// ─── A title that reads on what is under it ──────────────────────────
+// G1 run 3 (2026-12-03): look B ("Bold navy, stacked") showed its pale title on a pale page. A title is now checked
+// against every color drawn beneath it (WCAG 4.5:1, the body-text bar, though a title is large), and when the
+// theme's ink fails there the title takes a dark or a light ink, whichever reads best.
+export const TITLE_CONTRAST = 4.5
+const HEX6 = /^#[0-9a-fA-F]{6}$/
+const noteBox = (note) => ({ x: note.x, y: note.y, w: note.width, h: note.height })
+const meets = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
+const unique = (colors) => [...new Set(colors.map((c) => c.toLowerCase()))]
+
+/**
+ * The colors a note's paint leaves where it lies, over the colors `under` it: an artwork's gradient stops (it covers
+ * what is under it), a gradient's stops (each laid over what is under it where a stop or the note is see-through),
+ * else its fill. A note that paints nothing leaves `under` as it was.
+ */
+export function paintedOver(style, under) {
+  const art = typeof style?.artwork?.svg === 'string' ? [...style.artwork.svg.matchAll(/stop-color="(#[0-9a-fA-F]{6})"/g)].map((m) => m[1]).slice(0, 16) : []
+  if (art.length) return unique(art)
+  const opacity = typeof style?.opacity === 'number' ? Math.max(0, Math.min(1, style.opacity)) : 1
+  const stops = (Array.isArray(style?.fillGradient?.stops) ? style.fillGradient.stops : []).filter((s) => HEX6.test(s?.color || ''))
+  if (stops.length) {
+    if (opacity >= 1 && stops.every((s) => (s.opacity ?? 1) >= 1)) return unique(stops.map((s) => s.color))
+    const out = []
+    for (const u of under) for (const s of stops) out.push(blend(s.color, u, (s.opacity ?? 1) * opacity), u)
+    return unique(out.filter(Boolean))
+  }
+  if (!HEX6.test(style?.backgroundColor || '')) return under
+  return opacity >= 1 ? [style.backgroundColor.toLowerCase()] : unique(under.map((u) => blend(style.backgroundColor, u, opacity)).filter(Boolean))
+}
+
+/** The first of `choices` that reads at `min` on every color `under` it, else the one that reads best. */
+export function readableOn(under, choices, min = TITLE_CONTRAST) {
+  const valid = choices.filter((c) => HEX6.test(c || ''))
+  if (!under.length || !valid.length) return choices[0]
+  const score = (c) => Math.min(...under.map((u) => contrastRatio(c, u) ?? 21))
+  return valid.find((c) => score(c) >= min) ?? valid.reduce((best, c) => (score(c) > score(best) ? c : best), valid[0])
+}
+
+/** The colors drawn under the note at `index` of the paint order (the theme's page, then every fill that meets it). */
+export function colorsUnder(ordered, index, theme) {
+  const box = noteBox(ordered[index].note)
+  let under = [theme.background?.color, theme.colors.paper].filter((c) => HEX6.test(c || '')).slice(0, 1)
+  for (let j = 0; j < index; j += 1) {
+    const note = ordered[j].note
+    if (!note || note.preset === 'text' || !meets(noteBox(note), box)) continue
+    under = paintedOver(note.style, under).slice(0, 48)
+  }
+  return under
+}
+
+// Every title gets an ink that reads on what is under it.
+function readableTitles(ordered, theme) {
+  ordered.forEach((n, index) => {
+    if (n.role !== 'title' || !n.note?.text || !n.note.style) return
+    const ink = n.note.style.foregroundColor
+    const pick = readableOn(colorsUnder(ordered, index, theme), [ink, theme.colors.ink, theme.colors.onAnchor, theme.colors.paper, '#111111', '#FFFFFF'])
+    if (pick && pick !== ink) n.note = { ...n.note, style: { ...n.note.style, foregroundColor: pick } }
+  })
+}
+
 function assemble({ content, theme, styleId, layout, preset, frame, origin, seed, prefix, support, all, problems, options }) {
   const W = frame.w
   const H = frame.h
@@ -706,6 +767,7 @@ function assemble({ content, theme, styleId, layout, preset, frame, origin, seed
   notes.forEach((n) => ids.add(n.id))
   // Paint order: layer, then section, then as made.
   const ordered = notes.map((n, k) => ({ ...n, k })).sort((a, b) => a.layer - b.layer || a.order - b.order || a.k - b.k)
+  readableTitles(ordered, theme)
 
   const operations = []
   const boxes = []

@@ -67,18 +67,58 @@ export function factRows(content) {
 /** Whether every number may land: no row is flagged. */
 export const allClear = (rows) => rows.every((row) => !row.flagged)
 
-/** The card's heading and the line under it. */
-export function factSheetWords(rows) {
+// What a page with no numbers holds, by its sections' kinds (G1 run 3: the bill page of six steps said "No numbers
+// yet", as if something were missing).
+const HELD = Object.freeze({ process: ['steps', 'step', 'step'], timeline: ['events', 'event', 'event'], funnel: ['stages', 'stage', 'stage'], comparison: ['rows', 'row', 'comparison row'], stat: ['items', 'stat', 'stat'], bar: ['items', 'bar', 'bar'], ring: ['items', 'ring', 'ring'], segmented: ['items', 'part', 'part'] })
+
+/** What the content's sections hold, in words ("6 steps", "3 events and 4 comparison rows"); '' when nothing. */
+export function contentHeld(content) {
+  const counts = new Map()
+  for (const section of Array.isArray(content?.sections) ? content.sections : []) {
+    const held = HELD[section?.kind]
+    const n = held && Array.isArray(section.data?.[held[0]]) ? section.data[held[0]].length : 0
+    if (n) counts.set(held[2], (counts.get(held[2]) || 0) + n)
+  }
+  const words = [...counts].map(([noun, n]) => `${n} ${noun}${n === 1 ? '' : 's'}`)
+  return words.length > 1 ? `${words.slice(0, -1).join(', ')} and ${words.at(-1)}` : words[0] || ''
+}
+
+/** The card's heading and the line under it. content: the plan's, for a page with no numbers (what it will use instead). */
+export function factSheetWords(rows, content = null) {
   const flagged = rows.filter((row) => row.flagged).length
+  const held = rows.length ? '' : contentHeld(content)
   return {
     heading: 'Here\'s what I\'ll use',
     note: flagged
       ? `${flagged === 1 ? '1 number has' : `${flagged} numbers have`} no source. Choose Use it to keep ${flagged === 1 ? 'it' : 'them'}, or edit the content.`
-      : rows.length ? 'Every number has a source.' : 'No numbers yet.',
+      : rows.length ? 'Every number has a source.' : held ? `${held}. No numbers to check.` : 'Words only. No numbers to check.',
   }
 }
 
 // ---------- the conversation's Compare looks (InfographicLooks.jsx) ----------
+
+// ---------- the looks drawn side by side (VariantPreview.jsx) ----------
+
+/**
+ * A look's operations with note ids of its own (G1 run 3, 2026-12-03). Every look of a plan, and the preview on the
+ * canvas behind the picker, compile with the same seed, so their notes share ids; the engine names a note's gradient
+ * after its note id (sb-g-<id>) in the page, and the page draws every look's gradients from the first with that name:
+ * look B ("Bold navy, stacked") drew its page in look A's cream and its pale title could not be read. Each drawing
+ * takes its own ids, numbered under `tag`; any value that names one of its notes follows it.
+ */
+export function previewOperations(operations, tag) {
+  const ops = Array.isArray(operations) ? operations : []
+  const safe = String(tag ?? 'pv').replace(/[^A-Za-z0-9_-]/g, '').slice(-24) || 'pv'
+  const ids = new Map()
+  for (const op of ops) if (op?.kind === 'add_nodes' && Array.isArray(op.ids)) for (const id of op.ids) if (typeof id === 'string' && !ids.has(id)) ids.set(id, `${safe}-${ids.size + 1}`)
+  const swap = (value) => {
+    if (typeof value === 'string') return ids.get(value) ?? value
+    if (Array.isArray(value)) return value.map(swap)
+    if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([key, v]) => [key, swap(v)]))
+    return value
+  }
+  return ops.map(swap)
+}
 
 /**
  * The plan's looks, drawn from its content the way infographics.create lands one (compile with the look, the frame,

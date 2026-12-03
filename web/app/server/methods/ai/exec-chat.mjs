@@ -8,6 +8,7 @@ import { selectedNotesContext } from '../../../imports/api/common/chat-selection
 import { promptText } from '../../ai-control/prompts/index.mjs'
 import { groupPlanErrors, planErrorHints, planErrorsOf } from 'slateboxjs/operations'
 import { infographicsHere } from '../../../imports/api/common/infographics/flag.mjs'
+import { CREDIT_REFUSALS } from '../../../imports/api/common/native-canvas-conversation.mjs'
 
 const CHAT_METHODS = ['slates.get', 'slates.applyOperations']
 // what the conversation may write besides a plan, where infographics are on (infographics/flag.mjs; the prompt names
@@ -78,6 +79,17 @@ const NEW_INFOGRAPHIC = [
 const CHANGE_INFOGRAPHIC = /\b(?:change|update|edit|fix|rename|recolou?r|restyle|move|remove|delete|shorten|redo)\b[^.?!\n]{0,40}\bthe\s+infographic/i
 export const infographicAsk = (message) => !CHANGE_INFOGRAPHIC.test(String(message ?? '')) && NEW_INFOGRAPHIC.some((re) => re.test(String(message ?? '')))
 
+// G1 run 3 (2026-12-03): the Miro ask was routed to infographics.create, which the meter refused (ai-today), and the
+// refusal was handed to the model as a repair: it drew the comparison as plain notes. A refusal the model cannot fix
+// (the meter, the feature off, an account, the run's own time) is the person's to hear, in its own words; a plan that
+// failed or numbers that wait for a yes go back to the model, which may only call infographics.create again.
+const INFOGRAPHIC_STOPS = new Set([...CREDIT_REFUSALS, 'not_available', 'registration_required', 'needs_person', 'forbidden', 'not_found', 'timeout', 'exec_busy', 'rate_limited'])
+export const infographicStop = (error) => Boolean(error) && (INFOGRAPHIC_STOPS.has(error.code) || [402, 403, 429, 501].includes(Number(error.status)))
+// The direct call is the server's own one-line program around one long call (facts, plan, three looks checked): it
+// runs past exec's 30 s wall (G1 run 3: the remote-work run timed out at 35 s), so it is given its own.
+export const INFOGRAPHIC_WALL_MS = 150000
+export const INFOGRAPHIC_ONLY = 'this is an infographic: make it with slatebox.infographics.create (a shorter, clearer brief when its plan failed), never draw it as notes'
+
 /** infographics.create's input for an ask: the person's words as the brief (and as text when they pasted more), the pages they named, the notes they selected. */
 export function infographicCall({ shareId, message, selection = null }) {
   const words = String(message ?? '').trim()
@@ -145,17 +157,20 @@ export async function execChat({ model, manifest, tool, shareId, board, message,
   let looked = 0
   // an explicit ask for an infographic is made with infographics.create first; what it could not do (numbers with no
   // source, a plan that failed) goes to the model with the runner's words, as a repair does
-  if (infographicsHere() && infographicAsk(message)) {
+  const infographic = infographicsHere() && infographicAsk(message)
+  if (infographic) {
     const input = infographicCall({ shareId, message, selection })
     const intent = 'Make the infographic the person asked for'
     const code = `return await slatebox.infographics.create(${JSON.stringify(input)})`
-    last = await run(intent, code)
+    last = await run(intent, code, { wallMs: INFOGRAPHIC_WALL_MS })
     const writes = writesTo(last, shareId)
     if (last.status === 'completed' && writes.length) return { result: last, writes }
+    if (last.status !== 'completed' && infographicStop(last.error))
+      throw new ChatUnavailable(last.error?.message || 'The infographic could not be made just now.', 'failed', { said: Boolean(last.error?.message), code: last.error?.code ?? null })
     prompts = [
       ...prompts,
       { role: 'assistant', content: `exec ${JSON.stringify({ intent, code })}` },
-      { role: 'user', content: promptText('exec.chat.fix', { why: last.status !== 'completed' ? failureWhy(last.error) : 'it made no change to this slate', shareId: String(shareId) }) },
+      { role: 'user', content: promptText('exec.chat.fix', { why: `${last.status !== 'completed' ? failureWhy(last.error) : 'it made no change to this slate'}; ${INFOGRAPHIC_ONLY}`, shareId: String(shareId) }) },
     ]
   }
   while (failures < attempts) {
@@ -170,15 +185,20 @@ export async function execChat({ model, manifest, tool, shareId, board, message,
     const args = turn.toolCall.arguments || {}
     const code = typeof args.code === 'string' ? args.code : ''
     const intent = typeof args.intent === 'string' && args.intent.trim() ? args.intent.trim().slice(0, 200) : message.slice(0, 200)
-    last = code ? await run(intent, code) : { status: 'failed', error: { code: 'invalid_request', message: 'exec needs code.' }, calls: [] }
+    last = code ? await run(intent, code, infographic && /infographics\.create/.test(code) ? { wallMs: INFOGRAPHIC_WALL_MS } : undefined) : { status: 'failed', error: { code: 'invalid_request', message: 'exec needs code.' }, calls: [] }
     const writes = writesTo(last, shareId)
-    if (last.status === 'completed' && writes.length) return { result: last, writes }
+    // an infographic ask is answered with an infographic or not at all: notes drawn to look like one are no answer
+    const drawnInstead = infographic && writes.length > 0 && !writes.some((write) => write.method === 'infographics.create')
+    if (last.status === 'completed' && writes.length && !drawnInstead) return { result: last, writes }
+    if (infographic && last.status !== 'completed' && infographicStop(last.error))
+      throw new ChatUnavailable(last.error?.message || 'The infographic could not be made just now.', 'failed', { said: Boolean(last.error?.message), code: last.error?.code ?? null })
     const look = last.status === 'completed' && looked < looks && onlyRead(last)
     if (look) looked += 1
     else failures += 1
     const why = last.status !== 'completed'
       ? failureWhy(last.error)
-      : look ? 'it only read the slate and changed nothing; now make the change' : 'it made no change to this slate'
+      : drawnInstead ? INFOGRAPHIC_ONLY
+        : look ? 'it only read the slate and changed nothing; now make the change' : 'it made no change to this slate'
     prompts = [
       ...prompts,
       { role: 'assistant', content: `exec ${JSON.stringify({ intent, code: code.slice(0, 8000) })}` },

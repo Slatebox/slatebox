@@ -186,8 +186,9 @@ export function createCanvasConversation({ registry, gate, service, manifest, to
         message,
         history,
         selection,
-        run: (intent, code) =>
-          service.run({ principal, surface: 'app', intent, code, mode: 'preview', writableShareIds: [shareId] }),
+        // wallMs: the conversation's own infographics.create program only (exec-chat.mjs INFOGRAPHIC_WALL_MS)
+        run: (intent, code, options) =>
+          service.run({ principal, surface: 'app', intent, code, mode: 'preview', writableShareIds: [shareId], ...(options?.wallMs && { wallMs: options.wallMs }) }),
       })
       if (outcome.reply) return { id, mode: 'draw', format: 'drawing', provider: 'ai', reply: outcome.reply, labels: [], links: 0, changes: [], removed: [], warnings: [], calls: [], writes: [] }
       writes = outcome.writes

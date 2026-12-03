@@ -213,7 +213,9 @@ export function createRunnerPool({
     return starting
   }
 
-  async function run({ source, onCall }) {
+  // wallMs: a longer wall clock for this run (service.run sets it for the server's own programs only)
+  async function run({ source, onCall, wallMs = null }) {
+    const runLimits = Number.isSafeInteger(wallMs) && wallMs > limits.wallMs ? { ...limits, wallMs } : limits
     if (inFlight.size >= limits.runsPerProcess) {
       const waited = await new Promise((resolve) => {
         const wake = () => {
@@ -246,8 +248,8 @@ export function createRunnerPool({
         // Past the wall clock and its grace: the child is stuck. Kill it; the next run respawns.
         failAll('timeout')
         kill('a script passed its wall clock')
-      }, limits.wallMs + limits.killGraceMs)
-      proc.send({ v: 1, t: 'run', runId, source, limits })
+      }, runLimits.wallMs + limits.killGraceMs)
+      proc.send({ v: 1, t: 'run', runId, source, limits: runLimits })
     })
   }
 

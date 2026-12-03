@@ -20,6 +20,7 @@ import { boxCheck, critiqueRequest, mergeFixes, readFixes, CRITIQUE_TOOL } from 
 import { applyPatch, editRequest, EDIT_TOOL } from './edit.mjs'
 import { gatherSources, sourceList } from './sources.mjs'
 import { HERO_WORDS, heroAllowed, heroNotesOn, heroOperations, heroPrompt, heroBox } from './hero.mjs'
+import { fitOperations, PLAN_OPERATIONS } from './fit.mjs'
 
 /** A refusal the actions turn into an API problem: status, code and a plain sentence. */
 export class InfographicError extends Error {
@@ -170,7 +171,15 @@ export async function planInfographic(context, input) {
   }
   const seed = Number.isInteger(input.seed) ? input.seed : 1
   const base = { frame, origin: input.origin || { x: 0, y: 0 }, seed, ...(input.existingIds && { existingIds: input.existingIds }) }
-  const compiled = deps.compileVariants(content, base)
+  // every look must land as one engine plan (at most 50 operations): what is too big loses its least important parts
+  // here, never refused after the run was paid for (fit.mjs; G1 run 3's remote-work page compiled to 88)
+  let compiled = deps.compileVariants(content, base)
+  if (compiled.some((v) => (v.operations || []).length > PLAN_OPERATIONS)) {
+    const fitted = fitOperations(content, deps.compileVariants, base, { checkContent: deps.checkContent, maxSections: config.maxSections })
+    content = fitted.content
+    if (fitted.fixed.length) warnings = [...warnings, ...fitted.fixed]
+    compiled = deps.compileVariants(content, base)
+  }
   const variants = []
   for (const [i, v] of compiled.entries()) {
     const options = { ...base, styleId: v.styleId, layout: v.layout }

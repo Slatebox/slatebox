@@ -25,7 +25,7 @@ import { cleanPhoto } from '../common/photo-clean.mjs'
 import { surfaceFor } from '../methods/ai/connections.mjs'
 import { imagePolicyRefusal } from '../agent-policy/images.mjs'
 import { METER_FEATURES, REQUEST_FEATURES } from '../../imports/api/common/infographics/contract.mjs'
-import { compile, compileVariants, recompileSection } from '../../imports/api/common/infographics/compile.mjs'
+import { compile, compileVariants, plansOf, recompileSection } from '../../imports/api/common/infographics/compile.mjs'
 import { checkContent } from '../../imports/api/common/infographics/model.mjs'
 import { themeById } from '../../imports/api/common/infographics/themes.mjs'
 import { infographicsConfig } from './config.mjs'
@@ -79,7 +79,9 @@ async function readUrl(url) {
 /** A compiled variant drawn as the export draws a slate (a PNG at 1x), for the vision check; null when it cannot be. */
 async function render(operations) {
   try {
-    const slate = applyPlanToJSON({ options: { name: 'Preview' }, nodes: [] }, { message: 'Preview', operations }, { requireMatches: false }).slate
+    // in plans of at most 50 operations, as the engine takes them (a look past 50 is never left without its look)
+    let slate = { options: { name: 'Preview' }, nodes: [] }
+    for (const plan of plansOf(operations, 'Preview')) slate = applyPlanToJSON(slate, plan, { requireMatches: false }).slate
     const out = await exportSlateFile(slateViewModel(drawnSlate(slate)), { format: 'png', scale: 1 })
     return Buffer.from(out.bytes)
   } catch (error) {

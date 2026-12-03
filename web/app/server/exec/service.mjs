@@ -117,6 +117,9 @@ function guestError(error, answered) {
   return { code: 'script_error', message, ...where }
 }
 
+// The longest wall clock a server-set run may have (service.run wallMs).
+export const MAX_RUN_WALL_MS = 180000
+
 export function createExecService({
   gate,
   pool,
@@ -138,7 +141,11 @@ export function createExecService({
     confirm,
     idempotencyKey,
     writableShareIds = null,
+    // a longer wall clock for one run, set only by the server for its own program (the conversation's
+    // infographics.create: exec-chat.mjs); never read from a caller's input (actions/exec-run.mjs names its fields)
+    wallMs = null,
   }) {
+    const wall = Number.isSafeInteger(wallMs) && wallMs > limits.wallMs ? Math.min(wallMs, MAX_RUN_WALL_MS) : limits.wallMs
     if (typeof code !== 'string' || !code.trim() || Buffer.byteLength(code) > limits.codeBytes)
       throw problem(400, 'invalid_request', `code must be 1 to ${limits.codeBytes} bytes of JavaScript or TypeScript.`)
     if (!['save', 'preview'].includes(mode)) throw problem(400, 'mode_unavailable', 'exec runs with mode "save" or "preview".')
@@ -146,7 +153,7 @@ export function createExecService({
     const execKey = idempotencyKey || execId
     const codeSha256 = sha256(code)
     const subject = principal.tokenId || principal.userId
-    if (!(await store.lock(principal.userId, execId, limits.wallMs + limits.killGraceMs + 5000)))
+    if (!(await store.lock(principal.userId, execId, wall + limits.killGraceMs + 5000)))
       throw problem(429, 'exec_busy', 'Another script of yours is running. Retry when it finishes.', { retryAfter: 5 })
     const startedAt = now()
     let ended = 'stopped'
@@ -187,7 +194,7 @@ export function createExecService({
         }
       }
       // pool.run refuses (busy, or no runner) before the script starts, so before any call.
-      const outcome = await pool.run({ source: wrap(code), onCall })
+      const outcome = await pool.run({ source: wrap(code), onCall, ...(wall !== limits.wallMs && { wallMs: wall }) })
       // A call the runner started may still be saving: wait for it, within the kill grace.
       if (pending.size) {
         let timer

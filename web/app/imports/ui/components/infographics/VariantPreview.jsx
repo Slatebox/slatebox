@@ -8,11 +8,15 @@ import Box from '@mui/material/Box'
 import { Slatebox } from 'slateboxjs'
 import { applyPlanToJSON } from 'slateboxjs/operations'
 import { stillPicture } from '../stillPicture.mjs'
+import { previewOperations } from './picker-model.mjs'
 
-/** The slate a variant draws: its own slate JSON, else its operations applied to an empty slate. */
-export function previewJSON(variant) {
+/**
+ * The slate a variant draws: its own slate JSON, else its operations applied to an empty slate, with note ids of its
+ * own (tag: the preview's id), so no two drawings on the page share a gradient (picker-model.mjs previewOperations).
+ */
+export function previewJSON(variant, tag = 'pv') {
   if (variant?.slate?.nodes) return variant.slate
-  const operations = Array.isArray(variant?.operations) ? variant.operations : []
+  const operations = previewOperations(variant?.operations, tag)
   const made = applyPlanToJSON({ options: { name: 'Preview' }, nodes: [] }, { message: 'Infographic preview', operations }, { idFactory: (() => { let n = 0; return () => `pv${++n}` })() })
   return made?.slate ?? made
 }
@@ -72,7 +76,7 @@ export default function VariantPreview({ variant, previewId, label, ratio = 1080
     let live = true
     ;(async () => {
       try {
-        const json = previewJSON(variant)
+        const json = previewJSON(variant, `pv${previewId}`)
         await slateRef.current.loadJSON(JSON.stringify(json))
         if (!live) return
         requestAnimationFrame(() => { try { slateRef.current?.controller?.scaleToFitAndCenter?.() } catch { /* gone */ } })
