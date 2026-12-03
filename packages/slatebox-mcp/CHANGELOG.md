@@ -13,6 +13,12 @@ release's highlights.
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-03
+
+### Fixed
+
+- **images:** OpenAI GPT Image models on the images API, a hero at low quality, priced from its tokens ([98b0995f](https://github.com/Slatebox/slatebox/commit/98b0995f21a44eb86d4a098e9c0979756452a087))
+
 ## [0.8.1] - 2026-12-03
 
 ### Added
@@ -376,7 +382,8 @@ First npm release of `slatebox-mcp`: read, add, update, delete, connect and arra
 authenticated Slatebox API (see 1.3.21 in the [app changelog](../../CHANGELOG.md)). It was published
 from history that predates the public repository, so it is not tagged here.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.8.1...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.9.0...HEAD
+[0.9.0]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.8.1...slatebox-mcp%400.9.0
 [0.8.1]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.8.0...slatebox-mcp%400.8.1
 [0.8.0]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.7.3...slatebox-mcp%400.8.0
 [0.7.3]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.7.2...slatebox-mcp%400.7.3
