@@ -37,8 +37,9 @@ export const CANVA_ENDPOINTS = Object.freeze({
 export const CANVA_SCOPES = Object.freeze(['design:content:read', 'design:content:write', 'design:meta:read', 'asset:read', 'asset:write'])
 // What Canva may grant alongside without harm (a portal that also ticks these): reading only.
 const TOLERATED = new Set([...CANVA_SCOPES, 'profile:read', 'folder:read', 'brandtemplate:meta:read', 'brandtemplate:content:read', 'comment:read'])
-// The ones Slatebox needs for its three features; a grant without one of them is handed back.
-const NEEDED = ['design:content:read', 'design:content:write', 'design:meta:read', 'asset:write']
+// The ones Slatebox needs for its three features; a grant without one of them is handed back
+// (asset:read too: Canva reads an upload job's progress back only with it).
+const NEEDED = ['design:content:read', 'design:content:write', 'design:meta:read', 'asset:read', 'asset:write']
 
 export const CANVA_LIMITS = Object.freeze({
   // Canva's waits between polls of a job, then the last one again, until jobMs passes.
@@ -355,7 +356,11 @@ export function createCanvaService({ vault, accounts, signIn, fetch, apps, enabl
       }
     }
     let response = await send(false)
-    if (response.status === 401) response = await send(true)
+    if (response.status === 401) {
+      // The refused answer is dropped before trying again, so its connection is not held open.
+      await response.body?.cancel?.().catch(() => {})
+      response = await send(true)
+    }
     const answer = await response.json().catch(() => null)
     if (response.status === 401) {
       await markNeedsSignIn(userId)

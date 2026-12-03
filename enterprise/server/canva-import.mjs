@@ -22,7 +22,7 @@ import { shareIdInput } from '/server/actions/slate-schemas.mjs'
 import { drawImport, importProblem, IMPORT_OUTPUT } from '/server/actions/slate-diagram-import.mjs'
 import { DiagramImportError, readDiagram } from '/server/diagram-import/index.mjs'
 import { withBudget } from '/server/diagram-import/budget.mjs'
-import { pictureKind, pictureTaker } from '/server/diagram-import/pictures.mjs'
+import { PICTURE_LIMITS, pictureKind, pictureTaker } from '/server/diagram-import/pictures.mjs'
 import { safeFetch } from '/server/common/safe-fetch.mjs'
 import { CANVA_NOT_SET_UP, CANVA_WORDS, CanvaRefused, canvaHost } from './canva/canva.mjs'
 
@@ -138,7 +138,10 @@ export function createCanvaImport(canva, { fetchFile = (url, options) => safeFet
     if (!exported) throw asRefusal(last) || refusal(502, 'canva_export_failed', 'Canva did not finish the export. Try again in a moment.')
     const files = []
     const urls = exported.format === 'pptx' ? exported.urls.slice(0, 1) : exported.urls.slice(0, CANVA_IMPORT_LIMITS.pages)
+    let taken = 0
     for (const link of urls) {
+      // Pages past what one import keeps as pictures are left out, not downloaded and then dropped.
+      if (exported.format === 'png' && files.length && taken >= PICTURE_LIMITS.totalBytes) break
       // Only Canva's own download address (its redirects still checked as public by the fetch).
       if (!canvaHost(link)) throw refusal(502, 'canva_export_failed', 'Canva answered with a download address Slatebox does not fetch.')
       let fetched
@@ -148,8 +151,9 @@ export function createCanvaImport(canva, { fetchFile = (url, options) => safeFet
         throw refusal(/too large/i.test(String(error?.message)) ? 413 : 502, 'canva_download_failed', `The exported design could not be downloaded from Canva: ${clip(error?.message || 'no answer', 200)}`)
       }
       files.push(fetched.bytes)
+      taken += fetched.bytes.length
     }
-    return { format: exported.format, files, title, url, more: exported.format === 'png' && exported.urls.length > urls.length ? exported.urls.length - urls.length : 0 }
+    return { format: exported.format, files, title, url, more: exported.format === 'png' && exported.urls.length > files.length ? exported.urls.length - files.length : 0 }
   }
 
   /** The design read into the model the import draws: { model, exported, title, url, sha256 }. */
@@ -166,7 +170,7 @@ export function createCanvaImport(canva, { fetchFile = (url, options) => safeFet
       if (error instanceof DiagramImportError) throw importProblem(error)
       throw error
     }
-    if (got.more) model.warnings.push(`Only the first ${CANVA_IMPORT_LIMITS.pages} pages came in; ${got.more} more ${got.more === 1 ? 'was' : 'were'} left out.`)
+    if (got.more) model.warnings.push(`Only the first ${got.files.length} ${got.files.length === 1 ? 'page' : 'pages'} came in; ${got.more} more ${got.more === 1 ? 'was' : 'were'} left out.`)
     if (got.title) model.title = got.title
     audit({ kind: 'canva_import', userId: principal?.userId ?? null, exported: got.format, pages: model.pages?.length ?? 0 })
     return { model, exported: got.format, title: got.title, url: got.url || `https://www.canva.com/design/${designId}/view`, sha256: sha256.digest('hex') }

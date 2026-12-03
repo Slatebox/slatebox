@@ -195,6 +195,14 @@ test('a design Canva cannot write as PowerPoint comes in as one picture a page, 
   assert.ok(read.model.warnings[0].startsWith('Canva could not export this design as PowerPoint'))
   const frame = read.model.notes.find((n) => n.frame)
   assert.deepEqual([frame.width, frame.height], [1280, 720], 'a page as wide as a slide, its own proportions')
+  // Pages past what one import keeps as pictures (16 MB together) are not downloaded at all.
+  const pages = Array.from({ length: 30 }, (_, i) => `https://export-download.canva.com/P${i + 1}.png`)
+  const big = await canvaWorld({ formats: { png: {} }, exportJob: () => ({ status: 'success', urls: pages }) })
+  const bigFetch = []
+  const bigImport = createCanvaImport(() => big.rig.service, { fetchFile: async (url) => { bigFetch.push(url); return { bytes: Buffer.concat([PNG(1920, 1080), Buffer.alloc(6 * 1024 * 1024)]), contentType: 'image/png' } } })
+  const bigRead = await bigImport.readDesign(ana, 'DAF_LAUNCH01')
+  assert.equal(bigFetch.length, 3, 'three 6 MB pages pass 16 MB: the rest stay at Canva')
+  assert.match(bigRead.model.warnings.join(' '), /Only the first 3 pages came in; 27 more were left out/)
   // A failed PowerPoint export (no formats said) falls back to pictures too.
   const v = await canvaWorld({ formats: null, exportJob: (type) => (type === 'pptx' ? { status: 'failed', error: { code: 'internal_failure' } } : { status: 'success', urls: ['https://export-download.canva.com/P1.png'] }) })
   assert.equal((await v.canva.readDesign(ana, 'DAF_LAUNCH01')).exported, 'png')

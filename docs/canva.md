@@ -64,7 +64,8 @@ against a stubbed Canva: `scripts/canva-connect.test.mjs`, `scripts/canva-import
 ## Owner steps: create the Slatebox integration in Canva (once, for Slatebox Cloud)
 
 Sign in as **tim@slatebox.com**. Do these steps yourself: Slatebox's agents never create vendor apps
-or handle the secret.
+or handle the secret. Canva asks for multi-factor authentication on the account before it lets you
+create an integration: turn it on first if Canva asks (Settings › Login & security).
 
 1. Open the Canva Developer Portal: [canva.com/developers/integrations](https://www.canva.com/developers/integrations)
    and choose **Create an integration**.
@@ -118,7 +119,10 @@ While the integration is unreviewed, only your own Canva team can connect. To le
 
 ## Self-hosted installs
 
-A self-hosted install registers its own Canva integration the same way (a **Private** integration is
-enough for one company's team), with its own redirect URL: `<your Slatebox address>/connectors/oauth/callback`.
+A self-hosted install registers its own Canva integration the same way, with its own redirect URL:
+`<your Slatebox address>/connectors/oauth/callback`. A company on Canva Enterprise can make it a
+**Private** integration (only its own Canva organization uses it, no review). Without Canva
+Enterprise, make it **Public** and skip the review: until Canva reviews it, only your own Canva team
+can connect, which is usually what a company wants.
 Then enter it in Admin › AI control › Integration apps › Canva, or set the two environment variables.
 Until then Canva shows "Canva isn't set up on this server yet". Integrations are free everywhere.

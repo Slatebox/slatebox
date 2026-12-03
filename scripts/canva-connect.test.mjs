@@ -100,6 +100,10 @@ test('a sign-in without the verifier, a refused code, too few or too many scopes
   await assert.rejects(narrow.service.finishInstall({ userId: 'ana', redirectUri: 'r' }, 'CODE1', { verifier: 'v'.repeat(43) }), { code: 'scope_missing' })
   assert.equal(narrow.state.revoked.length, 1, 'handed back at Canva')
   assert.equal(narrow.accounts.get('ana'), undefined)
+  // Without asset:read Canva would take an upload but never say how it went: handed back too.
+  const noRead = await canvaRig({ connected: false, scope: CANVA_SCOPES.filter((s) => s !== 'asset:read').join(' ') })
+  await assert.rejects(noRead.service.finishInstall({ userId: 'ana', redirectUri: 'r' }, 'CODE1', { verifier: 'v'.repeat(43) }), { code: 'scope_missing' })
+  assert.equal(noRead.state.revoked.length, 1)
   const wide = await canvaRig({ connected: false, scope: `${CANVA_SCOPES.join(' ')} folder:write` })
   await assert.rejects(wide.service.finishInstall({ userId: 'ana', redirectUri: 'r' }, 'CODE1', { verifier: 'v'.repeat(43) }), { code: 'scope_wrong' })
   assert.equal(wide.state.revoked.length, 1)
