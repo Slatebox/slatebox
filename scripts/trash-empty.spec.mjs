@@ -76,7 +76,8 @@ test('a guest deletes three slates, then Delete all empties the trash after one 
     // confirmed: the trash is empty, the header button is gone
     await all.click()
     await page.getByRole('dialog').getByRole('button', { name: `Delete ${SLATES} slates` }).click()
-    await expect(page.getByRole('status')).toContainText(`${SLATES} slates deleted.`, { timeout: 30000 })
+    // the empty trash is a status region of its own (EmptyState): read the delete's message by its words
+    await expect(page.getByRole('status').filter({ hasText: 'slates deleted' })).toContainText(`${SLATES} slates deleted.`, { timeout: 30000 })
     await expect(page.getByText('The trash is empty')).toBeVisible()
     await expect(page.locator('[data-trash-empty]')).toHaveCount(0)
     await shot(page, 'trash-after')
