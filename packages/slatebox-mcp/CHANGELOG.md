@@ -13,6 +13,18 @@ release's highlights.
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-03
+
+### Added
+
+- **learn:** guided course player; Start course enrolls, never copies ([60afc609](https://github.com/Slatebox/slatebox/commit/60afc6095cd10dccb1d0226c9e22497f7e47bc36))
+- **learn:** course certificates as signed Open Badges 3.0 credentials ([14581541](https://github.com/Slatebox/slatebox/commit/145815410f13e123327020ac41ed2894d83174eb))
+
+### Fixed
+
+- **learn:** player actions pass the no-plans and MCP coverage rules ([40e5aac7](https://github.com/Slatebox/slatebox/commit/40e5aac7298c2d14900dbf6164edef43ccde5d2d))
+- **learn:** only Slatebox library courses are Slatebox-issued; under-13 learners by initials ([590a60c2](https://github.com/Slatebox/slatebox/commit/590a60c2a5255d217cff1b7f446ea98e9b73a867))
+
 ## [0.13.0] - 2026-12-03
 
 ### Added
@@ -418,7 +430,8 @@ First npm release of `slatebox-mcp`: read, add, update, delete, connect and arra
 authenticated Slatebox API (see 1.3.21 in the [app changelog](../../CHANGELOG.md)). It was published
 from history that predates the public repository, so it is not tagged here.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.13.0...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.14.0...HEAD
+[0.14.0]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.13.0...slatebox-mcp%400.14.0
 [0.13.0]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.12.0...slatebox-mcp%400.13.0
 [0.12.0]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.11.0...slatebox-mcp%400.12.0
 [0.11.0]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.10.1...slatebox-mcp%400.11.0
