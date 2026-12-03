@@ -1,0 +1,428 @@
+// /classes — Slatebox Classes (server/roster). A teacher's classes, each a project in their own
+// team: add one from a picture of the roster, typed or pasted names, a OneRoster file or a school
+// connection; students (first name and last initial), sign-in cards, the class code, group work.
+// Whoever oversees a school roster sees it below: status, last run, Sync now, Export, Disconnect,
+// the classroom policy and a note for IT. A student sees the classes they are in.
+// The page calls classes.* and rosters.*, the actions an agent calls too.
+import React, { useCallback, useEffect, useState } from 'react'
+import { Meteor } from 'meteor/meteor'
+import { Link as RouterLink } from '../router'
+import Alert from '@mui/material/Alert'
+import Box from '@mui/material/Box'
+import Button from '@mui/material/Button'
+import Checkbox from '@mui/material/Checkbox'
+import Chip from '@mui/material/Chip'
+import CircularProgress from '@mui/material/CircularProgress'
+import Dialog from '@mui/material/Dialog'
+import DialogActions from '@mui/material/DialogActions'
+import DialogContent from '@mui/material/DialogContent'
+import DialogTitle from '@mui/material/DialogTitle'
+import FormControlLabel from '@mui/material/FormControlLabel'
+import Radio from '@mui/material/Radio'
+import RadioGroup from '@mui/material/RadioGroup'
+import Switch from '@mui/material/Switch'
+import TextField from '@mui/material/TextField'
+import Typography from '@mui/material/Typography'
+import AppPage from '../common/AppPage'
+import { qrSvg } from '../../api/common/qr-svg.mjs'
+import { classLine, itNote } from '../classes/school-signin.mjs'
+
+const ATTEST = 'My school has authorized using Slatebox for my class.'
+const reasonOf = (error, fallback) => error?.reason || error?.message || fallback
+const card = { border: '1px solid', borderColor: 'divider', borderRadius: 2, p: 2, mb: 2 }
+
+const toBase64 = (file) => new Promise((resolve, reject) => {
+  const reader = new FileReader()
+  reader.onload = () => resolve(String(reader.result).split(',')[1] || '')
+  reader.onerror = () => reject(new Error('The file could not be read.'))
+  reader.readAsDataURL(file)
+})
+
+function Qr({ text, size = 120 }) {
+  const { size: n, path } = qrSvg(text)
+  return <svg width={size} height={size} viewBox={`0 0 ${n} ${n}`} role="img" aria-label="QR code"><rect width={n} height={n} fill="#fff" /><path d={path} fill="#000" /></svg>
+}
+
+// A printable sheet of sign-in cards, one per student (no email needed).
+function printCards({ className, cards }) {
+  const win = window.open('', '_blank')
+  if (!win) return
+  const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
+  const cell = (c) => {
+    const { size, path } = qrSvg(c.link)
+    return `<div class="c"><svg viewBox="0 0 ${size} ${size}" width="140" height="140"><rect width="${size}" height="${size}" fill="#fff"/><path d="${path}"/></svg><div class="n">${esc(c.name)}</div><div class="k">${esc(className)}</div></div>`
+  }
+  win.document.write(`<!doctype html><title>Sign-in cards</title><style>body{font-family:system-ui,sans-serif;margin:16px}.g{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}.c{border:1px dashed #999;border-radius:8px;padding:12px;text-align:center;break-inside:avoid}.n{font-size:20px;font-weight:600;margin-top:6px}.k{color:#555;font-size:12px}</style><p>Cut out each card. A student scans theirs to sign in. Printing again makes new cards and these stop working.</p><div class="g">${cards.map(cell).join('')}</div>`)
+  win.document.close()
+  win.focus()
+  win.print()
+}
+
+function AddClassDialog({ open, onClose, onMade }) {
+  const [name, setName] = useState('')
+  const [period, setPeriod] = useState('')
+  const [ages, setAges] = useState('under13')
+  const [attest, setAttest] = useState(false)
+  const [text, setText] = useState('')
+  const [people, setPeople] = useState([])
+  const [busy, setBusy] = useState('')
+  const [problem, setProblem] = useState('')
+
+  const readPicture = async (file) => {
+    if (!file) return
+    setBusy('photo')
+    setProblem('')
+    try {
+      const draft = await Meteor.callAsync('classes.readPhoto', { data: await toBase64(file) })
+      setPeople(draft.people || [])
+      if (draft.className && !name) setName(draft.className)
+      if (draft.period && !period) setPeriod(draft.period)
+    } catch (error) {
+      setProblem(reasonOf(error, 'The picture could not be read. Try a clearer one, or type the names.'))
+    } finally {
+      setBusy('')
+    }
+  }
+  const save = async () => {
+    setBusy('save')
+    setProblem('')
+    try {
+      const made = await Meteor.callAsync('classes.create', { name, period, people, namesText: text, ages, attest })
+      onMade(made)
+    } catch (error) {
+      setProblem(reasonOf(error, 'The class could not be added.'))
+    } finally {
+      setBusy('')
+    }
+  }
+  const update = (i, field, value) => setPeople(people.map((p, j) => (j === i ? { ...p, [field]: value } : p)))
+  return (
+    <Dialog open={open} onClose={onClose} maxWidth="sm" fullWidth data-classes-add="">
+      <DialogTitle>Add a class</DialogTitle>
+      <DialogContent>
+        <Box sx={{ display: 'flex', gap: 1, mt: 1 }}>
+          <TextField label="Class name" value={name} onChange={(e) => setName(e.target.value)} fullWidth size="small" />
+          <TextField label="Period" value={period} onChange={(e) => setPeriod(e.target.value)} size="small" sx={{ width: 120 }} />
+        </Box>
+        <Typography variant="subtitle2" sx={{ mt: 2 }}>Students</Typography>
+        <Button component="label" variant="outlined" size="small" sx={{ mt: 1 }} disabled={busy === 'photo'} data-classes-photo="">
+          {busy === 'photo' ? 'Reading the picture…' : 'Take or upload a picture of your roster'}
+          <input hidden type="file" accept="image/jpeg,image/png,image/webp" capture="environment" onChange={(e) => readPicture(e.target.files?.[0])} />
+        </Button>
+        <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 0.5 }}>
+          The agent reads the names once. The picture is not kept, and only first names and last initials are saved.
+        </Typography>
+        {people.map((p, i) => (
+          <Box key={i} sx={{ display: 'flex', gap: 1, mt: 1 }}>
+            <TextField size="small" label="First name" value={p.first} onChange={(e) => update(i, 'first', e.target.value)} />
+            <TextField size="small" label="Last initial" value={p.last || ''} onChange={(e) => update(i, 'last', e.target.value.slice(0, 1))} sx={{ width: 110 }} />
+            <Button size="small" onClick={() => setPeople(people.filter((_, j) => j !== i))}>Remove</Button>
+          </Box>
+        ))}
+        <TextField label="Type or paste names, one a line" value={text} onChange={(e) => setText(e.target.value)} multiline minRows={3} fullWidth size="small" sx={{ mt: 2 }} />
+        <Typography variant="subtitle2" sx={{ mt: 2 }}>How old are your students?</Typography>
+        <RadioGroup row value={ages} onChange={(e) => setAges(e.target.value)}>
+          <FormControlLabel value="under13" control={<Radio size="small" />} label="Under 13 (or not sure)" />
+          <FormControlLabel value="13+" control={<Radio size="small" />} label="13 and over" />
+        </RadioGroup>
+        {ages === 'under13' && (
+          <FormControlLabel control={<Checkbox checked={attest} onChange={(e) => setAttest(e.target.checked)} />} label={ATTEST} data-classes-attest="" />
+        )}
+        {ages === 'under13' && <Typography variant="caption" color="text.secondary" display="block">Students under 13 sign in with a printed card. Until your district connects, the strictest classroom settings apply.</Typography>}
+        {problem && <Alert severity="error" sx={{ mt: 2 }}>{problem}</Alert>}
+      </DialogContent>
+      <DialogActions>
+        <Button onClick={onClose}>Cancel</Button>
+        <Button variant="contained" onClick={save} disabled={!name.trim() || busy === 'save' || (ages === 'under13' && !attest)}>Add the class</Button>
+      </DialogActions>
+    </Dialog>
+  )
+}
+
+function ConnectSchoolDialog({ open, onClose, onDone }) {
+  const [form, setForm] = useState({ baseUrl: '', clientId: '', clientSecret: '', tokenUrl: '', auth: 'oauth2' })
+  const [scope, setScope] = useState('teacher')
+  const [busy, setBusy] = useState('')
+  const [problem, setProblem] = useState('')
+  const [providers, setProviders] = useState([])
+  useEffect(() => { if (open) Meteor.callAsync('classes.signInOptions').then((r) => setProviders(r.providers || []), () => {}) }, [open])
+  const upload = async (file) => {
+    if (!file) return
+    setBusy('csv')
+    setProblem('')
+    try {
+      const out = await Meteor.callAsync('rosters.importCsv', { data: await toBase64(file), scope })
+      if (!out.ok) throw new Error(`The file could not be read (${out.error}).`)
+      onDone()
+    } catch (error) {
+      setProblem(reasonOf(error, 'The file could not be read.'))
+    } finally {
+      setBusy('')
+    }
+  }
+  const connect = async () => {
+    setBusy('feed')
+    setProblem('')
+    try {
+      const input = { baseUrl: form.baseUrl.trim(), clientId: form.clientId.trim(), clientSecret: form.clientSecret, auth: form.auth, ...(form.tokenUrl.trim() && { tokenUrl: form.tokenUrl.trim() }) }
+      await Meteor.callAsync('rosters.connectOneRoster', input)
+      onDone()
+    } catch (error) {
+      setProblem(reasonOf(error, 'The OneRoster server could not be reached.'))
+    } finally {
+      setBusy('')
+    }
+  }
+  const set = (key) => (e) => setForm({ ...form, [key]: e.target.value })
+  return (
+    <Dialog open={open} onClose={onClose} maxWidth="sm" fullWidth data-classes-connect="">
+      <DialogTitle>Connect your school</DialogTitle>
+      <DialogContent>
+        {providers.length > 0 && (
+          <Alert severity="info" sx={{ mb: 2 }}>
+            {providers.map((p) => (p === 'clever' ? 'Clever' : 'ClassLink')).join(' or ')}: ask your district to add Slatebox in its {providers.length > 1 ? 'portals' : 'portal'}. Your classes then appear here on their own.
+          </Alert>
+        )}
+        <Typography variant="subtitle2">Upload a OneRoster file</Typography>
+        <Typography variant="body2" color="text.secondary">A OneRoster CSV zip exported from your student information system. Parents, guardians and demographics are never read.</Typography>
+        <RadioGroup row value={scope} onChange={(e) => setScope(e.target.value)}>
+          <FormControlLabel value="teacher" control={<Radio size="small" />} label="My classes" />
+          <FormControlLabel value="district" control={<Radio size="small" />} label="My whole school or district (I am an admin)" />
+        </RadioGroup>
+        <Button component="label" variant="outlined" size="small" disabled={busy === 'csv'}>
+          {busy === 'csv' ? 'Reading the file…' : 'Choose the zip'}
+          <input hidden type="file" accept=".zip,application/zip" onChange={(e) => upload(e.target.files?.[0])} />
+        </Button>
+        <Typography variant="subtitle2" sx={{ mt: 3 }}>Or connect a OneRoster feed (district admins)</Typography>
+        <Typography variant="body2" color="text.secondary">PowerSchool, Infinite Campus, Skyward, Aeries, Ed-Fi or any OneRoster 1.1 or 1.2 server. Slatebox asks for the roster core only and syncs every day.</Typography>
+        <TextField label="Server address (https://…)" value={form.baseUrl} onChange={set('baseUrl')} fullWidth size="small" sx={{ mt: 1 }} />
+        <Box sx={{ display: 'flex', gap: 1, mt: 1 }}>
+          <TextField label="Client ID" value={form.clientId} onChange={set('clientId')} fullWidth size="small" />
+          <TextField label="Client secret" type="password" value={form.clientSecret} onChange={set('clientSecret')} fullWidth size="small" autoComplete="off" />
+        </Box>
+        <TextField label="Token address (if your server gave one)" value={form.tokenUrl} onChange={set('tokenUrl')} fullWidth size="small" sx={{ mt: 1 }} />
+        <FormControlLabel control={<Switch size="small" checked={form.auth === 'oauth1'} onChange={(e) => setForm({ ...form, auth: e.target.checked ? 'oauth1' : 'oauth2' })} />} label="My server uses OAuth 1.0a (older Aeries)" />
+        {problem && <Alert severity="error" sx={{ mt: 2 }}>{problem}</Alert>}
+      </DialogContent>
+      <DialogActions>
+        <Button onClick={onClose}>Close</Button>
+        <Button variant="contained" onClick={connect} disabled={busy === 'feed' || !form.baseUrl || !form.clientId || !form.clientSecret}>{busy === 'feed' ? 'Connecting…' : 'Connect'}</Button>
+      </DialogActions>
+    </Dialog>
+  )
+}
+
+function ClassCard({ cls, onChanged }) {
+  const [open, setOpen] = useState(false)
+  const [detail, setDetail] = useState(null)
+  const [shown, setShown] = useState(null)
+  const [problem, setProblem] = useState('')
+  const load = useCallback(async () => {
+    try {
+      setDetail(await Meteor.callAsync('classes.get', { classId: cls.classId }))
+    } catch (error) {
+      setProblem(reasonOf(error, 'The class could not be read.'))
+    }
+  }, [cls.classId])
+  useEffect(() => { if (open) load() }, [open, load])
+  const run = async (fn) => {
+    setProblem('')
+    try {
+      await fn()
+      await load()
+      onChanged()
+    } catch (error) {
+      setProblem(reasonOf(error, 'That did not work.'))
+    }
+  }
+  const teacher = cls.role !== 'student'
+  return (
+    <Box sx={card} data-class={cls.classId}>
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
+        <Typography variant="subtitle1" sx={{ flex: '1 1 200px', fontWeight: 600 }}>{cls.name}</Typography>
+        {cls.sourceLabel && <Chip size="small" label={cls.sourceLabel} />}
+        {cls.role === 'coteacher' && <Chip size="small" variant="outlined" label="Co-teacher" />}
+        {cls.lastTerm && <Chip size="small" variant="outlined" label="Last term" />}
+        {cls.projectId && <Button size="small" component={RouterLink} to={`/projects/${cls.projectId}`}>Open</Button>}
+        {teacher && <Button size="small" onClick={() => setOpen(!open)}>{open ? 'Hide' : 'Students'}</Button>}
+      </Box>
+      <Typography variant="body2" color="text.secondary">{classLine(cls)}</Typography>
+      {open && detail && (
+        <Box sx={{ mt: 1.5 }}>
+          <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', mb: 1 }}>
+            <Button size="small" variant="outlined" onClick={() => run(async () => printCards(await Meteor.callAsync('classes.cards', { classId: cls.classId })))}>Print sign-in cards</Button>
+            <Button size="small" variant="outlined" onClick={() => run(async () => setShown(await Meteor.callAsync('classes.rotateCode', { classId: cls.classId })))}>{detail.hasCode ? 'New class code' : 'Make a class code'}</Button>
+            <FormControlLabel control={<Switch size="small" checked={detail.groupWork} onChange={(e) => run(() => Meteor.callAsync('classes.setGroupWork', { classId: cls.classId, on: e.target.checked }))} />} label="Group work (classmates see each other's first name)" />
+          </Box>
+          {shown && (
+            <Alert severity="info" icon={false} sx={{ mb: 1 }}>
+              <Box sx={{ display: 'flex', gap: 2, alignItems: 'center' }}>
+                <Qr text={shown.link} />
+                <Box>
+                  <Typography variant="h5" sx={{ fontFamily: 'monospace' }}>{shown.code}</Typography>
+                  <Typography variant="body2">Students 13 and over open the link or scan the code, then pick their name. Younger students use their cards. Copy it now: it is not shown again.</Typography>
+                  <Typography variant="caption" sx={{ wordBreak: 'break-all' }}>{shown.link}</Typography>
+                </Box>
+              </Box>
+            </Alert>
+          )}
+          {detail.students.map((s) => (
+            <Box key={s.studentId} sx={{ display: 'flex', alignItems: 'center', gap: 1, py: 0.5, borderTop: '1px solid', borderColor: 'divider' }}>
+              <Typography variant="body2" sx={{ flex: 1 }}>{s.name}</Typography>
+              <Typography variant="caption" color="text.secondary">{s.joined ? 'Joined' : 'Not joined yet'}</Typography>
+              <Button size="small" onClick={() => run(async () => printCards(await Meteor.callAsync('classes.cards', { classId: cls.classId, studentId: s.studentId })))}>Card</Button>
+              {detail.source === 'manual' && <Button size="small" color="error" onClick={() => run(() => Meteor.callAsync('classes.removeStudent', { classId: cls.classId, studentId: s.studentId }))}>Remove</Button>}
+            </Box>
+          ))}
+          {detail.source === 'manual' && <AddNames classId={cls.classId} onAdded={() => run(async () => {})} />}
+        </Box>
+      )}
+      {problem && <Alert severity="error" sx={{ mt: 1 }}>{problem}</Alert>}
+    </Box>
+  )
+}
+
+function AddNames({ classId, onAdded }) {
+  const [text, setText] = useState('')
+  const [problem, setProblem] = useState('')
+  const add = async () => {
+    try {
+      await Meteor.callAsync('classes.addStudents', { classId, namesText: text })
+      setText('')
+      onAdded()
+    } catch (error) {
+      setProblem(reasonOf(error, 'The names could not be added.'))
+    }
+  }
+  return (
+    <Box sx={{ display: 'flex', gap: 1, mt: 1, alignItems: 'flex-start' }}>
+      <TextField size="small" multiline placeholder="Add students, one a line" value={text} onChange={(e) => setText(e.target.value)} sx={{ flex: 1 }} />
+      <Button size="small" variant="outlined" onClick={add} disabled={!text.trim()}>Add</Button>
+      {problem && <Typography variant="caption" color="error">{problem}</Typography>}
+    </Box>
+  )
+}
+
+function RosterCard({ row, onChanged }) {
+  const [problem, setProblem] = useState('')
+  const [busy, setBusy] = useState('')
+  const act = async (name, fn) => {
+    setBusy(name)
+    setProblem('')
+    try {
+      await fn()
+      onChanged()
+    } catch (error) {
+      setProblem(reasonOf(error, 'That did not work.'))
+    } finally {
+      setBusy('')
+    }
+  }
+  const exportAll = () => act('export', async () => {
+    const data = await Meteor.callAsync('rosters.export', { connectionId: row.connectionId })
+    const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }))
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `slatebox-roster-${row.connectionId}.json`
+    a.click()
+    URL.revokeObjectURL(url)
+  })
+  const counts = row.lastRun?.counts
+  return (
+    <Box sx={card} data-roster={row.connectionId}>
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
+        <Typography variant="subtitle1" sx={{ flex: '1 1 200px', fontWeight: 600 }}>{row.name}</Typography>
+        <Chip size="small" label={row.sourceLabel} />
+        <Chip size="small" variant="outlined" color={row.status === 'active' ? 'success' : 'default'} label={row.status === 'active' ? 'Connected' : row.status === 'disconnected' ? 'Disconnected' : row.status} />
+      </Box>
+      <Typography variant="body2" color="text.secondary">
+        {row.lastRun ? (row.lastRun.ok ? `Last sync ${new Date(row.lastRun.finishedAt).toLocaleString()}: ${counts?.classes ?? 0} classes, ${counts?.people ?? 0} people, ${counts?.archived ?? 0} archived.` : `The last sync could not finish (${row.lastRun.error}). Nothing was archived.`) : 'Not synced yet.'}
+        {row.status === 'disconnected' && row.deleteAfter ? ` Its students' data is deleted on ${new Date(row.deleteAfter).toLocaleDateString()}.` : ''}
+      </Typography>
+      {row.status !== 'disconnected' && (
+        <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', mt: 1, alignItems: 'center' }}>
+          {row.source !== 'csv' && <Button size="small" variant="outlined" disabled={busy === 'sync'} onClick={() => act('sync', () => Meteor.callAsync('rosters.sync', { connectionId: row.connectionId }))}>{busy === 'sync' ? 'Syncing…' : 'Sync now'}</Button>}
+          <Button size="small" variant="outlined" onClick={exportAll}>Export everything</Button>
+          <FormControlLabel control={<Switch size="small" checked={row.policy.groupWork} onChange={(e) => act('policy', () => Meteor.callAsync('rosters.setPolicy', { connectionId: row.connectionId, groupWork: e.target.checked }))} />} label="Allow group work" />
+          <FormControlLabel control={<Switch size="small" checked={row.policy.locked} onChange={(e) => act('policy', () => Meteor.callAsync('rosters.setPolicy', { connectionId: row.connectionId, locked: e.target.checked }))} />} label="Teachers cannot loosen this" />
+          <Button size="small" color="error" onClick={() => { if (window.confirm('Disconnect this roster? Its students lose access now, and their accounts, classes and work are deleted in 30 days. Teacher accounts stay.')) act('disconnect', () => Meteor.callAsync('rosters.disconnect', { connectionId: row.connectionId })) }}>Disconnect</Button>
+        </Box>
+      )}
+      {problem && <Alert severity="error" sx={{ mt: 1 }}>{problem}</Alert>}
+    </Box>
+  )
+}
+
+export default function Classes() {
+  const [data, setData] = useState(null)
+  const [rosters, setRosters] = useState([])
+  const [failed, setFailed] = useState('')
+  const [adding, setAdding] = useState(false)
+  const [connecting, setConnecting] = useState(false)
+  const [made, setMade] = useState(null)
+  const [copied, setCopied] = useState(false)
+  const load = useCallback(async () => {
+    try {
+      setData(await Meteor.callAsync('classes.list', {}))
+      setFailed('')
+    } catch (error) {
+      setFailed(reasonOf(error, 'Your classes could not be read. Try again.'))
+    }
+    try {
+      setRosters((await Meteor.callAsync('rosters.status', {})).connections || [])
+    } catch {
+      setRosters([])
+    }
+  }, [])
+  useEffect(() => { load() }, [load])
+
+  const student = data?.student === true
+  const teaching = (data?.classes || []).filter((c) => c.role !== 'student')
+  const learning = (data?.classes || []).filter((c) => c.role === 'student')
+  const actions = student ? null : (
+    <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
+      <Button variant="contained" onClick={() => setAdding(true)}>Add a class</Button>
+      <Button variant="outlined" onClick={() => setConnecting(true)}>Connect your school</Button>
+    </Box>
+  )
+  return (
+    <AppPage title={student ? 'My classes' : 'Classes'} subtitle={student ? 'The classes your teachers added you to.' : 'Each class is a project in your own team. Students see only their classes, their teachers, and classmates by first name when you turn on group work.'} actions={actions}>
+      {failed && <Alert severity="error" sx={{ mb: 2 }}>{failed}</Alert>}
+      {!data && !failed && <CircularProgress size={24} />}
+      {made && (
+        <Alert severity="success" sx={{ mb: 2 }} onClose={() => setMade(null)}>
+          {made.name} is ready. Class code <b>{made.code}</b> (shown once). Print sign-in cards from Students.
+        </Alert>
+      )}
+      {data && !student && teaching.length === 0 && (
+        <Box sx={{ ...card, textAlign: 'center', py: 4 }} data-classes-empty="">
+          <Typography variant="h6">Add your first class</Typography>
+          <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>Bring your roster in the way that suits you. Students under 13 sign in with printed cards, no email needed.</Typography>
+          <Box sx={{ display: 'flex', gap: 1, justifyContent: 'center', flexWrap: 'wrap' }}>
+            <Button variant="outlined" onClick={() => setConnecting(true)}>Connect your school (Clever, ClassLink or your SIS)</Button>
+            <Button variant="outlined" onClick={() => setAdding(true)}>Upload a picture of your roster</Button>
+            <Button variant="outlined" onClick={() => setAdding(true)}>Type or paste names</Button>
+          </Box>
+        </Box>
+      )}
+      {teaching.map((cls) => <ClassCard key={cls.classId} cls={cls} onChanged={load} />)}
+      {learning.map((cls) => <ClassCard key={cls.classId} cls={cls} onChanged={load} />)}
+      {data && student && learning.length === 0 && <Typography color="text.secondary">You are not in a class yet. Ask your teacher.</Typography>}
+      {rosters.filter((r) => r.source !== 'manual').length > 0 && (
+        <Box sx={{ mt: 4 }}>
+          <Typography variant="h6" sx={{ mb: 1 }}>School rosters</Typography>
+          {rosters.filter((r) => r.source !== 'manual').map((row) => <RosterCard key={row.connectionId} row={row} onChanged={load} />)}
+        </Box>
+      )}
+      {data && !student && (
+        <Box sx={{ mt: 4 }}>
+          <Typography variant="subtitle2">A note for your IT team</Typography>
+          <Typography variant="body2" component="pre" sx={{ whiteSpace: 'pre-wrap', bgcolor: 'action.hover', p: 1.5, borderRadius: 1 }}>{itNote({ origin: window.location.origin })}</Typography>
+          <Button size="small" onClick={async () => { await navigator.clipboard.writeText(itNote({ origin: window.location.origin })); setCopied(true) }}>{copied ? 'Copied' : 'Copy the note'}</Button>
+        </Box>
+      )}
+      <AddClassDialog open={adding} onClose={() => setAdding(false)} onMade={(c) => { setAdding(false); setMade(c); load() }} />
+      <ConnectSchoolDialog open={connecting} onClose={() => setConnecting(false)} onDone={() => { setConnecting(false); load() }} />
+    </AppPage>
+  )
+}

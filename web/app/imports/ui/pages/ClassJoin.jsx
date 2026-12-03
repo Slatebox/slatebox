@@ -1,0 +1,125 @@
+// Students joining a class, and school sign-in finishing (Slatebox Classes, server/roster). Outside
+// the app's frame (client/main.jsx), like /sso/done: nothing here makes a guest.
+//   /c/<code>#k=<secret>        a class link or QR (13 and over): pick your name
+//   /c                          type a class code
+//   /c/card/<id>#s=<secret>     a printed sign-in card: signs that student in
+//   /classes/signed-in#ticket=  the end of a Clever or ClassLink sign-in
+//   /schools/sign-in?problem=   a school sign-in that could not finish, in plain words
+// Shared classroom devices: a card, a name or a school sign-in replaces whoever was signed in.
+import React, { useEffect, useState } from 'react'
+import { Meteor } from 'meteor/meteor'
+import { Accounts } from 'meteor/accounts-base'
+import { useNavigate } from '../router'
+import Alert from '@mui/material/Alert'
+import Box from '@mui/material/Box'
+import Button from '@mui/material/Button'
+import TextField from '@mui/material/TextField'
+import Typography from '@mui/material/Typography'
+import { PROVIDER_NAMES, VERIFIER_KEY, itNote, readClassLink, readFragment, signInProblem } from '../classes/school-signin.mjs'
+
+const frame = { maxWidth: 480, mx: 'auto', p: 3, mt: 6 }
+const reasonOf = (error, fallback) => error?.reason || error?.message || fallback
+
+// Whoever was signed in on this device first goes; then the student signs in.
+function signInAs(slateboxClass, done) {
+  const go = () => Accounts.callLoginMethod({ methodArguments: [{ slateboxClass }], userCallback: done })
+  if (Meteor.userId()) Meteor.logout(go)
+  else go()
+}
+
+export default function ClassJoin() {
+  const navigate = useNavigate()
+  const [link] = useState(() => readClassLink(window.location.pathname, window.location.hash))
+  const [code, setCode] = useState(link.kind === 'code' ? link.code : '')
+  const [found, setFound] = useState(null)
+  const [problem, setProblem] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  useEffect(() => {
+    // a secret stays out of the history and of anything that reads the address
+    if (window.location.hash) window.history.replaceState(null, '', window.location.pathname)
+    if (link.kind === 'card') {
+      setBusy(true)
+      signInAs({ kind: 'card', cardId: link.cardId, secret: link.secret }, (error) => {
+        setBusy(false)
+        if (error) setProblem(reasonOf(error, 'That sign-in card does not work. Ask your teacher for a new one.'))
+        else navigate('/classes', { replace: true })
+      })
+    } else if (link.kind === 'code') look(link.code)
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+
+  async function look(value) {
+    setProblem('')
+    try {
+      setFound(await Meteor.callAsync('classes.lookupCode', value))
+    } catch (error) {
+      setProblem(reasonOf(error, 'That class code does not work. Check it with your teacher.'))
+    }
+  }
+  function pick(studentId) {
+    setBusy(true)
+    signInAs({ kind: 'name', code, secret: link.kind === 'code' ? link.secret || null : null, studentId }, (error) => {
+      setBusy(false)
+      if (error) setProblem(reasonOf(error, 'That did not work. Ask your teacher.'))
+      else navigate('/classes', { replace: true })
+    })
+  }
+
+  return (
+    <Box component="main" sx={frame} data-class-join="">
+      <Typography variant="h5" sx={{ mb: 2 }}>{found ? `Join ${found.className}` : 'Join your class'}</Typography>
+      {link.kind === 'card' && busy && <Typography role="status">Signing you in…</Typography>}
+      {!found && link.kind !== 'card' && (
+        <Box sx={{ display: 'flex', gap: 1 }}>
+          <TextField label="Class code" value={code} onChange={(e) => setCode(e.target.value)} size="small" inputProps={{ autoCapitalize: 'characters' }} />
+          <Button variant="contained" onClick={() => look(code)} disabled={!code.trim()}>Next</Button>
+        </Box>
+      )}
+      {found?.card && <Alert severity="info">Use the sign-in card your teacher gave you: scan its QR code.</Alert>}
+      {found && !found.card && (
+        <>
+          <Typography sx={{ mb: 1 }}>Pick your name.</Typography>
+          {found.names.map((n) => <Button key={n.studentId} variant="outlined" fullWidth sx={{ mb: 1, justifyContent: 'flex-start' }} disabled={busy} onClick={() => pick(n.studentId)}>{n.name}</Button>)}
+          {found.names.length === 0 && <Typography color="text.secondary">Everyone has joined. If your name is missing, ask your teacher.</Typography>}
+        </>
+      )}
+      {problem && <Alert severity="error" sx={{ mt: 2 }}>{problem}</Alert>}
+    </Box>
+  )
+}
+
+/** The end of a Clever or ClassLink sign-in: the one-time ticket, for this tab (or this launch). */
+export function ClassesSignedIn() {
+  const navigate = useNavigate()
+  const [failed, setFailed] = useState('')
+  useEffect(() => {
+    const { ticket, verifier: launched, next } = readFragment(window.location.hash)
+    window.history.replaceState(null, '', '/classes/signed-in')
+    const verifier = launched || window.sessionStorage.getItem(VERIFIER_KEY) || ''
+    window.sessionStorage.removeItem(VERIFIER_KEY)
+    if (!ticket || !verifier) { setFailed('The sign-in did not finish. Open Slatebox from your school portal again.'); return }
+    signInAs({ kind: 'ticket', ticket, verifier }, (error) => (error ? setFailed(reasonOf(error, 'The sign-in did not finish.')) : navigate(next, { replace: true })))
+  }, [navigate])
+  return (
+    <Box component="main" sx={frame}>
+      {failed ? <Alert severity="error">{failed}</Alert> : <Typography role="status">Signing you in…</Typography>}
+    </Box>
+  )
+}
+
+/** A school sign-in that could not finish: what happened, and a note for IT where it helps. */
+export function SchoolSignInProblem() {
+  const params = new URLSearchParams(window.location.search)
+  const code = params.get('problem') || 'failed'
+  const provider = PROVIDER_NAMES[params.get('provider')] || 'your school'
+  return (
+    <Box component="main" sx={frame} data-school-problem={code}>
+      <Typography variant="h5" sx={{ mb: 2 }}>We could not sign you in with {provider}</Typography>
+      <Alert severity="warning">{signInProblem(code)}</Alert>
+      {code === 'district_not_connected' && (
+        <Typography variant="body2" component="pre" sx={{ whiteSpace: 'pre-wrap', bgcolor: 'action.hover', p: 1.5, borderRadius: 1, mt: 2 }}>{itNote({ origin: window.location.origin })}</Typography>
+      )}
+      <Button href="/login" sx={{ mt: 2 }}>Back to sign in</Button>
+    </Box>
+  )
+}

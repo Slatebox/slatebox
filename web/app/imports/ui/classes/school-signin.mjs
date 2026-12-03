@@ -1,0 +1,63 @@
+// Slatebox Classes in the browser: the words and small rules the Classes page, the class link page
+// and the sign-in buttons share. Pure, so scripts/roster-ui.test.mjs reads them without a browser.
+
+export const VERIFIER_KEY = 'slatebox.school.verifier'
+export const PROVIDER_NAMES = Object.freeze({ clever: 'Clever', classlink: 'ClassLink' })
+
+/** A random verifier for the tab that starts a school sign-in (its hash goes into the sign-in's state). */
+export function newVerifier(random = (n) => crypto.getRandomValues(new Uint8Array(n))) {
+  return [...random(32)].map((b) => b.toString(16).padStart(2, '0')).join('')
+}
+
+/** Where a "Log in with Clever" button goes. */
+export const startUrl = (provider, verifier, next = '/classes') => `/oauth/${provider}/start?${new URLSearchParams({ verifier, next })}`
+
+/** The fragment the sign-in route hands /classes/signed-in: { ticket, verifier?, next }. */
+export function readFragment(hash) {
+  const params = new URLSearchParams(String(hash || '').replace(/^#/, ''))
+  const next = params.get('next') || '/classes'
+  return { ticket: params.get('ticket') || '', verifier: params.get('verifier') || '', next: next.startsWith('/') && !next.startsWith('//') ? next : '/classes' }
+}
+
+/** A class link's path and fragment: { kind: 'card', cardId, secret } or { kind: 'code', code, secret }. */
+export function readClassLink(pathname, hash) {
+  const fragment = new URLSearchParams(String(hash || '').replace(/^#/, ''))
+  const card = /^\/c\/card\/([A-Za-z0-9_-]{1,64})\/?$/.exec(pathname || '')
+  if (card) return { kind: 'card', cardId: card[1], secret: fragment.get('s') || '' }
+  const code = /^\/c\/([A-Za-z0-9-]{4,12})\/?$/.exec(pathname || '')
+  if (code) return { kind: 'code', code: code[1], secret: fragment.get('k') || '' }
+  return { kind: 'typed' }
+}
+
+// What a refused school sign-in says (the route's error code → plain words, US spelling).
+export const SIGNIN_PROBLEMS = Object.freeze({
+  district_not_connected: 'Your district has not connected its rosters to Slatebox yet. Send your IT team the note below.',
+  not_rostered: 'Your school has not added you to a class in Slatebox yet. Ask your teacher.',
+  link_account: 'You already have a Slatebox account with your school address. Sign in to it, open Classes, and link your school.',
+  classlink_no_roster_id: 'Your ClassLink account is not linked to your school roster yet. Ask your school\'s ClassLink admin to sync it, then try again.',
+  not_set_up: 'This school sign-in is not set up on this Slatebox server yet.',
+  bad_state: 'The sign-in was started in another browser or took too long. Try again.',
+  vendor_refused: 'The sign-in was cancelled. Try again from your school portal.',
+  failed: 'The sign-in did not finish. Open Slatebox from your school portal again.',
+})
+export const signInProblem = (code) => SIGNIN_PROBLEMS[code] || SIGNIN_PROBLEMS.failed
+
+/** The note a teacher sends their district's IT team. */
+export function itNote({ origin = 'https://app.slatebox.com' } = {}) {
+  return [
+    'Hello! I would like to use Slatebox with my classes.',
+    'Slatebox connects to school rosters through Clever, ClassLink, or any OneRoster 1.1 or 1.2 feed (PowerSchool, Infinite Campus, Skyward, Aeries, Ed-Fi), and through a OneRoster CSV export.',
+    'It asks for the roster core only: never demographics, parents or guardians. Students under 13 use Slatebox only through accounts the school authorizes.',
+    `Clever: add Slatebox from the Clever app gallery. ClassLink: add Slatebox from the ClassLink app library. OneRoster: sign in at ${origin}/classes and choose Connect your school.`,
+    'Slatebox signs a data protection agreement based on the SDPC National DPA. Ask for it at info@slatebox.com.',
+  ].join('\n')
+}
+
+/** A class's line under its name: "Fall 2026 · 24 students". */
+export function classLine(cls) {
+  const parts = []
+  if (cls.term?.title) parts.push(cls.term.title)
+  if (Number.isInteger(cls.studentCount)) parts.push(`${cls.studentCount} ${cls.studentCount === 1 ? 'student' : 'students'}`)
+  if (cls.lastTerm) parts.push('Last term')
+  return parts.join(' · ')
+}

@@ -14,7 +14,7 @@ Welcome! This documentation provides technical details, architectural insights, 
   - [The next step, and how often it is taken](paid-funnel.md) (the chat's way on past the free allowance, the Business notices, agents' `details.next`, and the counts in Admin › Growth)
   - [Slatebox Live: the agent that builds a slate from a call](live.md) (listening to calls, Zoom, privacy, settings)
   - [Sharing safety](sharing-safety.md) (a password and an end date on a slate's link, and the 30-day trash; free for everyone)
-  - [Recipes](recipes.md) (and [building your own](recipes.md#build-your-own-recipe)), [The library](library.md), [Projects](projects.md), [Integrations](integrations.md), [Canva](canva.md), [Webhooks](webhooks.md)
+  - [Recipes](recipes.md) (and [building your own](recipes.md#build-your-own-recipe)), [The library](library.md), [Projects](projects.md), [Classes and school rosters](classes.md), [Integrations](integrations.md), [Canva](canva.md), [Webhooks](webhooks.md)
   - [The architecture GitHub Action](architecture-action.md) (a diagram of each pull request's architecture change, with an optional review check)
   - [LMSs: opening Slatebox from Canvas, Moodle and others (LTI 1.3)](lti.md) (Dynamic Registration or by hand in Admin › Integration apps, the content picker, class lists, grades; what Slatebox checks)
   - [Zapier and Make: the server side](zapier.md) (how Zapier and Make sign in, and the API they call)

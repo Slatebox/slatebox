@@ -70,6 +70,8 @@ const ProjectLink = lazy(() => import('./pages/ProjectLink'))
 // sharing safety (server/link-protection, server/trash): a protected link's gate, and the trash
 const LinkGate = lazy(() => import('./pages/LinkGate'))
 const Trash = lazy(() => import('./pages/Trash'))
+// Slatebox Classes: a teacher's classes, a district's school rosters, a student's classes (server/roster)
+const Classes = lazy(() => import('./pages/Classes'))
 const LibraryItem = lazy(() => import('./pages/LibraryItem'))
 const MyLibrary = lazy(() => import('./pages/MyLibrary'))
 const LibraryReview = lazy(() => import('./pages/LibraryReview'))
@@ -216,6 +218,7 @@ export default function SBRoutes() {
       <Route path="/p/:accessKey" element={<ProjectLink />} />
       <Route path="/link/:key" element={<LinkGate />} />
       <Route path="/trash" element={<PrivateRoute><Trash /></PrivateRoute>} />
+      <Route path="/classes" element={<PrivateRoute><Classes /></PrivateRoute>} />
       <Route path="/credits" element={<Credits />} />
       {/* Slatebox for schools: sign-in a school has not approved yet, sites to allow, student privacy (public) */}
       <Route path="/schools" element={<Schools />} />

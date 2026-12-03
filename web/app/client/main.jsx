@@ -48,6 +48,10 @@ const Workshops = lazy(() => import('../imports/ui/pages/DecisionWorkshopPage.js
 const OAuthConsent = lazy(() => import('../imports/ui/pages/OAuthConsent'))
 const DeviceSignIn = lazy(() => import('../imports/ui/pages/DeviceSignIn'))
 const TeamMoveJoin = lazy(() => import('../imports/ui/pages/TeamMoveJoin'))
+// Slatebox Classes: a student joining with a class link or a sign-in card, and the end of a Clever or ClassLink sign-in
+const ClassJoin = lazy(() => import('../imports/ui/pages/ClassJoin'))
+const ClassesSignedIn = lazy(() => import('../imports/ui/pages/ClassJoin').then((m) => ({ default: m.ClassesSignedIn })))
+const SchoolSignInProblem = lazy(() => import('../imports/ui/pages/ClassJoin').then((m) => ({ default: m.SchoolSignInProblem })))
 import './i18n/en/common.i18n.json'
 import './i18n/en/slates.i18n.json'
 import './i18n/en/nodeDrawer.i18n.json'
@@ -169,6 +173,10 @@ function AppWrapper() {
           <Route path="/lti/done" element={<LtiDone />} />
           <Route path="/lti/pick/:launchId" element={<LtiPick />} />
           <Route path="/lti/class/:classId" element={<LtiClass />} />
+          <Route path="/c/*" element={<ClassJoin />} />
+          <Route path="/c" element={<ClassJoin />} />
+          <Route path="/classes/signed-in" element={<ClassesSignedIn />} />
+          <Route path="/schools/sign-in" element={<SchoolSignInProblem />} />
           <Route path="/*" element={<App />} />
         </Routes>
         </Suspense>
