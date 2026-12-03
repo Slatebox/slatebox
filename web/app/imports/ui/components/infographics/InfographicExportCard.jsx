@@ -17,7 +17,7 @@ import Link from '@mui/material/Link'
 import ToggleButton from '@mui/material/ToggleButton'
 import ToggleButtonGroup from '@mui/material/ToggleButtonGroup'
 import Typography from '@mui/material/Typography'
-import { PNG_SCALES } from '../../../api/common/infographics/contract.mjs'
+import { PNG_SCALES, THEME_FONTS } from '../../../api/common/infographics/contract.mjs'
 import { a11yOf, CANVA_LABELS, EXPORT_LABELS, exportNameOf, frameOf, recordOf, unapprovedFacts, usedFontsOf } from './infographic-export.mjs'
 
 const svgText = (out) => (typeof out === 'string' ? out : out?.svg || '')
@@ -51,7 +51,8 @@ export default function InfographicExportCard({ slateJSON, shareId, onExport, sa
     Promise.resolve(onExport(type, opts, finish)).catch(reject)
   })
   const fonts = async () => {
-    const used = usedFontsOf(json, frame)
+    // Only the open-license theme fonts are embedded; any other face is named, not carried.
+    const used = usedFontsOf(json, frame).filter((f) => Object.hasOwn(THEME_FONTS, f.family))
     if (!used.length) return []
     const made = await Meteor.callAsync('infographics.fonts', { shareId, fonts: used.slice(0, 12).map((f) => ({ ...f, characters: f.characters.slice(0, 4000) })) })
     return made?.fonts || []
