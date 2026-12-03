@@ -23,7 +23,7 @@ const SLATES = 3
 const shareKey = page => new URL(page.url()).pathname.split('/').pop()
 const shot = (page, name) => (process.env.SLATEBOX_SHOTS ? page.screenshot({ path: `${process.env.SLATEBOX_SHOTS}/${name}.png` }) : null)
 
-test('a guest deletes three slates, then Delete all for good empties the trash after one confirm', async ({ page }) => {
+test('a guest deletes three slates, then Delete all empties the trash after one confirm', async ({ page }) => {
   const errors = []
   page.on('pageerror', error => errors.push(error.message))
   let guest = null
@@ -60,13 +60,13 @@ test('a guest deletes three slates, then Delete all for good empties the trash a
     await expect(rows).toHaveCount(SLATES, { timeout: 30000 })
     const all = page.locator('[data-app-page-actions] [data-trash-empty]')
     await expect(all).toBeVisible()
-    await expect(all).toHaveText(`Delete all for good (${SLATES})`)
+    await expect(all).toHaveText(`Delete all (${SLATES})`)
     await shot(page, 'trash-before')
 
     // Cancel keeps everything
     await all.click()
     const dialog = page.getByRole('dialog')
-    await expect(dialog).toContainText(`Delete ${SLATES} slates for good?`)
+    await expect(dialog).toContainText(`Delete ${SLATES} slates?`)
     await expect(dialog).toContainText('This cannot be undone.')
     await shot(page, 'trash-confirm')
     await dialog.getByRole('button', { name: 'Cancel' }).click()
@@ -75,8 +75,8 @@ test('a guest deletes three slates, then Delete all for good empties the trash a
 
     // confirmed: the trash is empty, the header button is gone
     await all.click()
-    await page.getByRole('dialog').getByRole('button', { name: `Delete ${SLATES} slates for good` }).click()
-    await expect(page.getByRole('status')).toContainText(`${SLATES} slates deleted for good.`, { timeout: 30000 })
+    await page.getByRole('dialog').getByRole('button', { name: `Delete ${SLATES} slates` }).click()
+    await expect(page.getByRole('status')).toContainText(`${SLATES} slates deleted.`, { timeout: 30000 })
     await expect(page.getByText('The trash is empty')).toBeVisible()
     await expect(page.locator('[data-trash-empty]')).toHaveCount(0)
     await shot(page, 'trash-after')

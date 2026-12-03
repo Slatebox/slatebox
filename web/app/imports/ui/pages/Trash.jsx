@@ -58,9 +58,9 @@ export default function Trash() {
   async function purge(row) {
     const sure = await confirmService.show({
       theme,
-      title: `Delete ${row.name} for good?`,
+      title: `Delete ${row.name}?`,
       message: 'Its notes, sharing, comments, chat and versions are deleted. This cannot be undone.',
-      actionItems: [{ key: 'delete', label: 'Delete for good', return: true }, { key: 'keep', label: 'Keep it', return: false }],
+      actionItems: [{ key: 'delete', label: 'Delete', return: true }, { key: 'keep', label: 'Keep it', return: false }],
     })
     if (!sure) return
     setBusy(row.shareId)
@@ -81,9 +81,9 @@ export default function Trash() {
     if (!count) return
     const sure = await confirmService.show({
       theme,
-      title: `Delete ${slatesWord(count)} for good?`,
+      title: `Delete ${slatesWord(count)}?`,
       message: `All ${slatesWord(count)} in the trash are deleted, with their notes, sharing, comments, chat and versions. This cannot be undone.`,
-      actionItems: [{ key: 'delete', label: `Delete ${slatesWord(count)} for good`, return: true }, { key: 'keep', label: 'Cancel', return: false }],
+      actionItems: [{ key: 'delete', label: `Delete ${slatesWord(count)}`, return: true }, { key: 'keep', label: 'Cancel', return: false }],
     })
     if (!sure) return
     setBusy('all')
@@ -102,14 +102,14 @@ export default function Trash() {
         // a slate that failed: stop here, and say so
         if (!more || answer.failed) break
       }
-      const done = purged ? `${slatesWord(purged)} deleted for good.` : 'Nothing was left to delete.'
-      if (notDeleted) setNote({ text: `${done} ${slatesWord(notDeleted)} could not be deleted now; they are deleted for good when their 30 days end.` })
-      else if (more) setNote({ text: `${done} Some are left: select Delete all for good again.` })
+      const done = purged ? `${slatesWord(purged)} deleted.` : 'Nothing was left to delete.'
+      if (notDeleted) setNote({ text: `${done} ${slatesWord(notDeleted)} could not be deleted now; they are removed when their 30 days end.` })
+      else if (more) setNote({ text: `${done} Some are left: select Delete all again.` })
       else setNote({ text: done })
     } catch (error) {
       // what went before the error is gone all the same: say how many
       const why = error.reason || 'Try again.'
-      setNote({ text: purged ? `${slatesWord(purged)} deleted for good; the rest could not be. ${why}` : `The trash could not be emptied. ${why}` })
+      setNote({ text: purged ? `${slatesWord(purged)} deleted; the rest could not be. ${why}` : `The trash could not be emptied. ${why}` })
     } finally {
       setBusy(null)
       await load()
@@ -118,7 +118,7 @@ export default function Trash() {
 
   const actions = rows && rows.length > 0 && total > 0 ? (
     <Button variant="outlined" color="error" disabled={Boolean(busy)} onClick={() => purgeAll()} data-trash-empty="">
-      {busy === 'all' ? 'Deleting…' : `Delete all for good (${total})`}
+      {busy === 'all' ? 'Deleting…' : `Delete all (${total})`}
     </Button>
   ) : null
 
@@ -133,7 +133,7 @@ export default function Trash() {
       {failed && <Typography role="alert" color="error" sx={{ mb: 2 }}>{failed}</Typography>}
       {!rows && !failed && <Box sx={{ display: 'flex', justifyContent: 'center', py: 8 }}><CircularProgress aria-label="Reading the trash" /></Box>}
       {rows && rows.length === 0 && (
-        <EmptyState title="The trash is empty" body="Slates you delete stay here for 30 days, then they are deleted for good." action={{ label: 'Open My slates', to: '/' }} />
+        <EmptyState title="The trash is empty" body="Slates you delete stay here for 30 days, then they are removed." action={{ label: 'Open My slates', to: '/' }} />
       )}
       {rows && rows.length > 0 && (
         <Box component="ul" aria-label="Deleted slates" sx={{ listStyle: 'none', p: 0, m: 0, display: 'grid', gap: 1 }}>
@@ -143,11 +143,11 @@ export default function Trash() {
               <Box sx={{ flex: '1 1 260px', minWidth: 0 }}>
                 <Typography sx={{ fontWeight: 600 }} noWrap>{row.name}</Typography>
                 <Typography variant="body2" color="text.secondary">
-                  Deleted {day(row.deletedAt)} · deleted for good on {day(row.purgeAt)}{row.yours ? '' : ' · in a project you own'}
+                  Deleted {day(row.deletedAt)} · removed on {day(row.purgeAt)}{row.yours ? '' : ' · in a project you own'}
                 </Typography>
               </Box>
               <Button variant="contained" disableElevation disabled={Boolean(busy)} onClick={() => restore(row)} aria-label={`Restore ${row.name}`}>Restore</Button>
-              <Button variant="outlined" color="error" disabled={Boolean(busy)} onClick={() => purge(row)} aria-label={`Delete ${row.name} for good`}>Delete for good</Button>
+              <Button variant="outlined" color="error" disabled={Boolean(busy)} onClick={() => purge(row)} aria-label={`Delete ${row.name}`}>Delete</Button>
             </Box>
           ))}
         </Box>

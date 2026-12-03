@@ -61,9 +61,9 @@ away, and never makes a new slate there. Open **Trash** in the side menu:
 
 - **Restore** puts it back, in its project if that is still there, otherwise among its owner's slates. A
   vanity address another slate took meanwhile stays with that slate.
-- **Delete for good** deletes it now, with its sharing, comments, chat, transcripts and versions. This cannot
+- **Delete** deletes it now, with its sharing, comments, chat, transcripts and versions. This cannot
   be undone.
-- **Delete all for good** (top of the Trash page, with the count) empties the trash after one confirm that
+- **Delete all** (top of the Trash page, with the count) empties the trash after one confirm that
   names how many slates go. It deletes only the slates you could delete for good one by one, the same way.
 
 After 30 days a slate in the trash is deleted for good (an hourly job). Deleting an account or a team empties

@@ -339,15 +339,15 @@ test('empty the trash walks in batches, stops at its limit with more: true, and 
   assert.equal((await bin.list({ userId: 'eve', kind: 'user' }, { limit: 5 })).total, 12)
 })
 
-test('the Trash page: Delete all for good up top with the count, a confirm that names it, rate-limited', async () => {
+test('the Trash page: Delete all up top with the count, a confirm that names it, rate-limited', async () => {
   const page = await readFile(new URL('../web/app/imports/ui/pages/Trash.jsx', import.meta.url), 'utf8')
   assert.match(page, /actions=\{actions\}/, 'in the page header, right side')
   assert.match(page, /const actions = rows && rows\.length > 0 && total > 0 \?/, 'hidden when the trash is empty')
-  assert.match(page, /`Delete all for good \(\$\{total\}\)`/)
+  assert.match(page, /`Delete all \(\$\{total\}\)`/)
   assert.match(page, /variant="outlined" color="error"[^>]*onClick=\{\(\) => purgeAll\(\)\}/, 'the row button\'s destructive outline')
-  assert.match(page, /title: `Delete \$\{slatesWord\(count\)\} for good\?`/)
+  assert.match(page, /title: `Delete \$\{slatesWord\(count\)\}\?`/)
   assert.match(page, /This cannot be undone\./)
-  assert.match(page, /label: `Delete \$\{slatesWord\(count\)\} for good`, return: true \}, \{ key: 'keep', label: 'Cancel', return: false \}/)
+  assert.match(page, /label: `Delete \$\{slatesWord\(count\)\}`, return: true \}, \{ key: 'keep', label: 'Cancel', return: false \}/)
   assert.match(page, /Meteor\.callAsync\('trash\.purgeAll', \{\}\)/)
   const meteor = await readFile(new URL('../web/app/server/trash/meteor.js', import.meta.url), 'utf8')
   assert.match(meteor, /DDPRateLimiter\.addRule\(\{ type: 'method', name: emptyTrash, userId: \(userId\) => Boolean\(userId\) \}, 5, 60000\)/)
