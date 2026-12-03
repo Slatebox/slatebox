@@ -16,6 +16,12 @@
 //              fit-to-screen and the layout would read clearly better (a slate drawn before rows
 //              wrapped). Never a person's note, a locked one, a suggestion, or one a person moved
 //              (each row keeps where the recipe last put its note, `at`).
+//              A grid in frames that asks for it (graph.keepGrid: an API surface) is laid out whole
+//              every run, as the status slate is: each note in its frame's rows, each frame drawn round its notes
+//              and clear of the next, the same places for the same source. The recipe's notes there
+//              are locked to people while it keeps them (owner 2026-12-03: a dragged frame covered
+//              its routes), so one found moved goes back; a frame left holding none of the recipe's
+//              notes goes. Stop updating gives a note to its person, and the grid leaves it be.
 //   R3 edits   a note a person changed (text, shape, colors, link) or deleted is theirs from then
 //              on (ownership.mjs); the recipe never changes or deletes it again.
 //   R4 locks   a locked note is pinned: never changed (counted as kept by a person).
@@ -600,7 +606,11 @@ export function reconcileSlate({ desired, current, owned = new Map(), touched = 
   const obstacles = [...onSlate.values(), ...(ghosts || []).filter((g) => [g?.x, g?.y, g?.width, g?.height].every(Number.isFinite))]
   // Where the recipe last put each of its notes (row.at): a note that is somewhere else now was moved
   // by a person, and stays where they put it.
+  // A grid in frames that asks for it (graph.keepGrid) is laid out whole every run (R2): nothing of the
+  // recipe's there counts as moved.
+  const frozenGrid = graph.layout === 'grid' && Boolean(graph.keepGrid) && (graph.frames || []).length > 0
   const movedByPerson = (id) => {
+    if (frozenGrid) return false
     const at = owned.get(id)?.at
     const note = onSlate.get(id)
     return Boolean(at && note && (Math.abs(note.x - at.x) > MOVED_BY || Math.abs(note.y - at.y) > MOVED_BY))
@@ -637,7 +647,11 @@ export function reconcileSlate({ desired, current, owned = new Map(), touched = 
     shift = { dx: LAYOUT.margin - want.x, dy: LAYOUT.margin - want.y }
   } else if (allowRelayout && want) {
     const now = boxOf(graphIds.map((id) => onSlate.get(id)))
-    if (now && ((graphIds.length >= 2 && fitZoom(now) < READABLE_ZOOM && fitZoom(want) >= fitZoom(now) * 1.25) || resized)) {
+    // a grid in frames: every run, from the top left corner of the recipe's notes already there
+    if (now && frozenGrid) {
+      relayout = true
+      shift = { dx: now.x - want.x, dy: now.y - want.y }
+    } else if (now && ((graphIds.length >= 2 && fitZoom(now) < READABLE_ZOOM && fitZoom(want) >= fitZoom(now) * 1.25) || resized)) {
       relayout = true
       shift = { dx: now.x - want.x, dy: now.y - want.y }
     }
@@ -810,6 +824,13 @@ export function reconcileSlate({ desired, current, owned = new Map(), touched = 
       if (item.frame) {
         const around = boxOf([...(item.members || []).map((m) => memberBox(`node:${m}`)), ...(item.inner || []).map((k) => moved.get(k) || placed.get(k) || onSlate.get(idFor(k)))].filter(Boolean))
         if (around) to = frameBox(around)
+        else if (frozenGrid) {
+          // a grid's frame that holds none of the recipe's notes now: an empty box, so it goes (a later
+          // run draws it again round the first note of its own it holds)
+          ops.remove.push({ kind: 'delete_nodes', target: { ids: [id] } })
+          ownedRemovals.push(id)
+          continue
+        }
       } else if (item.icon) {
         // an icon goes with its note
         if (moved.has(item.of)) to = iconSpot(item.role, moved.get(item.of), item.words, item.aspect, Number(onSlate.get(ofId)?.style?.fontSize) || DEFAULT_FONT, { linked: item.linked, shape: item.noteShape }) || iconBox(item.role, moved.get(item.of), item.aspect)

@@ -130,3 +130,34 @@ test('a header names the slate, its revision and the body hash', async () => {
   assert.equal(bodyHashOf(out.body), out.hash, 'a file with no header hashes the same body the same')
   assert.equal(readCanonicalHeader('flowchart LR\n a'), null)
 })
+
+test('a new subgraph round notes already on the slate draws no empty frame; one with a new note still gets its frame', () => {
+  const slate = draw(`flowchart LR
+  a["GET /verify"]
+  b["POST /verify"]
+  a --> b`)
+  // the file now puts the two notes in a subgraph: the frame would hold none of them, so it is not drawn
+  const wrapped = diagramPlans(parseMermaid(`flowchart LR
+  subgraph verify["verify"]
+    a["GET /verify"]
+    b["POST /verify"]
+  end
+  a --> b`), { sync: { current: slate, base: canonicalGraph(slate) } })
+  const adds = wrapped.plans.flatMap((p) => p.operations).filter((op) => op.kind === 'add_nodes')
+  assert.deepEqual(adds, [], 'no empty frame')
+  assert.ok(wrapped.warnings.some((w) => /frame verify was not drawn/.test(w)), wrapped.warnings.join(' | '))
+  // a subgraph with a new note in it is drawn round that note
+  const grown = diagramPlans(parseMermaid(`flowchart LR
+  a["GET /verify"]
+  b["POST /verify"]
+  subgraph exports["exports"]
+    c["GET /audit-export"]
+  end
+  a --> b`), { sync: { current: slate, base: canonicalGraph(slate) } })
+  const after = apply(slate, grown.plans)
+  const frame = after.nodes.find((n) => n.options.text === 'exports')
+  const note = after.nodes.find((n) => n.options.text === 'GET /audit-export')
+  assert.ok(frame && note, 'the frame and its note are drawn')
+  const [f, c] = [frame.options, note.options]
+  assert.ok(c.xPos >= f.xPos && c.yPos >= f.yPos && c.xPos + c.width <= f.xPos + f.width && c.yPos + c.height <= f.yPos + f.height, 'the frame holds its new note')
+})

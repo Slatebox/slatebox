@@ -21,13 +21,17 @@ function scheme(name) {
   }
 }
 
-test('notes a recipe keeps: the engine takes no edits on them, and a click on one opening a slate opens it', () => {
+test('notes a recipe keeps: locked to people (no move, delete or edit), and a click on one opening a slate opens it', () => {
   const canvas = app('imports/ui/pages/Canvas.jsx')
-  assert.match(canvas, /const MAINTAINED_NOTE = Object\.freeze\(\{ canEditText: false, canResize: false, canRotate: false \}\)/)
+  assert.match(canvas, /const MAINTAINED_NOTE = Object\.freeze\(\{ canMove: false, canDelete: false, canEditText: false, canResize: false, canRotate: false \}\)/)
   assert.match(canvas, /nodeCapabilities: \(node\) => \(maintainedRef\.current\.has\(node\?\.options\?\.id \?\? node\?\.id\) \? MAINTAINED_NOTE : null\)/)
   assert.match(canvas, /followLinkOnClick: \(node, link\) => Boolean\(trailOnRef\.current\) && opensOnClick\(\{\s*text: node\?\.options\?\.text, link, kept: maintainedRef\.current\.has\(node\?\.options\?\.id \?\? node\?\.id\), origin: window\.location\.origin,/)
-  // they still move, connect, duplicate and leave (the recipe's own removals reach the canvas)
-  assert.doesNotMatch(canvas.match(/const MAINTAINED_NOTE = [^\n]+/)[0], /canMove|canConnect|canDelete|canSelect|canDuplicate/)
+  // they still select, connect and copy (owner 2026-12-03); the recipe's own removals still reach the canvas, because
+  // the engine reads canDelete as people-only (Slate.mayDelete), never in capabilitiesOf
+  const kept = canvas.match(/const MAINTAINED_NOTE = [^\n]+/)[0]
+  assert.doesNotMatch(kept, /canConnect|canSelect|canDuplicate/)
+  assert.match(kept, /canMove: false/)
+  assert.match(kept, /canDelete: false/)
   // the ids come from the recipes' one shared answer, and Stop updating drops them at once
   const recipes = read('enterprise/client/recipes/CanvasRecipes.jsx')
   assert.match(recipes, /setIds\(new Set\(recipes\.flatMap\(\(r\) => r\.noteIds \|\| \[\]\)\)\)/)
@@ -64,7 +68,7 @@ test('notes a recipe keeps: their bar is the notice, Open and Ask Slatebox, neve
 
 test('the copy says editing comes after Stop updating', () => {
   // (recipes-ui.test.mjs imports the model with the enterprise resolver; its words are checked there too)
-  assert.match(read('enterprise/client/recipes/recipesModel.mjs'), /export const EDITING_STOPS = 'To edit a note’s words or style, choose Stop updating first\.'/)
+  assert.match(read('enterprise/client/recipes/recipesModel.mjs'), /export const EDITING_STOPS = 'To move or edit a note, choose Stop updating first\.'/)
 })
 
 test('Draw is in the + menu beside the other ways to add; no Pen button floats at the canvas\'s left', () => {
@@ -142,6 +146,11 @@ test('review: a mixed selection\'s Delete removes the bar\'s notes only; the kep
   slate.v2.isReadOnly = () => true
   deleteNotes(slate, [a])
   assert.deepEqual(log, [])
+  // the engine's mayDelete has the last word: a locked note (b here) stays too
+  ;({ slate, log } = fake([a, kept, b]))
+  slate.v2.mayDelete = (n) => n.id === 'a'
+  deleteNotes(slate, [a, b])
+  assert.deepEqual(log, [['remove', 'a'], ['clear']])
   const noteBar = app('imports/ui/components/stylebar/NoteBar.jsx')
   assert.doesNotMatch(noteBar, /slate\.deleteSelection/)
   assert.equal((noteBar.match(/onClick=\{\(\) => deleteNotes\(slate, nodes\)\}/g) || []).length, 2)

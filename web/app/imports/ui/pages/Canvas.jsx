@@ -199,8 +199,10 @@ export function visibleCanvasArea(slate, area) {
 }
 
 
-// What the engine takes away from a note a recipe keeps up to date (events.nodeCapabilities).
-const MAINTAINED_NOTE = Object.freeze({ canEditText: false, canResize: false, canRotate: false })
+// What the engine takes away from a note a recipe keeps up to date (events.nodeCapabilities): it is locked
+// to people while it updates (owner 2026-12-03: a dragged frame covered the routes it held). The recipe still
+// changes it; Stop updating gives it back.
+const MAINTAINED_NOTE = Object.freeze({ canMove: false, canDelete: false, canEditText: false, canResize: false, canRotate: false })
 
 export default function Canvas() {
   const history = useNavigate()
@@ -943,8 +945,8 @@ export default function Canvas() {
         return name ? `Open slate: ${name}` : 'Open slate'
       },
       linkHitRadius: () => (window.matchMedia?.('(pointer: coarse)').matches ? 22 : 12),
-      // A note a recipe keeps is not edited here (words, size, turn) until a person chooses Stop updating
-      // in its bar; it still selects, moves, connects and opens (owner 2026-12-02).
+      // A note a recipe keeps is not moved, deleted or edited here (words, size, turn) until a person chooses
+      // Stop updating in its bar; it still selects, copies, connects, takes comments and opens (owner 2026-12-03).
       nodeCapabilities: (node) => (maintainedRef.current.has(node?.options?.id ?? node?.id) ? MAINTAINED_NOTE : null),
       // A click on such a note that drills to another slate here opens it (a part's "10 containers ›"), as
       // the nested-slate trail does; Shift or Cmd/Ctrl still select it (drill-links.mjs opensOnClick).

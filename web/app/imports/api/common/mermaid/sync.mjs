@@ -150,7 +150,21 @@ export function syncPlans(desired, { current, base = null, touched = null, direc
   const deleted = new Set(deletes)
 
   // Lines.
-  const newIds = new Set([...newNodes.map((n) => n.id), ...newFrames.map((f) => f.id)])
+  // A new frame is drawn round its new notes (and new frames) only. One that would hold none of them,
+  // its notes all on the slate already, would be an empty box beside them (owner 2026-12-03): it is
+  // not drawn, and the sync says so.
+  const drawnFrames = []
+  for (let more = true; more; ) {
+    more = false
+    const holding = new Set([...newNodes.map((n) => n.id), ...drawnFrames.map((f) => f.id)])
+    for (const f of newFrames) {
+      if (drawnFrames.includes(f) || !f.members.some((m) => holding.has(m))) continue
+      drawnFrames.push(f)
+      more = true
+    }
+  }
+  for (const f of newFrames) if (!drawnFrames.includes(f)) warnings.push(`The frame ${f.id} was not drawn: its notes are on the slate already, outside it.`)
+  const newIds = new Set([...newNodes.map((n) => n.id), ...drawnFrames.map((f) => f.id)])
   const drawnWithNew = []
   for (const edge of desired.edges) {
     const have = nowEdges.get(edge.id) || (edge.arrow === 'none' ? nowEdges.get(`${edge.to}->${edge.from}`) : null)
@@ -226,9 +240,9 @@ export function syncPlans(desired, { current, base = null, touched = null, direc
       warnings.push(`The frame ${frameId} grew taller to hold its new notes.`)
     }
   }
-  if (loose.length || newFrames.length) {
+  if (loose.length || drawnFrames.length) {
     const nodes = loose.map((n) => ({ ...n, id: idFor(n.id) }))
-    const frames = newFrames.map((f) => ({ ...f, id: idFor(f.id), members: f.members.filter((m) => newIds.has(m)).map(idFor) }))
+    const frames = drawnFrames.map((f) => ({ ...f, id: idFor(f.id), members: f.members.filter((m) => newIds.has(m)).map(idFor) }))
     const edges = drawnWithNew.map((e) => ({ ...e, from: idFor(e.from), to: idFor(e.to) }))
     const drawn = diagramPlans(subModel(nodes, frames, edges, direction), {
       existingIds: [...taken].filter((id) => !nodes.some((n) => n.id === id) && !frames.some((f) => f.id === id)),

@@ -21,7 +21,8 @@ export function deleteNotes(slate, nodes) {
   }
   if (engine.isReadOnly?.() || engine.isCommentOnly?.()) return
   for (const node of nodes) {
-    if (engine.capabilitiesOf?.(node)?.canDelete === false) continue
+    // Not a locked note, nor one a recipe keeps (the engine's mayDelete; capabilitiesOf where it is older).
+    if (engine.mayDelete ? !engine.mayDelete(node) : engine.capabilitiesOf?.(node)?.canDelete === false) continue
     if (node.options?.isComment && !engine.canRemoveComments?.()) continue
     engine.removeNode(node.options?.id ?? node.id)
   }

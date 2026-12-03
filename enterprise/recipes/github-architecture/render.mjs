@@ -9,7 +9,8 @@
 //                    and the people using it when the map has a way in
 //   api/<repo>       a frame per tag or resource with its endpoints (each linking to its file and
 //                    line on GitHub), and a column of the services that call it; drawn only for a
-//                    repository with endpoints (run.mjs: a library's would be empty, 2026-12-02)
+//                    repository with endpoints (run.mjs: a library's would be empty, 2026-12-02);
+//                    a grid the run keeps whole (keepGrid)
 //   changes          a lane board: This week, Last week, Earlier (24 cards; older ones on the archive)
 import { boardText } from '../../common/recipes/board-text.mjs'
 import { blobUrl, commitUrl, iconCredits, IMPACT, isTool, KIND_COLORS, roleLook, roleOf, shortSha, TIERS } from '../_github-code/look.mjs'
@@ -94,7 +95,9 @@ export function apiSurface(m, { now = Date.now() } = {}) {
   }
   if (consumers.length) frames.push({ key: `consumers:${m.repo}`, text: 'Consumers', members: consumers })
   const notes = legend([m])
-  return { role: 'api', key: m.repo, name: `API surface — ${m.repo}`, graph: { nodes, edges, frames, layout: 'grid' }, notes: withCredits(notes, nodes) }
+  // keepGrid: laid out whole every run (reconcile R2), every route in its group's frame and the frames
+  // clear of each other, whatever was added or dragged (owner 2026-12-03)
+  return { role: 'api', key: m.repo, name: `API surface — ${m.repo}`, graph: { nodes, edges, frames, layout: 'grid', keepGrid: true }, notes: withCredits(notes, nodes) }
 }
 
 /** The lane a change goes in, by age. */
