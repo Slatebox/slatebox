@@ -12,7 +12,7 @@ import { JSDOM } from 'jsdom'
 import {
   charactersIn, embedFonts, faceRule, facesFor, familiesIn, firstUrl, forExport, liveOverlays, NEVER, pageFontFaces, parseUnicodeRange, withStyle,
 } from '../web/app/imports/ui/common/slatePicture.mjs'
-import { openExportWindow, pendingPage } from '../web/app/imports/api/client/exportWindow.mjs'
+import { openExportWindow, pendingPage, sameOriginTarget } from '../web/app/imports/api/client/exportWindow.mjs'
 
 const read = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf8')
 
@@ -178,6 +178,27 @@ test('a failure is said in the tab, with a hint and a Close button that closes i
   doc.querySelector('[data-close]').dispatchEvent(new doc.defaultView.MouseEvent('click'))
   assert.equal(tab.closed, true)
   assert.equal(tab.replaced, null)
+})
+
+test('a page of this app opens on its own origin, http or https; never another site (Connect: places)', () => {
+  // http: a local or self-hosted server without https; https: the cloud
+  for (const origin of ['http://localhost:3000', 'http://slatebox.example.lan', 'https://app.slatebox.com']) {
+    const tab = fakeTab()
+    const page = { location: { origin }, open: () => tab }
+    const handle = openExportWindow({ title: 'Connect', steps: ['a', 'b'], win: page })
+    assert.equal(handle.goHere('/integrations?open=gamma&resume=x'), true, origin)
+    assert.equal(tab.replaced, `${origin}/integrations?open=gamma&resume=x`)
+  }
+  for (const bad of ['https://evil.example/integrations', '//evil.example/x', 'javascript:alert(1)', 'http://app.slatebox.com/integrations']) {
+    const tab = fakeTab()
+    const handle = openExportWindow({ title: 'Connect', steps: ['a'], win: { location: { origin: 'https://app.slatebox.com' }, open: () => tab } })
+    assert.equal(handle.goHere(bad, { failed: 'Integrations could not be opened in this tab.' }), false, bad)
+    assert.equal(tab.replaced, null, bad)
+    assert.equal(tab.document.querySelector('[data-error]').textContent, 'Integrations could not be opened in this tab.', 'its own words, never "export"')
+  }
+  assert.equal(sameOriginTarget('/canvas/abc', 'http://localhost:3000'), 'http://localhost:3000/canvas/abc')
+  assert.equal(sameOriginTarget('/x', 'file:///tmp'), null)
+  assert.equal(sameOriginTarget('/x', 'not a url'), null)
 })
 
 test('only an https result is opened; a blocked pop-up gives no tab; words are written as text', () => {

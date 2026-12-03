@@ -12,6 +12,7 @@
 // build carries it) unless the kill switch settings.connectors.off is on (index.js).
 /* eslint-disable no-console */
 import { Meteor } from 'meteor/meteor'
+import { DDPRateLimiter } from 'meteor/ddp-rate-limiter'
 import { Mongo } from 'meteor/mongo'
 import { Accounts } from 'meteor/accounts-base'
 import { createAppRegistry } from '/server/actions/index.mjs'
@@ -197,8 +198,32 @@ const outsideStore = {
     return changed > 0
   },
 }
+// A person's own Connect rows (hide, show again) and Connect's way back: people only, never an agent, so the
+// registry's agent limits do not cover them. Each start makes a row for a quarter of an hour: at most 30 a minute.
+export const PLACE_MEMORY_METHODS = Object.freeze(['places.hide', 'places.restore', 'places.resumeStart', 'places.resumeTake'])
+DDPRateLimiter.addRule({ type: 'method', name: (name) => PLACE_MEMORY_METHODS.includes(name), userId: () => true }, 30, 60_000)
+
 const placeMemory = createPlaceMemory({
-  hidden: storeOfLater(() => PlaceHidden),
+  hidden: {
+    findOne: (query) => PlaceHidden.findOneAsync(query),
+    // One atomic update (a pipeline): this entry moved to the end, at most `max`, the row made on the first hide.
+    // Two first hides at once can both reach the upsert; the loser of that race is retried once as an update.
+    async add(userId, entryId, { max, at }) {
+      const pipeline = [{ $set: { updatedAt: at, entries: { $slice: [{ $concatArrays: [
+        { $filter: { input: { $ifNull: ['$entries', []] }, cond: { $ne: ['$$this', entryId] } } }, [entryId]] }, -max] } } }]
+      try {
+        await PlaceHidden.rawCollection().updateOne({ _id: userId }, pipeline, { upsert: true })
+      } catch (error) {
+        if (error?.code !== 11000) throw error
+        await PlaceHidden.rawCollection().updateOne({ _id: userId }, pipeline)
+      }
+    },
+    // entryIds null: every hidden row comes back
+    async remove(userId, entryIds, { at }) {
+      const set = entryIds ? { $pull: { entries: { $in: entryIds } }, $set: { updatedAt: at } } : { $set: { entries: [], updatedAt: at } }
+      await PlaceHidden.rawCollection().updateOne({ _id: userId }, set)
+    },
+  },
   resumes: {
     ...storeOfLater(() => PlaceResumes),
     // Taken once: only a token still open is handed back (two tabs taking it get it once).

@@ -11,8 +11,9 @@ import { GALLERY, INVITE_CARDS, NATIVE_ADDRESSES, NATIVE_CARDS } from '../enterp
 import { entriesFor, entryIdOf, entryTitle, parseEntryId, PLACE_IDS, PLACES } from '../enterprise/common/places.mjs'
 import { checkAgentPlan, checkPlaces } from '../enterprise/server/agent-plans.mjs'
 import { checkCardEdit, liveGallery } from '../enterprise/server/gallery-admin.mjs'
+import { readFileSync } from 'node:fs'
 import { createConnectorService, memoryStore } from '../enterprise/server/service.mjs'
-import { createPlaceMemory, HIDDEN_MAX, RESUME_MS } from '../enterprise/server/place-memory.mjs'
+import { createPlaceMemory, HIDDEN_MAX, hiddenMemoryStore, RESUME_MS } from '../enterprise/server/place-memory.mjs'
 import { proposeKnownWrite } from '../enterprise/server/write-proposal.mjs'
 import { normalizeTools } from '../enterprise/server/tools.mjs'
 import { cardText, publicCard } from '../enterprise/server/outside.mjs'
@@ -557,7 +558,7 @@ test('places.list works when the server wires nativeOn as a plain function, not 
 // ---------- slice 2 (U6): Connect rows hidden per person, on the server; Connect's way back into a card ----------
 
 function memory(clock = { t: 1_000_000 }) {
-  const hidden = memoryStore()
+  const hidden = hiddenMemoryStore()
   const resumes = memoryStore()
   return { clock, hidden, resumes, store: createPlaceMemory({ hidden, resumes, now: () => clock.t }) }
 }
@@ -576,6 +577,33 @@ test('place memory: a person hides and shows again their own Connect rows; anoth
   for (let i = 0; i < HIDDEN_MAX + 5; i++) await store.hide('ada', `card${i}.e`)
   assert.equal((await store.hiddenOf('ada')).size, HIDDEN_MAX)
   assert.ok(!(await store.hiddenOf('ada')).has('card0.e'), 'the oldest drop off')
+})
+
+test('two hides at once both land (one atomic update each, the first one made by an upsert): none lost', async () => {
+  const { store } = memory()
+  await Promise.all([store.hide('ada', 'gamma.gamma-deck'), store.hide('ada', 'gamma.gamma-doc'), store.hide('ada', 'drive.save')])
+  assert.deepEqual([...(await store.hiddenOf('ada'))].sort(), ['drive.save', 'gamma.gamma-deck', 'gamma.gamma-doc'])
+  await Promise.all([store.restore('ada', { entryIds: ['gamma.gamma-doc'] }), store.hide('ada', 'gamma.gamma-web')])
+  assert.deepEqual([...(await store.hiddenOf('ada'))].sort(), ['drive.save', 'gamma.gamma-deck', 'gamma.gamma-web'])
+})
+
+test('the Mongo hidden store is one atomic update per hide and per restore (no read, then write)', () => {
+  const src = readFileSync(new URL('../enterprise/server/meteor.js', import.meta.url), 'utf8')
+  const block = src.slice(src.indexOf('const placeMemory = createPlaceMemory({'), src.indexOf('function storeOfLater('))
+  assert.match(block, /async add\(userId, entryId, \{ max, at \}\) \{[\s\S]*?updateOne\(\{ _id: userId \}, pipeline, \{ upsert: true \}\)/)
+  assert.match(block, /error\?\.code !== 11000/, 'the loser of a first-hide race is retried as an update')
+  assert.match(block, /\$slice: \[\{ \$concatArrays/, 'moved to the end and capped in the same update')
+  assert.match(block, /async remove\(userId, entryIds, \{ at \}\) \{[\s\S]*?updateOne\(\{ _id: userId \}, set\)/)
+  assert.doesNotMatch(block, /PlaceHidden\.(findOneAsync|insertAsync|updateAsync)\([^)]*\)[\s\S]{0,80}PlaceHidden\.(insertAsync|updateAsync)/, 'no read-then-write')
+})
+
+test('hide, show again and the way back are rate-limited per person (30 a minute), like Cloud connect', () => {
+  const src = readFileSync(new URL('../enterprise/server/meteor.js', import.meta.url), 'utf8')
+  assert.match(src, /import \{ DDPRateLimiter \} from 'meteor\/ddp-rate-limiter'/)
+  assert.match(src, /PLACE_MEMORY_METHODS = Object\.freeze\(\['places\.hide', 'places\.restore', 'places\.resumeStart', 'places\.resumeTake'\]\)/)
+  assert.match(src, /DDPRateLimiter\.addRule\(\{ type: 'method', name: \(name\) => PLACE_MEMORY_METHODS\.includes\(name\), userId: \(\) => true \}, 30, 60_000\)/)
+  const actions = readFileSync(new URL('../enterprise/server/actions.mjs', import.meta.url), 'utf8')
+  for (const id of ['places.hide', 'places.restore', 'places.resumeStart', 'places.resumeTake']) assert.ok(actions.includes(`id: '${id}'`), `${id} is the method the rule names`)
 })
 
 test('the way back: a token bound to its person, taken once, within a quarter of an hour; only its hash is kept', async () => {

@@ -77,9 +77,24 @@ export function pendingPage({ title, steps = [], origin = '' }) {
 /**
  * Open a tab now, inside the click, showing `title` and its `steps`. Returns null when the browser
  * blocks it. The handle moves the steps on (`step(i)`: the steps before i done, i under way), opens
- * the result (`go(url)`: https only), says a failure (`fail(message, hint)`), or closes the tab.
+ * the result (`go(url)`: https only), goes on to a page of this app (`goHere(url, words)`: same origin, http or https),
+ * says a failure (`fail(message, hint)`), or closes the tab.
  */
 export const SLOW_MS = 20000
+
+/**
+ * A page of this app, to send a steps tab on to: the address resolved against this page's origin, kept only
+ * when it stays on that origin (http on a local or self-hosted server, https in the cloud). Anything else
+ * (another site, javascript:, a protocol-relative //host) -> null.
+ */
+export function sameOriginTarget(url, origin) {
+  let base
+  let target
+  try { base = new URL(origin) } catch { return null }
+  if (base.protocol !== 'https:' && base.protocol !== 'http:') return null
+  try { target = new URL(url, base) } catch { return null }
+  return target.origin === base.origin ? target.href : null
+}
 
 export function openExportWindow({ title, steps = [], win = globalThis.window, slowMs = SLOW_MS } = {}) {
   let tab = null
@@ -158,6 +173,28 @@ export function openExportWindow({ title, steps = [], win = globalThis.window, s
         return false
       }
     },
+    // On to a page of this app (Integrations, a slate), never another site; the words say what was being opened.
+    goHere(url, { failed = 'This page could not be opened here.', hint = 'Close this tab and try again. Your slate is unchanged.' } = {}) {
+      if (tab.closed) {
+        settle()
+        return false
+      }
+      const href = sameOriginTarget(url, win?.location?.origin || '')
+      if (!href) {
+        handle.fail(failed, hint)
+        return false
+      }
+      handle.step(steps.length)
+      settle()
+      try {
+        tab.location.replace(href)
+        return true
+      } catch {
+        finished = false
+        handle.fail(failed, 'Open it from the link below.', href)
+        return false
+      }
+    },
     fail(message, hint = 'Close this tab and try again from Export in the slate menu. Your slate is unchanged.', link = null) {
       const d = doc()
       if (!d || finished) return
@@ -170,7 +207,7 @@ export function openExportWindow({ title, steps = [], win = globalThis.window, s
       const tip = d.querySelector('[data-hint]')
       if (tip) tip.textContent = hint || ''
       let href = null
-      try { href = link && new URL(link).protocol === 'https:' ? new URL(link).href : null } catch { href = null }
+      try { href = link && (new URL(link).protocol === 'https:' ? new URL(link).href : sameOriginTarget(link, win?.location?.origin || '')) } catch { href = null }
       const anchor = d.querySelector('[data-link]')
       if (anchor && href) {
         anchor.setAttribute('href', href)

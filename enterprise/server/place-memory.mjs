@@ -28,38 +28,55 @@ const refuse = (status, code, message) => { throw new PlaceMemoryRefused(status,
 const EXPIRED = 'That way back to your slate has expired. Open the slate again; what you connected is there.'
 
 /**
- * hidden:  { findOne({ _id }), insert(doc), update(id, set) }      one row per person: { _id: userId, entries: [entryId] }
+ * hidden:  { findOne({ _id }), add(userId, entryId, { max, at }), remove(userId, entryIds | null, { at }) }
+ *          one row per person: { _id: userId, entries: [entryId] }; add and remove are ONE atomic update each
+ *          (an upsert for the first hide), so two hides at once never lose one or meet on a duplicate key.
  * resumes: { findOne({ _id }), insert(doc), claim(id, from, set) } one row per token:  { _id: hash, userId, shareId, entryId, place, state, expiresAt }
  */
+/**
+ * The hidden-rows store in memory (tests, and a server without the database wiring): the same contract as the
+ * Mongo one in meteor.js; add and remove each change the row with no await in between, so they are atomic here too.
+ */
+export function hiddenMemoryStore() {
+  const rows = []
+  const rowOf = (id) => rows.find((row) => row._id === id)
+  return {
+    rows,
+    findOne: async ({ _id }) => rowOf(_id) || null,
+    add: async (userId, entryId, { max = HIDDEN_MAX, at = new Date() } = {}) => {
+      let row = rowOf(userId)
+      if (!row) rows.push(row = { _id: userId, entries: [] })
+      row.entries = [...row.entries.filter((id) => id !== entryId), entryId].slice(-max)
+      row.updatedAt = at
+    },
+    remove: async (userId, entryIds, { at = new Date() } = {}) => {
+      const row = rowOf(userId)
+      if (!row) return
+      row.entries = entryIds ? row.entries.filter((id) => !entryIds.includes(id)) : []
+      row.updatedAt = at
+    },
+  }
+}
+
 export function createPlaceMemory({ hidden, resumes, now = Date.now, token = () => randomBytes(32).toString('base64url') }) {
   async function hiddenOf(userId) {
     if (typeof userId !== 'string' || !userId) return new Set()
     const row = await hidden.findOne({ _id: userId })
     return new Set(Array.isArray(row?.entries) ? row.entries.filter((id) => typeof id === 'string') : [])
   }
-  async function save(userId, entries) {
-    const list = [...entries].slice(-HIDDEN_MAX)
-    const row = await hidden.findOne({ _id: userId })
-    if (row) await hidden.update(userId, { entries: list, updatedAt: new Date(now()) })
-    else await hidden.insert({ _id: userId, entries: list, updatedAt: new Date(now()) })
-    return list
-  }
   return {
     hiddenOf,
     /** Hide one Connect row for this person. -> { hidden: true } */
     async hide(userId, entryId) {
-      const all = await hiddenOf(userId)
-      all.delete(entryId)
-      all.add(entryId)
-      await save(userId, all)
+      // the newest last, at most HIDDEN_MAX: the oldest hidden row shows again when a person hides past the cap
+      await hidden.add(userId, entryId, { max: HIDDEN_MAX, at: new Date(now()) })
       return { hidden: true }
     },
     /** Show again: one entry, every entry of the given ones, or all of them. -> { restored: [entryId] } */
     async restore(userId, { entryIds = null } = {}) {
       const all = await hiddenOf(userId)
       const restored = entryIds ? entryIds.filter((id) => all.has(id)) : [...all]
-      for (const id of restored) all.delete(id)
-      if (restored.length) await save(userId, all)
+      if (restored.length) await hidden.remove(userId, entryIds ? restored : null, { at: new Date(now()) })
       return { restored }
     },
     /** A Connect row's way back to this slate and entry. -> { token, expiresAt } */

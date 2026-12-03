@@ -67,7 +67,7 @@ import { CONTEXT_LEVELS, packContext } from './context.mjs'
 import { knownWriteArgs, proposalOf, proposeKnownWrite, slateContent } from './write-proposal.mjs'
 import { entriesFor, entryTitle, parseEntryId, PLACE_IDS, PLACES } from '../common/places.mjs'
 import { tileIdOf } from '../common/integrations-overview.mjs'
-import { createPlaceMemory } from './place-memory.mjs'
+import { createPlaceMemory, hiddenMemoryStore } from './place-memory.mjs'
 // The plan and layout words: the registry's (a version an administrator published, else the code's).
 import { promptText } from '/server/ai-control/prompts/index.mjs'
 import { refusalDetails } from '/server/metering/refusal-pay.mjs'
@@ -345,7 +345,7 @@ export function createConnectorService({
   outside = memoryStore(), // { insert, findOne, find, update, claim?(id, fromStates, set) -> bool }: action cards (kind 'card') and act-without-asking changes (kind 'setting')
   onAccount = () => {}, // ({ ref, userId, address, account: { uid, aid } }): whose vendor account a sign-in is, as discovery learns it (vendor-accounts.mjs)
   policy = async () => null, // async (userId, { feature, server }) -> null | { rule, reason }: the person's team's agent policy (web/app/server/agent-policy/hooks.mjs)
-  placeMemory = createPlaceMemory({ hidden: memoryStore(), resumes: memoryStore() }), // place-memory.mjs: the Connect rows each person hid, and Connect's way back into a card
+  placeMemory = createPlaceMemory({ hidden: hiddenMemoryStore(), resumes: memoryStore() }), // place-memory.mjs: the Connect rows each person hid, and Connect's way back into a card
 }) {
   // How many outside reaches each person has running now: a few at once, never a flood.
   const running = new Map()

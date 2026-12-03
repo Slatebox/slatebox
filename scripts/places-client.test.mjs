@@ -341,3 +341,13 @@ test('GoogleExport and its vendor-named slot are gone; Drive, Docs and Slides dr
   assert.match(drawer, /if \(format === 'slides'\)/)
   assertNoVendor(drawer, 'placeDraw.js')
 })
+
+test('Connect opens Integrations on this origin (http too) with its own words; a blocked tab leaves the slate open with a link', () => {
+  const src = readFileSync(new URL('../enterprise/client/places/PlaceEntries.jsx', import.meta.url), 'utf8')
+  const connect = src.slice(src.indexOf('async function connect(entry)'), src.indexOf('const changed ='))
+  assert.match(connect, /tab\.goHere\(href, \{ failed: 'Integrations could not be opened in this tab\.'/)
+  assert.doesNotMatch(connect, /tab\.go\(/, 'not the https-only result path')
+  assert.doesNotMatch(connect, /window\.location\.(assign|replace|href)/, 'the slate is never sent away')
+  assert.match(connect, /action: \{ label: 'Open Integrations', run: \(\) => \{ window\.open\(href, '_blank', 'noopener'\) \} \}/)
+  assert.doesNotMatch(connect, /\bAI\b/)
+})

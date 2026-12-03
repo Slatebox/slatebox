@@ -123,6 +123,7 @@ export default function PlaceEntries({ place, variant = 'items', shareId, select
   const [formats, setFormats] = useState({})
   const reported = useRef('')
 
+  const setMessage = useSetAtom(globalMessage)
   const pick = (entry, anchorEl, format) => {
     if (entry.state === 'connect') return connect(entry)
     if (entry.oneClick && entry.state === 'ready') return oneClick(entry, format ?? entry.formats[0])
@@ -133,7 +134,6 @@ export default function PlaceEntries({ place, variant = 'items', shareId, select
   // a short-lived token bound to this person, slate and entry). The tab opens inside the click with the
   // app's own steps page (a tab opened after waiting is blocked as a pop-up), then goes on.
   async function connect(entry) {
-    const absolute = (href) => new URL(href, window.location.origin).href
     const tab = openExportWindow({ title: rowLabel(entry), steps: ['Keeping your place on this slate', 'Opening Integrations'] })
     let href
     try {
@@ -143,10 +143,16 @@ export default function PlaceEntries({ place, variant = 'items', shareId, select
       // no way back (the server refused it): Integrations still connects it, and its entries show here
       href = connectHref(entry)
     }
-    if (tab) tab.go(absolute(href))
-    else window.location.assign(href)
+    // Integrations is a page of this app: same origin, http on a local or self-hosted server too.
+    if (tab) {
+      tab.goHere(href, { failed: 'Integrations could not be opened in this tab.', hint: 'Close this tab and choose Connect again. Your slate is unchanged.' })
+      return
+    }
+    // The browser blocked the new tab: this slate stays open, and the message carries the way to Integrations
+    // (a click on it is the person's own, so the browser lets that tab open).
+    setMessage({ visible: true, severity: 'info', autoHide: 15000, text: `Your browser blocked the new tab for ${rowLabel(entry)}.`,
+      action: { label: 'Open Integrations', run: () => { window.open(href, '_blank', 'noopener') } } })
   }
-  const setMessage = useSetAtom(globalMessage)
   const changed = () => window.dispatchEvent(new Event(PLACES_CHANGED))
   // Hide: gone from this person's menus on every device; Undo right away, or Show hidden later.
   async function hide(entry) {
