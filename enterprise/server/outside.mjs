@@ -183,8 +183,9 @@ export function cardText(card, options) {
     // Everything the change sends, in full: what is approved is what is sent.
     parts.push(what, p.target, p.body, ...(p.more || []))
     if (card.destructive) parts.push('This deletes, closes or merges something; Slatebox cannot undo it.')
-    // Approving spends the person's credits elsewhere (a recipe's write.cost: Gamma's decks).
-    if (card.cost) parts.push(card.cost)
+    // Approving spends the person's credits elsewhere (a recipe's write.cost: Gamma's decks). Where
+    // its editors approve, the credits are still its inviter's, by name, not the approver's own.
+    if (card.cost) parts.push(options?.approvers === 'editors' ? card.cost.replace(/\byour\b/i, `${plainText(options?.inviter, 40) || 'its inviter'}'s`) : card.cost)
     parts.push(options?.approvers === 'editors' ? 'Approve or Decline it here.' : `Waiting for ${options?.inviter || 'its inviter'} to approve: Approve or Decline it here.`)
   }
   return parts.filter(Boolean).map((part) => plainText(part, CARD_LIMITS.body + 20)).join('\n').slice(0, CARD_LIMITS.text)

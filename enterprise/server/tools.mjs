@@ -272,10 +272,16 @@ export function changeClauses(request) {
   const out = []
   for (const clause of clauses) {
     const text = clause.trim().replace(LEAD, '').trim()
-    if (!text || !ASK_VERBS.test(text)) continue
+    if (!text) continue
+    // The slate itself sent out ("back up this slate", "save this to my drive") asks for a change.
+    const sends = sendsSlateClause(text)
+    if (!sends && !ASK_VERBS.test(text)) continue
+    // "save", "export", "upload" and "back up" ask for a change only with where it goes, or when the
+    // slate itself goes: "export the open issues" and "save the issue list" still ask Linear to list.
+    if (!sends && SAVE_VERBS.test(text) && !SENT_TO.test(text)) continue
     // A named item (ENG-12, #42) is a thing elsewhere, even as a note ("add a note to ENG-12").
     const namesItem = /\b[A-Z][A-Z0-9]{1,9}-\d{1,7}\b|(^|\s)#\d{1,7}\b/.test(text)
-    if (!namesItem && (NEEDS_OBJECT.test(text) || ON_SLATE.test(text))) continue
+    if (!sends && !namesItem && (NEEDS_OBJECT.test(text) || ON_SLATE.test(text))) continue
     out.push(text)
   }
   return out
@@ -287,16 +293,20 @@ export function changeClauses(request) {
 // the board's status, and "copy the board called Roadmap" names a board elsewhere: neither matches).
 const SEND_VERB = '(?:save|export|upload|back\\s*up|send|share|copy|put|post|push|attach|publish|store)\\b'
 const SEND_SLATE = new RegExp(`^${SEND_VERB}.{0,40}?\\b(?:this|the|my|our)\\s+(?:whole\\s+|entire\\s+)?(?:slate|canvas|board|diagram)(?=$|\\s*[,:]|\\s+(?:to|into|onto|in|on|as|with|over|for)\\b)`, 'i')
-// "it", only with where it goes or what it becomes: "save it to my drive", "export it as a PDF".
-const SEND_IT = new RegExp(`^${SEND_VERB}\\s+it\\b.{0,30}?\\b(?:to\\s+(?:my\\s+|our\\s+|the\\s+)?(?:google\\s+)?drive|as\\s+(?:an?\\s+)?(?:pdf|png|svg|picture|image|file))\\b`, 'i')
+// "it" (or "this" right before where it goes), only with where it goes or what it becomes: "save it
+// to my drive", "export it as a PDF", "save this to my drive" (never "send this summary to my drive").
+const SEND_IT = new RegExp(`^${SEND_VERB}\\s+(?:it\\b.{0,30}?|this\\s+)\\b(?:to\\s+(?:my\\s+|our\\s+|the\\s+)?(?:google\\s+)?drive|as\\s+(?:an?\\s+)?(?:pdf|png|svg|picture|image|file))\\b`, 'i')
+// "back it up", "back this slate up".
+const BACK_UP = /^back\s+(?:it|this|(?:this|the|my|our)\s+(?:whole\s+|entire\s+)?(?:slate|canvas|board|diagram))\s+up\b/i
+// Verbs that ask for a change only with where the thing goes ("export the issues" is a read).
+const SAVE_VERBS = /^(save|export|upload|back\s*up)\b/i
+const SENT_TO = /\s(?:to|into|onto)\s+\S|\sin\s+(?:my|our)\s+\S/i
+const sendsSlateClause = (text) => (SEND_SLATE.test(text) || SEND_IT.test(text) || BACK_UP.test(text)) && !ON_SLATE.test(text)
 
 /** Whether a request asks for the slate itself to go somewhere else (saved, exported or sent). */
 export function asksToSendSlate(request) {
   const raw = String(request || '').slice(0, 1000)
-  return raw.split(/[.;!?\n]+|,\s*(?:and\s+|then\s+)?|\s+(?:and then|then|and also|and)\s+/i).some((clause) => {
-    const text = clause.trim().replace(LEAD, '').trim()
-    return (SEND_SLATE.test(text) || SEND_IT.test(text)) && !ON_SLATE.test(text)
-  })
+  return raw.split(/[.;!?\n]+|,\s*(?:and\s+|then\s+)?|\s+(?:and then|then|and also|and)\s+/i).some((clause) => sendsSlateClause(clause.trim().replace(LEAD, '').trim()))
 }
 
 /** What an agent with no tool for that says instead of a dead end: where saving or sending a slate is done. */

@@ -503,6 +503,8 @@ export function checkFollow(raw) {
  *             clauses  'any': its keywords are tried on every clause of the request, not only on those
  *                      that start with a verb of change (its own keywords name the verb: "turn this
  *                      slate into a Gamma deck")
+ *             sends    'slate': the change sends the slate itself out (Google Drive's save); proposed
+ *                      only when the request's words send the slate (tools.mjs asksToSendSlate)
  *             content  the argument Slatebox fills with the text of the notes the agent may see (the
  *                      selection when there is one), never the planner; the card says how many notes
  *             follow   the lookup asked until a started change is done (checkFollow)
@@ -533,6 +535,7 @@ export function checkWriteParts(raw) {
     writes.push({
       key, tool, keywords, label: plainText(write.label || '', 60) || null, ...(Object.keys(fields).length && { fields }), ...(Object.keys(args).length && { args }),
       ...(write.clauses === 'any' && { clauses: 'any' }),
+      ...(write.sends === 'slate' && { sends: 'slate' }),
       ...(toolNameOk(write.content) && { content: write.content }),
       ...(checkFollow(write.follow) && { follow: checkFollow(write.follow) }),
       ...(plainText(write.cost || '', 100) && { cost: plainText(write.cost, 100) }),

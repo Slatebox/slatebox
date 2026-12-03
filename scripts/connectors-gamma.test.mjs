@@ -113,7 +113,8 @@ const GAMMA_RAW = [
 ]
 const json = (value) => ({ content: [{ type: 'text', text: JSON.stringify(value) }] })
 
-function gammaWorld({ contextLevel = 'slate', statuses = ['pending', 'completed'], origin = 'https://test.slatebox.com', clock = null } = {}) {
+function gammaWorld({ contextLevel = 'slate', statuses = ['pending', 'completed'], origin = 'https://test.slatebox.com', clock = null, extraTools = [] } = {}) {
+  const raw = [...GAMMA_RAW, ...extraTools]
   const slate = { _id: 'slateG', shareId: 'shareG', userId: 'ada', revision: 1, nodes: [
     { options: { id: 'n1', text: 'Launch plan', xPos: 0, yPos: 0, width: 200, height: 80 }, relationships: { associations: [] } },
     { options: { id: 'n2', text: 'Pricing: free for teams', xPos: 0, yPos: 160, width: 200, height: 80 }, relationships: { associations: [] } },
@@ -125,9 +126,9 @@ function gammaWorld({ contextLevel = 'slate', statuses = ['pending', 'completed'
   const audits = []
   const left = [...statuses]
   const session = {
-    discover: async () => ({ tools: structuredClone(GAMMA_RAW), serverInfo: { name: 'gamma' } }),
+    discover: async () => ({ tools: structuredClone(raw), serverInfo: { name: 'gamma' } }),
     callTool: async (_address, _fetch, { name, args, check }) => {
-      check?.(structuredClone(GAMMA_RAW))
+      check?.(structuredClone(raw))
       calls.push({ name, args })
       if (name === 'generate') return json({ generationId: 'gen_abc123', status: 'pending', gammaUrl: null, warnings: [] })
       if (name === 'get_generation_status') {
@@ -137,7 +138,7 @@ function gammaWorld({ contextLevel = 'slate', statuses = ['pending', 'completed'
       return json({ hits: [] })
     },
   }
-  const tools = normalizeTools(GAMMA_RAW, RECIPE.tools).map(({ name, title, description, group, destructive, hash }) => ({ name, title, description, group, ...(destructive && { destructive }), hash, policy: destructive ? 'off' : 'allow' }))
+  const tools = normalizeTools(raw, RECIPE.tools).map(({ name, title, description, group, destructive, hash }) => ({ name, title, description, group, ...(destructive && { destructive }), hash, policy: destructive ? 'off' : 'allow' }))
   const connections = memoryStore()
   connections.rows.push({ _id: 'cg', ownerId: 'ada', inviterName: 'Ada', slateId: 'slateG', shareId: 'shareG', name: 'Gamma', address: ADDRESS, host: 'mcp.gamma.app', galleryId: 'gamma', tools, contextLevel, mode: 'suggest', auth: null, colorIndex: 2, agentId: 'agent-cg', status: 'active' })
   const outside = memoryStore()
@@ -280,6 +281,51 @@ test('Gamma\'s approvers stay its inviter\'s choice (it is not an own-account in
   const w = gammaWorld()
   const set = await w.service.setActing(w.ada, { connectionId: 'cg', approvers: 'editors' })
   assert.equal(set.approvers, 'editors')
+})
+
+test('a change asked of Gamma that names nothing to make ("post this slate to Gamma"): the planner\'s own words never go as the notes, no card, and it says how to ask', async () => {
+  for (const request of ['post this slate to Gamma', 'save the board to Gamma', 'share the board with Gamma as a doc']) {
+    const w = gammaWorld()
+    const asked = await w.service.call(w.ada, { connectionId: 'cg', request })
+    assert.deepEqual(w.calls, [], request)
+    assert.equal(w.outside.rows.filter((r) => r.kind === 'card').length, 0, `${request}: no generate with the planner's inputText`)
+    assert.match(asked.say, /^Gamma makes that from this slate's notes when you say what to make, such as "Turn this slate into a Gamma deck"\.$/, request)
+  }
+})
+
+test('with Gamma\'s other changes allowed (edit_gamma), an ask that names no make reaches the change planner: its generate with its own words is still never proposed', async () => {
+  const EDIT = { name: 'edit_gamma', description: 'Edit a gamma.', inputSchema: { type: 'object', properties: { gammaId: { type: 'string' }, instructions: { type: 'string' } } }, annotations: {} }
+  for (const request of ['post this slate to Gamma', 'save the board to Gamma']) {
+    const w = gammaWorld({ extraTools: [EDIT] })
+    const asked = await w.service.call(w.ada, { connectionId: 'cg', request })
+    assert.ok(w.prompts.some((p) => /You propose the changes/.test(p.system || '')), `${request}: the change planner was asked`)
+    assert.deepEqual(w.calls, [], request)
+    assert.equal(w.outside.rows.filter((r) => r.kind === 'card').length, 0, `${request}: no generate with the planner's inputText`)
+    assert.match(asked.say, /^Gamma makes that from this slate's notes when you say what to make/, request)
+  }
+})
+
+test('"save this to my drive" and "@Gamma save it to drive" asked of Gamma: no lookup, no card; it says where saving is done', async () => {
+  for (const request of ['save this to my drive as a deck', '@Gamma save it to drive']) {
+    const w = gammaWorld()
+    const asked = await w.service.call(w.ada, { connectionId: 'cg', request })
+    assert.deepEqual(w.calls, [], request)
+    assert.equal(w.outside.rows.length, 0, request)
+    assert.match(asked.say, /^Gamma can't save or send this slate from here\. Use Export/, request)
+  }
+})
+
+test('where editors approve Gamma\'s cards, the card names whose credits approving spends: its inviter\'s, not the approver\'s', async () => {
+  const w = gammaWorld()
+  await w.service.setActing(w.ada, { connectionId: 'cg', approvers: 'editors' })
+  await w.service.call(w.ada, { connectionId: 'cg', request: 'turn this slate into a Gamma deck' })
+  const card = w.outside.rows.find((r) => r.kind === 'card')
+  assert.match(cardText(card, { inviter: 'Ada', approvers: 'editors' }), /Approving uses Ada's Gamma credits \(more with pictures\)\./)
+  assert.doesNotMatch(cardText(card, { inviter: 'Ada', approvers: 'editors' }), /your Gamma credits/)
+  assert.match(cardText(card, { inviter: 'Ada', approvers: 'inviter' }), /Approving uses your Gamma credits/)
+  // the note on the slate says the same
+  const items = (await w.live.store.list('slateG')).flatMap((a) => a.items)
+  assert.ok(items.some((i) => i.kind === 'add' && /Approving uses Ada's Gamma credits/.test(i.node.options.text)))
 })
 
 test('its inviter chooses what it sees on its chip (audited, in its activity); nobody else may', async () => {

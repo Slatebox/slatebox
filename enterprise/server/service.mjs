@@ -1088,7 +1088,12 @@ export function createConnectorService({
         const wantsChange = writable.length > 0 && (asksForChange(text, writable) || Boolean(slateAsk?.writes?.length && matchWrite(slateAsk, text, writableNames)))
         // "Save this slate to <vendor>" with no tool here that does it: say where that is done (Export),
         // never a dead end and never a lookup nobody asked for (owner, 2026-12-02).
-        if (!wantsChange && sendsSlate) return { groups: [], say: sendSlatePointer(doc.name), entries: [], proposals: [] }
+        // One that makes things from the slate's notes (Gamma), asked to take the slate itself ("post
+        // this slate to Gamma"), hears how to ask for what it makes instead.
+        const makesFromNotes = `${doc.name} makes that from this slate's notes when you say what to make${card?.try ? `, such as "${plainText(card.try, 80)}"` : ''}.`
+        const toItself = new RegExp(`\\b(?:to|into|onto|in|on|with)\\s+${String(doc.name || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(text)
+        const madeFromNotes = (writeRecipe?.writes || []).some((write) => write.content && stepTool(write, writableNames))
+        if (!wantsChange && sendsSlate) return { groups: [], say: toItself && madeFromNotes ? makesFromNotes : sendSlatePointer(doc.name), entries: [], proposals: [] }
         if (!offered.length && !wantsChange) refuse(409, 'no_tools', writable.length ? `${doc.name} only makes changes. Ask it for one, such as "file an issue for this".` : nothing)
         const offeredNames = new Set(offered.map((tool) => tool.name))
         const entries = []
@@ -1180,6 +1185,7 @@ export function createConnectorService({
           // A recipe's known change, by the clauses that ask for one (never by a read question's words).
           const known = writeRecipe ? matchWrite(writeRecipe, text, writableNames) : null
           const tools = known ? [toolOf.get(known.tool)] : writable
+          const contentTools = new Set((writeRecipe?.writes || []).filter((w) => w.content).flatMap((w) => [].concat(w.tool)))
           const limit = Math.min(limits.calls, PLAN_LIMITS.writes, CARD_LIMITS.perAsk)
           // A change made from the slate's notes (write.content: Gamma's deck from this slate): Slatebox
           // fills that argument with the notes this agent may see, the selected ones when there are,
@@ -1203,6 +1209,19 @@ export function createConnectorService({
               const tool = toolOf.get(call.tool)
               const write = known?.write || (writeRecipe?.writes || []).find((w) => [].concat(w.tool).includes(call.tool)) || null
               const filled = content && write?.content ? { key: write.content, words: content.words } : null
+              // A tool Slatebox fills from the notes (Gamma's generate) goes only with that fill, never
+              // with the planner's own words for the notes ("post this slate to Gamma" names nothing to
+              // make): the person hears how to ask for one, and no credits wait on a guess.
+              if (contentTools.has(call.tool) && !filled) {
+                say = say || makesFromNotes
+                continue
+              }
+              // A change that sends the slate itself out (Google Drive's save) only when the words do:
+              // "send a summary to my drive" never becomes the whole slate saved.
+              if (write?.sends === 'slate' && !sendsSlate) {
+                say = say || `${doc.name} saves the whole slate, not a part or a summary of it. To save it, ask "save this slate to my drive".`
+                continue
+              }
               // Shown in full or not proposed: a card never sends what it does not show (the notes
               // Slatebox filled in are named by count: they are the notes the person sees here).
               if (!fitsOnCard(call.args, write?.fields || {}, filled)) {

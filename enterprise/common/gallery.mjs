@@ -1045,7 +1045,8 @@ export const NATIVE_CARDS = Object.freeze([
       // Owner, 2026-12-02: "save this slate to my drive". The server draws the file; it waits on a card.
       tools: { list_slate_files: 'lookup', read_drive_file: 'lookup', save_slate_to_drive: 'change' },
       writes: [
-        { key: 'save', label: 'Save to Google Drive', tool: ['save_slate_to_drive'], keywords: ['^(save|export|upload|back\\s*up|send|put)\\b'], fields: { title: ['format'] } },
+        // sends 'slate': proposed only when the words send the slate itself out (never "send a summary").
+        { key: 'save', label: 'Save to Google Drive', tool: ['save_slate_to_drive'], keywords: ['^(save|export|upload|back|send|put|store|copy)\\b'], sends: 'slate', fields: { title: ['format'] } },
       ],
     },
   },

@@ -710,3 +710,34 @@ test('"back up the board" and "save it to my drive as a PNG" make the save card;
     assert.equal(cardsOf(world).length, before, `no slate save proposed for "${request}"`)
   }
 })
+
+test('save, export, upload and back up ask for a change only with where it goes or with the slate itself: other agents\' reads stay reads', async () => {
+  const { asksForChange, asksToSendSlate, changeClauses } = await import('../enterprise/server/tools.mjs')
+  const linear = [{ name: 'create_issue' }, { name: 'update_issue' }, { name: 'create_comment' }]
+  for (const read of ['export the open issues', 'save the issue list', 'upload the bug report', 'export my drive files'])
+    assert.deepEqual(changeClauses(read), [], read)
+  assert.equal(asksForChange('export the open issues', linear), false)
+  assert.equal(asksForChange('export the issues to a spreadsheet', linear), true, 'with where it goes, a change')
+  for (const yes of ['back it up', 'back this slate up', 'save this to my drive', 'export this as a PDF'])
+    assert.equal(asksToSendSlate(yes), true, yes)
+  for (const no of ['send this summary to my drive', 'send a summary to my drive', 'back up the issue list'])
+    assert.equal(asksToSendSlate(no), false, no)
+})
+
+test('"send a summary to my drive": even when the planner proposes the save, the whole slate is never saved for it; it says what the save does', async () => {
+  const world = makeWorld({ writes: [{ tool: 'save_slate_to_drive', arguments: { format: 'pdf' } }] })
+  const { integrationId } = await world.google.connect(world.ada, { code: 'good-code' })
+  const agent = await world.connectors.integrationInvite(world.ada, { shareId: 'shareA', integrationId })
+  for (const request of ['send a summary to my drive', 'send this summary of the files to my drive']) {
+    const answer = await asked(world, agent.connectionId, request)
+    assert.equal(cardsOf(world).length, 0, request)
+    assert.match(answer.say, /^Google Drive saves the whole slate, not a part or a summary of it\. To save it, ask "save this slate to my drive"\.$/, request)
+  }
+  // "save this to my drive" and "back it up" are the slate: one card each
+  for (const request of ['save this to my drive', 'back it up']) {
+    const before = cardsOf(world).length
+    await asked(world, agent.connectionId, request)
+    assert.equal(cardsOf(world).length, before + 1, request)
+    assert.equal(cardsOf(world).at(-1).tool, 'save_slate_to_drive')
+  }
+})
