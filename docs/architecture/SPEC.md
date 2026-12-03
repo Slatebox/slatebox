@@ -2,7 +2,7 @@
 
 This project builds the Slatebox system.
 
-This file is kept by the Living architecture recipe from Slatebox/slatebox as of 9dffae5. Edits people make on the architecture slates are kept on the next update.
+This file is kept by the Living architecture recipe from Slatebox/slatebox as of f362231. Edits people make on the architecture slates are kept on the next update.
 
 ## System context
 
@@ -48,15 +48,15 @@ It is what people use in the browser. 9 components.
 - **Canvas and Editing**: Supplies the slate canvas and its editing tools, including nodes, shapes, style controls, projects and workshop features. Folders: `web/app/imports/ui/components/ideas`, `web/app/imports/ui/components/ink`, `web/app/imports/ui/components/node` and `web/app/imports/ui/components/projects` and 5 more.
 - **Collaboration and Live**: Supports live collaboration through presentations, huddles, walkthroughs, feedback and enterprise live sessions. Folders: `enterprise/client/live`, `web/app/imports/ui/components/feedback`, `web/app/imports/ui/components/huddle` and `web/app/imports/ui/components/walkthroughs`.
 - **Recipes and Library**: Lets users browse, install and review recipes and library templates and add them to their slates. Folders: `enterprise/client/recipes`, `web/app/imports/ui/components/library` and `web/app/imports/ui/components/recipes`.
-- **Enterprise and Admin**: Covers enterprise integrations, branding and self-hosting, plus admin controls, AI administration, updates and audit tools. Folders: `web/app/imports/ui/components/audit`, `web/app/imports/ui/components/brand`, `web/app/imports/ui/components/selfhost` and `web/app/imports/ui/pages/admin`.
+- **Enterprise and Admin**: Covers enterprise integrations, branding and self-hosting, plus admin controls, AI administration, updates and audit tools. Folders: `enterprise/client/places`, `web/app/imports/ui/components/audit`, `web/app/imports/ui/components/brand` and `web/app/imports/ui/components/selfhost` and 1 more.
 - **Shared API and Client**: Contains shared client-side API helpers, common data definitions and security and vendor-icon utilities used across the app. Folders: `web/app/imports/api/client`.
 
 ### App server
 
 It serves the app, its methods and its API. 10 components.
 
-- **Core Server and Methods**: Runs the main Meteor server, its actions, methods, and core app services. Folders: `web/app/api`, `web/app/server/actions`, `web/app/server/admin` and `web/app/server/agent-policy` and 27 more.
-- **Shared API Code**: Provides shared API models, security views, and vendor icons used across the app. Folders: `web/app/imports/api/common/library-slates`.
+- **Core Server and Methods**: Runs the main Meteor server, its actions, methods, and core app services. Folders: `web/app/api`, `web/app/server/actions`, `web/app/server/admin` and `web/app/server/agent-policy` and 30 more.
+- **Shared API Code**: Provides shared API models, security views, and vendor icons used across the app. Folders: `web/app/imports/api/common/infographics/kit` and `web/app/imports/api/common/library-slates`.
 - **AI Agents and Control**: Controls AI providers, agents, prompts, execution, and agent access to boards. Folders: `enterprise/server/agent-policy`, `web/app/server/agent-reach`, `web/app/server/agents` and `web/app/server/ai-control/prompts` and 3 more.
 - **Diagrams and Architecture**: Imports, exports, and analyses diagrams and architecture for boards and presentations. Folders: `web/app/imports/api/common/architecture`, `web/app/imports/api/common/diagram-export`, `web/app/imports/api/common/mermaid` and `web/app/server/diagram-import`.
 - **Accounts and Identity**: Handles sign-in, SSO, OAuth, provisioning, profiles, and team identity. Folders: `enterprise/team-addresses`, `web/app/server/cloud-connect`, `web/app/server/oauth` and `web/app/server/profile` and 4 more.
@@ -119,4 +119,4 @@ Main links between components:
 ## Not drawn
 
 - Not drawn: tooling, test support, build files and assets.
-- Seen once and not drawn: Asana, Microsoft Azure, Datadog, GitLab, Groq, Hugging Face, Microsoft 365, Miro, Mistral, Neon, Noun Project, OpenRouter, PayPal, PostHog and Vanta.
+- Seen once and not drawn: Asana, Microsoft Azure, Datadog, GitLab, Groq, Hugging Face, Microsoft 365, Miro, Mistral, Neon, Noun Project, OpenRouter, PayPal and Vanta.

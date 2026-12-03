@@ -18,7 +18,7 @@ flowchart LR
     ga_7rdaqtbxmlvz("Mobile Phones<br>Phone discovery, app links, mobile methods")
     ga_a63tf6nuh52m["Updates<br>Update feed, policy, verification service"]
     ga_btcvnaaxkgfu["Install Registrations<br>Registration tracking, stats…"]
-    ga_djsavcbrnuw3["+24 more folders"]
+    ga_djsavcbrnuw3["+25 more folders"]
     ga_kesowfaads6x["Infographics<br>Infographic plans, answers, content…"]
     ga_mukiwp2qtj4t["Shared Code<br>Accounts, signing, CDN, prompts…"]
     ga_n52f2xmds7j4["Admin<br>Admin dashboard, usage, unlinked…"]
