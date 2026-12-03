@@ -263,5 +263,7 @@ export function callCostMicros(kind, participantMinutes) {
 export function meterAmounts({ costMicros, route, marginPercent }) {
   if (route === 'byok') return { costMicros: 0, chargeMicros: 0, providerMicros: costMicros }
   if (route === 'balance') return { costMicros, chargeMicros: Math.ceil(costMicros * (100 + marginPercent) / 100) }
+  // an errored attempt Slatebox absorbs (record.mjs): its cost, never a charge
+  if (route === 'absorbed') return { costMicros, chargeMicros: 0 }
   return { costMicros, chargeMicros: 0 }
 }

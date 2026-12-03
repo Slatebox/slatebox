@@ -137,13 +137,17 @@ export function createMeter({ enabled, io, settings: loadSettings, decide, crede
       const at = now()
       const kind = entry.kind || 'ai'
       const costMicros = entry.costMicros ?? aiCostMicros({ model: entry.model, usage: entry.usage, connection: entry.connection ?? null, provider: entry.provider ?? null }).costMicros
+      // an errored attempt (entry.absorbed, context.mjs) is Slatebox's cost, never the person's; an own key's stays theirs
+      const absorbed = entry.absorbed === true && action.route !== 'byok'
+      const route = absorbed ? 'absorbed' : action.route
       const out = await recordUsage(io, {
-        ref: entry.ref, payer: action.payer, actorId: action.userId, kind, route: action.route, feature: action.feature,
+        ref: entry.ref, payer: action.payer, actorId: action.userId, kind, route, feature: action.feature,
         model: entry.model, units: entry.usage?.totalTokens ?? 1, costMicros, now: at, settings, hold: action.hold,
+        ...(absorbed && { absorbedFrom: action.route }),
       })
-      if (out.duplicate) return { costMicros: 0 }
-      await onSpend({ costMicros, route: action.route, kind, now: at })
-      return { costMicros }
+      if (out.duplicate) return { costMicros: 0, absorbed }
+      await onSpend({ costMicros, route, kind, now: at })
+      return { costMicros, absorbed }
     },
     // A request that took no use when it started (routing a conversation message) is an agent request after
     // all (it edits the slate): it takes its use now (agent-allowance.mjs countAgentUse). false: none is left.

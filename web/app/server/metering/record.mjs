@@ -13,17 +13,20 @@ const MONTH_FIELD = { ai: 'aiMicros', imageSearch: 'aiMicros', imageGeneration: 
 // freeMicros the shared budget's stages, its daily rule and its alerts read: paying people's use
 // never pauses anyone else's free use. Admin totals show both.
 // pool: a Business team's pool (pool.mjs) a call started on: its minutes count on the team's month.
-export async function recordUsage(io, { ref, payer, actorId, kind, route, feature, model, units, costMicros, now, settings, hold = null, pro = false, pool = null }) {
+// absorbedFrom: on the 'absorbed' route, the route the request ran on (free, balance, ...), kept on the event.
+export async function recordUsage(io, { ref, payer, actorId, kind, route, feature, model, units, costMicros, now, settings, hold = null, pro = false, pool = null, absorbedFrom = null }) {
   const amounts = meterAmounts({ costMicros, route, marginPercent: settings.marginPercent })
   const month = monthKey(now), day = dayKey(now)
   const event = {
     ref, payerType: payer.type, payerId: payer.id, actorId, kind, route, feature, model: model ?? null, units,
     costMicros: amounts.costMicros, chargeMicros: amounts.chargeMicros,
     ...(amounts.providerMicros !== undefined && { providerMicros: amounts.providerMicros }),
+    ...(route === 'absorbed' && { absorbedFrom: absorbedFrom ?? null }),
     month, day, created: now,
   }
   if (!await io.insertEvent(event)) return { duplicate: true }
-  const released = takeFromHold(hold, amounts)
+  // an absorbed attempt is not the person's: nothing moves out of their hold
+  const released = route === 'absorbed' ? 0 : takeFromHold(hold, amounts)
 
   if (route === 'free') {
     const onPro = pro === true || hold?.pro === true
@@ -75,6 +78,15 @@ export async function recordUsage(io, { ref, payer, actorId, kind, route, featur
     const byFeature = `planByFeature.${String(feature).replace(/[^A-Za-z0-9]/g, '_')}`
     await io.inc(keys.global, { freeMicros: amounts.costMicros, [`freeByKind.${kind}`]: amounts.costMicros, planMicros: amounts.costMicros, [byFeature]: amounts.costMicros, ...(released && { heldMicros: -released }) })
     await io.inc(`global:${day}`, { freeMicros: amounts.costMicros, planMicros: amounts.costMicros })
+  }
+  // An errored provider attempt (a 5xx, a timeout, a dropped connection: req.js absorbFailedAttempt): Slatebox
+  // paid the provider and the person is charged nothing, on nothing of theirs (no day, month, hold or wallet).
+  // It counts on its own global keys (absorbedMicros, by kind and by the route the request ran on), outside
+  // the shared budget's freeMicros, so the admin page shows it apart: "we paid, not charged".
+  if (route === 'absorbed') {
+    const from = `absorbedByRoute.${String(absorbedFrom ?? 'unknown').replace(/[^A-Za-z0-9]/g, '_')}`
+    await io.inc(`global:${month}`, { absorbedMicros: amounts.costMicros, [`absorbedByKind.${kind}`]: amounts.costMicros, [from]: amounts.costMicros })
+    await io.inc(`global:${day}`, { absorbedMicros: amounts.costMicros })
   }
   let debit = null
   if (route === 'balance' && amounts.chargeMicros > 0) {

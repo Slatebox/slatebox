@@ -206,7 +206,7 @@ export async function localSummary({ io, now = Date.now(), month, meterOn = fals
         meterOn: true,
         month,
         granted: { proAllowanceMicros: proPeople * proAllowanceMicros, proPeople, topUpMicros: grants.topUpMicros || 0 },
-        spent: spend.spent || { includedMicros: 0, balanceMicros: 0, costMicros: 0 },
+        spent: spend.spent || { includedMicros: 0, balanceMicros: 0, absorbedMicros: 0, costMicros: 0 },
         byModel: spend.byModel || [],
         byFeature: spend.byFeature || [],
         calls: spend.calls || { voiceMinutes: 0, videoMinutes: 0 },

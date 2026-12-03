@@ -69,6 +69,8 @@ const io = {
       spent: {
         includedMicros: route('free').cost,
         balanceMicros: route('balance').charge,
+        // failed provider attempts: Slatebox paid, nobody was charged (metering/record.mjs 'absorbed')
+        absorbedMicros: route('absorbed').cost,
         costMicros: routes.reduce((sum, r) => sum + (r.cost || 0), 0),
       },
       byModel: byModel.map((row) => ({ name: row._id || 'Unknown', costMicros: row.costMicros, uses: row.uses })),

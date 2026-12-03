@@ -138,21 +138,72 @@ test('H1: the openai.chat chain and its rerun keep their action open', () => {
   assert.match(source('server/methods/ai/processConversation.js'), /keepActionOpen\(/)
 })
 
-test('M3: a timeout, network error or 5xx after sending is charged the feature estimate', async () => {
-  const w = await meterWorld()
-  await runAIAction({ feature: 'workshop' }, async () => {
-    await chargeProviderCall({ ref: 'timeout-1', model: QWEN, usage: null })
+test('M3: a timeout, network error or 5xx after sending is absorbed: Slatebox pays, the person is charged nothing', async () => {
+  // a paid request (a balance): an absorbed attempt never reaches the wallet
+  const w = await meterWorld({ wallet: { balanceMicros: 1_000_000 }, person: { freeStopped: true } })
+  const before = { ...w.wallet() }
+  await runAIAction({ feature: 'workshop' }, async action => {
+    assert.equal(action.route, 'balance')
+    const spent = action.spentMicros || 0
+    // no usage came back: the feature's estimate
+    assert.equal((await chargeProviderCall({ ref: 'timeout-1', model: QWEN, usage: null, absorbed: true })).stop, false)
+    // the error body reported usage: that usage
+    await chargeProviderCall({ ref: 'err-usage-1', model: QWEN, usage: { inputTokens: 20000, outputTokens: 8000 }, absorbed: true })
+    assert.equal(action.spentMicros || 0, spent, 'absorbed cost never counts toward the request ceiling')
   })
-  assert.equal(w.events.get('timeout-1').costMicros, 5000)
+  const timeout = w.events.get('timeout-1')
+  assert.equal(timeout.route, 'absorbed')
+  assert.equal(timeout.absorbedFrom, 'balance')
+  assert.equal(timeout.costMicros, 5000)
+  assert.equal(timeout.chargeMicros, 0)
+  assert.equal(w.events.get('err-usage-1').costMicros, CALL)
+  assert.equal(w.events.get('err-usage-1').chargeMicros, 0)
+  assert.equal(w.wallet().balanceMicros, before.balanceMicros, 'the wallet is not debited')
+  const month = w.stores.counters.get('global:' + timeout.month)
+  assert.equal(month.absorbedMicros, 5000 + CALL)
+  assert.equal(month['absorbedByRoute.balance'], 5000 + CALL)
+  assert.equal(month['absorbedByKind.ai'], 5000 + CALL)
+  assert.equal(w.global().monthFreeMicros, 0, 'outside the shared budget')
+
+  // on the included amount: nothing lands on the person's day or month, and nothing moves out of their hold
+  const f = await meterWorld()
+  await runAIAction({ feature: 'workshop' }, async action => {
+    assert.equal(action.route, 'free')
+    const left = action.hold.leftMicros
+    await chargeProviderCall({ ref: 'free-5xx', model: QWEN, usage: null, absorbed: true })
+    assert.equal(action.hold.leftMicros, left)
+  })
+  assert.equal(f.events.get('free-5xx').route, 'absorbed')
+  assert.equal(f.spent().monthMicros, 0)
+  assert.equal(f.spent().todayMicros, 0)
+  assert.equal(f.global().monthFreeMicros, 0)
+  assert.equal(f.global().monthProMicros, 0)
+
+  // an own key's failed attempt stays the person's own (byok: Slatebox paid nothing)
+  const k = await meterWorld({ keys: { ai: true }, settings: structuredClone(selfHostedMeter) })
+  await runAIAction({ feature: 'workshop' }, () => chargeProviderCall({ ref: 'byok-5xx', model: QWEN, usage: null, absorbed: true }))
+  assert.equal(k.events.get('byok-5xx').route, 'byok')
+
   const req = source('server/methods/ai/req.js')
-  assert.match(req, /chargeUnansweredAttempt/)
-  // the thrown-error branch (timeouts and network errors, retried or final) charges before it decides to retry
+  assert.doesNotMatch(req, /chargeUnansweredAttempt/)
+  assert.match(req, /async function absorbFailedAttempt/)
+  assert.match(req, /absorbed: true/)
+  // the thrown-error branch: a retried attempt gets its own audit row and is absorbed before it is retried
   const thrown = req.slice(req.indexOf('} catch (err) {'))
-  assert.ok(thrown.indexOf('await chargeUnansweredAttempt(') < thrown.indexOf('if (retryable)'))
-  // the error-body branch charges a 5xx (or no status) before it decides to retry or give up
+  const retry = thrown.slice(thrown.indexOf('if (retryable)'))
+  assert.ok(retry.indexOf("status: 'retried'") < retry.indexOf('continue'))
+  assert.ok(retry.indexOf('absorb: true') < retry.indexOf('continue'))
+  // the error-body branch: the same, with the usage the body reported
   const body = req.slice(req.indexOf('const errorCode = responseError.code'))
-  assert.ok(body.indexOf('await chargeUnansweredAttempt(') < body.indexOf('isRetryableProviderFailure'))
-  assert.match(body, /responseStatus >= 500/)
+  const bodyRetry = body.slice(body.indexOf('isRetryableProviderFailure'))
+  assert.ok(bodyRetry.indexOf("status: 'retried'") < bodyRetry.indexOf('continue'))
+  assert.match(bodyRetry.slice(0, bodyRetry.indexOf('continue')), /usage: errorUsage/)
+  // a 4xx is refused before any work: nothing is absorbed unless the body reported usage
+  assert.match(req, /const mayHaveBilled = \(usage, responseStatus\) => billedUsage\(usage\) \|\| typeof responseStatus !== 'number' \|\| responseStatus >= 500/)
+  // admin shows it apart
+  assert.match(source('server/metering/meteor.js'), /absorbedMicros: totals\.absorbedMicros/)
+  assert.match(source('imports/ui/pages/admin/FreeBudget.jsx'), /we paid, not charged/)
+  assert.match(source('imports/ui/pages/admin/AdminOverview.jsx'), /we paid, not charged/)
 })
 
 test('M5: an administrator can stop free use for one account, and metered methods are rate limited', async () => {

@@ -155,6 +155,9 @@ function Usage({ data = null }) {
         <Big value={micros(spent.includedMicros)} label="spent from included credits" />
         <Big value={micros(spent.balanceMicros)} label="spent from balances" />
       </Box>
+      <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }} data-admin-absorbed="">
+        Failed provider attempts: {micros(spent.absorbedMicros || 0)}, we paid, not charged.
+      </Typography>
       <Box sx={{ display: 'grid', gap: 2, mt: 2, gridTemplateColumns: { xs: '1fr', md: 'repeat(3, minmax(0, 1fr))' } }}>
         <Box>
           <Typography variant="body2" sx={{ fontWeight: 650, mb: 0.5 }}>By model</Typography>

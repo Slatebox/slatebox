@@ -102,16 +102,18 @@ export function aiRequestGate() {
 }
 
 // Called by req.js after each AIAudit row that carries token usage: every retry, shape
-// retry and fallback costs money. entry: { ref (AIAudit id), provider, model, usage }.
-// An attempt that was sent but came back with no usage (a timeout, a dropped connection,
-// a 5xx) is charged the feature's estimate (one call's, for a request priced call by call):
-// providers usually bill what they generated.
+// retry and fallback costs money. entry: { ref (AIAudit id), provider, model, usage, absorbed? }.
+// absorbed: an attempt that failed after it was sent (a timeout, a dropped connection, a 5xx). Slatebox
+// pays what the provider may have billed (the usage it reported, else the feature's estimate: one call's,
+// for a request priced call by call) and the person is charged nothing: it is recorded on the 'absorbed'
+// route (record.mjs) and counts toward neither their allowance nor the request's ceiling.
 export async function chargeProviderCall(entry) {
   const action = currentAIAction()
   if (!meterOn() || !action) return { stop: false }
   if (action.finished) return { stop: true, abortMessage: UNMETERED_MESSAGE }
   const priced = entry.usage ? entry : { ...entry, costMicros: action.perCallMicros || action.estimateMicros || 5000 }
-  const { costMicros = 0 } = await meter.record(action, priced)
+  const { costMicros = 0, absorbed = false } = await meter.record(action, priced)
+  if (absorbed) return { stop: false }
   action.spentMicros = (action.spentMicros || 0) + costMicros
   // An own key has no ceiling: the person pays their provider.
   if (action.route !== 'byok' && action.spentMicros >= action.ceilingMicros) {

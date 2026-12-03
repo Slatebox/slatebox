@@ -742,7 +742,7 @@ Meteor.methods({
     const d = new Date(now)
     const daysInMonth = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate()
     const elapsedDays = Math.max(1, (now - Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1)) / 86_400_000)
-    const allEvents = routes.reduce((s, r) => s + r.events, 0)
+    const allEvents = routes.filter(r => r._id !== 'absorbed').reduce((s, r) => s + r.events, 0)
     return {
       budgetMicros: settings.budget.monthlyMicros, hold: settings.budget.hold,
       spentMicros: global.monthFreeMicros, byKind: totals.freeByKind || {}, percent, level,
@@ -750,6 +750,9 @@ Meteor.methods({
       proSpentMicros: totals.proMicros || 0, proByKind: totals.proByKind || {},
       // the personalization allowance this month: Slatebox's cost, inside the shared budget, by feature (allowance.mjs)
       allowanceSpentMicros: totals.allowanceMicros || 0, allowanceByFeature: totals.allowanceByFeature || {},
+      // failed provider attempts this month (a 5xx, a timeout, a dropped connection): Slatebox paid, nobody was
+      // charged, outside the shared budget (record.mjs 'absorbed'), by kind and by the route the request ran on
+      absorbedMicros: totals.absorbedMicros || 0, absorbedByKind: totals.absorbedByKind || {}, absorbedByRoute: totals.absorbedByRoute || {},
       personalAllowance: settings.personalAllowance,
       // the guest allowance (allowance.mjs): the start page's interview and its build, a day per guest and per address
       guestAllowance: settings.guestAllowance, guestAllowancePerAddress: settings.guestAllowancePerAddress,

@@ -22,6 +22,7 @@ import {
   isRetryableProviderFailure,
   keepsFallbackAfterShapeExhaustion,
   normalizeProviderResponse,
+  normalizeProviderUsage,
   resolveAIRequestTimeout,
 } from './provider.mjs'
 import { CODE_LIMITS } from '../../ai-control/resolve.mjs'
@@ -51,8 +52,10 @@ async function recordProviderTelemetry({
   errCount = 0,
   error,
   invalidPayloadLength,
+  absorb = null,
 }) {
   const auditId = Random.id()
+  const absorbs = Boolean(absorb) && mayHaveBilled(usage, responseStatus)
   try {
     await AIAudit.insertAsync({
       _id: auditId,
@@ -80,6 +83,8 @@ async function recordProviderTelemetry({
       // which route this call was: the part's model ('primary'), its binding's fallback after a failure ('fallback'),
       // or its fallback started beside a slow first call ('hedge'); the default model's retry is attempt 1 without a role
       ...(aiOpts?.routeRole && { routeRole: aiOpts.routeRole }),
+      // a failed attempt Slatebox paid for and did not charge (absorbFailedAttempt)
+      ...(absorbs && { absorbed: true }),
       ...(aiOpts?.modelId && { modelId: aiOpts.modelId }),
       ...(aiOpts?.promptVersions && { promptVersions: aiOpts.promptVersions }),
       levelOfDetail: aiOpts?.detailLevel,
@@ -92,6 +97,8 @@ async function recordProviderTelemetry({
   } catch (auditError) {
     console.warn('Unable to record AI provider telemetry', auditError.message)
   }
+  // a failed attempt: whatever it cost is Slatebox's, recorded against this audit row, never charged
+  if (absorb) return absorbs ? absorbFailedAttempt({ ref: auditId, aiOpts, provider, model, usage }) : { stop: false }
   // A call on the person's own connection is theirs to pay (recorded, never charged outside an own-key request).
   if (aiOpts?.unpaid && currentAIAction()?.route !== 'byok') return { stop: false }
   // Every call that returned tokens cost money, whether or not its answer was usable.
@@ -100,11 +107,18 @@ async function recordProviderTelemetry({
   return chargeProviderCall({ ref: auditId, provider: aiOpts?.priceProvider ?? provider, model, usage, connection: aiOpts?.connectionRef ?? null })
 }
 
-// An attempt that was sent but got no usage back (timeout, dropped connection, 5xx) is
-// charged the feature's estimate: providers usually bill the tokens they generated.
-async function chargeUnansweredAttempt({ provider, model, unpaid }) {
-  if (unpaid && currentAIAction()?.route !== 'byok') return { stop: false }
-  return chargeProviderCall({ ref: 'attempt_' + Random.id(), provider, model, usage: null })
+// Billing policy (prod-wide): an attempt that failed after it was sent (a 5xx, a timeout, a dropped
+// connection, a cancelled hedge) is never charged to the person. What the provider may have billed for
+// it is recorded as absorbed cost (metering/record.mjs 'absorbed'): the usage its error body reported,
+// else the feature's estimate, since providers usually bill the tokens they generated. A 4xx was refused
+// before any work, so nothing is recorded for it unless its body reported usage.
+const billedUsage = (usage) => Boolean(usage && (usage.totalTokens || usage.inputTokens || usage.outputTokens || usage.providerCostUsd))
+const mayHaveBilled = (usage, responseStatus) => billedUsage(usage) || typeof responseStatus !== 'number' || responseStatus >= 500
+async function absorbFailedAttempt({ ref, aiOpts, provider, model, usage }) {
+  // a call on the person's own connection is theirs (recorded, never charged outside an own-key request)
+  if (aiOpts?.unpaid && currentAIAction()?.route !== 'byok') return { stop: false }
+  const billed = billedUsage(usage)
+  return chargeProviderCall({ ref, provider: aiOpts?.priceProvider ?? provider, model, usage: billed ? usage : null, connection: aiOpts?.connectionRef ?? null, absorbed: true })
 }
 
 // Who the request is for: the caller's explicit userId (agents, exec and HTTP actions run
@@ -241,9 +255,12 @@ async function requestFromProvider({ prompts, system, maxSize, userId: askedFor,
     const maxInfraRetries =
       aiOpts.infraRetries ?? Meteor.settings?.ai?.providerInfraRetries ?? INFRA_RETRY_LIMIT
     let attempt = 0
+    // the usage a failed attempt's error body reported (absorbFailedAttempt), if any
+    let errorUsage = null
 
     while (true) {
       attempt += 1
+      errorUsage = null
       // A request with a deadline (aiOpts.deadline, epoch ms) is not sent, retried or waited on
       // past it: whoever asked has stopped waiting.
       const left = aiOpts.deadline ? aiOpts.deadline - Date.now() : Infinity
@@ -270,6 +287,7 @@ async function requestFromProvider({ prompts, system, maxSize, userId: askedFor,
             if (!error.statusCode) throw error
             responseStatus = error.statusCode
             providerDetail = String(error.data?.error?.message || error.responseBody || '').slice(0, 500)
+            errorUsage = error.data?.usage ? normalizeProviderUsage(provider, error.data) : null
             response = { error: { message: 'Chat provider returned HTTP ' + responseStatus, code: error.data?.error?.code } }
           }
         } else {
@@ -278,11 +296,11 @@ async function requestFromProvider({ prompts, system, maxSize, userId: askedFor,
           response = localWorkshop && !fetchResponse.ok
             ? { error: { message: 'Workshop provider returned HTTP ' + responseStatus } }
             : await fetchResponse.json()
+          if (!fetchResponse.ok && response?.usage) errorUsage = normalizeProviderUsage(provider, response)
         }
       } catch (err) {
         if (aiOpts.signal?.aborted && !deadlineHit) {
-          await recordProviderTelemetry({ aiOpts, user, provider, model, status: 'cancelled', duration: Date.now() - requestStartedAt, errCount: errs, error: 'cancelled: the other call answered first' })
-          await chargeUnansweredAttempt({ provider, model, unpaid: aiOpts.unpaid })
+          await recordProviderTelemetry({ aiOpts, user, provider, model, status: 'cancelled', duration: Date.now() - requestStartedAt, errCount: errs, error: 'cancelled: the other call answered first', absorb: true })
           return { abort: true, abortMessage: 'The request was cancelled.', cancelled: true, fallbackBlocked: true, provider, model }
         }
         const timedOut = err.name === 'AbortError'
@@ -303,9 +321,11 @@ async function requestFromProvider({ prompts, system, maxSize, userId: askedFor,
             responseStatus === 408 ||
             responseStatus === 429 ||
             responseStatus >= 500)
-        const charged = await chargeUnansweredAttempt({ provider, model, unpaid: aiOpts.unpaid })
-        if (charged.stop) return { abort: true, abortMessage: charged.abortMessage, fallbackBlocked: true, provider, model }
         if (retryable) {
+          // each retried attempt has its own audit row, and its cost is absorbed before the next is sent
+          const absorbed = await recordProviderTelemetry({ aiOpts, user, provider, model, status: 'retried', duration: Date.now() - requestStartedAt,
+            responseStatus, errCount: errs, error: `${timedOut ? 'timeout' : 'network_error'}: ${message} (attempt ${attempt})`, absorb: true })
+          if (absorbed.stop) return { abort: true, abortMessage: absorbed.abortMessage, fallbackBlocked: true, provider, model }
           console.warn(
             `AI provider ${provider} attempt ${attempt}/${maxInfraRetries + 1} failed (${message}); retrying after backoff`
           )
@@ -327,6 +347,7 @@ async function requestFromProvider({ prompts, system, maxSize, userId: askedFor,
             attempt > 1
               ? `${message} (after ${attempt} attempts)`
               : message,
+          absorb: true,
         })
         return {
           abort: true,
@@ -349,11 +370,6 @@ async function requestFromProvider({ prompts, system, maxSize, userId: askedFor,
       if (!responseError) break
 
       const errorCode = responseError.code
-      // a 5xx (or no status) after the request went out may still have been billed
-      if (typeof responseStatus !== 'number' || responseStatus >= 500) {
-        const charged = await chargeUnansweredAttempt({ provider, model, unpaid: aiOpts.unpaid })
-        if (charged.stop) return { abort: true, abortMessage: charged.abortMessage, fallbackBlocked: true, provider, model }
-      }
       const errorMessage = chosenLabel
         ? `${chosenLabel} returned an error (HTTP ${responseStatus})`
         : localWorkshop
@@ -363,6 +379,11 @@ async function requestFromProvider({ prompts, system, maxSize, userId: askedFor,
         attempt <= maxInfraRetries &&
         isRetryableProviderFailure(responseStatus, errorMessage)
       ) {
+        // each retried attempt has its own audit row; a 5xx (or no status) may still have been billed, and that
+        // cost (or the usage its body reported) is absorbed before the next attempt is sent
+        const absorbed = await recordProviderTelemetry({ aiOpts, user, provider, model, status: 'retried', duration: Date.now() - requestStartedAt,
+          responseStatus, usage: errorUsage, errCount: errs, error: `provider_error: ${errorMessage} (attempt ${attempt})`, absorb: true })
+        if (absorbed.stop) return { abort: true, abortMessage: absorbed.abortMessage, fallbackBlocked: true, provider, model }
         console.warn(
           `AI provider ${provider} attempt ${attempt}/${maxInfraRetries + 1} got retryable ${responseStatus} (${errorMessage.slice(0, 120)}); retrying after backoff`
         )
@@ -386,11 +407,13 @@ async function requestFromProvider({ prompts, system, maxSize, userId: askedFor,
         status: 'provider_error',
         duration: Date.now() - requestStartedAt,
         responseStatus,
+        usage: errorUsage,
         errCount: errs,
         error:
           attempt > 1
             ? `${errorMessage} (after ${attempt} attempts)`
             : errorMessage,
+        absorb: true,
       })
 
       const refusedCapability = chosenLabel && responseStatus === 400 && (/tool|function/i.test(providerDetail) ? 'tools' : /image|vision|multimodal/i.test(providerDetail) ? 'vision' : null)
