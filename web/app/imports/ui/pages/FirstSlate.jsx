@@ -34,6 +34,7 @@ import ArrowBack from '@mui/icons-material/ArrowBack'
 import CONSTANTS from '../../api/common/constants'
 import createAnonymousUser from '../../api/client/createAnonymousUser'
 import { JOBS, STEP_TWO, STORAGE_KEY, asksStepTwo, buildingLine, firstSlatePlan, jobOf, startRecord, textRoute, validWith } from '../../api/common/first-slate.mjs'
+import { linkedWords } from '../../api/common/first-slate-route.mjs'
 import { initialPrompt, createSlateWithAIContent } from '../jotai/atoms'
 import SlateLoading from '../components/SlateLoading'
 import StartInterview from '../components/start/StartInterview'
@@ -116,7 +117,10 @@ export default function FirstSlate() {
   const talkNeedsAccount = !member && Meteor.settings.public?.metered !== true
   // the talk opened from the card is an entry of its own in history: its Back goes back to it, not to a second /new
   const pushedTalk = useRef(false)
-  const [text, setText] = useState('')
+  // A link that says what they want (?say=, from an answer engine or an agent) fills in their own words, ready
+  // for Make it: filled in only, never sent on load.
+  const [said] = useState(() => linkedWords(params.toString()))
+  const [text, setText] = useState(said)
   const [active, setActive] = useState(0)
   const [building, setBuilding] = useState(null)
   const [error, setError] = useState('')
@@ -319,7 +323,7 @@ export default function FirstSlate() {
       </Typography>
 
       <Box component="form" onSubmit={submitText} sx={{ display: 'flex', gap: space.tight, alignItems: 'flex-end', mt: space.section, mb: space.block, flexWrap: { xs: 'wrap', sm: 'nowrap' } }}>
-        <TextField id={textId} label="Or say it in your own words" value={text} onChange={event => setText(event.target.value)} fullWidth multiline maxRows={4}
+        <TextField id={textId} label="Or say it in your own words" value={text} autoFocus={Boolean(said)} onChange={event => setText(event.target.value)} fullWidth multiline maxRows={4}
           placeholder="e.g. Plan a launch for day 20: Design 4 days, Build 8 days after Design, QA 3 days after Build"
           onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) submitText(event) }}
           slotProps={{ htmlInput: { enterKeyHint: 'go', maxLength: 1200, 'data-first-text': '' } }}
