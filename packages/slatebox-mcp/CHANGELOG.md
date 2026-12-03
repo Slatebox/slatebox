@@ -13,6 +13,12 @@ release's highlights.
 
 ## [Unreleased]
 
+## [0.6.14] - 2026-12-03
+
+### Fixed
+
+- **create_slate:** draw flowcharts in layers through the Mermaid layout, decisions as labeled diamonds, named by a title row ([86fa9869](https://github.com/Slatebox/slatebox/commit/86fa986978f17de89297e004efdc854b1ddbfa7c))
+
 ## [0.6.13] - 2026-12-03
 
 No user-facing changes are recorded in Conventional Commits for this release.
@@ -323,7 +329,8 @@ First npm release of `slatebox-mcp`: read, add, update, delete, connect and arra
 authenticated Slatebox API (see 1.3.21 in the [app changelog](../../CHANGELOG.md)). It was published
 from history that predates the public repository, so it is not tagged here.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.6.13...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.6.14...HEAD
+[0.6.14]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.6.13...slatebox-mcp%400.6.14
 [0.6.13]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.6.12...slatebox-mcp%400.6.13
 [0.6.12]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.6.11...slatebox-mcp%400.6.12
 [0.6.11]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.6.10...slatebox-mcp%400.6.11
