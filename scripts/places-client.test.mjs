@@ -250,7 +250,7 @@ test('an own-account action that is not the one-click save shows its card here f
 test('Connect rows: "Connect Gamma", what it would offer, its Integrations page in a new tab, and dismissed for good in this browser', () => {
   const c = readEntry({ ...gamma, state: 'connect', cardId: 'gamma', system: 'Gamma' })
   assert.equal(rowLabel(c), 'Connect Gamma')
-  assert.equal(rowHint(c), 'Not connected yet: Make a Gamma version')
+  assert.equal(rowHint(c), 'Not connected yet')
   assert.equal(rowLabel(readEntry(gamma)), 'Make a Gamma version')
   assert.equal(connectHref(c), '/integrations?tab=connected&open=gamma')
   assert.equal(connectHref(readEntry({ ...drive, state: 'connect' })), '/integrations?tab=connected&open=google', 'the Drive card is the Google tile')

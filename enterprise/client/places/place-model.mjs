@@ -93,7 +93,7 @@ export const rowLabel = (entry) => (entry.state === 'connect' ? `Connect ${entry
 
 /** The small grey words under a row: what it costs, else the server's hint, else what it needs first. */
 export function rowHint(entry) {
-  if (entry.state === 'connect') return entry.system ? `Not connected yet: ${entry.label}` : 'Not connected yet'
+  if (entry.state === 'connect') return 'Not connected yet'
   if (entry.state === 'needs-see' || entry.state === 'invite') return entry.cost || 'Asks what it may see first'
   return entry.cost || entry.hint || ''
 }
@@ -114,7 +114,8 @@ export function cardLines(entry, card = null) {
   const preview = card?.preview || {}
   const lines = []
   const sends = entry.sends || (preview.body ? `The text of this slate as it reads now (${preview.body.length.toLocaleString('en-US')} characters).` : '')
-  if (sends) lines.push({ key: 'sends', label: 'Sends', text: sends + (preview.title ? ` Title: "${text(preview.title, 120)}"` : '') })
+  const sentence = sends && !/[.!?]$/.test(sends) ? `${sends}.` : sends
+  if (sends) lines.push({ key: 'sends', label: 'Sends', text: sentence + (preview.title ? ` Title: "${text(preview.title, 120)}"` : '') })
   if (entry.cost) lines.push({ key: 'cost', label: 'Cost', text: entry.cost })
   lines.push({ key: 'lands', label: 'Lands', text: landsWords(entry) })
   return lines

@@ -145,14 +145,16 @@ export default function PlaceEntries({ place, variant = 'items', shareId, select
             const format = formats[entry.id] ?? choices[0]
             const hint = rowHint(entry)
             return (
-              <Box key={entry.id} data-place-row={entry.id} data-place-state={entry.state} sx={{ display: 'flex', gap: 1, alignItems: 'stretch' }}>
-                <Button variant="outlined" color="secondary" size="small" fullWidth title={hint || undefined}
-                  sx={{ justifyContent: 'flex-start', textAlign: 'left', minWidth: 0, gap: 1, py: 0.5 }}
+              <Box key={entry.id} data-place-row={entry.id} data-place-state={entry.state} sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, alignItems: 'stretch', minWidth: 0 }}>
+                {/* The row keeps to the card: long words are cut short (the whole of them in its title), and the
+                    format choice moves under the row when it does not fit beside it. */}
+                <Button variant="outlined" color="secondary" size="small" title={hint || undefined}
+                  sx={{ justifyContent: 'flex-start', textAlign: 'left', minWidth: 0, flex: '1 1 150px', overflow: 'hidden', gap: 1, py: 0.5 }}
                   onClick={(e) => pick(entry, e.currentTarget, format)} data-place-pick="">
                   <IntegrationLogo card={entry.icon} decorative size={22} mark={14} radius="6px" />
-                  <Box component="span" sx={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', flex: choices.length > 1 ? 1 : '0 1 auto' }}>{rowLabel(entry)}</Box>
+                  <Box component="span" sx={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', flex: choices.length > 1 ? 1 : '0 0 auto', maxWidth: '100%' }}>{rowLabel(entry)}</Box>
                   {choices.length <= 1 && hint && (
-                    <Typography component="span" variant="caption" color="text.secondary" sx={{ ml: 'auto', pl: 1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', fontWeight: 400 }}>{hint}</Typography>
+                    <Typography component="span" variant="caption" color="text.secondary" sx={{ ml: 'auto', pl: 1, minWidth: 0, flexShrink: 1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', fontWeight: 400 }}>{hint}</Typography>
                   )}
                 </Button>
                 {entry.state === 'connect' && (
