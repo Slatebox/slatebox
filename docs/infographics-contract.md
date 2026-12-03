@@ -122,13 +122,13 @@ Owner decisions (2026-12-02):
   - Chrome kinds: title, callout, legend, footer, hero.
   - `hero.data`: `{ concept, sceneId?, mode: vector|raster|none }`. vector is a kit scene or
     agent SVG spot art; raster is the optional image hero (§5.3).
-- **Variants:** up to 3 `{ themeId, layout, why? }`. Missing ones are filled from
+- **Variants:** up to 3 `{ styleId, layout, why? }`. Missing ones are filled from
   `DEFAULT_VARIANT_THEMES` (editorial, bold-navy, friendly) and `LAYOUTS` (stack, bands, grid,
   road).
 
 ### 2.3 The slate's record (`RECORD_SCHEMA`, slate key `infographic`)
 
-`{ v: 1, content, themeId, layout, seed, frame: { preset, box, noteId? }, sections: { [id]: { groupId, box, manual?, offset? } }, hero?: { noteId, mode, accent, model, madeAt, regenerations }, prompts?[] }`
+`{ v: 1, content, styleId, layout, seed, frame: { preset, box, noteId? }, sections: { [id]: { groupId, box, manual?, offset? } }, hero?: { noteId, mode, accent, model, madeAt, regenerations }, prompts?[] }`
 
 - Stored with `update_slate { infographic }`. The engine stores it and never reads it.
 - At most `RECORD_MAX_CHARS` (200,000 characters).
@@ -161,7 +161,7 @@ and `value`) through `model.writeBack`; the section then recompiles.
   - segmented widths sum to the track;
   - funnel stages ordered and proportional when they are shares;
   - timeline spacing either even or by date, as declared.
-- **Compiler** (`compile.mjs`): content + `{ themeId, layout, frame, origin, seed, fixes }` →
+- **Compiler** (`compile.mjs`): content + `{ styleId, layout, frame, origin, seed, fixes }` →
   `{ operations, record, boxes, problems }`.
   - Deterministic.
   - Ports the bake-off generators (gen-b.py, gen-c.py) and follows the dressPlan pattern.
@@ -172,9 +172,9 @@ and `value`) through `model.writeBack`; the section then recompiles.
 - **Fix vocabulary** from AppC's check loop: shrinkText, reflow, swapLayout, dropMinor, growHero,
   moreSpace, each per section with an optional amount.
 
-## 4. Themes, kit and icons (AppB: A2, A3)
+## 4. Styles, kit and icons (AppB: A2, A3)
 
-**Themes**
+**Styles**
 - `THEME_SCHEMA`: type scale (display, h2, kicker, item, body, caption, stat; each with family,
   size, weight, tracking, lineHeight, case, numeric), colors (paper, ink, inkMuted, anchor,
   onAnchor, 2-4 accents, neutrals, 3-8 series), card (radius, elevation e0-e4, fill, border),
@@ -431,3 +431,6 @@ fact-check the Miro piece before any public use.
 ## 11. Change log
 
 - 2026-12-02 architect: contract, names, schemas, stubs, actions seam, contract test.
+- 2026-12-03 AppD, per the coordinator's decision (no-themes guard stays): the record's and
+  variants' `themeId` is `styleId`; headings say Styles. Constant and module names
+  (THEME_IDS, THEME_FONTS, themes.mjs, themeById) are left for the integrator to rename.

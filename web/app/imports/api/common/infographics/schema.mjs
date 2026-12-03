@@ -133,7 +133,7 @@ export const CONTENT_SCHEMA = object({
   facts: list(FACT_SCHEMA, 40),
   sections: list(SECTION_SCHEMA, 12, 1),
   /** Up to three variant intents; the compiler fills any missing with DEFAULT_VARIANT_THEMES. */
-  variants: list(object({ themeId: { type: 'string', enum: THEME_IDS }, layout: { type: 'string', enum: LAYOUTS }, why: text(120) }, ['themeId', 'layout']), 3),
+  variants: list(object({ styleId: { type: 'string', enum: THEME_IDS }, layout: { type: 'string', enum: LAYOUTS }, why: text(120) }, ['styleId', 'layout']), 3),
   /** BCP 47, e.g. en-US (the a11y export and the hero prompt's language). */
   lang: text(16),
 }, ['v', 'title', 'keyMessage', 'facts', 'sections'])
@@ -145,7 +145,7 @@ const BOX = object({ x: { type: 'number' }, y: { type: 'number' }, w: { type: 'n
 export const RECORD_SCHEMA = object({
   v: { type: 'integer', minimum: 1, maximum: 1 },
   content: CONTENT_SCHEMA,
-  themeId: { type: 'string', enum: THEME_IDS },
+  styleId: { type: 'string', enum: THEME_IDS },
   layout: { type: 'string', enum: LAYOUTS },
   /** The variant seed, so a recompile places the same way. */
   seed: { type: 'integer', minimum: 0, maximum: 2147483647 },
@@ -164,7 +164,7 @@ export const RECORD_SCHEMA = object({
   }, ['mode']),
   /** The prompt versions the content was planned with (promptRef), for the audit trail. */
   prompts: list(text(120), 8),
-}, ['v', 'content', 'themeId', 'layout', 'frame', 'sections'])
+}, ['v', 'content', 'styleId', 'layout', 'frame', 'sections'])
 
 // ─── Theme ───────────────────────────────────────────────────────────
 

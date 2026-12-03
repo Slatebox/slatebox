@@ -45,7 +45,7 @@ export const FRAME_PRESETS = Object.freeze({
 export const FRAME_IDS = Object.freeze(Object.keys(FRAME_PRESETS))
 export const DEFAULT_FRAME = 'portrait'
 
-// ─── Themes (A2) ─────────────────────────────────────────────────────
+// ─── Styles (A2) ─────────────────────────────────────────────────────
 
 /** The MVP themes, in picker order. themes.mjs (AppB) defines each by the theme schema. */
 export const THEME_IDS = Object.freeze(['editorial', 'bold-navy', 'friendly', 'civic-serif'])
