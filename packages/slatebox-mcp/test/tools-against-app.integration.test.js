@@ -1024,7 +1024,7 @@ return slatebox.library.saveDraft({ shareId, title: "Probe triage", summary: "So
 
   // Infographics: the looks; a plan from pasted text (the stand-in model: a fact sheet, then the plan; three looks);
   // a preview of it on the slate places nothing; reading, changing, a hero picture and an export of a slate that holds
-  // no infographic are refused with the reason (changes as previews, so the gate asks no one first; an agent's Keep and the rest: scripts/infographic-actions.test.mjs).
+  // no infographic are refused with the reason (the change as a preview and the hero as a proposal, so the gate asks no one first; an agent's Keep and the rest: scripts/infographic-actions.test.mjs).
   const looks = await ok(`return slatebox.infographics.themes({})`);
   assert.ok(looks.themes.length >= 4 && looks.kinds.data.includes("funnel"));
   const igPlan = await ok(`return slatebox.infographics.plan({ brief: "Remote work in 2026", text: "In 2026, 52% of US workers were on a hybrid schedule." })`);
@@ -1037,7 +1037,7 @@ return slatebox.library.saveDraft({ shareId, title: "Probe triage", summary: "So
   for (const [code, status, problem] of [
     [`slatebox.infographics.get({ shareId: "canvas" })`, 404, "no_infographic"],
     [`slatebox.infographics.update({ shareId: "canvas", title: "Remote work", mode: "preview" })`, 404, "no_infographic"],
-    [`slatebox.infographics.hero({ shareId: "canvas", mode: "preview" })`, 404, "no_infographic"],
+    [`slatebox.infographics.hero({ shareId: "canvas", mode: "propose" })`, 404, "no_infographic"],
     [`slatebox.infographics.export({ shareId: "canvas", format: "svg" })`, 422, "not_an_infographic"],
   ]) {
     const refused = await exec(`return ${code}`);
