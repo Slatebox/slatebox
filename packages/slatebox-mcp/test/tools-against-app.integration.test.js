@@ -242,7 +242,7 @@ async function instance(t) {
     infographics: (() => {
       const kept = new Map();
       const model = scriptedModel([
-        toolCall("record_facts", { facts: [{ id: "f1", text: "Hybrid share", value: 52, unit: "%", display: "52%", source: "s1", quote: "52% of US workers were on a hybrid schedule" }] }),
+        toolCall("record_facts", { facts: [{ id: "f1", text: "Hybrid share", value: 52, unit: "%", display: "52%", source: "s2", quote: "52% of US workers were on a hybrid schedule" }] }),
         toolCall("plan_infographic", { title: "Remote work in 2026", keyMessage: "Most US workers now mix office and home.",
           sections: [{ id: "stats", kind: "stat", heading: "Where people work", data: { items: [{ label: "Hybrid", value: { fact: "f1" } }] } }, { id: "foot", kind: "footer", data: { sources: true } }] }),
       ]);
@@ -1024,6 +1024,7 @@ return slatebox.library.saveDraft({ shareId, title: "Probe triage", summary: "So
   assert.ok(looks.themes.length >= 4 && looks.kinds.data.includes("funnel"));
   const igPlan = await ok(`return slatebox.infographics.plan({ brief: "Remote work in 2026", text: "In 2026, 52% of US workers were on a hybrid schedule." })`);
   assert.deepEqual([typeof igPlan.planId, igPlan.variants.length, igPlan.factSheet.facts.length], ["string", 3, 1]);
+  assert.deepEqual(igPlan.unsourced, [], "the number is quoted from the pasted text (source s2: the text; s1 is the brief)");
   const igPreview = await ok(`return slatebox.infographics.create({ planId: ${JSON.stringify(igPlan.planId)}, shareId: "canvas", mode: "preview" })`);
   assert.equal(igPreview.outcome, "preview");
   assert.ok(igPreview.operations.some((op) => op.kind === "update_slate"));
