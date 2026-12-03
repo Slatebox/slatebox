@@ -31,7 +31,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **whiteboard photos come in as sticky notes:** a photo of a whiteboard, wall or flip chart (from
   Ask Slatebox, the + menu's import, a new slate, the phone, or the MCP tool, exec and the API) is
   drawn with every note as the + menu's Sticky Note: one size, as big as the photo drew them (larger
-  when their columns have room), words centered, the post-it shadow, in the vivid sticky color the
+  when their columns have room), words centered and as large as a marker writes them (about a sixth
+  of the sticky), the post-it shadow, in the vivid sticky color the
   photo shows (yellow, orange, pink, purple, blue or green; yellow when it is not clear). Arrows stay
   lines with their words, going around a note in their way; the columns and areas drawn around notes
   stay frames with their heading large at the top; the board's title and headings written on it are

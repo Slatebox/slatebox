@@ -154,19 +154,25 @@ test('one size for every sticky of a picture: square, from 180 up to fit the wor
   assert.equal(stickySideFor(['word '.repeat(40)], 200), stickySide('word '.repeat(40)), 'the words win when they need more')
 })
 
-test('the words on a board\'s stickies: a tenth of the side (18 to 28), smaller until every sticky\'s words fit', () => {
-  assert.equal(stickyFontFor(['Ship it'], 180), 18)
-  assert.equal(stickyFontFor(['Ship it'], 260), 26)
-  assert.equal(stickyFontFor(['Ship it'], 320), 28)
+test('the words on a board\'s stickies: about a sixth of the side as a marker writes them (18 to 48), smaller until every sticky\'s words fit', () => {
+  assert.equal(stickyFontFor(['Ship it'], 180), 27)
+  assert.equal(stickyFontFor(['Ship it'], 260), 39)
+  assert.equal(stickyFontFor(['Ship it'], 320), 48)
+  assert.equal(STICKY_SIZE.maxFontSize, 48)
   const long = 'Quarantine every flaky end-to-end test by Friday and tell the team'
   const side = stickySideFor([long])
   const size = stickyFontFor([long], side)
   assert.ok(stickyFits(long, side, size) || size === STICKY_SIZE.fontSize)
-  assert.ok(!stickyFits(long, side, size + 1) || size === Math.min(STICKY_SIZE.maxFontSize, Math.round(side / 10)))
-  // The heading and the title written on the board, sized from the stickies: the title clearly the larger.
-  assert.equal(headingSize(260), 42)
-  assert.equal(titleSize(260), 62)
-  assert.ok(titleSize(180) >= headingSize(180) * 1.4 && headingSize(180) > stickyFontFor(['a'], 180))
+  assert.ok(!stickyFits(long, side, size + 1) || size === Math.min(STICKY_SIZE.maxFontSize, Math.round(side * STICKY_SIZE.words)))
+  // The heading and the title written on the board, sized from the stickies as a photo shows them (a heading about a
+  // quarter of a sticky's side, the title a third): the title clearly the larger, a heading clearly larger than a
+  // sticky's words, at every sticky size.
+  assert.equal(headingSize(260), 60)
+  assert.equal(titleSize(260), 86)
+  for (let s = STICKY_SIZE.min; s <= STICKY_SIZE.max; s += STICKY_SIZE.step) {
+    assert.ok(titleSize(s) >= headingSize(s) * 1.4, `${s}: title over heading`)
+    assert.ok(headingSize(s) >= stickyFontFor(['a'], s) * 1.5, `${s}: heading over a sticky's words`)
+  }
   assert.deepEqual(labelBox('Sprint 14 retro', 62), { width: Math.ceil(15 * 62 * 0.62) + 32, height: Math.round(62 * 1.35) + 16 })
 })
 
@@ -243,7 +249,9 @@ test('the whiteboard photo fixture: every note a sticky in the photo\'s colors, 
   // As big as the photo drew them (110 on its 1000 grid, 220 on the slate) or bigger: 260, as the columns have room for.
   const side = stickies[0].width
   assert.equal(side, 260)
-  assert.equal(stickies[0].fontSize, 26)
+  // Its words as big as a marker writes on a sticky (on the photo about a sixth of its side), as the longest allows.
+  assert.equal(stickies[0].fontSize, 34)
+  assert.ok(stickies[0].fontSize >= side / 8, `${stickies[0].fontSize}px words on a ${side} sticky`)
   for (let i = 0; i < stickies.length; i += 1) for (let j = i + 1; j < stickies.length; j += 1) assert.ok(!overlaps(stickies[i], stickies[j]), `${stickies[i].text} / ${stickies[j].text}`)
   // The photo's colors, mapped to the palette (a2 had only a hex fill: yellow).
   const color = (text) => notes.get(text).backgroundColor

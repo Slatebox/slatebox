@@ -44,16 +44,18 @@ export const PICTURE_SOURCES = Object.freeze(['whiteboard', 'diagram', 'document
 
 /**
  * The sticky note's size and words: square paper, one size for every sticky of a picture (from min to max in steps),
- * words centered at fontSize, larger (up to maxFontSize, a tenth of the side) on a larger sticky when they fit.
+ * words centered at fontSize at least, larger on a larger sticky (words of the side, as a marker writes on a
+ * real sticky: about a sixth of it, up to maxFontSize) when they fit.
  */
-export const STICKY_SIZE = Object.freeze({ min: 180, max: 320, step: 20, fontSize: 18, maxFontSize: 28, gap: 24 })
+export const STICKY_SIZE = Object.freeze({ min: 180, max: 320, step: 20, fontSize: 18, maxFontSize: 48, words: 0.15, gap: 24 })
 export const STICKY_SHAPE = MENU_STICKY.vectorPath
 
 /**
- * The words written on the board, sized from its stickies' side: a heading (a column's or an area's) about a sixth of
- * it, the board's title about a quarter, so a 220 sticky has 35px headings and a 53px title.
+ * The words written on the board, sized from its stickies' side as a photo of one shows them: a heading (a column's
+ * or an area's) about a quarter of it, the board's title about a third, so a 220 sticky has 51px headings and a 73px
+ * title (its words 33px).
  */
-export const HEADING_SCALE = Object.freeze({ heading: 0.16, title: 0.24 })
+export const HEADING_SCALE = Object.freeze({ heading: 0.23, title: 0.33 })
 export const headingSize = (side) => Math.round(side * HEADING_SCALE.heading)
 export const titleSize = (side) => Math.round(side * HEADING_SCALE.title)
 
@@ -153,9 +155,9 @@ export function stickySideFor(texts, drawn = 0) {
   return Math.min(STICKY_SIZE.max, Math.max(STICKY_SIZE.min, asDrawn, ...texts.map(stickySide)))
 }
 
-/** The words' size on stickies of this side: a tenth of it (18 to 28), smaller until every sticky's words fit. */
+/** The words' size on stickies of this side: words of it (18 to 48), smaller until every sticky's words fit. */
 export function stickyFontFor(texts, side) {
-  const largest = Math.min(STICKY_SIZE.maxFontSize, Math.max(STICKY_SIZE.fontSize, Math.round(side / 10)))
+  const largest = Math.min(STICKY_SIZE.maxFontSize, Math.max(STICKY_SIZE.fontSize, Math.round(side * STICKY_SIZE.words)))
   const sizes = Array.from({ length: largest - STICKY_SIZE.fontSize + 1 }, (_, k) => largest - k)
   return sizes.find((size) => texts.every((t) => stickyFits(t, side, size))) ?? STICKY_SIZE.fontSize
 }
