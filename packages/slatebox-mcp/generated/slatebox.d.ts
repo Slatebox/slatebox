@@ -1364,7 +1364,7 @@ declare namespace slatebox.ideas {
 }
 
 declare namespace slatebox.infographics {
-  /** Make an infographic. Make an infographic as real notes: from a plan (planId from infographics.plan and the variant picked: v1, v2 or v3), from content you planned (content), or in one step from a brief, text, urls or a slate's notes (one agent request; the first look unless variant names another). themeId, layout and frame change the look. On shareId it is placed beside what the slate holds as your edit (an agent's edit is a suggestion people keep or discard; mode propose makes a person's one too); without shareId it is a new private slate. Every number comes from the fact sheet; numbers no source holds are refused (409 needs_approval) until the person says yes: pass their ids as approve. mode preview places nothing. @scope slates:write @modes save|preview @openWorld */
+  /** Make an infographic. Make an infographic as real notes: from a plan (planId from infographics.plan and the variant picked: v1, v2 or v3), from content you planned (content), or in one step from a brief, text, urls or a slate's notes (one agent request; the first look unless variant names another). styleId, layout and frame change the look. On shareId it is placed beside what the slate holds as your edit (an agent's edit is a suggestion people keep or discard; mode propose makes a person's one too); without shareId it is a new private slate. Every number comes from the fact sheet; numbers no source holds are refused (409 needs_approval) until the person says yes: pass their ids as approve. mode preview places nothing. @scope slates:write @modes save|preview @openWorld */
   function create(input: {
     /** A plan from infographics.plan (kept 30 minutes). (1–64 characters) */
     planId?: string;
@@ -1417,7 +1417,7 @@ declare namespace slatebox.infographics {
       }>;
       /** (0–3 items) */
       variants?: Array<{
-        themeId: "editorial" | "bold-navy" | "friendly" | "civic-serif";
+        styleId: "editorial" | "bold-navy" | "friendly" | "civic-serif";
         layout: "stack" | "bands" | "grid" | "road";
         /** (1–120 characters) */
         why?: string;
@@ -1435,7 +1435,7 @@ declare namespace slatebox.infographics {
     noteIds?: string[];
     /** With shareId and no noteIds: make it from every note on the slate. */
     fromSlate?: boolean;
-    themeId?: "editorial" | "bold-navy" | "friendly" | "civic-serif";
+    styleId?: "editorial" | "bold-navy" | "friendly" | "civic-serif";
     layout?: "stack" | "bands" | "grid" | "road";
     /** The page: portrait, wide, a4, story (portrait 1080 x 1350 by default). */
     frame?: "portrait" | "wide" | "a4" | "story";
@@ -1460,7 +1460,7 @@ declare namespace slatebox.infographics {
     title?: string;
     variant?: {
       variantId?: string;
-      themeId?: string;
+      styleId?: string;
       layout?: string;
       frame?: string;
       [key: string]: unknown;
@@ -1490,7 +1490,7 @@ declare namespace slatebox.infographics {
     shareId: string;
     title: string;
     keyMessage?: string;
-    themeId?: string;
+    styleId?: string;
     layout?: string;
     frame?: Record<string, unknown>;
     content: Record<string, unknown>;
@@ -1602,7 +1602,7 @@ declare namespace slatebox.infographics {
     }>;
     variants: Array<{
       variantId?: string;
-      themeId?: string;
+      styleId?: string;
       layout?: string;
       why?: string;
       notes?: number;
@@ -1645,7 +1645,7 @@ declare namespace slatebox.infographics {
 }
 
 declare namespace slatebox.infographics {
-  /** Change an infographic. Change a slate's infographic as data: replace, add, remove or reorder sections (each { id, kind, heading?, data }, numbers as { fact } references), change the title or key message, pick another themeId, layout or frame, or say it in words (instructions; one agent request). Only what changed is drawn again, and notes moved by hand keep their place. newFacts adds numbers the person gave. On a slate an agent's change is a suggestion people keep or discard. Numbers no source holds need the person's yes (approve). @scope slates:write @modes save|preview @openWorld */
+  /** Change an infographic. Change a slate's infographic as data: replace, add, remove or reorder sections (each { id, kind, heading?, data }, numbers as { fact } references), change the title or key message, pick another styleId, layout or frame, or say it in words (instructions; one agent request). Only what changed is drawn again, and notes moved by hand keep their place. newFacts adds numbers the person gave. On a slate an agent's change is a suggestion people keep or discard. Numbers no source holds need the person's yes (approve). @scope slates:write @modes save|preview @openWorld */
   function update(input: {
     /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */
     shareId: string;
@@ -1679,7 +1679,7 @@ declare namespace slatebox.infographics {
     kicker?: string;
     /** (at most 200 characters) */
     keyMessage?: string;
-    themeId?: "editorial" | "bold-navy" | "friendly" | "civic-serif";
+    styleId?: "editorial" | "bold-navy" | "friendly" | "civic-serif";
     layout?: "stack" | "bands" | "grid" | "road";
     frame?: "portrait" | "wide" | "a4" | "story";
     /** Numbers the person gave, each with their words as quote. (at most 8 items) */
@@ -1740,7 +1740,7 @@ declare namespace slatebox.infographics {
       }>;
       /** (0–3 items) */
       variants?: Array<{
-        themeId: "editorial" | "bold-navy" | "friendly" | "civic-serif";
+        styleId: "editorial" | "bold-navy" | "friendly" | "civic-serif";
         layout: "stack" | "bands" | "grid" | "road";
         /** (1–120 characters) */
         why?: string;

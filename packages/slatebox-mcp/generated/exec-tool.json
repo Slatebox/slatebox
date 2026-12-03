@@ -1720,7 +1720,7 @@
     {
       "name": "create_infographic",
       "title": "Make an infographic on a slate",
-      "description": "Land an infographic as editable notes: a planned look (planId, variant), your own content, or in one step from a brief, text, pages or notes. On a slate it is a suggestion people keep or discard; without shareId a new private slate. Unsourced numbers need the person's yes (approve).\n\nMake an infographic. Make an infographic as real notes: from a plan (planId from infographics.plan and the variant picked: v1, v2 or v3), from content you planned (content), or in one step from a brief, text, urls or a slate's notes (one agent request; the first look unless variant names another). themeId, layout and frame change the look. On shareId it is placed beside what the slate holds as your edit (an agent's edit is a suggestion people keep or discard; mode propose makes a person's one too); without shareId it is a new private slate. Every number comes from the fact sheet; numbers no source holds are refused (409 needs_approval) until the person says yes: pass their ids as approve. mode preview places nothing.",
+      "description": "Land an infographic as editable notes: a planned look (planId, variant), your own content, or in one step from a brief, text, pages or notes. On a slate it is a suggestion people keep or discard; without shareId a new private slate. Unsourced numbers need the person's yes (approve).\n\nMake an infographic. Make an infographic as real notes: from a plan (planId from infographics.plan and the variant picked: v1, v2 or v3), from content you planned (content), or in one step from a brief, text, urls or a slate's notes (one agent request; the first look unless variant names another). styleId, layout and frame change the look. On shareId it is placed beside what the slate holds as your edit (an agent's edit is a suggestion people keep or discard; mode propose makes a person's one too); without shareId it is a new private slate. Every number comes from the fact sheet; numbers no source holds are refused (409 needs_approval) until the person says yes: pass their ids as approve. mode preview places nothing.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -1918,7 +1918,7 @@
                 "items": {
                   "type": "object",
                   "properties": {
-                    "themeId": {
+                    "styleId": {
                       "type": "string",
                       "enum": [
                         "editorial",
@@ -1943,7 +1943,7 @@
                     }
                   },
                   "required": [
-                    "themeId",
+                    "styleId",
                     "layout"
                   ],
                   "additionalProperties": false
@@ -2004,7 +2004,7 @@
             "type": "boolean",
             "description": "With shareId and no noteIds: make it from every note on the slate."
           },
-          "themeId": {
+          "styleId": {
             "type": "string",
             "enum": [
               "editorial",
@@ -2277,7 +2277,7 @@
     {
       "name": "update_infographic",
       "title": "Change an infographic",
-      "description": "Change a slate's infographic as data (sections, words, theme, layout, frame) or in the person's words; only what changed is drawn again, as a suggestion people keep or discard.\n\nChange an infographic. Change a slate's infographic as data: replace, add, remove or reorder sections (each { id, kind, heading?, data }, numbers as { fact } references), change the title or key message, pick another themeId, layout or frame, or say it in words (instructions; one agent request). Only what changed is drawn again, and notes moved by hand keep their place. newFacts adds numbers the person gave. On a slate an agent's change is a suggestion people keep or discard. Numbers no source holds need the person's yes (approve).",
+      "description": "Change a slate's infographic as data (sections, words, theme, layout, frame) or in the person's words; only what changed is drawn again, as a suggestion people keep or discard.\n\nChange an infographic. Change a slate's infographic as data: replace, add, remove or reorder sections (each { id, kind, heading?, data }, numbers as { fact } references), change the title or key message, pick another styleId, layout or frame, or say it in words (instructions; one agent request). Only what changed is drawn again, and notes moved by hand keep their place. newFacts adds numbers the person gave. On a slate an agent's change is a suggestion people keep or discard. Numbers no source holds need the person's yes (approve).",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -2430,7 +2430,7 @@
             "type": "string",
             "maxLength": 200
           },
-          "themeId": {
+          "styleId": {
             "type": "string",
             "enum": [
               "editorial",
@@ -2673,7 +2673,7 @@
                 "items": {
                   "type": "object",
                   "properties": {
-                    "themeId": {
+                    "styleId": {
                       "type": "string",
                       "enum": [
                         "editorial",
@@ -2698,7 +2698,7 @@
                     }
                   },
                   "required": [
-                    "themeId",
+                    "styleId",
                     "layout"
                   ],
                   "additionalProperties": false

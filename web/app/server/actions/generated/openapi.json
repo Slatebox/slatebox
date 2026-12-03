@@ -6404,7 +6404,7 @@
       "post": {
         "operationId": "createInfographic",
         "summary": "Make an infographic",
-        "description": "Make an infographic as real notes: from a plan (planId from infographics.plan and the variant picked: v1, v2 or v3), from content you planned (content), or in one step from a brief, text, urls or a slate's notes (one agent request; the first look unless variant names another). themeId, layout and frame change the look. On shareId it is placed beside what the slate holds as your edit (an agent's edit is a suggestion people keep or discard; mode propose makes a person's one too); without shareId it is a new private slate. Every number comes from the fact sheet; numbers no source holds are refused (409 needs_approval) until the person says yes: pass their ids as approve. mode preview places nothing.",
+        "description": "Make an infographic as real notes: from a plan (planId from infographics.plan and the variant picked: v1, v2 or v3), from content you planned (content), or in one step from a brief, text, urls or a slate's notes (one agent request; the first look unless variant names another). styleId, layout and frame change the look. On shareId it is placed beside what the slate holds as your edit (an agent's edit is a suggestion people keep or discard; mode propose makes a person's one too); without shareId it is a new private slate. Every number comes from the fact sheet; numbers no source holds are refused (409 needs_approval) until the person says yes: pass their ids as approve. mode preview places nothing.",
         "x-required-scope": "slates:write",
         "x-slatebox": {
           "action": "infographics.create",
@@ -6651,7 +6651,7 @@
                         "items": {
                           "type": "object",
                           "properties": {
-                            "themeId": {
+                            "styleId": {
                               "type": "string",
                               "enum": [
                                 "editorial",
@@ -6676,7 +6676,7 @@
                             }
                           },
                           "required": [
-                            "themeId",
+                            "styleId",
                             "layout"
                           ],
                           "additionalProperties": false
@@ -6737,7 +6737,7 @@
                     "type": "boolean",
                     "description": "With shareId and no noteIds: make it from every note on the slate."
                   },
-                  "themeId": {
+                  "styleId": {
                     "type": "string",
                     "enum": [
                       "editorial",
@@ -6862,7 +6862,7 @@
                         "variantId": {
                           "type": "string"
                         },
-                        "themeId": {
+                        "styleId": {
                           "type": "string"
                         },
                         "layout": {
@@ -6973,7 +6973,7 @@
                         "variantId": {
                           "type": "string"
                         },
-                        "themeId": {
+                        "styleId": {
                           "type": "string"
                         },
                         "layout": {
@@ -7345,7 +7345,7 @@
                           "variantId": {
                             "type": "string"
                           },
-                          "themeId": {
+                          "styleId": {
                             "type": "string"
                           },
                           "layout": {
@@ -7583,7 +7583,7 @@
                           "variantId": {
                             "type": "string"
                           },
-                          "themeId": {
+                          "styleId": {
                             "type": "string"
                           },
                           "layout": {
@@ -24403,7 +24403,7 @@
                     "keyMessage": {
                       "type": "string"
                     },
-                    "themeId": {
+                    "styleId": {
                       "type": "string"
                     },
                     "layout": {
@@ -24466,7 +24466,7 @@
       "patch": {
         "operationId": "updateInfographic",
         "summary": "Change an infographic",
-        "description": "Change a slate's infographic as data: replace, add, remove or reorder sections (each { id, kind, heading?, data }, numbers as { fact } references), change the title or key message, pick another themeId, layout or frame, or say it in words (instructions; one agent request). Only what changed is drawn again, and notes moved by hand keep their place. newFacts adds numbers the person gave. On a slate an agent's change is a suggestion people keep or discard. Numbers no source holds need the person's yes (approve).",
+        "description": "Change a slate's infographic as data: replace, add, remove or reorder sections (each { id, kind, heading?, data }, numbers as { fact } references), change the title or key message, pick another styleId, layout or frame, or say it in words (instructions; one agent request). Only what changed is drawn again, and notes moved by hand keep their place. newFacts adds numbers the person gave. On a slate an agent's change is a suggestion people keep or discard. Numbers no source holds need the person's yes (approve).",
         "x-required-scope": "slates:write",
         "x-slatebox": {
           "action": "infographics.update",
@@ -24673,7 +24673,7 @@
                     "type": "string",
                     "maxLength": 200
                   },
-                  "themeId": {
+                  "styleId": {
                     "type": "string",
                     "enum": [
                       "editorial",
@@ -24916,7 +24916,7 @@
                         "items": {
                           "type": "object",
                           "properties": {
-                            "themeId": {
+                            "styleId": {
                               "type": "string",
                               "enum": [
                                 "editorial",
@@ -24941,7 +24941,7 @@
                             }
                           },
                           "required": [
-                            "themeId",
+                            "styleId",
                             "layout"
                           ],
                           "additionalProperties": false
