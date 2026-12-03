@@ -13,7 +13,7 @@
 //   free): the place.export.saveTo slot, empty where enterprise code does not run or nothing is connected.
 //   The app names no vendor; the entries, their words and logos come from the server.
 //   Infographic (an infographic slate only): its page as SVG, SVG for design tools, PNG, an
-//   editable PowerPoint file, and Send to Canva (infographics/InfographicExportCard.jsx).
+//   editable PowerPoint file, and a send to a design tool (infographics/InfographicExportCard.jsx).
 import React, { useEffect, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
 import { useAtomValue, useAtom, useSetAtom } from 'jotai'
