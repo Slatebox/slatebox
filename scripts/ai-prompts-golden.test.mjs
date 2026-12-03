@@ -8,6 +8,9 @@
 // descriptions of every field (count required on add_nodes, the fields by kind: smart-component-freeform; declarations only).
 // Pros and cons weigh (library-clean, 2026-12-02): the engine's edit table gained set_weighing (and lane chat its
 // phrases), so laneChat and the two library review sites were captured again; no other site changed a byte.
+// Infographics on the canvas-polish/agent-places/multi-team main (2026-12-03): six sites born in the registry
+// (infographic:facts, :plan, :retry, :edit, :critique, images.accent:hero); the start plan offers the infographic kind;
+// the exec sites' typings carry both branches' actions. Every other site kept its bytes.
 // The interview (S2, 2026-11-26) added three sites of its own (interview:start, interview:startKnown, interview:turn): its
 // prompts were born in the registry, so they were recorded new, and every site before them kept its bytes.
 // For you (S4, 2026-11-26) added four (personal:suggest, personal:suggestDismissed, personal:draft:component,
