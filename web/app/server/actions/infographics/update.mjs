@@ -37,7 +37,7 @@ const originOf = (record) => ({ x: record.frame?.box?.x ?? 0, y: record.frame?.b
 export default defineAction({
   id: 'infographics.update',
   title: 'Change an infographic',
-  description: 'Change a slate\'s infographic as data: replace, add, remove or reorder sections (each { id, kind, heading?, data }, numbers as { fact } references), change the title or key message, pick another themeId, layout or frame, or say it in words (instructions; one agent request). Only what changed is drawn again, and notes moved by hand keep their place. newFacts adds numbers the person gave. On a slate an agent\'s change is a suggestion people keep or discard. Numbers no source holds need the person\'s yes (approve).',
+  description: 'Change a slate\'s infographic as data: replace, add, remove or reorder sections (each { id, kind, heading?, data }, numbers as { fact } references), change the title or key message, pick another styleId, layout or frame, or say it in words (instructions; one agent request). Only what changed is drawn again, and notes moved by hand keep their place. newFacts adds numbers the person gave. On a slate an agent\'s change is a suggestion people keep or discard. Numbers no source holds need the person\'s yes (approve).',
   toolset: TOOLSET,
   kind: 'write',
   openWorld: true,
@@ -120,7 +120,7 @@ export default defineAction({
     const waiting = needsApproval(next.facts)
     if (waiting.length) throw problem(409, 'needs_approval', `${waiting.length} ${waiting.length === 1 ? 'number has' : 'numbers have'} no source. Ask the person whether to use ${waiting.length === 1 ? 'it' : 'them'}, then pass the ids they accept as approve.`, { details: { facts: askFor(next.facts, waiting) } })
     if (!all && !changed.size) return { status: 200, body: { ok: true, mode: ctx.mode, shareId: slate.shareId, revision: slate.revision ?? 0, outcome: 'unchanged', redrawn: [], ...(summary && { summary }), notes, ...(cost && { cost }), message: notes[0] || 'Nothing to change.' } }
-    const nextRecord = { ...record, content: next, themeId: look.themeId || record.themeId, layout: look.layout || record.layout }
+    const nextRecord = { ...record, content: next, styleId: look.styleId || record.styleId, layout: look.layout || record.layout }
     let operations
     let redrawn
     // one section's data: that section drawn again (AppA's recompileSection keeps hand-placed notes); else the page
@@ -135,7 +135,7 @@ export default defineAction({
       }
     }
     if (!sectionOps) {
-      const compiled = await run(() => service.compile(next, { themeId: nextRecord.themeId, layout: nextRecord.layout, frame: look.frame || record.frame.preset, origin: originOf(record), seed: record.seed ?? 1 }))
+      const compiled = await run(() => service.compile(next, { styleId: nextRecord.styleId, layout: nextRecord.layout, frame: look.frame || record.frame.preset, origin: originOf(record), seed: record.seed ?? 1 }))
       const gone = infographicNotes(slate, record)
       const landing = landingOperations(compiled, { ...(record.hero && { hero: record.hero }), ...(record.prompts && { prompts: record.prompts }) })
       operations = [...(gone.length ? [{ kind: 'delete_nodes', target: { ids: gone } }] : []), ...landing.operations]

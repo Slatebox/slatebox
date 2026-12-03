@@ -40,7 +40,7 @@ export default defineAction({
       shareId: { type: 'string' },
       title: { type: 'string' },
       keyMessage: { type: 'string' },
-      themeId: { type: 'string' },
+      styleId: { type: 'string' },
       layout: { type: 'string' },
       frame: { type: 'object' },
       content: { type: 'object' },
@@ -60,7 +60,7 @@ export default defineAction({
       status: 200,
       body: {
         ok: true, shareId: slate.shareId, title: record.content.title, keyMessage: record.content.keyMessage,
-        themeId: record.themeId, layout: record.layout, frame: record.frame, content: record.content,
+        styleId: record.styleId, layout: record.layout, frame: record.frame, content: record.content,
         sections: sectionsNow(record, slate), sources: sourcesUsed(record.content),
         unsourced: askFor(record.content.facts, needsApproval(record.content.facts)),
         hero: record.hero ? { mode: record.hero.mode, model: record.hero.model ?? null, madeAt: record.hero.madeAt ?? null, regenerations: record.hero.regenerations ?? 0 } : null,

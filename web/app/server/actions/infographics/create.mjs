@@ -32,7 +32,7 @@ export default defineAction({
   id: 'infographics.create',
   title: 'Make an infographic',
   description:
-    'Make an infographic as real notes: from a plan (planId from infographics.plan and the variant picked: v1, v2 or v3), from content you planned (content), or in one step from a brief, text, urls or a slate\'s notes (one agent request; the first look unless variant names another). themeId, layout and frame change the look. On shareId it is placed beside what the slate holds as your edit (an agent\'s edit is a suggestion people keep or discard; mode propose makes a person\'s one too); without shareId it is a new private slate. Every number comes from the fact sheet; numbers no source holds are refused (409 needs_approval) until the person says yes: pass their ids as approve. mode preview places nothing.',
+    'Make an infographic as real notes: from a plan (planId from infographics.plan and the variant picked: v1, v2 or v3), from content you planned (content), or in one step from a brief, text, urls or a slate\'s notes (one agent request; the first look unless variant names another). styleId, layout and frame change the look. On shareId it is placed beside what the slate holds as your edit (an agent\'s edit is a suggestion people keep or discard; mode propose makes a person\'s one too); without shareId it is a new private slate. Every number comes from the fact sheet; numbers no source holds are refused (409 needs_approval) until the person says yes: pass their ids as approve. mode preview places nothing.',
   toolset: TOOLSET,
   kind: 'write',
   openWorld: true,
@@ -49,7 +49,7 @@ export default defineAction({
       variant: { type: 'string', maxLength: 16, description: 'The look to land: v1, v2 or v3 (default v1).' },
       content: contentInput,
       ...sourcesInput,
-      themeId: themeInput,
+      styleId: themeInput,
       layout: layoutInput,
       frame: frameInput,
       approve: approveInput,
@@ -69,7 +69,7 @@ export default defineAction({
       revision: { type: 'integer', minimum: 0 },
       outcome: { type: 'string', enum: ['saved', 'suggested', 'preview'] },
       title: { type: 'string' },
-      variant: { type: 'object', properties: { variantId: { type: 'string' }, themeId: { type: 'string' }, layout: { type: 'string' }, frame: { type: 'string' } } },
+      variant: { type: 'object', properties: { variantId: { type: 'string' }, styleId: { type: 'string' }, layout: { type: 'string' }, frame: { type: 'string' } } },
       notes: { type: 'integer' },
       planId: { type: ['string', 'null'] },
       suggestions: { type: 'array', items: { type: 'object' } },
@@ -113,14 +113,14 @@ export default defineAction({
       content = input.content
       const problems = contentProblems(content, { checkContent: service.checkContent, maxSections: configOf(service).maxSections })
       if (problems.length) throw problem(422, 'invalid_content', 'That content cannot be laid out.', { details: { problems: problems.slice(0, 12) } })
-      variants = (content.variants?.length ? content.variants : [{ themeId: 'editorial', layout: 'stack' }]).map((v, i) => ({ variantId: `v${i + 1}`, themeId: v.themeId, layout: v.layout, fixes: [] }))
+      variants = (content.variants?.length ? content.variants : [{ styleId: 'editorial', layout: 'stack' }]).map((v, i) => ({ variantId: `v${i + 1}`, styleId: v.styleId, layout: v.layout, fixes: [] }))
     } else {
       const made = await planFor(principal, input, ctx, { slate, previews: false, reuse: true })
       content = made.plan.content
       planId = made.plan.planId
       prompts = made.plan.prompts
       cost = made.cost
-      variants = made.plan.variants.map(({ variantId, themeId, layout, fixes }) => ({ variantId, themeId, layout, fixes }))
+      variants = made.plan.variants.map(({ variantId, styleId, layout, fixes }) => ({ variantId, styleId, layout, fixes }))
     }
     // the person's yes on numbers no source holds; without it they never land
     content = { ...content, facts: withApprovals(content.facts, input.approve) }
@@ -129,8 +129,8 @@ export default defineAction({
       throw problem(409, 'needs_approval', `${waiting.length} ${waiting.length === 1 ? 'number has' : 'numbers have'} no source. Ask the person whether to use ${waiting.length === 1 ? 'it' : 'them'}, then pass the ids they accept as approve (or change the content).`, { details: { facts: askFor(content.facts, waiting), planId } })
     }
     const picked = pickVariant(variants, input.variant)
-    const look = { themeId: input.themeId || picked.themeId, layout: input.layout || picked.layout, frame: frame || DEFAULT_FRAME }
-    const changedLook = look.themeId !== picked.themeId || look.layout !== picked.layout
+    const look = { styleId: input.styleId || picked.styleId, layout: input.layout || picked.layout, frame: frame || DEFAULT_FRAME }
+    const changedLook = look.styleId !== picked.styleId || look.layout !== picked.layout
     const compiled = await run(() => service.compile(content, { ...look, origin, seed: 1, fixes: changedLook ? [] : picked.fixes || [], ...(placement && { existingIds: placement.existingIds }) }))
     const { operations } = landingOperations(compiled, prompts.length ? { prompts } : {})
     const message = `${MESSAGE}: ${content.title}`

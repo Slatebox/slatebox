@@ -18,7 +18,7 @@ const content = {
   sections: [{ id: 'top', kind: 'hero', data: { concept: 'a calm home office beside a city office' } }, { id: 'foot', kind: 'footer', data: {} }],
 }
 const record = (hero) => ({
-  v: 1, content, themeId: 'editorial', layout: 'stack', seed: 1,
+  v: 1, content, styleId: 'editorial', layout: 'stack', seed: 1,
   frame: { preset: 'portrait', box: { x: 100, y: 200, w: 1080, h: 1350 } },
   sections: { top: { groupId: 'g-top', box: { x: 160, y: 260, w: 960, h: 520 } }, foot: { groupId: 'g-foot', box: { x: 160, y: 1400, w: 960, h: 80 } } },
   ...(hero && { hero }),

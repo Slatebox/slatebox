@@ -56,7 +56,7 @@ export async function planFor(principal, input, ctx, { slate = null, previews = 
     { ...sourceArgs(input, slate), frame: input.frame, planKey, ...(placement && { origin: placement.origin, existingIds: placement.existingIds }) },
   )))
   const variants = value.variants.map((v) => ({
-    variantId: v.variantId, themeId: v.themeId, layout: v.layout, ...(v.why && { why: v.why }),
+    variantId: v.variantId, styleId: v.styleId, layout: v.layout, ...(v.why && { why: v.why }),
     notes: notesIn(v.previewOps), problems: v.problems, ...(previews && { previewOps: v.previewOps }),
   }))
   return { plan: value, variants, cost }
@@ -97,7 +97,7 @@ export default defineAction({
       sections: { type: 'array', items: { type: 'object', properties: { id: { type: 'string' }, kind: { type: 'string' }, heading: { type: 'string' } } } },
       factSheet: factSheetOutput,
       unsourced: { type: 'array', items: { type: 'object', properties: { id: { type: 'string' }, text: { type: 'string' }, display: { type: 'string' } } }, description: 'Numbers no source holds: ask the person, then pass the ids they accept as approve.' },
-      variants: { type: 'array', items: { type: 'object', properties: { variantId: { type: 'string' }, themeId: { type: 'string' }, layout: { type: 'string' }, why: { type: 'string' }, notes: { type: 'integer' }, problems: { type: 'array', items: { type: 'string' } }, previewOps: { type: 'array', items: { type: 'object' } } } } },
+      variants: { type: 'array', items: { type: 'object', properties: { variantId: { type: 'string' }, styleId: { type: 'string' }, layout: { type: 'string' }, why: { type: 'string' }, notes: { type: 'integer' }, problems: { type: 'array', items: { type: 'string' } }, previewOps: { type: 'array', items: { type: 'object' } } } } },
       warnings: { type: 'array', items: { type: 'string' } },
       cost: costOutput,
       message: { type: 'string' },

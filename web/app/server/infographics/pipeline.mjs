@@ -109,7 +109,7 @@ const frameOf = (id) => FRAME_PRESETS[id] ? id : DEFAULT_FRAME
  * Plans an infographic. context: { principal, deps, config }. input: { brief?, text?, urls?, notes?, slate?, frame?,
  * origin?, content? (skip facts and plan: lay out this content) }.
  * → { planId, factSheet: { facts, checks, dropped, gaps, sources }, content, unsourced, variants: [{ variantId,
- *     themeId, layout, why?, previewOps, fixes, problems }], warnings, prompts }
+ *     styleId, layout, why?, previewOps, fixes, problems }], warnings, prompts }
  */
 export async function planInfographic(context, input) {
   const { principal, deps } = context
@@ -134,10 +134,10 @@ export async function planInfographic(context, input) {
   const compiled = deps.compileVariants(content, base)
   const variants = []
   for (const [i, v] of compiled.entries()) {
-    const options = { ...base, themeId: v.themeId, layout: v.layout }
+    const options = { ...base, styleId: v.styleId, layout: v.layout }
     const checked = await checkVariant(deps, principal, content, v, options, config)
     variants.push({
-      variantId: v.variantId || `v${i + 1}`, themeId: v.themeId, layout: v.layout,
+      variantId: v.variantId || `v${i + 1}`, styleId: v.styleId, layout: v.layout,
       ...(content.variants?.[i]?.why && { why: content.variants[i].why }),
       previewOps: checked.compiled.operations, fixes: checked.fixes, problems: checked.problems.map((p) => p.message),
     })
@@ -146,7 +146,7 @@ export async function planInfographic(context, input) {
   const plan = {
     content, frame, seed, brief: String(input.brief || '').slice(0, 4000),
     factSheet: { facts: sheet.facts, checks: sheet.checks, dropped: sheet.dropped, gaps: sheet.gaps, sources: sourceList(sources) },
-    variants: variants.map(({ variantId, themeId, layout, fixes }) => ({ variantId, themeId, layout, fixes })),
+    variants: variants.map(({ variantId, styleId, layout, fixes }) => ({ variantId, styleId, layout, fixes })),
     prompts,
   }
   const planId = deps.plans ? await deps.plans.put(principal.userId, plan, input.planKey || null) : null
@@ -179,7 +179,7 @@ export async function makeHero(context, input) {
   if (!record) return { refused: 'none', status: 404, message: 'This slate has no infographic to add a picture to.' }
   const allowed = heroAllowed(record, config)
   if (allowed.refused) return { ...allowed, status: allowed.refused === 'cap' ? 409 : 403 }
-  const theme = deps.themeById?.(record.themeId) || null
+  const theme = deps.themeById?.(record.styleId) || null
   const box = heroBox(record)
   const made = await deps.makePicture(principal, { prompt: heroPrompt(record.content, theme), width: Math.round(box.w), height: Math.round(box.h) })
   if (made?.refused) return { refused: made.refused, status: made.status || (made.refused === 'allowance' ? 402 : 403), message: made.message, ...(made.details && { details: made.details }) }

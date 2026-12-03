@@ -111,7 +111,7 @@ const PLAN = {
     { id: 'stats', kind: 'stat', heading: 'Where people work', data: { items: [{ label: 'Hybrid', value: { fact: 'f1' }, mood: 'happy' }, { label: 'Fully remote', value: { fact: 'f2' } }] } },
     { id: 'foot', kind: 'footer', data: { sources: true } },
   ],
-  variants: [{ themeId: 'bold-navy', layout: 'bands', why: 'For the board' }, { themeId: 'bold-navy', layout: 'bands' }, { themeId: 'nope', layout: 'stack' }],
+  variants: [{ styleId: 'bold-navy', layout: 'bands', why: 'For the board' }, { styleId: 'bold-navy', layout: 'bands' }, { styleId: 'nope', layout: 'stack' }],
 }
 
 test('content: words and fact references only, unknown keys left out, three different looks', () => {
@@ -119,8 +119,8 @@ test('content: words and fact references only, unknown keys left out, three diff
   assert.deepEqual(content.facts.map((f) => f.id), ['f1', 'f2'], 'only the facts the sections draw')
   assert.equal(content.sections[1].data.items[0].mood, undefined, 'a key the schema does not know is left out')
   assert.equal(content.sections[1].data.items[0].label, 'Hybrid', 'text is kept exactly')
-  assert.deepEqual(content.variants.map((v) => v.themeId), ['bold-navy', 'editorial', 'friendly'])
-  assert.equal(new Set(content.variants.map((v) => `${v.themeId}/${v.layout}`)).size, 3)
+  assert.deepEqual(content.variants.map((v) => v.styleId), ['bold-navy', 'editorial', 'friendly'])
+  assert.equal(new Set(content.variants.map((v) => `${v.styleId}/${v.layout}`)).size, 3)
   assert.deepEqual(contentProblems(content), [])
   assert.deepEqual(sourcesUsed(content), [{ kind: 'url', ref: 'https://example.com/survey', title: 'Example survey' }])
   // a bare number where a fact belongs, and a fact the sheet does not hold
@@ -137,7 +137,7 @@ test('content: words and fact references only, unknown keys left out, three diff
   assert.deepEqual(factRefs({ a: [{ fact: 'f1' }, { b: { fact: 'f2' } }] }).map((r) => r.fact), ['f1', 'f2'])
   assert.deepEqual(pruneTo({ type: 'object', properties: { a: { type: 'string' } }, additionalProperties: false }, { a: 'x', b: 1 }), { a: 'x' })
   assert.equal(fillVariants([]).length, 3)
-  assert.ok(fillVariants([]).every((v) => THEME_IDS.includes(v.themeId)))
+  assert.ok(fillVariants([]).every((v) => THEME_IDS.includes(v.styleId)))
 })
 
 test('the kinds\' own rules apply once built; a stub not built yet leaves the schema checks standing', () => {
@@ -206,7 +206,7 @@ test('planInfographic: sources → fact sheet → content → three checked look
   assert.deepEqual(out.factSheet.sources.map((s) => s.id), ['s1', 's2'])
   assert.equal(out.factSheet.sources[1].ref, 'https://example.com/survey')
   assert.equal(out.variants.length, 3)
-  assert.deepEqual(out.variants.map((v) => v.themeId), ['bold-navy', 'editorial', 'friendly'])
+  assert.deepEqual(out.variants.map((v) => v.styleId), ['bold-navy', 'editorial', 'friendly'])
   // the box check found the overlap and reflowed; the vision check asked once per look and its fix was compiled in
   for (const v of out.variants) {
     assert.deepEqual([...new Set(v.fixes.map((f) => f.action))].sort(), ['growHero', 'reflow'])
@@ -252,12 +252,12 @@ test('a change is a patch to the data: sections, words, the look, and numbers th
   assert.deepEqual(one.content.facts.map((f) => f.id), ['f1', 'f3'], 'a fact no section draws leaves the sheet')
   const words = 'Make it navy and add that 21% are fully on site'
   const two = applyPatch(content, {
-    themeId: 'bold-navy',
+    styleId: 'bold-navy',
     add: [{ id: 'site', kind: 'stat', data: { items: [{ label: 'On site', value: { fact: 'n1' } }, { label: 'Guess', value: { fact: 'n2' } }] } }],
     newFacts: [{ id: 'n1', text: 'Fully on site', value: 21, unit: '%', display: '21%', quote: '21% are fully on site' }, { id: 'n2', text: 'A guess', value: 40, display: '40%', quote: '40% maybe' }],
   }, { instructions: words })
   assert.equal(two.changed.all, true)
-  assert.deepEqual(two.look, { themeId: 'bold-navy' })
+  assert.deepEqual(two.look, { styleId: 'bold-navy' })
   assert.equal(two.content.sections.at(-1).kind, 'footer', 'added before the footer')
   const n1 = two.content.facts.find((f) => f.id === 'n1')
   assert.deepEqual([n1.status, n1.source.kind], ['sourced', 'person'])
@@ -269,9 +269,9 @@ test('a change is a patch to the data: sections, words, the look, and numbers th
 })
 
 test('a change in the person\'s words: the agent answers with a patch', async () => {
-  const model = scriptedModel([call('edit_infographic', { summary: 'Navy look', themeId: 'bold-navy' })])
+  const model = scriptedModel([call('edit_infographic', { summary: 'Navy look', styleId: 'bold-navy' })])
   const out = await patchFromWords({ principal: { userId: 'ana' }, deps: { ask: model.ask } }, { content: contentFrom(PLAN, FACTS), instructions: 'make it navy' })
-  assert.deepEqual(out, { patch: { themeId: 'bold-navy' }, summary: 'Navy look' })
+  assert.deepEqual(out, { patch: { styleId: 'bold-navy' }, summary: 'Navy look' })
   assert.match(JSON.stringify(model.asked[0].request), /make it navy/)
 })
 

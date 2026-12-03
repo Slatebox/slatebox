@@ -14,10 +14,10 @@ export function fakeCompiler() {
     const boxes = content.sections.map((s, i) => ({ noteRef: `${s.id}.card`, role: 'card', sectionId: s.id, box: { x: 60, y: 60 + i * (reflowed ? 300 : 150), w: 900, h: 200 }, text: s.heading || s.kind, fontSize: 20 }))
     return {
       operations: [
-        ...content.sections.map((s, i) => ({ kind: 'add_nodes', count: 1, ids: [`${options.themeId}-${s.id}`], text: s.heading || s.kind, x: 60, y: 60 + i * 300, width: 900, height: 200, style: { role: 'card', part: { section: s.id, slot: 'card' } } })),
+        ...content.sections.map((s, i) => ({ kind: 'add_nodes', count: 1, ids: [`${options.styleId}-${s.id}`], text: s.heading || s.kind, x: 60, y: 60 + i * 300, width: 900, height: 200, style: { role: 'card', part: { section: s.id, slot: 'card' } } })),
         { kind: 'update_slate', changes: { infographic: 'filled by the caller' } },
       ],
-      record: { v: 1, content, themeId: options.themeId, layout: options.layout, seed: options.seed ?? 1, frame: { preset: options.frame, box: { ...FRAME, x: options.origin?.x ?? 0, y: options.origin?.y ?? 0 } }, sections: Object.fromEntries(content.sections.map((s, i) => [s.id, { groupId: `g-${s.id}`, box: { x: 60, y: 60 + i * 300, w: 900, h: 200 } }])) },
+      record: { v: 1, content, styleId: options.styleId, layout: options.layout, seed: options.seed ?? 1, frame: { preset: options.frame, box: { ...FRAME, x: options.origin?.x ?? 0, y: options.origin?.y ?? 0 } }, sections: Object.fromEntries(content.sections.map((s, i) => [s.id, { groupId: `g-${s.id}`, box: { x: 60, y: 60 + i * 300, w: 900, h: 200 } }])) },
       boxes,
       problems: [],
     }
@@ -25,7 +25,7 @@ export function fakeCompiler() {
   return {
     calls,
     compile: compileOne,
-    compileVariants: (content, options) => content.variants.map((v, i) => ({ ...compileOne(content, { ...options, themeId: v.themeId, layout: v.layout }), variantId: `v${i + 1}`, themeId: v.themeId, layout: v.layout })),
+    compileVariants: (content, options) => content.variants.map((v, i) => ({ ...compileOne(content, { ...options, styleId: v.styleId, layout: v.layout }), variantId: `v${i + 1}`, styleId: v.styleId, layout: v.layout })),
   }
 }
 

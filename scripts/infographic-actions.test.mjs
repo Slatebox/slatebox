@@ -130,11 +130,11 @@ test('create from a plan: unsourced numbers wait for the person\'s yes; then a p
   const out = await w.registry.run(ana, 'infographics.create', { planId: plan.planId, variant: 'v2', shareId: 'board', approve: ['f3'] })
   assert.equal(out.status, 201)
   assert.equal(out.body.outcome, 'saved')
-  assert.deepEqual(out.body.variant, { variantId: 'v2', themeId: 'bold-navy', layout: 'bands', frame: 'portrait' })
+  assert.deepEqual(out.body.variant, { variantId: 'v2', styleId: 'bold-navy', layout: 'bands', frame: 'portrait' })
   assert.equal(out.body.notes, 3)
   assert.equal(w.saves.length, 1, 'one edit')
   const record = w.saves[0]['options.infographic']
-  assert.equal(record.themeId, 'bold-navy')
+  assert.equal(record.styleId, 'bold-navy')
   assert.equal(record.content.facts.find((f) => f.id === 'f3').approved, true)
   assert.ok(record.prompts.every((p) => /@v\d+$/.test(p)))
   assert.equal(w.saves[0].nodes.length, 3)
@@ -193,8 +193,8 @@ test('create from content: checked, and only facts with a source or the person\'
     facts: [{ id: 'f1', text: 'Hybrid', value: 52, unit: '%', display: '52%', source: { kind: 'url', ref: 'https://example.com', title: 'Example' }, status: 'sourced' }],
     sections: [{ id: 's', kind: 'stat', data: { items: [{ label: 'Hybrid', value: { fact: 'f1' } }] } }],
   }
-  const out = await w.registry.run(ana, 'infographics.create', { content, shareId: 'board', themeId: 'friendly' })
-  assert.equal(out.body.variant.themeId, 'friendly')
+  const out = await w.registry.run(ana, 'infographics.create', { content, shareId: 'board', styleId: 'friendly' })
+  assert.equal(out.body.variant.styleId, 'friendly')
   const bare = structuredClone(content)
   bare.sections[0].data.items[0].value = 52
   await assert.rejects(w.registry.run(ana, 'infographics.create', { content: bare, shareId: 'board' }), (e) => e.status === 400 || e.status === 422)
@@ -207,7 +207,7 @@ const RECORD = () => {
     facts: [{ id: 'f1', text: 'Hybrid', value: 52, unit: '%', display: '52%', source: { kind: 'url', ref: 'https://example.com', title: 'Example' }, status: 'sourced' }],
     sections: [{ id: 'top', kind: 'hero', data: { concept: 'offices' } }, { id: 'stats', kind: 'stat', data: { items: [{ label: 'Hybrid', value: { fact: 'f1' } }] } }],
   }
-  return { v: 1, content, themeId: 'editorial', layout: 'stack', seed: 1, frame: { preset: 'portrait', box: { x: 40, y: 40, w: 1080, h: 1350 }, noteId: 'frame' }, sections: { top: { groupId: 'g-top', box: { x: 100, y: 100, w: 960, h: 500 } }, stats: { groupId: 'g-stats', box: { x: 100, y: 700, w: 960, h: 200 } } } }
+  return { v: 1, content, styleId: 'editorial', layout: 'stack', seed: 1, frame: { preset: 'portrait', box: { x: 40, y: 40, w: 1080, h: 1350 }, noteId: 'frame' }, sections: { top: { groupId: 'g-top', box: { x: 100, y: 100, w: 960, h: 500 } }, stats: { groupId: 'g-stats', box: { x: 100, y: 700, w: 960, h: 200 } } } }
 }
 const NODES = () => [
   { options: { id: 'frame', sbRole: 'frame' } },
@@ -222,10 +222,10 @@ test('update: one section\'s data draws that section again; a new look draws the
   assert.equal(one.body.outcome, 'saved')
   assert.deepEqual(one.body.redrawn, ['stats'])
   assert.equal(w.saves[0]['options.infographic'].content.sections[1].data.items[0].label, 'Hybrid now')
-  const look = await w.registry.run(ana, 'infographics.update', { shareId: 'board', themeId: 'bold-navy' })
+  const look = await w.registry.run(ana, 'infographics.update', { shareId: 'board', styleId: 'bold-navy' })
   assert.deepEqual(look.body.redrawn, ['all'])
   const after = w.saves.at(-1)
-  assert.equal(after['options.infographic'].themeId, 'bold-navy')
+  assert.equal(after['options.infographic'].styleId, 'bold-navy')
   const ids = after.nodes.map((n) => n.options.id)
   assert.ok(ids.includes('mine'), 'a note of the person\'s own stays')
   assert.ok(!ids.includes('n1') && !ids.includes('frame'), 'the old infographic notes go')
@@ -238,7 +238,7 @@ test('update: one section\'s data draws that section again; a new look draws the
   // nothing to change, and no infographic
   const same = await w.registry.run(ana, 'infographics.update', { shareId: 'board' })
   assert.equal(same.body.outcome, 'unchanged')
-  await assert.rejects(world().registry.run(ana, 'infographics.update', { shareId: 'board', themeId: 'friendly' }), (e) => e.status === 404 && e.code === 'no_infographic')
+  await assert.rejects(world().registry.run(ana, 'infographics.update', { shareId: 'board', styleId: 'friendly' }), (e) => e.status === 404 && e.code === 'no_infographic')
 })
 
 test('get reads the infographic back; themes lists the looks', async () => {

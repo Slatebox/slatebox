@@ -21,7 +21,7 @@ const SECTION_ITEM = {
   },
   required: ['id', 'kind', 'data'],
 }
-const VARIANT_ITEM = { type: 'object', properties: { themeId: { type: 'string', enum: [...THEME_IDS] }, layout: { type: 'string', enum: [...LAYOUTS] }, why: { type: 'string' } }, required: ['themeId', 'layout'] }
+const VARIANT_ITEM = { type: 'object', properties: { styleId: { type: 'string', enum: [...THEME_IDS] }, layout: { type: 'string', enum: [...LAYOUTS] }, why: { type: 'string' } }, required: ['styleId', 'layout'] }
 
 export const PLAN_TOOL = Object.freeze({
   name: 'plan_infographic',
@@ -92,13 +92,13 @@ export function factRefs(value, path = '') {
 /** Three variants: the agent's (valid, different), filled from the defaults. */
 export function fillVariants(given = []) {
   const out = []
-  const key = (v) => `${v.themeId}/${v.layout}`
-  for (const v of given) if (THEME_IDS.includes(v?.themeId) && LAYOUTS.includes(v?.layout) && !out.some((o) => key(o) === key(v))) out.push({ themeId: v.themeId, layout: v.layout, ...(typeof v.why === 'string' && v.why.trim() && { why: v.why.trim().slice(0, 120) }) })
+  const key = (v) => `${v.styleId}/${v.layout}`
+  for (const v of given) if (THEME_IDS.includes(v?.styleId) && LAYOUTS.includes(v?.layout) && !out.some((o) => key(o) === key(v))) out.push({ styleId: v.styleId, layout: v.layout, ...(typeof v.why === 'string' && v.why.trim() && { why: v.why.trim().slice(0, 120) }) })
   // the defaults: one look per default theme, each in its own layout, then any theme not used yet
-  const defaults = [...DEFAULT_VARIANT_THEMES, ...THEME_IDS.filter((t) => !DEFAULT_VARIANT_THEMES.includes(t))].map((themeId, i) => ({ themeId, layout: LAYOUTS[i % LAYOUTS.length] }))
+  const defaults = [...DEFAULT_VARIANT_THEMES, ...THEME_IDS.filter((t) => !DEFAULT_VARIANT_THEMES.includes(t))].map((styleId, i) => ({ styleId, layout: LAYOUTS[i % LAYOUTS.length] }))
   for (const pick of defaults) {
     if (out.length >= VARIANT_COUNT) break
-    if (!out.some((o) => o.themeId === pick.themeId)) out.push(pick)
+    if (!out.some((o) => o.styleId === pick.styleId)) out.push(pick)
   }
   return out.slice(0, VARIANT_COUNT)
 }

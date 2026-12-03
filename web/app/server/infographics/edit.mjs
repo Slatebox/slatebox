@@ -31,7 +31,7 @@ export const PATCH_PROPERTIES = Object.freeze({
   subtitle: { type: 'string', maxLength: 160 },
   kicker: { type: 'string', maxLength: 40 },
   keyMessage: { type: 'string', maxLength: 200 },
-  themeId: { type: 'string', enum: [...THEME_IDS] },
+  styleId: { type: 'string', enum: [...THEME_IDS] },
   layout: { type: 'string', enum: [...LAYOUTS] },
   frame: { type: 'string', enum: [...FRAME_IDS] },
   newFacts: { type: 'array', items: NEW_FACT, maxItems: 8, description: 'Numbers the person gave, each with their words as quote.' },
@@ -58,7 +58,7 @@ const sectionOf = (s) => (s && typeof s === 'object' ? { ...pruneTo(SECTION, s),
 
 /**
  * content with the patch applied. instructions: the person's words, when the numbers in newFacts came from them.
- * → { content, look: { themeId?, layout?, frame? }, changed: { sections: Set<id>, all: boolean }, notes: string[] }
+ * → { content, look: { styleId?, layout?, frame? }, changed: { sections: Set<id>, all: boolean }, notes: string[] }
  *   all: a change the whole page is drawn again for (sections added, removed or reordered, the title, a new look).
  */
 export function applyPatch(content, patch = {}, { instructions = '' } = {}) {
@@ -113,7 +113,7 @@ export function applyPatch(content, patch = {}, { instructions = '' } = {}) {
   const used = new Set(factRefs(next.sections).map((r) => r.fact))
   next.facts = next.facts.filter((f) => used.has(f.id))
   const look = {}
-  for (const key of ['themeId', 'layout', 'frame']) if (patch[key]) look[key] = patch[key]
+  for (const key of ['styleId', 'layout', 'frame']) if (patch[key]) look[key] = patch[key]
   if (Object.keys(look).length) all = true
   return { content: next, look, changed: { sections: changed, all }, notes }
 }
