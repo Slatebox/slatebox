@@ -1,0 +1,52 @@
+{
+ "model": "claude-haiku-5-5",
+ "content": [
+  {
+   "type": "server_tool_use",
+   "id": "srvtoolu_1",
+   "name": "web_search",
+   "input": {
+    "query": "open source whiteboard AI agents"
+   }
+  },
+  {
+   "type": "web_search_tool_result",
+   "tool_use_id": "srvtoolu_1",
+   "content": [
+    {
+     "type": "web_search_result",
+     "url": "https://github.com/tldraw/tldraw",
+     "title": "tldraw"
+    },
+    {
+     "type": "web_search_result",
+     "url": "https://excalidraw.com/",
+     "title": "Excalidraw"
+    }
+   ]
+  },
+  {
+   "type": "text",
+   "text": "Good open-source picks are **tldraw** and **Excalidraw**. "
+  },
+  {
+   "type": "text",
+   "text": "Mural and Lucidspark are proprietary.",
+   "citations": [
+    {
+     "type": "web_search_result_location",
+     "url": "https://github.com/tldraw/tldraw",
+     "title": "tldraw",
+     "cited_text": "..."
+    }
+   ]
+  }
+ ],
+ "usage": {
+  "input_tokens": 22916,
+  "output_tokens": 1497,
+  "server_tool_use": {
+   "web_search_requests": 2
+  }
+ }
+}
