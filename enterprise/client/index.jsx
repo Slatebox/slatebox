@@ -66,7 +66,7 @@ export function register(api, context) {
   // invited agents' switch (it governs the app's own agent and members' tokens too).
   api.fill('team.agentPolicy', AgentPolicy)
   // Team settings › Data › Team learning report: every course of the team, who is assigned, started and finished,
-  // their scores, and a CSV (learn.teamReport; on Cloud the server answers whether the team has it).
+  // their scores, and a CSV (learn.teamReport: the team's owner and admins).
   api.fill('team.learningReport', TeamLearningReport)
   // Recipes: agents that keep a project's slates up to date. Each piece shows only where the server
   // says recipes are on (a server admin sees the one switch where they are off).

@@ -52,7 +52,8 @@ test('one plain invite: the course, a link to it, the stop link and one-click un
   assert.deepEqual(out, { emailed: true, reason: null })
   assert.equal(f.outbox.length, 1)
   const [message] = f.outbox
-  assert.equal(message.to, 'ivy@example.com')
+  // the address as assigned (+tag kept: the invitation is for it), lowercase
+  assert.equal(message.to, 'ivy+work@example.com')
   assert.equal(message.subject, 'You\'ve been asked to take "Security basics" on Slatebox')
   assert.match(message.text, /Ana Lee assigned you the course "Security basics"\. It is due December 31, 2026\./)
   assert.match(message.text, /Open the course: https:\/\/app\.example\.com\/projects\/p1\?tab=course/)
@@ -85,6 +86,21 @@ test('never twice for one course and address; re-assigning never sends; limits p
   }
   assert.equal((await g.mail.afterAssign({ assigner: ana, drive, email: 'one-more@example.com' })).reason, 'busy-assigner')
   assert.equal(g.outbox.length, ASSIGNMENT_MAIL_LIMITS.perAssignerHour)
+})
+
+test('on Cloud an assigner who has not confirmed their own address sends nothing; the +tag form shares opt-outs and limits', async () => {
+  const f = fakes()
+  assert.deepEqual(await f.mail.afterAssign({ assigner: { ...ana, unconfirmed: true }, drive, email: 'ivy@example.com' }), { emailed: false, reason: 'unconfirmed-assigner' })
+  assert.equal(f.outbox.length, 0)
+  assert.equal(f.rows.size, 0, 'nothing recorded')
+  // one course, one address: ivy+a and ivy are one person for the once-per-course rule and for stop
+  assert.equal((await f.mail.afterAssign({ assigner: ana, drive, email: 'Ivy+A@example.com' })).emailed, true)
+  assert.deepEqual(await f.mail.afterAssign({ assigner: ana, drive, email: 'ivy@example.com' }), { emailed: false, reason: 'already-sent' })
+  const token = f.outbox[0].text.match(/course-mail\/([A-Za-z0-9_-]+)/)[1]
+  await f.mail.stop(token, 'not-me')
+  // This is not me forgets the invitation for the address as assigned (the one the projects core keeps)
+  assert.deepEqual(f.forgotten, [{ projectId: 'p1', email: 'ivy+a@example.com' }])
+  assert.equal((await f.mail.afterAssign({ assigner: ana, drive: { ...drive, _id: 'p2' }, email: 'ivy@example.com' })).reason, 'opted-out')
 })
 
 test('a test server mails only our own test inboxes; a server with no mail or with course emails off sends none', () => {
@@ -173,6 +189,13 @@ test('the stop page: two buttons, no script, no caching; a POST records the choi
   await get.handler(request('GET', 'unknown'), res)
   assert.equal(res.statusCode, 404)
   assert.match(res.body, /data-course-mail="gone"/)
+  // a body parser that already read the stream (express marks it _body) never leaves the page waiting
+  res = response()
+  const read = request('POST', token)
+  Object.assign(read, { _body: true, body: {} })
+  read.on = () => read
+  await post.handler(read, res)
+  assert.equal(res.statusCode, 400)
   assert.equal(pickedChoice('choice=stop'), 'stop')
   assert.equal(pickedChoice(''), null)
   assert.match(stopPage({ state: 'pick', already: true }), /already gets no course emails/)

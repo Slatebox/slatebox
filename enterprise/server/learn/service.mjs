@@ -72,9 +72,6 @@ export function cleanRules(input, courseIds) {
  *   rules: { get(orgId) → { rules, by, at } | null, save(orgId, rules, { by, at }) }
  *   reminders: { sent(certificateId) → bool, mark(certificateId, { at }) }
  *   notify(userId, { text, url })                          an in-app message
- *   gateOn(orgId) → boolean                                the report's plan switch (team-security.mjs teamSecurityOn: Business on
- *                                                          Cloud, every team on a self-hosted server); none given: on
- *   planWords                                              what a refusal says where the switch is off (team-security.mjs BUSINESS_WORDS)
  *   now()
  */
 export function createTeamLearning(deps) {
@@ -154,7 +151,6 @@ export function createTeamLearning(deps) {
     /** learn.teamReport: every course of the team and every member, for the team's owner and admins. */
     async report(principal, { orgId }) {
       await admin(principal, orgId)
-      if (deps.gateOn && !(await deps.gateOn(orgId))) throw fail(403, 'plan_required', deps.planWords || 'The team learning report is not available for this team.')
       const at = now()
       const courses = []
       const people = new Map()

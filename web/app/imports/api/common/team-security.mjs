@@ -18,5 +18,4 @@ export function teamSecurityOn({ settings, org, now = Date.now(), plan = TEAM_SE
 // plan words live here, beside the switch, so enterprise/ names no plan (scripts/integrations-free.test.mjs).
 export const BUSINESS_WORDS = Object.freeze({
   agentPolicy: 'The agent policy is part of Slatebox Business. A team owner or admin can add Business in Team settings › Plan & billing.',
-  teamLearning: 'The team learning report is part of Slatebox Business. A team owner or admin can add Business in Team settings › Plan & billing.',
 })

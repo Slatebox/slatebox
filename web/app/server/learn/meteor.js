@@ -108,10 +108,12 @@ const courseMail = createAssignmentMail({
 const assignments = createLearnAssignments({
   collection: LearnAssignments.rawCollection(),
   projectsCore: projects,
-  async onAssigned({ who, drive, input, updated, dueAt }) {
-    const user = await Meteor.users.findOneAsync(who.user._id, { fields: { profile: 1, education: 1, isAnonymous: 1 } })
+  async onAssigned({ who, drive, input, assignee, updated, dueAt }) {
+    const user = await Meteor.users.findOneAsync(who.user._id, { fields: { profile: 1, emails: 1, education: 1, isAnonymous: 1 } })
     if (!user || user.isAnonymous) return { emailed: false }
-    return courseMail.afterAssign({ assigner: { _id: user._id, name: authorNameOf(user), education: user.education }, drive, email: input.email, dueAt, updated })
+    // on Cloud only a person who confirmed their own address sends course emails (a self-hosted server knows its people)
+    const unconfirmed = isCloudEdition(Meteor.settings) && user.emails?.[0]?.verified !== true
+    return courseMail.afterAssign({ assigner: { _id: user._id, name: authorNameOf(user), education: user.education, unconfirmed }, drive, email: assignee.email ?? input.email, dueAt, updated })
   },
 })
 // The stop page a course email links to (no account): Stop course emails, or This is not me.

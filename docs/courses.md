@@ -101,7 +101,8 @@ Assigned by email address, the address gets one plain invite through the server'
 assigned it, its due date, a link to the course, and a link to stop course emails or say "this is not me" (which also
 takes back that course's pending invitation). `learn.assign` answers `emailed`. Slatebox sends at most one email per
 course and address, at most 3 course emails a day to one address, and at most 20 an hour (100 a day) from one person.
-No email goes when the person assigning is a K-12 teacher, when the address is at a K-12 school or looks like a
+The email goes to the address exactly as it was assigned. On Slatebox Cloud only a person who confirmed their own
+email address sends course emails. No email goes when the person assigning is a K-12 teacher, when the address is at a K-12 school or looks like a
 student's, or when the address stopped course emails. A test server (`settings.public.env` not `prod` or `selfhost`)
 mails only the addresses listed in `settings.learn.testInboxes` (exact addresses, or `@domain`).
 `settings.learn.assignmentMail: false` turns course emails off.
@@ -117,8 +118,7 @@ For a team's owners and admins, in `enterprise/server/learn` (team admins only):
 
 - `learn.teamReport` (`team_learning_report`): every course of the team's projects and every member: who is
   assigned, started and finished, their scores on each knowledge check, and their certificates. Team settings › Data ›
-  Team learning report shows it, filtered by course, with Download CSV. On Slatebox Cloud it comes with Business;
-  on a self-hosted server it is free;
+  Team learning report shows it, filtered by course, with Download CSV;
 - `learn.teamRules.get` and `learn.teamRules.set` (`get_team_course_rules`, `set_team_course_rules`): courses the team
   assigns to every member and to everyone who joins later, with a due date, how often they are taken again, and a
   reminder before a certificate lapses;
