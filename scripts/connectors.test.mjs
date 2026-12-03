@@ -915,7 +915,9 @@ test('the gallery: the enabled cards, whether this person may invite (anyone sig
   // n8n has no address of its own: the dialog gets what to paste under Custom, never its patterns.
   const n8n = ada.cards.find((c) => c.id === 'n8n')
   assert.equal(n8n.url, null)
-  assert.deepEqual(Object.keys(n8n.ownAddress).sort(), ['example', 'help', 'label'])
+  // (and the links to n8n's docs for it: scripts/connect-links.test.mjs)
+  assert.deepEqual(Object.keys(n8n.ownAddress).sort(), ['example', 'help', 'label', 'links'])
+  assert.ok(n8n.ownAddress.links.length && n8n.ownAddress.links.every((l) => Object.keys(l).sort().join() === 'href,label'), 'links are label and address only')
   assert.equal(n8n.alwaysAsk, true)
   assert.equal(n8n.signIn, 'key')
   assert.equal(ada.cards[0].recipe, undefined, 'recipes stay on the server')
