@@ -73,11 +73,12 @@ test('A: every call a run may make is priced, at its cap, and the budgets cover 
   assert.equal(runCalls({ config: { ...config, critiqueRounds: 0 } }).length, 4, 'no looks when the check does not look')
 })
 
-test('A: the measured run (G1 briefs at Cloud\'s model): about $0.04, at most about $0.35 held (G2: the plan\'s 6,000 cap); the ceiling covers the most a run reads', () => {
+test('A: the measured run (G1 briefs at Cloud\'s model): about $0.04, at most about $0.30 held (G2: the plan\'s 6,000 cap; no unanswered call on top, it is absorbed); the ceiling covers the most a run reads', () => {
   const runs = Object.values(G1).map((input) => runEstimate({ sourceChars: sourceCharsOf(input), prices: PRICES }))
   for (const run of runs) {
     assert.ok(run.typicalMicros >= 35_000 && run.typicalMicros <= 50_000, `typical ${run.typicalMicros}`)
-    assert.ok(run.mostMicros >= 300_000 && run.mostMicros <= 360_000, `most ${run.mostMicros}`)
+    // $0.35-$0.38 before failed attempts were absorbed; the hold no longer adds one dearest call (about $0.075)
+    assert.ok(run.mostMicros >= 270_000 && run.mostMicros <= 310_000, `most ${run.mostMicros}`)
     assert.ok(run.perCallMicros < run.mostMicros / 3)
   }
   // the surface's estimate is the typical run, measured; the ceiling covers the most a run may cost when it reads
@@ -93,7 +94,8 @@ test('A: the measured run (G1 briefs at Cloud\'s model): about $0.04, at most ab
   const calls = runCalls({ sourceChars: 0 })
   const worst = calls.reduce((n, c) => n + Math.ceil(c.inputTokens * GEMINI.inPerMillion + c.outputTokens * GEMINI.outPerMillion), 0)
   const priced = runEstimate({ sourceChars: 0, prices: PRICES })
-  assert.equal(priced.mostMicros, Math.ceil(worst * (100 + MARGIN_PERCENT) / 100) + priced.perCallMicros, 'and one unanswered attempt')
+  // and nothing on top for an unanswered attempt: it is absorbed, never held or charged (req.js absorbFailedAttempt)
+  assert.equal(priced.mostMicros, Math.ceil(worst * (100 + MARGIN_PERCENT) / 100))
 })
 
 test('A: the run is priced at the models bound in AI control; a reasoning model keeps its own cap; sources are counted before anything is read', () => {
@@ -149,8 +151,10 @@ test('A: priced whole, a run on the free allowance holds its most and finishes e
     assert.equal(action.perCallMicros, estimate.perCallMicros)
     const out = []
     for (const c of calls) out.push((await charge(Math.ceil(c.inputTokens * GEMINI.inPerMillion + c.outputTokens * GEMINI.outPerMillion))).stop)
-    // an attempt that got no answer is charged one call, not the run
-    out.push((await chargeProviderCall({ ref: `g1-${refs++}`, provider: 'p', model: 'm', usage: null })).stop)
+    // an attempt that got no answer is absorbed at one call's estimate: it never stops the run or spends its hold
+    const spent = action.spentMicros
+    out.push((await chargeProviderCall({ ref: `g1-${refs++}`, provider: 'p', model: 'm', usage: null, absorbed: true })).stop)
+    assert.equal(action.spentMicros, spent)
     return out
   })
   assert.deepEqual(stops, Array(calls.length + 1).fill(false))

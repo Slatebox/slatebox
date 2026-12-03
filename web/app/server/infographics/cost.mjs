@@ -26,8 +26,9 @@ export const FACT_CHARS = 260
 // sheet 1.1k to 2.5k with its quotes) and a short list of fixes. The person reads this as "about".
 export const TYPICAL_OUTPUT = Object.freeze({ facts: 900, plan: 1000, critique: 150 })
 export const TYPICAL_FACTS = 12
-// Headroom on the most: token counts differ a little between providers (this share of it), and one attempt that gets
-// no answer is charged one call's worth on top (context.mjs chargeProviderCall).
+// Headroom on the most: token counts differ a little between providers (this share of it). An attempt that gets no
+// answer is absorbed (methods/ai/req.js absorbFailedAttempt: Slatebox's cost, outside the person's hold and the
+// request's ceiling), so the most no longer carries one call's worth on top for it.
 export const MARGIN_PERCENT = 10
 // A connection with no cap of its own answers with up to this many tokens (methods/ai/connection-request.mjs).
 const CONNECTION_CAP = 16384
@@ -79,9 +80,9 @@ const callMicros = (price, input, output) => Math.ceil(input * price.inPerMillio
 
 /**
  * The run's price. prices: { plan, critique } ({ inPerMillion, outPerMillion }: micro-dollars a token; critique
- * falls back to plan). → { mostMicros (every call at its cap, with MARGIN_PERCENT and one unanswered attempt: what
- * the meter holds and its ceiling), typicalMicros (no retries, usual answers: what the person reads as "about"), perCallMicros (the dearest
- * one call: what an unanswered attempt is charged), calls }
+ * falls back to plan). → { mostMicros (every call at its cap, with MARGIN_PERCENT: what the meter holds and its
+ * ceiling), typicalMicros (no retries, usual answers: what the person reads as "about"), perCallMicros (the dearest
+ * one call: the estimate an unanswered attempt is absorbed at), calls }
  */
 export function runEstimate({ sourceChars = 0, config = CONFIG_DEFAULTS, prices, caps = null } = {}) {
   const calls = runCalls({ sourceChars, config, caps })
@@ -97,7 +98,7 @@ export function runEstimate({ sourceChars = 0, config = CONFIG_DEFAULTS, prices,
     perCall = Math.max(perCall, worst)
     if (!call.retry) typical += callMicros(price, call.typicalInput, call.typicalOutput)
   }
-  return { mostMicros: Math.ceil(most * (100 + MARGIN_PERCENT) / 100) + perCall, typicalMicros: typical, perCallMicros: perCall, calls: calls.length }
+  return { mostMicros: Math.ceil(most * (100 + MARGIN_PERCENT) / 100), typicalMicros: typical, perCallMicros: perCall, calls: calls.length }
 }
 
 /** A price in dollars as a person reads it: "$0.04", or "under $0.01". */
