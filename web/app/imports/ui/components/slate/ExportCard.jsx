@@ -1,6 +1,6 @@
 // One group of the Export dialog (SlateExport.jsx): a bordered card with its name as a heading, one
-// plain line saying what it makes, and its own choices and download. The Google slot
-// (enterprise/client/GoogleIntegration.jsx, "Save to") draws its card with this too, so every group
+// plain line saying what it makes, and its own choices and download. The Save to place
+// (enterprise/client/places/PlaceEntries.jsx) draws its card with this too, so every group
 // looks the same and a screen reader lists each one as a region by its name.
 import React, { useId } from 'react'
 import Box from '@mui/material/Box'

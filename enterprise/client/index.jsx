@@ -9,7 +9,8 @@
 import React from 'react'
 import AgentsOnSlate, { InvitedAgentControls } from './AgentsOnSlate'
 import IntegrationsPage from './IntegrationsPage'
-import { GoogleExport, GoogleImport } from './GoogleIntegration'
+import { GoogleImport } from './GoogleIntegration'
+import PlaceEntries from './places/PlaceEntries'
 import TeamAddressesAdmin from './TeamAddressesAdmin'
 import SendToCompliance from './SendToCompliance'
 import ProjectRecipes, { AddRecipeButton, RecipesTab } from './recipes/ProjectRecipes'
@@ -40,6 +41,10 @@ function ImportMenu(props) {
     </>
   )
 }
+
+// Agent places: one renderer for every place the app leaves (place.<id>), fed by the server's entries.
+const PresentMenuPlace = (props) => <PlaceEntries place="present.menu" {...props} />
+const SaveToPlace = (props) => <PlaceEntries place="export.saveTo" {...props} />
 
 export function register(api, context) {
   // Admin tools › Team addresses: Slatebox Cloud only (the server refuses everywhere else too).
@@ -79,9 +84,11 @@ export function register(api, context) {
   api.fill('integrations.page', IntegrationsPage)
   // A board's "Linear cards" (slate menu): cards that are live Linear issues, both ways.
   api.fill('canvas.syncedCards', SyncedCardsDialog)
-  // Google: Save to Google Drive and Export to Google Docs in the export panel,
-  // Import from Google Drive in the + menu.
-  api.fill('slate.export.google', GoogleExport)
+  // Agent places: the Present menu's "Make with an agent" rows and the Export dialog's Save to, each entry's
+  // card beside it. Entries come from the agents the person connected (the server's places.list), so a
+  // place with nothing connected draws nothing.
+  api.fill('place.present.menu', PresentMenuPlace)
+  api.fill('place.export.saveTo', SaveToPlace)
   // Send to compliance tool beside a signed-off version (Drata, Sprinto, Vanta and the rest)
   api.fill('attestation.sendEvidence', SendToCompliance)
   // and Slatebox Live's "Invite Slatebox to a Zoom meeting" and "Turn a past Zoom meeting into a

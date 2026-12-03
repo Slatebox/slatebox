@@ -6,7 +6,7 @@ import { useTracker } from 'meteor/react-meteor-data'
 import CONSTANTS from '../../api/common/constants'
 import { firstShareLabel } from '../../api/common/first-slate.mjs'
 import { Box, Button, ButtonBase, ButtonGroup, Dialog, Divider, IconButton, InputBase, ListItemIcon, ListItemText,
-  MenuItem, Popover, Snackbar, Tooltip, Typography, useMediaQuery, useTheme } from '@mui/material'
+  ListSubheader, MenuItem, Popover, Snackbar, Tooltip, Typography, useMediaQuery, useTheme } from '@mui/material'
 import MenuIcon from '@mui/icons-material/Menu'
 import PlayArrow from '@mui/icons-material/PlayArrow'
 import ArrowDropDown from '@mui/icons-material/ArrowDropDown'
@@ -52,6 +52,7 @@ import FeedbackButton from './feedback/FeedbackButton'
 import { votingSetupOpen } from './voting/VotingBar'
 import { ideasSetupOpen } from './ideas/IdeasBar'
 import EnterpriseSlot from '../common/EnterpriseSlot'
+import usePlaceItems, { PLACE_GROUP_HEADING } from '../common/usePlaceItems'
 import { enterpriseSlots } from '../../api/client/enterprise-slots.mjs'
 import SyncIcon from '@mui/icons-material/Sync'
 
@@ -123,6 +124,10 @@ export default function CanvasToolbar({ slate, title, privacy, user, manage, bus
   // Walkthroughs (Present ▾): record a voice over the presentation, and play the slate's walkthroughs.
   const walkthroughs = useWalkthroughs({ enabled: Boolean(route && slate && !overlayKind), shareId: route, slate,
     title: title || slate?.options?.name, workshop: draft, mayRecord: Boolean(manage), userId: user ? Meteor.userId() : null })
+  // Agent places (Present ▾ > Make with an agent): what the person's connected agents make from this slate, such as a
+  // version in a deck tool. Each opens its card beside this menu; nothing leaves Slatebox until it is approved there.
+  const presentAnchor = useRef(null)
+  const placeItems = usePlaceItems('present.menu', { enabled: Boolean(route && slate && !overlayKind && user && !user.isAnonymous), shareId: route })
 
   const guest = Boolean(user?.isAnonymous)
   const owner = Boolean(user && user._id === slate?.userId)
@@ -238,6 +243,7 @@ export default function CanvasToolbar({ slate, title, privacy, user, manage, bus
     live.canStart && { key: 'everyone', label: 'Present to everyone here',
       hint: 'Everyone on this slate follows your presentation', icon: <CastIcon />, run: live.start, disabled: live.disabled },
     ...walkthroughs.items,
+    ...placeItems.items,
   ].filter(Boolean)
 
   const menuItem = (item, close) => <MenuItem key={item.key} disabled={item.disabled} onClick={() => { close(); item.run() }}
@@ -267,11 +273,15 @@ export default function CanvasToolbar({ slate, title, privacy, user, manage, bus
     : narrow
       ? <Button variant="outlined" color="inherit" disabled={!slate}
           aria-haspopup={presentItems.length > 1 ? 'menu' : undefined}
-          onClick={e => presentItems.length > 1 ? setPresentMenu(e.currentTarget) : startPresentation()}>Present</Button>
+          onClick={e => {
+            presentAnchor.current = e.currentTarget
+            if (presentItems.length > 1) setPresentMenu(e.currentTarget)
+            else startPresentation()
+          }}>Present</Button>
       : <ButtonGroup variant="outlined" color="inherit" className="sb-present">
           <Button className="sb-present-main" startIcon={<PlayArrow />} onClick={startPresentation} disabled={!slate} aria-label="Present"><span className="sb-btn-text">Present</span></Button>
           {presentItems.length > 1 && <Button size="small" aria-label="Presentation options" aria-haspopup="menu"
-            aria-expanded={Boolean(presentMenu)} onClick={e => setPresentMenu(e.currentTarget)}><ArrowDropDown /></Button>}
+            aria-expanded={Boolean(presentMenu)} onClick={e => { presentAnchor.current = e.currentTarget.parentElement; setPresentMenu(e.currentTarget) }}><ArrowDropDown /></Button>}
         </ButtonGroup>
 
   const shell = theme.palette.shell
@@ -371,8 +381,17 @@ export default function CanvasToolbar({ slate, title, privacy, user, manage, bus
     {syncedCards && <EnterpriseSlot name="canvas.syncedCards" shareId={route} boards={draftBoards} onClose={() => setSyncedCards(false)} />}
     <HeaderMenu label="Present" sheet={narrow} anchorEl={presentMenu} open={Boolean(presentMenu)} onClose={() => setPresentMenu(null)}
       align="right" width={290} heading={narrow ? <Typography component="h2" sx={{ fontWeight: 800, fontSize: 18 }}>Present</Typography> : null}>
-      {presentItems.map(item => menuItem(item, () => setPresentMenu(null)))}
+      {presentItems.flatMap((item, i) => {
+        const close = () => setPresentMenu(null)
+        if (item.group !== 'agent') return [menuItem(item, close)]
+        // An agent's row: its card opens beside the Present button, once the menu has closed.
+        const row = menuItem({ ...item, run: () => item.run(presentAnchor.current) }, close)
+        return presentItems[i - 1]?.group === 'agent' ? [row]
+          : [<Divider key="agents-divider" />, <ListSubheader key="agents-heading" disableSticky
+            sx={{ lineHeight: '28px', bgcolor: 'transparent', fontSize: 12, fontWeight: 600 }}>{PLACE_GROUP_HEADING}</ListSubheader>, row]
+      })}
     </HeaderMenu>
+    {placeItems.view}
 
     {live.view}
     {walkthroughs.view}

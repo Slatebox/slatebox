@@ -1,0 +1,198 @@
+// Copyright (c) 2026 Slatebox LLC. Licensed under the Slatebox Enterprise License (enterprise/LICENSE).
+// Not MIT: see enterprise/README.md.
+//
+// An agent place's card, beside the menu it was picked from: the same action card chat makes (one record,
+// the same approver rule and audit), shown before anything leaves Slatebox. It says what is sent, what it
+// costs and where the result lands; Approve sends it. When the agent may see only what is typed to it, the
+// card first asks what it may see (never chosen for the person). Once made, the result is a linked note
+// beside the slate, which a presentation can take as a step.
+import React, { useEffect, useReducer, useRef, useState } from 'react'
+import Box from '@mui/material/Box'
+import Button from '@mui/material/Button'
+import Dialog from '@mui/material/Dialog'
+import FormControlLabel from '@mui/material/FormControlLabel'
+import Link from '@mui/material/Link'
+import Popover from '@mui/material/Popover'
+import Radio from '@mui/material/Radio'
+import RadioGroup from '@mui/material/RadioGroup'
+import Typography from '@mui/material/Typography'
+import CircularProgress from '@mui/material/CircularProgress'
+import IntegrationLogo from '../IntegrationLogo'
+import { cardLines, cardOfRun, firstStep, nextStep, resultOfRun } from './place-model.mjs'
+import { landResult, placesApi } from './places-api'
+import { clientArgs } from './place-clients'
+
+const POLL_MS = 3000
+const POLL_FOR_MS = 10 * 60 * 1000
+const errorText = (e) => e?.reason || e?.message || 'That did not work. Try again.'
+
+export default function PlaceCard({ entry, shareId, anchorEl = null, selection = [], context = {}, onClose }) {
+  const [state, dispatch] = useReducer(nextStep, entry, firstStep)
+  const [busy, setBusy] = useState(false)
+  const [showAll, setShowAll] = useState(false)
+  const live = useRef(true)
+  useEffect(() => () => { live.current = false }, [])
+  const send = (event) => live.current && dispatch(event)
+
+  // Ask the server for the card (nothing is sent anywhere yet), once what it may see is settled.
+  useEffect(() => {
+    if (state.step !== 'making') return
+    ;(async () => {
+      try {
+        if (state.sees && entry.state === 'needs-see' && entry.connectionId) await placesApi.setSees({ connectionId: entry.connectionId, sees: state.sees })
+        const extra = await clientArgs(entry, context)
+        const answer = await placesApi.run({ entryId: entry.id, shareId, args: { ...extra, ...(state.sees && { sees: state.sees }), ...(selection.length && { selection }) } })
+        const card = cardOfRun(answer)
+        if (card) send({ type: 'carded', card })
+        else send({ type: 'result', result: resultOfRun(answer) })
+      } catch (e) {
+        send({ type: 'error', message: errorText(e) })
+      }
+    })()
+  }, [state.step]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Approved: read the card again until it is made (a deck tool may take a minute), failed or declined.
+  useEffect(() => {
+    if (state.step !== 'sending' || !state.card?.cardId) return undefined
+    const until = Date.now() + POLL_FOR_MS
+    let timer = null
+    const look = async () => {
+      try {
+        const card = await placesApi.card({ shareId, cardId: state.card.cardId, connectionId: state.card.connectionId })
+        if (card) send({ type: 'card', card })
+      } catch { /* read again next time */ }
+      if (live.current && Date.now() < until) timer = setTimeout(look, POLL_MS)
+    }
+    timer = setTimeout(look, POLL_MS)
+    return () => clearTimeout(timer)
+  }, [state.step, state.card?.cardId]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const act = (fn) => async () => {
+    setBusy(true)
+    try { await fn() } catch (e) { send({ type: 'error', message: errorText(e) }) }
+    if (live.current) setBusy(false)
+  }
+  const approve = act(async () => {
+    dispatch({ type: 'approve' })
+    const card = await placesApi.approve(state.card.cardId)
+    send({ type: 'card', card: card?.cardId ? card : { ...state.card, ...card } })
+  })
+  const decline = act(async () => {
+    await placesApi.decline(state.card.cardId)
+    send({ type: 'decline' })
+  })
+  const landed = state.step === 'done' ? (state.card ? landResult(state.card) : state.result || {}) : null
+  const addStep = act(async () => {
+    const answer = await placesApi.addAsStep({ shareId, nodeId: landed.nodeId })
+    send({ type: 'added', step: answer?.step ?? null })
+  })
+  const canStep = (entry.then === 'present-step' || entry.lands.includes('present-step')) && Boolean(landed?.nodeId)
+  const preview = state.card?.preview || {}
+  const mayApprove = state.card ? state.card.mine !== false : false
+
+  const body = (
+    <Box sx={{ p: 2, width: { xs: 'auto', sm: 360 }, display: 'grid', gap: 1.25 }} data-place-card={state.step} data-place-entry={entry.id}>
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+        {entry.icon && <IntegrationLogo card={entry.icon} decorative size={26} mark={16} radius="7px" />}
+        <Typography component="h2" variant="subtitle1" sx={{ fontWeight: 700, flex: 1 }}>{entry.label}</Typography>
+      </Box>
+
+      {state.step === 'see' && (
+        <>
+          <Typography variant="body2" data-place-needs-see="">
+            {entry.state === 'invite'
+              ? 'It is not on this slate yet. Choose what it may see here; it joins with that.'
+              : 'It sees only what you type to it on this slate. To make this, it needs to see more. Choose what it may see:'}
+          </Typography>
+          <RadioGroup value={state.sees || ''} onChange={(e) => dispatch({ type: 'choose', sees: e.target.value })} aria-label="It may see">
+            <FormControlLabel value="selection" control={<Radio size="small" />} disabled={!selection.length}
+              label={selection.length ? `The ${selection.length === 1 ? 'note' : `${selection.length} notes`} you selected` : 'The notes you select (select some first)'} />
+            <FormControlLabel value="slate" control={<Radio size="small" />} label="Every note on this slate" />
+          </RadioGroup>
+          <Typography variant="caption" color="text.secondary">You can change this later on its chip, under It may see.</Typography>
+          <Box sx={{ display: 'flex', justifyContent: 'flex-end', gap: 1 }}>
+            <Button onClick={onClose}>Cancel</Button>
+            <Button variant="contained" disabled={!state.sees} data-place-allow="" onClick={() => dispatch({ type: 'allow' })}>Let it see and continue</Button>
+          </Box>
+        </>
+      )}
+
+      {state.step === 'making' && <Typography variant="body2" sx={{ display: 'flex', gap: 1, alignItems: 'center' }}><CircularProgress size={16} /> Getting the card ready…</Typography>}
+
+      {state.step === 'card' && (
+        <>
+          {cardLines(entry, state.card).map((line) => (
+            <Typography key={line.key} variant="body2" data-place-line={line.key}><b>{line.label}:</b> {line.text}</Typography>
+          ))}
+          {(preview.body || (preview.more || []).length > 0) && (
+            <Box>
+              <Link component="button" type="button" variant="caption" onClick={() => setShowAll(!showAll)} aria-expanded={showAll} data-place-show-all="">
+                {showAll ? 'Hide what it sends' : 'Show everything it sends'}
+              </Link>
+              {showAll && (
+                <Box sx={{ mt: 0.5, maxHeight: 180, overflow: 'auto', p: 1, borderRadius: 1, bgcolor: 'action.hover' }} data-place-sends-all="">
+                  {preview.body && <Typography variant="caption" component="div" sx={{ whiteSpace: 'pre-wrap' }}>{preview.body}</Typography>}
+                  {(preview.more || []).map((line) => <Typography key={line} variant="caption" color="text.secondary" component="div">{line}</Typography>)}
+                </Box>
+              )}
+            </Box>
+          )}
+          {!mayApprove && <Typography variant="caption" color="text.secondary">Only the person who invited it can approve it. It waits on the slate for them.</Typography>}
+          <Box sx={{ display: 'flex', justifyContent: 'flex-end', gap: 1 }}>
+            <Button disabled={busy} data-place-decline="" onClick={decline}>Decline</Button>
+            {mayApprove && <Button variant="contained" disabled={busy} data-place-approve="" onClick={approve}>Approve and make</Button>}
+          </Box>
+        </>
+      )}
+
+      {state.step === 'sending' && (
+        <Typography variant="body2" sx={{ display: 'flex', gap: 1, alignItems: 'center' }} role="status"><CircularProgress size={16} /> Making it. This can take a minute; you can close this and keep working.</Typography>
+      )}
+
+      {state.step === 'done' && (
+        <>
+          <Typography variant="body2" role="status" data-place-done="">
+            {state.result?.say || (landed.nodeId ? 'Made. It is on the slate as a linked note.' : 'Done.')}
+          </Typography>
+          <Box sx={{ display: 'flex', justifyContent: 'flex-end', gap: 1, flexWrap: 'wrap' }}>
+            {landed.link && <Button href={landed.link} target="_blank" rel="noopener noreferrer" data-place-open="">Open it</Button>}
+            {canStep && <Button variant="outlined" disabled={busy} data-place-add-step="" onClick={addStep}>Add as step</Button>}
+            <Button variant="contained" onClick={onClose}>Close</Button>
+          </Box>
+        </>
+      )}
+
+      {state.step === 'added' && (
+        <>
+          <Typography variant="body2" role="status" data-place-added="">{state.stepNumber ? `Added as step ${state.stepNumber} of the presentation.` : 'Added as a step of the presentation.'}</Typography>
+          <Box sx={{ display: 'flex', justifyContent: 'flex-end' }}><Button variant="contained" onClick={onClose}>Close</Button></Box>
+        </>
+      )}
+
+      {state.step === 'declined' && (
+        <>
+          <Typography variant="body2" role="status">Declined. Nothing was sent.</Typography>
+          <Box sx={{ display: 'flex', justifyContent: 'flex-end' }}><Button onClick={onClose}>Close</Button></Box>
+        </>
+      )}
+
+      {state.step === 'failed' && (
+        <>
+          <Typography variant="body2" role="alert" data-place-failed="">{state.message}</Typography>
+          <Box sx={{ display: 'flex', justifyContent: 'flex-end' }}><Button onClick={onClose}>Close</Button></Box>
+        </>
+      )}
+    </Box>
+  )
+
+  // Beside the menu it came from; a dialog where there is nothing to sit beside.
+  if (anchorEl && anchorEl.isConnected !== false) {
+    return (
+      <Popover open anchorEl={anchorEl} onClose={onClose} anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
+        transformOrigin={{ vertical: 'top', horizontal: 'right' }} slotProps={{ paper: { sx: { mt: 0.75 }, role: 'dialog', 'aria-label': entry.label } }}>
+        {body}
+      </Popover>
+    )
+  }
+  return <Dialog open onClose={onClose} aria-label={entry.label}>{body}</Dialog>
+}

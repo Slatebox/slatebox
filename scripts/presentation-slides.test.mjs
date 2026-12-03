@@ -297,14 +297,12 @@ test('the dialog: hosted links are named buttons (no bare copy icons), only wher
   assert.match(busy, /role="status" aria-live="polite"/)
 })
 
-test('the dialog: Save to is the Google card, in the same card as the others; the dialog stays free of gates', () => {
-  const google = readFileSync(new URL('../enterprise/client/GoogleIntegration.jsx', import.meta.url), 'utf8')
-  const panel = google.slice(google.indexOf('export function GoogleExport'), google.indexOf('export function GoogleImport'))
-  assert.match(panel, /<ExportCard title="Save to" description="[^"]+" data-export-card="google">/)
-  assert.match(panel, />Save to Google Drive</)
-  assert.match(panel, />Export to Google Docs</)
+test('the dialog: Save to is the agent place\'s card (its entries from the server), in the same card as the others; the dialog stays free of gates', () => {
+  const places = readFileSync(new URL('../enterprise/client/places/PlaceEntries.jsx', import.meta.url), 'utf8')
+  assert.match(places, /<ExportCard title="Save to" description="[^"]+" data-export-card="save-to" data-place=\{place\}>/)
+  assert.match(places, /if \(!entries\.length\) return card \|\| null/, 'nothing connected: no empty Save to card')
   const container = app('imports/ui/components/slate/SlateExport.jsx')
-  assert.match(container, /saveTo=\{<EnterpriseSlot name="slate\.export\.google" onExport=\{onExport\} \/>\}/)
+  assert.match(container, /saveTo=\{<EnterpriseSlot name="place\.export\.saveTo" variant="card" shareId=\{slate\?\.shareId\} draw=\{draw\} \/>\}/)
   assert.doesNotMatch(container + app('imports/ui/components/slate/ExportCards.jsx'), /\b(upgrade|Pro|plan|price)\b/)
   // React 19-safe: no defaultProps on these function components.
   for (const file of ['ExportCards.jsx', 'ExportCard.jsx', 'SlateExport.jsx', 'SlateOutputDialog.jsx']) assert.doesNotMatch(app(`imports/ui/components/slate/${file}`), /\.defaultProps\s*=/, file)

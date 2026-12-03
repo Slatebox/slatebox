@@ -9,8 +9,9 @@
 //   Without a presentation the card says how to make one.
 //   Open in another tool: a draw.io or Excalidraw file (api/common/diagram-export), the formats
 //   Slatebox imports, written here in the browser from the slate as it is, and Mermaid text.
-//   Save to: Google Drive and Docs, the Google integration's card (enterprise code, free): the
-//   slate.export.google slot, empty where enterprise code does not run.
+//   Save to: the agents the person connected that keep a copy of the slate (Agent places, enterprise code,
+//   free): the place.export.saveTo slot, empty where enterprise code does not run or nothing is connected.
+//   The app names no vendor; the entries, their words and logos come from the server.
 import React, { useEffect, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
 import { useAtomValue, useAtom, useSetAtom } from 'jotai'
@@ -237,6 +238,25 @@ export default function SlateExport({ onExport, slate: canvasSlate }) {
     }
   }
 
+  // A picture of the slate drawn here, for a Save to entry that sends one (a data URL): the PNG at 2x, or the
+  // PDF as the PDF card makes it. Drawn only when the person picks that entry.
+  const draw = async (format) => {
+    if (format === 'png') {
+      const data = await new Promise((resolve) => { onExport('png', { base64: true }, resolve) })
+      if (!data) throw new Error('The picture of the slate could not be drawn.')
+      return data
+    }
+    if (format === 'pdf') {
+      if (!engine()) throw new Error('The slate is not drawn yet.')
+      const made = await slatePdfBytes(engine(), { layout, paper, title: slate?.options?.name || 'Slate' })
+      const bytes = made.bytes instanceof Uint8Array ? made.bytes : new Uint8Array(made.bytes)
+      let text = ''
+      for (let i = 0; i < bytes.length; i += 0x8000) text += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
+      return `data:application/pdf;base64,${btoa(text)}`
+    }
+    return null
+  }
+
   return (
     <ExportCards
       busy={busy}
@@ -258,7 +278,7 @@ export default function SlateExport({ onExport, slate: canvasSlate }) {
         setSlateOutput(null)
         openMermaid('export')
       }}
-      saveTo={<EnterpriseSlot name="slate.export.google" onExport={onExport} />}
+      saveTo={<EnterpriseSlot name="place.export.saveTo" variant="card" shareId={slate?.shareId} draw={draw} />}
     />
   )
 }

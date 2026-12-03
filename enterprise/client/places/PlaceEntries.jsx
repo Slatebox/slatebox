@@ -1,0 +1,144 @@
+// Copyright (c) 2026 Slatebox LLC. Licensed under the Slatebox Enterprise License (enterprise/LICENSE).
+// Not MIT: see enterprise/README.md.
+//
+// One renderer for every agent place (fills each place.<id> slot the app leaves): the server's entries for
+// that place on this slate (places.list), drawn as the host asks.
+//   variant 'items': rows for the host's own menu (reported through onItems, the shape the Present menu's
+//                    items have), and the entry's card beside the menu once one is picked.
+//   variant 'card':  a card of the Export dialog ("Save to"), one row per entry.
+// Every entry opens its card (PlaceCard) and waits for Approve, except the person's own one-click save to
+// their own account (owner decision 1), which runs on the click and is audited on the server.
+// No place with nothing in it draws anything (no empty card, no dead row).
+import React, { useEffect, useMemo, useRef, useState } from 'react'
+import { useSetAtom } from 'jotai'
+import Box from '@mui/material/Box'
+import Button from '@mui/material/Button'
+import ToggleButton from '@mui/material/ToggleButton'
+import ToggleButtonGroup from '@mui/material/ToggleButtonGroup'
+import Typography from '@mui/material/Typography'
+import ExportCard from '/imports/ui/components/slate/ExportCard.jsx'
+import { globalMessage } from '/imports/ui/jotai/atoms'
+import { openExportWindow } from '/imports/api/client/exportWindow.mjs'
+import IntegrationLogo from '../IntegrationLogo'
+import PlaceCard from './PlaceCard'
+import { placesApi } from './places-api'
+import { clientArgs } from './place-clients'
+import { FORMAT_WORDS, placeEntries, resultOfRun, rowHint } from './place-model.mjs'
+
+export const PLACES_CHANGED = 'sb-places-changed'
+const errorText = (e) => e?.reason || e?.message || 'That did not work. Try again.'
+
+function usePlaceList(place, shareId, selection) {
+  const [list, setList] = useState([])
+  const [tick, setTick] = useState(0)
+  useEffect(() => {
+    const again = () => setTick((n) => n + 1)
+    window.addEventListener(PLACES_CHANGED, again)
+    return () => window.removeEventListener(PLACES_CHANGED, again)
+  }, [])
+  const selectionKey = (selection || []).join(',')
+  useEffect(() => {
+    let live = true
+    if (!shareId) { setList([]); return undefined }
+    placesApi.list({ shareId, place, selection }).then((raw) => live && setList(placeEntries(raw, place)))
+    return () => { live = false }
+  }, [place, shareId, selectionKey, tick]) // eslint-disable-line react-hooks/exhaustive-deps
+  return list
+}
+
+// The person's own one-click save: the result opens in a tab opened inside the click (one opened after
+// waiting is blocked as a pop-up), showing Slatebox's steps until the result is there.
+function useOneClick({ shareId, context }) {
+  const setMessage = useSetAtom(globalMessage)
+  const say = (text, line2, severity = 'info') => setMessage({ visible: true, text, line2, severity, autoHide: 6000 })
+  return async (entry, format) => {
+    const picture = format === 'png' || format === 'pdf'
+    const tab = openExportWindow({ title: `${entry.label}…`, steps: [picture ? 'Drawing the picture' : 'Getting the slate', 'Sending', 'Opening it'] })
+    try {
+      say(`${entry.label}…`)
+      const extra = await clientArgs(entry, { ...context, format })
+      tab?.step(1)
+      const result = resultOfRun(await placesApi.run({ entryId: entry.id, shareId, args: { format, ...extra } }))
+      tab?.step(2)
+      say(result?.say || 'Saved.', result?.link || undefined)
+      if (result?.link) tab?.go(result.link)
+      else tab?.close()
+    } catch (e) {
+      tab?.fail(errorText(e))
+      say(errorText(e), undefined, 'error')
+    }
+  }
+}
+
+export default function PlaceEntries({ place, variant = 'items', shareId, selection = [], onItems, draw }) {
+  const entries = usePlaceList(place, shareId, selection)
+  const [open, setOpen] = useState(null) // { entry, anchorEl }
+  const context = useMemo(() => ({ draw }), [draw])
+  const oneClick = useOneClick({ shareId, context })
+  const [formats, setFormats] = useState({})
+  const reported = useRef('')
+
+  const pick = (entry, anchorEl, format) => {
+    if (entry.oneClick && entry.state === 'ready') return oneClick(entry, format ?? entry.formats[0])
+    setOpen({ entry, anchorEl })
+  }
+
+  // The host's menu rows, reported only when they change.
+  useEffect(() => {
+    if (variant !== 'items' || !onItems) return
+    const key = entries.map((e) => `${e.id}:${e.state}:${e.label}:${rowHint(e)}`).join('|')
+    if (key === reported.current) return
+    reported.current = key
+    onItems(entries.map((entry) => ({
+      key: `place-${entry.id}`,
+      label: entry.label,
+      hint: rowHint(entry) || undefined,
+      icon: <Box component="span" sx={{ display: 'inline-flex' }}><IntegrationLogo card={entry.icon} decorative size={22} mark={14} radius="6px" fallback={<Box component="span" sx={{ width: 22, height: 22, borderRadius: '6px', bgcolor: 'action.selected' }} />} /></Box>,
+      group: 'agent',
+      run: (anchorEl) => pick(entry, anchorEl),
+    })))
+  }, [variant, entries]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => { if (variant === 'items') onItems?.([]) }, []) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const card = open && (
+    <PlaceCard key={open.entry.id} entry={open.entry} shareId={shareId} anchorEl={open.anchorEl} selection={selection} context={context}
+      onClose={() => setOpen(null)} />
+  )
+  if (variant === 'items') return card || null
+  if (!entries.length) return card || null
+
+  return (
+    <>
+      <ExportCard title="Save to" description="A copy in a tool you connected. Anything that leaves your own account waits for your approval first." data-export-card="save-to" data-place={place}>
+        <Box sx={{ mt: 'auto' }} />
+        <Box sx={{ display: 'grid', gap: 1 }}>
+          {entries.map((entry) => {
+            const choices = entry.oneClick ? entry.formats : []
+            const format = formats[entry.id] ?? choices[0]
+            const hint = rowHint(entry)
+            return (
+              <Box key={entry.id} data-place-row={entry.id} data-place-state={entry.state} sx={{ display: 'flex', gap: 1, alignItems: 'stretch' }}>
+                <Button variant="outlined" color="secondary" size="small" fullWidth title={hint || undefined}
+                  sx={{ justifyContent: 'flex-start', textAlign: 'left', minWidth: 0, gap: 1, py: 0.5 }}
+                  onClick={(e) => pick(entry, e.currentTarget, format)} data-place-pick="">
+                  <IntegrationLogo card={entry.icon} decorative size={22} mark={14} radius="6px" />
+                  <Box component="span" sx={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', flex: choices.length > 1 ? 1 : '0 1 auto' }}>{entry.label}</Box>
+                  {choices.length <= 1 && hint && (
+                    <Typography component="span" variant="caption" color="text.secondary" sx={{ ml: 'auto', pl: 1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', fontWeight: 400 }}>{hint}</Typography>
+                  )}
+                </Button>
+                {choices.length > 1 && (
+                  <ToggleButtonGroup size="small" exclusive value={format} aria-label={`${entry.label}: format`}
+                    onChange={(_, next) => next && setFormats({ ...formats, [entry.id]: next })}>
+                    {choices.map((f) => <ToggleButton key={f} value={f} sx={{ px: 1, py: 0.25, whiteSpace: 'nowrap' }}>{FORMAT_WORDS[f] || f}</ToggleButton>)}
+                  </ToggleButtonGroup>
+                )}
+              </Box>
+            )
+          })}
+        </Box>
+      </ExportCard>
+      {card}
+    </>
+  )
+}
