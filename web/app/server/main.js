@@ -163,6 +163,8 @@ import './self-host-setup/meteor'
 import './updates/meteor'
 // single sign-on: each team's own connections, and a self-hosted server's bundled Keycloak (see server/sso)
 import './sso'
+// LTI 1.3: LMSs (Canvas, Moodle, Schoology, Blackboard Learn, D2L Brightspace, Sakai) launch Slatebox (see server/lti)
+import './lti/meteor'
 // passkeys: sign in, add one, save a guest with one (server/passkeys; on wherever ROOT_URL is https or localhost)
 import './passkeys/meteor'
 // Continue with Google / GitHub / Microsoft (server/social-signin): off until Admin > Sign-in providers sets a client

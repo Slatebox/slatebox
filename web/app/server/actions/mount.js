@@ -44,6 +44,7 @@ import { apiAudiences, viewerClient } from '../oauth/viewer.mjs'
 import { phonesOn } from '../mobile/phones-meteor'
 import { phonesGate } from '../mobile/phones.mjs'
 import { integrationClients } from '../oauth/integrations-meteor'
+import { ltiService } from '../lti/meteor'
 import { createRelayLive } from '../common/relay-live.mjs'
 import { mountHttp } from './http.mjs'
 import { createSlateViews, viewParentActive } from '../mcp/slate-view.mjs'
@@ -365,6 +366,8 @@ deps.startTiles = createAppStartTiles(deps)
 deps.oauthIntegrations = integrationClients
 // a team's single sign-on (server/sso, actions/team-sso.mjs)
 Object.assign(deps, { teamSso, teamPerson, startSsoTry, ssoSignOutUrl })
+// ltiPlatforms.*, ltiClasses.*, ltiPicker.* (server/lti): LMSs that launch Slatebox over LTI 1.3
+deps.lti = ltiService
 // projects.* (server/projects): drives of slates, their folders and sharing; and where a new slate
 // may go (slates.create, slates.importMermaid, slates.copy with projectId).
 deps.projects = projectsCore

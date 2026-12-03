@@ -10512,6 +10512,208 @@
       }
     },
     {
+      "name": "ltiClasses.get",
+      "id": "ltiClasses.get",
+      "title": "Get an LMS class",
+      "summary": "One LMS class you teach: its name, the people in its class list (names and roles only) and whether students may open Slatebox from it yet (classroom mode).",
+      "kind": "read",
+      "readOnly": true,
+      "destructive": false,
+      "openWorld": false,
+      "confirm": false,
+      "scope": "projects:read",
+      "modes": [],
+      "idempotency": "none",
+      "http": {
+        "method": "GET",
+        "path": "/api/v1/lti/classes/{classId}",
+        "pathParams": [
+          "classId"
+        ],
+        "queryParams": [],
+        "bodyParams": []
+      },
+      "index": "ltiClasses.get({classId}): Get an LMS class",
+      "toolset": "classes",
+      "types": [],
+      "dts": "declare namespace slatebox.ltiClasses {\n  /** Get an LMS class. One LMS class you teach: its name, the people in its class list (names and roles only) and whether students may open Slatebox from it yet (classroom mode). @scope projects:read */\n  function get(input: {\n    /** The class, as ltiClasses.list names it. */\n    classId: string;\n  }): Promise<{\n    classId: string;\n    title: string;\n    lms?: string | null;\n    /** Whether the LMS shares this class's list with Slatebox. */\n    canReadList?: boolean;\n    members?: number;\n    students?: number;\n    syncedAt?: string | null;\n    list: Array<{\n      name: string;\n      role: \"teacher\" | \"student\" | \"admin\";\n      [key: string]: unknown;\n    }>;\n    /** Whether classroom mode is on here, so students may open Slatebox from the LMS. */\n    classroomReady: boolean;\n    added?: number;\n    updated?: number;\n    removed?: number;\n    /** false when the LMS's list ran past what one sync reads: nobody was removed. */\n    complete?: boolean;\n    provisioned?: number;\n    [key: string]: unknown;\n  }>;\n}",
+      "tool": {
+        "name": "get_lti_class",
+        "title": "Read an LMS class",
+        "description": "Read one LMS class the person teaches: its class list (names and roles only) and whether students may open Slatebox from it yet.\n\nGet an LMS class. One LMS class you teach: its name, the people in its class list (names and roles only) and whether students may open Slatebox from it yet (classroom mode).",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "classId": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9]{1,40}$",
+              "description": "The class, as ltiClasses.list names it."
+            }
+          },
+          "required": [
+            "classId"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "title": "Read an LMS class",
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
+      "name": "ltiClasses.list",
+      "id": "ltiClasses.list",
+      "title": "List LMS classes",
+      "summary": "The LMS classes (courses) you teach and have opened Slatebox from, with how many people Slatebox holds from each class list. Empty until an LMS is registered here.",
+      "kind": "read",
+      "readOnly": true,
+      "destructive": false,
+      "openWorld": false,
+      "confirm": false,
+      "scope": "projects:read",
+      "modes": [],
+      "idempotency": "none",
+      "http": {
+        "method": "GET",
+        "path": "/api/v1/lti/classes",
+        "pathParams": [],
+        "queryParams": [],
+        "bodyParams": []
+      },
+      "index": "ltiClasses.list({}): List LMS classes",
+      "toolset": "classes",
+      "types": [],
+      "dts": "declare namespace slatebox.ltiClasses {\n  /** List LMS classes. The LMS classes (courses) you teach and have opened Slatebox from, with how many people Slatebox holds from each class list. Empty until an LMS is registered here. @scope projects:read */\n  function list(input: Record<string, unknown>): Promise<{\n    classes: Array<{\n      classId: string;\n      title: string;\n      lms?: string | null;\n      /** Whether the LMS shares this class's list with Slatebox. */\n      canReadList: boolean;\n      members: number;\n      students: number;\n      syncedAt?: string | null;\n      [key: string]: unknown;\n    }>;\n    [key: string]: unknown;\n  }>;\n}",
+      "tool": {
+        "name": "list_lti_classes",
+        "title": "List your LMS classes",
+        "description": "List the LMS classes (Canvas, Moodle, Brightspace and others) the person teaches and has opened Slatebox from, with the size of each class list.\n\nList LMS classes. The LMS classes (courses) you teach and have opened Slatebox from, with how many people Slatebox holds from each class list. Empty until an LMS is registered here.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        },
+        "annotations": {
+          "title": "List your LMS classes",
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
+      "name": "ltiClasses.sync",
+      "id": "ltiClasses.sync",
+      "title": "Bring in an LMS class list",
+      "summary": "Reads the class list of an LMS class you teach from the LMS (LTI Names and Role Provisioning) and keeps it in Slatebox: new people added, changed names updated, people who left removed. The same list twice changes nothing.",
+      "kind": "write",
+      "readOnly": false,
+      "destructive": false,
+      "openWorld": true,
+      "confirm": false,
+      "scope": "projects:write",
+      "modes": [
+        "save"
+      ],
+      "idempotency": "optional",
+      "http": {
+        "method": "POST",
+        "path": "/api/v1/lti/classes/{classId}/sync",
+        "pathParams": [
+          "classId"
+        ],
+        "queryParams": [],
+        "bodyParams": []
+      },
+      "index": "ltiClasses.sync({classId}): Bring in an LMS class list",
+      "toolset": "classes",
+      "types": [],
+      "dts": "declare namespace slatebox.ltiClasses {\n  /** Bring in an LMS class list. Reads the class list of an LMS class you teach from the LMS (LTI Names and Role Provisioning) and keeps it in Slatebox: new people added, changed names updated, people who left removed. The same list twice changes nothing. @scope projects:write @openWorld @idempotent */\n  function sync(input: {\n    /** The class, as ltiClasses.list names it. */\n    classId: string;\n  }): Promise<({\n    classId: string;\n    title: string;\n    lms?: string | null;\n    /** Whether the LMS shares this class's list with Slatebox. */\n    canReadList?: boolean;\n    members?: number;\n    students?: number;\n    syncedAt?: string | null;\n    list: Array<{\n      name: string;\n      role: \"teacher\" | \"student\" | \"admin\";\n      [key: string]: unknown;\n    }>;\n    /** Whether classroom mode is on here, so students may open Slatebox from the LMS. */\n    classroomReady: boolean;\n    added?: number;\n    updated?: number;\n    removed?: number;\n    /** false when the LMS's list ran past what one sync reads: nobody was removed. */\n    complete?: boolean;\n    provisioned?: number;\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
+      "tool": {
+        "name": "sync_lti_class",
+        "title": "Bring in an LMS class list",
+        "description": "Read the class list of an LMS class the person teaches from the LMS and keep it in Slatebox: people added, names updated, people who left removed.\n\nBring in an LMS class list. Reads the class list of an LMS class you teach from the LMS (LTI Names and Role Provisioning) and keeps it in Slatebox: new people added, changed names updated, people who left removed. The same list twice changes nothing.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "classId": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9]{1,40}$",
+              "description": "The class, as ltiClasses.list names it."
+            },
+            "confirm": {
+              "type": "string",
+              "pattern": "^cf_[A-Za-z0-9]{24}$",
+              "description": "The confirmation id from a confirmation_required result, once the person agreed."
+            },
+            "idempotencyKey": {
+              "type": "string",
+              "pattern": "^[!-~]{1,128}$",
+              "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+            }
+          },
+          "required": [
+            "classId"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "title": "Bring in an LMS class list",
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": true
+        }
+      }
+    },
+    {
+      "name": "ltiPlatforms.get",
+      "id": "ltiPlatforms.get",
+      "title": "LMSs that launch Slatebox",
+      "summary": "Lists the LMSs (Canvas, Moodle, Schoology, Blackboard Learn, D2L Brightspace, Sakai) registered to launch Slatebox over LTI 1.3, and the addresses an LMS administrator enters for Slatebox. Administrators only.",
+      "kind": "read",
+      "readOnly": true,
+      "destructive": false,
+      "openWorld": false,
+      "confirm": false,
+      "scope": "ai:admin:read",
+      "modes": [],
+      "idempotency": "none",
+      "http": {
+        "method": "GET",
+        "path": "/api/v1/lti/platforms",
+        "pathParams": [],
+        "queryParams": [],
+        "bodyParams": []
+      },
+      "index": "ltiPlatforms.get({}): LMSs that launch Slatebox",
+      "toolset": "admin",
+      "types": [],
+      "dts": "declare namespace slatebox.ltiPlatforms {\n  /** LMSs that launch Slatebox. Lists the LMSs (Canvas, Moodle, Schoology, Blackboard Learn, D2L Brightspace, Sakai) registered to launch Slatebox over LTI 1.3, and the addresses an LMS administrator enters for Slatebox. Administrators only. @scope ai:admin:read */\n  function get(input: Record<string, unknown>): Promise<{\n    available: boolean;\n    unavailableReason?: string | null;\n    tool: {\n      loginUrl?: string;\n      launchUrl?: string;\n      deepLinkUrl?: string;\n      jwksUrl?: string;\n      domain?: string;\n      [key: string]: unknown;\n    };\n    platforms: Array<{\n      id?: string;\n      name?: string;\n      product?: string | null;\n      issuer?: string;\n      clientId?: string;\n      deploymentIds?: string[];\n      authLoginUrl?: string;\n      authTokenUrl?: string;\n      keysetUrl?: string;\n      orgId?: string | null;\n      via?: \"dynamic\" | \"manual\";\n      enabled?: boolean;\n      lastLaunchAt?: string | null;\n      [key: string]: unknown;\n    }>;\n    [key: string]: unknown;\n  }>;\n}",
+      "tool": {
+        "name": "get_lti_platforms",
+        "title": "Read the LMSs that launch Slatebox",
+        "description": "Read which LMSs (Canvas, Moodle, Schoology, Blackboard, Brightspace, Sakai) may launch Slatebox here, and the addresses to enter in an LMS. Administrators only.\n\nLMSs that launch Slatebox. Lists the LMSs (Canvas, Moodle, Schoology, Blackboard Learn, D2L Brightspace, Sakai) registered to launch Slatebox over LTI 1.3, and the addresses an LMS administrator enters for Slatebox. Administrators only.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        },
+        "annotations": {
+          "title": "Read the LMSs that launch Slatebox",
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
       "name": "media.lookup",
       "id": "media.lookup",
       "title": "Video info",

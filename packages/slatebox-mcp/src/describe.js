@@ -21,7 +21,7 @@ function checkInput(input) {
 
 // The toolsets whose methods are typed tools only, never lines of the exec description (the app's
 // server/actions/client-render.mjs TOOL_ONLY_TOOLSETS; test/describe-parity.test.js holds the two lists equal).
-export const TOOL_ONLY_TOOLSETS = Object.freeze(["feedback", "organize", "drafting", "signoffs", "presenting", "team", "embeds", "facilitation", "exports", "safety", "cards", "infographics", "learning", "education"]);
+export const TOOL_ONLY_TOOLSETS = Object.freeze(["feedback", "organize", "drafting", "signoffs", "presenting", "team", "embeds", "facilitation", "exports", "safety", "cards", "infographics", "learning", "education", "classes"]);
 
 // The start of a summary, what the describe index shows so the index of every method stays within the budget: its
 // first sentence, and the next one too when the first is short (under 60 characters), cut at a word to at most

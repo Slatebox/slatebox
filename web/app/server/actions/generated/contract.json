@@ -31515,6 +31515,10 @@
               "sso.domainLost",
               "sso.domainRemoved",
               "sso.policyChanged",
+              "lti.platformSaved",
+              "lti.platformRemoved",
+              "lti.registrationLinkMade",
+              "lti.rosterSynced",
               "scim.tokenCreated",
               "scim.tokenRevoked",
               "scim.userCreated",
@@ -32018,6 +32022,10 @@
               "sso.domainLost",
               "sso.domainRemoved",
               "sso.policyChanged",
+              "lti.platformSaved",
+              "lti.platformRemoved",
+              "lti.registrationLinkMade",
+              "lti.rosterSynced",
               "scim.tokenCreated",
               "scim.tokenRevoked",
               "scim.userCreated",
@@ -32166,6 +32174,514 @@
         ]
       },
       "tool": null
+    },
+    {
+      "id": "ltiPlatforms.get",
+      "title": "LMSs that launch Slatebox",
+      "description": "Lists the LMSs (Canvas, Moodle, Schoology, Blackboard Learn, D2L Brightspace, Sakai) registered to launch Slatebox over LTI 1.3, and the addresses an LMS administrator enters for Slatebox. Administrators only.",
+      "action": "ltiPlatforms.get",
+      "toolset": "admin",
+      "readOnly": true,
+      "destructive": false,
+      "idempotent": true,
+      "openWorld": false,
+      "confirm": false,
+      "principals": [
+        "person",
+        "agent"
+      ],
+      "scope": "ai:admin:read",
+      "http": {
+        "method": "GET",
+        "path": "/api/v1/lti/platforms",
+        "pathParams": [],
+        "queryParams": [],
+        "bodyParams": [],
+        "idempotencyKey": "none"
+      },
+      "input": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "description": "Whether LTI can run here (it needs SLATEBOX_KEY_ENCRYPTION_KEY), the addresses an LMS administrator enters for Slatebox, and the LMSs registered. Nothing here is secret.",
+        "properties": {
+          "available": {
+            "type": "boolean"
+          },
+          "unavailableReason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tool": {
+            "type": "object",
+            "properties": {
+              "loginUrl": {
+                "type": "string"
+              },
+              "launchUrl": {
+                "type": "string"
+              },
+              "deepLinkUrl": {
+                "type": "string"
+              },
+              "jwksUrl": {
+                "type": "string"
+              },
+              "domain": {
+                "type": "string"
+              }
+            }
+          },
+          "platforms": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "product": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "issuer": {
+                  "type": "string"
+                },
+                "clientId": {
+                  "type": "string"
+                },
+                "deploymentIds": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "authLoginUrl": {
+                  "type": "string"
+                },
+                "authTokenUrl": {
+                  "type": "string"
+                },
+                "keysetUrl": {
+                  "type": "string"
+                },
+                "orgId": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "via": {
+                  "type": "string",
+                  "enum": [
+                    "dynamic",
+                    "manual"
+                  ]
+                },
+                "enabled": {
+                  "type": "boolean"
+                },
+                "lastLaunchAt": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "required": [
+          "available",
+          "tool",
+          "platforms"
+        ]
+      },
+      "tool": {
+        "name": "get_lti_platforms",
+        "title": "Read the LMSs that launch Slatebox",
+        "description": "Read which LMSs (Canvas, Moodle, Schoology, Blackboard, Brightspace, Sakai) may launch Slatebox here, and the addresses to enter in an LMS. Administrators only.",
+        "annotations": {
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
+      "id": "ltiClasses.list",
+      "title": "List LMS classes",
+      "description": "The LMS classes (courses) you teach and have opened Slatebox from, with how many people Slatebox holds from each class list. Empty until an LMS is registered here.",
+      "action": "ltiClasses.list",
+      "toolset": "classes",
+      "readOnly": true,
+      "destructive": false,
+      "idempotent": true,
+      "openWorld": false,
+      "confirm": false,
+      "principals": [
+        "person",
+        "agent"
+      ],
+      "scope": "projects:read",
+      "http": {
+        "method": "GET",
+        "path": "/api/v1/lti/classes",
+        "pathParams": [],
+        "queryParams": [],
+        "bodyParams": [],
+        "idempotencyKey": "none"
+      },
+      "input": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "classes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "classId": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "lms": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "canReadList": {
+                  "type": "boolean",
+                  "description": "Whether the LMS shares this class's list with Slatebox."
+                },
+                "members": {
+                  "type": "integer"
+                },
+                "students": {
+                  "type": "integer"
+                },
+                "syncedAt": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "classId",
+                "title",
+                "canReadList",
+                "members",
+                "students"
+              ]
+            }
+          }
+        },
+        "required": [
+          "classes"
+        ]
+      },
+      "tool": {
+        "name": "list_lti_classes",
+        "title": "List your LMS classes",
+        "description": "List the LMS classes (Canvas, Moodle, Brightspace and others) the person teaches and has opened Slatebox from, with the size of each class list.",
+        "annotations": {
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
+      "id": "ltiClasses.get",
+      "title": "Get an LMS class",
+      "description": "One LMS class you teach: its name, the people in its class list (names and roles only) and whether students may open Slatebox from it yet (classroom mode).",
+      "action": "ltiClasses.get",
+      "toolset": "classes",
+      "readOnly": true,
+      "destructive": false,
+      "idempotent": true,
+      "openWorld": false,
+      "confirm": false,
+      "principals": [
+        "person",
+        "agent"
+      ],
+      "scope": "projects:read",
+      "http": {
+        "method": "GET",
+        "path": "/api/v1/lti/classes/{classId}",
+        "pathParams": [
+          "classId"
+        ],
+        "queryParams": [],
+        "bodyParams": [],
+        "idempotencyKey": "none"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "classId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9]{1,40}$",
+            "description": "The class, as ltiClasses.list names it."
+          }
+        },
+        "required": [
+          "classId"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "classId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "lms": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "canReadList": {
+            "type": "boolean",
+            "description": "Whether the LMS shares this class's list with Slatebox."
+          },
+          "members": {
+            "type": "integer"
+          },
+          "students": {
+            "type": "integer"
+          },
+          "syncedAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "list": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "role": {
+                  "type": "string",
+                  "enum": [
+                    "teacher",
+                    "student",
+                    "admin"
+                  ]
+                }
+              },
+              "required": [
+                "name",
+                "role"
+              ]
+            }
+          },
+          "classroomReady": {
+            "type": "boolean",
+            "description": "Whether classroom mode is on here, so students may open Slatebox from the LMS."
+          },
+          "added": {
+            "type": "integer"
+          },
+          "updated": {
+            "type": "integer"
+          },
+          "removed": {
+            "type": "integer"
+          },
+          "complete": {
+            "type": "boolean",
+            "description": "false when the LMS's list ran past what one sync reads: nobody was removed."
+          },
+          "provisioned": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "classId",
+          "title",
+          "list",
+          "classroomReady"
+        ]
+      },
+      "tool": {
+        "name": "get_lti_class",
+        "title": "Read an LMS class",
+        "description": "Read one LMS class the person teaches: its class list (names and roles only) and whether students may open Slatebox from it yet.",
+        "annotations": {
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
+      "id": "ltiClasses.sync",
+      "title": "Bring in an LMS class list",
+      "description": "Reads the class list of an LMS class you teach from the LMS (LTI Names and Role Provisioning) and keeps it in Slatebox: new people added, changed names updated, people who left removed. The same list twice changes nothing.",
+      "action": "ltiClasses.sync",
+      "toolset": "classes",
+      "readOnly": false,
+      "destructive": false,
+      "idempotent": true,
+      "openWorld": true,
+      "confirm": false,
+      "principals": [
+        "person",
+        "agent"
+      ],
+      "modes": [
+        "save"
+      ],
+      "idempotency": "optional",
+      "scope": "projects:write",
+      "http": {
+        "method": "POST",
+        "path": "/api/v1/lti/classes/{classId}/sync",
+        "pathParams": [
+          "classId"
+        ],
+        "queryParams": [],
+        "bodyParams": [],
+        "idempotencyKey": "optional"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "classId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9]{1,40}$",
+            "description": "The class, as ltiClasses.list names it."
+          }
+        },
+        "required": [
+          "classId"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "classId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "lms": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "canReadList": {
+            "type": "boolean",
+            "description": "Whether the LMS shares this class's list with Slatebox."
+          },
+          "members": {
+            "type": "integer"
+          },
+          "students": {
+            "type": "integer"
+          },
+          "syncedAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "list": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "role": {
+                  "type": "string",
+                  "enum": [
+                    "teacher",
+                    "student",
+                    "admin"
+                  ]
+                }
+              },
+              "required": [
+                "name",
+                "role"
+              ]
+            }
+          },
+          "classroomReady": {
+            "type": "boolean",
+            "description": "Whether classroom mode is on here, so students may open Slatebox from the LMS."
+          },
+          "added": {
+            "type": "integer"
+          },
+          "updated": {
+            "type": "integer"
+          },
+          "removed": {
+            "type": "integer"
+          },
+          "complete": {
+            "type": "boolean",
+            "description": "false when the LMS's list ran past what one sync reads: nobody was removed."
+          },
+          "provisioned": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "classId",
+          "title",
+          "list",
+          "classroomReady"
+        ]
+      },
+      "tool": {
+        "name": "sync_lti_class",
+        "title": "Bring in an LMS class list",
+        "description": "Read the class list of an LMS class the person teaches from the LMS and keep it in Slatebox: people added, names updated, people who left removed.",
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": true
+        }
+      }
     },
     {
       "id": "projects.list",

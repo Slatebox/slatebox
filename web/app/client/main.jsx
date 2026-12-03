@@ -30,6 +30,7 @@ import PhoneAppBanner from '../imports/ui/components/PhoneAppBanner'
 // Slatebox on this device: opens offline in a normal tab, no install needed (docs/offline.md).
 import { registerOffline } from '../imports/api/client/offlineDevice'
 import { SsoDone, SsoGate } from '../imports/ui/sso/sso'
+import { LtiClass, LtiDone, LtiPick } from '../imports/ui/lti/lti'
 // Slatebox Cloud's first-party growth funnel; nothing on a self-hosted server
 import GrowthBeacon from '../imports/ui/components/GrowthBeacon'
 // Continue with Google / GitHub / Microsoft: its login hooks load with the page, before a redirect's login ends
@@ -164,6 +165,10 @@ function AppWrapper() {
           <Route path="/device" element={<DeviceSignIn />} />
           <Route path="/team-move/join" element={<TeamMoveJoin />} />
           <Route path="/sso/done" element={<SsoDone />} />
+          {/* an LMS launch (server/lti): sign in, the content picker, a teacher's class */}
+          <Route path="/lti/done" element={<LtiDone />} />
+          <Route path="/lti/pick/:launchId" element={<LtiPick />} />
+          <Route path="/lti/class/:classId" element={<LtiClass />} />
           <Route path="/*" element={<App />} />
         </Routes>
         </Suspense>

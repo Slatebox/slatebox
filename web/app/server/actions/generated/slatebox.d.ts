@@ -4672,6 +4672,119 @@ declare namespace slatebox.library {
   }) & { mode: "save" }>;
 }
 
+declare namespace slatebox.ltiClasses {
+  /** Get an LMS class. One LMS class you teach: its name, the people in its class list (names and roles only) and whether students may open Slatebox from it yet (classroom mode). @scope projects:read */
+  function get(input: {
+    /** The class, as ltiClasses.list names it. */
+    classId: string;
+  }): Promise<{
+    classId: string;
+    title: string;
+    lms?: string | null;
+    /** Whether the LMS shares this class's list with Slatebox. */
+    canReadList?: boolean;
+    members?: number;
+    students?: number;
+    syncedAt?: string | null;
+    list: Array<{
+      name: string;
+      role: "teacher" | "student" | "admin";
+      [key: string]: unknown;
+    }>;
+    /** Whether classroom mode is on here, so students may open Slatebox from the LMS. */
+    classroomReady: boolean;
+    added?: number;
+    updated?: number;
+    removed?: number;
+    /** false when the LMS's list ran past what one sync reads: nobody was removed. */
+    complete?: boolean;
+    provisioned?: number;
+    [key: string]: unknown;
+  }>;
+}
+
+declare namespace slatebox.ltiClasses {
+  /** List LMS classes. The LMS classes (courses) you teach and have opened Slatebox from, with how many people Slatebox holds from each class list. Empty until an LMS is registered here. @scope projects:read */
+  function list(input: Record<string, unknown>): Promise<{
+    classes: Array<{
+      classId: string;
+      title: string;
+      lms?: string | null;
+      /** Whether the LMS shares this class's list with Slatebox. */
+      canReadList: boolean;
+      members: number;
+      students: number;
+      syncedAt?: string | null;
+      [key: string]: unknown;
+    }>;
+    [key: string]: unknown;
+  }>;
+}
+
+declare namespace slatebox.ltiClasses {
+  /** Bring in an LMS class list. Reads the class list of an LMS class you teach from the LMS (LTI Names and Role Provisioning) and keeps it in Slatebox: new people added, changed names updated, people who left removed. The same list twice changes nothing. @scope projects:write @openWorld @idempotent */
+  function sync(input: {
+    /** The class, as ltiClasses.list names it. */
+    classId: string;
+  }): Promise<({
+    classId: string;
+    title: string;
+    lms?: string | null;
+    /** Whether the LMS shares this class's list with Slatebox. */
+    canReadList?: boolean;
+    members?: number;
+    students?: number;
+    syncedAt?: string | null;
+    list: Array<{
+      name: string;
+      role: "teacher" | "student" | "admin";
+      [key: string]: unknown;
+    }>;
+    /** Whether classroom mode is on here, so students may open Slatebox from the LMS. */
+    classroomReady: boolean;
+    added?: number;
+    updated?: number;
+    removed?: number;
+    /** false when the LMS's list ran past what one sync reads: nobody was removed. */
+    complete?: boolean;
+    provisioned?: number;
+    [key: string]: unknown;
+  }) & { mode: "save" }>;
+}
+
+declare namespace slatebox.ltiPlatforms {
+  /** LMSs that launch Slatebox. Lists the LMSs (Canvas, Moodle, Schoology, Blackboard Learn, D2L Brightspace, Sakai) registered to launch Slatebox over LTI 1.3, and the addresses an LMS administrator enters for Slatebox. Administrators only. @scope ai:admin:read */
+  function get(input: Record<string, unknown>): Promise<{
+    available: boolean;
+    unavailableReason?: string | null;
+    tool: {
+      loginUrl?: string;
+      launchUrl?: string;
+      deepLinkUrl?: string;
+      jwksUrl?: string;
+      domain?: string;
+      [key: string]: unknown;
+    };
+    platforms: Array<{
+      id?: string;
+      name?: string;
+      product?: string | null;
+      issuer?: string;
+      clientId?: string;
+      deploymentIds?: string[];
+      authLoginUrl?: string;
+      authTokenUrl?: string;
+      keysetUrl?: string;
+      orgId?: string | null;
+      via?: "dynamic" | "manual";
+      enabled?: boolean;
+      lastLaunchAt?: string | null;
+      [key: string]: unknown;
+    }>;
+    [key: string]: unknown;
+  }>;
+}
+
 declare namespace slatebox.media {
   /** Video info. Read a YouTube, Vimeo or Loom address: the video's host, id, canonical address, start time, title and author, and its poster picture stored in this app (so people's browsers reach the video host only when they press play). Pass the answer as media in an add_nodes operation (count 1), or call slates.addMedia to look up and add in one step. When the host shares no title or picture the video still comes back, with a notice. Any other address is refused with 400 not_a_video. At most 60 new videos per person per hour. @scope slates:write @openWorld @idempotent */
   function lookup(input: {

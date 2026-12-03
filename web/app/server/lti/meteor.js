@@ -1,0 +1,255 @@
+// LTI 1.3 tool provider: the Meteor side. LMSs (Canvas, Moodle, Schoology, Blackboard Learn, D2L
+// Brightspace, Sakai) launch Slatebox; the rules live in the plain modules beside this file
+// (service.mjs and what it imports) and are tested with node and a stub LMS (scripts/lti.test.mjs).
+//
+// Routes (routes.mjs): /lti/jwks, /lti/login, /lti/launch, /lti/register. The browser finishes a
+// launch at /lti/done (imports/ui/lti), trading the one-time ticket for a session through the "lti"
+// login handler below. Nothing answers until an administrator registers an LMS (Admin > Integration
+// apps) or makes a registration link for one.
+//
+// An LMS person's account is keyed by the LMS and its user id (services.lti.ids: "platformId|sub"),
+// never linked by email: an LMS lets people set any address. A teacher's new account joins the
+// LMS's Slatebox team (via 'lti'). A student waits for classroom mode (seams.mjs).
+import { Meteor } from 'meteor/meteor'
+import { WebApp } from 'meteor/webapp'
+import { Accounts } from 'meteor/accounts-base'
+import { Mongo } from 'meteor/mongo'
+import express from 'express'
+import { hkdfSync } from 'node:crypto'
+import { Slates, SlatePresentations } from '../../imports/api/common/models'
+import { withTrustedFields } from '../common/accounts'
+import { createPublicFetch } from '../common/public-fetch.mjs'
+import { isCloudEdition } from '../../imports/api/common/edition.mjs'
+import { loadMasterKey } from '../metering/vault.mjs'
+import { createTicketStore, mongoTicketStorage } from '../sso/tickets.mjs'
+import { requestAddress } from '../sso/policy.mjs'
+import { membershipEntry } from '../teams/memberships.mjs'
+import { membersChanged } from '../methods/business'
+import { audit } from '../audit/recorder.mjs'
+import { createLtiService } from './service.mjs'
+import { createRoutes } from './routes.mjs'
+import { createClassroomSeam, createContentSeam, createScoreSeam } from './seams.mjs'
+
+const LtiPlatforms = new Mongo.Collection('ltiPlatforms')
+const LtiToolKeys = new Mongo.Collection('ltiToolKeys')
+const LtiNonces = new Mongo.Collection('ltiNonces')
+const LtiLinks = new Mongo.Collection('ltiRegistrationLinks')
+const LtiLaunches = new Mongo.Collection('ltiLaunches')
+const LtiClasses = new Mongo.Collection('ltiClasses')
+const LtiGradeLinks = new Mongo.Collection('ltiGradeLinks')
+const LtiTickets = new Mongo.Collection('ltiTickets')
+
+const log = (line) => console.log(`lti: ${line}`)
+const cloud = isCloudEdition(Meteor.settings)
+const master = loadMasterKey()
+const origin = () => String(Meteor.settings.public?.baseUrl || Meteor.absoluteUrl()).replace(/\/$/, '')
+// The launch state's key, derived from the key that seals secrets (as single sign-on derives its own).
+const stateKey = master ? Buffer.from(hkdfSync('sha256', master.key, Buffer.from('slatebox-lti'), Buffer.from('launch-state'), 32)).toString('base64url') : null
+// Slatebox Cloud reaches an LMS only at a public https address; a self-hosted server may use one
+// on its own network (and plain http on this machine for a test LMS: settings.lti.allowHttp).
+const fetchImpl = cloud ? createPublicFetch() : globalThis.fetch
+const allowHttp = !cloud && Meteor.settings.lti?.allowHttp === true
+
+const isDuplicate = (error) => error?.code === 11000 || /E11000/.test(String(error?.message))
+
+const stores = {
+  platforms: {
+    all: () => LtiPlatforms.find({}, { sort: { createdAt: 1 } }).fetchAsync(),
+    get: (id) => (typeof id === 'string' ? LtiPlatforms.findOneAsync({ _id: id }) : null),
+    insert: (doc) => LtiPlatforms.insertAsync(doc),
+    update: (id, set) => LtiPlatforms.updateAsync({ _id: id }, { $set: set }),
+    remove: async (id) => {
+      await LtiPlatforms.removeAsync({ _id: id })
+      // its classes, class lists and grade links go with it
+      await LtiClasses.removeAsync({ platformId: id })
+      await LtiGradeLinks.removeAsync({ platformId: id })
+      await LtiLaunches.removeAsync({ platformId: id })
+    },
+  },
+  keys: {
+    all: () => LtiToolKeys.find({}).fetchAsync(),
+    insert: (doc) => LtiToolKeys.insertAsync(doc),
+  },
+  nonces: {
+    async use(nonce, expiresAt) {
+      try {
+        await LtiNonces.rawCollection().insertOne({ _id: String(nonce), expiresAt })
+        return true
+      } catch (error) {
+        if (isDuplicate(error)) return false
+        throw error
+      }
+    },
+  },
+  links: {
+    put: (doc) => LtiLinks.insertAsync(doc),
+    get: (id) => LtiLinks.findOneAsync({ _id: id }),
+    async take(id) {
+      const result = await LtiLinks.rawCollection().findOneAndDelete({ _id: id })
+      return (result && Object.hasOwn(result, 'value') && Object.hasOwn(result, 'ok') ? result.value : result) || null
+    },
+  },
+  launches: {
+    put: (doc) => LtiLaunches.insertAsync(doc),
+    get: (id) => LtiLaunches.findOneAsync({ _id: id }),
+    remove: (id) => LtiLaunches.removeAsync({ _id: id }),
+  },
+  classes: {
+    get: (id) => (typeof id === 'string' ? LtiClasses.findOneAsync({ _id: id }) : null),
+    find: ({ teacherIds }) => LtiClasses.find({ teacherIds }, { sort: { updatedAt: -1 }, limit: 200 }).fetchAsync(),
+    upsert: (id, set, teacherId) => LtiClasses.upsertAsync({ _id: id }, { $set: set, ...(teacherId && { $addToSet: { teacherIds: teacherId } }), $setOnInsert: { createdAt: new Date(), ...(!teacherId && { teacherIds: [] }) } }),
+    setMembers: (id, members, at) => LtiClasses.updateAsync({ _id: id }, { $set: { members, syncedAt: at } }),
+  },
+  grades: {
+    put: (doc) => LtiGradeLinks.upsertAsync({ platformId: doc.platformId, resourceLinkId: doc.resourceLinkId, userId: doc.userId }, { $set: doc }),
+    find: (query) => LtiGradeLinks.find(query, { limit: 50 }).fetchAsync(),
+  },
+  tickets: createTicketStore({ storage: mongoTicketStorage(LtiTickets.rawCollection()) }),
+}
+
+// ---- accounts ----
+
+const accountKey = (platform, launch) => `${platform._id}|${launch.user.sub}`
+
+async function forLaunch(launch, platform) {
+  const key = accountKey(platform, launch)
+  const found = await Meteor.users.findOneAsync({ 'services.lti.ids': key }, { fields: { _id: 1 } })
+  if (found) return found._id
+  const { givenName, familyName, name, email } = launch.user
+  const [first, ...rest] = String(name || '').split(' ')
+  const profile = { firstName: givenName || first || '', lastName: familyName || rest.join(' ') || '' }
+  // the LMS's address only when no account has it (never linked by it, and never verified by it)
+  const emailFree = email && !(await Meteor.users.findOneAsync({ 'emails.address': email }, { fields: { _id: 1 } }))
+  const doc = {
+    profile,
+    services: { lti: { ids: [key], at: new Date() } },
+    ...(emailFree && { emails: [{ address: email, verified: false }] }),
+    ...(platform.orgId && { orgId: platform.orgId, isOrgOwner: false, teams: [membershipEntry({ orgId: platform.orgId, via: 'lti' })] }),
+  }
+  let userId
+  try {
+    userId = await withTrustedFields({ ...(platform.orgId && { orgId: platform.orgId }) }, () => Accounts.insertUserDoc({ profile }, doc))
+  } catch (error) {
+    // two launches of the same new person at once: the other one made the account
+    const raced = isDuplicate(error) && await Meteor.users.findOneAsync({ 'services.lti.ids': key }, { fields: { _id: 1 } })
+    if (raced) return raced._id
+    throw error
+  }
+  log(`account ${userId} made at a first launch from ${platform.name}${platform.orgId ? `, a member of team ${platform.orgId}` : ''}`)
+  if (platform.orgId) membersChanged(platform.orgId)
+  return userId
+}
+
+// ---- seams ----
+
+export const ltiClassroom = createClassroomSeam(null)
+export const ltiScores = createScoreSeam()
+const SLATE_FIELDS = { fields: { shareId: 1, 'options.name': 1, userId: 1 } }
+const ownSlates = async (user, q) => {
+  const selector = { userId: user._id }
+  const rows = await Slates.find(selector, { ...SLATE_FIELDS, sort: { lastSaved: -1 }, limit: 200 }).fetchAsync()
+  const needle = typeof q === 'string' ? q.trim().toLowerCase() : ''
+  return rows.filter((row) => row.shareId && (!needle || String(row.options?.name || '').toLowerCase().includes(needle)))
+}
+export const ltiContent = createContentSeam({
+  slate: {
+    list: async (user, { q } = {}) => (await ownSlates(user, q)).map((row) => ({ id: row.shareId, title: row.options?.name || 'Untitled slate' })),
+    allows: async (user, id) => {
+      const row = await Slates.findOneAsync({ shareId: id, userId: user._id }, SLATE_FIELDS)
+      return row ? { id, title: row.options?.name || 'Untitled slate' } : null
+    },
+  },
+  presentation: {
+    list: async (user, { q } = {}) => {
+      const rows = await ownSlates(user, q)
+      const decks = await SlatePresentations.find({ slateShareId: { $in: rows.map((row) => row.shareId) } }, { fields: { slateShareId: 1 } }).fetchAsync()
+      const withDeck = new Set(decks.map((deck) => deck.slateShareId))
+      return rows.filter((row) => withDeck.has(row.shareId)).map((row) => ({ id: row.shareId, title: `${row.options?.name || 'Untitled slate'} (presentation)` }))
+    },
+    allows: async (user, id) => {
+      const row = await Slates.findOneAsync({ shareId: id, userId: user._id }, SLATE_FIELDS)
+      if (!row || !(await SlatePresentations.findOneAsync({ slateShareId: id }, { fields: { _id: 1 } }))) return null
+      return { id, title: `${row.options?.name || 'Untitled slate'} (presentation)` }
+    },
+  },
+})
+
+export const ltiService = createLtiService({
+  stores,
+  io: {
+    fetch: fetchImpl,
+    master,
+    stateKey,
+    origin,
+    allowHttp,
+    audit: (entry) => audit.record(entry),
+    accounts: { forLaunch },
+    classroom: ltiClassroom,
+    scores: ltiScores,
+    content: ltiContent,
+  },
+})
+
+/** Learn reports a finished knowledge check here: ({ userId, target: 'course:id', scoreGiven, scoreMaximum }). */
+export const reportLtiScore = (input) => ltiService.reportScore(input)
+
+// ---- HTTP ----
+
+const forwardedCount = Number.parseInt(process.env.HTTP_FORWARDED_COUNT, 10) || 0
+function perAddress(limit) {
+  const seen = new Map()
+  return (req) => {
+    const key = requestAddress(req, forwardedCount)
+    const now = Date.now()
+    const window = (seen.get(key) || []).filter((at) => now - at < 60_000)
+    window.push(now)
+    seen.set(key, window)
+    if (seen.size > 10_000) for (const [other, times] of seen) if (!times.some((at) => now - at < 60_000)) seen.delete(other)
+    return window.length > limit
+  }
+}
+
+function mount() {
+  const handlers = WebApp.handlers || WebApp.connectHandlers
+  const form = express.urlencoded({ extended: false, limit: '64kb' })
+  const routes = createRoutes({ service: ltiService, secure: () => origin().startsWith('https:'), limited: perAddress(60), log })
+  for (const [path, handler] of Object.entries(routes)) {
+    handlers.use(path, form, (req, res) => {
+      // WebApp strips the mount path: the handler reads its own query from the original address
+      req.url = req.originalUrl || req.url
+      handler(req, res).catch((error) => {
+        log(`${path} failed: ${error?.message}`)
+        if (!res.headersSent) {
+          res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' })
+          res.end('Slatebox could not open. Open it again from your LMS.')
+        }
+      })
+    })
+  }
+}
+
+Accounts.registerLoginHandler('lti', async (options) => {
+  if (typeof options?.ltiTicket !== 'string') return undefined
+  const entry = await stores.tickets.take(options.ltiTicket, options.ltiVerifier)
+  if (!entry) return { error: new Meteor.Error(403, 'The launch expired. Open Slatebox again from your LMS.') }
+  const stamped = Accounts._generateStampedLoginToken()
+  await Accounts._insertLoginToken(entry.userId, stamped)
+  return { userId: entry.userId, stampedLoginToken: stamped }
+})
+
+Meteor.startup(async () => {
+  const raw = (c) => c.rawCollection()
+  await raw(LtiPlatforms).createIndex({ issuer: 1, clientId: 1 }, { unique: true })
+  await raw(LtiNonces).createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 })
+  await raw(LtiLinks).createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 })
+  await raw(LtiLaunches).createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 })
+  await raw(LtiTickets).createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 })
+  await raw(LtiClasses).createIndex({ teacherIds: 1 })
+  await raw(LtiClasses).createIndex({ platformId: 1 })
+  await raw(LtiGradeLinks).createIndex({ platformId: 1, resourceLinkId: 1, userId: 1 }, { unique: true })
+  await raw(LtiGradeLinks).createIndex({ userId: 1, target: 1 })
+  await raw(Meteor.users).createIndex({ 'services.lti.ids': 1 }, { sparse: true })
+  mount()
+  if (!master) log('off: LTI needs SLATEBOX_KEY_ENCRYPTION_KEY')
+})
+

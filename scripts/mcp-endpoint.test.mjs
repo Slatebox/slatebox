@@ -161,11 +161,15 @@ test("the server card follows typedTools: exec and describe only when typed tool
 // remove_room_ask, show_room_join_card, reveal_room, list_room_people, list_room_questions) added to the 157.
 // Restated (Learn + Join by phone together, 2026-12-03): 200 tools, the 182 above with the eighteen rooms.* actions.
 // Restated (education, 2026-12-03): 203 tools, three education.* actions (get, verify, request) added to the 200.
-test("the app's server card comes from the action registry: 203 tools, 6 prompts, as generated", async () => {
+// Restated (LTI 1.3, 2026-12-03): 149 tools, three more for a teacher's LMS classes, list_lti_classes, get_lti_class and
+// sync_lti_class (ltiClasses.*; it was 146). get_lti_platforms is in the admin toolset, off the tool list.
+// Restated (LTI 1.3 on Learn + Join + education, 2026-12-03): 206 tools, the 203 above with list_lti_classes, get_lti_class
+// and sync_lti_class (ltiClasses.*).
+test("the app's server card comes from the action registry: 206 tools, 6 prompts, as generated", async () => {
   const tools = renderExecTool(buildClientManifest(createAppRegistry()));
   const card = buildServerCard({ tools, version: "1.0", appOrigin: ORIGIN });
   const generated = JSON.parse(await readFile(new URL("../web/app/server/actions/generated/exec-tool.json", import.meta.url), "utf8"));
-  assert.equal(card.tools.length, 203);
+  assert.equal(card.tools.length, 206);
   assert.equal(card.prompts.length, 6);
   assert.equal(card.resources.length, 3);
   assert.equal(card.resourceTemplates.length, 2);

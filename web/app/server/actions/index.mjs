@@ -75,6 +75,7 @@ import startTileActions from './start-tiles.mjs'
 import auditActions from './audit.mjs'
 import { ACTION_AUDIT } from '../audit/action-specs.mjs'
 import teamSsoActions from './team-sso.mjs'
+import ltiActions from './lti.mjs'
 import projectsList from './projects-list.mjs'
 import projectsGet from './projects-get.mjs'
 import projectsCreate from './projects-create.mjs'
@@ -189,6 +190,8 @@ export const actions = [
   ...auditActions,
   // a team's single sign-on (Team settings > Sign-in & security; server/sso)
   ...teamSsoActions,
+  // LTI 1.3: the LMSs that launch Slatebox, and the classes teachers open it from (server/lti)
+  ...ltiActions,
   // projects: drives of slates people make, nest folders in and share (server/projects)
   projectsList,
   projectsGet,

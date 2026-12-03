@@ -16,6 +16,7 @@ Welcome! This documentation provides technical details, architectural insights, 
   - [Sharing safety](sharing-safety.md) (a password and an end date on a slate's link, and the 30-day trash; free for everyone)
   - [Recipes](recipes.md) (and [building your own](recipes.md#build-your-own-recipe)), [The library](library.md), [Projects](projects.md), [Integrations](integrations.md), [Canva](canva.md), [Webhooks](webhooks.md)
   - [The architecture GitHub Action](architecture-action.md) (a diagram of each pull request's architecture change, with an optional review check)
+  - [LMSs: opening Slatebox from Canvas, Moodle and others (LTI 1.3)](lti.md) (Dynamic Registration or by hand in Admin › Integration apps, the content picker, class lists, grades; what Slatebox checks)
   - [Zapier and Make: the server side](zapier.md) (how Zapier and Make sign in, and the API they call)
   - [Security architecture on a slate](security-architecture.md) (typed notes and lines, trust boundaries, STRIDE, the threat model, CRA Annex VII and FDA templates)
   - [One-click Slatebox](self-host-one-click.md) (cloud servers, DigitalOcean, AWS, Akamai, Vultr, hosting platforms and home server stores: each target, its checks, and the owner steps to make it live)

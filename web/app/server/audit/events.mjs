@@ -137,6 +137,11 @@ export const AUDIT_ACTIONS = Object.freeze({
   'sso.domainLost': { group: 'sso', text: 'lost the verification of {domain}' },
   'sso.domainRemoved': { group: 'sso', text: 'removed the domain {domain}' },
   'sso.policyChanged': { group: 'sso', text: 'changed the sign-in rules' },
+  // LMSs over LTI 1.3 (server/lti calls audit.record with these)
+  'lti.platformSaved': { group: 'signin', text: 'registered or changed the LMS {target}' },
+  'lti.platformRemoved': { group: 'signin', text: 'removed the LMS {target}' },
+  'lti.registrationLinkMade': { group: 'signin', text: 'made a link to register an LMS' },
+  'lti.rosterSynced': { group: 'members', text: 'brought in the class list of {target} ({count} people)' },
   // SCIM (server/scim calls audit.record with these)
   'scim.tokenCreated': { group: 'scim', text: 'made a provisioning token {target}' },
   'scim.tokenRevoked': { group: 'scim', text: 'revoked the provisioning token {target}' },

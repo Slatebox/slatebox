@@ -56,7 +56,9 @@ export const listedForEveryone = (method) => method.toolset !== ADMIN_TOOLSET
 // record; the budget was full (3,497 of 3,500), so a line of theirs would fold slates.* (the canvas conversation
 // names infographics.create in its own instructions, prompts/exec.mjs).
 // education: free Slatebox Pro for teachers and staff (education.get, .verify, .request), typed tools and describe
-export const TOOL_ONLY_TOOLSETS = Object.freeze(['feedback', 'organize', 'drafting', 'signoffs', 'presenting', 'team', 'embeds', 'facilitation', 'exports', 'safety', 'cards', 'infographics', 'learning', 'education'])
+// So are LMS classes (2026-12-03, ltiClasses.*: list_lti_classes, get_lti_class, sync_lti_class): a teacher's classes from an
+// LMS over LTI 1.3 and their class lists, one step a teacher asks for; a line of theirs would fold slates.*.
+export const TOOL_ONLY_TOOLSETS = Object.freeze(['feedback', 'organize', 'drafting', 'signoffs', 'presenting', 'team', 'embeds', 'facilitation', 'exports', 'safety', 'cards', 'infographics', 'learning', 'education', 'classes'])
 const inExecDescription = (method) => listedForEveryone(method) && !TOOL_ONLY_TOOLSETS.includes(method.toolset)
 export const DESCRIBE_BUDGET = 40000
 const REF = '#/components/schemas/'

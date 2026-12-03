@@ -12,6 +12,7 @@ import Typography from '@mui/material/Typography'
 import { VendorName } from '/imports/ui/components/VendorLogo.jsx'
 import { ReasonDialog } from './ReasonDialog'
 import GithubAppCard from './GithubAppCard'
+import LtiPlatforms from './LtiPlatforms'
 import { clientIdProblem, normalizeClientId, sameClientId } from '/imports/api/common/integration-client-ids.mjs'
 
 // Admin › AI control › Integration apps: the OAuth app this server signs people in to outside tools
@@ -252,7 +253,8 @@ export default function IntegrationApps() {
       setCopied(false)
     }
   }
-  if (error) return <Alert severity="info">{error}</Alert>
+  // LMSs (LTI 1.3) are in every build: they show even where the integrations code is not
+  if (error) return <><Alert severity="info">{error}</Alert><LtiPlatforms /></>
   if (!data) return <Typography variant="body2">Reading the integration apps…</Typography>
   return (
     <Box data-integration-apps="">
@@ -270,6 +272,7 @@ export default function IntegrationApps() {
       </Box>
       {!data.secretsAvailable && <Alert severity="warning" sx={{ mb: 2 }}>SLATEBOX_KEY_ENCRYPTION_KEY is not set on this server, so client secrets cannot be stored and tools that need sign-in are not offered.</Alert>}
       {data.apps.map((app) => <AppRow key={app.provider} app={app} secretsAvailable={data.secretsAvailable} onChanged={load} />)}
+      <LtiPlatforms />
     </Box>
   )
 }
