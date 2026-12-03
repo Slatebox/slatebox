@@ -59,7 +59,7 @@ A full run takes about 90 seconds.
 | --- | --- | --- |
 | `--seats` | 1000 | phones (1 to 2000) |
 | `--bases` | `--base` | comma-separated pod URLs. Phones are spread over them (for example, two `kubectl port-forward`s to test two pods without the load balancer) |
-| `--typed` | 5 | phones that type the code (0 to 8). Typed codes are limited to 10 a minute per address, and every phone here shares roscoe's address |
+| `--typed` | 5 | phones that type the code (0 to 8). Typed codes are limited to 300 a minute per address range, and every phone here shares roscoe's address |
 | `--join-rate` | 100 | joins a second (1,000 phones join in about 10 s) |
 | `--burst-seconds` | 10 | the window each step's answers are spread over (0 sends them all at once) |
 | `--change-share` / `--react-share` | 0.2 / 0.5 | the share of phones that change an answer or react at each step |

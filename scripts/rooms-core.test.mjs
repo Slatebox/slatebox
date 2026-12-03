@@ -480,9 +480,19 @@ test('limits: each room window refuses at its limit and recovers; a #k join skip
   limits = createRoomLimits()
   check((now) => limits.question({ seat: 's1', now }), at('question'))
 
+  // the numbers themselves (coordinator 2026-12-03: one hall or conference shares a network): 300 typed joins
+  // and 30 wrong codes a minute per address bucket, 1,000 typed joins a minute per server
+  assert.equal(ROOM_LIMITS.typedJoin.limit, 300)
+  assert.equal(ROOM_LIMITS.wrongCode.limit, 30)
+  assert.equal(ROOM_LIMITS.serverJoin.limit, 1000)
   limits = createRoomLimits()
-  for (let i = 0; i < 5; i += 1) limits.wrongCode({ bucket: 'b', now: T0 })
-  assert.equal(limits.join({ via: 'code', bucket: 'b', now: T0 }).ok, false, 'five wrong codes stop typed joins from that bucket')
+  for (let i = 0; i < 300; i += 1) assert.ok(limits.join({ via: 'code', bucket: 'hall', now: T0 + i }).ok, `typed join ${i + 1}`)
+  assert.equal(limits.join({ via: 'code', bucket: 'hall', now: T0 + 300 }).ok, false, 'the 301st typed join a minute from one bucket is refused')
+
+  limits = createRoomLimits()
+  for (let i = 0; i < 30; i += 1) limits.wrongCode({ bucket: 'b', now: T0 })
+  assert.equal(limits.wrongCode({ bucket: 'b', now: T0 }).ok, false, 'the 31st wrong code a minute is refused')
+  assert.equal(limits.join({ via: 'code', bucket: 'b', now: T0 }).ok, false, 'thirty wrong codes stop typed joins from that bucket')
   assert.ok(limits.join({ via: 'link', bucket: 'b', now: T0 }).ok, 'a #k join is not limited')
   assert.ok(limits.join({ via: 'code', bucket: 'other', now: T0 }).ok)
 

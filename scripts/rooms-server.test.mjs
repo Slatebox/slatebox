@@ -61,18 +61,18 @@ test('join by code and by the QR link; the link skips the typed limits; wrong co
   assert.equal(byCode.via, 'code')
   assert.equal(byCode.room._id, room.room.roomId)
   assert.ok(byCode.token)
-  // Ten typed joins a minute per address bucket: the eleventh is refused, a QR scan still gets in.
-  for (let i = 0; i < 10; i += 1) await w.rooms.join({ code: codeOf(room), bucket: 'b2' })
+  // 300 typed joins a minute per address bucket (one hall shares a network): the 301st is refused, a QR scan still gets in.
+  for (let i = 0; i < 300; i += 1) await w.rooms.join({ code: codeOf(room), bucket: 'b2' })
   await assert.rejects(w.rooms.join({ code: codeOf(room), bucket: 'b2' }), { status: 429, code: 'rate_limited' })
   const byLink = await w.rooms.join({ code: codeOf(room), k: kOf(room), bucket: 'b2' })
   assert.equal(byLink.via, 'link')
   // A wrong #k is a typed join (still limited).
   await assert.rejects(w.rooms.join({ code: codeOf(room), k: 'A'.repeat(22), bucket: 'b2' }), { status: 429 })
-  // Five wrong codes a minute, then the bucket is refused even with the right code.
-  for (let i = 0; i < 5; i += 1) await assert.rejects(w.rooms.join({ code: 'ZZZ-ZZZ', bucket: 'b3' }), { status: 404, code: 'room_not_found' })
+  // Thirty wrong codes a minute, then the 31st and the right code from that bucket are refused.
+  for (let i = 0; i < 30; i += 1) await assert.rejects(w.rooms.join({ code: 'ZZZ-ZZZ', bucket: 'b3' }), { status: 404, code: 'room_not_found' })
   await assert.rejects(w.rooms.join({ code: 'ZZZ-ZZZ', bucket: 'b3' }), { status: 429 })
   await assert.rejects(w.rooms.join({ code: codeOf(room), bucket: 'b3' }), { status: 429 })
-  assert.equal(w.collections.rooms.docs.get(room.room.roomId).seatCount, 12)
+  assert.equal(w.collections.rooms.docs.get(room.room.roomId).seatCount, 302)
 })
 
 test('lock stops new seats, seats in keep answering; unlock lets people in again; the cap is the room\'s size', async () => {

@@ -1,16 +1,20 @@
 // Join by phone's rate limits: sliding windows held in memory per server process. No address is ever stored: the
 // caller passes an address bucket (ipBucket) and it lives only in these maps until its window passes.
 //
-//   typed join     10 a minute per address bucket, 1,000 a minute per server
-//   wrong code     5 a minute per address bucket
+//   typed join     300 a minute per address bucket, 1,000 a minute per server
+//   wrong code     30 a minute per address bucket
+//   A lecture hall or conference shares one network (one /24 or /64), so the bucket limits are sized for a
+//   room full of real people joining at once (coordinator 2026-12-03; were 10 and 5). Guessing stays
+//   impractical: a code is one of about 7e8, so 30 wrong tries a minute per bucket is about 1.6e7 years
+//   per bucket to try them all, and the 1,000-a-minute server cap bounds every bucket together.
 //   #k join        none of these (the link secret is 128 bits; guessing it is not a thing)
 //   per seat       20 answer changes a minute, 1 reaction a second, 3 questions per 5 minutes
 // Pure (no I/O); now is passed in for tests.
 
 export const ROOM_LIMITS = Object.freeze({
-  typedJoin: Object.freeze({ limit: 10, windowMs: 60 * 1000 }),
+  typedJoin: Object.freeze({ limit: 300, windowMs: 60 * 1000 }),
   serverJoin: Object.freeze({ limit: 1000, windowMs: 60 * 1000 }),
-  wrongCode: Object.freeze({ limit: 5, windowMs: 60 * 1000 }),
+  wrongCode: Object.freeze({ limit: 30, windowMs: 60 * 1000 }),
   answerChange: Object.freeze({ limit: 20, windowMs: 60 * 1000 }),
   reaction: Object.freeze({ limit: 1, windowMs: 1000 }),
   question: Object.freeze({ limit: 3, windowMs: 5 * 60 * 1000 }),
