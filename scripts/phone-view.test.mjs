@@ -163,7 +163,11 @@ test('the canvas: the engine hears read-only in a phone\'s view mode, per gestur
   assert.match(canvas, /isCommentOnly: \(\) => !phoneViewRef\.current && /)
   // Agent chat works in view mode: the conversation is not gated on the phone.
   assert.match(canvas, /const canShowConversation = boardLoaded && \(workshopSlate/)
-  assert.match(canvas, /const showHuddle = Boolean\(boardLoaded && !phoneView && /)
+  // No call controls on a phone, viewing or editing (2026-12-03: the bar under the canvas has no room for them).
+  assert.match(canvas, /const showHuddle = Boolean\(boardLoaded && !onPhone && /)
+  // The banner (which speaks of view mode) steps aside while the phone edits the slate.
+  assert.match(canvas, /setPhoneEditingSlate\(Boolean\(onPhone && phoneEditing\)\); return \(\) => setPhoneEditingSlate\(false\)/)
+  assert.match(ui('components/PhoneAppBanner.jsx'), /const shown = Boolean\(phoneView && !closed && banner && !embedded && !editing && /)
   assert.match(canvas, /const viewOnly = phoneView \|\| Boolean\(accessLevel\.current\.isReadOnly\)/)
   assert.match(canvas, /setCanManageSlate\(Boolean\(Meteor\.userId\(\) && !viewOnly && /)
   assert.match(canvas, /readOnly=\{Boolean\(asEmbed\) \|\| phoneView\}/)
@@ -255,6 +259,9 @@ test('editing on a phone is the simple tools: add, text, color, style, ask, dele
   assert.ok(Object.isFrozen(PHONE_NOTE_LIMITS))
   assert.equal(PHONE_MORE_TOOLS, 'More tools on a larger screen.')
   const canvas = ui('pages/Canvas.jsx')
+  // A slate the phone edits opens fitted to the screen, once (a board fits its own width on a phone).
+  assert.match(canvas, /if \(!boardLoaded \|\| !onPhone \|\| !phoneEditing \|\| phoneFitted\.current === id \|\| slate\.current\?\.creativeKind\) return undefined/)
+  assert.match(canvas, /slate\.current\.v2\.fitToContent\?\.\(\)/)
   // "+ Add" (simple) in the bar on a touch phone, upright or on its side; the desktop dock never; no Draw.
   assert.match(canvas, /const addInBar = phone \|\| onPhone\n/)
   assert.match(canvas, /add=\{addInBar && showTools \? <AddTools /)
@@ -423,7 +430,9 @@ test('the canvas wires Edit and Done into the bar under it, through the engine\'
   assert.match(canvas, /comment=\{viewComment \? addViewComment : null\}/)
   assert.match(canvas, /PHONE_CANVAS_EDIT_WELCOME/)
   // View mode opens clean: Ask Slatebox is under the canvas, not opened by itself.
-  assert.match(canvas, /const openConversationNow = openConversation && !phoneViewRef\.current\n/)
+  assert.match(canvas, /const openConversationNow = openConversation && !phoneViewRef\.current && \(!onPhoneRef\.current \|\| phoneOpensConversation\)\n/)
+  // Editing on a phone, it opens by itself only for a slate that starts as a conversation.
+  assert.match(canvas, /const phoneOpensConversation = Boolean\(sBase\.options\?\.startTalk\?\.state === 'talk' \|\| sBase\.options\?\.creationBrief\)/)
   assert.match(canvas, /setNativeChatOpen\(openConversationNow\)/)
   // No parallel lock: view mode reaches the engine only through isReadOnly.
   assert.equal(canvas.match(/phoneViewRef\.current/g).length, 7)

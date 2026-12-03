@@ -146,6 +146,9 @@ export const slatePrivacy = atom({})
 
 export const isSlateEmbedded = atom(false)
 
+// A phone is editing the slate open now (Canvas.jsx): the phone banner, which speaks of view mode, steps aside.
+export const phoneEditingSlate = atom(false)
+
 export const slateLastEmbedTemplate = atom(null)
 
 export const slateEmbedSize = atom(600)

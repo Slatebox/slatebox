@@ -8,7 +8,7 @@ import { useAtomValue } from 'jotai'
 import { Alert, Box, Button, Typography } from '@mui/material'
 import usePhoneView from '../common/usePhoneView'
 import { bannerHiddenOn, dismissPhoneBanner, phoneBanner } from '../common/phoneView.mjs'
-import { isSlateEmbedded } from '../jotai/atoms'
+import { isSlateEmbedded, phoneEditingSlate } from '../jotai/atoms'
 
 const storage = () => { try { return window.localStorage } catch { return null } }
 
@@ -39,9 +39,11 @@ export default function PhoneAppBanner() {
   const phoneView = usePhoneView()
   const location = useLocation()
   const embedded = useAtomValue(isSlateEmbedded)
+  // On a slate the phone is editing (one it made, or after Edit) the banner's "view mode" line is not true: it waits.
+  const editing = useAtomValue(phoneEditingSlate)
   const [closed, setClosed] = React.useState(false)
   const banner = React.useMemo(() => phoneBanner({ settings: Meteor.settings, storage: storage() }), [])
-  const shown = Boolean(phoneView && !closed && banner && !embedded && !embeddedView(location) && !bannerHiddenOn(location.pathname))
+  const shown = Boolean(phoneView && !closed && banner && !embedded && !editing && !embeddedView(location) && !bannerHiddenOn(location.pathname))
   const ref = React.useRef(null)
   useRoomFor(ref, shown)
   if (!shown) return null

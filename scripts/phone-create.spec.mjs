@@ -85,10 +85,18 @@ for (const [device, tag] of phones) {
     await expect(bar.locator('[data-phone-mode="edit"]')).toHaveText('Done', { timeout: 30000 })
     expect(await phone.evaluate(() => window.slate.v2.isReadOnly())).toBe(false)
     await expect(bar.locator('.sb-add')).toBeVisible()
-    // Ask Slatebox may open beside a new slate; the canvas gets the screen back to check the fit.
+    // A built slate gets the screen: Ask Slatebox waits under the canvas, and the board fits the screen's width.
     const chat = phone.locator('aside[aria-label="Ask Slatebox"]')
-    if (await chat.isVisible().catch(() => false)) await bar.locator('[data-conversation-toggle]').tap()
     await expect(chat).toBeHidden()
+    await expect(phone.getByTestId('phone-app-banner'), 'no "view mode" banner over a slate the phone edits').toHaveCount(0)
+    await phone.waitForTimeout(1200)
+    const landed = await phone.evaluate(() => {
+      const area = document.querySelector('#slateCanvas').getBoundingClientRect()
+      const rects = window.slate.v2.nodes.allNodes.map(n => n.svgGroup.node.getBoundingClientRect()).filter(r => r.width > 0)
+      return { wide: rects.filter(r => r.left < area.left - 2 || r.right > area.right + 2).length, seen: rects.filter(r => r.bottom > area.top && r.top < area.bottom).length }
+    })
+    expect(landed.wide, 'the slate fits the screen\'s width on landing').toBe(0)
+    expect(landed.seen).toBeGreaterThan(0)
     await phone.locator('.slatebox-zoom-slider').getByRole('button', { name: 'Fit to screen' }).tap()
     await phone.waitForTimeout(1200)
     const fit = await phone.evaluate(() => {

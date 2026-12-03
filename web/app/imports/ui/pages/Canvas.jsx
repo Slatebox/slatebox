@@ -64,6 +64,7 @@ import {
   importDiagramDialog,
   agentStarterRun,
   maintainedNoteIds,
+  phoneEditingSlate,
 } from '../jotai/atoms'
 
 // global models
@@ -378,6 +379,9 @@ export default function Canvas() {
   const phoneView = onPhone && !phoneEditing
   const phoneViewRef = React.useRef(phoneView)
   React.useLayoutEffect(() => { phoneViewRef.current = phoneView }, [phoneView])
+  // The phone banner speaks of view mode: it steps aside while the phone edits this slate.
+  const setPhoneEditingSlate = useSetAtom(phoneEditingSlate)
+  React.useEffect(() => { setPhoneEditingSlate(Boolean(onPhone && phoneEditing)); return () => setPhoneEditingSlate(false) }, [onPhone, phoneEditing])
   // A phone edits with the simple tools (2026-12-03): the engine hears it per note (events.nodeCapabilities).
   const onPhoneRef = React.useRef(onPhone)
   onPhoneRef.current = onPhone
@@ -1012,8 +1016,11 @@ export default function Canvas() {
     const openConversation = authored ? window.innerWidth >= 1000 || Boolean(authored.lanes?.[0]?.station && !sBase.creative.revision) || Boolean(sBase.options?.firstRun && !sBase.creative.revision)
       : !sBase.creative && Boolean(isNew || sBase.options?.creationBrief || sBase.nativeConversationRevision || !(sBase.nodes||[]).length)
     // (a start conversation's slate, firstSlate.open, carries creationBrief: Ask Slatebox opens beside it at every width)
-    // A phone's view mode opens clean: Ask Slatebox waits under the canvas until it is asked for.
-    const openConversationNow = openConversation && !phoneViewRef.current
+    // A phone's view mode opens clean: Ask Slatebox waits under the canvas until it is asked for. Editing on a phone,
+    // it opens by itself only for a slate that starts as a conversation (a start talk, the agent building from
+    // someone's words); a slate that is already built gets the screen (2026-12-03).
+    const phoneOpensConversation = Boolean(sBase.options?.startTalk?.state === 'talk' || sBase.options?.creationBrief)
+    const openConversationNow = openConversation && !phoneViewRef.current && (!onPhoneRef.current || phoneOpensConversation)
     pendingConversationFit.current = openConversationNow && !sBase.creative ? slate.current : null
     setNativeChatOpen(openConversationNow)
     // Opened by the slate itself: its button opens it, not closes it, until it is in sight (conversation-toggle.mjs).
@@ -1833,8 +1840,8 @@ export default function Canvas() {
   const conversationMounted = Boolean(canShowConversation && workshopSlate && (nativeChatOpen || askKept || holdConversation))
   // Another slate: nothing is kept from this one.
   React.useEffect(() => { askKeptNow.current = false; setAskKept(false); setSlateOutput(null) }, [id])
-  // A phone keeps the view to the slate itself: no call controls either.
-  const showHuddle = Boolean(boardLoaded && !phoneView && getHuddleType !== 'disabled')
+  // A phone keeps the view to the slate itself: no call controls either, viewing or editing (the bar has no room).
+  const showHuddle = Boolean(boardLoaded && !onPhone && getHuddleType !== 'disabled')
   // The menu's Rename, Settings, Style, History, Export, Embed and Delete, and leading a presentation, follow
   // the phone turning or a window resizing as well as the sharing (set first when the slate loads), and a
   // workshop board's access: it is read-only on the render that first draws the board (its publication only
@@ -1843,6 +1850,14 @@ export default function Canvas() {
     if (!boardLoaded) return
     setCanManageSlate(Boolean(Meteor.userId() && !viewOnly && !accessLevel.current.isCommentOnly))
   }, [phoneView, boardLoaded, viewOnly, commentOnly])
+  // A slate a phone edits opens fitted to the screen, once per slate (a board already fits its width on a phone).
+  const phoneFitted = React.useRef(null)
+  React.useEffect(() => {
+    if (!boardLoaded || !onPhone || !phoneEditing || phoneFitted.current === id || slate.current?.creativeKind) return undefined
+    phoneFitted.current = id
+    const frame = requestAnimationFrame(() => { if ((slate.current?.v2?.nodes?.allNodes?.length ?? 0) > 0) slate.current.v2.fitToContent?.() })
+    return () => cancelAnimationFrame(frame)
+  }, [boardLoaded, onPhone, phoneEditing, id])
   // Turning to the phone view mid-selection: the selection's handles go with it.
   React.useEffect(() => { if (phoneView) slate.current?.v2?.clearSelection?.() }, [phoneView])
   // In view mode a tap on a comment note opens its thread (the engine opens no editor on a read-only canvas).
