@@ -920,3 +920,94 @@ test("settings held with a suggestion (an infographic's record) are saved once, 
   await store.discard(person("ada"), slate, { actionId: other.action._id });
   assert.equal(saved.length, before);
 });
+
+// ---------- artwork (infographics) through Keep: 2026-12-03, every Keep of an infographic look was refused ----------
+
+const ART = '<svg viewBox="0 0 24 24"><path d="M2 2h20v20H2z" data-sb-token-fill="accent"/></svg>';
+
+test("a kept note with artwork lands with its artwork: the read shape ({viewBox, chars}) is written back as {svg, fit, align, tokens}", () => {
+  const slate = { options: { name: "x" }, nodes: [] };
+  const made = applyPlanToJSON(slate, { message: "Make", operations: [add("", { width: 120, height: 120, style: { artwork: { svg: ART, fit: "slice", align: "xMinYMin", tokens: { accent: "#ff0000" } } } })] }, { requireMatches: true });
+  const node = made.slate.nodes[0];
+  assert.ok(node.options.svgContent && node.options.artwork, "the engine stored the artwork");
+  assert.deepEqual(Object.keys(readNote(node).artwork).sort(), ["align", "chars", "fit", "tokens", "viewBox"], "reads give no markup");
+  const ops = addNoteOps(node);
+  const artwork = ops.find((op) => op.kind === "update_nodes").changes.artwork;
+  assert.deepEqual(artwork, { svg: node.options.svgContent, fit: "slice", align: "xMinYMin", tokens: { accent: "#ff0000" } });
+  const again = applyPlanToJSON(slate, { message: "Again", operations: ops }, { requireMatches: true });
+  const { id: _a, ...want } = readNote(node);
+  const { id: _b, ...got } = readNote(again.slate.nodes[0]);
+  assert.deepEqual(got, want);
+  assert.equal(again.slate.nodes[0].options.svgContent, node.options.svgContent);
+  // a stored artwork whose markup is gone lands without it (never a refused plan)
+  const bare = structuredClone(node);
+  delete bare.options.svgContent;
+  assert.ok(!addNoteOps(bare).some((op) => op.changes?.artwork));
+  applyPlanToJSON(slate, { message: "Bare", operations: addNoteOps(bare) }, { requireMatches: true });
+});
+
+test("an agent's notes with artwork: Keep saves them with their artwork, a changed artwork is kept, and Undo takes them back", async (t) => {
+  const w = world();
+  t.after(() => w.close());
+  const agent = await w.principalFor(["slates:read", "slates:write"]);
+  const a = await edit(w, agent, [add("", { style: { artwork: { svg: ART, tokens: { accent: "#00aa00" } } } }), add("Caption")]);
+  const kept = await decide(w, person(), { decision: "keep", actionId: a.body.suggestion.actionId });
+  assert.equal(kept.body.kept.length, 2);
+  assert.equal(kept.body.refused.length, 0);
+  const id = a.body.suggestion.items.find((item) => item.node?.options?.svgContent).nodeId;
+  const stored = () => w.slate("demo").nodes.find((node) => node.options.id === id);
+  assert.ok(stored().options.svgContent.includes("<path"));
+  assert.equal(stored().options.artwork.tokens.accent, "#00aa00");
+  // the agent recolors it: an update with artwork is kept too
+  const b = await edit(w, agent, [{ kind: "update_nodes", target: { ids: [id] }, changes: { artwork: { svg: ART, tokens: { accent: "#0000ff" } } } }]);
+  const recolored = await decide(w, person(), { decision: "keep", actionId: b.body.suggestion.actionId });
+  assert.equal(recolored.body.kept.length, 1);
+  assert.equal(stored().options.artwork.tokens.accent, "#0000ff");
+  // undo the recolor: the earlier artwork is back
+  const undone = await decide(w, person(), { decision: "undo", actionId: b.body.suggestion.actionId });
+  assert.equal(undone.body.undone.length, 1);
+  assert.equal(stored().options.artwork.tokens.accent, "#00aa00");
+});
+
+test("Use this one (a person's propose) then Keep lands the infographic: every note, the record, nothing left waiting; Discard leaves the slate as it was", async (t) => {
+  const { compile, FULL_SUPPORT } = await import("../web/app/imports/api/common/infographics/compile.mjs");
+  const { BILL } = await import("./infographic-compile-fixtures.mjs");
+  const { landOnSlate } = await import("../web/app/server/infographics/land.mjs");
+  const { recordOf } = await import("../web/app/server/actions/infographics/shared.mjs");
+  const compiled = compile(BILL, { styleId: "bold-navy", layout: "stack", frame: "portrait", support: FULL_SUPPORT });
+  // a look as infographics.create lands it: fitted to one plan (fit.mjs, at most 50 operations), its record last
+  const all = compiled.plans.flatMap((plan) => plan.operations);
+  const record = all.filter((op) => op.kind === "update_slate");
+  const art = all.findIndex((op) => JSON.stringify(op).includes('"artwork"'));
+  const adds = all.filter((op) => op.kind === "add_nodes");
+  const picked = [...adds.slice(0, 40), ...(art >= 40 && all[art].kind === "add_nodes" ? [all[art]] : [])];
+  const operations = [...picked, ...record];
+  const notes = operations.filter((op) => op.kind === "add_nodes").reduce((n, op) => n + (op.count || 1), 0);
+  assert.ok(operations.some((op) => JSON.stringify(op).includes('"artwork"')), "the look carries artwork");
+  const propose = async (w) => {
+    const slate = w.slate("demo");
+    slate.nodes = [];
+    const out = await landOnSlate(person(), slate, operations, { deps: w.deps, mode: "propose", now: () => 5000, idempotencyKey: null }, { message: "Use look B", propose: true });
+    assert.equal(out.body.outcome, "suggested");
+    const action = (await list(w)).actions.find((a) => a.items.some((item) => item.state === "pending"));
+    assert.ok(action, "the look waits as a suggestion");
+    return action;
+  };
+  const w = world();
+  t.after(() => w.close());
+  const action = await propose(w);
+  assert.equal(recordOf(w.slate("demo")), null, "nothing saved before Keep");
+  const kept = await decide(w, person(), { decision: "keep", actionId: action.actionId });
+  assert.equal(kept.body.refused.length, 0, JSON.stringify(kept.body.refused));
+  assert.equal(w.slate("demo").nodes.length, notes, "every note of the look");
+  assert.ok(recordOf(w.slate("demo")), "the infographic record is saved with it (export reads it)");
+  assert.ok(w.slate("demo").nodes.some((node) => node.options.svgContent), "the artwork landed");
+  assert.equal((await list(w)).agents.reduce((n, agent) => n + agent.waiting, 0), 0, "no ghost left waiting");
+  // Discard: the slate stays as it was, with no record
+  const d = world();
+  t.after(() => d.close());
+  const other = await propose(d);
+  await decide(d, person(), { decision: "discard", actionId: other.actionId });
+  assert.equal(d.slate("demo").nodes.length, 0);
+  assert.equal(recordOf(d.slate("demo")), null);
+});
