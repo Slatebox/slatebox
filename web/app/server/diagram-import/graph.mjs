@@ -39,6 +39,8 @@ function lineStyle(line) {
 
 function noteLook(note) {
   if (note.frame) return { ...FRAME_STYLE }
+  // A reader that names the whole look (a picture's sticky notes and labels, diagram-import/sticky.mjs) gets it as it is.
+  if (note.slateStyle) return { ...note.slateStyle }
   if (note.textOnly) return { backgroundColor: '#ffffff', borderWidth: 0, foregroundColor: note.color || '#1f2933', opacity: 0 }
   return {
     // A shape with a border or font color but no fill is white, as its tool drew it; one with neither takes the new-note look.
@@ -252,6 +254,9 @@ export function graphAsFlowchart(graph) {
       shape: 'square',
       slateShape: slateShape(note.shape),
       ...((note.fill || note.stroke || note.color) && { style: { ...(note.fill && { fill: note.fill }), ...(note.stroke && { stroke: note.stroke }), ...(note.color && { color: note.color }) } }),
+      // A reader that names the whole look and size (a picture's sticky notes, diagram-import/sticky.mjs) keeps them.
+      ...(note.slateStyle && { slateStyle: { ...note.slateStyle } }),
+      ...(note.size && { size: { width: note.size.width, height: note.size.height } }),
       ...(note.link && { link: note.link }),
       line: k,
     })),

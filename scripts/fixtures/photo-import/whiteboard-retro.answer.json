@@ -1,0 +1,41 @@
+{
+  "note": "The draw_diagram call an agent answers for whiteboard-retro.jpg (OpenAI-shaped tool call, as req() returns it). Shapes are where the photo shows them on the 1000-wide grid; stickies are small and close together, as they are on a real board.",
+  "response": {
+    "json": {
+      "choices": [{
+        "message": {
+          "tool_calls": [{
+            "function": {
+              "name": "draw_diagram",
+              "arguments": {
+                "title": "Sprint 14 retro",
+                "summary": "A retro board in three columns: what went well, what to improve, and the actions agreed.",
+                "layout": "as drawn",
+                "source": "whiteboard",
+                "shapes": [
+                  { "id": "title", "text": "Sprint 14 retro", "role": "label", "x": 360, "y": 20, "width": 280, "height": 40 },
+                  { "id": "well", "text": "Went well", "role": "frame", "frame": true, "x": 30, "y": 90, "width": 300, "height": 520 },
+                  { "id": "improve", "text": "To improve", "role": "frame", "frame": true, "x": 350, "y": 90, "width": 300, "height": 520 },
+                  { "id": "actions", "text": "Actions", "role": "frame", "frame": true, "x": 670, "y": 90, "width": 300, "height": 520 },
+                  { "id": "w1", "text": "Shipped the new onboarding on time", "role": "sticky", "color": "green", "in": "well", "shape": "rectangle", "x": 60, "y": 150, "width": 110, "height": 100 },
+                  { "id": "w2", "text": "Pairing on reviews", "role": "sticky", "color": "green", "in": "well", "shape": "rectangle", "x": 185, "y": 160, "width": 110, "height": 100 },
+                  { "id": "w3", "text": "Fewer pages at night", "role": "sticky", "color": "yellow", "in": "well", "x": 70, "y": 275, "width": 110, "height": 100 },
+                  { "id": "i1", "text": "Flaky end-to-end tests", "role": "sticky", "color": "pink", "in": "improve", "x": 380, "y": 150, "width": 110, "height": 100 },
+                  { "id": "i2", "text": "Too many meetings", "role": "sticky", "color": "orange", "in": "improve", "x": 505, "y": 150, "width": 110, "height": 100 },
+                  { "id": "i3", "text": "Specs late", "role": "sticky", "color": "purple", "in": "improve", "x": 390, "y": 280, "width": 110, "height": 100 },
+                  { "id": "a1", "text": "Quarantine flaky tests by Friday", "role": "sticky", "color": "blue", "in": "actions", "x": 700, "y": 150, "width": 110, "height": 100 },
+                  { "id": "a2", "text": "No-meeting Wednesdays", "role": "sticky", "in": "actions", "fill": "#FFE066", "x": 825, "y": 155, "width": 110, "height": 100 }
+                ],
+                "lines": [
+                  { "from": "i1", "to": "a1", "label": "fix" },
+                  { "from": "i2", "to": "a2" }
+                ],
+                "questions": []
+              }
+            }
+          }]
+        }
+      }]
+    }
+  }
+}

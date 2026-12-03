@@ -16,6 +16,8 @@ import { decodeEntities } from './xml.mjs'
 import { withBudget } from './budget.mjs'
 import { promptText } from '../ai-control/prompts/index.mjs'
 import { textOf, toolCallOf } from '../ai-control/fixtures/answer.mjs'
+import { LABEL_STYLE, PICTURE_SOURCES, SHAPE_ROLES, STICKY_COLOR_NAMES, STICKY_SHAPE, STICKY_SIZE, lookOf, stickyColorOf, stickyNoteStyle, stickySideFor } from './sticky.mjs'
+import { noteSize } from '../../imports/api/common/mermaid/layout.mjs'
 
 export const PICTURE_FEATURE = 'picture-diagram'
 export const AGENT_FORMATS = Object.freeze({ picture: 'a picture', document: 'a document' })
@@ -38,6 +40,8 @@ export const VISION_LIMITS = Object.freeze({
 const SCALE = 2
 const SHAPES = Object.freeze(['rectangle', 'roundedrectangle', 'ellipse', 'circle', 'diamond', 'hexagon', 'parallelogram'])
 const LAYOUTS = Object.freeze(['as drawn', 'top to bottom', 'left to right'])
+// What a picture or document is when the agent does not say: a picture is a whiteboard photo (its notes stickies).
+const SOURCE_OF_FORMAT = Object.freeze({ picture: 'whiteboard', document: 'document' })
 const ARROWS = Object.freeze(['end', 'both', 'none'])
 
 // The one tool the agent answers with. Its description is a prompt (tool.draw_diagram).
@@ -49,6 +53,7 @@ export const DRAW_TOOL = Object.freeze({
       title: { type: 'string', description: 'A short name for the diagram.' },
       summary: { type: 'string', description: 'One or two sentences: what you drew.' },
       layout: { type: 'string', enum: LAYOUTS },
+      source: { type: 'string', enum: PICTURE_SOURCES, description: 'whiteboard: a photo of a whiteboard, wall, table or flip chart (sticky notes, marker writing); diagram: a screenshot or drawing of a diagram made in a tool; document: a document\'s words.' },
       shapes: {
         type: 'array',
         maxItems: VISION_LIMITS.shapes,
@@ -58,6 +63,8 @@ export const DRAW_TOOL = Object.freeze({
             id: { type: 'string' },
             text: { type: 'string' },
             shape: { type: 'string', enum: SHAPES },
+            role: { type: 'string', enum: SHAPE_ROLES, description: 'sticky: a sticky note or a card of words; frame: a box, column or area that holds other shapes; label: words written straight on the board, on no note; shape: a drawn shape of a diagram.' },
+            color: { type: 'string', enum: STICKY_COLOR_NAMES, description: 'A sticky note\'s color, as the picture shows it.' },
             x: { type: 'number' }, y: { type: 'number' }, width: { type: 'number' }, height: { type: 'number' },
             fill: { type: 'string', description: 'A hex color, only when the picture shows one.' },
             frame: { type: 'boolean', description: 'true for a box that holds other shapes.' },
@@ -80,7 +87,7 @@ export const DRAW_TOOL = Object.freeze({
       },
       questions: { type: 'array', maxItems: VISION_LIMITS.questions, items: { type: 'string' } },
     },
-    required: ['title', 'layout', 'shapes', 'lines'],
+    required: ['title', 'layout', 'source', 'shapes', 'lines'],
   },
 })
 export const drawTool = () => ({ ...DRAW_TOOL, description: promptText('tool.draw_diagram') })
@@ -266,9 +273,11 @@ const idOf = (value) => (typeof value === 'string' || typeof value === 'number' 
 /**
  * The agent's answer (or a draft sent back), checked: the shapes with an id each (repeats dropped),
  * words capped, positions on the grid, frames only where they hold something, lines only between
- * shapes that are there. → the draft: { title, summary, layout, shapes, lines, questions }
+ * shapes that are there, roles and sticky colors only from their lists. format ('picture' or
+ * 'document') says what the picture is when the answer does not (a picture: a whiteboard).
+ * → the draft: { title, summary, layout, source?, shapes, lines, questions }
  */
-export function draftOf(raw) {
+export function draftOf(raw, { format } = {}) {
   if (!raw || typeof raw !== 'object' || !Array.isArray(raw.shapes)) refuse('The agent did not draw a diagram. Try again, or tell it more about what to draw.', 'diagram_empty')
   const seen = new Set()
   const shapes = []
@@ -276,7 +285,7 @@ export function draftOf(raw) {
     if (!item || typeof item !== 'object') continue
     const id = idOf(item.id)
     if (!id || seen.has(id)) continue
-    const frame = item.frame === true
+    const frame = item.frame === true || item.role === 'frame'
     const text = words(item.text, VISION_LIMITS.shapeChars)
     if (!text && !frame) continue
     seen.add(id)
@@ -288,6 +297,9 @@ export function draftOf(raw) {
     const fill = color(item.fill)
     if (fill) shape.fill = fill
     if (frame) shape.frame = true
+    else if (SHAPE_ROLES.includes(item.role)) shape.role = item.role
+    const named = String(item.color ?? '').trim().toLowerCase()
+    if (STICKY_COLOR_NAMES.includes(named)) shape.color = named
     const inside = idOf(item.in)
     if (inside && inside !== id) shape.in = inside
     shapes.push(shape)
@@ -317,20 +329,102 @@ export function draftOf(raw) {
   }
   const questions = (Array.isArray(raw.questions) ? raw.questions : []).map((q) => words(q, VISION_LIMITS.questionChars)).filter(Boolean).slice(0, VISION_LIMITS.questions)
   if (!kept.some((s) => !s.frame)) refuse('The agent found nothing to draw in it. Try a clearer picture, or tell it what to draw.', 'diagram_empty')
+  const source = PICTURE_SOURCES.includes(raw.source) ? raw.source : SOURCE_OF_FORMAT[format]
   return {
     title: words(raw.title, VISION_LIMITS.titleChars) || 'Diagram',
     summary: words(raw.summary, VISION_LIMITS.summaryChars),
     layout: LAYOUTS.includes(raw.layout) ? raw.layout : 'top to bottom',
+    ...(source && { source }),
     shapes: kept,
     lines,
     questions,
   }
 }
 
+// How far apart a picture's stickies may be pushed so that, all one size, none covers another.
+const MAX_SPREAD = 4
+
+/** A note centered where it was drawn, at its new size (a note drawn with no size is placed from its top left). */
+function centeredOn(note, width, height) {
+  const cx = note.x + (note.width ? note.width / 2 : width / 2)
+  const cy = note.y + (note.height ? note.height / 2 : height / 2)
+  return { x: Math.round(cx - width / 2), y: Math.round(cy - height / 2) }
+}
+
+/**
+ * A positioned picture's notes once its stickies are one size: moved apart from the drawing's top left
+ * (one factor for the whole drawing, so it keeps its shape) until no two stickies overlap, then each frame
+ * grown to hold what is inside it.
+ */
+function spread(notes, draft, looks, side) {
+  const center = (n) => ({ x: n.x + n.width / 2, y: n.y + n.height / 2 })
+  const stickies = notes.filter((n) => looks.get(n.key) === 'sticky').map(center)
+  const need = side + STICKY_SIZE.gap
+  let factor = 1
+  for (let i = 0; i < stickies.length; i += 1) {
+    for (let j = i + 1; j < stickies.length; j += 1) {
+      const dx = Math.abs(stickies[i].x - stickies[j].x)
+      const dy = Math.abs(stickies[i].y - stickies[j].y)
+      if (dx >= need || dy >= need) continue
+      const apart = Math.min(dx > 0 ? need / dx : Infinity, dy > 0 ? need / dy : Infinity)
+      if (Number.isFinite(apart)) factor = Math.max(factor, apart)
+    }
+  }
+  factor = Math.min(MAX_SPREAD, factor)
+  const moved = notes.map((n) => {
+    if (n.frame) return { ...n, x: Math.round(n.x * factor), y: Math.round(n.y * factor), width: Math.round(n.width * factor), height: Math.round(n.height * factor) }
+    const c = center(n)
+    return { ...n, x: Math.round(c.x * factor - n.width / 2), y: Math.round(c.y * factor - n.height / 2) }
+  })
+  // Each frame holds what is inside it (inner frames first: twice, so a frame in a frame is held too).
+  const byKey = new Map(moved.map((n) => [n.key, n]))
+  for (let pass = 0; pass < 2; pass += 1) {
+    for (const frame of moved.filter((n) => n.frame)) {
+      const inside = draft.shapes.filter((s) => s.in === frame.key).map((s) => byKey.get(s.id)).filter(Boolean)
+      if (!inside.length) continue
+      const left = Math.min(frame.x, ...inside.map((m) => m.x - STICKY_SIZE.gap))
+      const top = Math.min(frame.y, ...inside.map((m) => m.y - STICKY_SIZE.gap * 2))
+      const right = Math.max(frame.x + frame.width, ...inside.map((m) => m.x + m.width + STICKY_SIZE.gap))
+      const bottom = Math.max(frame.y + frame.height, ...inside.map((m) => m.y + m.height + STICKY_SIZE.gap))
+      Object.assign(frame, { x: left, y: top, width: right - left, height: bottom - top })
+    }
+  }
+  return moved
+}
+
+/**
+ * Each note in its look (sticky.mjs): a sticky as the + menu's Sticky Note in its color, every sticky of
+ * the picture one size; a label as words on the canvas; a frame and a drawn shape as they were. A
+ * positioned drawing keeps each note's middle where it was drawn and moves its stickies apart.
+ */
+function wearLooks(draft, notes, positioned) {
+  const shapes = new Map(draft.shapes.map((s) => [s.id, s]))
+  const looks = new Map(draft.shapes.map((s) => [s.id, lookOf(s, draft.source)]))
+  if (![...looks.values()].some((look) => look === 'sticky' || look === 'label')) return notes
+  const side = stickySideFor(notes.filter((n) => looks.get(n.key) === 'sticky').map((n) => n.text))
+  const dressed = notes.map((note) => {
+    const look = looks.get(note.key)
+    if (look !== 'sticky' && look !== 'label') return note
+    // The paper is the sticky color, so the fill the picture showed is not kept as a fill of its own.
+    const rest = { ...note }
+    delete rest.fill
+    const size = look === 'sticky' ? { width: side, height: side } : noteSize(note.text, 'rectangle')
+    const slateStyle = look === 'sticky' ? stickyNoteStyle(stickyColorOf(shapes.get(note.key))) : { ...LABEL_STYLE }
+    const shape = look === 'sticky' ? STICKY_SHAPE : 'rectangle'
+    if (!positioned) return { ...rest, shape, slateStyle, size }
+    return { ...rest, shape, slateStyle, ...size, ...centeredOn(note, size.width, size.height) }
+  })
+  if (!positioned) return dressed
+  // A positioned note the drawing gave no size keeps the size graph.mjs fits to its words: measured here to move it.
+  const sized = dressed.map((n) => (n.width && n.height ? n : { ...n, ...noteSize(n.text, n.shape) }))
+  return spread(sized, draft, looks, side)
+}
+
 /**
  * A checked draft as the model graph.mjs draws. "as drawn" with places for most shapes keeps them
  * (a positioned graph: frames behind, sizes on the grid at twice its scale); otherwise it is laid out
- * in its direction, its frames as groups.
+ * in its direction, its frames as groups. Its notes wear their looks (wearLooks): on a whiteboard,
+ * every note a sticky.
  */
 export function modelOf(draft) {
   const placed = draft.shapes.filter((s) => s.x !== undefined && s.y !== undefined)
@@ -364,10 +458,10 @@ export function modelOf(draft) {
         ...(s.frame && { frame: true }),
       }
     })
-    return { type: 'graph', title: draft.title, positioned: true, notes, lines: linesOf(draft), warnings }
+    return { type: 'graph', title: draft.title, positioned: true, notes: wearLooks(draft, notes, true), lines: linesOf(draft), warnings }
   }
   const frames = draft.shapes.filter((s) => s.frame)
-  const notes = draft.shapes.filter((s) => !s.frame).map((s) => ({ key: s.id, text: s.text.trim(), shape: s.shape, ...(s.fill && { fill: s.fill }) }))
+  const notes = wearLooks(draft, draft.shapes.filter((s) => !s.frame).map((s) => ({ key: s.id, text: s.text.trim(), shape: s.shape, ...(s.fill && { fill: s.fill }) })), false)
   const groups = frames.map((f) => ({ key: f.id, title: f.text, members: draft.shapes.filter((s) => s.in === f.id).map((s) => s.id) })).filter((g) => g.members.length)
   const frameIds = new Set(frames.map((f) => f.id))
   return {

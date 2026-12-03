@@ -18,6 +18,7 @@ import { shareIdInput } from './slate-schemas.mjs'
 import { applyAll, createImportedSlate, editableSlate, placementOn, refuseOwnDrawing, saveIntoSlate } from './slate-import-core.mjs'
 import { DiagramImportError, FORMAT_IDS, IMPORT_FORMATS, IMPORT_LIMITS, IMPORT_ORIGIN, formatOf, importPlans, readDiagram, UNSUPPORTED } from '../diagram-import/index.mjs'
 import { hasPictures, settlePictures } from '../diagram-import/pictures.mjs'
+import { PICTURE_SOURCES } from '../diagram-import/sticky.mjs'
 import { AGENT_FORMATS, VISION_LIMITS, agentFormatOf, draftOf, modelOf, planOf, readAnswer, readRequest, sourceOf } from '../diagram-import/vision.mjs'
 import { suggestToCanvas } from './slate-operations.mjs'
 
@@ -151,15 +152,15 @@ const readerOf = (deps) => {
  * What the agent read, checked (vision.mjs draftOf): from input.draft as it is (no request), else
  * one request to the agent with the file and/or the draft and the person's words. → { draft, cost }
  */
-async function agentDraft(principal, input, source, deps) {
-  const given = input.draft !== undefined ? draftOf(input.draft) : null
+async function agentDraft(principal, input, source, deps, format) {
+  const given = input.draft !== undefined ? draftOf(input.draft, { format }) : null
   if (given && !input.instructions) return { draft: given, cost: null }
   const { response, cost } = await readerOf(deps).read(principal, readRequest({ source, draft: given, instructions: input.instructions }))
   if (response?.abort) {
     const status = response.disabled ? 403 : Number.isInteger(response.status) ? response.status : 503
     throw problem(status, response.disabled ? 'feature_off' : response.code || 'agent_unavailable', response.abortMessage || 'The agent could not read this just now. Try again in a moment.')
   }
-  return { draft: draftOf(readAnswer(response)), cost }
+  return { draft: draftOf(readAnswer(response), { format }), cost }
 }
 
 /**
@@ -214,7 +215,7 @@ async function sourceFor(format, bytes, deps) {
 /** A picture or document read by the agent: its plan (planOnly), or drawn on a new slate or as suggestions on one. */
 async function readByAgent(principal, input, { format, bytes, fileName }, ctx, checked) {
   const source = bytes ? await sourceFor(format, bytes, ctx.deps) : null
-  const { draft, cost } = await agentDraft(principal, input, source, ctx.deps)
+  const { draft, cost } = await agentDraft(principal, input, source, ctx.deps, format)
   const sha256 = bytes ? createHash('sha256').update(bytes).digest('hex') : undefined
   const told = { format, label: format, fileName, ...(sha256 && { sha256 }) }
   const extra = { draft, ...(cost && { cost }) }
@@ -282,6 +283,7 @@ const DRAFT_INPUT = {
     title: { type: 'string', maxLength: 200 },
     summary: { type: 'string', maxLength: 1000 },
     layout: { type: 'string', maxLength: 40 },
+    source: { type: 'string', enum: PICTURE_SOURCES, description: 'whiteboard (every note drawn as a sticky note), diagram or document.' },
     shapes: { type: 'array', minItems: 1, maxItems: VISION_LIMITS.shapes, items: { type: 'object' } },
     lines: { type: 'array', maxItems: VISION_LIMITS.lines, items: { type: 'object' } },
     questions: { type: 'array', maxItems: VISION_LIMITS.questions, items: { type: 'string', maxLength: 500 } },
@@ -293,7 +295,7 @@ export default defineAction({
   id: 'slates.importDiagram',
   title: 'Import',
   description:
-    'Draw a diagram from another tool as real notes, lines and frames you can edit: draw.io (.drawio, .xml, .drawio.svg, .drawio.png; compressed or not), Visio (.vsdx), Lucidchart (its CSV export, or .vsdx), Excalidraw (.excalidraw), tldraw (.tldr), Graphviz (.dot, .gv), PlantUML (.puml: component, use case, deployment, state, simple activity, mind maps and work breakdowns), Mermaid (.mmd, or Markdown with a ```mermaid block), XMind (.xmind), FreeMind and Freeplane (.mm), OPML (.opml) and Markdown or text outlines (.md, .txt). Shapes keep where they were drawn, with their colors; connectors become lines with their labels, arrows and dashes; containers, frames, swimlanes and clusters become frames; files with no positions (Graphviz, PlantUML, Lucid CSV, outlines) are laid out again. Pictures come in as photo notes where they were drawn, their size: a PNG, JPEG, GIF or WebP the file holds (draw.io image shapes, Excalidraw files, tldraw assets, Visio media, XMind images) or links to over https (fetched from public addresses only), cleaned as photos are (no metadata, at most 2560 pixels) and stored once however often the file uses it; up to 50 pictures and 16 MB of them per import. An SVG, another kind of file, or a picture past those limits is left out and named in warnings. The format comes from fileName, else from what the file holds (format names it outright). Give the file as data (base64), or a text format as text. With shareId the diagram is drawn beside what that slate holds (edit access; everyone on it sees it drawn); without, it becomes a new private slate named name (else the diagram\'s title, else the file name) that remembers the file\'s name and SHA-256. A picture (a whiteboard photo, a sketch or a screenshot: PNG, JPEG, GIF or WebP) or a document (a PDF or Word .docx; with format "document", text such as a Markdown plan) is read by the agent instead: one agent request (your free agent requests, then Pro credits or your own key), its model the one your administrator chooses. planOnly answers its plan (what it would draw, and up to three questions) and the draft, drawing nothing; send that draft back to draw it (no request), with instructions to have the agent change it first. On a slate, what the agent read arrives as suggestions people keep or discard (outcome suggested). Give a picture or document as data or as url (a public https address). Refused with 415 diagram_unsupported for another kind of file (an older Visio .vsd names what to do), 413 diagram_too_large past 5 MB or a slate\'s limits (1,000 notes, 5,000 lines), 422 diagram_invalid for a damaged file, 422 diagram_empty for one with nothing to draw, 402 when no agent requests are left. mode "preview" says what would be drawn without saving.',
+    'Draw a diagram from another tool as real notes, lines and frames you can edit: draw.io (.drawio, .xml, .drawio.svg, .drawio.png; compressed or not), Visio (.vsdx), Lucidchart (its CSV export, or .vsdx), Excalidraw (.excalidraw), tldraw (.tldr), Graphviz (.dot, .gv), PlantUML (.puml: component, use case, deployment, state, simple activity, mind maps and work breakdowns), Mermaid (.mmd, or Markdown with a ```mermaid block), XMind (.xmind), FreeMind and Freeplane (.mm), OPML (.opml) and Markdown or text outlines (.md, .txt). Shapes keep where they were drawn, with their colors; connectors become lines with their labels, arrows and dashes; containers, frames, swimlanes and clusters become frames; files with no positions (Graphviz, PlantUML, Lucid CSV, outlines) are laid out again. Pictures come in as photo notes where they were drawn, their size: a PNG, JPEG, GIF or WebP the file holds (draw.io image shapes, Excalidraw files, tldraw assets, Visio media, XMind images) or links to over https (fetched from public addresses only), cleaned as photos are (no metadata, at most 2560 pixels) and stored once however often the file uses it; up to 50 pictures and 16 MB of them per import. An SVG, another kind of file, or a picture past those limits is left out and named in warnings. The format comes from fileName, else from what the file holds (format names it outright). Give the file as data (base64), or a text format as text. With shareId the diagram is drawn beside what that slate holds (edit access; everyone on it sees it drawn); without, it becomes a new private slate named name (else the diagram\'s title, else the file name) that remembers the file\'s name and SHA-256. A picture (a whiteboard photo, a sketch or a screenshot: PNG, JPEG, GIF or WebP) or a document (a PDF or Word .docx; with format "document", text such as a Markdown plan) is read by the agent instead: one agent request (your free agent requests, then Pro credits or your own key), its model the one your administrator chooses. On a whiteboard photo every note is drawn as a sticky note (one size, words centered, each in the sticky color the photo shows: yellow, orange, pink, purple, blue or green, else yellow), its arrows as lines and the areas drawn around notes as frames. planOnly answers its plan (what it would draw, and up to three questions) and the draft, drawing nothing; send that draft back to draw it (no request), with instructions to have the agent change it first. On a slate, what the agent read arrives as suggestions people keep or discard (outcome suggested). Give a picture or document as data or as url (a public https address). Refused with 415 diagram_unsupported for another kind of file (an older Visio .vsd names what to do), 413 diagram_too_large past 5 MB or a slate\'s limits (1,000 notes, 5,000 lines), 422 diagram_invalid for a damaged file, 422 diagram_empty for one with nothing to draw, 402 when no agent requests are left. mode "preview" says what would be drawn without saving.',
   toolset: 'slates',
   kind: 'write',
   scope: 'slates:write',

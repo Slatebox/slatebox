@@ -89,6 +89,9 @@
 // site kept its bytes.
 // Gamma back in the gallery (2026-12-02) changed connectors.recipe.gamma: Slatebox sends the notes as inputText itself,
 // so the planner gives a title and, only when asked, how; connectors:plan:gamma recorded again, every other site kept its bytes.
+// Whiteboard photos as sticky notes (2026-12-02) changed the four vision sites (vision:picture, vision:pdf,
+// vision:document, vision:revise): vision.diagram.system asks for the picture's source, each shape's role and each
+// sticky's color, and draw_diagram's schema lists them; recorded again, every other site kept its bytes.
 // Every prompt in the registry is asked for by one of those recordings, so every one is proven; and
 // a published version really reaches the request, while no published version (or no snapshot)
 // serves the built-in text. (The recordings no longer carry a provider, model or fallback per call:
