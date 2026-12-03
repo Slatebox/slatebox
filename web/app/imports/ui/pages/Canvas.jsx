@@ -1601,10 +1601,12 @@ export default function Canvas() {
       if (!trailFocusAllows(what, document.activeElement, canvasRef.current)) return
       if (what === 'up') {
         const t = slateTrail.trail
-        // a trail still of the slate left (the render before this slate's step): nothing, never a wrong step
-        if (t.length < 2 || t[t.length - 1].shareId !== (slate.current?.shareId ?? id)) return
+        if (t.length < 2) return
         event.preventDefault()
         event.stopPropagation()
+        // a trail still of the slate left (the render before this slate's step): nothing, never a wrong step,
+        // and the key kept from the engine too (its arrows ignore Alt and would nudge a selected note up)
+        if (t[t.length - 1].shareId !== (slate.current?.shareId ?? id)) return
         openSlateRef.current?.(t[t.length - 2].shareId)
         return
       }

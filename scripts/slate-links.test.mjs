@@ -204,6 +204,9 @@ test('the app: the server keeps up and level (a page\'s save never sets them), a
   assert.ok(canvas.includes("if (active?.closest?.('[data-slate-trail]')) active.blur?.()"), 'arriving, the canvas keeps the keyboard')
   assert.ok(!canvas.includes("querySelector('[data-trail-current]')?.focus"), 'the focus is never parked in the trail')
   assert.ok(trail.includes('data-trail-for={current.shareId}'), 'the trail names the slate it is for')
+  // Alt+↑ while the trail is still the slate left: swallowed (the engine's arrows ignore Alt and would nudge a
+  // selected note), never a step
+  assert.match(canvas, /if \(t\.length < 2\) return\s+event\.preventDefault\(\)\s+event\.stopPropagation\(\)[\s\S]{0,260}!== \(slate\.current\?\.shareId \?\? id\)\) return\s+openSlateRef\.current\?\.\(t\[t\.length - 2\]\.shareId\)/)
   // the phone's sheet: the tap's own mouse events (on its backdrop, ~20 ms later) closed it at once
   assert.ok(canvas.includes('linkSheetAt.current = Date.now()') && canvas.includes('Date.now() - linkSheetAt.current >= SHEET_SETTLE_MS'), 'the sheet outlives the tap that opened it')
   for (const words of ['aria-label="Slate trail"', 'Not shared with you', 'This slate was deleted.', 'This slate is in the trash.', 'Linked slates (', 'Back to ', '(Alt+↑)', '>Open<']) assert.ok(trail.includes(words), words)

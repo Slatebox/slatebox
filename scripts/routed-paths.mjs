@@ -12,8 +12,9 @@
 //  - labelOverBox: a label's chip over any note;
 //  - labelOverPort: a label's chip over a line's end (where it meets its note), its own or another's;
 //  - labelOverLabel: two labels' chips over each other;
-//  - endsOff: a line whose ends are not on its notes' boxes (the reading is off; nothing else can be trusted).
-// A straight line (lineType "straight" or a path of one segment) is kept apart: the router draws one only
+//  - endsOff: a line whose ends are not on its notes' boxes, give or take an arrowhead (24 slate units): the
+//    reading is off, and nothing else can be trusted.
+// A straight line (lineType "straight", or a path of one straight segment; never a curve) is kept apart: the router draws one only
 // where elbows would cut a box, so it is an allowed fallback when it cuts one too. MIT.
 
 /** In the page: the drawn lines, the notes and the labels (screen px). Needs window.slate.v2 (the engine). */
@@ -61,9 +62,13 @@ export function collectRouted() {
     const commands = (d.match(/[a-zA-Z]/g) || []).length
     lines.push({ id, source: path.getAttribute('data-source-node-id'), target: path.getAttribute('data-target-node-id'), d: d.slice(0, 400), commands, points })
   }
-  // labels: the engine's connection objects (the chip behind the words, else the words)
+  // labels: the engine's connection objects (the chip behind the words, else the words); a connection is
+  // listed by both its notes, so each once
+  const labelled = new Set()
   for (const n of nodes) {
     for (const c of n.getConnections?.() ?? []) {
+      if (labelled.has(c.id)) continue
+      labelled.add(c.id)
       const con = c.connectable
       const el = (con?.labelBg ?? con?.label)?.node
       if (!el || !con?.labelText) continue
@@ -81,10 +86,14 @@ export function collectRouted() {
     const line = lines.find((l) => l.id === c.id)
     if (line && !line.lineType) line.lineType = c.lineType ?? c.connectable?.options?.lineType ?? null
   }
-  const zoom = v2?.getZoom?.() ?? null
-  return { lines, boxes, labels, zoom, at: location.pathname }
+  // slate units to screen px (an arrowhead's length is in slate units: a line ends that far short of its note)
+  const any = nodes.find((n) => n.svgGroup?.node?.parentNode?.getScreenCTM)
+  const m = any?.svgGroup.node.parentNode.getScreenCTM()
+  const scale = m ? Math.hypot(m.a, m.b) : 1
+  return { lines, boxes, labels, scale, at: location.pathname }
 }
 
+const ONE_SEGMENT = /^\s*M[^A-Za-z]*L[^A-Za-z]*$/i
 const inside = (p, b, inset = 0) => p.x > b.x + inset && p.x < b.x + b.width - inset && p.y > b.y + inset && p.y < b.y + b.height - inset
 const overlap = (a, b, inset = 0) => a.x + inset < b.x + b.width && b.x + inset < a.x + a.width && a.y + inset < b.y + b.height && b.y + inset < a.y + a.height
 const contains = (outer, inner) => outer.x <= inner.x + 0.5 && outer.y <= inner.y + 0.5 && outer.x + outer.width >= inner.x + inner.width - 0.5 && outer.y + outer.height >= inner.y + inner.height - 0.5
@@ -119,7 +128,7 @@ export function segmentThroughBox(a, b, box, inset = 2) {
  * own size, `area`, in slate units; else its box in px²) is a frame or a background, never an obstacle (the
  * old harness's rule, kept so the numbers compare).
  */
-export function routedReport({ lines = [], boxes = [], labels = [] } = {}, { inset = 2, portRadius = 6, endSlack = 4, bigArea = Infinity } = {}) {
+export function routedReport({ lines = [], boxes = [], labels = [], scale = 1 } = {}, { inset = 2, portRadius = 6, endSlack = 4 + 24 * scale, bigArea = Infinity } = {}) {
   const byId = new Map(boxes.map((b) => [b.id, b]))
   const lineThroughBox = []
   const fallbackThroughBox = []
@@ -134,7 +143,11 @@ export function routedReport({ lines = [], boxes = [], labels = [] } = {}, { ins
     // each end on one of its notes (the engine may draw a line either way round)
     const onEnds = s && t && ((distToBox(first, s) <= endSlack && distToBox(last, t) <= endSlack) || (distToBox(first, t) <= endSlack && distToBox(last, s) <= endSlack))
     if (!onEnds) endsOff.push({ line: line.id, source: line.source, target: line.target })
-    const straight = line.lineType === 'straight' || (line.commands ?? 3) <= 2
+    // a fallback is a straight line: drawn straight on purpose, or one straight segment (M then one L). A curve
+    // is never one, though its path is two commands too (M, C): a curve through a note is a line through it.
+    const curved = line.lineType === 'curved' || line.lineType === 'bezier'
+    const straight = line.lineType === 'straight' || line.lineType === 'linear' ||
+      (!curved && (line.d != null ? ONE_SEGMENT.test(line.d) : (line.commands ?? 3) <= 2))
     for (const box of boxes) {
       if (box.id === line.source || box.id === line.target) continue
       if ((box.area ?? box.width * box.height) >= bigArea) continue

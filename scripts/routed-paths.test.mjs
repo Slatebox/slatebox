@@ -61,3 +61,26 @@ test('routedReport: labels over notes, over line ends and over each other', () =
   assert.equal(r.details.labelOverPort[0].label, 'at the end')
   assert.equal(r.labelOverLabel, 1)
 })
+
+test('routedReport: a curve through a note is a line through it, never a fallback (its path is M, C: two commands too)', () => {
+  // the real engine's curved A→C through B on TEST, 2026-12-03 (scale 1)
+  const boxes = [box('A', 0, 100, 220, 120), box('B', 400, 100, 220, 120), box('C', 800, 100, 220, 120)]
+  const pts = poly([220, 160], [500, 160], [785, 160])
+  const curved = { id: 'c', source: 'A', target: 'C', commands: 2, lineType: 'curved', d: 'M220 160C321.5 160 683.5 160 785 160 ', points: pts }
+  const r = routedReport({ lines: [curved], boxes })
+  assert.equal(r.lineThroughBox, 1)
+  assert.equal(r.fallbackThroughBox, 0)
+  // the same drawn as one straight segment, its type unread: the router's fallback
+  const flat = { ...curved, lineType: null, d: 'M220 160L785 160 ' }
+  assert.deepEqual([routedReport({ lines: [flat], boxes }).lineThroughBox, routedReport({ lines: [flat], boxes }).fallbackThroughBox], [0, 1])
+  // an orthogonal path of elbows that cuts B is a line through it
+  const elbows = { ...curved, lineType: 'orthogonal', d: 'M220 160L500 160L500 170L785 170 ', commands: 4 }
+  assert.equal(routedReport({ lines: [elbows], boxes }).lineThroughBox, 1)
+})
+
+test('routedReport: a line ending an arrowhead short of its note is on it (24 slate units, at the reading\'s scale)', () => {
+  const boxes = [box('A', 0, 0), box('C', 400, 0)]
+  const short = { id: 'x', source: 'A', target: 'C', commands: 4, points: poly([100, 30], [380, 30]) }
+  assert.equal(routedReport({ lines: [short], boxes, scale: 1 }).endsOff, 0)
+  assert.equal(routedReport({ lines: [short], boxes, scale: 0.5 }).endsOff, 1, 'zoomed out, 20px is more than an arrowhead')
+})
