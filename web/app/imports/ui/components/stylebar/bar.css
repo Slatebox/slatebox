@@ -252,5 +252,6 @@
 .sb-line-tool-status[data-mode='phone'] .sb-line-tool-status__cancel { min-height: 40px; }
 
 /* Notes a recipe keeps up to date (MaintainedBar): the notice on top, Open and Ask Slatebox under it. */
-.sb-style-bar.sb-maintained-bar { flex-direction: column; align-items: stretch; gap: 6px; padding: 8px; white-space: normal; max-width: min(400px, calc(100vw - 24px)); }
+/* (its anchor has no width, so without max-content the bar shrank to its longest word: a tall thin column) */
+.sb-style-bar.sb-maintained-bar { flex-direction: column; align-items: stretch; gap: 6px; padding: 8px; white-space: normal; width: max-content; max-width: min(400px, calc(100vw - 24px)); box-sizing: border-box; }
 .sb-maintained-actions { display: flex; align-items: center; gap: 4px; justify-content: flex-end; }

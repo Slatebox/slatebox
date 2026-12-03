@@ -44,6 +44,7 @@ import { prepareShape } from 'slateboxjs/shapes'
 import { SHAPE_PACKS, searchPackShapes } from '../../../api/common/shape-packs.mjs'
 import { VENDOR_PACK_INFO } from '../../../api/common/vendor-icons/info.mjs'
 import { noteIconCredit } from './iconCredits'
+import { deleteNotes } from './deleteNotes.mjs'
 
 const ALIGN_X = [
   { key: 'left', name: 'Left', icon: <FormatAlignLeftIcon /> },
@@ -472,7 +473,7 @@ export default function NoteBar({
             <MoreHorizIcon aria-hidden /><span>More</span>
           </BarButton>
           {!locked && (
-            <BarButton className="sb-phone-btn sb-danger" tip={false} label="Delete" onClick={() => slate.deleteSelection?.()}>
+            <BarButton className="sb-phone-btn sb-danger" tip={false} label="Delete" onClick={() => deleteNotes(slate, nodes)}>
               <DeleteOutlineIcon aria-hidden /><span>Delete</span>
             </BarButton>
           )}
@@ -616,7 +617,7 @@ export default function NoteBar({
         )}
         <BarButton ref={anchorOf('more')} label="More" tip={false} caret expanded={open === 'more'} controls="sb-pop-more" onClick={() => toggle('more')}>More</BarButton>
         {!locked && (
-          <BarButton className="sb-danger" label={several ? `Delete ${nodes.length} notes` : 'Delete'} onClick={() => slate.deleteSelection?.()}>
+          <BarButton className="sb-danger" label={several ? `Delete ${nodes.length} notes` : 'Delete'} onClick={() => deleteNotes(slate, nodes)}>
             <DeleteOutlineIcon aria-hidden />
           </BarButton>
         )}

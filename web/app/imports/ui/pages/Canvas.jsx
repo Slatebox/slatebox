@@ -1779,6 +1779,9 @@ export default function Canvas() {
     if (!v2 || !barEditable || !['node', 'nodes'].includes(selectionFrame?.kind)) return []
     return (selectionFrame.ids || []).map((nid) => v2.getNode(nid)).filter((n) => n && !v2.governanceOf?.(n) && !n.options?.isLocked)
   }
+  // Custom Shape reshapes only notes a person may edit: never one a recipe keeps up to date (its bar has
+  // no shape either, until Stop updating; owner 2026-12-02), though Ask Slatebox still reads it as selected.
+  const shapeableNotes = () => selectedOwnNotes().filter((n) => !maintainedRef.current.has(n.options?.id ?? n.id))
   const shapeNotes = (notes, shape) => updateNode((n) => customShapePackage(shape, n.options), notes)
   const showTools = Boolean(boardLoaded && slate.current && !overlayKind && !viewOnly &&
     !asEmbed && !slate.current.options?.isEmbedded)
@@ -1941,7 +1944,7 @@ export default function Canvas() {
         {narrow && !asEmbed && !overlayKind && (canShowConversation || showHuddle || (phone && showTools) || phoneModeControl) &&
           <CanvasBottomBar conversation={canShowConversation} huddle={showHuddle} mode={phoneModeControl}
             comment={viewComment ? addViewComment : null}
-            add={phone && showTools ? <AddTools slate={slate.current} onAdded={handleNodeCreated} selectedNotes={selectedOwnNotes} onShapeNotes={shapeNotes} commentOnly={commentOnly}
+            add={phone && showTools ? <AddTools slate={slate.current} onAdded={handleNodeCreated} selectedNotes={shapeableNotes} onShapeNotes={shapeNotes} commentOnly={commentOnly}
               canComment={Boolean(Meteor.user()?.orgId)} onDraw={() => setDrawAsked(true)} /> : null} />}
       </Grid>
       {overlayKind && <div style={{ position: 'fixed', inset: asEmbed ? '0' : '64px 0 0', zIndex: 2, display: 'flex', flexDirection: 'column', background: theme.palette.background.default }}>
@@ -1965,7 +1968,7 @@ export default function Canvas() {
           <QuickNodeActions
             slate={slate?.current}
             onNodeCreated={handleNodeCreated}
-            selectedNotes={selectedOwnNotes}
+            selectedNotes={shapeableNotes}
             onShapeNotes={shapeNotes}
             isMU={accessLevel.current.isMU}
             commentAccessOnly={commentOnly}

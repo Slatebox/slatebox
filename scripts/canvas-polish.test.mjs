@@ -115,3 +115,48 @@ test('every link on the + menu\'s navy reads: the dark scheme\'s amber, AA contr
   }
   assert.equal(dockLinkSx(true).whiteSpace, 'nowrap')
 })
+
+test('review: a mixed selection\'s Delete removes the bar\'s notes only; the kept notes stay', async () => {
+  const { deleteNotes } = await import('../web/app/imports/ui/components/stylebar/deleteNotes.mjs')
+  const note = (id) => ({ id, options: { id } })
+  const [a, b, kept] = [note('a'), note('b'), note('kept')]
+  const fake = (selected) => {
+    const log = []
+    const engine = {
+      getSelectedNodes: () => selected, removeNode: (id) => log.push(['remove', id]), clearSelection: () => log.push(['clear']),
+      deleteSelection: () => log.push(['deleteSelection']), capabilitiesOf: () => ({ canDelete: true }),
+      isReadOnly: () => false, isCommentOnly: () => false,
+    }
+    return { slate: { v2: engine, deleteSelection: () => log.push(['facade.deleteSelection']) }, log }
+  }
+  // all of the selection: the engine's own Delete, as before
+  let { slate, log } = fake([a, b])
+  deleteNotes(slate, [a, b])
+  assert.deepEqual(log, [['facade.deleteSelection']])
+  // a kept note selected too: the bar is for a and b, and only they go
+  ;({ slate, log } = fake([a, kept, b]))
+  deleteNotes(slate, [a, b])
+  assert.deepEqual(log, [['remove', 'a'], ['remove', 'b'], ['clear']])
+  // a viewer: nothing
+  ;({ slate, log } = fake([a, kept]))
+  slate.v2.isReadOnly = () => true
+  deleteNotes(slate, [a])
+  assert.deepEqual(log, [])
+  const noteBar = app('imports/ui/components/stylebar/NoteBar.jsx')
+  assert.doesNotMatch(noteBar, /slate\.deleteSelection/)
+  assert.equal((noteBar.match(/onClick=\{\(\) => deleteNotes\(slate, nodes\)\}/g) || []).length, 2)
+})
+
+test('review: Custom Shape in the + menu never reshapes a note a recipe keeps', () => {
+  const canvas = app('imports/ui/pages/Canvas.jsx')
+  assert.match(canvas, /const shapeableNotes = \(\) => selectedOwnNotes\(\)\.filter\(\(n\) => !maintainedRef\.current\.has\(n\.options\?\.id \?\? n\.id\)\)/)
+  assert.doesNotMatch(canvas, /selectedNotes=\{selectedOwnNotes\}/)
+  assert.equal((canvas.match(/selectedNotes=\{shapeableNotes\}/g) || []).length, 2)
+  // Ask Slatebox and the invited agents still read kept notes as selected
+  assert.match(canvas, /noteSelection\(selectedOwnNotes\(\)/)
+})
+
+test('review: the kept notes\' bar is as wide as its words (up to 400 px), not a column one word wide', () => {
+  const css = app('imports/ui/components/stylebar/bar.css')
+  assert.match(css, /\.sb-style-bar\.sb-maintained-bar \{[^}]*width: max-content;[^}]*max-width: min\(400px, calc\(100vw - 24px\)\)/)
+})
