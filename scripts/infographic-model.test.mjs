@@ -74,14 +74,14 @@ test('numbers are read from displays without rewriting them', () => {
 
 test('the record is read only at its version, checked by its schema, and compiled records pass', () => {
   assert.equal(readRecord({ options: { infographic: { v: 2 } } }), null)
-  const { record } = compile(REMOTE_WORK, { themeId: 'editorial', layout: 'grid', frame: 'portrait' })
+  const { record } = compile(REMOTE_WORK, { styleId: 'editorial', layout: 'grid', frame: 'portrait' })
   assert.deepEqual(checkRecord(record), { ok: true, errors: [] })
   assert.equal(readRecord({ options: { infographic: record } }), record)
-  assert.ok(checkRecord({ ...record, themeId: 'neon' }).errors.some((e) => e.path === 'themeId'))
+  assert.ok(checkRecord({ ...record, styleId: 'neon' }).errors.some((e) => e.path === 'styleId'))
 })
 
 test('a note is bound by its part, or before the engine stores parts by its id', () => {
-  const { record } = compile(REMOTE_WORK, { themeId: 'editorial', layout: 'grid', frame: 'portrait', seed: 7 })
+  const { record } = compile(REMOTE_WORK, { styleId: 'editorial', layout: 'grid', frame: 'portrait', seed: 7 })
   const group = record.sections.meetings.groupId
   assert.deepEqual(parseNoteId(`${group}--label-1`), { groupId: group, slot: 'label', index: 1 })
   assert.deepEqual(bindingOf(record, { options: { id: `${group}--label-1` } }), { sectionId: 'meetings', slot: 'label', index: 1, manual: false })
@@ -90,7 +90,7 @@ test('a note is bound by its part, or before the engine stores parts by its id',
 })
 
 test('write-back: words change the section data exactly; a free note or a mark is not bound', () => {
-  const { record } = compile(REMOTE_WORK, { themeId: 'editorial', layout: 'grid', frame: 'portrait' })
+  const { record } = compile(REMOTE_WORK, { styleId: 'editorial', layout: 'grid', frame: 'portrait' })
   const id = (section, slot, index = 0) => `${record.sections[section].groupId}--${slot}-${index}`
   const label = writeBack(record, { id: id('meetings', 'label', 1) }, '2026 (so far)  ')
   assert.equal(label.sectionId, 'meetings')
@@ -105,7 +105,7 @@ test('write-back: words change the section data exactly; a free note or a mark i
 })
 
 test('write-back: a new number keeps its source only when the person says so; computed facts follow', () => {
-  const { record } = compile(REMOTE_WORK, { themeId: 'editorial', layout: 'grid', frame: 'portrait' })
+  const { record } = compile(REMOTE_WORK, { styleId: 'editorial', layout: 'grid', frame: 'portrait' })
   const value = `${record.sections.savings.groupId}--value-0`
   const changed = writeBack(record, { id: value }, '$5.2k')
   const fact = changed.content.facts.find((f) => f.id === 'f-commute')

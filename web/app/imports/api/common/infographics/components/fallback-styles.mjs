@@ -1,6 +1,6 @@
-// Stand-in themes (owner AppA) the compiler uses for a theme id AppB's themes.mjs does not define
+// Stand-in styles (owner AppA) the compiler uses for a style id AppB's themes.mjs does not define
 // yet, so the runtime, its tests and the render checks work before A2 lands. Each follows
-// THEME_SCHEMA. themes.mjs wins whenever it has the id (compile.mjs themeFor).
+// THEME_SCHEMA. themes.mjs wins whenever it has the id (compile.mjs styleFor).
 const type = (family, size, weight, extra = {}) => ({ family, size, weight, ...extra })
 
 const scale = (display, body, { serif = null, sans = 'Inter' } = {}) => ({
@@ -13,7 +13,7 @@ const scale = (display, body, { serif = null, sans = 'Inter' } = {}) => ({
   stat: type(display.family, 72, display.statWeight ?? 800, { tracking: -0.04, lineHeight: 1, numeric: 'tabular' }),
 })
 
-export const FALLBACK_THEMES = Object.freeze({
+export const FALLBACK_STYLES = Object.freeze({
   editorial: {
     id: 'editorial',
     name: 'Editorial',

@@ -11,7 +11,7 @@ import { BILL, COMPARE, FIXTURES, REMOTE_WORK } from './infographic-compile-fixt
 
 const GATED = ['fillGradient', 'elevation', 'shadowColor', 'glow', 'fontWeight', 'fontStyle', 'letterSpacing', 'lineHeight', 'textTransform', 'numeric', 'artwork', 'role', 'part']
 const land = (compiled, slate = { options: { name: 'test' }, nodes: [] }) => compiled.plans.reduce((s, plan) => applyPlanToJSON(s, plan, { requireMatches: false }).slate, slate)
-const opts = { themeId: 'editorial', layout: 'grid', frame: 'portrait' }
+const opts = { styleId: 'editorial', layout: 'grid', frame: 'portrait' }
 
 test('the installed engine\'s features are detected from its own operations module', () => {
   const support = installedSupport()
@@ -49,10 +49,10 @@ test('every fixture, variant and frame compiles to plans the installed engine va
 
 test('the default variants: three themes and layouts, A to C', () => {
   const variants = compileVariants(REMOTE_WORK)
-  assert.deepEqual(variants.map((v) => [v.variantId, v.themeId, v.layout]), [['A', 'editorial', 'grid'], ['B', 'bold-navy', 'stack'], ['C', 'friendly', 'bands']])
-  const asked = compileVariants({ ...REMOTE_WORK, variants: [{ themeId: 'civic-serif', layout: 'road', why: 'calm' }] })
-  assert.deepEqual([asked[0].themeId, asked[0].layout, asked[0].why], ['civic-serif', 'road', 'calm'])
-  assert.equal(asked[1].themeId, 'bold-navy')
+  assert.deepEqual(variants.map((v) => [v.variantId, v.styleId, v.layout]), [['A', 'editorial', 'grid'], ['B', 'bold-navy', 'stack'], ['C', 'friendly', 'bands']])
+  const asked = compileVariants({ ...REMOTE_WORK, variants: [{ styleId: 'civic-serif', layout: 'road', why: 'calm' }] })
+  assert.deepEqual([asked[0].styleId, asked[0].layout, asked[0].why], ['civic-serif', 'road', 'calm'])
+  assert.equal(asked[1].styleId, 'bold-navy')
 })
 
 test('compiling is deterministic', () => {

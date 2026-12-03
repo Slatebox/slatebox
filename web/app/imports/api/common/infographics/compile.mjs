@@ -1,9 +1,9 @@
-// Infographics compiler (owner AppA, A1): content + theme + frame → engine operations, the same
+// Infographics compiler (owner AppA, A1): content + style + frame → engine operations, the same
 // "agent gives content, code places it" pattern as architecture-look dressPlan, ported from the
 // bake-off generators (gen-b.py, gen-c.py). Deterministic: the same input and seed give the same
 // operations. See docs/infographics-contract.md §3.
 //
-// What lands is ordinary notes: a locked page frame, the theme's background glows, then each
+// What lands is ordinary notes: a locked page frame, the style's background glows, then each
 // section's card, tracks, marks, badges, icons and words, every note in its section's group and
 // tagged with its role and part. The record (update_slate infographic) keeps the content, the
 // variant and where each section is, so a data edit recompiles and reflows (recompileSection).
@@ -14,7 +14,7 @@
 import { NODE_KEYS, SLATE_KEYS, validatePlan } from 'slateboxjs/operations'
 import { CONFIG_DEFAULTS, DEFAULT_FRAME, DEFAULT_VARIANT_THEMES, FRAME_PRESETS, LAYOUTS, RECORD_VERSION, SLATE_KEY, VARIANT_COUNT } from './contract.mjs'
 import { KINDS } from './components/index.mjs'
-import { FALLBACK_THEMES } from './components/fallback-themes.mjs'
+import { FALLBACK_STYLES } from './components/fallback-styles.mjs'
 import { LAYER, accentAt, cardPart, contrast, inkOn, mix, readable, textPart, typeOf, shapePart, pillShape, textStyle } from './components/parts.mjs'
 import { calloutChip } from './components/chrome.mjs'
 import { overlaps, MIN_NOTE } from './components/geometry.mjs'
@@ -26,7 +26,7 @@ import { ICONS, SCENES } from './kit/index.mjs'
 
 /**
  * @typedef {Object} CompileOptions
- * @property {string} themeId       THEME_IDS
+ * @property {string} styleId       the style (THEME_IDS)
  * @property {string} layout        LAYOUTS
  * @property {string} frame         FRAME_IDS
  * @property {{x:number,y:number}} [origin]  where the frame's top left goes on the slate
@@ -114,8 +114,8 @@ export function forEngine(style, support) {
 // ─── themes and frames ───────────────────────────────────────────────
 
 /** The theme for an id: AppB's (themes.mjs) when it has it, else the stand-in. */
-export function themeFor(id) {
-  return themeById(id) || FALLBACK_THEMES[id] || FALLBACK_THEMES.editorial
+export function styleFor(id) {
+  return themeById(id) || FALLBACK_STYLES[id] || FALLBACK_STYLES.editorial
 }
 
 /** The frame scale: type sizes are written for the 1080-wide portrait page. */
@@ -256,8 +256,8 @@ const headingStyle = (ctx) => (ctx.support.textTransform && ctx.support.letterSp
  */
 export function compile(content, options = {}) {
   const support = options.engine || installedSupport()
-  const themeId = options.themeId || 'editorial'
-  const theme = themeFor(themeId)
+  const styleId = options.styleId || 'editorial'
+  const theme = styleFor(styleId)
   const layout = LAYOUTS.includes(options.layout) ? options.layout : 'stack'
   const preset = FRAME_PRESETS[options.frame] ? options.frame : DEFAULT_FRAME
   const frame = FRAME_PRESETS[preset]
@@ -481,11 +481,11 @@ export function compile(content, options = {}) {
   // 6. Footer.
   place(sections.footer, KINDS.footer.layout(sections.footer.data || {}, footerBox, fctx), footerBox)
 
-  return assemble({ content, theme, themeId, layout, preset, frame, origin, seed, prefix, support, all, problems, options })
+  return assemble({ content, theme, styleId, layout, preset, frame, origin, seed, prefix, support, all, problems, options })
 }
 
 /** Placed sections → operations, record, boxes and problems. */
-function assemble({ content, theme, themeId, layout, preset, frame, origin, seed, prefix, support, all, problems, options }) {
+function assemble({ content, theme, styleId, layout, preset, frame, origin, seed, prefix, support, all, problems, options }) {
   const W = frame.w
   const H = frame.h
   const degraded = new Set()
@@ -581,7 +581,7 @@ function assemble({ content, theme, themeId, layout, preset, frame, origin, seed
   const record = {
     v: RECORD_VERSION,
     content,
-    themeId,
+    styleId,
     layout,
     seed,
     frame: { preset, box: { x: origin.x, y: origin.y, w: W, h: H }, noteId: frameId },
@@ -645,19 +645,19 @@ export function plansOf(operations, message, per = 50) {
 /** The default variants: a theme and a layout each. */
 const DEFAULT_LAYOUTS = ['grid', 'stack', 'bands']
 
-/** The three variants from one content (DEFAULT_VARIANT_THEMES unless content.variants says). @returns {Array<Compiled & { variantId: string, themeId: string, layout: string }>} */
+/** The three variants from one content (DEFAULT_VARIANT_THEMES unless content.variants says). @returns {Array<Compiled & { variantId: string, styleId: string, layout: string }>} */
 export function compileVariants(content, options = {}) {
   const asked = Array.isArray(content?.variants) ? content.variants.slice(0, VARIANT_COUNT) : []
   const variants = []
   for (let i = 0; i < VARIANT_COUNT; i += 1) {
     const v = asked[i] || {}
-    variants.push({ themeId: v.themeId || DEFAULT_VARIANT_THEMES[i], layout: v.layout || DEFAULT_LAYOUTS[i], why: v.why })
+    variants.push({ styleId: v.styleId || DEFAULT_VARIANT_THEMES[i], layout: v.layout || DEFAULT_LAYOUTS[i], why: v.why })
   }
   const seed = Number.isInteger(options.seed) ? options.seed : 1
   return variants.map((v, i) => ({
-    ...compile(content, { ...options, themeId: v.themeId, layout: v.layout, seed: seed + i }),
+    ...compile(content, { ...options, styleId: v.styleId, layout: v.layout, seed: seed + i }),
     variantId: String.fromCharCode(65 + i),
-    themeId: v.themeId,
+    styleId: v.styleId,
     layout: v.layout,
     ...(v.why ? { why: v.why } : {}),
   }))
@@ -671,7 +671,7 @@ const near = (a, b, tol = 0.6) => Math.abs((Number(a) || 0) - (Number(b) || 0)) 
 /** The compile options a record was made with. */
 export function optionsOfRecord(record, extra = {}) {
   const prefix = String(record.frame?.noteId || '').replace(/-frame$/, '') || undefined
-  return { themeId: record.themeId, layout: record.layout, frame: record.frame?.preset, origin: { x: record.frame?.box?.x || 0, y: record.frame?.box?.y || 0 }, seed: record.seed, prefix, ...extra }
+  return { styleId: record.styleId, layout: record.layout, frame: record.frame?.preset, origin: { x: record.frame?.box?.x || 0, y: record.frame?.box?.y || 0 }, seed: record.seed, prefix, ...extra }
 }
 
 /**

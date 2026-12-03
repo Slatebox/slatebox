@@ -4,14 +4,14 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { prepareShape } from 'slateboxjs/shapes'
 import { KINDS } from '../web/app/imports/api/common/infographics/components/index.mjs'
-import { FALLBACK_THEMES } from '../web/app/imports/api/common/infographics/components/fallback-themes.mjs'
+import { FALLBACK_STYLES } from '../web/app/imports/api/common/infographics/components/fallback-styles.mjs'
 import { arcBand, annulusPath, polar } from '../web/app/imports/api/common/infographics/components/geometry.mjs'
 import { lineWidth } from '../web/app/imports/api/common/infographics/components/text.mjs'
 import { FULL_SUPPORT, BASE_SUPPORT } from '../web/app/imports/api/common/infographics/compile.mjs'
 import { factMap } from '../web/app/imports/api/common/infographics/model.mjs'
 import { BILL, COMPARE, REMOTE_WORK } from './infographic-compile-fixtures.mjs'
 
-const theme = FALLBACK_THEMES.editorial
+const theme = FALLBACK_STYLES.editorial
 function ctxFor(content, support = FULL_SUPPORT, extra = {}) {
   return {
     theme, facts: factMap(content), frame: { w: 1080, h: 1350 }, support, scale: 1, statScale: 1, minText: 11,

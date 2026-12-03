@@ -16,7 +16,7 @@ import { cleanStyleRef } from './presentationStyles.mjs'
 import { keepNotes } from '../../../api/common/speaker-notes.mjs'
 import { KINDS } from '../../../api/common/infographics/components/index.mjs'
 import { bindingOf, factMap, factsOf, readRecord } from '../../../api/common/infographics/model.mjs'
-import { themeFor } from '../../../api/common/infographics/compile.mjs'
+import { styleFor } from '../../../api/common/infographics/compile.mjs'
 
 /** The most steps an infographic deck plays (KPI steps merge into one when there are more). */
 export const MAX_INFOGRAPHIC_STEPS = 16
@@ -78,7 +78,7 @@ export function composeInfographicDeck(record, slate, options = {}) {
   const facts = factMap(content)
   const notes = notesBySection(rec, slate)
   if (!notes.size) return null
-  const theme = themeFor(rec.themeId)
+  const theme = styleFor(rec.styleId)
   const style = cleanStyleRef(options.style || theme.presentStyle || 'editorial')
   const allIds = [...notes.values()].flat().map((n) => n.id)
   const frameBox = fromRecordBox(rec.frame?.box) || union([...notes.values()].flat().map((n) => n.box))

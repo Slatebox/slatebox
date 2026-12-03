@@ -9,7 +9,7 @@ import { BILL, COMPARE, REMOTE_WORK } from './infographic-compile-fixtures.mjs'
 
 // The slate as saved: its notes, and its record (stored by the engine once it has the key).
 function slateOf(content, extra = {}) {
-  const c = compile(content, { themeId: 'editorial', layout: 'grid', frame: 'portrait', engine: BASE_SUPPORT, ...extra })
+  const c = compile(content, { styleId: 'editorial', layout: 'grid', frame: 'portrait', engine: BASE_SUPPORT, ...extra })
   const slate = c.plans.reduce((s, plan) => applyPlanToJSON(s, plan, { requireMatches: false }).slate, { options: { name: 'x' }, nodes: [] })
   slate.options.infographic = c.record
   return { slate, compiled: c }
@@ -81,7 +81,7 @@ test('speaker notes say every number with its source, flag an unsourced one, and
 })
 
 test('notes bound by their stored part play the same deck as notes bound by id', () => {
-  const full = compile(REMOTE_WORK, { themeId: 'editorial', layout: 'grid', frame: 'portrait', engine: FULL_SUPPORT })
+  const full = compile(REMOTE_WORK, { styleId: 'editorial', layout: 'grid', frame: 'portrait', engine: FULL_SUPPORT })
   // The engine stores parts as options.sbPart; here the notes carry them with other ids.
   const slate = { options: { infographic: full.record }, nodes: full.operations.filter((op) => op.kind === 'add_nodes').map((op, i) => ({ options: { id: `n${i}`, xPos: op.x, yPos: op.y, width: op.width, height: op.height, sbPart: op.style.part } })) }
   const deck = composeInfographicDeck(null, slate)
