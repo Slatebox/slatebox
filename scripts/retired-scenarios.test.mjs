@@ -145,6 +145,16 @@ for (const [label, templates] of [['no templates', []], ['two templates', [
   })
 }
 
+// A kind taken out of generation-kinds-data.mjs (the old Infographic Architect) must not be named by the body, or
+// the model picks an intention that does not exist and the call goes round again.
+test('the welcome body names only intentions that exist', () => {
+  const ids = new Set(generationKinds().map((kind) => kind._id))
+  const named = [...welcomeBody.matchAll(/\b([a-z]+(?:-[a-z]+)+) intention\b/g)].map((m) => m[1])
+  assert.ok(named.length > 0)
+  for (const id of named) assert.ok(ids.has(id), `the welcome body names a missing intention: ${id}`)
+  assert.doesNotMatch(welcomeBody, /infographic-architect|Infographics/)
+})
+
 test('the menu line for a kind: number, name, id, details, what to gather', () => {
   const kind = { _id: 'k', name: 'Kind', details: ' Makes a {{thing}}. ', gather: { message: 'Hi', items: [{ key: 'idea', required: true, placeholder: 'your idea' }, { key: 'tone', placeholder: 'calm' }] } }
   assert.equal(gatherSentence(kind), 'You must gather the following intentionItems from the user: idea: your idea; these intentionItems are optional: tone: calm')
