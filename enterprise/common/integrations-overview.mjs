@@ -9,7 +9,9 @@
 //   its agent (the gallery card, or the connected row) are one tile, so nothing is listed twice;
 // - each tile's status, the worst of its parts (needs attention, connected, can connect, not set up);
 // - the overview strip's counts and the Needs attention chips, each with the fix it runs;
-// - which tiles each tab shows (Connected, Agents, Recipes, Compliance, Browse all);
+// - which tiles each tab shows (Connected, Agents, Recipes, Compliance, Browse all), and what is left
+//   to connect under Connected and Agents;
+// - the tab the page opens on when the address names none (defaultTab);
 // - the page's address: ?tab= ?open= ?q= ?connect= and the older #fragments, read and written.
 // Page headings come from CATEGORIES, never from the gallery's GROUPS labels: the page never names a
 // plan (scripts/selfhost-options.spec.mjs: no "Business" on a self-hosted install's page).
@@ -295,19 +297,35 @@ export function matches(tile, query) {
   return words.every((word) => text.includes(word))
 }
 
+// [{ category, label, tiles }] in CATEGORIES order, featured first in each, then A-Z.
+const grouped = (list) => CATEGORIES.map((c) => ({
+  category: c.id,
+  label: c.label,
+  tiles: list.filter((t) => t.category === c.id).sort((a, b) => Number(b.featured) - Number(a.featured) || byName(a, b)),
+})).filter((g) => g.tiles.length)
+
 /** The tiles a tab shows. Browse all: [{ category, label, tiles }] in CATEGORIES order. */
 export function tabTiles(tiles = [], tab = 'connected', { q = '' } = {}) {
   if (tab === 'agents') return tiles.filter((t) => t.parts.some((p) => p.kind === 'agent' && p.row)).sort(attentionFirst)
   if (tab === 'compliance') return tiles.filter((t) => t.category === 'compliance').sort((a, b) => STATE_RANK[a.status] - STATE_RANK[b.status] || byName(a, b))
-  if (tab === 'browse') {
-    const open = tiles.filter((t) => !isOn(t) && matches(t, q))
-    return CATEGORIES.map((c) => ({
-      category: c.id,
-      label: c.label,
-      tiles: open.filter((t) => t.category === c.id).sort((a, b) => Number(b.featured) - Number(a.featured) || byName(a, b)),
-    })).filter((g) => g.tiles.length)
-  }
+  if (tab === 'browse') return grouped(tiles.filter((t) => !isOn(t) && matches(t, q)))
   return tiles.filter(isOn).sort(attentionFirst)
+}
+
+/**
+ * What is left to connect, under the tab's own tiles (owner, 2026-12-02: Ctrl-F "Gamma" on
+ * /integrations as opened must find it), grouped like Browse all.
+ * Connected: "More to connect", every tile Browse all shows (the same search).
+ * Agents: every gallery agent not connected yet, each with its Connect.
+ */
+export function moreTiles(tiles = [], tab = 'connected', { q = '' } = {}) {
+  if (tab === 'agents') {
+    return grouped(tiles.filter((t) => matches(t, q)
+      && t.parts.some((p) => p.kind === 'agent' && !p.row && p.state === 'available')
+      && !t.parts.some((p) => p.kind === 'agent' && p.row)))
+  }
+  if (tab === 'connected') return tabTiles(tiles, 'browse', { q })
+  return []
 }
 
 /** A tile by its id, an integration id it holds, or compliance:<tool>. */
@@ -329,18 +347,37 @@ export function visibleTabs({ recipesOn = false, complianceOn = false } = {}) {
   return TABS.filter((t) => (t.id !== 'recipes' || recipesOn) && (t.id !== 'compliance' || complianceOn))
 }
 
-export const tabOr = (tab, visible = TABS) => (visible.some((t) => t.id === tab) ? tab : 'connected')
+export const tabOr = (tab, visible = TABS, fallback = 'connected') => (visible.some((t) => t.id === tab) ? tab : fallback)
+
+/**
+ * The tab /integrations opens on when its address names none: the one this person picked last
+ * (where it shows here), else Connected once something is connected, else Browse all, so a person
+ * with nothing connected yet lands on every integration's name.
+ */
+export function defaultTab({ connected = 0, remembered = null, visible = TABS } = {}) {
+  if (typeof remembered === 'string' && visible.some((t) => t.id === remembered)) return remembered
+  return Number(connected) > 0 ? 'connected' : 'browse'
+}
+
+/** Where the page keeps the last tab a person picked (this browser's localStorage, one per person). */
+export const tabMemoryKey = (userId) => (typeof userId === 'string' && userId ? `slatebox.integrations.tab.${userId}` : null)
+
+/** A remembered tab read back: a known tab id or null (anything else in storage is ignored). */
+export const rememberedTab = (value) => (TAB_IDS.has(value) ? value : null)
 
 // ---------- the address ----------
 
 const HASH_TILES = new Set(['google', 'linear', 'vanta'])
 const HASH_TABS = new Set(['agents', 'recipes', 'compliance'])
+// the tabs with a search box: Browse all, and Connected's "More to connect"
+const SEARCHED = new Set(['browse', 'connected'])
 const clean = (value) => (typeof value === 'string' && value.length <= 200 ? value : null)
 
 /**
  * What the address asks for, in this order: ?connect= (the walkthrough, Agents behind it), ?open=
- * (a tile's sheet), the older #fragments, ?q= (Browse all, searched), ?tab=. Anything unknown is the
- * Connected tab; nothing here throws.
+ * (a tile's sheet), the older #fragments, ?q= (Browse all, searched; Connected's "More to connect"
+ * with ?tab=connected), ?tab=. No tab named (or an unknown one) is tab null: the page picks
+ * (defaultTab). Nothing here throws.
  * → { tab, open, q, connect } (tab null with open: the tile's own tab)
  */
 export function parseLocation({ search = '', hash = '' } = {}) {
@@ -350,29 +387,29 @@ export function parseLocation({ search = '', hash = '' } = {}) {
   } catch {
     params = new URLSearchParams()
   }
-  const out = { tab: 'connected', open: null, q: '', connect: null }
+  const out = { tab: null, open: null, q: '', connect: null }
   const asked = params.get('tab')
   const tab = TAB_IDS.has(asked) ? asked : null
   const connect = clean(params.get('connect'))
   if (connect) return { ...out, tab: 'agents', connect }
   const open = clean(params.get('open'))
   // a sheet opened from a search keeps the search behind it
-  if (open) return { ...out, tab, open, q: tab === 'browse' ? clean(params.get('q')) || '' : '' }
+  if (open) return { ...out, tab, open, q: SEARCHED.has(tab) ? clean(params.get('q')) || '' : '' }
   const fragment = typeof hash === 'string' ? hash.replace(/^#/, '') : ''
   if (fragment.startsWith('integration-') && clean(fragment.slice('integration-'.length))) return { ...out, tab: null, open: fragment.slice('integration-'.length) }
   if (HASH_TILES.has(fragment)) return { ...out, tab: null, open: fragment }
   if (HASH_TABS.has(fragment)) return { ...out, tab: fragment }
   const q = clean(params.get('q'))
-  if (q) return { ...out, tab: 'browse', q }
-  return { ...out, tab: tab || 'connected' }
+  if (q) return { ...out, tab: tab === 'connected' ? 'connected' : 'browse', q }
+  return { ...out, tab }
 }
 
-/** The address for a tab, an open sheet, a search. */
-export function hrefFor({ tab = 'connected', open = null, q = '' } = {}) {
+/** The address for a tab, an open sheet, a search. No tab: /integrations, where the page picks. */
+export function hrefFor({ tab = null, open = null, q = '' } = {}) {
   const params = new URLSearchParams()
-  if (TAB_IDS.has(tab) && (tab !== 'connected' || open)) params.set('tab', tab)
+  if (TAB_IDS.has(tab)) params.set('tab', tab)
   if (open) params.set('open', open)
-  if (q && tab === 'browse') params.set('q', q)
+  if (q && SEARCHED.has(tab)) params.set('q', q)
   const query = params.toString()
   return `/integrations${query ? `?${query}` : ''}`
 }

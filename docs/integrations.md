@@ -13,16 +13,22 @@ self-hosted install on the models its administrator sets up, or on people's own.
   recipes run for you and how many agents you have. Each problem is an amber chip that fixes it in
   one click: **Connect again** (Linear, Google, Vanta, a compliance tool), **Sign in again**,
   **Review tools**, or **Resume** when you paused all your recipes.
-- **Tabs**: **Connected** (everything you connected, what needs attention first), **Agents** (the
-  agents you can invite onto slates), **Recipes** (where recipes are on: every recipe by the tool it
-  reads, each with **Set up**), **Compliance** (where signed-off versions can be sent: Vanta, Drata,
-  Sprinto and the rest) and **Browse all** (everything you can connect, by kind; press `/` to search).
+- **Tabs**: **Connected** (everything you connected, what needs attention first, then **More to
+  connect**: everything else you can connect, with the same search as Browse all), **Agents** (the
+  agents you can invite onto slates, then the agents you have not connected yet, each with
+  **Connect**), **Recipes** (where recipes are on: every recipe by the tool it reads, each with
+  **Set up**), **Compliance** (where signed-off versions can be sent: Vanta, Drata, Sprinto and the
+  rest) and **Browse all** (everything you can connect, by kind; press `/` to search).
+- **The tab it opens on**: `/integrations` opens on the tab you picked last (kept in your browser).
+  Before you pick one, it opens on **Browse all** while nothing is connected, and on **Connected**
+  after that. Every tool's name is on the page as it opens, so your browser's find (Ctrl-F or Cmd-F)
+  finds it.
 - **One tile per tool.** A tool's connection for recipes and its agent are one tile (Linear, GitHub,
   Slack, Google). A tile opens its side sheet: its connection, its agent's settings (*Joins slates*,
   *Act without asking*, **Review tools**, **Sign in again**, **Disconnect** …) and the recipes it powers.
-- **Links**: `/integrations?tab=agents` (or `recipes`, `compliance`, `browse`),
+- **Links**: `/integrations?tab=agents` (or `connected`, `recipes`, `compliance`, `browse`),
   `/integrations?open=<tool>` (for example `?open=linear`; Back closes the sheet),
-  `/integrations?q=<words>` (Browse all, searched). Older links still work: `#integration-<id>`,
+  `/integrations?q=<words>` (Browse all, searched; `?tab=connected&q=<words>` searches More to connect). Older links still work: `#integration-<id>`,
   `#google`, `#linear`, `#vanta`, `#agents`, `#recipes`, `#compliance` and `?connect=<card>`.
 
 ## What an integration is

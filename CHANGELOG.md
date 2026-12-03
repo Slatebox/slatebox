@@ -23,6 +23,10 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **No more install offer:** Slatebox no longer asks you to install it. Recent slates open offline and
   the app starts fast in a normal browser tab. Installing stays possible but quiet: **Install app** in
   Help and support, only when your browser can install it.
+- **Integrations opens on everything you can connect.** With nothing connected yet, /integrations
+  opens on **Browse all**, so every tool's name (Gamma too) is on the page as it opens. **Connected**
+  now lists **More to connect** under what you connected, **Agents** lists the agents you have not
+  connected yet with **Connect**, and the page opens on the tab you picked last.
 - **Gamma:** turn a slate into a Gamma deck, doc or webpage. Gamma is back in the Integrations
   gallery (Design) on Slatebox Cloud, one click to connect. Ask "@Gamma turn this slate into a deck":
   one card sends the text of the notes Gamma may see (the selected ones when you selected some), and

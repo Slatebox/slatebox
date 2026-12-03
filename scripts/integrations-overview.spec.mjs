@@ -1,13 +1,15 @@
 // The Integrations page organized (owner, 2026-12-02, on /integrations: "could these be tabs? or
 // something? hard to have a higher order view here"), in a real browser on a deployed app, at 1440
 // and at 390 (a phone). One disposable account (marked as a probe, deleted at the end):
-//   - the overview strip and the tabs show on every tab, and each tab changes the address (?tab=);
+//   - a fresh member lands on Browse all (nothing connected yet); the overview strip and the tabs show
+//     on every tab, and each tab changes the address (?tab=);
 //   - "/" opens Browse all with its search focused, and searching "linear" finds Linear's tile;
 //   - ?open=<tile> opens that tile's side sheet (a drawer from the right; a bottom sheet on a phone)
 //     and Back closes it; a tile click opens it too;
 //   - ?connect=zoom opens the Connect an integration walkthrough with the Agents tab behind it;
-//   - a connected agent (Wolfram: no sign-in) is a tile on Connected and Agents, #integration-<id>
-//     opens its sheet with every control, and Disconnect there closes the sheet and says so;
+//   - a connected agent (Wolfram: no sign-in) is a tile on Connected and Agents (and no longer under
+//     More to connect), #integration-<id> opens its sheet with every control, and Disconnect there
+//     closes the sheet, says so, and puts it back under what is left to connect;
 //   - Recipes paused (the person's own switch) is an amber chip whose click resumes them;
 //   - the page never says "Business", "Slatebox Pro", "plans" or "license".
 //
@@ -94,7 +96,9 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
     const { page, context } = await open(viewport)
     await ready(page)
     expect(search(page)).toBe('')
-    await expect(page.locator('[data-integrations-tab="connected"]')).toHaveAttribute('aria-selected', 'true')
+    // nothing connected yet: Browse all, every integration's name on the page as opened
+    await expect(page.locator('[data-integrations-tab="browse"]')).toHaveAttribute('aria-selected', 'true')
+    await expect(page.locator('[data-integrations-panel="browse"]')).toBeVisible()
     await expect(page.locator('[data-integrations-connect]')).toBeVisible()
     await shot(page, `${at}-01-connected`)
     await noPlanWords(page)
@@ -105,7 +109,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
     for (const tab of tabs) {
       await page.locator(`[data-integrations-tab="${tab}"]`).click()
       await expect(page.locator(`[data-integrations-panel="${tab}"]`)).toBeVisible()
-      expect(new URLSearchParams(search(page)).get('tab')).toBe(tab === 'connected' ? null : tab)
+      expect(new URLSearchParams(search(page)).get('tab')).toBe(tab)
       await expect(page.locator('[data-integrations-overview]')).toBeVisible()
       await expect(page.locator('[data-integrations-connect]')).toBeVisible()
       await noPlanWords(page)
@@ -175,7 +179,8 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
 
 test('a connected agent: a tile on Connected and Agents, #integration-<id> opens its sheet with every control, Disconnect closes it', async () => {
   const { page } = await open({ width: 1440, height: 900 })
-  await ready(page)
+  await ready(page, '/integrations?tab=connected')
+  await expect(page.locator('[data-integrations-more="connected"] [data-integration-tile="wolfram"]')).toBeVisible()
   await page.locator('[data-integrations-connect]').click()
   const dialog = page.getByRole('dialog', { name: 'Connect an integration' })
   await expect(dialog).toBeVisible()
@@ -189,8 +194,9 @@ test('a connected agent: a tile on Connected and Agents, #integration-<id> opens
   await expect(dialog.locator('[data-invite-done]')).toBeVisible({ timeout: 60000 })
   await dialog.locator('[data-invite-close]').click()
   await expect(page.getByRole('dialog')).toHaveCount(0)
-  const tile = page.locator('[data-integrations-panel="connected"] [data-integration-tile="wolfram"]')
+  const tile = page.locator('[data-integrations-panel="connected"] [data-integrations-connected-list] [data-integration-tile="wolfram"]')
   await expect(tile).toBeVisible({ timeout: 30000 })
+  await expect(page.locator('[data-integrations-more] [data-integration-tile="wolfram"]')).toHaveCount(0)
   await expect(tile.locator('[data-integration-pill="connected"]')).toHaveText('Connected')
   await expect(page.locator('[data-integrations-overview-line]')).toContainText('1 connected')
   const rows = await call(page, 'integrations.list', {})
@@ -198,7 +204,8 @@ test('a connected agent: a tile on Connected and Agents, #integration-<id> opens
   expect(connectedId).toBeTruthy()
   await expect(tile).toHaveAttribute('id', `integration-${connectedId}`)
   await page.locator('[data-integrations-tab="agents"]').click()
-  await expect(page.locator('[data-integrations-panel="agents"] [data-integration-tile="wolfram"]')).toBeVisible()
+  await expect(page.locator('[data-integrations-panel="agents"] [data-integrations-connected-list] [data-integration-tile="wolfram"]')).toBeVisible()
+  await expect(page.locator('[data-integrations-more] [data-integration-tile="wolfram"]')).toHaveCount(0)
   await shot(page, '1440-07-agents-connected')
   // the older anchor opens its sheet, with the agent's controls
   await page.goto(`${ORIGIN}/integrations#integration-${connectedId}`)
@@ -212,7 +219,8 @@ test('a connected agent: a tile on Connected and Agents, #integration-<id> opens
   await expect(sheet).toHaveCount(0, { timeout: 30000 })
   await expect(page.locator('[data-integrations-notice]')).toContainText('Wolfram is disconnected.')
   connectedId = null
-  await expect(page.locator('[data-integrations-panel] [data-integration-tile="wolfram"]')).toHaveCount(0)
+  await expect(page.locator('[data-integrations-panel] [data-integrations-connected-list] [data-integration-tile="wolfram"]')).toHaveCount(0)
+  await expect(page.locator('[data-integrations-more] [data-integration-tile="wolfram"]')).toBeVisible({ timeout: 30000 })
 })
 
 test('Recipes paused is an amber chip whose click resumes them', async () => {

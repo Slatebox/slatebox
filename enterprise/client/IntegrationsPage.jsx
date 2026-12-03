@@ -7,8 +7,12 @@
 // - The overview strip, on every tab: how many are connected, what needs attention (each chip runs its
 //   fix inside the click: Connect again, Sign in again, Review tools, Resume), how many recipes run
 //   for the person and how many agents they have.
-// - Tabs: Connected (default), Agents, Recipes (where recipes are on), Compliance (where signed-off
-//   versions can be sent), Browse all (search with "/", ?q=).
+// - Tabs: Connected, Agents, Recipes (where recipes are on), Compliance (where signed-off versions
+//   can be sent), Browse all (search with "/", ?q=). With no ?tab= the page opens on the tab this
+//   person picked last, else Connected once something is connected, else Browse all (owner,
+//   2026-12-02: Ctrl-F "Gamma" on /integrations as opened must find it). Connected always lists
+//   "More to connect" under its tiles (Browse all's tiles and search), and Agents lists the gallery's
+//   agents not connected yet, so every agent's name is on whichever tab the page opens on.
 // - One tile per vendor (enterprise/common/integrations-overview.mjs): a vendor's connection for
 //   recipes and its agent are one tile (Linear, GitHub, Slack, Google). A tile opens its side sheet
 //   (IntegrationSheet) with everything the page always offered for it: the Google, Linear, Vanta and
@@ -57,7 +61,8 @@ import InviteWalkthrough, { fallbackGallery } from './InviteWalkthrough'
 import { changesOffer, toolSummary } from '../common/integration-words.mjs'
 import { GALLERY, settingsLinkOf } from '../common/gallery.mjs'
 import {
-  GOOGLE_SIBLINGS, NOT_SET_UP_HERE, buildTiles, findTile, hrefFor, ownerTab, parseLocation, tabOr, tabTiles, visibleTabs,
+  GOOGLE_SIBLINGS, NOT_SET_UP_HERE, buildTiles, defaultTab, findTile, hrefFor, moreTiles, ownerTab, parseLocation, rememberedTab, tabMemoryKey,
+  tabOr, tabTiles, visibleTabs,
 } from '../common/integrations-overview.mjs'
 import GoogleIntegration, { googleStatus } from './GoogleIntegration'
 import LinearIntegration, { useLinearStatus } from './LinearIntegration'
@@ -309,6 +314,22 @@ function IntegrationRow({ integration, onChanged, onDisconnected, onReview, onSi
   )
 }
 
+// The last tab this person picked, kept in this browser (one key per person; storage may be off).
+const readTab = () => {
+  try {
+    const key = tabMemoryKey(Meteor.userId())
+    return key ? rememberedTab(window.localStorage.getItem(key)) : null
+  } catch {
+    return null
+  }
+}
+const keepTab = (tab) => {
+  try {
+    const key = tabMemoryKey(Meteor.userId())
+    if (key && rememberedTab(tab)) window.localStorage.setItem(key, tab)
+  } catch { /* storage off: the page still opens on its default */ }
+}
+
 export default function IntegrationsPage() {
   const [state, setState] = useState({ integrations: null })
   const [google, setGoogle] = useState(null)
@@ -323,6 +344,7 @@ export default function IntegrationsPage() {
   const [suggesting, setSuggesting] = useState(null)
   const [query, setQuery] = useSearchParams()
   const [start, setStart] = useState(null)
+  const [remembered, setRemembered] = useState(readTab)
   const linear = useLinearStatus()
   const vanta = useVanta()
   const compliance = useComplianceTools()
@@ -383,10 +405,15 @@ export default function IntegrationsPage() {
   const complianceOn = Boolean((compliance.state?.enabled && compliance.state.ready && compliance.state.destinations?.length) || (vanta.status?.enabled && vanta.status.configured && vanta.status.sendable))
   const tabs = visibleTabs({ recipesOn: catalog.state === 'on', complianceOn })
 
-  // The address says the tab, the open sheet and the search.
+  // The address says the tab, the open sheet and the search; with no tab, the page picks
+  // (defaultTab: the last one picked, else Connected once something is, else Browse all).
   const asked = parseLocation({ search: location.search, hash: location.hash })
   const sheetTile = asked.open && !loading ? findTile(model.tiles, asked.open) : null
-  const tab = tabOr(asked.tab || (sheetTile ? ownerTab(sheetTile) : 'connected'), tabs)
+  const fallback = defaultTab({ connected: model.counts.connected, remembered, visible: tabs })
+  const tab = tabOr(asked.tab || (sheetTile ? ownerTab(sheetTile) : fallback), tabs, fallback)
+  // Until the page knows what is connected (and whether a remembered Recipes tab shows), no tab is
+  // picked for it: no flash of an empty Connected before Browse all.
+  const choosing = !asked.tab && (loading || (remembered === 'recipes' && catalog.state === 'loading'))
   // The older #fragments become their ?open= / ?tab= address.
   useEffect(() => {
     if (location.hash) navigate(hrefFor({ tab: asked.tab, open: asked.open }), { replace: true })
@@ -398,7 +425,12 @@ export default function IntegrationsPage() {
     wasOpen.current = asked.open
   }, [asked.open]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const goTab = (next) => navigate(hrefFor({ tab: next, q: next === 'browse' ? asked.q : '' }), { replace: true })
+  // A tab the person picks is the one the page opens on next time.
+  const goTab = (next) => {
+    keepTab(next)
+    setRemembered(rememberedTab(next))
+    return navigate(hrefFor({ tab: next, q: next === 'browse' ? asked.q : '' }), { replace: true })
+  }
   const openSheet = (tile) => {
     if (tile.link) return goTab(tile.link.tab)
     pushed.current = true
@@ -410,7 +442,8 @@ export default function IntegrationsPage() {
       navigate(-1)
     } else navigate(hrefFor({ tab, q: asked.q }), { replace: true })
   }
-  const setSearch = (q) => navigate(hrefFor({ tab: 'browse', q }), { replace: true })
+  // Browse all's search, and the same search over Connected's "More to connect"
+  const setSearch = (q) => navigate(hrefFor({ tab: tab === 'connected' ? 'connected' : 'browse', q }), { replace: true })
   // "/" anywhere on the page (not while typing): Browse all, its search box focused.
   useEffect(() => {
     const onKey = (e) => {
@@ -496,7 +529,25 @@ export default function IntegrationsPage() {
     <IntegrationTile key={tile.id} tile={tile} phone={phone} logo={<TileLogo tile={tile} size={phone ? 32 : 36} />} onOpen={openSheet} onAction={act} />
   )
   const shown = tabTiles(model.tiles, tab, { q: asked.q })
+  const more = moreTiles(model.tiles, tab, { q: tab === 'connected' ? asked.q : '' })
   const connectedCount = model.counts.connected
+  const searchBox = (
+    <TextField size="small" type="search" placeholder="Search integrations" value={asked.q} onChange={(e) => setSearch(e.target.value)}
+      onKeyDown={(e) => { if (e.key === 'Escape' && asked.q) { e.preventDefault(); e.stopPropagation(); setSearch('') } }}
+      inputRef={search} sx={{ maxWidth: { sm: 420 } }}
+      inputProps={{ 'aria-label': 'Search integrations', 'data-integrations-search': '', maxLength: 80, 'aria-keyshortcuts': '/' }}
+      InputProps={{ startAdornment: <InputAdornment position="start"><SearchIcon fontSize="small" /></InputAdornment> }} />
+  )
+  const searchNone = asked.q
+    ? <>Nothing called &ldquo;{asked.q}&rdquo; yet. Paste its MCP address under <Button size="small" onClick={() => connect({ custom: true })} data-integrations-search-custom="" sx={{ p: 0, minWidth: 0, verticalAlign: 'baseline', textTransform: 'none', fontSize: 'inherit' }}>Connect an agent › Custom</Button>.</>
+    : 'You connected everything listed here.'
+  // Tiles by category, as Browse all lists them (headings one level down under "More to connect").
+  const groupsOf = (groups, heading = 'h2') => groups.map((group) => (
+    <Box key={group.category} component="section" aria-labelledby={`integrations-category-${group.category}`} sx={{ display: 'grid', gap: 1 }} data-integrations-category={group.category}>
+      <Typography id={`integrations-category-${group.category}`} variant="subtitle1" component={heading} sx={{ fontWeight: 700 }}>{group.label}</Typography>
+      <TileGrid phone={phone}>{group.tiles.map(tileOf)}</TileGrid>
+    </Box>
+  ))
 
   // The sheet: one vendor's sections, each only where it has that part.
   const part = (kind) => sheetTile?.parts.find((p) => p.kind === kind) || null
@@ -517,7 +568,7 @@ export default function IntegrationsPage() {
       {error && <Typography role="alert" color="error">{error}</Typography>}
       {notice && <Box sx={card} role="status" data-integrations-notice=""><Typography variant="body2">{notice}</Typography></Box>}
       <Box sx={(t) => ({ borderBottom: '1px solid #e1e3d6', ...t.applyStyles('dark', { borderBottomColor: '#3a5244' }) })}>
-        <Tabs value={tab} onChange={(_event, next) => goTab(next)} aria-label="Integrations" variant="scrollable" scrollButtons="auto" allowScrollButtonsMobile sx={tabsSx}>
+        <Tabs value={choosing ? false : tab} onChange={(_event, next) => goTab(next)} aria-label="Integrations" variant="scrollable" scrollButtons="auto" allowScrollButtonsMobile sx={tabsSx}>
           {tabs.map((t) => (
             <Tab key={t.id} value={t.id} id={`integrations-tab-${t.id}`} aria-controls="integrations-panel" data-integrations-tab={t.id}
               label={t.id === 'connected' && !loading ? `Connected (${connectedCount})` : t.id === 'agents' && !loading ? `Agents (${model.counts.agents})` : t.label} />
@@ -525,29 +576,41 @@ export default function IntegrationsPage() {
         </Tabs>
       </Box>
       {loading && <LinearProgress aria-label="Loading your integrations" />}
-      <Box role="tabpanel" id="integrations-panel" aria-labelledby={`integrations-tab-${tab}`} data-integrations-panel={tab} sx={{ display: 'grid', gap: 2, minWidth: 0 }}>
+      <Box role="tabpanel" id="integrations-panel" aria-labelledby={choosing ? undefined : `integrations-tab-${tab}`} data-integrations-panel={choosing ? '' : tab} sx={{ display: 'grid', gap: 2, minWidth: 0 }}>
         {loading && <TileSkeletons phone={phone} />}
-        {!loading && tab === 'connected' && (shown.length ? <TileGrid phone={phone}>{shown.map(tileOf)}</TileGrid> : (
-          <Box sx={card} data-integrations-empty="connected">
-            <Typography variant="body2">Nothing connected yet. Connect your Google account, Linear, or an agent once, then invite it onto any slate.</Typography>
-            <Box sx={{ display: 'flex', gap: 1, mt: 1.25, flexWrap: 'wrap' }}>
-              <Button variant="contained" size="small" onClick={() => connect()}>Connect an agent</Button>
-              <Button size="small" onClick={() => goTab('browse')}>Browse all</Button>
+        {!loading && tab === 'connected' && (
+          <>
+            {shown.length ? <TileGrid phone={phone} data-integrations-connected-list="">{shown.map(tileOf)}</TileGrid> : (
+              <Box sx={card} data-integrations-empty="connected">
+                <Typography variant="body2">Nothing connected yet. Connect your Google account, Linear, or an agent once, then invite it onto any slate. Everything you can connect is below.</Typography>
+              </Box>
+            )}
+            <Box component="section" aria-labelledby="integrations-more" sx={{ display: 'grid', gap: 1.5, mt: 1 }} data-integrations-more="connected">
+              <Typography id="integrations-more" variant="h6" component="h2" sx={{ fontWeight: 700, fontSize: 18 }}>More to connect</Typography>
+              {searchBox}
+              {!more.length && <Typography variant="body2" color="text.secondary" data-integrations-search-none="">{searchNone}</Typography>}
+              {groupsOf(more, 'h3')}
             </Box>
-          </Box>
-        ))}
+          </>
+        )}
         {!loading && tab === 'agents' && (
           <>
             {!shown.length && (
-              <Box sx={card}><Typography variant="body2" color="text.secondary">No agents connected yet. Connect one Slatebox lists under Existing, or paste any MCP server&apos;s address under Custom.</Typography></Box>
+              <Box sx={card}><Typography variant="body2" color="text.secondary">No agents connected yet. Connect one below, or paste any MCP server&apos;s address under Connect an agent › Custom.</Typography></Box>
             )}
-            <TileGrid phone={phone}>
+            <TileGrid phone={phone} data-integrations-connected-list="">
               {shown.map(tileOf)}
               <Button variant="outlined" onClick={() => connect()} data-integrations-connect-tile="" startIcon={<AddIcon />}
                 sx={{ minHeight: phone ? 64 : 88, borderRadius: '14px', borderStyle: 'dashed', textTransform: 'none', fontWeight: 700 }}>
                 Connect an agent
               </Button>
             </TileGrid>
+            {more.length > 0 && (
+              <Box component="section" aria-labelledby="integrations-more" sx={{ display: 'grid', gap: 1.5, mt: 1 }} data-integrations-more="agents">
+                <Typography id="integrations-more" variant="h6" component="h2" sx={{ fontWeight: 700, fontSize: 18 }}>Agents to connect</Typography>
+                {groupsOf(more, 'h3')}
+              </Box>
+            )}
           </>
         )}
         {!loading && tab === 'recipes' && (
@@ -575,22 +638,9 @@ export default function IntegrationsPage() {
         )}
         {!loading && tab === 'browse' && (
           <>
-            <TextField size="small" type="search" placeholder="Search integrations" value={asked.q} onChange={(e) => setSearch(e.target.value)}
-              onKeyDown={(e) => { if (e.key === 'Escape' && asked.q) { e.preventDefault(); e.stopPropagation(); setSearch('') } }}
-              inputRef={search} sx={{ maxWidth: { sm: 420 } }}
-              inputProps={{ 'aria-label': 'Search integrations', 'data-integrations-search': '', maxLength: 80, 'aria-keyshortcuts': '/' }}
-              InputProps={{ startAdornment: <InputAdornment position="start"><SearchIcon fontSize="small" /></InputAdornment> }} />
-            {!shown.length && (
-              <Typography variant="body2" color="text.secondary" data-integrations-search-none="">
-                {asked.q ? <>Nothing called &ldquo;{asked.q}&rdquo; yet. Paste its MCP address under <Button size="small" onClick={() => connect({ custom: true })} data-integrations-search-custom="" sx={{ p: 0, minWidth: 0, verticalAlign: 'baseline', textTransform: 'none', fontSize: 'inherit' }}>Connect an agent › Custom</Button>.</> : 'You connected everything listed here.'}
-              </Typography>
-            )}
-            {shown.map((group) => (
-              <Box key={group.category} component="section" aria-labelledby={`integrations-category-${group.category}`} sx={{ display: 'grid', gap: 1 }} data-integrations-category={group.category}>
-                <Typography id={`integrations-category-${group.category}`} variant="subtitle1" component="h2" sx={{ fontWeight: 700 }}>{group.label}</Typography>
-                <TileGrid phone={phone}>{group.tiles.map(tileOf)}</TileGrid>
-              </Box>
-            ))}
+            {searchBox}
+            {!shown.length && <Typography variant="body2" color="text.secondary" data-integrations-search-none="">{searchNone}</Typography>}
+            {groupsOf(shown)}
             <Typography variant="caption" color="text.secondary">Zapier, Make and other automation apps connect under Profile › Developer › Connected apps.</Typography>
           </>
         )}

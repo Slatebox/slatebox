@@ -8,8 +8,8 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import {
-  CATEGORIES, GOOGLE_SIBLINGS, NOT_SET_UP_HERE, TABS, attentionChips, buildTiles, categoryOf, findTile, hrefFor, matches, ownerTab,
-  overviewText, parseLocation, tabOr, tabTiles, visibleTabs,
+  CATEGORIES, GOOGLE_SIBLINGS, NOT_SET_UP_HERE, TABS, attentionChips, buildTiles, categoryOf, defaultTab, findTile, hrefFor, matches, moreTiles,
+  ownerTab, overviewText, parseLocation, rememberedTab, tabMemoryKey, tabOr, tabTiles, visibleTabs,
 } from '../enterprise/common/integrations-overview.mjs'
 import { GALLERY, GROUPS, INVITE_CARDS } from '../enterprise/common/gallery.mjs'
 
@@ -207,34 +207,37 @@ test('self-host: no tile carries a cost line; Cloud keeps the card\'s', () => {
 
 test('the address: every link that worked keeps working, and the new ones', () => {
   const at = (search = '', hash = '') => parseLocation({ search, hash })
-  assert.deepEqual(at(), { tab: 'connected', open: null, q: '', connect: null })
+  assert.deepEqual(at(), { tab: null, open: null, q: '', connect: null }, 'no tab named: the page picks (defaultTab)')
   for (const tab of ['connected', 'agents', 'recipes', 'compliance', 'browse']) assert.equal(at(`?tab=${tab}`).tab, tab)
-  assert.equal(at('?tab=nope').tab, 'connected', 'unknown is Connected, never an error')
+  assert.equal(at('?tab=nope').tab, null, 'unknown is the default tab, never an error')
   assert.deepEqual(at('?open=google'), { tab: null, open: 'google', q: '', connect: null })
   assert.deepEqual(at('?tab=agents&open=lin1'), { tab: 'agents', open: 'lin1', q: '', connect: null })
   assert.equal(at('?open=compliance:drata').open, 'compliance:drata')
   assert.deepEqual(at('?q=linear'), { tab: 'browse', open: null, q: 'linear', connect: null })
+  assert.deepEqual(at('?tab=connected&q=gamma'), { tab: 'connected', open: null, q: 'gamma', connect: null }, 'More to connect, searched')
+  assert.deepEqual(at('?tab=agents&q=gamma'), { tab: 'browse', open: null, q: 'gamma', connect: null }, 'any other search is Browse all\'s')
   assert.deepEqual(at('?connect=zoom'), { tab: 'agents', open: null, q: '', connect: 'zoom' }, 'ZOOM_CHOOSE_PATH')
   assert.equal(at('?connect=zoom&open=google').connect, 'zoom', 'connect first')
   assert.equal(at('?open=google', '#agents').open, 'google', 'open before the fragment')
   assert.deepEqual(at('', '#integration-abc123'), { tab: null, open: 'abc123', q: '', connect: null })
   for (const id of ['google', 'linear', 'vanta']) assert.equal(at('', `#${id}`).open, id)
   for (const tab of ['agents', 'recipes', 'compliance']) assert.equal(at('', `#${tab}`).tab, tab)
-  assert.equal(at('', '#elsewhere').tab, 'connected')
+  assert.equal(at('', '#elsewhere').tab, null)
   assert.equal(at('?tab=agents', '#recipes').tab, 'recipes', 'the fragment before ?tab=')
   assert.doesNotThrow(() => parseLocation({ search: null, hash: undefined }))
   assert.doesNotThrow(() => parseLocation())
   assert.equal(at(`?open=${'x'.repeat(500)}`).open, null)
 
   assert.equal(hrefFor({}), '/integrations')
-  assert.equal(hrefFor({ tab: 'connected' }), '/integrations')
+  assert.equal(hrefFor({ tab: 'connected' }), '/integrations?tab=connected', 'Connected is no longer the default, so it is named')
+  assert.equal(hrefFor({ tab: 'connected', q: 'gamma' }), '/integrations?tab=connected&q=gamma')
   assert.equal(hrefFor({ tab: 'agents' }), '/integrations?tab=agents')
   assert.equal(hrefFor({ tab: 'browse', q: 'linear' }), '/integrations?tab=browse&q=linear')
   assert.equal(hrefFor({ tab: 'agents', q: 'linear' }), '/integrations?tab=agents', 'a search only on Browse all')
   assert.equal(hrefFor({ tab: 'connected', open: 'google' }), '/integrations?tab=connected&open=google')
   assert.equal(hrefFor({ tab: null, open: 'compliance:drata' }), '/integrations?open=compliance%3Adrata')
   // round trips
-  for (const want of [{ tab: 'agents', open: 'lin1' }, { tab: 'browse', q: 'design docs' }, { tab: 'compliance' }, { tab: 'browse', open: 'exa', q: 'research' }]) {
+  for (const want of [{ tab: 'agents', open: 'lin1' }, { tab: 'browse', q: 'design docs' }, { tab: 'compliance' }, { tab: 'browse', open: 'exa', q: 'research' }, { tab: 'connected' }, { tab: 'connected', q: 'gamma' }, { tab: 'connected', open: 'gamma', q: 'gam' }]) {
     const back = parseLocation({ search: hrefFor(want).replace('/integrations', '') })
     for (const [key, value] of Object.entries(want)) assert.equal(back[key], value, `${key} of ${JSON.stringify(want)}`)
   }
@@ -251,6 +254,77 @@ test('tabs shown: Recipes only where recipes are on, Compliance only where somet
   assert.equal(tabOr('recipes', visibleTabs()), 'connected')
   assert.equal(tabOr('browse', visibleTabs()), 'browse')
   assert.equal(tabOr('nope'), 'connected')
+  assert.equal(tabOr('recipes', visibleTabs(), 'browse'), 'browse', 'a hidden tab is the page\'s default when it names one')
+})
+
+test('the tab /integrations opens on: Browse all with nothing connected, Connected once something is, the last one picked after that', () => {
+  const visible = visibleTabs()
+  assert.equal(defaultTab({ connected: 0, visible }), 'browse', 'nothing connected: every name on the page')
+  assert.equal(defaultTab({ connected: 2, visible }), 'connected')
+  assert.equal(defaultTab({ connected: 0, remembered: 'agents', visible }), 'agents', 'the last tab picked')
+  assert.equal(defaultTab({ connected: 3, remembered: 'browse', visible }), 'browse')
+  assert.equal(defaultTab({ connected: 0, remembered: 'connected', visible }), 'connected', 'picked Connected: it lists More to connect')
+  assert.equal(defaultTab({ connected: 0, remembered: 'recipes', visible }), 'browse', 'a remembered tab that does not show here is ignored')
+  assert.equal(defaultTab({ connected: 1, remembered: 'recipes', visible: visibleTabs({ recipesOn: true }) }), 'recipes')
+  assert.equal(defaultTab(), 'browse')
+  // one key per person; anything else in storage is no tab
+  assert.equal(tabMemoryKey('u1'), 'slatebox.integrations.tab.u1')
+  assert.notEqual(tabMemoryKey('u1'), tabMemoryKey('u2'))
+  assert.equal(tabMemoryKey(null), null)
+  assert.equal(tabMemoryKey(''), null)
+  for (const tab of TABS.map((t) => t.id)) assert.equal(rememberedTab(tab), tab)
+  for (const junk of [null, undefined, '', 'nope', '{"tab":"agents"}', 'connected ']) assert.equal(rememberedTab(junk), null)
+})
+
+test('Ctrl-F "Gamma": a fresh member finds it on Connected (More to connect), Agents and Browse all; connected, it is under Connected', () => {
+  const fresh = buildTiles({ gallery: GALLERY_ANSWER }).tiles
+  const ids = (groups) => groups.flatMap((g) => g.tiles.map((t) => t.id))
+  assert.deepEqual(tabTiles(fresh, 'connected'), [])
+  assert.ok(ids(moreTiles(fresh, 'connected')).includes('gamma'), 'More to connect under an empty Connected')
+  assert.deepEqual(moreTiles(fresh, 'connected'), tabTiles(fresh, 'browse'), 'More to connect is Browse all\'s tiles')
+  assert.deepEqual(ids(moreTiles(fresh, 'connected', { q: 'gamma' })), ['gamma'], 'the same search')
+  assert.ok(ids(moreTiles(fresh, 'agents')).includes('gamma'), 'Agents lists the gallery\'s agents not connected yet')
+  assert.equal(findTile(fresh, 'gamma').primaryAction.kind, 'agent', 'each with its Connect')
+  assert.equal(findTile(fresh, 'gamma').primaryAction.label, 'Connect')
+  // every gallery agent a member can connect is named somewhere on the default page
+  const named = new Set(ids(moreTiles(fresh, 'connected')))
+  for (const c of GALLERY_ANSWER.cards) assert.ok(named.has(c.id === 'googledrive' ? 'google' : c.id), c.id)
+  for (const tab of ['recipes', 'compliance', 'browse']) assert.deepEqual(moreTiles(fresh, tab), [], tab)
+
+  const gamma = row({ integrationId: 'gm1', name: 'Gamma', galleryId: 'gamma', host: 'mcp.gamma.app' })
+  const on = buildTiles({ integrations: [gamma], gallery: GALLERY_ANSWER })
+  assert.deepEqual(tabTiles(on.tiles, 'connected').map((t) => t.id), ['gamma'])
+  assert.equal(findTile(on.tiles, 'gamma').statusText, 'Connected')
+  assert.ok(!ids(moreTiles(on.tiles, 'connected')).includes('gamma'), 'never offered again under More to connect')
+  assert.ok(!ids(moreTiles(on.tiles, 'agents')).includes('gamma'))
+  assert.deepEqual(tabTiles(on.tiles, 'agents').map((t) => t.id), ['gamma'])
+  assert.equal(defaultTab({ connected: on.counts.connected }), 'connected')
+  // an agent part waiting on its sign-in is connected (needs attention), not one to connect
+  const signIn = buildTiles({ integrations: [{ ...gamma, status: 'needs_sign_in' }], gallery: GALLERY_ANSWER })
+  assert.ok(!ids(moreTiles(signIn.tiles, 'agents')).includes('gamma'))
+  // Agents never offers a tile that is only an admin's to set up, or a native-only connection
+  const admin = world({ isAdmin: true })
+  assert.ok(!ids(moreTiles(admin.tiles, 'agents')).includes('hubspot'))
+  for (const t of moreTiles(admin.tiles, 'agents').flatMap((g) => g.tiles)) assert.ok(t.parts.some((p) => p.kind === 'agent' && p.state === 'available'), t.id)
+})
+
+test('the page opens on the default tab, keeps the last tab picked per person, and lists what is left to connect', () => {
+  const page = read('enterprise/client/IntegrationsPage.jsx')
+  assert.match(page, /const fallback = defaultTab\(\{ connected: model\.counts\.connected, remembered, visible: tabs \}\)/)
+  assert.match(page, /tabOr\(asked\.tab \|\| \(sheetTile \? ownerTab\(sheetTile\) : fallback\), tabs, fallback\)/)
+  assert.doesNotMatch(page, /: 'connected'\), tabs\)/, 'Connected is never the hard default')
+  assert.match(page, /<Tabs value=\{choosing \? false : tab\}/, 'no tab picked until the page knows what is connected')
+  // a tab picked is kept, per person (Meteor.userId) in this browser
+  assert.match(page, /const goTab = \(next\) => \{\n {4}keepTab\(next\)/)
+  assert.match(page, /tabMemoryKey\(Meteor\.userId\(\)\)/)
+  // Connected: More to connect with the same search; Agents: the agents to connect
+  assert.match(page, /data-integrations-more="connected"/)
+  assert.match(page, />More to connect</)
+  assert.match(page, /data-integrations-more="agents"/)
+  assert.match(page, /const more = moreTiles\(model\.tiles, tab,/)
+  const connectedPanel = page.slice(page.indexOf("tab === 'connected' && ("), page.indexOf("tab === 'agents' && ("))
+  assert.match(connectedPanel, /\{searchBox\}/)
+  assert.match(connectedPanel, /groupsOf\(more/)
 })
 
 test('the page: tabs, the overview strip, tiles and a side sheet, every older control still reachable', () => {
