@@ -170,10 +170,43 @@ function arrow(at, from, color, width) {
   return `<polygon${attrs({ points: [at, p1, p2].map((p) => `${f(p.x)},${f(p.y)}`).join(' '), fill: color })}/>`
 }
 
+/** The canvas's arrowhead (slateboxjs utils/markers.js): `size` long, 0.8 of that wide, its tip on the note's edge. */
+function canvasArrow(tip, color) {
+  const cos = Math.cos(tip.angle)
+  const sin = Math.sin(tip.angle)
+  const base = { x: tip.x - tip.size * cos, y: tip.y - tip.size * sin }
+  const half = tip.size * 0.4
+  const points = [{ x: tip.x, y: tip.y }, { x: base.x - half * sin, y: base.y + half * cos }, { x: base.x + half * sin, y: base.y - half * cos }]
+  return `<polygon${attrs({ points: points.map((p) => `${f(p.x)},${f(p.y)}`).join(' '), fill: color })}/>`
+}
+
+/**
+ * A line on the path the canvas draws it on (line.path, from slateboxjs/lines: routed around the
+ * boxes in its way, ends on the notes' outlines, the arrowheads' tips on their edges), with its label
+ * where the canvas puts it, on the canvas's chip.
+ */
+function canvasLineFor(line, background) {
+  const color = line.color || '#333333'
+  const width = line.width === null || line.width === undefined ? 3 : line.width
+  const dash = line.dash === 'dashed' ? '8 6' : line.dash === 'dotted' ? '2 5' : null
+  let out = `<path${attrs({ d: line.path.d, fill: 'none', stroke: color, 'stroke-width': width, 'stroke-dasharray': dash })}/>`
+  if (line.path.end) out += canvasArrow(line.path.end, color)
+  if (line.path.start) out += canvasArrow(line.path.start, color)
+  if (line.label && line.path.labelAt) {
+    const size = 13
+    const w = measure(line.label, size, 'Roboto', 'normal')
+    const { x, y } = line.path.labelAt
+    out += `<rect${attrs({ x: f(x - w / 2 - 5), y: f(y - size / 2 - 4), width: f(w + 10), height: f(size + 8), rx: 3, fill: '#ffffff', 'fill-opacity': 0.85 })}/>`
+    out += ogCardText({ text: line.label, x: r(x - w / 2), y: r(y + size * 0.36), size, family: 'Roboto', weight: 'normal', fill: '#333333' })
+  }
+  return `<g${attrs({ opacity: line.opacity ?? null, 'data-line': line.id })}>${out}</g>`
+}
+
 function lineFor(line, byId, background) {
   const a = byId.get(line.from)
   const b = byId.get(line.to)
   if (!a || !b) return ''
+  if (line.path?.d) return canvasLineFor(line, background)
   const ca = { x: a.x + a.w / 2, y: a.y + a.h / 2 }
   const cb = { x: b.x + b.w / 2, y: b.y + b.h / 2 }
   const start = edgePoint(a, cb)
@@ -234,15 +267,21 @@ export function slateSvg(picture, { frame = null, width = null, height = null, h
     const y = Math.min(a.y, b.y)
     return onPage({ x, y, width: Math.max(a.x + a.w, b.x + b.w) - x, height: Math.max(a.y + a.h, b.y + b.h) - y }, LINE_SLACK)
   }).map((line) => lineFor(line, byId, background)).join('')
-  const notes = nodes.filter((node) => onPage(turnedBounds(node), NOTE_SLACK)).map((node) => {
+  const noteSvg = (node) => {
     const cx = node.x + node.w / 2
     const cy = node.y + node.h / 2
-    return `<g${attrs({ transform: node.rotate ? `rotate(${f(node.rotate)} ${f(cx)} ${f(cy)})` : null, opacity: node.opacity ?? null })}>${shapeFor(node)}${textFor(node)}</g>`
-  }).join('')
+    return `<g${attrs({ transform: node.rotate ? `rotate(${f(node.rotate)} ${f(cx)} ${f(cy)})` : null, opacity: node.opacity ?? null, 'data-note': node.id })}>${shapeFor(node)}${textFor(node)}</g>`
+  }
+  // As the canvas paints them (slateboxjs core/lineLayer.ts): the frames at the back (a boundary, a
+  // lane: picture.nodes[].under), then the lines, then every other note, so a line runs under the boxes
+  // and stays visible over the frame it crosses.
+  const shown = nodes.filter((node) => onPage(turnedBounds(node), NOTE_SLACK))
+  const under = shown.filter((node) => node.under).map(noteSvg).join('')
+  const notes = shown.filter((node) => !node.under).map(noteSvg).join('')
   return `<svg xmlns="http://www.w3.org/2000/svg"${attrs({ viewBox: `${f(box.x)} ${f(box.y)} ${f(box.width)} ${f(box.height)}`, width: f(w), height: f(h), preserveAspectRatio: 'xMidYMid meet' })}>` +
     `<title>${esc(picture?.name || 'Slate')}</title>` +
     `<rect${attrs({ x: f(box.x), y: f(box.y), width: f(box.width), height: f(box.height), fill: background })}/>` +
     (turn
-      ? `<g${attrs({ transform: `rotate(${f(turn)} ${f(box.x + box.width / 2)} ${f(box.y + box.height / 2)})` })}><g>${lines}</g><g>${notes}</g></g></svg>`
-      : `<g>${lines}</g><g>${notes}</g></svg>`)
+      ? `<g${attrs({ transform: `rotate(${f(turn)} ${f(box.x + box.width / 2)} ${f(box.y + box.height / 2)})` })}><g>${under}</g><g>${lines}</g><g>${notes}</g></g></svg>`
+      : `<g>${under}</g><g>${lines}</g><g>${notes}</g></svg>`)
 }

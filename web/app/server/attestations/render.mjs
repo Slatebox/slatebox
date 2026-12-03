@@ -6,6 +6,7 @@
 import getBounds from 'svg-path-bounds'
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib'
 import { slatePreview } from '../../imports/api/common/slate-preview.mjs'
+import { slateLineLayout } from 'slateboxjs/lines'
 
 const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
 // eslint-disable-next-line no-control-regex -- control characters are what this removes
@@ -125,44 +126,34 @@ function noteSvg(node) {
   return parts.join('')
 }
 
-// Lines are drawn over the notes (a frame would hide the lines into it); they end at the notes' edges.
-// Where the line between two centres leaves a box.
-function exitPoint(box, from, to) {
-  const dx = to[0] - from[0]
-  const dy = to[1] - from[1]
-  let t = 1
-  if (dx > 0) t = Math.min(t, (box.x + box.width - from[0]) / dx)
-  if (dx < 0) t = Math.min(t, (box.x - from[0]) / dx)
-  if (dy > 0) t = Math.min(t, (box.y + box.height - from[1]) / dy)
-  if (dy < 0) t = Math.min(t, (box.y - from[1]) / dy)
-  return [from[0] + dx * t, from[1] + dy * t]
+// Lines are drawn as the canvas draws them (slateboxjs/lines): over the frames at the back (a boundary,
+// a lane), under every other note, each on the canvas's own path (an orthogonal line routed around the
+// boxes in its way, its ends on the notes' outlines, the arrowhead's tip on the edge).
+const fmt = (n) => (Math.round(n * 10) / 10).toFixed(1)
+
+/** The canvas's arrowhead: `size` long, 0.8 of that wide, its tip on the note's edge. */
+function arrowSvg(arrow, color, opacity) {
+  const [x, y] = arrow.tip
+  const cos = Math.cos(arrow.angle)
+  const sin = Math.sin(arrow.angle)
+  const bx = x - arrow.size * cos
+  const by = y - arrow.size * sin
+  const half = arrow.size * 0.4
+  return `<polygon points="${fmt(x)},${fmt(y)} ${fmt(bx - half * sin)},${fmt(by + half * cos)} ${fmt(bx + half * sin)},${fmt(by - half * cos)}" fill="${color}" fill-opacity="${opacity}"/>`
 }
 
-function lineSvg(assoc, boxes, markers) {
-  const a = boxes.get(assoc.parentId)
-  const b = boxes.get(assoc.childId)
-  if (!a || !b) return ''
-  const ca = [a.x + a.width / 2, a.y + a.height / 2]
-  const cb = [b.x + b.width / 2, b.y + b.height / 2]
-  const p = exitPoint(a, ca, cb)
-  const q = exitPoint(b, cb, ca)
+function lineSvg(assoc, drawn) {
+  if (!drawn) return ''
   const color = colorOr(assoc.lineColor, '#333333')
   const width = Math.max(0.5, Math.min(20, num(assoc.lineWidth, 2)))
   const opacity = Math.max(0, Math.min(1, num(assoc.lineOpacity, 1)))
-  const marker = (side) => {
-    const id = `arrow${markers.size}`
-    markers.set(id, color)
-    return ` marker-${side}="url(#${id})"`
-  }
-  const end = assoc.showChildArrow !== false ? marker('end') : ''
-  const start = assoc.showParentArrow ? marker('start') : ''
-  const dash = assoc.lineDash === 'dotted' ? ' stroke-dasharray="2 5"' : assoc.lineDash ? ' stroke-dasharray="9 6"' : ''
-  const parts = [`<line x1="${p[0].toFixed(1)}" y1="${p[1].toFixed(1)}" x2="${q[0].toFixed(1)}" y2="${q[1].toFixed(1)}" stroke="${color}" stroke-width="${width}" stroke-opacity="${opacity}"${dash}${end}${start}/>`]
+  const dash = assoc.lineDash === 'dotted' ? ' stroke-dasharray="2 5"' : assoc.lineDash && assoc.lineDash !== 'solid' ? ' stroke-dasharray="9 6"' : ''
+  const parts = [`<path d="${drawn.d}" fill="none" stroke="${color}" stroke-width="${width}" stroke-opacity="${opacity}"${dash}/>`]
+  if (drawn.arrowEnd) parts.push(arrowSvg(drawn.arrowEnd, color, opacity))
+  if (drawn.arrowStart) parts.push(arrowSvg(drawn.arrowStart, color, opacity))
   const label = clean(assoc.label || '').trim()
-  if (label) {
-    const at = Math.max(0, Math.min(1, num(assoc.labelPosition, 0.5)))
-    const mx = p[0] + (q[0] - p[0]) * at
-    const my = p[1] + (q[1] - p[1]) * at
+  if (label && drawn.labelAt) {
+    const [mx, my] = drawn.labelAt
     const lines = wrapText(label, 240, 14).slice(0, 6)
     const w = Math.min(240, Math.max(...lines.map((l) => l.length)) * 8 + 14)
     const h = lines.length * 17 + 8
@@ -197,14 +188,17 @@ export function slateSvg(slate, { footer = '' } = {}) {
   const scale = Math.min(1, MAX_SIDE / Math.max(viewW, viewH))
   const width = Math.round(viewW * scale)
   const height = Math.round(viewH * scale)
-  const markers = new Map()
-  const lines = nodes.flatMap((node) => (node.relationships?.associations || []).filter((a) => a.parentId === node.options.id).map((a) => lineSvg(a, boxes, markers)))
+  let layout = { under: [], lines: [] }
+  try { layout = slateLineLayout({ nodes }) } catch { /* no lines rather than no picture */ }
+  const drawnLines = new Map(layout.lines.map((line) => [line.id, line]))
+  const under = new Set(layout.under)
+  const lines = nodes.flatMap((node) => (node.relationships?.associations || []).filter((a) => a.parentId === node.options.id)
+    .map((a) => lineSvg(a, drawnLines.get(String(a.id ?? `${a.parentId}->${a.childId}`)))))
   const background = colorOr(drawn.options?.containerStyle?.backgroundColor, '#ffffff')
-  const defs = [...markers].map(([id, color]) => `<marker id="${id}" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="14" markerHeight="14" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="${color}"/></marker>`).join('')
   const footerSvg = footer
     ? `<rect x="${minX}" y="${maxY}" width="${viewW}" height="${footerHeight}" fill="#f3f6fa"/><text x="${minX + 16}" y="${maxY + 27}" font-size="15" font-family="Arial, sans-serif" fill="#2c3a4b">${esc(clean(footer).slice(0, 300))}</text>`
     : ''
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="${minX} ${minY} ${viewW} ${viewH}"><defs>${defs}</defs><rect x="${minX}" y="${minY}" width="${viewW}" height="${viewH}" fill="${background}"/>${nodes.map(noteSvg).join('')}${lines.join('')}${footerSvg}</svg>`
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="${minX} ${minY} ${viewW} ${viewH}"><rect x="${minX}" y="${minY}" width="${viewW}" height="${viewH}" fill="${background}"/>${nodes.filter((node) => under.has(String(node.options.id))).map(noteSvg).join('')}${lines.join('')}${nodes.filter((node) => !under.has(String(node.options.id))).map(noteSvg).join('')}${footerSvg}</svg>`
   return { svg, width, height }
 }
 

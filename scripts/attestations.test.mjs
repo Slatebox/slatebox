@@ -7,6 +7,8 @@ import { createHash } from 'node:crypto'
 import { deflateRawSync } from 'node:zlib'
 import { applyPlanToJSON } from 'slateboxjs/operations'
 import { PDFDocument } from 'pdf-lib'
+import { readFileSync } from 'node:fs'
+import { slateLineLayout } from 'slateboxjs/lines'
 import { canonicalJson, canonicalSlate, checkFile, slateFromCanonical } from '../web/app/server/attestations/canonical.mjs'
 import { createAttestations, retentionDays, verifyRecords, sourcesOf, recordHash, chainOf, GENESIS, MIN_RETENTION_DAYS, DAY, V1_FROM } from '../web/app/server/attestations/core.mjs'
 import { createAttestationStore, ensureAttestationIndexes, lastAttestedFrom, slateChangersFrom, slateChangersPipeline } from '../web/app/server/attestations/store.mjs'
@@ -934,4 +936,17 @@ test('an agent of a personal slate\'s editor gets the files of older signed-off 
   w.deps.authorizeTokenForSlate = async (token, shareId) => ({ slate: structuredClone(w.slates.get(shareId)), authorized: token.userId === 'cy' })
   const reader = await w.core.list({ kind: 'agent', userId: 'cy', tokenId: 'tok-cy', scopes: ['slates:read'] }, { shareId: 'mine' })
   assert.equal(reader.attestations[0].downloads, undefined)
+})
+
+// Owner bug 2026-12-02: pictures of a slate drew their own lines over the notes and through the boxes.
+test('a signed-off picture draws the canvas\'s lines: over the boundaries, under every box, on the canvas\'s paths', () => {
+  const slate = JSON.parse(readFileSync(new URL('./fixtures/present-lines/containers-slate.json', import.meta.url), 'utf8'))
+  const { svg } = slateSvg(slate)
+  const layout = slateLineLayout(slate)
+  const firstLine = Math.min(...layout.lines.map((line) => svg.indexOf(`<path d="${line.d}"`)))
+  assert.ok(firstLine > 0, 'every line is drawn on its canvas path')
+  const textAt = (words) => svg.indexOf(`>${words}<`)
+  // the boundaries (frames) are painted before the lines, every box after them
+  assert.ok(textAt('Slatebox') > 0 && textAt('Slatebox') < firstLine, 'the Slatebox boundary is under the lines')
+  for (const box of ['App server', 'Keycloak SSO', 'MongoDB']) assert.ok(textAt(box) > firstLine, `${box} is over the lines`)
 })

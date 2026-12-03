@@ -26,6 +26,7 @@ import { playedDeckOf } from '../web/app/server/actions/presentations.mjs'
 import { slateViewModel, viewParentActive } from '../web/app/server/mcp/slate-view.mjs'
 import { SvgRenderError } from '../web/app/server/common/render-svg.mjs'
 import { pictureBounds, slateSvg, wrapWords } from '../web/app/server/common/slate-export-svg.mjs'
+import { slateLineLayout } from 'slateboxjs/lines'
 import { createExportLane, drawableScale, exportDeckFile, exportSlateFile, ExportError, MAX_FILE_BYTES, MAX_PICTURE_PIXELS, PDF_PIXEL_BUDGET, withinPixelBudget } from '../web/app/server/common/slate-export.mjs'
 import { picturesToPdf } from '../web/app/imports/api/common/export-pdf.mjs'
 import {
@@ -120,7 +121,12 @@ test('the SVG draws every note and line, words as paths, people\'s text never as
   assert.match(svg, /<rect x="0" y="0" width="200" height="100" rx="2" fill="#e2f0d9" stroke="#38761d"/)
   assert.match(svg, /<ellipse /)
   assert.match(svg, /<polygon points="500,300 600,350 500,400 400,350"/)
-  assert.match(svg, /<path d="M200,50 C300,50 300,50 400,50"/, 'the line between a and b')
+  // The line between a and b on the canvas's own path (slateboxjs/lines): it leaves a's side and its
+  // arrowhead's tip meets b's outline.
+  const [drawn] = slateLineLayout(slateRow()).lines
+  assert.ok(svg.includes(`<path d="${drawn.d}"`), 'the line between a and b, as the canvas draws it')
+  assert.match(drawn.d, /^M200 50 C/)
+  assert.ok(close(drawn.arrowEnd.tip[0], 400) && close(drawn.arrowEnd.tip[1], 50), 'the tip on b\'s outline')
   // One path per line of words (Plan the <launch> / & ship, Ship it, Tell people, Photo) and the label.
   assert.ok((svg.match(/<path d="M[\d.-]+ [\d.-]+/g) || []).length >= 5, 'the words are paths in the bundled face')
   assert.doesNotMatch(svg, /<text/, 'no word is left to a font the renderer lacks')
@@ -130,6 +136,61 @@ test('the SVG draws every note and line, words as paths, people\'s text never as
   assert.doesNotMatch(hidden, /<polygon points="500,300/)
   assert.deepEqual(pictureBounds(picture, new Set(['c', 'pic'])), { x: -40, y: -40, width: 680, height: 180 })
   assert.equal(pictureBounds({ nodes: [] }), null)
+})
+
+// Owner bug 2026-12-02: a picture of the Living architecture's Containers view drew its lines all under
+// every note (a boundary hid the lines inside it) or over the boxes, straight through the App server box and
+// the Keycloak octagon. The export, the agents' view and the presenter draw the canvas's lines now.
+const containers = JSON.parse(readFileSync(new URL('./fixtures/present-lines/containers-slate.json', import.meta.url), 'utf8'))
+
+/** In an exported SVG: lines painted over a note that is not a frame, and line segments through a box that is not one of their ends. */
+function linesOverAndThrough(svg, slate) {
+  const layout = slateLineLayout(slate)
+  const under = new Set(layout.under)
+  const unescape = (v) => v.replace(/&gt;/g, '>').replace(/&lt;/g, '<').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&')
+  const order = [...svg.matchAll(/<g[^>]* data-note="([^"]+)"|<g[^>]* data-line="([^"]+)"/g)].map((m) => (m[1] ? { note: unescape(m[1]) } : { line: unescape(m[2]) }))
+  let over = 0
+  order.forEach((item, i) => {
+    if (!item.line) return
+    over += order.slice(0, i).filter((o) => o.note && !under.has(o.note)).length
+  })
+  const boxes = new Map(slate.nodes.map((n) => [n.options.id, n.options]))
+  const linked = new Set(layout.lines.flatMap((l) => [l.from, l.to]))
+  let through = 0
+  for (const m of svg.matchAll(/<g[^>]* data-line="([^"]+)"><path d="([^"]+)"/g)) {
+    const line = layout.lines.find((l) => l.id === unescape(m[1]))
+    const nums = (m[2].match(/-?[\d.]+/g) || []).map(Number)
+    const pts = []
+    for (let i = 0; i + 1 < nums.length; i += 2) pts.push([nums[i], nums[i + 1]])
+    const ends = [boxes.get(line.from), boxes.get(line.to)]
+    for (const [id, o] of boxes) {
+      if (id === line.from || id === line.to || under.has(id)) continue
+      if (o.groupId && ends.some((e) => e?.groupId === o.groupId) && !linked.has(id)) continue
+      const x0 = o.xPos + 2, x1 = o.xPos + o.width - 2, y0 = o.yPos + 2, y1 = o.yPos + o.height - 2
+      const crosses = pts.slice(1).some((b, i) => {
+        const a = pts[i]
+        const dx = b[0] - a[0], dy = b[1] - a[1]
+        let t0 = 0, t1 = 1
+        for (const [pp, qq] of [[-dx, a[0] - x0], [dx, x1 - a[0]], [-dy, a[1] - y0], [dy, y1 - a[1]]]) {
+          if (pp === 0) { if (qq <= 0) return false } else if (pp < 0) t0 = Math.max(t0, qq / pp); else t1 = Math.min(t1, qq / pp)
+        }
+        return t1 - t0 > 1e-6
+      })
+      if (crosses) through++
+    }
+  }
+  return { lines: order.filter((o) => o.line).length, over, through }
+}
+
+test('the export draws the canvas\'s lines: over the boundaries, under every box, around the boxes in their way', () => {
+  const picture = slateViewModel(containers)
+  const svg = slateSvg(picture)
+  const layout = slateLineLayout(containers)
+  // the boundaries are painted under the lines; every box a line reaches over them
+  assert.deepEqual(picture.nodes.filter((n) => n.under).map((n) => n.id), layout.under)
+  assert.equal(layout.under.length, 2)
+  for (const line of picture.lines) assert.equal(line.path.d, layout.lines.find((l) => l.id === line.id).d)
+  assert.deepEqual(linesOverAndThrough(svg, containers), { lines: 12, over: 0, through: 0 })
 })
 
 test('words wrap to the note and a cut line ends with …', () => {

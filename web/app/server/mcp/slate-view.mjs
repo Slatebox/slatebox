@@ -16,6 +16,7 @@
 // Edits never go through the token: the view asks the host to call edit_slate, which is the same
 // tool call (and the same checks, holds and audit) an agent makes.
 import { createHash, randomBytes } from 'node:crypto'
+import { slateLineLayout } from 'slateboxjs/lines'
 
 export const VIEWER_URI = 'ui://slatebox/slate-viewer.html'
 export const MCP_APP_MIME = 'text/html;profile=mcp-app'
@@ -156,10 +157,41 @@ function dashOf(style) {
   return style === 'dashed' || style === 'dotted' ? style : null
 }
 
+const at = (n) => Math.round(n * 100) / 100
+const tipOf = (arrow) => (arrow ? { x: at(arrow.tip[0]), y: at(arrow.tip[1]), size: at(arrow.size), angle: Math.round(arrow.angle * 1e4) / 1e4 } : null)
+
+/**
+ * The canvas's own lines (slateboxjs/lines, the layout the canvas draws with): where the lines sit
+ * among the notes and each line's path. Owner bug 2026-12-02: a picture drew its own lines, straight
+ * or bowed between the notes' middles, all under every note (a boundary hid the lines inside it) or
+ * over every box they crossed, where the canvas routes them around the boxes and paints them over the
+ * frames only. → { under: Set of note ids painted under the lines, paths: Map line id → path }, or
+ * null when the slate cannot be laid out (each picture then keeps its own simple lines).
+ */
+function canvasLines(slate) {
+  try {
+    const layout = slateLineLayout(slate)
+    const paths = new Map()
+    for (const line of layout.lines) {
+      paths.set(line.id, {
+        d: line.d,
+        start: tipOf(line.arrowStart),
+        end: tipOf(line.arrowEnd),
+        labelAt: line.labelAt ? { x: at(line.labelAt[0]), y: at(line.labelAt[1]) } : null,
+      })
+    }
+    return { under: new Set(layout.under), paths }
+  } catch {
+    return null
+  }
+}
+
 /**
  * The slate as the view draws it: each note's box, words, shape and colors, each line between
  * two notes, and the canvas color. A person's own pictures stay out (a note with one says so);
- * nothing else of the slate (settings, comments, rules, links) is in it.
+ * nothing else of the slate (settings, comments, rules, links) is in it. A note painted under the
+ * lines (a frame: a boundary, a lane) says so (under), and each line carries the path the canvas
+ * draws it on (path: d, its arrowheads' tips, where its label sits).
  */
 export function slateViewModel(slate) {
   const options = slate?.options || {}
@@ -167,6 +199,7 @@ export function slateViewModel(slate) {
   const lines = []
   const seen = new Set()
   const ids = new Set()
+  const drawn = canvasLines(slate)
   for (const node of Array.isArray(slate?.nodes) ? slate.nodes : []) {
     if (nodes.length >= MAX_NODES) break
     const o = node?.options
@@ -197,6 +230,7 @@ export function slateViewModel(slate) {
       rotate: num(o.rotate?.rotationAngle, 0, -360, 360),
       opacity: unit(o.opacity),
       picture: Boolean(o.image),
+      under: Boolean(drawn?.under.has(id)),
     })
   }
   for (const node of Array.isArray(slate?.nodes) ? slate.nodes : []) {
@@ -208,8 +242,9 @@ export function slateViewModel(slate) {
       const key = a.id ? `id:${a.id}` : `${from}->${to}`
       if (seen.has(key)) continue
       seen.add(key)
+      const id = text(a.id || `${from}->${to}`, 260)
       lines.push({
-        id: text(a.id || `${from}->${to}`, 260),
+        id,
         from,
         to,
         color: safeColor(a.lineColor),
@@ -224,6 +259,7 @@ export function slateViewModel(slate) {
         curviness: a.lineCurviness === undefined || a.lineCurviness === null ? null : num(a.lineCurviness, 0.3, 0, 1),
         fromAnchor: anchorOf(a.sourceAnchor),
         toAnchor: anchorOf(a.targetAnchor),
+        path: drawn?.paths.get(String(a.id ?? `${a.parentId}->${a.childId}`)) ?? null,
       })
     }
   }
