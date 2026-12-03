@@ -303,7 +303,12 @@ test('launch: every bad id_token is refused', async () => {
   await assert.rejects(ctx.service.launch(once), (e) => e.code === 'replayed')
   // a forged or changed state
   const c = await startLaunch(ctx)
-  await assert.rejects(ctx.service.launch({ ...c, state: c.state.replace(/.$/, (x) => (x === 'A' ? 'B' : 'A')) }), (e) => e.code === 'state_expired')
+  // change one character in the middle: the last base64url character can carry unused bits, so changing it may leave
+  // the decoded state the same (the test then passed or failed by chance, about one run in six, 2026-12-03)
+  let at = Math.floor(c.state.length / 2)
+  while (!/[A-Za-z0-9]/.test(c.state[at])) at += 1
+  const changed = c.state.slice(0, at) + (c.state[at] === 'A' ? 'B' : 'A') + c.state.slice(at + 1)
+  await assert.rejects(ctx.service.launch({ ...c, state: changed }), (e) => e.code === 'state_expired')
   // HS256 with the public key as a secret (the classic confusion) is refused before any check
   const hs = await startLaunch(ctx)
   const forged = await new jose.SignJWT({ iss: ctx.stub.issuer, aud: ctx.stub.clientId, sub: 'x', nonce: hs.redirect.searchParams.get('nonce') })
