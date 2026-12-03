@@ -14,6 +14,7 @@ import {
 import { CloudFrontClient, CreateInvalidationCommand } from '@aws-sdk/client-cloudfront'
 import { pagedKeys } from './upload-removal.mjs'
 import { UPLOAD_CACHE_CONTROL } from './cdn-invalidation.mjs'
+import { KIND_METADATA } from './stored-file-headers.mjs'
 
 const credentials = () => ({
   accessKeyId: Meteor.settings.aws.accessKey,
@@ -127,7 +128,9 @@ async function deletePriorObjectsWithDateCleanup(bucket, slateId) {
 }
 
 // The S3 side of the file store (fileStore.js): put and delete one object of the image bucket.
-export async function putS3Object({ body, key, contentType, contentDisposition }) {
+// A hosted export carries its kind as metadata (x-amz-meta-slatebox-kind: export), for the CDN's
+// headers and for scripts/hosted-exports/inline-existing.mjs.
+export async function putS3Object({ body, key, contentType, contentDisposition, kind }) {
   const bucket = Meteor.settings.aws.imageBucket
 
   console.log('uploading s3', {
@@ -143,6 +146,7 @@ export async function putS3Object({ body, key, contentType, contentDisposition }
       Key: key,
       ContentType: contentType,
       ...(contentDisposition && { ContentDisposition: contentDisposition }),
+      ...(kind && { Metadata: { [KIND_METADATA]: kind } }),
       // A cached copy (the CDN's, a browser's) lives a day at most: a removed file stops being
       // served within the day even when the CDN is not told (cdn-invalidation.mjs).
       CacheControl: UPLOAD_CACHE_CONTROL,

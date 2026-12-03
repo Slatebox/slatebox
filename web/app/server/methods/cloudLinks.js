@@ -8,7 +8,8 @@ import sharp from 'sharp'
 import { isRasterImage } from '../common/upload-kinds.mjs'
 import CONSTANTS from '../../imports/api/common/constants'
 import { APILinks, Slates } from '../../imports/api/common/models'
-import { storeFile, storeImage } from '../common/fileStore'
+import { storeExport, storeImage } from '../common/fileStore'
+import { SvgSanitizeError } from '../common/export-svg-sanitize.mjs'
 import { audit } from '../audit/recorder.mjs'
 
 const method = {}
@@ -113,10 +114,12 @@ method[CONSTANTS.methods.utils.getCloudLink] = async (
 
       }
 
-      // An SVG is stored to be downloaded, never shown as a page on the bucket's domain.
+      // A hosted link opens in the browser (stored-file-headers.mjs). The SVG came from the browser, so
+      // it is written again from an allowlist before it is stored (export-svg-sanitize.mjs): only drawing,
+      // nothing that runs or loads from outside the file.
       const slateImageUrl = isSvg
-        ? await storeFile({ body: Buffer.from(imgBuffer, 'utf8'), key: `${slateId}_${Date.now()}.svg`, contentType: 'image/svg+xml', contentDisposition: 'attachment' })
-        : await storeImage(imgBuffer, slateId, false)
+        ? await storeExport({ body: imgBuffer, key: `${slateId}_${Date.now()}.svg`, contentType: 'image/svg+xml' })
+        : await storeImage(imgBuffer, slateId, false, undefined, undefined, false, { asExport: true })
       const slateUpdate = {
         'options.staticImage': slateImageUrl,
         'options.staticImageTimestamp': Date.now(),
@@ -158,6 +161,7 @@ method[CONSTANTS.methods.utils.getCloudLink] = async (
     } catch (err) {
       console.log('Err is ', err.message)
       if (err instanceof Meteor.Error) throw err
+      if (err instanceof SvgSanitizeError) throw new Meteor.Error('invalid-image', 'That SVG could not be read.')
       throw new Meteor.Error('cloud-link-failed', 'The cloud link could not be made. Try again.')
     }
   }

@@ -197,12 +197,22 @@ export default function SlateExport({ onExport, slate: canvasSlate }) {
       case 1: {
         msg('Making a hosted link to the SVG…')
         onExport('svg', {}, async (opts) => {
-          const urlDetails = await Meteor.callAsync(
-            CONSTANTS.methods.utils.getCloudLink,
-            slate.options.id,
-            opts.svg,
-            true
-          )
+          // The hosted SVG opens in the browser and loads nothing from outside itself (the server keeps
+          // only data addresses), so its pictures are written into it first, as the PNG's are.
+          const { inlinePictures } = await import('slateboxjs').then((m) => m.ExportModule ?? m).catch(() => ({}))
+          const svg = inlinePictures ? await inlinePictures(opts.svg).catch(() => opts.svg) : opts.svg
+          let urlDetails
+          try {
+            urlDetails = await Meteor.callAsync(
+              CONSTANTS.methods.utils.getCloudLink,
+              slate.options.id,
+              svg,
+              true
+            )
+          } catch (error) {
+            msg(error?.reason || 'The hosted link could not be made. Try again.')
+            return
+          }
           navigator.clipboard.writeText(urlDetails.slateImageUrl)
           msg('Copied the hosted link.', urlDetails.slateImageUrl)
         })

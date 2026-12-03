@@ -1,0 +1,309 @@
+// A slate's SVG at its hosted address (Export › SVG › Copy hosted link) is shown by the browser as a
+// page of the file store's domain (files.slatebox.com), not downloaded. The browser sends the SVG, so
+// the server never trusts it: it is read here and written again from an allowlist before it is
+// stored. What comes out is only drawing:
+//   - SVG elements by name (no script, no foreignObject, no iframe, no animation that could set a
+//     link, no element of another namespace); an <a> keeps what it holds, without the link;
+//   - no event handler attribute (on*), no attribute of another namespace but xlink:href, xml:space
+//     and xml:lang, no xml:base;
+//   - no reference outside the file: a link (href) names an element of the file (#id), a picture is a
+//     data address (data:image/...;base64), a url() in an attribute names an element of the file, and
+//     a style (attribute or <style>) loads nothing but data addresses of fonts and pictures;
+//   - no DOCTYPE (no entities), no processing instruction (no xml-stylesheet), no comment.
+// Every name and value is written escaped by this code, so what the browser parses is what this
+// code decided to keep, whatever the input's markup. Input this reader cannot read as XML is refused
+// (SvgSanitizeError), never stored. The engine's export (slateboxjs Export.ts, XMLSerializer) always reads.
+//
+// MIT, runs without Meteor (scripts/hosted-export-inline.test.mjs).
+
+import { Buffer } from 'node:buffer'
+
+export const SVG_NS = 'http://www.w3.org/2000/svg'
+export const XLINK_NS = 'http://www.w3.org/1999/xlink'
+
+export class SvgSanitizeError extends Error {
+  constructor(message) {
+    super(message)
+    this.name = 'SvgSanitizeError'
+  }
+}
+
+// The drawing elements kept (XML names are case-sensitive).
+const ELEMENTS = new Set([
+  'svg', 'g', 'defs', 'title', 'desc', 'symbol', 'use', 'switch',
+  'path', 'rect', 'circle', 'ellipse', 'line', 'polyline', 'polygon',
+  'text', 'tspan', 'textPath', 'image',
+  'linearGradient', 'radialGradient', 'stop', 'pattern', 'clipPath', 'mask', 'marker',
+  'filter', 'feBlend', 'feColorMatrix', 'feComponentTransfer', 'feComposite', 'feConvolveMatrix',
+  'feDiffuseLighting', 'feDisplacementMap', 'feDistantLight', 'feDropShadow', 'feFlood',
+  'feFuncA', 'feFuncB', 'feFuncG', 'feFuncR', 'feGaussianBlur', 'feMerge', 'feMergeNode',
+  'feMorphology', 'feOffset', 'fePointLight', 'feSpecularLighting', 'feSpotLight', 'feTile',
+  'feTurbulence',
+  'style',
+])
+// Kept for what they hold: the element itself goes.
+const UNWRAP = new Set(['a'])
+// Elements whose link (href) may name an element of the file.
+const LOCAL_HREF = new Set(['use', 'textPath', 'linearGradient', 'radialGradient', 'pattern', 'filter'])
+
+// A picture written into the file. An SVG picture in an <image> is drawn as an image (no script runs).
+const DATA_IMAGE = /^data:image\/(?:png|jpeg|gif|webp|svg\+xml)(?:;charset=[\w-]+)?;base64,[A-Za-z0-9+/=\s]*$/
+// A font or picture a style may load (a style's @font-face, a fill pattern).
+const DATA_STYLE = /^data:(?:font\/[\w.+-]+|application\/(?:font-woff2?|x-font-[\w-]+|font-sfnt|vnd\.ms-fontobject|octet-stream)|image\/(?:png|jpeg|gif|webp|svg\+xml))(?:;charset=[\w-]+)?;base64,[A-Za-z0-9+/=\s]*$/
+const LOCAL_REF = /^#[A-Za-z_][\w.:-]*$/
+
+const NAME = /[A-Za-z_][A-Za-z0-9_.:-]*/y
+const SPACE = /[ \t\r\n]*/y
+const ATTRIBUTE_NAME = /^[A-Za-z][A-Za-z0-9_.-]*$/
+
+const ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" }
+
+// A character XML 1.0 allows.
+const xmlChar = (code) => code === 0x9 || code === 0xa || code === 0xd || (code >= 0x20 && code <= 0xd7ff) || (code >= 0xe000 && code <= 0xfffd) || (code >= 0x10000 && code <= 0x10ffff)
+
+// eslint-disable-next-line no-control-regex
+const BAD_CHARS = /[\u0000-\u0008\u000b\u000c\u000e-\u001f￾￿]/
+
+function decode(raw) {
+  if (BAD_CHARS.test(raw)) throw new SvgSanitizeError('The SVG holds a character XML does not allow.')
+  if (!raw.includes('&')) return raw
+  return raw.replace(/&([^;&\s]{0,12});?/g, (whole, ref) => {
+    if (!whole.endsWith(';')) throw new SvgSanitizeError('The SVG holds an unfinished character reference.')
+    if (Object.hasOwn(ENTITIES, ref)) return ENTITIES[ref]
+    const m = /^#(?:x([0-9a-fA-F]{1,6})|([0-9]{1,7}))$/.exec(ref)
+    if (!m) throw new SvgSanitizeError('The SVG names an entity XML does not define.')
+    const code = m[1] ? parseInt(m[1], 16) : parseInt(m[2], 10)
+    if (!xmlChar(code)) throw new SvgSanitizeError('The SVG holds a character XML does not allow.')
+    return String.fromCodePoint(code)
+  })
+}
+
+const escapeText = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+const escapeAttribute = (s) => escapeText(s).replace(/"/g, '&quot;').replace(/\t/g, '&#9;').replace(/\n/g, '&#10;').replace(/\r/g, '&#13;')
+
+// A value with the characters a browser ignores inside a scheme taken out (java\tscript:).
+// eslint-disable-next-line no-control-regex
+const squeezed = (value) => value.replace(/[\u0000- \u007f-\u009f]+/g, '').toLowerCase()
+
+// Every url(...) of a value names something the rule allows, and nothing else in it loads.
+function urlsAllowed(value, allowed) {
+  const opened = (value.match(/url\s*\(/gi) || []).length
+  let matched = 0
+  for (const [, , target] of value.matchAll(/url\s*\(\s*(['"]?)([^'"()]*)\1\s*\)/gi)) {
+    matched += 1
+    if (!allowed(target.trim())) return false
+  }
+  return matched === opened
+}
+
+/** Whether a style (a style attribute's declarations, or a <style> element's sheet) loads nothing from outside the file and runs nothing. */
+export function safeStyle(css) {
+  if (typeof css !== 'string') return false
+  // An escape could spell anything (\75 rl); a style the engine writes never needs one.
+  if (css.includes('\\') || css.includes('<')) return false
+  const flat = squeezed(css)
+  if (/@import|expression\(|javascript:|vbscript:|-moz-binding|behavior:|image-set\(|@namespace/.test(flat)) return false
+  return urlsAllowed(css, (target) => LOCAL_REF.test(target) || DATA_STYLE.test(target))
+}
+
+// The value an attribute is written with, or null when it is left out.
+function keptAttribute(element, name, value, counts) {
+  const drop = () => {
+    counts.attributes += 1
+    return null
+  }
+  if (name === 'xmlns' || name.startsWith('xmlns:')) return null // written by this code, on the root only
+  let local = name
+  if (name.includes(':')) {
+    if (name === 'xlink:href') local = 'href'
+    else if (name === 'xml:space' || name === 'xml:lang') return value
+    else return drop()
+  }
+  if (!ATTRIBUTE_NAME.test(local) || /^on/i.test(local)) return drop()
+  if (local === 'href') {
+    const target = value.trim()
+    if (element === 'image' && DATA_IMAGE.test(target)) return target
+    if (LOCAL_HREF.has(element) && LOCAL_REF.test(target)) return target
+    return drop()
+  }
+  if (local === 'style') return safeStyle(value) ? value : drop()
+  const flat = squeezed(value)
+  if (/javascript:|vbscript:|data:/.test(flat)) return drop()
+  if (!urlsAllowed(value, (target) => LOCAL_REF.test(target))) return drop()
+  return value
+}
+
+/**
+ * The SVG written again from the allowlist: { svg, removed: { elements, attributes } }, svg starting
+ * with the XML declaration. Throws SvgSanitizeError when the input is not one SVG document this
+ * reader can read (a DOCTYPE, unclosed or mismatched tags, a root that is not <svg>).
+ */
+export function sanitizeExportSvg(input) {
+  const source = Buffer.isBuffer(input) ? input.toString('utf8') : input
+  if (typeof source !== 'string' || !source.trim()) throw new SvgSanitizeError('The SVG is empty.')
+  const s = source.charCodeAt(0) === 0xfeff ? source.slice(1) : source
+  const out = []
+  const counts = { elements: 0, attributes: 0 }
+  // One frame per open element: { name, mode: 'keep' | 'unwrap' | 'drop' }.
+  const stack = []
+  let rootSeen = false
+  let rootClosed = false
+  // A <style> being read: its open tag and its text are written once the sheet is known safe.
+  let style = null
+
+  const dropping = () => stack.length > 0 && stack[stack.length - 1].mode === 'drop'
+
+  const writeText = (raw) => {
+    const text = decode(raw)
+    if (!stack.length) {
+      if (text.trim()) throw new SvgSanitizeError('The SVG has text outside its root.')
+      return
+    }
+    if (dropping()) return
+    if (style) style.text += text
+    else out.push(escapeText(text))
+  }
+
+  let i = 0
+  const n = s.length
+  while (i < n) {
+    const lt = s.indexOf('<', i)
+    if (lt === -1) {
+      writeText(s.slice(i))
+      break
+    }
+    if (lt > i) writeText(s.slice(i, lt))
+    i = lt
+    if (s.startsWith('<!--', i)) {
+      const end = s.indexOf('-->', i + 4)
+      if (end === -1) throw new SvgSanitizeError('The SVG has an unclosed comment.')
+      i = end + 3
+      continue
+    }
+    if (s.startsWith('<![CDATA[', i)) {
+      const end = s.indexOf(']]>', i + 9)
+      if (end === -1 || !stack.length) throw new SvgSanitizeError('The SVG has a stray CDATA section.')
+      const text = s.slice(i + 9, end)
+      if (BAD_CHARS.test(text)) throw new SvgSanitizeError('The SVG holds a character XML does not allow.')
+      if (!dropping()) {
+        if (style) style.text += text
+        else out.push(escapeText(text))
+      }
+      i = end + 3
+      continue
+    }
+    if (s.startsWith('<!', i)) throw new SvgSanitizeError('The SVG has a declaration (a DOCTYPE); it is not read.')
+    if (s.startsWith('<?', i)) {
+      // The XML declaration, or an instruction (xml-stylesheet): none is written again.
+      const end = s.indexOf('?>', i + 2)
+      if (end === -1) throw new SvgSanitizeError('The SVG has an unclosed processing instruction.')
+      i = end + 2
+      continue
+    }
+    if (s.startsWith('</', i)) {
+      NAME.lastIndex = i + 2
+      const m = NAME.exec(s)
+      if (!m) throw new SvgSanitizeError('The SVG has a broken closing tag.')
+      SPACE.lastIndex = NAME.lastIndex
+      SPACE.exec(s)
+      if (s[SPACE.lastIndex] !== '>') throw new SvgSanitizeError('The SVG has a broken closing tag.')
+      const frame = stack.pop()
+      if (!frame || frame.name !== m[0]) throw new SvgSanitizeError('The SVG has a closing tag that matches no open one.')
+      if (frame.style) {
+        if (safeStyle(style.text)) out.push(style.open, escapeText(style.text), '</style>')
+        else counts.elements += 1
+        style = null
+      } else if (frame.mode === 'keep') out.push(`</${frame.name}>`)
+      if (!stack.length) rootClosed = true
+      i = SPACE.lastIndex + 1
+      continue
+    }
+    // An open tag.
+    NAME.lastIndex = i + 1
+    const m = NAME.exec(s)
+    if (!m) throw new SvgSanitizeError('The SVG has a broken tag.')
+    const name = m[0]
+    let j = NAME.lastIndex
+    const attributes = []
+    const seen = new Set()
+    let selfClosing = false
+    for (;;) {
+      SPACE.lastIndex = j
+      SPACE.exec(s)
+      const hadSpace = SPACE.lastIndex > j
+      j = SPACE.lastIndex
+      if (s[j] === '>') {
+        j += 1
+        break
+      }
+      if (s[j] === '/' && s[j + 1] === '>') {
+        selfClosing = true
+        j += 2
+        break
+      }
+      if (!hadSpace) throw new SvgSanitizeError('The SVG has a broken tag.')
+      NAME.lastIndex = j
+      const a = NAME.exec(s)
+      if (!a) throw new SvgSanitizeError('The SVG has a broken attribute.')
+      j = NAME.lastIndex
+      SPACE.lastIndex = j
+      SPACE.exec(s)
+      j = SPACE.lastIndex
+      if (s[j] !== '=') throw new SvgSanitizeError('The SVG has an attribute with no value.')
+      SPACE.lastIndex = j + 1
+      SPACE.exec(s)
+      j = SPACE.lastIndex
+      const quote = s[j]
+      if (quote !== '"' && quote !== "'") throw new SvgSanitizeError('The SVG has an unquoted attribute.')
+      const end = s.indexOf(quote, j + 1)
+      if (end === -1) throw new SvgSanitizeError('The SVG has an unclosed attribute.')
+      const raw = s.slice(j + 1, end)
+      if (raw.includes('<')) throw new SvgSanitizeError('The SVG has a "<" in an attribute.')
+      if (seen.has(a[0])) throw new SvgSanitizeError('The SVG repeats an attribute.')
+      seen.add(a[0])
+      // XML turns white space in a value into spaces.
+      attributes.push([a[0], decode(raw).replace(/[\t\n\r]/g, ' ')])
+      j = end + 1
+    }
+    i = j
+
+    if (rootClosed) throw new SvgSanitizeError('The SVG has more than one root.')
+    if (!stack.length) {
+      if (rootSeen || name !== 'svg') throw new SvgSanitizeError('The file is not an SVG.')
+      rootSeen = true
+    }
+    let mode
+    if (dropping() || style) mode = 'drop'
+    else if (ELEMENTS.has(name)) mode = 'keep'
+    else if (UNWRAP.has(name)) mode = 'unwrap'
+    else mode = 'drop'
+    if (mode !== 'keep' && !dropping() && !style) counts.elements += 1
+
+    let open = null
+    if (mode === 'keep') {
+      const parts = [`<${name}`]
+      if (!stack.length) parts.push(` xmlns="${SVG_NS}" xmlns:xlink="${XLINK_NS}"`)
+      for (const [attribute, value] of attributes) {
+        const kept = keptAttribute(name, attribute, value, counts)
+        if (kept !== null) parts.push(` ${attribute}="${escapeAttribute(kept)}"`)
+      }
+      open = parts.join('')
+    }
+
+    if (selfClosing) {
+      if (!stack.length) throw new SvgSanitizeError('The SVG is empty.')
+      if (mode === 'keep') out.push(`${open}/>`)
+      continue
+    }
+    const frame = { name, mode }
+    if (mode === 'keep' && name === 'style') {
+      frame.style = true
+      style = { open: `${open}>`, text: '' }
+    } else if (mode === 'keep') {
+      out.push(`${open}>`)
+    }
+    stack.push(frame)
+  }
+  if (!rootSeen || stack.length) throw new SvgSanitizeError('The SVG is not complete.')
+  return { svg: `<?xml version="1.0" encoding="UTF-8"?>\n${out.join('')}`, removed: counts }
+}

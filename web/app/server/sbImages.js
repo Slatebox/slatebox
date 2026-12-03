@@ -7,6 +7,7 @@ import { Accounts } from 'meteor/accounts-base'
 import { CachedImages } from '../imports/api/common/models'
 import { newUploadKey, readDatabaseFile, storeFile, storedFileKey } from './common/fileStore'
 import { uploadKeyFor } from './common/upload-keys.mjs'
+import { storedFileHeaders } from './common/stored-file-headers.mjs'
 import app from './expressApp'
 
 export const MAX_UPLOAD_BYTES = 20 * 1024 * 1024
@@ -77,25 +78,14 @@ app.get('/sbimages/:url', async (req, res) => {
 })
 
 // A file stored in the database (a self-hosted instance; Slatebox Cloud serves them from the
-// bucket). It is never shown as a page of this site: no script runs, nothing is sniffed.
+// bucket). It is never shown as a page of this site: no script runs, nothing is sniffed. A hosted
+// export opens in the browser; a person's file other than a picture downloads (stored-file-headers.mjs).
 export const STORED_FILE_ROUTE = /^\/files\/(.+)$/
-const storedTypes = {
-  'image/png': 'image/png', 'image/jpeg': 'image/jpeg', 'image/gif': 'image/gif', 'image/webp': 'image/webp',
-  'application/pdf': 'application/pdf', 'text/plain': 'text/plain; charset=utf-8',
-}
 app.get(STORED_FILE_ROUTE, async (req, res) => {
   try {
     const file = await readDatabaseFile(req.params[0])
     if (!file) return res.status(404).type('text/plain').send('Not found.')
-    const type = storedTypes[String(file.contentType).split(';')[0].trim()]
-    res.writeHead(200, {
-      'Content-Type': type || 'application/octet-stream',
-      'Content-Length': file.bytes.length,
-      'X-Content-Type-Options': 'nosniff',
-      'Content-Security-Policy': "default-src 'none'; sandbox",
-      'Cache-Control': 'private, max-age=3600',
-      ...(type && file.contentDisposition !== 'attachment' ? {} : { 'Content-Disposition': 'attachment' }),
-    })
+    res.writeHead(200, storedFileHeaders({ ...file, length: file.bytes.length }))
     return res.end(file.bytes)
   } catch (error) {
     console.error('Stored file failed', error?.message)

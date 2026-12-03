@@ -10,6 +10,8 @@ import { dateFolder, uploadKey } from './upload-keys.mjs'
 import { accountFileKeyFor, bucketUploadsOf } from './upload-removal.mjs'
 import { cdnDistributionOf } from './cdn-invalidation.mjs'
 import { createCloudFrontInvalidation, deleteS3Object, listS3Keys, putS3Object, readS3Object, s3ObjectExists } from './s3Utils'
+import { EXPORT_KIND, baseType, storedDisposition } from './stored-file-headers.mjs'
+import { sanitizeExportSvg } from './export-svg-sanitize.mjs'
 
 const inBucket = () => Boolean(Meteor.settings.aws?.imageBucket)
 
@@ -39,15 +41,18 @@ async function databaseFileIds(key) {
   return (await databaseFiles().find({ filename: key }, { projection: { _id: 1 } }).toArray()).map((file) => file._id)
 }
 
-export async function storeFile({ body, key, contentType, contentDisposition }) {
+// The one writer of the store. How the file is served follows from its type and kind
+// (stored-file-headers.mjs): a caller never chooses a disposition.
+async function writeFile({ body, key, contentType, kind }) {
   if (!isStoredFileKey(key)) throw new Error('A stored file needs a plain key.')
+  const contentDisposition = storedDisposition({ contentType, kind })
   if (inBucket()) {
-    await putS3Object({ body, key, contentType, contentDisposition })
+    await putS3Object({ body, key, contentType, contentDisposition, kind })
   } else {
     const files = databaseFiles()
     const older = await databaseFileIds(key)
     await new Promise((resolve, reject) => {
-      const stream = files.openUploadStream(key, { metadata: { contentType, ...(contentDisposition ? { contentDisposition } : {}) } })
+      const stream = files.openUploadStream(key, { metadata: { contentType, ...(contentDisposition ? { contentDisposition } : {}), ...(kind ? { kind } : {}) } })
       stream.once('finish', resolve)
       stream.once('error', reject)
       stream.end(Buffer.from(body))
@@ -58,15 +63,34 @@ export async function storeFile({ body, key, contentType, contentDisposition }) 
   return `${storedFileBase()}/${key}`
 }
 
+// A file a person or a service brought (an upload, a fetched picture, a generated one): a raster
+// picture is shown when opened, anything else is a download.
+export function storeFile({ body, key, contentType }) {
+  return writeFile({ body, key, contentType })
+}
+
+// A picture the app made from a slate for a hosted link: it opens in the browser. An SVG is written
+// again from the allowlist first (export-svg-sanitize.mjs) and stored only as that; one that cannot
+// be read throws SvgSanitizeError and nothing is stored.
+export function storeExport({ body, key, contentType }) {
+  const type = baseType(contentType)
+  if (type === 'image/svg+xml') {
+    const { svg } = sanitizeExportSvg(Buffer.isBuffer(body) ? body.toString('utf8') : String(body))
+    return writeFile({ body: Buffer.from(svg, 'utf8'), key, contentType: 'image/svg+xml', kind: EXPORT_KIND })
+  }
+  return writeFile({ body, key, contentType, kind: EXPORT_KIND })
+}
+
 // A person's upload (the editor's image upload, a photo from the phone app): one name for both
 // (upload-keys.mjs), so uploadKeyOf and images.removeImage know either as theirs.
 export const newUploadKey = (userId, ext) => uploadKey(userId, Random.id(), ext)
 
 // An image the server made for a slate: <date>/<name>_<time>.<ext>, or <date>/<name>.<ext>.
-export function storeImage(imgBuffer, name, isSvg, ctype, fileExt, skipTimestamp = false) {
+// With { asExport: true }, a picture of the slate for a hosted link (storeExport).
+export function storeImage(imgBuffer, name, isSvg, ctype, fileExt, skipTimestamp = false, { asExport = false } = {}) {
   const stamp = skipTimestamp ? '' : `_${Date.now()}`
   const file = isSvg ? `${name}${stamp}.svg` : `${name}${stamp}.${fileExt || 'png'}`
-  return storeFile({
+  return (asExport ? storeExport : storeFile)({
     body: imgBuffer,
     key: `${dateFolder()}/${file}`,
     contentType: ctype || (isSvg ? 'image/svg+xml' : 'image/png'),
@@ -122,7 +146,7 @@ export async function listUploadFolder(folder) {
   return [...new Set(rows.map((row) => row.filename))]
 }
 
-// A file kept in the database, by key: { bytes, contentType, contentDisposition }, or null.
+// A file kept in the database, by key: { bytes, contentType, contentDisposition, kind }, or null.
 export async function readDatabaseFile(key) {
   if (inBucket() || !isStoredFileKey(key)) return null
   const files = databaseFiles()
@@ -130,7 +154,7 @@ export async function readDatabaseFile(key) {
   if (!file) return null
   const chunks = []
   for await (const chunk of files.openDownloadStream(file._id)) chunks.push(chunk)
-  return { bytes: Buffer.concat(chunks), contentType: file.metadata?.contentType, contentDisposition: file.metadata?.contentDisposition }
+  return { bytes: Buffer.concat(chunks), contentType: file.metadata?.contentType, contentDisposition: file.metadata?.contentDisposition, kind: file.metadata?.kind }
 }
 
 // The server reads a file it stored in its database directly, never over the network (its own
