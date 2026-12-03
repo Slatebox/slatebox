@@ -2020,7 +2020,7 @@ declare namespace slatebox.learn {
 }
 
 declare namespace slatebox.learn {
-  /** Assign a course. Ask someone to take a project's course: a person (userId, or email when they have an account), your team (teamId) or an address with no account yet (email: they are invited to the project, and the course is theirs once they sign in with that address verified). Anyone who cannot open the project yet is let in as a viewer (a role they have is never lowered). dueAt: when it is due; recertMonths: how often it must be taken again (0, 6, 12 or 24), for this assignment. Assigning the same person again changes the due date. A manager of the project. @scope projects:write @idempotent */
+  /** Assign a course. Ask someone to take a project's course: a person (userId, or email when they have an account), your team (teamId) or an address with no account yet (email: they are invited to the project, and the course is theirs once they sign in with that address verified). Anyone who cannot open the project yet is let in as a viewer (a role they have is never lowered). dueAt: when it is due; recertMonths: how often it must be taken again (0, 6, 12 or 24), for this assignment. Assigning the same person again changes the due date. Assigned by email, the address gets one plain invite with a link to the course and a way to stop course emails (emailed says whether it went). A manager of the project. @scope projects:write @idempotent */
   function assign(input: {
     /** A project (a drive) or one of its folders. (1–64 characters) */
     projectId: string;
@@ -2054,6 +2054,8 @@ declare namespace slatebox.learn {
     invited: boolean;
     /** They were assigned already: the due date and recertMonths changed. */
     updated?: boolean;
+    /** Assigned by email: the address got one plain invite with a link to the course (one per course and address; never on a test server, to a K-12 school or student address, or to an address that stopped course emails). */
+    emailed?: boolean;
     [key: string]: unknown;
   }) & { mode: "save" }>;
 }

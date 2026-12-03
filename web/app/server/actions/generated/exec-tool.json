@@ -3170,7 +3170,7 @@
     {
       "name": "assign_course",
       "title": "Assign a course",
-      "description": "Assign a project's course to a person, your team or an email address, with a due date; lets them in as viewers when needed.\n\nAssign a course. Ask someone to take a project's course: a person (userId, or email when they have an account), your team (teamId) or an address with no account yet (email: they are invited to the project, and the course is theirs once they sign in with that address verified). Anyone who cannot open the project yet is let in as a viewer (a role they have is never lowered). dueAt: when it is due; recertMonths: how often it must be taken again (0, 6, 12 or 24), for this assignment. Assigning the same person again changes the due date. A manager of the project.",
+      "description": "Assign a project's course to a person, your team or an email address, with a due date; lets them in as viewers when needed.\n\nAssign a course. Ask someone to take a project's course: a person (userId, or email when they have an account), your team (teamId) or an address with no account yet (email: they are invited to the project, and the course is theirs once they sign in with that address verified). Anyone who cannot open the project yet is let in as a viewer (a role they have is never lowered). dueAt: when it is due; recertMonths: how often it must be taken again (0, 6, 12 or 24), for this assignment. Assigning the same person again changes the due date. Assigned by email, the address gets one plain invite with a link to the course and a way to stop course emails (emailed says whether it went). A manager of the project.",
       "inputSchema": {
         "type": "object",
         "properties": {

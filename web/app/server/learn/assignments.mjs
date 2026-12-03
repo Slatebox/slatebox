@@ -28,8 +28,10 @@ const escapeRegex = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
  *   collection     learnAssignments
  *   projectsCore   createProjectsCore (caller, withRole, share, stores.projectAccess, stores.users)
  *   now()
+ *   onAssigned({ who, drive, input, assignee, updated, dueAt }) → { emailed } | null   after an assignment is kept (the
+ *                  course email, server/learn/assignment-mail.mjs); never fails the assignment
  */
-export function createLearnAssignments({ collection, projectsCore, now = () => Date.now() }) {
+export function createLearnAssignments({ collection, projectsCore, onAssigned = null, now = () => Date.now() }) {
   if (!collection || !projectsCore) throw new Error('createLearnAssignments needs a collection and the projects core')
   // read when called: the projects core may be made after this (server/learn/meteor.js)
   const projectAccess = { findOne: (...args) => projectsCore.stores.projectAccess.findOne(...args) }
@@ -117,7 +119,13 @@ export function createLearnAssignments({ collection, projectsCore, now = () => D
       const fields = { projectId: drive._id, assignee, by: who.user._id, dueAt, recertMonths: input.recertMonths ?? null, updatedAt: at }
       if (had) await collection.updateOne({ _id }, { $set: fields })
       else await collection.insertOne({ _id, ...fields, createdAt: at })
-      return { assignment: view({ _id, ...fields, createdAt: had?.createdAt ?? at }), granted, invited: Boolean(assignee.email), updated: Boolean(had) }
+      let emailed = false
+      if (onAssigned && input.email !== undefined && input.email !== null) {
+        try {
+          emailed = Boolean((await onAssigned({ who, drive, input, assignee, updated: Boolean(had), dueAt }))?.emailed)
+        } catch { emailed = false }
+      }
+      return { assignment: view({ _id, ...fields, createdAt: had?.createdAt ?? at }), granted, invited: Boolean(assignee.email), updated: Boolean(had), emailed }
     },
 
     /** learn.unassign: a manager takes an assignment back (the access it gave stays: Share changes that). */

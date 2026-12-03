@@ -6,6 +6,7 @@
 import { Meteor } from 'meteor/meteor'
 import { Mongo } from 'meteor/mongo'
 import { Accounts } from 'meteor/accounts-base'
+import { Email } from 'meteor/email'
 import { Random } from 'meteor/random'
 import { LibraryEvents, LibraryItems, LibraryVersions, Organizations, Projects, Slates } from '../../imports/api/common/models'
 import { isCloudEdition } from '../../imports/api/common/edition.mjs'
@@ -22,6 +23,12 @@ import { createLearnProgress } from './progress.mjs'
 import { createCourses } from './courses.mjs'
 import { createCertificateStore, createCertificates, lastIssuedFrom } from './certificates.mjs'
 import { createLearnAssignments } from './assignments.mjs'
+import { classroomMailBlock, courseMailRoutes, createAssignmentMail, serverMailBlock } from './assignment-mail.mjs'
+import { accessIds } from '../projects/core.mjs'
+import { clientAddress } from '../actions/http.mjs'
+import { emailLogoUrl } from '../email/setup'
+import { authorNameOf } from '../common/slate-authors.mjs'
+import app from '../expressApp'
 import { createLearnReport } from './report.mjs'
 import { BUILD_FEATURE, createCourseBuilder } from './builder.mjs'
 import { createLearnSessions } from './sessions.mjs'
@@ -68,7 +75,49 @@ const projects = {
   share: (...args) => projectsCore.share(...args),
 }
 const teamIdsOf = async (userId) => activeMemberships(await Meteor.users.findOneAsync(userId, { fields: { orgId: 1, teams: 1 } })).map((m) => m.orgId)
-const assignments = createLearnAssignments({ collection: LearnAssignments.rawCollection(), projectsCore: projects })
+// The one email an assignment to an address sends (assignment-mail.mjs): its sends (kept a year: the stop link and the
+// limits read them) and the addresses that stopped course emails.
+export const LearnAssignmentMail = new Mongo.Collection('learnAssignmentMail')
+export const LearnMailOptOuts = new Mongo.Collection('learnMailOptOuts')
+const mailAvailable = () => Boolean(process.env.MAIL_URL || Meteor.settings.packages?.email?.service)
+const courseMail = createAssignmentMail({
+  sent: {
+    insert: (row) => LearnAssignmentMail.rawCollection().insertOne(row),
+    byToken: (hash) => LearnAssignmentMail.rawCollection().findOne({ _id: hash }),
+    count: (match, since) => LearnAssignmentMail.rawCollection().countDocuments({ ...match, ...(since ? { at: { $gte: new Date(since) } } : {}) }),
+  },
+  optOuts: {
+    has: async (hash) => Boolean(await LearnMailOptOuts.rawCollection().findOne({ _id: hash }, { projection: { _id: 1 } })),
+    add: (hash, { at, notMe }) => LearnMailOptOuts.rawCollection().updateOne({ _id: hash }, { $set: { at, ...(notMe && { notMe: true }) } }, { upsert: true }),
+  },
+  send: (mail) => Email.sendAsync({ from: Meteor.settings.mailFrom || 'no-reply@slatebox.com', ...mail }),
+  serverBlock: (email) => serverMailBlock({ settings: Meteor.settings, mailAvailable: mailAvailable(), email }),
+  async classroomBlock({ assigner, email }) {
+    // Admin › Education's allow and deny lists (Cloud); read when called, as the education module loads on its own
+    const lists = await import('../education/meteor').then((m) => m.domainLists()).catch(() => ({}))
+    return classroomMailBlock({ assigner, email, lists })
+  },
+  // This is not me: the course's pending assignment and project invitation for the address (never an account's grant)
+  async forget({ projectId, email }) {
+    await LearnAssignments.rawCollection().deleteMany({ projectId, 'assignee.email': email })
+    await projectsCore.stores.projectAccess.deleteOne({ _id: accessIds.invite(email, projectId), userId: null })
+  },
+  appOrigin: () => appOrigin(),
+  logoUrl: () => emailLogoUrl(),
+})
+const assignments = createLearnAssignments({
+  collection: LearnAssignments.rawCollection(),
+  projectsCore: projects,
+  async onAssigned({ who, drive, input, updated, dueAt }) {
+    const user = await Meteor.users.findOneAsync(who.user._id, { fields: { profile: 1, education: 1, isAnonymous: 1 } })
+    if (!user || user.isAnonymous) return { emailed: false }
+    return courseMail.afterAssign({ assigner: { _id: user._id, name: authorNameOf(user), education: user.education }, drive, email: input.email, dueAt, updated })
+  },
+})
+// The stop page a course email links to (no account): Stop course emails, or This is not me.
+const forwardedCount = Number.parseInt(process.env.HTTP_FORWARDED_COUNT, 10) || 0
+courseMailRoutes({ mail: () => courseMail, addressOf: (request) => clientAddress(request, forwardedCount) || 'unknown' })
+  .forEach((route) => app[route.method.toLowerCase()](route.path, route.handler))
 const certificateStore = createCertificateStore({ collection: LearnCertificates.rawCollection() })
 const certificates = Object.assign(createCertificates({
   store: certificateStore,
@@ -226,6 +275,10 @@ indexed(LearnAssignments.rawCollection().createIndex({ projectId: 1 }))
 indexed(LearnAssignments.rawCollection().createIndex({ 'assignee.userId': 1 }, { sparse: true }))
 indexed(LearnAssignments.rawCollection().createIndex({ 'assignee.email': 1 }, { sparse: true }))
 indexed(LearnAssignments.rawCollection().createIndex({ 'assignee.teamId': 1 }, { sparse: true }))
+// course emails: counted by who sent them and by address (the limits), gone after a year
+indexed(LearnAssignmentMail.rawCollection().createIndex({ by: 1, at: -1 }))
+indexed(LearnAssignmentMail.rawCollection().createIndex({ addressHash: 1, projectId: 1 }))
+indexed(LearnAssignmentMail.rawCollection().createIndex({ expireAt: 1 }, { expireAfterSeconds: 0 }))
 // suggestions are read by project (or, before one is made, by their author) and go after their purgeAt
 indexed(CourseSuggestions.rawCollection().createIndex({ driveId: 1, created: -1 }))
 indexed(CourseSuggestions.rawCollection().createIndex({ 'applied.driveId': 1 }, { sparse: true }))
