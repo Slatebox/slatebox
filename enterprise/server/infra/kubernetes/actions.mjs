@@ -18,6 +18,9 @@ export function kubernetesActions(service) {
   const run = (name) => async (principal, input) => ({ status: 200, body: await service()[name](principal, input) })
   const common = { toolset: 'connectors', mounts: { ddp: true } }
   const write = { ...common, kind: 'write', idempotency: 'optional', changesNoSlate: true, scope: 'slates:write', principals: ['person'] }
+  // No idempotency record for the answers that carry a secret (an install code, a reporter token):
+  // a stored answer would keep it on the server in plain text for a day, where only hashes belong.
+  const secretWrite = { ...write, idempotency: 'none' }
   return [
     defineAction({
       ...common,
@@ -32,7 +35,7 @@ export function kubernetesActions(service) {
       handler: run('list'),
     }),
     defineAction({
-      ...write,
+      ...secretWrite,
       id: 'infra.kubernetes.connect',
       title: 'Connect a Kubernetes cluster',
       description: 'Names a cluster and answers a one-line command (kubectl apply) that installs a small read-only reporter in it. The reporter reads names, workloads, services and routing (never Secrets, never ConfigMap contents) and sends them to Slatebox; Slatebox never connects in. The command works once, for 30 minutes. People only.',
@@ -42,7 +45,7 @@ export function kubernetesActions(service) {
       handler: run('connect'),
     }),
     defineAction({
-      ...write,
+      ...secretWrite,
       id: 'infra.kubernetes.installCommand',
       title: 'New install command',
       description: 'Another one-line install command for a connected cluster (the last one expired, or to install again). Installing again replaces the reporter\'s token. People only.',
@@ -52,7 +55,7 @@ export function kubernetesActions(service) {
       handler: run('installCommand'),
     }),
     defineAction({
-      ...write,
+      ...secretWrite,
       id: 'infra.kubernetes.helmToken',
       title: 'Reporter token for Helm',
       description: 'The reporter token for installing with the Helm chart instead of kubectl, shown this once. It replaces the earlier token. People only.',

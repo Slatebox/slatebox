@@ -419,6 +419,12 @@ test('actions: people connect and disconnect, agents may list, every write is au
       assert.deepEqual(action.principals, ['person'])
     }
   }
+  // an answer holding an install code or a reporter token is never kept in an idempotency record
+  for (const id of ['infra.kubernetes.connect', 'infra.kubernetes.installCommand', 'infra.kubernetes.helmToken']) {
+    const action = registry.list().find((a) => a.id === id)
+    assert.equal(action.idempotency, 'none', `${id} keeps no stored answer`)
+    assert.equal(action.replay, null)
+  }
   const service = createKubernetesService({ store: memoryStore(), origin: () => ORIGIN })
   await assert.rejects(service.connect({ kind: 'guest', userId: 'g1' }, { name: 'x' }), { code: 'sign_in' })
   const routes = []
