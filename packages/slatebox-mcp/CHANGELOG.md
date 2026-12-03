@@ -13,6 +13,16 @@ release's highlights.
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-03
+
+### Added
+
+- **learn:** one plain email when a course is assigned to an address ([8823fbc2](https://github.com/Slatebox/slatebox/commit/8823fbc26283ee07e74e67d128f9628f96f7f17b))
+- **lti:** LTI 1.3 tool provider - launch, JWKS, Dynamic Registration, Deep Linking, class lists, grades ([80723f03](https://github.com/Slatebox/slatebox/commit/80723f03a3c941d28118932a095c473c06e27545))
+- **classes:** classes and rosters on every surface; Clever and ClassLink apps ([362ff91a](https://github.com/Slatebox/slatebox/commit/362ff91a922ee53419ba7bdd009c555490fee1ec))
+- **classes:** no upsell for students, school-allowed Google/Microsoft sign-in, copy forward, read-only last term ([96671385](https://github.com/Slatebox/slatebox/commit/96671385d0d036bdc10f0995592b92ea150b452c))
+- **classes:** Clever dormant behind settings.roster.clever.enabled (default off) ([1435f41d](https://github.com/Slatebox/slatebox/commit/1435f41d29cdcc2efd2d9007578936d9235c1ae0))
+
 ## [0.11.0] - 2026-12-03
 
 No user-facing changes are recorded in Conventional Commits for this release.
@@ -398,7 +408,8 @@ First npm release of `slatebox-mcp`: read, add, update, delete, connect and arra
 authenticated Slatebox API (see 1.3.21 in the [app changelog](../../CHANGELOG.md)). It was published
 from history that predates the public repository, so it is not tagged here.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.11.0...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.12.0...HEAD
+[0.12.0]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.11.0...slatebox-mcp%400.12.0
 [0.11.0]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.10.1...slatebox-mcp%400.11.0
 [0.10.1]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.10.0...slatebox-mcp%400.10.1
 [0.10.0]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.9.0...slatebox-mcp%400.10.0
