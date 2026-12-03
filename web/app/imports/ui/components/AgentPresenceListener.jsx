@@ -29,6 +29,7 @@ import { activityLine, agentsOnRoster, pendingCount, withWaiting } from '../../a
 import EnterpriseSlot from '../common/EnterpriseSlot'
 import Hexagon from './AgentMark'
 import { expectOwnRuns } from '../../api/client/ownRuns.mjs'
+import { suggestionView } from '../../api/common/suggestion-view.mjs'
 
 // Whether this person may edit the slate (Canvas sets it): Keep, Discard, Undo and Pause show only then.
 export const agentControlsAtom = atom(false)
@@ -119,6 +120,19 @@ const decide = (shareId, input) => {
   const slate = input.decision === 'keep' ? keepers.get(shareId) : null
   return slate ? expectOwnRuns(slate, asked, (out) => (out?.kept?.length ? out.revision : null)) : asked
 }
+/** Keep or Discard from outside the canvas (the conversation's SuggestionChoice): the same decision as the frame's buttons. */
+export const decideSuggestions = decide
+
+// A suggestion a person's own ask just placed (Compare looks' "Use this one") is brought into view once its group is
+// drawn (suggestion-view.mjs): the conversation asks for it by action id, the listener of that slate moves the view.
+const wantedInView = new Map()
+const REVEAL_SUGGESTION = 'slatebox:reveal-suggestion'
+/** Bring this action's group into view on the slate's canvas, now or as soon as it is drawn. */
+export function revealSuggestion(shareId, actionId) {
+  if (!shareId || !actionId) return
+  wantedInView.set(shareId, actionId)
+  window.dispatchEvent(new CustomEvent(REVEAL_SUGGESTION, { detail: { shareId } }))
+}
 
 // Edit directly is offered to the person who brought the agent, and to the slate's owner (the server checks again).
 export const mayDirect = (controls, agentId) => Boolean(controls?.owner || (Array.isArray(controls?.mine) && controls.mine.includes(agentId)))
@@ -151,6 +165,31 @@ export default function AgentPresenceListener({ slate, canEdit = false }) {
   // The page holds the v1 facade; the engine's own slate (its svg.js canvas) is slate.v2.
   const engineOf = (s) => s?.v2 ?? s
   const said = (error) => setTold(error?.reason || error?.message || 'That did not work. Try again.')
+  // The view moves only for the suggestion asked for, once its group is drawn: as a conversation preview does
+  // (previewView), at once (no animation), so reduced motion is respected.
+  function revealWanted() {
+    const shareId = slate?.shareId
+    const actionId = wantedInView.get(shareId)
+    const engine = engineOf(slate)
+    if (!actionId || !ghosts.current || !engine?.canvas?.viewbox) return
+    const group = ghosts.current.groups().find((g) => g.actionId === actionId)
+    if (!group) return
+    wantedInView.delete(shareId)
+    const box = engine.canvas.viewbox()
+    const rect = engine.element?.getBoundingClientRect?.()
+    if (!box || !rect || !(rect.width > 0) || !(box.width > 0)) return
+    const next = suggestionView(group, { x: box.x, y: box.y, width: box.width, height: box.height, zoom: rect.width / box.width })
+    if (!next) return
+    engine.canvas.viewbox(next.x, next.y, next.width, next.height)
+    engine.frameViewChanged?.()
+  }
+  const revealRef = useRef(revealWanted)
+  revealRef.current = revealWanted
+  useEffect(() => {
+    const asked = (event) => { if (event.detail?.shareId === slate?.shareId) revealRef.current() }
+    window.addEventListener(REVEAL_SUGGESTION, asked)
+    return () => window.removeEventListener(REVEAL_SUGGESTION, asked)
+  }, [slate])
   useEffect(() => {
     const engine = engineOf(slate)
     if (!wantGhosts || typeof engine?.canvas?.group !== 'function') return undefined
@@ -175,6 +214,7 @@ export default function AgentPresenceListener({ slate, canEdit = false }) {
           toNode: compat.v1NodeToV2,
         })
         ghosts.current.set(latest.current.actions)
+        revealRef.current()
       })
       .catch((error) => console.warn('Suggestions on this slate could not be drawn.', error))
     return () => {
@@ -209,6 +249,7 @@ export default function AgentPresenceListener({ slate, canEdit = false }) {
   }, [slate, wantPointers])
   useEffect(() => {
     ghosts.current?.set(actions)
+    revealRef.current()
   }, [actions, canEdit])
   useEffect(() => {
     presence.current?.set(all)

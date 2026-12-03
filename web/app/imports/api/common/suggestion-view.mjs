@@ -1,0 +1,43 @@
+// A suggestion a person's own ask places on the slate (Compare looks' "Use this one", mode propose): brought into
+// view on the canvas, and kept or discarded from the conversation too (owner follow-up, 2026-12-03: G1 run 4's
+// harness, and likely people, missed Keep when the look landed off-screen and only the canvas pill led to it).
+// The panel's Keep and Discard are the canvas frame's Keep all and Discard all (suggestions.decide, one action), so
+// either place resolves both: each reads the same published action (agentSuggestions.forSlate). No DOM here.
+import { previewView } from './conversation-preview.mjs'
+
+/** The suggestion an infographics.create placed (its action id), or null when it saved instead. */
+export function placedActionId(result) {
+  if (result?.outcome !== 'suggested') return null
+  const id = Array.isArray(result.suggestions) ? result.suggestions[0]?.actionId : null
+  return typeof id === 'string' && id ? id : null
+}
+
+/** One drawn group's whole box (its frame, tag and Keep all / Discard all; slate units), or null. */
+export function groupBox(group) {
+  const boxes = [group?.frame, group?.tag, group?.all].filter((b) => b && [b.x, b.y, b.w, b.h].every(Number.isFinite))
+  if (!boxes.length) return null
+  const x = Math.min(...boxes.map((b) => b.x))
+  const y = Math.min(...boxes.map((b) => b.y))
+  return { x, y, width: Math.max(...boxes.map((b) => b.x + b.w)) - x, height: Math.max(...boxes.map((b) => b.y + b.h)) - y }
+}
+
+/**
+ * The view box that brings a drawn group into view (as a conversation preview is: previewView, readable, the
+ * person's zoom kept when it fits), or null when it is in view already. view: { x, y, width, height, zoom }.
+ */
+export function suggestionView(group, view) {
+  return previewView(groupBox(group), view)
+}
+
+/** Where one action stands, for the conversation: 'pending' (any item waits), 'kept', 'discarded', 'mixed', or null. */
+export function actionChoice(action) {
+  const items = Array.isArray(action?.items) ? action.items : []
+  if (!items.length) return null
+  if (items.some((item) => item.state === 'pending')) return 'pending'
+  const kept = items.some((item) => item.state === 'kept' || item.state === 'applied')
+  const dropped = items.some((item) => item.state === 'discarded' || item.state === 'refused' || item.state === 'undone')
+  return kept && dropped ? 'mixed' : kept ? 'kept' : dropped ? 'discarded' : null
+}
+
+/** The conversation's words once an action is decided (null while it waits or is gone). */
+export const CHOICE_WORDS = Object.freeze({ kept: 'Kept on the slate.', discarded: 'Discarded.', mixed: 'Partly kept on the slate.' })

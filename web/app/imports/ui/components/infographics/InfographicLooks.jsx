@@ -3,7 +3,8 @@
 // content, the page switch and the fact sheet, and "Use this one" places the look picked as a suggestion the person
 // keeps or discards (infographics.create with the plan and the look, mode propose: no agent asked again). The
 // conversation shows it only where infographics are turned on (infographics/flag.mjs).
-//   picker: the conversation preview's ({ planId, shareId, frame, content, looks }); onUsed(index): after it is placed
+//   picker: the conversation preview's ({ planId, shareId, frame, content, looks }); onUsed(index, result): after it is
+//   placed (result: infographics.create's answer, whose suggestion the conversation offers to keep or discard)
 import React, { useMemo, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
 import Button from '@mui/material/Button'
@@ -31,9 +32,9 @@ export default function InfographicLooks({ picker, onUsed, disabled = false }) {
     setBusy(true)
     setError('')
     try {
-      await Meteor.callAsync('infographics.create', input)
+      const placed = await Meteor.callAsync('infographics.create', input)
       setOpen(false)
-      onUsed?.(index)
+      onUsed?.(index, placed)
     } catch (e) {
       setError(e.reason || e.message || 'That look could not be placed.')
     } finally {

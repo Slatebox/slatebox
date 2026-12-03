@@ -379,7 +379,7 @@ test('C: Compare looks draws each look from the plan\'s content; Use this one pl
   assert.equal(useLookInput(picker, 5), null)
   assert.equal(withApproved(CONTENT, ['f3']).facts[2].approved, true)
   assert.equal(withApproved(CONTENT, ['f1']).facts[0].approved, undefined, 'only an unsourced number takes a yes')
-  assert.equal(usedLookWords(1), 'Placed look B on the slate as a suggestion. Keep or discard it there.')
+  assert.equal(usedLookWords(1), 'Placed look B on the slate as a suggestion. Keep or discard it here or on the slate.')
 })
 
 test('C: the picker is mounted: the conversation\'s preview shows Compare looks only where infographics are on; each look says Use this one', () => {

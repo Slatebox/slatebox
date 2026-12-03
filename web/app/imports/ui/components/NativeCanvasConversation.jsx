@@ -18,7 +18,9 @@ import {previewAsksForCards,previewHeading,previewKeepSentence,previewSaidLine} 
 import {useAtom,useAtomValue,useSetAtom} from 'jotai'
 import {agentStarterRun,askableAgentsAtom,feedbackOpenAtom,importDiagramDialog,openChatWithAtom} from '../jotai/atoms'
 import {agentChatReply,agentErrorReply,agentOfTurn,mentionItems,routeMessage,sameAgentName} from '../../api/common/agent-mention.mjs'
-import {inviteAvailableAtom,inviteRequestAtom,openAgentAtom} from './AgentPresenceListener'
+import {inviteAvailableAtom,inviteRequestAtom,openAgentAtom,revealSuggestion} from './AgentPresenceListener'
+import SuggestionChoice from './SuggestionChoice'
+import {placedActionId} from '../../api/common/suggestion-view.mjs'
 import {enterpriseState} from '../../api/common/edition.mjs'
 import {ANSWER,previewAnswer,replyAnswer} from '../../api/common/voice-answers.mjs'
 import RecipeCardSlot from './recipes/RecipeCardSlot'
@@ -108,7 +110,7 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
     try {
       const rows = JSON.parse(localStorage.getItem(historyKey) || '[]')
       return Array.isArray(rows) ? rows.filter(turn => typeof turn?.message === 'string' && typeof turn?.reply === 'string')
-        .map(({id,message,reply,attach,agent,failed,added}) => ({id,message,reply,...(agentOfTurn(agent) && addedOf(added) && {added:addedOf(added)}),...(attach?.type==='catalog' && Array.isArray(attach.entries) && {attach:{type:'catalog',entries:attach.entries.filter(e=>typeof e==='string').slice(0,10)}}),...(attach?.type==='feedback' && typeof attach.draft?.text==='string' && {attach:{type:'feedback',draft:{text:attach.draft.text.slice(0,4000),kind:FEEDBACK_KINDS.includes(attach.draft.kind) ? attach.draft.kind : null}}}),...(agentOfTurn(agent) && {agent:agentOfTurn(agent)}),...(failed===true && {failed:true})})).slice(-6) : []
+        .map(({id,message,reply,attach,agent,failed,added,suggestion}) => ({id,message,reply,...(typeof suggestion?.actionId==='string' && suggestion.actionId && {suggestion:{actionId:suggestion.actionId}}),...(agentOfTurn(agent) && addedOf(added) && {added:addedOf(added)}),...(attach?.type==='catalog' && Array.isArray(attach.entries) && {attach:{type:'catalog',entries:attach.entries.filter(e=>typeof e==='string').slice(0,10)}}),...(attach?.type==='feedback' && typeof attach.draft?.text==='string' && {attach:{type:'feedback',draft:{text:attach.draft.text.slice(0,4000),kind:FEEDBACK_KINDS.includes(attach.draft.kind) ? attach.draft.kind : null}}}),...(agentOfTurn(agent) && {agent:agentOfTurn(agent)}),...(failed===true && {failed:true})})).slice(-6) : []
     } catch {return []}
   })
   const brief=board.options?.creationBrief
@@ -485,6 +487,7 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
               <Button size="small" variant="contained" data-hint-ask={turn.hint.name} disabled={Boolean(busy)} onClick={()=>ask(turn.message,{to:turn.hint.agentId,replace:turn.id})}>Ask @{turn.hint.name}</Button>
               <Button size="small" disabled={Boolean(busy)} onClick={()=>ask(turn.message,{to:'slatebox',replace:turn.id})}>Ask Slatebox anyway</Button>
             </Box>
+            : turn.suggestion ? <SuggestionChoice shareId={shareId} actionId={turn.suggestion.actionId} />
             : turn.next?.kind==='pay' ? <PayNotice refusal={turn.next.refusal} from="draft" retry={() => ask(turn.message,{replace:turn.id})} inline ownKey />
             : turn.next?.kind==='signIn' || turn.next?.kind==='chip' ? <Button size="small" data-turn-next={turn.next.kind} onClick={()=>openChip(turn.next.agentId)}>{turn.next.kind==='signIn' ? 'Sign in again' : 'Open its details'}</Button>
             : turn.next?.kind==='retry' ? <Box sx={{display:'flex',flexWrap:'wrap',gap:.5}}>
@@ -530,7 +533,12 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
       {/* What fitting the infographic on one page left out, never silently (fit.mjs). */}
       {draft.picker && infographicsHere() && !stale && leftOutLine(draft.picker) && <Typography variant="body2" role="note" data-left-out="">{leftOutLine(draft.picker)}</Typography>}
       {draft.picker && infographicsHere() && !stale && <Suspense fallback={null}><Box sx={{mt:1}}>
-        <InfographicLooks picker={draft.picker} disabled={Boolean(busy)} onUsed={index=>{remember({id:draft.id,message:draft.message,reply:usedLookWords(index)});discard()}} />
+        <InfographicLooks picker={draft.picker} disabled={Boolean(busy)} onUsed={(index,placed)=>{
+          // the look placed as a suggestion: Keep and Discard here too, and the canvas brings it into view (suggestion-view.mjs)
+          const actionId=placedActionId(placed)
+          remember({id:draft.id,message:draft.message,reply:usedLookWords(index,{suggested:Boolean(actionId)}),...(actionId && {suggestion:{actionId}})})
+          if(actionId) revealSuggestion(shareId,actionId)
+          discard()}} />
       </Box></Suspense>}
       </Box></ChatTurn>
     </Box>}

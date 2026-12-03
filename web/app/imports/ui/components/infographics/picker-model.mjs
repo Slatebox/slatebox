@@ -159,5 +159,7 @@ export function useLookInput(picker, index, { frame, approve = [] } = {}) {
   return { planId: picker.planId, variant: look.variantId, shareId: picker.shareId, ...(frame && { frame }), ...(approve.length && { approve: [...new Set(approve)] }), mode: 'propose' }
 }
 
-/** What the conversation says once a look is placed. */
-export const usedLookWords = (index) => `Placed look ${letterOf(index)} on the slate as a suggestion. Keep or discard it there.`
+/** What the conversation says once a look is placed: a suggestion it offers Keep and Discard for (SuggestionChoice), or saved. */
+export const usedLookWords = (index, { suggested = true } = {}) => suggested
+  ? `Placed look ${letterOf(index)} on the slate as a suggestion. Keep or discard it here or on the slate.`
+  : `Placed look ${letterOf(index)} on the slate.`
