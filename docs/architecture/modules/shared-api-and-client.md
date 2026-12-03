@@ -13,10 +13,11 @@ Contains shared client-side API helpers, common data definitions and security an
 ```mermaid
 flowchart LR
   subgraph ga_snuuxnnphijt["Shared API and Client"]
-    ga_65eirssqxsim["Shared Data Definitions<br>Common data definitions shared across app"]
-    ga_dahqy45yqhlg["Client API Helpers<br>Client-side API helpers for frontend calls"]
-    ga_jmnonce5pwpv("Security<br>Security utilities shared across app")
-    ga_y7xiikrvnr6h["Vendor icons<br>Vendor icon utilities and definitions"]
+    ga_65eirssqxsim["Shared Data Definitions<br>Common data definitions used app-wide"]
+    ga_dahqy45yqhlg["Client API Helpers<br>Client-side API helpers and status…"]
+    ga_jmnonce5pwpv("Security<br>Security panel utilities used app-wide")
+    ga_l3cynyetfsbj("Infographics<br>Infographic compilation and model…")
+    ga_y7xiikrvnr6h["Vendor icons<br>Vendor icon definitions, including GitHub"]
   end
   ga_dahqy45yqhlg -->|"uses"| ga_65eirssqxsim
 ```

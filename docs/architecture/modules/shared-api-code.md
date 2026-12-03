@@ -13,14 +13,16 @@ Provides shared API models, security views, and vendor icons used across the app
 ```mermaid
 flowchart LR
   subgraph ga_kj56getsdg75["Shared API Code"]
-    ga_4lsv3a4i6yjm["Shared API models<br>Shared agent and AI collections"]
-    ga_4m6aodg7bli6["Security<br>Security model, sources, templates, views"]
-    ga_e24qvwjqw246("Business membership<br>Business membership definitions")
-    ga_js5w5vdeue2e["Billing<br>Pay routes and top-up handling"]
-    ga_sxs4zhbxs6zy("Library slates<br>Templates for planning, meetings, tracking")
-    ga_u5hiadr4ilji["Vendor icons<br>Vendor icon manifest, legend, services"]
-    ga_yaenlm5mrcay("Pro catalog<br>Pro plan catalog definitions")
+    ga_4lsv3a4i6yjm["Shared API Models<br>Shared agent and AI collections"]
+    ga_4m6aodg7bli6["Security<br>Security models templates and views"]
+    ga_e24qvwjqw246("Business Membership<br>Business membership management logic")
+    ga_js5w5vdeue2e["Billing<br>Payment routes and top-up handling"]
+    ga_mpmxkfzptlhh("Infographics<br>Chart and diagram component definitions")
+    ga_sxs4zhbxs6zy("Library Slates<br>Library slate decision and planning logic")
+    ga_u5hiadr4ilji["Vendor Icons<br>Vendor icon manifests and services"]
+    ga_yaenlm5mrcay("Pro Catalog<br>Professional plan catalog definitions")
   end
   ga_4lsv3a4i6yjm -->|"uses"| ga_e24qvwjqw246
+  ga_4lsv3a4i6yjm -->|"uses"| ga_mpmxkfzptlhh
   ga_4lsv3a4i6yjm -->|"uses"| ga_u5hiadr4ilji
 ```

@@ -17,7 +17,7 @@ flowchart LR
     ga_5ae54xmkw7ye["Enterprise Platform and Integrations<br>12 modules ›"]
     ga_dfz526xkxquy["Live Voice and Metering"]
     ga_etlczwefh77u("Boards Library and Content<br>7 modules ›")
-    ga_hwfpbortj3dw[/"Shared API Code<br>7 modules ›"/]
+    ga_hwfpbortj3dw[/"Shared API Code<br>8 modules ›"/]
     ga_intxbbb2poqb["AI Agents and Control"]
     ga_oqp5c77knq3y["Recipes and Templates"]
     ga_rlcfioert2a4["Audit Security and Licensing<br>5 modules ›"]

@@ -1,29 +1,19 @@
-%% slatebox:eaa86e65f1 rev:2 hash:fe798f791c1f6058
+%% slatebox:eaa86e65f1 rev:26 hash:88dc49500faa833a
 flowchart LR
-  subgraph ga_53ynn4ypeisi[" "]
-    ga_6jb6ffnq43nd["Modules: Enterprise Platform and Integrations"]
-    ga_6n7av7y7zmqf["System context: Slatebox ›"]
-    ga_7qi2wow6xl4l["Icons from Noun Project (public domain): Cloud by Khulqi Rosyid, Package by zahrotul fuadah, Server by YOSHA, hierarchy by Stephen Copinger, website by Selot Lo."]
-    ga_anwv7nj4frzp["2 smaller folders are shown together as one box."]
-    ga_eraiw43ak3b5["Not drawn: more imports between these folders."]
-    ga_ishftbkfeffv["As of Slatebox/slatebox @ 9dffae5"]
-    ga_lah3nxml4m5r["Enterprise Platform and Integrations: Provides enterprise server features and connects external tools like Slack, GitHub, Google, and Linear. Each box is one area of its code, with what it holds, and links to its folder on GitHub."]
-    ga_qzd4nyyqt3cm["Containers: Slatebox ›"]
-    ga_wkv3fycacrm2["Up: Components: App server ›"]
-  end
+  ga_53ynn4ypeisi["Modules: Enterprise Platform and Integrations<br>As of Slatebox/slatebox @ f362231<br>Enterprise Platform and Integrations: Provides enterprise server features and connects external tools like Slack, GitHub, Google, and Linear. Each box is one area of its code, with what it holds, and links to its folder on GitHub.<br>2 smaller folders are shown together as one box.<br>Not drawn: more imports between these folders.<br>Icons from Noun Project (public domain): Cloud by Khulqi Rosyid, Package by zahrotul fuadah, Server by YOSHA, hierarchy by Stephen Copinger, website by Selot Lo.<br>Up: Components: App server ›"]
   subgraph ga_lxqgine7viu7["Enterprise Platform and Integrations"]
-    ga_52gmgo3wy44o["Synced cards<br>Synced cards and boards management"]
+    ga_52gmgo3wy44o["Synced cards<br>Syncs cards across boards"]
     ga_56udjhxsb4rr["Google<br>Google Workspace integration and docs"]
     ga_5l4hhv5niycz["+2 more folders"]
-    ga_5lxzkhddw7zo["Integration Recipes<br>Installable recipes across external…"]
-    ga_few7vgoff4ep["Miro<br>Miro integration actions"]
-    ga_g3udpksavtjx["Enterprise Server Core<br>Core enterprise server features and settings"]
-    ga_msyzgh3t2u5c["Shared code<br>Shared utilities policies and vocabulary"]
-    ga_nng6f6lwnpc4["Linear<br>Linear integration actions"]
-    ga_npoknquhkb2r("Connect hub<br>Broker grants installs and limits")
-    ga_swd4o7l2bbng["Slack<br>Slack integration routes and verification"]
-    ga_yogoggn7pixt["Connect Broker Client<br>Broker client refresh and routes"]
-    ga_zckshrtp3wjw("Evidence<br>Compliance evidence integrations and actions")
+    ga_5lxzkhddw7zo["Recipes<br>Installable recipes for connected tools"]
+    ga_few7vgoff4ep["Miro<br>Miro integration and actions"]
+    ga_g3udpksavtjx["Enterprise Integrations<br>Manages connectors, credentials, and…"]
+    ga_msyzgh3t2u5c["Shared code<br>Shared helpers across enterprise features"]
+    ga_nng6f6lwnpc4["Linear<br>Linear integration and actions"]
+    ga_npoknquhkb2r("Connect hub<br>Brokers connection installs and grants")
+    ga_swd4o7l2bbng["Slack<br>Slack integration and message routes"]
+    ga_yogoggn7pixt["Connect client<br>Broker client, refresh, and routes"]
+    ga_zckshrtp3wjw("Evidence<br>Compliance evidence provider integrations")
   end
   ga_52gmgo3wy44o -->|"uses"| ga_5lxzkhddw7zo
   ga_56udjhxsb4rr <-->|"reads and writes / uses"| ga_g3udpksavtjx
@@ -38,19 +28,15 @@ flowchart LR
   ga_g3udpksavtjx -->|"uses"| ga_zckshrtp3wjw
   ga_npoknquhkb2r -->|"reads and writes"| ga_g3udpksavtjx
   click ga_52gmgo3wy44o "https://github.com/Slatebox/slatebox/tree/main/enterprise/server/synced-cards" _blank
+  click ga_53ynn4ypeisi "https://app.slatebox.com/canvas/376a4b7f2e" _blank
   click ga_56udjhxsb4rr "https://github.com/Slatebox/slatebox/tree/main/enterprise/server/google" _blank
   click ga_5l4hhv5niycz "https://github.com/Slatebox/slatebox/tree/main/enterprise" _blank
   click ga_5lxzkhddw7zo "https://github.com/Slatebox/slatebox/tree/main/enterprise/server/recipes" _blank
-  click ga_6n7av7y7zmqf "https://app.slatebox.com/canvas/37dca0bc1c" _blank
-  click ga_7qi2wow6xl4l "https://thenounproject.com" _blank
   click ga_few7vgoff4ep "https://github.com/Slatebox/slatebox/tree/main/enterprise/server/miro" _blank
   click ga_g3udpksavtjx "https://github.com/Slatebox/slatebox/tree/main/enterprise/server" _blank
-  click ga_ishftbkfeffv "https://github.com/Slatebox/slatebox/commit/9dffae51d8b33f73031b84838d6b7cc839b1e0ec" _blank
   click ga_msyzgh3t2u5c "https://github.com/Slatebox/slatebox/tree/main/enterprise/common" _blank
   click ga_nng6f6lwnpc4 "https://github.com/Slatebox/slatebox/tree/main/enterprise/server/linear" _blank
   click ga_npoknquhkb2r "https://github.com/Slatebox/slatebox/tree/main/enterprise/server/connect-hub" _blank
-  click ga_qzd4nyyqt3cm "https://app.slatebox.com/canvas/04a0a3993e" _blank
   click ga_swd4o7l2bbng "https://github.com/Slatebox/slatebox/tree/main/enterprise/server/slack" _blank
-  click ga_wkv3fycacrm2 "https://app.slatebox.com/canvas/376a4b7f2e" _blank
   click ga_yogoggn7pixt "https://github.com/Slatebox/slatebox/tree/main/enterprise/server/connect" _blank
   click ga_zckshrtp3wjw "https://github.com/Slatebox/slatebox/tree/main/enterprise/server/evidence" _blank

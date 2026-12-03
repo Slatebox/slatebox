@@ -16,7 +16,7 @@ flowchart LR
   ga_dt4nsc42i5oy["Work tools"]
   ga_j3j2qfd6trlp["Stripe"]
   subgraph ga_nimkdlxuwktn["Browser app [Meteor client]"]
-    ga_2phce4lcsqt6[/"Shared API and Client<br>4 modules ›"/]
+    ga_2phce4lcsqt6[/"Shared API and Client<br>5 modules ›"/]
     ga_34t4iuny4cop["Billing and Plans<br>4 modules ›"]
     ga_5dwn6bsryfd4["Enterprise and Admin"]
     ga_5snj3gk4rruq["Recipes and Library"]
@@ -32,10 +32,8 @@ flowchart LR
   ga_34t4iuny4cop -->|"charges and meters [HTTPS]"| ga_j3j2qfd6trlp
   ga_5dwn6bsryfd4 -->|"uses"| ga_2phce4lcsqt6
   ga_5dwn6bsryfd4 -->|"uses"| ga_n2gnetnukxdz
-  ga_7raef7lcg7iv -->|"uses"| ga_2phce4lcsqt6
   ga_mvnidxlryrw3 -->|"uses"| ga_2phce4lcsqt6
   ga_n2gnetnukxdz -->|"uses"| ga_2phce4lcsqt6
-  ga_n2gnetnukxdz -->|"uses"| ga_7raef7lcg7iv
   ga_n2gnetnukxdz <-->|"uses"| ga_mvnidxlryrw3
   ga_n2gnetnukxdz <-->|"uses"| ga_nex727uwxzvl
   ga_n2gnetnukxdz -->|"reads code [HTTPS]"| ga_sdgyot4mqbhf

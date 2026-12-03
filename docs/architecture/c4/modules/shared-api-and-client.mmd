@@ -1,27 +1,17 @@
-%% slatebox:83e4f3037c rev:2 hash:c8eea11e5d4894f2
+%% slatebox:83e4f3037c rev:26 hash:c404be1eb7089e35
 flowchart LR
-  subgraph ga_53ynn4ypeisi[" "]
-    ga_6jb6ffnq43nd["Modules: Shared API and Client"]
-    ga_6n7av7y7zmqf["System context: Slatebox ›"]
-    ga_7qi2wow6xl4l["Icons from Noun Project (public domain): Cloud by Khulqi Rosyid, Server by YOSHA, hierarchy by Stephen Copinger."]
-    ga_ishftbkfeffv["As of Slatebox/slatebox @ 9dffae5"]
-    ga_lah3nxml4m5r["Shared API and Client: Contains shared client-side API helpers, common data definitions and security and vendor-icon utilities used across the app. Each box is one area of its code, with what it holds, and links to its folder on GitHub."]
-    ga_qzd4nyyqt3cm["Containers: Slatebox ›"]
-    ga_wkv3fycacrm2["Up: Components: Browser app ›"]
-  end
+  ga_53ynn4ypeisi["Modules: Shared API and Client<br>As of Slatebox/slatebox @ f362231<br>Shared API and Client: Contains shared client-side API helpers, common data definitions and security and vendor-icon utilities used across the app. Each box is one area of its code, with what it holds, and links to its folder on GitHub.<br>Icons from Noun Project (public domain): Cloud by Khulqi Rosyid, Server by YOSHA, hierarchy by Stephen Copinger.<br>Up: Components: Browser app ›"]
   subgraph ga_snuuxnnphijt["Shared API and Client"]
-    ga_65eirssqxsim["Shared Data Definitions<br>Common data definitions shared across app"]
-    ga_dahqy45yqhlg["Client API Helpers<br>Client-side API helpers for frontend calls"]
-    ga_jmnonce5pwpv("Security<br>Security utilities shared across app")
-    ga_y7xiikrvnr6h["Vendor icons<br>Vendor icon utilities and definitions"]
+    ga_65eirssqxsim["Shared Data Definitions<br>Common data definitions used app-wide"]
+    ga_dahqy45yqhlg["Client API Helpers<br>Client-side API helpers and status…"]
+    ga_jmnonce5pwpv("Security<br>Security panel utilities used app-wide")
+    ga_l3cynyetfsbj("Infographics<br>Infographic compilation and model…")
+    ga_y7xiikrvnr6h["Vendor icons<br>Vendor icon definitions, including GitHub"]
   end
   ga_dahqy45yqhlg -->|"uses"| ga_65eirssqxsim
+  click ga_53ynn4ypeisi "https://app.slatebox.com/canvas/c4a1159282" _blank
   click ga_65eirssqxsim "https://github.com/Slatebox/slatebox/tree/main/web/app/imports/api/common" _blank
-  click ga_6n7av7y7zmqf "https://app.slatebox.com/canvas/37dca0bc1c" _blank
-  click ga_7qi2wow6xl4l "https://thenounproject.com" _blank
   click ga_dahqy45yqhlg "https://github.com/Slatebox/slatebox/tree/main/web/app/imports/api/client" _blank
-  click ga_ishftbkfeffv "https://github.com/Slatebox/slatebox/commit/9dffae51d8b33f73031b84838d6b7cc839b1e0ec" _blank
   click ga_jmnonce5pwpv "https://github.com/Slatebox/slatebox/tree/main/web/app/imports/api/common/security" _blank
-  click ga_qzd4nyyqt3cm "https://app.slatebox.com/canvas/04a0a3993e" _blank
-  click ga_wkv3fycacrm2 "https://app.slatebox.com/canvas/c4a1159282" _blank
+  click ga_l3cynyetfsbj "https://github.com/Slatebox/slatebox/tree/main/web/app/imports/api/common/infographics" _blank
   click ga_y7xiikrvnr6h "https://github.com/Slatebox/slatebox/tree/main/web/app/imports/api/common/vendor-icons" _blank
