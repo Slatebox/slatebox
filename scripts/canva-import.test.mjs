@@ -120,7 +120,7 @@ test('Canva\'s answers are read in their own shapes: designs, formats, export li
   const found = designsOf({ data: { results: [
     { id: 'DAF_EXAMPLE1', title: 'Q1 Marketing Presentation', url: 'https://www.canva.com/d/EXAMPLE1', thumbnail: { url: 'https://document-export.canva.com/t1' } },
     { id: 'not-a-design', title: 'x' },
-    { id: 'DAF_EXAMPLE2', title: 'Event\u0000 Poster', url: 'https://evil.example/x' },
+    { id: 'DAF_EXAMPLE2', title: 'Event\u0000 Poster', url: 'https://evil.example/x', thumbnail: { url: 'https://evil.example/pixel.png' } },
   ], continuation: 'NEXT' } })
   assert.deepEqual(found, { designs: [
     { id: 'DAF_EXAMPLE1', title: 'Q1 Marketing Presentation', url: 'https://www.canva.com/d/EXAMPLE1', thumbnail: 'https://document-export.canva.com/t1' },

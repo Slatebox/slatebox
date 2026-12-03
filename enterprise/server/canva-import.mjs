@@ -82,8 +82,9 @@ export function designsOf(answer) {
     const id = typeof item?.id === 'string' && DESIGN_ID.test(item.id) ? item.id : null
     if (!id || designs.some((d) => d.id === id)) continue
     const url = https(item.url) || https(item.urls?.view_url) || https(item.urls?.edit_url)
+    // Shown as a picture in the persons browser: only from Canvas own hosts (no tracking pixel from elsewhere).
     const thumbnail = https(item.thumbnail?.url)
-    designs.push({ id, title: clip(item.title || item.name, 200) || 'Untitled design', ...(url && canvaHost(url) && { url }), ...(thumbnail && { thumbnail }) })
+    designs.push({ id, title: clip(item.title || item.name, 200) || 'Untitled design', ...(url && canvaHost(url) && { url }), ...(thumbnail && canvaHost(thumbnail) && { thumbnail }) })
     if (designs.length >= CANVA_IMPORT_LIMITS.designs) break
   }
   const continuation = typeof json?.continuation === 'string' && json.continuation.length <= 2000 ? json.continuation : null

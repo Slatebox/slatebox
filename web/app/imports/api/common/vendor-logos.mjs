@@ -109,6 +109,7 @@ export const MONOGRAMS = Object.freeze({
   microsoft365: Object.freeze({ title: 'Microsoft 365', reason: MICROSOFT, ask: 'https://www.microsoft.com/en-us/legal/intellectualproperty/trademarks' }),
   microsoftlearn: Object.freeze({ title: 'Microsoft Learn', reason: MICROSOFT }),
   visio: Object.freeze({ title: 'Visio', reason: MICROSOFT }),
+  powerpoint: Object.freeze({ title: 'PowerPoint', reason: MICROSOFT }),
   adobefirefly: Object.freeze({ title: 'Adobe Firefly', reason: 'Adobe allows its marks only with its written permission (adobe.com/legal/permissions/trademarks.html).', ask: 'https://www.adobe.com/legal/permissions/trademarks.html' }),
   salesforce: Object.freeze({ title: 'Salesforce', reason: 'Not in Simple Icons; Salesforce\'s logo files sit behind a download portal with its own terms (brand.salesforce.com).', ask: 'https://brand.salesforce.com/' }),
   gmail: Object.freeze({ title: 'Gmail', reason: GOOGLE, ask: 'https://about.google/brand-resource-center/' }),
