@@ -5318,6 +5318,18 @@ interface CanvasPlan {
       fontSize?: number;
       textXAlign?: "left" | "middle" | "right";
       textYAlign?: "top" | "middle" | "bottom";
+      textOffset?: {
+        x: number;
+        y: number;
+      };
+      /** (at most 50 items) */
+      textLines?: Array<{
+        /** (1 to 500) */
+        fontSize?: number;
+        /** (at most 64 characters) */
+        color?: string;
+        weight?: "normal" | "bold";
+      } | null>;
       animation?: "mystery" | "fadeSlideUp" | "fadeSlideDown" | "bumpUpIn" | "bumpDownIn" | "impactSlide" | "powerSmash" | "torqueWarp" | "unroll" | "smoke" | "fractured" | "flux" | "springy" | "breathe" | "pulse" | "rotate" | null;
       /** (0 to 1) */
       textOpacity?: number;
@@ -5449,6 +5461,19 @@ interface CanvasPlan {
       textXAlign?: "left" | "middle" | "right";
       /** Vertical text alignment. */
       textYAlign?: "top" | "middle" | "bottom";
+      /** Moves the words from where their alignment puts them, in canvas units: {x: 0, y: 24} lowers them 24 (room for an icon above centred words). {x: 0, y: 0} for none. */
+      textOffset?: {
+        x: number;
+        y: number;
+      };
+      /** A style per paragraph of the words (the text split at line breaks), in order: null keeps the note's own, or {fontSize, color, weight} (a title above smaller lines in one note). An empty list styles every paragraph alike. (at most 50 items) */
+      textLines?: Array<{
+        /** (1 to 500) */
+        fontSize?: number;
+        /** (at most 64 characters) */
+        color?: string;
+        weight?: "normal" | "bold";
+      } | null>;
       /** An entrance or looping animation, or null for none. */
       animation?: "mystery" | "fadeSlideUp" | "fadeSlideDown" | "bumpUpIn" | "bumpDownIn" | "impactSlide" | "powerSmash" | "torqueWarp" | "unroll" | "smoke" | "fractured" | "flux" | "springy" | "breathe" | "pulse" | "rotate" | null;
       /** Text opacity from 0 to 1. (0 to 1) */
@@ -5713,6 +5738,10 @@ interface SlateRead {
     textXAlign?: unknown;
     /** Vertical text alignment. */
     textYAlign?: unknown;
+    /** Moves the words from where their alignment puts them, in canvas units: {x: 0, y: 24} lowers them 24 (room for an icon above centred words). {x: 0, y: 0} for none. */
+    textOffset?: unknown;
+    /** A style per paragraph of the words (the text split at line breaks), in order: null keeps the note's own, or {fontSize, color, weight} (a title above smaller lines in one note). An empty list styles every paragraph alike. */
+    textLines?: unknown;
     /** An entrance or looping animation, or null for none. */
     animation?: unknown;
     /** Text opacity from 0 to 1. */

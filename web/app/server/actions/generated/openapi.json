@@ -34839,6 +34839,51 @@
                         "bottom"
                       ]
                     },
+                    "textOffset": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "x",
+                        "y"
+                      ],
+                      "properties": {
+                        "x": {
+                          "type": "number"
+                        },
+                        "y": {
+                          "type": "number"
+                        }
+                      }
+                    },
+                    "textLines": {
+                      "type": "array",
+                      "maxItems": 50,
+                      "items": {
+                        "type": [
+                          "object",
+                          "null"
+                        ],
+                        "additionalProperties": false,
+                        "properties": {
+                          "fontSize": {
+                            "type": "number",
+                            "minimum": 1,
+                            "maximum": 500
+                          },
+                          "color": {
+                            "type": "string",
+                            "maxLength": 64
+                          },
+                          "weight": {
+                            "type": "string",
+                            "enum": [
+                              "normal",
+                              "bold"
+                            ]
+                          }
+                        }
+                      }
+                    },
                     "animation": {
                       "type": [
                         "string",
@@ -35417,6 +35462,53 @@
                         "bottom"
                       ],
                       "description": "Vertical text alignment."
+                    },
+                    "textOffset": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "x",
+                        "y"
+                      ],
+                      "properties": {
+                        "x": {
+                          "type": "number"
+                        },
+                        "y": {
+                          "type": "number"
+                        }
+                      },
+                      "description": "Moves the words from where their alignment puts them, in canvas units: {x: 0, y: 24} lowers them 24 (room for an icon above centred words). {x: 0, y: 0} for none."
+                    },
+                    "textLines": {
+                      "type": "array",
+                      "maxItems": 50,
+                      "items": {
+                        "type": [
+                          "object",
+                          "null"
+                        ],
+                        "additionalProperties": false,
+                        "properties": {
+                          "fontSize": {
+                            "type": "number",
+                            "minimum": 1,
+                            "maximum": 500
+                          },
+                          "color": {
+                            "type": "string",
+                            "maxLength": 64
+                          },
+                          "weight": {
+                            "type": "string",
+                            "enum": [
+                              "normal",
+                              "bold"
+                            ]
+                          }
+                        }
+                      },
+                      "description": "A style per paragraph of the words (the text split at line breaks), in order: null keeps the note's own, or {fontSize, color, weight} (a title above smaller lines in one note). An empty list styles every paragraph alike."
                     },
                     "animation": {
                       "type": [
@@ -41196,6 +41288,12 @@
                 },
                 "textYAlign": {
                   "description": "Vertical text alignment."
+                },
+                "textOffset": {
+                  "description": "Moves the words from where their alignment puts them, in canvas units: {x: 0, y: 24} lowers them 24 (room for an icon above centred words). {x: 0, y: 0} for none."
+                },
+                "textLines": {
+                  "description": "A style per paragraph of the words (the text split at line breaks), in order: null keeps the note's own, or {fontSize, color, weight} (a title above smaller lines in one note). An empty list styles every paragraph alike."
                 },
                 "animation": {
                   "description": "An entrance or looping animation, or null for none."

@@ -123,6 +123,8 @@ test("open-slate: every key a write accepts reads back equal through the route",
     textOpacity: 0.4, link: "https://example.com/c", effect: lists.effects[0], groupId: "g2",
     // retire-custom-behavior: what the retired dialog kept, now set by chat and exec.
     templateCategory: "Costs", hiddenControls: ["color", "ask"],
+    // canvas polish (2026-12-02): words moved from their alignment, and a style per paragraph.
+    textOffset: { x: 0, y: 24 }, textLines: [{ fontSize: 28, weight: "bold", color: "#0f172a" }, null, { fontSize: 12 }],
   };
   assert.deepEqual([...Object.keys(changes), "locked"].sort(), Object.keys(NODE_KEYS).sort());
   const row = world.slate("demo");
