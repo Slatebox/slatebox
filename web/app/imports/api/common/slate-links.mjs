@@ -137,6 +137,36 @@ export function trailLabel(entry) {
 }
 
 /**
+ * How deep the pile is that a note opening `entry` (slates.trail's answer for it) is drawn as (the engine's
+ * events.linkStack): 1 card for a slate with no slates inside, 2 for one with one or two, 3 for more, 2 while
+ * the server has not answered; null (the round badge) for a slate this person cannot open.
+ */
+export function stackDepth(entry) {
+  if (!entry) return 2
+  if (entry.state && entry.state !== 'open') return null
+  const inside = Number(entry.inside)
+  if (!Number.isFinite(inside)) return 2
+  return inside <= 0 ? 1 : inside <= 2 ? 2 : 3
+}
+
+const count = (n, one, many) => `${n} ${n === 1 ? one : many}`
+
+/**
+ * The words shown over a note that opens another slate, on hover and focus: "Components · API — 14 notes,
+ * 3 slates inside ›". `entry`: slates.trail's answer for the slate; `text`: the note's link words.
+ */
+export function drillHint(entry, text = '') {
+  if (entry?.state === 'none') return 'Not shared with you'
+  if (entry?.state === 'deleted') return 'This slate was deleted.'
+  if (entry?.state === 'trash') return 'This slate is in the trash.'
+  const name = trailLabel({ name: entry?.name || text, level: entry?.level }) || 'Linked slate'
+  const parts = []
+  if (Number.isFinite(entry?.notes)) parts.push(count(entry.notes, 'note', 'notes'))
+  if (Number.isFinite(entry?.inside) && entry.inside > 0) parts.push(`${count(entry.inside, 'slate', 'slates')} inside`)
+  return `${name}${parts.length ? ` — ${parts.join(', ')}` : ''} ›`
+}
+
+/**
  * Whether a key press asks to open the selected linked note or go up (Alt+↑). Opening is Cmd/Ctrl+Enter,
  * and plain Enter too on a slate the person only views: where they edit, plain Enter types in the note
  * (the engine's Enter, as on every note).

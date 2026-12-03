@@ -1,0 +1,141 @@
+// Drilling between stacked slates (owner 2026-12-03, Living architecture: "it would be cool if the slates stacked on
+// each other, and we kept using the zoom effect for drilling in and out between the stacks? There is a navigation
+// component right now in the upper left that is a breadcrumb - text alignment there could be better"):
+//   - a note that opens another slate is drawn as a pile (its depth from what is inside), a web link's badge outlined;
+//   - the camera zooms into the note and the next slate grows out of it, and back out the same way, with a veil
+//     between the two canvases (no white loading screen) and no zoom under reduced motion;
+//   - the breadcrumb's words sit centered, never "Slate" for a slate the session saw named, and the fit keeps
+//     the notes out from under it.
+// Run: node --test scripts/drill-zoom.test.mjs
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { DRILL_FRESH_MS, drillDirection, drillFor, noteIdsOf, screenBoxIn, screenBoxOf, solidColor } from '../web/app/imports/api/common/drill-zoom.mjs'
+import { drillHint, mergeTrail, stackDepth, stepTrail, trailLabel } from '../web/app/imports/api/common/slate-links.mjs'
+import { linkedSlates } from '../web/app/server/common/slate-trail.mjs'
+
+const src = (path) => readFileSync(new URL(`../web/app/${path}`, import.meta.url), 'utf8')
+
+test('stackDepth: one card for a slate with nothing inside, more for more, the dot for one that will not open', () => {
+  assert.equal(stackDepth(undefined), 2, 'before the server answers')
+  assert.equal(stackDepth({ state: 'open' }), 2, 'not counted')
+  assert.equal(stackDepth({ state: 'open', inside: 0 }), 1)
+  assert.equal(stackDepth({ state: 'open', inside: 2 }), 2)
+  assert.equal(stackDepth({ state: 'open', inside: 9 }), 3)
+  for (const state of ['none', 'trash', 'deleted']) assert.equal(stackDepth({ state }), null, state)
+})
+
+test('drillHint: the level and name, how many notes and slates are inside, in plain words', () => {
+  assert.equal(drillHint({ state: 'open', name: 'API', level: 'Components', notes: 14, inside: 3 }), 'Components · API — 14 notes, 3 slates inside ›')
+  assert.equal(drillHint({ state: 'open', name: 'Web app', notes: 1, inside: 1 }), 'Web app — 1 note, 1 slate inside ›')
+  assert.equal(drillHint({ state: 'open', name: 'Leaf', notes: 6, inside: 0 }), 'Leaf — 6 notes ›')
+  assert.equal(drillHint(undefined, 'App server'), 'App server ›', 'before the server answers: the note\'s words')
+  assert.equal(drillHint({ state: 'none' }, 'Secret'), 'Not shared with you', 'never the name of a slate the viewer cannot open')
+  assert.equal(drillHint({ state: 'trash' }), 'This slate is in the trash.')
+  assert.ok(!/\bAI\b/.test(drillHint({ state: 'open', name: 'x' })))
+})
+
+test('linkedSlates: the counts the reader made ride along with an open slate only', async () => {
+  const rows = { open1: { readable: true, name: 'Open', level: 'Components', notes: 14, inside: 3 }, shut1: { readable: false, notes: 9, inside: 1 }, odd01: { readable: true, name: 'Odd', notes: -1, inside: 1.5 } }
+  const got = await linkedSlates(async (id) => rows[id] ?? null, ['open1', 'shut1', 'odd01'])
+  assert.deepEqual(got, [
+    { shareId: 'open1', state: 'open', name: 'Open', level: 'Components', notes: 14, inside: 3 },
+    { shareId: 'shut1', state: 'none' },
+    { shareId: 'odd01', state: 'open', name: 'Odd', level: null },
+  ])
+})
+
+test('drillDirection: up to a slate above, in to a slate this one opens, else no zoom', () => {
+  const trail = [{ shareId: 'ctx' }, { shareId: 'con' }, { shareId: 'cmp' }]
+  const links = [{ shareId: 'mod', noteId: 'n1' }]
+  assert.equal(drillDirection(trail, links, 'ctx'), 'up')
+  assert.equal(drillDirection(trail, links, 'con'), 'up')
+  assert.equal(drillDirection(trail, links, 'mod'), 'in')
+  assert.equal(drillDirection(trail, links, 'cmp'), 'fresh', 'the slate open now')
+  assert.equal(drillDirection(trail, links, 'elsewhere'), 'fresh')
+  assert.equal(drillDirection(null, null, 'x'), 'fresh')
+})
+
+test('drillFor: a step remembered for this slate, fresh when arriving, any age when going back up', () => {
+  const now = 1_000_000
+  const step = { from: 'ctx', to: 'con', noteId: 'n1', screen: { x: 1, y: 2, width: 3, height: 4 }, at: now - 1000 }
+  assert.equal(drillFor(step, { here: 'con', now }), step)
+  assert.equal(drillFor(step, { here: 'con', from: 'ctx', now }), step)
+  assert.equal(drillFor(step, { here: 'con', from: 'other', now }), null)
+  assert.equal(drillFor(step, { here: 'ctx', now }), null)
+  const old = { ...step, at: now - DRILL_FRESH_MS - 1 }
+  assert.equal(drillFor(old, { here: 'con', now }), null, 'a reload long after starts plain')
+  assert.equal(drillFor(old, { here: 'con', from: 'ctx', now, maxAge: Infinity }), old, 'going up after a long stay still zooms back into the note')
+  assert.equal(drillFor(null, { here: 'con' }), null)
+})
+
+test('screen boxes: the note on the canvas element, from the DOM or from the camera', () => {
+  assert.deepEqual(screenBoxIn({ left: 100, top: 50 }, { left: 300, top: 150, width: 160, height: 80 }), { x: 200, y: 100, width: 160, height: 80 })
+  assert.equal(screenBoxIn({ left: 0, top: 0 }, { left: 0, top: 0, width: 0, height: 10 }), null)
+  // a 1000×600 view at scale 2 centered on (500, 300): a note at (500, 300) 50×20 shows at the middle, 100×40
+  assert.deepEqual(screenBoxOf({ x: 500, y: 300, width: 50, height: 20 }, { cx: 500, cy: 300, scale: 2, dy: 0 }, { w: 1000, h: 600 }), { x: 500, y: 300, width: 100, height: 40 })
+  assert.equal(screenBoxOf(null, { cx: 0, cy: 0, scale: 1 }, { w: 1, h: 1 }), null)
+  assert.deepEqual(noteIdsOf({ nodes: { allNodes: [{ options: { id: 'a' } }, { options: {} }, { options: { id: 'b' } }] } }), ['a', 'b'])
+  assert.deepEqual(noteIdsOf(null), [])
+})
+
+test('solidColor: the veil takes a note\'s plain fill, never a gradient or a see-through note', () => {
+  assert.equal(solidColor('#fde68a'), '#fde68a')
+  assert.equal(solidColor('rgb(1, 2, 3)'), 'rgb(1, 2, 3)')
+  assert.equal(solidColor('white'), 'white')
+  for (const v of ['', null, 'none', 'transparent', '#fff-#000', 'rgba(0, 0, 0, 0)', 'url(x)']) assert.equal(solidColor(v), null, String(v))
+})
+
+test('history: two levels in and back keep every name (the top slate is never a nameless "Slate")', () => {
+  // The top slate opens on its own: the server names it; the session keeps that named entry (SlateTrail.jsx).
+  let stack = stepTrail([], 'ctx').stack
+  stack = mergeTrail(stack, [{ shareId: 'ctx', name: 'Slatebox/slatebox', level: 'System context' }], 'ctx')
+  // In to the containers through note n1, whose own up chain names a different parent (a recipe re-run):
+  let step = stepTrail(stack, 'con', { fromLinks: [{ shareId: 'con', noteId: 'n1' }] })
+  assert.equal(step.dir, 'in')
+  stack = mergeTrail(step.stack, [{ shareId: 'other', name: 'Old' }, { shareId: 'con', name: 'Slatebox', level: 'Containers' }], 'con')
+  assert.equal(trailLabel(stack[0]), 'System context · Slatebox/slatebox', 'the slate above keeps its name')
+  // In again to the API surface through note n2:
+  step = stepTrail(stack, 'api', { fromLinks: [{ shareId: 'api', noteId: 'n2' }] })
+  stack = mergeTrail(step.stack, [{ shareId: 'api', name: 'API surface — Slatebox/slatebox' }], 'api')
+  assert.deepEqual(stack.map(trailLabel), ['System context · Slatebox/slatebox', 'Containers · Slatebox', 'API surface — Slatebox/slatebox'])
+  assert.ok(!stack.map(trailLabel).includes('Slate'))
+  // Back (Alt+↑, a crumb or the browser's Back): one level up lights the note the step left through, then the top.
+  step = stepTrail(stack, 'con')
+  assert.deepEqual({ dir: step.dir, pulse: step.pulse }, { dir: 'up', pulse: 'n2' })
+  step = stepTrail(step.stack, 'ctx')
+  assert.deepEqual({ dir: step.dir, pulse: step.pulse, names: step.stack.map(trailLabel) }, { dir: 'up', pulse: 'n1', names: ['System context · Slatebox/slatebox'] })
+})
+
+test('the breadcrumb: words centered in each item, the named trail saved, clear of the notes', () => {
+  const trail = src('imports/ui/components/SlateTrail.jsx')
+  assert.ok(trail.includes('writeSession(STACK_KEY, trail)'), 'the named trail is what the session keeps')
+  assert.ok(!trail.includes('trail.length > 1 ? trail : step.stack'), 'never the nameless step at the top')
+  const crumb = trail.match(/const crumb = \{[^\n]*\}/)?.[0] || ''
+  assert.match(crumb, /display: 'inline-flex', alignItems: 'center'/, 'each item centers its words')
+  assert.doesNotMatch(crumb, /inline-block|lineHeight: '28px'/, 'an inline-block\'s baseline sat the words high')
+  // every <li> is a flex row (the current item and the folded "…" were not)
+  for (const li of trail.match(/<li[^>]*>/g) || []) assert.match(li, /style=\{ITEM\}|key=\{e\.shareId\} style=\{ITEM\}/, li)
+  assert.match(trail, /const ITEM = \{ display: 'flex', alignItems: 'center', minWidth: 0 \}/)
+  assert.ok(trail.includes('const reserve = useCanvasReserve()') && trail.includes('ref={reserve}'), 'the fit keeps the notes out from under the trail')
+})
+
+test('the canvas: piles, the zoom through the camera, the veil, reduced motion and the announcement', () => {
+  const canvas = src('imports/ui/pages/Canvas.jsx')
+  for (const hook of ['linkStack:', 'linkBadgeLook:']) assert.ok(canvas.includes(hook), hook)
+  assert.ok(canvas.includes("camera.drill({ kind, rest, ...input })"), 'leaving: the camera dives or shrinks back')
+  assert.ok(canvas.includes("kind: 'enter'") && canvas.includes("kind: 'return'"), 'arriving: the camera grows out of the note, or pulls back from it')
+  assert.ok(!canvas.includes("scale(1.6)") && !canvas.includes("scale(0.94)"), 'no CSS scaling of the whole canvas any more')
+  assert.ok(canvas.includes("window.addEventListener('popstate', onPop)"), 'the browser\'s Back raises the veil too')
+  assert.ok(canvas.includes('raiseVeil(canvas, reduced ? backgroundOf(canvas) : color)'), 'reduced motion: a plain veil, no zoom')
+  assert.ok(canvas.includes("lowerVeil(reduced ? 0 : 150)"), 'reduced motion: the veil goes at once')
+  assert.ok(canvas.includes("${slateTrail.dir === 'up' ? 'Back to' : 'Opened'}"), 'going up is announced too')
+  assert.ok(canvas.includes('<DrillHint '), 'the hint over a drill-in note')
+  const veil = src('imports/ui/common/drillVeil.js')
+  assert.ok(veil.includes('setTimeout(() => lowerVeil(0), VEIL_MAX_MS)'), 'the veil never stays')
+  assert.ok(veil.includes("document.body.appendChild(el)"), 'the veil outlives the canvas that raised it')
+  const hint = src('imports/ui/components/DrillHint.jsx')
+  assert.ok(hint.includes('role="tooltip"') && hint.includes("setAttribute('aria-describedby', TIP_ID)"), 'the focused pile is described by the hint')
+  const server = src('server/methods/slate-trail.js')
+  assert.ok(server.includes('notes: nodes.length, inside'), 'the server counts what is inside a linked slate')
+})

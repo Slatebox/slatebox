@@ -15,6 +15,7 @@ import Button from '@mui/material/Button'
 import Typography from '@mui/material/Typography'
 import CONSTANTS from '../../api/common/constants'
 import { childLinksOf, linkOrigins, mergeTrail, stepTrail, trailLabel } from '../../api/common/slate-links.mjs'
+import useCanvasReserve from '../common/useCanvasReserve'
 
 const STACK_KEY = 'sb-slate-trail'
 const LINKS_KEY = 'sb-slate-trail-links'
@@ -71,8 +72,9 @@ export function useSlateTrail({ shareId, v2 }) {
       links = inside
       writeSession(LINKS_KEY, { from: shareId, links })
     }
-    // the session remembers names the server told it, for the next step's first paint
-    writeSession(STACK_KEY, trail.length > 1 ? trail : step.stack)
+    // the session remembers names the server told it, for the next step's first paint: the top slate's too, so
+    // the slate above a child is never a nameless "Slate" when the child names another parent (or none)
+    writeSession(STACK_KEY, trail)
     setState({ trail, links, status, pulse: step.pulse, dir: step.dir })
   }, [shareId, v2, origins])
 
@@ -126,7 +128,13 @@ function highlight(canvas, noteId, on) {
  * The bar. `open(shareId, { event, noteId })` opens a slate (the canvas's one way in); `canvas` is the
  * canvas element (for hover highlights); `phone` collapses it.
  */
+const Label = ({ children }) => <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{children}</span>
+const Sep = () => <span aria-hidden="true" style={{ color: '#6b7280', display: 'inline-flex', alignItems: 'center', height: 28, padding: '0 2px' }}>›</span>
+const ITEM = { display: 'flex', alignItems: 'center', minWidth: 0 }
+
 export default function SlateTrail({ trail, links, status, open, canvas, phone, onMenu }) {
+  // The fit keeps the slate's notes out from under the trail (canvas-reserve.mjs), as it does for the docked chips.
+  const reserve = useCanvasReserve()
   const [menu, setMenu] = React.useState(null)
   const [full, setFull] = React.useState(null)
   const current = trail[trail.length - 1]
@@ -136,7 +144,9 @@ export default function SlateTrail({ trail, links, status, open, canvas, phone, 
   const go = (shareId, event) => open(shareId, { event })
   const shown = parents.length > 3 ? parents.slice(-3) : parents
   const folded = parents.length > 3 ? parents.slice(0, -3) : []
-  const crumb = { fontSize: 13, px: 0.75, height: 28, borderRadius: 1, color: '#1f2a37', maxWidth: 220, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', display: 'inline-block', lineHeight: '28px', '&:hover': { bgcolor: 'rgba(31,42,55,0.08)' }, '&:focus-visible': { outline: '2px solid #2d6cdf' } }
+  // Every item is a flex box 28 px high with its words centered in it (an inline-block's baseline sat the words
+  // high, owner 2026-12-03); the words themselves cut short with an ellipsis (Label).
+  const crumb = { fontSize: 13, lineHeight: 1.2, px: 0.75, height: 28, borderRadius: 1, color: '#1f2a37', maxWidth: 220, minWidth: 0, display: 'inline-flex', alignItems: 'center', '&:hover': { bgcolor: 'rgba(31,42,55,0.08)' }, '&:focus-visible': { outline: '2px solid #2d6cdf' } }
   const menuItems = [
     parents.length ? <ListSubheader key="above">Above</ListSubheader> : null,
     ...parents.slice().reverse().map((e) => (
@@ -158,16 +168,16 @@ export default function SlateTrail({ trail, links, status, open, canvas, phone, 
   const openMenu = (ev) => { onMenu?.(); setMenu(ev.currentTarget) }
 
   return (
-    <Box component="nav" aria-label="Slate trail" data-slate-trail="" data-trail-for={current.shareId}
+    <Box component="nav" ref={reserve} aria-label="Slate trail" data-slate-trail="" data-trail-for={current.shareId}
       sx={{ position: 'absolute', top: 12, left: 12, zIndex: 6, height: 32, display: 'flex', alignItems: 'center', gap: 0.25, px: 0.5,
         bgcolor: 'rgba(255,255,255,0.96)', border: '1px solid rgba(31,42,55,0.14)', borderRadius: 1.5, boxShadow: '0 1px 3px rgba(0,0,0,0.08)', maxWidth: 'calc(100% - 24px)' }}>
       {parent && (
         <ButtonBase aria-label={`Back to ${trailLabel(parent)} (Alt+↑)`} title={`Back to ${trailLabel(parent)} (Alt+↑)`} onClick={(ev) => go(parent.shareId, ev)}
-          sx={{ ...crumb, px: 1, fontSize: 16, maxWidth: 'none' }}>‹</ButtonBase>
+          sx={{ ...crumb, px: 1, fontSize: 16, lineHeight: 1, maxWidth: 'none', justifyContent: 'center' }}><span aria-hidden="true">‹</span></ButtonBase>
       )}
       {phone ? (
         <>
-          {parent && <ButtonBase onClick={(ev) => go(parent.shareId, ev)} sx={crumb}>{trailLabel(parent)}</ButtonBase>}
+          {parent && <ButtonBase onClick={(ev) => go(parent.shareId, ev)} sx={crumb}><Label>{trailLabel(parent)}</Label></ButtonBase>}
           <ButtonBase aria-label="Slate trail and linked slates" aria-haspopup="menu" onClick={(ev) => setFull(ev.currentTarget)} sx={{ ...crumb, px: 1 }}>⋯</ButtonBase>
           <Menu anchorEl={full} open={Boolean(full)} onClose={() => setFull(null)}>
             {menuItems}
@@ -177,16 +187,16 @@ export default function SlateTrail({ trail, links, status, open, canvas, phone, 
         <>
           <Box component="ol" sx={{ display: 'flex', alignItems: 'center', listStyle: 'none', m: 0, p: 0, gap: 0.25, minWidth: 0 }}>
             {folded.length > 0 && (
-              <li><ButtonBase aria-label={`${folded.length} more above`} onClick={(ev) => go(folded[folded.length - 1].shareId, ev)} sx={crumb}>…</ButtonBase><span aria-hidden="true"> › </span></li>
+              <li style={ITEM}><ButtonBase aria-label={`${folded.length} more above`} onClick={(ev) => go(folded[folded.length - 1].shareId, ev)} sx={crumb}>…</ButtonBase><Sep /></li>
             )}
             {shown.map((e) => (
-              <li key={e.shareId} style={{ display: 'flex', alignItems: 'center', minWidth: 0 }}>
-                <ButtonBase component="a" href={`/canvas/${e.shareId}`} onClick={(ev) => { ev.preventDefault(); go(e.shareId, ev) }} sx={crumb}>{trailLabel(e)}</ButtonBase>
-                <span aria-hidden="true" style={{ color: '#6b7280' }}>›</span>
+              <li key={e.shareId} style={ITEM}>
+                <ButtonBase component="a" href={`/canvas/${e.shareId}`} onClick={(ev) => { ev.preventDefault(); go(e.shareId, ev) }} sx={crumb}><Label>{trailLabel(e)}</Label></ButtonBase>
+                <Sep />
               </li>
             ))}
-            <li style={{ minWidth: 0 }}>
-              <Box component="span" aria-current="page" tabIndex={-1} data-trail-current="" sx={{ ...crumb, fontWeight: 600, '&:hover': {} }}>{trailLabel(current)}</Box>
+            <li style={ITEM}>
+              <Box component="span" aria-current="page" tabIndex={-1} data-trail-current="" sx={{ ...crumb, fontWeight: 600, '&:hover': {} }}><Label>{trailLabel(current)}</Label></Box>
             </li>
           </Box>
           {(links.length > 0 || parents.length > 1) && (

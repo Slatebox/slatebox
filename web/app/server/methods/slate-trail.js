@@ -8,15 +8,21 @@ import { DDPRateLimiter } from 'meteor/ddp-rate-limiter'
 import { Slates } from '../../imports/api/common/models'
 import CONSTANTS from '../../imports/api/common/constants'
 import { openSlateRole } from '../common/slate-open-role.mjs'
+import { childLinksOf, linkOrigins } from '../../imports/api/common/slate-links.mjs'
 import { slateOpenStores } from './slates'
 import { trash } from '../trash/meteor'
 import apiTokenService from '../api-token-auth.mjs'
 import { tokenLike } from '../actions/principal.mjs'
 
 const levelOf = (v) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, 40) : null)
+let origins = null
 const seen = (slate, edit) => {
   const o = slate.options || {}
-  return { readable: true, edit, name: String(o.name || '').slice(0, 120), level: levelOf(o.level), up: o.up || null }
+  const nodes = Array.isArray(slate.nodes) ? slate.nodes : []
+  if (!origins) origins = linkOrigins(Meteor.absoluteUrl())
+  // the slates its notes open, not counting the one above it (the legend's "Up:" row): drawn as a pile (drill zoom)
+  const inside = childLinksOf(nodes, origins, { exclude: [slate.shareId, o.up?.shareId] }).length
+  return { readable: true, edit, name: String(o.name || '').slice(0, 120), level: levelOf(o.level), up: o.up || null, notes: nodes.length, inside }
 }
 
 /** look(shareId) for the walk, as this caller sees each slate. */

@@ -89,7 +89,10 @@ import SlateTrail, { SlateLinkSheet, useSlateTrail, pulseNote, reducedMotion } f
 import LearnBar, { useLearnMode } from '../components/learn/LearnBar'
 import CheckBar from '../components/learn/CheckBar'
 import useCheckTaking from '../components/learn/useCheckTaking'
-import { SHEET_SETTLE_MS, linkOrigins, slateLinkOf, trailFocusAllows, trailKey, trailLabel } from '../../api/common/slate-links.mjs'
+import { SHEET_SETTLE_MS, drillHint, linkOrigins, slateLinkOf, stackDepth, trailFocusAllows, trailKey, trailLabel } from '../../api/common/slate-links.mjs'
+import { drillDirection, noteIdsOf, screenBoxIn, screenBoxOf, solidColor } from '../../api/common/drill-zoom.mjs'
+import { backgroundOf, cameraOf, drillMemory, lowerVeil, raiseVeil, rememberDrill, saveCamera } from '../common/drillVeil'
+import DrillHint from '../components/DrillHint'
 import useConversationPreview from '../components/useConversationPreview'
 import { cardsPredateLook } from '../../api/common/workshop-look.mjs'
 // A board's conversation (its lane, rule and map sentences) loads only on a slate that holds a board.
@@ -393,6 +396,9 @@ export default function Canvas() {
   // link to another slate of this install opens it in place (openSlateRef, set below once rendered).
   const openSlateRef = React.useRef(null)
   const slateNamesRef = React.useRef(new Map())
+  // What slates.trail said of each linked slate (its pile's depth, the badge's name), and whether a drill is under way.
+  const slateStatusRef = React.useRef(new Map())
+  const drillingRef = React.useRef(false)
   // Whether linked slates open in place here (not in an embed, a creative slate or an overlay): when
   // off, the engine follows a link as before (a new tab), so an embedded slate never turns into the app.
   const trailOnRef = React.useRef(false)
@@ -942,8 +948,17 @@ export default function Canvas() {
         const to = slateLinkOf(link, linkOrigins(window.location.origin))
         if (!to) return 'Open link'
         const name = slateNamesRef.current.get(to.shareId)
+        const st = slateStatusRef.current.get(to.shareId)
+        if (st?.state === 'open' && name) return `Open slate: ${drillHint(st, name).replace(/ ›$/, '')}`
         return name ? `Open slate: ${name}` : 'Open slate'
       },
+      // A note that opens another slate here is the top card of a pile (as deep as what is inside it), not a blue
+      // dot; a web link's badge is a quieter outline (owner 2026-12-03: drill-ins and GitHub links looked alike).
+      linkStack: (link) => {
+        const to = slateLinkOf(link, linkOrigins(window.location.origin))
+        return to ? stackDepth(slateStatusRef.current.get(to.shareId)) : null
+      },
+      linkBadgeLook: link => (slateLinkOf(link, linkOrigins(window.location.origin)) ? 'solid' : 'outline'),
       linkHitRadius: () => (window.matchMedia?.('(pointer: coarse)').matches ? 22 : 12),
       // A note a recipe keeps is not moved, deleted or edited here (words, size, turn) until a person chooses
       // Stop updating in its bar; it still selects, copies, connects, takes comments and opens (owner 2026-12-03).
@@ -1582,7 +1597,14 @@ export default function Canvas() {
     for (const e of slateTrail.trail) if (e.name) names.set(e.shareId, trailLabel(e))
     for (const [shareId, st] of slateTrail.status) if (st.state === 'open' && st.name) names.set(shareId, trailLabel(st))
     slateNamesRef.current = names
-  }, [slateTrail.trail, slateTrail.status])
+    // The server's answer sets each pile's depth and each badge's name: draw the linked notes again.
+    const changed = slateStatusRef.current !== slateTrail.status
+    slateStatusRef.current = slateTrail.status
+    const v2 = slate.current?.v2
+    if (changed && trailOn && v2) {
+      for (const n of v2.nodes?.allNodes ?? []) if (slateLinkOf(n.options?.link, slateTrail.origins)) n.updateLinkIndicator?.()
+    }
+  }, [slateTrail.trail, slateTrail.status]) // eslint-disable-line react-hooks/exhaustive-deps
   // Open a linked slate: Cmd/Ctrl or the middle button in a new tab; on a phone a sheet first (one more
   // tap dives); else in this tab, a real history entry, the canvas diving toward the note it came from.
   openSlateRef.current = (shareId, { event = null, noteId = null, fromEngine = false } = {}) => {
@@ -1597,33 +1619,91 @@ export default function Canvas() {
       setLinkSheet(link)
       return
     }
+    const here = slate.current?.shareId ?? id
+    // A drill line's click names no note: the first note that opens that slate (the trail's links) is the one.
+    const via = noteId || slateTrail.links.find((l) => l.shareId === shareId)?.noteId || null
+    const go = () => history(path, { state: { fromNote: via, fromShareId: here } })
+    // The zoom (drill-zoom.mjs): the camera dives into the note (or, going up, this slate shrinks back into it), a
+    // veil holds the place while the next slate loads, and that slate takes the zoom from there. Reduced motion:
+    // no zoom, the next slate shows at once.
     const canvas = canvasRef.current
-    const note = noteId && canvas?.querySelector(`[data-node-id="${CSS.escape(noteId)}"]`)
-    // The dive only toward a slate this person may open: one that will not open leaves no canvas faded out.
-    if (canvas && note && slateTrail.status.get(shareId)?.state === 'open' && !reducedMotion() && canvas.animate) {
-      const c = canvas.getBoundingClientRect()
-      const n = note.getBoundingClientRect()
-      canvas.style.transformOrigin = `${n.left + n.width / 2 - c.left}px ${n.top + n.height / 2 - c.top}px`
-      const dive = canvas.animate([{ transform: 'scale(1)', opacity: 1 }, { transform: 'scale(1.6)', opacity: 0 }], { duration: 180, easing: 'ease-in', fill: 'forwards' })
-      dive.onfinish = () => history(path, { state: { fromNote: noteId, fromShareId: slate.current?.shareId ?? id } })
-      return
+    const v2 = slate.current?.v2
+    const camera = v2?.camera
+    if (!canvas || !camera?.drill || drillingRef.current) return go()
+    const reduced = reducedMotion()
+    const rest = camera.current?.()
+    const dir = drillDirection(slateTrail.trail, slateTrail.links, shareId)
+    const leave = (kind, input, color) => {
+      drillingRef.current = true
+      const done = () => {
+        drillingRef.current = false
+        raiseVeil(canvas, reduced ? backgroundOf(canvas) : color)
+        go()
+      }
+      if (reduced || !rest || !input.box) return done()
+      camera.drill({ kind, rest, ...input }).then(done, done)
     }
-    history(path, { state: { fromNote: noteId, fromShareId: slate.current?.shareId ?? id } })
+    if (dir === 'up') {
+      // Back into the note it came from when that is the slate above; else into the middle of the view.
+      const memory = drillMemory(here, shareId, { maxAge: Infinity })
+      return leave('exit', { box: camera.boxOf?.(noteIdsOf(v2)), screen: memory?.screen ?? null }, memory?.color || backgroundOf(canvas))
+    }
+    const note = via && canvas.querySelector(`[data-node-id="${CSS.escape(via)}"]`)
+    // The dive only toward a slate this person may open: one that will not open is not zoomed into.
+    if (dir !== 'in' || !note || slateTrail.status.get(shareId)?.state !== 'open') return go()
+    const color = solidColor(v2.getNode?.(via)?.options?.backgroundColor) || backgroundOf(canvas)
+    const box = camera.boxOf?.([via])
+    const screen = screenBoxOf(box, rest, camera.viewport?.()) || screenBoxIn(canvas.getBoundingClientRect(), note.getBoundingClientRect())
+    rememberDrill({ from: here, to: shareId, noteId: via, screen, color })
+    if (rest) saveCamera(here, rest)
+    leave('dive', { box }, color)
   }
-  // Arriving: the dive's end (the child scales up from 0.94), or going up (the note you came through
-  // lights once); then focus on the trail's current item and a polite announcement.
+  // Arriving: the veil lowers and the camera takes the zoom's second half: in, this slate grows out of the note's
+  // box; up, it pulls back from the note you came through (which then lights once). Reduced motion: no zoom, the
+  // veil goes at once. Once per arrival: the trail is set again when the server answers.
+  const trailHere = slateTrail.trail[slateTrail.trail.length - 1]?.shareId === (slate.current?.shareId ?? id)
   React.useEffect(() => {
+    if (boardLoaded && !trailOn) { lowerVeil(0); return undefined }
     const canvas = canvasRef.current
-    if (!trailOn || !canvas) return
-    for (const a of canvas.getAnimations?.() ?? []) a.cancel()
-    canvas.style.transformOrigin = ''
-    if (slateTrail.dir === 'in' && canvas.animate) {
-      canvas.animate(reducedMotion()
-        ? [{ opacity: 0 }, { opacity: 1 }]
-        : [{ transform: 'scale(0.94)', opacity: 0 }, { transform: 'scale(1)', opacity: 1 }], { duration: reducedMotion() ? 120 : 180, easing: 'ease-out' })
+    if (!trailOn || !canvas || !trailHere) return undefined
+    const here = slate.current?.shareId ?? id
+    const v2 = slate.current?.v2
+    const camera = v2?.camera
+    const reduced = reducedMotion()
+    const memory = slateTrail.dir === 'in' ? drillMemory(here) : null
+    let live = true
+    // after the fit has settled (the engine's, then the one clear of the trail and the docked chips)
+    const frame = requestAnimationFrame(() => requestAnimationFrame(() => {
+      if (!live) return
+      lowerVeil(reduced ? 0 : 150)
+      const rest = camera?.current?.()
+      if (!camera?.drill || !rest) {
+        if (slateTrail.dir === 'up' && slateTrail.pulse) pulseNote(canvas, slateTrail.pulse)
+        return
+      }
+      if (slateTrail.dir === 'in' && memory) {
+        camera.drill({ kind: 'enter', box: camera.boxOf?.(noteIdsOf(v2)), screen: memory.screen, rest, reduced }).catch(() => {})
+      } else if (slateTrail.dir === 'up' && slateTrail.pulse) {
+        const box = camera.boxOf?.([slateTrail.pulse])
+        const back = cameraOf(here) || rest
+        if (box) camera.drill({ kind: 'return', box, rest: back, reduced }).then(() => pulseNote(canvas, slateTrail.pulse), () => {})
+        else pulseNote(canvas, slateTrail.pulse)
+      }
+    }))
+    return () => { live = false; cancelAnimationFrame(frame) }
+  }, [boardLoaded, trailOn, id, trailHere, slateTrail.dir, slateTrail.pulse]) // eslint-disable-line react-hooks/exhaustive-deps
+  // The browser's Back and Forward to a slate of the trail: the router mounts the next slate at once, so the veil
+  // goes up now (no loading screen in between) and that slate's arrival takes the zoom.
+  React.useEffect(() => {
+    if (!trailOn) return undefined
+    const onPop = () => {
+      const to = window.location.pathname.match(/^\/canvas\/([A-Za-z0-9_-]+)\/?$/)?.[1]
+      if (!to || to === (slate.current?.shareId ?? id) || !canvasRef.current) return
+      if (drillDirection(slateTrail.trail, slateTrail.links, to) !== 'fresh') raiseVeil(canvasRef.current, backgroundOf(canvasRef.current))
     }
-    if (slateTrail.dir === 'up' && slateTrail.pulse) pulseNote(canvas, slateTrail.pulse)
-  }, [trailOn, id, slateTrail.dir, slateTrail.pulse]) // eslint-disable-line react-hooks/exhaustive-deps
+    window.addEventListener('popstate', onPop)
+    return () => window.removeEventListener('popstate', onPop)
+  }, [trailOn, id, slateTrail.trail, slateTrail.links]) // eslint-disable-line react-hooks/exhaustive-deps
   // Arriving, the canvas keeps the keyboard: the engine's keys (Enter edits, typing, arrows, Delete) and the
   // trail's act only with the focus in the canvas or nowhere, so a focus left in the trail (the crumb or menu
   // row just pressed) goes back to the page; the polite status above says where you are. Once per arrival:
@@ -1631,9 +1711,11 @@ export default function Canvas() {
   const trailFocused = React.useRef('')
   React.useEffect(() => {
     const t = slateTrail.trail
-    if (!trailOn || t.length < 2 || (slateTrail.dir !== 'in' && slateTrail.dir !== 'up')) return
+    if (!trailOn || !t.length || (slateTrail.dir !== 'in' && slateTrail.dir !== 'up') || (slateTrail.dir === 'in' && t.length < 2)) return
     const here = t[t.length - 1]
-    if (here?.name) setTrailSpoken(`Opened ${trailLabel(here)}, ${t.length - 1} ${t.length - 1 === 1 ? 'level' : 'levels'} in.`)
+    const depth = t.length - 1
+    const levels = depth ? `, ${depth} ${depth === 1 ? 'level' : 'levels'} in` : ', the top level'
+    if (here?.name) setTrailSpoken(`${slateTrail.dir === 'up' ? 'Back to' : 'Opened'} ${trailLabel(here)}${levels}.`)
     const arrival = `${here?.shareId}|${slateTrail.dir}|${t.length}`
     if (here?.shareId !== (slate.current?.shareId ?? id) || trailFocused.current === arrival) return
     trailFocused.current = arrival
@@ -1871,6 +1953,7 @@ export default function Canvas() {
             {boardLoaded && !asEmbed && !overlayKind && slate.current && !learnMode.place && (
               <CheckBar check={checkTaking} top={trailOn && (slateTrail.trail.length > 1 || slateTrail.links.length > 0) ? 52 : 12} />
             )}
+            {trailOn && !phone && <DrillHint canvas={canvasRef.current} v2={slate.current.v2} status={slateTrail.status} origins={slateTrail.origins} />}
             {trailOn && <SlateLinkSheet target={linkSheet} status={slateTrail.status} onClose={() => { if (Date.now() - linkSheetAt.current >= SHEET_SETTLE_MS) setLinkSheet(null) }}
               onOpen={(target) => { setLinkSheet(null); openSlateRef.current?.(target.shareId, { noteId: target.noteId }) }} />}
             <div role="status" aria-live="polite" style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)' }}>{trailSpoken}</div>

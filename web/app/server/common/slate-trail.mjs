@@ -1,7 +1,8 @@
 // The trail above a slate and what its linked slates are, for the canvas's trail bar (trail.get).
 // MIT. Pure: the reads are given.
 //
-//   look(shareId) -> { readable: true, name, level, up } for a slate the caller may open,
+//   look(shareId) -> { readable: true, name, level, up, notes?, inside? } for a slate the caller may open
+//                    (notes: how many notes it holds; inside: how many other slates its notes open),
 //                    { readable: false } for one that exists but is not theirs to open,
 //                    { trash: true } for one in the caller's trash, null when there is none.
 //
@@ -39,7 +40,11 @@ export async function linkedSlates(look, shareIds) {
   const out = []
   for (const shareId of ids) {
     const at = await look(shareId)
-    if (at?.readable) out.push({ shareId, state: 'open', name: at.name || '', level: at.level || null })
+    if (at?.readable) {
+      // how much is inside it, when the reader counted (the note's hint and its pile)
+      const sizes = Object.fromEntries(['notes', 'inside'].filter((k) => Number.isInteger(at[k]) && at[k] >= 0).map((k) => [k, at[k]]))
+      out.push({ shareId, state: 'open', name: at.name || '', level: at.level || null, ...sizes })
+    }
     else if (at?.trash) out.push({ shareId, state: 'trash' })
     else if (at) out.push({ shareId, state: 'none' })
     else out.push({ shareId, state: 'deleted' })
