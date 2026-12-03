@@ -139,7 +139,7 @@ const RECORDED = Object.freeze({
   failed: { generationId: GEN_ID, status: 'failed', error: 'Insufficient credits' },
 })
 
-function gammaWorld({ contextLevel = 'slate', statuses = ['pending', 'completed'], origin = 'https://test.slatebox.com', clock = null, extraTools = [], generated = RECORDED.generate } = {}) {
+function gammaWorld({ contextLevel = 'slate', statuses = ['pending', 'completed'], origin = 'https://test.slatebox.com', clock = null, extraTools = [], generated = RECORDED.generate, refuseMedia = false } = {}) {
   const raw = [...GAMMA_RAW, ...extraTools]
   const slate = { _id: 'slateG', shareId: 'shareG', userId: 'ada', revision: 1, nodes: [
     { options: { id: 'n1', text: 'Launch plan', xPos: 0, yPos: 0, width: 200, height: 80 }, relationships: { associations: [] } },
@@ -185,7 +185,8 @@ function gammaWorld({ contextLevel = 'slate', statuses = ['pending', 'completed'
       // the planner tries to write the deck itself: Slatebox puts the notes over its words
       return { calls: [{ tool: 'generate', arguments: { inputText: 'The planner\'s own words', title: 'Q3 launch', format: 'social' } }] }
     },
-    applyOperations: live.applyOperations,
+    // refuseMedia: a slate whose engine cannot show a gamma refuses a plan with a media note
+    applyOperations: refuseMedia ? async (who, input, mode) => (input.plan.operations.some((op) => op.media) ? { status: 400, body: { error: 'invalid_operation_plan' } } : live.applyOperations(who, input, mode)) : live.applyOperations,
     access: { forUser: async (shareId, userId) => (shareId === 'shareG' && ['ada', 'sam'].includes(userId) ? { slate, canRead: true, canEdit: true } : null), reload: async () => slate },
     firstName: async (userId) => userId[0].toUpperCase() + userId.slice(1),
     sanitizeName: sanitizeClientName,
@@ -279,6 +280,19 @@ test('the gamma Gamma made is kept like any agent answer: the slate gets the med
   assert.equal(kept.options.media.provider, 'gamma')
   assert.equal(kept.options.media.url, GAMMA_DOC)
   assert.equal(kept.options.width / kept.options.height, 16 / 9)
+})
+
+test('where the slate refuses the note shown in place, the gamma still lands as Gamma\'s note with its link', async () => {
+  const w = gammaWorld({ refuseMedia: true })
+  await w.service.call(w.ada, { connectionId: 'cg', request: 'turn this slate into a Gamma deck' })
+  const card = w.outside.rows.find((r) => r.kind === 'card')
+  await w.service.approve(w.ada, { cardId: card._id })
+  await w.queued.shift()()
+  const items = (await w.live.store.list('slateG')).flatMap((a) => a.items).filter((i) => i.kind === 'add')
+  assert.ok(!items.some((i) => i.node.options.media))
+  const ready = items.find((i) => /^Ready in Gamma/.test(i.node.options.text))
+  assert.equal(ready.node.options.text, 'Ready in Gamma: Quarterly roadmap: July to September')
+  assert.equal(ready.node.options.link?.data, GAMMA_DOC)
 })
 
 test('a doc and a webpage land shown in place too', async () => {

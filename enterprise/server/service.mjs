@@ -1634,7 +1634,9 @@ export function createConnectorService({
     const items = itemsFromLayout({ groups, slate, aliases: card.nodeId ? { card: card.nodeId } : {}, selection: [], serverName: fresh.name, view: null, message: `${plainText(fresh.name, 40)}: ${plainText(text, 120)}`, busy })
     for (const item of items) {
       const current = await access.reload(slate.shareId).catch(() => null)
-      await applyOperations(agent, { shareId: slate.shareId, plan: item.plan, expectedRevision: current?.revision ?? slate.revision ?? 0 }, 'save').catch(() => null)
+      const saved = await applyOperations(agent, { shareId: slate.shareId, plan: item.plan, expectedRevision: current?.revision ?? slate.revision ?? 0 }, 'save').catch(() => null)
+      // A note shown in place that this slate's engine refused (one that cannot show it): its link instead.
+      if (media && (!saved || saved.status >= 400)) return placeNote(card, doc, text, link, null)
     }
   }
 
