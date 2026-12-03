@@ -7,11 +7,12 @@
 import { Meteor } from 'meteor/meteor'
 import { Mongo } from 'meteor/mongo'
 import CONSTANTS from '/imports/api/common/constants'
-import { Messages, Projects } from '/imports/api/common/models'
+import { Messages, Organizations, Projects } from '/imports/api/common/models'
 import { teamPerson } from '/server/common/team-person'
 import { memberSelector, membershipIn } from '/server/teams/memberships.mjs'
 import { learn } from '/server/learn/meteor'
 import { addEvidenceSource } from '/server/evidence/bundles.mjs'
+import { BUSINESS_WORDS, teamSecurityOn } from '/imports/api/common/team-security.mjs'
 import { createTeamLearning } from './service.mjs'
 
 const TeamRules = new Mongo.Collection('learnTeamRules')
@@ -26,6 +27,9 @@ export function startTeamLearning() {
       .filter((user) => !user.isAnonymous)
       .map((user) => ({ _id: user._id, joinedAt: membershipIn(user, orgId)?.joinedAt ?? null })),
     rowsFor: (drive, course) => learn.report.rowsFor(drive, course),
+    // the report (and its screen) follow the team security switch: Business on Cloud, every team on a self-hosted server
+    gateOn: async (orgId) => teamSecurityOn({ settings: Meteor.settings, org: await Organizations.findOneAsync({ _id: orgId }, { fields: { business: 1 } }) }),
+    planWords: BUSINESS_WORDS.teamLearning,
     assignments: learn.assignments,
     certificates: learn.certificates,
     rules: {

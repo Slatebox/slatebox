@@ -29,6 +29,7 @@ import ZoomInstalled from './ZoomInstalled'
 import MiroImport from './MiroImport'
 import ImportPicks from './places/ImportPicks'
 import AgentPolicy from './AgentPolicy'
+import TeamLearningReport from './TeamLearningReport'
 
 export const manifest = Object.freeze({ name: 'slatebox-enterprise', features: ['agents.invite'] })
 
@@ -64,6 +65,9 @@ export function register(api, context) {
   // Team settings › Agents & AI › Agent policy: what agents may do for the team's members. Not behind the
   // invited agents' switch (it governs the app's own agent and members' tokens too).
   api.fill('team.agentPolicy', AgentPolicy)
+  // Team settings › Data › Team learning report: every course of the team, who is assigned, started and finished,
+  // their scores, and a CSV (learn.teamReport; on Cloud the server answers whether the team has it).
+  api.fill('team.learningReport', TeamLearningReport)
   // Recipes: agents that keep a project's slates up to date. Each piece shows only where the server
   // says recipes are on (a server admin sees the one switch where they are off).
   api.fill('project.recipesTab', RecipesTab)

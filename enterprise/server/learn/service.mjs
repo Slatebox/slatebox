@@ -27,6 +27,11 @@ export class TeamLearningError extends Error {
   }
 }
 const fail = (status, code, message, details) => new TeamLearningError(status, code, message, details)
+// A learner's score in a course: the mean of their best percent on each knowledge check they took, or null for none.
+const scoreOf = (row) => {
+  const taken = (row.checks || []).filter((check) => Number.isFinite(check.percent))
+  return taken.length ? Math.round(taken.reduce((sum, check) => sum + check.percent, 0) / taken.length) : null
+}
 
 /** Rules as kept: one per course, every field checked. Throws TeamLearningError. */
 export function cleanRules(input, courseIds) {
@@ -67,6 +72,9 @@ export function cleanRules(input, courseIds) {
  *   rules: { get(orgId) → { rules, by, at } | null, save(orgId, rules, { by, at }) }
  *   reminders: { sent(certificateId) → bool, mark(certificateId, { at }) }
  *   notify(userId, { text, url })                          an in-app message
+ *   gateOn(orgId) → boolean                                the report's plan switch (team-security.mjs teamSecurityOn: Business on
+ *                                                          Cloud, every team on a self-hosted server); none given: on
+ *   planWords                                              what a refusal says where the switch is off (team-security.mjs BUSINESS_WORDS)
  *   now()
  */
 export function createTeamLearning(deps) {
@@ -146,6 +154,7 @@ export function createTeamLearning(deps) {
     /** learn.teamReport: every course of the team and every member, for the team's owner and admins. */
     async report(principal, { orgId }) {
       await admin(principal, orgId)
+      if (deps.gateOn && !(await deps.gateOn(orgId))) throw fail(403, 'plan_required', deps.planWords || 'The team learning report is not available for this team.')
       const at = now()
       const courses = []
       const people = new Map()
@@ -153,14 +162,22 @@ export function createTeamLearning(deps) {
         const { rows, invited, guests } = await deps.rowsFor(drive, drive.course)
         const count = (status) => rows.filter((row) => row.status === status).length
         const soon = rows.filter((row) => row.status === 'certified' && row.expiresAt && new Date(row.expiresAt).getTime() - at < 30 * DAY).length
+        const scores = rows.map(scoreOf).filter((score) => score !== null)
         courses.push({
           projectId: drive._id, title: drive.course.title, version: drive.course.version || 0,
           learners: rows.length, certified: count('certified'), complete: count('complete'), inProgress: count('in_progress'), notStarted: count('not_started'),
           lapsed: count('lapsed'), lapsingSoon: soon, overdue: rows.filter((row) => row.overdue).length, invited: invited.length, guests,
+          assigned: rows.filter((row) => row.assigned).length + invited.length,
+          started: rows.filter((row) => row.status !== 'not_started').length,
+          averageScore: scores.length ? Math.round(scores.reduce((sum, score) => sum + score, 0) / scores.length) : null,
         })
         for (const row of rows) {
           if (!people.has(row.userId)) people.set(row.userId, { userId: row.userId, name: row.name, courses: [] })
-          people.get(row.userId).courses.push({ projectId: drive._id, title: drive.course.title, status: row.status, percent: row.percent, dueAt: row.dueAt, overdue: row.overdue, certificateUrl: row.certificateUrl, expiresAt: row.expiresAt })
+          people.get(row.userId).courses.push({
+            projectId: drive._id, title: drive.course.title, status: row.status, percent: row.percent, dueAt: row.dueAt, overdue: row.overdue, certificateUrl: row.certificateUrl, expiresAt: row.expiresAt,
+            assigned: Boolean(row.assigned), startedAt: row.startedAt ?? null, completedAt: row.completedAt ?? null, score: scoreOf(row),
+            checks: (row.checks || []).map((check) => ({ title: check.title, score: check.score, max: check.max, percent: check.percent })),
+          })
         }
       }
       return { orgId, courses, people: [...people.values()].sort((a, b) => a.name.localeCompare(b.name)) }
