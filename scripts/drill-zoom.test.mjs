@@ -11,7 +11,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { DRILL_FRESH_MS, drillDirection, drillFor, noteIdsOf, screenBoxIn, screenBoxOf, solidColor } from '../web/app/imports/api/common/drill-zoom.mjs'
-import { drillHint, mergeTrail, stackDepth, stepTrail, trailLabel } from '../web/app/imports/api/common/slate-links.mjs'
+import { drillHint, mergeTrail, stackDepth, stackFor, stepTrail, trailLabel } from '../web/app/imports/api/common/slate-links.mjs'
 import { linkedSlates } from '../web/app/server/common/slate-trail.mjs'
 
 const src = (path) => readFileSync(new URL(`../web/app/${path}`, import.meta.url), 'utf8')
@@ -23,6 +23,16 @@ test('stackDepth: one card for a slate with nothing inside, more for more, the d
   assert.equal(stackDepth({ state: 'open', inside: 2 }), 2)
   assert.equal(stackDepth({ state: 'open', inside: 9 }), 3)
   for (const state of ['none', 'trash', 'deleted']) assert.equal(stackDepth({ state }), null, state)
+})
+
+test('stackFor: a pile only on a note that goes in, never on one that opens this slate or a slate above it', () => {
+  const trail = [{ shareId: 'ctx' }, { shareId: 'con' }, { shareId: 'cmp' }]
+  assert.equal(stackFor('mod', { state: 'open', inside: 0 }, trail), 1, 'a slate this one opens')
+  assert.equal(stackFor('con', { state: 'open', inside: 4 }, trail), null, 'the legend card\'s Up: the slate above')
+  assert.equal(stackFor('ctx', { state: 'open', inside: 4 }, trail), null, 'the top of the trail')
+  assert.equal(stackFor('cmp', { state: 'open', inside: 4 }, trail), null, 'this slate itself')
+  assert.equal(stackFor('mod', undefined, null), 2, 'no trail yet: as stackDepth')
+  assert.equal(stackFor(null, { state: 'open' }, trail), null)
 })
 
 test('drillHint: the level and name, how many notes and slates are inside, in plain words', () => {
@@ -120,9 +130,18 @@ test('the breadcrumb: words centered in each item, the named trail saved, clear 
   assert.ok(trail.includes('const reserve = useCanvasReserve()') && trail.includes('ref={reserve}'), 'the fit keeps the notes out from under the trail')
 })
 
+test('the breadcrumb pill: opaque, and one line at narrow widths', () => {
+  const trail = src('imports/ui/components/SlateTrail.jsx')
+  assert.ok(!trail.includes("bgcolor: 'rgba(255,255,255,0.96)'") && trail.includes("bgcolor: '#ffffff', border"), 'no note words showing through the pill')
+  assert.ok(trail.includes("fontWeight: 500, maxWidth: 'none', flexShrink: 0, whiteSpace: 'nowrap' }}>"), 'Linked slates never wraps out of the 32 px pill')
+})
+
 test('the canvas: piles, the zoom through the camera, the veil, reduced motion and the announcement', () => {
   const canvas = src('imports/ui/pages/Canvas.jsx')
   for (const hook of ['linkStack:', 'linkBadgeLook:']) assert.ok(canvas.includes(hook), hook)
+  assert.ok(canvas.includes('stackFor(to.shareId, slateStatusRef.current.get(to.shareId), slateTrailRef.current)'), 'no pile on a note that goes up (the legend card)')
+  assert.ok(canvas.includes('const to = trailOnRef.current && slateLinkOf('), 'piles only where linked slates open here')
+  assert.ok(canvas.includes('.then(() => canvasReserve.changed(), () => {})'), 'landed, the fit clear of the trail looks again')
   assert.ok(canvas.includes("camera.drill({ kind, rest, ...input })"), 'leaving: the camera dives or shrinks back')
   assert.ok(canvas.includes("kind: 'enter'") && canvas.includes("kind: 'return'"), 'arriving: the camera grows out of the note, or pulls back from it')
   assert.ok(!canvas.includes("scale(1.6)") && !canvas.includes("scale(0.94)"), 'no CSS scaling of the whole canvas any more')

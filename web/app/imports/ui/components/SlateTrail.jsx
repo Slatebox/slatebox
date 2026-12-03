@@ -168,9 +168,11 @@ export default function SlateTrail({ trail, links, status, open, canvas, phone, 
   const openMenu = (ev) => { onMenu?.(); setMenu(ev.currentTarget) }
 
   return (
+    // An opaque pill: a note the view moved under it never shows its words through the trail's (owner 2026-12-03).
+    // On one line at any width: the crumbs give way (ellipsis), never "Linked slates" wrapping out of the pill.
     <Box component="nav" ref={reserve} aria-label="Slate trail" data-slate-trail="" data-trail-for={current.shareId}
       sx={{ position: 'absolute', top: 12, left: 12, zIndex: 6, height: 32, display: 'flex', alignItems: 'center', gap: 0.25, px: 0.5,
-        bgcolor: 'rgba(255,255,255,0.96)', border: '1px solid rgba(31,42,55,0.14)', borderRadius: 1.5, boxShadow: '0 1px 3px rgba(0,0,0,0.08)', maxWidth: 'calc(100% - 24px)' }}>
+        bgcolor: '#ffffff', border: '1px solid rgba(31,42,55,0.14)', borderRadius: 1.5, boxShadow: '0 1px 3px rgba(0,0,0,0.08)', maxWidth: 'calc(100% - 24px)' }}>
       {parent && (
         <ButtonBase aria-label={`Back to ${trailLabel(parent)} (Alt+↑)`} title={`Back to ${trailLabel(parent)} (Alt+↑)`} onClick={(ev) => go(parent.shareId, ev)}
           sx={{ ...crumb, px: 1, fontSize: 16, lineHeight: 1, maxWidth: 'none', justifyContent: 'center' }}><span aria-hidden="true">‹</span></ButtonBase>
@@ -200,7 +202,7 @@ export default function SlateTrail({ trail, links, status, open, canvas, phone, 
             </li>
           </Box>
           {(links.length > 0 || parents.length > 1) && (
-            <ButtonBase aria-haspopup="menu" onClick={openMenu} sx={{ ...crumb, ml: 0.5, color: '#2d6cdf', fontWeight: 500 }}>
+            <ButtonBase aria-haspopup="menu" onClick={openMenu} sx={{ ...crumb, ml: 0.5, color: '#2d6cdf', fontWeight: 500, maxWidth: 'none', flexShrink: 0, whiteSpace: 'nowrap' }}>
               Linked slates ({links.length}) ▾
             </ButtonBase>
           )}

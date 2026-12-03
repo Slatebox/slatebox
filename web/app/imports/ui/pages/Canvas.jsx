@@ -75,6 +75,7 @@ import useCanvasTheme from '../common/useCanvasTheme'
 import useDrillLinks from '../common/useDrillLinks'
 import { opensOnClick } from '../../api/common/drill-links.mjs'
 import useFitClear from '../common/useFitClear'
+import { canvasReserve } from '../../api/client/canvas-reserve.mjs'
 import { forExport, slatePng, slateSvg } from '../common/slatePicture.mjs'
 import { registerCapture } from '../components/feedback/capture.mjs'
 import AgentStarters from '../components/AgentStarters'
@@ -89,7 +90,7 @@ import SlateTrail, { SlateLinkSheet, useSlateTrail, pulseNote, reducedMotion } f
 import LearnBar, { useLearnMode } from '../components/learn/LearnBar'
 import CheckBar from '../components/learn/CheckBar'
 import useCheckTaking from '../components/learn/useCheckTaking'
-import { SHEET_SETTLE_MS, drillHint, linkOrigins, slateLinkOf, stackDepth, trailFocusAllows, trailKey, trailLabel } from '../../api/common/slate-links.mjs'
+import { SHEET_SETTLE_MS, drillHint, linkOrigins, slateLinkOf, stackFor, trailFocusAllows, trailKey, trailLabel } from '../../api/common/slate-links.mjs'
 import { drillDirection, noteIdsOf, screenBoxIn, screenBoxOf, solidColor } from '../../api/common/drill-zoom.mjs'
 import { backgroundOf, cameraOf, drillMemory, lowerVeil, raiseVeil, rememberDrill, saveCamera } from '../common/drillVeil'
 import DrillHint from '../components/DrillHint'
@@ -398,6 +399,8 @@ export default function Canvas() {
   const slateNamesRef = React.useRef(new Map())
   // What slates.trail said of each linked slate (its pile's depth, the badge's name), and whether a drill is under way.
   const slateStatusRef = React.useRef(new Map())
+  // The trail (top first, this slate last): a note that opens one of these goes up, so it is never drawn as a pile.
+  const slateTrailRef = React.useRef([])
   const drillingRef = React.useRef(false)
   // Whether linked slates open in place here (not in an embed, a creative slate or an overlay): when
   // off, the engine follows a link as before (a new tab), so an embedded slate never turns into the app.
@@ -954,9 +957,10 @@ export default function Canvas() {
       },
       // A note that opens another slate here is the top card of a pile (as deep as what is inside it), not a blue
       // dot; a web link's badge is a quieter outline (owner 2026-12-03: drill-ins and GitHub links looked alike).
+      // Only where linked slates open here with the zoom (not in an embed), and never on a note that goes up.
       linkStack: (link) => {
-        const to = slateLinkOf(link, linkOrigins(window.location.origin))
-        return to ? stackDepth(slateStatusRef.current.get(to.shareId)) : null
+        const to = trailOnRef.current && slateLinkOf(link, linkOrigins(window.location.origin))
+        return to ? stackFor(to.shareId, slateStatusRef.current.get(to.shareId), slateTrailRef.current) : null
       },
       linkBadgeLook: link => (slateLinkOf(link, linkOrigins(window.location.origin)) ? 'solid' : 'outline'),
       linkHitRadius: () => (window.matchMedia?.('(pointer: coarse)').matches ? 22 : 12),
@@ -1597,9 +1601,11 @@ export default function Canvas() {
     for (const e of slateTrail.trail) if (e.name) names.set(e.shareId, trailLabel(e))
     for (const [shareId, st] of slateTrail.status) if (st.state === 'open' && st.name) names.set(shareId, trailLabel(st))
     slateNamesRef.current = names
-    // The server's answer sets each pile's depth and each badge's name: draw the linked notes again.
-    const changed = slateStatusRef.current !== slateTrail.status
+    // The server's answer sets each pile's depth, which notes go up (the trail) and each badge's name: draw the
+    // linked notes again.
+    const changed = slateStatusRef.current !== slateTrail.status || slateTrailRef.current.map((e) => e.shareId).join() !== slateTrail.trail.map((e) => e.shareId).join()
     slateStatusRef.current = slateTrail.status
+    slateTrailRef.current = slateTrail.trail
     const v2 = slate.current?.v2
     if (changed && trailOn && v2) {
       for (const n of v2.nodes?.allNodes ?? []) if (slateLinkOf(n.options?.link, slateTrail.origins)) n.updateLinkIndicator?.()
@@ -1682,7 +1688,9 @@ export default function Canvas() {
         return
       }
       if (slateTrail.dir === 'in' && memory) {
-        camera.drill({ kind: 'enter', box: camera.boxOf?.(noteIdsOf(v2)), screen: memory.screen, rest, reduced }).catch(() => {})
+        // Landed, the fit clear of the trail and the docked chips looks again: one that showed or grew during the
+        // zoom (the server's names arriving) was skipped while the view moved.
+        camera.drill({ kind: 'enter', box: camera.boxOf?.(noteIdsOf(v2)), screen: memory.screen, rest, reduced }).then(() => canvasReserve.changed(), () => {})
       } else if (slateTrail.dir === 'up' && slateTrail.pulse) {
         const box = camera.boxOf?.([slateTrail.pulse])
         const back = cameraOf(here) || rest

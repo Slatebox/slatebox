@@ -149,6 +149,17 @@ export function stackDepth(entry) {
   return inside <= 0 ? 1 : inside <= 2 ? 2 : 3
 }
 
+/**
+ * The pile for a note that opens `to` from the slate open now: stackDepth, but only when the note goes in. A note
+ * that opens this slate itself or a slate above it on the trail (the legend card's "Up: … ›") keeps the round
+ * badge: a pile says "there is more inside", and that note goes up. `trail`: top first, this slate last.
+ */
+export function stackFor(to, entry, trail = []) {
+  if (!to) return null
+  if ((Array.isArray(trail) ? trail : []).some((e) => e?.shareId === to)) return null
+  return stackDepth(entry)
+}
+
 const count = (n, one, many) => `${n} ${n === 1 ? one : many}`
 
 /**
