@@ -116,7 +116,11 @@ export const progressCourse = (course) => ({ ...course, path: (course?.path || [
  */
 export function enrollmentProgress(course, enrollment, script = null) {
   if (!enrollment) return null
-  const progress = enrollment.progress?.steps ? enrollment.progress : deriveProgress(progressCourse(course), enrollment.facts || {})
+  // learn.course gives progress.steps as a list in path order; the page reads it by step id
+  const own = enrollment.progress
+  const progress = own?.steps
+    ? { ...own, steps: Array.isArray(own.steps) ? Object.fromEntries(own.steps.map((s) => [s.stepId, s])) : own.steps }
+    : deriveProgress(progressCourse(course), enrollment.facts || {})
   const atStep = enrollment.at ? (script?.steps || []).find((s) => s.id === enrollment.at) : null
   return { ...progress, at: atStep ? atStep.id : null, resumeStepId: atStep?.pathStepId || enrollment.resumeStepId || progress.next || null }
 }

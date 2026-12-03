@@ -20,17 +20,19 @@ import {
 
 /**
  * The learner's enrollment in a library course (the course player's record: progress, answers, badge, tied to the
- * published version), or null before they start. Read through learnApi.enrollment when the player's API is there;
- * a person who has not started (or a server without it) sees Start course.
+ * published version), or null before they start. Read through learn.course (learnApi.player.course), which refuses
+ * with not_enrolled before Start course: that person, and a visitor, sees Start course.
  */
 function useCourseEnrollment(itemId) {
   const userId = useTracker(() => Meteor.userId(), [])
   const [enrollment, setEnrollment] = useState(null)
   useEffect(() => {
     setEnrollment(null)
-    if (!itemId || !userId || typeof learnApi.enrollment !== 'function') return undefined
+    if (!itemId || !userId) return undefined
     let gone = false
-    learnApi.enrollment({ itemId }).then((answer) => { if (!gone) setEnrollment(answer?.enrollment || null) }, () => {})
+    learnApi.player.course({ itemId }).then((state) => {
+      if (!gone && state?.enrollment) setEnrollment({ ...state.enrollment, progress: state.progress })
+    }, () => {})
     return () => { gone = true }
   }, [itemId, userId])
   return enrollment
@@ -78,7 +80,7 @@ export default function CoursePage({ item, version, content, onCopy, busy, failu
           onCopy={onCopy}
           busy={busy}
           failure={failure}
-          sceneId={script?.hero?.scene || null}
+          sceneId={script?.hero?.scene || (script?.steps || []).find((s) => s.kind === 'chapter' && s.hero?.scene)?.hero.scene || null}
           place={place}
         />
         <CourseTabList value={tab} onChange={choose} look={look} />

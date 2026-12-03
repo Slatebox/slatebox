@@ -144,6 +144,16 @@ test('the path in bands: the overview opens, one band per era with its span, the
   assert.equal(short.reduce((n, b) => n + b.steps.length, 0), secContent.course.path.length)
 })
 
+test('the page reads the player enrollment as learn.course gives it: progress steps listed in path order', () => {
+  const steps = aiContent.course.path.map((s, i) => ({ stepId: s.stepId, done: i < 3, seen: i < 3, best: null, attempts: 0 }))
+  const progress = enrollmentProgress(aiContent.course, { at: null, progress: { done: 3, required: 20, percent: 15, complete: false, next: aiContent.course.path[3].stepId, steps } })
+  const track = pathTrack({ content: aiContent, progress })
+  const nodes = track.bands.flatMap((b) => b.nodes)
+  assert.deepEqual(nodes.filter((n) => n.state === 'done').map((n) => n.stepId), aiContent.course.path.slice(0, 3).map((s) => s.stepId).filter((id) => nodes.some((n) => n.stepId === id)))
+  assert.equal(nodes.find((n) => n.state === 'next')?.stepId, aiContent.course.path[3].stepId)
+  assert.match(page('CoursePage.jsx'), /learnApi\.player\.course\(\{ itemId \}\)/, 'the enrollment comes from learn.course, an action the player branch defines')
+})
+
 test('path states from the enrollment: done, up next, not started; check scores; optional steps; the badge locked until complete', () => {
   const none = pathTrack({ content: aiContent })
   const nodes = none.bands.flatMap((b) => b.nodes)
