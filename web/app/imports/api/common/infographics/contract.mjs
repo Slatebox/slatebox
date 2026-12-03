@@ -1,0 +1,156 @@
+// Infographics: the shared names every infographic module uses (docs/infographics-contract.md).
+// The architect owns this file. A builder who needs a new name adds it here in its own commit and
+// adds a line to the contract's change log, so the four app builders never disagree on a string.
+//
+// Pure data: no Meteor, no engine import (scripts/engine-imports.test.mjs), so the browser, the
+// server, exec and the node tests can all read it.
+
+/** The slate key that holds an infographic's record (engine keys/slate.ts `infographic`). */
+export const SLATE_KEY = 'infographic'
+export const RECORD_VERSION = 1
+/** The record's most characters as JSON (the engine refuses more). */
+export const RECORD_MAX_CHARS = 200000
+
+// ─── Section kinds ───────────────────────────────────────────────────
+
+/** The data-bound section kinds of the MVP (A1). Each has a data schema in schema.mjs. */
+export const DATA_KINDS = Object.freeze(['stat', 'bar', 'ring', 'segmented', 'process', 'timeline', 'comparison', 'funnel'])
+/** Chrome kinds: placed by the compiler around the data sections. */
+export const CHROME_KINDS = Object.freeze(['title', 'callout', 'legend', 'footer', 'hero'])
+export const SECTION_KINDS = Object.freeze([...DATA_KINDS, ...CHROME_KINDS])
+
+/** How much room a section asks for. */
+export const EMPHASIS = Object.freeze(['hero', 'normal', 'minor'])
+
+/**
+ * The roles a note in an infographic carries (engine NOTE_ROLES, operations key `role`, drawn as
+ * data-sb-role). Kept equal to the engine's list by scripts/infographic-contract.test.mjs once the
+ * engine exports it.
+ */
+export const NOTE_ROLES = Object.freeze([
+  'title', 'subtitle', 'kicker', 'body', 'stat', 'label', 'callout', 'badge',
+  'icon', 'art', 'hero', 'chart-mark', 'legend', 'divider', 'source', 'footer',
+  'card', 'frame', 'background',
+])
+
+// ─── Page frames (A5) ────────────────────────────────────────────────
+
+/** Artboard presets, in canvas units (1 unit = 1 CSS px at 1x export). */
+export const FRAME_PRESETS = Object.freeze({
+  portrait: Object.freeze({ id: 'portrait', label: 'Portrait post (1080 x 1350)', w: 1080, h: 1350 }),
+  wide: Object.freeze({ id: 'wide', label: 'Widescreen (16:9)', w: 1920, h: 1080 }),
+  a4: Object.freeze({ id: 'a4', label: 'A4 page', w: 1240, h: 1754 }),
+  story: Object.freeze({ id: 'story', label: 'Story (1080 x 1920)', w: 1080, h: 1920 }),
+})
+export const FRAME_IDS = Object.freeze(Object.keys(FRAME_PRESETS))
+export const DEFAULT_FRAME = 'portrait'
+
+// ─── Themes (A2) ─────────────────────────────────────────────────────
+
+/** The MVP themes, in picker order. themes.mjs (AppB) defines each by the theme schema. */
+export const THEME_IDS = Object.freeze(['editorial', 'bold-navy', 'friendly', 'civic-serif'])
+export const DEFAULT_VARIANT_THEMES = Object.freeze(['editorial', 'bold-navy', 'friendly'])
+/** Layout families the compiler can lay sections out in; a variant is a theme plus a layout. */
+export const LAYOUTS = Object.freeze(['stack', 'bands', 'grid', 'road'])
+export const VARIANT_COUNT = 3
+
+/**
+ * Fonts a theme may use: self-hosted (public/fonts), OFL (so the server may subset and embed
+ * them) and offered by Canva, so an editable Canva design keeps them. canvaChecked turns true
+ * only after the S0 fidelity check confirms the family in Canva's library.
+ */
+export const THEME_FONTS = Object.freeze({
+  Inter: Object.freeze({ license: 'OFL-1.1', selfHosted: true, canvaChecked: false }),
+  Manrope: Object.freeze({ license: 'OFL-1.1', selfHosted: true, canvaChecked: false }),
+  Fraunces: Object.freeze({ license: 'OFL-1.1', selfHosted: true, canvaChecked: false }),
+  'Space Grotesk': Object.freeze({ license: 'OFL-1.1', selfHosted: true, canvaChecked: false }),
+  Lora: Object.freeze({ license: 'OFL-1.1', selfHosted: true, canvaChecked: false }),
+  Anton: Object.freeze({ license: 'OFL-1.1', selfHosted: true, canvaChecked: false }),
+  'IBM Plex Mono': Object.freeze({ license: 'OFL-1.1', selfHosted: true, canvaChecked: false }),
+})
+
+// ─── Facts ───────────────────────────────────────────────────────────
+
+/** Where a fact came from. none = the agent could not name a source: the person must approve it. */
+export const SOURCE_KINDS = Object.freeze(['url', 'document', 'slate', 'person', 'computed', 'none'])
+/** sourced: has a url, document, slate or person source. computed: worked out in code from other facts. unsourced: kept only when approved. */
+export const FACT_STATUS = Object.freeze(['sourced', 'computed', 'unsourced'])
+
+// ─── Agent surfaces and prompts (A4, P2-6) ───────────────────────────
+
+/**
+ * The AI-control surfaces (server/ai-control/catalogue.mjs rows, added by AppC). Never hardcode a
+ * model: each is bound in AI control, and follows its parent while unbound.
+ */
+export const SURFACES = Object.freeze({
+  /** Facts and content planning: the fact sheet and the content JSON. Follows default. */
+  plan: 'infographic',
+  /** The vision check of rendered variants. Follows vision. */
+  critique: 'infographic.critique',
+  /** The optional image hero. Follows images (the existing image surface) while unbound. */
+  hero: 'images.accent',
+})
+
+/** Request features (req() `feature`) and meter features, one owner each (catalogue rules). */
+export const REQUEST_FEATURES = Object.freeze({ plan: 'infographic', critique: 'infographic-critique', hero: 'image-accent' })
+/** Meter features. plan and hero join the free agent allowance (metering/agent-allowance.mjs AGENT_FEATURES). The critique is metered inside the plan's action. */
+export const METER_FEATURES = Object.freeze({ plan: 'infographic', hero: 'infographic-hero' })
+
+/** Versioned prompt ids (server/ai-control/prompts/infographic.mjs, added by AppC). */
+export const PROMPT_IDS = Object.freeze({
+  facts: 'infographic.facts',
+  plan: 'infographic.plan',
+  critique: 'infographic.critique',
+  heroRaster: 'images.accent.hero',
+  heroSpot: 'images.accent.spot',
+})
+
+/**
+ * Configuration defaults, overridden by settings.infographics (operator) and the admin's AI
+ * control values (stored, wins). Never a constant in a call site.
+ */
+export const CONFIG_DEFAULTS = Object.freeze({
+  /** Hero images an infographic may make after its first (owner, 2026-12-02: 3). */
+  heroRegenerations: 3,
+  /** Vision fix rounds after the bounding-box check. */
+  critiqueRounds: 2,
+  /** Smallest text the compiler places, in canvas units at 1x. */
+  minTextSize: 11,
+  /** Most sections in one infographic. */
+  maxSections: 8,
+  /** Most facts on one fact sheet. */
+  maxFacts: 40,
+})
+
+// ─── Actions: one registry entry each = Meteor method + /api/v1 + exec + MCP tool + CLI ───
+
+/**
+ * id: [owner, kind, HTTP route, MCP tool name]. The exec client exposes them as
+ * slatebox.infographics.<verb>. Owners write the action files under server/actions/infographics/.
+ */
+export const ACTIONS = Object.freeze({
+  'infographics.plan': Object.freeze(['AppC', 'write', 'POST /api/v1/infographics/plan', 'plan_infographic']),
+  'infographics.create': Object.freeze(['AppC', 'write', 'POST /api/v1/infographics', 'create_infographic']),
+  'infographics.get': Object.freeze(['AppC', 'read', 'GET /api/v1/slates/{shareId}/infographic', 'get_infographic']),
+  'infographics.update': Object.freeze(['AppC', 'write', 'PATCH /api/v1/slates/{shareId}/infographic', 'update_infographic']),
+  'infographics.themes': Object.freeze(['AppC', 'read', 'GET /api/v1/infographics/themes', 'list_infographic_themes']),
+  'infographics.hero': Object.freeze(['AppC', 'write', 'POST /api/v1/slates/{shareId}/infographic/hero', 'make_infographic_hero']),
+  'infographics.export': Object.freeze(['AppD', 'write', 'POST /api/v1/slates/{shareId}/infographic/export', 'export_infographic']),
+  'infographics.sendToCanva': Object.freeze(['AppD', 'write', 'POST /api/v1/slates/{shareId}/infographic/canva', 'send_infographic_to_canva']),
+})
+
+// ─── Export (A5, P2-1) ───────────────────────────────────────────────
+
+/**
+ * svg: portable (fonts embedded, a11y, real filters). svg-design: for design tools (no CSS,
+ * filters flattened). png: from the portable SVG at 1x, 2x or 4x. pptx: editable shapes and text.
+ */
+export const EXPORT_FORMATS = Object.freeze(['svg', 'svg-design', 'png', 'pptx'])
+export const PNG_SCALES = Object.freeze([1, 2, 4])
+/** design: an editable Canva design (PPTX import). graphic: one picture in Canva (SVG upload). */
+export const CANVA_TARGETS = Object.freeze(['design', 'graphic'])
+/** The Canva MCP connector's tools Stage A calls (enterprise/common/gallery.mjs canva). */
+export const CANVA_TOOLS = Object.freeze({ design: 'import-design-from-url', graphic: 'upload-asset-from-url' })
+
+/** data-sb-accent values: a note drawn by an outside model (the hero). */
+export const ACCENTS = Object.freeze(['raster', 'svg'])
