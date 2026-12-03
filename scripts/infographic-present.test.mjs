@@ -6,6 +6,7 @@ import { applyPlanToJSON } from 'slateboxjs/operations'
 import { BASE_SUPPORT, FULL_SUPPORT, compile } from '../web/app/imports/api/common/infographics/compile.mjs'
 import { composeInfographicDeck, factLine } from '../web/app/imports/ui/components/presentations/presentationInfographic.mjs'
 import { BILL, COMPARE, REMOTE_WORK } from './infographic-compile-fixtures.mjs'
+import { themeById } from '../web/app/imports/api/common/infographics/themes.mjs'
 
 // The slate as saved: its notes, and its record (stored by the engine once it has the key).
 function slateOf(content, extra = {}) {
@@ -23,7 +24,8 @@ test('the deck opens on the whole page and closes on it, in the theme\'s present
   const { slate, compiled } = slateOf(REMOTE_WORK)
   const deck = composeInfographicDeck(null, slate)
   assert.equal(deck.version, 5)
-  assert.equal(deck.style.id, 'editorial')
+  // The Editorial style names the Present style it plays in (AppB's themes.mjs: presentStyle).
+  assert.equal(deck.style.id, themeById('editorial').presentStyle)
   const [cover] = deck.steps
   const finale = deck.steps.at(-1)
   assert.equal(cover.layout, 'cover')

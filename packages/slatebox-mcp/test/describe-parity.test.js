@@ -2,10 +2,10 @@
 // for the same input both answer the same, so an agent learns the same client either way.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { describe as describeLocal, describeClient } from "../src/describe.js";
+import { describe as describeLocal, describeClient, TOOL_ONLY_TOOLSETS } from "../src/describe.js";
 import { defaultGenerated } from "../src/generated.js";
 
-const { describeClient: describeHosted } = await import(new URL("../../../web/app/server/actions/client-render.mjs", import.meta.url));
+const { describeClient: describeHosted, TOOL_ONLY_TOOLSETS: hostedToolOnly } = await import(new URL("../../../web/app/server/actions/client-render.mjs", import.meta.url));
 const generated = defaultGenerated();
 
 test("local describe answers exactly as the hosted describe does", async () => {
@@ -14,6 +14,10 @@ test("local describe answers exactly as the hosted describe does", async () => {
     assert.deepEqual(await describeLocal(input, { generated }), describeHosted(generated.manifest, input), JSON.stringify(input));
     assert.deepEqual(describeClient(generated.manifest, input), describeHosted(generated.manifest, input));
   }
+});
+
+test("the package names the same tool-only toolsets as the app", () => {
+  assert.deepEqual(TOOL_ONLY_TOOLSETS, hostedToolOnly);
 });
 
 test("describe refuses input its schema does not allow", async () => {

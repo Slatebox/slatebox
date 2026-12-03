@@ -39,7 +39,11 @@ const boxOf = (o) => ({ x: Number(o.xPos ?? o.x) || 0, y: Number(o.yPos ?? o.y) 
 /** The artboard, in canvas units: the record's frame box; else its frame note's box; else the frame note by role; else null. */
 export function frameOf(slate) {
   const record = recordOf(slate)
-  if (validBox(record?.frame?.box)) return { ...record.frame.box }
+  const box = record?.frame?.box
+  if (validBox(box)) return { ...box }
+  // The compiler's record (compile.mjs) keeps the box as { x, y, w, h }.
+  const wh = box && { x: box.x, y: box.y, width: box.w, height: box.h }
+  if (validBox(wh)) return wh
   const notes = noteOptions(slate)
   const byId = record?.frame?.noteId ? notes.find((o) => String(o.id) === String(record.frame.noteId)) : null
   const frameNote = byId || notes.find((o) => o.sbRole === 'frame')

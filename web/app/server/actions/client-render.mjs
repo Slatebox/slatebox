@@ -254,7 +254,9 @@ function renderMethod(action, components) {
 function toolInput(action, components) {
   const input = inlineRefs(action.input, components)
   const modes = action.modes.filter((mode) => mode !== 'propose')
-  if (action.kind === 'write' && modes.length > 1)
+  // As the client method and the contract: a write with more than one mode takes mode, even when propose (which a
+  // typed tool never offers) leaves save alone (infographics.hero: save or propose).
+  if (action.kind === 'write' && action.modes.length > 1)
     input.properties = { ...input.properties, mode: { type: 'string', enum: modes, default: 'save', description: modeDescription(modes) } }
   return input
 }

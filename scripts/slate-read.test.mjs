@@ -123,7 +123,16 @@ test("open-slate: every key a write accepts reads back equal through the route",
     textOpacity: 0.4, link: "https://example.com/c", effect: lists.effects[0], groupId: "g2",
     // retire-custom-behavior: what the retired dialog kept, now set by chat and exec.
     templateCategory: "Costs", hiddenControls: ["color", "ask"],
+    // infographics engine (2026-12-02): paint, type, artwork, role and part, so every key a write sets is in the round trip.
+    fillGradient: { type: "linear", angle: 135, stops: [{ offset: 0, color: "#0ea5e9" }, { offset: 1, color: "#1e3a8a", opacity: 0.9 }] },
+    elevation: "e2", shadowColor: "#1e293b", glow: { color: "#38bdf8", radius: 18, opacity: 0.5 },
+    fontWeight: 800, fontStyle: "italic", letterSpacing: 0.12, lineHeight: 1.1, textTransform: "uppercase", numeric: "tabular",
+    artwork: { svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 20"><rect width="40" height="20" data-sb-token-fill="bg"/></svg>`, fit: "slice", align: "xMinYMid", tokens: { bg: "#336699" } },
+    role: "stat", part: { section: "kpis", slot: "value", index: 1 },
   };
+  // Only the keys the engine in node_modules has (the infographic keys arrive with feat/infographics-engine), so the
+  // test pins whichever engine the app is built with; the deepEqual below still fails on any key left out.
+  for (const key of Object.keys(changes)) if (!(key in NODE_KEYS)) delete changes[key];
   assert.deepEqual([...Object.keys(changes), "locked"].sort(), Object.keys(NODE_KEYS).sort());
   const row = world.slate("demo");
   row.nodes = applyPlanToJSON(row, { message: "Done.", operations: [
@@ -146,7 +155,10 @@ test("open-slate: every key a write accepts reads back equal through the route",
   assert.equal(photo, null);
   assert.equal(ink, null);
   assert.equal(styleRole, null);
-  assert.deepEqual(keys, { ...changes, locked: true });
+  // A read gives an artwork's settings and size, never its markup (the engine's keys/artwork.ts).
+  const expected = { ...changes, locked: true };
+  if (changes.artwork) expected.artwork = { fit: "slice", align: "xMinYMid", tokens: { bg: "#336699" }, viewBox: [0, 0, 40, 20], chars: changes.artwork.svg.length };
+  assert.deepEqual(keys, expected);
 });
 
 test("canvas:comment-badges / collab:comment-badges: comment counts per note and in total; markers stay out", async (t) => {

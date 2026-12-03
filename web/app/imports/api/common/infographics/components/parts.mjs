@@ -189,7 +189,8 @@ export function cardPart(ctx, { slot = 'card', index = 0, x, y, w, h, fill = nul
  * never drawn by hand). No icon in the kit → no badge (an empty disc says nothing). → parts.
  */
 export function iconBadge(ctx, { slot = 'icon', index = 0, icon, x, y, size, color, on }) {
-  const kit = icon ? ctx.icons?.[icon] : null
+  const key = icon && (Object.hasOwn(ctx.icons || {}, icon) ? icon : ctx.iconKey?.(icon))
+  const kit = key ? ctx.icons?.[key] : null
   if (!kit || !kit.d) return []
   const style = ctx.theme.icon || { style: 'line-in-tint', badge: 'circle', tint: 0.16 }
   const disc = Math.max(MIN_NOTE, size)

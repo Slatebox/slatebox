@@ -7,6 +7,7 @@ import { applyPlanToJSON, validatePlan } from 'slateboxjs/operations'
 import { BASE_SUPPORT, FULL_SUPPORT, compile, compileVariants, engineSupport, forEngine, installedSupport, recompileSection, reconcile } from '../web/app/imports/api/common/infographics/compile.mjs'
 import { FRAME_IDS, FRAME_PRESETS, RECORD_MAX_CHARS, SLATE_KEY } from '../web/app/imports/api/common/infographics/contract.mjs'
 import { writeBack } from '../web/app/imports/api/common/infographics/model.mjs'
+import { themeById } from '../web/app/imports/api/common/infographics/themes.mjs'
 import { BILL, COMPARE, FIXTURES, REMOTE_WORK } from './infographic-compile-fixtures.mjs'
 
 const GATED = ['fillGradient', 'elevation', 'shadowColor', 'glow', 'fontWeight', 'fontStyle', 'letterSpacing', 'lineHeight', 'textTransform', 'numeric', 'artwork', 'role', 'part']
@@ -23,6 +24,16 @@ test('the installed engine\'s features are detected from its own operations modu
   assert.equal(fake.slateRecord, true)
   assert.equal(fake.backgroundGrain, false)
   assert.deepEqual(forEngine({ fontWeight: 800, fillGradient: { type: 'linear' }, fontSize: 20 }, fake), { style: { fontWeight: 800, fontSize: 20 }, dropped: ['fillGradient'] })
+})
+
+test('the background fields are detected by asking the engine in words, as the engine requires', () => {
+  // The engine takes a background change only when the person asked for one (validatePlan options.userMessage).
+  const asks = (plan, options) => ({ valid: /background/i.test(options?.userMessage || '') && plan.operations[0].changes.background.color === '#ffffff' })
+  const support = engineSupport({ NODE_KEYS: {}, SLATE_KEYS: {}, validatePlan: asks })
+  assert.deepEqual([support.backgroundStops, support.backgroundGlows, support.backgroundGrain], [true, true, true])
+  // The installed engine (feat/infographics-engine or later) has all three.
+  const installed = installedSupport()
+  if (installed.fillGradient) assert.deepEqual([installed.backgroundStops, installed.backgroundGlows, installed.backgroundGrain], [true, true, true])
 })
 
 test('every fixture, variant and frame compiles to plans the installed engine validates and applies', () => {
@@ -104,7 +115,8 @@ test('with every engine feature, notes carry their role, part, paint and type; w
   const adds = full.operations.filter((op) => op.kind === 'add_nodes')
   assert.ok(adds.every((op) => op.style.role && op.style.part))
   const title = adds.find((op) => /--title-0$/.test(op.ids[0]))
-  assert.equal(title.style.fontWeight, 700)
+  // The title is drawn at the style's own display weight (AppB's themes.mjs; 800 for Editorial).
+  assert.equal(title.style.fontWeight, themeById('editorial').type.display.weight)
   assert.equal(title.style.role, 'title')
   assert.deepEqual(title.style.part, { section: 'title', slot: 'title', index: 0 })
   assert.ok(adds.some((op) => op.style.fillGradient?.type === 'radial'), 'the background glows')
@@ -116,6 +128,24 @@ test('with every engine feature, notes carry their role, part, paint and type; w
   for (const op of base.operations.filter((o) => o.kind === 'add_nodes')) for (const key of GATED) assert.equal(op.style[key], undefined, `${op.ids[0]} has no ${key}`)
   assert.ok(base.degraded.includes('slateRecord'))
   assert.equal(base.operations.some((op) => op.kind === 'update_slate'), false)
+})
+
+test('a vector hero with no sceneId draws the kit scene that matches its concept; icon words go through the kit aliases', () => {
+  const full = compile(REMOTE_WORK, { ...opts, engine: FULL_SUPPORT })
+  const art = full.operations.filter((op) => op.kind === 'add_nodes' && op.style.artwork)
+  assert.equal(art.length, 1, 'one scene note')
+  assert.equal(art[0].style.part.section, 'hero')
+  assert.match(art[0].style.artwork.svg, /^<svg/)
+  // An engine without artwork keeps the abstract landscape of notes.
+  const base = compile(REMOTE_WORK, { ...opts, engine: BASE_SUPPORT })
+  assert.ok(base.operations.some((op) => op.kind === 'add_nodes' && /--hill-0$/.test(op.ids[0])))
+  // An alias (people -> users) and a key draw a badge; a word the kit does not know draws none.
+  const withIcons = structuredClone(REMOTE_WORK)
+  withIcons.sections.find((s) => s.id === 'office').data.items[0].icon = 'people'
+  const badges = (c) => c.operations.filter((op) => op.kind === 'add_nodes' && op.style.role === 'icon').length
+  assert.ok(badges(compile(withIcons, { ...opts, engine: FULL_SUPPORT })) > badges(full))
+  withIcons.sections.find((s) => s.id === 'office').data.items[0].icon = 'no-such-icon-word'
+  assert.equal(badges(compile(withIcons, { ...opts, engine: FULL_SUPPORT })), badges(full))
 })
 
 test('ids are stable, unique, within the engine\'s 64 characters, and grouped by section', () => {

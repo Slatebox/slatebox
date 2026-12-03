@@ -22,6 +22,11 @@ test('the frame is the record\'s box, else the frame note\'s, and only notes tha
   const ids = notesInFrame(slate).map((o) => o.id)
   assert.ok(ids.includes('title') && !ids.includes('outside'))
   assert.equal(frameOf({ options: {}, nodes: [] }), null)
+  // The compiler's record keeps its box as { x, y, w, h } (compile.mjs): read as the artboard too.
+  const compiled = sampleSlate()
+  compiled.options.infographic.frame.box = { x: 1000, y: 2000, w: 1080, h: 1350 }
+  compiled.nodes = []
+  assert.deepEqual(frameOf(compiled), { x: 1000, y: 2000, width: 1080, height: 1350 })
 })
 
 test('the faces drawn: family, weight, style and the characters after text transforms, artwork left out', () => {
@@ -69,8 +74,10 @@ test('the theme fonts\' faces are read from fonts.css and picked by weight, styl
   assert.equal(inter700.missing, '')
   // Manrope is one variable face, 200 to 800.
   assert.equal(pickFace(faces, { family: 'Manrope', weight: 800, style: 'normal', characters: 'A' }).face.file, 'manrope/manrope-latin-wght-normal.woff2')
-  // Inter has no 600 face: the nearest weight; latin-ext letters pick the latin-ext file.
-  assert.match(pickFace(faces, { family: 'Inter', weight: 600, style: 'normal', characters: 'Ł' }).face.file, /inter-latin-ext-(700|400)-normal/)
+  // Inter 600 is served (AppB added Inter 500/600/800 for the styles); latin-ext letters pick the latin-ext file.
+  assert.equal(pickFace(faces, { family: 'Inter', weight: 600, style: 'normal', characters: 'Ł' }).face.file, 'inter/inter-latin-ext-600-normal.woff2')
+  // A weight with no face of its own takes the nearest one served.
+  assert.match(pickFace(faces, { family: 'Inter', weight: 650, style: 'normal', characters: 'a' }).face.file, /inter-latin-(600|700)-normal/)
   assert.equal(pickFace(faces, { family: 'Comic Sans', weight: 400, style: 'normal', characters: 'a' }), null)
 })
 

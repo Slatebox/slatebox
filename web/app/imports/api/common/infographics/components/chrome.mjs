@@ -25,7 +25,7 @@ export const title = defineKind('title', {
       }))
       y += h + 14 * ctx.scale
     }
-    const display = typeOf(ctx, 'display', { scale: ctx.emphasis === 'minor' ? 0.8 : 1 })
+    const display = typeOf(ctx, 'display', { scale: (ctx.emphasis === 'minor' ? 0.8 : 1) * (ctx.titleScale || 1) })
     const side = data.subtitle && box.w >= 820 * ctx.scale
     const tw = side ? box.w * 0.62 : box.w
     // The title never wraps a word apart: smaller type until its longest word fits.
@@ -99,7 +99,8 @@ export const hero = defineKind('hero', {
     const sky = colors.sky || ctx.theme.colors.anchor
     const ground = colors.ground || mix(sky, '#000000', 0.2)
     const r = ctx.theme.card.radius * Math.min(1.2, ctx.scale)
-    const scene = mode === 'vector' && data.sceneId ? ctx.scenes?.[data.sceneId] : null
+    const sceneId = mode === 'vector' ? data.sceneId || ctx.sceneFor?.(data.concept) : null
+    const scene = sceneId ? ctx.scenes?.[sceneId] : null
     const parts = []
     const panel = shapePart({
       slot: 'panel', index: 0, role: 'hero', layer: LAYER.art, x: box.x, y: box.y, w: box.w, h,

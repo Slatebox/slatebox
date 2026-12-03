@@ -15,7 +15,7 @@ import { TOOLSET, configOf, costOutput, recordOf, run, serviceOf } from './share
 export default defineAction({
   id: 'infographics.hero',
   title: 'Make an infographic\'s hero picture',
-  description: 'Make the hero picture at the top of a slate\'s infographic with the image model your administrator chose (no text in it: the words stay real notes), replacing the drawn hero. It carries an "Agent-drawn image" label and, unless credit is false, a line naming the model. An infographic gets its first picture and then up to 3 new ones (409 hero_cap after that). One agent request each (your free agent requests, then Pro credits or your own key); 403 hero_off when no image model is chosen.',
+  description: 'Make the hero picture at the top of a slate\'s infographic with the image model your administrator chose (no text in it: the words stay real notes), replacing the drawn hero. It carries an "Agent-drawn image" label and, unless credit is false, a line naming the model. An infographic gets its first picture and then up to 3 new ones (409 hero_cap after that). Each picture counts as one agent request; 403 hero_off when no image model is chosen.',
   toolset: TOOLSET,
   kind: 'write',
   openWorld: true,

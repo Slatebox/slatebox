@@ -66,7 +66,7 @@ export default defineAction({
   id: 'infographics.plan',
   title: 'Plan an infographic',
   description:
-    'Plan an infographic from what the person said (brief), text, up to 3 public https pages (urls) or a slate\'s notes (shareId with noteIds, or fromSlate). The agent writes a fact sheet, every number with the source that says it (a number no source holds is flagged unsourced: ask the person before using it), and the content (title, key message, sections: stat, bar, ring, segmented, process, timeline, comparison, funnel); code lays out three looks and checks them. Draws nothing. Returns planId (30 minutes), the fact sheet, unsourced fact ids and the variants; land one with infographics.create({ planId, variant }). One agent request (your free agent requests, then Pro credits or your own key).',
+    'Plan an infographic from what the person said (brief), text, up to 3 public https pages (urls) or a slate\'s notes (shareId with noteIds, or fromSlate). The agent writes a fact sheet, every number with the source that says it (a number no source holds is flagged unsourced and is used only once the person approves it), and the content (title, key message, sections: stat, bar, ring, segmented, process, timeline, comparison, funnel); code lays out three looks and checks them. Draws nothing. Returns planId (30 minutes), the fact sheet, unsourced fact ids and the variants; land one with infographics.create({ planId, variant }). Counts as one agent request.',
   toolset: TOOLSET,
   kind: 'write',
   changesNoSlate: true,

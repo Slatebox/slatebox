@@ -22,7 +22,7 @@ import { timelineAcross } from './components/timeline.mjs'
 import { lineWidth } from './components/text.mjs'
 import { checkContent, factMap, factsOf } from './model.mjs'
 import { themeById } from './themes.mjs'
-import { ICONS, SCENES } from './kit/index.mjs'
+import { ICONS, SCENES, findScenes, iconKey } from './kit/index.mjs'
 
 /**
  * @typedef {Object} CompileOptions
@@ -77,7 +77,8 @@ export function engineSupport(ops = { NODE_KEYS, SLATE_KEYS, validatePlan }) {
   out.slateRecord = Boolean(ops?.SLATE_KEYS && Object.prototype.hasOwnProperty.call(ops.SLATE_KEYS, SLATE_KEY))
   const takes = (background) => {
     try {
-      return ops.validatePlan({ message: 'Check', operations: [{ kind: 'update_slate', changes: { background } }] }).valid === true
+      // The engine takes a background change only when the person asked for one, so the probe asks in words.
+      return ops.validatePlan({ message: 'Check', operations: [{ kind: 'update_slate', changes: { background } }] }, { userMessage: 'Set the background' }).valid === true
     } catch {
       return false
     }
@@ -255,6 +256,21 @@ const headingStyle = (ctx) => (ctx.support.textTransform && ctx.support.letterSp
  * One variant. → Compiled. options: CompileOptions.
  */
 export function compile(content, options = {}) {
+  // A page whose sections still overflow after every shrink step gives back title room: the title band is drawn
+  // smaller (85%, then 72%) before the page is reported full. Real theme display sizes can wrap a long title to a
+  // second line on a wide frame, which costs the body a whole row.
+  const titleScale = Number(options.titleScale) || 1
+  const compiled = compileAt(content, options, titleScale)
+  if (titleScale > 0.75 && compiled.problems.some((p) => p.message.startsWith(OVERFLOW))) {
+    const smaller = compile(content, { ...options, titleScale: Math.round(titleScale * 0.85 * 100) / 100 })
+    if (!smaller.problems.some((p) => p.message.startsWith(OVERFLOW)) || smaller.problems.length < compiled.problems.length) return smaller
+  }
+  return compiled
+}
+
+const OVERFLOW = 'The sections need '
+
+function compileAt(content, options, titleScale) {
   const support = options.engine || installedSupport()
   const styleId = options.styleId || 'editorial'
   const theme = styleFor(styleId)
@@ -278,6 +294,10 @@ export function compile(content, options = {}) {
     theme, facts, frame, support, scale: s, content,
     measureLine: options.measureLine || lineWidth,
     icons: ICONS, scenes: SCENES,
+    // AppB's lookups: a vector hero with no sceneId takes the scene that best matches its concept, and an item's icon
+    // may be a kit key or one of its aliases.
+    sceneFor: (concept) => findScenes(concept, 1)[0] || null,
+    iconKey,
     minText: CONFIG_DEFAULTS.minTextSize,
   }
   const sections = sectionsOf(content, fixes)
@@ -294,6 +314,7 @@ export function compile(content, options = {}) {
 
   // 1. Title.
   const tctx = sectionContext(base, { section: sections.title, index: 0, cardFill: theme.colors.paper })
+  tctx.titleScale = titleScale
   const titleKind = KINDS.title
   const titleW = W - 2 * M
   const titleH = titleKind.measure(sections.title.data, tctx).heightFor(titleW)
@@ -427,7 +448,7 @@ export function compile(content, options = {}) {
   }
   placeHero()
   placeChips()
-  if (total > area.h + 0.5) problems.push({ message: `The sections need ${Math.round(total)} of height and the page has ${Math.round(area.h)}: drop a minor section, shorten words, or pick a taller frame.` })
+  if (total > area.h + 0.5) problems.push({ message: `${OVERFLOW}${Math.round(total)} of height and the page has ${Math.round(area.h)}: drop a minor section, shorten words, or pick a taller frame.` })
   // Room left: rows grow (up to a third), then the gaps open up (up to twice), then it stays below.
   let room = Math.max(0, area.h - total)
   if (room > 0 && rows.length) {
