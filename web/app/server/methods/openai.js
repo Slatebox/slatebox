@@ -40,6 +40,7 @@ import {
   resolveWelcomeFunctionCall,
   validateSlateMessageRoute,
   validateWelcomeResponse,
+  welcomeSystemPrompt,
 } from './ai/welcome-response.mjs'
 import validateGenerationResponse from './ai/generation-response.mjs'
 import {
@@ -996,6 +997,9 @@ method[CONSTANTS.methods.openai.welcome] = metered({ feature: 'welcome', refusal
         type: CONSTANTS.messageTypes.chat,
       })
     }
+
+    // the slate's first words: setIntention is required, and some providers cannot be made to call it (tool_choice auto)
+    prompt = welcomeSystemPrompt(prompt, { requireSetIntention: Boolean(initialPrompt) })
 
     if (useClaude) {
       systemMessage = prompt

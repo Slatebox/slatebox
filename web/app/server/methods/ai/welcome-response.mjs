@@ -13,6 +13,18 @@ export function resolveWelcomeFunctionCall(content, defaultChoice) {
   return defaultChoice
 }
 
+// A one-shot onboarding request (the slate's first words) must end in setIntention. A provider that takes only
+// tool_choice "auto" (Meta Muse, provider-presets.mjs) cannot be made to call it, and Muse Ember answered the first
+// try in plain text about half the time (aiAudit on test, 2026-11-30 and 2026-12-02: 32 of 61 welcome calls rejected
+// as welcomeIntentionRequired, each fixed by the retry below). So the request says it up front, in the retry's words.
+export const WELCOME_ONE_SHOT =
+  'This is a one-shot onboarding request. Call setIntention now with the best matching intention, complete intentionItems, and detailed instructions. Do not reply in plain text and do not ask for confirmation.'
+
+/** The welcome system prompt for this request: with the one-shot rule when setIntention is required. */
+export function welcomeSystemPrompt(prompt, { requireSetIntention = false } = {}) {
+  return requireSetIntention ? `${prompt}\n\n${WELCOME_ONE_SHOT}` : prompt
+}
+
 export function validateWelcomeResponse(
   { toolCall } = {},
   {
@@ -35,8 +47,7 @@ export function validateWelcomeResponse(
   if (requireSetIntention && toolCall?.name !== 'setIntention') {
     return {
       code: 'welcomeIntentionRequired',
-      retryPrompt:
-        'This is a one-shot onboarding request. Call setIntention now with the best matching intention, complete intentionItems, and detailed instructions. Do not reply in plain text and do not ask for confirmation.',
+      retryPrompt: WELCOME_ONE_SHOT,
     }
   }
   if (toolCall?.name !== 'setIntention') return null
