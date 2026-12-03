@@ -5,7 +5,7 @@ import { createRequire } from "node:module";
 import { createSlateSaveCore } from "../web/app/server/slate-save-core.mjs";
 import { API_TOKEN_SCOPES, ENTERPRISE_ONLY_SCOPES, createApiTokenService } from "../web/app/server/api-token-core.mjs";
 import { actions, createAppRegistry } from "../web/app/server/actions/index.mjs";
-import { createRegistry, defineAction } from "../web/app/server/actions/registry.mjs";
+import { SEAT_REFUSAL, createRegistry, defineAction } from "../web/app/server/actions/registry.mjs";
 import { buildOpenApi } from "../web/app/server/actions/openapi.mjs";
 import { buildContract } from "../web/app/server/actions/contract.mjs";
 import { renderClientFiles } from "../web/app/server/actions/client-render.mjs";
@@ -13,7 +13,7 @@ import { mountDdp } from "../web/app/server/actions/ddp.mjs";
 import { OPERATION_RUN_TTL_MS, runExpiry } from "../web/app/imports/api/common/slate-operation-runs.mjs";
 import { IDEMPOTENCY_TTL_MS, createIdempotencyStore, ensureIdempotencyIndexes } from "../web/app/server/actions/idempotency.mjs";
 import { createRateLimiter } from "../web/app/server/actions/rate-limit.mjs";
-import { principalFromToken, principalFromUser } from "../web/app/server/actions/principal.mjs";
+import { principalFromSeat, principalFromToken, principalFromUser } from "../web/app/server/actions/principal.mjs";
 import { isApiPath } from "../web/app/server/actions/http.mjs";
 import { createClient } from "../packages/slatebox-mcp/src/client/index.js";
 import { memoryDriverCollection, memoryMeteorCollection, serve } from "./action-test-stores.mjs";
@@ -740,4 +740,21 @@ test("a Meteor method takes an idempotency key: sent again (a reconnect, Try aga
   assert.equal(runs, 2, "without a key each call runs");
   // an action that takes no key ignores one sent by a page
   assert.equal((await methods["outside.plain"].call(me, {}, { idempotencyKey: "x" })).ok, true);
+});
+
+test("a Join by phone seat is refused by every registered action: only the rooms handlers take a seat", async () => {
+  const seat = principalFromSeat({ room: "roomA", seat: "seatA", scopes: ["respond"], exp: 1 });
+  assert.deepEqual(seat, { kind: "seat", userId: null, tokenId: null, tokenName: null, roomId: "roomA", seatId: "seatA", scopes: ["respond"] });
+  assert.equal(principalFromSeat(null), null);
+  assert.equal(principalFromSeat({ room: "roomA" }), null);
+  const registry = createAppRegistry({ infographics: true });
+  const all = registry.list();
+  assert.ok(all.length > 100, `${all.length} actions`);
+  for (const action of all) {
+    assert.ok(!action.principals.includes("seat"), action.id);
+    await assert.rejects(registry.run(seat, action.id, {}), { status: 403, code: "seat_not_allowed", message: SEAT_REFUSAL }, action.id);
+    assert.throws(() => registry.admits(seat, action.id, {}), { status: 403, code: "seat_not_allowed" }, action.id);
+  }
+  // No action may declare a seat among its principals.
+  assert.throws(() => defineAction({ id: "rooms.answer", title: "Answer", description: "Answers.", toolset: "t", kind: "write", principals: ["seat"], mounts: { ddp: true }, input: { type: "object", properties: {}, additionalProperties: false }, output: { type: "object" }, handler: async () => ({ status: 200, body: {} }) }), /principals must be/);
 });

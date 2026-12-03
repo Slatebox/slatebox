@@ -2,6 +2,9 @@
 //   person  a signed-in account, through the app (DDP)
 //   guest   an anonymous account the app made for a visitor (DDP)
 //   agent   a personal access token, through /api/v1 (and so MCP and the CLI)
+//   seat    a phone in a Join by phone room, from its seat token (imports/api/common/rooms/token.mjs). No account,
+//           no slate: it may answer in its own room and nothing else. The registry refuses it for every action;
+//           only the rooms HTTP handlers accept it.
 // Handlers read principal.userId and never Meteor.userId(). Tier 3 adds a principal from a
 // link assertion here, with no handler change.
 
@@ -47,6 +50,13 @@ export function principalFromToken(authenticated, { audiences = null } = {}) {
 // address it is counted by (limited per address); a signed-out app page (DDP) has none.
 export function principalFromVisitor(address) {
   return { kind: 'visitor', userId: null, tokenId: null, tokenName: null, address: address ? `${address}` : null, scopes: [] }
+}
+
+// A seat in a Join by phone room, from the claims verifySeatToken returned (never from an unchecked token): only
+// the rooms handlers take it. It has no account (userId null), only the respond scope, and no slate.
+export function principalFromSeat(claims) {
+  if (!claims || typeof claims.room !== 'string' || !claims.room || typeof claims.seat !== 'string' || !claims.seat) return null
+  return { kind: 'seat', userId: null, tokenId: null, tokenName: null, roomId: claims.room, seatId: claims.seat, scopes: ['respond'] }
 }
 
 // The shape the existing operation cores take for "who is writing": a token id for receipts

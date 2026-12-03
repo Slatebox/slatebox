@@ -15,6 +15,9 @@ import { agentPolicyRefusal, isOutsideClient, policyProblem } from '../agent-pol
 
 export const CONTRACT_VERSION = '1.0'
 export const PRINCIPAL_KINDS = ['person', 'guest', 'agent', 'visitor']
+// A Join by phone seat (principalFromSeat) is never one of an action's principals: no action may declare it, and
+// every action refuses it. Only the rooms HTTP handlers accept a seat.
+export const SEAT_REFUSAL = 'A Join by phone seat can only answer in its own room.'
 export const WRITE_MODES = ['save', 'preview', 'propose']
 const HTTP_METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE']
 const IDEMPOTENCY = ['none', 'optional', 'required']
@@ -309,6 +312,7 @@ export function createRegistry({
     // already made one that carries the address it is counted by).
     const principal = caller || (action.principals.includes('visitor') ? principalFromVisitor(null) : null)
     if (!principal) throw problem(401, 'unauthorized', 'A valid Slatebox API token or sign-in is required.')
+    if (principal.kind === 'seat') throw problem(403, 'seat_not_allowed', SEAT_REFUSAL)
     if (!action.principals.includes(principal.kind)) {
       if (principal.kind === 'guest')
         throw problem(403, 'registration_required', 'Create an account to do this.')
