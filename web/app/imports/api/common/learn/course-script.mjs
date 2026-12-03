@@ -1,0 +1,547 @@
+// Course scripts (Slatebox Learn v2): what the guided course player plays, one step at a time. Pure: no Meteor, no
+// database; the engine's media reader is the one place a video address is read. The course page, the player, the
+// server's enrollments and the node tests read this file. The content units write a script; the player plays it.
+//
+// Taking a course is a guided presentation, never a free-form canvas: the learner clicks Next through the overview's
+// chapters, each moment's exhibit, the papers and videos, and the questions mixed in between. The course's slates are
+// read-only to a learner (drawn, never saved). Their answers live in their own records (learnResponses, learnProgress).
+//
+// A script, as the library keeps it in a course version (content.script; the answers sit in the course pack's
+// secrets, never in the version):
+//
+//   { v: 1, courseId, eras: [Era], type: { display, text, mono }, steps: [Step] }
+//   Era    { id, title, span, palette: { bg, bg2, ink, accent, accent2, muted } }   (#rrggbb each; AA contrast: ink and
+//          muted on bg and bg2 at 4.5:1, accent on bg at 3:1 for large display type)
+//   Step   { id, kind, era, title, pathStepId?, credits?: [Credit], ...the kind's own fields }
+//
+//   chapter     { pathStepId (a present or read step), kicker, headline, body?, slateRef? }
+//               An overview chapter. Reaching the last chapter of a present step counts as its deck's last slide.
+//   exhibit     { pathStepId (a read step), when, hero: { scene, alt } , artifacts: [Artifact] (1 to 8), quote?: Quote,
+//               whatChanged, whyItMattered, beforeAfter?: { before, after }, slateRef? }
+//               A moment. Open READ_DWELL_SECONDS on the server's clock counts as reading its path step.
+//   artifact    { artifact: Artifact, reader: 'side', summary? }          a paper or page, read in the side reader
+//   video       { media: { url, title, publisher, credit }, caption? }  YouTube or Vimeo from the original publisher,
+//               played in the provider's privacy player only once the learner presses play
+//   poll        { interactionId, prompt, options: [2 to 6] }             ungraded
+//   confidence  { interactionId, prompt, scale: 5, labels: [low, high] }
+//   predict     { interactionId, prompt, choices: [2 to 4], answer, reveal }   answer and reveal go to the secrets
+//   check       { interactionId, question: { type: single|truefalse|multi, prompt, choices?, answer, explain? } }
+//               one question; answer and explain go to the secrets
+//   reflect     { interactionId, prompt, maxChars (<= 1200, default 600) }   private: the course's owner sees a count only
+//   eraCheck    { pathStepId (a check step) }                            the step's whole knowledge check, graded on the
+//               server against the course pack's keys; passing counts toward the certificate
+//   exercise    { pathStepId (an exercise step) }                        the group exercise (participants work in their
+//               own session space, never on the course's slates)
+//   finale      { headline, body? }
+//
+//   Artifact { type: paper|announcement|code|model|dataset|record|law|talk|article|page, title, authors? | org?,
+//              date (YYYY, YYYY-MM or YYYY-MM-DD), venue?, url (https), check, verifiedAt? }
+//              check: a phrase the page must contain (scripts/learn-course-sources.mjs fetches it again)
+//   Quote    { text (25 words or fewer, without quotation marks: the player adds them), by, source (https), check }
+//   Credit   { what, who, license, url }
+//
+// Interactive steps (poll, confidence, predict, check, reflect, eraCheck) never block Next: a learner may skip one.
+// Only eraCheck counts toward completion (its path step's pass mark and the certificate rule, as before).
+import { parseMediaUrl, mediaEmbedUrl } from 'slateboxjs/operations'
+
+export const SCRIPT_VERSION = 1
+export const SCRIPT_KINDS = Object.freeze(['chapter', 'exhibit', 'artifact', 'video', 'poll', 'confidence', 'predict', 'check', 'reflect', 'eraCheck', 'exercise', 'finale'])
+/** The steps a learner answers (each with an interactionId, except eraCheck which answers by its path step). */
+export const INTERACTIVE_KINDS = Object.freeze(['poll', 'confidence', 'predict', 'check', 'reflect', 'eraCheck'])
+export const ANSWER_KINDS = Object.freeze(['poll', 'confidence', 'predict', 'check', 'reflect'])
+export const ARTIFACT_TYPES = Object.freeze(['paper', 'announcement', 'code', 'model', 'dataset', 'record', 'law', 'talk', 'article', 'page'])
+export const QUESTION_TYPES = Object.freeze(['single', 'truefalse', 'multi'])
+/** Videos come from these hosts only (a subset of the engine's MEDIA_PROVIDERS: official channels post here). */
+export const SCRIPT_VIDEO_PROVIDERS = Object.freeze(['youtube', 'vimeo'])
+/** The faces the app serves itself (web/app/public/fonts/fonts.css): no font CDN. */
+export const SELF_HOSTED_FONTS = Object.freeze(['Fraunces', 'Lora', 'Inter', 'IBM Plex Mono', 'Space Grotesk', 'Anton', 'Abril Fatface', 'Manrope', 'PT Sans'])
+export const SCRIPT_LIMITS = Object.freeze({ steps: 200, title: 140, text: 700, prompt: 300, option: 90, options: 6, choices: 4, artifacts: 8, quoteWords: 25, reflectChars: 1200, credits: 12 })
+export const BODY_CONTRAST = 4.5
+export const DISPLAY_CONTRAST = 3
+/** Which kind of path step each script kind stands for (deriveProgress keeps working on the path). */
+export const PATH_KIND_FOR = Object.freeze({ chapter: ['present', 'read'], exhibit: ['read'], eraCheck: ['check'], exercise: ['exercise'] })
+/** The artifact type's icon in the kit (kit/icons.mjs, Noun Project, public domain with credit). */
+export const ARTIFACT_ICONS = Object.freeze({ paper: 'document', announcement: 'megaphone', code: 'code', model: 'sparkle', dataset: 'database', record: 'trophy', law: 'gavel', talk: 'presentation', article: 'book', page: 'globe' })
+export const ARTIFACT_WORDS = Object.freeze({ paper: 'Paper', announcement: 'Announcement', code: 'Code', model: 'Model release', dataset: 'Dataset', record: 'Record', law: 'Law', talk: 'Talk', article: 'Article', page: 'Page' })
+export const DEFAULT_TYPE = Object.freeze({ display: 'Fraunces', text: 'Lora', mono: 'IBM Plex Mono' })
+
+const SLUG = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/
+const HEX = /^#[0-9a-fA-F]{6}$/
+const DATE = /^\d{4}(-\d{2}(-\d{2})?)?$/
+const plain = (value) => Boolean(value) && typeof value === 'object' && !Array.isArray(value)
+const text = (value) => (typeof value === 'string' ? value.trim() : '')
+const https = (value) => {
+  try { return new URL(String(value)).protocol === 'https:' } catch { return false }
+}
+export const wordCount = (value) => (text(value).match(/\S+/g) || []).length
+
+// ---- contrast ----------------------------------------------------------------------------------------------------
+
+const channel = (c) => {
+  const s = c / 255
+  return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4
+}
+const luminance = (hex) => {
+  const n = parseInt(hex.slice(1), 16)
+  return 0.2126 * channel((n >> 16) & 255) + 0.7152 * channel((n >> 8) & 255) + 0.0722 * channel(n & 255)
+}
+/** WCAG contrast ratio of two #rrggbb colors (1 to 21). */
+export function contrastRatio(a, b) {
+  if (!HEX.test(String(a)) || !HEX.test(String(b))) return 1
+  const [x, y] = [luminance(a), luminance(b)].sort((p, q) => q - p)
+  return (x + 0.05) / (y + 0.05)
+}
+
+// ---- the art-directed palettes -----------------------------------------------------------------------------------
+
+/**
+ * The palettes the AI course's eras wear (a content unit may choose its own; every one passes AA): a warm black for the
+ * opening and closing, deep navy and aqua for deep learning, aubergine and coral for transformers, ink and lime for
+ * agents. Exported so a course without its own palette has a look.
+ */
+export const ERA_PALETTES = Object.freeze({
+  opening: Object.freeze({ bg: '#15110e', bg2: '#2b2119', ink: '#f6efe3', accent: '#e8b765', accent2: '#f08a5d', muted: '#cbbca5' }),
+  deep: Object.freeze({ bg: '#0a1b28', bg2: '#123a4c', ink: '#f3efe6', accent: '#5fd3c6', accent2: '#f2b84b', muted: '#b4c8d1' }),
+  transformer: Object.freeze({ bg: '#1d0e2c', bg2: '#3a1650', ink: '#fbf3ea', accent: '#ff9f6b', accent2: '#c9a8ff', muted: '#d6c3e0' }),
+  agents: Object.freeze({ bg: '#0b0e0c', bg2: '#1a2a1f', ink: '#f4f6ef', accent: '#c6f36b', accent2: '#7fd6ff', muted: '#bccabb' }),
+})
+const PALETTE_ORDER = ['deep', 'transformer', 'agents']
+
+/** The kit's hero-scene tokens (kit/tokens.mjs) painted from an era's palette: a scene wears the era. */
+export function sceneTokens(palette) {
+  const p = palette || ERA_PALETTES.opening
+  return {
+    'sky-1': p.bg, 'sky-2': p.bg2, 'sky-3': p.accent2, sun: p.accent, glow: p.accent2, far: p.bg2, near: p.bg,
+    'accent-1': p.accent2, 'accent-2': p.accent, 'accent-3': p.muted, paper: p.ink, screen: p.bg, ink: p.bg,
+  }
+}
+
+/** The CSS custom properties a step's frame wears. */
+export function paletteVars(palette) {
+  const p = palette || ERA_PALETTES.opening
+  return { '--sb-bg': p.bg, '--sb-bg2': p.bg2, '--sb-ink': p.ink, '--sb-accent': p.accent, '--sb-accent2': p.accent2, '--sb-muted': p.muted }
+}
+
+// ---- validation --------------------------------------------------------------------------------------------------
+
+/**
+ * Every problem a script has, at once. `course` is the course record (its path) the script plays: every pathStepId
+ * must name a step of the right kind, and every required read, present and check step must be played somewhere, so
+ * finishing the script can finish the course. → { ok, problems: [{ code, stepId?, message }] }
+ */
+export function validateScript(script, course = null) {
+  const problems = []
+  const bad = (code, message, stepId) => problems.push({ code, message, ...(stepId && { stepId }) })
+  if (!plain(script)) return { ok: false, problems: [{ code: 'not_a_script', message: 'A course script is an object with eras and steps.' }] }
+  if (script.v !== SCRIPT_VERSION) bad('version', `A course script is version ${SCRIPT_VERSION}.`)
+  const eras = Array.isArray(script.eras) ? script.eras : []
+  if (!eras.length) bad('no_eras', 'A course script has at least one era.')
+  const eraIds = new Set()
+  for (const era of eras) {
+    if (!plain(era) || !SLUG.test(String(era.id || ''))) { bad('era_id', 'Each era has an id: a short slug.'); continue }
+    if (eraIds.has(era.id)) bad('era_twice', `Two eras are called ${era.id}.`)
+    eraIds.add(era.id)
+    if (!text(era.title)) bad('era_title', `Era ${era.id} has a title.`)
+    const p = era.palette
+    const keys = ['bg', 'bg2', 'ink', 'accent', 'accent2', 'muted']
+    if (!plain(p) || keys.some((key) => !HEX.test(String(p[key] || '')))) { bad('palette', `Era ${era.id}'s palette names ${keys.join(', ')} as #rrggbb.`); continue }
+    for (const [fg, bg, min] of [['ink', 'bg', BODY_CONTRAST], ['ink', 'bg2', BODY_CONTRAST], ['muted', 'bg', BODY_CONTRAST], ['muted', 'bg2', BODY_CONTRAST], ['accent', 'bg', DISPLAY_CONTRAST], ['accent2', 'bg', DISPLAY_CONTRAST]]) {
+      const ratio = contrastRatio(p[fg], p[bg])
+      if (ratio < min) bad('contrast', `Era ${era.id}: ${fg} on ${bg} is ${ratio.toFixed(2)}:1, under ${min}:1.`)
+    }
+  }
+  const type = plain(script.type) ? script.type : {}
+  for (const role of ['display', 'text']) if (type[role] !== undefined && !SELF_HOSTED_FONTS.includes(type[role])) bad('font', `The ${role} face ${type[role]} is not one the app serves itself (${SELF_HOSTED_FONTS.join(', ')}).`)
+  const steps = Array.isArray(script.steps) ? script.steps : []
+  if (!steps.length) bad('no_steps', 'A course script has steps.')
+  if (steps.length > SCRIPT_LIMITS.steps) bad('too_many_steps', `A course script has at most ${SCRIPT_LIMITS.steps} steps.`)
+  const pathById = new Map((course?.path || []).map((step) => [step.stepId, step]))
+  const ids = new Set()
+  const interactions = new Set()
+  const played = new Set()
+  for (const [i, step] of steps.entries()) {
+    const where = plain(step) && SLUG.test(String(step.id || '')) ? step.id : `step ${i + 1}`
+    if (!plain(step) || !SLUG.test(String(step.id || ''))) { bad('step_id', `Step ${i + 1} has an id: a short slug.`); continue }
+    if (ids.has(step.id)) bad('step_twice', `Two steps are called ${step.id}.`, step.id)
+    ids.add(step.id)
+    if (!SCRIPT_KINDS.includes(step.kind)) { bad('kind', `${where} is one of: ${SCRIPT_KINDS.join(', ')}.`, step.id); continue }
+    if (!eraIds.has(step.era)) bad('era', `${where} names an era the script does not have (${step.era}).`, step.id)
+    if (!text(step.title) || text(step.title).length > SCRIPT_LIMITS.title) bad('title', `${where} has a title of 1 to ${SCRIPT_LIMITS.title} characters.`, step.id)
+    const kinds = PATH_KIND_FOR[step.kind]
+    if (kinds && !step.pathStepId) bad('path_step', `${where} (${step.kind}) names the path step it stands for (pathStepId).`, step.id)
+    if (step.pathStepId !== undefined && step.pathStepId !== null) {
+      const own = pathById.get(step.pathStepId)
+      if (course && !own) bad('path_step', `${where} stands for ${step.pathStepId}, which is not a step of the course.`, step.id)
+      else if (own && kinds && !kinds.includes(own.kind)) bad('path_kind', `${where} (${step.kind}) stands for a ${own.kind} step; it plays ${kinds.join(' or ')} steps.`, step.id)
+      if (own) played.add(own.stepId)
+    }
+    if (step.slateRef !== undefined && course && !pathById.has(step.slateRef)) bad('slate_ref', `${where} shows the slate of ${step.slateRef}, which is not a step of the course.`, step.id)
+    if (ANSWER_KINDS.includes(step.kind)) {
+      if (!SLUG.test(String(step.interactionId || ''))) bad('interaction', `${where} has an interactionId: a short slug.`, step.id)
+      else if (interactions.has(step.interactionId)) bad('interaction_twice', `Two steps answer as ${step.interactionId}.`, step.id)
+      else interactions.add(step.interactionId)
+    }
+    kindProblems(step, where, bad)
+    for (const credit of step.credits || []) {
+      if (!plain(credit) || !text(credit.what) || !text(credit.who) || !text(credit.license) || !https(credit.url)) bad('credit', `${where}: each credit names what, who, license and an https url.`, step.id)
+    }
+  }
+  for (const own of course?.path || []) {
+    if (own.required === false || !['read', 'present', 'check'].includes(own.kind)) continue
+    if (!played.has(own.stepId)) bad('path_unplayed', `The course's step ${own.stepId} (${own.kind}) is not played by any step of the script, so the course could never be finished in the player.`, own.stepId)
+  }
+  return { ok: problems.length === 0, problems }
+}
+
+function artifactProblems(artifact, where, bad, stepId) {
+  if (!plain(artifact)) { bad('artifact', `${where}: an artifact is an object.`, stepId); return }
+  if (!ARTIFACT_TYPES.includes(artifact.type)) bad('artifact_type', `${where}: an artifact is one of ${ARTIFACT_TYPES.join(', ')}.`, stepId)
+  if (!text(artifact.title)) bad('artifact_title', `${where}: an artifact has a title.`, stepId)
+  if (!text(artifact.authors) && !text(artifact.org)) bad('artifact_by', `${where}: "${text(artifact.title)}" names its authors or its org.`, stepId)
+  if (!DATE.test(String(artifact.date || ''))) bad('artifact_date', `${where}: "${text(artifact.title)}" has a date (YYYY, YYYY-MM or YYYY-MM-DD).`, stepId)
+  if (!https(artifact.url)) bad('artifact_url', `${where}: "${text(artifact.title)}" links to its https page.`, stepId)
+  if (!text(artifact.check)) bad('artifact_check', `${where}: "${text(artifact.title)}" has a check phrase from its page.`, stepId)
+}
+
+function kindProblems(step, where, bad) {
+  const id = step.id
+  const need = (value, max, what) => {
+    if (!text(value) || text(value).length > max) bad('words', `${where}: ${what} has 1 to ${max} characters.`, id)
+  }
+  const list = (value, min, max, what) => {
+    if (!Array.isArray(value) || value.length < min || value.length > max || value.some((item) => !text(item) || text(item).length > SCRIPT_LIMITS.option)) {
+      bad('options', `${where}: ${what} lists ${min} to ${max} items of up to ${SCRIPT_LIMITS.option} characters.`, id)
+      return false
+    }
+    if (new Set(value.map((item) => text(item).toLowerCase())).size !== value.length) bad('options', `${where}: ${what} names each item once.`, id)
+    return true
+  }
+  const answerIn = (choices, answer) => (typeof answer === 'number' ? Number.isInteger(answer) && answer >= 0 && answer < choices.length : choices.some((c) => text(c).toLowerCase() === text(answer).toLowerCase()))
+  switch (step.kind) {
+    case 'chapter':
+      need(step.headline, SCRIPT_LIMITS.title, 'the headline')
+      if (step.kicker !== undefined) need(step.kicker, 80, 'the kicker')
+      if (step.body !== undefined) need(step.body, SCRIPT_LIMITS.text, 'the body')
+      break
+    case 'exhibit': {
+      if (!plain(step.hero) || !text(step.hero.alt) || (!text(step.hero.scene) && !text(step.hero.image))) bad('hero', `${where}: an exhibit has a hero (a kit scene or an image of our own) with alt text.`, id)
+      if (step.hero?.image && !https(step.hero.image) && !String(step.hero.image).startsWith('/')) bad('hero', `${where}: a hero image is our own (a path on the app, or https in our image store).`, id)
+      if (!Array.isArray(step.artifacts) || step.artifacts.length < 1 || step.artifacts.length > SCRIPT_LIMITS.artifacts) bad('artifacts', `${where}: an exhibit cites 1 to ${SCRIPT_LIMITS.artifacts} artifacts.`, id)
+      for (const artifact of step.artifacts || []) artifactProblems(artifact, where, bad, id)
+      need(step.whatChanged, SCRIPT_LIMITS.text, 'what changed')
+      need(step.whyItMattered, SCRIPT_LIMITS.text, 'why it mattered')
+      if (step.quote !== undefined) {
+        const q = step.quote
+        if (!plain(q) || !text(q.text) || !text(q.by) || !https(q.source) || !text(q.check)) bad('quote', `${where}: a quote has its text, who said it, its https source and a check phrase.`, id)
+        else {
+          if (wordCount(q.text) > SCRIPT_LIMITS.quoteWords) bad('quote_long', `${where}: a quote is ${SCRIPT_LIMITS.quoteWords} words or fewer (this one is ${wordCount(q.text)}).`, id)
+          if (/^["“'‘]|["”'’]$/.test(text(q.text))) bad('quote_marks', `${where}: write the quote without its quotation marks; the player adds them.`, id)
+        }
+      }
+      if (step.beforeAfter !== undefined && (!plain(step.beforeAfter) || !text(step.beforeAfter.before) || !text(step.beforeAfter.after))) bad('before_after', `${where}: before → after names both.`, id)
+      break
+    }
+    case 'artifact':
+      artifactProblems(step.artifact, where, bad, id)
+      if (step.reader !== undefined && step.reader !== 'side') bad('reader', `${where}: an artifact opens in the side reader (reader: 'side').`, id)
+      break
+    case 'video': {
+      const media = step.media
+      const parsed = plain(media) ? parseMediaUrl(media.url) : null
+      if (!parsed || !SCRIPT_VIDEO_PROVIDERS.includes(parsed.provider)) bad('video', `${where}: a video is a YouTube or Vimeo address from its original publisher.`, id)
+      if (!plain(media) || !text(media.title) || !text(media.publisher) || !text(media.credit)) bad('video_credit', `${where}: a video names its title, publisher and credit.`, id)
+      break
+    }
+    case 'poll':
+      need(step.prompt, SCRIPT_LIMITS.prompt, 'the prompt')
+      list(step.options, 2, SCRIPT_LIMITS.options, 'the poll')
+      break
+    case 'confidence':
+      need(step.prompt, SCRIPT_LIMITS.prompt, 'the prompt')
+      if (step.scale !== undefined && (!Number.isInteger(step.scale) || step.scale < 3 || step.scale > 7)) bad('scale', `${where}: a confidence scale has 3 to 7 points.`, id)
+      if (!Array.isArray(step.labels) || step.labels.length !== 2 || step.labels.some((l) => !text(l))) bad('labels', `${where}: a confidence scale names its low and high ends.`, id)
+      break
+    case 'predict':
+      need(step.prompt, SCRIPT_LIMITS.prompt, 'the prompt')
+      if (list(step.choices, 2, SCRIPT_LIMITS.choices, 'the choices') && !answerIn(step.choices, step.answer)) bad('answer', `${where}: the answer is one of its choices.`, id)
+      need(step.reveal, SCRIPT_LIMITS.text, 'the reveal')
+      break
+    case 'check': {
+      const q = step.question
+      if (!plain(q) || !QUESTION_TYPES.includes(q.type)) { bad('question', `${where}: a check asks one question: single, truefalse or multi.`, id); break }
+      need(q.prompt, SCRIPT_LIMITS.prompt, 'the question')
+      if (q.type === 'truefalse') { if (typeof q.answer !== 'boolean') bad('answer', `${where}: a true or false question's answer is true or false.`, id) } else if (list(q.choices, 2, SCRIPT_LIMITS.choices, 'the choices')) {
+        const answers = q.type === 'multi' ? q.answer : [q.answer]
+        if (!Array.isArray(answers) || !answers.length || answers.some((a) => !answerIn(q.choices, a))) bad('answer', `${where}: the answer names its choices.`, id)
+      }
+      if (q.explain !== undefined) need(q.explain, SCRIPT_LIMITS.prompt, 'the explanation')
+      break
+    }
+    case 'reflect':
+      need(step.prompt, SCRIPT_LIMITS.prompt, 'the prompt')
+      if (step.maxChars !== undefined && (!Number.isInteger(step.maxChars) || step.maxChars < 40 || step.maxChars > SCRIPT_LIMITS.reflectChars)) bad('max_chars', `${where}: maxChars is from 40 to ${SCRIPT_LIMITS.reflectChars}.`, id)
+      break
+    case 'finale':
+      need(step.headline, SCRIPT_LIMITS.title, 'the headline')
+      break
+    default:
+      break
+  }
+}
+
+// ---- the answers kept apart --------------------------------------------------------------------------------------
+
+const indexIn = (choices, answer) => (typeof answer === 'number' ? answer : choices.findIndex((c) => text(c).toLowerCase() === text(answer).toLowerCase()))
+/** A check question's choices as the learner sees them (True and False for a truefalse question). */
+export const questionChoices = (question) => (question?.type === 'truefalse' ? ['True', 'False'] : [...(question?.choices || [])])
+
+/**
+ * The script as the library publishes it (no answer, no reveal, no explanation) and what the server keeps apart:
+ * { script, secrets: { [interactionId]: { kind, answer (index, or sorted indexes for multi), reveal?, explain? } } }.
+ * Nothing is changed in place.
+ */
+export function splitScript(script) {
+  const secrets = {}
+  const steps = (script?.steps || []).map((step) => {
+    if (step.kind === 'predict') {
+      const { answer, reveal, ...rest } = step
+      secrets[step.interactionId] = { kind: 'predict', answer: indexIn(step.choices, answer), reveal: text(reveal) }
+      return rest
+    }
+    if (step.kind === 'check') {
+      const { answer, explain, ...question } = step.question
+      const choices = questionChoices(step.question)
+      const key = step.question.type === 'truefalse' ? (answer ? 0 : 1)
+        : step.question.type === 'multi' ? [...new Set(answer.map((a) => indexIn(choices, a)))].sort((a, b) => a - b)
+          : indexIn(choices, answer)
+      secrets[step.interactionId] = { kind: 'check', type: step.question.type, answer: key, ...(explain !== undefined && { explain: text(explain) }) }
+      return { ...step, question }
+    }
+    return step
+  })
+  return { script: { ...script, steps }, secrets }
+}
+
+/**
+ * Grade one answer against its kept secret. → { correct, reveal?, explain? }. A predict or check answer is a choice's
+ * index (a multi check: a list of indexes, any order).
+ */
+export function gradeAnswer(secret, answer) {
+  if (!secret) return { correct: null }
+  if (secret.kind === 'predict') return { correct: answer === secret.answer, reveal: secret.reveal || '' }
+  const correct = Array.isArray(secret.answer)
+    ? Array.isArray(answer) && JSON.stringify([...new Set(answer)].sort((a, b) => a - b)) === JSON.stringify(secret.answer)
+    : answer === secret.answer
+  return { correct, ...(secret.explain && { explain: secret.explain }) }
+}
+
+/**
+ * Read a learner's answer to a step as the server keeps it, or throw. → the clean answer.
+ *   poll: an option's index; confidence: 1 to scale; predict: a choice's index; check: an index (multi: indexes);
+ *   reflect: their words (control characters out, cut to maxChars).
+ */
+export function readAnswer(step, answer) {
+  const fail = (message) => Object.assign(new Error(message), { status: 400, code: 'invalid_request' })
+  const index = (n) => {
+    if (!Number.isInteger(answer) || answer < 0 || answer >= n) throw fail('Pick one of the choices.')
+    return answer
+  }
+  switch (step?.kind) {
+    case 'poll': return index(step.options.length)
+    case 'predict': return index(step.choices.length)
+    case 'confidence': {
+      const scale = step.scale || 5
+      if (!Number.isInteger(answer) || answer < 1 || answer > scale) throw fail(`Pick a point from 1 to ${scale}.`)
+      return answer
+    }
+    case 'check': {
+      const n = questionChoices(step.question).length
+      if (step.question.type === 'multi') {
+        if (!Array.isArray(answer) || !answer.length || answer.some((a) => !Number.isInteger(a) || a < 0 || a >= n)) throw fail('Pick at least one of the choices.')
+        return [...new Set(answer)].sort((a, b) => a - b)
+      }
+      return index(n)
+    }
+    case 'reflect': {
+      // eslint-disable-next-line no-control-regex
+      const words = typeof answer === 'string' ? answer.replace(/[\u0000-\u0008\u000b-\u001f\u007f]+/g, ' ').trim() : ''
+      if (!words) throw fail('Write a few words, or skip this one.')
+      return words.slice(0, step.maxChars || 600)
+    }
+    default: throw fail('This step takes no answer.')
+  }
+}
+
+// ---- a script from a course --------------------------------------------------------------------------------------
+
+const SCENE_HINTS = [
+  [/law|act|rule|regulat|policy|govern/i, 'civic-building'],
+  [/protein|fold|science|nobel|medicin|lab/i, 'science-lab'],
+  [/found|lab |company|starts/i, 'city-skyline'],
+  [/agent|protocol|tool|code/i, 'data-cloud'],
+  [/chat|everyone|people|team|retro/i, 'team-meeting'],
+  [/go |game|wins|beats|contest|challenge|jeopardy/i, 'growth-summit'],
+  [/paper|learn|language|read|text/i, 'learning'],
+]
+const sceneFor = (words) => SCENE_HINTS.find(([pattern]) => pattern.test(words))?.[1] || 'road-ahead'
+const ARTIFACT_HOSTS = [[/arxiv\.org/, 'paper'], [/nobelprize\.org/, 'record'], [/wikipedia\.org/, 'article'], [/\.gov|gov\.uk/, 'page']]
+const artifactType = (url) => ARTIFACT_HOSTS.find(([pattern]) => pattern.test(url))?.[1] || 'page'
+const orgOf = (url) => {
+  try { return new URL(url).hostname.replace(/^www\./, '') } catch { return 'source' }
+}
+const yearOf = (when, fallback = '') => (DATE.test(String(when || '')) ? String(when) : (String(when || '').match(/\d{4}/)?.[0] || fallback))
+const titleFromUrl = (url) => {
+  try {
+    const at = new URL(url)
+    if (/arxiv\.org/.test(at.hostname)) return 'arXiv:' + at.pathname.split('/').pop()
+    const last = decodeURIComponent(at.pathname.split('/').filter(Boolean).pop() || at.hostname)
+    return last.replace(/_/g, ' ').replace(/\.html?$/, '').slice(0, 120)
+  } catch { return 'Source' }
+}
+
+/**
+ * A playable script from a course as the library seeds one (an entry of library-courses) or as a library version holds
+ * one ({ course, steps } content). The player's default when a course brings no script of its own: each overview era
+ * a chapter, each lesson an exhibit with its facts as cited artifacts, each check its era check, each exercise, and a
+ * finale. A content unit replaces it with an authored script (entry.script).
+ */
+export function scriptFromCourse(input) {
+  const steps = normalizedSteps(input)
+  const course = input.course || {}
+  const present = steps.find((step) => step.kind === 'present')
+  const erasIn = present?.eras?.length ? present.eras : null
+  const eras = [{ id: 'opening', title: course.title || 'The course', span: '', palette: ERA_PALETTES.opening }]
+  if (erasIn) erasIn.forEach((era, i) => eras.push({ id: era.id, title: era.title || era.heading || era.id, span: era.span || '', palette: ERA_PALETTES[PALETTE_ORDER[i % PALETTE_ORDER.length]] }))
+  else eras.push({ id: 'course', title: course.title || 'The course', span: '', palette: ERA_PALETTES.deep })
+  const eraOf = (step) => (erasIn ? (eras.some((era) => era.id === step.era) ? step.era : eras[eras.length - 1].id) : 'course')
+  const out = []
+  const firstLesson = steps.find((step) => step.kind === 'read')
+  out.push({
+    id: 'open', kind: 'chapter', era: 'opening', title: course.title || 'Welcome', pathStepId: present?.stepId || firstLesson?.stepId,
+    kicker: 'A Slatebox course', headline: course.title || 'Welcome', body: present?.intro || course.summary || '', ...(present && { slateRef: present.stepId }),
+  })
+  const exhibit = (step) => ({
+    id: 'x-' + step.stepId, kind: 'exhibit', era: eraOf(step), title: step.title, pathStepId: step.stepId, slateRef: step.stepId, when: yearOf(step.when),
+    hero: { scene: sceneFor(`${step.title} ${step.short || ''}`), alt: `An illustration for ${step.title}` },
+    artifacts: (step.facts || []).slice(0, SCRIPT_LIMITS.artifacts).map((fact) => ({
+      type: artifactType(fact.source), title: titleFromUrl(fact.source), org: orgOf(fact.source), date: yearOf(step.when, '2026'),
+      url: fact.source, check: fact.check || fact.text.slice(0, 60), summary: fact.text,
+    })),
+    whatChanged: step.short || (step.notes || [])[0] || (step.facts || [])[0]?.text || step.title,
+    whyItMattered: String((step.after || [])[0] || (step.notes || []).slice(-1)[0] || (step.facts || []).slice(-1)[0]?.text || step.title).replace(/^Why it matters:\s*/i, ''),
+  })
+  const groups = erasIn ? erasIn.map((era) => era.id) : ['course']
+  for (const eraId of groups) {
+    const era = eras.find((e) => e.id === eraId)
+    if (erasIn) out.push({ id: 'ch-' + eraId, kind: 'chapter', era: eraId, title: era.title, pathStepId: present.stepId, slateRef: present.stepId, kicker: era.span || era.title, headline: era.title })
+    for (const step of steps) {
+      if (step.kind === 'present' || eraOf(step) !== eraId) continue
+      if (step.kind === 'read' && step.facts?.length) out.push(exhibit(step))
+      else if (step.kind === 'read') out.push({ id: 'x-' + step.stepId, kind: 'chapter', era: eraOf(step), title: step.title, pathStepId: step.stepId, slateRef: step.stepId, kicker: 'Lesson', headline: step.title, body: (step.notes || []).join(' ').slice(0, SCRIPT_LIMITS.text) || step.title })
+      else if (step.kind === 'check') out.push({ id: 'ec-' + step.stepId, kind: 'eraCheck', era: eraOf(step), title: step.title, pathStepId: step.stepId })
+      else if (step.kind === 'exercise') out.push({ id: 'ex-' + step.stepId, kind: 'exercise', era: eraOf(step), title: step.title, pathStepId: step.stepId })
+    }
+  }
+  if (present) out.push({ id: 'close', kind: 'chapter', era: 'opening', title: 'Still being written', pathStepId: present.stepId, slateRef: present.stepId, kicker: 'Coda', headline: present.closing ? 'The story continues' : 'Well done', body: present.closing || '' })
+  out.push({ id: 'finale', kind: 'finale', era: 'opening', title: 'Finished', headline: course.badge?.name ? `You walked the whole of ${course.title}` : 'You finished the course', body: course.badge?.criteria || '' })
+  return { v: SCRIPT_VERSION, courseId: input.slug || input.courseId || '', eras, type: { ...DEFAULT_TYPE }, steps: out }
+}
+
+// The steps of an entry (library-courses) or of library content ({ course: { path }, steps: { [stepId]: own } }), as
+// one list: { stepId, kind, title, parentStepId?, era?, when?, short?, notes?, facts?, after?, intro?, closing?, eras? }.
+function normalizedSteps(input) {
+  if (Array.isArray(input?.steps)) return input.steps
+  const own = input?.steps || {}
+  return (input?.course?.path || []).map((step) => ({ ...step, ...(own[step.stepId]?.when && { when: own[step.stepId].when }), facts: own[step.stepId]?.facts || [] }))
+}
+
+// ---- the player's model ------------------------------------------------------------------------------------------
+
+/** The palette a step wears. */
+export const eraOfStep = (script, step) => (script?.eras || []).find((era) => era.id === step?.era) || script?.eras?.[0] || { palette: ERA_PALETTES.opening }
+
+/** Where a learner picks up: their last step if the script still has it, else the first. */
+export function resumeIndex(script, at) {
+  const i = (script?.steps || []).findIndex((step) => step.id === at)
+  return i >= 0 ? i : 0
+}
+
+/** "Step 7 of 48". */
+export const stepPlaceText = (index, count) => `Step ${index + 1} of ${count}`
+
+/**
+ * What a key does in the player: next, back, first, last, close (the side reader) or null. Keys typed into a field or
+ * pressed on a control that uses them (a slider, a radio group) are left to it.
+ */
+export function playerKey(event) {
+  const tag = String(event?.target?.tagName || '').toLowerCase()
+  const role = String(event?.target?.getAttribute?.('role') || '')
+  if (event?.altKey || event?.ctrlKey || event?.metaKey) return null
+  if (event?.key === 'Escape') return 'close'
+  if (['input', 'textarea', 'select'].includes(tag) || event?.target?.isContentEditable || ['slider', 'radio', 'checkbox', 'textbox', 'tab'].includes(role)) return null
+  if (['ArrowRight', 'PageDown'].includes(event?.key)) return 'next'
+  if (['ArrowLeft', 'PageUp'].includes(event?.key)) return 'back'
+  if (event?.key === 'Home') return 'first'
+  if (event?.key === 'End') return 'last'
+  return null
+}
+
+/** The privacy player address of a script video (YouTube without cookies, Vimeo with do-not-track), or null. */
+export function videoEmbed(media, { play = true } = {}) {
+  const parsed = parseMediaUrl(media?.url)
+  if (!parsed || !SCRIPT_VIDEO_PROVIDERS.includes(parsed.provider)) return null
+  return { provider: parsed.provider, src: mediaEmbedUrl(parsed, { play }) }
+}
+
+/** What the course page counts, from the script: "19 moments · 31 papers · 12 videos" (never typed by hand). */
+export function scriptCounts(script) {
+  const steps = script?.steps || []
+  const artifacts = steps.flatMap((step) => (step.kind === 'exhibit' ? step.artifacts || [] : step.kind === 'artifact' ? [step.artifact] : []))
+  const unique = (list) => new Set(list.map((a) => a.url)).size
+  return {
+    moments: steps.filter((step) => step.kind === 'exhibit').length,
+    artifacts: unique(artifacts),
+    papers: unique(artifacts.filter((a) => a.type === 'paper')),
+    videos: steps.filter((step) => step.kind === 'video').length,
+    questions: steps.filter((step) => INTERACTIVE_KINDS.includes(step.kind)).length,
+  }
+}
+
+const median = (list) => {
+  if (!list.length) return null
+  const sorted = [...list].sort((a, b) => a - b)
+  const mid = Math.floor(sorted.length / 2)
+  return sorted.length % 2 ? sorted[mid] : Math.round((sorted[mid - 1] + sorted[mid]) / 2)
+}
+
+/**
+ * The course owner's results, from every learner's enrollment and answers: per step how many reached it and the median
+ * time on it, and per question the totals (poll and confidence counts, how many were right). A reflection is never
+ * shown: only how many wrote one. responses: [{ learner, interactionId, stepId, kind, answer, correct, msOnStep }].
+ * enrollments: [{ learner, times: { [stepId]: ms }, seen: [stepId] }].
+ */
+export function resultsSummary(script, enrollments = [], responses = []) {
+  return (script?.steps || []).map((step) => {
+    const reached = enrollments.filter((e) => (e.seen || []).includes(step.id) || e.times?.[step.id] !== undefined).length
+    const times = enrollments.map((e) => e.times?.[step.id]).filter((ms) => Number.isFinite(ms) && ms > 0)
+    const row = { stepId: step.id, kind: step.kind, title: step.title, reached, medianMs: median(times) }
+    if (!ANSWER_KINDS.includes(step.kind) && step.kind !== 'eraCheck') return row
+    const mine = responses.filter((r) => (step.kind === 'eraCheck' ? r.stepId === step.id : r.interactionId === step.interactionId))
+    row.answered = mine.length
+    if (step.kind === 'poll') row.counts = step.options.map((_, i) => mine.filter((r) => r.answer === i).length)
+    if (step.kind === 'confidence') {
+      row.counts = Array.from({ length: step.scale || 5 }, (_, i) => mine.filter((r) => r.answer === i + 1).length)
+      row.mean = mine.length ? Math.round((mine.reduce((sum, r) => sum + r.answer, 0) / mine.length) * 10) / 10 : null
+    }
+    if (step.kind === 'predict' || step.kind === 'check') {
+      row.correct = mine.filter((r) => r.correct === true).length
+      const choices = step.kind === 'predict' ? step.choices : questionChoices(step.question)
+      row.counts = choices.map((_, i) => mine.filter((r) => (Array.isArray(r.answer) ? r.answer.includes(i) : r.answer === i)).length)
+    }
+    if (step.kind === 'eraCheck') {
+      row.passed = mine.filter((r) => r.correct === true).length
+      row.meanPercent = mine.length ? Math.round(mine.reduce((sum, r) => sum + (r.percent || 0), 0) / mine.length) : null
+    }
+    return row
+  })
+}
