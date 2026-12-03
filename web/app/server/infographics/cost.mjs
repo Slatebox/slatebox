@@ -106,10 +106,25 @@ export function dollars(micros) {
   return `$${(Math.ceil(micros / 10_000) / 100).toFixed(2)}`
 }
 
-/** The words a refused run adds: what it costs and how to get it. */
-export function costWords(estimate) {
+/**
+ * The next step a refused run names, from the pay sheet's action the meter worked out for this person
+ * (refusal-pay.mjs: pay.action, and pay.also beside it). Pro only where Pro is what is offered (never to a person who
+ * already has it: their credits ran out, and a top-up is the way on); nothing for a refusal that is not about money
+ * (sign in, confirm the email, a card, help), where the meter's own words already say what to do. With no pay action
+ * (an older refusal) the free person's way: Pro or their own key.
+ */
+function nextStepWords(pay) {
+  const action = typeof pay?.action === 'string' ? pay.action : null
+  if (!action || action === 'pro' || pay.also === 'pro') return 'Slatebox Pro covers it, or add your own AI key in AI settings.'
+  if (action === 'topup') return 'A top-up covers it, or add your own AI key in AI settings.'
+  if (action === 'own-key') return 'Add your own AI key in AI settings to make one.'
+  return ''
+}
+
+/** The words a refused run adds: what it costs and how to get it. pay: the refusal's pay action (refusal-pay.mjs). */
+export function costWords(estimate, pay = null) {
   if (!estimate) return ''
-  return `Making an infographic costs about ${dollars(estimate.typicalMicros)} of agent use, and up to ${dollars(estimate.mostMicros)} is set aside while it runs. Slatebox Pro covers it, or add your own AI key in AI settings.`
+  return [`Making an infographic costs about ${dollars(estimate.typicalMicros)} of agent use, and up to ${dollars(estimate.mostMicros)} is set aside while it runs.`, nextStepWords(pay)].filter(Boolean).join(' ')
 }
 
 /**

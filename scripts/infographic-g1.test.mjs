@@ -109,6 +109,16 @@ test('A: the run is priced at the models bound in AI control; a reasoning model 
   assert.equal(dollars(43_120), '$0.05')
   assert.equal(dollars(9_000), 'under $0.01')
   assert.match(costWords({ typicalMicros: 43_000, mostMicros: 231_000 }), /^Making an infographic costs about \$0\.05 of agent use, and up to \$0\.24 is set aside while it runs\. Slatebox Pro covers it, or add your own AI key in AI settings\.$/)
+  // the next step follows the pay action the meter worked out: Pro only where Pro is offered, never to someone who has it
+  const est = { typicalMicros: 43_000, mostMicros: 231_000 }
+  assert.match(costWords(est, { action: 'pro' }), / Slatebox Pro covers it, or add your own AI key in AI settings\.$/)
+  assert.match(costWords(est, { action: 'topup', wallet: 'me', also: 'pro' }), / Slatebox Pro covers it, or add your own AI key in AI settings\.$/)
+  assert.match(costWords(est, { action: 'topup', wallet: 'me' }), / A top-up covers it, or add your own AI key in AI settings\.$/)
+  assert.match(costWords(est, { action: 'own-key' }), / Add your own AI key in AI settings to make one\.$/)
+  for (const action of ['manage', 'sign-in', 'verify', 'card', 'help', 'none']) {
+    assert.match(costWords(est, { action }), /is set aside while it runs\.$/, action)
+    assert.doesNotMatch(costWords(est, { action }), /Slatebox Pro/, action)
+  }
 })
 
 // the real meter (meter-core.mjs) on Cloud, an unconfirmed member on the free agent allowance
@@ -158,7 +168,7 @@ test('A: a run the allowance cannot cover is refused before any call, and the wo
   assert.equal(ran, false, 'nothing was sent')
   // meteor.js: the refusal keeps the meter's code and words and adds what it costs and how to get it
   const meteor = read('web/app/server/infographics/meteor.js')
-  assert.match(meteor, /\[error\.reason \|\| 'The agent could not do this just now\.', costWords\(estimate\)\]/)
+  assert.match(meteor, /\[error\.reason \|\| 'The agent could not do this just now\.', costWords\(estimate, error\.details\?\.pay\)\]/)
   assert.match(meteor, /throw meterRefusal\(error, estimate\)/)
 })
 
@@ -283,9 +293,23 @@ test('B: G1\'s Miro plan is fixed in code: ids made legal, one title and one her
   assert.equal(renamed.content.sections[1].data.target, 'a-b')
   // ids made unique
   assert.deepEqual(normalizeContent({ title: 'T', sections: [{ id: 'x', kind: 'stat', data: {} }, { id: 'x', kind: 'bar', data: {} }] }).content.sections.map((s) => s.id), ['x', 'x-2'])
+  // a callout aimed at a repeated id keeps pointing at the first section that has it
+  const twice = normalizeContent({ title: 'T', sections: [{ id: 'x', kind: 'stat', data: {} }, { id: 'x', kind: 'bar', data: {} }, { id: 'c', kind: 'callout', data: { text: 'y', target: 'x' } }] })
+  assert.equal(twice.content.sections[2].data.target, 'x')
   // words are never rewritten: a title the agent gave stays as it is
   assert.equal(normalizeContent({ title: '  Kept  ', sections: [] }).content.title, 'Kept')
   assert.equal(titleFromTopic('A'.repeat(50) + ' ' + 'B'.repeat(60)).length <= 90, true)
+})
+
+test('B: a plan that draws nothing (G1\'s loop: only title and hero sections) is never passed by the fixes: it goes back to the agent', () => {
+  const loop = { sections: [
+    { id: 'title_section', kind: 'title', data: {} }, { id: 'intro title', kind: 'title', data: {} }, { id: 'hero_a', kind: 'hero', data: {} },
+    { id: 'hero_b', kind: 'hero', data: {} }, { id: 'footer', kind: 'footer', data: { sources: true } },
+  ] }
+  const settled = settlePlan(loop, FACTS, { topic: 'Miro vs Slatebox', maxSections: 8 })
+  assert.ok(settled.problems.some((p) => /no section that shows the facts/.test(p)), JSON.stringify(settled.problems))
+  // a plan with a data section is not held to it
+  assert.ok(!settlePlan(MIRO, FACTS, { topic: 'Miro vs Slatebox', maxSections: 8 }).problems.some((p) => /no section that shows/.test(p)))
 })
 
 test('B: a plan code can fix needs no second call; one it cannot gets one repair call at most, then plan_unusable', async () => {

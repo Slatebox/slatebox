@@ -132,7 +132,8 @@ export function normalizeContent(content, { topic = '', maxSections = CONFIG_DEF
     for (let n = 2; seen.has(id); n += 1) id = `${String(id).replace(/-\d+$/, '')}-${n}`
     seen.add(id)
     if (id !== s.id) {
-      if (typeof s.id === 'string') renamed.set(s.id, id)
+      // a callout follows an illegal id to its slug; a repeated legal id keeps pointing at the first section that has it
+      if (typeof s.id === 'string' && !ID_OK.test(s.id) && !renamed.has(s.id)) renamed.set(s.id, id)
       fixed.push(`renamed section ${JSON.stringify(String(s.id ?? '')).slice(0, 40)} to ${id}`)
     }
     return id === s.id ? s : { ...s, id }

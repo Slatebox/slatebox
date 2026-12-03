@@ -55,9 +55,10 @@ Meteor.startup(async () => {
 })
 
 // The meter's refusal (no free agent requests left, no credits) keeps its code and words, as a 402; a priced run's
-// refusal also says what an infographic costs and how to get it (cost.mjs costWords).
+// refusal also says what an infographic costs and how to get it, from the pay action the meter worked out for this
+// person (cost.mjs costWords: Pro only where Pro is offered).
 const meterRefusal = (error, estimate = null) => error instanceof Meteor.Error && typeof error.error === 'string' && !Number.isInteger(error.status)
-  ? new InfographicError(402, error.error, [error.reason || 'The agent could not do this just now.', costWords(estimate)].filter(Boolean).join(' '), refusalDetails(error) || undefined)
+  ? new InfographicError(402, error.error, [error.reason || 'The agent could not do this just now.', costWords(estimate, error.details?.pay)].filter(Boolean).join(' '), refusalDetails(error) || undefined)
   : error
 
 /** The route a part of the run is served by (its model and caps), or null when it cannot be resolved (req.js says why). */

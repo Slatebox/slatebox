@@ -11,7 +11,7 @@
 // retries and the critiques inside it. A hero picture is another (makeHero, meter feature infographic-hero).
 //
 // Pure apart from what deps brings: the tests drive it with injected models (no live provider).
-import { CONFIG_DEFAULTS, DEFAULT_FRAME, FRAME_PRESETS } from '../../imports/api/common/infographics/contract.mjs'
+import { CONFIG_DEFAULTS, DATA_KINDS, DEFAULT_FRAME, FRAME_PRESETS } from '../../imports/api/common/infographics/contract.mjs'
 import { promptRef } from '../ai-control/prompts/index.mjs'
 import { abortOf, toolArgs } from './answer.mjs'
 import { checkFacts, factsRequest, FACTS_TOOL, needsApproval } from './facts.mjs'
@@ -61,7 +61,11 @@ export function settlePlan(args, facts, { topic, checkContent, maxSections }) {
   if (!args) return { content: contentFrom(null, facts), problems: ['The agent did not plan the infographic.'], fixed: [] }
   const { content: raw, fixed } = normalizeContent(args, { topic, maxSections })
   const content = contentFrom(raw, facts)
-  return { content, problems: contentProblems(content, { checkContent, maxSections }), fixed }
+  const problems = contentProblems(content, { checkContent, maxSections })
+  // what code fixes is the frame (a title, a hero, ids): a plan that draws nothing from the fact sheet (G1's looping
+  // plan was all title and hero sections) is the agent's to redo, never passed as a page of a headline and a picture
+  if (!content.sections.some((s) => DATA_KINDS.includes(s?.kind))) problems.unshift(`The plan has no section that shows the facts: add at least one of ${DATA_KINDS.join(', ')}.`)
+  return { content, problems, fixed }
 }
 
 /** The content: one request, fixed where code can, and at most one repair call with what the checks still found. */
