@@ -330,7 +330,7 @@ export function EraCheckStep({ step, f, headingId, board, answer, onAnswer, busy
         </Box>
       )}
       <Box sx={{ display: 'flex', gap: 1.5, flexWrap: 'wrap', alignItems: 'center' }}>
-        <Button onClick={() => setAt(at - 1)} disabled={at === 0} sx={pillSx(f)} variant="outlined">Previous question</Button>
+        {at > 0 && <Button onClick={() => setAt(at - 1)} sx={pillSx(f)} variant="outlined" data-check-previous="">Previous question</Button>}
         {at < questions.length - 1
           ? <Button onClick={() => setAt(at + 1)} sx={pillSx(f)} variant="outlined" data-check-next="">Next question</Button>
           : <Button variant="contained" disableElevation onClick={() => onAnswer({ placements: placementsFrom(questions, answers) })} disabled={busy || !answered} sx={primarySx(f)} data-step-submit="">{answer ? 'Submit again' : 'Submit the check'}</Button>}
@@ -358,22 +358,45 @@ export function ExerciseStep({ step, f, headingId }) {
   )
 }
 
-export function FinaleStep({ step, f, headingId, badge, progress }) {
+/**
+ * The close: the badge, what earning it takes, the learner's place, and a recap of the road walked, one band per era in
+ * its own accent (its span, title and moments), beside the closing chapter's scene.
+ */
+export function FinaleStep({ step, f, headingId, badge, progress, eras = [], hero = null }) {
   const credential = progress?.credential
   return (
-    <Box data-step-kind="finale" sx={{ display: 'grid', gap: 3, alignContent: 'center', justifyItems: 'start', minHeight: '100%', py: 6 }}>
-      <Box aria-hidden="true" sx={{ width: { xs: 96, md: 140 }, height: { xs: 96, md: 140 }, borderRadius: '50%', display: 'grid', placeItems: 'center', bgcolor: badge?.color || 'var(--sb-accent)', color: '#fff', boxShadow: '0 0 0 10px color-mix(in srgb, var(--sb-accent) 25%, transparent), 0 30px 60px -20px rgba(0,0,0,0.6)' }}>
-        <KitIcon name="trophy" size={64} />
+    <Box data-step-kind="finale" sx={{ minHeight: '100%', display: 'grid', alignItems: 'center', gap: { xs: 3, md: 6 }, py: { xs: 3, md: 6 }, gridTemplateColumns: { xs: '1fr', md: hero ? 'minmax(0, 7fr) minmax(0, 4fr)' : '1fr' } }}>
+      <Box sx={{ display: 'grid', gap: { xs: 2.5, md: 3 }, alignContent: 'center', justifyItems: 'start', minWidth: 0 }}>
+        <Box aria-hidden="true" sx={{ width: { xs: 88, md: 120 }, height: { xs: 88, md: 120 }, borderRadius: '50%', display: 'grid', placeItems: 'center', bgcolor: 'var(--sb-accent)', color: 'var(--sb-bg)', boxShadow: '0 0 0 10px color-mix(in srgb, var(--sb-accent) 22%, transparent), 0 30px 60px -20px rgba(0,0,0,0.6)' }}>
+          <KitIcon name="trophy" size={56} />
+        </Box>
+        {badge?.name && <Typography component="p" sx={kickerSx(f)}>{`The badge · ${badge.name}`}</Typography>}
+        <Heading id={headingId} f={f} sx={{ fontSize: { xs: 40, md: 'clamp(56px, 6vw, 96px)' }, lineHeight: 1, maxWidth: '16ch' }}>{step.headline}</Heading>
+        {step.body && <Typography sx={{ ...bodySx(f), color: 'var(--sb-muted)', maxWidth: '36em' }}>{step.body}</Typography>}
+        {eras.length > 0 && (
+          <Box component="ol" aria-label="The road you walked" data-finale-eras="" sx={{ listStyle: 'none', m: 0, p: 0, width: '100%', display: 'grid', gap: 1.5, gridTemplateColumns: { xs: '1fr', sm: `repeat(${eras.length}, minmax(0, 1fr))` } }}>
+            {eras.map((e) => (
+              <Box component="li" key={e.id} sx={{ p: 2, borderRadius: 2, borderTop: `4px solid ${e.accent}`, bgcolor: 'color-mix(in srgb, var(--sb-ink) 6%, transparent)' }}>
+                <Typography sx={{ fontFamily: f.mono, fontSize: 13, color: e.accent, letterSpacing: '0.04em' }}>{e.span}</Typography>
+                <Typography sx={{ fontFamily: f.display, fontWeight: 700, fontSize: 19, lineHeight: 1.2, mt: 0.5 }}>{e.title}</Typography>
+                <Typography sx={{ fontFamily: f.ui, fontSize: 13, color: 'var(--sb-muted)', mt: 0.5 }}>{plural(e.moments, 'moment', 'moments')}</Typography>
+              </Box>
+            ))}
+          </Box>
+        )}
+        <Typography data-finale-progress="" sx={{ fontFamily: f.mono, fontSize: 15, color: 'var(--sb-ink)' }}>
+          {progress?.complete ? 'Every required step done.' : `${progress?.done ?? 0} of ${progress?.required ?? 0} required steps done. Open the steps you skipped from the path to finish.`}
+        </Typography>
+        {credential?.verifyUrl && (
+          <Button variant="contained" disableElevation component="a" href={credential.verifyUrl} target="_blank" rel="noopener" startIcon={<CheckCircleIcon />} sx={primarySx(f)} data-finale-certificate="">
+            {`View your ${badge?.name || 'certificate'}`}
+          </Button>
+        )}
       </Box>
-      <Heading id={headingId} f={f} sx={{ fontSize: { xs: 40, md: 'clamp(56px, 6vw, 96px)' }, lineHeight: 1, maxWidth: '16ch' }}>{step.headline}</Heading>
-      {step.body && <Typography sx={{ ...bodySx(f), color: 'var(--sb-muted)', maxWidth: '36em' }}>{step.body}</Typography>}
-      <Typography data-finale-progress="" sx={{ fontFamily: f.mono, fontSize: 15, color: 'var(--sb-ink)' }}>
-        {progress?.complete ? 'Every required step done.' : `${progress?.done ?? 0} of ${progress?.required ?? 0} required steps done. Open the steps you skipped from the path to finish.`}
-      </Typography>
-      {credential?.verifyUrl && (
-        <Button variant="contained" disableElevation component="a" href={credential.verifyUrl} target="_blank" rel="noopener" startIcon={<CheckCircleIcon />} sx={primarySx(f)} data-finale-certificate="">
-          {`View your ${badge?.name || 'certificate'}`}
-        </Button>
+      {hero && (
+        <Box sx={{ position: 'relative', borderRadius: '999px 999px 24px 24px', overflow: 'hidden', aspectRatio: { xs: '2 / 1', md: '4 / 5' }, order: { xs: -1, md: 0 }, maxHeight: { xs: 160, md: 'none' }, boxShadow: '0 40px 80px -40px rgba(0,0,0,0.8)' }}>
+          <HeroScene scene={hero.scene} alt="" palette={hero.palette} />
+        </Box>
       )}
     </Box>
   )

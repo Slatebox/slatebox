@@ -81,7 +81,12 @@ export default function CoursePlayerView({
       break
     }
     case 'exercise': body = <ExerciseStep {...shared} />; break
-    default: body = <FinaleStep {...shared} badge={course?.badge} progress={progress} />
+    default: {
+      // the recap: each era that holds moments, in its accent; the closing chapter's scene beside it
+      const eras = script.eras.map((e) => ({ id: e.id, span: e.span || '', title: e.title, accent: e.palette.accent, moments: steps.filter((s) => s.kind === 'exhibit' && s.era === e.id).length })).filter((e) => e.moments)
+      const close = [...steps].reverse().find((s) => s.kind === 'chapter' && s.hero?.scene)
+      body = <FinaleStep {...shared} badge={course?.badge} progress={progress} eras={eras} hero={close ? { scene: close.hero.scene, palette: era?.palette } : null} />
+    }
   }
 
   const eraBands = script.eras.map((e) => ({ id: e.id, color: e.palette.accent, count: steps.filter((s) => s.era === e.id).length }))
