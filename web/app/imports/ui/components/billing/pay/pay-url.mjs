@@ -39,6 +39,13 @@ export const proSheetPath = params => `/?pay=pro&plan=${planInterval(params.get(
 export const businessSheetPath = params => `/team?pay=business&plan=${planInterval(params.get('plan')) === 'year' ? 'yearly' : 'monthly'}`
 
 /**
+ * The same link for someone not signed in at all: the team page is for members, so it sent them to the start
+ * page and the purchase was lost (2026-12-03 launch sweep). They sign in, or create an account from the sign-in
+ * page, and come back to the sheet with the plan they picked (loginReturn).
+ */
+export const businessLoginPath = params => `/login?pay=business&plan=${planInterval(params.get('plan')) === 'year' ? 'yearly' : 'monthly'}`
+
+/**
  * The old site link (/profile?tab=credits, and ?buy=pro-monthly|pro-yearly): → the /pro route for a
  * visitor who is not a member yet (a guest, or nobody signed in) or who named a plan; null otherwise
  * (a member's own Credits tab stays as it is).
@@ -54,6 +61,9 @@ export function oldProLink(params, account) {
 /** Where the login page sends a person who arrived with ?pay=: the pane on Credits, or null. */
 export function loginReturn(params) {
   const action = params.get('pay')
-  if (action === 'business') return '/team?pay=business'
+  if (action === 'business') {
+    const interval = planInterval(params.get('plan'))
+    return `/team?pay=business${interval ? `&plan=${interval === 'year' ? 'yearly' : 'monthly'}` : ''}`
+  }
   return OPENABLE.has(action) ? `/profile?tab=credits&pay=${action}` : null
 }

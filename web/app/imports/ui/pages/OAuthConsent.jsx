@@ -59,6 +59,7 @@ export default function OAuthConsent() {
   }
 
   const signIn = `/login?oauth=${encodeURIComponent(requestId)}`
+  const signUp = `/signup?oauth=${encodeURIComponent(requestId)}`
   let body
   if (framed) {
     body = <Alert severity="error">Open this page in its own browser tab to connect an app.</Alert>
@@ -76,11 +77,12 @@ export default function OAuthConsent() {
     body = (
       <AccountSection title={`Sign in to connect ${request.client.name}`}>
         <Typography>
-          {request.client.name} wants to use Slatebox for you. Sign in with your Slatebox account first;
-          {user?.isAnonymous ? ' a guest account cannot connect apps.' : ' you come back here after.'}
+          {request.client.name} wants to use Slatebox for you. Sign in, or create a free account, first;
+          {user?.isAnonymous ? ' a guest account cannot connect apps. Your slates come with you.' : ' you come back here after.'}
         </Typography>
         <AccountActions>
           <Button variant="contained" component={RouterLink} to={signIn}>Sign in</Button>
+          <Button variant="outlined" component={RouterLink} to={signUp}>Create an account</Button>
         </AccountActions>
       </AccountSection>
     )

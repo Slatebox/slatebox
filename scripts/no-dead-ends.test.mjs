@@ -46,7 +46,8 @@ test('#8 the sign-in page has one primary button, a real Create an account, and 
   const login = ui('pages/Login.jsx')
   assert.equal(login.match(/variant="contained"/g)?.length, 1, 'Sign in is the one filled button')
   assert.match(login, /loginWelcome\(signedInBefore\(/)
-  assert.match(login, /to="\/signup"[\s\S]{0,200}Create an account/)
+  // /signup with the page's query (signupPath, 2026-12-03): a new account goes back where signing in would have
+  assert.match(login, /to={signupPath\(query\)}[\s\S]{0,200}Create an account/)
   assert.match(login, /to="\/start"[\s\S]{0,200}Start a slate, no account needed/)
   assert.match(login, /label="Email address"/)
   assert.match(login, />\s*Sign in\s*</)

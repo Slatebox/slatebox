@@ -58,7 +58,7 @@ export function useSaveYourWork() {
   return (options) => setRegistrationDetails({
     type: 'registration',
     registrationOpen: true,
-    registrationMessage: typeof options?.message === 'string' && options.message ? options.message : 'Save your work: create an account to keep your slates.',
+    registrationMessage: typeof options?.message === 'string' && options.message ? options.message : '',
     returnAfterSave: options?.returnAfterSave === true,
   })
 }

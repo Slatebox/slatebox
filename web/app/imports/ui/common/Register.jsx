@@ -245,6 +245,10 @@ export default function Register({ user = null }) {
         // goes on to the verification step, without the line that said why it opened.
         if (identified.verificationEmailSent === false || getRegistrationDetails.returnAfterSave) handleClose()
         else setRegistrationDetails((current) => ({ ...current, registrationMessage: '' }))
+        // Made from a page that sent the person to make an account (SignUp.jsx: an MCP app's consent, the pay
+        // sheet): back to it now that there is an account. Already there (a recipe setup): stay.
+        const back = getRegistrationDetails.returnAfterSave ? getRegistrationDetails.loginReturn : null
+        if (back && back !== `${window.location.pathname}${window.location.search}`) history(back)
         const signInWith = passkey ? 'your passkey' : 'your email and password'
         // what opened it says what was saved (a recipe setup: the account itself, its work still ahead)
         const saved = getRegistrationDetails.savedNote || 'Your work is saved.'
