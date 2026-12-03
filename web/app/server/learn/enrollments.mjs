@@ -192,9 +192,9 @@ export function createEnrollments({
   return {
     /**
      * learn.enroll: start (or pick up) a library course. Idempotent: an enrollment already made answers as it is.
-     * upgrade: true moves an enrollment to the course's latest published version.
+     * latest: true moves an enrollment to the course's latest published version.
      */
-    async enroll(principal, { itemId, upgrade = false }) {
+    async enroll(principal, { itemId, latest = false }) {
       const learner = learnerOf(principal)
       const item = await itemFor(principal, itemId)
       const _id = enrollmentId(item._id, learner)
@@ -214,7 +214,7 @@ export function createEnrollments({
         }
         const from = await migrate(item, version, learner)
         if (from.length) doc = (await write(doc, { migratedFrom: from })) || (await enrollments.findOne({ _id }))
-      } else if (upgrade && doc.version !== item.publishedVersion) {
+      } else if (latest && doc.version !== item.publishedVersion) {
         await versionOf(item, item.publishedVersion)
         doc = await change(_id, () => ({ version: item.publishedVersion }))
       }

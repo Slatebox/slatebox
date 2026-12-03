@@ -72,6 +72,11 @@ const { buildQuizBoard } = await import(new URL("imports/api/common/learn/quiz.m
 // Courses (Learn U3): the real progress store and course rules over the projects world (their rules: scripts/learn-courses.test.mjs).
 const { createLearnProgress } = await import(new URL("server/learn/progress.mjs", app));
 const { createCourses } = await import(new URL("server/learn/courses.mjs", app));
+// Taking a library course in the guided player (Learn v2: enrollments, never copies; their rules: scripts/learn-course-player.test.mjs).
+const { createEnrollments } = await import(new URL("server/learn/enrollments.mjs", app));
+const { seedCoursePack } = await import(new URL("server/learn/course-pack.mjs", app));
+const { libraryCollection } = await import(new URL("../../scripts/library-test-stores.mjs", app));
+const { gradeQuiz, readPlacements } = await import("slateboxjs/workshops/model");
 // Certificates, assignments and the learners report (Learn U4; their rules: scripts/learn-credentials.test.mjs).
 const { createCertificateStore, createCertificates } = await import(new URL("server/learn/certificates.mjs", app));
 const { createLearnAssignments } = await import(new URL("server/learn/assignments.mjs", app));
@@ -159,6 +164,9 @@ function workshopSlate(shareId, workshop) {
 }
 
 async function instance(t) {
+  // the librarys courses, seeded as at startup, for learn.enroll and the players actions
+  const coursePack = { items: libraryCollection(), versions: libraryCollection(), events: libraryCollection(), secrets: libraryCollection() };
+  await seedCoursePack({ ...coursePack, newId: () => "ev" + Math.random().toString(36).slice(2, 8) });
   const canvas = { _id: "canvas-id", shareId: "canvas", userId: "owner", orgId: null, lastSaved: 1,
     options: { name: "Probe", isPrivate: true }, nodes: [note("a", "Alpha", 0), note("b", "Beta", 300), note("c", "Gamma", 600)] };
   canvas.nodes[0].relationships.associations.push({ id: "a->b", parentId: "a", childId: "b", lineColor: "#333333", lineWidth: 3 });
@@ -311,7 +319,11 @@ async function instance(t) {
         newId: (() => { let n = 0; return () => `cs${++n}`; })(), appOrigin: () => "https://app.example",
       });
       const sessions = createLearnSessions({ collection: fakeCollection(), newId: () => "run1" });
-      return { keys, attempts, progress, courses, certificates, assignments, report, builder, sessions, moveCounts: async () => ({}) };
+      const enrollments = createEnrollments({
+        enrollments: libraryCollection(), responses: libraryCollection(), items: coursePack.items, versions: coursePack.versions, secrets: coursePack.secrets,
+        progress, attempts, certificates, grade: { read: readPlacements, quiz: gradeQuiz }, isReviewer: async (userId) => userId === "owner", appOrigin: () => "https://app.example",
+      });
+      return { keys, attempts, progress, courses, certificates, assignments, report, builder, sessions, enrollments, moveCounts: async () => ({}) };
     })(),
     // The slate trail (trail.*): the projects world's slates as their owner or a project role opens them.
     slateTrail: (() => {
@@ -1130,6 +1142,18 @@ const published = await slatebox.learn.publishCourse({ projectId: DRIVE })
 const mine = await slatebox.learn.mine({})
 return { rev: path.course.rev, steps: read.course.path.map((s) => s.title), seen: seen.progress.steps.find((s) => s.stepId === "two").seen, version: published.version, mine: mine.courses.map((c) => c.title) }`));
   assert.deepEqual(course, { rev: 2, steps: ["First", "Slate m3"], seen: true, version: 1, mine: ["Probe course"] });
+  // A library course in the guided player (Learn v2): enroll (no copy), open a step, answer the era check (graded on the
+  // server), read the course and the courses being taken, and the owner reads the results (labels, never names).
+  const taken = await ok(`const e = await slatebox.learn.enroll({ itemId: "ai-2010-2026" })
+const first = e.script.steps[0].id
+const step = await slatebox.learn.courseStep({ itemId: "ai-2010-2026", stepId: first })
+const check = e.script.steps.find((s) => s.kind === "eraCheck")
+const answer = await slatebox.learn.respond({ itemId: "ai-2010-2026", stepId: check.id, answer: { placements: [] } })
+const course = await slatebox.learn.course({ itemId: "ai-2010-2026" })
+const list = await slatebox.learn.myEnrollments({})
+const results = await slatebox.learn.courseResults({ itemId: "ai-2010-2026" })
+return { at: course.enrollment.at === first, step: step.stepId === first, graded: answer.kind, list: list.courses.map((c) => c.slug), learners: results.learners, label: results.people[0].label }`);
+  assert.deepEqual(taken, { at: true, step: true, graded: "eraCheck", list: ["ai-2010-2026"], learners: 1, label: "Learner 1" });
   // Certificates, assignments and the learners report (Learn U4): assign the course to a person and take it back, read
   // the learners as its owner, list the person's certificates (none yet); a certificate that is not there is a 404.
   const learners = await ok(P(`const given = await slatebox.learn.assign({ projectId: DRIVE, email: "fay@example.com", dueAt: "2026-12-31" })

@@ -33,7 +33,7 @@ const learnApi = {
   // Library courses in the guided course player (learn-enroll.mjs): enroll (never a copy), the course as you take it,
   // a step opened or left, an answer, the owner's results and the courses you are taking.
   player: {
-    /** @param {{itemId: string, upgrade?: boolean}} input  @returns {Promise<object>} the course as you take it */
+    /** @param {{itemId: string, latest?: boolean}} input  @returns {Promise<object>} the course as you take it */
     enroll: async (input) => {
       await asSomeone()
       return once('learn.enroll', input)

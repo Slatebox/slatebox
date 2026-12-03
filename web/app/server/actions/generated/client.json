@@ -8139,7 +8139,7 @@
       "name": "learn.enroll",
       "id": "learn.enroll",
       "title": "Start a library course",
-      "summary": "Start a course from the library, or pick it up where you left off: an enrollment tied to the course's published version, taken in the guided course player. Nothing is copied: the course's slates stay read-only, and your progress, answers and badge are your own records. upgrade: true moves you to the latest published version. To make a course of your own to change, copy it instead (library.fork). Guests may enroll; their progress comes with them when they sign up.",
+      "summary": "Start a course from the library, or pick it up where you left off: an enrollment tied to the course's published version, taken in the guided course player. Nothing is copied: the course's slates stay read-only, and your progress, answers and badge are your own records. latest: true moves you to the latest published version. To make a course of your own to change, copy it instead (library.fork). Guests may enroll; their progress comes with them when they sign up.",
       "kind": "write",
       "readOnly": false,
       "destructive": false,
@@ -8158,17 +8158,17 @@
         ],
         "queryParams": [],
         "bodyParams": [
-          "upgrade"
+          "latest"
         ]
       },
-      "index": "learn.enroll({itemId,upgrade?}): Start a library course",
+      "index": "learn.enroll({itemId,latest?}): Start a library course",
       "toolset": "learning",
       "types": [],
-      "dts": "declare namespace slatebox.learn {\n  /** Start a library course. Start a course from the library, or pick it up where you left off: an enrollment tied to the course's published version, taken in the guided course player. Nothing is copied: the course's slates stay read-only, and your progress, answers and badge are your own records. upgrade: true moves you to the latest published version. To make a course of your own to change, copy it instead (library.fork). Guests may enroll; their progress comes with them when they sign up. @scope projects:read @idempotent */\n  function enroll(input: {\n    /** The library course: its item id or its slug (such as ai-2010-2026). (1–128 characters) */\n    itemId: string;\n    /** (default false) */\n    upgrade?: boolean;\n  }): Promise<({\n    item: {\n      id: string;\n      slug: string;\n      title: string;\n      license?: string;\n      [key: string]: unknown;\n    };\n    enrollment: {\n      id: string;\n      /** The published version you take. */\n      version: number;\n      latestVersion?: number;\n      /** The step you were last on (resume here). */\n      at: string | null;\n      startedAt?: string | null;\n      completedAt?: string | null;\n      /** Projects made by the older Start course whose progress came over. */\n      migratedFrom?: string[];\n      seen?: string[];\n      playUrl?: string | null;\n      [key: string]: unknown;\n    };\n    /** The course record: title, minutes, badge, pass mark and path. */\n    course: Record<string, unknown>;\n    /** What the player plays: eras and steps (course-script v1). No answer keys. */\n    script: Record<string, unknown>;\n    /** Your progress: required steps done, the next one, and the certificate once earned. */\n    progress: {\n      done: number;\n      required: number;\n      percent: number;\n      complete: boolean;\n      next?: string | null;\n      credentialId?: string | null;\n      credential?: Record<string, unknown> | null;\n      steps?: Array<Record<string, unknown>>;\n      [key: string]: unknown;\n    };\n    /** Your own answers by interaction id (with the reveal or explanation once answered). */\n    answers: Record<string, unknown>;\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
+      "dts": "declare namespace slatebox.learn {\n  /** Start a library course. Start a course from the library, or pick it up where you left off: an enrollment tied to the course's published version, taken in the guided course player. Nothing is copied: the course's slates stay read-only, and your progress, answers and badge are your own records. latest: true moves you to the latest published version. To make a course of your own to change, copy it instead (library.fork). Guests may enroll; their progress comes with them when they sign up. @scope projects:read @idempotent */\n  function enroll(input: {\n    /** The library course: its item id or its slug (such as ai-2010-2026). (1–128 characters) */\n    itemId: string;\n    /** Move to the latest published version. (default false) */\n    latest?: boolean;\n  }): Promise<({\n    item: {\n      id: string;\n      slug: string;\n      title: string;\n      license?: string;\n      [key: string]: unknown;\n    };\n    enrollment: {\n      id: string;\n      /** The published version you take. */\n      version: number;\n      latestVersion?: number;\n      /** The step you were last on (resume here). */\n      at: string | null;\n      startedAt?: string | null;\n      completedAt?: string | null;\n      /** Projects made by the older Start course whose progress came over. */\n      migratedFrom?: string[];\n      seen?: string[];\n      playUrl?: string | null;\n      [key: string]: unknown;\n    };\n    /** The course record: title, minutes, badge, pass mark and path. */\n    course: Record<string, unknown>;\n    /** What the player plays: eras and steps (course-script v1). No answer keys. */\n    script: Record<string, unknown>;\n    /** Your progress: required steps done, the next one, and the certificate once earned. */\n    progress: {\n      done: number;\n      required: number;\n      percent: number;\n      complete: boolean;\n      next?: string | null;\n      credentialId?: string | null;\n      credential?: Record<string, unknown> | null;\n      steps?: Array<Record<string, unknown>>;\n      [key: string]: unknown;\n    };\n    /** Your own answers by interaction id (with the reveal or explanation once answered). */\n    answers: Record<string, unknown>;\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
       "tool": {
         "name": "enroll_in_course",
         "title": "Start a library course",
-        "description": "Start or resume a library course in the guided player. No copy is made; progress and answers are your own.\n\nStart a library course. Start a course from the library, or pick it up where you left off: an enrollment tied to the course's published version, taken in the guided course player. Nothing is copied: the course's slates stay read-only, and your progress, answers and badge are your own records. upgrade: true moves you to the latest published version. To make a course of your own to change, copy it instead (library.fork). Guests may enroll; their progress comes with them when they sign up.",
+        "description": "Start or resume a library course in the guided player. No copy is made; progress and answers are your own.\n\nStart a library course. Start a course from the library, or pick it up where you left off: an enrollment tied to the course's published version, taken in the guided course player. Nothing is copied: the course's slates stay read-only, and your progress, answers and badge are your own records. latest: true moves you to the latest published version. To make a course of your own to change, copy it instead (library.fork). Guests may enroll; their progress comes with them when they sign up.",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -8179,9 +8179,10 @@
               "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$",
               "description": "The library course: its item id or its slug (such as ai-2010-2026)."
             },
-            "upgrade": {
+            "latest": {
               "type": "boolean",
-              "default": false
+              "default": false,
+              "description": "Move to the latest published version."
             },
             "confirm": {
               "type": "string",

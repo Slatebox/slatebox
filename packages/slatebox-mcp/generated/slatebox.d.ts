@@ -3231,12 +3231,12 @@ declare namespace slatebox.learn {
 }
 
 declare namespace slatebox.learn {
-  /** Start a library course. Start a course from the library, or pick it up where you left off: an enrollment tied to the course's published version, taken in the guided course player. Nothing is copied: the course's slates stay read-only, and your progress, answers and badge are your own records. upgrade: true moves you to the latest published version. To make a course of your own to change, copy it instead (library.fork). Guests may enroll; their progress comes with them when they sign up. @scope projects:read @idempotent */
+  /** Start a library course. Start a course from the library, or pick it up where you left off: an enrollment tied to the course's published version, taken in the guided course player. Nothing is copied: the course's slates stay read-only, and your progress, answers and badge are your own records. latest: true moves you to the latest published version. To make a course of your own to change, copy it instead (library.fork). Guests may enroll; their progress comes with them when they sign up. @scope projects:read @idempotent */
   function enroll(input: {
     /** The library course: its item id or its slug (such as ai-2010-2026). (1–128 characters) */
     itemId: string;
-    /** (default false) */
-    upgrade?: boolean;
+    /** Move to the latest published version. (default false) */
+    latest?: boolean;
   }): Promise<({
     item: {
       id: string;

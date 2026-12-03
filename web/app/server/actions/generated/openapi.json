@@ -13571,7 +13571,7 @@
       "post": {
         "operationId": "enrollInCourse",
         "summary": "Start a library course",
-        "description": "Start a course from the library, or pick it up where you left off: an enrollment tied to the course's published version, taken in the guided course player. Nothing is copied: the course's slates stay read-only, and your progress, answers and badge are your own records. upgrade: true moves you to the latest published version. To make a course of your own to change, copy it instead (library.fork). Guests may enroll; their progress comes with them when they sign up.",
+        "description": "Start a course from the library, or pick it up where you left off: an enrollment tied to the course's published version, taken in the guided course player. Nothing is copied: the course's slates stay read-only, and your progress, answers and badge are your own records. latest: true moves you to the latest published version. To make a course of your own to change, copy it instead (library.fork). Guests may enroll; their progress comes with them when they sign up.",
         "x-required-scope": "projects:read",
         "x-slatebox": {
           "action": "learn.enroll",
@@ -13634,9 +13634,10 @@
               "schema": {
                 "type": "object",
                 "properties": {
-                  "upgrade": {
+                  "latest": {
                     "type": "boolean",
-                    "default": false
+                    "default": false,
+                    "description": "Move to the latest published version."
                   }
                 },
                 "additionalProperties": false
