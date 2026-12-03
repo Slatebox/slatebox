@@ -7,8 +7,10 @@ import { createTeamLearning, cleanRules } from '../enterprise/server/learn/servi
 import { teamLearningActions } from '../enterprise/server/learn/actions.mjs'
 import { addEvidenceSource, evidenceBundleFor, registerEvidenceBundles } from '../web/app/server/evidence/bundles.mjs'
 import { DAY, world } from './learn-test-world.mjs'
+import { courseRows, peopleRows, teamReportCsv, teamReportFileName } from '../enterprise/common/learn-report.mjs'
+import { BUSINESS_WORDS, teamSecurityOn } from '../web/app/imports/api/common/team-security.mjs'
 
-async function team() {
+async function team(extra = {}) {
   const t = await world()
   const rules = new Map()
   const reminded = new Map()
@@ -27,6 +29,7 @@ async function team() {
     reminders: { sent: async (id) => reminded.has(id), mark: async (id, { at }) => reminded.set(id, at) },
     notify: async (userId, note) => notes.push({ userId, ...note }),
     now: t.clock.now,
+    ...extra,
   })
   return { ...t, service, rules, notes, memberIds }
 }
@@ -98,4 +101,42 @@ test('the actions: team admins only, in the team toolset; registered from enterp
     ['learn.teamRules.get', 'get_team_course_rules', 'team'],
     ['learn.teamRules.set', 'set_team_course_rules', 'team'],
   ])
+})
+
+test('team report screen data: who is assigned, started and finished per course, scores, and the CSV', async () => {
+  const t = await team()
+  await t.run(t.person('ana'), 'learn.assign', { projectId: t.projectId, userId: 'ben', dueAt: '2026-12-01' })
+  await t.run(t.person('ana'), 'learn.assign', { projectId: t.projectId, userId: 'cy' })
+  await t.run(t.person('ana'), 'learn.assign', { projectId: t.projectId, email: 'ivy@example.com' })
+  await t.read(t.person('ben'))
+  await t.submit(t.person('ben'), 2)
+  const report = await t.service.report(t.person('dee'), { orgId: 't1' })
+  const [course] = report.courses
+  assert.deepEqual([course.assigned, course.started, course.certified, course.notStarted], [3, 1, 1, 1], 'ben, cy and the address are assigned; ben started')
+  const ben = report.people.find((p) => p.userId === 'ben').courses[0]
+  assert.deepEqual([ben.assigned, ben.status, typeof ben.startedAt, ben.checks.length], [true, 'certified', 'string', 1])
+  const cy = report.people.find((p) => p.userId === 'cy').courses[0]
+  assert.deepEqual([cy.assigned, cy.status, cy.score, cy.startedAt], [true, 'not_started', null, null])
+  // the screen's rows and the CSV
+  assert.deepEqual(courseRows(report).map((r) => [r.title, r.assigned, r.started, r.finished, r.certified]), [['AI 2010-2026', 3, 1, 1, 1]])
+  assert.deepEqual(peopleRows(report).map((r) => [r.name, r.statusText, r.assigned]), [['Ben', 'Certified', true], ['Cy', 'Not started', true]])
+  assert.deepEqual(peopleRows(report, 'other'), [])
+  const csv = teamReportCsv(report).split('\r\n')
+  assert.equal(csv[0], 'Name,Course,Assigned,Status,Progress,Score,Knowledge checks,Due,Overdue,Started,Finished,Certificate,Lapses')
+  assert.match(csv[1], /^Ben,AI 2010-2026,Yes,Certified,100%,/)
+  assert.match(csv[2], /^Cy,AI 2010-2026,Yes,Not started,0%,,,,,,,,$/)
+  assert.equal(teamReportCsv({ people: [{ userId: 'x', name: '=HYPERLINK("x")', courses: [{ projectId: 'p', title: 'T', status: 'not_started' }] }] }).split('\r\n')[1].slice(0, 3), '"\'=')
+  assert.match(teamReportFileName(new Date('2026-12-03T00:00:00Z')), /^team-learning-report-2026-12-03\.csv$/)
+})
+
+test('team report gating: Business on Cloud (plan_required in the plan words), every team on a self-hosted server', async () => {
+  const t = await team({ gateOn: async () => false, planWords: BUSINESS_WORDS.teamLearning })
+  await assert.rejects(t.service.report(t.person('dee'), { orgId: 't1' }), (e) => e.status === 403 && e.code === 'plan_required' && e.message === BUSINESS_WORDS.teamLearning)
+  // admins first: a member still hears forbidden, another team not found
+  await assert.rejects(t.service.report(t.person('ben'), { orgId: 't1' }), { status: 403, code: 'forbidden' })
+  const open = await team({ gateOn: async () => true })
+  assert.equal((await open.service.report(open.person('dee'), { orgId: 't1' })).orgId, 't1')
+  // the switch itself: Cloud needs an active Business; a self-hosted server is always on
+  assert.equal(teamSecurityOn({ settings: { public: { edition: 'self-host' } }, org: null }), true)
+  assert.equal(teamSecurityOn({ settings: { public: { edition: 'cloud' } }, org: null }), false)
 })

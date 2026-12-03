@@ -503,6 +503,8 @@ export default function TeamSettings() {
       <>
         <SectionHeader id="data" title="Data" intro={`Take everything the ${noun} owns with you.`} />
         <Box sx={card}><ExportEverything /></Box>
+        {/* Every course of the team: who is assigned, started and finished, and their scores (enterprise code; nothing elsewhere). */}
+        <EnterpriseSlot name="team.learningReport" />
       </>
     )
   } else if (active === 'activity') {
