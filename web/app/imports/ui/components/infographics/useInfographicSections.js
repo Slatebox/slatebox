@@ -33,17 +33,41 @@ const at = (o) => ({ x: Number(o?.xPos ?? o?.x) || 0, y: Number(o?.yPos ?? o?.y)
  * onConfirm({ factId, source, keep }) asks the person whether a changed number keeps its source
  * (keep() sends the recompile with the source kept); support: the engine's features.
  */
+// The note ids a package names (a text edit, a move, a resize).
+const idsOfPackage = (pkg) => {
+  const ids = new Set()
+  if (pkg?.data?.id) ids.add(String(pkg.data.id))
+  for (const o of pkg?.data?.nodeOptions || pkg?.data?.nodes || []) if (o?.id) ids.add(String(o.id))
+  return ids
+}
+// The note ids operations change (what their packages echo back while they are applied).
+const idsOfOperations = (operations) => {
+  const ids = new Set()
+  for (const op of operations) {
+    for (const id of op?.target?.ids || []) ids.add(String(id))
+    for (const n of op?.nodes || []) if (n?.id) ids.add(String(n.id))
+    if (op?.target?.id) ids.add(String(op.target.id))
+  }
+  return ids
+}
+
 export function createInfographicSections({ getSlate, apply = executeSlateOperations, onConfirm = null, support = null } = {}) {
   const manual = new Set()
   let busy = false
+  // the notes the recompile being applied changes: their packages are its own echo, not the person's edit
+  let applying = new Set()
+  // the person's edits made while a recompile was applied, followed once it is done (never dropped)
+  const waiting = []
 
   async function send(slate, operations) {
     if (!operations.length) return
     busy = true
+    applying = idsOfOperations(operations)
     try {
       for (const plan of plansOf(operations, MESSAGE)) await apply({ slate, plan })
     } finally {
       busy = false
+      applying = new Set()
     }
   }
 
@@ -117,20 +141,31 @@ export function createInfographicSections({ getSlate, apply = executeSlateOperat
     }
   }
 
+  async function follow(pkg) {
+    const slate = getSlate()
+    const record = readRecord(slate)
+    if (!slate || !record) return
+    try {
+      if (pkg.type === 'onNodeTextChanged' && typeof pkg.data?.text === 'string' && pkg.data.id) await onText(slate, record, pkg)
+      else if (pkg.type === 'onNodesMove') await onMove(slate, record, pkg)
+      else if (pkg.type === 'onNodeResized' && pkg.data?.id && bindingOf(record, { id: pkg.data.id })) manual.add(String(pkg.data.id))
+    } catch (error) {
+      console.error('The infographic could not follow that change:', error)
+    }
+  }
+
   return {
     manual,
     async onPackage(pkg) {
-      if (busy || !pkg?.type) return
-      const slate = getSlate()
-      const record = readRecord(slate)
-      if (!slate || !record) return
-      try {
-        if (pkg.type === 'onNodeTextChanged' && typeof pkg.data?.text === 'string' && pkg.data.id) await onText(slate, record, pkg)
-        else if (pkg.type === 'onNodesMove') await onMove(slate, record, pkg)
-        else if (pkg.type === 'onNodeResized' && pkg.data?.id && bindingOf(record, { id: pkg.data.id })) manual.add(String(pkg.data.id))
-      } catch (error) {
-        console.error('The infographic could not follow that change:', error)
+      if (!pkg?.type) return
+      if (busy) {
+        const ids = idsOfPackage(pkg)
+        // an echo of the recompile being applied is dropped; another edit waits its turn
+        if (ids.size && ![...ids].some((id) => applying.has(id))) waiting.push(pkg)
+        return
       }
+      await follow(pkg)
+      while (waiting.length && !busy) await follow(waiting.shift())
     },
   }
 }

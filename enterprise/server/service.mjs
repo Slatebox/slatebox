@@ -2482,6 +2482,8 @@ export function createConnectorService({
    */
   async function readOwnTools(principal, { ref, run, writes = [] } = {}) {
     await requirePerson(principal)
+    // A tool that makes something runs only for the person themselves, never for an agent acting with their token.
+    if (Array.isArray(writes) && writes.length && principal?.kind !== 'person') refuse(403, 'people_only', 'Only you can send this to your own integration, from Slatebox.')
     if (typeof run !== 'function') throw new TypeError('readOwnTools needs run')
     return oneAtATime(principal, async () => {
       const cards = await gallery()

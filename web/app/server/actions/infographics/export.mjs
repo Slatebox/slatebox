@@ -118,6 +118,9 @@ const usedFont = {
   additionalProperties: false,
 }
 
+/** Font subset requests one person may make in an hour (each can start up to two subset processes at a time). */
+export const FONT_SUBSETS_PER_HOUR = 60
+
 export const infographicsFonts = defineAction({
   id: 'infographics.fonts',
   title: 'Infographic font subsets',
@@ -143,7 +146,12 @@ export const infographicsFonts = defineAction({
     required: ['fonts', 'subset', 'warnings'],
   },
   load: loadSlate(false),
-  async handler(_principal, input, { deps }) {
+  async handler(principal, input, { deps }) {
+    // the same hourly allowance as files (font subsets start processes on this server)
+    if (deps.exportQuota && principal.userId) {
+      const taken = await deps.exportQuota.take(`infographic-fonts:${principal.userId}`, [{ count: FONT_SUBSETS_PER_HOUR, seconds: 3600 }])
+      if (!taken.allowed) throw problem(429, 'rate_limited', `Fonts are embedded for ${FONT_SUBSETS_PER_HOUR} exports an hour. Try again later.`, { retryAfter: taken.retryAfter })
+    }
     const made = await subsetFonts(input.fonts, deps.fontsDir ? { fontsDir: deps.fontsDir } : {})
     return { fonts: made.fonts, subset: made.subset, warnings: made.warnings }
   },

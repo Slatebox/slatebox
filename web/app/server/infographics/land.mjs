@@ -4,9 +4,9 @@
 //   - On a slate, a person saving (mode save, in the app or with their own token as a person) saves it as one edit.
 //   - An agent's edit, and a person's propose (the picker's "Use this one"), are suggestions: the notes are filed as
 //     the agent's for people to keep or discard (Keep or Discard, the same bar as every agent edit); an agent a person
-//     lets edit directly saves. Slate settings are never suggested (there is no ghost of a background), so the record
-//     the infographic needs to stay editable (update_slate infographic) is saved beside the suggestion; a suggesting
-//     agent's background change is left out (the frame note carries the paper).
+//     lets edit directly saves. Slate settings have no ghost, so they are held with the suggestion and saved only
+//     when a person keeps it (Discard saves nothing): the record (update_slate infographic) always; the background
+//     only for a person's propose (a suggesting agent's background change is left out; the frame note carries it).
 // Pure: the actions pass in ctx (deps, mode, now ...) and the canvas paths of slate-operations.mjs.
 import { applyToCanvas, canvasEdit, suggestToCanvas } from '../actions/slate-operations.mjs'
 import { applyAll, createImportedSlate } from '../actions/slate-import-core.mjs'
@@ -45,9 +45,9 @@ export async function landOnNewSlate(principal, user, operations, ctx, { name, m
  * The operations on a slate the caller may edit. propose: a person's edit filed as the Slatebox agent's suggestion.
  * → { status, body: { shareId, revision, outcome: 'saved' | 'suggested' | 'preview', suggestions? } }
  */
-export async function landOnSlate(principal, slate, operations, ctx, { message, propose = false }) {
+export async function landOnSlate(principal, slate, operations, ctx, { message, propose = false, suggestOnly = false }) {
   // propose is a save filed as a suggestion: the canvas paths below save or suggest, never preview, for it
-  const base = { ...ctx, mode: ctx.mode === 'propose' ? 'save' : ctx.mode, resource: slate }
+  const base = { ...ctx, mode: ctx.mode === 'propose' ? 'save' : ctx.mode, resource: slate, recordWrite: true }
   const plan = (ops) => ({ plan: { message, operations: ops }, userMessage: message, expectedRevision: slate.revision ?? 0 })
   if (ctx.mode === 'preview') {
     const previewed = await applyToCanvas(principal, plan(operations), base)
@@ -62,16 +62,23 @@ export async function landOnSlate(principal, slate, operations, ctx, { message, 
     return { status: 201, body: { shareId: slate.shareId, revision: saved.body.revision, outcome: 'saved' } }
   }
   // an agent (or a person's propose): the notes as its edit, suggested unless it may edit directly
+  // settings held with the suggestion: saved when a person keeps it, never before (Discard leaves the slate as it was)
+  const held = principal.kind === 'agent' ? recordOnly(settings) : settings
   let noted
-  if (principal.kind === 'agent') noted = await canvasEdit(principal, plan(notes), base)
+  // suggestOnly: the edit carries the person's yes to numbers, which only their Keep gives (never a direct save)
+  if (principal.kind === 'agent' && suggestOnly) {
+    if (!suggests) throw problem(403, 'needs_person', 'Only the person says yes to numbers with no source: ask them to make it.')
+    noted = await suggestToCanvas(principal, { ...plan(notes), settings: held }, base, await ctx.deps.presence.identify(principal, slate))
+  } else if (principal.kind === 'agent') noted = await canvasEdit(principal, { ...plan(notes), settings: held }, base)
   else {
     const agent = infographicAgent(principal)
     const who = await ctx.deps.presence.identify(agent, slate)
-    noted = await suggestToCanvas(agent, plan(notes), base, who)
+    noted = await suggestToCanvas(agent, { ...plan(notes), settings: held }, base, who)
   }
   const suggested = noted.status === 202 || noted.body.outcome === 'suggested' || Boolean(noted.body.suggestion)
   const revision = suggested ? slate.revision ?? 0 : noted.body.revision
-  const keep = suggested && principal.kind === 'agent' ? recordOnly(settings) : settings
+  // an agent a person lets edit directly saved its notes: its settings are saved with them
+  const keep = suggested ? [] : settings
   let finalRevision = revision
   if (keep.length) {
     try {

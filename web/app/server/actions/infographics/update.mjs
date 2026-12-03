@@ -10,7 +10,7 @@ import { shareIdInput } from '../slate-schemas.mjs'
 import { editableSlate, refuseOwnDrawing } from '../slate-import-core.mjs'
 import { contentProblems } from '../../infographics/content.mjs'
 import { applyPatch, PATCH_PROPERTIES } from '../../infographics/edit.mjs'
-import { needsApproval, withApprovals } from '../../infographics/facts.mjs'
+import { agentFacts, needsApproval, speaksForPerson, withApprovals } from '../../infographics/facts.mjs'
 import { HERO_SLOTS } from '../../infographics/hero.mjs'
 import { patchFromWords } from '../../infographics/pipeline.mjs'
 import { landOnSlate, notesIn } from '../../infographics/land.mjs'
@@ -18,6 +18,12 @@ import { landingOperations } from './create.mjs'
 import { TOOLSET, approveInput, asProblem, askFor, configOf, contentInput, costOutput, recordOf, run, serviceOf } from './shared.mjs'
 
 const PATCH_KEYS = Object.keys(PATCH_PROPERTIES)
+
+/** The person's earlier yes stays on a fact the agent sent back word for word (same id, text and display). */
+const keptApprovals = (facts, before = []) => facts.map((f) => {
+  const was = before.find((b) => b.id === f.id)
+  return was?.approved === true && was.status === 'unsourced' && was.text === f.text && was.display === f.display ? { ...f, approved: true } : f
+})
 
 /** The notes the infographic placed (its sections' and its frame), but a hero picture and its label and credit. */
 export function infographicNotes(slate, record) {
@@ -105,15 +111,18 @@ export default defineAction({
     let all
     let changed = new Set()
     let notes = []
+    // Only the person's own words source a number (an agent's instructions are its words, not theirs).
+    const person = speaksForPerson(principal)
     if (input.content) {
-      next = input.content
+      next = person ? input.content : { ...input.content, facts: keptApprovals(agentFacts(input.content.facts), record.content?.facts) }
       all = true
     } else {
-      const applied = applyPatch(record.content, patch, { instructions: input.instructions || '' })
+      const applied = applyPatch(record.content, patch, { instructions: person ? input.instructions || '' : '' })
       ;({ content: next, look, notes } = applied)
       all = applied.changed.all
       changed = applied.changed.sections
     }
+    // approvals already on the record stay; an agent's approve list lands only as a suggestion the person keeps
     next = { ...next, facts: withApprovals(next.facts, input.approve) }
     const problems = contentProblems(next, { checkContent: service.checkContent, maxSections: config.maxSections })
     if (problems.length) throw problem(422, 'invalid_content', 'That change cannot be laid out.', { details: { problems: problems.slice(0, 12) } })
@@ -146,7 +155,7 @@ export default defineAction({
       redrawn = [...changed]
     }
     const message = summary || 'Changed the infographic'
-    const landed = await landOnSlate(principal, slate, operations, ctx, { message, propose: ctx.mode === 'propose' })
+    const landed = await landOnSlate(principal, slate, operations, ctx, { message, propose: ctx.mode === 'propose', suggestOnly: !person && Boolean(input.approve?.length) })
     return {
       status: landed.status,
       body: {

@@ -221,6 +221,27 @@ export function checkFacts(raw, sources, { maxFacts = 40 } = {}) {
 /** The ids of facts the person must say yes to before they are printed: unsourced and not approved. */
 export const needsApproval = (facts) => facts.filter((f) => f.status === 'unsourced' && f.approved !== true).map((f) => f.id)
 
+/** Whether the caller speaks as the person (not an agent, an MCP client or exec acting for them). */
+export const speaksForPerson = (principal) => principal?.kind === 'person' || principal?.kind === 'guest'
+
+/**
+ * Facts an agent typed itself (content, not a fact sheet the server made from sources it read): no approval rides
+ * in with them, and a source the server never read is no source, so every number waits for the person's yes.
+ */
+export function agentFacts(facts = []) {
+  return facts.map((f) => {
+    const { approved: _ignored, ...rest } = f || {}
+    if (rest.status === 'unsourced') return rest
+    return { ...rest, status: 'unsourced' }
+  })
+}
+
+/** Approvals stripped: only the approve list of a call the person makes (or Keeps) sets them. */
+export const withoutApprovals = (facts = []) => facts.map((f) => {
+  const { approved: _ignored, ...rest } = f || {}
+  return rest
+})
+
 /** The facts with the person's yes (approve: ids) on the unsourced ones. Only a person's list sets approved. */
 export function withApprovals(facts, approve = []) {
   const yes = new Set(approve)

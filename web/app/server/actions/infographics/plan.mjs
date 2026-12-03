@@ -41,6 +41,8 @@ export const hasSources = (input) => Boolean(input.brief || input.text || input.
  */
 export const planKeyOf = (input, slate) => createHash('sha256').update(JSON.stringify([
   input.brief ?? null, input.text ?? null, input.urls ?? null, input.noteIds ?? null, Boolean(input.fromSlate), input.frame ?? null, slate?.shareId ?? null,
+  // a plan made from the slate's notes is for the notes as they were: a changed slate is planned again
+  input.noteIds?.length || input.fromSlate ? slate?.revision ?? 0 : null,
 ])).digest('hex')
 
 export async function planFor(principal, input, ctx, { slate = null, previews = true, reuse = false } = {}) {

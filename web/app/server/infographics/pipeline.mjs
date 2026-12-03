@@ -19,7 +19,7 @@ import { contentFrom, contentProblems, PLAN_TOOL, planRequest, retryTurns } from
 import { boxCheck, critiqueRequest, mergeFixes, readFixes, CRITIQUE_TOOL } from './check.mjs'
 import { applyPatch, editRequest, EDIT_TOOL } from './edit.mjs'
 import { gatherSources, sourceList } from './sources.mjs'
-import { heroAllowed, heroNotesOn, heroOperations, heroPrompt, heroBox } from './hero.mjs'
+import { HERO_WORDS, heroAllowed, heroNotesOn, heroOperations, heroPrompt, heroBox } from './hero.mjs'
 
 /** A refusal the actions turn into an API problem: status, code and a plain sentence. */
 export class InfographicError extends Error {
@@ -172,6 +172,9 @@ export { applyPatch }
  * input: { slate, record, credit? }. → { operations, record (with hero) } or a refusal { refused: 'cap' | 'off' |
  * 'allowance', message, status }.
  */
+/** The server-side hero count's key: the slate and its infographic's frame note. */
+export const heroUseKey = (slate, record) => `${slate?.shareId || slate?._id || 'slate'}:${record?.frame?.noteId || 'page'}`
+
 export async function makeHero(context, input) {
   const { principal, deps } = context
   const config = context.config || CONFIG_DEFAULTS
@@ -179,15 +182,36 @@ export async function makeHero(context, input) {
   if (!record) return { refused: 'none', status: 404, message: 'This slate has no infographic to add a picture to.' }
   const allowed = heroAllowed(record, config)
   if (allowed.refused) return { ...allowed, status: allowed.refused === 'cap' ? 409 : 403 }
+  // The count lives on the server (deps.heroUses), taken before the picture is made: the record's own count is
+  // only what a person sees, and two calls at once never both pass the cap.
+  let regenerations = allowed.regenerations
+  const useKey = deps.heroUses ? heroUseKey(slate, record) : null
+  if (useKey) {
+    const used = await deps.heroUses.take(useKey, config.heroRegenerations + 1)
+    if (used === null) return { refused: 'cap', status: 409, message: HERO_WORDS.cap(config.heroRegenerations) }
+    regenerations = used - 1
+  }
+  const giveBack = async () => {
+    if (useKey) await deps.heroUses.give(useKey).catch(() => {})
+  }
   const theme = deps.themeById?.(record.styleId) || null
   const box = heroBox(record)
-  const made = await deps.makePicture(principal, { prompt: heroPrompt(record.content, theme), width: Math.round(box.w), height: Math.round(box.h) })
-  if (made?.refused) return { refused: made.refused, status: made.status || (made.refused === 'allowance' ? 402 : 403), message: made.message, ...(made.details && { details: made.details }) }
+  let made
+  try {
+    made = await deps.makePicture(principal, { prompt: heroPrompt(record.content, theme), width: Math.round(box.w), height: Math.round(box.h) })
+  } catch (error) {
+    await giveBack()
+    throw error
+  }
+  if (made?.refused) {
+    await giveBack()
+    return { refused: made.refused, status: made.status || (made.refused === 'allowance' ? 402 : 403), message: made.message, ...(made.details && { details: made.details }) }
+  }
   const now = context.now ? context.now() : Date.now()
   const ids = { image: deps.newId(), label: deps.newId(), credit: deps.newId() }
   const { operations, hero } = heroOperations({ record, photo: made, model: made.model, now, ids, old: heroNotesOn(slate, record), credit: input.credit !== false, theme })
-  const next = { ...record, hero: { ...hero, regenerations: allowed.regenerations } }
-  return { operations: [...operations, { kind: 'update_slate', changes: { infographic: next } }], record: next, stored: made.key || null }
+  const next = { ...record, hero: { ...hero, regenerations } }
+  return { operations: [...operations, { kind: 'update_slate', changes: { infographic: next } }], record: next, stored: made.key || null, giveBack }
 }
 
 export { CRITIQUE_TOOL, EDIT_TOOL, PLAN_TOOL, FACTS_TOOL }

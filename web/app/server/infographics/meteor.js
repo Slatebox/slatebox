@@ -31,10 +31,14 @@ import { themeById } from '../../imports/api/common/infographics/themes.mjs'
 import { infographicsConfig } from './config.mjs'
 import { InfographicError } from './pipeline.mjs'
 import { HERO_WORDS } from './hero.mjs'
+import { snapshotHolder } from '../ai-control/index.mjs'
 
 const PLAN_MINUTES = 30
 const PAGE_TYPES = ['text/html', 'application/xhtml+xml', 'text/plain', 'text/markdown']
 const InfographicPlans = new Mongo.Collection('infographicPlans')
+// Hero pictures made per infographic (slate share id and its frame note), kept here and not in the slate's record, which
+// its editors can rewrite: the cap holds whatever the record says, and a count is taken before a picture is made.
+const InfographicHeroUses = new Mongo.Collection('infographicHeroUses')
 
 Meteor.startup(async () => {
   try {
@@ -126,7 +130,30 @@ async function stabilityPicture(apiKey, { prompt, width, height }) {
 /** deps.infographics. storePicture: deps.photos.store (the editor's upload names, so the note's photo is allowed). */
 export function createInfographicsService({ storePicture }) {
   return {
-    config: () => infographicsConfig(Meteor.settings, null),
+    // the operator's settings.infographics, then the administrator's values in AI control (its global state's infographics)
+    config: () => infographicsConfig(Meteor.settings, snapshotHolder.current()?.state?.infographics || null),
+    heroUses: {
+      /** Takes one more picture for key when fewer than max were made. → the count now, or null at the cap */
+      async take(key, max) {
+        try {
+          const row = await InfographicHeroUses.rawCollection().findOneAndUpdate(
+            { _id: key, count: { $lt: max } },
+            { $inc: { count: 1 }, $set: { updatedAt: new Date() } },
+            { upsert: true, returnDocument: 'after' }
+          )
+          const doc = row && Object.hasOwn(row, 'ok') && Object.hasOwn(row, 'value') ? row.value : row
+          return Number.isInteger(doc?.count) ? doc.count : null
+        } catch (error) {
+          // at the cap the filter misses and the upsert meets the existing count
+          if (error?.code === 11000) return null
+          throw error
+        }
+      },
+      /** Gives a taken picture back (it was refused, failed or not placed). */
+      async give(key) {
+        await InfographicHeroUses.rawCollection().updateOne({ _id: key, count: { $gt: 0 } }, { $inc: { count: -1 }, $set: { updatedAt: new Date() } })
+      },
+    },
     /** One model call on the plan surface (infographic) or the vision check (infographic-critique). */
     ask: (principal, request, which) => req({ feature: REQUEST_FEATURES[which] || REQUEST_FEATURES.plan, ...request, userId: principal.userId }),
     /** fn's model calls as one metered agent request. → { value, cost } */

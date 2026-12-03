@@ -28,8 +28,11 @@ export const infographicsSendToCanva = defineAction({
   openWorld: true,
   idempotency: 'optional',
   scope: 'slates:read',
-  principals: ['person', 'agent'],
-  mounts: { ddp: true, http: { method: 'POST', path: '/slates/{shareId}/infographic/canva', operationId: 'sendInfographicToCanva' } },
+  // Only the person, from Slatebox: it writes into their Canva, which an agent with read access to the slate must
+  // never do on its own (agents give the person the download link or ask them to press Send to Canva).
+  principals: ['person'],
+  // the Export card's button only: no HTTP route or agent tool (an agent hands the person the editable file instead)
+  mounts: { ddp: true },
   input: {
     type: 'object',
     properties: {
@@ -58,11 +61,7 @@ export const infographicsSendToCanva = defineAction({
   },
   audit: { action: 'export.download', target: slateTarget, details: (input) => ({ format: input?.target === 'graphic' ? 'canva graphic' : 'canva design' }) },
   load: loadSlate(false),
-  tool: {
-    name: 'send_infographic_to_canva',
-    title: 'Send an infographic to Canva',
-    description: 'Send an infographic to your Canva as an editable design (target design) or as one picture in your uploads (target graphic), through your Canva connection. Returns the design\'s link, or needsConnect with a download link when Canva is not connected.',
-  },
+
   async handler(principal, input, { deps, resource: slate }) {
     if (!recordOf(slate)) throw problem(422, 'not_an_infographic', 'This slate is not an infographic. Make one with create_infographic first.')
     if (input.svg && (input.target ?? 'design') !== 'graphic') throw problem(400, 'invalid_request', 'svg is for target graphic only.')

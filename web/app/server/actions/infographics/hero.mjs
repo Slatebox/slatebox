@@ -74,6 +74,8 @@ export default defineAction({
     } catch (error) {
       // nothing points at a picture whose note was not placed
       if (made.stored && ctx.deps.photos?.remove) await ctx.deps.photos.remove(made.stored).catch(() => {})
+      // a picture that was not placed is not one of the infographic's
+      await made.giveBack?.()
       throw error
     }
     const left = Math.max(0, config.heroRegenerations - made.record.hero.regenerations)

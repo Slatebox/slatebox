@@ -136,7 +136,16 @@ export const ACTIONS = Object.freeze({
   'infographics.themes': Object.freeze(['AppC', 'read', 'GET /api/v1/infographics/themes', 'list_infographic_themes']),
   'infographics.hero': Object.freeze(['AppC', 'write', 'POST /api/v1/slates/{shareId}/infographic/hero', 'make_infographic_hero']),
   'infographics.export': Object.freeze(['AppD', 'write', 'POST /api/v1/slates/{shareId}/infographic/export', 'export_infographic']),
-  'infographics.sendToCanva': Object.freeze(['AppD', 'write', 'POST /api/v1/slates/{shareId}/infographic/canva', 'send_infographic_to_canva']),
+})
+
+/**
+ * Actions only the person runs, from Slatebox (Meteor methods: no HTTP route, exec verb or MCP tool). Send to Canva
+ * writes into the person's own Canva, which an agent with read access to the slate must never do on its own.
+ * id: [owner, kind].
+ */
+export const PERSON_ACTIONS = Object.freeze({
+  'infographics.sendToCanva': Object.freeze(['AppD', 'write']),
+  'infographics.fonts': Object.freeze(['AppD', 'read']),
 })
 
 // ─── Export (A5, P2-1) ───────────────────────────────────────────────

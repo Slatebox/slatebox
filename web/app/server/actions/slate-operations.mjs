@@ -153,10 +153,15 @@ function applyPlanTo(deps, target, plan, userMessage, requireMatches) {
 // attribution: which agent a kept suggestion or an undo came from (on the run every canvas draws).
 // onApplied({ before, after, revision }): told what a save changed (an agent editing directly is filed as one action).
 // stepOf: an undo or redo (slates.undo/redo) names the edit it takes back or makes again (see slate-undo.mjs).
-export async function applyToCanvas(principal, input, { deps, mode, now, idempotencyKey, resource: slate, attribution = null, onApplied = null, stepOf = null }) {
+export async function applyToCanvas(principal, input, { deps, mode, now, idempotencyKey, resource: slate, attribution = null, onApplied = null, stepOf = null, recordWrite = false }) {
   const { plan, userMessage = '', expectedRevision } = input
   if (expectedRevision === undefined)
     throw problem(400, 'invalid_request', EXPECTED_REVISION_REQUIRED, { details: { field: 'expectedRevision' } })
+  // An infographic's record (its facts, the person's approvals, the hero count) is written by the infographics
+  // actions (recordWrite), a person's Keep of what they held (attribution.kept) or an undo; an agent's own
+  // update_slate never writes it (it could approve its own numbers or reset the hero count).
+  if (principal.kind === 'agent' && !recordWrite && !attribution?.kept && !stepOf && (plan?.operations || []).some((op) => op?.kind === 'update_slate' && op.changes && Object.hasOwn(op.changes, 'infographic')))
+    throw problem(403, 'infographic_record', 'An infographic changes through infographics.update (update_infographic), not update_slate.')
   const apply = (target) => applyPlanTo(deps, target, plan, userMessage, mode !== 'preview')
   const respond = (result, revision) => ({
     ok: true,
@@ -288,7 +293,9 @@ export async function suggestToCanvas(principal, input, ctx, who) {
     throw error
   }
   const message = applied.materializedPlan.message || userMessage
-  const { action, changedEarlier } = await store.suggest(principal, slate, { base, after: applied.slate, message, identity: who })
+  // input.settings: slate settings held with the suggestion, saved when a person keeps it (server callers only)
+  const settings = Array.isArray(input.settings) && input.settings.length ? input.settings : null
+  const { action, changedEarlier } = await store.suggest(principal, slate, { base, after: applied.slate, message, identity: who, settings })
   // Shown only to the person who asked (action.onlyFor): its pointer, which every screen draws, says
   // neither the answer's words nor where its ghosts are.
   const onlyAsker = Boolean(action?.onlyFor)

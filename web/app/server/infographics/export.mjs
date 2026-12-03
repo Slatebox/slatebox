@@ -18,6 +18,7 @@
 //   here by setCanvaHandoff when it runs; without it, or without a Canva connection, the answer is
 //   needsConnect with the file to download instead.
 import { spawn } from 'node:child_process'
+import { sanitizeArtwork } from 'slateboxjs/operations'
 import { existsSync, readFileSync } from 'node:fs'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -43,6 +44,11 @@ export const EXPORT_LIMITS = Object.freeze({
   pictures: 80,
   /** Most bytes of SVG a browser may hand over for "as a graphic". */
   graphicSvgBytes: 3 * 1024 * 1024,
+  /** Most milliseconds the pictures of one PPTX may take to draw, all together. */
+  picturesMs: 20000,
+  /** One picture's limits when drawn (bytes of SVG, pixels). */
+  pictureBytes: 2 * 1024 * 1024,
+  picturePixels: 48e6,
 })
 
 export class InfographicExportError extends Error {
@@ -132,6 +138,10 @@ export function pyftsubsetter({ command = 'pyftsubset', timeoutMs = EXPORT_LIMIT
   })
   return async (bytes, characters) => {
     if (available === false) return null
+    return subsetSlots.run(() => subsetOnce(bytes, characters))
+  }
+  async function subsetOnce(bytes, characters) {
+    if (available === false) return null
     const dir = await mkdtemp(join(tmpdir(), 'sb-subset-'))
     try {
       const input = join(dir, 'in.woff2')
@@ -151,6 +161,30 @@ export function pyftsubsetter({ command = 'pyftsubset', timeoutMs = EXPORT_LIMIT
     }
   }
 }
+
+/** At most `size` jobs at once on this server; the rest wait their turn (subset processes are not started on demand). */
+export function slots(size) {
+  let running = 0
+  const waiting = []
+  const next = () => {
+    if (running >= size || !waiting.length) return
+    running += 1
+    const { job, done, fail } = waiting.shift()
+    Promise.resolve().then(job).then(done, fail).finally(() => {
+      running -= 1
+      next()
+    })
+  }
+  return {
+    run: (job) => new Promise((done, fail) => {
+      waiting.push({ job, done, fail })
+      next()
+    }),
+  }
+}
+/** pyftsubset processes this server runs at once, for every export together. */
+export const SUBSET_PROCESSES = 2
+const subsetSlots = slots(SUBSET_PROCESSES)
 
 let defaultSubsetter = pyftsubsetter()
 const subsetCache = new Map()
@@ -196,6 +230,7 @@ export async function subsetFonts(usedFonts, { fontsDir = findFontsDir(), subset
     let woff2 = subsetCache.get(key)
     if (!woff2) {
       const whole = new Uint8Array(await readFace(path))
+      // a face that could not be subset is not tried again with these characters (the cache keeps the whole face)
       const made = characters ? await subset(whole, characters).catch(() => null) : null
       if (!made) allSubset = false
       woff2 = made && made.length ? made : whole
@@ -222,23 +257,36 @@ const dataUrlBytes = (url) => {
  * a picture (the hero) as its PNG or JPEG bytes.
  * render(svg, { density }) → { png }; fetchImage(url) → bytes or null (the app's safe reader).
  */
-export async function picturesOf(slate, frame, { render, fetchImage = async () => null, scale = EXPORT_LIMITS.fallbackScale } = {}) {
+export async function picturesOf(slate, frame, { render, fetchImage = async () => null, scale = EXPORT_LIMITS.fallbackScale, budgetMs = EXPORT_LIMITS.picturesMs, clock = Date.now } = {}) {
   const out = {}
   const warnings = []
   let count = 0
+  let unsafe = 0
+  const until = clock() + budgetMs
   for (const o of notesInFrame(slate, frame)) {
     if (!o.svgContent && !o.image) continue
     if (count >= EXPORT_LIMITS.pictures) {
       warnings.push(`Only the first ${EXPORT_LIMITS.pictures} pictures are drawn.`)
       break
     }
+    if (clock() > until) {
+      warnings.push('Some pictures took too long to draw and were left out.')
+      break
+    }
     count += 1
     const id = String(o.id)
     if (o.svgContent) {
-      const svg = artworkSvgOf(o)
+      // Only artwork, and only as the engine's sanitizer writes it again: a note's raw svgContent (a legacy shape, or
+      // markup saved some other way) never reaches the file, PowerPoint, Canva or the renderer.
+      const clean = o.artwork && typeof o.artwork === 'object' ? sanitizeArtwork(String(o.svgContent)) : null
+      if (!clean?.ok) {
+        unsafe += 1
+        continue
+      }
+      const svg = artworkSvgOf({ ...o, svgContent: clean.svg })
       if (!svg) continue
       try {
-        const drawn = render ? await render(svg, { density: 72 * scale }) : null
+        const drawn = render ? await render(svg, { density: 72 * scale, maxInputBytes: EXPORT_LIMITS.pictureBytes, limitInputPixels: EXPORT_LIMITS.picturePixels }) : null
         const png = drawn?.png ? new Uint8Array(drawn.png) : null
         if (png && isPng(png)) out[id] = { svg, png }
       } catch {
@@ -251,6 +299,7 @@ export async function picturesOf(slate, frame, { render, fetchImage = async () =
     if (b && isPng(b)) out[id] = { png: b }
     else if (b && isJpeg(b)) out[id] = { jpeg: b }
   }
+  if (unsafe) warnings.push(`${unsafe} ${unsafe === 1 ? 'drawing was' : 'drawings were'} left out: only checked artwork is exported.`)
   return { pictures: out, warnings }
 }
 
@@ -310,21 +359,54 @@ export async function exportInfographicFile(slate, { format = 'pptx', scale = 2 
 
 // ─── A graphic SVG a browser hands over (Send to Canva as a graphic) ──
 
-/** Refuses an SVG that could run or reach out: script, event attributes, foreignObject, outside href or url(). → the svg, or throws. */
+// What a design-tools SVG (export mode svg-design) may hold: drawing, gradients, clips, words and one <style> of font
+// rules. Anything else (a script under any prefix, animation that sets a link, foreignObject, an entity) is refused.
+const GRAPHIC_ELEMENTS = new Set(['svg', 'g', 'defs', 'title', 'desc', 'metadata', 'path', 'rect', 'circle', 'ellipse', 'line', 'polyline', 'polygon',
+  'text', 'tspan', 'linearGradient', 'radialGradient', 'stop', 'clipPath', 'mask', 'pattern', 'symbol', 'use', 'image', 'style',
+  'filter', 'feGaussianBlur', 'feOffset', 'feFlood', 'feComposite', 'feMerge', 'feMergeNode', 'feBlend', 'feColorMatrix', 'feTurbulence', 'feDropShadow'])
+const GRAPHIC_PREFIXED = new Set(['xmlns:xlink', 'xlink:href', 'xml:space', 'xml:lang'])
+const SAFE_HREF = /^(#[A-Za-z0-9_.:-]+|data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=\s]+)$/
+
+/** Refuses an SVG that could run or reach out, by allowlist: elements, attribute names, links, CSS. → the svg, or throws. */
 export function checkGraphicSvg(svg) {
   const text = String(svg || '')
-  if (!text.trim().startsWith('<svg') && !text.trim().startsWith('<?xml')) throw new InfographicExportError(400, 'invalid_request', 'svg is an SVG document.')
+  const head = text.trim()
+  if (!head.startsWith('<svg') && !head.startsWith('<?xml')) throw new InfographicExportError(400, 'invalid_request', 'svg is an SVG document.')
   if (Buffer.byteLength(text) > EXPORT_LIMITS.graphicSvgBytes) throw new InfographicExportError(413, 'too_large', 'That SVG is larger than 3 MB, more than Canva takes as a graphic.')
-  const bad = [
-    [/<script\b/i, 'a script'],
-    [/<foreignObject\b/i, 'foreignObject'],
-    [/\son[a-z]+\s*=/i, 'an event attribute'],
-    [/(?:xlink:)?href\s*=\s*["'](?!#)/i, 'an outside link'],
-    [/url\(\s*['"]?(?!#)(?!data:font\/woff2)/i, 'an outside url()'],
-    [/javascript:/i, 'javascript:'],
-    [/<!ENTITY/i, 'an entity'],
-  ].find(([pattern]) => pattern.test(text))
-  if (bad) throw new InfographicExportError(400, 'unsafe_svg', `That SVG holds ${bad[1]}, which Slatebox does not send.`)
+  const unsafe = (what) => new InfographicExportError(400, 'unsafe_svg', `That SVG holds ${what}, which Slatebox does not send.`)
+  // declarations and instructions: one XML declaration at the start, no DOCTYPE or entity
+  if (/<!(?!--|\[CDATA\[)/.test(text)) throw unsafe('an entity or a DOCTYPE')
+  if (/<\?(?!xml\s)/.test(text) || (text.match(/<\?/g) || []).length > 1) throw unsafe('a processing instruction')
+  const body = text.replace(/<!--[\s\S]*?-->/g, '')
+  for (const match of body.matchAll(/<\/?\s*([^\s/>!?]+)([^>]*)>/g)) {
+    const name = match[1]
+    if (/script$/i.test(name)) throw unsafe('a script')
+    const known = GRAPHIC_ELEMENTS.has(name)
+    if (match[0][1] === '/') {
+      if (!known) throw unsafe(`the element <${name.slice(0, 40)}>`)
+      continue
+    }
+    for (const attr of match[2].matchAll(/([^\s=/]+)\s*=\s*("([^"]*)"|'([^']*)')/g)) {
+      const key = attr[1]
+      const value = attr[3] ?? attr[4] ?? ''
+      if (/^on/i.test(key)) throw unsafe('an event attribute')
+      if (key.includes(':') && !GRAPHIC_PREFIXED.has(key) && !/^xmlns:/.test(key)) throw unsafe(`the attribute ${key.slice(0, 40)}`)
+      if (/&(?!(amp|lt|gt|quot|apos);)/.test(value)) throw unsafe('an encoded attribute value')
+      if (/^(href|xlink:href)$/.test(key) && !SAFE_HREF.test(value.trim())) throw unsafe('an outside link')
+      if (key === 'style' && /url\(|@import|expression|\\/i.test(value)) throw unsafe('an outside url()')
+      if (/^xmlns(:|$)/.test(key) && !['http://www.w3.org/2000/svg', 'http://www.w3.org/1999/xlink'].includes(value)) throw unsafe('an unknown namespace')
+      if (/url\(/i.test(value) && !/^url\(#[A-Za-z0-9_.:-]+\)$/.test(value.trim())) throw unsafe('an outside url()')
+    }
+    if (!known) throw unsafe(`the element <${name.slice(0, 40)}>`)
+    if (name === 'image' && !/\s(xlink:)?href\s*=/.test(match[2])) throw unsafe('an image without its picture')
+  }
+  // the <style> text: font faces from embedded data and plain rules only
+  for (const css of body.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/g)) {
+    const rules = css[1].replace(/<!\[CDATA\[|\]\]>/g, '')
+    if (/@import|expression\s*\(|\\|javascript/i.test(rules)) throw unsafe('an outside url()')
+    for (const url of rules.matchAll(/url\(\s*(['"]?)([^'")]*)\1\s*\)/gi)) if (!/^(#[A-Za-z0-9_.:-]+|data:font\/woff2;base64,[A-Za-z0-9+/=]+)$/.test(url[2])) throw unsafe('an outside url()')
+  }
+  if (/javascript\s*:/i.test(body)) throw unsafe('javascript:')
   return text
 }
 

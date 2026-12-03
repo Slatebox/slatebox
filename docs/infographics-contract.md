@@ -350,7 +350,11 @@ and touches nothing else there.
 | `infographics.themes` | AppC | read | GET /api/v1/infographics/themes | list_infographic_themes |
 | `infographics.hero` | AppC | write | POST /api/v1/slates/{shareId}/infographic/hero | make_infographic_hero |
 | `infographics.export` | AppD | write | POST /api/v1/slates/{shareId}/infographic/export | export_infographic |
-| `infographics.sendToCanva` | AppD | write | POST /api/v1/slates/{shareId}/infographic/canva | send_infographic_to_canva |
+
+Only the person runs these, from Slatebox (Meteor methods; no HTTP route, exec verb or MCP tool):
+`infographics.sendToCanva` (AppD, write: it writes into the person's own Canva, so an agent with read access to
+the slate never does it on its own; an agent hands the person the editable PPTX download instead) and
+`infographics.fonts` (AppD, read).
 
 `create`:
 - Takes a planId or content, a variant, a frame, an optional `shareId` (new slate if omitted) and

@@ -9,7 +9,7 @@ import { shareIdInput } from '../slate-schemas.mjs'
 import { editableSlate, placementOn, refuseOwnDrawing } from '../slate-import-core.mjs'
 import { DEFAULT_FRAME, RECORD_MAX_CHARS } from '../../../imports/api/common/infographics/contract.mjs'
 import { contentProblems } from '../../infographics/content.mjs'
-import { needsApproval, withApprovals } from '../../infographics/facts.mjs'
+import { agentFacts, needsApproval, speaksForPerson, withApprovals, withoutApprovals } from '../../infographics/facts.mjs'
 import { landOnNewSlate, landOnSlate, notesIn } from '../../infographics/land.mjs'
 import { hasSources, planFor } from './plan.mjs'
 import { TOOLSET, approveInput, askFor, configOf, contentInput, costOutput, frameInput, layoutInput, run, serviceOf, sourcesInput, themeInput } from './shared.mjs'
@@ -122,8 +122,14 @@ export default defineAction({
       cost = made.cost
       variants = made.plan.variants.map(({ variantId, styleId, layout, fixes }) => ({ variantId, styleId, layout, fixes }))
     }
-    // the person's yes on numbers no source holds; without it they never land
-    content = { ...content, facts: withApprovals(content.facts, input.approve) }
+    // the person's yes on numbers no source holds; without it they never land. An agent's own content carries no
+    // approval and no source the server read; an agent's approve list lands only as a suggestion the person keeps.
+    const person = speaksForPerson(principal)
+    const typed = input.content !== undefined
+    const facts = typed && !person ? agentFacts(content.facts) : typed ? content.facts : withoutApprovals(content.facts)
+    if (!person && input.approve?.length && !slate)
+      throw problem(403, 'needs_person', 'Only the person says yes to numbers with no source. Place it on a slate (shareId) as a suggestion they keep, or let them make it.')
+    content = { ...content, facts: withApprovals(facts, input.approve) }
     const waiting = needsApproval(content.facts)
     if (waiting.length) {
       throw problem(409, 'needs_approval', `${waiting.length} ${waiting.length === 1 ? 'number has' : 'numbers have'} no source. Ask the person whether to use ${waiting.length === 1 ? 'it' : 'them'}, then pass the ids they accept as approve (or change the content).`, { details: { facts: askFor(content.facts, waiting), planId } })
@@ -135,7 +141,7 @@ export default defineAction({
     const { operations } = landingOperations(compiled, prompts.length ? { prompts } : {})
     const message = `${MESSAGE}: ${content.title}`
     const landed = slate
-      ? await landOnSlate(principal, slate, operations, ctx, { message, propose: ctx.mode === 'propose' })
+      ? await landOnSlate(principal, slate, operations, ctx, { message, propose: ctx.mode === 'propose', suggestOnly: !person && Boolean(input.approve?.length) })
       : await landOnNewSlate(principal, user, operations, ctx, { name: input.name || content.title, message, projectId: input.projectId })
     const url = landed.body.shareId ? new URL('/canvas/' + landed.body.shareId, ctx.deps.appOrigin()).href : null
     const notes = notesIn(operations)

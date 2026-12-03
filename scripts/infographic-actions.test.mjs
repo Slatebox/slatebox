@@ -97,7 +97,7 @@ function world({ answers = [], suggestions = false, slateOptions = {}, nodes = [
       suggestions: {
         list: async () => [],
         modeOf: async () => 'suggest',
-        suggest: async (principal, _slate, { message, after }) => { suggested.push({ principal, message, after }); return { action: { id: `a${suggested.length}`, summary: message, items: [] } } },
+        suggest: async (principal, _slate, { message, after, settings }) => { suggested.push({ principal, message, after, settings }); return { action: { id: `a${suggested.length}`, summary: message, items: [] } } },
       },
       presence: { identify: async (principal) => ({ agentId: principal.tokenId, name: principal.tokenName }), saved: async () => {} },
     }),
@@ -142,21 +142,25 @@ test('create from a plan: unsourced numbers wait for the person\'s yes; then a p
   await assert.rejects(w.registry.run({ kind: 'person', userId: 'someoneElseAAAAAA', scopes: ['slates:read', 'slates:write'] }, 'infographics.create', { planId: plan.planId, shareId: 'board' }), (e) => e.status === 404)
 })
 
-test('create as an agent: the notes are its suggestion, the record is saved beside it, the background is not', async () => {
+test('create as an agent: the notes are its suggestion, the record waits with it (saved only on Keep), the background is left out', async () => {
   const w = world({ answers: [sheetAnswer, planAnswer(false)], suggestions: true })
   const out = await w.registry.run(agent, 'infographics.create', { shareId: 'board', brief: 'Remote work', text: SURVEY })
   assert.equal(out.status, 202)
   assert.equal(out.body.outcome, 'suggested')
   assert.equal(w.suggested.length, 1)
   assert.equal(w.suggested[0].after.nodes.length, 3)
-  assert.equal(w.saves.length, 1, 'only the record is saved')
-  assert.deepEqual(Object.keys(w.saves[0]).sort(), ['nodes', 'options.infographic'])
-  assert.equal(w.saves[0].nodes.length, 0, 'no note is saved before a person keeps it')
-  // a person's propose (the picker's "Use this one"): filed as the Slatebox agent's suggestion
+  assert.equal(w.saves.length, 0, 'nothing is saved before a person keeps it (Discard leaves the slate as it was)')
+  assert.equal(w.slate.options.infographic, undefined)
+  const held = w.suggested[0].settings
+  assert.equal(held.length, 1)
+  assert.deepEqual(Object.keys(held[0].changes), ['infographic'], 'the record only: an agent\'s background change is left out')
+  // a person's propose (the picker's "Use this one"): filed as the Slatebox agent's suggestion, its settings held too
   const p = world({ answers: [sheetAnswer, planAnswer(false)], suggestions: true })
   const proposed = await p.registry.run(ana, 'infographics.create', { shareId: 'board', brief: 'Remote work', text: SURVEY, mode: 'propose' })
   assert.equal(proposed.body.outcome, 'suggested')
   assert.equal(p.suggested[0].principal.tokenName, 'Slatebox agent')
+  assert.equal(p.saves.length, 0, 'no setting is saved before Keep')
+  assert.ok(p.suggested[0].settings.some((op) => op.changes.infographic))
 })
 
 test('create: preview places nothing; the same sources again (Keep) land the plan Preview showed, asked once', async () => {
@@ -269,4 +273,77 @@ test('hero: placed with its label and credit; refused past the cap with a plain 
   assert.ok(!saved.nodes.some((n) => n.options.id === 'n2'), 'the drawn hero makes way')
   const capped = world({ slateOptions: { infographic: { ...RECORD(), hero: { noteId: 'h', mode: 'raster', accent: 'raster', model: 'm', madeAt: 'x', regenerations: 3 } } }, nodes: NODES() })
   await assert.rejects(capped.registry.run(ana, 'infographics.hero', { shareId: 'board' }), (e) => e.status === 409 && e.code === 'hero_cap' && /Keep this one/.test(e.message))
+})
+
+// ─── Security review 2026-12-02: only the person approves or sources numbers; the hero count is the server's ───
+
+const CONTENT = () => ({
+  v: 1, title: 'Two numbers', keyMessage: 'Hybrid leads.',
+  facts: [{ id: 'f1', text: 'Hybrid', value: 52, unit: '%', display: '52%', source: { kind: 'url', ref: 'https://anything.example', title: 'Made up' }, status: 'sourced', approved: true }],
+  sections: [{ id: 's', kind: 'stat', data: { items: [{ label: 'Hybrid', value: { fact: 'f1' } }] } }],
+})
+
+test('an agent\'s own content: no approval rides in, and a source nobody read is no source', async () => {
+  const w = world({ suggestions: true })
+  await assert.rejects(w.registry.run(agent, 'infographics.create', { content: CONTENT(), shareId: 'board' }), (e) => e.status === 409 && e.code === 'needs_approval' && e.details?.facts?.[0]?.id === 'f1')
+  // its approve list only lands as a suggestion the person keeps, never on a new slate it saves itself
+  await assert.rejects(w.registry.run(agent, 'infographics.create', { content: CONTENT(), approve: ['f1'] }), (e) => e.status === 403 && e.code === 'needs_person')
+  const out = await w.registry.run(agent, 'infographics.create', { content: CONTENT(), shareId: 'board', approve: ['f1'] })
+  assert.equal(out.body.outcome, 'suggested')
+  assert.equal(w.saves.length, 0)
+  const held = w.suggested[0].settings.find((op) => op.changes.infographic).changes.infographic
+  assert.equal(held.content.facts[0].status, 'unsourced')
+  assert.equal(held.content.facts[0].approved, true, 'the yes waits with the suggestion for the person\'s Keep')
+  // the person's own content keeps its source and their yes
+  const p = world()
+  const mine = await p.registry.run(ana, 'infographics.create', { content: CONTENT(), shareId: 'board' })
+  assert.equal(mine.body.outcome, 'saved')
+  assert.equal(p.saves[0]['options.infographic'].content.facts[0].status, 'sourced')
+})
+
+test('an agent\'s instructions are not the person\'s words: a number in them stays unsourced', async () => {
+  const patch = { summary: 'Added a number', newFacts: [{ id: 'f9', text: 'Fully remote', value: 87, unit: '%', display: '87%', quote: 'the figure is 87%' }], replace: [{ id: 'stats', kind: 'stat', data: { items: [{ label: 'Hybrid', value: { fact: 'f1' } }, { label: 'Remote', value: { fact: 'f9' } }] } }] }
+  const asAgent = world({ slateOptions: { infographic: RECORD() }, nodes: NODES(), answers: [call('edit_infographic', patch)], suggestions: true })
+  await assert.rejects(asAgent.registry.run(agent, 'infographics.update', { shareId: 'board', instructions: 'the figure is 87%' }), (e) => e.status === 409 && e.code === 'needs_approval')
+  const asPerson = world({ slateOptions: { infographic: RECORD() }, nodes: NODES(), answers: [call('edit_infographic', patch)] })
+  const out = await asPerson.registry.run(ana, 'infographics.update', { shareId: 'board', instructions: 'the figure is 87%' })
+  assert.equal(out.body.outcome, 'saved')
+  const fact = asPerson.saves[0]['options.infographic'].content.facts.find((f) => f.id === 'f9')
+  assert.equal(fact.status, 'sourced')
+  assert.equal(fact.source.kind, 'person')
+})
+
+test('hero: the count is the server\'s, taken before the picture; a refused picture gives it back', async () => {
+  const counts = new Map()
+  const heroUses = {
+    take: async (key, max) => { const n = counts.get(key) || 0; if (n >= max) return null; counts.set(key, n + 1); return n + 1 },
+    give: async (key) => counts.set(key, Math.max(0, (counts.get(key) || 0) - 1)),
+  }
+  const service = (await import('../web/app/server/infographics/pipeline.mjs'))
+  // the record saying no hero was made (an editor reset it) does not reset the count
+  const slate = { shareId: 'board', options: { infographic: RECORD() }, nodes: NODES() }
+  const deps = { heroUses, themeById: () => null, newId: (() => { let n = 0; return () => `h${++n}` })(), makePicture: async () => ({ url: '/files/p.png', key: 'p.png', width: 10, height: 10, model: 'm' }) }
+  const config = { ...infographicsConfig({}), heroRegenerations: 1 }
+  const first = await service.makeHero({ principal: ana, deps, config }, { slate, record: RECORD() })
+  assert.equal(first.record.hero.regenerations, 0)
+  const second = await service.makeHero({ principal: ana, deps, config }, { slate, record: RECORD() })
+  assert.equal(second.record.hero.regenerations, 1)
+  const third = await service.makeHero({ principal: ana, deps, config }, { slate, record: RECORD() })
+  assert.equal(third.refused, 'cap')
+  assert.equal(third.status, 409)
+  // a picture the model refused is not counted
+  const other = { ...slate, shareId: 'other' }
+  const refusing = { ...deps, makePicture: async () => ({ refused: 'allowance', message: 'No free agent requests left.' }) }
+  assert.equal((await service.makeHero({ principal: ana, deps: refusing, config }, { slate: other, record: RECORD() })).refused, 'allowance')
+  assert.equal(counts.get(service.heroUseKey(other, RECORD())), 0)
+})
+
+test('an agent\'s update_slate never writes the infographic record (its approvals or hero count); the infographics actions do', async () => {
+  const w = world({ slateOptions: { infographic: RECORD() }, nodes: NODES() })
+  const reset = { ...RECORD(), hero: null, content: { ...RECORD().content, facts: [{ ...RECORD().content.facts[0], status: 'unsourced', approved: true }] } }
+  await assert.rejects(
+    w.registry.run(agent, 'slates.applyOperations', { shareId: 'board', expectedRevision: 3, plan: { message: 'Reset', operations: [{ kind: 'update_slate', changes: { infographic: reset } }] } }),
+    (e) => e.status === 403 && e.code === 'infographic_record',
+  )
+  assert.equal(w.saves.length, 0)
 })

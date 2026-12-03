@@ -143,6 +143,14 @@ test('a browser\'s SVG for Canva is refused when it could run or reach out', () 
     ['<svg><a xlink:href="javascript:alert(1)"/></svg>', /outside link|javascript/],
     ['<?xml version="1.0"?><!DOCTYPE svg [<!ENTITY x "y">]><svg/>', /entity/],
     ['hello', /an SVG document/],
+    // the allowlist holds where a blocklist would not
+    ['<svg xmlns:svg="http://www.w3.org/2000/svg"><svg:script>alert(1)</svg:script></svg>', /a script/],
+    ['<svg><set attributeName="href" to="https://x.example/y.png"/></svg>', /the element <set>/],
+    ['<svg><animate attributeName="href" values="https://x.example/"/></svg>', /the element <animate>/],
+    ['<svg><style>@import "https://x.example/a.css";</style></svg>', /an outside url/],
+    ['<svg><style>@font-face{src:url(https://x.example/f.woff2)}</style></svg>', /an outside url/],
+    ['<svg><use href="javascript&#58;alert(1)"/></svg>', /encoded attribute value|outside link/],
+    ['<svg><rect style="fill:url(https://x.example/)"/></svg>', /an outside url/],
   ]) assert.throws(() => checkGraphicSvg(bad), why)
   assert.throws(() => checkGraphicSvg(`<svg>${'x'.repeat(3 * 1024 * 1024)}</svg>`), /larger than 3 MB/)
 })

@@ -19,7 +19,7 @@ import { viewParentActive } from '../web/app/server/mcp/slate-view.mjs'
 import { createExportLane } from '../web/app/server/common/slate-export.mjs'
 import { ACTION_AUDIT } from '../web/app/server/audit/action-specs.mjs'
 import { setCanvaHandoff } from '../web/app/server/infographics/export.mjs'
-import { ACTIONS } from '../web/app/imports/api/common/infographics/contract.mjs'
+import { ACTIONS, PERSON_ACTIONS } from '../web/app/imports/api/common/infographics/contract.mjs'
 import { memoryDriverCollection, memoryMeteorCollection } from './action-test-stores.mjs'
 import { sampleSlate } from './fixtures-infographic-export.mjs'
 
@@ -86,7 +86,7 @@ async function serve(t) {
 
 test('the actions are declared as the contract names them: route, tool, owner\'s kind; the font step is a Meteor method only', () => {
   const contract = buildContract(world.registry)
-  for (const id of ['infographics.export', 'infographics.sendToCanva']) {
+  for (const id of ['infographics.export']) {
     const [, kind, route, tool] = ACTIONS[id]
     const action = world.registry.get(id)
     assert.equal(action.kind, kind)
@@ -95,7 +95,15 @@ test('the actions are declared as the contract names them: route, tool, owner\'s
     assert.ok(action.changesNoSlate, `${id} changes no slate`)
     assert.ok(JSON.stringify(contract).includes(tool))
   }
-  assert.equal(world.registry.get('infographics.sendToCanva').openWorld, true, 'it reaches Canva')
+  // Send to Canva writes into the person's own Canva: a Meteor method for the person only, never an agent's tool
+  const canva = world.registry.get('infographics.sendToCanva')
+  assert.equal(canva.kind, PERSON_ACTIONS['infographics.sendToCanva'][1])
+  assert.deepEqual(canva.principals, ['person'])
+  assert.ok(!canva.mounts.http, 'no HTTP route')
+  assert.ok(!canva.tool, 'no MCP tool')
+  assert.ok(!JSON.stringify(contract).includes('send_infographic_to_canva'))
+  assert.ok(canva.changesNoSlate)
+  assert.equal(canva.openWorld, true, 'it reaches Canva')
   const fonts = world.registry.get('infographics.fonts')
   assert.equal(fonts.mounts.http, null)
   assert.equal(fonts.kind, 'read')
@@ -134,23 +142,33 @@ test('a slate that is not an infographic, a stranger and a bad format are refuse
   assert.equal((await call('/api/v1/slates/Info1/infographic/export', token, { format: 'gif' })).status, 400)
 })
 
-test('send_infographic_to_canva: needsConnect with the download when Canva is not there; the design link when it is', async (t) => {
+test('Send to Canva (the person, from Slatebox): needsConnect with the download when Canva is not there; the design link when it is; never an agent', async (t) => {
   const call = await serve(t)
   const { token } = await world.mint()
-  const off = await call('/api/v1/slates/Info1/infographic/canva', token, { target: 'design' })
-  assert.equal(off.status, 201, JSON.stringify(off.body))
-  assert.equal(off.body.needsConnect, true)
-  assert.equal(off.body.label, 'Send to Canva')
-  assert.match(off.body.download.url, /\/exports\/[A-Za-z0-9_-]{43}\/Plans-that-stay-current\.pptx$/)
-  assert.equal((await call(new URL(off.body.download.url).pathname)).status, 200, 'Canva (or the person) can fetch it')
+  assert.equal((await call('/api/v1/slates/Info1/infographic/canva', token, { target: 'design' })).status, 404, 'no route for tokens')
+  const person = principalFromUser({ _id: 'owner' }, ['slates:read'])
+  const send = async (input) => {
+    const out = await world.registry.run(person, 'infographics.sendToCanva', { shareId: 'Info1', ...input })
+    return out?.body ?? out
+  }
+  setCanvaHandoff(null)
+  const off = await send({ target: 'design' })
+  assert.equal(off.needsConnect, true)
+  assert.equal(off.label, 'Send to Canva')
+  assert.match(off.download.url, /\/exports\/[A-Za-z0-9_-]{43}\/Plans-that-stay-current\.pptx$/)
+  assert.equal((await call(new URL(off.download.url).pathname)).status, 200, 'Canva (or the person) can fetch it')
   setCanvaHandoff(async ({ tool, url }) => ({ url: `https://www.canva.com/design/D1/view?from=${tool}`, editUrl: 'https://www.canva.com/design/D1/edit', name: url.split('/').pop() }))
-  const sent = await call('/api/v1/slates/Info1/infographic/canva', token, {})
-  assert.equal(sent.body.url, 'https://www.canva.com/design/D1/view?from=import-design-from-url')
-  assert.equal(sent.body.returnUrl, 'https://app.example/canvas/Info1')
-  const graphic = await call('/api/v1/slates/Info1/infographic/canva', token, { target: 'graphic', svg: '<svg xmlns="http://www.w3.org/2000/svg"/>' })
-  assert.equal(graphic.body.label, 'Send to Canva as a graphic')
-  assert.equal((await call('/api/v1/slates/Info1/infographic/canva', token, { target: 'design', svg: '<svg/>' })).status, 400)
-  assert.equal((await call('/api/v1/slates/Info1/infographic/canva', token, { target: 'graphic', svg: '<svg><script/></svg>' })).status, 400)
+  const sent = await send({})
+  assert.equal(sent.url, 'https://www.canva.com/design/D1/view?from=import-design-from-url')
+  assert.equal(sent.returnUrl, 'https://app.example/canvas/Info1')
+  const graphic = await send({ target: 'graphic', svg: '<svg xmlns="http://www.w3.org/2000/svg"/>' })
+  assert.equal(graphic.label, 'Send to Canva as a graphic')
+  await assert.rejects(send({ target: 'design', svg: '<svg/>' }), (e) => e.status === 400)
+  await assert.rejects(send({ target: 'graphic', svg: '<svg><script/></svg>' }), (e) => e.status === 400)
+  // an agent with read access to the slate cannot write into the person's Canva
+  const agent = { kind: 'agent', userId: 'owner', tokenId: 't1', tokenName: 'An agent', scopes: ['slates:read'] }
+  await assert.rejects(world.registry.run(agent, 'infographics.sendToCanva', { shareId: 'Info1' }), (e) => [401, 403].includes(e.status))
+  setCanvaHandoff(null)
 })
 
 test('the Export menu\'s font subsets: open-license theme fonts only, for a person who may read the slate', async () => {
