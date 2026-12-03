@@ -20,6 +20,7 @@ import { choreography, publicAction, withOwnGhosts } from '../agents/suggestions
 import { undoRecord } from './slate-undo-record.mjs'
 import { applyPlanToJSON, normalizePlan } from 'slateboxjs/operations'
 import { architecturePlan } from '../../imports/api/common/architecture-look.mjs'
+import { fitModelPlan } from './model-plan-fit.mjs'
 
 // Where update_slate's keys are stored: the fields the engine applier writes on
 // the slate's options (slateboxjs/operations SLATE_KEYS). The line colour also
@@ -383,7 +384,10 @@ export default defineAction({
     // on the same slate, so it saves what the preview showed.
     const canvas = async (inputs) => {
       if (!principal.modelPlans) return canvasEdit(principal, inputs, ctx)
-      const normalized = normalizePlan(inputs.plan).plan
+      // Its words and notes land as the model meant them: line breaks it escaped twice read as line
+      // breaks, and each note it places is as tall as its words, the notes below flowed down so none
+      // overlaps (model-plan-fit.mjs).
+      const normalized = fitModelPlan(normalizePlan(inputs.plan).plan, slate.nodes || []).plan
       const credits = ctx.deps.iconCredits
       const dressed = architecturePlan(normalized, {
         request: inputs.userMessage || normalized?.message || '',
