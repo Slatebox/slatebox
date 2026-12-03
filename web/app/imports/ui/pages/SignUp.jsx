@@ -49,8 +49,10 @@ function StartSignUp() {
     ;(async () => {
       if (!Meteor.userId()) await createAnonymousUser()
       if (!mounted.current) return
+      // loginQuery: the sign-in page's own query, for an email that already has an account (Register signs in with
+      // it, so the pay sheet or a room is not lost on the way); Login.jsx reads only the allow-listed shapes from it.
       setRegistration({ type: 'registration', registrationOpen: true, intent: 'signup', registrationMessage: '',
-        ...(back && { returnAfterSave: true, loginReturn: back }) })
+        ...(back && { returnAfterSave: true, loginReturn: back, loginQuery: query.toString(), savedNote: 'Your account is ready.' }) })
       setReady(true)
     })().catch(() => { if (mounted.current) { started.current = false; setFailed(true) } })
   }, [loggingIn, hasAccount, attempt, setRegistration, back])
