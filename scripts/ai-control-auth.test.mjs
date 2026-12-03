@@ -45,6 +45,9 @@ const ADMIN_ACTIONS = ['ai.audit.list', 'ai.bindings.list', 'ai.bindings.set', '
   'ai.prompts.get', 'ai.prompts.list', 'ai.prompts.publish', 'ai.prompts.render', 'ai.prompts.rollback', 'ai.prompts.saveDraft', 'ai.prompts.test',
   'ai.providers.add', 'ai.providers.archive', 'ai.providers.save',
   // Restated (Zapier): the apps that sign in to Slatebox (server/oauth/integrations.mjs) are administered here too.
+  // Restated (LTI 1.3, 2026-12-03): the LMSs that launch Slatebox (server/lti) are administered here too; the
+  // writes are a person's only (a new way to sign people in), the list is a token's read too.
+  'ltiPlatforms.get', 'ltiPlatforms.makeLink', 'ltiPlatforms.remove', 'ltiPlatforms.save',
   'oauthIntegrations.get', 'oauthIntegrations.set']
 const READS = { 'ai.audit.list': {}, 'ai.control.effective': { surface: 'chat' }, 'ai.control.get': {}, 'ai.control.health': {} }
 const RESET = { target: 'bindings', reason: 'every part back to the default' }
@@ -52,6 +55,10 @@ const RESET = { target: 'bindings', reason: 'every part back to the default' }
 const S3_INPUTS = {
   'ai.keys.list': {},
   'oauthIntegrations.get': {},
+  'ltiPlatforms.get': {},
+  'ltiPlatforms.makeLink': {},
+  'ltiPlatforms.remove': { platformId: 'p1' },
+  'ltiPlatforms.save': { issuer: 'https://lms.example.edu', clientId: 'c1', authLoginUrl: 'https://lms.example.edu/auth', authTokenUrl: 'https://lms.example.edu/token', keysetUrl: 'https://lms.example.edu/jwks' },
   'oauthIntegrations.set': { integration: 'zapier', rotateSecret: true },
   'ai.keys.add': { provider: 'meta', apiKey: 'sk-test-0000000000000000' },
   'ai.keys.test': { id: 'k1' },
@@ -78,7 +85,7 @@ const S3_INPUTS = {
   'ai.prompts.rollback': { id: 'shape.system', toVersion: 0, reason: 'back' },
 }
 // a person only: a token is refused by the registry before the administrator check
-const PERSON_ONLY = ['ai.control.setGlobal', 'ai.keys.activate', 'ai.keys.add', 'ai.keys.remove', 'ai.keys.revoke', 'ai.keys.rotate', 'ai.models.remove', 'ai.prompts.publish', 'ai.prompts.rollback', 'ai.providers.archive', 'oauthIntegrations.get', 'oauthIntegrations.set']
+const PERSON_ONLY = ['ai.control.setGlobal', 'ai.keys.activate', 'ai.keys.add', 'ai.keys.remove', 'ai.keys.revoke', 'ai.keys.rotate', 'ai.models.remove', 'ai.prompts.publish', 'ai.prompts.rollback', 'ai.providers.archive', 'oauthIntegrations.get', 'oauthIntegrations.set', 'ltiPlatforms.makeLink', 'ltiPlatforms.remove', 'ltiPlatforms.save']
 
 // ---------- in-memory stores ----------
 const get = (doc, path) => path.split('.').reduce((value, key) => (value == null ? undefined : value[key]), doc)

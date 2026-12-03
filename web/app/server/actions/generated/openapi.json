@@ -1610,6 +1610,150 @@
         }
       }
     },
+    "/ai/control/lti/platforms": {
+      "get": {
+        "operationId": "getLtiPlatforms",
+        "summary": "LMSs that launch Slatebox",
+        "description": "Lists the LMSs (Canvas, Moodle, Schoology, Blackboard Learn, D2L Brightspace, Sakai) registered to launch Slatebox over LTI 1.3, and the addresses an LMS administrator enters for Slatebox. Administrators only.",
+        "x-required-scope": "ai:admin:read",
+        "x-slatebox": {
+          "action": "ltiPlatforms.get",
+          "toolset": "admin",
+          "readOnly": true,
+          "destructive": false,
+          "idempotent": true,
+          "openWorld": false,
+          "confirm": false,
+          "principals": [
+            "person",
+            "agent"
+          ]
+        },
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "Whether LTI can run here (it needs SLATEBOX_KEY_ENCRYPTION_KEY), the addresses an LMS administrator enters for Slatebox, and the LMSs registered. Nothing here is secret.",
+                  "properties": {
+                    "available": {
+                      "type": "boolean"
+                    },
+                    "unavailableReason": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "tool": {
+                      "type": "object",
+                      "properties": {
+                        "loginUrl": {
+                          "type": "string"
+                        },
+                        "launchUrl": {
+                          "type": "string"
+                        },
+                        "deepLinkUrl": {
+                          "type": "string"
+                        },
+                        "jwksUrl": {
+                          "type": "string"
+                        },
+                        "domain": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "platforms": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "product": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "issuer": {
+                            "type": "string"
+                          },
+                          "clientId": {
+                            "type": "string"
+                          },
+                          "deploymentIds": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "authLoginUrl": {
+                            "type": "string"
+                          },
+                          "authTokenUrl": {
+                            "type": "string"
+                          },
+                          "keysetUrl": {
+                            "type": "string"
+                          },
+                          "orgId": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "via": {
+                            "type": "string",
+                            "enum": [
+                              "dynamic",
+                              "manual"
+                            ]
+                          },
+                          "enabled": {
+                            "type": "boolean"
+                          },
+                          "lastLaunchAt": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "required": [
+                    "available",
+                    "tool",
+                    "platforms"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Read error.code: 400 invalid_request, 401 unauthorized, 403 insufficient_scope or forbidden, 404 not_found, 409 conflict, 429 rate_limited (see Retry-After).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/ai/control/models": {
       "put": {
         "operationId": "saveAIModels",
@@ -15273,150 +15417,6 @@
                     "title",
                     "list",
                     "classroomReady"
-                  ]
-                }
-              }
-            }
-          },
-          "default": {
-            "description": "Read error.code: 400 invalid_request, 401 unauthorized, 403 insufficient_scope or forbidden, 404 not_found, 409 conflict, 429 rate_limited (see Retry-After).",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/lti/platforms": {
-      "get": {
-        "operationId": "getLtiPlatforms",
-        "summary": "LMSs that launch Slatebox",
-        "description": "Lists the LMSs (Canvas, Moodle, Schoology, Blackboard Learn, D2L Brightspace, Sakai) registered to launch Slatebox over LTI 1.3, and the addresses an LMS administrator enters for Slatebox. Administrators only.",
-        "x-required-scope": "ai:admin:read",
-        "x-slatebox": {
-          "action": "ltiPlatforms.get",
-          "toolset": "admin",
-          "readOnly": true,
-          "destructive": false,
-          "idempotent": true,
-          "openWorld": false,
-          "confirm": false,
-          "principals": [
-            "person",
-            "agent"
-          ]
-        },
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": "Done.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "description": "Whether LTI can run here (it needs SLATEBOX_KEY_ENCRYPTION_KEY), the addresses an LMS administrator enters for Slatebox, and the LMSs registered. Nothing here is secret.",
-                  "properties": {
-                    "available": {
-                      "type": "boolean"
-                    },
-                    "unavailableReason": {
-                      "type": [
-                        "string",
-                        "null"
-                      ]
-                    },
-                    "tool": {
-                      "type": "object",
-                      "properties": {
-                        "loginUrl": {
-                          "type": "string"
-                        },
-                        "launchUrl": {
-                          "type": "string"
-                        },
-                        "deepLinkUrl": {
-                          "type": "string"
-                        },
-                        "jwksUrl": {
-                          "type": "string"
-                        },
-                        "domain": {
-                          "type": "string"
-                        }
-                      }
-                    },
-                    "platforms": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "properties": {
-                          "id": {
-                            "type": "string"
-                          },
-                          "name": {
-                            "type": "string"
-                          },
-                          "product": {
-                            "type": [
-                              "string",
-                              "null"
-                            ]
-                          },
-                          "issuer": {
-                            "type": "string"
-                          },
-                          "clientId": {
-                            "type": "string"
-                          },
-                          "deploymentIds": {
-                            "type": "array",
-                            "items": {
-                              "type": "string"
-                            }
-                          },
-                          "authLoginUrl": {
-                            "type": "string"
-                          },
-                          "authTokenUrl": {
-                            "type": "string"
-                          },
-                          "keysetUrl": {
-                            "type": "string"
-                          },
-                          "orgId": {
-                            "type": [
-                              "string",
-                              "null"
-                            ]
-                          },
-                          "via": {
-                            "type": "string",
-                            "enum": [
-                              "dynamic",
-                              "manual"
-                            ]
-                          },
-                          "enabled": {
-                            "type": "boolean"
-                          },
-                          "lastLaunchAt": {
-                            "type": [
-                              "string",
-                              "null"
-                            ]
-                          }
-                        }
-                      }
-                    }
-                  },
-                  "required": [
-                    "available",
-                    "tool",
-                    "platforms"
                   ]
                 }
               }

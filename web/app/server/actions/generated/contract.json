@@ -32193,7 +32193,7 @@
       "scope": "ai:admin:read",
       "http": {
         "method": "GET",
-        "path": "/api/v1/lti/platforms",
+        "path": "/api/v1/ai/control/lti/platforms",
         "pathParams": [],
         "queryParams": [],
         "bodyParams": [],

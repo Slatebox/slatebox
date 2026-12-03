@@ -91,7 +91,7 @@ export const ltiPlatformsGet = defineAction({
   kind: 'read',
   scope: 'ai:admin:read',
   principals: ['person', 'agent'],
-  mounts: { ddp: true, http: { method: 'GET', path: '/lti/platforms', operationId: 'getLtiPlatforms' } },
+  mounts: { ddp: true, http: { method: 'GET', path: '/ai/control/lti/platforms', operationId: 'getLtiPlatforms' } },
   input: { type: 'object', properties: {}, additionalProperties: false },
   output: adminView,
   tool: { name: 'get_lti_platforms', title: 'Read the LMSs that launch Slatebox', description: 'Read which LMSs (Canvas, Moodle, Schoology, Blackboard, Brightspace, Sakai) may launch Slatebox here, and the addresses to enter in an LMS. Administrators only.' },
