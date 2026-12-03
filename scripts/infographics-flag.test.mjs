@@ -8,6 +8,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { INFOGRAPHICS_OFF, infographicsHere, infographicsOn } from '../web/app/imports/api/common/infographics/flag.mjs'
 import { createAppRegistry } from '../web/app/server/actions/index.mjs'
+import { API_TOKEN_SCOPES } from '../web/app/server/api-token-core.mjs'
 import { buildClientManifest, listedManifest, renderExecTool } from '../web/app/server/actions/client-render.mjs'
 import { promptText } from '../web/app/server/ai-control/prompts/index.mjs'
 import { SLATE_BOARD_KINDS, readPlan, slateBoardKinds } from '../web/app/imports/api/common/start-interview.mjs'
@@ -49,11 +50,18 @@ test('off: every infographics.* action refuses plainly and is not available; on:
   assert.deepEqual(ids.sort(), ['infographics.create', 'infographics.export', 'infographics.fonts', 'infographics.get', 'infographics.hero', 'infographics.plan', 'infographics.sendToCanva', 'infographics.themes', 'infographics.update'])
   assert.equal(off.available().some((a) => a.id.startsWith('infographics.')), false)
   assert.ok(off.available().some((a) => a.id === 'slates.get'), 'everything else stays')
+  // A caller each action admits (who may call is answered first), holding every scope: the refusal is the flag's.
+  const callerFor = (id) => {
+    const kind = off.list().find((a) => a.id === id).principals.includes('person') ? 'person' : 'agent'
+    return { kind, userId: 'anaUserIdAAAAAAAA', scopes: [...API_TOKEN_SCOPES] }
+  }
   for (const id of ids) {
     assert.equal(off.turnedOn(id), false, id)
-    await assert.rejects(off.run(ana, id, {}), (error) => error.status === 501 && error.code === 'not_available' && error.message === INFOGRAPHICS_OFF, id)
-    assert.throws(() => off.admits(ana, id, {}), (error) => error.message === INFOGRAPHICS_OFF, id)
+    await assert.rejects(off.run(callerFor(id), id, {}), (error) => error.status === 501 && error.code === 'not_available' && error.message === INFOGRAPHICS_OFF, id)
+    assert.throws(() => off.admits(callerFor(id), id, {}), (error) => error.message === INFOGRAPHICS_OFF, id)
   }
+  // A caller an action does not admit hears that first, as for any other action.
+  await assert.rejects(off.run(ana, 'infographics.get', {}), (error) => error.status === 403 && error.message !== INFOGRAPHICS_OFF)
   assert.equal(INFOGRAPHICS_OFF, 'Infographics are not turned on on this server.')
   const on = createAppRegistry({ infographics: true })
   assert.equal(on.available().length, on.list().length)

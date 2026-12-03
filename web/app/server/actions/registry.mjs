@@ -295,7 +295,8 @@ export function createRegistry({
     for (const action of list) byId.set(action.id, action)
   }
   accept(actions)
-  // A gated action answers its refusal before anything else is read (no caller, input or slate).
+  // A gated action (turned off on this server) is refused once the caller is admitted, before its input or slate is
+  // read: who may call is answered first, so a token that may not call it hears that, as for any other action.
   function refuseGated(action) {
     const off = gate(action)
     if (off) throw problem(off.status || 501, off.code || 'not_available', off.message)
@@ -421,8 +422,8 @@ export function createRegistry({
     if (!action) throw problem(404, 'unknown_action', 'There is no such action.')
     const meta = {}
     try {
-      refuseGated(action)
       const principal = admit(action, caller)
+      refuseGated(action)
       context.principal = principal
       // Tokens and visitors are always counted; anything that reaches an outside address
       // (openWorld) is counted per account for every caller, people included.
@@ -533,8 +534,8 @@ export function createRegistry({
   function admits(caller, id, input = {}) {
     const action = byId.get(id)
     if (!action) throw problem(404, 'unknown_action', 'There is no such action.')
-    refuseGated(action)
     const principal = admit(action, caller)
+    refuseGated(action)
     const checked = action.precheck ? action.precheck(principal, input && typeof input === 'object' ? input : {}, { deps }) : null
     return checked && typeof checked.then === 'function' ? checked.then(() => principal) : principal
   }
@@ -544,8 +545,8 @@ export function createRegistry({
   async function peek(caller, id, rawInput = {}) {
     const action = byId.get(id)
     if (!action?.peek) return null
-    refuseGated(action)
     const principal = admit(action, caller)
+    refuseGated(action)
     const { mode: _ignored, ...input } = rawInput && typeof rawInput === 'object' ? rawInput : {}
     for (const [name, schema] of Object.entries(action.input.properties))
       if (input[name] === undefined && schema.default !== undefined) input[name] = schema.default
