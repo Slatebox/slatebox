@@ -15,6 +15,7 @@ import AutoAwesome from '@mui/icons-material/AutoAwesome'
 import Lock from '@mui/icons-material/Lock'
 import LinkIcon from '@mui/icons-material/Link'
 import Public from '@mui/icons-material/Public'
+import InsertLink from '@mui/icons-material/InsertLink'
 import Edit from '@mui/icons-material/Edit'
 import Brush from '@mui/icons-material/Brush'
 import History from '@mui/icons-material/History'
@@ -348,8 +349,8 @@ export default function CanvasToolbar({ slate, title, privacy, user, manage, bus
       </Tooltip>}
       {!narrow && visibility && (sharer
         ? <ButtonBase className="sb-board-privacy" onClick={onShare} aria-label={`${visibility}. Change who can see this slate`}>
-            {privacy.isPublic ? <Public /> : <Lock />}{visibility}</ButtonBase>
-        : <span className="sb-board-privacy">{privacy.isPublic ? <Public /> : <Lock />}{visibility}</span>)}
+            {privacy.isPublic ? <Public /> : privacy.isUnlisted ? <InsertLink /> : <Lock />}{visibility}</ButtonBase>
+        : <span className="sb-board-privacy">{privacy.isPublic ? <Public /> : privacy.isUnlisted ? <InsertLink /> : <Lock />}{visibility}</span>)}
       {!narrow && credit && <Box component={Link} to={credit.href} data-library-credit="" title={credit.text}
         sx={{ ml: 1, minWidth: 0, maxWidth: 280, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: 13, color: 'var(--sb-ink2)', textDecoration: 'underline', textUnderlineOffset: '0.15em' }}>
         {credit.text}</Box>}
@@ -392,7 +393,7 @@ export default function CanvasToolbar({ slate, title, privacy, user, manage, bus
       heading={narrow ? <Box sx={{ pb: .5 }}>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, flexWrap: 'wrap' }}>
           <Typography component="h2" sx={{ fontWeight: 800, fontSize: 18 }}>{name}</Typography>
-          {visibility && <span className="sb-board-privacy">{privacy.isPublic ? <Public /> : <Lock />}{visibility}</span>}
+          {visibility && <span className="sb-board-privacy">{privacy.isPublic ? <Public /> : privacy.isUnlisted ? <InsertLink /> : <Lock />}{visibility}</span>}
         </Box>
         <Typography variant="body2" sx={{ color: 'shell.secondaryInk', mt: .5 }}>
           On this slate: {['you', ...people.map(peerName)].join(', ')}</Typography>

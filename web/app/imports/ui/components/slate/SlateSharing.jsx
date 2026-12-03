@@ -10,6 +10,7 @@ import DialogActions from '@mui/material/DialogActions'
 import Typography from '@mui/material/Typography'
 import VpnKeyIcon from '@mui/icons-material/VpnKey'
 import HttpsIcon from '@mui/icons-material/Https'
+import InsertLinkIcon from '@mui/icons-material/InsertLink'
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore'
 import PublicIcon from '@mui/icons-material/Public'
 import Button from '@mui/material/Button'
@@ -399,7 +400,7 @@ export default function SlateSharing({ slate }) {
             <List dense>
               <ListItem>
                 <ListItemIcon>
-                  <HttpsIcon />
+                  <InsertLinkIcon />
                 </ListItemIcon>
                 <ListItemText
                   primary={visibility === 'unlisted' ? 'Unlisted · current' : 'Unlisted'}

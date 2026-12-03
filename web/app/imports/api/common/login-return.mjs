@@ -65,6 +65,9 @@ const allowed = (path) =>
  * /login/<email> made somewhere else (an account that already exists, met while making one): '' otherwise.
  */
 export function loginQueryFor(path) {
+  // An MCP app's consent page (an account made from it that already existed signs in and goes back to it).
+  const consent = typeof path === 'string' && /^\/oauth\/consent\?request=([0-9a-f]{32})$/.exec(path)
+  if (consent) return `oauth=${consent[1]}`
   if (typeof path !== 'string' || !RECIPE_INSTALL.test(path)) return ''
   const [where, query = ''] = path.split('?')
   return `install=${where.slice('/recipes/install/'.length)}${query ? `&${query}` : ''}`
@@ -142,4 +145,15 @@ export function recalledLoginReturn(storage, now) {
   // Before this module the key held a bare room id.
   const destination = ROOM.test(path) ? `/workshops?room=${path}` : path
   return allowed(destination) && now - at < LIFETIME_MS ? destination : '/'
+}
+
+/**
+ * The sign-in page's "Create an account": /signup with the same query, so a new account comes back to where
+ * signing in would have (an MCP app's consent, the pay sheet, a workshop room...). Before 2026-12-03 it was plain
+ * /signup and someone sent by Claude or ChatGPT without an account lost the connection. SignUp.jsx reads the query
+ * back through loginDestination and loginReturn, which only ever return the shapes listed above.
+ */
+export function signupPath(query) {
+  const search = query ? String(query) : ''
+  return search ? `/signup?${search}` : '/signup'
 }

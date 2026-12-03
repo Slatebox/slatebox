@@ -6,7 +6,7 @@ import { Meteor } from 'meteor/meteor'
 import { recipeInstallPath } from '../api/common/login-return.mjs'
 import { Navigate, Route, Routes, useParams, useSearchParams } from './router'
 import { useTracker } from 'meteor/react-meteor-data'
-import { businessSheetPath, oldProLink } from './components/billing/pay/pay-url.mjs'
+import { businessLoginPath, businessSheetPath, oldProLink } from './components/billing/pay/pay-url.mjs'
 import MySlates from './pages/MySlates'
 import Canvas from './pages/Canvas'
 import AIPassthrough from './pages/AIPassthrough'
@@ -186,10 +186,12 @@ function ProjectFor() {
 }
 
 // /business?plan=monthly|yearly: the site's "Get Slatebox Business". The team page with the sheet
-// preselected; the team page asks a visitor to sign in or make a team first (pay-url.mjs).
+// preselected; the team page asks a visitor to sign in or make a team first (pay-url.mjs). Someone not signed
+// in at all signs in (or creates an account) first and comes back to the sheet (businessLoginPath).
 function GetBusiness() {
   const [params] = useSearchParams()
-  return <Navigate replace to={businessSheetPath(params)} />
+  const signedOut = useTracker(() => !Meteor.loggingIn() && !Meteor.userId(), [])
+  return <Navigate replace to={signedOut ? businessLoginPath(params) : businessSheetPath(params)} />
 }
 
 export default function SBRoutes() {

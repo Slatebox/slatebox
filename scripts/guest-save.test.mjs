@@ -55,7 +55,9 @@ test('both conversations show Save your work for a guest and run the refused req
   // Cloud (a new member confirms their email, then needs Pro, a balance or an own key). It promises the run only.
   assert.equal(SAVE_TO_ASK_MESSAGE, "Save your work and we'll run your request.")
   const menu = read('web/app/imports/ui/components/AccountMenu.jsx')
-  assert.match(menu, /typeof options\?\.message === 'string' && options\.message \? options\.message : 'Save your work: create an account to keep your slates\.'/)
+  // No reason given (the header's Save your work): no line under the dialog's own heading and lede, which already
+  // say it (2026-12-03 launch sweep: it repeated "Save your work" a third time).
+  assert.match(menu, /typeof options\?\.message === 'string' && options\.message \? options\.message : '',/)
 
   const native = read('web/app/imports/ui/components/NativeCanvasConversation.jsx')
   assert.match(native, /useRerunWhenSaved\(isGuestRefusal\(refusal\) \? refusal : null, pending => ask\(pending\.message\)\)/)

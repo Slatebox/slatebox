@@ -12,7 +12,7 @@ import Typography from '@mui/material/Typography'
 import { Box, Divider } from '@mui/material'
 import CONSTANTS from '../../api/common/constants'
 import { globalMessage } from '../jotai/atoms'
-import { loginDestination, outsideApp, rememberLoginReturn } from '../../api/common/login-return.mjs'
+import { loginDestination, outsideApp, rememberLoginReturn, signupPath } from '../../api/common/login-return.mjs'
 import { accountKind } from '../../api/common/account-kind.mjs'
 import { handOverGuest, sessionToHandOver } from '../../api/client/guest-handover'
 import BrandBar from '../common/BrandBar'
@@ -192,7 +192,7 @@ export default function Login() {
         </form>
         <Divider sx={{ my: 3, color: 'text.secondary', fontSize: 14 }}>New to Slatebox?</Divider>
         <Box sx={{ display: 'grid', gap: 1.25 }}>
-          <Button fullWidth variant="outlined" color="primary" size="large" component={RouterLink} to="/signup" sx={{ borderRadius: 6 }}>
+          <Button fullWidth variant="outlined" color="primary" size="large" component={RouterLink} to={signupPath(query)} sx={{ borderRadius: 6 }}>
             Create an account
           </Button>
           {!phoneView && <Button fullWidth variant="text" color="primary" component={RouterLink} to="/start" sx={{ borderRadius: 6, fontWeight: 600 }}>
