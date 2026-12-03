@@ -6,7 +6,7 @@
 // infrastructure". Run once at start (meteor.js, under a lease; marked done in recipeMigrations), and
 // safe to run again: every step looks before it changes.
 //   1. A Pull request impact folds into the Living architecture: code of the same person in the same
-//      project that covers one of its repositories: that recipe's "Comment on pull requests" goes on with
+//      project that covers every one of its repositories: that recipe's "Comment on pull requests" goes on with
 //      the same settings, it keeps editing the comments already posted (cursor.prMarker), and the
 //      permission to comment moves with it. The Pull request impact is then removed (its slates stay in
 //      the project as they are). One with no such recipe keeps running as it is.
@@ -30,7 +30,9 @@ export async function foldGithubRecipes({ instances, grants, ledger = null, note
   const codes = await instances.find({ recipeId: 'github-architecture', state: LIVE }).toArray()
   for (const pr of await instances.find({ recipeId: 'github-pr-impact', state: LIVE }).toArray()) {
     const repos = pr.config?.repos || []
-    const into = codes.find((c) => c.projectId === pr.projectId && c.ownerId === pr.ownerId && (c.config?.repos || []).some((r) => repos.includes(r)))
+    // only into a code recipe that reads every repository it commented on: folding into one that covers
+    // some would quietly end the comments on the rest, so such a Pull request impact keeps running as it is
+    const into = repos.length ? codes.find((c) => c.projectId === pr.projectId && c.ownerId === pr.ownerId && repos.every((r) => (c.config?.repos || []).includes(r))) : null
     if (!into) {
       out.kept.push(pr._id)
       continue

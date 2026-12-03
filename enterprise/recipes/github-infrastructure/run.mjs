@@ -18,6 +18,7 @@ import { findDrift } from './drift.mjs'
 import { clusterSlate, deploysSlate, driftBoard, overviewSlate, runtimeSlate, VIEW_ROLES } from './views.mjs'
 
 export const LIVE_FRESH_MS = 30 * 60 * 1000
+export const LIVE_KEPT = 500
 
 function reposOf(trigger, config) {
   const all = config.repos || []
@@ -57,7 +58,11 @@ async function readClouds(ctx, config, { fresh }) {
       out.push({ provider: entry.provider, ok: false, error: answer?.error || 'unreachable' })
       continue
     }
-    const row = { provider: entry.provider, ok: true, at: ctx.now(), regions: entry.regions || [], kinds: answer.kinds || [], resources: (answer.resources || []).slice(0, 500) }
+    // what is kept is capped: a kind cut short here may have more running, so it is never called missing (drift.mjs)
+    const all = answer.resources || []
+    const keptNow = all.slice(0, LIVE_KEPT)
+    const cut = all.slice(LIVE_KEPT).map((r) => r.kind)
+    const row = { provider: entry.provider, ok: true, at: ctx.now(), regions: entry.regions || [], kinds: answer.kinds || [], partial: [...new Set([...(answer.partial || []), ...cut])], resources: keptNow }
     await ctx.ledger.upsert([{ key: `live:${entry.provider}`, kind: 'live', data: row }])
     out.push(row)
   }

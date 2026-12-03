@@ -9,7 +9,7 @@ import code from '../enterprise/recipes/github-architecture/index.mjs'
 import { infraFacts, workflowFacts, terraformFacts, infraPath } from '../enterprise/recipes/github-infrastructure/extract.mjs'
 import { buildInfraModel, envOfPath } from '../enterprise/recipes/github-infrastructure/model.mjs'
 import { findDrift } from '../enterprise/recipes/github-infrastructure/drift.mjs'
-import { isReadTool, kindOfTool, readHetzner, readMcp, resourcesIn } from '../enterprise/server/recipes/vendors/clouds/read.mjs'
+import { isReadTool, kindOfTool, listPartial, pageSizeArg, readHetzner, readMcp, resourcesIn } from '../enterprise/server/recipes/vendors/clouds/read.mjs'
 import { createCloudsVendor } from '../enterprise/server/recipes/vendors/clouds/index.mjs'
 import { foldGithubRecipes, runFoldOnce } from '../enterprise/server/recipes/migrations/fold-github-2026-12.mjs'
 import { CATALOG, LISTED_CATALOG, manifestFor } from '../enterprise/common/recipes/catalog.mjs'
@@ -597,4 +597,65 @@ test('the migration: Pull request impact folds into the same person\'s code reci
   assert.ok(await runFoldOnce({ migrations, instances, grants, clock: () => NOW }))
   assert.equal(await runFoldOnce({ migrations, instances, grants, clock: () => NOW }), null)
   assert.equal(migrations.rows[0].done, true)
+})
+
+// ---- review 2026-12-03: nothing called missing that the cloud's answer could not show -------------
+
+test('a list that may go on past what came back calls nothing of its kind missing; what it did show still counts', () => {
+  const m = { repo: 'a/b', resources: [
+    { key: 'res:a/b:w', source: 'tf', provider: 'digitalocean', kind: 'server', name: 'web-99' },
+    { key: 'res:a/b:pg', source: 'tf', provider: 'digitalocean', kind: 'database', name: 'pg-main' },
+  ] }
+  const page = Array.from({ length: 20 }, (_, k) => ({ id: k, kind: 'server', name: `web-${k}` }))
+  const d = findDrift([m], [{ provider: 'digitalocean', ok: true, kinds: ['server', 'database'], partial: ['server'], resources: page }])
+  assert.deepEqual(d.items.filter((x) => x.type === 'missing').map((x) => x.name), ['pg-main'], 'a whole list still finds what is missing')
+  assert.equal(d.items.filter((x) => x.type === 'unmanaged').length, 20, 'what a page shows is really running')
+  // a resource in a region the person did not pick for that cloud is not looked for there
+  const h = { repo: 'a/b', resources: [{ key: 'res:a/b:far', source: 'tf', provider: 'hetzner', kind: 'server', name: 'far', region: 'ash' }, { key: 'res:a/b:near', source: 'tf', provider: 'hetzner', kind: 'server', name: 'near', region: 'fsn1' }] }
+  const dh = findDrift([h], [{ provider: 'hetzner', ok: true, regions: ['fsn1'], kinds: ['server'], resources: [] }])
+  assert.deepEqual(dh.items.map((x) => x.name), ['near'])
+})
+
+test('whether a list may go on: next pages, totals, full pages; the page size asked for where a tool takes one', () => {
+  const text = (o) => ({ content: [{ type: 'text', text: JSON.stringify(o) }] })
+  assert.equal(listPartial(text({ droplets: [{ id: 1 }], links: { pages: { next: 'https://x/?page=2' } } }), 1), true)
+  assert.equal(listPartial(text({ instances: [{ id: 1 }], meta: { total: 40 } }), 1), true)
+  assert.equal(listPartial(text({ instances: [{ id: 1 }], meta: { total: 1, links: { next: '' } } }), 1), false)
+  assert.equal(listPartial(text([{ id: 1 }, { id: 2 }]), 2), false, 'a short list with nothing more is whole')
+  assert.equal(listPartial(text(Array.from({ length: 20 }, (_, k) => ({ id: k }))), 20), true, 'a full default page may be the first of more')
+  assert.equal(listPartial(text({ items: Array.from({ length: 20 }, (_, k) => ({ id: k })), total: 20 }), 20), false, 'unless a total says it is all')
+  assert.equal(listPartial(text(Array.from({ length: 30 }, (_, k) => ({ id: k }))), 30, 200), false, 'below the page size asked for')
+  assert.deepEqual(pageSizeArg({ inputSchema: { properties: { Page: { type: 'integer' }, PerPage: { type: 'integer', maximum: 200 } } } }), { key: 'PerPage', size: 200 })
+  assert.deepEqual(pageSizeArg({ inputSchema: { properties: { limit: { type: 'integer', maximum: 50 } } } }), { key: 'limit', size: 50 })
+  assert.equal(pageSizeArg({ inputSchema: { properties: { Page: {} } } }), null)
+})
+
+test('an MCP read asks for the biggest page it may and says which kinds may go on; Hetzner past its last page read too', async () => {
+  const called = []
+  const out = await readMcp({
+    listTools: async () => [{ name: 'droplet-list', inputSchema: { properties: { Page: { type: 'integer' }, PerPage: { type: 'integer', maximum: 200 } } } }, { name: 'list_databases' }],
+    callTool: async (name, args) => {
+      called.push([name, args])
+      if (name === 'droplet-list') return { content: [{ type: 'text', text: JSON.stringify({ droplets: [{ id: 1, name: 'web-1' }], links: { pages: { next: 'p2' } } }) }] }
+      return { content: [{ type: 'text', text: JSON.stringify([{ id: 'd', name: 'pg' }]) }] }
+    },
+  })
+  assert.deepEqual(called, [['droplet-list', { PerPage: 200 }], ['list_databases', {}]])
+  assert.deepEqual([out.kinds, out.partial], [['server', 'database'], ['server']])
+  const many = await readHetzner(async (path) => (path.startsWith('/servers')
+    ? { servers: [{ id: path, name: `s${path.length}${path.slice(-1)}` }], meta: { pagination: { next_page: 9 } } }
+    : { [path.slice(1).split('?')[0]]: [] }))
+  assert.deepEqual(many.partial, ['server'])
+})
+
+test('the migration folds a Pull request impact only into a code recipe that reads all its repositories', async () => {
+  const instances = memoryCollection([
+    { _id: 'code1', recipeId: 'github-architecture', state: 'active', projectId: 'p1', ownerId: 'u1', config: { repos: ['acme/api'] }, triggers: [{ kind: 'vendor', event: 'github.push' }], cursor: {} },
+    { _id: 'pr1', recipeId: 'github-pr-impact', state: 'active', projectId: 'p1', ownerId: 'u1', config: { repos: ['acme/api', 'acme/web'] } },
+  ])
+  const grants = memoryCollection([{ _id: 'g1', instanceId: 'pr1', kind: 'github.pr_comment', revokedAt: null, scope: { repos: ['acme/api', 'acme/web'] } }])
+  const out = await foldGithubRecipes({ instances, grants, clock: () => NOW })
+  assert.deepEqual(out, { folded: [], kept: ['pr1'], updated: 1 }, 'acme/web would lose its comments')
+  assert.equal(instances.rows.find((d) => d._id === 'code1').config.prComments, false)
+  assert.deepEqual(grants.rows.map((g) => g.instanceId), ['pr1'])
 })

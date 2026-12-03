@@ -7,14 +7,16 @@
 //   missing     in a repository, not running ("In the repo, not running")
 //   unmanaged   running, in no repository ("Running, not in any repository")
 // Matched by provider, kind (a cache and a database compare as one) and name, as people name things:
-// case, dashes, dots and underscores aside.
+// case, dashes, dots and underscores aside. Nothing is called missing where the cloud's answer could not
+// show it: a kind whose list may go on past what came back (live.partial: a further page, a cap), or a
+// resource in a region the person did not pick for that cloud.
 const norm = (name) => `${name ?? ''}`.toLowerCase().replace(/[^a-z0-9]+/g, '')
 const kindGroup = (kind) => (kind === 'cache' ? 'database' : kind)
 export const DRIFT_LIMITS = Object.freeze({ items: 80 })
 
 /**
  * models: the repositories' infrastructure models (model.mjs). live: [{ provider, ok, kinds: [kind],
- * resources: [{ id, kind, name, region, status }] }]. → { items: [{ key, type, provider, kind, name, repo?,
+ * partial?: [kind], regions?: [region], resources: [{ id, kind, name, region, status }] }]. → { items: [{ key, type, provider, kind, name, repo?,
  * env?, region?, resourceKey? }], matched: Map resourceKey → live resource, checked: [provider] }
  */
 export function findDrift(models, live) {
@@ -26,6 +28,9 @@ export function findDrift(models, live) {
   const usedLive = new Set()
   for (const l of answered) {
     const kinds = new Set((l.kinds || []).map(kindGroup))
+    const partial = new Set((l.partial || []).map(kindGroup))
+    const regions = (l.regions || []).map((r) => `${r}`.toLowerCase())
+    const unseen = (d) => partial.has(kindGroup(d.kind)) || Boolean(regions.length && d.region && !regions.includes(`${d.region}`.toLowerCase()))
     const running = (l.resources || []).map((r, k) => ({ ...r, at: `${l.provider}#${k}` }))
     for (const d of declared.filter((x) => x.provider === l.provider && kinds.has(kindGroup(x.kind)))) {
       const names = new Set([norm(d.name), norm(d.tfName)].filter(Boolean))
@@ -33,7 +38,7 @@ export function findDrift(models, live) {
       if (hit) {
         usedLive.add(hit.at)
         matched.set(d.key, hit)
-      } else items.push({ key: `drift:missing:${d.key}`, type: 'missing', provider: l.provider, kind: d.kind, name: d.name, repo: d.repo, env: d.env ?? null, resourceKey: d.key, file: d.file ?? null })
+      } else if (!unseen(d)) items.push({ key: `drift:missing:${d.key}`, type: 'missing', provider: l.provider, kind: d.kind, name: d.name, repo: d.repo, env: d.env ?? null, resourceKey: d.key, file: d.file ?? null })
     }
     for (const r of running) {
       if (usedLive.has(r.at)) continue

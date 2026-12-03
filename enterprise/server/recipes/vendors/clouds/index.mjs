@@ -32,7 +32,7 @@ export function createCloudsVendor({ tokenFor, saveKey, removeKey, hasCredential
     if (!p || p.later) return { provider, ok: false, error: 'unknown_provider' }
     // OVHcloud: one address per area (eu, us, ca); the rest one address
     const areas = p.addresses ? [...new Set((regions.length ? regions : ['eu']).filter((r) => p.addresses[r]))] : [null]
-    const out = { provider, ok: true, kinds: [], resources: [] }
+    const out = { provider, ok: true, kinds: [], partial: [], resources: [] }
     for (const area of areas) {
       const address = providerAddress(p, area)
       let token
@@ -55,6 +55,7 @@ export function createCloudsVendor({ tokenFor, saveKey, removeKey, hasCredential
       }
       if (!got?.ok) return { provider, ok: false, error: got?.error || 'unreachable' }
       out.kinds = [...new Set([...out.kinds, ...got.kinds])]
+      out.partial = [...new Set([...out.partial, ...(got.partial || [])])]
       out.resources.push(...got.resources.map((r) => ({ ...r, ...(area && !r.region && { region: area }) })))
     }
     return out
