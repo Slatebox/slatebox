@@ -69,14 +69,14 @@ export default function LibraryCard({ item, onAddToProject = null }) {
           </Typography>
         </CardContent>
       </CardActionArea>
-      {onAddToProject && (
-        <CardActions sx={{ pt: 0, px: 1.5, pb: 1.5 }}>
-          <Button size="small" startIcon={<LibraryAddOutlinedIcon />} onClick={() => onAddToProject(item)} data-library-add-project={item.slug}>Add to project</Button>
-        </CardActions>
-      )}
       {deck && (
         <CardActions sx={{ px: 2, pt: 0, pb: 1.5 }}>
           <Button size="small" component={RouterLink} to={deck.play} startIcon={<PlayArrowIcon aria-hidden />} aria-label={deck.playLabel} data-library-play="">Play</Button>
+        </CardActions>
+      )}
+      {onAddToProject && (
+        <CardActions sx={{ pt: 0, px: 1.5, pb: 1.5 }}>
+          <Button size="small" startIcon={<LibraryAddOutlinedIcon />} onClick={() => onAddToProject(item)} data-library-add-project={item.slug}>Add to project</Button>
         </CardActions>
       )}
     </Card>

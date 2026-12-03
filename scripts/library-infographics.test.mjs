@@ -161,7 +161,7 @@ test('with infographics off nothing changes: no kind, tab, count, listing, item,
   assert.equal('infographics' in stats, false)
   assert.equal(stats.categories.make, makeBefore, 'no category counts it')
   assert.equal(countLine(stats), '20 smart components, 0 slates, 0 presentations')
-  assert.deepEqual(kindTabsFor(tabsShown(stats)).map((tab) => tab.id), [null, 'component', 'slate', 'presentation'])
+  assert.deepEqual(kindTabsFor(tabsShown(stats)).map((tab) => tab.id), [null, 'component', 'slate', 'presentation', 'course'])
   assert.deepEqual(await env.run(visitor, 'library.list', { kind: 'infographic' }), { items: [], total: 0 })
   assert.ok(!(await env.run(visitor, 'library.list', {})).items.some((item) => item.id === itemId))
   await assert.rejects(env.run(visitor, 'library.get', { itemId }), { status: 404, code: 'not_found' })
@@ -184,11 +184,11 @@ test('with infographics off nothing changes: no kind, tab, count, listing, item,
 })
 
 test('the gallery words: the Infographics tab sits between Presentations and Recipes; an empty tab says how to add one', () => {
-  assert.deepEqual(kindTabsFor({ recipes: true, infographics: true }).map((tab) => tab.label), ['All', 'Smart components', 'Slates', 'Presentations', 'Infographics', 'Recipes'])
+  assert.deepEqual(kindTabsFor({ recipes: true, infographics: true }).map((tab) => tab.label), ['All', 'Smart components', 'Slates', 'Presentations', 'Courses', 'Infographics', 'Recipes'])
   assert.deepEqual(kindTabsFor({ infographics: true }).map((tab) => tab.id).slice(-1), ['infographic'])
   assert.deepEqual(tabsShown({ infographics: 0 }), { recipes: false, infographics: true })
-  assert.deepEqual(listedKinds({ infographicsOn: true, recipesOn: true }), ['component', 'slate', 'presentation', 'infographic', 'recipe'])
-  assert.deepEqual(listedKinds(), ['component', 'slate', 'presentation'])
+  assert.deepEqual(listedKinds({ infographicsOn: true, recipesOn: true }), ['component', 'slate', 'presentation', 'course', 'infographic', 'recipe'])
+  assert.deepEqual(listedKinds(), ['component', 'slate', 'presentation', 'course'])
   assert.equal(countLine({ components: { total: 20 }, slates: 13, presentations: 6, infographics: 2 }), '20 smart components, 13 slates, 6 presentations, 2 infographics')
   assert.equal(emptyTabText({ kind: 'infographic' }), 'Make an infographic in Ask Slatebox, then publish it here.')
   assert.equal(emptyTabText({ kind: 'infographic', q: 'tax' }), 'Nothing matches “tax”.')
