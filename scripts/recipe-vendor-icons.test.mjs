@@ -40,7 +40,7 @@ test('service map: vendor icons where the vendor is known and carried, the neutr
   assert.deepEqual(by.bucket.icon.photo, { url: '/sbimages/icons/aws-icons/simple-storage-service.png', width: 100, height: 100, alt: 'Simple Storage Service' })
   assert.equal(by.eks.role, 'container')
   assert.equal(by.eks.icon.vendor, 'pack:aws-icons/elastic-kubernetes-service', 'EKS: a Kubernetes cluster')
-  assert.equal(by.files.colors.textYAlign, 'bottom', 'the words sit under the icon')
+  assert.equal(by.files.colors.textYAlign, 'middle', 'the words centred, under the icon (reconcile moves them down by its band)')
   // Without the scanned part, the look is the role's own.
   assert.ok(roleLook('objectstore').icon.d)
 })

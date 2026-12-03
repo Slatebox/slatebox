@@ -46,7 +46,7 @@ test('a first run reads the sample monorepo with one tarball call and keeps ever
   assert.deepEqual(Object.keys(byName).sort(), ['API', 'Ledger library', 'PostgreSQL', 'Redis', 'Worker'])
   // each part drawn by its role (roles.mjs): a database a cylinder, never a plain rectangle, each with its icon
   assert.equal(byName.PostgreSQL.shape.name, 'cylinder')
-  assert.ok(l2.graph.nodes.every((n) => n.shape !== 'rectangle' && n.icon && n.colors.textYAlign === 'bottom'), 'role shapes and icons')
+  assert.ok(l2.graph.nodes.every((n) => n.shape !== 'rectangle' && n.icon && n.colors.textYAlign === 'middle'), 'role shapes and icons')
   assert.match(l2.notes.find((n) => n.key === 'icons').text, /^Icons from Noun Project \(public domain\): /)
   assert.deepEqual(l2.graph.edges.map((e) => `${e.from.split(':').pop()}->${e.to.split(':').pop()}: ${e.label}`).sort(), ['api->postgresql: reads and writes [SQL]', 'api->redis: reads and writes [Redis]', 'worker->ledger-library: uses', 'worker->postgresql: reads and writes [SQL]', 'worker->redis: reads and writes [Redis]'])
   assert.equal(l2.graph.layout, 'c4')

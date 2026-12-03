@@ -7,7 +7,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { applyPlanToJSON } from 'slateboxjs/operations'
 import { prepareShape } from 'slateboxjs/shapes'
-import { badgeBox, iconSpot, intersects, noteRoom, textArea, textBox } from '../web/app/imports/api/common/architecture/geometry.mjs'
+import { badgeBox, iconSpot, intersects, noteRoom, textArea, textBox, wordsBox, wordsOffset } from '../web/app/imports/api/common/architecture/geometry.mjs'
 import { C4_ROLES, OUTLINE_TEXT_BOXES, OUTLINES, ROLES, roleIcon } from '../web/app/imports/api/common/architecture/roles.mjs'
 import { noteId, noteWidth, reconcileSlate } from '../enterprise/server/recipes/reconcile.mjs'
 import { roleLook } from '../enterprise/recipes/_github-code/look.mjs'
@@ -44,18 +44,25 @@ test('200 labels on every role: a new note\'s words never meet its icon or its l
       const size = noteRoom({ text, minSize: look.minSize, width: noteWidth(text), icon: Boolean(icon), linked, shape: look.shape })
       const note = { x: 100, y: 200, ...size }
       // where the engine draws the words: an outline's inside its text box (2026-12-01 proof on test:
-      // icons covered Keycloak SSO, Proxy and Outside agents, whose words end above the note's bottom)
-      const words = textBox(note, text, undefined, 'bottom', look.shape)
-      assert.ok(words.y >= note.y, `${role} "${text}": the note is tall enough for its words`)
+      // icons covered Keycloak SSO, Proxy and Outside agents, whose words end above the note's bottom);
+      // centred, below the icon when it has one, the two centred as a group (owner 2026-12-02)
       const spot = icon && iconSpot(role, note, text, icon.aspect, undefined, { linked, shape: look.shape })
+      const words = wordsBox(note, text, undefined, look.shape, spot)
+      assert.ok(words.y >= note.y && words.y + words.height <= note.y + note.height, `${role} "${text}": the note is tall enough for its words`)
       if (icon) {
         assert.ok(spot, `${role} "${text}"${linked ? ' (linked)' : ''}: a new note has room for its icon`)
         icons += 1
         assert.ok(inside(spot, note), `${role}: icon on its note`)
         assert.ok(!intersects(spot, words), `${role} "${text}": icon ${JSON.stringify(spot)} over the words ${JSON.stringify(words)}`)
       }
+      if (icon && spot) {
+        // the icon and its words centred as one group in the shape's text area
+        const { place } = textArea(note, look.shape)
+        const groupMid = (spot.y + words.y + words.height) / 2
+        assert.ok(Math.abs(groupMid - (place.y + place.height / 2)) <= 2, `${role} "${text}": icon and words centred together (${groupMid} vs ${place.y + place.height / 2})`)
+      }
       if (linked) {
-        const badge = badgeBox(note)
+        const badge = badgeBox(note, look.shape)
         assert.ok(!intersects(badge, words), `${role} "${text}": the link badge ${JSON.stringify(badge)} over the words ${JSON.stringify(words)}`)
         if (spot) assert.ok(!intersects(badge, spot), `${role} "${text}": the link badge over the icon`)
       }
@@ -92,25 +99,27 @@ test('through reconcile and the engine: 200 linked and plain notes with icons, w
   for (const n of nodes) {
     const note = byId.get(noteId('ga', `node:${n.key}`))
     assert.ok(note, `${n.key} drawn`)
-    const words = textBox(box(note), n.text, Number(note.fontSize) || undefined, note.textYAlign === 'bottom' ? 'bottom' : 'middle', n.shape)
+    // the words centred, moved down below the icon by the note's own textOffset
+    assert.equal(note.textYAlign, 'middle')
+    const words = textBox(box(note), n.text, Number(note.fontSize) || undefined, 'middle', n.shape, 'center', note.textOffset?.y || 0)
     assert.ok(words.y >= note.yPos - 0.5, `"${n.text}": the note is tall enough for its words`)
     const icon = byId.get(noteId('ga', `icon:${n.key}`))
     assert.ok(icon, `"${n.text}": a new note gets its icon`)
+    assert.equal(note.textOffset?.y, wordsOffset(icon.height), `"${n.text}": the words make room for the icon above them`)
     assert.ok(inside(box(icon), box(note)), `"${n.text}": icon on its note`)
     assert.ok(!intersects(box(icon), words), `"${n.text}": icon over its words`)
     if (n.link) {
-      assert.equal(note.textYAlign, 'bottom')
-      const badge = badgeBox(box(note))
+      const badge = badgeBox(box(note), n.shape)
       assert.ok(!intersects(badge, words), `"${n.text}": link badge over its words`)
       assert.ok(!intersects(badge, box(icon)), `"${n.text}": link badge over its icon`)
     }
     checked += 1
   }
   assert.equal(checked, 200)
-  // a linked legend note's words sit under its badge too
+  // a linked legend note's words are centred, clear of its badge in the corner
   const back = byId.get(noteId('ga', 'note:back'))
-  assert.equal(back.textYAlign, 'bottom')
-  assert.ok(!intersects(badgeBox(box(back)), textBox(box(back), back.text, 20, 'bottom')), 'the back link\'s words clear of its badge')
+  assert.equal(back.textYAlign, 'middle')
+  assert.ok(!intersects(badgeBox(box(back)), textBox(box(back), back.text, Number(back.fontSize) || 20, 'middle')), 'the back link\'s words clear of its badge')
 })
 
 test('every outline\'s text box is the one the engine measures and keeps its words in', () => {
@@ -154,12 +163,12 @@ test('the image icons too: a vendor picture (a photo note) and a role icon on ev
     assert.ok(note && icon, `${n.key}: drawn with its icon`)
     if (icon.image) photos += 1
     const shape = n.shape
-    const words = textBox(box(note), n.text, Number(note.fontSize) || undefined, 'bottom', shape)
+    const words = textBox(box(note), n.text, Number(note.fontSize) || undefined, 'middle', shape, 'center', note.textOffset?.y || 0)
     const { place } = textArea(box(note), shape)
     assert.ok(words.y >= place.y - 0.5, `${n.key} "${n.text}": the words fit the shape's text box`)
     assert.ok(inside(box(icon), place), `${n.key}: the icon ${JSON.stringify(box(icon))} inside the shape's text box ${JSON.stringify(place)}`)
     assert.ok(!intersects(box(icon), words), `${n.key} "${n.text}": the icon over the words`)
-    if (n.link) assert.ok(!intersects(badgeBox(box(note)), box(icon)) && !intersects(badgeBox(box(note)), words), `${n.key}: the link badge clear`)
+    if (n.link) assert.ok(!intersects(badgeBox(box(note), shape), box(icon)) && !intersects(badgeBox(box(note), shape), words), `${n.key}: the link badge clear`)
   }
   assert.ok(photos >= C4_ROLES.length * 2, `${photos} vendor pictures checked`)
 })

@@ -153,21 +153,29 @@ test('through reconcile and the engine: each view reads at fit-to-screen, frames
     // (2026-12-01: Browser app's Components view had 13; neighbors swapped in their bands since)
     if (/Browser app/.test(v.name)) assert.ok(crossed <= 4, `${v.name}: ${crossed} crossings (at most 4)`)
 
-    // the legend is ONE card beside the diagram, top left: its rows on it, in its group, none over a box
+    // the legend is ONE card beside the diagram, top left: one note (owner 2026-12-02: "why isn't this
+    // just one node?"), each legend note a paragraph of it in its own style, none over a box
     const card = byId.get(noteId('ga', 'card:box'))
     assert.ok(card, `${v.name}: a legend card`)
     assert.ok(!slate.nodes.some((n) => /^ga_/.test(n.options.id) && n.options.backgroundColor === '#fff8db'), `${v.name}: no yellow legend notes`)
-    const rows = v.notes.map((n) => byId.get(noteId('ga', `card:${n.key}`))).filter(Boolean)
-    assert.ok(rows.length >= v.notes.length - 1, `${v.name}: every legend note is a row of the card`)
-    for (const r of rows) {
-      assert.ok(inside(box(r), box(card)), `${v.name}: "${r.text.slice(0, 30)}" on the card`)
-      assert.equal(r.groupId, card.groupId)
+    assert.ok(!v.notes.some((n) => byId.get(noteId('ga', `card:${n.key}`))), `${v.name}: no row notes`)
+    assert.ok(!card.groupId, `${v.name}: the card is in no group`)
+    const paragraphs = String(card.text).split('\n')
+    for (const n of v.notes.filter((n) => !/^crumb:/.test(n.key) && !(n.key === 'icons' && !v.graph.nodes.some((g) => byId.get(noteId('ga', `icon:${g.key}`)))))) {
+      for (const line of String(n.text).split('\n').map((t) => t.trim()).filter(Boolean)) assert.ok(paragraphs.includes(line), `${v.name}: "${line.slice(0, 30)}" on the card`)
     }
-    for (let i = 0; i < rows.length; i++) for (let j = i + 1; j < rows.length; j++) assert.ok(!overlap(box(rows[i]), box(rows[j])), `${v.name}: card rows apart`)
+    const crumbs = v.notes.filter((n) => /^crumb:/.test(n.key))
+    if (crumbs.length) assert.equal(paragraphs[paragraphs.length - 1], crumbs[crumbs.length - 1].text, `${v.name}: Up is the card's last line`)
+    assert.equal(paragraphs[0], v.notes.find((n) => n.key === 'title').text, `${v.name}: the title first`)
+    assert.equal(card.textLines.length, paragraphs.length, `${v.name}: a style per paragraph`)
+    assert.ok(card.textLines[0].fontSize > card.textLines[1].fontSize, `${v.name}: the title larger`)
+    assert.ok(card.textLines.every((t) => t.fontSize >= 11), 'readable words')
+    assert.equal(card.textXAlign, 'left')
+    assert.equal(card.textYAlign, 'top')
+    assert.ok(card.link, `${v.name}: one link (Up, else the commit)`)
     const diagram = boundsOf([...places.values()])
     assert.ok(box(card).x + box(card).width <= diagram.x && Math.abs(box(card).y - diagram.y) < 120, `${v.name}: the card at the diagram's top left`)
     for (const [k, b] of places) assert.ok(!overlap(box(card), b), `${v.name}: the card clear of ${k}`)
-    assert.ok(rows.every((r) => (Number(r.fontSize) || 20) >= 11), 'readable words')
 
     // each line's label is clear of every note and every other label, where the engine draws it (its
     // orthogonal lines around the boxes in their way: every note but frames, icons and the card's rows)

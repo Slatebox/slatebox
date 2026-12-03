@@ -96,8 +96,10 @@ async function installed({ before = null } = {}) {
   return { w, drive, recipe, instance, slateIdOf, placeOf, folderNamed, rerun, mine }
 }
 
+// (the legend card is one note since 2026-12-02: its "Up: … ›" is its last line, and its link)
 const linkOf = (slate, text) => {
-  const node = slate.nodes.find((n) => String(n.options.text || '').startsWith(text))
+  const node = slate.nodes.find((n) => String(n.options.text || '').startsWith(text)) ||
+    (text.startsWith('Up: ') ? slate.nodes.find((n) => String(n.options.text || '').split('\n').pop().startsWith(text)) : null)
   const link = node?.options?.link
   return typeof link === 'string' ? link : link?.data ?? link?.url ?? null
 }
@@ -121,7 +123,7 @@ test('a first run puts each view in the folder tree, and every drill-in and brea
   assert.equal(linkOf(await slate(`arch-containers/${REPO}`), 'API\n'), await url(L3))
   // up: each child's breadcrumb, on the first run
   assert.equal(linkOf(await slate(`arch-containers/${REPO}`), 'Up: System context: Platform'), await url(`arch-context/${REPO}`))
-  assert.equal(linkOf(await slate(L3), 'System context: Platform'), await url(`arch-context/${REPO}`))
+  // (the levels above Up are the canvas's slate trail, options.up: the card names only Up)
   assert.equal(linkOf(await slate(L3), 'Up: Containers: Platform'), await url(`arch-containers/${REPO}`))
   // a part below the components view links to its folder on GitHub, never to a file diagram
   assert.match(linkOf(await slate(L3), 'Billing'), new RegExp(`^https://github.com/${REPO}/tree/main/packages/api/src/billing$`))

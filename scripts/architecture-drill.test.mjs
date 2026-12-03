@@ -155,7 +155,11 @@ test('through the recipe: architecture.drill draws the Modules view on its run; 
   const componentsId = (await instance()).slateMap[`arch-components/${billing.parent}`]
   w.slates.keepAll(componentsId)
   const components = w.projects.slates.get(componentsId)
-  assert.equal(linkOf(slate, 'Up: Components:'), `https://app.test/canvas/${components.shareId}`)
+  // Up is the legend card's last line (one note since 2026-12-02), and the card's link
+  const card = slate.nodes.find((n) => /\nUp: Components:[^\n]*›$/.test(String(n.options.text || '')))
+  assert.ok(card, 'the card ends in Up: Components: … ›')
+  const cardLink = typeof card.options.link === 'string' ? card.options.link : card.options.link?.data ?? card.options.link?.url
+  assert.equal(cardLink, `https://app.test/canvas/${components.shareId}`)
   assert.equal(linkOf(components, billing.name), `https://app.test/canvas/${slate.shareId}`, 'the part\'s box drills to it')
   assert.ok(components.nodes.some((n) => new RegExp(`^${billing.name}\\n\\d+ modules? ›$`).test(String(n.options.text || ''))))
   // a later run keeps it

@@ -33,7 +33,7 @@ import { createHash } from 'node:crypto'
 import { flipTouched } from './ownership.mjs'
 import { boardText } from '../../common/recipes/board-text.mjs'
 import { iconBox } from '/imports/api/common/architecture/roles.mjs'
-import { BADGE, DEFAULT_FONT, fixedWidth, iconSpot, noteRoom, TEXT, wrapLines } from '/imports/api/common/architecture/geometry.mjs'
+import { BADGE, DEFAULT_FONT, fixedWidth, iconSpot, noteRoom, TEXT, wordsOffset, wrapLines } from '/imports/api/common/architecture/geometry.mjs'
 import { c4Layout } from '/imports/api/common/architecture/layout-c4.mjs'
 import { lineTypeFor, placeLabels } from '/imports/api/common/architecture/routes.mjs'
 
@@ -61,18 +61,19 @@ export const LEGEND_STYLE = Object.freeze({ backgroundColor: '#fff8db', borderCo
 export const NOTE_STYLE = Object.freeze({ backgroundColor: '#23aad6', foregroundColor: '#000000' })
 
 /**
- * The architecture views' legend (layout 'c4'): ONE card beside the diagram at its top left (owner
- * 2026-12-01: "one tidy legend/info card" instead of a column of small yellow notes; top left, where a
- * slate opened with Ask Slatebox and the minimap on the right still shows it, the breadcrumb first). A white card
- * (card:box) and a row per legend note on it, in one group so they move as one: the title, the
- * breadcrumb (each crumb a row linking to its view), the commit the diagram is as of (linking to it),
- * what the view is, what is not drawn, and the icons' credit in smaller words. Each row is a note of
- * its own, so each keeps its link; a linked row's words stay clear of its link badge.
+ * The architecture views' legend (layout 'c4'): ONE note beside the diagram at its top left (owner
+ * 2026-12-01: "one tidy legend/info card" instead of a column of small yellow notes; 2026-12-02: "why
+ * isn't this just one node?", its rows were each a note, with their own connect dots and badges). A white
+ * card (card:box) whose words are the legend's lines, each paragraph in its own size and color (the
+ * engine's textLines): the title, the commit the diagram is as of, what the view is, what is not drawn,
+ * the icons' credit in smaller words and, on a view below the top, "Up: <the view above> ›" last. Its
+ * one link: that Up (its last line opens it, ui drill-links; the rest of the card selects it), else the
+ * commit. The rest of the breadcrumb is the canvas's slate trail (options.up).
  */
 export const CARD = Object.freeze({ width: 460, pad: 16, gap: 4, margin: 90 })
 const CARD_LOOK = Object.freeze({ backgroundColor: '#ffffff', borderColor: '#cbd5e1', borderWidth: 1, foregroundColor: '#1e293b' })
 const CARD_ROWS = Object.freeze({
-  title: { fontSize: 28, foregroundColor: '#0f172a' },
+  title: { fontSize: 28, foregroundColor: '#0f172a', weight: 'bold' },
   crumb: { fontSize: 18, foregroundColor: '#1d4ed8' },
   synced: { fontSize: 15, foregroundColor: '#475569' },
   about: { fontSize: 16, foregroundColor: '#1e293b' },
@@ -81,40 +82,72 @@ const CARD_ROWS = Object.freeze({
 })
 const CARD_ORDER = Object.keys(CARD_ROWS)
 const rowKind = (key) => (String(key).startsWith('crumb:') ? 'crumb' : CARD_ROWS[key] ? key : 'about')
+// The card's words start this far in from its top left (the engine starts left, top words 5 points in).
+const CARD_INSET = Object.freeze({ x: 7, y: 7 })
 
 /**
- * The card's rows, top to bottom (title, crumbs, as of, about, not drawn, credits), each placed on the
- * card: notes [{ key, text, link?, linkSoon? }] → { width, height, rows: [{ key, dx, dy, width, height, style, text, link, linkSoon }] }.
+ * The card: notes [{ key, text, link?, linkSoon? }] → { width, height, text, link, linkSoon, style }:
+ * one paragraph per legend note, top to bottom (title, as of, about, not drawn, credits), its style a
+ * paragraph style each (style.textLines); tall enough for every wrapped line at its own size, with the
+ * engine's spacing between them (top text: a line hangs 1.2 x the size above + 0.1 x its own below the last).
  */
 export function legendCard(notes) {
-  const inner = CARD.width - 2 * CARD.pad
-  const badge = 2 * (BADGE.r + BADGE.inset)
-  const sorted = [...notes].map((n, i) => ({ n, i })).sort((a, b) => CARD_ORDER.indexOf(rowKind(a.n.key)) - CARD_ORDER.indexOf(rowKind(b.n.key)) || a.i - b.i).map(({ n }) => n)
-  const rows = []
-  let y = CARD.pad
+  const crumbs = notes.filter((n) => rowKind(n.key) === 'crumb')
+  const up = crumbs[crumbs.length - 1] || null
+  const sorted = [...notes].map((n, i) => ({ n, i })).filter(({ n }) => rowKind(n.key) !== 'crumb')
+    .sort((a, b) => CARD_ORDER.indexOf(rowKind(a.n.key)) - CARD_ORDER.indexOf(rowKind(b.n.key)) || a.i - b.i).map(({ n }) => n)
+  if (up) sorted.push(up)
+  const paragraphs = []
+  const textLines = []
+  const sizes = []
+  // the engine wraps the words to the card's width (less its padding: wrapLines); estimated a little
+  // narrower here, for the words' own inset, so the card is never shorter than its words
+  const width = CARD.width
   for (const n of sorted) {
     const look = CARD_ROWS[rowKind(n.key)]
-    const fs = look.fontSize
-    const linked = Boolean(n.link || n.linkSoon)
-    // (the row is 5 points wider on the left: the engine starts left-aligned words 5 points in)
-    const width = inner + TEXT.pad
-    const { lines, widest } = wrapLines(n.text, width, fs)
-    const words = (lines - 1) * fs * TEXT.leading + (TEXT.ascent + TEXT.descent) * fs
-    // one short line beside its badge; longer words below it
-    const beside = lines === 1 && widest + TEXT.pad <= width - badge - 8
-    const height = Math.ceil(linked && !beside ? words + 2 * TEXT.pad + badge : Math.max(words + 2 * TEXT.pad, linked ? badge + 2 : 0))
-    rows.push({
-      key: n.key, text: n.text, link: n.link || null, linkSoon: Boolean(n.linkSoon), dx: CARD.pad - TEXT.pad, dy: y, width, height,
-      style: { backgroundColor: CARD_LOOK.backgroundColor, borderWidth: 0, foregroundColor: look.foregroundColor, fontSize: fs, textXAlign: 'left', textYAlign: linked && !beside ? 'bottom' : 'middle' },
-    })
-    y += height + CARD.gap
+    for (const para of String(n.text ?? '').split('\n').map((t) => t.trim()).filter(Boolean)) {
+      paragraphs.push(para)
+      textLines.push({ fontSize: look.fontSize, color: look.foregroundColor, ...(look.weight && { weight: look.weight }) })
+      const { lines } = wrapLines(para, width - CARD_INSET.x, look.fontSize)
+      for (let k = 0; k < lines; k++) sizes.push(look.fontSize)
+    }
   }
-  return { width: CARD.width, height: Math.ceil(y - CARD.gap + CARD.pad), rows }
+  // one link: Up (the last line), else the commit; the badge sits in the card's top-right corner
+  const synced = sorted.find((n) => rowKind(n.key) === 'synced' && (n.link || n.linkSoon))
+  const linked = up && (up.link || up.linkSoon) ? up : synced
+  const link = linked?.link || null
+  const linkSoon = Boolean(linked?.linkSoon)
+  // a title reaching under the badge starts below it
+  const badge = 2 * (BADGE.r + BADGE.inset)
+  const title = sorted.find((n) => rowKind(n.key) === 'title')
+  const titleWide = title ? wrapLines(String(title.text).split('\n')[0], width - CARD_INSET.x, CARD_ROWS.title.fontSize).widest : 0
+  const under = (link || linkSoon) && CARD_INSET.x + TEXT.pad + titleWide > CARD.width - badge - 4
+  const offset = { x: CARD_INSET.x, y: CARD_INSET.y + (under ? badge : 0) }
+  // top-aligned words hang each line from its top: a line is 1.2 x the one above plus 0.1 x its own
+  // below it (the engine's step for top text), and the last line is 1.2 x its size tall
+  let words = 0
+  for (let k = 1; k < sizes.length; k++) words += 1.2 * sizes[k - 1] + 0.1 * sizes[k]
+  if (sizes.length) words += 1.2 * sizes[sizes.length - 1]
+  const height = Math.ceil(TEXT.pad + offset.y + words + CARD.pad)
+  return {
+    width: CARD.width, height, text: paragraphs.join('\n'), link, linkSoon,
+    style: { ...CARD_LOOK, fontSize: CARD_ROWS.about.fontSize, textXAlign: 'left', textYAlign: 'top', textOffset: offset, textLines },
+  }
 }
 const LAYOUT = Object.freeze({ gapX: 70, gapY: 90, noteHeight: 70, minWidth: 140, maxWidth: 320, charWidth: 7.5, margin: 40, frameTitle: 36 })
-const STYLE_KEYS = ['backgroundColor', 'foregroundColor', 'borderColor', 'borderWidth', 'borderStyle', 'fontSize', 'opacity', 'textXAlign', 'textYAlign', 'groupId']
+const STYLE_KEYS = ['backgroundColor', 'foregroundColor', 'borderColor', 'borderWidth', 'borderStyle', 'fontSize', 'opacity', 'textXAlign', 'textYAlign', 'textOffset', 'textLines', 'groupId']
 // What a run changes on a note of its own when its look moves on (never its place or size).
-const RESTYLE_KEYS = ['backgroundColor', 'foregroundColor', 'borderColor', 'borderWidth', 'borderStyle', 'textYAlign', 'groupId']
+const RESTYLE_KEYS = ['backgroundColor', 'foregroundColor', 'borderColor', 'borderWidth', 'borderStyle', 'fontSize', 'textXAlign', 'textYAlign', 'textOffset', 'textLines', 'groupId']
+// Two values of a look key the same (no offset is { x: 0, y: 0 }; no paragraph styles is []; lists and
+// points by value), so a look already as wanted is never sent again.
+function sameLook(key, a, b) {
+  const plain = (v) => {
+    if (key === 'textOffset') return v && (Number(v.x) || Number(v.y)) ? { x: Number(v.x) || 0, y: Number(v.y) || 0 } : null
+    if (key === 'textLines') return Array.isArray(v) && v.length ? v : null
+    return v ?? null
+  }
+  return JSON.stringify(plain(a)) === JSON.stringify(plain(b))
+}
 // The engine's named shapes (slateboxjs ShapeRegistry). Anything else is a rectangle, unless it is an
 // outline { name, d, fillRule } the engine checks and stores on the note (read back as custom:<name>).
 const SHAPES = new Set(['rectangle', 'roundedrectangle', 'ellipse', 'circle', 'diamond', 'hexagon', 'octagon', 'pentagon', 'parallelogram', 'triangle', 'star', 'trapezium', 'rarrow', 'larrow', 'stickynote'])
@@ -510,22 +543,24 @@ export function reconcileSlate({ desired, current, owned = new Map(), touched = 
   // A note gets its icon where the icon fits above its words: a new note has its role's size; one
   // already there keeps its size (an earlier run's smaller note with two lines gets no icon, and its
   // words go back to the middle; an icon a run put over its words goes).
-  const withIcon = new Set()
+  const withIcon = new Map() // key → how far its words move down below its icon (textOffset.y)
   for (const n of graph.nodes) {
     if (!n.icon || (!photoOf(n.icon) && shapeOf(n.icon) === 'rectangle')) continue
     const there = onSlate.get(idFor(`node:${n.key}`))
     const box = there || layout.get(n.key)
     const at = box && { x: 0, y: 0, width: box.width, height: box.height }
-    if (iconSpot(n.role, at, cleanText(n.text), Number(n.icon.aspect) || 1, Number(there?.style?.fontSize) || DEFAULT_FONT, { linked: linkedNote(n), shape: shapeOf(n.shape) })) withIcon.add(n.key)
+    const spot = iconSpot(n.role, at, cleanText(n.text), Number(n.icon.aspect) || 1, Number(there?.style?.fontSize) || DEFAULT_FONT, { linked: linkedNote(n), shape: shapeOf(n.shape) })
+    if (spot) withIcon.set(n.key, wordsOffset(spot.height))
   }
   for (const n of graph.nodes) {
     const style = styleOf(n)
-    // a note with an icon is grouped with it: the group is named by the note's id; one without keeps
-    // its words where they were
-    if (withIcon.has(n.key)) style.groupId = idFor(`node:${n.key}`)
-    else if (n.icon) Object.assign(style, { textYAlign: linkedNote(n) ? 'bottom' : 'middle', groupId: null })
-    // a linked note's words go to its bottom, below the engine's link badge
-    else if (linkedNote(n) && n.colors?.textYAlign === undefined) style.textYAlign = 'bottom'
+    // Words are centred (owner 2026-12-02); a note with an icon centres the icon and its words as one
+    // group, the words moved down by half the icon's band, and is grouped with its icon (the group is
+    // named by the note's id). The link badge sits in the note's corner, clear of them.
+    if (withIcon.has(n.key)) Object.assign(style, { groupId: idFor(`node:${n.key}`), textYAlign: 'middle', textOffset: { x: 0, y: withIcon.get(n.key) } })
+    else if (n.icon) Object.assign(style, { textYAlign: 'middle', textOffset: { x: 0, y: 0 }, groupId: null })
+    // (a note linked before 2026-12-02 has its words at its bottom, under the old badge: back to the middle)
+    else if (linkedNote(n) && n.colors?.textYAlign === undefined) Object.assign(style, { textYAlign: 'middle', textOffset: { x: 0, y: 0 } })
     items.set(`node:${n.key}`, { kind: 'note', key: `node:${n.key}`, graphKey: n.key, text: cleanText(n.text), shape: shapeOf(n.shape), style, link: n.link || null })
   }
   // Icons after every note, so each is drawn in front of its own.
@@ -551,13 +586,12 @@ export function reconcileSlate({ desired, current, owned = new Map(), touched = 
   for (const f of graph.frames || []) items.set(`frame:${f.key}`, { kind: 'note', frame: true, key: `frame:${f.key}`, text: cleanText(f.text), shape: 'rectangle', style: { ...FRAME_STYLE }, members: f.members, inner: (graph.frames || []).filter((g) => g.parent === f.key && g.key !== f.key && frameKeys.has(g.key)).map((g) => `frame:${g.key}`), depth: f.parent && frameKeys.has(f.parent) ? 1 : 0, link: null })
   // the icons' credit (look.mjs iconCredits) only on a slate that shows an icon
   const legendNotes = (desired.notes || []).filter((n) => !(n.key === 'icons' && !withIcon.size))
-  // the architecture views: one card (its box, then its rows on it, in its group)
+  // the architecture views: one card, one note (a card drawn before 2026-12-02 as a box and a note per
+  // row: the rows are no longer wanted, so the run removes them, R5, and the box takes their words)
   const card = c4 && legendNotes.length ? legendCard(legendNotes.map((n) => ({ ...n, text: cleanText(n.text) }))) : null
   if (card) {
-    const groupId = idFor('card:box')
-    items.set('card:box', { kind: 'note', legend: true, card: { dx: 0, dy: 0, width: card.width, height: card.height }, key: 'card:box', text: '', shape: 'rectangle', style: { ...CARD_LOOK, groupId }, link: null })
-    for (const r of card.rows) items.set(`card:${r.key}`, { kind: 'note', legend: true, card: { dx: r.dx, dy: r.dy, width: r.width, height: r.height }, key: `card:${r.key}`, text: r.text, shape: 'rectangle', style: { ...r.style, groupId }, link: r.link, linkSoon: r.linkSoon })
-  } else for (const n of legendNotes) items.set(`note:${n.key}`, { kind: 'note', legend: true, key: `note:${n.key}`, text: cleanText(n.text), shape: 'rectangle', style: { ...LEGEND_STYLE, ...(linkedNote(n) && { textYAlign: 'bottom' }) }, link: n.link || null, linkSoon: Boolean(n.linkSoon), anchor: n.anchor || 'legend' })
+    items.set('card:box', { kind: 'note', legend: true, card: { dx: 0, dy: 0, width: card.width, height: card.height }, key: 'card:box', text: card.text, shape: 'rectangle', style: { ...card.style, groupId: null }, link: card.link, linkSoon: card.linkSoon })
+  } else for (const n of legendNotes) items.set(`note:${n.key}`, { kind: 'note', legend: true, key: `note:${n.key}`, text: cleanText(n.text), shape: 'rectangle', style: { ...LEGEND_STYLE, textYAlign: 'middle' }, link: n.link || null, linkSoon: Boolean(n.linkSoon), anchor: n.anchor || 'legend' })
 
   // Places for new notes: the layout, moved to sit with the recipe's notes already on the slate
   // (the median shift of the ones placed), else to the right of everything on the slate.
@@ -832,7 +866,7 @@ export function reconcileSlate({ desired, current, owned = new Map(), touched = 
       } else if (typeof item.shape === 'object') Object.assign(looks, { width: geometry.width ?? Math.round(note.width), height: geometry.height ?? Math.round(note.height) })
       // (an outline keeps the note's own size: the engine would otherwise keep the outline's proportions)
     }
-    for (const key of RESTYLE_KEYS) if (item.style[key] !== undefined && (note.style[key] ?? null) !== (item.style[key] ?? null)) looks[key] = item.style[key]
+    for (const key of RESTYLE_KEYS) if (item.style[key] !== undefined && !sameLook(key, note.style[key], item.style[key])) looks[key] = item.style[key]
     // a restyle costs its update, and the add of its new icon (it goes with it)
     const newIcon = item.graphKey && items.has(`icon:${item.graphKey}`) && !exists(idFor(`icon:${item.graphKey}`)) && !(owned.get(idFor(`icon:${item.graphKey}`)) && !owned.get(idFor(`icon:${item.graphKey}`)).pending)
     const cost = 1 + (newIcon ? 1 : 0)

@@ -221,7 +221,8 @@ test('end to end: the pull request carries a page per view; every link resolves 
     if (mmd) assert.equal(blocksOf(text)[0], pageMermaid(mmd, { hide: page.hide }), `${page.file} and ${page.diagram} agree`)
     // the slate's title and legend card stay on the slate: the page says the same in words
     assert.deepEqual(page.hide, pageHide(G1.manifest.idPrefix))
-    if (mmd?.includes(`subgraph ${page.hide[0]}[`)) carded += 1
+    // (one note since 2026-12-02: a node of its own, no longer a subgraph of rows)
+    if (mmd && new RegExp(`^\\s*${page.hide[0]}[\\[({>]`, 'm').test(mmd)) carded += 1
     assert.ok(!text.includes(page.hide[0]), `${page.file} leaves it out`)
   }
   assert.ok(carded >= 3, 'the .mmd files keep the legend card the pages leave out')
@@ -295,6 +296,12 @@ test('a page leaves out the slate\'s legend card, sets out boxes no line touches
   assert.ok(!linked.includes('~~~'), 'four free boxes or fewer stay as Mermaid puts them')
   // only the card in a view: nothing left to draw
   assert.equal(pageMermaid(writeCanonical({ frames: [{ id: card, text: ' ', parent: null }], nodes: [{ id: 't', text: 'API surface', shape: 'rectangle', frame: card }], edges: [] }).text, { hide: [card] }), '')
+  // the card as the views draw it since 2026-12-02: one note, left out with any line to it
+  const oneNote = writeCanonical({ frames: [], nodes: [{ id: card, text: 'Data: Acme\nAs of acme/app @ abc1234', shape: 'rectangle', frame: null }, ...store.slice(0, 2).map((n) => ({ ...n, frame: null }))], edges: [] }).text
+  const shown = pageMermaid(oneNote, { hide: [card] })
+  assert.ok(!shown.includes(card) && !/Data: Acme|As of acme/.test(shown), 'no legend card note')
+  assert.match(shown, /Part 0/)
+  await mermaidAccepts(shown)
   // a text the canonical writer does not make is left as it is (no rows)
   assert.equal(pageMermaid('flowchart LR\n  a\n  b\n  c\n  d\n  e\n  f\n  style a fill:#fff'), 'flowchart LR\n  a\n  b\n  c\n  d\n  e\n  f\n  style a fill:#fff')
 })

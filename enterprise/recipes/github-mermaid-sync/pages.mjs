@@ -232,8 +232,8 @@ function inRows(lines) {
 
 /**
  * A slate's Mermaid as a page shows it: no header line (the .mmd file keeps it), no click links
- * (GitHub switches them off), without the subgraphs hide names (the slate's own title and legend
- * card: the page says the same in words), and boxes no line touches set out in rows (inRows).
+ * (GitHub switches them off), without the subgraphs and notes hide names (the slate's own title and
+ * legend card: the page says the same in words), and boxes no line touches set out in rows (inRows).
  */
 export function pageMermaid(mermaid, { hide = [] } = {}) {
   const lines = String(mermaid ?? '')
@@ -257,6 +257,12 @@ export function pageMermaid(mermaid, { hide = [] } = {}) {
     if (m && hide.includes(m[1])) {
       gone.add(m[1])
       depth = 1
+      continue
+    }
+    // a hidden note on its own (the legend card is one note since 2026-12-02), and any line to it
+    const n = !m && NODE.exec(t)
+    if (n && hide.includes(n[1])) {
+      gone.add(n[1])
       continue
     }
     kept.push(line)

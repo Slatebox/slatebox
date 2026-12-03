@@ -64,7 +64,7 @@ export function roleLook(role, { colors, service, vendorIconId } = {}) {
   return {
     role: ROLE_LOOKS[role] ? role : 'service',
     shape: roleShape(role),
-    colors: { ...look.colors, ...colors, borderWidth: 2, ...(look.dashed && { borderStyle: 'dashed' }), ...((icon || vendor) && { textYAlign: 'bottom' }) },
+    colors: { ...look.colors, ...colors, borderWidth: 2, ...(look.dashed && { borderStyle: 'dashed' }), ...((icon || vendor) && { textYAlign: 'middle' }) },
     minSize: { ...look.size },
     ...(icon && { icon: { name: icon.name, d: icon.d, fillRule: icon.fillRule, aspect: icon.aspect } }),
     ...(vendor && { icon: { name: vendor.name, photo: vendorPhoto(vendor), aspect: vendor.aspect, vendor: vendor.id } }),

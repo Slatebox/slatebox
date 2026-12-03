@@ -2,24 +2,26 @@
 //
 // Where the parts of a diagram note go, so a label is never covered: its words, its icon (a Noun
 // Project outline or a vendor's picture, a note of its own grouped with the note) and, on a linked
-// note, the engine's link badge (a 22 point "↗" circle the engine draws over the note: slateboxjs
-// src/core/Node.ts updateLinkIndicator). Pure: numbers in, boxes out. Read by reconcile (where a new
+// note, the engine's link badge (a 24 point "↗" circle the engine draws inside the note: slateboxjs
+// src/core/Node.ts linkBadgeCenter). Pure: numbers in, boxes out. Read by reconcile (where a new
 // note's icon goes and how big a new note is) and by the geometry test.
 //
 // The words go where the engine writes them (slateboxjs Node.ts textArea, centerText): on an outline
 // (a hexagon, an arrow, a cylinder, an oval...) inside the outline's own text box (roles.mjs
-// OUTLINE_TEXT_BOXES), wrapped to its width, at its bottom; on a named shape across the whole note,
-// wrapped to the shape's inset width. The icon has a band of its own above the words, inside that same
-// text box, so whatever the shape it never meets them (owner 2026-12-01: icons drawn over the words of
-// an oval, an octagon, an arrow, a hexagon).
+// OUTLINE_TEXT_BOXES), wrapped to its width; on a named shape across the whole note, wrapped to the
+// shape's inset width. They are centred (owner 2026-12-02: "text spacing should be centered by default
+// unless good reason to bottom justify"); a note with an icon centres the icon and its words as one
+// group: the icon in a band of its own above the words, inside that same text box, the words moved down
+// by half the band (the note's textOffset, wordsOffset), so whatever the shape the icon never meets them
+// (owner 2026-12-01: icons drawn over the words of an oval, an octagon, an arrow, a hexagon).
 import { OUTLINE_TEXT_BOXES, ROLE_LOOKS, roleShape } from './roles.mjs'
 
 /** A note an operation adds has 20 point words (the engine's add_nodes default). */
 export const DEFAULT_FONT = 20
 export const MIN_ICON = 20
 export const ICON_SIDE = 40
-/** The engine's link badge: radius, inset from a rectangle's corner, and the gap kept around it. */
-export const BADGE = Object.freeze({ r: 11, inset: 3, gap: 3 })
+/** The engine's link badge: radius, inset from a rectangle's corner (its centre at w - r - inset, r + inset), and the gap kept around it. */
+export const BADGE = Object.freeze({ r: 12, inset: 4, gap: 3 })
 /**
  * The words as the engine draws them, a little generous: SVG.js's leading (1.3 x the font size); a
  * character's width at most 0.6 x the font size (the engine measures; this estimate wraps no later
@@ -27,7 +29,7 @@ export const BADGE = Object.freeze({ r: 11, inset: 3, gap: 3 })
  */
 export const TEXT = Object.freeze({ leading: 1.3, charWidth: 0.6, ascent: 0.95, descent: 0.3, pad: 5, wrapPad: 14 })
 // The gap kept between an icon and the words below it.
-const ICON_GAP = 6
+export const ICON_GAP = 6
 
 /** Whether two boxes ({ x, y, width, height }) share any area. */
 export const intersects = (a, b) => Boolean(a && b) && a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
@@ -117,7 +119,7 @@ export function wordsHeight(text, width, fontSize = DEFAULT_FONT) {
  * xAlign 'center' or 'left'), in the note's text area for its shape. Centered words are given their
  * whole wrap width (the estimate of their width is not exact).
  */
-export function textBox(note, text, fontSize = DEFAULT_FONT, align = 'bottom', shape = 'rectangle', xAlign = 'center') {
+export function textBox(note, text, fontSize = DEFAULT_FONT, align = 'middle', shape = 'rectangle', xAlign = 'center', offsetY = 0) {
   const { wrap, place } = textArea(note, shape)
   const { lines, widest } = wrapLines(text, wrap.width, fontSize)
   const lead = fontSize * TEXT.leading
@@ -126,67 +128,88 @@ export function textBox(note, text, fontSize = DEFAULT_FONT, align = 'bottom', s
   if (align === 'top') top = place.y + TEXT.pad
   else if (align === 'middle') top = place.y + place.height / 2 - extra / 2 - 0.6 * fontSize
   else top = place.y + place.height - TEXT.pad - extra - TEXT.ascent * fontSize
+  top += Number(offsetY) || 0
   const height = align === 'middle' ? extra + 1.2 * fontSize : extra + (TEXT.ascent + TEXT.descent) * fontSize
   if (xAlign === 'left') return { x: place.x + TEXT.pad, y: top, width: Math.min(widest, wrap.width - TEXT.wrapPad), height }
   return { x: wrap.x + TEXT.wrapPad / 2, y: top, width: Math.max(0, wrap.width - TEXT.wrapPad), height }
 }
 
+// The named shapes whose top-right corner is part of the note (slateboxjs Node.ts CORNER_SHAPES).
+const CORNER_SHAPES = new Set(['rectangle', 'rect', 'square', 'roundedrectangle', 'stickynote'])
+
 /**
- * Where the engine may draw a linked note's badge, with its gap: the box around every place it
- * uses (a rectangle's top-right corner; 0.72 x 0.28 of a shape drawn from an outline; 0.85 x 0.15
- * of an ellipse), so the words and the icon stay clear of it whichever the engine picks.
+ * Where the engine draws a linked note's badge (slateboxjs Node.ts linkBadgeCenter), with its gap: inside
+ * the top-right corner of a rectangle, a rounded rectangle or a sticky note; inside the top-right corner
+ * of an outline's text box (the icon's band: the icon steps left of it, the words are below); at 0.85 x
+ * 0.15 of a circle or an ellipse; at 0.72 x 0.28 of any other shape. shape: the note's shape (as textArea
+ * takes it).
  */
-export function badgeBox(note) {
+export function badgeBox(note, shape = 'rectangle') {
   const { r, inset, gap } = BADGE
-  const centers = [
-    [note.width - r - inset, r + inset],
-    [note.width * 0.72, note.height * 0.28],
-    [note.width * 0.85, note.height * 0.15],
-  ]
-  const xs = centers.map(([cx]) => cx)
-  const ys = centers.map(([, cy]) => cy)
-  const x = note.x + Math.min(...xs) - r - gap
-  const y = note.y + Math.min(...ys) - r - gap
-  return { x, y, width: Math.max(...xs) - Math.min(...xs) + 2 * (r + gap), height: Math.max(...ys) - Math.min(...ys) + 2 * (r + gap) }
+  const name = outlineName(shape) !== null ? null : String(shape || 'rectangle').toLowerCase()
+  let cx = note.width * 0.72
+  let cy = note.height * 0.28
+  const area = !name && textArea(note, shape).place
+  if (area && area.width >= 2 * r && area.height >= 2 * r) {
+    cx = area.x - note.x + area.width - r - 2
+    cy = area.y - note.y + r + 2
+  } else if (name && CORNER_SHAPES.has(name)) {
+    cx = note.width - r - inset
+    cy = r + inset
+  } else if (name === 'circle' || name === 'ellipse') {
+    cx = note.width * 0.85
+    cy = note.height * 0.15
+  }
+  return { x: note.x + cx - r - gap, y: note.y + cy - r - gap, width: 2 * (r + gap), height: 2 * (r + gap) }
 }
+
+/** How far a note's centred words move down for an icon `iconHeight` tall above them (its textOffset.y). */
+export const wordsOffset = (iconHeight) => (iconHeight > 0 ? Math.round((iconHeight + ICON_GAP) / 2) : 0)
 
 const shapeFor = (role, shape) => shape ?? (ROLE_LOOKS[role] ? roleShape(role) : 'rectangle')
 
 /**
- * Where a note's icon goes (x, y, width, height): in its own band above the words, inside the text
- * area of the note's shape (shape: the note's shape; by default its role's), centered over the words,
- * left of the link badge on a linked note; ICON_SIDE on its longer side, smaller when the band is
- * shorter; null when there is no room for one of at least MIN_ICON (an earlier run's smaller note:
- * notes keep their size).
+ * Where a note's icon goes (x, y, width, height): above its words, the two centred in the text area of
+ * the note's shape as one group (shape: the note's shape; by default its role's), the words moved down by
+ * wordsOffset(height); left of the link badge on a linked note where the badge reaches down to it;
+ * ICON_SIDE on its longer side, smaller when the area is shorter; null when there is no room for one of
+ * at least MIN_ICON (an earlier run's smaller note: notes keep their size).
  */
 export function iconSpot(role, note, text, aspect = 1, fontSize = DEFAULT_FONT, { linked = false, shape } = {}) {
   if (!note || !(note.width > 0) || !(note.height > 0)) return null
   const s = shapeFor(role, shape)
   const { wrap, place } = textArea(note, s)
-  const words = textBox(note, text, fontSize, 'bottom', s)
+  const centred = textBox(note, text, fontSize, 'middle', s)
   const outline = outlineName(s) !== null
   const top = outline ? place.y + 2 : note.y + 6
-  const bottom = words.y - ICON_GAP
+  const floor = outline ? place.y + place.height : note.y + note.height - TEXT.pad
   const left = Math.max(note.x + 4, wrap.x)
   const right = Math.min(note.x + note.width - 4, wrap.x + wrap.width)
-  const badge = linked ? badgeBox(note) : null
-  const fits = (spot) => spot.y >= top - 0.01 && spot.y + spot.height <= bottom + 0.01 && spot.x >= left - 0.01 && spot.x + spot.width <= right + 0.01 && !intersects(spot, badge)
+  const badge = linked ? badgeBox(note, s) : null
   const a = Number(aspect) > 0 ? Number(aspect) : 1
   const center = wrap.x + wrap.width / 2
-  for (let side = Math.min(ICON_SIDE, Math.floor(bottom - top), Math.floor((right - left) * 0.6)); side >= MIN_ICON; side -= 2) {
+  for (let side = Math.min(ICON_SIDE, Math.floor(floor - top - centred.height - ICON_GAP), Math.floor((right - left) * 0.6)); side >= MIN_ICON; side -= 2) {
     const width = Math.round(a >= 1 ? side : side * a)
     const height = Math.round(a >= 1 ? side / a : side)
-    // just above the words (the icon and its label read as one), never above the band
-    const y = Math.max(Math.ceil(top), Math.floor(bottom - height))
-    const centered = { x: Math.max(Math.ceil(left), Math.min(Math.floor(right - width), Math.round(center - width / 2))), y, width, height }
-    if (fits(centered)) return centered
+    // the words, moved down by half the icon's band; the icon just above them (the two read as one)
+    const words = { ...centred, y: centred.y + wordsOffset(height) }
+    const y = Math.round(words.y - ICON_GAP - height)
+    const fits = (spot) => spot.y >= top - 0.01 && words.y + words.height <= floor + 0.01 && spot.x >= left - 0.01 && spot.x + spot.width <= right + 0.01 &&
+      !intersects(spot, badge) && !intersects(words, badge)
+    const spot = { x: Math.max(Math.ceil(left), Math.min(Math.floor(right - width), Math.round(center - width / 2))), y, width, height }
+    if (fits(spot)) return spot
     // left of the badge where the badge reaches down to it
     if (badge) {
-      const shifted = { ...centered, x: Math.max(Math.ceil(left), Math.min(centered.x, Math.floor(badge.x - 2 - width))) }
+      const shifted = { ...spot, x: Math.max(Math.ceil(left), Math.min(spot.x, Math.floor(badge.x - 2 - width))) }
       if (fits(shifted)) return shifted
     }
   }
   return null
+}
+
+/** Where a note's words are drawn: centred, or moved down below its icon (spot: iconSpot's answer, or null). */
+export function wordsBox(note, text, fontSize = DEFAULT_FONT, shape = 'rectangle', spot = null) {
+  return textBox(note, text, fontSize, 'middle', shape, 'center', spot ? wordsOffset(spot.height) : 0)
 }
 
 /**
@@ -200,10 +223,10 @@ export function noteRoom({ text, minSize, width, icon = false, linked = false, f
   const fits = (height) => {
     const note = { x: 0, y: 0, width: w, height }
     const { place } = textArea(note, s)
-    const words = textBox(note, text, fontSize, 'bottom', s)
+    const words = textBox(note, text, fontSize, 'middle', s)
     // the words in their area, at their full size (the engine shrinks words that do not fit)
     if (words.y < place.y + TEXT.pad - 0.01 || words.height > place.height - 10) return false
-    if (linked && intersects(badgeBox(note), words)) return false
+    if (linked && intersects(badgeBox(note, s), words)) return false
     if (!icon) return true
     const spot = iconSpot(role, note, text, aspect, fontSize, { linked, shape: s })
     // full size, or as big as the note's width allows
