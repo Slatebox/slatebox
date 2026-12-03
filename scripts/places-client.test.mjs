@@ -352,3 +352,8 @@ test('Connect opens Integrations on this origin (http too) with its own words; a
   assert.match(connect, /action: \{ label: 'Open Integrations', run: \(\) => \{ window\.open\(href, '_blank', 'noopener'\) \} \}/)
   assert.doesNotMatch(connect, /\bAI\b/)
 })
+
+test('Hide on a menu row closes the menu, so its Undo message can be reached', () => {
+  const toolbar = read('web/app/imports/ui/components/CanvasToolbar.jsx')
+  assert.match(toolbar, /onClick=\{\(e\) => \{ e\.stopPropagation\(\); close\(\); item\.dismiss\(\) \}\}/)
+})

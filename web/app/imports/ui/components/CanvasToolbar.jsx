@@ -247,12 +247,14 @@ export default function CanvasToolbar({ slate, title, privacy, user, manage, bus
     ...placeItems.items,
   ].filter(Boolean)
 
+  // Hide (a row's dismiss) closes the menu too: its Undo message sits outside the menu, which a menu left open
+  // keeps out of reach (the open menu hides the rest of the page from keyboards and screen readers).
   const menuItem = (item, close) => <MenuItem key={item.key} disabled={item.disabled} onClick={() => { close(); item.run() }}
     sx={item.danger ? { color: 'error.main' } : undefined}>
     <ListItemIcon sx={{ color: 'inherit', '& svg': { fontSize: 20 } }}>{item.icon}</ListItemIcon>
     <ListItemText primary={item.label} secondary={item.hint} secondaryTypographyProps={{ variant: 'caption' }} />
     {item.dismiss && <IconButton size="small" edge="end" aria-label={item.dismissLabel || 'Hide'} title="Hide" sx={{ ml: 1 }}
-      onClick={(e) => { e.stopPropagation(); item.dismiss() }}><CloseIcon fontSize="small" /></IconButton>}
+      onClick={(e) => { e.stopPropagation(); close(); item.dismiss() }}><CloseIcon fontSize="small" /></IconButton>}
   </MenuItem>
 
   const peerList = <>

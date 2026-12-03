@@ -32,6 +32,13 @@ const shot = async (page, name) => {
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png` }).catch(() => {})
 }
 
+// A new slate is created on the server by the page's first save, a moment after its address shows: wait for it
+// (places.list answers "not found" for a slate that does not exist yet).
+const saved = (page, shareId) => expect.poll(async () => {
+  const got = await call(page, 'slates.get', { shareId })
+  return Boolean(got.ok && got.value?.slateBase)
+}, { timeout: 60000 }).toBe(true)
+
 let member = null
 
 // A disposable member with a password (a guest saves their work on Profile with a .invalid address), on a new slate.
@@ -42,6 +49,7 @@ async function newMember(browser) {
   await page.waitForURL(/\/canvas\/[A-Za-z0-9]+$/, { timeout: 120000 })
   await page.waitForFunction(() => window.Meteor?.user()?.isAnonymous === true, null, { timeout: 60000 })
   const shareId = new URL(page.url()).pathname.split('/').pop()
+  await saved(page, shareId)
   await page.goto(ORIGIN + '/profile?probe=1')
   const claim = page.getByTestId('guest-account-claim')
   const account = { email: `places-probe-${randomUUID()}@qa.slatebox.invalid`, password: randomBytes(18).toString('hex') }
@@ -75,6 +83,7 @@ test('Connect rows: shown, hidden on the server with Undo and Show hidden, and C
   const { page, context, shareId } = member
   await page.goto(`${ORIGIN}/canvas/${shareId}?probe=1`)
   await page.waitForFunction(() => document.querySelectorAll('svg').length > 0, null, { timeout: 90000 })
+  await saved(page, shareId)
 
   // 1. a Connect row, at most two
   const first = await list(page, shareId)
