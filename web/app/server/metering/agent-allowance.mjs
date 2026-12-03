@@ -43,7 +43,7 @@ import { proPriceWords } from '../../imports/api/pro/prices.mjs'
 // slate and its routing ('welcome'), its drafts ('generation'), the canvas conversation, the agent on
 // a note and board drafts ('workshop'), the lane and map conversations, custom shapes, and
 // Auto-organize with the agent on a project ('project-organize'), a picture or document read into a
-// diagram ('picture-diagram'), and a saved walkthrough's transcript ('walkthrough-listen': the recording
+// diagram ('picture-diagram'), reading a picture of a class roster ('roster-picture'), and a saved walkthrough's transcript ('walkthrough-listen': the recording
 // to text, at the speech-to-text model's price per minute) and its chapter titles and summary
 // ('walkthrough'), one request each (owner 2026-12-01: free gets a few walkthroughs with transcripts,
 // Pro covers the rest).
@@ -53,7 +53,7 @@ import { proPriceWords } from '../../imports/api/pro/prices.mjs'
 // vision check, one request) and its optional hero picture (one request a picture, capped per infographic by
 // settings.infographics.heroRegenerations, server/infographics/config.mjs).
 // 'course-build' (Slatebox Learn, 2026-12-03): the agent proposing a course outline or drafting one of its steps.
-export const AGENT_FEATURES = Object.freeze(['welcome', 'generation', 'workshop', 'lane-chat', 'map-chat', 'shape', 'project-organize', 'picture-diagram', 'walkthrough-listen', 'walkthrough', 'architecture', 'infographic', 'infographic-hero', 'course-build'])
+export const AGENT_FEATURES = Object.freeze(['welcome', 'generation', 'workshop', 'lane-chat', 'map-chat', 'shape', 'project-organize', 'picture-diagram', 'roster-picture', 'walkthrough-listen', 'walkthrough', 'architecture', 'infographic', 'infographic-hero', 'course-build'])
 
 // The one place the defaults live. The operator changes them with settings.metering.agentAllowance
 // (checked at start) and an administrator in Admin → AI control → Free agent allowance (stored in the

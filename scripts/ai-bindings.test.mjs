@@ -17,7 +17,7 @@ async function world() {
 }
 
 test('the parts that can be bound: default and every part a call site sends', () => {
-  assert.deepEqual(BINDABLE_SURFACES, ['default', 'chat', 'chat.route', 'generation', 'presentation', 'walkthrough', 'vision', 'vision.diagram', 'images', 'infographic', 'infographic.critique', 'images.accent', 'shape', 'workshop', 'workshop.draft', 'canvas', 'agent.slatebox', 'library', 'connectors', 'projects.organize', 'learn', 'recipes', 'recipes.architecture', 'interview', 'personal.suggest', 'profile.sources', 'profile.import', 'start.interview', 'voice', 'voice.chat', 'voice.interview', 'call.listen', 'call.build', 'walkthrough.listen', 'eval'])
+  assert.deepEqual(BINDABLE_SURFACES, ['default', 'chat', 'chat.route', 'generation', 'presentation', 'walkthrough', 'vision', 'vision.diagram', 'vision.roster', 'images', 'infographic', 'infographic.critique', 'images.accent', 'shape', 'workshop', 'workshop.draft', 'canvas', 'agent.slatebox', 'library', 'connectors', 'projects.organize', 'learn', 'recipes', 'recipes.architecture', 'interview', 'personal.suggest', 'profile.sources', 'profile.import', 'start.interview', 'voice', 'voice.chat', 'voice.interview', 'call.listen', 'call.build', 'walkthrough.listen', 'eval'])
   // Infographics (2026-12-02): planning, the vision check of its looks and its hero picture, each bound on its own
   // Walkthroughs (2026-12-01): chapter titles and summary, and their own speech to text (an administrator's choice only)
   // Building courses with the agent (2026-12-03): its own part, bound or turned off like any other

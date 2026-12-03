@@ -97,6 +97,10 @@ export const SURFACES = defineSurfaces([
   // to keep or discard. An agent request: the free agent allowance pays for it (metering/agent-allowance.mjs AGENT_FEATURES),
   // then Pro credits, a balance or the person's own key. Unset, it follows Reading images and diagrams.
   { id: 'vision.diagram', title: 'Turning pictures and documents into diagrams', follows: 'vision', needs: ['vision', 'tools'], requestFeatures: ['picture-diagram'], meterFeatures: ['picture-diagram'], estimate: 8000, ceiling: 200000 },
+  // Roster picture to a class (server/roster/photo.mjs, Classes › Add a class): one forced read_roster call reads a
+  // picture of a class list into first names and last initials the teacher reviews. The picture is never kept. An agent
+  // request, as picture to diagram. Unset, it follows Reading images and diagrams.
+  { id: 'vision.roster', title: 'Reading a picture of a class roster', follows: 'vision', needs: ['vision', 'tools'], requestFeatures: ['roster-picture'], meterFeatures: ['roster-picture'], estimate: 4000, ceiling: 100000 },
   { id: 'images', title: 'Generating images', follows: 'default', needs: ['images'], requestFeatures: ['image-generation', 'images'], meterFeatures: ['image-generation'], estimate: 30000 },
   { id: 'images.search', title: 'Finding pictures on the web', builtinOnly: true, requestFeatures: ['image-search'], meterFeatures: ['image-search'], estimate: 5000 },
   // Infographics (server/infographics, docs/infographics-contract.md §5): the agent reads the person's words, pages and

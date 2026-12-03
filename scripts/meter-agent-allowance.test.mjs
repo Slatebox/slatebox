@@ -114,7 +114,7 @@ test('what: the agent on a slate, the canvas, board drafts and their conversatio
   // Restated (courses, 2026-12-03): the agent proposing a course outline or drafting one of its steps is one too.
   // Restated (infographics, owner 2026-12-02): planning an infographic is one, and so is its hero picture (an image, but
   // on the agent allowance by the owner's word, capped per infographic); other images stay their own kinds.
-  assert.deepEqual([...AGENT_FEATURES], ['welcome', 'generation', 'workshop', 'lane-chat', 'map-chat', 'shape', 'project-organize', 'picture-diagram', 'walkthrough-listen', 'walkthrough', 'architecture', 'infographic', 'infographic-hero', 'course-build'])
+  assert.deepEqual([...AGENT_FEATURES], ['welcome', 'generation', 'workshop', 'lane-chat', 'map-chat', 'shape', 'project-organize', 'picture-diagram', 'roster-picture', 'walkthrough-listen', 'walkthrough', 'architecture', 'infographic', 'infographic-hero', 'course-build'])
   for (const feature of AGENT_FEATURES) assert.equal(decide(member, { feature }).route, 'allowance', feature)
   for (const feature of [...VOICE_METER_FEATURES, ...PLAN_PAID_FEATURES, 'presentation', 'library-refine', 'connectors', 'recipes', 'image-search', 'image-generation', 'call-recap']) {
     assert.ok(!AGENT_FEATURES.includes(feature), feature)

@@ -1,0 +1,134 @@
+// What a sync changes: the mapped roster (mapper.mjs) against what Slatebox holds for the
+// connection. Pure: lists in, a plan out; service.mjs writes the plan.
+//
+// Rules (every source):
+// - Every write is keyed by the external id. The same input twice plans nothing the second time.
+// - After a successful FULL sync, people and classes not seen are archived. A failed run, or a
+//   delta, archives only what the source marked deleted (tobedeleted).
+// - An archived person seen again is restored (their work was kept), as Clever requires.
+// - A tombstoned person (a district admin deleted them) is never made again: blocked.
+// - A dropped enrollment removes the grant; the class keeps the student's copies in a hidden
+//   "Left the class" folder (service.mjs).
+
+const PERSON_FIELDS = ['role', 'first', 'last', 'email', 'grade', 'ageBand', 'schoolIds']
+const CLASS_FIELDS = ['title', 'name', 'period', 'term', 'course', 'schoolId', 'primaryTeacherId']
+
+const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null)
+const diff = (before, after, fields) => {
+  const set = {}
+  for (const field of fields) if (!same(before[field], after[field])) set[field] = after[field] ?? null
+  return set
+}
+const minus = (a = [], b = []) => {
+  const other = new Set(b)
+  return a.filter((x) => !other.has(x))
+}
+
+/**
+ * mapped      mapRoster(...)
+ * identities  the connection's rosterIdentities rows ({ externalId, archivedAt, tombstone, ...fields })
+ * classes     the connection's rosterClasses rows ({ externalId, archivedAt, studentIds, coTeacherIds, ...fields })
+ * ok          whether the read finished (a failed or partial read archives nothing)
+ * → { people: { create, update, restore, archive, blocked }, classes: { create, update, restore, archive }, changes }
+ */
+export function reconcile({ mapped, identities = [], classes = [], ok = true }) {
+  const full = ok && mapped.mode !== 'delta'
+  const known = new Map(identities.map((row) => [row.externalId, row]))
+  const blocked = new Set(identities.filter((row) => row.tombstone).map((row) => row.externalId))
+  const people = { create: [], update: [], restore: [], archive: [], blocked: [] }
+  const seen = new Set()
+  for (const person of mapped.people) {
+    seen.add(person.externalId)
+    if (blocked.has(person.externalId)) {
+      people.blocked.push(person.externalId)
+      continue
+    }
+    const row = known.get(person.externalId)
+    if (!row) {
+      people.create.push(person)
+      continue
+    }
+    if (row.archivedAt) people.restore.push(person.externalId)
+    const set = diff(row, person, PERSON_FIELDS)
+    if (Object.keys(set).length) people.update.push({ externalId: person.externalId, set })
+  }
+  const removedPeople = new Set(mapped.removed?.people || [])
+  for (const row of identities) {
+    if (row.archivedAt || row.tombstone) continue
+    if (removedPeople.has(row.externalId) || (full && !seen.has(row.externalId) && row.source !== 'manual')) people.archive.push(row.externalId)
+  }
+
+  const out = { create: [], update: [], restore: [], archive: [] }
+  const knownClasses = new Map(classes.map((row) => [row.externalId, row]))
+  const seenClasses = new Set()
+  const clean = (ids) => ids.filter((id) => !blocked.has(id))
+  for (const cls of mapped.classes) {
+    seenClasses.add(cls.externalId)
+    const next = { ...cls, studentIds: clean(cls.studentIds), coTeacherIds: clean(cls.coTeacherIds) }
+    const row = knownClasses.get(cls.externalId)
+    if (!row) {
+      out.create.push(next)
+      continue
+    }
+    if (row.archivedAt) out.restore.push(cls.externalId)
+    const set = diff(row, next, CLASS_FIELDS)
+    // a delta names the class's enrollments that changed only: it adds, and removes what it marks deleted
+    const studentsNow = full ? next.studentIds : [...new Set([...(row.studentIds || []), ...next.studentIds])]
+    const coNow = full ? next.coTeacherIds : [...new Set([...(row.coTeacherIds || []), ...next.coTeacherIds])]
+    const change = {
+      externalId: cls.externalId,
+      set,
+      students: { add: minus(studentsNow, row.studentIds), remove: minus(row.studentIds, studentsNow) },
+      coteachers: { add: minus(coNow, row.coTeacherIds), remove: minus(row.coTeacherIds, coNow) },
+    }
+    if (Object.keys(set).length || change.students.add.length || change.students.remove.length || change.coteachers.add.length || change.coteachers.remove.length) out.update.push(change)
+  }
+  // a delta's enrollments of classes it does not list
+  if (!full) {
+    const changes = new Map()
+    const changeOf = (classId) => {
+      if (!changes.has(classId)) changes.set(classId, { externalId: classId, set: {}, students: { add: [], remove: [] }, coteachers: { add: [], remove: [] } })
+      return changes.get(classId)
+    }
+    for (const e of mapped.enrollments?.active || []) {
+      const row = knownClasses.get(e.classId)
+      if (!row || seenClasses.has(e.classId) || blocked.has(e.userId)) continue
+      if (e.role === 'student' && !(row.studentIds || []).includes(e.userId)) changeOf(e.classId).students.add.push(e.userId)
+      if (e.role !== 'student' && e.userId !== row.primaryTeacherId && !(row.coTeacherIds || []).includes(e.userId)) changeOf(e.classId).coteachers.add.push(e.userId)
+    }
+    for (const e of mapped.enrollments?.removed || []) {
+      const row = knownClasses.get(e.classId)
+      if (!row) continue
+      if ((row.studentIds || []).includes(e.userId)) changeOf(e.classId).students.remove.push(e.userId)
+      if ((row.coTeacherIds || []).includes(e.userId)) changeOf(e.classId).coteachers.remove.push(e.userId)
+    }
+    for (const change of changes.values()) {
+      const existing = out.update.find((u) => u.externalId === change.externalId)
+      if (existing) {
+        existing.students.add.push(...change.students.add)
+        existing.students.remove.push(...change.students.remove)
+      } else out.update.push(change)
+    }
+  }
+  // a person tombstoned or archived leaves every class
+  const leaving = new Set([...people.archive, ...people.blocked])
+  if (leaving.size) {
+    for (const row of classes) {
+      if (row.archivedAt || seenClasses.has(row.externalId)) continue
+      const gone = (row.studentIds || []).filter((id) => leaving.has(id))
+      if (!gone.length) continue
+      const existing = out.update.find((u) => u.externalId === row.externalId)
+      if (existing) existing.students.remove.push(...gone.filter((id) => !existing.students.remove.includes(id)))
+      else out.update.push({ externalId: row.externalId, set: {}, students: { add: [], remove: gone }, coteachers: { add: [], remove: [] } })
+    }
+  }
+  const removedClasses = new Set(mapped.removed?.classes || [])
+  for (const row of classes) {
+    if (row.archivedAt) continue
+    if (removedClasses.has(row.externalId) || (full && !seenClasses.has(row.externalId) && row.source !== 'manual')) out.archive.push(row.externalId)
+  }
+
+  const changes = people.create.length + people.update.length + people.restore.length + people.archive.length
+    + out.create.length + out.update.length + out.restore.length + out.archive.length
+  return { people, classes: out, changes }
+}

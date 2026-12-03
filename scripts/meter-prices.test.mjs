@@ -88,6 +88,8 @@ test('fixed prices, estimates and per-action ceilings', () => {
     'project-organize': 6000,
     // Picture or document to diagram (2026-11-30): one forced call over a picture or a document
     'picture-diagram': 8000,
+    // A picture of a class roster (2026-12-03): one forced call reading names
+    'roster-picture': 4000,
     // Walkthroughs (2026-12-01): one forced call naming the chapters, and a full-length recording's listening at the
     // dearest price (the real hold is the recording's own length at its model's price)
     walkthrough: 3000, 'walkthrough-listen': 120_000,
@@ -106,6 +108,7 @@ test('fixed prices, estimates and per-action ceilings', () => {
   assert.equal(actionCeilingMicros('project-organize'), 80_000)
   assert.equal(actionCeilingMicros('course-build'), 120_000)
   assert.equal(actionCeilingMicros('picture-diagram'), 200_000)
+  assert.equal(actionCeilingMicros('roster-picture'), 100_000)
   assert.equal(actionCeilingMicros('interview'), 50_000)
   assert.equal(actionCeilingMicros('personal.suggest'), 50_000)
   assert.equal(actionCeilingMicros('profile.sources'), 50_000)

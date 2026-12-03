@@ -116,6 +116,9 @@
 // Knowledge checks (Learn U2, 2026-12-03): the engine's edit table gained set_quiz, set_rule's questions and the answer
 // rule kind, so the two library sites (their generated edit table; no prompt text changed) were recorded again. Every
 // other site kept its bytes.
+// Slatebox Classes (2026-12-03) added one site (roster:picture): a picture of a class roster read into first names and
+// last initials with one forced read_roster call, born in the registry (vision.roster.*, tool.read_roster); every other
+// site kept its bytes.
 // Every prompt in the registry is asked for by one of those recordings, so every one is proven; and
 // a published version really reaches the request, while no published version (or no snapshot)
 // serves the built-in text. (The recordings no longer carry a provider, model or fallback per call:
