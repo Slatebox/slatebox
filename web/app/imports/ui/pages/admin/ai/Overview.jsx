@@ -152,12 +152,13 @@ export default function Overview() {
               <TableCell>Where from</TableCell>
               <TableCell align="right">Calls</TableCell>
               <TableCell align="right">Failed</TableCell>
+              <TableCell align="right" title="Failed attempts that were tried again: not counted as calls or failures">Retried</TableCell>
               <TableCell align="right">Spend</TableCell>
             </TableRow>
           </TableHead>
           <TableBody>
             {effective.surfaces.map((s) => {
-              const used = usage[s.id] || { calls: 0, errors: 0, costMicros: 0 }
+              const used = usage[s.id] || { calls: 0, errors: 0, retried: 0, costMicros: 0 }
               const r = s.resolved
               return (
                 <TableRow key={s.id} data-testid={`surface-${s.id}`} sx={{ opacity: s.inBuild ? 1 : 0.6 }}>
@@ -177,6 +178,7 @@ export default function Overview() {
                   )}
                   <TableCell align="right">{s.inBuild ? used.calls : ''}</TableCell>
                   <TableCell align="right">{s.inBuild ? used.errors : ''}</TableCell>
+                  <TableCell align="right" data-col="retried">{s.inBuild ? (used.retried || 0) : ''}</TableCell>
                   <TableCell align="right">{s.inBuild ? usd(used.costMicros) : ''}</TableCell>
                 </TableRow>
               )

@@ -400,6 +400,8 @@ test('usage per surface over the last day: calls, failures and spend, old rows b
     { _id: { surface: 'agent.slatebox', feature: 'agent', model: 'm1', status: 'provider_error' }, calls: 1, inputTokens: 0, outputTokens: 0, providerCostUsd: 0 },
     { _id: { feature: 'map-chat', model: 'm1', status: 'success' }, calls: 2, inputTokens: 0, outputTokens: 0, providerCostUsd: 0 },
     { _id: { feature: 'shape', model: 'm1', status: 'unmetered' }, calls: 1, inputTokens: 0, outputTokens: 0, providerCostUsd: 0 },
+    // attempts tried again (req.js 'retried'): their own column, never errors or calls; what their error body billed is spend
+    { _id: { surface: 'agent.slatebox', feature: 'agent', model: 'm1', status: 'retried' }, calls: 2, inputTokens: 500_000, outputTokens: 0, providerCostUsd: 0 },
   ]
   let pipeline
   const ops = createAdminOps({
@@ -412,9 +414,9 @@ test('usage per surface over the last day: calls, failures and spend, old rows b
   assert.deepEqual(pipeline[0][0], { $match: { created: { $gte: Date.parse('2026-11-23T10:00:00Z') } } })
   assert.equal(pipeline[1].maxTimeMS, 5000)
   assert.deepEqual(out.surfaces, {
-    'agent.slatebox': { calls: 4, errors: 1, costMicros: 1000 },
-    workshop: { calls: 2, errors: 0, costMicros: 0 },
-    shape: { calls: 1, errors: 0, costMicros: 0 },
+    'agent.slatebox': { calls: 4, errors: 1, retried: 2, costMicros: 1500 },
+    workshop: { calls: 2, errors: 0, retried: 0, costMicros: 0 },
+    shape: { calls: 1, errors: 0, retried: 0, costMicros: 0 },
   })
   // the Overview asks for it with the effective bindings
   const { registry } = world()

@@ -15,6 +15,9 @@ export const AUDIT_PAGE_MAX = 200
 export const DELETED_ACCOUNT = 'a deleted account'
 // aiAudit statuses that are not a failed call: an answer, or a call the meter never sent.
 const NOT_ERRORS = new Set(['success', 'unmetered'])
+// A failed attempt that was tried again (methods/ai/req.js, status 'retried'): its request ends in its own row (an
+// answer or a failure), so it is counted apart, in neither calls nor errors, and the error rate means what it did.
+const RETRIED = 'retried'
 
 const escapeRegex = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
@@ -77,7 +80,7 @@ export function createAdminOps({ store, audit, aiAudit = null, costOf = () => ({
   /**
    * Calls, failed calls and spend per surface over the last `hours` (24 by default), from aiAudit.
    * Rows written before AI control carry no surface; their request feature names it.
-   * → { since, surfaces: { [surface]: { calls, errors, costMicros } } }
+   * → { since, surfaces: { [surface]: { calls, errors, retried, costMicros } } } (retried: attempts tried again)
    */
   async function usage({ hours = 24 } = {}) {
     const since = now() - hours * 60 * 60 * 1000
@@ -98,9 +101,12 @@ export function createAdminOps({ store, audit, aiAudit = null, costOf = () => ({
     for (const group of groups) {
       const { surface, feature, model, status } = group._id || {}
       const id = surface || surfaceForRequest(feature) || 'unknown'
-      const row = (surfaces[id] ||= { calls: 0, errors: 0, costMicros: 0 })
-      row.calls += group.calls
-      if (!NOT_ERRORS.has(status)) row.errors += group.calls
+      const row = (surfaces[id] ||= { calls: 0, errors: 0, retried: 0, costMicros: 0 })
+      if (status === RETRIED) row.retried += group.calls
+      else {
+        row.calls += group.calls
+        if (!NOT_ERRORS.has(status)) row.errors += group.calls
+      }
       if (group.inputTokens || group.outputTokens || group.providerCostUsd) {
         row.costMicros += costOf({ model, usage: { inputTokens: group.inputTokens, outputTokens: group.outputTokens, providerCostUsd: group.providerCostUsd } }).costMicros || 0
       }
