@@ -34,10 +34,12 @@ export function createCourses({ projects, slates, access, keys, attempts, progre
   // A learner who completed the course earns its certificate (Learn U4, certificates.mjs: a person signed in, every
   // required check passed by their own attempt). Kept on their progress (credentialId). Never fails what called it.
   // → { certificateId, verifyUrl, expiresAt, expired, issuedNow } or null
-  async function award(drive, course, learner, doc) {
+  async function award(drive, course, learner, doc, principal = null) {
     if (!certificates || !doc?.completedAt || !learner?.userId) return null
     try {
-      const out = await certificates.certify({ drive, course, learner, steps: doc.steps || {} })
+      // an agent's request never earns a certificate (certify refuses it): only the learner's own, in the app
+      const via = principal?.kind === 'agent' ? 'agent' : 'app'
+      const out = await certificates.certify({ drive, course, learner, steps: doc.steps || {}, via })
       if (!out?.certificate) return null
       const cert = out.certificate
       if (doc.credentialId !== cert.certificateId) {
@@ -253,7 +255,7 @@ export function createCourses({ projects, slates, access, keys, attempts, progre
       const learner = learnerOf(principal)
       const { view, facts } = await readView(drive, course, role)
       const doc = await refresh(drive, course, learner, facts)
-      const credential = await award(drive, course, learner, doc)
+      const credential = await award(drive, course, learner, doc, principal)
       return { course: view, progress: { ...progressView(course, doc), credential } }
     },
 
@@ -271,7 +273,10 @@ export function createCourses({ projects, slates, access, keys, attempts, progre
       const learner = learnerOf(principal)
       const at = now()
       const doc = await progress.update(drive._id, learner, (mine) => {
-        const fact = { ...(mine.steps[stepId] || {}) }
+        let fact = { ...(mine.steps[stepId] || {}) }
+        // a step an agent marked seen is the agent's (it never counts toward a certificate) until the learner opens it
+        if (principal.kind === 'agent') fact.via = 'agent'
+        else if (fact.via === 'agent' && event === 'open') fact = {}
         if (!fact.seenAt) fact.seenAt = new Date(at)
         if (event === 'open') fact.openedAt = new Date(at)
         else if (event === 'stay') {
@@ -283,7 +288,7 @@ export function createCourses({ projects, slates, access, keys, attempts, progre
         }
         return stamp(course, { ...mine, steps: { ...mine.steps, [stepId]: fact } }, at)
       })
-      const credential = await award(drive, course, learner, doc)
+      const credential = await award(drive, course, learner, doc, principal)
       const { view } = await readView(drive, course, role)
       return { course: view, progress: { ...progressView(course, doc), credential }, stepId }
     },
@@ -320,7 +325,7 @@ export function createCourses({ projects, slates, access, keys, attempts, progre
         if (!course?.path?.some((step) => step.kind === 'check' && step.slateId === slate._id)) return null
         const learner = learnerOf(principal)
         const doc = await refresh(drive, course, learner)
-        const credential = await award(drive, course, learner, doc)
+        const credential = await award(drive, course, learner, doc, principal)
         return doc ? { ...doc, credential } : doc
       } catch (error) {
         console.error('[learn] progress after a check', error?.message) // eslint-disable-line no-console

@@ -180,11 +180,15 @@ test("the server card follows typedTools: exec and describe only when typed tool
 // mark_course_step, answer_course_step, get_course_results, list_my_enrollments) added to the 203.
 // Restated (course player on the combined train, 2026-12-03): 230 tools, the 224 above with the six course player actions.
 // Restated (course player on Classroom + the combined train, 2026-12-03): 237 tools, the 231 above with the six course player actions.
-test("the app's server card comes from the action registry: 237 tools, 6 prompts, as generated", async () => {
+// Restated (signed certificates, 2026-12-03): 225 tools, revoke_certificate (learn.revokeCertificate) added to the 224;
+// get_certificate returns the signed Open Badges 3.0 credential and its check.
+// Restated (signed certificates on the course player train, 2026-12-03): 231 tools, the 230 above with revoke_certificate.
+// Restated (signed certificates on Classroom + the course player train, 2026-12-03): 238 tools, the 237 above with revoke_certificate.
+test("the app's server card comes from the action registry: 238 tools, 6 prompts, as generated", async () => {
   const tools = renderExecTool(buildClientManifest(createAppRegistry()));
   const card = buildServerCard({ tools, version: "1.0", appOrigin: ORIGIN });
   const generated = JSON.parse(await readFile(new URL("../web/app/server/actions/generated/exec-tool.json", import.meta.url), "utf8"));
-  assert.equal(card.tools.length, 237);
+  assert.equal(card.tools.length, 238);
   assert.equal(card.prompts.length, 6);
   assert.equal(card.resources.length, 3);
   assert.equal(card.resourceTemplates.length, 2);

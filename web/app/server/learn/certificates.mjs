@@ -13,13 +13,22 @@
 // assignment's) it lapses that many months after it was issued; from RENEW_DAYS before then, passing every required
 // check again issues the next one (renews: the one before it).
 //
+// Each certificate is also an Open Badges 3.0 credential (a W3C Verifiable Credential, type OpenBadgeCredential), signed
+// by the server's issuer key (server/credentials: did:web:slatebox.com on Cloud, eddsa-rdfc-2022) and stored beside the
+// record: the record keeps the credential's id (credential, outside the record's hash), and the credential's evidence
+// is the record's /verify address and hash. /verify checks the signature and the revocation status; the credential
+// downloads as JSON and baked into the badge (PNG and SVG). No key on the server: the record alone, as before.
+// Revoking (revoke: a manager or the owner of the course's project, or an admin of its team) marks the record and
+// flips the credential's bit in its status list; a revoked certificate is never issued again on its own.
+//
 // No Meteor here: the store takes a MongoDB driver collection (server/learn/meteor.js gives it the real one).
 import { randomBytes } from 'node:crypto'
 import { chainOf, recordHash, verifyRecords, GENESIS } from '../attestations/core.mjs'
 import { authorNameOf } from '../common/slate-authors.mjs'
 import { deriveProgress, passMarkOf, percentOf } from '../../imports/api/common/learn/course-model.mjs'
 import { LearnError } from './keys.mjs'
-import { badgeColor, linkedInAddUrl } from './certificate-render.mjs'
+import { badgeColor, badgeSvg, linkedInAddUrl } from './certificate-render.mjs'
+import { signerOf } from '../credentials/core.mjs'
 
 export const CERTIFICATE_VERSION = 1
 export const CERTIFICATE_ID = /^[A-Za-z0-9]{17,40}$/
@@ -67,6 +76,13 @@ export function createCertificateStore({ collection }) {
       }
     },
     byId: (id) => collection.findOne({ _id: id }),
+    /** The signed credential issued for a certificate: { id, url } (outside the record's hash). */
+    setCredential: (id, credential) => collection.updateOne({ _id: id }, { $set: { credential } }),
+    /** Marks a certificate revoked (outside the record's hash); false when it already was. */
+    async revoke(id, fields) {
+      const result = await collection.updateOne({ _id: id, revokedAt: { $exists: false } }, { $set: fields })
+      return Boolean(result?.modifiedCount)
+    },
     byIssueKey: (issueKey) => collection.findOne({ issueKey }),
     last: (chainId) => collection.findOne({ chainId }, { sort: { seq: -1 } }),
     all: (chainId) => collection.find({ chainId }, { sort: { seq: 1 } }).toArray(),
@@ -99,6 +115,50 @@ export function lastIssuedFrom(auditEvents, { cloud }) {
 }
 
 const iso = (value) => (value ? new Date(value).toISOString() : null)
+export const CREDENTIAL_REF = (certificateId) => `learn-certificate:${certificateId}`
+const pickEmail = (user) => {
+  const emails = Array.isArray(user?.emails) ? user.emails.filter((entry) => typeof entry?.address === 'string') : []
+  return (emails.find((entry) => entry.verified) || emails[0])?.address || null
+}
+
+/**
+ * What issueCredential (server/credentials/core.mjs) signs for a certificate record: the achievement (the course's
+ * badge, its criteria, the badge art, the course version and content hash), the learner (their email address, salted
+ * and hashed in the credential, a DID when their account has one, and the name /verify shows) and the record as
+ * evidence. Pure.
+ */
+export function credentialInput(row, user, { verifyUrl, description = null }) {
+  const art = badgeSvg({ name: row.badge?.name || row.course.title, color: row.badge?.color, issuer: row.issuer })
+  const email = pickEmail(user)
+  const did = typeof user?.profile?.did === 'string' && /^did:[a-z0-9]+:\S+$/.test(user.profile.did) ? user.profile.did : null
+  const score = row.score?.max ? ` Score ${row.score.score} of ${row.score.max} (${row.score.percent}%).` : ''
+  return {
+    achievement: {
+      id: `urn:slatebox:course:${row.course.projectId}`,
+      achievementType: 'CertificateOfCompletion',
+      name: row.badge?.name || row.course.title,
+      description: String(description || `Finished the course "${row.course.title}" (version ${row.course.version}) and passed its knowledge checks.`).slice(0, 600),
+      criteria: { narrative: row.badge?.criteria || 'Finished every required step of the course and passed its knowledge checks.' },
+      image: { id: `data:image/svg+xml;base64,${Buffer.from(art, 'utf8').toString('base64')}`, caption: `Badge: ${row.badge?.name || row.course.title}` },
+      version: String(row.course.version ?? 0),
+      otherIdentifier: [
+        { identifier: row.course.projectId, identifierType: 'systemId' },
+        ...(row.course.contentHash ? [{ identifier: `sha256:${row.course.contentHash}`, identifierType: 'ext:CourseContentHash' }] : []),
+      ],
+      tag: [row.course.title],
+    },
+    recipient: { ...(email && { email }), ...(did && { id: did }), ...(row.learner?.name && { name: row.learner.name }) },
+    evidence: [{
+      id: verifyUrl,
+      name: `Certificate record: ${row.course.title}`,
+      genre: 'Course certificate record',
+      narrative: `Certificate ${row._id}, place ${row.seq} in the course's chain of certificates. Record SHA-256 ${row.entryHash}; chain ${row.chain}.${score}`,
+    }],
+    issuedOn: row.issuedAt,
+    ...(row.expiresAt && { expires: row.expiresAt }),
+    ref: CREDENTIAL_REF(row._id),
+  }
+}
 
 /**
  * deps:
@@ -111,7 +171,7 @@ const iso = (value) => (value ? new Date(value).toISOString() : null)
  *   teamName(orgId) → the team's name, the issuer of a team's course ('Slatebox' otherwise)
  *   newId() now() origin()
  */
-export function createCertificates({ store, users, attempts, record = async () => null, lastIssued = null, recertFor = async () => null, teamName = async () => '', newId = () => randomBytes(18).toString('base64').replace(/[^A-Za-z0-9]/g, '').slice(0, 24).padEnd(24, 'x'), now = () => Date.now(), origin = () => '' }) {
+export function createCertificates({ store, users, attempts, record = async () => null, lastIssued = null, recertFor = async () => null, teamName = async () => '', newId = () => randomBytes(18).toString('base64').replace(/[^A-Za-z0-9]/g, '').slice(0, 24).padEnd(24, 'x'), now = () => Date.now(), origin = () => '', credentials = null, linkedInOrganizationId = () => null, canRevoke = async () => false, log = (message, detail) => console.error(message, detail) }) { // eslint-disable-line no-console
   if (!store || !users || !attempts) throw new Error('createCertificates needs store, users and attempts')
   const verifyUrl = (id) => (origin() ? new URL(`/verify/${id}`, origin()).href : `/verify/${id}`)
 
@@ -140,9 +200,46 @@ export function createCertificates({ store, users, attempts, record = async () =
       verifyUrl: verifyUrl(row._id),
       badgeUrls: { svg: verifyUrl(row._id) + '/badge.svg', png: verifyUrl(row._id) + '/badge.png' },
       ...(chain && { chainOk: chain.ok }),
+      revoked: Boolean(row.revokedAt),
+      revokedAt: iso(row.revokedAt),
+      credential: row.credential?.id
+        ? { id: row.credential.id, url: row.credential.url, json: verifyUrl(row._id) + '/credential.json', png: verifyUrl(row._id) + '/credential.png', svg: verifyUrl(row._id) + '/credential.svg' }
+        : null,
     }
-    out.linkedInUrl = linkedInAddUrl(out)
+    // Slatebox's own LinkedIn page names the issuer of a Slatebox course; a team's course names the team.
+    const organizationId = out.issuer === 'Slatebox' ? linkedInOrganizationId() : null
+    out.linkedInUrl = linkedInAddUrl(out, { organizationId })
     return out
+  }
+
+  /** The signed credential for a record, issued now when it has none (once: by its ref). Never fails the caller. */
+  async function attachCredential(row, user) {
+    if (!row || !credentials?.ready?.() || row.credential?.id || row.revokedAt) return row?.credential ?? null
+    try {
+      const ref = CREDENTIAL_REF(row._id)
+      let found = (await credentials.findByRef(ref)).find((entry) => !entry.revokedAt)
+      if (!found) {
+        const issued = await credentials.issueCredential(credentialInput(row, user, { verifyUrl: verifyUrl(row._id), description: row.course.summary }))
+        found = { id: issued.id, url: issued.url }
+      }
+      const link = { id: found.id, url: found.url }
+      await store.setCredential(row._id, link)
+      row.credential = link
+      return link
+    } catch (error) {
+      log('[learn] signed credential', error?.message)
+      return null
+    }
+  }
+
+  /** What /verify says of a record's signed credential: checked against the issuer's published keys and status list. */
+  async function credentialCheck(row) {
+    if (!row.credential?.id || !credentials) return null
+    const json = await credentials.getCredential(row.credential.id)
+    if (!json) return { ok: false, revoked: null, signedBy: null, issuer: null, key: null, problems: [{ code: 'not_found', message: 'The signed credential is missing.' }] }
+    const check = await credentials.verifyCredential(json)
+    const issuerId = typeof json.issuer === 'string' ? json.issuer : json.issuer?.id
+    return { ok: check.ok, revoked: check.revoked ?? null, signedBy: signerOf(issuerId), issuer: issuerId ?? null, key: check.key?.id ?? null, problems: check.problems }
   }
 
   async function chainFor(row) {
@@ -156,15 +253,24 @@ export function createCertificates({ store, users, attempts, record = async () =
    * → { certificate (view), issued: true|false } or { refused: code, message, certificate? } (nothing to issue; the
    * lapsing or lapsed one they hold, when they hold one).
    */
-  async function certify({ drive, course, learner, steps = {} }) {
+  async function certify({ drive, course, learner, steps = {}, via = 'app' }) {
     if (!learner?.userId) return { refused: 'registration_required', message: 'Create an account to earn the certificate. Your progress comes with you.' }
-    const user = await users.findOne({ _id: learner.userId }, { projection: { _id: 1, isAnonymous: 1, profile: 1 } })
+    // an agent's request never earns a certificate, not even for the person it acts for (Learn rule)
+    if (via !== 'app') return { refused: 'agent_attempt', message: 'An agent cannot earn a certificate for you. Finish the course yourself in Slatebox to earn it.' }
+    const user = await users.findOne({ _id: learner.userId }, { projection: { _id: 1, isAnonymous: 1, profile: 1, emails: 1 } })
     if (!user || user.isAnonymous) return { refused: 'registration_required', message: 'Create an account to earn the certificate. Your progress comes with you.' }
     if (!course?.path?.length || !deriveProgress(course, steps).complete) return { refused: 'not_complete', message: 'Finish every required step first.' }
     const latest = await store.latestFor(drive._id, user._id)
+    if (latest?.revokedAt) return { refused: 'revoked', message: 'Your certificate for this course was revoked. Ask the course\'s managers about it.', certificate: view(latest), issued: false }
+    // a step an agent marked seen for the learner is not theirs: they open it themselves to count it
+    const byAgent = (course.path || []).find((step) => step.required !== false && steps?.[step.stepId]?.via === 'agent')
+    if (byAgent) return { refused: 'agent_attempt', message: `"${byAgent.title || 'A step'}" was marked done by an agent. Open it yourself to earn the certificate.`, stepId: byAgent.stepId }
     const lapses = latest?.expiresAt ? new Date(latest.expiresAt).getTime() : null
     // one in force: that one (and a lapsing one only once its renewal window opened)
-    if (latest && (lapses === null || now() < lapses - RENEW_DAYS * DAY)) return { certificate: view(latest), issued: false }
+    if (latest && (lapses === null || now() < lapses - RENEW_DAYS * DAY)) {
+      await attachCredential(latest, user)
+      return { certificate: view(latest), issued: false }
+    }
     const since = latest ? lapses - RENEW_DAYS * DAY : 0
     // nothing new to issue: the one the learner holds (lapsing or lapsed) is still theirs to see
     const refuse = (refusal) => (latest ? { ...refusal, certificate: view(latest), issued: false } : refusal)
@@ -225,7 +331,11 @@ export function createCertificates({ store, users, attempts, record = async () =
       row.entryHash = recordHash(row)
       row.chain = chainOf(row.previous, row.entryHash)
       const kept = await store.insert(row)
-      if (kept === 'issued') return { certificate: view(await store.byIssueKey(issueKey)), issued: false }
+      if (kept === 'issued') {
+        const made = await store.byIssueKey(issueKey)
+        await attachCredential(made, user)
+        return { certificate: view(made), issued: false }
+      }
       if (kept === 'seq') continue
       await record({
         action: 'learn.credential_issued',
@@ -233,6 +343,7 @@ export function createCertificates({ store, users, attempts, record = async () =
         ...(drive.orgId && { orgId: drive.orgId }),
         details: { certificateId: row._id, projectId: drive._id, seq: row.seq, chain: row.chain, revision: row.course.version, count: row.score.percent, ...(latest && { mode: 'renewed' }) },
       })
+      await attachCredential(row, user)
       return { certificate: view(row), issued: true }
     }
     throw new LearnError(409, 'busy', 'Several certificates were issued for this course at the same moment. Try again.')
@@ -244,19 +355,59 @@ export function createCertificates({ store, users, attempts, record = async () =
     chainFor,
     verifyUrl,
 
-    /** A certificate by its id, as anyone reads it (with its chain checked), or null. */
+    /** A certificate by its id, as anyone with its address reads it (with its chain and its signed credential checked), or null. */
     async publicRecord(id) {
       if (!CERTIFICATE_ID.test(String(id || ''))) return null
       const row = await store.byId(id)
       if (!row || row.kind !== 'certificate') return null
-      return view(row, await chainFor(row))
+      return { ...view(row, await chainFor(row)), credentialCheck: await credentialCheck(row) }
+    },
+
+    /** A certificate's signed credential (the JSON), with its record, for the downloads on /verify; null when it has none. */
+    async credentialFor(id) {
+      if (!CERTIFICATE_ID.test(String(id || '')) || !credentials) return null
+      const row = await store.byId(id)
+      if (!row || row.kind !== 'certificate' || !row.credential?.id) return null
+      const credential = await credentials.getCredential(row.credential.id)
+      return credential ? { record: view(row), credential } : null
     },
 
     /** learn.getCertificate: anyone with its id; mine says it is the caller's own. */
     async get(principal, { certificateId }) {
       const row = CERTIFICATE_ID.test(String(certificateId || '')) ? await store.byId(certificateId) : null
       if (!row) throw new LearnError(404, 'not_found', 'There is no certificate with this id.')
-      return { certificate: { ...view(row, await chainFor(row)), mine: Boolean(principal?.userId) && row.learner?.userId === principal.userId } }
+      const mine = Boolean(principal?.userId) && row.learner?.userId === principal.userId
+      // the learner reading their own: its signed credential is issued now if signing was off when they earned it
+      if (mine && principal.kind !== 'guest' && !row.credential?.id && !row.revokedAt) {
+        const user = await users.findOne({ _id: row.learner.userId }, { projection: { _id: 1, isAnonymous: 1, profile: 1, emails: 1 } })
+        if (user && !user.isAnonymous) await attachCredential(row, user)
+      }
+      const json = row.credential?.id && credentials ? await credentials.getCredential(row.credential.id) : null
+      return { certificate: { ...view(row, await chainFor(row)), mine, credentialCheck: await credentialCheck(row), ...(json && { credentialJson: json }) } }
+    },
+
+    /**
+     * learn.revokeCertificate: a manager or the owner of the course's project, or an admin of its team, revokes a
+     * certificate. The record is marked (outside its hash, so the chain still checks) and its signed credential's bit
+     * is set in the status list: /verify and every verifier then say revoked. Once: revoking again changes nothing.
+     */
+    async revoke(principal, { certificateId, reason = null }) {
+      if (!principal?.userId || principal.kind === 'guest') throw new LearnError(401, 'unauthorized', 'Sign in to revoke a certificate.')
+      const row = CERTIFICATE_ID.test(String(certificateId || '')) ? await store.byId(certificateId) : null
+      if (!row || row.kind !== 'certificate') throw new LearnError(404, 'not_found', 'There is no certificate with this id.')
+      if (!(await canRevoke(principal, row))) throw new LearnError(403, 'forbidden', 'Only a manager or the owner of the course\'s project, or an admin of its team, can revoke its certificates.')
+      const why = typeof reason === 'string' && reason.trim() ? reason.trim().slice(0, 500) : null
+      const changed = await store.revoke(row._id, { revokedAt: new Date(now()), revokedBy: principal.userId, ...(why && { revocationReason: why }) })
+      if (row.credential?.id && credentials?.ready?.()) await credentials.revokeCredential(row.credential.id, { reason: why })
+      if (changed) {
+        await record({
+          action: 'learn.credential_revoked',
+          target: { type: 'project', id: row.course.projectId, name: row.course.title },
+          ...(row.orgId && { orgId: row.orgId }),
+          details: { certificateId: row._id, projectId: row.course.projectId, seq: row.seq },
+        })
+      }
+      return { certificate: view(await store.byId(row._id)), already: !changed }
     },
 
     /** learn.certificates: the caller's own certificates, newest first (one course's with projectId). */

@@ -69,6 +69,7 @@ code { font: .9em ui-monospace, monospace; }
 .badge { display: inline-block; padding: .1rem .55rem; border-radius: 999px; font-size: .85rem; font-weight: 600; }
 .good { background: #e3f4e8; color: #19692c; }
 .warn { background: #fdf0d5; color: #7a4b00; }
+.bad { background: #fbe4e2; color: #b3261e; }
 #drop { border: 2px dashed color-mix(in srgb, currentColor 30%, transparent); border-radius: 12px; padding: 1.5rem; text-align: center; }
 #drop.over { border-color: #1f6feb; }
 .result { margin-top: 1rem; font-weight: 600; }
@@ -147,9 +148,24 @@ if (copy) copy.addEventListener('click', () => {
 `
 const dateOnly = (iso) => new Date(iso).toLocaleDateString('en-US', { dateStyle: 'long', timeZone: 'UTC' })
 
+/**
+ * What the page says of the certificate's signed credential (certificates.mjs credentialCheck): verified and by whom,
+ * revoked, or why it failed. → { cls, text } or null (no signed credential).
+ */
+export function credentialStatus(record) {
+  const check = record.credentialCheck
+  if (record.revoked || check?.revoked) return { cls: 'bad', text: `Revoked${record.revokedAt ? ` on ${dateOnly(record.revokedAt)}` : ''} · the issuer withdrew this certificate` }
+  if (!check) return null
+  if (check.ok) return { cls: 'good', text: `Verified · signed by ${check.signedBy}` }
+  const why = (check.problems || []).map((p) => p.message).filter(Boolean).join(' ')
+  return { cls: 'bad', text: `Not verified · ${why || 'the signature does not check out'}` }
+}
+
 /** A certificate's page. badge: the badge SVG markup (certificate-render.mjs badgeSvg), drawn inline. */
 export function certificatePage(record, { nonce, appName = 'Slatebox', badge = '' } = {}) {
   const lapsed = record.expired === true
+  const status = credentialStatus(record)
+  const signed = record.credential && record.credentialCheck
   const chain = record.chainOk === false
     ? '<span class="badge warn">The chain of certificates for this course does not check out</span>'
     : '<span class="badge good">Unbroken</span>'
@@ -160,6 +176,8 @@ export function certificatePage(record, { nonce, appName = 'Slatebox', badge = '
       : `Valid until ${esc(dateOnly(record.expiresAt))}`
   const score = record.score?.max ? `${esc(record.score.score)} of ${esc(record.score.max)} (${esc(record.score.percent)}%)` : 'No knowledge checks in this course'
   const rows = [
+    status && ['Signature', `<span id="vc-status" class="badge ${status.cls}">${esc(status.text)}</span>`],
+    signed && ['Credential', `Open Badges 3.0 (W3C Verifiable Credential), issuer <code>${esc(record.credentialCheck.issuer)}</code>${record.credentialCheck.key ? `, key <code>${esc(record.credentialCheck.key.split('#').pop())}</code>` : ''}`],
     ['Earned by', esc(record.learner?.name)],
     ['Course', `${esc(record.course?.title)}, version ${esc(record.course?.version)}`],
     ['Badge', esc(record.badge?.name)],
@@ -172,11 +190,14 @@ export function certificatePage(record, { nonce, appName = 'Slatebox', badge = '
     ['Chain', chain],
   ].filter(Boolean)
   const links = [
-    `<a href="${esc(record.badgeUrls?.svg)}" download>Download the badge (SVG)</a>`,
-    `<a href="${esc(record.badgeUrls?.png)}" download>Download the badge (PNG)</a>`,
-    `<a href="${esc(record.linkedInUrl)}" rel="noopener noreferrer">Add to LinkedIn</a>`,
+    signed && `<a href="${esc(record.credential.json)}" download>Download the credential (JSON)</a>`,
+    signed && `<a href="${esc(record.credential.png)}" download>Badge with credential (PNG)</a>`,
+    signed && `<a href="${esc(record.credential.svg)}" download>Badge with credential (SVG)</a>`,
+    !signed && `<a href="${esc(record.badgeUrls?.svg)}" download>Download the badge (SVG)</a>`,
+    !signed && `<a href="${esc(record.badgeUrls?.png)}" download>Download the badge (PNG)</a>`,
+    !record.revoked && `<a id="linkedin" href="${esc(record.linkedInUrl)}" rel="noopener noreferrer">Add to LinkedIn</a>`,
     `<a href="${esc(record.verifyUrl)}.json">The record as JSON</a>`,
-  ]
+  ].filter(Boolean)
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -194,10 +215,11 @@ export function certificatePage(record, { nonce, appName = 'Slatebox', badge = '
 <main>
 <div class="seal">${badge}</div>
 <h1>${esc(record.learner?.name)} earned ${esc(record.badge?.name || record.course?.title)}</h1>
-<p class="lead">${lapsed ? 'This certificate has lapsed: the course must be taken again to renew it.' : `A certificate for finishing a course in ${esc(appName)}.`} Anyone with this address can check it.</p>
+<p class="lead">${record.revoked ? 'This certificate was revoked by its issuer.' : lapsed ? 'This certificate has lapsed: the course must be taken again to renew it.' : `A certificate for finishing a course in ${esc(appName)}.`} Anyone with this address can check it.</p>
 <dl>${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>
 <div class="actions"><button id="share" type="button">Copy the address</button>${links.join('')}<span id="shared" class="small" role="status" aria-live="polite"></span></div>
 <p class="small">The record's hash covers who earned it, the course version and its content, the score and the dates. Each certificate for this course is chained to the one before it, and the course team's activity log keeps an entry for each, so a changed or removed certificate shows here.</p>
+${signed ? `<p class="small">The signed credential is checked on this server against the issuer's published key (<code>${esc(record.credentialCheck.issuer)}</code>, its DID document) and its revocation list. Any Open Badges 3.0 verifier can check the downloaded file, or the badge with the credential baked in, the same way.</p>` : ''}
 </main>
 <script nonce="${esc(nonce)}" data-cfasync="false">${CERT_SCRIPT}</script>
 </body>

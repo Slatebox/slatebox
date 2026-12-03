@@ -1,0 +1,107 @@
+{
+  "description": "An Open Badges 3.0 credential issued by Slatebox Learn code (scripts/learn-test-world.mjs) with a throwaway key; its private half was never written. Check it with the public key alone.",
+  "did": "did:web:slatebox.test",
+  "keyId": "key-vector",
+  "publicKeyMultibase": "z6MkheeRdxDx6pnHJmq3BDPrFxbq8mqSTpt4gA2AQMpDtPCf",
+  "recipientEmail": "hal@example.com",
+  "credential": {
+    "@context": [
+      "https://www.w3.org/ns/credentials/v2",
+      "https://purl.imsglobal.org/spec/ob/v3p0/context-3.0.3.json"
+    ],
+    "id": "https://app.example/credentials/vc00000001",
+    "type": [
+      "VerifiableCredential",
+      "OpenBadgeCredential"
+    ],
+    "name": "AI history",
+    "issuer": {
+      "id": "did:web:slatebox.test",
+      "type": [
+        "Profile"
+      ],
+      "name": "Slatebox",
+      "url": "https://slatebox.test"
+    },
+    "validFrom": "2026-12-03T10:00:21Z",
+    "credentialSubject": {
+      "type": [
+        "AchievementSubject"
+      ],
+      "identifier": [
+        {
+          "type": "IdentityObject",
+          "identityHash": "sha256$38b70e9c359997247033b6c2dc97f9b342c95a46ab4421d8dd90a235cc58ab98",
+          "identityType": "emailAddress",
+          "hashed": true,
+          "salt": "48526d709d21a1f3d3b59e2c"
+        },
+        {
+          "type": "IdentityObject",
+          "identityHash": "Hal",
+          "identityType": "name",
+          "hashed": false
+        }
+      ],
+      "achievement": {
+        "id": "urn:slatebox:course:p1",
+        "type": [
+          "Achievement"
+        ],
+        "name": "AI history",
+        "description": "Finished the course \"AI 2010-2026\" (version 1) and passed its knowledge checks.",
+        "criteria": {
+          "narrative": "Finish every step and pass each knowledge check."
+        },
+        "achievementType": "CertificateOfCompletion",
+        "image": {
+          "id": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI0MDAiIGhlaWdodD0iNDAwIiB2aWV3Qm94PSIwIDAgNDAwIDQwMCIgcm9sZT0iaW1nIiBhcmlhLWxhYmVsPSJCYWRnZTogQUkgaGlzdG9yeSI+PGNpcmNsZSBjeD0iMjAwIiBjeT0iMjAwIiByPSIxOTAiIGZpbGw9IiM3YzNhZWQiLz48Y2lyY2xlIGN4PSIyMDAiIGN5PSIyMDAiIHI9IjE3MiIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjZmZmZmZmIiBzdHJva2Utb3BhY2l0eT0iMC41NSIgc3Ryb2tlLXdpZHRoPSI0IiBzdHJva2UtZGFzaGFycmF5PSI2IDgiLz48cGF0aCBkPSJNMTcwIDk4IGwyMCAyMCBsNDIgLTQyIiBmaWxsPSJub25lIiBzdHJva2U9IiNmZmZmZmYiIHN0cm9rZS13aWR0aD0iMTIiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIvPjx0ZXh0IHg9IjIwMCIgeT0iMjAwIiB0ZXh0LWFuY2hvcj0ibWlkZGxlIiBmb250LWZhbWlseT0iSGVsdmV0aWNhLCBBcmlhbCwgc2Fucy1zZXJpZiIgZm9udC1zaXplPSIyOCIgZm9udC13ZWlnaHQ9IjcwMCIgZmlsbD0iI2ZmZmZmZiI+QUkgaGlzdG9yeTwvdGV4dD48dGV4dCB4PSIyMDAiIHk9IjMxOCIgdGV4dC1hbmNob3I9Im1pZGRsZSIgZm9udC1mYW1pbHk9IkhlbHZldGljYSwgQXJpYWwsIHNhbnMtc2VyaWYiIGZvbnQtc2l6ZT0iMTgiIGZpbGw9IiNmZmZmZmYiIGZpbGwtb3BhY2l0eT0iMC44NSI+VGVhbSBPbmU8L3RleHQ+PC9zdmc+",
+          "type": "Image",
+          "caption": "Badge: AI history"
+        },
+        "tag": [
+          "AI 2010-2026"
+        ],
+        "version": "1",
+        "otherIdentifier": [
+          {
+            "type": "IdentifierEntry",
+            "identifier": "p1",
+            "identifierType": "systemId"
+          },
+          {
+            "type": "IdentifierEntry",
+            "identifier": "sha256:3de4cfa976c30d43d73eb3e3133e57f01d90c82f3b6ad88ca2f189dc55f87ff7",
+            "identifierType": "ext:CourseContentHash"
+          }
+        ]
+      }
+    },
+    "evidence": [
+      {
+        "id": "https://app.example/verify/cert00000000000000000001",
+        "type": [
+          "Evidence"
+        ],
+        "name": "Certificate record: AI 2010-2026",
+        "narrative": "Certificate cert00000000000000000001, place 1 in the course's chain of certificates. Record SHA-256 771e41f0672e9fa89f6de13c0cf02d0d56d2a48bffd6db982b2a730705a77b36; chain c4fcd849470f844bd977f1dd1248259a84df7fbbe052a9b40feff6247850b576. Score 2 of 2 (100%).",
+        "genre": "Course certificate record"
+      }
+    ],
+    "credentialStatus": {
+      "id": "https://app.example/credentials/status/list0002#25134",
+      "type": "BitstringStatusListEntry",
+      "statusPurpose": "revocation",
+      "statusListIndex": "25134",
+      "statusListCredential": "https://app.example/credentials/status/list0002"
+    },
+    "proof": {
+      "type": "DataIntegrityProof",
+      "created": "2026-12-03T10:00:21Z",
+      "verificationMethod": "did:web:slatebox.test#key-vector",
+      "cryptosuite": "eddsa-rdfc-2022",
+      "proofPurpose": "assertionMethod",
+      "proofValue": "z51xqsEsBJrD8LTMxLNZZYGgVuKshjuWvoXNU6Ny2nAXB96jsXFkQeAXoKKuowFaMoQH7t41Tti9hZdGbqwQ5C8FB"
+    }
+  }
+}

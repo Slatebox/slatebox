@@ -53,7 +53,8 @@ Every surface (the app, `/api/v1`, exec scripts, MCP tools and the CLI) calls th
 | `learn.mine` | `list_my_learning` | the learner |
 | `trail.get` | `get_slate_trail` | anyone who can open the slate |
 | `trail.setParent` | `set_slate_parent` | an editor of the slate || `learn.certificates` | `list_certificates` | the learner: their own certificates |
-| `learn.getCertificate` | `get_certificate` | anyone with the certificate's id |
+| `learn.getCertificate` | `get_certificate` | anyone with the certificate's id (with its signed credential and its check) |
+| `learn.revokeCertificate` | `revoke_certificate` | a manager or the owner of the project, or an admin of its team |
 | `learn.assign` | `assign_course` | a manager |
 | `learn.unassign` | `unassign_course` | a manager |
 | `learn.report` | `course_report` | a manager or the owner |
@@ -85,6 +86,31 @@ Anyone with a certificate's address checks it:
   the badge to download;
 - `/verify/<id>.json`: the record;
 - `/verify/<id>/badge.svg` and `/verify/<id>/badge.png`: the badge.
+
+Each certificate is also an **Open Badges 3.0 credential** (a W3C Verifiable Credential, Data Model 2.0, type
+`OpenBadgeCredential`), signed when it is issued by the server's issuer key with an `eddsa-rdfc-2022` Data Integrity
+proof (Cloud: `did:web:slatebox.com`; see `docs/credentials-signing.md`). Its achievement is the course's badge: name,
+description, criteria, the badge art (an SVG `data:` image), the course `version` and its `contentHash`
+(`otherIdentifier`, `ext:CourseContentHash`). The learner is named by a salted hash of their email address
+(`sha256$` + SHA-256 of address + salt, as OB 3.0 recommends), a DID when their account has one, and the name `/verify`
+shows. The record and the credential point at each other: the record keeps the credential's id (outside its hash), and
+the credential's evidence is the record's `/verify` address, hash and place in the chain. An agent's request never
+earns one: not a check an agent took, and not a step an agent marked seen (the learner opens it themselves to count it).
+
+- `/verify/<id>` checks the credential against the issuer's published key and its revocation list and shows
+  **Verified · signed by slatebox.com**, **Revoked**, or why it failed;
+- `/verify/<id>/credential.json`: the signed credential;
+- `/verify/<id>/credential.png` and `credential.svg`: the badge with the credential baked in (OB 3.0 baking: a PNG
+  `iTXt` chunk `openbadgecredential`, an SVG `<openbadges:credential>` element);
+- Add to LinkedIn fills in LinkedIn's add-to-profile link (`organizationId` 10812745, Slatebox's page, for a Slatebox
+  course on Cloud; a team's course names the team), with the name, issue date, `certUrl` (`/verify/<id>`) and `certId`.
+  A plain link: nothing is sent to LinkedIn.
+
+A manager or the owner of the course's project, or an admin of its team, revokes a certificate (`learn.revokeCertificate`,
+Revoke in the Learners table). The record is marked (its hash and the chain stay as they were), the credential's bit is
+set in its Bitstring Status List, the team's log keeps `learn.credential_revoked`, and the learner does not earn it again
+on their own. With no signing key on the server a certificate is the record alone;
+the learner gets its credential the next time they read their certificate once signing is on.
 
 A certificate never shows the learner's account id or email address. Certificates stay when a project or an account is
 deleted, because each is chained to the course's others.

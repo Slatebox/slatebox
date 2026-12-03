@@ -1,0 +1,301 @@
+// Learn certificates as Open Badges 3.0 credentials (W3C VC Data Model 2.0, type OpenBadgeCredential): completing a
+// course issues one, signed by the issuer's key (eddsa-rdfc-2022), linked both ways with the course's hash-chain
+// record; /verify checks it (verified, tampered, revoked) and offers the JSON and the badge with it baked in; LinkedIn's
+// add-to-profile link is filled in; an agent never earns one; and an issued credential validates against the 1EdTech
+// OB 3.0 JSON schema (vendored in scripts/fixtures/ob3, the JSON-LD adaptation of
+// ob_v3p0_achievementcredential_schema.json), as does the test vector. Offline: the test key is made here.
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { createHash } from 'node:crypto'
+import { readFileSync } from 'node:fs'
+import Ajv2019 from 'ajv/dist/2019.js'
+import addFormats from 'ajv-formats'
+import { routesFor, TEST_ISSUER, TEST_KEY, world } from './learn-test-world.mjs'
+import { linkedInAddUrl, SLATEBOX_LINKEDIN_ORGANIZATION_ID } from '../web/app/server/learn/certificate-render.mjs'
+import { CREDENTIAL_REF } from '../web/app/server/learn/certificates.mjs'
+import { checkProof, OB_V3, VC_V2 } from '../web/app/server/credentials/proofs.mjs'
+import { signerOf } from '../web/app/server/credentials/core.mjs'
+import { bakePng, bakeSvg, crc32, unbakePng, unbakeSvg } from '../web/app/server/credentials/bake.mjs'
+import { recordHash, verifyRecords } from '../web/app/server/attestations/core.mjs'
+
+const fixture = (name) => JSON.parse(readFileSync(new URL(`./fixtures/ob3/${name}`, import.meta.url), 'utf8'))
+const ajv = new Ajv2019({ strict: false, allErrors: true })
+addFormats(ajv)
+const validateOb3 = ajv.compile(fixture('ob_v3p0_achievementcredential_schema.json'))
+const schemaErrors = (credential) => (validateOb3(credential) ? [] : validateOb3.errors.map((e) => `${e.instancePath} ${e.message}`))
+// A 1x1 PNG (the route's renderer is faked in the tests).
+const PNG_1X1 = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64')
+
+async function certified({ signing = true } = {}) {
+  const t = await world({ signing })
+  await t.run(t.person('ana'), 'projects.share', { projectId: t.projectId, userId: 'hal', role: 'viewer' })
+  await t.read(t.person('hal'))
+  const after = await t.submit(t.person('hal'), 2)
+  assert.equal(after.credential.issuedNow, true)
+  return { t, id: after.credential.certificateId }
+}
+
+test('issue -> verify: completing a course issues a signed OB 3.0 credential, linked with its hash-chain record', async () => {
+  const { t, id } = await certified()
+  const [row] = t.certCollection.docs()
+  // the record keeps its hash chain, unchanged by the link to the credential (outside its hash)
+  assert.equal(row.entryHash, recordHash(row))
+  assert.equal(verifyRecords([row], { now: t.clock.now(), logged: null }).ok, true)
+  assert.match(row.credential.id, /^vc\d{8}$/)
+  assert.equal(row.credential.url, `https://app.example/credentials/${row.credential.id}`)
+  // the credential, as get_certificate (MCP) returns it
+  const { certificate } = await t.run(t.person('hal'), 'learn.getCertificate', { certificateId: id })
+  const vc = certificate.credentialJson
+  assert.deepEqual(vc['@context'], [VC_V2, OB_V3])
+  assert.deepEqual(vc.type, ['VerifiableCredential', 'OpenBadgeCredential'])
+  assert.equal(vc.issuer.id, TEST_ISSUER.did)
+  assert.deepEqual([vc.proof.type, vc.proof.cryptosuite, vc.proof.proofPurpose, vc.proof.verificationMethod], ['DataIntegrityProof', 'eddsa-rdfc-2022', 'assertionMethod', `${TEST_ISSUER.did}#key-test`])
+  assert.equal(vc.validFrom, certificate.issuedAt.replace(/\.\d{3}Z$/, 'Z'))
+  const { achievement } = vc.credentialSubject
+  assert.deepEqual([achievement.id, achievement.name, achievement.achievementType, achievement.version], [`urn:slatebox:course:${t.projectId}`, 'AI history', 'CertificateOfCompletion', '1'])
+  assert.match(achievement.description, /AI 2010-2026/)
+  assert.ok(achievement.criteria.narrative)
+  assert.match(achievement.image.id, /^data:image\/svg\+xml;base64,/)
+  assert.ok(Buffer.from(achievement.image.id.split(',')[1], 'base64').toString().includes('#7c3aed'), 'the course badge art')
+  assert.deepEqual(achievement.otherIdentifier.map((e) => e.identifierType), ['systemId', 'ext:CourseContentHash'])
+  assert.equal(achievement.otherIdentifier[1].identifier, `sha256:${certificate.course.contentHash}`)
+  // the learner: a salted hash of their email address (never the address), and their name as /verify shows it
+  const email = vc.credentialSubject.identifier.find((e) => e.identityType === 'emailAddress')
+  assert.deepEqual([email.hashed, email.type], [true, 'IdentityObject'])
+  assert.equal(email.identityHash, 'sha256$' + createHash('sha256').update('hal@example.com' + email.salt).digest('hex'))
+  assert.ok(!JSON.stringify(vc).includes('hal@example.com'))
+  assert.equal(vc.credentialSubject.identifier.find((e) => e.identityType === 'name').identityHash, 'Hal')
+  // linked both ways: the credential's evidence is the record's /verify address and hash
+  assert.equal(vc.evidence[0].id, `https://app.example/verify/${id}`)
+  assert.ok(vc.evidence[0].narrative.includes(row.entryHash) && vc.evidence[0].narrative.includes(row.chain))
+  assert.deepEqual((await t.credentials.findByRef(CREDENTIAL_REF(id))).map((c) => c.id), [row.credential.id])
+  // verified against the issuer's published key
+  assert.deepEqual(certificate.credentialCheck, { ok: true, revoked: false, signedBy: 'slatebox.test', issuer: TEST_ISSUER.did, key: `${TEST_ISSUER.did}#key-test`, problems: [] })
+  assert.equal((await checkProof(vc, { did: TEST_ISSUER.did, publicKeys: [TEST_KEY] })).verified, true)
+  // once: reading progress again issues no second credential
+  await t.run(t.person('hal'), 'learn.progress', { projectId: t.projectId })
+  assert.equal((await t.vcCollections.credentials.find({}).toArray()).length, 1)
+
+  // /verify: who, what, when, and "Verified · signed by ..."
+  const call = routesFor(t)
+  const page = await call('/verify/:id', { id })
+  for (const words of ['Verified · signed by slatebox.test', 'Hal earned AI history', 'AI 2010-2026, version 1', 'Open Badges 3.0', 'Download the credential (JSON)', 'Badge with credential (PNG)', 'Badge with credential (SVG)', 'Add to LinkedIn']) assert.ok(page.body.includes(words), words)
+  const json = await call('/verify/:id/credential.:ext', { id, ext: 'json' })
+  assert.deepEqual([json.statusCode, json.kind], [200, 'application/vc+ld+json'])
+  assert.match(json.headers['Content-Disposition'], /^attachment; filename="ai-history-cert\d+\.json"$/)
+  assert.deepEqual(JSON.parse(json.body), vc)
+  // the badge with the credential baked in (OB 3.0 baking): the same credential comes out, and it still verifies
+  const svg = await call('/verify/:id/credential.:ext', { id, ext: 'svg' })
+  assert.equal(svg.kind, 'image/svg+xml')
+  assert.match(svg.body, /^<svg xmlns:openbadges="https:\/\/purl\.imsglobal\.org\/ob\/v3p0"/)
+  assert.deepEqual(JSON.parse(unbakeSvg(svg.body)), vc)
+  const png = await call('/verify/:id/credential.:ext', { id, ext: 'png' })
+  assert.equal(png.kind, 'image/png')
+  const fromPng = JSON.parse(unbakePng(png.body))
+  assert.deepEqual(fromPng, vc)
+  assert.equal((await t.credentials.verifyCredential(fromPng)).ok, true)
+  assert.equal((await call('/verify/:id/credential.:ext', { id, ext: 'gif' })).statusCode, 404)
+  assert.equal((await call('/verify/:id/credential.:ext', { id: 'certnope0000000000000', ext: 'json' })).statusCode, 404)
+  // what anyone reads at /verify/<id>.json says the same
+  const record = await call('/verify/:id.json', { id })
+  assert.deepEqual([record.body.credentialCheck.ok, record.body.credential.json], [true, `https://app.example/verify/${id}/credential.json`])
+  assert.equal(signerOf('did:web:slatebox.com'), 'slatebox.com')
+})
+
+test('a tampered credential fails: a changed achievement, recipient or date, also inside a baked badge', async () => {
+  const { t, id } = await certified()
+  const { certificate } = await t.run(t.person('hal'), 'learn.getCertificate', { certificateId: id })
+  const vc = certificate.credentialJson
+  const tamper = [
+    (c) => { c.credentialSubject.achievement.name = 'Senior AI historian' },
+    (c) => { c.credentialSubject.identifier[1].identityHash = 'Mallory' },
+    (c) => { c.validFrom = '2020-01-01T00:00:00Z' },
+    (c) => { c.credentialSubject.achievement.version = '9' },
+  ]
+  for (const change of tamper) {
+    const copy = structuredClone(vc)
+    change(copy)
+    const check = await t.credentials.verifyCredential(copy)
+    assert.equal(check.ok, false)
+    assert.ok(check.problems.some((p) => p.code === 'signature'), JSON.stringify(check.problems))
+  }
+  // signed by a key the issuer does not publish: refused
+  const stranger = structuredClone(vc)
+  stranger.proof.verificationMethod = `${TEST_ISSUER.did}#key-other`
+  assert.ok((await t.credentials.verifyCredential(stranger)).problems.some((p) => p.code === 'unknown_key'))
+  // inside a baked badge: what comes out is checked like any file
+  const baked = bakeSvg('<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"></svg>', { ...vc, name: 'Changed' })
+  assert.equal((await t.credentials.verifyCredential(unbakeSvg(baked))).ok, false)
+  const bakedPng = bakePng(PNG_1X1, { ...vc, validFrom: '2020-01-01T00:00:00Z' })
+  assert.equal((await t.credentials.verifyCredential(unbakePng(bakedPng))).ok, false)
+})
+
+test('revocation: a course manager revokes; /verify and the credential say revoked; others may not; it is not issued again', async () => {
+  const { t, id } = await certified()
+  const projectId = t.projectId
+  // the learner, and a viewer of the project, may not revoke
+  await assert.rejects(t.run(t.person('hal'), 'learn.revokeCertificate', { certificateId: id }), { status: 403 })
+  await t.run(t.person('ana'), 'projects.share', { projectId, userId: 'eve', role: 'editor' })
+  await assert.rejects(t.run(t.person('eve'), 'learn.revokeCertificate', { certificateId: id }), { status: 403 })
+  await assert.rejects(t.run(t.guest('gina'), 'learn.revokeCertificate', { certificateId: id }))
+  // the owner revokes, with a reason
+  const out = await t.run(t.person('ana'), 'learn.revokeCertificate', { certificateId: id, reason: 'Issued in error.' })
+  assert.deepEqual([out.already, out.certificate.revoked], [false, true])
+  assert.ok(out.certificate.revokedAt)
+  assert.equal((await t.run(t.person('ana'), 'learn.revokeCertificate', { certificateId: id })).already, true)
+  const entry = t.issued.find((e) => e.action === 'learn.credential_revoked')
+  assert.deepEqual([entry.target.id, entry.details.certificateId], [projectId, id])
+  // the credential: its bit in the status list, and the check says revoked
+  const { certificate } = await t.run(t.person('hal'), 'learn.getCertificate', { certificateId: id })
+  assert.deepEqual([certificate.revoked, certificate.credentialCheck.ok, certificate.credentialCheck.revoked], [true, false, true])
+  const vc = certificate.credentialJson
+  const listId = vc.credentialStatus.statusListCredential.split('/').pop()
+  const list = await t.credentials.statusListCredential(listId)
+  assert.equal(await t.credentials.checkStatusList(list, Number(vc.credentialStatus.statusListIndex)), true)
+  // the record's chain still checks: revocation is outside its hash
+  assert.equal(certificate.chainOk, true)
+  // /verify
+  const call = routesFor(t)
+  const page = await call('/verify/:id', { id })
+  assert.ok(page.body.includes('Revoked on'), 'revoked status')
+  assert.ok(page.body.includes('This certificate was revoked by its issuer.'))
+  assert.ok(!page.body.includes('Verified ·'))
+  assert.ok(!page.body.includes('Add to LinkedIn'))
+  // the Learners report says so
+  const report = await t.run(t.person('ana'), 'learn.report', { projectId })
+  assert.equal(report.learners.find((r) => r.userId === 'hal').revoked, true)
+  // completing the course again never issues it again on its own
+  await t.submit(t.person('hal'), 2)
+  const p = await t.run(t.person('hal'), 'learn.progress', { projectId })
+  assert.equal(t.certCollection.docs().length, 1)
+  assert.equal(p.progress.credential?.issuedNow ?? false, false)
+})
+
+test('an agent attempt never issues a certificate or a credential, not even on a one-step course', async () => {
+  // the graded check passed by an agent's token for hal
+  const t = await world()
+  const projectId = t.projectId
+  await t.run(t.person('ana'), 'projects.share', { projectId, userId: 'hal', role: 'viewer' })
+  await t.read(t.person('hal'))
+  const viaAgent = await t.submit(t.token('hal'), 2)
+  assert.equal(viaAgent.credential, null)
+  assert.equal(t.certCollection.docs().length, 0)
+  assert.equal((await t.vcCollections.credentials.find({}).toArray()).length, 0)
+
+  // a one-step course (one lesson, no check): an agent reading it for hal earns nothing
+  const one = await t.run(t.person('ana'), 'projects.create', { name: 'One step' })
+  await t.w.slate('les1', 'ana', one.projectId, { revision: 1 })
+  await t.run(t.person('ana'), 'learn.setCourse', { projectId: one.projectId, course: { title: 'One step', path: [{ stepId: 'only', kind: 'read', slateId: 'les1', title: 'The only lesson' }] } })
+  await t.run(t.person('ana'), 'learn.publishCourse', { projectId: one.projectId })
+  await t.run(t.person('ana'), 'projects.share', { projectId: one.projectId, userId: 'hal', role: 'viewer' })
+  const agent = t.token('hal')
+  await t.run(agent, 'learn.markSeen', { projectId: one.projectId, stepId: 'only', event: 'open' })
+  t.clock.add(21_000)
+  const seen = await t.run(agent, 'learn.markSeen', { projectId: one.projectId, stepId: 'only', event: 'stay' })
+  assert.equal(seen.progress.credential, null)
+  assert.equal((await t.run(agent, 'learn.progress', { projectId: one.projectId })).progress.credential, null)
+  // hal reading progress himself: the step was the agent's, so still nothing
+  assert.equal((await t.run(t.person('hal'), 'learn.progress', { projectId: one.projectId })).progress.credential, null)
+  assert.equal(t.certCollection.docs().length, 0)
+  assert.equal((await t.vcCollections.credentials.find({}).toArray()).length, 0)
+  // hal opens and reads it himself: now he earns it, with its credential
+  await t.run(t.person('hal'), 'learn.markSeen', { projectId: one.projectId, stepId: 'only', event: 'open' })
+  t.clock.add(21_000)
+  const own = await t.run(t.person('hal'), 'learn.markSeen', { projectId: one.projectId, stepId: 'only', event: 'stay' })
+  assert.equal(own.progress.credential.issuedNow, true)
+  assert.equal((await t.vcCollections.credentials.find({}).toArray()).length, 1)
+  // a guest never earns one; certify refuses an agent outright
+  const drive = await t.w.projects.findOne({ _id: one.projectId })
+  const refused = await t.learn.certificates.certify({ drive, course: drive.course, learner: { userId: 'hal', guestId: null, key: 'user:hal' }, steps: {}, via: 'agent' })
+  assert.equal(refused.refused, 'agent_attempt')
+})
+
+test('Add to LinkedIn: the add-to-profile certification link, with Slatebox\'s organizationId, name, date, certUrl and certId', async () => {
+  const { t, id } = await certified()
+  const row = t.certCollection.docs()[0]
+  // a Slatebox course (no team): Slatebox's LinkedIn page
+  const view = t.learn.certificates.view({ ...row, issuer: 'Slatebox' })
+  const url = new URL(view.linkedInUrl)
+  assert.equal(url.origin + url.pathname, 'https://www.linkedin.com/profile/add')
+  assert.deepEqual(Object.fromEntries(url.searchParams), {
+    startTask: 'CERTIFICATION_NAME',
+    name: 'AI history',
+    organizationId: '10812745',
+    issueYear: '2026',
+    issueMonth: '12',
+    certUrl: `https://app.example/verify/${id}`,
+    certId: id,
+  })
+  assert.equal(SLATEBOX_LINKEDIN_ORGANIZATION_ID, '10812745')
+  // a team's course names the team
+  const team = new URL(t.learn.certificates.view(row).linkedInUrl)
+  assert.deepEqual([team.searchParams.get('organizationName'), team.searchParams.get('organizationId')], ['Team One', null])
+  // a lapsing one carries its expiry; a bad organization id is never put in the link
+  const lapsing = new URL(linkedInAddUrl({ ...view, expiresAt: '2027-06-03T00:00:00Z' }, { organizationId: '10812745' }))
+  assert.deepEqual([lapsing.searchParams.get('expirationYear'), lapsing.searchParams.get('expirationMonth')], ['2027', '6'])
+  assert.equal(new URL(linkedInAddUrl(view, { organizationId: '12&x=1' })).searchParams.get('organizationId'), null)
+  // a plain link only: nothing in the certificates code calls LinkedIn
+  const source = readFileSync(new URL('../web/app/server/learn/certificates.mjs', import.meta.url), 'utf8') + readFileSync(new URL('../web/app/server/learn/certificate-render.mjs', import.meta.url), 'utf8')
+  assert.ok(!/fetch\(|https?\.request|api\.linkedin/.test(source))
+})
+
+test('interop: an issued credential validates against the 1EdTech OB 3.0 JSON schema; so does the test vector, which verifies', async () => {
+  const { t, id } = await certified()
+  const { certificate } = await t.run(t.person('hal'), 'learn.getCertificate', { certificateId: id })
+  assert.deepEqual(schemaErrors(certificate.credentialJson), [])
+  // the schema is the 1EdTech one, and it does refuse what is not an OB 3.0 credential
+  assert.equal(validateOb3.schema.$id, 'https://purl.imsglobal.org/spec/ob/v3p0/schema/json/ob_v3p0_achievementcredential_schema.json')
+  const broken = structuredClone(certificate.credentialJson)
+  delete broken.credentialSubject
+  assert.notDeepEqual(schemaErrors(broken), [])
+  // the test vector (scripts/fixtures/ob3/test-vector.json): a credential issued by this code with a throwaway key whose
+  // private half was discarded; anyone checks it with the public key alone
+  const vector = fixture('test-vector.json')
+  assert.deepEqual(schemaErrors(vector.credential), [])
+  const publicKeys = [{ id: vector.keyId, publicKeyMultibase: vector.publicKeyMultibase }]
+  assert.equal((await checkProof(vector.credential, { did: vector.did, publicKeys })).verified, true)
+  const changed = structuredClone(vector.credential)
+  changed.credentialSubject.achievement.name = 'Something else'
+  assert.equal((await checkProof(changed, { did: vector.did, publicKeys })).verified, false)
+  // the vector's salted identity hash is OB 3.0's: sha256$ + SHA-256(address + salt)
+  const email = vector.credential.credentialSubject.identifier.find((e) => e.identityType === 'emailAddress')
+  assert.equal(email.identityHash, 'sha256$' + createHash('sha256').update(vector.recipientEmail + email.salt).digest('hex'))
+})
+
+test('baking: one iTXt chunk before IEND (replaced, never doubled), a valid CRC; the SVG keeps its markup', () => {
+  const vc = { '@context': [VC_V2, OB_V3], id: 'urn:x', name: 'a ]]> b' }
+  const once = bakePng(PNG_1X1, vc)
+  const twice = bakePng(once, { ...vc, id: 'urn:y' })
+  assert.equal(JSON.parse(unbakePng(twice)).id, 'urn:y')
+  assert.equal(twice.toString('latin1').split('openbadgecredential').length - 1, 1)
+  assert.equal(twice.subarray(-12, -8).readUInt32BE(0), 0)
+  assert.equal(twice.toString('latin1', twice.length - 8, twice.length - 4), 'IEND')
+  // each chunk's CRC checks
+  let at = 8
+  while (at < twice.length) {
+    const length = twice.readUInt32BE(at)
+    assert.equal(crc32(twice.subarray(at + 4, at + 8 + length)), twice.readUInt32BE(at + 8 + length))
+    at += 12 + length
+  }
+  assert.equal(unbakePng(PNG_1X1), null)
+  assert.throws(() => bakePng(Buffer.from('nope'), vc))
+  const svg = bakeSvg('<svg xmlns="http://www.w3.org/2000/svg"><circle r="1"/></svg>', vc)
+  assert.equal(JSON.parse(unbakeSvg(svg)).name, 'a ]]> b')
+  assert.ok(svg.includes('<circle r="1"/>'))
+  assert.equal(JSON.parse(unbakeSvg(bakeSvg(svg, { ...vc, id: 'urn:z' }))).id, 'urn:z')
+  assert.equal(bakeSvg(svg, vc).split('<openbadges:credential>').length - 1, 1)
+})
+
+test('no signing key: the certificate is the record alone, and the learner gets the credential once signing is on', async () => {
+  const { t, id } = await certified({ signing: false })
+  const page = await routesFor(t)('/verify/:id', { id })
+  assert.ok(!page.body.includes('Verified ·'))
+  assert.ok(page.body.includes('Download the badge (SVG)'))
+  assert.equal((await t.run(t.person('hal'), 'learn.getCertificate', { certificateId: id })).certificate.credential, null)
+  // the key arrives: hal reading his own certificate gets its credential
+  t.ring.current = (await import('../web/app/server/credentials/keys.mjs')).createKeyRing({ current: TEST_KEY })
+  const { certificate } = await t.run(t.person('hal'), 'learn.getCertificate', { certificateId: id })
+  assert.equal(certificate.credentialCheck.ok, true)
+  // someone else reading it never issues it
+  assert.equal((await t.vcCollections.credentials.find({}).toArray()).length, 1)
+})

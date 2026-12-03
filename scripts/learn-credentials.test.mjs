@@ -182,15 +182,15 @@ test('/verify/<id>.json, the page, the badge and the LinkedIn address', async ()
   const json = await call('/verify/:id.json', { id: credential.certificateId })
   assert.equal(json.statusCode, 200)
   assert.deepEqual(Object.keys(json.body).sort(), [
-    'badge', 'badgeUrls', 'certificateId', 'chain', 'chainOk', 'checks', 'course', 'entryHash', 'expired', 'expiresAt', 'issuedAt', 'issuer',
-    'kind', 'learner', 'linkedInUrl', 'previous', 'renews', 'score', 'seq', 'steps', 'verifyUrl',
+    'badge', 'badgeUrls', 'certificateId', 'chain', 'chainOk', 'checks', 'course', 'credential', 'credentialCheck', 'entryHash', 'expired', 'expiresAt', 'issuedAt', 'issuer',
+    'kind', 'learner', 'linkedInUrl', 'previous', 'renews', 'revoked', 'revokedAt', 'score', 'seq', 'steps', 'verifyUrl',
   ])
   assert.deepEqual([json.body.kind, json.body.learner, json.body.course.version, json.body.badgeUrls.svg], ['certificate', { name: 'Ben' }, 1, `https://app.example/verify/${credential.certificateId}/badge.svg`])
   for (const hidden of ['issueKey', 'attemptIds', 'userId', 'orgId']) assert.ok(!JSON.stringify(json.body).includes(`"${hidden}"`), hidden)
   const page = await call('/verify/:id', { id: credential.certificateId })
   assert.equal(page.statusCode, 200)
   assert.match(page.headers['Content-Security-Policy'], /script-src 'nonce-n0nce'/)
-  for (const words of ['Ben earned AI history', 'AI 2010-2026, version 1', '2 of 2 (100%)', 'Does not lapse', 'Unbroken', 'Add to LinkedIn', 'Download the badge (SVG)', 'Copy the address', '<svg']) assert.ok(page.body.includes(words), words)
+  for (const words of ['Ben earned AI history', 'AI 2010-2026, version 1', '2 of 2 (100%)', 'Does not lapse', 'Unbroken', 'Add to LinkedIn', 'Download the credential (JSON)', 'Badge with credential (PNG)', 'Copy the address', '<svg']) assert.ok(page.body.includes(words), words)
   const linked = new URL(json.body.linkedInUrl)
   assert.equal(linked.origin + linked.pathname, 'https://www.linkedin.com/profile/add')
   assert.deepEqual([linked.searchParams.get('startTask'), linked.searchParams.get('name'), linked.searchParams.get('organizationName'), linked.searchParams.get('certId'), linked.searchParams.get('certUrl')],

@@ -124,7 +124,10 @@ certificate it signed then stops checking (`unknown_key`): issue those again.
 
 ## Interop checks still to run by hand
 
-The tests sign and check offline, including a credential that uses the full OB 3.0 vocabulary. The
-official 1EdTech examples and the 1EdTech OB 3.0 validator were not available offline: once Cloud
-issues a first real certificate, run it through the 1EdTech validator and a wallet import (for
-example the 1EdTech/DCC wallet) by hand.
+The tests sign and check offline, including a credential that uses the full OB 3.0 vocabulary. A Learn
+certificate's credential is validated against the 1EdTech OB 3.0 JSON schema
+(`scripts/fixtures/ob3/ob_v3p0_achievementcredential_schema.json`, the JSON-LD adaptation, vendored as published at
+`https://purl.imsglobal.org/spec/ob/v3p0/schema/json/`), and `scripts/fixtures/ob3/test-vector.json` is a credential
+this code issued with a throwaway key (public key only) that any verifier can check (`scripts/learn-ob3.test.mjs`).
+Never send a real learner's credential to a third-party verifier. A wallet import (for example the 1EdTech/DCC wallet)
+is still a manual check, with a throwaway account's credential.

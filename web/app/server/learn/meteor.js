@@ -17,6 +17,10 @@ import { projectsCore } from '../projects/meteor'
 import { audit } from '../audit/recorder.mjs'
 import { AuditEvents } from '../audit/meteor'
 import { activeMemberships } from '../teams/memberships.mjs'
+import { teamPerson } from '../common/team-person'
+import { atLeast } from '../../imports/api/common/project-roles.mjs'
+import { credentials } from '../credentials/meteor'
+import { SLATEBOX_LINKEDIN_ORGANIZATION_ID } from './certificate-render.mjs'
 import { createLearnKeys } from './keys.mjs'
 import { createLearnAttempts } from './attempts.mjs'
 import { createLearnProgress } from './progress.mjs'
@@ -137,6 +141,18 @@ const certificates = Object.assign(createCertificates({
   teamName: async (orgId) => (await Organizations.findOneAsync({ _id: orgId }, { fields: { name: 1 } }))?.name || '',
   newId: () => Random.id(24),
   origin: appOrigin,
+  // each certificate is also a signed Open Badges 3.0 credential (server/credentials: did:web:slatebox.com on Cloud)
+  credentials,
+  // Slatebox's LinkedIn page on Cloud (settings.public.linkedInOrganizationId changes it; a self-hosted server sets its own)
+  linkedInOrganizationId: () => Meteor.settings.public?.linkedInOrganizationId || (isCloudEdition(Meteor.settings) ? SLATEBOX_LINKEDIN_ORGANIZATION_ID : null),
+  // a manager or the owner of the course's project, or an admin of the certificate's team
+  async canRevoke(principal, row) {
+    try {
+      const { role } = await projectsCore.withRole(await projectsCore.caller(principal), row.course.projectId, null)
+      if (atLeast(role, 'manager')) return true
+    } catch { /* the project is gone, or they cannot open it: a team admin still may */ }
+    return Boolean(row.orgId) && Boolean((await teamPerson(principal.userId, row.orgId))?.isAdmin)
+  },
 }), { store: certificateStore })
 
 // The course builder's writes to slates: through the save core, as the person keeping a draft; a slate an undo takes

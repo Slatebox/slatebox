@@ -67,6 +67,8 @@ const learnApi = {
   getCertificate: (input) => call('learn.getCertificate', input),
   /** @param {{projectId: string, userId?: string, email?: string, teamId?: string, dueAt?: string|null, recertMonths?: number|null}} input */
   assign: (input) => once('learn.assign', input),
+  /** @param {{certificateId: string, reason?: string}} input  a course manager or team admin revokes a certificate */
+  revokeCertificate: (input) => once('learn.revokeCertificate', input),
   /** @param {{projectId: string, assignmentId: string}} input */
   unassign: (input) => once('learn.unassign', input),
   /** @param {{projectId: string}} input  @returns {Promise<object>} the course's learners (managers) */

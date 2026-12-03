@@ -4960,6 +4960,7 @@
                 "learn.course_changed",
                 "learn.course_published",
                 "learn.credential_issued",
+                "learn.credential_revoked",
                 "learn.assigned",
                 "learn.unassigned",
                 "learn.build_undone",
@@ -5443,6 +5444,7 @@
                       "learn.course_changed",
                       "learn.course_published",
                       "learn.credential_issued",
+                      "learn.credential_revoked",
                       "learn.assigned",
                       "learn.unassigned",
                       "learn.build_undone",
@@ -12996,6 +12998,86 @@
                           },
                           "mine": {
                             "type": "boolean"
+                          },
+                          "revoked": {
+                            "type": "boolean",
+                            "description": "Its issuer revoked it."
+                          },
+                          "revokedAt": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "credential": {
+                            "type": [
+                              "object",
+                              "null"
+                            ],
+                            "description": "Its signed Open Badges 3.0 credential: where it is hosted, and its downloads (the JSON, and the badge with the credential baked in). null: none (the server signs no certificates).",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "url": {
+                                "type": "string"
+                              },
+                              "json": {
+                                "type": "string"
+                              },
+                              "png": {
+                                "type": "string"
+                              },
+                              "svg": {
+                                "type": "string"
+                              }
+                            }
+                          },
+                          "credentialCheck": {
+                            "type": [
+                              "object",
+                              "null"
+                            ],
+                            "description": "The signed credential checked against the issuer's published key and revocation list: ok, revoked, signedBy (the issuer's host), problems.",
+                            "properties": {
+                              "ok": {
+                                "type": "boolean"
+                              },
+                              "revoked": {
+                                "type": [
+                                  "boolean",
+                                  "null"
+                                ]
+                              },
+                              "signedBy": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "issuer": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "key": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "problems": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object"
+                                }
+                              }
+                            }
+                          },
+                          "credentialJson": {
+                            "type": "object",
+                            "description": "The signed credential itself (learn.getCertificate only)."
                           }
                         },
                         "required": [
@@ -13215,6 +13297,86 @@
                         },
                         "mine": {
                           "type": "boolean"
+                        },
+                        "revoked": {
+                          "type": "boolean",
+                          "description": "Its issuer revoked it."
+                        },
+                        "revokedAt": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "credential": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "description": "Its signed Open Badges 3.0 credential: where it is hosted, and its downloads (the JSON, and the badge with the credential baked in). null: none (the server signs no certificates).",
+                          "properties": {
+                            "id": {
+                              "type": "string"
+                            },
+                            "url": {
+                              "type": "string"
+                            },
+                            "json": {
+                              "type": "string"
+                            },
+                            "png": {
+                              "type": "string"
+                            },
+                            "svg": {
+                              "type": "string"
+                            }
+                          }
+                        },
+                        "credentialCheck": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "description": "The signed credential checked against the issuer's published key and revocation list: ok, revoked, signedBy (the issuer's host), problems.",
+                          "properties": {
+                            "ok": {
+                              "type": "boolean"
+                            },
+                            "revoked": {
+                              "type": [
+                                "boolean",
+                                "null"
+                              ]
+                            },
+                            "signedBy": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "issuer": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "key": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "problems": {
+                              "type": "array",
+                              "items": {
+                                "type": "object"
+                              }
+                            }
+                          }
+                        },
+                        "credentialJson": {
+                          "type": "object",
+                          "description": "The signed credential itself (learn.getCertificate only)."
                         }
                       },
                       "required": [
@@ -13228,6 +13390,352 @@
                   },
                   "required": [
                     "certificate"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Read error.code: 400 invalid_request, 401 unauthorized, 403 insufficient_scope or forbidden, 404 not_found, 409 conflict, 429 rate_limited (see Retry-After).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/learning/certificates/{certificateId}/revoke": {
+      "post": {
+        "operationId": "revokeCertificate",
+        "summary": "Revoke a certificate",
+        "description": "Revoke a course certificate: /verify and every Open Badges verifier then say it was revoked (its signed credential's bit is set in the revocation list). For a manager or the owner of the course's project, or an admin of its team. The learner does not earn it again on their own. Once: revoking again changes nothing.",
+        "x-required-scope": "projects:write",
+        "x-slatebox": {
+          "action": "learn.revokeCertificate",
+          "toolset": "learning",
+          "readOnly": false,
+          "destructive": true,
+          "idempotent": false,
+          "openWorld": false,
+          "confirm": false,
+          "principals": [
+            "person",
+            "agent"
+          ],
+          "modes": [
+            "save"
+          ],
+          "idempotency": "optional"
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "certificateId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 17,
+              "maxLength": 40,
+              "pattern": "^[A-Za-z0-9]+$",
+              "description": "The certificate's id: the end of its /verify/<id> address."
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "description": "Reuse the same key with the same token only to retry one intended write. A different request under a used key answers 409.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[!-~]+$"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Slatebox-Confirm",
+            "required": false,
+            "description": "An agent's save that removes something, changes someone else's notes, rewrites many notes' text or widens access answers 409 confirmation_required. Once the person agrees, send the same request again (same Idempotency-Key) with this header set to details.confirmationId. It works once and expires after 10 minutes.",
+            "schema": {
+              "type": "string",
+              "pattern": "^cf_[A-Za-z0-9]{24}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "reason": {
+                    "type": "string",
+                    "maxLength": 500,
+                    "description": "Why: kept with the revocation."
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "A preview, or the answer to a repeated request with the same key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "certificate": {
+                      "type": "object",
+                      "properties": {
+                        "certificateId": {
+                          "type": "string"
+                        },
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "certificate"
+                          ]
+                        },
+                        "learner": {
+                          "type": "object",
+                          "properties": {
+                            "name": {
+                              "type": "string"
+                            }
+                          },
+                          "description": "Who earned it, by name (never an address)."
+                        },
+                        "course": {
+                          "type": "object",
+                          "properties": {
+                            "projectId": {
+                              "type": "string"
+                            },
+                            "title": {
+                              "type": "string"
+                            },
+                            "version": {
+                              "type": "integer"
+                            },
+                            "contentHash": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            }
+                          }
+                        },
+                        "badge": {
+                          "type": "object",
+                          "properties": {
+                            "name": {
+                              "type": "string"
+                            },
+                            "color": {
+                              "type": "string"
+                            },
+                            "icon": {
+                              "type": "string"
+                            },
+                            "criteria": {
+                              "type": "string"
+                            }
+                          }
+                        },
+                        "score": {
+                          "type": "object",
+                          "properties": {
+                            "score": {
+                              "type": "integer"
+                            },
+                            "max": {
+                              "type": "integer"
+                            },
+                            "percent": {
+                              "type": "integer"
+                            }
+                          },
+                          "description": "The highest score of the learner's own attempts at the course's knowledge checks, added up."
+                        },
+                        "checks": {
+                          "type": "array",
+                          "items": {
+                            "type": "object"
+                          }
+                        },
+                        "steps": {
+                          "type": "integer",
+                          "description": "How many required steps the course had."
+                        },
+                        "issuer": {
+                          "type": "string",
+                          "description": "The team the course belongs to, else Slatebox."
+                        },
+                        "issuedAt": {
+                          "type": "string"
+                        },
+                        "expiresAt": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "description": "When it lapses (the course's recertMonths, or the learner's assignment's); null: never."
+                        },
+                        "expired": {
+                          "type": "boolean"
+                        },
+                        "renews": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "description": "The certificate this one renewed."
+                        },
+                        "seq": {
+                          "type": "integer",
+                          "description": "Its place in the course's chain of certificates."
+                        },
+                        "entryHash": {
+                          "type": "string"
+                        },
+                        "chain": {
+                          "type": "string"
+                        },
+                        "previous": {
+                          "type": "string"
+                        },
+                        "chainOk": {
+                          "type": "boolean",
+                          "description": "Whether the course's chain of certificates checks out (every record unchanged, none missing)."
+                        },
+                        "verifyUrl": {
+                          "type": "string",
+                          "description": "The public page anyone checks it at."
+                        },
+                        "badgeUrls": {
+                          "type": "object",
+                          "properties": {
+                            "svg": {
+                              "type": "string"
+                            },
+                            "png": {
+                              "type": "string"
+                            }
+                          }
+                        },
+                        "linkedInUrl": {
+                          "type": "string",
+                          "description": "LinkedIn's Add to profile address, filled in."
+                        },
+                        "mine": {
+                          "type": "boolean"
+                        },
+                        "revoked": {
+                          "type": "boolean",
+                          "description": "Its issuer revoked it."
+                        },
+                        "revokedAt": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "credential": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "description": "Its signed Open Badges 3.0 credential: where it is hosted, and its downloads (the JSON, and the badge with the credential baked in). null: none (the server signs no certificates).",
+                          "properties": {
+                            "id": {
+                              "type": "string"
+                            },
+                            "url": {
+                              "type": "string"
+                            },
+                            "json": {
+                              "type": "string"
+                            },
+                            "png": {
+                              "type": "string"
+                            },
+                            "svg": {
+                              "type": "string"
+                            }
+                          }
+                        },
+                        "credentialCheck": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "description": "The signed credential checked against the issuer's published key and revocation list: ok, revoked, signedBy (the issuer's host), problems.",
+                          "properties": {
+                            "ok": {
+                              "type": "boolean"
+                            },
+                            "revoked": {
+                              "type": [
+                                "boolean",
+                                "null"
+                              ]
+                            },
+                            "signedBy": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "issuer": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "key": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "problems": {
+                              "type": "array",
+                              "items": {
+                                "type": "object"
+                              }
+                            }
+                          }
+                        },
+                        "credentialJson": {
+                          "type": "object",
+                          "description": "The signed credential itself (learn.getCertificate only)."
+                        }
+                      },
+                      "required": [
+                        "certificateId",
+                        "learner",
+                        "course",
+                        "issuedAt",
+                        "verifyUrl"
+                      ]
+                    },
+                    "already": {
+                      "type": "boolean",
+                      "description": "It was revoked already."
+                    }
+                  },
+                  "required": [
+                    "certificate",
+                    "already"
                   ]
                 }
               }
@@ -25485,6 +25993,10 @@
                               "string",
                               "null"
                             ]
+                          },
+                          "revoked": {
+                            "type": "boolean",
+                            "description": "Their certificate was revoked."
                           }
                         },
                         "required": [

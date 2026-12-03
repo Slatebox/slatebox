@@ -13,6 +13,15 @@ import { createLearnAssignments } from '../web/app/server/learn/assignments.mjs'
 import { createLearnReport } from '../web/app/server/learn/report.mjs'
 import { createBudget, mountAttestationRoutes } from '../web/app/server/attestations/routes.mjs'
 import { buildQuizBoard } from '../web/app/imports/api/common/learn/quiz.mjs'
+import { atLeast } from '../web/app/imports/api/common/project-roles.mjs'
+import { createCredentials } from '../web/app/server/credentials/core.mjs'
+import { createCredentialStore } from '../web/app/server/credentials/store.mjs'
+import { createKeyRing, generateIssuerKey } from '../web/app/server/credentials/keys.mjs'
+import { memoryMongo } from './memory-mongo.mjs'
+
+// The issuer the tests sign as (a key made for the tests only; never a real one).
+export const TEST_ISSUER = { did: 'did:web:slatebox.test', name: 'Slatebox', url: 'https://slatebox.test' }
+export const TEST_KEY = generateIssuerKey({ id: 'key-test', now: new Date('2026-12-01T00:00:00Z') })
 
 const QUESTIONS = [
   { type: 'single', prompt: 'Which lab released AlexNet?', choices: ['Toronto', 'Stanford', 'MIT'], answer: 'Toronto' },
@@ -20,7 +29,7 @@ const QUESTIONS = [
 ]
 export const DAY = 86_400_000
 
-export async function world() {
+export async function world({ signing = true, key = TEST_KEY } = {}) {
   const w = projectWorld({ users: [{ _id: 'gina', isAnonymous: true }, { _id: 'hal', profile: { firstName: 'Hal' }, emails: [{ address: 'hal@example.com', verified: true }] }] })
   let t = Date.parse('2026-12-03T10:00:00Z')
   const clock = { now: () => t, add: (ms) => { t += ms } }
@@ -32,6 +41,17 @@ export async function world() {
   const store = createCertificateStore({ collection: certCollection })
   const issued = []
   let n = 0
+  let vcIds = 0
+  const ring = { current: signing ? createKeyRing({ current: key }) : null }
+  const vcCollections = { credentials: memoryMongo(), slots: memoryMongo(), lists: memoryMongo() }
+  const credentials = createCredentials({
+    keyRing: () => ring.current,
+    issuer: () => TEST_ISSUER,
+    origin: () => 'https://app.example',
+    store: createCredentialStore(vcCollections, { newListId: () => 'list' + String(++vcIds).padStart(4, '0'), now: () => new Date(clock.now()) }),
+    now: () => new Date(clock.now()),
+    newId: () => 'vc' + String(++vcIds).padStart(8, '0'),
+  })
   const certificates = Object.assign(createCertificates({
     store,
     users: w.users,
@@ -46,6 +66,17 @@ export async function world() {
     newId: () => 'cert' + String(++n).padStart(20, '0'),
     now: clock.now,
     origin: () => 'https://app.example',
+    credentials,
+    linkedInOrganizationId: () => '10812745',
+    async canRevoke(principal, row) {
+      try {
+        const { role } = await w.core.withRole(await w.core.caller(principal), row.course.projectId, null)
+        return atLeast(role, 'manager')
+      } catch {
+        return false
+      }
+    },
+    log: () => {},
   }), { store })
   const courses = createCourses({ projects: w.projects, slates: w.slates, access: w.access, keys, attempts, progress, certificates, now: clock.now, appOrigin: () => 'https://app.example' })
   // a team's members by their current team (the fake store has no $elemMatch for memberSelector)
@@ -85,14 +116,14 @@ export async function world() {
     await attempts.submit(slate, learner, { attemptId: a._id, boardId: 'main', via }, async () => ({ score, max: 2, perQuestion: [], keyRev: 1 }))
     return courses.afterSubmit(slate, principal)
   }
-  return { w, clock, learn, run, person, guest, token, projectId, read, submit, issued, certCollection, store, routes: null }
+  return { w, clock, learn, run, person, guest, token, projectId, read, submit, issued, certCollection, store, routes: null, credentials, vcCollections, ring }
 }
 
 export function routesFor(t) {
   const routes = new Map()
   const app = { get: (path, handler) => routes.set(path, handler) }
   const attestations = { get: async () => { throw Object.assign(new Error('nope'), { status: 404 }) } }
-  mountAttestationRoutes(app, { attestations, certificates: t.learn.certificates, addressOf: () => '1.2.3.4', budget: createBudget(), nonce: () => 'n0nce', badgePng: async () => Buffer.from('png'), log: () => {} })
+  mountAttestationRoutes(app, { attestations, certificates: t.learn.certificates, addressOf: () => '1.2.3.4', budget: createBudget(), nonce: () => 'n0nce', badgePng: async () => Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64'), log: () => {} })
   return async (path, params) => {
     const res = { headers: {}, statusCode: 0, body: null, kind: null }
     Object.assign(res, {

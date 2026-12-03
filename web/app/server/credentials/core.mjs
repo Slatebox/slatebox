@@ -32,6 +32,8 @@ const OB3_CONTEXTS = new Set([
 // The only contexts a certificate checked here may use, by address: the vendored ones it is signed with.
 const SIGNED_CONTEXTS = new Set([VC_V2, OB_V3])
 const ID = /^[A-Za-z0-9_-]{6,64}$/
+// OB 3.0 IdentifierTypeEnum, and its ext: extensions.
+const IDENTIFIER_TYPE = /^(name|sourcedId|systemId|productId|userName|accountId|emailAddress|nationalIdentityNumber|isbn|issn|lisSourcedId|oneRosterSourcedId|sisSourcedId|ltiContextId|ltiDeploymentId|ltiToolId|ltiPlatformId|ltiUserId|identifier|ext:[A-Za-z0-9._-]+)$/
 const ACHIEVEMENT_TYPES = new Set(['Achievement', 'ApprenticeshipCertificate', 'Assessment', 'Assignment', 'AssociateDegree', 'Award', 'Badge', 'BachelorDegree', 'Certificate', 'CertificateOfCompletion', 'Certification', 'CommunityService', 'Competency', 'Course', 'CoCurricular', 'Degree', 'Diploma', 'DoctoralDegree', 'Fieldwork', 'GeneralEducationDevelopment', 'JourneymanCertificate', 'LearningProgram', 'License', 'Membership', 'ProfessionalDoctorate', 'QualityAssuranceCredential', 'MasterCertificate', 'MasterDegree', 'MicroCredential', 'ResearchDoctorate', 'SecondarySchoolDiploma'])
 
 export class CredentialError extends Error {
@@ -40,6 +42,12 @@ export class CredentialError extends Error {
     this.status = status
     this.code = code
   }
+}
+
+/** Who a did:web issuer is, by its host (did:web:slatebox.com -> slatebox.com), else the DID itself. */
+export function signerOf(did) {
+  const match = /^did:web:([^:]+)/.exec(String(did || ''))
+  return match ? decodeURIComponent(match[1]) : String(did || '')
 }
 
 const problem = (code, message) => ({ code, message })
@@ -81,6 +89,15 @@ function achievementJson(input) {
   }
   const tags = asList(input.tag).map((tag) => text(tag, 60)).filter(Boolean)
   if (tags.length) out.tag = tags.slice(0, 20)
+  if (input.version != null && text(String(input.version), 60)) out.version = text(String(input.version), 60)
+  // Other ids for the achievement (OB 3.0 IdentifierEntry): what a course version is known by, such as its content hash.
+  const others = asList(input.otherIdentifier).slice(0, 10).map((entry) => {
+    const identifier = text(entry?.identifier, 300)
+    const identifierType = text(entry?.identifierType, 60)
+    if (!identifier || !identifierType || !IDENTIFIER_TYPE.test(identifierType)) throw new CredentialError(400, 'invalid', 'Each other id of an achievement needs an identifier and an Open Badges identifierType.')
+    return { type: 'IdentifierEntry', identifier, identifierType }
+  })
+  if (others.length) out.otherIdentifier = others
   return out
 }
 
@@ -159,7 +176,7 @@ function summaryOf(credential) {
   return {
     id: credential?.id ?? null,
     name: credential?.name ?? achievement.name ?? null,
-    achievement: { id: achievement.id ?? null, name: achievement.name ?? null, description: achievement.description ?? null, criteria: achievement.criteria ?? null, image: achievement.image?.id ?? null, achievementType: achievement.achievementType ?? null },
+    achievement: { id: achievement.id ?? null, name: achievement.name ?? null, version: achievement.version ?? null, description: achievement.description ?? null, criteria: achievement.criteria ?? null, image: achievement.image?.id ?? null, achievementType: achievement.achievementType ?? null },
     issuer: { id: issuer.id ?? null, name: issuer.name ?? null, url: issuer.url ?? null },
     recipient: { name: name ?? null, id: subject?.id ?? null, emailHashed: asList(subject?.identifier).some((entry) => entry?.identityType === 'emailAddress') },
     issuedOn: credential?.validFrom ?? credential?.issuanceDate ?? null,

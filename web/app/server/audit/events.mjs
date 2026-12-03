@@ -239,6 +239,7 @@ export const AUDIT_ACTIONS = Object.freeze({
   // Certificates and assignments (Learn U4): a certificate's place in its course's chain (seq, chain) is kept here,
   // so a certificate changed or removed later is seen on /verify
   'learn.credential_issued': { group: 'projects', text: 'earned the certificate of the course {target} ({count}%)' },
+  'learn.credential_revoked': { group: 'projects', text: 'revoked a certificate of the course {target}' },
   'learn.assigned': { group: 'projects', text: 'assigned the course {target} ({mode})' },
   'learn.unassigned': { group: 'projects', text: 'took back an assignment of the course {target}' },
   // Building a course with the agent (server/learn/builder.mjs): a kept outline is learn.course_changed; an undo is its own

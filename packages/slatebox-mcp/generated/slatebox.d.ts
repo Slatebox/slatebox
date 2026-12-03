@@ -3128,6 +3128,30 @@ declare namespace slatebox.learn {
       /** LinkedIn's Add to profile address, filled in. */
       linkedInUrl?: string;
       mine?: boolean;
+      /** Its issuer revoked it. */
+      revoked?: boolean;
+      revokedAt?: string | null;
+      /** Its signed Open Badges 3.0 credential: where it is hosted, and its downloads (the JSON, and the badge with the credential baked in). null: none (the server signs no certificates). */
+      credential?: {
+        id?: string;
+        url?: string;
+        json?: string;
+        png?: string;
+        svg?: string;
+        [key: string]: unknown;
+      } | null;
+      /** The signed credential checked against the issuer's published key and revocation list: ok, revoked, signedBy (the issuer's host), problems. */
+      credentialCheck?: {
+        ok?: boolean;
+        revoked?: boolean | null;
+        signedBy?: string | null;
+        issuer?: string | null;
+        key?: string | null;
+        problems?: Array<Record<string, unknown>>;
+        [key: string]: unknown;
+      } | null;
+      /** The signed credential itself (learn.getCertificate only). */
+      credentialJson?: Record<string, unknown>;
       [key: string]: unknown;
     }>;
     [key: string]: unknown;
@@ -3885,6 +3909,30 @@ declare namespace slatebox.learn {
       /** LinkedIn's Add to profile address, filled in. */
       linkedInUrl?: string;
       mine?: boolean;
+      /** Its issuer revoked it. */
+      revoked?: boolean;
+      revokedAt?: string | null;
+      /** Its signed Open Badges 3.0 credential: where it is hosted, and its downloads (the JSON, and the badge with the credential baked in). null: none (the server signs no certificates). */
+      credential?: {
+        id?: string;
+        url?: string;
+        json?: string;
+        png?: string;
+        svg?: string;
+        [key: string]: unknown;
+      } | null;
+      /** The signed credential checked against the issuer's published key and revocation list: ok, revoked, signedBy (the issuer's host), problems. */
+      credentialCheck?: {
+        ok?: boolean;
+        revoked?: boolean | null;
+        signedBy?: string | null;
+        issuer?: string | null;
+        key?: string | null;
+        problems?: Array<Record<string, unknown>>;
+        [key: string]: unknown;
+      } | null;
+      /** The signed credential itself (learn.getCertificate only). */
+      credentialJson?: Record<string, unknown>;
       [key: string]: unknown;
     };
     [key: string]: unknown;
@@ -4270,6 +4318,8 @@ declare namespace slatebox.learn {
       certificateUrl?: string | null;
       issuedAt?: string | null;
       expiresAt?: string | null;
+      /** Their certificate was revoked. */
+      revoked?: boolean;
       [key: string]: unknown;
     }>;
     invited: Array<{
@@ -4327,6 +4377,103 @@ declare namespace slatebox.learn {
       steps?: Array<Record<string, unknown>>;
       [key: string]: unknown;
     };
+    [key: string]: unknown;
+  }) & { mode: "save" }>;
+}
+
+declare namespace slatebox.learn {
+  /** Revoke a certificate. Revoke a course certificate: /verify and every Open Badges verifier then say it was revoked (its signed credential's bit is set in the revocation list). For a manager or the owner of the course's project, or an admin of its team. The learner does not earn it again on their own. Once: revoking again changes nothing. @scope projects:write @destructive */
+  function revokeCertificate(input: {
+    /** The certificate's id: the end of its /verify/<id> address. (17–40 characters) */
+    certificateId: string;
+    /** Why: kept with the revocation. (at most 500 characters) */
+    reason?: string;
+  }): Promise<({
+    certificate: {
+      certificateId: string;
+      kind?: "certificate";
+      /** Who earned it, by name (never an address). */
+      learner: {
+        name?: string;
+        [key: string]: unknown;
+      };
+      course: {
+        projectId?: string;
+        title?: string;
+        version?: number;
+        contentHash?: string | null;
+        [key: string]: unknown;
+      };
+      badge?: {
+        name?: string;
+        color?: string;
+        icon?: string;
+        criteria?: string;
+        [key: string]: unknown;
+      };
+      /** The highest score of the learner's own attempts at the course's knowledge checks, added up. */
+      score?: {
+        score?: number;
+        max?: number;
+        percent?: number;
+        [key: string]: unknown;
+      };
+      checks?: Array<Record<string, unknown>>;
+      /** How many required steps the course had. */
+      steps?: number;
+      /** The team the course belongs to, else Slatebox. */
+      issuer?: string;
+      issuedAt: string;
+      /** When it lapses (the course's recertMonths, or the learner's assignment's); null: never. */
+      expiresAt?: string | null;
+      expired?: boolean;
+      /** The certificate this one renewed. */
+      renews?: string | null;
+      /** Its place in the course's chain of certificates. */
+      seq?: number;
+      entryHash?: string;
+      chain?: string;
+      previous?: string;
+      /** Whether the course's chain of certificates checks out (every record unchanged, none missing). */
+      chainOk?: boolean;
+      /** The public page anyone checks it at. */
+      verifyUrl: string;
+      badgeUrls?: {
+        svg?: string;
+        png?: string;
+        [key: string]: unknown;
+      };
+      /** LinkedIn's Add to profile address, filled in. */
+      linkedInUrl?: string;
+      mine?: boolean;
+      /** Its issuer revoked it. */
+      revoked?: boolean;
+      revokedAt?: string | null;
+      /** Its signed Open Badges 3.0 credential: where it is hosted, and its downloads (the JSON, and the badge with the credential baked in). null: none (the server signs no certificates). */
+      credential?: {
+        id?: string;
+        url?: string;
+        json?: string;
+        png?: string;
+        svg?: string;
+        [key: string]: unknown;
+      } | null;
+      /** The signed credential checked against the issuer's published key and revocation list: ok, revoked, signedBy (the issuer's host), problems. */
+      credentialCheck?: {
+        ok?: boolean;
+        revoked?: boolean | null;
+        signedBy?: string | null;
+        issuer?: string | null;
+        key?: string | null;
+        problems?: Array<Record<string, unknown>>;
+        [key: string]: unknown;
+      } | null;
+      /** The signed credential itself (learn.getCertificate only). */
+      credentialJson?: Record<string, unknown>;
+      [key: string]: unknown;
+    };
+    /** It was revoked already. */
+    already: boolean;
     [key: string]: unknown;
   }) & { mode: "save" }>;
 }

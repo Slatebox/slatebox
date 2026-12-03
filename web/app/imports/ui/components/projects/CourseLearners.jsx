@@ -76,6 +76,16 @@ export default function CourseLearners({ projectId }) {
       await load()
     } catch (e) { setNotice(courseErrorWords(e)) } finally { setBusy(false) }
   }
+  async function revoke(row) {
+    // eslint-disable-next-line no-alert
+    if (!window.confirm(`Revoke ${row.name}’s certificate? Its page and every Open Badges verifier will say it was revoked, and it is not issued again on its own.`)) return
+    setBusy(true)
+    try {
+      await learnApi.revokeCertificate({ certificateId: row.certificateId })
+      setNotice(`${row.name}’s certificate is revoked.`)
+      await load()
+    } catch (e) { setNotice(courseErrorWords(e)) } finally { setBusy(false) }
+  }
   async function unassign(assignmentId) {
     setBusy(true)
     try {
@@ -138,7 +148,8 @@ export default function CourseLearners({ projectId }) {
                   })}
                   <TableCell sx={{ color: row.overdue ? 'error.main' : undefined }}>{row.dueAt ? `${day(row.dueAt)}${row.overdue ? ' (overdue)' : ''}` : ''}</TableCell>
                   <TableCell>
-                    {row.certificateUrl ? <Link href={row.certificateUrl} target="_blank" rel="noopener">{row.expiresAt ? `Until ${day(row.expiresAt)}` : 'View'}</Link> : ''}
+                    {row.certificateUrl ? <Link href={row.certificateUrl} target="_blank" rel="noopener">{row.revoked ? 'Revoked' : row.expiresAt ? `Until ${day(row.expiresAt)}` : 'View'}</Link> : ''}
+                    {row.certificateId && !row.revoked && <Button size="small" color="error" disabled={busy} onClick={() => revoke(row)} data-revoke-certificate={row.certificateId} sx={{ ml: 1, minWidth: 0 }}>Revoke</Button>}
                   </TableCell>
                   <TableCell>
                     {row.assignmentId && <IconButton size="small" aria-label={`Take back ${row.name}’s assignment`} disabled={busy} onClick={() => unassign(row.assignmentId)}><CloseIcon fontSize="small" /></IconButton>}

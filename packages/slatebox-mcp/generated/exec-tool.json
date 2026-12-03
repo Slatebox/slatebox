@@ -4941,7 +4941,7 @@
     {
       "name": "get_certificate",
       "title": "Read a certificate",
-      "description": "Read a course certificate by its id and check that its record is unbroken.\n\nRead a certificate. A course certificate by its id, as anyone with its address reads it: who earned it (by name), the course and version, the score, when it was issued and when it lapses, and whether the course's chain of certificates checks out. mine: it is yours.",
+      "description": "Read a course certificate by its id, with its signed Open Badges 3.0 credential, and verify both.\n\nRead a certificate. A course certificate by its id, as anyone with its address reads it: who earned it (by name), the course and version, the score, when it was issued and when it lapses, and whether the course's chain of certificates checks out. mine: it is yours.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -5317,6 +5317,51 @@
         "openWorldHint": false
       },
       "method": "learn.respond",
+      "kind": "write"
+    },
+    {
+      "name": "revoke_certificate",
+      "title": "Revoke a certificate",
+      "description": "Revoke a course certificate (course managers and team admins).\n\nRevoke a certificate. Revoke a course certificate: /verify and every Open Badges verifier then say it was revoked (its signed credential's bit is set in the revocation list). For a manager or the owner of the course's project, or an admin of its team. The learner does not earn it again on their own. Once: revoking again changes nothing.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "certificateId": {
+            "type": "string",
+            "minLength": 17,
+            "maxLength": 40,
+            "pattern": "^[A-Za-z0-9]+$",
+            "description": "The certificate's id: the end of its /verify/<id> address."
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 500,
+            "description": "Why: kept with the revocation."
+          },
+          "confirm": {
+            "type": "string",
+            "pattern": "^cf_[A-Za-z0-9]{24}$",
+            "description": "The confirmation id from a confirmation_required result, once the person agreed."
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "pattern": "^[!-~]{1,128}$",
+            "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+          }
+        },
+        "required": [
+          "certificateId"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Revoke a certificate",
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "method": "learn.revokeCertificate",
       "kind": "write"
     },
     {

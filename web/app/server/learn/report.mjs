@@ -92,6 +92,7 @@ export function createLearnReport({ projectsCore, progress, assignments, certifi
         certificateUrl: cert?.verifyUrl ?? null,
         issuedAt: cert?.issuedAt ?? null,
         expiresAt: cert?.expiresAt ?? null,
+        revoked: Boolean(cert?.revoked),
       })
     }
     rows.sort((a, b) => a.name.localeCompare(b.name))

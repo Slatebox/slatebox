@@ -2,7 +2,9 @@
 // DDP), /api/v1, exec scripts, the MCP tools and the CLI. The rules are in server/learn/certificates.mjs,
 // assignments.mjs and report.mjs. Free for everyone (MIT).
 //   learn.certificates     your own certificates (list_certificates)
-//   learn.getCertificate   one certificate by its id, as anyone with its address reads it (get_certificate)
+//   learn.getCertificate   one certificate by its id, as anyone with its address reads it, with its signed Open Badges
+//                          3.0 credential and that credential's check (get_certificate)
+//   learn.revokeCertificate  a manager or owner of the course's project, or a team admin: revoke one (revoke_certificate)
 //   learn.assign           a manager: ask a person, a team or an address to take the course (assign_course)
 //   learn.unassign         a manager: take an assignment back (unassign_course)
 //   learn.report           a manager: the course's learners, their progress, scores and certificates (course_report)
@@ -53,6 +55,19 @@ const certificateOutput = {
     badgeUrls: { type: 'object', properties: { svg: { type: 'string' }, png: { type: 'string' } } },
     linkedInUrl: { type: 'string', description: 'LinkedIn\'s Add to profile address, filled in.' },
     mine: { type: 'boolean' },
+    revoked: { type: 'boolean', description: 'Its issuer revoked it.' },
+    revokedAt: { type: ['string', 'null'] },
+    credential: {
+      type: ['object', 'null'],
+      description: 'Its signed Open Badges 3.0 credential: where it is hosted, and its downloads (the JSON, and the badge with the credential baked in). null: none (the server signs no certificates).',
+      properties: { id: { type: 'string' }, url: { type: 'string' }, json: { type: 'string' }, png: { type: 'string' }, svg: { type: 'string' } },
+    },
+    credentialCheck: {
+      type: ['object', 'null'],
+      description: 'The signed credential checked against the issuer\'s published key and revocation list: ok, revoked, signedBy (the issuer\'s host), problems.',
+      properties: { ok: { type: 'boolean' }, revoked: { type: ['boolean', 'null'] }, signedBy: { type: ['string', 'null'] }, issuer: { type: ['string', 'null'] }, key: { type: ['string', 'null'] }, problems: { type: 'array', items: { type: 'object' } } },
+    },
+    credentialJson: { type: 'object', description: 'The signed credential itself (learn.getCertificate only).' },
   },
   required: ['certificateId', 'learner', 'course', 'issuedAt', 'verifyUrl'],
 }
@@ -96,8 +111,33 @@ export const learnGetCertificate = defineAction({
   mounts: { ddp: true, http: { method: 'GET', path: '/learning/certificates/{certificateId}', operationId: 'getCertificate' } },
   input: { type: 'object', properties: { certificateId: certificateIdInput }, required: ['certificateId'], additionalProperties: false },
   output: { type: 'object', properties: { certificate: certificateOutput }, required: ['certificate'] },
-  tool: { name: 'get_certificate', title: 'Read a certificate', description: 'Read a course certificate by its id and check that its record is unbroken.' },
+  tool: { name: 'get_certificate', title: 'Read a certificate', description: 'Read a course certificate by its id, with its signed Open Badges 3.0 credential, and verify both.' },
   handler: (principal, input, { deps }) => run(() => learnPart(deps, 'certificates', 'Certificates are not available on this server.').get(principal, input)),
+})
+
+export const learnRevokeCertificate = defineAction({
+  id: 'learn.revokeCertificate',
+  title: 'Revoke a certificate',
+  description: 'Revoke a course certificate: /verify and every Open Badges verifier then say it was revoked (its signed credential\'s bit is set in the revocation list). For a manager or the owner of the course\'s project, or an admin of its team. The learner does not earn it again on their own. Once: revoking again changes nothing.',
+  toolset: TOOLSET,
+  kind: 'write',
+  scope: 'projects:write',
+  principals: ['person', 'agent'],
+  destructive: true,
+  idempotency: 'optional',
+  replay: 'rerun',
+  successStatus: 200,
+  mounts: { ddp: true, http: { method: 'POST', path: '/learning/certificates/{certificateId}/revoke', operationId: 'revokeCertificate' } },
+  input: {
+    type: 'object',
+    properties: { certificateId: certificateIdInput, reason: { type: 'string', maxLength: 500, description: 'Why: kept with the revocation.' } },
+    required: ['certificateId'],
+    additionalProperties: false,
+  },
+  output: { type: 'object', properties: { certificate: certificateOutput, already: { type: 'boolean', description: 'It was revoked already.' } }, required: ['certificate', 'already'] },
+  audit: { inside: 'the certificates core records learn.credential_revoked, in the course team\x27s log (server/learn/certificates.mjs revoke)' },
+  tool: { name: 'revoke_certificate', title: 'Revoke a certificate', description: 'Revoke a course certificate (course managers and team admins).' },
+  handler: (principal, input, { deps }) => run(() => learnPart(deps, 'certificates', 'Certificates are not available on this server.').revoke(principal, input)),
 })
 
 export const learnAssign = defineAction({
@@ -188,6 +228,7 @@ const learnerRow = {
     certificateUrl: { type: ['string', 'null'] },
     issuedAt: { type: ['string', 'null'] },
     expiresAt: { type: ['string', 'null'] },
+    revoked: { type: 'boolean', description: 'Their certificate was revoked.' },
   },
   required: ['userId', 'name', 'status', 'done', 'required', 'percent'],
 }
@@ -221,4 +262,4 @@ export const learnReport = defineAction({
   handler: (principal, input, { deps }) => run(() => learnPart(deps, 'report', 'The learners report is not available on this server.').report(principal, input)),
 })
 
-export default [learnCertificates, learnGetCertificate, learnAssign, learnUnassign, learnReport]
+export default [learnCertificates, learnGetCertificate, learnRevokeCertificate, learnAssign, learnUnassign, learnReport]
