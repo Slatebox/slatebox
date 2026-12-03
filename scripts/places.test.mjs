@@ -665,8 +665,8 @@ test('hide, show again and the way back are Meteor methods only, for people (no 
     assert.ok(action, id)
     assert.deepEqual(action.principals, ['person'], id)
     assert.equal(action.mounts.ddp, true, id)
-    assert.equal(action.mounts.http, undefined, id)
-    assert.equal(action.tool, undefined, id)
+    assert.ok(!action.mounts.http, `${id}: no route`)
+    assert.ok(!action.tool, `${id}: no tool`)
     assert.ok(!/\bAI\b/.test(`${action.title} ${action.description}`), id)
   }
   assert.deepEqual(registry.get('places.restore').input.properties.place.enum, PLACE_IDS)
