@@ -51,12 +51,16 @@ export function createConnectionMetrics({ now = () => Date.now(), log = console.
     downMs: [],
     retries: [],
   })
-  const current = () => (win ??= fresh())
-  const keep = (list, value, seen) => {
-    if (list.length < SAMPLES) list.push(value)
+  const current = () => {
+    if (!win) win = fresh()
+    return win
+  }
+  // a uniform reservoir of SAMPLES values (`seen` so far) in w[name]
+  const keep = (w, name, value, seen) => {
+    if (w[name].length < SAMPLES) w[name].push(value)
     else {
       const at = Math.floor(random() * seen)
-      if (at < SAMPLES) list[at] = value
+      if (at < SAMPLES) w[name][at] = value
     }
   }
 
@@ -72,8 +76,8 @@ export function createConnectionMetrics({ now = () => Date.now(), log = console.
       w.cause[report.cause] = (w.cause[report.cause] ?? 0) + 1
       w.notice[report.notice] = (w.notice[report.notice] ?? 0) + 1
       if (report.unreachable) w.unreachable += 1
-      keep(w.downMs, report.downMs, w.n)
-      keep(w.retries, report.retries, w.n)
+      keep(w, 'downMs', report.downMs, w.n)
+      keep(w, 'retries', report.retries, w.n)
       return true
     },
     /** Write the window's line (when anything happened) and start the next. Answers the line or null. */
