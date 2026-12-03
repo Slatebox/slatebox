@@ -3,9 +3,11 @@
 // real engine applying every plan (slateboxjs/operations). MIT, test support.
 //   read(slateId)  events(slateId, since)  waiting(slateId)  apply(principal, slateId, plan, expectedRevision)
 //   applyPreview(slate, plan)  comment(principal, slateId, noteId, text)  paused(slateId)
-//   board / addBoard / boardEdits   a small lanes board
+//   board / addBoard / boardEdits   a small lanes board (24 cards at most: a batch past it is refused
+//                                   whole, 409 edit_refused, as the engine refuses it)
 //   mermaidHash(slateId)
-// Test helpers: personEdit(slateId, ops) (a person's save), keepAll(slateId), discardAll(slateId), pause(slateId)
+// Test helpers: personEdit(slateId, ops) (a person's save), keepAll(slateId), discardAll(slateId), pause(slateId),
+// failApply / failBoard: Map slateId → error (that slate's next saves, or its boards' edits, throw it)
 // onSave({ slateId, shareId, actor }) is told of every save, as the app's save core tells recipes
 // (web/app/server/recipes-hooks.mjs slateSaved).
 import { applyPlanToJSON } from 'slateboxjs/operations'
@@ -36,6 +38,8 @@ export function createFakeSlates({ slates: store = new Map(), onSave = () => {} 
   const paused = new Set()
   const boards = new Map() // `${slateId}:${key}` → { boardId, lanes, cards }
   const applied = []
+  const failApply = new Map()
+  const failBoard = new Map()
   let n = 0
   const slateOf = (slateId) => {
     const s = store.get(slateId)
@@ -69,6 +73,7 @@ export function createFakeSlates({ slates: store = new Map(), onSave = () => {} 
     async apply(principal, slateId, plan, expectedRevision) {
       const s = slateOf(slateId)
       if (expectedRevision !== s.revision) throw Object.assign(new Error('The slate changed.'), { status: 409, code: 'slate_changed' })
+      if (failApply.has(slateId)) throw failApply.get(slateId)
       applied.push({ slateId, plan, direct: Boolean(principal.direct) })
       if (!principal.direct) {
         if (!waitingBy.has(slateId)) waitingBy.set(slateId, [])
@@ -96,8 +101,12 @@ export function createFakeSlates({ slates: store = new Map(), onSave = () => {} 
       boards.set(`${slateId}:${key}`, { boardId: `b${++n}`, component, title, lanes: [], cards: [] })
     },
     async boardEdits(principal, slateId, boardId, edits) {
-      const b = [...boards.entries()].find(([k, v]) => k.startsWith(`${slateId}:`) && v.boardId === boardId)?.[1]
-      for (const edit of edits) {
+      if (failBoard.has(slateId)) throw failBoard.get(slateId)
+      const saved = [...boards.entries()].find(([k, v]) => k.startsWith(`${slateId}:`) && v.boardId === boardId)?.[1]
+      // the whole batch or none of it
+      const b = structuredClone(saved)
+      for (const [index, edit] of edits.entries()) {
+        if (edit.kind === 'add_card' && b.cards.length >= 24) throw Object.assign(new Error('A workshop can have up to 24 cards. Remove one first.'), { status: 409, code: 'edit_refused', details: { editIndex: index, kind: edit.kind } })
         if (edit.kind === 'add_lane') b.lanes.push({ id: `l${++n}`, label: edit.label })
         else if (edit.kind === 'add_card') {
           const lane = b.lanes.find((l) => l.id === edit.lane || l.label === edit.lane)
@@ -106,6 +115,7 @@ export function createFakeSlates({ slates: store = new Map(), onSave = () => {} 
         else if (edit.kind === 'move_card') b.cards.find((c) => c.id === edit.card).laneId = edit.lane
         else if (edit.kind === 'remove_card') b.cards = b.cards.filter((c) => c.id !== edit.card)
       }
+      Object.assign(saved, b)
       const s = slateOf(slateId)
       s.revision += 1
       events.push({ slateId, revision: s.revision, actor: { kind: 'agent', userId: principal.userId, tokenId: principal.tokenId }, properties: edits.map((e) => [e.card || 'board', '*']) })
@@ -123,6 +133,8 @@ export function createFakeSlates({ slates: store = new Map(), onSave = () => {} 
     comments,
     applied,
     boards,
+    failApply,
+    failBoard,
     /** A person's save: operations run as a person (their event row has no token id). */
     personEdit(slateId, operations, userId = 'person') {
       const s = slateOf(slateId)

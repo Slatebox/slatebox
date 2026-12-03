@@ -1022,6 +1022,9 @@ export function reconcileSlate({ desired, current, owned = new Map(), touched = 
   return { plans, ownedUpdates, ownedRemovals: [...new Set(ownedRemovals)], comments, stats, ops: operations.length, relayout: relayout && !fixed }
 }
 
+// The most cards a workshop board holds (the engine refuses a card past it: "A workshop can have up to 24 cards").
+export const BOARD_CARD_LIMIT = 24
+
 const planMessage = (stats, name) => {
   const parts = []
   if (stats.added) parts.push(`${stats.added} added`)
@@ -1044,7 +1047,12 @@ const planMessage = (stats, name) => {
  * A card a person only moved (lane, nothing else) is theirs until the source changes that item
  * again: card.reclaim says it did, and the card follows the source once more (the sheet's and
  * Linear's "the source wins" rule).
- * → { edits, lanesToAdd, stats, ownedUpdates, ownedRemovals }
+ * Edits go lanes first, then removed cards, then renames and moves, then new cards: a board holds at
+ * most BOARD_CARD_LIMIT cards and refuses the whole batch at the first card past it, so what leaves
+ * makes room before what arrives. New cards a full board still has no room for are left out, the
+ * last of desired.cards first (a recipe lists its cards first-wanted first: newest first); capped
+ * counts them.
+ * → { edits, lanesToAdd, stats, ownedUpdates, ownedRemovals, capped }
  */
 export function reconcileBoard({ desired, current, owned = new Map(), touched = new Map(), instanceId, slateId, now = new Date() }) {
   const cur = current || { lanes: [], cards: [] }
@@ -1087,6 +1095,10 @@ export function reconcileBoard({ desired, current, owned = new Map(), touched = 
   }
   if ((desired.lanes || []).length >= 2) for (const left of spare) laneEdits.push({ kind: 'remove_lane', lane: left.id, key: `lane-default:${left.id}` })
   edits.push(...laneEdits)
+  // by kind, sent in this order after the lane edits (see above)
+  const removes = []
+  const changes = []
+  const adds = []
   const wanted = new Set()
   for (const asked of desired.cards || []) {
     // the words the board takes: a label past 80 characters (a long pull request title) or with < >
@@ -1110,8 +1122,7 @@ export function reconcileBoard({ desired, current, owned = new Map(), touched = 
     const there = mine && cur.cards.find((c) => c.id === mine.noteId)
     if (!there) {
       if (mine && !mine.pending) continue // a person removed it
-      edits.push({ kind: 'add_card', lane, label: card.label, key })
-      stats.added += 1
+      adds.push({ kind: 'add_card', lane, label: card.label, key })
       continue
     }
     const hash = contentHash([card.label, card.lane])
@@ -1119,11 +1130,11 @@ export function reconcileBoard({ desired, current, owned = new Map(), touched = 
       stats.unchanged += 1
       continue
     }
-    const editsBefore = edits.length
-    if (there.label !== card.label) edits.push({ kind: 'rename_card', card: there.id, label: card.label })
-    if (laneId.get(card.lane) && there.laneId !== laneId.get(card.lane)) edits.push({ kind: 'move_card', card: there.id, lane: laneId.get(card.lane) })
+    const editsBefore = changes.length
+    if (there.label !== card.label) changes.push({ kind: 'rename_card', card: there.id, label: card.label })
+    if (laneId.get(card.lane) && there.laneId !== laneId.get(card.lane)) changes.push({ kind: 'move_card', card: there.id, lane: laneId.get(card.lane) })
     // a card already as wanted (its row's hash was from before) is unchanged: only its hash is recorded
-    if (edits.length > editsBefore) stats.updated += 1
+    if (changes.length > editsBefore) stats.updated += 1
     else stats.unchanged += 1
     ownedUpdates.push({ ...mine, hash, updated: now })
   }
@@ -1131,12 +1142,18 @@ export function reconcileBoard({ desired, current, owned = new Map(), touched = 
     if (mine.kind !== 'card' || wanted.has(mine.key) || mine.gone) continue
     if (mine.owner === 'person') continue
     if (cur.cards.some((c) => c.id === mine.noteId)) {
-      edits.push({ kind: 'remove_card', card: mine.noteId })
+      removes.push({ kind: 'remove_card', card: mine.noteId })
       stats.removed += 1
     }
     ownedRemovals.push(mine.noteId)
   }
-  return { edits, stats, ownedUpdates, ownedRemovals }
+  // a full board: the new cards past its limit wait (the last asked for first)
+  const room = Math.max(0, BOARD_CARD_LIMIT - (cur.cards.length - removes.length))
+  const capped = Math.max(0, adds.length - room)
+  const kept = capped ? adds.slice(0, adds.length - capped) : adds
+  stats.added += kept.length
+  edits.push(...removes, ...changes, ...kept)
+  return { edits, stats, ownedUpdates, ownedRemovals, capped }
 }
 
 /** After add_card and add_lane edits: the new items' ids matched back to their keys, by label and lane. */

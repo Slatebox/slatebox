@@ -85,6 +85,19 @@ export function isRetryable(error) {
   return ['ECONNRESET', 'ETIMEDOUT', 'ECONNREFUSED', 'EAI_AGAIN', 'network'].includes(error.code)
 }
 
+/** A run's saved changes across its attempts: the earlier ones, then the new ones, each once. */
+export function keptChanges(before = [], now = []) {
+  const out = []
+  const seen = new Set()
+  for (const c of [...(before || []), ...(now || [])]) {
+    const id = c?.operationRunId || c?.actionId ? `${c.slateId}:${c.operationRunId || ''}:${c.actionId || ''}` : null
+    if (id && seen.has(id)) continue
+    if (id) seen.add(id)
+    out.push(c)
+  }
+  return out
+}
+
 /** A run's log line, as kept: never content or tokens, 200 characters. */
 export const logLine = (at, level, code, msg) => ({
   at: asDate(at), level: ['info', 'warn', 'error'].includes(level) ? level : 'info',
@@ -274,11 +287,13 @@ export function createRecipeQueue({ store, clock = Date.now, worker = 'w', limit
     running.delete(runId)
     const cleanError = error ? { name: String(error.name || 'Error').slice(0, 60), status: Number.isInteger(error.status) ? error.status : null, code: String(error.code || 'failed').slice(0, 60) } : null
     const lines = [...(run.log || []), ...log].slice(-limits.logLines)
+    // what an earlier attempt of this run already saved stays on its record (it can be undone)
+    changes = keptChanges(run.changes, changes)
     const delay = state === 'failed' && retryable ? backoffFor(run.attempts || 0, limits) : null
     const unlock = () => instances.updateOne({ _id: run.instanceId, 'lock.runId': runId }, { $set: { lock: null } })
     if (delay !== null && !run.cancelRequested) {
       await runs.updateOne({ _id: runId }, {
-        $set: { state: 'queued', worker: null, leaseUntil: null, startedAt: null, dueAt: asDate(now + delay), error: cleanError, log: [...lines, logLine(now, 'warn', 'retry', `Trying again in ${Math.round(delay / 60000)} min.`)].slice(-limits.logLines) },
+        $set: { state: 'queued', worker: null, leaseUntil: null, startedAt: null, dueAt: asDate(now + delay), error: cleanError, changes, log: [...lines, logLine(now, 'warn', 'retry', `Trying again in ${Math.round(delay / 60000)} min.`)].slice(-limits.logLines) },
         $inc: { attempts: 1 },
       })
       await unlock()

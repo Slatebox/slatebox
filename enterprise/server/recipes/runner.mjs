@@ -28,7 +28,18 @@ import { createRecipeContext } from './context.mjs'
 import { createRecipeAI, recipeFeature } from './metering.mjs'
 import { recipePrincipal, recipeTokenId, savesDirectly } from './principal.mjs'
 import { isRetryable, logLine, RECIPE_LIMITS } from './queue.mjs'
-import { reconcileBoard, reconcileSlate, matchNewItems, contentHash } from './reconcile.mjs'
+
+// A slate or board that refused what the recipe asked (409 edit_refused and the like, never a slate
+// that changed while it worked): trying again gives the same answer, so the run skips that slate,
+// goes on with the rest and ends partial.
+export const isRefusal = (error) => error?.status === 409 && error?.code !== 'slate_changed' && !isRetryable(error)
+const refusalText = (error) => String(error?.message || error?.code || 'refused').replace(/\s+/g, ' ').slice(0, 120)
+// the changes a slate saved before it failed, on the error (the run's record keeps them)
+const withSaved = (error, changes) => {
+  if (error && typeof error === 'object' && changes.length) error.savedChanges = [...changes]
+  return error
+}
+import { reconcileBoard, reconcileSlate, matchNewItems, contentHash, BOARD_CARD_LIMIT } from './reconcile.mjs'
 import { takesOwnership, touchedSince } from './ownership.mjs'
 import { targetLine } from './permissions.mjs'
 import { statusDesired, STATUS_LIMITS, STATUS_ROLE } from './status-slate.mjs'
@@ -399,8 +410,8 @@ export function createRunner(deps) {
         try {
           saved = await slates.apply(principalFor(true), target.slateId, plan, revision, { runId: run._id })
         } catch (error) {
-          if (error?.code === 'slate_changed') throw Object.assign(new Error('The slate changed while the recipe worked.'), { name: 'SlateChanged', code: 'slate_changed', status: 409 })
-          throw error
+          if (error?.code === 'slate_changed') throw withSaved(Object.assign(new Error('The slate changed while the recipe worked.'), { name: 'SlateChanged', code: 'slate_changed', status: 409 }), mappedChanges)
+          throw withSaved(error, mappedChanges)
         }
         if (saved.outcome === 'saved') revision = saved.revision
         mappedChanges.push({ slateId: target.slateId, operationRunId: saved.operationRunId || null, actionId: saved.actionId || null, outcome: saved.outcome })
@@ -467,7 +478,7 @@ export function createRunner(deps) {
           changes.push({ slateId: target.slateId, operationRunId: saved.operationRunId || null, actionId: saved.actionId || null, outcome: saved.outcome })
         }
       } catch (error) {
-        if (error?.code !== 'slate_changed' || changes.length > mappedChanges.length) throw error
+        if (error?.code !== 'slate_changed' || changes.length > mappedChanges.length) throw withSaved(error, changes)
         conflict = true
       }
       if (conflict) {
@@ -477,7 +488,7 @@ export function createRunner(deps) {
           continue
         }
         log('warn', 'slate_changed', `${desired.name} kept changing; it tries again next run.`)
-        return null
+        return mappedChanges.length ? { skipped: 'slate_changed', changes: mappedChanges } : null
       }
       const suggested = changes.some((c) => c.outcome === 'suggested')
       // Suggested, not saved: a new note's row waits (pending) until a person keeps it; a change to
@@ -493,8 +504,18 @@ export function createRunner(deps) {
       for (const comment of result.comments) await slates.comment(principal, target.slateId, comment.noteId, comment.text).catch(() => log('warn', 'comment_failed', 'A removal comment could not be added.'))
       // boards on the slate (team boards, timelines)
       const boardStats = { added: 0, updated: 0, removed: 0, keptByPerson: 0 }
+      let refused = null
       for (const board of desired.boards || []) {
-        const done = await applyBoard({ instance, principal: principalFor(direct), slateId: target.slateId, board, log })
+        let done
+        try {
+          done = await applyBoard({ instance, principal: principalFor(direct), slateId: target.slateId, board, log })
+        } catch (error) {
+          // one board that refuses its edits is left as it is; the slate's notes and its other boards stand
+          if (!isRefusal(error)) throw withSaved(error, changes)
+          refused = refused || refusalText(error)
+          log('warn', 'board_refused', `${desired.name}: the ${board.title || 'board'} board refused the update (${refusalText(error)}); it is left as it is.`)
+          continue
+        }
         for (const key of Object.keys(boardStats)) boardStats[key] += done?.[key] || 0
       }
       revisionBySlate[target.slateId] = revision
@@ -503,7 +524,7 @@ export function createRunner(deps) {
       for (const key of Object.keys(boardStats)) stats[key] = (stats[key] || 0) + boardStats[key]
       // a first build saved directly (too large for suggestions) counts as kept: the person saw it in
       // Preview, and nothing waits on the slate to keep (what follows it starts; the ask is offered)
-      return { slateId: target.slateId, shareId: target.shareId, stats, changes, kept: kept + (large && changes.some((c) => c.outcome === 'saved') ? 1 : 0), revision, roleKey: target.roleKey, name: desired.name }
+      return { slateId: target.slateId, shareId: target.shareId, stats, changes, kept: kept + (large && changes.some((c) => c.outcome === 'saved') ? 1 : 0), revision, roleKey: target.roleKey, name: desired.name, refused }
     }
     return null
   }
@@ -555,16 +576,26 @@ export function createRunner(deps) {
     const since = instance.lastRun?.revisionBySlate?.[slateId] ?? -1
     const touched = touchedSince(await slates.events(slateId, since), slateId, since, principal.tokenId)
     const result = reconcileBoard({ desired: board, current, owned, touched, instanceId: instance._id, slateId, now: new Date(clock()) })
+    if (result.capped) log('warn', 'board_full', `The ${board.title || 'board'} board is full: ${result.capped} new ${result.capped === 1 ? 'card waits' : 'cards wait'} (the oldest left out; a board holds ${BOARD_CARD_LIMIT}).`)
     const updates = result.ownedUpdates.map((r) => ({ ...r, boardKey }))
-    if (result.edits.length) {
-      for (let start = 0; start < result.edits.length; start += 50) {
-        const part = result.edits.slice(start, start + 50)
-        await slates.boardEdits(principal, slateId, current.boardId, part.map(({ key: _key, ...edit }) => edit))
-      }
+    const madeRows = async (sent) => {
       const after = await slates.board(slateId, boardKey, instance._id)
-      for (const made of matchNewItems(result.edits, current, after || current)) {
-        updates.push({ _id: `${instance._id}:${slateId}:${made.id}`, instanceId: instance._id, slateId, noteId: made.id, key: made.key, kind: made.kind, owner: 'recipe', personProps: [], hash: contentHash(made.key), gone: false, pending: false, updated: new Date(clock()), boardKey })
+      return matchNewItems(sent, current, after || current).map((made) => ({ _id: `${instance._id}:${slateId}:${made.id}`, instanceId: instance._id, slateId, noteId: made.id, key: made.key, kind: made.kind, owner: 'recipe', personProps: [], hash: contentHash(made.key), gone: false, pending: false, updated: new Date(clock()), boardKey }))
+    }
+    if (result.edits.length) {
+      let sent = 0
+      try {
+        for (let start = 0; start < result.edits.length; start += 50) {
+          const part = result.edits.slice(start, start + 50)
+          await slates.boardEdits(principal, slateId, current.boardId, part.map(({ key: _key, ...edit }) => edit))
+          sent = start + part.length
+        }
+      } catch (error) {
+        // the parts already saved keep their new cards (so a later run does not add them twice)
+        if (sent) await saveOwned(await madeRows(result.edits.slice(0, sent)), [], instance._id, slateId)
+        throw error
       }
+      updates.push(...(await madeRows(result.edits)))
     }
     await saveOwned(updates, result.ownedRemovals, instance._id, slateId)
     return result.stats
@@ -589,6 +620,8 @@ export function createRunner(deps) {
     }, limits.heartbeatMs)
     const entry = recipeFor(instance)
     const finish = (outcome) => queue.finish(run._id, outcome)
+    // what this run saved so far: a run that fails partway keeps it on its record (it can be undone)
+    const progress = { changes: [] }
     try {
       if (!entry) {
         await stopInstance(instance, 'paused', 'unknown_recipe', run)
@@ -604,7 +637,7 @@ export function createRunner(deps) {
         if (run.mode !== 'preview') await stopInstance(instance, 'blocked_access', 'access', run)
         return { state: (await finish({ state: 'skipped', skippedReason: 'blocked_access', log: [logLine(clock(), 'warn', error.code, error.message)] })).state }
       }
-      const outcome = await withAI(instance, () => execute({ run, instance, manifest, recipe: entry, signal: controller.signal, say, log }))
+      const outcome = await withAI(instance, () => execute({ run, instance, manifest, recipe: entry, signal: controller.signal, say, log, progress }))
       if (run.mode === 'preview') {
         await finish({ state: outcome.state, stats: outcome.stats, log, skippedReason: outcome.skippedReason || null })
         return { state: outcome.state, preview: outcome.preview, wouldWrite: outcome.wouldWrite || [] }
@@ -631,7 +664,7 @@ export function createRunner(deps) {
       if (!aborted && !(error instanceof SignInNeeded) && !Number.isInteger(error?.status)) deps.onUnexpected?.(error, { runId: run._id, recipeId: instance.recipeId })
       say('error', err?.code || 'failed', error instanceof SignInNeeded ? error.message : aborted ? (reasonCode === 'cancelled' ? 'The run was canceled.' : 'The run took longer than 10 minutes.') : 'The run failed.')
       const retryable = run.mode !== 'preview' && !(error instanceof SignInNeeded) && reasonCode !== 'cancelled' && (aborted || isRetryable(error))
-      const finished = await finish({ state: reasonCode === 'cancelled' ? 'cancelled' : 'failed', log, error: err, retryable })
+      const finished = await finish({ state: reasonCode === 'cancelled' ? 'cancelled' : 'failed', log, error: err, retryable, changes: progress.changes })
       if (finished.paused) {
         await emitSafe({ type: 'recipe.paused', instance, run, data: { reason: 'failures', by: null } })
         await audit({ action: 'recipe.paused', instance, details: { instanceId: instance._id, reason: 'failures' } })
@@ -647,7 +680,7 @@ export function createRunner(deps) {
     }
   }
 
-  async function execute({ run, instance, manifest, recipe, signal, say, log }) {
+  async function execute({ run, instance, manifest, recipe, signal, say, log, progress = { changes: [] } }) {
     const budget = createBudget(budgetLimits(manifest.cost.class, budgetOverrides()))
     let partial = null
     const principal = recipePrincipal(instance, run._id, manifest)
@@ -765,7 +798,7 @@ export function createRunner(deps) {
       }
     }
     const revisionBySlate = { ...(instance.lastRun?.revisionBySlate || {}) }
-    const changes = []
+    const changes = progress.changes
     const changed = []
     let keptAny = 0
     let skippedSlate = false
@@ -774,12 +807,24 @@ export function createRunner(deps) {
       if (signal.aborted) throw signal.reason
       await stillAllowed(instance, run)
       const roleKey = roleKeyOf(entryDesired)
-      const done = await applySlate({ instance, manifest, run, principal, desired: entryDesired, gone: desired.gone?.[roleKey] || null, sourceLine, log: say, budget, revisionBySlate })
-      if (!done) {
+      let done
+      try {
+        done = await applySlate({ instance, manifest, run, principal, desired: entryDesired, gone: desired.gone?.[roleKey] || null, sourceLine, log: say, budget, revisionBySlate })
+      } catch (error) {
+        if (error?.savedChanges) changes.push(...error.savedChanges)
+        if (!isRefusal(error)) throw error
+        // one slate that refuses: skipped and named; the run goes on and ends partial
+        say('warn', 'slate_refused', `${String(entryDesired.name || roleKey || 'A slate').slice(0, 60)} was skipped: ${refusalText(error)}`)
+        partial = partial || 'refused'
+        continue
+      }
+      if (!done || done.skipped) {
+        if (done?.changes) changes.push(...done.changes)
         skippedSlate = true
         continue
       }
       changes.push(...done.changes)
+      if (done.refused) partial = partial || 'refused'
       keptAny += done.kept || 0
       // Where the slate sits for nested-slate navigation: the slate above it and its level.
       if (slates.setPlace && done.slateId && (entryDesired.up || entryDesired.level)) {
