@@ -11,6 +11,7 @@ import { createRoutes, stateCookie } from '../web/app/server/lti/routes.mjs'
 import { classRoleOf, CLAIMS, SCOPES } from '../web/app/server/lti/claims.mjs'
 import { createClassroomSeam, createContentSeam, createScoreSeam, STUDENTS_WAIT } from '../web/app/server/lti/seams.mjs'
 import { normalizePlatform } from '../web/app/server/lti/registrations.mjs'
+import { ltiAccountFields } from '../web/app/server/lti/accounts.mjs'
 import { reconcileClass, memberOf, toCanonicalRoster, applyPlan } from '../web/app/server/lti/roster.mjs'
 import { nextPage, scoresUrl, scorePayload } from '../web/app/server/lti/services.mjs'
 import { contentItems, parseTarget } from '../web/app/server/lti/deep-linking.mjs'
@@ -529,6 +530,7 @@ test('HTTP: nothing answers until an LMS is registered; then login, launch and t
     assert.equal((await fetch(`${base}/lti/jwks`)).status, 404)
     assert.equal((await fetch(`${base}/lti/launch`, { method: 'POST', body: 'id_token=x' , headers: { 'content-type': 'application/x-www-form-urlencoded' } })).status, 404)
     assert.equal((await fetch(`${base}/lti/register`)).status, 404, 'no link, no page')
+    assert.equal((await fetch(`${base}/lti/register?t=${'x'.repeat(32)}`)).status, 404, 'a link nobody made, no page')
     await registerManually(ctx)
     const jwks = await (await fetch(`${base}/lti/jwks`)).json()
     assert.equal(jwks.keys.length, 1)
@@ -578,6 +580,7 @@ test('HTTP: a launch without the cookie offers a new tab; Dynamic Registration c
     assert.match(finished, /data-lti-registered=/)
     assert.match(finished, /org\.imsglobal\.lti\.close/)
     assert.match(finish.headers.get('content-security-policy'), /script-src 'nonce-/)
+    assert.equal((await fetch(`${base}/lti/register?t=${t}`)).status, 404, 'a spent link, no page')
     // the launch, with no cookie
     const login = await fetch(`${base}/lti/login?${new URLSearchParams({ iss: ctx.stub.issuer, login_hint: 'h' })}`, { redirect: 'manual' })
     assert.match(login.headers.get('set-cookie'), /SameSite=Lax; Max-Age=600$/, 'over plain http the cookie is Lax')
@@ -590,6 +593,17 @@ test('HTTP: a launch without the cookie offers a new tab; Dynamic Registration c
   } finally {
     server.close()
   }
+})
+
+test('a first launch\'s account: keyed by the LMS and its user id, and the LMS\'s address is never on it', () => {
+  const launch = { user: { sub: 'u-9', name: 'Ada Lovelace', email: 'victim@example.com' } }
+  const fields = ltiAccountFields({ _id: 'p1' }, launch, 0)
+  assert.deepEqual(fields.profile, { firstName: 'Ada', lastName: 'Lovelace' })
+  assert.deepEqual(fields.services.lti.ids, ['p1|u-9'])
+  assert.equal(fields.emails, undefined)
+  assert.doesNotMatch(JSON.stringify(fields), /victim@example\.com/, 'an address the LMS sent could be anyone\'s')
+  const given = ltiAccountFields({ _id: 'p1' }, { user: { sub: 'u-9', givenName: 'A', familyName: 'L' } }, 0)
+  assert.deepEqual(given.profile, { firstName: 'A', lastName: 'L' })
 })
 
 test('the state cookie is Secure, SameSite=None and Partitioned over https', () => {

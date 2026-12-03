@@ -130,6 +130,11 @@ export function createLtiService({ stores, io }) {
     return link && new Date(link.expiresAt).getTime() > now() ? link : null
   }
 
+  /** Whether a registration link is one an administrator made, unspent and unexpired. */
+  async function registrationLinkOpen(token) {
+    return Boolean(await peekLink(token))
+  }
+
   /** What the registration page shows before the LMS administrator confirms. */
   async function registrationPreview({ token, openidConfiguration, registrationToken }) {
     if (!(await peekLink(token))) refuse(403, 'link_expired', 'This registration link has expired or was used. Ask your Slatebox administrator for a new one (Admin > Integration apps).')
@@ -373,6 +378,7 @@ export function createLtiService({ stores, io }) {
     savePlatform,
     removePlatform,
     makeRegistrationLink,
+    registrationLinkOpen,
     registrationPreview,
     registrationFinish,
     login,

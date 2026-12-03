@@ -542,9 +542,10 @@ method[CONSTANTS.methods.users.resendEnrollment] = opts => inviteTeam(opts, true
 method[CONSTANTS.methods.users.changeEmail] = async (opts) => {
   const user = await Meteor.userAsync()
   if (user && !user.isAnonymous) {
-    const previousEmail = user.emails[0].address
+    // an account an LMS launch made has no address yet (server/lti/accounts.mjs): this adds its first
+    const previousEmail = user.emails?.[0]?.address
     await Accounts.addEmailAsync(user._id, opts.email)
-    if (previousEmail.toLowerCase() !== opts.email.toLowerCase()) await Accounts.removeEmail(user._id, previousEmail)
+    if (previousEmail && previousEmail.toLowerCase() !== opts.email.toLowerCase()) await Accounts.removeEmail(user._id, previousEmail)
     return sendVerification(user._id)
   }
 }

@@ -122,7 +122,8 @@ export function createRoutes({ service, secure, limited = () => false, log }) {
     if (limited(req)) return problemPage(res, new LtiError(429, 'too_many', 'Too many tries from one address. Wait a minute.'), log)
     const input = params(req)
     const fields = { token: input.t, openidConfiguration: input.openid_configuration, registrationToken: input.registration_token }
-    if (!fields.token) return notFound(res)
+    // a link nobody made, or one spent or expired, gets no page: /lti/register is a 404 until then
+    if (!fields.token || (req.method === 'GET' && !fields.openidConfiguration && !(await service.registrationLinkOpen(fields.token)))) return notFound(res)
     try {
       if (req.method === 'GET') {
         if (!fields.openidConfiguration) {

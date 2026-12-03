@@ -85,7 +85,9 @@ Check your LMS's own guide for where these settings are; versions differ.
   (once only), the deployment, the LTI version and message type. The launch must come back to the
   browser that started it (a short-lived cookie); inside an LMS frame that blocks cookies, the page
   offers to open Slatebox in a new tab instead of signing anyone in.
-- Accounts are keyed by the LMS and its user id, never matched by email.
+- Accounts are keyed by the LMS and its user id, never matched by email. The address an LMS sends
+  is not kept on the account (an LMS lets people set any address): a person adds and verifies their
+  own address in Slatebox.
 - Calls to the LMS (service tokens, class lists, grades) use a token Slatebox gets by signing a
   short JWT with its own key. In Slatebox Cloud they reach only public https addresses; a class list's
   next page is followed only on the LMS's own host.

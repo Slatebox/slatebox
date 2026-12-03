@@ -8,8 +8,9 @@
 // apps) or makes a registration link for one.
 //
 // An LMS person's account is keyed by the LMS and its user id (services.lti.ids: "platformId|sub"),
-// never linked by email: an LMS lets people set any address. A teacher's new account joins the
-// LMS's Slatebox team (via 'lti'). A student waits for classroom mode (seams.mjs).
+// never linked by email, and the LMS's address is not kept on it (accounts.mjs): an LMS lets people
+// set any address. A teacher's new account joins the LMS's Slatebox team (via 'lti'). A student
+// waits for classroom mode (seams.mjs).
 import { Meteor } from 'meteor/meteor'
 import { WebApp } from 'meteor/webapp'
 import { Accounts } from 'meteor/accounts-base'
@@ -27,6 +28,7 @@ import { membershipEntry } from '../teams/memberships.mjs'
 import { membersChanged } from '../methods/business'
 import { audit } from '../audit/recorder.mjs'
 import { createLtiService } from './service.mjs'
+import { ltiAccountFields, ltiAccountKey } from './accounts.mjs'
 import { createRoutes } from './routes.mjs'
 import { createClassroomSeam, createContentSeam, createScoreSeam } from './seams.mjs'
 
@@ -109,21 +111,15 @@ const stores = {
 
 // ---- accounts ----
 
-const accountKey = (platform, launch) => `${platform._id}|${launch.user.sub}`
-
 async function forLaunch(launch, platform) {
-  const key = accountKey(platform, launch)
+  const key = ltiAccountKey(platform, launch)
   const found = await Meteor.users.findOneAsync({ 'services.lti.ids': key }, { fields: { _id: 1 } })
   if (found) return found._id
-  const { givenName, familyName, name, email } = launch.user
-  const [first, ...rest] = String(name || '').split(' ')
-  const profile = { firstName: givenName || first || '', lastName: familyName || rest.join(' ') || '' }
-  // the LMS's address only when no account has it (never linked by it, and never verified by it)
-  const emailFree = email && !(await Meteor.users.findOneAsync({ 'emails.address': email }, { fields: { _id: 1 } }))
+  // no address from the LMS on the account, not even unverified (accounts.mjs)
+  const { profile, services } = ltiAccountFields(platform, launch)
   const doc = {
     profile,
-    services: { lti: { ids: [key], at: new Date() } },
-    ...(emailFree && { emails: [{ address: email, verified: false }] }),
+    services,
     ...(platform.orgId && { orgId: platform.orgId, isOrgOwner: false, teams: [membershipEntry({ orgId: platform.orgId, via: 'lti' })] }),
   }
   let userId
