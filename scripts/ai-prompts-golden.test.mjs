@@ -87,6 +87,12 @@
 // Deeper architecture levels (2026-12-02) added one site (recipes:github-architecture:architecture_modules): naming the
 // code concepts inside one part from their folders, file names and what they hold, born in the registry; every other
 // site kept its bytes.
+// Infographics (2026-12-02) added six sites (infographic:facts, :plan, :retry, :edit, :critique, images.accent:hero), born in
+// the registry (prompts/infographic.mjs) and recorded new. The canvas conversation's instructions gained the line that makes
+// an infographic with infographics.create (exec:first, :fix, :noChange), and the start conversation on a new slate the
+// infographic kind (start:talkFirst, :talkSite, :talkPlan): those prompt texts changed and were recorded again. The two
+// library sites were recorded again for the installed engine's set_weighing edit (their generated edit table; no prompt
+// text changed), which the golden lacked on main. Every other site kept its bytes.
 // Every prompt in the registry is asked for by one of those recordings, so every one is proven; and
 // a published version really reaches the request, while no published version (or no snapshot)
 // serves the built-in text. (The recordings no longer carry a provider, model or fallback per call:
