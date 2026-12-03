@@ -338,3 +338,32 @@ test('the load harness: sbload sse-seats with 200 seats loses no answers', { ski
   assert.equal(report.lost, 0, JSON.stringify(report))
   assert.equal(report.recount.responders, 200)
 })
+
+// The 1,000-phone load test (scripts/load/join-by-phone.mjs) kept in step with the routes: 60 phones over two pods
+// join (five by typed code), follow, answer a poll, a rating and a pace check, react, ask and upvote; nothing is lost.
+test('the load test: join-by-phone with 60 phones on two pods passes its own gate', { skip, timeout: 180_000 }, async (t) => {
+  const { db, close } = await openDatabase()
+  const pods = [await startPod(db), await startPod(db)]
+  t.after(async () => {
+    for (const pod of pods) await pod.close()
+    await close()
+  })
+  const script = new URL('./load/join-by-phone.mjs', import.meta.url).pathname
+  const args = ['--base', pods[0].base, '--bases', pods.map((p) => p.base).join(','), '--token', LOCAL_TOKEN, '--share', LOCAL_SHARE_ID, '--seats', '60', '--burst-seconds', '2', '--askers', '6', '--show', '3', '--max-minutes', '2', '--json']
+  const out = await new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, [script, ...args], { stdio: ['ignore', 'pipe', 'pipe'] })
+    let text = ''
+    let err = ''
+    child.stdout.on('data', (chunk) => { text += chunk })
+    child.stderr.on('data', (chunk) => { err += chunk })
+    child.on('error', reject)
+    child.on('close', (code) => (code === 0 ? resolve(text) : reject(new Error(`join-by-phone exited ${code}: ${err}\n${text}`))))
+  })
+  const report = JSON.parse(out.trim().split('\n').at(-1))
+  assert.equal(report.pass, true, JSON.stringify(report.gate))
+  assert.equal(report.join.typed, 5)
+  assert.equal(report.gate.lost, 0)
+  assert.deepEqual(report.activities.map((a) => [a.kind, a.answered, a.recount.responders]), [['poll', 60, 60], ['rating', 60, 60], ['pulse', 60, 60]])
+  assert.equal(report.questions.upvotes.accepted, 60)
+  assert.equal(report.streamsAtEnd.toldRoomEnded, 60)
+})
