@@ -4,7 +4,7 @@
 // An agent place's card, beside the menu it was picked from: the same action card chat makes (one record,
 // the same approver rule and audit), shown before anything leaves Slatebox. It says what is sent, what it
 // costs and where the result lands; Approve sends it. When the agent may see only what is typed to it, the
-// card first asks what it may see (never chosen for the person). Once made, the result is a linked note
+// card first asks what it may see (never chosen for the person). Once made, the result is a note (shown in place where the entry lands as embed-note) or a linked note
 // beside the slate, which a presentation can take as a step.
 import React, { useEffect, useReducer, useRef, useState } from 'react'
 import Box from '@mui/material/Box'
@@ -197,7 +197,7 @@ export default function PlaceCard({ entry, shareId, anchorEl = null, selection =
       {state.step === 'done' && (
         <>
           <Typography variant="body2" role="status" data-place-done="">
-            {state.result?.say || (landed.nodeId ? 'Made. It is on the slate as a linked note.' : landed.link ? 'Done. It is open in a new tab.' : 'Done.')}
+            {state.result?.say || (landed.nodeId ? (entry?.lands?.includes('embed-note') ? 'Made. It is on the slate.' : 'Made. It is on the slate as a linked note.') : landed.link ? 'Done. It is open in a new tab.' : 'Done.')}
           </Typography>
           <Box sx={{ display: 'flex', justifyContent: 'flex-end', gap: 1, flexWrap: 'wrap' }}>
             {landed.link && <Button href={landed.link} target="_blank" rel="noopener noreferrer" data-place-open="">Open it</Button>}

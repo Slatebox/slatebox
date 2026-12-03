@@ -54,6 +54,7 @@ export function readEntry(raw) {
     agentId: text(raw.agentId, 60) || null,
     cardId: text(raw.cardId ?? raw.icon ?? raw.agentId, 60) || null,
     system: text(raw.system, 40),
+    verb: text(raw.verb, 20) || null,
     connectionId: text(raw.connectionId, 60) || null,
     state,
     cost: text(raw.costWords ?? raw.cost, 160),
@@ -103,7 +104,11 @@ export function landsWords(entry) {
   // A built-in action into the person's own account (a Google Doc, a deck): it opens there.
   if (entry.runs === 'action') return 'A file in your own account there, opened in a new tab.'
   const step = entry.then === 'present-step' || entry.lands.includes('present-step')
-  if (entry.lands.includes('embed-note')) return `A note on the slate showing it in place${step ? ', which you can add as a step' : ''}.`
+  // Shown in place: named by the entry's own data (its system and verb, e.g. a deck), never by vendor code.
+  if (entry.lands.includes('embed-note')) {
+    const what = entry.system ? `An embedded ${entry.system} ${entry.verb === 'deck' || entry.verb === 'doc' ? entry.verb : 'result'} on this slate` : 'A note on the slate showing it in place'
+    return `${what}${step ? ', which you can add as a step' : ''}.`
+  }
   if (entry.lands.includes('link-note')) return `A linked note beside the slate${step ? ', which you can add as a step' : ''}.`
   if (entry.lands.includes('file')) return 'A file in your account there, with its link here.'
   return 'Its link, here.'

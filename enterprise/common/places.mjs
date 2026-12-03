@@ -23,7 +23,7 @@ const freeze = (place) => Object.freeze({ ...place, kinds: Object.freeze(place.k
 export const PLACES = Object.freeze({
   'present.menu': freeze({ where: 'Present menu', kinds: ['write', 'native'], sends: ['maySee', 'slateFile'], lands: ['link-note', 'embed-note', 'present-step'], max: 3, discover: 2 }),
   'present.step': freeze({ where: 'Presentation step picker', kinds: ['embed'], sends: ['none'], lands: ['present-step'], max: 4, discover: 0 }),
-  'export.saveTo': freeze({ where: 'Export > Save to', kinds: ['write', 'native'], sends: ['slateFile', 'maySee'], lands: ['link-note', 'file'], max: 6, discover: 2 }),
+  'export.saveTo': freeze({ where: 'Export > Save to', kinds: ['write', 'native'], sends: ['slateFile', 'maySee'], lands: ['link-note', 'embed-note', 'file'], max: 6, discover: 2 }),
   'import.from': freeze({ where: '+ menu > Import; Import a diagram', kinds: ['read', 'native'], sends: ['none'], lands: ['notes', 'linked-notes'], max: 6, discover: 2 }),
   'make.picture': freeze({ where: 'Make infographic / picture', kinds: ['write', 'native'], sends: ['selection', 'maySee'], lands: ['image-note', 'link-note'], max: 3, discover: 1 }),
   'note.menu': freeze({ where: 'Note menu (stylebar)', kinds: ['write', 'read'], sends: ['selection'], lands: ['link-note', 'notes'], max: 4, discover: 0 }),

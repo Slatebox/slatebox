@@ -748,11 +748,13 @@ const LISTED = [
     },
     // Where Gamma shows in Slatebox (enterprise/common/places.mjs): each entry runs one of its known
     // makes above, titled with the slate's name (a click has no planner words), and waits on its card.
+    // Each lands as the gamma itself shown in place on the slate (a media note; a linked note only where
+    // the slate refuses it): embed-note.
     places: [
-      { place: 'present.menu', key: 'gamma-deck', write: 'deck', verb: 'deck', label: 'Make a Gamma version', title: '{slate}', lands: 'link-note', then: 'present-step' },
-      { place: 'export.saveTo', key: 'gamma-doc', write: 'doc', verb: 'doc', label: 'Gamma doc', title: '{slate}', lands: 'link-note' },
-      { place: 'export.saveTo', key: 'gamma-web', write: 'webpage', verb: 'doc', label: 'Gamma webpage', title: '{slate}', lands: 'link-note' },
-      { place: 'ask.suggest', key: 'gamma-ask', write: 'deck', verb: 'deck', label: 'Make a Gamma deck', title: '{slate}', lands: 'link-note' },
+      { place: 'present.menu', key: 'gamma-deck', write: 'deck', verb: 'deck', label: 'Make a Gamma version', title: '{slate}', lands: 'embed-note', then: 'present-step' },
+      { place: 'export.saveTo', key: 'gamma-doc', write: 'doc', verb: 'doc', label: 'Gamma doc', title: '{slate}', lands: 'embed-note' },
+      { place: 'export.saveTo', key: 'gamma-web', write: 'webpage', verb: 'doc', label: 'Gamma webpage', title: '{slate}', lands: 'embed-note' },
+      { place: 'ask.suggest', key: 'gamma-ask', write: 'deck', verb: 'deck', label: 'Make a Gamma deck', title: '{slate}', lands: 'embed-note' },
     ],
   },
   {

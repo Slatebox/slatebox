@@ -67,7 +67,7 @@ test('every built-in card\'s places pass checkPlaces unchanged; each action they
 test('Gamma shows in the Present menu and in Save to, each running one of its known makes, titled with the slate\'s name', () => {
   const { places } = checkPlaces(GAMMA.places, GAMMA)
   const by = Object.fromEntries(places.map((e) => [e.key, e]))
-  assert.deepEqual(by['gamma-deck'], { place: 'present.menu', key: 'gamma-deck', kind: 'write', sends: 'maySee', lands: 'link-note', label: 'Make a Gamma version', write: 'deck', verb: 'deck', title: '{slate}', then: 'present-step' })
+  assert.deepEqual(by['gamma-deck'], { place: 'present.menu', key: 'gamma-deck', kind: 'write', sends: 'maySee', lands: 'embed-note', label: 'Make a Gamma version', write: 'deck', verb: 'deck', title: '{slate}', then: 'present-step' })
   assert.deepEqual([by['gamma-doc'].place, by['gamma-doc'].write, by['gamma-web'].place, by['gamma-web'].write], ['export.saveTo', 'doc', 'export.saveTo', 'webpage'])
   assert.equal(by['gamma-ask'].place, 'ask.suggest')
   assert.deepEqual(entriesFor([GAMMA, DRIVE], 'present.menu').map((e) => e.entryId), ['gamma.gamma-deck', 'googledrive.gslides-p'])
@@ -251,7 +251,7 @@ test('places.list: Ada\'s Present menu shows "Make a Gamma version" ready, with 
   const gamma = listed.entries.find((e) => e.entryId === 'gamma.gamma-deck')
   assert.deepEqual({ ...gamma }, {
     entryId: 'gamma.gamma-deck', place: 'present.menu', cardId: 'gamma', system: 'Gamma', label: 'Make a Gamma version', icon: 'gamma', verb: 'deck', kind: 'write', state: 'ready', runs: 'card',
-    sends: 'maySee', sendsWords: 'The text of every note on this slate', costWords: 'Approving uses your Gamma credits (more with pictures).', lands: 'link-note', then: 'present-step',
+    sends: 'maySee', sendsWords: 'The text of every note on this slate', costWords: 'Approving uses your Gamma credits (more with pictures).', lands: 'embed-note', then: 'present-step',
     connectionId: 'cg', sees: 'slate', integrationId: 'ig',
   })
   // Google Slides is the person's own click (one action, their own account)

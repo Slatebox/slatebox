@@ -59,6 +59,11 @@ test('a row says what it costs; a card says what it sends, what it costs and whe
   assert.equal(rowHint(e), 'Uses your Gamma credits')
   assert.equal(rowHint(readEntry({ ...gamma, costWords: '', state: 'needs-see' })), 'Asks what it may see first')
   assert.equal(landsWords(e), 'A linked note beside the slate, which you can add as a step.')
+  // a gamma lands as itself, shown in place (gamma-embed): its system and verb name it, from the entry's data
+  const embedded = readEntry({ ...gamma, system: 'Gamma', verb: 'deck', lands: ['embed-note'] })
+  assert.equal(landsWords(embedded), 'An embedded Gamma deck on this slate, which you can add as a step.')
+  assert.equal(landsWords(readEntry({ ...gamma, system: 'Gamma', verb: 'doc', lands: ['embed-note'], then: null })), 'An embedded Gamma doc on this slate.')
+  assert.equal(landsWords(readEntry({ ...gamma, system: '', lands: ['embed-note'], then: null })), 'A note on the slate showing it in place.')
   assert.equal(landsWords(readEntry({ ...gamma, then: null, lands: ['file'] })), 'A file in your account there, with its link here.')
   const lines = cardLines(e, { preview: { title: 'Q1 plan', body: 'x'.repeat(3210) } })
   assert.deepEqual(lines.map((l) => l.key), ['sends', 'cost', 'lands'])
