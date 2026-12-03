@@ -17,6 +17,9 @@
 //   baseFacts(repo, sha)          → { facts, context, sha } or null: facts already kept for that commit
 //                                   (the code recipe's facts:<repo> at the default branch's head)
 //   marker                        the hidden mark the comment is found by again (edited in place)
+//   baseKey                       the ledger row a base read is kept in for the next one: Pull request
+//                                 impact's facts:<repo>; Living architecture: code keeps its own
+//                                 pr-base:<repo>, so a pull request never replaces the default branch's facts
 import { contextPath } from '/imports/api/common/architecture/context.mjs'
 import { buildModel } from '/imports/api/common/architecture/model.mjs'
 import { factsAt, headFacts } from '/imports/api/common/architecture/scan.mjs'
@@ -55,7 +58,7 @@ export function pullsOf(trigger) {
  * The pull requests' slates, comments and events. config: { repos, exclude, include } and the pull
  * request settings (PR_DEFAULTS). → { slates, writes, partial, done }
  */
-export async function pullRequestImpact(ctx, { config, specOf, baseFacts = async () => null, marker }) {
+export async function pullRequestImpact(ctx, { config, specOf, baseFacts = async () => null, marker, baseKey = (repo) => `facts:${repo}` }) {
   const settings = { ...PR_DEFAULTS, ...config }
   const github = ctx.vendor.github
   const now = ctx.now()
@@ -101,10 +104,9 @@ export async function pullRequestImpact(ctx, { config, specOf, baseFacts = async
     const known = await baseFacts(repo, pr.base.sha)
     let base = known && known.sha === pr.base.sha ? known : null
     if (!base) {
-      const stored = (await ctx.ledger.get(`facts:${repo}`)) ?? null
+      const stored = (await ctx.ledger.get(baseKey(repo))) ?? null
       base = await factsAt(github, repo, pr.base.sha, { config, stored })
-      // (a recipe that keeps facts:<repo> for its default branch keeps them: only the base read is cached apart)
-      if (!known) await ctx.ledger.upsert([{ key: `facts:${repo}`, kind: 'facts', data: { sha: base.sha, configKey: base.configKey, facts: base.facts, context: base.context } }])
+      await ctx.ledger.upsert([{ key: baseKey(repo), kind: 'facts', data: { sha: base.sha, configKey: base.configKey, facts: base.facts, context: base.context } }])
     }
     const head = await headFacts(github, repo, base, files, pr.head.sha, { config })
     if (head.unread.length) ctx.log('warn', 'files_unread', `${head.unread.length} changed files counted by path only`)

@@ -30,6 +30,8 @@ export async function runPullRequests(ctx) {
     },
     // a pull request impact folded into this recipe keeps editing the comment it posted (the migration's prMarker)
     marker: `pr-impact:${ctx.instance.cursor?.prMarker || ctx.instance.id}`,
+    // a base read is kept apart: facts:<repo> stays the default branch's (the push run reads from it)
+    baseKey: (repo) => `pr-base:${repo}`,
   })
   return {
     desired: { slates: out.slates, ...(out.partial && { partial: out.partial }) },

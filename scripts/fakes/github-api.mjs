@@ -97,6 +97,8 @@ export function createFakeGithub({ now = () => Date.parse('2026-11-27T12:00:00Z'
       const head = resolveRef(repo, m[2])
       if (!base || !head) return notFound()
       const commits = between(repo, base, head)
+      // as GitHub compares (base...head, from where the two meet): head older than base is behind, with no files
+      if (!commits.length && base !== head) return json(200, { status: 'behind', ahead_by: 0, behind_by: between(repo, head, base).length, files: [], commits: [] })
       return json(200, { status: commits.length ? 'ahead' : 'identical', ahead_by: commits.length, files: diff(repo, base, head), commits: commits.map((c) => ({ sha: c.sha, commit: { message: c.message }, parents: c.parents.map((p) => ({ sha: p })) })) })
     }
     if ((m = rest.match(/^\/contents\/(.+)$/))) {

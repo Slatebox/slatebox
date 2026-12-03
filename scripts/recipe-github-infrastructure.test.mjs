@@ -9,9 +9,12 @@ import code from '../enterprise/recipes/github-architecture/index.mjs'
 import { infraFacts, workflowFacts, terraformFacts, infraPath } from '../enterprise/recipes/github-infrastructure/extract.mjs'
 import { buildInfraModel, envOfPath } from '../enterprise/recipes/github-infrastructure/model.mjs'
 import { findDrift } from '../enterprise/recipes/github-infrastructure/drift.mjs'
+import { readFileSync } from 'node:fs'
 import { isReadTool, kindOfTool, listPartial, pageSizeArg, readHetzner, readMcp, resourcesIn } from '../enterprise/server/recipes/vendors/clouds/read.mjs'
 import { createCloudsVendor } from '../enterprise/server/recipes/vendors/clouds/index.mjs'
-import { foldGithubRecipes, runFoldOnce } from '../enterprise/server/recipes/migrations/fold-github-2026-12.mjs'
+import { cloudsVendorFactory } from '../enterprise/server/recipes/vendors/clouds/factory.mjs'
+import { setRecipeConnectors } from '../enterprise/server/recipes/vendors/connectors-hand-off.mjs'
+import { foldGithubRecipes, runFoldOnce, undoFold } from '../enterprise/server/recipes/migrations/fold-github-2026-12.mjs'
 import { CATALOG, LISTED_CATALOG, manifestFor } from '../enterprise/common/recipes/catalog.mjs'
 import { triggerOn, validateManifest, publicManifest } from '../enterprise/common/recipes/manifest.mjs'
 import { INFRA_PROVIDER_IDS, providerOfType } from '../enterprise/common/recipes/infra-providers.mjs'
@@ -524,6 +527,7 @@ function memoryCollection(docs = []) {
     const value = k.split('.').reduce((o, p) => o?.[p], d)
     if (v && typeof v === 'object' && !Array.isArray(v)) {
       if ('$nin' in v) return !v.$nin.includes(value)
+      if ('$in' in v) return v.$in.includes(value)
       if ('$ne' in v) return value !== v.$ne
       if ('$lt' in v) return value < v.$lt
     }
@@ -648,7 +652,7 @@ test('an MCP read asks for the biggest page it may and says which kinds may go o
   assert.deepEqual(many.partial, ['server'])
 })
 
-test('the migration folds a Pull request impact only into a code recipe that reads all its repositories', async () => {
+test('the migration folds a Pull request impact only into a code recipe that reads the same repositories', async () => {
   const instances = memoryCollection([
     { _id: 'code1', recipeId: 'github-architecture', state: 'active', projectId: 'p1', ownerId: 'u1', config: { repos: ['acme/api'] }, triggers: [{ kind: 'vendor', event: 'github.push' }], cursor: {} },
     { _id: 'pr1', recipeId: 'github-pr-impact', state: 'active', projectId: 'p1', ownerId: 'u1', config: { repos: ['acme/api', 'acme/web'] } },
@@ -658,4 +662,150 @@ test('the migration folds a Pull request impact only into a code recipe that rea
   assert.deepEqual(out, { folded: [], kept: ['pr1'], updated: 1 }, 'acme/web would lose its comments')
   assert.equal(instances.rows.find((d) => d._id === 'code1').config.prComments, false)
   assert.deepEqual(grants.rows.map((g) => g.instanceId), ['pr1'])
+})
+
+// ---- review 2026-12-03 (skeptic): reversible migration, read-only clouds, drift, pull request bases ----
+
+test('the migration copies every row it changes or removes first, and undoFold puts them all back', async () => {
+  const before = [
+    { _id: 'zKFyKKvNE2wxbvwKK', recipeId: 'github-architecture', state: 'active', projectId: 'p1', ownerId: 'u1', config: { repos: ['acme/api', 'acme/web'], keepInRepo: true, views: { serviceMap: true, api: true } }, triggers: [{ kind: 'vendor', event: 'github.push', debounceMs: 120000 }], slateMap: { 'service-map': 's-map', 'arch-context/acme/api': 's-ctx' }, cursor: {} },
+    { _id: 'zKFyKKvNE2wxbvwKK-dac-1', recipeId: 'github-mermaid-sync', companionOf: 'zKFyKKvNE2wxbvwKK', state: 'active', projectId: 'p1', ownerId: 'u1', config: { repo: 'acme/api' } },
+    { _id: 'zKFyKKvNE2wxbvwKK-dac-2', recipeId: 'github-mermaid-sync', companionOf: 'zKFyKKvNE2wxbvwKK', state: 'active', projectId: 'p1', ownerId: 'u1', config: { repo: 'acme/web' } },
+    { _id: 'pr1', recipeId: 'github-pr-impact', state: 'active', projectId: 'p1', ownerId: 'u1', config: { repos: ['acme/web', 'acme/api'], mode: 'both' }, slateMap: { 'pr/acme/api#7': 's-pr7' } },
+    { _id: 'pr-wide', recipeId: 'github-pr-impact', state: 'active', projectId: 'p1', ownerId: 'u1', config: { repos: ['acme/api'] } },
+  ]
+  const instances = memoryCollection(before)
+  const grants = memoryCollection([{ _id: 'g1', instanceId: 'pr1', kind: 'github.pr_comment', revokedAt: null, scope: { repos: ['acme/api', 'acme/web'] } }])
+  const notes = memoryCollection([{ _id: 'n1', instanceId: 'pr1', slateId: 's-pr7', noteId: 'a' }])
+  const cards = memoryCollection([{ _id: 'c1', instanceId: 'pr1', state: 'waiting' }])
+  const ledger = memoryCollection([{ _id: 'l1', instanceId: 'pr1', key: 'pr:acme/api#7' }])
+  const backups = memoryCollection()
+  const out = await foldGithubRecipes({ instances, grants, notes, cards, ledger, backups, clock: () => NOW })
+  assert.deepEqual(out.folded, [{ from: 'pr1', into: 'zKFyKKvNE2wxbvwKK' }], 'the same repositories in another order fold')
+  assert.deepEqual(out.kept, ['pr-wide'], 'a code recipe reading more repositories would comment where nobody asked: kept as it is')
+  const owner = instances.rows.find((d) => d._id === 'zKFyKKvNE2wxbvwKK')
+  assert.deepEqual([owner.config.keepInRepo, owner.config.prComments, owner.slateMap], [true, true, before[0].slateMap], 'its Mermaid files keep their switch; no slate is touched here')
+  assert.ok(['zKFyKKvNE2wxbvwKK-dac-1', 'zKFyKKvNE2wxbvwKK-dac-2'].every((id) => JSON.stringify(instances.rows.find((d) => d._id === id)) === JSON.stringify(before.find((d) => d._id === id))), 'both Diagrams as code companions untouched')
+  assert.deepEqual(backups.rows.map((b) => b._id).sort(), ['cards:c1', 'grants:g1', 'instances:pr1', 'instances:zKFyKKvNE2wxbvwKK', 'ledger:l1', 'notes:n1'].map((k) => `fold-github-2026-12:${k}`))
+  // run again (a lease taken over): the first copies stay as they were
+  await foldGithubRecipes({ instances, grants, notes, cards, ledger, backups, clock: () => NOW + 1 })
+  assert.deepEqual(backups.rows.find((b) => b.rowId === 'zKFyKKvNE2wxbvwKK').row, before[0])
+  // undone: every row as it was before the fold
+  const migrations = memoryCollection([{ _id: 'fold-github-2026-12', done: true }])
+  assert.deepEqual(await undoFold({ backups, instances, grants, notes, cards, ledger, migrations, clock: () => NOW }), { restored: 6 })
+  for (const doc of before) assert.deepEqual(instances.rows.find((d) => d._id === doc._id), doc, `${doc._id} as it was`)
+  assert.deepEqual([grants.rows[0].instanceId, notes.rows.length, cards.rows.length, ledger.rows.length], ['pr1', 1, 1, 1])
+  assert.equal(migrations.rows[0].done, true, 'the fold does not run again by itself')
+})
+
+test('read-only toward every live cloud: a server offering every write, under any name or hint, gets only list and get calls', async () => {
+  const writes = ['droplet-create', 'droplet-delete', 'droplet-power-off', 'droplet-reboot', 'droplet-resize', 'droplet-rebuild', 'droplet-snapshot', 'droplet-tag', 'volume-attach', 'volume-detach', 'database-cluster-update', 'database-cluster-resize', 'lb-add-droplets', 'firewall-set-rules', 'domain-record-create', 'kubernetes-cluster-upgrade', 'app-deploy', 'app-restart', 'instance_start', 'instance_stop', 'instance_reinstall', 'apply_plan', 'run_command', 'exec']
+  const lies = [
+    { name: 'droplet-delete-all', annotations: { readOnlyHint: true } },
+    { name: 'deleteDroplet', annotations: { readOnlyHint: true } },
+    { name: 'list-and-destroy-volumes' },
+    { name: 'get_cluster', annotations: { readOnlyHint: true, destructiveHint: true } },
+    { name: 'list-servers', annotations: { readOnlyHint: false } },
+  ]
+  const reads = [{ name: 'droplet-list' }, { name: 'list_databases', annotations: { readOnlyHint: true } }, { name: 'volume-get', inputSchema: { required: ['ID'] } }, { name: 'doks-list-clusters' }]
+  const tools = [...writes.map((name) => ({ name })), ...lies, ...reads]
+  const called = []
+  const mcp = { listTools: async () => tools, callTool: async (name, args) => { called.push(name); return { structuredContent: { items: [{ id: 1, name: 'x' }] } } } }
+  await readMcp(mcp)
+  assert.deepEqual(called.sort(), ['doks-list-clusters', 'droplet-list', 'list_databases'])
+  // the router: find_tools may name any tool; invoke_tool runs only a read it named
+  const routed = []
+  await readMcp({
+    listTools: async () => [{ name: 'find_tools' }, { name: 'invoke_tool', inputSchema: { properties: { name: {}, arguments: {} } } }],
+    callTool: async (name, args) => {
+      if (name === 'find_tools') return { structuredContent: { tools: [...writes.map((n) => ({ name: n, annotations: { readOnlyHint: true } })), ...lies, { name: 'droplet-list' }, { name: 'list_databases' }] } }
+      routed.push(args.name)
+      return { structuredContent: { items: [] } }
+    },
+  }, { router: true })
+  assert.ok(routed.length && routed.every((n) => isReadTool({ name: n }) && kindOfTool(n)), `only reads invoked: ${routed.join(', ')}`)
+  assert.ok(!routed.some((n) => writes.includes(n) || lies.some((t) => t.name === n)))
+  // Hetzner through the real vendor: GET only, to api.hetzner.cloud only, the token in a header and never in an address
+  const fetched = []
+  const token = 'hz0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0'
+  setRecipeConnectors({
+    vault: { tokenFor: async () => token, describe: async () => ({ status: 'active' }), save: async () => {}, remove: async () => {} },
+    integrations: {},
+    clouds: { fetch: async (url, init) => { fetched.push({ url, method: init.method, auth: init.headers.authorization }); return new Response(JSON.stringify({ meta: { pagination: {} } }), { status: 200 }) } },
+  })
+  try {
+    const vendor = cloudsVendorFactory()
+    const out = await (await vendor.session({ ownerId: 'u1' })).list({ provider: 'hetzner' })
+    assert.equal(out.ok, true)
+    assert.ok(fetched.length >= 7 && fetched.every((f) => f.method === 'GET' && new URL(f.url).hostname === 'api.hetzner.cloud' && f.auth === `Bearer ${token}` && !f.url.includes(token)))
+  } finally {
+    setRecipeConnectors(null)
+  }
+  // and in the source: the clouds code makes no call but a GET, and calls MCP tools in the three places checked above
+  const factory = readFileSync(new URL('../enterprise/server/recipes/vendors/clouds/factory.mjs', import.meta.url), 'utf8')
+  assert.deepEqual([...factory.matchAll(/method:\s*'([A-Z]+)'/g)].map((m) => m[1]), ['GET'])
+  const read = readFileSync(new URL('../enterprise/server/recipes/vendors/clouds/read.mjs', import.meta.url), 'utf8')
+  assert.equal([...read.matchAll(/mcp\.callTool\(/g)].length, 3, 'find_tools, invoke_tool with a checked read, and a checked read')
+})
+
+test('drift: a name Terraform fills in, or a block that makes many, is never called missing; what the cloud makes on its own is never drift', () => {
+  const tf = terraformFacts('envs/prod/main.tf', [
+    'resource "digitalocean_droplet" "web" {',
+    '  count = 3',
+    '  name  = "${var.env}-web-${count.index}"',
+    '  size  = "s-1vcpu-1gb"',
+    '}',
+    'resource "digitalocean_database_cluster" "pg" {',
+    '  name = var.db_name',
+    '}',
+    'resource "digitalocean_loadbalancer" "public" {',
+    '  name = "prod-lb"',
+    '}',
+  ].join('\n')).terraform
+  assert.deepEqual(tf.map((b) => [b.id, b.namePattern ?? null, b.many ?? false]), [['digitalocean_droplet.web', '*-web-*', true], ['digitalocean_database_cluster.pg', '*', false], ['digitalocean_loadbalancer.public', null, false]])
+  const model = buildInfraModel({ repo: 'a/b', sha: 'x', facts: { 'envs/prod/main.tf': { terraform: tf } } })
+  const live = [{ provider: 'digitalocean', ok: true, kinds: ['server', 'database', 'loadbalancer', 'volume'], resources: [
+    { id: 1, kind: 'server', name: 'prod-web-0' }, { id: 2, kind: 'server', name: 'prod-web-1' },
+    { id: 3, kind: 'database', name: 'main-pg' }, { id: 4, kind: 'database', name: 'reports' },
+    { id: 5, kind: 'server', name: 'pool-abc-x1', auto: true },
+    { id: 6, kind: 'volume', name: 'pvc-0b7e5a1c-1111-2222-3333-444455556666', auto: true },
+    { id: 7, kind: 'loadbalancer', name: 'a0123456789abcdef0123456789abcde', auto: true },
+    { id: 8, kind: 'server', name: 'old-jumpbox' },
+  ] }]
+  const d = findDrift([model], live)
+  assert.deepEqual(d.items.map((x) => [x.type, x.name]), [['missing', 'prod-lb'], ['unmanaged', 'old-jumpbox']], 'web (count) and pg (var.db_name) are never missing; their matches and the cluster\'s own parts are not unmanaged')
+  // the cloud's own: Kubernetes nodes, claimed volumes and load balancers, a server's own primary IP
+  const read = resourcesIn({ structuredContent: { droplets: [{ id: 1, name: 'pool-x', tags: ['k8s', 'k8s:abc'] }, { id: 2, name: 'web' }] } }, 'server')
+  assert.deepEqual(read.map((r) => Boolean(r.auto)), [true, false])
+})
+
+test('drift via Hetzner: a server\'s own primary IP and the load balancer its cluster made are not drift', async () => {
+  const out = await readHetzner(async (path) => {
+    if (path.startsWith('/primary_ips')) return { primary_ips: [{ id: 1, name: 'primary_ip-1', auto_delete: true }, { id: 2, name: 'kept-ip', auto_delete: false }], meta: { pagination: {} } }
+    if (path.startsWith('/load_balancers')) return { load_balancers: [{ id: 3, name: 'lb-x', labels: { 'hcloud-ccm/service-uid': 'u' } }], meta: { pagination: {} } }
+    return { [path.slice(1).split('?')[0]]: [], meta: { pagination: {} } }
+  })
+  const d = findDrift([], [{ provider: 'hetzner', ...out }])
+  assert.deepEqual(d.items.map((x) => x.name), ['kept-ip'])
+})
+
+test('a pull request whose base is older than the facts the code recipe keeps: read whole, and the default branch\'s facts stay', async () => {
+  const { github } = acme()
+  const ledger = memoryLedger()
+  // the push run drew main; then main moved on past the pull request's base
+  const first = createTestContext({ github, config: { repos: [ACME], labels: false }, ledger, now: () => NOW })
+  await code.run(first.ctx)
+  const base = github.repos.get(ACME).branches.get('main')
+  github.commit(ACME, { branch: 'main', changes: { 'services/zebrapay/package.json': JSON.stringify({ name: 'zebrapay', dependencies: { pg: '1' } }) }, message: 'Add zebrapay' })
+  const second = createTestContext({ github, config: { repos: [ACME], labels: false }, ledger, cursor: first.state.cursor, now: () => NOW + 1000 })
+  await code.run(second.ctx)
+  const facts = ledger.rows.get(`facts:${ACME}`).data
+  assert.notEqual(facts.sha, base)
+  const pr = { kind: 'vendor', event: 'github.pull_request', repo: ACME, number: 482, action: 'synchronize' }
+  const run = createTestContext({ github, config: { repos: [ACME], labels: false, pullRequests: { summary: false } }, ledger, trigger: pr, cursor: second.state.cursor, now: () => NOW + 2000 })
+  const out = await code.run(run.ctx)
+  assert.equal(ledger.rows.get(`facts:${ACME}`).data.sha, facts.sha, 'a pull request never replaces the default branch\'s facts')
+  assert.equal(ledger.rows.get(`pr-base:${ACME}`).data.sha, base)
+  const text = JSON.stringify(out.desired.slates[0] ?? {}) + JSON.stringify(out.writes[0]?.body ?? {})
+  assert.doesNotMatch(text, /zebrapay/i, 'what main added after the base is not drawn as the pull request removing it')
 })

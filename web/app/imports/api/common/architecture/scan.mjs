@@ -42,7 +42,10 @@ export async function factsAt(github, repo, sha, { config = {}, stored = null } 
       }
       context = patchContext(stored.context, changes)
     }
-    if (context && cmp.status !== 'diverged' && !cmp.truncated && relevant.length <= SCAN_LIMITS.incrementalFiles) {
+    // behind: the commit asked for is older than the one kept (a pull request's base, a branch moved
+    // back). GitHub compares from where the two meet, so it lists no files: the kept facts would be
+    // taken as the older commit's. A full read instead.
+    if (context && cmp.status !== 'diverged' && cmp.status !== 'behind' && !cmp.truncated && relevant.length <= SCAN_LIMITS.incrementalFiles) {
       const facts = { ...stored.facts }
       for (const f of relevant) {
         if (f.previous) delete facts[f.previous]

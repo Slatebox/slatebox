@@ -28,7 +28,8 @@ export async function infraFactsAt(github, repo, sha, { config = {}, stored = nu
       if (error?.code === 'not_found') return null
       throw error
     })
-    if (cmp && cmp.status !== 'diverged' && !cmp.truncated) {
+    // behind (a branch moved back): GitHub lists no files from where the two meet, so read it whole
+    if (cmp && cmp.status !== 'diverged' && cmp.status !== 'behind' && !cmp.truncated) {
       const relevant = cmp.files.filter((f) => wantedInfra(f.path, config) || (f.previous && wantedInfra(f.previous, config)))
       if (relevant.length <= INFRA_SCAN.incrementalFiles) {
         const facts = { ...stored.facts }
