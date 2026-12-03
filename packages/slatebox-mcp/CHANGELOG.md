@@ -13,6 +13,12 @@ release's highlights.
 
 ## [Unreleased]
 
+## [0.6.12] - 2026-12-03
+
+### Added
+
+- **picture-import:** a whiteboard photo's notes are always sticky notes ([4c6e5896](https://github.com/Slatebox/slatebox/commit/4c6e5896bf152d923f6898b563b6073202fcac00))
+
 ## [0.6.11] - 2026-12-03
 
 ### Fixed
@@ -313,7 +319,8 @@ First npm release of `slatebox-mcp`: read, add, update, delete, connect and arra
 authenticated Slatebox API (see 1.3.21 in the [app changelog](../../CHANGELOG.md)). It was published
 from history that predates the public repository, so it is not tagged here.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.6.11...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.6.12...HEAD
+[0.6.12]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.6.11...slatebox-mcp%400.6.12
 [0.6.11]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.6.10...slatebox-mcp%400.6.11
 [0.6.10]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.6.9...slatebox-mcp%400.6.10
 [0.6.9]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.6.8...slatebox-mcp%400.6.9
