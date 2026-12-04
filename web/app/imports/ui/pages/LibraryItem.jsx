@@ -27,6 +27,7 @@ import LibraryAddOutlinedIcon from '@mui/icons-material/LibraryAddOutlined'
 import usePhoneView from '../common/usePhoneView'
 import { openMadeSlateEditing } from '../common/phoneView.mjs'
 import MadeWithSlatebox from '../components/MadeWithSlatebox'
+import { automatedBrowser } from '../../api/common/growth.mjs'
 import { recipeInstallPath } from '../../api/common/login-return.mjs'
 import { RecipeFace } from '../components/library/gallery/LibraryCard'
 import {
@@ -126,6 +127,9 @@ export default function LibraryItem() {
   // The deep link from slatebox.com: once, then the flag leaves the URL so a reload or Back never copies again.
   // Not on a phone for what waits for a larger screen there: the flag stays, so the same link opened on a computer still uses it.
   useEffect(() => {
+    // A crawler or headless browser that runs the page (growth tick 42) reads the item: it never makes a guest, a copy
+    // or an enrollment nobody sees. Open a copy and Start course stay on the page for anyone who presses them.
+    if (automatedBrowser()) return
     // A course is taken, never copied, from the link: Start course (the player enrolls; nothing is copied), on a phone too.
     if (item?.kind === 'course' && copyAsked.current) {
       copyAsked.current = false

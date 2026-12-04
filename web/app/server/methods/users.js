@@ -8,7 +8,7 @@ import { JoinedSlates } from './joined-slates'
 import { deliverTeamInvitations } from './team-invitations.mjs'
 import { forgetGrowthOf, growthStep } from '../growth/meteor'
 import { adoptGuestLearning } from '../learn/adopt-guest'
-import { stepSource } from '../../imports/api/common/growth.mjs'
+import { automatedFromHeaders, stepSource } from '../../imports/api/common/growth.mjs'
 import { Meteor } from 'meteor/meteor'
 import { Email } from 'meteor/email'
 import { refundBalance } from './wallet'
@@ -95,6 +95,9 @@ method[CONSTANTS.methods.users.createAnonymous] = async function createAnonymous
   check(opts, Match.Maybe(Match.ObjectIncluding({ referralCode: Match.Maybe(String) })))
   if (this.userId) throw new Meteor.Error('signed-in', 'You are already signed in.')
   const { userId, email } = await createGuestAccount({ referralCode: opts?.referralCode })
+  // A crawler or headless browser that runs the page (growth tick 42) still gets its guest, so the page works for it,
+  // but the account says so (server only), and reads of guests leave it out.
+  if (automatedFromHeaders(this.connection?.httpHeaders)) await Meteor.users.updateAsync({ _id: userId }, { $set: { automated: true } })
   return { email, token: await guestLoginToken(userId) }
 }
 

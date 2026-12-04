@@ -22,12 +22,16 @@
 // Counting never fails the request it rides on, and counts nothing:
 // - where this is not Slatebox Cloud (on() false),
 // - for a request whose headers say Do Not Track or Global Privacy Control,
+// - for a crawler or a headless browser by its user agent (automatedFromHeaders, growth tick 42) that is not our own
+//   probe: the browser leaves itself out (uncountedBrowser), and the server does too, so a crawler that runs the page
+//   is never a visit or a guest,
 // - for an account with no people row (one only the browser beacon makes, so an account whose
 //   browser asked not to be tracked is never counted by the server either).
 import {
   AGENT_STEPS, ARCH_STEPS, COURSE_STEPS, LIVE_STEPS, courseStepKind, readLiveStartKind, CONVERSION_OFFER, MOMENT_OFFERS, PAID_KINDS, PAY_PLANS, PAY_STEPS, PROMPT_CONVERT_DAYS, PROMPT_MOMENTS, PROMPT_STEPS, SIDE_STEPS, STARTER_STEPS, STEPS, DIRECT, EXISTING, OTHER,
-  cleanLabel, dayOf, payKind, paySurface, privacySignalFromHeaders, probeFromHeaders, promptKind, promptStep, readPromptKind, stepSource, weekOf,
+  automatedFromHeaders, cleanLabel, dayOf, payKind, paySurface, privacySignalFromHeaders, probeFromHeaders, promptKind, promptStep, readPromptKind, stepSource, weekOf,
 } from '../../imports/api/common/growth.mjs'
+import { FOUND_US_AGENTS, FOUND_US_CHOICES, FOUND_US_STEPS, foundUsStepKind } from '../../imports/api/common/found-us.mjs'
 
 /**
  * Once a day per key, in this process: fresh(key) is true the first time a key is asked on a day, false after. Holds at
@@ -70,6 +74,8 @@ const NO_KIND = '-'
 const emptySteps = () => Object.fromEntries(STEPS.map((step) => [step, 0]))
 const emptyAgent = () => Object.fromEntries(AGENT_STEPS.map((step) => [step, 0]))
 const emptyStarter = () => Object.fromEntries(STARTER_STEPS.map((step) => [step, 0]))
+const emptyFoundUs = () => Object.fromEntries(FOUND_US_CHOICES.map((choice) => [choice, 0]))
+const emptyFoundUsAgents = () => Object.fromEntries(FOUND_US_AGENTS.map((agent) => [agent, 0]))
 const emptyPaid = () => Object.fromEntries(PAID_KINDS.map((kind) => [kind, 0]))
 const emptyPrompt = () => ({ shown: 0, clicked: 0, converted: 0, agentShown: 0, agentClicked: 0 })
 const byOffer = (moment) => Object.fromEntries(MOMENT_OFFERS[moment].map((offer) => [offer, 0]))
@@ -109,6 +115,8 @@ export function readVisit(input) {
     tagSource: tagged ? cleanLabel(value.tagSource) || 'other' : null,
     tagCampaign: tagged ? cleanLabel(value.tagCampaign ?? '') || null : null,
     ...(value.probe === true && { probe: true }),
+    // the page had a person's first trusted input (GrowthBeacon): the side step 'first-input' (HUMAN_STEPS)
+    ...(value.human === true && { human: true }),
   }
 }
 
@@ -119,6 +127,9 @@ export function readVisit(input) {
  *       keepFirstTouch(userId, { source, campaign, day, probe? }) (optional), forgetFirstTouch(userId) (optional) }
  * on(): whether this server is Slatebox Cloud.
  */
+/** A counted step's kind, as kept: see reach (a known name, a clean label, or none). */
+const sideLabel = (step, kind) => (LIVE_STEPS.includes(step) ? readLiveStartKind(kind) : (STARTER_STEPS.includes(step) || ARCH_STEPS.includes(step)) && kind ? cleanLabel(kind) : stepSource(step, kind))
+
 export function createGrowthFunnel({ events, days, people, io, on = () => false, now = () => Date.now(), log = console, recheckMs = RECHECK_MS, remembered = 5000, labelsPerDay = LABELS_PER_DAY }) {
   // when each account's state was last read, so a busy account costs a few reads a while, not a read per report
   const checked = new Map()
@@ -224,7 +235,8 @@ export function createGrowthFunnel({ events, days, people, io, on = () => false,
       // (and an architecture step, which repository: its campaign label)
       // (and a share or an invitation, the control it came from: stepSource, a known name only)
       // (and a call listened to, where it was started and on which plan: readLiveStartKind, known names only)
-      const label = LIVE_STEPS.includes(step) ? readLiveStartKind(kind) : (STARTER_STEPS.includes(step) || ARCH_STEPS.includes(step)) && kind ? cleanLabel(kind) : stepSource(step, kind)
+      // (and how they heard about Slatebox: the choice, or which agent, known names only; found-us.mjs)
+      const label = FOUND_US_STEPS.includes(step) ? foundUsStepKind(step, kind) : sideLabel(step, kind)
       await bump({ step, kind: label, source: person.source, campaign: person.campaign, probe: person.probe === true })
       if (CONVERSION_OFFER[step]) await convert(person, CONVERSION_OFFER[step])
       counted = true
@@ -309,6 +321,8 @@ export function createGrowthFunnel({ events, days, people, io, on = () => false,
     const report = readVisit(input)
     if (probeFromHeaders(headers)) report.probe = true
     const probe = report.probe === true
+    // a crawler or headless browser counts nothing, unless it is our own probe (?probe=1 in a headless browser): kept apart
+    if (!probe && automatedFromHeaders(headers)) return { counted: [] }
     ;({ source: report.source, campaign: report.campaign } = admit(report.source, report.campaign))
     if (report.tagged) ({ source: report.tagSource, campaign: report.tagCampaign } = admit(report.tagSource, report.tagCampaign))
     const counted = []
@@ -327,6 +341,7 @@ export function createGrowthFunnel({ events, days, people, io, on = () => false,
     if (!found) return { counted }
     const { person, account } = found
     if (report.first && (await reach(person, 'visit'))) counted.push('visit')
+    if (report.human && (await reach(person, 'first-input'))) counted.push('first-input')
     counted.push(...(await reconcile(person, account)))
     return { counted }
   }
@@ -429,7 +444,22 @@ export function growthSummary(rows, { now = Date.now(), weeks = SUMMARY_WEEKS, t
   const weekList = []
   for (let i = weeks - 1; i >= 0; i -= 1) weekList.push(dayOf(Date.parse(`${thisWeek}T00:00:00Z`) - i * 7 * DAY))
   const since = weekList[0]
-  const totals = { steps: emptySteps(), paid: emptyPaid(), agent: emptyAgent(), starter: emptyStarter(), prompts: emptyPrompts() }
+  const totals = { steps: emptySteps(), paid: emptyPaid(), agent: emptyAgent(), starter: emptyStarter(), prompts: emptyPrompts(), foundUs: { choices: emptyFoundUs(), agents: emptyFoundUsAgents() } }
+  const foundUsBySource = new Map()
+  const countFoundUs = (row) => {
+    const n = Number(row.n) || 0
+    const kind = foundUsStepKind(row.step, row.kind)
+    if (!n || !kind) return
+    if (row.step === 'found-us-agent') {
+      totals.foundUs.agents[kind] += n
+      return
+    }
+    totals.foundUs.choices[kind] += n
+    const source = row.source || DIRECT
+    const bySource = foundUsBySource.get(source) || { source, choices: emptyFoundUs() }
+    bySource.choices[kind] += n
+    foundUsBySource.set(source, bySource)
+  }
   const bySource = new Map()
   const byWeek = new Map(weekList.map((week) => [week, { week, steps: emptySteps(), paid: emptyPaid(), agent: emptyAgent(), starter: emptyStarter(), prompt: emptyPrompt() }]))
   const campaigns = new Map()
@@ -462,6 +492,12 @@ export function growthSummary(rows, { now = Date.now(), weeks = SUMMARY_WEEKS, t
       else moment[field] += n
       const w = byWeek.get(row.week || weekOf(row.day))
       if (w) w.prompt[field] += n
+      continue
+    }
+    // how they heard about Slatebox (found-us.mjs): by choice and by agent in the totals, and each choice by the source
+    // that first brought the browser (an agent's answer under "direct" is a referral the beacon could not see)
+    if (row && typeof row.day === 'string' && row.day >= since && FOUND_US_STEPS.includes(row.step)) {
+      countFoundUs(row)
       continue
     }
     if (!row || typeof row.day !== 'string' || row.day < since || !STEPS.includes(row.step)) continue
@@ -514,6 +550,10 @@ export function growthSummary(rows, { now = Date.now(), weeks = SUMMARY_WEEKS, t
     totals,
     bySource: top,
     byWeek: [...byWeek.values()],
+    foundUsChoices: FOUND_US_CHOICES,
+    foundUsAgents: FOUND_US_AGENTS,
+    foundUsBySource: [...foundUsBySource.values()].map((row) => ({ ...row, n: FOUND_US_CHOICES.reduce((t, c) => t + row.choices[c], 0) }))
+      .sort((a, b) => b.n - a.n || a.source.localeCompare(b.source)).slice(0, topSources),
     campaigns: [...campaigns.values()].sort((a, b) => b.landing - a.landing || b.signup - a.signup || a.source.localeCompare(b.source)).slice(0, topCampaigns),
   }
 }

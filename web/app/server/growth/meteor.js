@@ -6,12 +6,14 @@
 import { Meteor } from 'meteor/meteor'
 import { Mongo } from 'meteor/mongo'
 import { DDPRateLimiter } from 'meteor/ddp-rate-limiter'
+import { check, Match } from 'meteor/check'
 import CONSTANTS from '../../imports/api/common/constants'
 import { Organizations, ProviderKeys, SlateAccess, SlatePresentations, Slates, WalletLedger } from '../../imports/api/common/models'
 import { PAY_CLOSE_STAGES, PAY_PLANS, STARTER_STEPS, cleanLabel, growthOn, paySurface, probeFromHeaders } from '../../imports/api/common/growth.mjs'
 import { cloudOn } from '../cloud-lock-meteor'
 import { isInstanceAdmin } from '../permissions'
 import { createDailyOnce, createGrowthFunnel, ensureGrowthIndexes, growthSummary, SUMMARY_WEEKS } from './funnel-core.mjs'
+import { FoundUsProblem, createFoundUs } from './found-us-core.mjs'
 
 const GrowthEvents = new Mongo.Collection('growthEvents')
 const GrowthDays = new Mongo.Collection('growthDays')
@@ -72,9 +74,23 @@ const io = {
 
 export const growth = createGrowthFunnel({ events, days, people, io, on })
 
-/** A step another part of the server saw happen ('slate', 'share', 'invite'). Never throws, never waits the caller. */
+// "How did you hear about Slatebox?" (found-us.mjs, growth tick 44): asked once, right after an account is made. Its
+// answer is kept on the account (users.foundUs) and counted as the funnel's side steps found-us and found-us-agent.
+export const foundUs = createFoundUs({
+  users: Meteor.users.rawCollection(),
+  on,
+  record: (userId, step, kind) => growth.step({ userId, step, kind }).catch(() => {}),
+})
+
+/**
+ * A step another part of the server saw happen ('slate', 'share', 'invite'). Never throws, never waits the caller.
+ * 'signup' is called on every way an account is made (users.identify, the passkey claim, a guest's paid checkout, a new
+ * account from Google, GitHub or Microsoft), so it is also where the account is marked to be asked how it heard about
+ * Slatebox (foundUs.ask: Cloud only, once per account, never a student).
+ */
 export function growthStep(userId, step, kind = null) {
   growth.step({ userId, step, kind }).catch(() => {})
+  if (step === 'signup') foundUs.ask(userId).catch(() => {})
 }
 
 export const promptThrottle = createDailyOnce()
@@ -141,6 +157,21 @@ Meteor.methods({
     if (step === 'pay-sheet-closed' && !stage) return false
     return growth.payStep({ userId: this.userId, step, plan: input.plan, surface: paySurface(input.surface), stage, probe: probeFromHeaders(this.connection?.httpHeaders) })
   },
+  // "How did you hear about Slatebox?" (found-us.mjs): the card says it is showing ({ step: 'shown' }: true only for the
+  // one card that may show), was put away ({ step: 'skip' }), or the answer ({ step: 'answer', choice, agent?, other? }).
+  async [CONSTANTS.methods.growth.foundUs](input) {
+    check(input, Match.ObjectIncluding({ step: Match.OneOf('shown', 'skip', 'answer') }))
+    if (!this.userId) throw new Meteor.Error('sign-in', 'Sign in first.')
+    if (input.step === 'shown') return foundUs.shown(this.userId)
+    if (input.step === 'skip') return foundUs.skip(this.userId)
+    const { step, ...answer } = input
+    try {
+      return await foundUs.answer(this.userId, answer)
+    } catch (error) {
+      if (error instanceof FoundUsProblem) throw new Meteor.Error('invalid-input', error.message)
+      throw error
+    }
+  },
   // The browser sends Do Not Track or Global Privacy Control: forget this account's row.
   async [CONSTANTS.methods.growth.forget]() {
     if (!this.userId) return false
@@ -166,6 +197,17 @@ DDPRateLimiter.addRule({ type: 'method', name: CONSTANTS.methods.growth.forget, 
 DDPRateLimiter.addRule({ type: 'method', name: CONSTANTS.methods.growth.pay, connectionId: () => true }, 10, 60000)
 // a starter shown and one used per slate opened: a few a minute is plenty
 DDPRateLimiter.addRule({ type: 'method', name: CONSTANTS.methods.growth.starter, connectionId: () => true }, 10, 60000)
+
+// a card shown, a tap or two and a skip: a few a minute is plenty
+DDPRateLimiter.addRule({ type: 'method', name: CONSTANTS.methods.growth.foundUs, connectionId: () => true }, 10, 60000)
+
+// Whether to ask (users.foundUsAsk) travels with the signed-in account, so the card can show on any page right after the
+// account is made, including after a sign-in through Google, GitHub or Microsoft that reloads the page. Only that one
+// field; the answer itself is never sent back to browsers.
+Meteor.publish(null, function foundUsAsk() {
+  if (!this.userId || !on()) return this.ready()
+  return Meteor.users.find({ _id: this.userId }, { fields: { foundUsAsk: 1 } })
+})
 
 Meteor.startup(() => {
   if (!on()) return

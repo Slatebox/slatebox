@@ -20,6 +20,7 @@ import {
   AGENT_STEPS, AGENT_STEP_LABELS, MOMENT_OFFERS, PAID_KINDS, PAID_LABELS, PROMPT_MOMENTS, PROMPT_MOMENT_LABELS, PROMPT_OFFER_LABELS, STARTER_STEPS, STARTER_STEP_LABELS, STEPS, STEP_LABELS,
   funnelRows, rate,
 } from '../../../api/common/growth.mjs'
+import { FOUND_US_AGENTS, FOUND_US_AGENT_LABELS, FOUND_US_CHOICES, FOUND_US_LABELS } from '../../../api/common/found-us.mjs'
 
 const cardSx = (theme) => ({
   bgcolor: '#fffef8', border: '1px solid #e1e3d6', borderRadius: '14px', p: { xs: 2, sm: 2.5 }, minWidth: 0,
@@ -255,6 +256,36 @@ function PaidPrompts({ totals, byWeek }) {
   )
 }
 
+// "How did you hear about Slatebox?" (found-us.mjs): asked once right after an account is made, optional. Each answer
+// once per account, under the source that first brought the browser: "An agent" under "direct" is an agent referral the
+// beacon could not see (the agent's app sent no referrer).
+function FoundUs({ totals, rows }) {
+  const found = totals.foundUs || { choices: {}, agents: {} }
+  const answered = FOUND_US_CHOICES.reduce((n, c) => n + (found.choices[c] || 0), 0)
+  return (
+    <Section title="How they heard about Slatebox" detail="Self-reported, asked once right after an account is made; optional. Each answer once per account, by the source that first brought the browser. 'An agent' under 'direct' is an agent referral that arrived without a referrer.">
+      <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'repeat(2, 1fr)', sm: 'repeat(5, 1fr)' }, gap: 2, mb: 2 }} data-growth-found-us="">
+        <Box><Typography sx={{ fontSize: 26, fontWeight: 750 }}>{num(answered)}</Typography><Typography variant="body2" color="text.secondary">Answered</Typography></Box>
+        {FOUND_US_CHOICES.map((c) => (
+          <Box key={c}><Typography sx={{ fontSize: 26, fontWeight: 750 }}>{num(found.choices[c])}</Typography><Typography variant="body2" color="text.secondary">{FOUND_US_LABELS[c]}</Typography></Box>
+        ))}
+      </Box>
+      <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }} data-growth-found-us-agents="">
+        Which agent: {FOUND_US_AGENTS.map((a) => `${FOUND_US_AGENT_LABELS[a]} ${num(found.agents[a])}`).join(' · ')}
+      </Typography>
+      <Box component="table" sx={tableSx} data-growth-found-us-sources="">
+        <thead><tr><th scope="col">Source</th>{FOUND_US_CHOICES.map((c) => <th scope="col" key={c}>{FOUND_US_LABELS[c]}</th>)}</tr></thead>
+        <tbody>
+          {(!rows || rows.length === 0) && <tr><td colSpan={FOUND_US_CHOICES.length + 1}>No answers yet.</td></tr>}
+          {(rows || []).map((row) => (
+            <tr key={row.source}><th scope="row" style={{ fontWeight: 600 }}>{row.source}</th>{FOUND_US_CHOICES.map((c) => <td key={c}>{num(row.choices[c])}</td>)}</tr>
+          ))}
+        </tbody>
+      </Box>
+    </Section>
+  )
+}
+
 export default function Growth() {
   const [weeks, setWeeks] = useState(12)
   const [data, setData] = useState(null)
@@ -298,6 +329,7 @@ export default function Growth() {
         <Box sx={{ display: 'grid', gap: 2 }} data-testid="admin-growth">
           <Funnel totals={data.totals} />
           <BySource rows={data.bySource} />
+          <FoundUs totals={data.totals} rows={data.foundUsBySource} />
           <ByWeek rows={data.byWeek} />
           <FreeAgent totals={data.totals} byWeek={data.byWeek} />
           <AgentStarters totals={data.totals} byWeek={data.byWeek} />

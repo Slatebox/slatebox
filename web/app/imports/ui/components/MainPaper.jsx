@@ -6,6 +6,7 @@ import Register from '../common/Register'
 import VideoHelpGuides from '../common/VideoHelpGuides'
 import GuestSaveNudge from './GuestSaveNudge'
 import TeammateNudge from './TeammateNudge'
+import FoundUsCard from './FoundUsCard'
 
 function MainPaper({ isOnCanvas, embeddedSlate, loadedUser }) {
   const theme = useTheme()
@@ -28,6 +29,7 @@ function MainPaper({ isOnCanvas, embeddedSlate, loadedUser }) {
       <VideoHelpGuides />
       <GuestSaveNudge />
       <TeammateNudge />
+      <FoundUsCard />
     </Paper>
   )
 }

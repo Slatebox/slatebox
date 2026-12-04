@@ -17,6 +17,8 @@
 //   browser remembers it), or a user agent that contains PROBE_UA_MARK. A probe is kept apart, never in
 //   the Growth page's counts.
 
+import { FOUND_US_STEPS } from './found-us.mjs'
+
 export const GROWTH_STORAGE_KEY = 'sb-growth'
 /** The address parameter that marks our own probe and test traffic (?probe=1). */
 export const PROBE_PARAM = 'probe'
@@ -272,8 +274,16 @@ export function readPayKind(kind) {
   return { plan, surface, stage }
 }
 
+// A side step too (growth tick 42): the account's browser had a person's first input on a page (a pointer press, a key,
+// a touch or a wheel turn the browser marks as trusted; never a script's). Crawlers that run the page (and our own
+// scripted runs) make accounts and slates but never press anything, so this is how a read tells people from pages
+// opened by a program. Once per account, no kind.
+export const HUMAN_STEPS = Object.freeze(['first-input'])
+export const HUMAN_STEP_LABELS = Object.freeze({ 'first-input': 'Pressed, typed or touched on a page' })
+
 /** Every side step beside the funnel. */
-export const SIDE_STEPS = Object.freeze([...AGENT_STEPS, ...STARTER_STEPS, ...PROMPT_STEPS, ...START_STEPS, ...ARCH_STEPS, ...LIVE_STEPS, ...COURSE_STEPS])
+// And "How did you hear about Slatebox?" (growth tick 44, found-us.mjs): the choice, and which agent.
+export const SIDE_STEPS = Object.freeze([...AGENT_STEPS, ...STARTER_STEPS, ...PROMPT_STEPS, ...START_STEPS, ...ARCH_STEPS, ...LIVE_STEPS, ...COURSE_STEPS, ...HUMAN_STEPS, ...FOUND_US_STEPS])
 export const PAID_LABELS = Object.freeze({
   business: 'Slatebox Business',
   pro: 'Slatebox Pro',
@@ -314,15 +324,6 @@ export function privacySignal(nav = globalThis.navigator, win = globalThis.windo
   }
 }
 
-/** An automated browser (navigator.webdriver: test suites, crawlers that say so) is never counted. */
-export function automatedBrowser(nav = globalThis.navigator) {
-  try {
-    return nav?.webdriver === true
-  } catch {
-    return false
-  }
-}
-
 /**
  * The same signal from request headers (DNT: 1, Sec-GPC: 1). Over DDP the server sees DNT only (SockJS
  * passes a fixed list of headers, without Sec-GPC): the browser's own check (privacySignal) is what
@@ -341,6 +342,38 @@ export function probeUserAgent(userAgent) {
 /** The same from request headers (Meteor passes user-agent over DDP). */
 export function probeFromHeaders(headers) {
   return Boolean(headers && typeof headers === 'object' && probeUserAgent(headers['user-agent']))
+}
+
+/**
+ * A user agent that names a crawler, a link preview or a headless browser (growth tick 42: search and answer engines
+ * that run the page followed slatebox.com's "Open a copy" links, and each run made a guest and a slate nobody saw).
+ * Our own probes say so with PROBE_UA_MARK instead, and stay counted as probes.
+ */
+const CRAWLER_UA = /bot\/|\bbot\b|\+https?:\/\/|crawl|spider|slurp|headlesschrome|phantomjs|lighthouse|google-inspectiontool|googleother|mediapartners-google|feedfetcher|bingpreview|facebookexternalhit|meta-external|embedly|quora link preview|skypeuripreview|chatgpt-user|claude-user|perplexity-user|anthropic-ai|cohere-ai|python-requests|python-urllib|aiohttp|go-http-client|okhttp|curl\/|wget\/|node-fetch|undici|axios\//i
+/** Whether a user agent names a crawler, a link preview or a headless browser (CRAWLER_UA). */
+export function crawlerUserAgent(userAgent) {
+  return typeof userAgent === 'string' && CRAWLER_UA.test(userAgent)
+}
+
+/**
+ * An automated browser is never counted: navigator.webdriver (test suites, crawlers that say so), or a user agent that
+ * names a crawler or a headless browser (crawlerUserAgent). Our own probes (?probe=1, PROBE_UA_MARK) are counted apart
+ * as probes, so a probe that also runs headless says so in its user agent.
+ */
+export function automatedBrowser(nav = globalThis.navigator) {
+  try {
+    if (nav?.webdriver === true) return true
+    const agent = nav?.userAgent
+    return crawlerUserAgent(agent) && !probeUserAgent(agent)
+  } catch {
+    return false
+  }
+}
+
+/** A crawler or headless browser by its request headers (crawlerUserAgent), never one of our own probes. */
+export function automatedFromHeaders(headers) {
+  const agent = headers && typeof headers === 'object' ? headers['user-agent'] : null
+  return crawlerUserAgent(agent) && !probeUserAgent(agent)
 }
 
 /** A source label as stored: lower case, letters, digits, '.', '_' and '-', at most 40. Else null. */
@@ -391,6 +424,30 @@ export function sourceFromLocation({ search = '', path = '/', referrer = '' } = 
   if (host) return { source: host, campaign, tagged: false, ...probe }
   if (/^\/(?:canvas|present)\/[^/]+/.test(path || '')) return { source: SHARED_LINK, campaign, tagged: false, ...probe }
   return { source: DIRECT, campaign, tagged: false, ...probe }
+}
+
+/**
+ * Whether this browser is one of our own probes: the load has ?probe=1, the browser remembered it from an earlier
+ * load (readRemembered p: 1), or its user agent carries PROBE_UA_MARK.
+ */
+export function probeBrowser({ location = {}, remembered = null, nav = globalThis.navigator } = {}) {
+  if (remembered?.p === 1) return true
+  if (sourceFromLocation(location || {}).probe === true) return true
+  try {
+    return probeUserAgent(nav?.userAgent)
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Whether the beacon stays silent for an automated browser: navigator.webdriver (test suites, crawlers that say so),
+ * unless it is one of our own probes. A probe drives an automated browser too (Playwright, agent-browser) and is
+ * still recorded, marked probe: true and never in the counts; silencing it left the server with no people row for
+ * the probe's account, so its slates, sign-ups and course starts were never recorded either.
+ */
+export function uncountedBrowser({ nav = globalThis.navigator, location = {}, remembered = null } = {}) {
+  return automatedBrowser(nav) && !probeBrowser({ location, remembered, nav })
 }
 
 /** The day (UTC, YYYY-MM-DD) of a time in ms. */

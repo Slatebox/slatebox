@@ -7,7 +7,7 @@ import { Box, Button, IconButton, Paper, Typography } from '@mui/material'
 import Close from '@mui/icons-material/Close'
 import AutoAwesome from '@mui/icons-material/AutoAwesome'
 import CONSTANTS from '../../api/common/constants'
-import { growthOn, privacySignal } from '../../api/common/growth.mjs'
+import { automatedBrowser, growthOn, privacySignal } from '../../api/common/growth.mjs'
 import {
   STARTER_AUTO_KEY, STARTER_COPY, agentStarters, autoKind, autoStarter, slateTexts, starterOrigin, starterPlace, starterSeenKey,
   startersDue,
@@ -119,7 +119,7 @@ export default function AgentStarters({ shareId = null, slate = null, available 
     setShown(shareId)
     report('shown', origin)
     // A guest's first library board: the agent runs its example once by itself, while the allowance has a request left.
-    const base = { origin, itemId: slate.libraryOrigin?.itemId ?? null, starters, place, done: Boolean(read(STARTER_AUTO_KEY)), automated: navigator.webdriver === true }
+    const base = { origin, itemId: slate.libraryOrigin?.itemId ?? null, starters, place, done: Boolean(read(STARTER_AUTO_KEY)), automated: automatedBrowser() }
     if (!autoStarter({ ...base, left: 1 })) return
     setChecking(shareId)
     agentRequestsLeft().then(left => {

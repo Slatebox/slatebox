@@ -221,7 +221,7 @@ export const autoKind = (id) => `auto-${id}`
  * The starter the agent runs by itself now, or null.
  *   origin: starterOrigin's answer; itemId: the library item; starters: agentStarters' answer; place: starterPlace's answer; done: this browser
  *   already had its one; left: free agent requests left today (meter.agentAllowance; null when not known);
- *   automated: navigator.webdriver.
+ *   automated: an automated browser (growth.mjs automatedBrowser: navigator.webdriver, or a crawler or headless user agent).
  */
 export function autoStarter({ origin = null, itemId = null, starters = [], place = null, done = false, left = null, automated = false } = {}) {
   if (origin !== 'library-board' || !AUTO_BOARDS.includes(itemId) || place !== 'panel' || done || automated) return null
