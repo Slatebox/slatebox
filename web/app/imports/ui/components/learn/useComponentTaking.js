@@ -73,6 +73,8 @@ export default function useComponentTaking({ source = null, shareId = null, enab
   React.useEffect(() => stopAdvance, [stopAdvance])
   const [version, setVersion] = React.useState(0)
   const [release, setRelease] = React.useState(course ? from.saved?.release ?? null : null)
+  const releaseRef = React.useRef(release)
+  releaseRef.current = release
   const [tally, setTally] = React.useState(null)
   const [words, setWords] = React.useState(course ? from.saved?.text ?? '' : '')
   const attemptRef = React.useRef(null)
@@ -361,13 +363,19 @@ export default function useComponentTaking({ source = null, shareId = null, enab
     stopAdvance()
     setBusy(true)
     try {
+      // a round 2 board is answered afresh: the truth released for the last answer comes off the board (true spots, drift
+      // lines, a ranking's or a tree's truth) until the new answer is graded, so it is never answered by copying it
+      if (round2 && releaseRef.current?.truth) {
+        setRelease(null)
+        handlers.current.onRelease?.(null, [])
+      }
       await start(true)
       lastState.current = attemptRef.current?.state ?? null
       setIndex(0)
       setNote('')
       setVersion((n) => n + 1)
     } finally { setBusy(false) }
-  }, [start, stopAdvance])
+  }, [start, stopAdvance, round2])
 
   const turn = React.useCallback((by) => { stopAdvance(); setNote(''); setIndex((n) => Math.max(0, Math.min(count - 1, n + by))); setVersion((n) => n + 1) }, [count, stopAdvance])
 
