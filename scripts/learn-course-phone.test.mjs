@@ -15,7 +15,7 @@ import { LIBRARY_COURSES, seededLibraryCourses } from '../web/app/imports/api/co
 import { compiledCourse } from '../web/app/server/learn/course-pack.mjs'
 import { forClient, STATION_FILL } from '../web/app/imports/api/common/learn/course-compile.mjs'
 import { boardFootprint } from '../web/app/imports/api/common/learn/course-layout.mjs'
-import { PHONE, PHONE_CHROME, FLOW_ACROSS, axisLessonSize, withStations } from '../web/app/imports/api/common/learn/course-phone.mjs'
+import { PHONE, PHONE_CHROME, FLOW_ACROSS, axisLessonSize, calloutWidth, withStations } from '../web/app/imports/api/common/learn/course-phone.mjs'
 import { PHONE_MAX_WIDTH, phoneSlate, phoneTour, playsPhone } from '../web/app/imports/api/common/learn/course-phone-play.mjs'
 import { courseSlateDoc, courseSlatePlan } from '../web/app/server/learn/course-publish.mjs'
 import { applyPlanToJSON } from 'slateboxjs/operations'
@@ -206,4 +206,74 @@ test('an estimate\'s station holds it at its tallest: its tray waiting in the sp
       assert.ok(b.footprint.height >= axisLessonSize(b.model).height, `${b.id}: its station holds it answered too`)
     }
   }
+})
+
+// ---- review fixes (phone-layout review, 2026-12-04): measured in the real player at 390 and 1440
+test('a phone callout holds its words on one line ("Question 2 of 3" wrapped to two in 220)', () => {
+  for (const { env, slug, c } of COMPILED) {
+    for (const slate of c.slates) {
+      const text = new Map(slate.nodes.map((n) => [n.id, n.text || '']))
+      for (const b of slate.boards) {
+        for (const [id, g] of Object.entries(b.phone.notes)) {
+          if (!id.endsWith('__callout')) continue
+          const words = text.get(id)
+          assert.ok(g.width >= calloutWidth(words) && g.width >= words.length * 0.74 * PHONE.callout.size + 48, `${env}/${slug} ${id}: "${words}" in ${g.width}`)
+          assert.ok(g.width <= PHONE.width - 2 * PHONE.pad, `${env}/${slug} ${id}: inside its plate`)
+          const plate = b.phone.notes[id.replace('__callout', '__plate')]
+          if (plate) assert.ok(Math.abs(g.x + g.width / 2 - (plate.x + PHONE.width / 2)) < 2, `${env}/${slug} ${id}: centred on its plate`)
+        }
+      }
+    }
+  }
+})
+
+test('a phone station is the phone\'s width: columns wrapped into rows never widen it (a finale\'s six ratings were 626)', () => {
+  for (const { env, slug, c } of COMPILED) {
+    for (const slate of c.slates) {
+      for (const b of slate.boards) {
+        if (b.model.lanes?.some((l) => l.station)) continue
+        for (const [id, box] of Object.entries(b.phone.stops)) assert.equal(box.width, PHONE.width, `${env}/${slug} ${id}: ${box.width} wide`)
+      }
+    }
+  }
+  // the measure itself: six columns three to a row are three columns wide and two rows tall
+  const six = { version: 1, title: 'Rate', lanes: [1, 2, 3, 4, 5, 6].map((n) => ({ id: 'l' + n, label: 'Lane ' + n })), cards: [{ id: 'c', laneId: 'l1', label: 'Me' }] }
+  const five = { ...six, lanes: six.lanes.slice(0, 5) }
+  const layout = { lanesPerRow: 3, laneWidth: 170 }
+  assert.equal(boardFootprint(six, {}, layout).width, boardFootprint(five, {}, layout).width)
+  assert.equal(boardFootprint(six, {}, layout).height, boardFootprint(five, {}, layout).height)
+})
+
+test('columns on a phone: a ranking side by side; a check whose answer holds a word too long to wrap, two to a row', () => {
+  const boards = COMPILED.flatMap(({ c }) => c.slates.flatMap((s) => s.boards))
+  for (const b of boards.filter((x) => x.kind === 'rank')) assert.equal(b.phone.layout.lanesPerRow, 2, `${b.id}: tray and order side by side`)
+  const cisa = boards.find((b) => (b.model.quiz?.questions || []).some((q) => (q.labels || []).some((l) => /report@cisa\.gov/.test(l))))
+  assert.ok(cisa, 'the incident check is in the TEST seed')
+  assert.equal(cisa.phone.layout.lanesPerRow, 2)
+  for (const b of boards.filter((x) => x.phone.layout?.lanesPerRow === 3)) {
+    const names = [...(b.model.quiz?.questions || []).flatMap((q) => q.labels || []), ...b.model.lanes.map((l) => l.label)]
+    assert.ok(names.every((n) => String(n).split(/\s+/).every((w) => w.length <= 11)), `${b.id}: every name wraps in a third of the row`)
+  }
+})
+
+test('a check group on a phone: its own plate stands clear of the first question\'s stop (no sliver under the strip)', () => {
+  for (const { env, slug, c } of COMPILED) {
+    for (const slate of c.slates) {
+      for (const b of slate.boards) {
+        for (const [id, g] of Object.entries(b.phone.notes)) {
+          const stop = Object.values(b.phone.stops)[0]
+          if (!id.endsWith('__plate') || !stop || g.y + g.height > stop.y) continue
+          assert.ok(stop.y - (g.y + g.height) >= 200, `${env}/${slug} ${id}: ${stop.y - (g.y + g.height)} above its first question`)
+        }
+      }
+    }
+  }
+})
+
+test('every graded stop is framed under the docked strip, a check group\'s earlier questions too (their board is in step.boards)', () => {
+  const player = app('imports/ui/components/learn/CourseSlatePlayer.jsx')
+  assert.match(player, /const id = step\?\.gate\?\.component \|\| step\?\.boards\?\.\[0\]/)
+  // the strip's own room under the course bar: it is tucked STRIP_TUCK up into the bar, and placed by the same constant
+  assert.match(player, /stripRef\.current - STRIP_TUCK \+ 8/)
+  assert.match(player, /<CheckBar check=\{taking\} top=\{Math\.max\(0, barHeight - STRIP_TUCK\)\}/)
 })

@@ -29,12 +29,28 @@ export const PHONE_CHROME = 1
 /** The callout sits centred over the prompt, its slate line a short arrow straight down into the gap. */
 const CALLOUT_GAP = 34
 /**
+ * A callout's width on a phone: its words on one line (the mono face's capitals, tracked 0.14, run about 0.74 of their
+ * size each, with the pill's own padding), never under PHONE.callout.width: "Question 2 of 3" wrapped to two lines in 220.
+ */
+export const calloutWidth = (words) => Math.min(PHONE.width - 2 * PHONE.pad, Math.max(PHONE.callout.width, Math.ceil(String(words || '').length * 0.74 * PHONE.callout.size + 48)))
+/**
  * A board of columns on a phone: its cards' words a size down from a ranking's 26 (a phone frames it closer than a
  * desktop does), its column names at 20 and their counters at 18 (a desktop's 16 drew a counter at 10px on a phone).
  */
 const phoneStyle = (style) => ({ ...style, fontSize: Math.min(22, style.fontSize), laneFontSize: Math.min(22, Math.max(20, style.laneFontSize || 20)), captionFontSize: 18 })
-/** How many columns a board of columns draws to a row on a phone: one for two (a ranking), two for four, else three. */
-const perRowOf = (n) => (n <= 2 ? 1 : n <= 4 ? 2 : 3)
+/**
+ * How many columns a board of columns draws to a row on a phone: one for two (a ranking), two for four, else three, or
+ * two when a column's name holds a word too long to wrap in a third of the row (a check's answer "CISA, at
+ * report@cisa.gov" was fitted down to 8px there). The names a column shows: a check question's labels, else the lanes'.
+ */
+const LONG_WORD = 11
+const shownNames = (model) => [...(model.quiz?.questions || []).flatMap((q) => q.labels || []), ...(model.lanes || []).map((l) => l.label)]
+const perRowOf = (model) => {
+  const n = model.lanes.length
+  if (n <= 1) return 1
+  if (n <= 4) return 2
+  return shownNames(model).some((name) => String(name || '').split(/\s+/).some((word) => word.length > LONG_WORD)) ? 2 : 3
+}
 
 /** An axis board placed whole (each chip at its own spot along the line), for its tallest learn-mode arrangement. */
 function axisAnswered(model) {
@@ -97,7 +113,7 @@ export function phoneBoard(model, style) {
     const layout = { laneWidth: W, writeCardHeight: PHONE.write }
     return { layout, style: small, footprint: boardFootprint(model, small, layout) }
   }
-  const perRow = perRowOf(model.lanes.length)
+  const perRow = perRowOf(model)
   const layout = { lanesPerRow: perRow, laneWidth: perRow === 1 ? W : Math.floor((W - 12 * perRow) / perRow) }
   const fp = boardFootprint(model, small, layout)
   return { layout, style: small, footprint: fp }
@@ -107,10 +123,11 @@ export function phoneBoard(model, style) {
  * A station as a phone draws it, from its top left: { notes, board: { origin, layout, style?, stations?, footprint },
  * width, height }. ids: { plate, callout, prompt, reveal? }; looks: the station's prompt and callout faces.
  */
-export function phoneStation({ ids, prompt, promptLook, model, style }) {
+export function phoneStation({ ids, prompt, promptLook, model, style, callout: words = '' }) {
   const { width, pad, gap, callout, reveal } = PHONE
   const notes = {}
-  notes[ids.callout] = { x: (width - callout.width) / 2, y: pad, width: callout.width, height: callout.height, size: callout.size }
+  const cw = calloutWidth(words)
+  notes[ids.callout] = { x: (width - cw) / 2, y: pad, width: cw, height: callout.height, size: callout.size }
   const look = { ...promptLook, size: PHONE.prompt }
   const ph = textHeight(prompt, look, width - 2 * pad)
   let y = pad + callout.height + CALLOUT_GAP
@@ -133,12 +150,13 @@ export function phoneStation({ ids, prompt, promptLook, model, style }) {
 }
 
 /** A check group's own plate on a phone (its callout and how many questions), from its top left. */
-export function phoneHead({ ids, prompt, promptLook }) {
+export function phoneHead({ ids, prompt, promptLook, callout: words = '' }) {
   const { width, pad, callout } = PHONE
   const look = { ...promptLook, size: PHONE.prompt }
   const ph = textHeight(prompt, look, width - 2 * pad)
+  const cw = calloutWidth(words)
   const notes = {
-    [ids.callout]: { x: (width - callout.width) / 2, y: pad, width: callout.width, height: callout.height, size: callout.size },
+    [ids.callout]: { x: (width - cw) / 2, y: pad, width: cw, height: callout.height, size: callout.size },
     [ids.prompt]: { x: pad, y: pad + callout.height + CALLOUT_GAP, width: width - 2 * pad, height: ph, size: PHONE.prompt },
   }
   const height = pad + callout.height + CALLOUT_GAP + ph + pad
