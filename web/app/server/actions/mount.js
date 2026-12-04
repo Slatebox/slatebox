@@ -147,7 +147,12 @@ export const deps = {
     readSlate: createSlateReader({
       listComments: (slateId) =>
         Comments.rawCollection().find({ slateId }, { projection: { nodeId: 1, resolved: 1 } }).toArray(),
-      findPresentation: (selector) => SlatePresentations.rawCollection().findOne(selector),
+      // canvasEmbed asks whether the slate has a published deck: the one /present plays (publishedDeckOf)
+      async findPresentation({ slateShareId } = {}) {
+        if (typeof slateShareId !== 'string' || !slateShareId) return null
+        const slate = await Slates.findOneAsync({ shareId: slateShareId }, { fields: { _id: 1, userId: 1, orgId: 1, shareId: 1, options: 1, projectId: 1 } })
+        return slate ? publishedDeckOf(slate) : null
+      },
       appOrigin,
       embedOrigin: embedViewerOrigin,
       // embedUrl and oembedUrl: when anyone with the slate's address may open it (server/oembed)

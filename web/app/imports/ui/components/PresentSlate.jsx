@@ -551,6 +551,7 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
     // keyboard to the page: Escape, the arrows and Space would no longer reach the presenter. The
     // presenter's own focusable frame keeps it.
     event?.currentTarget?.parentElement?.closest?.('[tabindex="-1"]')?.focus?.({ preventScroll: true })
+    // A refusal (a student account, a slate in last term's class) is shown, never swallowed.
     const presentationUrl = await Meteor.callAsync(
       CONSTANTS.methods.presentations.publish,
       {
@@ -574,7 +575,12 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
         intentionId:
           slate.options.ai?.isConversation?.intentionInitialData?.intentionId,
       }
-    )
+    ).catch((error) => {
+      setPublishMessage(error?.reason || error?.message || 'The presentation could not be published.')
+      setTimeout(() => setPublishMessage(null), 8000)
+      return null
+    })
+    if (!presentationUrl) return
     // Show temporary message and copy URL
     try {
       await navigator.clipboard.writeText(presentationUrl)

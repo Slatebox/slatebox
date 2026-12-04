@@ -258,6 +258,11 @@ test("slates.remove runs slates.delete per slate and is refused with a 403, neve
   // A failure of the server is not hidden as a skip.
   const broken = { ...stores, registry: { run: async () => { throw new Error("database down"); } } };
   await assert.rejects(removeSlates(broken, person("ana"), ["s-own"]), /database down/);
+  // (wave-1 review) the Slates page now reaches its refusal path: the spinner stops, and a mixed batch says what it left.
+  const page = await readFile(new URL("../web/app/imports/ui/components/DisplaySlates.jsx", import.meta.url), "utf8");
+  const del = page.slice(page.indexOf("CONSTANTS.methods.slates.remove"), page.indexOf("You haven't selected any slates to delete"));
+  assert.match(del, /catch \(err\) \{[\s\S]*?setLoading\(false\)/);
+  assert.match(del, /const kept = getSlateChecks\.length - \(removed\?\.deleted \?\? getSlateChecks\.length\)/);
 });
 
 // Regression (parity audit 2026-12-04, item 4): two old web methods shared a name with registry actions
@@ -309,6 +314,15 @@ test("the action's published presentation is the player's: publishedDeckOf", asy
   const rule = presentations.slice(presentations.indexOf("export async function publishedDeckOf"), presentations.indexOf("function barColors"));
   assert.match(rule, /\.\.\.\(withSteps && \{ 'viewpoints\.0': \{ \$exists: true \} \}\)/);
   assert.match(rule, /row\.userId === slateDetails\.userId \|\| await canEditSlate\(row\.userId, slateDetails\)/);
+  // (wave-1 review) the other readers of "the slate's published deck" ask the same rule: the slate read's embed
+  // (slate-read canvasEmbed through findPresentation) and the self-hosted /embed picture.
+  const reader = mount.slice(mount.indexOf("async findPresentation("), mount.indexOf("appOrigin,", mount.indexOf("async findPresentation(")));
+  assert.match(reader, /return slate \? publishedDeckOf\(slate\) : null/);
+  assert.doesNotMatch(reader, /SlatePresentations/);
+  const hooks = await readFile(new URL("../web/app/server/apiHooks.js", import.meta.url), "utf8");
+  const embed = hooks.slice(hooks.indexOf("app.get('/embed/:shareId'"), hooks.indexOf("presentation?.imageUrl"));
+  assert.match(embed, /const presentation = slate \? await publishedDeckOf\(slate\) : null/);
+  assert.doesNotMatch(embed, /SlatePresentations/);
 });
 
 // Owner decision (2026-11-23): commenting follows the sharing comment role, on every surface.

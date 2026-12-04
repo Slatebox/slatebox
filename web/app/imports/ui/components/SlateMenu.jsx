@@ -61,7 +61,7 @@ export default function SlateMenu({ slate, projectRole = null, onMoveToFolder = 
       } catch (err) {
         setMessage({
           visible: true,
-          text: `Error deleting: ${err.message}`,
+          text: `Error deleting: ${err.reason || err.message}`,
           severity: 'error',
           autoHide: 60000,
         })

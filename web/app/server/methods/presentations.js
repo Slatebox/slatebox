@@ -35,6 +35,7 @@ import { cleanStyleRef } from '../../imports/ui/components/presentations/present
 import { storedSlateLayout } from './presentationLayout.mjs'
 import { promptsKey } from '../ai-control/prompts/index.mjs'
 import { audit } from '../audit/recorder.mjs'
+import { sharingRefusal } from '../sharing/sharing-refusal.mjs'
 import { draftedNotes, withoutSpeakerNotes } from '../../imports/api/common/speaker-notes.mjs'
 
 // The largest slate copy a published deck keeps for its live player (characters of JSON).
@@ -378,6 +379,12 @@ method[CONSTANTS.methods.presentations.publish] = async ({
   check(direction, Match.Maybe(Object))
   check(style, Match.Maybe(Match.OneOf(String, Object)))
   await guardPresentation(slateShareId, user._id)
+  // A published deck plays at /present/<shareId> to anyone with the link: the one sharing rule
+  // (sharing/sharing-refusal.mjs) asks first, so a student account (Slatebox Classes) publishes nothing.
+  // Last term's class is refused by guardPresentation (canEditSlate). Unpublishing stays open.
+  const account = await Meteor.users.findOneAsync({ _id: user._id }, { fields: { classroom: 1 } })
+  const refusal = sharingRefusal({ user: account, kind: 'publish' })
+  if (refusal) throw new Meteor.Error(refusal.code, refusal.message)
   const presentation = await SlatePresentations.findOneAsync({
     slateShareId,
     version,

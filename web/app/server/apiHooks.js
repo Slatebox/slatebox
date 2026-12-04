@@ -7,8 +7,9 @@ import app from './expressApp'
 import { storedFileBase } from './common/fileStore'
 import {
   APILinks,
-  SlatePresentations,
+  Slates,
 } from '../imports/api/common/models'
+import { publishedDeckOf } from './methods/presentations'
 import { mountActions } from './actions/mount'
 import { mountMcp } from './mcp/meteor'
 import { mountOAuth } from './oauth/meteor'
@@ -57,9 +58,9 @@ if (Meteor.settings.public.env === 'selfhost') {
     response.set('X-Content-Type-Options', 'nosniff')
     const { shareId } = request.params
     if (!/^[A-Za-z0-9_-]{1,80}$/.test(shareId)) return response.sendStatus(404)
-    const presentation = await SlatePresentations.findOneAsync({
-      slateShareId: shareId, isPublished: true,
-    }, { fields: { imageUrl: 1 } })
+    // the deck /present/<shareId> plays (publishedDeckOf), never an arbitrary published row
+    const slate = await Slates.findOneAsync({ shareId }, { fields: { _id: 1, userId: 1, orgId: 1, shareId: 1, options: 1, projectId: 1 } })
+    const presentation = slate ? await publishedDeckOf(slate) : null
     if (!presentation?.imageUrl) return response.sendStatus(404)
     let image
     try {

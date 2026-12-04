@@ -272,16 +272,28 @@ export default function DisplaySlates({
       if (result) {
         try {
           setLoading(true)
-          await Meteor.callAsync(CONSTANTS.methods.slates.remove, {
+          const removed = await Meteor.callAsync(CONSTANTS.methods.slates.remove, {
             slateIds: getSlateChecks.map((s) => s.slateId),
           })
           setLoading(false)
+          // a mixed batch deletes the person's own slates and says how many others it left
+          const kept = getSlateChecks.length - (removed?.deleted ?? getSlateChecks.length)
+          if (kept > 0) {
+            setGlobalMessage({
+              visible: true,
+              text: `${removed.deleted} deleted. ${kept} could not be deleted: only a slate's owner, or the owner of its project, can delete it.`,
+              severity: 'warning',
+              autoHide: 15000,
+            })
+          }
           setSlateChecks([])
           setRerender(Random.id())
         } catch (err) {
+          // a refusal (none of these slates is the person's to delete) is a 403 now, not a silent success
+          setLoading(false)
           setGlobalMessage({
             visible: true,
-            text: `Error deleting: ${err.message}`,
+            text: `Error deleting: ${err.reason || err.message}`,
             severity: 'error',
             autoHide: 60000,
           })
