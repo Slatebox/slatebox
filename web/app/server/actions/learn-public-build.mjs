@@ -98,7 +98,7 @@ export const coursesBuildAnswer = defineAction({
   id: 'courses.build.answer',
   title: 'Answer the course interview',
   description:
-    'Answer the course interview, or skip it with skip true ("Just build it": new to it, 15 minutes when open to you). Then the agent researches the topic on the web, keeps only sources it could confirm (each page fetched and checked), drafts the course from those alone, and reviews it. The answer is the draft: the overview, two to four sections and the finale, each to keep, discard or revise. Three agent calls on the build\'s spending limit. It can take a minute or two.',
+    'Answer the course interview, or skip it with skip true ("Just build it": new to it, 15 minutes when open to you). Then the agent researches the topic on the web, keeps only sources it could confirm (each page fetched and checked), drafts the course from those alone, and reviews it. The answer is the draft: the overview, two to four sections and the finale, each to keep, discard or revise. Three agent calls on the build\'s spending limit. It can take a minute or two: if the call times out, the build keeps going on the server, so read it with courses.build.status (get_course_build) until its stage is ready or failed.',
   toolset: TOOLSET,
   kind: 'write',
   scope: 'projects:write',
@@ -123,7 +123,7 @@ export const coursesBuildAnswer = defineAction({
   },
   output: draftOutput,
   audit: auditOff,
-  tool: { name: 'answer_course_interview', title: 'Answer the course interview', description: 'Say who the course is for, how long, and any angle (or skip): the agent then researches, drafts and reviews the course.' },
+  tool: { name: 'answer_course_interview', title: 'Answer the course interview', description: 'Say who the course is for, how long, and any angle (or skip): the agent then researches, drafts and reviews the course. If the call times out, the build keeps going: read it with get_course_build until it is ready.' },
   handler: (principal, input, { deps }) => run(() => builderOf(deps).answer(principal, input)),
 })
 

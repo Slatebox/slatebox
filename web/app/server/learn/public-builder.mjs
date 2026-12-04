@@ -49,7 +49,8 @@ import { problem } from '../actions/errors.mjs'
 import { promptText, codePromptText } from '../ai-control/prompts/index.mjs'
 import { readToolInput } from './builder.mjs'
 import {
-  ANGLE_MAX_CHARS, DECLINE_COPY, DISCLAIMER_TEXT, SENSITIVE_KINDS, TOPIC_MAX_CHARS, checkText, classifyTopic, normalizeText,
+  ANGLE_MAX_CHARS, BADGE_NAME_MAX, DECLINE_COPY, DISCLAIMER_TEXT, SENSITIVE_KINDS, TOPIC_MAX_CHARS, checkBadge, checkText, claimedAuthority,
+  classifyTopic, normalizeText,
 } from '../../imports/api/common/learn/course-policy.mjs'
 import {
   ARTIFACT_TYPES, ERA_PALETTES, QUESTION_TYPES, SCRIPT_LIMITS, SCRIPT_VERSION, BODY_CONTRAST, DISPLAY_CONTRAST,
@@ -88,6 +89,9 @@ export const BUILD_WORDS = Object.freeze({
   noSection: 'That section is not in this course.',
   revise: 'Say how the section should change.',
   stopped: 'The agent stopped part way. Your answers are kept: try again.',
+  unchecked: 'The agent could not check this topic just now. Try again in a moment.',
+  uncheckedAngle: 'The agent could not check that angle just now. Try again, or leave the angle out.',
+  authority: 'A public course is made by its author, so its title can\'t say official, accredited, certified by or Slatebox.',
 })
 
 // ---- the tools the agent answers with ------------------------------------------------------------------------------
@@ -512,8 +516,10 @@ export function partsFromDraft(input, { sources, sensitive = [] }) {
     const made = partSteps(raw.steps, ctx)
     dropped.push(...made.dropped.map((d) => ({ ...d, section: sectionId })))
     const check = eraCheckStep(raw.check, ctx)
-    const title = words(raw.title, SCRIPT_LIMITS.title) || `Part ${i + 1}`
-    parts.push({ sectionId, kind: 'section', title, era: { id: sectionId, title, span: words(raw.span, 60), palette: sectionPalette(raw.palette, raw.colors, i) }, steps: [...made.steps, ...(check ? [check] : [])] })
+    // the section's title and span are drawn on its slates (the door, every kicker): bare web names cut there too
+    const hosts = sourceHosts(sources)
+    const title = words(scrubBareHosts(words(raw.title, SCRIPT_LIMITS.title), hosts), SCRIPT_LIMITS.title) || `Part ${i + 1}`
+    parts.push({ sectionId, kind: 'section', title, era: { id: sectionId, title, span: words(scrubBareHosts(words(raw.span, 60), hosts), 60), palette: sectionPalette(raw.palette, raw.colors, i) }, steps: [...made.steps, ...(check ? [check] : [])] })
   })
   const headline = words(input?.finale?.headline, SCRIPT_LIMITS.title) || 'What you now know'
   parts.push({ sectionId: 'finale', kind: 'finale', title: 'Finale', era: null, steps: [{ id: 'finale', kind: 'finale', era: 'opening', title: headline, headline, ...(words(input?.finale?.body, SCRIPT_LIMITS.text) && { body: words(input.finale.body, SCRIPT_LIMITS.text) }) }] })
@@ -592,8 +598,26 @@ export function cleanSteps(steps, sources) {
 }
 const verifiedOf = (sources) => [...list(sources?.artifacts), ...list(sources?.videos), ...list(sources?.quotes).map((q) => ({ url: q.source }))]
 
-/** All learner-visible words of a part or script, for the policy. */
-const visibleText = (steps) => courseText({ steps }) + ' ' + steps.flatMap((s) => (s.kind === 'eraCheck' ? (s.questions || []).flatMap((q) => [q.prompt, ...(q.choices || []), q.explain || '']) : [])).join(' ')
+/**
+ * All learner-visible words of a part or script, for the policy: the steps' words (courseText), the section checks'
+ * questions, a confidence board's two ends, every picture's alt text, the explanation a check releases after the
+ * answer, and the section titles and spans the slates draw (eras).
+ */
+const visibleText = (steps, eras = []) => [
+  courseText({ steps }),
+  ...steps.flatMap((s) => [
+    ...(s.kind === 'eraCheck' ? (s.questions || []).flatMap((q) => [q.prompt, ...(q.choices || []), q.explain || '']) : []),
+    ...list(s.labels).map(String), s.hero?.alt || '', s.question?.explain || '',
+  ]),
+  ...list(eras).flatMap((e) => [e?.title || '', e?.span || '']),
+].join(' ')
+
+/** Whether a badge name passes the badge rules (the course title or a short form of it, claiming no authority). */
+const badgeNameFits = (title, badgeName) => !checkBadge({ title, badgeName, issuer: 'the author' }).problems.some((p) => p.field === 'badgeName')
+/** The course title cut to a badge name: whole words only, so it stays a short form of the title. */
+const badgeFromTitle = (title) => (title.length <= BADGE_NAME_MAX ? title : title.slice(0, BADGE_NAME_MAX + 1).replace(/\s+\S*$/, '').trim())
+const claimsAuthority = (text) => claimedAuthority(text, { brands: [] }).length > 0
+const asTitle = (topic) => words(topic, SCRIPT_LIMITS.title).replace(/^./, (c) => c.toUpperCase())
 
 /** The eraCheck questions moved out of the script: the published script never carries them (nor their answers). */
 export function splitEraChecks(script) {
@@ -751,6 +775,8 @@ export function createPublicCourseBuilder({
       const response = await ask(person, draft, scopeRequest({ topic: wish }), principal)
       return readToolInput(response, ['verdict'])
     }
+    // a scope call that fails (the model refuses, errors or answers without its tool) leaves the topic unchecked:
+    // classifier 'failed', and answer() asks again before any research; nothing is built on an unchecked topic
     const verdict = await classifyTopic(wish, { classifier })
     const policy = { verdict: verdict.verdict, sensitive: verdict.sensitive, disclaimers: verdict.disclaimers, classifier: verdict.classifier }
     const next = verdict.verdict === 'ok'
@@ -777,6 +803,18 @@ export function createPublicCourseBuilder({
     const angleText = skip ? '' : normalizeText(angle, ANGLE_MAX_CHARS + 1)
     if (angleText.length > ANGLE_MAX_CHARS) throw problem(400, 'invalid_request', `Keep the angle to ${ANGLE_MAX_CHARS} characters or fewer.`, { details: { field: 'angle' } })
     let policy = draft.policy
+    if (policy?.classifier !== 'ok') {
+      // the agent's scope check never answered for this topic (it failed at start, or the server stopped mid-way):
+      // it runs now, fail closed. Public courses are built only on topics the agent has checked.
+      const verdict = await classifyTopic(draft.topic, { classifier: async () => readToolInput(await ask(person, draft, scopeRequest({ topic: draft.topic }), principal), ['verdict']) })
+      if (verdict.verdict !== 'ok') {
+        const message = verdict.message || DECLINE_COPY.off_task
+        await save(draft, { stage: 'declined', working: null, message, policy: { verdict: verdict.verdict, sensitive: verdict.sensitive, disclaimers: verdict.disclaimers, classifier: verdict.classifier } })
+        throw problem(422, 'declined', message)
+      }
+      if (verdict.classifier !== 'ok') throw problem(503, 'agent_unavailable', BUILD_WORDS.unchecked)
+      policy = { verdict: 'ok', sensitive: verdict.sensitive, disclaimers: verdict.disclaimers, classifier: 'ok' }
+    }
     if (angleText) {
       const seen = checkText(angleText, { mode: 'message' })
       if (seen.verdict !== 'ok') throw problem(422, 'declined', seen.message || DECLINE_COPY.off_task)
@@ -785,8 +823,10 @@ export function createPublicCourseBuilder({
       const classifier = async () => readToolInput(await ask(person, draft, scopeRequest({ topic: draft.topic, angle: angleText }), principal), ['verdict'])
       const verdict = await classifyTopic(draft.topic, { angle: angleText, classifier })
       if (verdict.verdict !== 'ok') throw problem(422, 'declined', verdict.message || DECLINE_COPY.off_task)
-      const kinds = SENSITIVE_KINDS.filter((kind) => [...list(draft.policy?.sensitive), ...list(verdict.sensitive)].includes(kind))
-      policy = { ...draft.policy, sensitive: kinds, disclaimers: kinds.map((kind) => DISCLAIMER_TEXT[kind]) }
+      // fail closed: an angle the agent could not read is not used
+      if (verdict.classifier !== 'ok') throw problem(503, 'agent_unavailable', BUILD_WORDS.uncheckedAngle)
+      const kinds = SENSITIVE_KINDS.filter((kind) => [...list(policy?.sensitive), ...list(verdict.sensitive)].includes(kind))
+      policy = { ...policy, sensitive: kinds, disclaimers: kinds.map((kind) => DISCLAIMER_TEXT[kind]) }
     }
     const interview = {
       audience: !skip && AUDIENCES.includes(audience) ? audience : 'new',
@@ -843,7 +883,7 @@ export function createPublicCourseBuilder({
     if (made.parts.filter((p) => p.kind === 'section').length < 1) throw problem(502, 'agent_unavailable', BUILD_WORDS.noDraft)
     // the agent's words pass the policy too: a part that would teach what the policy blocks never reaches the author
     const parts = made.parts.map((part) => ({ ...part, steps: cleanSteps(part.steps, draft.sources) }))
-      .filter((part) => checkText(visibleText(part.steps), { mode: 'content' }).verdict === 'ok')
+      .filter((part) => checkText(visibleText(part.steps, part.kind === 'section' ? [part.era] : []), { mode: 'content' }).verdict === 'ok')
     if (!parts.some((p) => p.kind === 'section')) throw problem(422, 'declined', DECLINE_COPY.blocked)
     // and so do the course's title, summary and badge name, which the catalog and the badge show
     if (checkText([made.title, made.summary, made.badgeName].join(' '), { mode: 'content' }).verdict !== 'ok') throw problem(422, 'declined', DECLINE_COPY.blocked)
@@ -857,7 +897,15 @@ export function createPublicCourseBuilder({
     const compiled = compileDraft(final.script, final.path, { courseId: previewId(draft._id) })
     if (!compiled.ok) throw problem(502, 'agent_unavailable', BUILD_WORDS.noDraft, { details: { problems: compiled.problems.slice(0, 6) } })
     const hosts = sourceHosts(draft.sources)
-    return save(draft, { title: scrubBareHosts(made.title, hosts), summary: scrubBareHosts(made.summary, hosts), badgeName: scrubBareHosts(made.badgeName, hosts), sections, script: final.script, path: final.path, droppedSteps: made.dropped.length, working: 'review' })
+    // no tool renames the course, so what the agent names it must publish: a title that claims an authority
+    // (official, accredited, Slatebox) falls back to the topic, and a badge name that is not the title or a short
+    // form of it (or names a brand) becomes the title (course-policy.mjs checkBadge, which publish runs too)
+    let title = scrubBareHosts(made.title, hosts)
+    if (claimsAuthority(title)) title = asTitle(scrubBareHosts(draft.topic, hosts))
+    if (!title || claimsAuthority(title)) throw problem(422, 'declined', BUILD_WORDS.authority)
+    let badgeName = scrubBareHosts(made.badgeName, hosts)
+    if (!badgeNameFits(title, badgeName)) badgeName = badgeFromTitle(title)
+    return save(draft, { title, summary: scrubBareHosts(made.summary, hosts), badgeName, sections, script: final.script, path: final.path, droppedSteps: made.dropped.length, working: 'review' })
   }
 
   async function reviewing(principal, person, draft) {
@@ -936,7 +984,7 @@ export function createPublicCourseBuilder({
       if (section.kind === 'section') {
         const check = eraCheckStep(input.check, { ...ctx, part: ctx.part }) || base.steps.find((s) => s.kind === 'eraCheck')
         if (check) steps.push({ ...check, id: `${ctx.part}-check`, pathStepId: ctx.check })
-        title = words(input.title, SCRIPT_LIMITS.title) || base.title
+        title = words(scrubBareHosts(words(input.title, SCRIPT_LIMITS.title), sourceHosts(draft.sources)), SCRIPT_LIMITS.title) || base.title
       } else {
         const disclaimer = disclaimerChapter(draft.policy.sensitive)
         if (disclaimer) steps.unshift(disclaimer)
@@ -944,10 +992,11 @@ export function createPublicCourseBuilder({
       if (!steps.some((s) => s.kind !== 'eraCheck' && s.id !== 'overview-disclaimer')) throw problem(502, 'agent_unavailable', 'The agent could not revise that section. Say it another way.')
     }
     steps = cleanSteps(steps, draft.sources)
-    if (checkText(visibleText(steps), { mode: 'content' }).verdict !== 'ok') throw problem(422, 'declined', DECLINE_COPY.blocked)
+    if (checkText(visibleText(steps, section.kind === 'section' ? [{ title }] : []), { mode: 'content' }).verdict !== 'ok') throw problem(422, 'declined', DECLINE_COPY.blocked)
     // a revision is a suggestion the learner would play as slates too: one the compiler cannot draw is not offered
     const trial = draft.sections.map((s, i) => (i === index ? { ...s, versions: [...s.versions, { title, steps }], current: s.versions.length } : s))
-    const tried = scriptFrom(trial.filter((s) => s.status !== 'discarded').map(partOf), { sources: draft.sources, sensitive: draft.policy?.sensitive || [] })
+    // (a discarded section's revision too: keep brings the section back with it)
+    const tried = scriptFrom(trial.filter((s, i) => s.status !== 'discarded' || i === index).map(partOf), { sources: draft.sources, sensitive: draft.policy?.sensitive || [] })
     if (!compileDraft(tried.script, tried.path).ok) throw problem(502, 'agent_unavailable', 'The agent could not revise that section. Say it another way.')
     section.versions.push({ title, steps, by: 'revise', message: wish, at: now().toISOString() })
     section.pending = section.versions.length - 1
@@ -1010,8 +1059,10 @@ export function createPublicCourseBuilder({
     }
     const compiled = compileDraft(script, path)
     if (!compiled.ok) problems.push(...compiled.problems.map((p) => ({ code: 'slates', ...(p.stepId && { stepId: p.stepId }), message: p.message })))
-    const policy = checkText(`${visibleText(script.steps)} ${draft.title || ''} ${draft.summary || ''} ${draft.badgeName || ''}`, { mode: 'content' })
+    const policy = checkText(`${visibleText(script.steps, script.eras)} ${draft.title || ''} ${draft.summary || ''} ${draft.badgeName || ''}`, { mode: 'content' })
     if (policy.verdict !== 'ok') problems.push({ code: 'policy', message: DECLINE_COPY.blocked })
+    // the title and badge rules publish checks (the issuer is publish's: it names the author)
+    for (const p of checkBadge({ title: draft.title, badgeName: draft.badgeName, issuer: 'the author' }).problems) if (p.field !== 'issuer') problems.push({ code: p.code, message: p.message })
     const { script: withoutQuestions, checks } = splitEraChecks(script)
     const { script: published, secrets } = splitScript(withoutQuestions)
     return {

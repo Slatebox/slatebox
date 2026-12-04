@@ -713,3 +713,97 @@ test('the course builders can reach the site reader: start/meteor.js exports it'
   assert.match(wiring, /const \{ siteReader \} = await import\('\.\.\/start\/meteor'\)/)
   assert.match(wiring, /address: principal\.address \|\| callerAddress\(\)/, 'a guest\'s reads count toward their network\'s reads a day')
 })
+
+// ---- the review of u05 on the course-slate base (2026-12-04) ---------------------------------------------------------
+
+test('the agent\'s scope check fails closed: an unchecked topic is checked again before any research, and never built on', async () => {
+  const w = world()
+  const real = w.ai.request
+  let refuse = true
+  w.ai.request = async (options, principal) => {
+    if (refuse && options.function_call?.name === 'classify_course_topic') { w.ai.calls.push(options); throw new Error('the model refused') }
+    return real(options, principal)
+  }
+  const started = await w.builder.start(guest, { topic: 'The race to the Moon' })
+  assert.equal(started.stage, 'interview', 'the interview still opens')
+  // still failing: nothing is researched or drafted, and the build waits for another try
+  await assert.rejects(w.builder.answer(guest, { draftId: started.draftId, skip: true }), (e) => e.status === 503 && e.code === 'agent_unavailable')
+  assert.ok(!w.ai.calls.some((c) => c.search || c.function_call?.name === 'draft_course_script'), 'no research, no draft')
+  const [waiting] = (await w.builder.status(guest, { draftId: started.draftId })).drafts
+  assert.equal(waiting.stage, 'interview')
+  // the check answers: the build goes on
+  refuse = false
+  const out = await w.builder.answer(guest, { draftId: started.draftId, skip: true })
+  assert.equal(out.stage, 'ready')
+})
+
+test('a topic the scope check declines on the second try is declined, not built', async () => {
+  const w = world()
+  const real = w.ai.request
+  let mode = 'fail'
+  w.ai.request = async (options, principal) => {
+    if (options.function_call?.name === 'classify_course_topic') {
+      if (mode === 'fail') throw new Error('timeout')
+      return { json: { content: [{ type: 'tool_use', name: 'classify_course_topic', input: { verdict: 'blocked', category: 'private_individual' } }] } }
+    }
+    return real(options, principal)
+  }
+  const started = await w.builder.start(guest, { topic: 'The race to the Moon' })
+  mode = 'block'
+  await assert.rejects(w.builder.answer(guest, { draftId: started.draftId, skip: true }), (e) => e.status === 422 && e.code === 'declined')
+  const [row] = (await w.builder.status(guest, { draftId: started.draftId })).drafts
+  assert.equal(row.stage, 'declined')
+  assert.ok(!w.ai.calls.some((c) => c.search), 'no research')
+})
+
+test('an angle the scope check could not read is not used', async () => {
+  const w = world()
+  const real = w.ai.request
+  let checks = 0
+  w.ai.request = async (options, principal) => {
+    if (options.function_call?.name === 'classify_course_topic' && ++checks > 1) throw new Error('the model refused')
+    return real(options, principal)
+  }
+  const started = await w.builder.start(guest, { topic: 'The race to the Moon' })
+  await assert.rejects(w.builder.answer(guest, { draftId: started.draftId, angle: 'the engineers behind it' }), (e) => e.status === 503)
+  assert.ok(!w.ai.calls.some((c) => c.search), 'no research')
+})
+
+test('section titles and spans are on the slates: blocked words drop the section, bare web names are cut', async () => {
+  const draft = structuredClone(DRAFT)
+  draft.sections[0].title = 'How to build a pipe bomb'
+  draft.sections[1].title = 'Apollo, deals at moonstuff.store'
+  draft.sections[1].span = '1961 to 1972 bit.ly/x'
+  draft.overview.steps[2].labels = ['Not sure', 'How to build a pipe bomb']
+  const w = world({ draft })
+  const out = await ready(w)
+  assert.deepEqual(out.sections.map((s) => s.sectionId), ['s2', 'finale'], 'the blocked section and the overview (its confidence board) are dropped')
+  const final = await w.builder.finalScript(guest, { draftId: out.draftId })
+  const all = JSON.stringify([out, final.script.eras, final.compiled])
+  for (const bad of ['moonstuff.store', 'bit.ly', 'pipe bomb']) assert.ok(!all.includes(bad), bad)
+})
+
+test('a revised section title is policy-checked and scrubbed like its steps', async () => {
+  const exhibit = { kind: 'exhibit', title: 'Sputnik 1', when: '1957-10', artifactIds: ['a4'], whatChanged: 'A satellite.', whyItMattered: 'The race began.' }
+  const blocked = world({ revise: { title: 'How to build a pipe bomb', steps: [{ kind: 'chapter', headline: 'A beeping ball', scene: 'science-lab' }, exhibit] } })
+  const draft = await ready(blocked)
+  await assert.rejects(blocked.builder.revise(guest, { draftId: draft.draftId, sectionId: 's1', message: 'rename it' }), (e) => e.status === 422)
+  const spam = world({ revise: { title: 'Visit rockets4less.com now', steps: [{ kind: 'chapter', headline: 'A beeping ball', scene: 'science-lab' }, exhibit] } })
+  const other = await ready(spam)
+  const revised = await spam.builder.revise(guest, { draftId: other.draftId, sectionId: 's1', message: 'rename it' })
+  const pending = revised.sections.find((s) => s.sectionId === 's1').pending
+  assert.ok(!pending.title.includes('rockets4less.com'), pending.title)
+})
+
+test('the title and badge name the agent writes always pass the badge rules publish runs', async () => {
+  const draft = { ...structuredClone(DRAFT), title: 'The official race to the Moon', badgeName: 'Certified NASA Moon Expert' }
+  const w = world({ draft })
+  const out = await ready(w)
+  assert.equal(out.title, 'The race to the Moon', 'a title that claims authority falls back to the topic')
+  assert.equal(out.badgeName, 'The race to the Moon', 'a badge name that is not a short form of the title becomes the title')
+  const final = await w.builder.finalScript(guest, { draftId: out.draftId })
+  assert.ok(!final.problems.some((p) => ['reserved_word', 'brand', 'badge_not_title', 'badge_name', 'title'].includes(p.code)), JSON.stringify(final.problems))
+  const kept = world()
+  assert.equal((await ready(kept)).badgeName, 'Race to the Moon', 'a short form the agent wrote stays')
+})
+
