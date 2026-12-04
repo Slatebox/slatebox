@@ -93,10 +93,16 @@ test('the AI course plays every feedback kind as its smart component: quick poll
   // predict: graded single choice plus the reveal rule naming its slot on the slate
   const predict = board('q-predict-alexnet')
   assert.deepEqual(predict.model.behaviour.rules.map((r) => r.kind), ['answer', 'reveal'])
-  assert.deepEqual(predict.model.behaviour.rules[1].show, [predict.reveal.note])
+  assert.deepEqual(predict.model.behaviour.rules[1].notes, [predict.reveal.note])
   assert.ok(nodeOf(BUILT[0].out.slates[0], predict.reveal.note), 'the reveal slot is a note on the slate')
   // reflect: the learner's own card, private, with its character limit
-  assert.deepEqual(board('q-reflect-era-1').model.behaviour.rules.map((r) => [r.kind, r.maxChars, r.private]), [['write', 600, true]])
+  assert.deepEqual(board('q-reflect-era-1').model.behaviour.rules.map((r) => [r.kind, r.card, r.maxChars, r.private]), [['write', 'words', 600, true]])
+  // every board takes its era's palette: on a dark slate its columns, headers and hints are worked out from it
+  const eraOf = new Map(AI.script.eras.map((e) => [e.id, e]))
+  for (const b of BUILT[0].out.slates[0].boards) {
+    const era = eraOf.get(AI.script.steps.find((s) => s.id === b.stepId).era)
+    assert.deepEqual(b.model.appearance.palette, { ink: era.palette.ink, paper: era.palette.bg2, accent: era.palette.accent }, b.id)
+  }
   // the era check is the course's own knowledge check, every question of it
   const era1 = AI.steps.find((s) => s.stepId === 'check-era-1')
   assert.equal(board('c-check-era-1').model.quiz.questions.length, era1.questions.length)
@@ -286,15 +292,21 @@ test('every board is an engine workshop; E1\'s rule kinds and wider tallied boar
         const rules = board.model.behaviour?.rules || []
         for (const rule of rules.filter((r) => E1_RULES.has(r.kind))) {
           if (rule.kind === 'tally') assert.deepEqual([rule.show], ['after-answer'])
-          if (rule.kind === 'reveal') { assert.equal(rule.after, 'answer'); for (const id of rule.show) assert.ok(nodeOf(slate, id), id) }
-          if (rule.kind === 'write') { assert.equal(rule.private, true); assert.ok(rule.maxChars >= 40 && rule.maxChars <= 1200) }
+          if (rule.kind === 'reveal') { assert.equal(rule.after, 'answer'); assert.ok(rule.notes.length >= 1 && rule.notes.length <= 8); for (const id of rule.notes) assert.ok(nodeOf(slate, id), id) }
+          if (rule.kind === 'write') {
+            assert.equal(rule.private, true); assert.ok(rule.maxChars >= 20 && rule.maxChars <= 2000)
+            assert.ok(board.model.cards.some((card) => card.id === rule.card) && !board.model.quiz, `${board.id}: the written card is the board's own, not a chip`)
+          }
         }
         const known = { ...board.model, behaviour: { ...board.model.behaviour, rules: rules.filter((r) => !E1_RULES.has(r.kind)) } }
-        if (board.model.lanes.length <= 5) {
+        if (board.model.lanes.length === 1) {
+          // a one-column board is E1's write board: its only card is the one written in
+          assert.ok(rules.some((r) => r.kind === 'write') && board.model.cards.length === 1, board.id)
+        } else if (board.model.lanes.length <= 5) {
           assert.doesNotThrow(() => validateWorkshop(known), `${c.name}: ${board.id}`)
         } else {
-          // a five-point scale beside its tray: a tallied board of up to seven columns (E1 raises the cap for tally)
-          assert.ok(rules.some((r) => r.kind === 'tally') && board.model.lanes.length <= 7, board.id)
+          // a five-point scale beside its tray: E1 lets a quiz board keep its tray beside 5 columns
+          assert.ok(rules.some((r) => r.kind === 'tally') && board.model.lanes.length <= 6 && board.model.quiz.questions.every((q) => q.lanes.length <= 5), board.id)
           const lanes = board.model.lanes.slice(0, 5).map((l) => l.id)
           assert.doesNotThrow(() => validateWorkshop({ ...known, lanes: board.model.lanes.slice(0, 5), quiz: { ...known.quiz, questions: known.quiz.questions.map((q) => ({ ...q, lanes: q.lanes.filter((id) => lanes.includes(id)).slice(0, 4) })) } }), board.id)
         }
