@@ -286,8 +286,13 @@ test('Preview shows the path and makes nothing; a guest is asked to sign up; Sta
   assert.equal(decks[0].shareId, overview.shareId)
   assert.equal(decks[0].deck.libraryCopy, true)
   // the answers are in the key store and on no slate; the review (with the facts kept for it) finds nothing to fix
+  // each check's classic questions keep their keys on its quiz board's key entry (round 2 questions are kept by their
+  // place in the check, course-pack secrets.groups, and graded by the check group)
+  const entry = LIBRARY_COURSES.find((item) => item.slug === AI)
   for (const step of drive.course.path.filter((item) => item.kind === 'check')) {
-    assert.equal(Object.keys((await t.learn.keys.boardKeys(step.slateId, 'main')).keys).length, 4)
+    const classic = entry.steps.find((item) => item.stepId === step.stepId).questions.filter((q) => ['single', 'truefalse', 'multi', 'order', 'match'].includes(q.type)).length
+    assert.ok(classic >= 3, step.stepId)
+    assert.equal(Object.keys((await t.learn.keys.boardKeys(step.slateId, 'main')).keys).length, classic, step.stepId)
   }
   assert.doesNotMatch(JSON.stringify(slates), /"pairs":|"order":\[|"keys":/)
   for (const slate of slates) {

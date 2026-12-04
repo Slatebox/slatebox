@@ -97,7 +97,7 @@ test('each compiled slate becomes a real slate doc: options.learn, options.up, t
         const compiledBoard = slate.boards.find((b) => b.id === board.learn.componentId)
         assert.deepEqual(board.origin, compiledBoard.origin)
         assert.deepEqual(board.model.workshop, validateWorkshop(structuredClone(compiledBoard.model)))
-        assert.ok(['quick-poll', 'confidence-scale', 'predict', 'reflect', 'quiz', 'graded-sort'].includes(board.learn.kind), board.learn.kind)
+        assert.ok(['quick-poll', 'confidence-scale', 'predict', 'reflect', 'quiz', 'graded-sort', 'timeline', 'estimate', 'spectrum', 'rank', 'tree', 'pipeline'].includes(board.learn.kind), board.learn.kind)
       }
     }
     // a door on the root opens its era's slate
@@ -350,11 +350,14 @@ test('a seed without a publisher hashes as before; with one, every course (its o
   const before = plain.versions.docs.find((v) => v.itemId.endsWith(SECURITY.slug))
   const after = w.versions.docs.find((v) => v.itemId.endsWith(SECURITY.slug))
   assert.equal(json(after.content), json(before.content), 'the content a version holds is the same with or without slates')
-  assert.ok(after.compiled?.root, 'the security course, which has no script of its own, is published as slates')
+  assert.ok(after.compiled?.root, 'the security course is published as slates')
   assert.notEqual(after.contentHash, before.contentHash, 'its slates are part of its version')
-  // its tour plays one era check per knowledge check of its path
+  // its tour plays every knowledge check of its path: a check group, a stop per question, in the path's order
   const tour = w.presentations.docs.find((p) => p._id === after.compiled.presentationId).deck
-  assert.equal(tour.steps.filter((step) => step.kind === 'eraCheck').length, SECURITY.steps.filter((step) => step.kind === 'check').length)
+  const checks = SECURITY.steps.filter((step) => step.kind === 'check')
+  const eraStops = tour.steps.filter((step) => step.kind === 'eraCheck')
+  assert.deepEqual([...new Set(eraStops.map((step) => step.pathStepId))], checks.map((step) => step.stepId))
+  assert.equal(eraStops.length, checks.reduce((sum, step) => sum + step.questions.length, 0))
   // the course content a version holds (what the library and the old player read) is the same with or without slates
   const ai = (vs) => vs.docs.find((v) => v.itemId === ITEM)
   assert.equal(json(ai(w.versions).content), json(ai(plain.versions).content))
