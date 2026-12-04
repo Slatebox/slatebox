@@ -35,7 +35,7 @@ import { kitArtwork, kitPiece } from '../infographics/kit/index.mjs'
 import { buildQuizBoard, keyRefFor } from './quiz.mjs'
 import { DEFAULT_TYPE, ERA_PALETTES, questionChoices, sceneTokens, validateScript, ARTIFACT_WORDS } from './course-script.mjs'
 import {
-  BOARD_TITLE_ROOM, artNote, backdrop, boardFootprint, boardScope, boxOf, gradient, gridColumns, noteId, panel, placeGrid, shift,
+  BOARD_TITLE_ROOM, artNote, backdrop, boardFootprint, boardScope, boxOf, fingerprint, gradient, gridColumns, noteId, paintOrder, panel, placeGrid, shift,
   textHeight, unionBox, videoNote, words,
 } from './course-layout.mjs'
 
@@ -169,7 +169,8 @@ export function stationBoard(step, { checks = new Map(), revealNote = null } = {
     case 'eraCheck': {
       const check = checks.get(step.pathStepId)
       if (!check?.questions?.length) throw new Error(`compileCourse: ${step.id} plays check ${step.pathStepId}, which has no questions.`)
-      const { workshop, keys } = buildQuizBoard({ title: step.title, mode: 'graded', questions: check.questions.map(({ factId: _f, ...q }) => q), by: SET.by, at: SET.at })
+      const built = buildQuizBoard({ title: step.title, mode: 'graded', questions: check.questions.map(({ factId: _f, ...q }) => q), by: SET.by, at: SET.at })
+      const { workshop, keys } = opaqueChips(built.workshop, built.keys)
       // the explanations are said once a question is graded: released by the server, never on the board
       const explain = {}
       for (const r of workshop.behaviour.rules) {
@@ -181,6 +182,48 @@ export function stationBoard(step, { checks = new Map(), revealNote = null } = {
     default:
       throw new Error(`compileCourse: ${step.kind} takes no board.`)
   }
+}
+
+/**
+ * An order or match question's chips under ids that say nothing of the answer. buildQuizBoard numbers an order
+ * question's chips first to last (q1-i1, q1-i2...) and only moves each one place on, and a match question's chips
+ * keep the order of their pairs, so a course slate (which anyone it is shared with can read) would carry the key in its
+ * chip ids and in its tray order. Here each such chip is named by its own words (a fingerprint, never its place), the
+ * tray holds them in that name's order, and the keys follow the new ids. Pure: the same board gives the same ids.
+ */
+export function opaqueChips(workshop, keys) {
+  const answer = (workshop.behaviour?.rules || []).find((r) => r.kind === 'answer')
+  const cardOf = new Map((workshop.cards || []).map((c) => [c.id, c]))
+  const rename = new Map()
+  let cards = workshop.cards || []
+  const stages = (workshop.quiz?.questions || []).map((stage) => {
+    const q = answer?.questions?.find((item) => item.qid === stage.qid)
+    if (!q || (q.type !== 'order' && q.type !== 'match')) return stage
+    const used = new Set()
+    const fresh = new Map()
+    for (const id of stage.cards) {
+      const base = `${stage.qid}-${fingerprint(`${q.type}:${String(cardOf.get(id)?.label || '').toLowerCase()}`)}`
+      let next = base
+      for (let n = 2; used.has(next); n++) next = `${base}x${n}`
+      used.add(next)
+      rename.set(id, next)
+      fresh.set(next, { ...cardOf.get(id), id: next })
+    }
+    const sorted = [...fresh.keys()].sort()
+    // the question's chips keep their places in the tray, filled in the new order
+    const mine = new Set(stage.cards)
+    let k = 0
+    cards = cards.map((c) => (mine.has(c.id) ? fresh.get(sorted[k++]) : c))
+    return { ...stage, cards: sorted }
+  })
+  if (!rename.size) return { workshop, keys }
+  const out = {}
+  for (const [ref, key] of Object.entries(keys)) {
+    if (Array.isArray(key?.order)) out[ref] = { ...key, order: key.order.map((id) => rename.get(id) || id) }
+    else if (key?.pairs) out[ref] = { ...key, pairs: Object.fromEntries(Object.entries(key.pairs).map(([id, lane]) => [rename.get(id) || id, lane])) }
+    else out[ref] = key
+  }
+  return { workshop: { ...workshop, cards, quiz: { ...workshop.quiz, questions: stages } }, keys: out }
 }
 
 // ---- the parts of an era ------------------------------------------------------------------------------------------
@@ -648,6 +691,8 @@ function assemble(key, title, up, laid, background, ctx) {
     ordered.push({ part, stops: c.stops })
     x += c.width + SECTION_GAP
   }
+  // holders first (backdrop tiles, rooms, plates, trays, cards), so every slate line paints over them (paintOrder)
+  slate.nodes = paintOrder(slate.nodes)
   slate.lines = slate.lines.map((line, i) => ({ id: `${key}-line-${i + 1}`.slice(0, 64), ...line }))
   return { slate, ordered }
 }
