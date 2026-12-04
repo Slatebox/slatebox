@@ -169,7 +169,7 @@ test("the repository README opens with the positioning line and the not-affiliat
   const root = await read("../../../README.md");
   assert.equal(root.split("\n")[0], "**Slatebox is a free, open-source (MIT) team canvas for people and agents.**");
   const opening = root.split(/^## /m).slice(0, 2).join("## ");
-  assert.match(opening, /An open-source alternative to whiteboard tools such as Miro\./);
+  assert.match(opening, /A free, open-source alternative to whiteboard tools such as Miro, for teams and classrooms\./);
   assert.match(opening, /Not affiliated with or endorsed by Miro\. Miro is a trademark of its owner\./);
   assert.equal(root.match(/Miro/g).length, opening.match(/Miro/g).length, "Miro appears only in the opening");
 });
