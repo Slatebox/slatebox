@@ -77,6 +77,25 @@ async function world(courses = [AI, SEC]) {
   return { svc, slates, presentations, publisher, keys, versions, items, report, stepSlate, tick: (ms) => { clock += ms } }
 }
 
+/**
+ * The right answer to a stop's board, as the player sends it: a reflection's words; a round 2 board's QuizResponse
+ * built from its compiled key (an ungraded spectrum or ranking: any answer); a column board's right placements.
+ */
+function rightAnswer(stop, model, keys) {
+  if (stop.kind === 'reflect') return { text: 'It changed how I work.' }
+  const rule = model.behaviour?.rules?.find((r) => r.kind === 'answer')
+  if (model.kind === 'axis' && !rule) return { t: 'values', at: { me: 72 } }
+  if (model.rank && !rule) return { t: 'order', order: model.cards.map((c) => c.id) }
+  const q = rule?.questions?.[0]
+  const key = q && keys?.[q.keyRef]
+  if (q?.type === 'place') return { t: 'values', at: { ...key.at } }
+  if (q?.type === 'estimate') return model.axis.range ? { t: 'ranges', at: { guess: [key.value - 1, key.value + 1] } } : { t: 'values', at: { guess: key.value } }
+  if (q?.type === 'tree') return { t: 'parents', parent: { ...key.parent } }
+  if (q?.type === 'slot') return { placements: Object.entries(key.slot).map(([laneId, cardId]) => ({ cardId, laneId, index: 0 })) }
+  if (rule) return { placements: rightPlacements(model, keys) }
+  return { placements: [{ cardId: model.quiz.questions[0].cards[0], laneId: model.quiz.questions[0].lanes[0], index: 0 }] }
+}
+
 /** The placements that answer a quiz board right, from its compiled keys. */
 function rightPlacements(workshop, keys) {
   const out = []
@@ -312,21 +331,23 @@ for (const entry of [AI, SEC]) {
       last = await w.svc.step(ann, { itemId, stepId: stepId || stopId, stopId })
       w.tick(25_000)
       const id = stopComponent(tour, i)
-      if (!stop.gate) continue
+      // a stop's component: its gate's, or a check group's earlier question board (no gate: the group gates on its last)
+      if (!id || stop.kind === 'finale') continue
       const board = boards.get(id)
       assert.ok(board, `${stop.id}: its component ${id} is on its slate`)
-      let answer
-      if (stop.kind === 'reflect') answer = { text: 'It changed how I work.' }
-      else if (board.model.behaviour.rules.some((r) => r.kind === 'answer')) answer = { placements: rightPlacements(board.model, keysOf(id)) }
-      else answer = { placements: [{ cardId: board.model.quiz.questions[0].cards[0], laneId: board.model.quiz.questions[0].lanes[0], index: 0 }] }
-      const out = await w.svc.respond(ann, { itemId, componentId: id, stepId: stop.id, answer })
+      const out = await w.svc.respond(ann, { itemId, componentId: id, stepId: stop.id, answer: rightAnswer(stop, board.model, keysOf(id)) })
       assert.equal(out.componentId, id)
-      const gate = componentGate({ correct: out.correct ?? null }, stop.gate.need)
-      assert.ok(stop.gate.need === 'passed' ? gate.passed : gate.answered, `${stop.id}: the gate opens`)
+      if (stop.gate) {
+        const gate = componentGate({ correct: out.correct ?? null }, stop.gate.need)
+        assert.ok(stop.gate.need === 'passed' ? gate.passed : gate.answered, `${stop.id}: the gate opens`)
+      } else assert.ok(tour.steps.some((t) => t.gate?.group && t.pathStepId === stop.pathStepId), `${stop.id}: an ungated board is a check group's question`)
       answered += 1
       if (out.progress) last = { progress: out.progress }
     }
-    assert.ok(answered >= (entry === AI ? 23 : 5), `${answered} components answered`)
+    // every interactive step, and every question of every era check (a board each): AI 20 + 12, Security 10 + 16
+    const expected = entry.script.steps.filter((s) => s.interactionId).length + entry.steps.filter((s) => s.kind === 'check').reduce((sum, s) => sum + s.questions.length, 0)
+    assert.equal(answered, expected, `${answered} components answered`)
+    assert.equal(expected, entry === AI ? 32 : 26)
     const after = await w.svc.state(ann, { itemId })
     assert.equal(after.progress.complete, true, 'the course is complete')
     assert.equal(after.enrollment.at, tour.steps.at(-1).id, 'the place is the last stop (resume on any device)')

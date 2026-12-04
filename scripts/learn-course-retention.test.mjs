@@ -9,7 +9,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { readFileSync } from 'node:fs'
 import { gradeQuiz, readPlacements } from 'slateboxjs/workshops/model'
-import { LIBRARY_COURSES } from '../web/app/imports/api/common/learn/library-courses/index.mjs'
+import { AI_2010_2026_CLASSIC, SECURITY_AWARENESS_CLASSIC } from './fixtures/classic-courses/index.mjs'
 import { RATING_STATION, compileCourse, forClient } from '../web/app/imports/api/common/learn/course-compile.mjs'
 import { noteId } from '../web/app/imports/api/common/learn/course-layout.mjs'
 import { scriptFromCourse, splitScript } from '../web/app/imports/api/common/learn/course-script.mjs'
@@ -36,8 +36,10 @@ import { libraryCollection, matches } from './library-test-stores.mjs'
 const DAY = 24 * 60 * 60 * 1000
 const T0 = Date.parse('2026-12-03T12:00:00Z')
 const src = (path) => readFileSync(new URL('../web/app/' + path, import.meta.url), 'utf8')
-const AI = LIBRARY_COURSES.find((entry) => entry.slug === 'ai-2010-2026')
-const SEC = LIBRARY_COURSES.find((entry) => entry.slug === 'security-awareness')
+// The server mechanics here are proven over every classic kind on the courses as they were before round 2 (frozen
+// fixtures); the live round 2 courses play end to end in learn-course-slate-play.test.mjs and learn-round2-answers.
+const AI = AI_2010_2026_CLASSIC
+const SEC = SECURITY_AWARENESS_CLASSIC
 const scriptOf = (entry) => entry.script || scriptFromCourse(entry)
 const ITEM = 'builtin-course-ai-2010-2026'
 const grade = { read: readPlacements, quiz: gradeQuiz }
