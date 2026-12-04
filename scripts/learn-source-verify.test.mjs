@@ -10,7 +10,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import {
-  BUILDER_RULES, COURSE_VIDEO_PUBLISHERS, SOURCE_LIMITS, createSourceVerifier, orgNames, pageWords, plainPhrase, safeFetchUrl, sameOrganization, videoPublishersFrom,
+  BUILDER_RULES, COURSE_VIDEO_PUBLISHERS, EXCERPT_LIMITS, SOURCE_LIMITS, createSourceVerifier, excerptAround, orgNames, pageWords, plainPhrase, safeFetchUrl, sameOrganization, videoPublishersFrom,
 } from '../web/app/server/learn/source-verify.mjs'
 
 const filler = ' '.repeat(10) + 'Lorem ipsum dolor sit amet. '.repeat(40)
@@ -184,6 +184,24 @@ test('the builder\'s candidates: confirmed items stamped, everything else droppe
   assert.equal(result.videos.length, 1, 'the video counts the publisher of an artifact confirmed in the same run, whatever the order given')
   assert.equal(result.videos[0].verifiedAt, stamp.verifiedAt)
   assert.deepEqual(result.dropped.map((d) => d.reason).sort(), ['artifact_incomplete', 'check_missing', 'quote_missing', 'unknown_kind'])
+  // a confirmed artifact keeps its page's words around the check phrase, for the builder to draft from
+  assert.ok(result.artifacts[0].excerpt.startsWith('We present AlphaGo, a program by Google DeepMind. It beat a champion in 2016.'), result.artifacts[0].excerpt)
+})
+
+test('excerptAround: the page\'s words around a phrase it holds, cut at sentence ends, none when the phrase is absent', () => {
+  const before = 'Menu Home About. ' + 'An earlier sentence sits here. '.repeat(40)
+  const after = 'It flew in 1969. '.repeat(120)
+  const page = `${before}The lunar module landed at 4:17 p.m. on July 20, 1969. ${after}`
+  const cut = excerptAround(page, 'The lunar module landed at 4:17 p.m.')
+  assert.ok(cut.includes('The lunar module landed at 4:17 p.m. on July 20, 1969.'))
+  assert.ok(/^An earlier sentence/.test(cut), 'starts at a sentence')
+  assert.ok(cut.endsWith('.'), 'ends at a sentence')
+  assert.ok(cut.length <= EXCERPT_LIMITS.before + EXCERPT_LIMITS.after + 60, String(cut.length))
+  assert.ok(!cut.includes('Menu Home'), 'only the window around the phrase')
+  assert.equal(excerptAround(page, 'A phrase the page does not hold'), '')
+  assert.equal(excerptAround('', 'anything'), '')
+  // curly quotes in the phrase match the page's plain ones, as the check does
+  assert.ok(excerptAround('He said "one small step" there. More text follows here.', 'said “one small step”').includes('one small step'))
 })
 
 test('a video\'s publisher counts only when the artifact naming it was confirmed', async () => {

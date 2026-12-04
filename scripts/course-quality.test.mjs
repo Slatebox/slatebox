@@ -515,14 +515,18 @@ test('a course maker that cannot make the wave A kinds yet: the interaction item
   assert.deepEqual(WAVE_A_KINDS, ['timeline', 'estimate', 'spectrum', 'rank', 'tree', 'pipeline'])
   assert.equal(interactionSeverity(undefined), 'error', 'a library or hand-written script')
   assert.equal(interactionSeverity([...WAVE_A_KINDS, 'check']), 'error')
-  // the public builder's draft tool makes only the classic kinds today
-  assert.deepEqual([...BUILDER_KINDS].sort(), ['check', 'confidence-scale', 'predict', 'quick-poll', 'reflect'])
-  assert.equal(interactionSeverity(BUILDER_KINDS), 'warn')
+  // a maker of the classic kinds only (the public builder before its draft tool learned round 2)
+  const CLASSIC = ['check', 'confidence-scale', 'predict', 'quick-poll', 'reflect']
+  assert.equal(interactionSeverity(CLASSIC), 'warn')
+  // the public builder's draft tool now makes every wave A kind (and their section questions): held to the items
+  for (const kind of [...WAVE_A_KINDS, ...CLASSIC]) assert.ok(BUILDER_KINDS.includes(kind), kind)
+  assert.equal(interactionSeverity(BUILDER_KINDS), 'error')
   const plainChecks = { 'check-early': ['single', 'single', 'single'], 'check-modern': ['single', 'single', 'single'] }
   const strict = courseQuality(input({ eraCheckKinds: plainChecks }))
   assert.equal(strict.ok, false)
   assert.ok(failing(strict).includes('column-share'))
-  const builder = courseQuality(input({ eraCheckKinds: plainChecks, producerKinds: BUILDER_KINDS }))
+  assert.equal(courseQuality(input({ eraCheckKinds: plainChecks, producerKinds: BUILDER_KINDS })).ok, false, 'the builder\'s courses are held to them now')
+  const builder = courseQuality(input({ eraCheckKinds: plainChecks, producerKinds: CLASSIC }))
   assert.equal(builder.ok, true)
   for (const id of ['column-share', 'interaction-runs']) {
     assert.equal(itemOf(builder, id).severity, 'warn', id)

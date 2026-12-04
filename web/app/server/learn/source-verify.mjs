@@ -11,7 +11,8 @@
 //             publisher, the watch page answers 200, and the publisher is an organization a confirmed artifact of the
 //             same course names, or one on the allowlist (COURSE_VIDEO_PUBLISHERS, settings.learn.courseVideoPublishers)
 //
-// Confirmed items are stamped { status: 'verified', verifiedAt }; anything not confirmed is dropped with its reason, so
+// Confirmed items are stamped { status: 'verified', verifiedAt }, and a confirmed artifact keeps its page's words around
+// the check phrase (excerpt, excerptAround) for the builder to draft from; anything not confirmed is dropped with its reason, so
 // nothing unconfirmed reaches a draft. The builder's candidates come from a model that read pages anyone can write, so
 // verifySources holds them to more than the hand-written library (BUILDER_RULES): a check phrase or quote long enough
 // to say something (a one-word check matches any page), an artifact's org named on its own page before that org may
@@ -56,6 +57,32 @@ export const pageWords = (html) => String(html ?? '')
 /** A phrase written by hand, made plain the same way (curly quotes, runs of spaces). */
 export const plainPhrase = (text) => String(text ?? '').replace(/[’‘]/g, "'").replace(/[“”]/g, '"').replace(/\s+/g, ' ').trim()
 const wordsIn = (text) => (String(text ?? '').match(/\S+/g) || []).length
+
+/** How much of a confirmed page the builder keeps around its check phrase (before and after it, in characters). */
+export const EXCERPT_LIMITS = Object.freeze({ before: 700, after: 1500 })
+/**
+ * The page's own words around a phrase it holds, cut at sentence ends where it can: what the course builder drafts
+ * from beside the check phrase, so a course can teach the facts the page states next to it, not the phrase alone.
+ * Page text is outside data like the rest of a source. text: pageWords output. → string ('' when the phrase is absent)
+ */
+export function excerptAround(text, phrase, { before = EXCERPT_LIMITS.before, after = EXCERPT_LIMITS.after } = {}) {
+  const page = String(text ?? '')
+  const wanted = plainPhrase(phrase)
+  const at = wanted ? page.indexOf(wanted) : -1
+  if (at < 0) return ''
+  let start = Math.max(0, at - before)
+  let end = Math.min(page.length, at + wanted.length + after)
+  // begin after the first sentence end in the lead, stop at the last sentence end in the tail
+  if (start > 0) {
+    const cut = page.slice(start, at).search(/[.!?]\s+[A-Z0-9"(]/)
+    if (cut >= 0) start += cut + 2
+  }
+  if (end < page.length) {
+    const stops = [...page.slice(at + wanted.length, end).matchAll(/[.!?](?=\s)/g)]
+    if (stops.length) end = at + wanted.length + stops[stops.length - 1].index + 1
+  }
+  return page.slice(start, end).replace(/\s+/g, ' ').trim()
+}
 
 const STOP = new Set(['the', 'inc', 'ltd', 'llc', 'official', 'channel'])
 const SUFFIX = new Set(['research', 'ai', 'labs', 'lab', 'news', 'team', 'blog', 'tv', 'videos', 'live'])
@@ -189,9 +216,11 @@ export function createSourceVerifier({ fetchUrl = safeFetchUrl(), sleep = (ms) =
       if (!seen.confirmed) { dropped.push({ candidate, reason: seen.reason }); continue }
       if (!saysEnough(artifact.check)) { dropped.push({ candidate, reason: 'check_short' }); continue }
       if (!(await staysOnSite(artifact.url))) { dropped.push({ candidate, reason: 'redirected_off_site' }); continue }
-      artifacts.push(stamp(artifact))
-      // an org vouches for a video's publisher only when the artifact's own page names it
       const got = await page(artifact.url)
+      // the page's words around its check phrase: what the draft may teach from this source (excerptAround)
+      const excerpt = excerptAround(got.text, artifact.check)
+      artifacts.push(stamp({ ...artifact, ...(excerpt && { excerpt }) }))
+      // an org vouches for a video's publisher only when the artifact's own page names it
       citedOrgs.push(...orgNames(artifact.org).filter((name) => holds(got, name)))
       if (candidate.quote) {
         const quote = { ...candidate.quote, source: candidate.quote.source || artifact.url }

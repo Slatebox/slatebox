@@ -61,9 +61,9 @@ import {
 } from '../../imports/api/common/learn/course-policy.mjs'
 import {
   ARTIFACT_TYPES, ERA_PALETTES, QUESTION_TYPES, SCRIPT_LIMITS, SCRIPT_VERSION, BODY_CONTRAST, DISPLAY_CONTRAST,
-  artifactUrls, cleanScript, contrastRatio, splitScript, urlKey, validateScript, wordCount,
+  artifactUrls, cleanScript, contrastRatio, holdsTruth, splitScript, urlKey, validateScript, wordCount,
 } from '../../imports/api/common/learn/course-script.mjs'
-import { ENGAGEMENT_KINDS, RUBRIC_KEYS, TEACHES, courseQuality, courseText, estimateMinutes, fitPromptText, interactionKindOf, lengthBudget, questionKindOf } from '../../imports/api/common/learn/course-quality.mjs'
+import { ENGAGEMENT_KINDS, FIT, QUALITY_LIMITS, RUBRIC_KEYS, STEP_SECONDS, TEACHES, courseQuality, courseText, estimateMinutes, fitPromptText, interactionKindOf, lengthBudget, questionKindOf } from '../../imports/api/common/learn/course-quality.mjs'
 import { compileCourse, forClient } from '../../imports/api/common/learn/course-compile.mjs'
 import { SCENES } from '../../imports/api/common/infographics/kit/scenes.mjs'
 import { componentsOf, gradeComponent, readComponentAnswer, releaseFor } from './component-answers.mjs'
@@ -74,6 +74,14 @@ export const AUDIENCE_WORDS = Object.freeze({ new: 'New to it', some: 'Some back
 export const SEARCH_USES = Object.freeze({ 10: 6, 15: 8, 30: 10 })
 /** The research answer's token budget: a 30-candidate list with quotes runs past 6000 tokens on a talkative model. */
 export const RESEARCH_MAX_TOKENS = 12000
+/**
+ * The draft's token budget (the draft and the self-review's rewrite): a reasoning model (Muse Ember) thinks through a
+ * whole course before it writes it: at its default effort one draft spent 18,000 to over 32,000 tokens (cut off, no
+ * course), past the 16,000 every other builder call keeps. At reasoning effort medium (AI control's binding for the
+ * learn surface) a draft takes about 6,000 to 9,000. Meta's Model API takes 48,000; at Ember's price that is at most
+ * about seven cents a draft, inside the build's spending limit.
+ */
+export const DRAFT_MAX_TOKENS = 48000
 
 /**
  * How the research call searches, from agent-reach/sov-core.mjs searchModeOf: 'openai-responses', 'meta-responses',
@@ -103,10 +111,28 @@ export const PUBLIC_BUILD_LIMITS = Object.freeze({
   draftDays: 30, workingMinutes: 10, revise: 600, sections: [2, 4], minArtifacts: 3, candidates: 30, eraQuestions: [3, 6], history: 10, versions: 12,
   // courses.build.slates: preview slate sets one draft may make (each one writes real slates, then removes the last)
   previews: 30,
+  // the self-review: at most this many rewrites of the whole draft after the quality review, each one draft and one
+  // review call, and only while the build keeps improveReserve of its spending limit for the author (and at least
+  // improveMinMicros), so the author can still revise
+  improveRounds: 2, improveReserve: 0.3, improveMinMicros: 150_000,
+  // what the draft, a revision and the review read of each source's page (excerpt), all sources together and one each
+  pageChars: 24_000, pageCharsEach: 2_200,
 })
 export const SCENE_IDS = Object.freeze(Object.keys(SCENES))
 export const PALETTE_NAMES = Object.freeze(['deep', 'transformer', 'agents'])
-const STEP_KINDS_DRAFTED = Object.freeze(['chapter', 'exhibit', 'artifact', 'video', 'poll', 'confidence', 'predict', 'check', 'reflect'])
+/**
+ * Round 2's interactions the draft writes (course-script.mjs ROUND2_KINDS): a timeline, an estimate, a spectrum, a
+ * ranking, a tree and a pipeline, each a native smart component; code makes every id, and a section check may hold
+ * their graded questions (GROUP_QUESTION_TYPES). With all of them the quality gate's interaction items are errors.
+ */
+export const ROUND2_DRAFTED = Object.freeze(['timeline', 'estimate', 'spectrum', 'rank', 'tree', 'pipeline'])
+const STEP_KINDS_DRAFTED = Object.freeze(['chapter', 'exhibit', 'artifact', 'video', 'poll', 'confidence', 'predict', 'check', 'reflect', ...ROUND2_DRAFTED])
+/** A section check's graded round 2 questions, by type (course-script.mjs GROUP_TYPES): place is a timeline, slot a pipeline. */
+export const GROUP_QUESTION_TYPES = Object.freeze({ place: 'timeline', estimate: 'estimate', rank: 'rank', tree: 'tree', slot: 'pipeline' })
+const SECTION_QUESTION_TYPES = Object.freeze([...QUESTION_TYPES, ...Object.keys(GROUP_QUESTION_TYPES)])
+/** The concept each round 2 kind teaches when the agent names none (course-quality.mjs FIT). */
+const FIT_KINDS = Object.freeze(Object.fromEntries(Object.entries(FIT).map(([concept, fit]) => [concept, fit.kinds])))
+const KIND_TEACHES = Object.freeze({ timeline: 'when', estimate: 'how-much', spectrum: 'stance', rank: 'priority', tree: 'is-a', pipeline: 'flow' })
 /**
  * The native smart components an author (or their agent) can add, swap or remove in a section (u11), by the script kind
  * the course compiler draws as a board: poll → quick poll, confidence → confidence scale, predict → prediction,
@@ -118,14 +144,17 @@ export const COMPONENT_KINDS = Object.freeze(['poll', 'confidence', 'predict', '
  * checks' question types. The quality gate's interaction items stay warnings until these hold round 2's wave A kinds
  * (interactionSeverity), so they turn into errors on their own the day the draft tool learns them.
  */
-export const BUILDER_KINDS = Object.freeze([...new Set([...STEP_KINDS_DRAFTED.map((kind) => interactionKindOf({ kind })), ...QUESTION_TYPES.map(questionKindOf)].filter(Boolean))])
+export const BUILDER_KINDS = Object.freeze([...new Set([...STEP_KINDS_DRAFTED.map((kind) => interactionKindOf({ kind })), ...SECTION_QUESTION_TYPES.map(questionKindOf)].filter(Boolean))])
 export const COMPONENT_ACTIONS = Object.freeze(['add', 'swap', 'remove'])
+/** The concept an author's component teaches when they name none (course-quality.mjs FIT: each kind's own). */
+const COMPONENT_TEACHES = Object.freeze({ poll: 'stance', confidence: 'stance', predict: 'decide', check: 'recall', reflect: 'reflect' })
 /** Where a build is while the agent works (courses.build.status progress), in plain words. */
 export const PROGRESS_WORDS = Object.freeze({
   scope: 'Checking the topic',
   research: 'Researching the topic and confirming each source',
   draft: 'Writing the course from the confirmed sources',
   review: 'Reviewing the draft for quality',
+  improve: 'Improving the draft where the review found it weak',
 })
 const STAGES = Object.freeze(['interview', 'working', 'ready', 'declined', 'failed'])
 const DAY = 24 * 60 * 60 * 1000
@@ -167,6 +196,29 @@ const questionSchema = {
   },
   required: ['type', 'prompt', 'answer'],
 }
+// round 2's fields, the same on a step and on a section question (code makes every id)
+const round2Fields = {
+  unit: { type: 'string', enum: ['year', 'number', 'percent'], description: 'timeline or place: year. estimate: number or percent.' },
+  range: { type: 'array', items: { type: 'number' }, description: 'timeline, place or estimate: [low, high]; the true values sit inside, an estimate\'s answer never at an end.' },
+  chips: { type: 'array', items: { type: 'object', properties: { label: { type: 'string' }, at: { type: 'integer' } }, required: ['label', 'at'] }, description: 'timeline or place: 2 to 8 moments, each a short label and the year a source gives it; at least two different years.' },
+  scale: { type: 'string', enum: ['linear', 'log'], description: 'estimate: log when the range spans several powers of ten.' },
+  items: { type: 'array', items: { type: 'string' }, description: 'rank: 3 to 8 short items.' },
+  root: { type: 'string', description: 'tree: the whole the parents are kinds of.' },
+  parents: { type: 'array', items: { type: 'string' }, description: 'tree: 2 to 5 kinds, each a short label.' },
+  cards: { type: 'array', items: { type: 'object', properties: { label: { type: 'string' }, under: { type: 'string' } }, required: ['label', 'under'] }, description: 'tree: 3 to 8 examples, each under the parent label it is a kind of.' },
+  flow: { type: 'array', items: { type: 'string' }, description: 'pipeline or slot: 3 to 6 stages in order, first to last, each a short label.' },
+  decoys: { type: 'array', items: { type: 'string' }, description: 'pipeline or slot: 0 to 2 pieces that fit no stage.' },
+}
+const sectionQuestionSchema = {
+  type: 'object',
+  properties: {
+    ...questionSchema.properties,
+    type: { type: 'string', enum: [...SECTION_QUESTION_TYPES], description: 'single, multi or truefalse: one answer in a column. place: put moments on a timeline (chips, range). estimate: a number (range, answer, unit). rank: put items in their true order (items, answer: every item first to last). tree: sort examples under kinds (root, parents, cards). slot: assemble a process (flow, decoys).' },
+    answer: { description: 'single: the right choice; multi: the right choices; truefalse: true or false; estimate: the true number; rank: every item, first to last.' },
+    ...round2Fields,
+  },
+  required: ['type', 'prompt'],
+}
 const stepSchema = {
   type: 'object',
   properties: {
@@ -190,13 +242,14 @@ const stepSchema = {
     caption: { type: 'string' },
     prompt: { type: 'string' },
     options: { type: 'array', items: { type: 'string' }, description: 'poll: 2 to 6 options.' },
-    labels: { type: 'array', items: { type: 'string' }, description: 'confidence: its low and high ends.' },
+    labels: { type: 'array', items: { type: 'string' }, description: 'confidence or spectrum: its two ends.' },
     choices: { type: 'array', items: { type: 'string' }, description: 'predict: 2 to 4 choices.' },
-    answer: { description: 'predict: the choice that happened.' },
-    reveal: { type: 'string', description: 'predict: what happened, said after the guess.' },
+    answer: { description: 'predict: the choice that happened. estimate: the true number. rank: every item first to last, when a source gives the order (leave it out for an opinion ranking).' },
+    reveal: { type: 'string', description: 'predict or estimate: what is true, said after the guess.' },
+    ...round2Fields,
     question: questionSchema,
-    citeIds: { type: 'array', items: { type: 'string' }, description: 'predict or check: the ids of the sources it rests on.' },
-    teaches: { type: 'string', enum: [...TEACHES], description: 'poll, confidence, predict, check or reflect: the concept it teaches, picked first; its kind comes from the fit table in your instructions.' },
+    citeIds: { type: 'array', items: { type: 'string' }, description: 'predict, check, timeline, estimate, tree, pipeline or a graded rank: the ids of the sources it rests on.' },
+    teaches: { type: 'string', enum: [...TEACHES], description: 'any interactive step: the concept it teaches, picked first; its kind comes from the fit table in your instructions.' },
   },
   required: ['kind'],
 }
@@ -213,7 +266,7 @@ const sectionSchema = {
     palette: { type: 'string', enum: [...PALETTE_NAMES] },
     colors: paletteSchema,
     steps: { type: 'array', items: stepSchema },
-    check: { type: 'object', properties: { questions: { type: 'array', items: questionSchema } }, required: ['questions'], description: 'The knowledge check that ends the section.' },
+    check: { type: 'object', properties: { questions: { type: 'array', items: sectionQuestionSchema } }, required: ['questions'], description: 'The knowledge check that ends the section: mix question types.' },
   },
   required: ['title', 'steps', 'check'],
 }
@@ -242,7 +295,7 @@ export const REVISE_TOOL = Object.freeze({
     properties: {
       title: { type: 'string' },
       steps: { type: 'array', items: stepSchema },
-      check: { type: 'object', properties: { questions: { type: 'array', items: questionSchema } } },
+      check: { type: 'object', properties: { questions: { type: 'array', items: sectionQuestionSchema } } },
       headline: { type: 'string', description: 'The finale only.' },
       body: { type: 'string', description: 'The finale only.' },
     },
@@ -292,29 +345,78 @@ export function researchRequest({ topic, audience, minutes, angle = '', source =
   return { system: promptText('learn.public.research.system', { count, quoteWords: SCRIPT_LIMITS.quoteWords }), user, maxUses: SEARCH_USES[minutes] || SEARCH_USES[15] }
 }
 
-/** The confirmed sources as the draft sees them: ids and what each was confirmed to say, never anything unchecked. */
+/**
+ * The confirmed sources as the draft sees them: ids, what each was confirmed to say (says, the check phrase) and the
+ * confirmed page's own words around it (page, its excerpt), shared out so all of them fit the prompt; never anything
+ * unchecked. Page words came from the web: they reach the model only inside the wrapped sources (data).
+ */
 export function sourceCatalog(sources) {
+  const artifacts = list(sources?.artifacts)
+  const each = Math.min(PUBLIC_BUILD_LIMITS.pageCharsEach, Math.floor(PUBLIC_BUILD_LIMITS.pageChars / Math.max(1, artifacts.length)))
+  const pageOf = (a) => (typeof a.excerpt === 'string' && a.excerpt ? { page: a.excerpt.length > each ? `${a.excerpt.slice(0, each).replace(/\s+\S*$/, '')}...` : a.excerpt } : {})
   return {
-    artifacts: list(sources?.artifacts).map((a) => ({ id: a.id, type: a.type, title: a.title, by: a.authors || a.org || '', date: a.date, says: a.check })),
+    artifacts: artifacts.map((a) => ({ id: a.id, type: a.type, title: a.title, by: a.authors || a.org || '', date: a.date, says: a.check, ...pageOf(a) })),
     quotes: list(sources?.quotes).map((q) => ({ id: q.id, text: q.text, by: q.by, from: q.artifactId })),
     videos: list(sources?.videos).map((v) => ({ id: v.id, title: v.title, publisher: v.publisher })),
   }
 }
 
-export function draftRequest({ topic, audience, minutes, angle = '', sources, sensitive = [] }) {
+/**
+ * The length the draft must fit, in the words the draft reads: the least and most minutes the time check allows, what
+ * each kind of step costs a learner (course-quality.mjs STEP_SECONDS, the same table the check uses), what the length
+ * needs at least, and one plan that fits. Pure. → string ('' for a length the gate does not know)
+ */
+// what one interaction between the exhibits costs in a plan: the mix of round 2 kinds and predictions averages this
+const ASK_SECONDS = 50
+export function lengthPlan(minutes) {
+  const budget = lengthBudget(minutes)
+  if (!budget) return ''
+  const q = budget.eraCheckQuestions
+  const sec = STEP_SECONDS
+  const fixed = sec.chapter + sec.poll + sec.finale // the overview's chapter and poll, and the finale
+  let best = null
+  // sections, exhibits, answer steps (predictions and checks) and reflections: the plan nearest the length asked for
+  for (let sections = budget.sections; sections <= Math.min(PUBLIC_BUILD_LIMITS.sections[1], budget.sections + 1); sections += 1) {
+    for (let exhibits = Math.max(budget.exhibits, sections); exhibits <= sections * 3; exhibits += 1) {
+      for (let asks = sections; asks <= sections * 3; asks += 1) {
+        for (let reflects = 0; reflects <= 1; reflects += 1) {
+          const seconds = fixed + sections * (sec.chapter + q * 30) + exhibits * sec.exhibit + asks * ASK_SECONDS + reflects * sec.reflect
+          const steps = 3 + sections * 2 + exhibits + asks + reflects
+          const mins = seconds / 60
+          if (steps < budget.steps || mins < budget.least || mins > budget.most - 0.5) continue
+          const score = Math.abs(mins - minutes) - exhibits * 0.01
+          if (!best || score < best.score) best = { sections, exhibits, asks, reflects, mins, score }
+        }
+      }
+    }
+  }
+  const table = `chapter ${sec.chapter} s, exhibit ${sec.exhibit} s (15 s more for each extra source), artifact ${sec.artifact} s, video its length, poll ${sec.poll} s, confidence ${sec.confidence} s, predict ${sec.predict} s, check ${sec.check} s, reflect ${sec.reflect} s, timeline ${sec.timeline} s, estimate ${sec.estimate} s, spectrum ${sec.spectrum} s, rank ${sec.rank} s, tree ${sec.tree} s, pipeline ${sec.pipeline} s, each section-check question 30 s whatever its type, finale ${sec.finale} s`
+  const needs = `at least ${budget.steps} steps, ${budget.exhibits} exhibits, ${budget.sections} sections with an exhibit each, ${budget.engagement} polls, confidence checks or predictions, and a check of ${q} questions closing every section`
+  const plan = best
+    ? ` A plan that fits: the overview's chapter and a poll; ${best.sections} sections, each a chapter, its exhibits (${best.exhibits} in all, spread over the sections), interactions between them (${best.asks} in all: timelines, estimates, rankings, pipelines, trees, spectrums or predictions, each picked for what it teaches) and its ${q}-question check;${best.reflects ? ' one reflection;' : ''} the finale. That plays in about ${Math.round(best.mins)} minutes. Put depth into the words of each step, not into more steps.`
+    : ''
+  return `The course must play in ${budget.least} to ${budget.most} minutes; aim for ${minutes}. What each step costs a learner: ${table}. It needs ${needs}.${plan}`
+}
+
+export function draftRequest({ topic, audience, minutes, angle = '', sources, sensitive = [], improve = null }) {
   const catalog = sourceCatalog(sources)
   return {
     system: promptText('learn.public.draft.system', {
       minSections: PUBLIC_BUILD_LIMITS.sections[0], maxSections: PUBLIC_BUILD_LIMITS.sections[1], minQuestions: PUBLIC_BUILD_LIMITS.eraQuestions[0],
       scenes: SCENE_IDS.join(', '), palettes: PALETTE_NAMES.join(', '), fit: fitPromptText(),
     }),
-    prompts: userText('learn.public.draft.user', {
-      minutes, audience: AUDIENCE_WORDS[audience] || AUDIENCE_WORDS.new, topic, angle,
-      sensitive: sensitive.length ? sensitive.join(', ') : 'none',
-      sources: JSON.stringify(catalog),
-    }),
+    prompts: [
+      ...userText('learn.public.draft.user', {
+        minutes, audience: AUDIENCE_WORDS[audience] || AUDIENCE_WORDS.new, topic, angle,
+        sensitive: sensitive.length ? sensitive.join(', ') : 'none',
+        sources: JSON.stringify(catalog), plan: lengthPlan(minutes) || 'none',
+      }),
+      // the self-review (improving): the agent's own last draft and the quality review of it, to write the course again
+      ...(improve ? userText('learn.public.improve.user', { draft: JSON.stringify(improve.draft), review: JSON.stringify(improve.review), floor: QUALITY_LIMITS.rubricMin, mean: QUALITY_LIMITS.rubricMean }) : []),
+    ],
     functions: [withText(DRAFT_TOOL)],
     function_call: { name: DRAFT_TOOL.name },
+    maxTokens: DRAFT_MAX_TOKENS,
   }
 }
 
@@ -325,6 +427,31 @@ export function reviseRequest({ section, message, sources }) {
     functions: [withText(REVISE_TOOL)],
     function_call: { name: REVISE_TOOL.name },
   }
+}
+
+/**
+ * The course as the quality review reads it: every step a learner meets, each section's check with its questions, and
+ * the answers and reveals the learner gets after answering (so accuracy covers them too), sources named by the ids
+ * the review's source list uses, and nothing a learner never sees (check phrases, stamps, addresses). Pure.
+ */
+export function reviewScript(script, sources) {
+  const idOf = new Map(list(sources?.artifacts).map((a) => [urlKey(a.url), a.id]))
+  const ids = (urls) => [...new Set(list(urls).map((url) => idOf.get(urlKey(url))).filter(Boolean))]
+  const keep = ['kicker', 'headline', 'body', 'when', 'whatChanged', 'whyItMattered', 'summary', 'caption', 'prompt', 'options', 'labels', 'choices', 'answer', 'reveal', 'teaches', 'unit', 'range', 'chips', 'scale', 'items', 'root', 'parents', 'cards', 'slots', 'pieces']
+  const steps = list(script?.steps).map((step) => {
+    const out = { id: step.id, section: step.era, kind: step.kind, title: step.title }
+    for (const key of keep) if (step[key] !== undefined) out[key] = structuredClone(step[key])
+    if (step.kind === 'exhibit') out.sourceIds = ids(list(step.artifacts).map((a) => a.url))
+    if (step.kind === 'artifact') out.sourceIds = ids([step.artifact?.url])
+    if (step.kind === 'video') out.video = { title: step.media?.title || '', publisher: step.media?.publisher || '' }
+    if (step.quote) out.quote = { text: step.quote.text, by: step.quote.by }
+    if (step.beforeAfter) out.beforeAfter = structuredClone(step.beforeAfter)
+    if (step.question) out.question = structuredClone(step.question)
+    if (step.cites) out.citeIds = ids(step.cites)
+    if (step.kind === 'eraCheck') out.questions = list(step.questions).map(({ cites, ...q }) => ({ ...structuredClone(q), citeIds: ids(cites) }))
+    return out
+  })
+  return { eras: list(script?.eras).map((e) => ({ id: e.id, title: e.title, span: e.span || '' })), steps }
 }
 
 export function reviewRequest({ script, sources, minutes, audience }) {
@@ -427,6 +554,8 @@ export function confirmedSources(verified) {
     const artifact = {
       id: `a${artifacts.length + 1}`, type: ARTIFACT_TYPES.includes(a.type) ? a.type : 'page', title: a.title,
       ...(a.authors && { authors: a.authors }), ...(a.org && { org: a.org }), date: a.date, url: a.url, check: a.check, verifiedAt: a.verifiedAt,
+      // the page's words around the check phrase (source-verify.mjs excerptAround): drafted from, never shown
+      ...(typeof a.excerpt === 'string' && a.excerpt && { excerpt: words(a.excerpt, PUBLIC_BUILD_LIMITS.pageCharsEach * 2) }),
     }
     artifacts.push(artifact)
     byUrl.set(key, artifact)
@@ -458,10 +587,179 @@ export function sectionPalette(name, colors, index = 0) {
 const sceneOf = (value) => (SCENE_IDS.includes(value) ? value : 'road-ahead')
 const choiceList = (value, max) => list(value).map((item) => words(String(item ?? ''), SCRIPT_LIMITS.option)).filter(Boolean).slice(0, max)
 
-function questionOf(raw, cite) {
-  if (!plain(raw) || !QUESTION_TYPES.includes(raw.type)) return null
+// at most 8 cards to place (the engine's quiz holds a question to 8 answer chips: a tree's cards, a flow's pieces)
+const R2 = Object.freeze({ label: 80, rowLabel: 40, chips: [2, 8], rank: [3, 8], parents: [2, 5], cards: [3, 8], flow: [3, 6], decoys: 2, pieces: 8 })
+const finite = (value) => (typeof value === 'number' ? value : Number(value))
+const shortLabels = (value, max, size = R2.label) => {
+  const seen = new Set()
+  return list(value).map((item) => words(String(item ?? ''), size)).filter((label) => label && !seen.has(label.toLowerCase()) && seen.add(label.toLowerCase())).slice(0, max)
+}
+
+/**
+ * A round 2 interaction's own fields (course-script.mjs shapes) from what the agent wrote, every id made here, or null
+ * when it cannot be one. graded: it will be marked (a section question), so it holds its truth (a ranking its order).
+ *   timeline  { unit year, range [first, last], chips [{ label, at }] }: two or more moments, two or more years
+ *   estimate  { unit number|percent, scale, range [low, high], answer inside it, reveal? }
+ *   spectrum  { labels [left, right] }
+ *   rank      { items, answer? (every item, first to last) }
+ *   tree      { root, parents [label], cards [{ label, under: a parent's label }] }: two levels, given parents
+ *   pipeline  { flow [stage, first to last], decoys? }
+ */
+export function round2Of(kind, raw, { graded = false } = {}) {
+  if (!plain(raw)) return null
+  switch (kind) {
+    case 'timeline': {
+      const seen = new Set()
+      const chips = list(raw.chips).filter(plain).map((c) => ({ label: words(c.label, R2.label), at: Math.round(finite(c.at)) }))
+        .filter((c) => c.label && Number.isFinite(c.at) && c.at >= 0 && c.at <= 3000 && !seen.has(c.label.toLowerCase()) && seen.add(c.label.toLowerCase())).slice(0, R2.chips[1])
+      if (chips.length < R2.chips[0] || new Set(chips.map((c) => c.at)).size < 2) return null
+      const years = chips.map((c) => c.at)
+      let [start, end] = list(raw.range).map((v) => Math.round(finite(v)))
+      // the true years sit inside the line, with room at both ends
+      if (!Number.isFinite(start) || !Number.isFinite(end) || start >= Math.min(...years) || end <= Math.max(...years)) {
+        const pad = Math.max(1, Math.round((Math.max(...years) - Math.min(...years)) * 0.15))
+        start = Math.min(...years) - pad
+        end = Math.max(...years) + pad
+      }
+      return { unit: 'year', range: [start, end], chips: chips.map((c, i) => ({ id: `c${i + 1}`, label: c.label, at: c.at })), ...(graded ? { tolerance: { full: 0, half: 1 } } : { graded: false }) }
+    }
+    case 'estimate': {
+      const answer = finite(raw.answer)
+      const [low, high] = list(raw.range).map(finite)
+      if (!Number.isFinite(answer) || !Number.isFinite(low) || !Number.isFinite(high) || !(low < answer && answer < high)) return null
+      const unit = raw.unit === 'percent' ? 'percent' : 'number'
+      const scale = raw.scale === 'log' && low > 0 && high / low >= 100 ? 'log' : 'linear'
+      const reveal = words(raw.reveal, SCRIPT_LIMITS.text)
+      return { scale, range: [low, high], unit, ...(unit === 'percent' && { format: 'percent' }), mode: 'point', answer, tolerance: scale === 'log' ? { kind: 'ratio', full: 0.25, half: 1 } : { kind: 'abs', full: (high - low) * 0.05, half: (high - low) * 0.15 }, ...(reveal && { reveal }) }
+    }
+    case 'spectrum': {
+      const labels = shortLabels(raw.labels, 2, R2.rowLabel)
+      return labels.length === 2 ? { labels } : null
+    }
+    case 'rank': {
+      const items = shortLabels(raw.items, R2.rank[1])
+      if (items.length < R2.rank[0]) return null
+      const order = list(raw.answer).map((a) => items.find((item) => item.toLowerCase() === words(String(a ?? ''), R2.label).toLowerCase())).filter(Boolean)
+      const ordered = order.length === items.length && new Set(order).size === items.length
+      if (graded && !ordered) return null
+      return { items, ...(ordered && { answer: order }) }
+    }
+    case 'tree': {
+      const root = words(raw.root, R2.label)
+      const parents = shortLabels(raw.parents, R2.parents[1]).filter((label) => label.toLowerCase() !== root.toLowerCase())
+      if (!root || parents.length < R2.parents[0]) return null
+      const taken = new Set([root, ...parents].map((n) => n.toLowerCase()))
+      const cards = []
+      for (const c of list(raw.cards).filter(plain)) {
+        const label = words(c.label, R2.label)
+        const at = parents.findIndex((p) => p.toLowerCase() === words(String(c.under ?? ''), R2.label).toLowerCase())
+        if (!label || at < 0 || taken.has(label.toLowerCase()) || cards.length >= R2.cards[1]) continue
+        taken.add(label.toLowerCase())
+        cards.push({ id: `k${cards.length + 1}`, label, under: `p${at + 1}` })
+      }
+      if (cards.length < R2.cards[0] || new Set(cards.map((c) => c.under)).size < 2) return null
+      return { root, parents: parents.map((label, i) => ({ id: `p${i + 1}`, label })), cards }
+    }
+    case 'pipeline': {
+      const flow = shortLabels(raw.flow, R2.flow[1])
+      if (flow.length < R2.flow[0]) return null
+      const decoys = shortLabels(raw.decoys, R2.decoys).filter((d) => !flow.some((f) => f.toLowerCase() === d.toLowerCase()))
+      return {
+        slots: flow.map((_, i) => ({ id: `s${i + 1}`, label: `Step ${i + 1}` })),
+        pieces: [...flow.map((label, i) => ({ id: `pc${i + 1}`, label, slot: `s${i + 1}` })), ...decoys.map((label, i) => ({ id: `d${i + 1}`, label, slot: null }))],
+      }
+    }
+    default:
+      return null
+  }
+}
+
+/**
+ * The parts with as few interactions taken out as it takes for the course to compile: interactions (interactive steps,
+ * section questions) go one at a time in course order until compileDraft accepts it (at most 12), then each one the
+ * course still compiles with comes back. Teaching steps never go; a check with no question left goes. Pure but for
+ * compiling.
+ * → { parts, removed: [{ sectionId, stepId, question? }] }
+ */
+export function repairToCompile(parts, { sources, sensitive = [] } = {}) {
+  const original = list(parts).map((p) => ({ ...p, steps: structuredClone(list(p.steps)) }))
+  const problemOf = (candidate) => {
+    const made = scriptFrom(candidate, { sources, sensitive })
+    const out = compileDraft(made.script, made.path)
+    return out.ok ? null : String(out.problems?.[0]?.message || 'compile')
+  }
+  if (!problemOf(original)) return { parts: original, removed: [] }
+  // every interaction that may go: interactive steps, and section questions (a check keeps one)
+  const targets = []
+  original.forEach((part, pi) => part.steps.forEach((step, si) => {
+    if (step.kind === 'eraCheck') list(step.questions).forEach((_, qi) => targets.push({ pi, si, qi, key: `${step.id}#${qi}` }))
+    else if (step.interactionId) targets.push({ pi, si, key: step.id })
+  }))
+  const without = (gone) => original.map((part, pi) => ({
+    ...part,
+    steps: part.steps.flatMap((step, si) => {
+      if (gone.some((t) => t.pi === pi && t.si === si && t.qi === undefined)) return []
+      if (step.kind !== 'eraCheck') return [step]
+      const questions = list(step.questions).filter((_, qi) => !gone.some((t) => t.pi === pi && t.si === si && t.qi === qi))
+      return questions.length ? [{ ...step, questions }] : []
+    }),
+  }))
+  // take interactions out one at a time, in course order, until it compiles (at most 12), then put back each one the
+  // course still compiles with: what is left out is what the compiler could not draw
+  let gone = []
+  for (const t of targets) {
+    if (gone.length >= 12) break
+    gone = [...gone, t]
+    if (!problemOf(without(gone))) break
+  }
+  if (problemOf(without(gone))) return { parts: original, removed: [] }
+  for (const t of [...gone]) {
+    const back = gone.filter((g) => g !== t)
+    if (!problemOf(without(back))) gone = back
+  }
+  const removed = gone.map((t) => ({ sectionId: original[t.pi].sectionId, stepId: original[t.pi].steps[t.si].id, ...(t.qi !== undefined && { question: t.qi }) }))
+  return { parts: without(gone), removed }
+}
+
+/** A tool call's fields some models send as JSON text ("sections": "[...]"), read as the values they spell. */
+export function toolFields(input, keys) {
+  if (!plain(input)) return {}
+  const out = { ...input }
+  for (const key of keys) {
+    if (typeof out[key] !== 'string') continue
+    try { out[key] = JSON.parse(out[key]) } catch { /* left as it was: the draft's own checks drop it */ }
+  }
+  return out
+}
+
+/** A round 2 step or question back in the shape the agent writes (ids gone), for a revision to start from. */
+export function round2Draft(kind, step) {
+  switch (kind) {
+    case 'timeline': return { unit: 'year', range: step.range, chips: list(step.chips).map((c) => ({ label: c.label, at: c.at })) }
+    case 'estimate': return { unit: step.unit, scale: step.scale, range: step.range, answer: step.answer, ...(step.reveal && { reveal: step.reveal }) }
+    case 'spectrum': return { labels: step.labels }
+    case 'rank': return { items: step.items, ...(step.answer && { answer: step.answer }) }
+    case 'tree': return { root: step.root, parents: list(step.parents).map((p) => p.label), cards: list(step.cards).map((c) => ({ label: c.label, under: list(step.parents).find((p) => p.id === c.under)?.label })) }
+    case 'pipeline': return { flow: list(step.slots).map((sl) => list(step.pieces).find((pc) => pc.slot === sl.id)?.label).filter(Boolean), decoys: list(step.pieces).filter((pc) => pc.slot === null).map((pc) => pc.label) }
+    default: return {}
+  }
+}
+
+function questionOf(raw, cite, { group = false } = {}) {
+  if (!plain(raw)) return null
   const prompt = words(raw.prompt, SCRIPT_LIMITS.prompt)
   if (!prompt) return null
+  // a section check's round 2 question: graded, so it holds its truth and names its sources
+  if (group && GROUP_QUESTION_TYPES[raw.type]) {
+    const kind = GROUP_QUESTION_TYPES[raw.type]
+    const fields = round2Of(kind, raw, { graded: true })
+    if (!fields) return null
+    const { graded: _g, ...kept } = fields
+    const q = { type: raw.type, prompt, ...kept, teaches: FIT_KINDS[raw.teaches]?.includes(kind) ? raw.teaches : KIND_TEACHES[kind] }
+    if (words(raw.explain, SCRIPT_LIMITS.prompt)) q.explain = words(raw.explain, SCRIPT_LIMITS.prompt)
+    return { question: q, cites: cite(raw.citeIds) }
+  }
+  if (!QUESTION_TYPES.includes(raw.type)) return null
   const q = { type: raw.type, prompt }
   if (raw.type === 'truefalse') {
     if (typeof raw.answer !== 'boolean') {
@@ -478,7 +776,8 @@ function questionOf(raw, cite) {
     q.answer = raw.type === 'multi' ? answers : raw.answer
   }
   if (words(raw.explain, SCRIPT_LIMITS.prompt)) q.explain = words(raw.explain, SCRIPT_LIMITS.prompt)
-  if (TEACHES.includes(raw.teaches)) q.teaches = raw.teaches
+  // a one-answer question teaches one fact (recall): a concept it cannot teach (the fit table) is left off, not kept wrong
+  if (TEACHES.includes(raw.teaches) && FIT_KINDS[raw.teaches]?.includes('check')) q.teaches = raw.teaches
   const cites = cite(raw.citeIds)
   return { question: q, cites }
 }
@@ -494,7 +793,7 @@ export function partSteps(rawSteps, ctx) {
   const quotes = new Map(list(sources?.quotes).map((q) => [q.id, q]))
   const videos = new Map(list(sources?.videos).map((v) => [v.id, v]))
   const shown = (a) => {
-    const { id: _id, ...artifact } = a
+    const { id: _id, excerpt: _page, ...artifact } = a
     return artifact
   }
   const cite = (ids) => [...new Set(list(ids).map((id) => artifacts.get(String(id))?.url).filter(Boolean))].slice(0, 4)
@@ -511,7 +810,11 @@ export function partSteps(rawSteps, ctx) {
     const title = words(raw.title || raw.headline || raw.prompt || raw.kind, SCRIPT_LIMITS.title)
     const base = { id: nextId(), kind: raw.kind, era: eraId, title }
     // what an interactive step teaches (the concept it was picked for): the quality gate's interaction-fit reads it
-    const teaches = TEACHES.includes(raw.teaches) ? { teaches: raw.teaches } : {}
+    // what an interactive step teaches: the agent's concept when its kind teaches that (the fit table), else the kind's
+    // own (a one-answer check teaches recall, a prediction a decision); never a concept the kind cannot show
+    const kindName = { poll: 'quick-poll', confidence: 'confidence-scale' }[raw.kind] || raw.kind
+    const fitting = TEACHES.includes(raw.teaches) && FIT_KINDS[raw.teaches]?.includes(kindName) ? raw.teaches : COMPONENT_TEACHES[raw.kind]
+    const teaches = fitting ? { teaches: fitting } : {}
     switch (raw.kind) {
       case 'chapter': {
         const headline = words(raw.headline || raw.title, SCRIPT_LIMITS.title)
@@ -560,7 +863,9 @@ export function partSteps(rawSteps, ctx) {
         const labels = choiceList(raw.labels, 2)
         const prompt = words(raw.prompt, SCRIPT_LIMITS.prompt)
         if (!prompt) { dropped.push({ what: base.id, why: 'no prompt' }); continue }
-        steps.push({ ...base, interactionId: base.id, ...teaches, prompt, scale: 5, labels: labels.length === 2 ? labels : ['Not sure', 'Very sure'] })
+        // played as a spectrum (a marker between its two ends): the native board for where a learner stands, which the
+        // gate's fit table names for that (a confidence scale fits no concept there, so it could never pass)
+        steps.push({ ...base, kind: 'spectrum', interactionId: base.id, teaches: 'stance', prompt, labels: labels.length === 2 ? labels.map((l) => words(l, 40)) : ['Not sure', 'Very sure'] })
         break
       }
       case 'predict': {
@@ -588,6 +893,17 @@ export function partSteps(rawSteps, ctx) {
         steps.push({ ...base, interactionId: base.id, ...teaches, prompt, maxChars: 600 })
         break
       }
+      case 'timeline': case 'estimate': case 'spectrum': case 'rank': case 'tree': case 'pipeline': {
+        const prompt = words(raw.prompt, SCRIPT_LIMITS.prompt)
+        const fields = prompt ? round2Of(raw.kind, raw) : null
+        if (!fields) { dropped.push({ what: base.id, why: `incomplete ${raw.kind}` }); continue }
+        // a kind picked for its concept (FIT): the agent's concept when that kind teaches it, else the kind's own
+        const concept = teaches.teaches && FIT_KINDS[teaches.teaches]?.includes(raw.kind) ? teaches.teaches : KIND_TEACHES[raw.kind]
+        const truth = raw.kind !== 'spectrum' && !(raw.kind === 'rank' && !fields.answer)
+        const cites = truth ? cite(raw.citeIds) : []
+        steps.push({ ...base, title: words(raw.title || prompt, SCRIPT_LIMITS.title), interactionId: base.id, teaches: concept, prompt, ...fields, ...(cites.length && { cites }) })
+        break
+      }
       default:
         break
     }
@@ -599,7 +915,7 @@ export function partSteps(rawSteps, ctx) {
 export function eraCheckStep(raw, ctx) {
   const artifacts = new Map(list(ctx.sources?.artifacts).map((a) => [a.id, a]))
   const cite = (ids) => [...new Set(list(ids).map((id) => artifacts.get(String(id))?.url).filter(Boolean))].slice(0, 4)
-  const questions = list(raw?.questions).map((q) => questionOf(q, cite)).filter(Boolean).slice(0, PUBLIC_BUILD_LIMITS.eraQuestions[1])
+  const questions = list(raw?.questions).map((q) => questionOf(q, cite, { group: true })).filter(Boolean).slice(0, PUBLIC_BUILD_LIMITS.eraQuestions[1])
     .map(({ question, cites }) => ({ ...question, ...(cites.length && { cites }) }))
   if (!questions.length) return null
   return { id: `${ctx.part}-check`, kind: 'eraCheck', era: ctx.eraId, title: 'Check what you learned', pathStepId: ctx.check, questions }
@@ -663,7 +979,8 @@ export function scriptFrom(parts, { sources, sensitive = [] }) {
       else if (fallback.length) holder.cites = fallback
       else delete holder.cites
     }
-    if (step.kind === 'predict' || step.kind === 'check') {
+    // every step that holds a truth names its sources (a public course's gate: validateScript requireCites)
+    if (step.kind === 'predict' || step.kind === 'check' || (ROUND2_DRAFTED.includes(step.kind) && holdsTruth(step))) {
       if (!Array.isArray(step.cites) && fallback.length) step.cites = fallback
       fix(step)
     }
@@ -1188,8 +1505,9 @@ export function createPublicCourseBuilder({
     let working = await save(draft, { stage: 'working', working: 'research', interview, policy, failure: null, message: null })
     try {
       working = await research(principal, person, working)
-      working = await drafting(principal, person, working)
-      working = await reviewing(principal, person, working)
+      const drafted = await drafting(principal, person, working)
+      working = await reviewing(principal, person, drafted.draft)
+      working = await improving(principal, person, working, drafted.input)
       working = await save(working, { stage: 'ready', working: null })
       return view(working)
     } catch (error) {
@@ -1229,16 +1547,29 @@ export function createPublicCourseBuilder({
     return save(draft, { sources, droppedSources: Math.max(0, droppedSources), working: 'draft' })
   }
 
-  async function drafting(principal, person, draft) {
+  // The draft (one draft_course_script call), or with improve ({ draft, review }) the self-review's rewrite of it.
+  // → { draft (saved, unreviewed), input (what the agent wrote, sources by id: what a rewrite starts from) }
+  async function drafting(principal, person, draft, { improve = null } = {}) {
     const { audience, minutes, angle } = draft.interview
-    const response = await ask(person, draft, draftRequest({ topic: draft.topic, audience, minutes, angle, sources: draft.sources, sensitive: draft.policy.sensitive }), principal)
-    const input = readToolInput(response, ['sections', 'overview'])
-    const made = partsFromDraft(input, { sources: draft.sources, sensitive: draft.policy.sensitive })
+    const asked = draftRequest({ topic: draft.topic, audience, minutes, angle, sources: draft.sources, sensitive: draft.policy.sensitive, improve })
+    const attempt = async () => {
+      const input = toolFields(readToolInput(await ask(person, draft, asked, principal), ['sections', 'overview']), ['overview', 'sections', 'finale'])
+      return { input, made: partsFromDraft(input, { sources: draft.sources, sensitive: draft.policy.sensitive }) }
+    }
+    // a draft with no usable section (the model ran out of room thinking, or answered without the tool) is asked for
+    // once more, on the same spending limit; a second empty one fails as before
+    let { input, made } = await attempt()
+    if (made.parts.filter((p) => p.kind === 'section').length < 1) ({ input, made } = await attempt())
     if (made.parts.filter((p) => p.kind === 'section').length < 1) throw problem(502, 'agent_unavailable', BUILD_WORDS.noDraft)
     // the agent's words pass the policy too: a part that would teach what the policy blocks never reaches the author
-    const parts = made.parts.map((part) => ({ ...part, steps: cleanSteps(part.steps, draft.sources) }))
+    const checked = made.parts.map((part) => ({ ...part, steps: cleanSteps(part.steps, draft.sources) }))
       .filter((part) => checkText(visibleText(part.steps, part.kind === 'section' ? [part.era] : []), { mode: 'content' }).verdict === 'ok')
-    if (!parts.some((p) => p.kind === 'section')) throw problem(422, 'declined', DECLINE_COPY.blocked)
+    if (!checked.some((p) => p.kind === 'section')) throw problem(422, 'declined', DECLINE_COPY.blocked)
+    // a draft that runs past its length is trimmed back, cheapest steps first, never below what the length needs
+    const fitted = fitToLength(checked, { minutes })
+    // an interaction the course compiler cannot draw (a choice too long for its board, a piece it cannot place) goes,
+    // not the whole draft: the gate then says what is missing and the self-review or the author puts it back
+    const parts = repairToCompile(fitted.removed.length ? fitted.parts : checked, { sources: draft.sources, sensitive: draft.policy.sensitive }).parts
     // and so do the course's title, summary and badge name, which the catalog and the badge show
     if (checkText([made.title, made.summary, made.badgeName].join(' '), { mode: 'content' }).verdict !== 'ok') throw problem(422, 'declined', DECLINE_COPY.blocked)
     const at = now().toISOString()
@@ -1259,12 +1590,83 @@ export function createPublicCourseBuilder({
     if (!title || claimsAuthority(title)) throw problem(422, 'declined', BUILD_WORDS.authority)
     let badgeName = scrubBareHosts(made.badgeName, hosts)
     if (!badgeNameFits(title, badgeName)) badgeName = badgeFromTitle(title)
-    return save(draft, { title, summary: scrubBareHosts(made.summary, hosts), badgeName, sections, script: final.script, path: final.path, droppedSteps: made.dropped.length, working: 'review' })
+    // a fresh draft is unreviewed: a review of an earlier draft never stands for it
+    const saved = await save(draft, { title, summary: scrubBareHosts(made.summary, hosts), badgeName, sections, script: final.script, path: final.path, droppedSteps: made.dropped.length, rubric: null, working: improve ? 'improve' : 'review' })
+    return { draft: saved, input }
+  }
+
+  // The rubric passes the gate's bar (course-quality.mjs: every score rubricMin or more, an average of rubricMean or more)
+  const rubricPasses = (rubric) => {
+    const values = RUBRIC_KEYS.map((key) => rubric?.scores?.[key])
+    if (!values.every(Number.isFinite)) return false
+    return values.every((v) => v >= QUALITY_LIMITS.rubricMin) && values.reduce((a, b) => a + b, 0) / values.length >= QUALITY_LIMITS.rubricMean
+  }
+  // A self-review round may run: the build keeps improveReserve of its spending limit (and improveMinMicros) after it
+  async function canImprove(draft) {
+    const status = await caps.buildStatus({ build: draft.build }).catch(() => null)
+    if (!status || status.left === 'none' || status.busy) return false
+    if (draft.build?.buildMicros === null || draft.build?.buildMicros === undefined || status.leftMicros === null || status.leftMicros === undefined) return true
+    return status.leftMicros >= Math.max(PUBLIC_BUILD_LIMITS.improveMinMicros, PUBLIC_BUILD_LIMITS.improveReserve * draft.build.buildMicros)
+  }
+  const DRAFTED = ['title', 'summary', 'badgeName', 'sections', 'script', 'path', 'droppedSteps', 'rubric']
+  // The gate's own items a rewrite can fix (the course's shape, its interactions, its time), as the findings it hands
+  // the agent: each failing one's label and what it says (course-quality.mjs courseQuality, as the builder serves it)
+  const SHAPE_ITEMS = new Set(['steps', 'exhibits', 'sections', 'era_checks', 'engagement', 'finale', 'exhibit_sources', 'cites', 'time', 'interaction-variety', 'interaction-runs', 'column-share', 'interaction-fit'])
+  const gapsOf = (draft) => {
+    try {
+      const { items } = courseQuality({ script: draft.script, minutes: draft.interview?.minutes, sensitive: draft.policy?.sensitive || [], producerKinds: BUILDER_KINDS, now: now().getTime() })
+      return items.filter((item) => !item.pass && item.severity === 'error' && SHAPE_ITEMS.has(item.id)).map((item) => `${item.label}: not yet. ${item.detail || ''} ${item.fixHint || ''}`.replace(/\s+/g, ' ').trim())
+    } catch {
+      return []
+    }
+  }
+
+  /**
+   * The self-review: while the quality review scores the draft below the gate's bar, the agent writes the whole course
+   * again from the same confirmed sources with that review's scores and findings in hand (one draft call), and the
+   * rewrite is reviewed again (one review call). The better reviewed course stays (a tie keeps the rewrite); a rewrite
+   * that fails or scores lower is dropped and the course before it stands. At most improveRounds rounds, each only
+   * while the build keeps its reserve for the author, every call on the build's spending limit like the rest.
+   */
+  async function improving(principal, person, draft, input) {
+    let best = draft
+    let bestInput = input
+    let bestGaps = gapsOf(best)
+    for (let round = 1; round <= PUBLIC_BUILD_LIMITS.improveRounds; round += 1) {
+      if (!best.rubric || (rubricPasses(best.rubric) && !bestGaps.length) || !plain(bestInput)) break
+      if (!(await canImprove(best))) break
+      const review = { scores: { ...best.rubric.scores }, mean: best.rubric.mean, findings: [...list(best.rubric.findings).map((f) => ({ sectionId: f.sectionId, text: f.text })), ...bestGaps.map((text) => ({ sectionId: null, text }))] }
+      const history = [...list(best.rubric.history), { scores: review.scores, mean: review.mean }]
+      let tried = null
+      let failed = null
+      try {
+        const rewritten = await drafting(principal, person, best, { improve: { draft: bestInput, review } })
+        const reviewed = await reviewing(principal, person, rewritten.draft)
+        tried = { draft: reviewed, input: rewritten.input }
+      } catch (error) {
+        tried = null
+        // what stopped the rewrite, kept with the review's history (a code and what the compiler said, never the agent's words)
+        failed = { code: typeof error?.code === 'string' ? error.code : 'failed', ...(list(error?.details?.problems).length && { problems: error.details.problems.slice(0, 3).map((p) => String(p?.message || p?.code || '').slice(0, 160)) }) }
+      }
+      const current = tried?.draft || (await drafts.findOne({ _id: best._id })) || best
+      const triedGaps = tried?.draft.rubric ? gapsOf(tried.draft) : null
+      // better: fewer of the gate's own items failing, then a review at least as good
+      if (triedGaps && (triedGaps.length < bestGaps.length || (triedGaps.length === bestGaps.length && tried.draft.rubric.mean >= best.rubric.mean))) {
+        best = await save(tried.draft, { rubric: { ...tried.draft.rubric, history } })
+        bestInput = tried.input
+        bestGaps = triedGaps
+      } else {
+        // the rewrite did not help (or did not finish): the course before it stands, with its own review
+        best = await save(current, { ...Object.fromEntries(DRAFTED.map((key) => [key, best[key] ?? null])), rubric: { ...best.rubric, history: [...list(best.rubric.history), ...(tried?.draft.rubric ? [{ scores: { ...tried.draft.rubric.scores }, mean: tried.draft.rubric.mean, kept: false }] : failed ? [{ failed }] : [])] } })
+        if (!tried) break
+      }
+    }
+    return best
   }
 
   async function reviewing(principal, person, draft) {
-    const learnerScript = splitScript(splitEraChecks(draft.script).script).script
-    const response = await ask(person, draft, reviewRequest({ script: learnerScript, sources: draft.sources, minutes: draft.interview.minutes, audience: draft.interview.audience }), principal)
+    // the course as the learner meets it, section questions, answers and reveals included (reviewScript)
+    const response = await ask(person, draft, reviewRequest({ script: reviewScript(draft.script, draft.sources), sources: draft.sources, minutes: draft.interview.minutes, audience: draft.interview.audience }), principal)
     const answerOf = readToolInput(response, ['scores'])
     const scores = plain(answerOf.scores) ? Object.fromEntries(RUBRIC_KEYS.map((key) => [key, Math.max(1, Math.min(5, Math.round(Number(answerOf.scores[key]) || 1)))])) : null
     if (!scores) return draft
@@ -1502,7 +1904,9 @@ export function createPublicCourseBuilder({
       const eraId = section.kind === 'overview' ? 'opening' : sectionId
       const ctx = { sources: draft.sources, eraId, part: `${sectionId}c${section.versions.length}`, read: section.kind === 'overview' ? 'overview' : `${sectionId}-read`, check: `${sectionId}-check` }
       // a quiz question's sources may be named on the component or on its question
-      const given = spec.kind === 'check' && plain(spec.question) && !Array.isArray(spec.question.citeIds) && Array.isArray(spec.citeIds) ? { ...spec, question: { ...spec.question, citeIds: spec.citeIds } } : spec
+      const cited = spec.kind === 'check' && plain(spec.question) && !Array.isArray(spec.question.citeIds) && Array.isArray(spec.citeIds) ? { ...spec, question: { ...spec.question, citeIds: spec.citeIds } } : spec
+      // an author's own component names what it teaches (the gate's interaction-fit): what they say, else its kind's own
+      const given = { ...cited, teaches: TEACHES.includes(cited.teaches) ? cited.teaches : COMPONENT_TEACHES[cited.kind] }
       const read = partSteps([given], ctx)
       made = read.steps[0] || null
       if (!made) throw problem(400, 'invalid_request', `That ${spec.kind} is not complete (${read.dropped[0]?.why || 'check its words'}).`, { details: { field: 'component' } })
@@ -1681,7 +2085,9 @@ function sourceIdsOf(step, sources) {
   if (step.kind === 'video') out.videoId = (list(sources?.videos).find((v) => urlKey(v.url) === urlKey(step.media?.url)) || {}).id
   if (step.quote) out.quoteId = (list(sources?.quotes).find((q) => q.text === step.quote.text) || {}).id
   if (step.cites) out.citeIds = ids(step.cites)
-  if (step.kind === 'eraCheck') return { kind: 'check-of-section', questions: (step.questions || []).map((q) => ({ ...q, citeIds: ids(q.cites), cites: undefined })) }
+  if (ROUND2_DRAFTED.includes(step.kind)) Object.assign(out, round2Draft(step.kind, step), { teaches: step.teaches })
+  const questionShown = (q) => (GROUP_QUESTION_TYPES[q.type] ? { type: q.type, prompt: q.prompt, ...round2Draft(GROUP_QUESTION_TYPES[q.type], q), ...(q.explain && { explain: q.explain }), ...(q.teaches && { teaches: q.teaches }) } : { ...q, cites: undefined })
+  if (step.kind === 'eraCheck') return { kind: 'check-of-section', questions: (step.questions || []).map((q) => ({ ...questionShown(q), citeIds: ids(q.cites) })) }
   return out
 }
 

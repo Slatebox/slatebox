@@ -26,7 +26,7 @@ import { makeExecWorld, memoryCollection } from './exec-test-world.mjs'
 import { libraryCollection } from './library-test-stores.mjs'
 import { memoryMongo } from './memory-mongo.mjs'
 import { courseSlateWorld } from './public-course-fixture.mjs'
-import { DRAFT, NOW, world as builderWorld } from './public-builder-fixture.mjs'
+import { DRAFT, NOW, varied, world as builderWorld } from './public-builder-fixture.mjs'
 
 // The stand-in model's draft with a second exhibit in the Apollo section (two moments of one section are two rooms on
 // its slate), so the course clears the quality gate for 10 minutes (3 exhibits, 12 steps, 2 sections): the gate is real.
@@ -35,7 +35,8 @@ export const GATE_DRAFT = (() => {
   draft.sections[1].steps.splice(2, 0, { kind: 'exhibit', title: 'The Apollo program begins', when: '1961', artifactIds: ['a2'], whatChanged: 'The United States set out to land people on the Moon.', whyItMattered: 'It turned the race into a plan with a date.', scene: 'growth-summit', alt: 'Mountains under a clear sky' })
   // and no video, so it plays in about 12 minutes
   draft.sections[1].steps = draft.sections[1].steps.filter((step) => step.kind !== 'video')
-  return draft
+  // its interactions picked for what they teach (varied), as the draft tool writes them
+  return varied(draft)
 })()
 
 const sdk = {

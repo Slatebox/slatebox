@@ -82,7 +82,8 @@ export function model({ scope = { verdict: 'ok', sensitive: [] }, draft = DRAFT,
   const answerFor = (options) => {
     const name = options.function_call?.name
     if (name === 'classify_course_topic') return scope
-    if (name === 'draft_course_script') return draft
+    // a function reads the request (the self-review's rewrite carries the first draft and its review)
+    if (name === 'draft_course_script') return typeof draft === 'function' ? draft(options) : draft
     if (name === 'review_course' && review) return typeof review === 'function' ? review(options) : review
     if (name === 'review_course') return { scores: { accuracy: 4, clarity: 4, depth: 3, engagement: 4, sources: 4 }, findings: [{ sectionId: 's1', text: 'Add a date to the chapter.' }, { sectionId: 'nope', text: 'General note.' }] }
     if (name === 'revise_course_section' && typeof revise === 'function') return revise(options)
@@ -205,6 +206,31 @@ export async function ready(w, principal = guest) {
   return w.builder.answer(principal, { draftId: started.draftId, skip: true })
 }
 
+/**
+ * A draft whose interactions are picked for what they teach, the way the draft tool writes them now that it makes
+ * round 2's kinds (and the gate holds its courses to the interaction items): each classic step names its concept, the
+ * overview's confidence check becomes a spectrum, a later poll a spectrum too, each section gains a timeline of its
+ * dated moments, and each section check mixes one classic question with a timeline (place) and an estimate question.
+ */
+const TEACH_OF = { poll: 'stance', confidence: 'stance', predict: 'decide', check: 'recall', reflect: 'reflect' }
+export function varied(draft) {
+  const out = structuredClone(draft)
+  const named = (step) => (TEACH_OF[step.kind] ? { ...step, teaches: TEACH_OF[step.kind] } : step)
+  out.overview.steps = out.overview.steps.map((step) => (step.kind === 'confidence' ? { kind: 'spectrum', prompt: 'Where do you stand on going to the Moon?', labels: ['Not worth it', 'Worth it'], teaches: 'stance' } : named(step)))
+  out.sections = out.sections.map((section, i) => {
+    const steps = section.steps.map((step, j) => (i > 0 && step.kind === 'poll' ? { kind: 'spectrum', prompt: step.prompt, labels: ['No', 'Yes'], teaches: 'stance' } : named(step)))
+    const at = steps.findIndex((step) => step.kind === 'exhibit')
+    steps.splice(at + 1, 0, { kind: 'timeline', prompt: 'Put the moments on their years.', chips: [{ label: 'Sputnik 1', at: 1957 }, { label: 'Apollo 11', at: 1969 }, { label: 'Apollo 17', at: 1972 }], citeIds: ['a4', 'a1', 'a2'], teaches: 'when' })
+    const classic = section.check.questions[0]
+    return {
+      ...section, steps,
+      // after the first section, the classic question gives way to a graded ranking (columns stay under 40%)
+      check: { questions: [i > 0 ? { type: 'rank', prompt: 'Order the missions, first to last.', items: ['Sputnik 1', 'Apollo 11', 'Apollo 17'], answer: ['Sputnik 1', 'Apollo 11', 'Apollo 17'], citeIds: ['a4', 'a1', 'a2'] } : classic, { type: 'place', prompt: 'When did these happen?', chips: [{ label: 'Sputnik 1', at: 1957 }, { label: 'Apollo 11', at: 1969 }], citeIds: ['a4', 'a1'] }, { type: 'estimate', prompt: 'How many people walked on the Moon?', range: [0, 30], answer: 12, unit: 'number', citeIds: ['a2'] }] },
+    }
+  })
+  return out
+}
+
 // A drafted course big enough to pass the quality gate as a 15-minute course (three sections, four exhibits, two of
 // them in one section): what the builder page's tests publish end to end.
 const bigExhibit = (title, ids, when) => ({ kind: 'exhibit', title, when, artifactIds: ids, whatChanged: `${title} changed what people thought was possible in space.`, whyItMattered: `${title} pushed the next step of the race.`, scene: 'data-cloud', alt: 'A picture of the moment' })
@@ -223,5 +249,5 @@ export const BIG_DRAFT = (() => {
     ],
     check: { questions: [q('Last landing year?', ['a2'], { choices: ['1969', '1972'], answer: '1972' }), q('How many walked?', ['a2'], { choices: ['Six', 'Twelve'], answer: 'Twelve' }), { type: 'truefalse', prompt: 'Apollo 17 was the last landing.', answer: true, citeIds: ['a2'] }] },
   })
-  return big
+  return varied(big)
 })()

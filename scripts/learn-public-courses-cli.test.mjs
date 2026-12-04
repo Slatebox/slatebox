@@ -61,7 +61,7 @@ test('slatebox course: start, answer, revise, keep, component, check, preview, p
   const spec = JSON.stringify({ kind: 'confidence', prompt: 'How sure are you about the year of the landing?', labels: ['Not sure', 'Very sure'] })
   const component = await course('component', id, 's2', 'add', '--spec', spec)
   assert.equal(component.code, 0, component.stderr)
-  assert.ok(component.json.sections.find((s) => s.sectionId === 's2').pending.steps.some((s) => s.kind === 'confidence' && s.prompt.startsWith('How sure are you about the year')))
+  assert.ok(component.json.sections.find((s) => s.sectionId === 's2').pending.steps.some((s) => s.kind === 'spectrum' && s.prompt.startsWith('How sure are you about the year')))
   assert.equal((await course('keep', id, 's2')).code, 0)
 
   const unready = await course('check', id)
