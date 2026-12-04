@@ -20,6 +20,30 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+## [2.7.0] - 2026-12-04
+
+### Added
+
+- **learn:** round 2 course scripts and stations: timeline, estimate, spectrum, rank, tree, pipeline, check groups (A2+A3) ([4b438ff5](https://github.com/Slatebox/slatebox/commit/4b438ff5452d823c2a976feb764154da9bb86563))
+- **learn:** every course varies its interactions by concept (round 2 A5: variety gate, FIT, prompts) ([47eb23a7](https://github.com/Slatebox/slatebox/commit/47eb23a7e6ef4a0267a8817599194787fcd40aa4))
+- **learn:** each round 2 interaction celebrates what it teaches (round 2 A4: delight per kind) ([5bcb683b](https://github.com/Slatebox/slatebox/commit/5bcb683b44c9cf4d48cc6341bdd00b841109972c))
+- **learn:** server answers, grading and class tallies for round 2 smart components (A1) ([287e3639](https://github.com/Slatebox/slatebox/commit/287e3639a937c63768c65a109de18bf672aa1e90))
+- **learn:** rework the AI course and write Security awareness its first script with round 2 interactions ([bbbf744e](https://github.com/Slatebox/slatebox/commit/bbbf744eff244ed711769bc7e7d330916bbf178a))
+- **learn:** the course player answers round 2 boards; TEST and previews seed the reworked courses ([72865487](https://github.com/Slatebox/slatebox/commit/72865487293d944e84e717b27c6531f786301b59))
+
+### Fixed
+
+- **learn:** a pipeline station's tray says nothing of its slots ([3200f4e3](https://github.com/Slatebox/slatebox/commit/3200f4e33468973043b8e769fa80456c1043093c))
+- **learn:** round 2 delight review: no class order below three, reveal only a finished ranking, beats stop on move ([5d233bb8](https://github.com/Slatebox/slatebox/commit/5d233bb89ed1b85c58678896d7d9e367ba7c4d82))
+- **learn:** hold a check group board's truth until the group passes; mix a graded ranking's tray (A1 review) ([ffdb9cba](https://github.com/Slatebox/slatebox/commit/ffdb9cba2c6d131445712fd46d2ee6d728b52e8a))
+- **learn:** write the reworked steps in the compiler's shapes (months as YYYY-MM, tree ids, decoys as pieces with no slot) ([b712cbbb](https://github.com/Slatebox/slatebox/commit/b712cbbb9ff77d877f306f0722586245df7e252d))
+- **learn:** month chips as whole months (a number both the compiler and the quality gate read) ([2fca580b](https://github.com/Slatebox/slatebox/commit/2fca580b1e33de013a283b4236e30f4614ddbb29))
+- **learn:** the reworked courses play end to end on the server; both stay at their walked versions on production ([3694f44d](https://github.com/Slatebox/slatebox/commit/3694f44d2ea058b72b628960bedb67c37a9afb8b))
+- **learn:** course rework review: new ids for changed kinds, trays never in answer order, a real social engineering tree, previews wait for the player ([6e5cd8b3](https://github.com/Slatebox/slatebox/commit/6e5cd8b30a11cf3b3d327855007d610a47d7a38a))
+- **learn:** a whole-number estimate can be answered exactly (Security password length) ([e78937e0](https://github.com/Slatebox/slatebox/commit/e78937e07b02663dcde0aaeb610fe58b3d8121c2))
+- **boards:** load the rulebook for a ranking without rules on the canvas ([25071e35](https://github.com/Slatebox/slatebox/commit/25071e35b75d4330a625417ad005ee1cdb68bb22))
+- **learn:** every round 2 board, and the reflections, answer by keyboard in the course player; Try again hides the old truth ([78274943](https://github.com/Slatebox/slatebox/commit/7827494331f221281718bf52d94838ea7ef356d6))
+
 ## [2.6.0] - 2026-12-04
 
 ### Added
@@ -2376,7 +2400,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.6.0...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.7.0...HEAD
+[2.7.0]: https://github.com/Slatebox/slatebox/compare/v2.6.0...v2.7.0
 [2.6.0]: https://github.com/Slatebox/slatebox/compare/v2.5.0...v2.6.0
 [2.5.0]: https://github.com/Slatebox/slatebox/compare/v2.4.0...v2.5.0
 [2.4.0]: https://github.com/Slatebox/slatebox/compare/v2.3.0...v2.4.0
