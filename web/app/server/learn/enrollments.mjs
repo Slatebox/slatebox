@@ -291,7 +291,13 @@ export function createEnrollments({
   // (gradeGroup: the pass mark stays a percentage, 75% or 80% as before) and kept as one attempt at the path check, so
   // the gate need: 'passed', the learner's progress and the certificate read it as they read an era check. Every
   // board's row then says whether the group passed (its `correct`), so the gate on the group's last board opens.
-  async function gradeCheckGroup({ item, version, course, doc, learner, via, at, component, components }) {
+  //
+  // The truth a group board draws (true values, the right order, the expert tree) IS its key, so it is held back (the
+  // row's heldTruth, never sent) until the group has passed: released earlier, it would let a learner answer a board
+  // again with the key and pass the certificate check on it. A failed group gets right-or-not and explanations only, as
+  // an era check always did, and may try again. Once passed, every board's truth is released to this learner, and a
+  // board answered again after that is practice: no new attempt at the path check (its grade stays as passed).
+  async function gradeCheckGroup({ item, version, course, doc, learner, via, at, component, components, passedBefore = false }) {
     const members = [...components.values()].filter((c) => c.checkStepId === component.checkStepId)
     const rows = await responses.find({ _id: { $in: members.map((m) => `${doc._id}:${m.id}`) } }).toArray()
     const rowOf = (id) => rows.find((r) => r._id === `${doc._id}:${id}`) || null
@@ -299,6 +305,11 @@ export function createEnrollments({
     const pathStep = course.path.find((p) => p.stepId === pathStepId)
     const group = gradeGroup(members, rowOf, passMarkOf(course, pathStep))
     if (!group.complete) return { group }
+    if (passedBefore) {
+      // practice after a pass: the group's recorded grade, the gate and the certificate stay as they were
+      const kept = rows.find((r) => r.group?.passed)?.group || null
+      return { group: { ...group, ...(kept && { score: kept.score, max: kept.max, percent: kept.percent }), passed: true }, practice: true }
+    }
     let credential = null
     let progressOut = null
     if (pathStep) {
@@ -307,6 +318,10 @@ export function createEnrollments({
       progressOut = out.progress
     }
     await responses.updateMany({ _id: { $in: rows.map((r) => r._id) } }, { $set: { correct: group.passed, group: { checkStepId: group.checkStepId, score: group.score, max: group.max, percent: group.percent, passed: group.passed } } })
+    if (group.passed) {
+      // passed: each board's held truth joins what was released to this learner (their own rows only)
+      for (const row of rows) if (row.heldTruth) await responses.updateOne({ _id: row._id }, { $set: { release: { ...(row.release || {}), truth: row.heldTruth } } })
+    }
     return { group, credential, progress: progressOut }
   }
 
@@ -348,9 +363,13 @@ export function createEnrollments({
       // a check group's board says right or not only once its group is graded (gradeCheckGroup, below)
       record = marked ? { ...kept, correct: component.checkStepId ? null : marked.score >= marked.max, ...(component.checkStepId && { ownCorrect: marked.score >= marked.max }) } : { correct: null }
     }
-    const release = releaseFor(component, { answered: true, perQuestion: record.perQuestion, truth })
     const _id = `${doc._id}:${componentId}`
     const had = await responses.findOne({ _id })
+    // a check group board's truth waits until its group has passed (gradeCheckGroup): kept as heldTruth, never sent
+    const grouped = Boolean(component.checkStepId && record.score !== undefined)
+    const heldTruth = grouped && truth && component.revealTruth !== false ? structuredClone(truth) : null
+    const passedBefore = grouped && (await responses.find({ enrollmentId: doc._id, 'group.checkStepId': component.checkStepId, 'group.passed': true }).toArray()).length > 0
+    let release = releaseFor(component, { answered: true, perQuestion: record.perQuestion, truth: grouped && !passedBefore ? null : truth })
     const legacy = legacyAnswer(component, clean)
     const interactionId = component.interactionId || (component.pathStepId && component.kind === 'eraCheck' ? 'check:' + component.pathStepId : componentId)
     const kind = step?.kind || component.kind
@@ -358,17 +377,21 @@ export function createEnrollments({
       _id, enrollmentId: doc._id, itemId: item._id, version: doc.version, componentId, component: component.component, stopId: component.stepId, stepId: component.stepId,
       interactionId, kind, learner: learner.key, userId: learner.userId, guestId: learner.guestId, via,
       answer: legacy, ...(clean.response && { response: clean.response }), ...(clean.placements && { placements: clean.placements }), ...(clean.text !== undefined && { text: clean.text }), ...record,
-      ...(release && { release }), private: Boolean(component.write && component.write.private !== false),
+      ...(release && { release }), ...(grouped && { heldTruth }), private: Boolean(component.write && component.write.private !== false),
       msOnStep: msOnStep ?? had?.msOnStep ?? null, firstAnswer: had ? had.firstAnswer : (legacy ?? record.percent ?? null),
       firstCorrect: had ? had.firstCorrect : (record.correct ?? null), changes: had ? (had.changes || 0) + 1 : 0,
       firstAt: had?.firstAt || new Date(at), answeredAt: new Date(at),
     }
     await responses.updateOne({ _id }, { $set: row }, { upsert: true })
     let group = null
-    if (component.checkStepId && record.score !== undefined) {
-      const out = await gradeCheckGroup({ item, version, course, doc, learner, via, at, component, components: await componentsFor(item, version, hidden) })
+    if (grouped) {
+      const out = await gradeCheckGroup({ item, version, course, doc, learner, via, at, component, components: await componentsFor(item, version, hidden), passedBefore })
       group = out.group
       if (out.progress) { progressOut = out.progress; credential = out.credential }
+      // passed just now: this board's truth comes back with the grade (the other boards' are on their rows, learn.course)
+      if (group.complete && group.passed && !passedBefore && heldTruth) release = { ...(release || {}), truth: heldTruth }
+      // practice after a pass: this row keeps saying the group passed, so the gate stays open
+      if (out.practice) await responses.updateOne({ _id }, { $set: { correct: true, group: { checkStepId: group.checkStepId, score: group.score, max: group.max, percent: group.percent, passed: true } } })
     }
     // an estimate's delight, said from everyone's answers: closer than most of the class (a yes or no, never who)
     let delight = null

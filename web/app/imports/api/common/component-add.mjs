@@ -55,11 +55,31 @@ export function overlapsAny(box, frames) {
 export const SPEC_KINDS = Object.freeze(['timeline', 'estimate', 'spectrum', 'rank', 'tree', 'pipeline'])
 const AXIS_KINDS = new Set(['timeline', 'estimate', 'spectrum'])
 
+/**
+ * A list in a fixed mixed order (a stride through it, the way the engine's pipeline mixes its pieces), never the order
+ * given while there are three or more: the same spec always builds the same board.
+ */
+export function mixedOrder(list) {
+  if (list.length < 3) return list.length === 2 ? [list[1], list[0]] : [...list]
+  const stride = list.length % 2 === 0 ? list.length / 2 + 1 : 2
+  const out = list.map((_, i) => list[(i * stride + 1) % list.length]).filter((item, i, all) => all.indexOf(item) === i)
+  for (const item of list) if (!out.includes(item)) out.push(item)
+  return out
+}
+
 /** The board a round 2 spec builds, through the engine's builders and the one gate. Throws the sentence. */
 export function specBoard(component, spec) {
   if (AXIS_KINDS.has(component)) return validateWorkshop(buildAxisComponent({ ...spec, kind: component }))
   // the key a graded builder hands back stays here: the answers are set apart from the board (learn.setKey)
-  return validateWorkshop(buildLearnComponent(component, spec).board)
+  const board = buildLearnComponent(component, spec).board
+  // a graded ranking's items are said in their right order (that is its key), and its cards would wait in the tray in
+  // that same order: the key in plain sight. They wait mixed instead.
+  if (component === 'rank' && spec.graded) {
+    const cards = mixedOrder(board.cards)
+    board.cards = cards
+    board.quiz.questions = board.quiz.questions.map((q) => ({ ...q, cards: cards.map((card) => card.id).filter((id) => q.cards.includes(id)) }))
+  }
+  return validateWorkshop(board)
 }
 
 /**
