@@ -9,10 +9,9 @@
 //   - a room per exhibit: year, headline, what changed and why it mattered, the pull quote, before -> after (two notes
 //     and a line), the kit spot art, the official videos as video notes, and the sources tray: a small card per
 //     artifact with its link (a deep stop dives into one; it replaces the side reader);
-//   - a station per interactive step, under the room whose content it tests: a paper plate holding a callout ("Your
-//     turn", "Predict") joined by a slate line to the prompt, and the board. Boards are drawn on paper, so on a dark
-//     slate their columns, headers and hints keep the contrast they were designed with; their type and edges take the
-//     era's palette (the board style the presenter attaches them with).
+//   - a station per interactive step, under the room whose content it tests: a plate in the era's second background
+//     holding a callout ("Your turn", "Predict") joined by a slate line to the prompt, and the board, which takes the
+//     era's palette (appearance.palette: its columns, headers, counters, cards and chrome, every word at 4.5:1).
 //   - the exercise card, and the finale: badge art, an effect target and the certificate-claim note.
 //
 // Too big for one engine instance (COURSE_BUDGET)? The course is split per era: an overview slate keeps the opening
@@ -80,10 +79,18 @@ function looks(p, T) {
   }
 }
 
-/** The host style a station's board is attached with: the era's faces and its dark ink on the paper plate. */
+/** The host style a station's board is attached with: the era's faces (its colors come from appearance.palette). */
 export function boardStyle(p, T) {
-  return { fontFamily: T.text, fontSize: 20, laneFontSize: 20, captionFontSize: 16, textColor: p.bg, borderColor: p.bg2, borderWidth: 1.5, cornerRadius: 14 }
+  return { fontFamily: T.text, fontSize: 20, laneFontSize: 20, captionFontSize: 16, cornerRadius: 14 }
 }
+
+/**
+ * A board on a course slate takes its era's palette (the engine's appearance.palette: columns, headers, counters, cards
+ * and chrome worked out from ink, paper and accent, every word at 4.5:1): it sits on its station's plate, the era's
+ * second background, so it reads as part of the era rather than a light widget dropped on a dark slate.
+ */
+export const boardPalette = (p) => ({ ink: p.ink, paper: p.bg2, accent: p.accent })
+const themed = (model, p) => ({ ...model, appearance: { ...(model.appearance || {}), palette: boardPalette(p) } })
 
 // ---- the boards (smart components), one per interactive step ------------------------------------------------------
 
@@ -123,9 +130,9 @@ export function stationBoard(step, { checks = new Map(), revealNote = null } = {
       const keyRef = keyRefFor('q1')
       const at = indexIn(step.choices, step.answer)
       const rules = [rule('rule-1', 'answer', { questions: [{ qid: 'q1', type: 'single', keyRef }] })]
-      if (revealNote) rules.push(rule('rule-2', 'reveal', { after: 'answer', show: [revealNote] }))
+      if (revealNote) rules.push(rule('rule-2', 'reveal', { after: 'answer', notes: [revealNote] }))
       return {
-        model: oneQuestion({ title: 'Drag your guess into a column', tray: 'Your guess', labels: step.choices.map(text), chips: [{ id: 'guess', label: 'My guess' }], prompt: step.prompt, mode: 'graded', rules }),
+        model: oneQuestion({ title: 'Drag your guess into a column', tray: 'Your guess', labels: step.choices.map(text), chips: [{ id: 'guess', label: 'My guess' }], prompt: step.prompt, mode: 'practice', rules }),
         keys: at >= 0 ? { [keyRef]: { lane: 'c' + (at + 1) } } : null,
         release: text(step.reveal) ? { reveal: text(step.reveal) } : null,
       }
@@ -150,12 +157,12 @@ export function stationBoard(step, { checks = new Map(), revealNote = null } = {
       }
     }
     case 'reflect':
-      // the learner's own card: written where it sits, then kept (moved to Done, which answers the step)
+      // the learner's own card, written where it sits; private: the host keeps the words for that learner alone
       return {
         model: {
-          version: 1, title: 'Only you see what you write here', lanes: [{ id: 'writing', label: 'Your reflection' }, { id: 'done', label: 'Done' }],
-          cards: [{ id: 'words', label: 'Write your answer here', laneId: 'writing' }],
-          behaviour: { version: 1, rev: 0, rules: [rule('rule-1', 'write', { maxChars: step.maxChars || 600, private: true })] },
+          version: 1, title: 'Only you see what you write here', lanes: [{ id: 'mine', label: 'Your reflection' }],
+          cards: [{ id: 'words', label: 'Write your answer here', laneId: 'mine' }],
+          behaviour: { version: 1, rev: 0, rules: [rule('rule-1', 'write', { card: 'words', maxChars: step.maxChars || 600, private: true })] },
         },
         keys: null, release: null,
       }
@@ -267,7 +274,7 @@ function eraCheckPrompt(check) {
   return `${n} ${n === 1 ? 'question' : 'questions'} on what you just walked through.${mark ? ` Get ${mark}% right to pass this era.` : ''}`
 }
 
-/** A station: the paper plate, the callout joined to the prompt by a line, the board and (predict) its reveal slot. */
+/** A station: its plate, the callout joined to the prompt by a line, the board and (predict) its reveal slot. */
 function stationCell(step, era, ctx, minWidth) {
   const c = cell()
   const p = era.palette, T = ctx.T, L = looks(p, T)
@@ -276,12 +283,13 @@ function stationCell(step, era, ctx, minWidth) {
   const boardId = noteId(step.id, 'board')
   const revealNote = step.kind === 'predict' ? id('reveal') : null
   const built = stationBoard(step, { checks: ctx.checks, revealNote })
+  built.model = themed(built.model, p)
   const style = boardStyle(p, T)
   const footprint = boardFootprint(built.model, style)
   const width = Math.max(minWidth, footprint.width + 120)
   const prompt = step.kind === 'eraCheck' ? eraCheckPrompt(ctx.checks.get(step.pathStepId)) : text(step.prompt || step.question?.prompt) || step.title
   const promptW = width - 400 - 56
-  const promptLook = L.display(40, p.bg)
+  const promptLook = L.display(40, p.ink)
   const ph = textHeight(prompt, promptLook, promptW)
   const top = Math.max(56 + 84, 48 + ph) + 40
   const origin = { x: 60, y: top + BOARD_TITLE_ROOM }
@@ -290,7 +298,7 @@ function stationCell(step, era, ctx, minWidth) {
   const revealBox = revealNote ? { x: 60, y: bottom, width: width - 120, height: 130 } : null
   if (revealBox) bottom += revealBox.height
   const height = bottom + 60
-  c.nodes.push(panel(id('plate'), 0, 0, width, height, { fill: p.ink, edge: p.accent, edgeWidth: 3, edgeOpacity: 0.7 }))
+  c.nodes.push(panel(id('plate'), 0, 0, width, height, { fill: p.bg2, edge: p.accent, edgeWidth: 3, edgeOpacity: 0.7 }))
   c.nodes.push(panel(id('callout'), 56, 56, 300, 84, { fill: p.accent, text: spec.callout, type: { family: T.mono, size: 24, color: p.bg, weight: 700, tracking: 0.14, upper: true } }))
   c.nodes.push(words(id('prompt'), 400, 48, promptW, ph, prompt, promptLook))
   c.lines.push({ from: id('callout'), to: id('prompt'), style: { lineColor: p.accent, lineWidth: 4, lineType: 'straight', showChildArrow: true } })
@@ -299,13 +307,13 @@ function stationCell(step, era, ctx, minWidth) {
     // it waits as a dashed outline saying so; the words in it are only ever the hint, never the answer
     c.nodes.push({
       id: revealNote, shape: 'roundedrectangle', text: 'Make your guess: what really happened appears here.', ...revealBox,
-      style: { opacity: 0, borderColor: p.bg2, borderOpacity: 0.45, borderWidth: 2, borderStyle: 'dashed', fontFamily: T.text, fontSize: 26, fontStyle: 'italic', foregroundColor: p.bg2, textXAlign: 'middle', textYAlign: 'middle', locked: true },
+      style: { opacity: 0, borderColor: p.muted, borderOpacity: 0.6, borderWidth: 2, borderStyle: 'dashed', fontFamily: T.text, fontSize: 26, fontStyle: 'italic', foregroundColor: p.muted, textXAlign: 'middle', textYAlign: 'middle', locked: true },
     })
   }
   c.boards.push({
     id: boardId, stepId: step.id, kind: spec.kind, ...(spec.role && { role: spec.role }), scope: boardScope(step.id), origin, model: built.model, style,
     footprint: { width: footprint.width, height: footprint.height }, notes: footprint.notes, callout: id('callout'), prompt: id('prompt'), plate: id('plate'),
-    ...(revealNote && { reveal: { note: revealNote, look: { fill: p.bg2, color: p.ink, family: T.text, size: 26, italic: false, edge: 0 } } }), need: spec.need,
+    ...(revealNote && { reveal: { note: revealNote, look: { fill: p.bg, color: p.ink, edge: p.accent2, family: T.text, size: 26 } } }), need: spec.need,
     ...(step.interactionId && { interactionId: step.interactionId }), ...(step.kind === 'eraCheck' && { pathStepId: step.pathStepId }),
   })
   c.answers = { boardId, keys: built.keys, release: built.release }
