@@ -535,7 +535,8 @@ async function mountLearner({ doc, root, canvas, slate, camera, deck, calm, size
           lesson: true,
           // the board sits just under the slate's own callout and question notes: its title grows a little to read at a
           // stop framed from further out, never the overview's 6x that ran under those notes in every flight
-          chromeMaxScale: 1.6,
+          // (a phone station says how much: course-phone-play.mjs, none at all)
+          chromeMaxScale: Number.isFinite(spec.chromeMaxScale) ? spec.chromeMaxScale : 1.6,
           ...(spec.scope && { scope: spec.scope }), ...(spec.origin && { origin: spec.origin }), ...(spec.style && { style: spec.style }), ...(spec.layout && { layout: spec.layout }),
           // a reflection's card shows the learner's own words when they come back (kept for them, never on the board)
           ...(spec.written && { written: spec.written }),
@@ -815,7 +816,7 @@ async function mountLearner({ doc, root, canvas, slate, camera, deck, calm, size
     try { extra = typeof topFor === 'function' ? Math.max(0, Number(topFor(steps[index])) || 0) : 0 } catch { extra = 0 }
     // a phone frames a station from far out: the stop fills the screen's width, edge to edge, so its boards read larger
     const phone = size().w < 600
-    return { ...target, roll: 0, ...(phone && { fill: 0.98 }), top: Math.max(target.top ?? 0, top ? top + extra + 12 : 0) }
+    return { ...target, roll: 0, ...(phone && { fill: 0.96 }), top: Math.max(target.top ?? 0, top ? top + extra + 12 : 0) }
   }
 
   return {
