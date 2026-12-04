@@ -1,0 +1,268 @@
+// Publish a compiled course (imports/api/common/learn/course-compile.mjs) as REAL slates: a course IS a slate. No Meteor.
+//
+// Each compiled slate becomes a slate document of its own, drawn by the engine's own applier (applyPlanToJSON, at most 50
+// operations to a plan): the locked notes with the art baked in, the slate lines, the era's background, and every
+// station's smart component board stored the way any slate stores its boards (slate-boards.mjs: the first one is the
+// slate's board "main", the rest boards.<scope>), each board record naming the component it is (learn.componentId).
+//   options.learn  { itemId, version, key, compiled: true, courseId, compileVersion }: which course version it plays
+//   options.up     { shareId }: the slate it drills out to (the trail's parent, as slate-trail.js keeps it); none on the root
+// The tour (a version 5 deck with the learn-mode step fields) is the root slate's presentation; each board's answers go
+// to the key store (keys.mjs, by slate and componentId, read only on the server); what a learner is given once they
+// answer (releases) stays with the version's secrets (course-pack.mjs).
+//
+// Who may do what (resolveSlateRole and the save core enforce it for every door):
+//   - only the course's owner edits a course slate (a built-in Slatebox course has none: nobody edits it, a new
+//     version is a new publish);
+//   - anyone the course is shared with reads it: a published course's slates are unlisted with one general READ link
+//     (anyone holding the address reads, nothing lists them); an unpublished course's slates go private.
+// Every version gets slate documents of its own (their ids come from item, version and slate key, so a retried publish
+// finds the ones it made instead of making more), so an enrollment pinned to its version keeps playing those slates
+// while a newer version is published beside them.
+import { createHash } from 'node:crypto'
+import { COMPILE_VERSION, slateOperations } from '../../imports/api/common/learn/course-compile.mjs'
+
+export const COURSE_SLATE_SOURCE = 'learn-publish'
+const PLAN = 50
+const SYSTEM_ACTOR = Object.freeze({ kind: 'system', userId: null })
+
+const hash = (value) => createHash('sha256').update(String(value)).digest('hex')
+/** A course slate's _id: the same for the same item, version and slate key (so a retried publish finds its own). */
+export const courseSlateId = (itemId, version, key) => 'crs' + hash(`${itemId}:${version}:${key}`).slice(0, 21)
+/** The tour's presentation _id: one per root slate. */
+export const courseTourId = (rootSlateId) => `${rootSlateId}-tour`
+/** A board record's id on the slate (slate-boards.mjs: 1 to 12 lowercase letters and digits): the compiler's scope. */
+const recordId = (board) => board.scope
+
+/** Whether a slate document is a published course slate (only its owner edits it). */
+export const isCourseSlate = (slate) => slate?.options?.learn?.compiled === true
+
+/**
+ * The operations that draw one compiled slate: its notes and lines (slateOperations), each door note's link to the slate
+ * it opens (before the locks: the lock comes last), then the era's background.
+ *   links  { [noteId]: url }
+ */
+export function courseSlatePlan(slate, links = {}) {
+  const ops = slateOperations(slate)
+  const firstLock = ops.findIndex((op) => op.kind === 'update_nodes' && op.changes?.locked === true)
+  const linkOps = Object.entries(links).map(([id, link]) => ({ kind: 'update_nodes', target: { ids: [id] }, changes: { link } }))
+  ops.splice(firstLock < 0 ? ops.length : firstLock, 0, ...linkOps)
+  if (slate.background) ops.push({ kind: 'update_slate', changes: { background: { color: slate.background } } })
+  return ops
+}
+
+/** A board's record as a slate stores it, with what the course knows about it (never an answer). */
+function boardRecord(board, now) {
+  const { model, origin, ...learn } = board
+  return {
+    revision: 0,
+    model: { version: 1, kind: 'workshop', workshop: model },
+    origin: { x: origin.x, y: origin.y },
+    createdAt: now,
+    learn: { componentId: board.id, ...structuredClone(learn) },
+  }
+}
+
+/**
+ * One compiled slate as the slate document it is stored as. Pure.
+ *   ids     { slateId, shareId }        this slate's
+ *   up      { shareId } | null          the slate it drills out to
+ *   links   { [noteId]: url }           door notes' links
+ *   owner   { userId, orgId? } | null   the course's owner (null: a built-in course, nobody edits)
+ *   applyPlan, validate                 the engine's applyPlanToJSON and validateWorkshop
+ */
+export function courseSlateDoc(slate, { ids, up = null, links = {}, itemId, version, courseId = '', owner = null, readable = true, now, applyPlan, validate = (w) => w }) {
+  let json = { options: { name: slate.title, description: '' }, nodes: [] }
+  const ops = courseSlatePlan(slate, links)
+  for (let i = 0; i < ops.length; i += PLAN) {
+    json = applyPlan(json, { message: 'Slatebox publishes the course slate', operations: ops.slice(i, i + PLAN) }, { userMessage: 'Slatebox publishes the course slate on its era background', requireMatches: true }).slate
+  }
+  const boards = slate.boards.map((board) => ({ ...board, model: validate(structuredClone(board.model)) }))
+  const doc = {
+    ...json,
+    _id: ids.slateId,
+    shareId: ids.shareId,
+    userId: owner?.userId ?? null,
+    ...(owner?.orgId ? { orgId: owner.orgId } : {}),
+    created: now,
+    lastSaved: now,
+    nativeCanvasDrawing: true,
+    options: {
+      ...json.options,
+      id: ids.slateId,
+      name: String(slate.title || 'Course').slice(0, 200),
+      isPrivate: !readable,
+      isPublic: false,
+      isUnlisted: readable,
+      learn: { itemId, version, key: slate.key, compiled: true, courseId, compileVersion: COMPILE_VERSION },
+      ...(up ? { up: { shareId: up.shareId } } : {}),
+    },
+  }
+  if (boards.length) {
+    const [main, ...rest] = boards
+    const first = boardRecord(main, now)
+    doc.creative = { revision: 0, model: first.model, learn: first.learn }
+    doc.options.workshopOrigin = first.origin
+    if (rest.length) {
+      doc.boards = Object.fromEntries(rest.map((board) => [recordId(board), boardRecord(board, now)]))
+      doc.boardSeq = 1
+      doc.boardsRevision = 0
+    }
+  }
+  return doc
+}
+
+/** Learn-mode step fields, version 5 deck fields: what the tour carries beyond a worn style's deck. */
+export const TOUR_STEP_FIELDS = Object.freeze(['id', 'slate', 'era', 'kind', 'title', 'via', 'drill', 'explore', 'gate', 'effect', 'pathStepId'])
+
+/**
+ * The tour as the root slate's presentation deck: a version 5 deck whose steps keep their learn-mode fields, the
+ * player's own defaults filled in (as sanitizeBakedDeck keeps a deck), and which slate each key is.
+ *   shareIds  { [slateKey]: shareId }
+ */
+export function courseTourDeck(compiled, { itemId, version, shareIds }) {
+  return {
+    version: 5,
+    style: null,
+    decor: [],
+    steps: compiled.tour.steps.map((step) => ({
+      layout: 'group',
+      box: { ...step.box },
+      lit: step.lit === 'all' ? 'all' : [...(step.lit || [])],
+      own: [],
+      hide: [],
+      ...(step.deep ? { deep: true } : {}),
+      camera: { fill: step.camera?.fill ?? 0.86, roll: 0 },
+      reveal: 'fade',
+      duration: 3200,
+      kicker: String(step.kicker || '').slice(0, 120),
+      narrative: '',
+      nodeIds: [],
+      ...Object.fromEntries(TOUR_STEP_FIELDS.filter((field) => step[field] !== undefined).map((field) => [field, structuredClone(step[field])])),
+    })),
+    // which course version it plays and which slate each key is (presentationDeck.mjs keeps learn-mode fields only then)
+    learn: { itemId, version, courseId: compiled.courseId || '', root: compiled.slates.find((s) => !s.up)?.key || compiled.slates[0]?.key, slates: { ...shareIds } },
+  }
+}
+
+/**
+ * The publisher over the real stores.
+ *   saveCore        the slate save core (create): a slate is made at revision 1 with its event row, as any slate is
+ *   slates          the slates collection (findOne, updateMany, deleteMany)
+ *   access          the slate sharing rows (updateOne upsert, updateMany, deleteMany)
+ *   presentations   the slate presentations collection (updateOne upsert, deleteMany)
+ *   keys            the key store (keys.mjs: set, remove)
+ *   generateShareId () → a new share id
+ *   applyPlan, validate  the engine's applyPlanToJSON and validateWorkshop
+ *   linkTo          (shareId) → the address (http or https) a door note opens; without it doors carry no link
+ *   newKey          () → a sharing link key
+ */
+export function createCoursePublisher({ saveCore, slates, access, presentations, keys, generateShareId, applyPlan, validate = (w) => w, linkTo = null, newKey, now = () => Date.now() }) {
+  if (!saveCore || !slates || !access || !presentations || !keys || !generateShareId || !applyPlan || !newKey) throw new Error('createCoursePublisher needs its stores')
+
+  /**
+   * Publish one version's compiled course. → { root, slates: { [key]: { slateId, shareId, up } }, presentationId }.
+   * Idempotent for the same item and version: slates already made are kept as they are (they are that version's).
+   *   compiled  compileCourse()'s whole output (its keys go to the key store, never onto a slate)
+   *   owner     { userId, orgId? } | null
+   */
+  async function publish({ compiled, itemId, version, owner = null, name = '', readable = true }) {
+    const at = now()
+    const ordered = [...compiled.slates].sort((a, b) => (a.up ? 1 : 0) - (b.up ? 1 : 0))
+    const made = {}
+    const fresh = []
+    try {
+      // every slate's ids first (an existing one keeps its share id), so a door can link to a slate made after it
+      for (const slate of ordered) {
+        const slateId = courseSlateId(itemId, version, slate.key)
+        const had = await slates.findOne({ _id: slateId }, { projection: { shareId: 1 } })
+        made[slate.key] = { slateId, shareId: had?.shareId || (await generateShareId()), up: slate.up || null, existed: Boolean(had) }
+      }
+      for (const slate of ordered) {
+        const ids = made[slate.key]
+        if (!ids.existed) {
+          // a door note on this slate opens the slate it leads to
+          const links = {}
+          for (const step of linkTo ? compiled.tour.steps : []) {
+            if (step.drill && !step.drill.exit && step.drill.from === slate.key && made[step.drill.to]) links[step.drill.note] = linkTo(made[step.drill.to].shareId)
+          }
+          const row = courseSlateDoc(slate, {
+            ids, up: slate.up ? made[slate.up] : null, links, itemId, version, courseId: compiled.courseId || '', owner, readable, now: at, applyPlan, validate,
+          })
+          const out = await saveCore.create({ row, actor: owner?.userId ? { kind: 'person', userId: owner.userId } : SYSTEM_ACTOR, source: COURSE_SLATE_SOURCE })
+          if (out?.created) fresh.push(ids.slateId)
+        }
+        // anyone holding the address reads it, nobody but the owner edits it (resolveSlateRole caps course slates at READ)
+        await access.updateOne(
+          { _id: ids.slateId },
+          { $setOnInsert: { slateId: ids.slateId, owningUserId: owner?.userId ?? null, ...(owner?.orgId ? { orgId: owner.orgId } : {}), accessKey: newKey(), type: 'unlisted', slateAccessPermissionId: 'READ' } },
+          { upsert: true },
+        )
+      }
+      // each board's answers, by slate and componentId (keys.mjs merges, so a retry writes the same)
+      for (const [key, boards] of Object.entries(compiled.keys || {})) {
+        if (!made[key]) continue
+        for (const [componentId, entry] of Object.entries(boards)) await keys.set(made[key].slateId, componentId, entry, { by: owner?.userId ?? null })
+      }
+      const rootKey = compiled.slates.find((s) => !s.up)?.key || compiled.slates[0].key
+      const root = made[rootKey]
+      const shareIds = Object.fromEntries(Object.entries(made).map(([key, ids]) => [key, ids.shareId]))
+      const deck = courseTourDeck(compiled, { itemId, version, shareIds })
+      const presentationId = courseTourId(root.slateId)
+      await presentations.updateOne(
+        { _id: presentationId },
+        {
+          $setOnInsert: {
+            slateShareId: root.shareId,
+            userId: owner?.userId ?? null,
+            ...(owner?.orgId ? { orgId: owner.orgId } : {}),
+            name: String(name || compiled.slates.find((s) => s.key === rootKey)?.title || 'Course').slice(0, 200),
+            description: '',
+            version: 1,
+            showNarrative: false,
+            deck,
+            viewpoints: deck.steps.map(({ nodeIds, narrative, duration }) => ({ nodeIds, narrative, duration })),
+            isPublished: false,
+            isPublic: false,
+            learn: { itemId, version, compiled: true },
+            created: new Date(at),
+          },
+        },
+        { upsert: true },
+      )
+      return {
+        root: root.shareId,
+        rootSlateId: root.slateId,
+        presentationId,
+        slates: Object.fromEntries(Object.entries(made).map(([key, { slateId, shareId, up }]) => [key, { slateId, shareId, up }])),
+      }
+    } catch (error) {
+      // nothing is left half made: the slates this call made, their sharing, answers and tour
+      await removeSlates(fresh).catch(() => null)
+      throw error
+    }
+  }
+
+  async function removeSlates(slateIds) {
+    if (!slateIds.length) return
+    const rows = await slates.find({ _id: { $in: slateIds } }, { projection: { shareId: 1 } }).toArray()
+    await presentations.deleteMany({ _id: { $in: slateIds.map(courseTourId) } })
+    await access.deleteMany({ slateId: { $in: slateIds } })
+    for (const id of slateIds) await keys.remove(id)
+    await slates.deleteMany({ _id: { $in: slateIds }, 'options.learn.compiled': true })
+    return rows.length
+  }
+
+  /**
+   * A course published again or unpublished: its slates (every version's) unlisted to anyone holding the address, or
+   * private (only the owner). → the number of slates changed.
+   */
+  async function setReadable(itemId, readable) {
+    const out = await slates.updateMany(
+      { 'options.learn.itemId': itemId, 'options.learn.compiled': true, 'options.isUnlisted': !readable },
+      { $set: { 'options.isUnlisted': readable, 'options.isPrivate': !readable, 'options.isPublic': false } },
+    )
+    return out?.modifiedCount ?? 0
+  }
+
+  return { publish, setReadable, removeSlates }
+}

@@ -315,6 +315,8 @@ export function createSlateSaveCore({ slates, events, now = Date.now, onEventErr
     for (let attempt = 0; attempt < ATTEMPTS; attempt += 1) {
       const current = await slates.findOne({ _id: slateId, ...conditions }, options)
       if (!current) throw new SlateSaveRefused()
+      // a published course's slate (server/learn/course-publish.mjs) takes writes from its owner only, by any door
+      if (current.options?.learn?.compiled === true && !(actor?.userId && current.userId && actor.userId === current.userId)) throw new SlateSaveRefused()
       const revision = current.revision ?? 0
       const change = await build(current)
       if (!change) return { revision, saved: false, notes: [], fields: [], slate: current }
