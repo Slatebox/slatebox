@@ -13,7 +13,15 @@ release's highlights.
 
 ## [Unreleased]
 
+## [0.18.0] - 2026-12-04
+
+### Highlights
+
 - **Exec-first tool list.** The server now lists `exec`, `describe` and about ten core typed tools by default (`list_slates`, `get_slate`, `create_slate`, `edit_slate`, `show_slate`, `import_mermaid`, `create_presentation`, `list_components`, `search_icons`, `start_course_build`) instead of every typed tool: about 7,000 tokens instead of about 103,000. Every typed tool still answers by name, `exec` reaches every method and `describe` lists them. `--typed-tools` (and `SLATEBOX_MCP_TYPED_TOOLS`) takes `core`, `all` or `off`; `on` still means `all`. With `--http`, `/mcp?tools=all` lists every typed tool for that connection. The instructions and the `exec` description name every area in plain words.
+
+### Added
+
+- **mcp:** exec-first tool list, core typed tools by default ([0ea6d70f](https://github.com/Slatebox/slatebox/commit/0ea6d70fc6154b0c20fb7c128c90c8be41f1447e))
 
 ## [0.17.2] - 2026-12-04
 
@@ -483,7 +491,8 @@ First npm release of `slatebox-mcp`: read, add, update, delete, connect and arra
 authenticated Slatebox API (see 1.3.21 in the [app changelog](../../CHANGELOG.md)). It was published
 from history that predates the public repository, so it is not tagged here.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.17.2...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.18.0...HEAD
+[0.18.0]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.17.2...slatebox-mcp%400.18.0
 [0.17.2]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.17.1...slatebox-mcp%400.17.2
 [0.17.1]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.17.0...slatebox-mcp%400.17.1
 [0.17.0]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.16.0...slatebox-mcp%400.17.0
