@@ -62,3 +62,19 @@ test('the gallery draws its pictures with the one renderer', () => {
   assert.match(still, /drawStill\(/)
   assert.doesNotMatch(still, /attachWorkshop|workshopToSlate|slatePreview\(/)
 })
+
+// Round 2 (2026-12-04): a timeline, an estimate or a spectrum added to a plain slate left a white page ("The axis
+// board's kit has not loaded"): the live canvas fetched only the nest and grid kits. Every board kind the engine ships
+// as its own kit chunk (a slateboxjs/boards/<kind> export) is fetched by the live canvas and by the still renderer.
+test('every board kind with its own kit chunk is fetched by the live canvas and the still renderer', async () => {
+  const pkg = JSON.parse(readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '../node_modules/slateboxjs/package.json'), 'utf8'))
+  const { KIT_KINDS } = await import('slateboxjs/boards/still')
+  const chunked = KIT_KINDS.filter((kind) => pkg.exports?.[`./boards/${kind}`])
+  assert.ok(chunked.includes('axis') && chunked.includes('nest'), chunked.join(','))
+  const live = read('workshop/useWorkshopOnCanvas.js')
+  for (const kind of chunked) {
+    assert.ok(live.includes(`import('slateboxjs/boards/${kind}')`), `the live canvas fetches the ${kind} kit`)
+    assert.ok(render.includes(`import('slateboxjs/boards/${kind}')`), `the still renderer is handed the ${kind} kit`)
+    assert.match(live, new RegExp(`boardKind !== '${kind}' \\|\\| kits\\.${kind}`), `the live canvas waits for the ${kind} kit`)
+  }
+})

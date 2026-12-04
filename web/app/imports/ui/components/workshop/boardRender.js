@@ -19,6 +19,7 @@ const renderer = createStillRenderer({
   boards: () => import('slateboxjs/boards'),
   nest: () => import('slateboxjs/boards/nest'),
   grid: () => import('slateboxjs/boards/grid'),
+  axis: () => import('slateboxjs/boards/axis'),
   behaviour: () => import('slateboxjs/workshops/behaviour'),
   Slate: () => import('slateboxjs').then((module) => module.Slate),
 })

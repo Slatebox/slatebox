@@ -184,12 +184,13 @@ export default function useWorkshopOnCanvas({ engine, shareId, enabled, embedded
   const retryRef = useRef(null)
   // A nested board's kit is its own chunk (slateboxjs/boards/nest): fetched only for a slate that holds one.
   // A grid sheet's kit too (slateboxjs/boards/grid): fetched only for a slate that holds one.
-  const kitsReady = Boolean(kits && (boardKind !== 'nest' || kits.nest) && (boardKind !== 'grid' || kits.grid))
+  // And the axis boards' kit (slateboxjs/boards/axis: a timeline, an estimate, a spectrum), so a plain slate draws them.
+  const kitsReady = Boolean(kits && (boardKind !== 'nest' || kits.nest) && (boardKind !== 'grid' || kits.grid) && (boardKind !== 'axis' || kits.axis))
   useEffect(() => {
     if (!boardKind || kitsReady) return undefined
     let gone = false
-    Promise.all([import('slateboxjs/boards'), boardKind === 'nest' ? import('slateboxjs/boards/nest') : null, boardKind === 'grid' ? import('slateboxjs/boards/grid') : null]).then(([loaded, nest, grid]) => {
-      if (!gone) { setFailure(''); setKits(was => ({ kitFor: loaded.kitFor, boardLayoutFor: loaded.boardLayoutFor, nest: Boolean(nest) || Boolean(was?.nest), grid: Boolean(grid) || Boolean(was?.grid) })) }
+    Promise.all([import('slateboxjs/boards'), boardKind === 'nest' ? import('slateboxjs/boards/nest') : null, boardKind === 'grid' ? import('slateboxjs/boards/grid') : null, boardKind === 'axis' ? import('slateboxjs/boards/axis') : null]).then(([loaded, nest, grid, axis]) => {
+      if (!gone) { setFailure(''); setKits(was => ({ kitFor: loaded.kitFor, boardLayoutFor: loaded.boardLayoutFor, nest: Boolean(nest) || Boolean(was?.nest), grid: Boolean(grid) || Boolean(was?.grid), axis: Boolean(axis) || Boolean(was?.axis) })) }
     }).catch(err => {
       console.warn('The board could not be loaded.', err)
       if (gone) return
