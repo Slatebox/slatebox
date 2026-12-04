@@ -13,6 +13,12 @@ release's highlights.
 
 ## [Unreleased]
 
+## [0.20.2] - 2026-12-04
+
+### Added
+
+- **learn:** server answers, grading and class tallies for round 2 smart components (A1) ([287e3639](https://github.com/Slatebox/slatebox/commit/287e3639a937c63768c65a109de18bf672aa1e90))
+
 ## [0.20.1] - 2026-12-04
 
 ### Fixed
@@ -528,7 +534,8 @@ First npm release of `slatebox-mcp`: read, add, update, delete, connect and arra
 authenticated Slatebox API (see 1.3.21 in the [app changelog](../../CHANGELOG.md)). It was published
 from history that predates the public repository, so it is not tagged here.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.20.1...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.20.2...HEAD
+[0.20.2]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.20.1...slatebox-mcp%400.20.2
 [0.20.1]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.20.0...slatebox-mcp%400.20.1
 [0.20.0]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.19.0...slatebox-mcp%400.20.0
 [0.19.0]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.18.0...slatebox-mcp%400.19.0
