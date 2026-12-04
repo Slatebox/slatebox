@@ -15,7 +15,9 @@ export default defineAction({
   toolset: 'slates',
   kind: 'write',
   scope: 'slates:delete',
-  principals: ['person', 'agent'],
+  // A guest deletes the slates it made (the canvas menu's Delete slate, as before parity wave-1); load
+  // still asks for the owner, so a guest deletes nobody else's slate.
+  principals: ['person', 'guest', 'agent'],
   destructive: true,
   // A retried delete answers what the first one did.
   idempotency: 'optional',

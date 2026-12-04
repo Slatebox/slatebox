@@ -9,6 +9,8 @@ import { API_TOKEN_SCOPES } from "../web/app/server/api-token-core.mjs";
 import { createPendingCards } from "../web/app/server/pending-cards/core.mjs";
 import { createSlateVersions } from "../web/app/server/slate-versions/core.mjs";
 import { brandKitFrom, brandPlan } from "../web/app/imports/api/common/brand-apply.mjs";
+import { principalFromUser } from "../web/app/server/actions/principal.mjs";
+import { removeSlates } from "../web/app/server/methods/slates-remove.mjs";
 
 const KIT = {
   colors: [{ type: "color", value: { name: "Ink", value: "#102030", role: "primary" } }, { type: "color", value: { name: "Sand", value: "#f4e9d8", role: "neutral" } }],
@@ -181,4 +183,23 @@ test("Ask Slatebox's person calls: delete (owner only), comments, and restoring 
   const restored = await run(person(), "versions.restore", { shareId: "many", versionId: "v1" });
   assert.equal(restored.ok, true);
   assert.deepEqual(w.slate("many").nodes.map((n) => n.options.id), ["old"]);
+});
+
+// Regression (parity wave-1, 2026-12-04): the web's Delete became slates.delete, which named no guest, so a
+// visitor's own slate answered "Slate(s) are not deletable". A guest deletes the slates it made; only those.
+test("a guest deletes its own slate through slates.delete (and the web batch), never another's", async (t) => {
+  const { w, run } = world(t);
+  const deleted = [];
+  w.deps.deleteSlate = async (slate) => { deleted.push(slate.shareId); };
+  const guest = (userId) => principalFromUser({ _id: userId, isAnonymous: true }, API_TOKEN_SCOPES);
+  assert.equal(guest("owner").kind, "guest");
+  await assert.rejects(run(guest("visitor"), "slates.delete", { shareId: "demo" }), { status: 403 });
+  assert.deepEqual(deleted, []);
+  const gone = await run(guest("owner"), "slates.delete", { shareId: "demo" });
+  assert.deepEqual([gone.shareId, gone.deleted], ["demo", true]);
+  // The Slates page and canvas menu path (methods/slates-remove.mjs): one deleted, answered as such.
+  const rows = async (ids) => ids.map((id) => ({ _id: id, shareId: id }));
+  assert.deepEqual(await removeSlates({ registry: w.registry, slateRows: rows }, guest("owner"), ["demo"]), { deleted: 1 });
+  await assert.rejects(removeSlates({ registry: w.registry, slateRows: rows }, guest("visitor"), ["demo"]), { status: 403 });
+  assert.deepEqual(deleted, ["demo", "demo"]);
 });

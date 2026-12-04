@@ -48054,6 +48054,7 @@
           "confirm": false,
           "principals": [
             "person",
+            "guest",
             "agent"
           ],
           "modes": [
