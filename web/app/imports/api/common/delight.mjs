@@ -214,7 +214,10 @@ function slotRun(board) {
     walk(arr(slots.find((lane) => lane.id === id).station.next).find((next) => ids.includes(next)))
   }
   walk(start)
-  return [...run, ...ids.filter((id) => !run.includes(id))]
+  // a loop's packet comes back to where it started (the engine's pipelineRun does the same)
+  const last = slots.find((lane) => lane.id === run[run.length - 1])
+  const loops = run.length > 1 && arr(last?.station?.next).includes(run[0])
+  return [...run, ...ids.filter((id) => !run.includes(id)), ...(loops ? [run[0]] : [])]
 }
 
 /**
@@ -310,7 +313,10 @@ export function revealDelight(kind, context = {}) {
   if (kind === 'rank') {
     const yours = arr(context.order)
     const theirs = arr(context.classOrder)
-    if (!yours.length || !theirs.length) return { beats: [], say: null }
+    // only a finished ranking (its top n full, or every item ranked: `need`) is compared, as the engine shows the class
+    // order only then; a half-done ranking would lock in a reveal of the first card alone
+    const need = Number.isInteger(context.need) && context.need > 0 ? context.need : 1
+    if (yours.length < need || !theirs.length) return { beats: [], say: null }
     const same = yours.filter((id, i) => theirs[i] === id)
     const beats = same.map((id, i) => ({ event: 'agree', delay: i * BEAT_MS.chip, cards: [id], path: null }))
     const agree = yours[0] === theirs[0]
@@ -321,8 +327,21 @@ export function revealDelight(kind, context = {}) {
   return { beats: [], say: null }
 }
 
-/** The class's ranking from a rank tally ({ as: 'rank', points }: Borda points by card), most points first. */
-export const classOrderOf = (tally) => (tally?.as === 'rank' && isPlain(tally.points) ? Object.entries(tally.points).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([id]) => id) : [])
+/**
+ * Fewer answers than this and there is no class order to compare with: with a class of two, "where you match the class"
+ * would show one other person's ranking (slateboxjs rankLimits.minClass).
+ */
+export const RANK_MIN_CLASS = 3
+/** The class's ranking from a rank tally ({ as: 'rank', points, n }: Borda points by card), most points first. */
+export const classOrderOf = (tally) => (tally?.as === 'rank' && isPlain(tally.points) && Number(tally.n) >= RANK_MIN_CLASS ? Object.entries(tally.points).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([id]) => id) : [])
+
+/** How many cards a learner's ranking holds once it is finished: the board's top n, else every card it ranks. */
+export function rankNeed(board) {
+  if (!isPlain(board?.rank)) return 0
+  if (Number.isInteger(board.rank.top) && board.rank.top > 0) return board.rank.top
+  const asked = arr(board.quiz?.questions).flatMap((q) => arr(q?.cards))
+  return asked.length || arr(board.cards).filter((card) => card?.laneId === board.rank.lane || card?.laneId === board.quiz?.tray).length
+}
 
 /** The color of a still, neutral outline: the ripple's soft blue (slateboxjs EFFECT_COLORS), never right's green. */
 export const STILL_COLOR = '#2d6cdf'
