@@ -66,7 +66,8 @@ export const STATION_SIZES = Object.freeze({
   axis: Object.freeze({ width: 1600, height: 420, row: 140 }),
   tall: Object.freeze({ width: 760, top: 120, per: 96 }),
   // a tree is drawn a size up in learn mode (the nest kit's lesson): its tray and its cards' spread are wider
-  tree: Object.freeze({ tray: 302, leaf: 250 }),
+  // its height is the lesson kit's too: the tray's header (top), a card and its gap a row (per), a level of the tree (rise)
+  tree: Object.freeze({ tray: 302, leaf: 250, pad: 8, top: 110, per: 91, rise: 140, foot: 73, levels: 4 }),
   pipeline: Object.freeze({ pad: 120, pitch: 272, height: 520 }),
 })
 
@@ -360,12 +361,16 @@ function tallSize(model) {
   const n = model.cards.length
   return { width, height: top + n * per, notes: 6 + 2 * n }
 }
-/** A tree spreads its cards side by side as it fills: room for its tray and every card on one row under the root. */
+/**
+ * A tree spreads its cards side by side as it fills: room for its tray and every card on one row under the root. It is as
+ * tall as the lesson kit draws it at its tallest: the full tray at the start, or a tree four levels deep at the end (a
+ * ranking's per-card height overstated it by a quarter, and the station was framed from further out for it).
+ */
 function treeSize(model) {
-  const { tray, leaf } = STATION_SIZES.tree
+  const { tray, leaf, pad, top, per, rise, foot, levels } = STATION_SIZES.tree
   const tall = tallSize(model)
   const leaves = model.cards.filter((c) => c.laneId === 'tray').length
-  return { ...tall, width: Math.max(tall.width, tray + leaves * leaf) }
+  return { ...tall, width: Math.max(tall.width, tray + leaves * leaf + pad), height: Math.max(top + (leaves + 1) * per, top + levels * rise + foot) }
 }
 /** A board on its own is practice (truth revealed, nothing held against the learner); in a check group it is graded. */
 const asMode = (model, graded) => (model.quiz ? { ...model, quiz: { ...model.quiz, mode: graded ? 'graded' : 'practice' } } : model)
