@@ -13,6 +13,13 @@ release's highlights.
 
 ## [Unreleased]
 
+## [0.17.1] - 2026-12-04
+
+### Fixed
+
+- **courses:** research says when this server's agent can't search the web ([fdbaef67](https://github.com/Slatebox/slatebox/commit/fdbaef6751c7821caebb47d94391ec960b1c3d92))
+- **courses:** get_public_course_allowance works with a new token's scopes ([05cd9ec6](https://github.com/Slatebox/slatebox/commit/05cd9ec675deb7467a8a87d7756356ec7ee5a8fd))
+
 ## [0.17.0] - 2026-12-04
 
 ### Added
@@ -470,7 +477,8 @@ First npm release of `slatebox-mcp`: read, add, update, delete, connect and arra
 authenticated Slatebox API (see 1.3.21 in the [app changelog](../../CHANGELOG.md)). It was published
 from history that predates the public repository, so it is not tagged here.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.17.0...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.17.1...HEAD
+[0.17.1]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.17.0...slatebox-mcp%400.17.1
 [0.17.0]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.16.0...slatebox-mcp%400.17.0
 [0.16.0]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.15.0...slatebox-mcp%400.16.0
 [0.15.0]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.14.0...slatebox-mcp%400.15.0
