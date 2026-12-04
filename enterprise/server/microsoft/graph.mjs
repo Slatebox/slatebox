@@ -28,6 +28,7 @@
 // No Microsoft token reaches a browser, a log line or an answer.
 import { SignInProblem, tokenResult } from '../oauth.mjs'
 import { IMPORT_EXTENSIONS, IMPORT_LIMITS } from '/server/diagram-import/index.mjs'
+import { installReturn } from '../recipes/install-return.mjs'
 
 export const MICROSOFT_ADDRESS = 'microsoft://graph'
 // The same issuer the Microsoft 365 card's provider names (oauth.mjs): any work or school tenant.
@@ -147,9 +148,13 @@ export function shareIdOf(link) {
   return 'u!' + Buffer.from(url.href, 'utf8').toString('base64').replace(/=+$/, '').replace(/\//g, '_').replace(/\+/g, '-')
 }
 
+// The diagram files the import draws: the app's pickers also offer pictures, PDFs and Word documents for the
+// agent to read (diagram-import IMPORT_EXTENSIONS), which this import does not (NOT_A_DIAGRAM, actions.mjs).
+const AGENT_READS = new Set(['.jpg', '.jpeg', '.gif', '.webp', '.pdf', '.docx'])
+const DIAGRAM_EXTENSIONS = IMPORT_EXTENSIONS.filter((ext) => !AGENT_READS.has(ext))
 const extensionOk = (name) => {
   const lower = String(name || '').toLowerCase()
-  return IMPORT_EXTENSIONS.some((ext) => lower.endsWith(ext))
+  return DIAGRAM_EXTENSIONS.some((ext) => lower.endsWith(ext))
 }
 const https = (value) => (typeof value === 'string' && /^https:\/\//.test(value) && value.length <= 2000 ? value : null)
 const text = (value, max = 200) => String(value ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, max)
@@ -224,17 +229,22 @@ export function createMicrosoftService({ vault, accounts, signIn, fetch, apps, o
     }
   }
 
-  /** Connect: a sign-in on Microsoft's own page (Accept). → { flowId, authHost } for the popup. */
-  async function connect(principal) {
+  /**
+   * Connect: a sign-in on Microsoft's own page (Accept). → { flowId, authHost } for the popup, or, with
+   * installId (begun in the recipe install wizard), for the same tab, which comes back to the wizard.
+   */
+  async function connect(principal, input = {}) {
     requirePerson(principal)
     if (!(await enabled())) refuse(403, 'disabled', 'SharePoint and OneDrive are turned off on this server.')
     const app = await appOf()
     if (!app?.clientId || !app?.clientSecret) refuse(422, 'not_configured', 'Microsoft is not set up on this server yet. An admin adds it in Admin › AI control › Integration apps.')
     if (!vault?.available?.()) refuse(422, 'vault_off', 'Microsoft needs the server\'s key-encryption key, which is not set.')
+    const returnTo = await installReturn(principal, input?.installId)
     try {
       return await signIn.startNative({
         userId: principal.userId, kind: 'microsoft', issuer: MICROSOFT_ISSUER, scopes: [...MICROSOFT_SCOPES], pkce: true,
         authorize: (state, redirectUri, challenge) => microsoftAuthorizeUrl({ clientId: app.clientId, state, redirectUri, challenge, endpoints }),
+        returnTo,
       })
     } catch (error) {
       if (error instanceof SignInProblem) refuse(422, error.code, error.message)

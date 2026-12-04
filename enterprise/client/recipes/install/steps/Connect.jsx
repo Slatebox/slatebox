@@ -2,7 +2,7 @@
 // Not MIT: see enterprise/README.md.
 //
 // Connect: one row per integration the recipe needs and is not connected yet, each saying in plain words
-// what it is given, then one button. GitHub, Slack and Linear go in this same tab (no window to block,
+// what it is given, then one button. GitHub, Slack, Linear and Microsoft go in this same tab (no window to block,
 // which also works on a phone) and come back to this step: GitHub's install screen with the install's
 // id in Slatebox's signed state, Slack's and Linear's sign-in naming the install (their Connect takes
 // installId). Google's sign-in stays its own small window (Google's Picker needs this page). Where an
@@ -24,7 +24,9 @@ import { adminSetupLink } from '../wizardModel.mjs'
 import StepActions from './StepActions'
 
 // Slatebox's own sign-ins, in this tab: the server makes the flow for this install, this page claims it, the tab goes to the vendor.
-const SIGN_INS = { slack: 'slack.connect', linear: 'linear.connect' }
+const SIGN_INS = { slack: 'slack.connect', linear: 'linear.connect', microsoft: 'microsoft.connect' }
+// Sign-ins whose server says first whether its app is set up (no Connect button that can only fail).
+const SET_UP_CHECKS = { microsoft: 'microsoft.status' }
 
 function Row({ row, installId, path, refresh, waiting }) {
   const admin = useServerAdmin()
@@ -32,6 +34,15 @@ function Row({ row, installId, path, refresh, waiting }) {
   const [note, setNote] = useState('')
   const [google, setGoogle] = useState(null)
   const [copied, setCopied] = useState(false)
+  // null: asking; true or false: whether the vendor's app is set up (and turned on) on this server
+  const [setUp, setSetUp] = useState(null)
+  const check = SET_UP_CHECKS[row.vendor]
+  useEffect(() => {
+    if (!check || row.connected) return undefined
+    let live = true
+    Meteor.callAsync(check, {}).then((s) => live && setSetUp(Boolean(s?.enabled !== false && s?.configured)), () => live && setSetUp(false))
+    return () => { live = false }
+  }, [check, row.connected])
   // Google's window must open inside the click: its client and script are loaded ahead of it.
   useEffect(() => {
     if (row.vendor !== 'google' || row.connected) return undefined
@@ -57,7 +68,7 @@ function Row({ row, installId, path, refresh, waiting }) {
       setBusy(false)
     }
   }
-  const notSetUp = (row.vendor === 'github' && !row.url) || (row.vendor === 'google' && google && !google.configured)
+  const notSetUp = (row.vendor === 'github' && !row.url) || (row.vendor === 'google' && google && !google.configured) || (Boolean(check) && setUp === false)
   const adminLink = adminSetupLink(path)
   async function copyAsk() {
     try { await navigator.clipboard.writeText(`${String(Meteor.absoluteUrl()).replace(/\/$/, '')}${adminLink}`); setCopied(true) } catch { setCopied(false) }
@@ -69,7 +80,7 @@ function Row({ row, installId, path, refresh, waiting }) {
       {!row.connected && waiting && <Typography role="status" variant="body2">Waiting for approval. Check again once they approve.</Typography>}
       {!row.connected && !notSetUp && (
         <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
-          <Button variant="contained" disableElevation onClick={go} disabled={busy || (row.vendor === 'google' && !google)} data-recipe-connect={row.vendor}>{busy ? 'Connecting…' : `Connect ${row.name}`}</Button>
+          <Button variant="contained" disableElevation onClick={go} disabled={busy || (row.vendor === 'google' && !google) || (Boolean(check) && setUp === null)} data-recipe-connect={row.vendor}>{busy ? 'Connecting…' : `Connect ${row.name}`}</Button>
           {waiting && <Button onClick={refresh}>Check again</Button>}
         </Box>
       )}

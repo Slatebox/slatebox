@@ -73,6 +73,7 @@ diagrams in from SharePoint and OneDrive needs neither.
 ## For administrators
 
 On a self-hosted install, an administrator registers one Microsoft Entra app and enters it in
-Admin › AI control › Integration apps › Microsoft. The steps are in
+Admin › AI control › Integration apps › Microsoft, then turns it on with
+`settings.connectors.microsoftImport.enabled` (off by default). The steps are in
 [Integrations › Self-hosting: setting up SharePoint and OneDrive](integrations.md#self-hosting-setting-up-sharepoint-and-onedrive).
 Until then, nothing about SharePoint or OneDrive shows.

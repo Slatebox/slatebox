@@ -18,6 +18,7 @@
 //   linear     linear://workspace  its linearAccounts row (no integration row)
 //   miro       miro://account   its miroAccounts row (no integration row)
 //   canva      canva://account  its canvaAccounts row (no integration row)
+//   microsoft  microsoft://graph  its microsoftAccounts row (no integration row; SharePoint and OneDrive)
 //   vanta      vanta://documents   its vantaAccounts row (no integration row)
 //   evidence   evidence://<id>  its evidenceAccounts row, `${userId}:${id}` (a compliance tool)
 //   infra      infra:<cloud>, and Hetzner Cloud's API address
@@ -32,6 +33,7 @@ import { INFRA_KEY_ADDRESSES } from '../common/recipes/infra-providers.mjs'
 export const LINEAR_ACCOUNT_ADDRESS = 'linear://workspace'
 export const MIRO_ACCOUNT_ADDRESS = 'miro://account'
 export const CANVA_ACCOUNT_ADDRESS = 'canva://account'
+export const MICROSOFT_ACCOUNT_ADDRESS = 'microsoft://graph'
 export const VANTA_ACCOUNT_ADDRESS = 'vanta://documents'
 export const EVIDENCE_PREFIX = 'evidence://'
 export const CLASSROOM_ACCOUNT_ADDRESS = 'google://classroom'
@@ -49,6 +51,7 @@ export function credentialKind(address) {
   if (value === LINEAR_ACCOUNT_ADDRESS) return 'linear'
   if (value === MIRO_ACCOUNT_ADDRESS) return 'miro'
   if (value === CANVA_ACCOUNT_ADDRESS) return 'canva'
+  if (value === MICROSOFT_ACCOUNT_ADDRESS) return 'microsoft'
   if (value === VANTA_ACCOUNT_ADDRESS) return 'vanta'
   if (value.startsWith(EVIDENCE_PREFIX) && /^[a-z][a-z0-9-]{1,30}$/.test(value.slice(EVIDENCE_PREFIX.length))) return 'evidence'
   return 'unknown'
@@ -74,6 +77,7 @@ export function createAccountRecords(accounts) {
     if (kind === 'linear') return Boolean(await accounts.linear.get(row.ownerId))
     if (kind === 'miro') return Boolean(await accounts.miro.get(row.ownerId))
     if (kind === 'canva') return accounts.canva ? Boolean(await accounts.canva.get(row.ownerId)) : null
+    if (kind === 'microsoft') return accounts.microsoft ? Boolean(await accounts.microsoft.get(row.ownerId)) : null
     if (kind === 'classroom') return accounts.classroom ? Boolean(await accounts.classroom.get(row.ownerId)) : null
     if (kind === 'vanta') return Boolean(await accounts.vanta.get(row.ownerId))
     if (kind === 'infra') return true

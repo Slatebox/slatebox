@@ -43,6 +43,8 @@ import { githubAppActions } from './vendors/github/actions.mjs'
 import { linearVendorFactory } from './vendors/linear/factory.mjs'
 import { cloudsVendorFactory } from './vendors/clouds/factory.mjs'
 import { microsoftVendorFactory } from './vendors/microsoft/factory.mjs'
+import { recipesWithSwitch } from '../microsoft/switch.mjs'
+import { microsoftImportOn } from '/imports/api/common/microsoft-import/flag.mjs'
 
 export const RECIPE_MODULES = Object.freeze([
   githubArchitecture, githubInfrastructure, githubPrImpact, githubMermaidSync, // GitHub (the Slatebox GitHub App; infrastructure reads the clouds a person connects too)
@@ -110,6 +112,9 @@ export function auditEntry({ action, instance = null, project = null, orgId = nu
 export function registerRecipes(api, context) {
   if (context?.settings?.recipes?.off) return
   let started = null
+  // SharePoint and OneDrive's switch (settings.connectors.microsoftImport.enabled, off by default): off, its recipe and
+  // its vendor are left out (microsoft/switch.mjs).
+  const builtins = recipesWithSwitch({ recipeFor, catalog, vendorFactories: VENDOR_FACTORIES }, () => microsoftImportOn(context?.settings))
   const starting = () => Object.assign(new Error('Recipes are starting. Try again in a moment.'), { status: 409, code: 'starting' })
   const running = () => {
     if (!started) throw starting()
@@ -141,6 +146,7 @@ export function registerRecipes(api, context) {
     },
   })
   // The vendors' own routes (GitHub App events, Drive pings), each checking its vendor's signature.
+  // (every vendor's routes stay mounted: one not started, such as Microsoft's while its switch is off, answers 404)
   for (const factory of VENDOR_FACTORIES) {
     for (const route of factory.routes?.() || []) {
       api.addRoute({
@@ -172,7 +178,7 @@ export function registerRecipes(api, context) {
     }
     const { startRecipes } = await import('./meteor.js')
     started = startRecipes({
-      via: context.via, isUnlocked: context.isUnlocked || (() => true), projects: context.projects, recipeFor, catalog, vendorFactories: VENDOR_FACTORIES,
+      via: context.via, isUnlocked: context.isUnlocked || (() => true), projects: context.projects, recipeFor: builtins.recipeFor, catalog: builtins.catalog, vendorFactories: builtins.vendorFactories,
       audit: (entry) => api.audit(auditEntry(entry), { coalesce: Boolean(entry.coalesce) }).catch?.(() => {}),
     })
     // The app tells recipes when a person loses access (removed from a team, unshared, account deleted).

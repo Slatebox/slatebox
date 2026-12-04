@@ -34,7 +34,7 @@ export const STEP_LABELS = Object.freeze({
   choose: 'Choose', options: 'Options', preview: 'Preview', turnOn: 'Turn on',
 })
 export const PICK_DEFAULTS = Object.freeze(['all-if-at-most-max', 'only-one'])
-export const VENDOR_NAMES = Object.freeze({ github: 'GitHub', slack: 'Slack', linear: 'Linear', google: 'Google', clouds: 'your clouds' })
+export const VENDOR_NAMES = Object.freeze({ github: 'GitHub', slack: 'Slack', linear: 'Linear', google: 'Google', microsoft: 'SharePoint and OneDrive', clouds: 'your clouds' })
 
 // What Connect says each integration is given, in plain words, when the recipe says nothing of its own.
 const ACCESS = Object.freeze({
@@ -43,6 +43,7 @@ const ACCESS = Object.freeze({
   linear: 'Slatebox reads your Linear teams and their issues, as you. It changes something in Linear only when you allow it for this recipe.',
   clouds: 'Slatebox lists what runs in the clouds you connect, as you, and describes it. It never changes anything there.',
   google: 'Slatebox reads only the files you pick. It changes a file only when you allow it for this recipe.',
+  microsoft: 'Slatebox reads only the SharePoint and OneDrive files you give it, as you, and changes nothing there. Anyone who can see its slates sees what is drawn, even without access to the files.',
 })
 
 /** The wizard's address for a key, with what it starts from (an install in progress, a project, words). */

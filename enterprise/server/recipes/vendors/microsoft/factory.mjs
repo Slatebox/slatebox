@@ -134,6 +134,8 @@ export function microsoftVendorFactory({ store, clock = Date.now, trigger, setti
   vendor.tidy = tidy
   return vendor
 }
+// Its name, for SharePoint and OneDrive's switch (microsoft/switch.mjs): off, this factory is not started.
+microsoftVendorFactory.vendorName = 'microsoft'
 microsoftVendorFactory.routes = () => [
   { method: 'POST', path: NOTIFY_PATH, raw: true, vendor: 'microsoft' },
   { method: 'POST', path: LIFECYCLE_PATH, raw: true, vendor: 'microsoft' },

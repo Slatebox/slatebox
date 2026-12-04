@@ -17,6 +17,7 @@ import Box from '@mui/material/Box'
 import Typography from '@mui/material/Typography'
 import CircularProgress from '@mui/material/CircularProgress'
 import { CATALOG } from '../../../common/recipes/catalog.mjs'
+import { isMicrosoftRecipe, microsoftImportHere } from '/imports/api/common/microsoft-import/flag.mjs'
 import { installPlan, wizardPath } from '../../../common/recipes/install-plan.mjs'
 import recipesApi from '../recipesApi'
 import { recipeErrorWords } from '../recipesModel.mjs'
@@ -74,7 +75,9 @@ export default function InstallWizard({ recipeKey, signedIn, Account = null, arm
   // Signed out: the recipe as the catalog says it, and its plan with the Account step first.
   const offline = useMemo(() => {
     if (signedIn) return null
-    const manifest = CATALOG.find((m) => m.id === recipeKey || `builtin-recipe-${m.id}` === recipeKey) || null
+    const found = CATALOG.find((m) => m.id === recipeKey || `builtin-recipe-${m.id}` === recipeKey) || null
+    // SharePoint and OneDrive's recipe only where the server turned them on (settings.connectors.microsoftImport.enabled)
+    const manifest = found && isMicrosoftRecipe(found) && !microsoftImportHere() ? null : found
     return { recipe: manifest ? { label: manifest.label, summary: manifest.summary } : null, plan: installPlan(manifest, { key: recipeKey, signedIn: false }) }
   }, [signedIn, recipeKey])
 

@@ -67,7 +67,7 @@ export function microsoftActions(service) {
     defineAction({
       id: 'microsoft.connect',
       title: 'Connect Microsoft',
-      description: 'Starts connecting Microsoft 365 to open SharePoint and OneDrive files: a sign-in on Microsoft\'s own page, in a window this browser opens. Microsoft lets Slatebox read files you can open; Slatebox reads only the files you pick in Slatebox or give a recipe. People only.',
+      description: 'Starts connecting Microsoft 365 to open SharePoint and OneDrive files: a sign-in on Microsoft\'s own page, in a window this browser opens (or, with installId, in the same tab, back to the recipe install wizard). Microsoft lets Slatebox read files you can open; Slatebox reads only the files you pick in Slatebox or give a recipe. People only.',
       toolset: 'connectors',
       kind: 'write',
       idempotency: 'optional',
@@ -76,7 +76,7 @@ export function microsoftActions(service) {
       scope: 'slates:write',
       principals: ['person'],
       mounts: { ddp: true },
-      input: NONE,
+      input: { type: 'object', properties: { installId: { type: 'string', pattern: '^[A-Za-z0-9_-]{22,64}$' } }, additionalProperties: false },
       output: obj({ flowId: { type: 'string' }, authHost: { type: 'string' } }),
       handler: run('connect'),
     }),

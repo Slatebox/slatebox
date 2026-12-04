@@ -325,6 +325,7 @@ test('microsoft.importFile draws a Visio file from SharePoint as a new private s
   const r = await connected(rig())
   const made = []
   const registry = createAppRegistry({
+    microsoftImport: true,
     extraActions: microsoftActions(() => r.service),
     deps: {
       loadUser: async (id) => ({ _id: id, orgId: 'org' }),
@@ -358,7 +359,7 @@ test('only the person, in their own session, looks through or imports their Micr
   const actions = microsoftActions(() => null)
   for (const id of ['microsoft.browse', 'microsoft.importFile', 'microsoft.connect', 'microsoft.disconnect']) assert.deepEqual(actions.find((a) => a.id === id).principals, ['person'], id)
   const r = await connected(rig())
-  const registry = createAppRegistry({ extraActions: microsoftActions(() => r.service), deps: { loadUser: async (id) => ({ _id: id }) } })
+  const registry = createAppRegistry({ microsoftImport: true, extraActions: microsoftActions(() => r.service), deps: { loadUser: async (id) => ({ _id: id }) } })
   const agent = { kind: 'agent', userId: 'ana', scopes: ['slates:read', 'slates:write'] }
   const before = r.calls.length
   await assert.rejects(registry.run(agent, 'microsoft.browse', { where: 'search', query: 'payroll' }))
@@ -370,7 +371,7 @@ test('who may draw where is checked before the file is read or counted', async (
   const taken = []
   const quota = { take: async (key) => { taken.push(key); return { allowed: true } } }
   const r = await connected(rig({ quota }))
-  const registry = createAppRegistry({ extraActions: microsoftActions(() => r.service), deps: { loadUser: async (id) => ({ _id: id, isAnonymous: true }) } })
+  const registry = createAppRegistry({ microsoftImport: true, extraActions: microsoftActions(() => r.service), deps: { loadUser: async (id) => ({ _id: id, isAnonymous: true }) } })
   const before = r.calls.length
   await assert.rejects(registry.run(ana, 'microsoft.importFile', { driveId: DRIVE, itemId: '01VISIO' }), { status: 403, code: 'registration_required' })
   assert.equal(r.calls.length, before, 'no Graph call')
@@ -534,14 +535,15 @@ test('entryOf keeps only ids Graph would take, and says whether Slatebox can dra
 
 test('the server wires it like Import from Miro: its sign-in kept while its account row is, forgotten with the account, read by recipes', () => {
   const src = readFileSync(new URL('../enterprise/server/meteor.js', import.meta.url), 'utf8')
-  assert.match(src, /addCredentialUser\(async \(row\) => row\.address === MICROSOFT_ADDRESS && Boolean\(await microsoftAccountsStore\.get\(row\.ownerId\)\)\)/)
+  assert.match(src, /createAccountRecords\(\{[^\n]*microsoft: microsoftAccountsStore/)
   assert.match(src, /natives\.microsoft = \(flow, code, extra\) => microsoftService\.finishInstall\(flow, code, extra\)/)
   assert.match(src, /refusals\.microsoft = \(query\) =>/)
   assert.match(src, /await microsoftService\.forgetPerson\(id\)/)
-  assert.match(src, /microsoft: \{ fetch: microsoftFetch, accounts: microsoftAccountsStore \}/)
+  assert.match(src, /microsoft: microsoftImportHere\(\) \? \{ fetch: microsoftFetch, accounts: microsoftAccountsStore \} : null/)
   assert.match(src, /maxRedirects: 1/)
   const client = readFileSync(new URL('../enterprise/client/index.jsx', import.meta.url), 'utf8')
-  assert.match(client, /api\.fill\('diagramimport\.sources', DiagramImportSources\)/)
+  assert.match(client, /api\.fill\('diagramimport\.sources', ImportSources\)/)
+  assert.match(client, /<MicrosoftImport \{\.\.\.props\} \/>/)
   const dialog = readFileSync(new URL('../enterprise/client/MicrosoftImport.jsx', import.meta.url), 'utf8')
   assert.match(dialog, /if \(!status\?\.enabled \|\| !status\?\.configured\) return null/, 'hidden until an admin adds the Microsoft app')
   assert.doesNotMatch(dialog, /\bAI\b/)

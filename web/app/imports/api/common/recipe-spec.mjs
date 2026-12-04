@@ -26,6 +26,8 @@ export const BUILTIN_RECIPE_IDS = Object.freeze([
   'linear-roadmap', 'linear-cycle-board', 'linear-release-map',
   'slack-decision-log', 'slack-timeline', 'slack-concepts', 'slack-digest',
   'google-sheet-board', 'google-design-doc', 'webhook-render', 'project-index',
+  // SharePoint and OneDrive (dark until settings.connectors.microsoftImport.enabled; no library template)
+  'sharepoint-diagram',
 ])
 // When each built-in runs as it comes: its manifest's default triggers (enterprise/recipes/<id>/manifest.mjs,
 // default: true), in the manifest's order, without their debounce. Here so the library's card can say when a
@@ -46,6 +48,7 @@ export const BUILTIN_RECIPE_TRIGGERS = Object.freeze({
   'google-design-doc': [{ kind: 'vendor', event: 'google.file_changed' }],
   'webhook-render': [{ kind: 'inbound' }],
   'project-index': [{ kind: 'schedule', cron: '0 * * * *' }],
+  'sharepoint-diagram': [{ kind: 'vendor', event: 'microsoft.file_changed' }],
 })
 // The preset fields a built-in may carry: how it looks and when it runs, never what it reads.
 export const PRESET_FIELDS = Object.freeze(['format', 'merge', 'component', 'cron', 'sections', 'presentation', 'text', 'style', 'pairsWith'])

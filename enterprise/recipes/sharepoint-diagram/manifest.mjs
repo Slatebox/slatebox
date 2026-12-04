@@ -34,5 +34,7 @@ export const manifest = defineRecipe({
   events: ['sharepoint_diagram.updated'],
   intercepts: ['graph.ready', 'output.ready'],
   cost: { class: 'low', tokensPerRun: [0, 0], vendorCallsPerRun: [2, 40] },
+  // The install wizard (enterprise/common/recipes/install-plan.mjs): the file links are its one pick.
+  install: { projectName: 'SharePoint diagram, kept in sync', picks: ['files'], options: [] },
   idPrefix: 'sp',
 })

@@ -672,8 +672,11 @@ Slatebox may already open (ones it made, or ones picked before).
    Set `settings.recipes.microsoftWatchSecret` (at least 16 characters; without it one is derived
    from `settings.recipes.googleWatchSecret`). Without either, or behind a firewall, recipes still
    notice a change within 5 minutes.
+8. Turn it on: set `settings.connectors.microsoftImport.enabled` to `true` in the server's settings and
+   restart. It is off by default.
 
-Until step 5, nothing about SharePoint or OneDrive shows. Your app's client secret expires (Entra
+Until steps 5 and 8, nothing about SharePoint or OneDrive shows: no Import entry, no recipe, the
+`microsoft.*` actions answer `not_available`, and its addresses answer 404. Your app's client secret expires (Entra
 allows at most two years); make a new one before it does and enter it in step 5 again.
 
 ## Self-hosting: setting up Linear for recipes

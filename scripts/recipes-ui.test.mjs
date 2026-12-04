@@ -143,15 +143,17 @@ test('a recipe that needs sign-in: Sign in again until its integration is connec
   assert.match(card, /: <Button size="small" component=\{Link\} to="\/integrations">Sign in again<\/Button>\)\}/)
 })
 
-test('every recipe that needs an integration gets a one-click Connect in the same tab (Slack, Linear and GitHub), Google its own window', () => {
+test('every recipe that needs an integration gets a one-click Connect in the same tab (Slack, Linear, Microsoft and GitHub), Google its own window', () => {
   // Every integration a recipe on this server reads has a Connect path (none falls through to "not set up").
   const manifests = readdirSync(new URL('../enterprise/recipes/', import.meta.url), { withFileTypes: true }).filter((d) => d.isDirectory() && !d.name.startsWith('_'))
     .map((d) => read(`enterprise/recipes/${d.name}/manifest.mjs`).match(/integration: '([a-z]+)'/)?.[1]).filter(Boolean)
   assert.ok(manifests.includes('slack') && manifests.includes('google'))
   const connect = ent('recipes/install/steps/Connect.jsx')
-  for (const integration of new Set(manifests)) assert.ok(['github', 'slack', 'linear', 'google'].includes(integration), integration)
-  // Slatebox's sign-in for Slack and Linear, naming the setup, in this tab (no window to block)
-  assert.match(connect, /const SIGN_INS = \{ slack: 'slack\.connect', linear: 'linear\.connect' \}/)
+  for (const integration of new Set(manifests)) assert.ok(['github', 'slack', 'linear', 'google', 'microsoft'].includes(integration), integration)
+  // Slatebox's sign-in for Slack, Linear and Microsoft, naming the setup, in this tab (no window to block)
+  assert.match(connect, /const SIGN_INS = \{ slack: 'slack\.connect', linear: 'linear\.connect', microsoft: 'microsoft\.connect' \}/)
+  // Microsoft: no Connect button that can only fail (its app not set up, or the server's switch off)
+  assert.match(connect, /const SET_UP_CHECKS = \{ microsoft: 'microsoft\.status' \}/)
   assert.match(connect, /await Meteor\.callAsync\(SIGN_INS\[row\.vendor\], \{ installId \}\)/)
   assert.match(connect, /window\.location\.assign\(await claimFlow\(started\.flowId\)\)/)
   // GitHub's install screen, carrying the setup in Slatebox's signed state, in this tab

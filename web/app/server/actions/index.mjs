@@ -7,6 +7,7 @@ import infographicActions from './infographics/index.mjs'
 import { INFOGRAPHICS_OFF, infographicsHere } from '../../imports/api/common/infographics/flag.mjs'
 import roomActions from './rooms.mjs'
 import { ROOMS_OFF, roomsHere } from '../../imports/api/common/rooms/flag.mjs'
+import { MICROSOFT_IMPORT_OFF, microsoftImportHere } from '../../imports/api/common/microsoft-import/flag.mjs'
 import embedsGet from './embeds-get.mjs'
 import slatesLive from './slate-live.mjs'
 import slatesView from './slate-view.mjs'
@@ -285,7 +286,14 @@ export const roomsGate = (on) => {
   const isOn = typeof on === 'function' ? on : typeof on === 'boolean' ? () => on : roomsHere
   return (action) => (action.id.startsWith('rooms.') && !isOn() ? { status: 501, code: 'not_available', message: ROOMS_OFF } : null)
 }
-export const createAppRegistry = ({ extraActions = [], infographics, rooms, ...options } = {}) => {
-  const gates = [infographicsGate(infographics), roomsGate(rooms)]
+// microsoftImport: whether SharePoint and OneDrive's microsoft.* (enterprise/server/microsoft) run here, the same way; by
+// default settings.connectors.microsoftImport.enabled (imports/api/common/microsoft-import/flag.mjs). Off (the default),
+// they refuse with MICROSOFT_IMPORT_OFF and are left out of every tool list.
+export const microsoftImportGate = (on) => {
+  const isOn = typeof on === 'function' ? on : typeof on === 'boolean' ? () => on : microsoftImportHere
+  return (action) => (action.id.startsWith('microsoft.') && !isOn() ? { status: 501, code: 'not_available', message: MICROSOFT_IMPORT_OFF } : null)
+}
+export const createAppRegistry = ({ extraActions = [], infographics, rooms, microsoftImport, ...options } = {}) => {
+  const gates = [infographicsGate(infographics), roomsGate(rooms), microsoftImportGate(microsoftImport)]
   return createRegistry({ actions: [...actions, ...extraActions], components, scopes: API_TOKEN_SCOPES, auditSpecs: ACTION_AUDIT, gate: (action) => gates.reduce((off, gate) => off || gate(action), null), ...options })
 }
