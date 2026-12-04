@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { existsSync, readFileSync } from 'node:fs'
 import {
   addGeneratedLine, highlightsReminder, runsLines, artifactForTag, compareSemver, curatedUnreleased, extractSection, generatedBody, nextVersion,
   sectionBody, tagPattern, ARTIFACTS, writeSection, moveVersionText,
@@ -163,4 +164,16 @@ test('a slatebox-mcp release moves the npm version the README installs', async (
   assert.equal(moveVersionText('npx -y slatebox-mcp@0.4.1 and tag/slatebox-mcp@0.4.1)', tf, '0.5.1-rc.1'),
     'npx -y slatebox-mcp@0.5.1-rc.1 and tag/slatebox-mcp@0.5.1-rc.1)')
   assert.equal(moveVersionText('npx -y slatebox-mcp@0.5.1-rc.1.', tf, '0.5.1'), 'npx -y slatebox-mcp@0.5.1.')
+})
+
+test('a slatebox release re-renders the one-click scripts that carry its version (slatebox@0.5.0 left them stale)', () => {
+  const regen = ARTIFACTS.slatebox.regenerate
+  assert.deepEqual(regen, [{ script: 'self-host/one-click/render.mjs', paths: ['self-host/one-click'] }])
+  for (const r of regen) assert.ok(existsSync(r.script), r.script)
+  const source = readFileSync('scripts/release.mjs', 'utf8')
+  assert.match(source, /for \(const r of artifact\.regenerate \|\| \[\]\) execFileSync\(process\.execPath, \[r\.script\]/)
+  assert.match(source, /git\(\['add', '--', \.\.\.writes\.keys\(\), \.\.\.\(artifact\.regenerate \|\| \[\]\)\.flatMap\(\(r\) => r\.paths\)\]\)/)
+  // the other artifacts generate nothing
+  assert.equal(ARTIFACTS.app.regenerate, undefined)
+  assert.equal(ARTIFACTS['slatebox-mcp'].regenerate, undefined)
 })

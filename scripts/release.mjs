@@ -72,6 +72,10 @@ export const ARTIFACTS = {
     // chore(release) commit, which git-cliff skips, so the notes get a line for it instead.
     runs: [{ name: 'slatebox-mcp', file: 'packages/slatebox/package.json', pin: ['dependencies', 'slatebox-mcp'],
       tagPrefix: 'slatebox-mcp@' }],
+    // The one-click VM scripts carry the installer's version (self-host/one-click/render.mjs stamps it, and
+    // scripts/one-click.test.mjs checks they are up to date). slatebox@0.5.0 was cut without re-rendering them, so the
+    // release now renders them after the version moves and commits what changed in the same chore(release) commit.
+    regenerate: [{ script: 'self-host/one-click/render.mjs', paths: ['self-host/one-click'] }],
     latest: false,
   },
   'slatebox-mcp': {
@@ -436,7 +440,9 @@ function release(name, spec, opts) {
   }
 
   for (const [file, text] of writes) writeFileSync(file, text)
-  git(['add', '--', ...writes.keys()])
+  // generated files that carry this version (artifact.regenerate): rendered after the version files moved
+  for (const r of artifact.regenerate || []) execFileSync(process.execPath, [r.script], { stdio: ['ignore', 'pipe', 'inherit'] })
+  git(['add', '--', ...writes.keys(), ...(artifact.regenerate || []).flatMap((r) => r.paths)])
   git(['commit', '--quiet', '-m', `chore(release): ${tag}`, '-m', `${artifact.title} ${version}. Notes: ${changelogPath}.`])
   if (opts.tag) {
     const dir = mkdtempSync(path.join(tmpdir(), 'slatebox-release-'))
