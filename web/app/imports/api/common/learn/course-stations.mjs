@@ -25,7 +25,7 @@
 //            the station takes the larger of the two and the board never spills off its plate
 //   kind, role, need  where a board stands for something other than its script kind's STATION_KINDS entry (a check
 //            group's questions are graded era-check boards of their own kind)
-import { pipelineBoard, rankBoard, treeBoard } from 'slateboxjs/workshops/rules'
+import { estimateLine, pipelineBoard, rankBoard, treeBoard } from 'slateboxjs/workshops/rules'
 import { axisLayout } from 'slateboxjs/boards/axis'
 import { buildQuizBoard, keyRefFor } from './quiz.mjs'
 import { GROUP_TYPES, axisValue, questionChoices, rankItemIds, splitRound2 } from './course-script.mjs'
@@ -312,15 +312,18 @@ function estimate(step, { graded = false, revealNote = null } = {}) {
   const range = step.mode === 'range'
   const split = splitRound2(step)
   const keyRef = keyRefFor('q1')
+  // a whole-number line (4 to 32 characters) ticks and snaps on whole numbers, so a whole answer can be placed exactly
+  const line = estimateLine({ scale, min, max, unit })
   const rules = [
     rule('rule-1', 'answer', { questions: [{ qid: 'q1', type: 'estimate', keyRef }] }),
     rule('rule-2', 'reveal', { after: 'answer', truth: true, ...(revealNote && { notes: [revealNote] }) }),
     rule('rule-3', 'tally', { show: 'after-answer', as: 'distribution' }),
+    ...(line.step ? [rule('rule-4', 'axisSnap', { step: line.step, severity: 'refuse' })] : []),
   ]
   const model = {
     version: 1, kind: 'axis', title: range ? 'Drag both ends to a range you are sure of' : 'Drag your marker to your best guess',
     axis: {
-      scale, min, max, unit, tick: scale === 'log' ? 1 : (max - min) / 10, mode: 'estimate', ...(range && { range: true }), ...(step.format && { format: step.format }),
+      scale, min, max, unit, tick: line.tick, mode: 'estimate', ...(range && { range: true }), ...(step.format && { format: step.format }),
       ...(step.anchors?.length && { anchors: step.anchors.map((a) => ({ label: text(a.label), at: axisValue(unit, a.at) })) }),
     },
     lanes: axisLanes('Your estimate', range ? 'Your range' : 'Your marker'), cards: [{ id: 'guess', label: range ? 'My range' : 'My guess', laneId: 'tray' }],

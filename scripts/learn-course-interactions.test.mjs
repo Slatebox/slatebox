@@ -13,6 +13,7 @@ import { factIdsOf, ym } from '../web/app/imports/api/common/learn/library-cours
 import { compileCourse } from '../web/app/imports/api/common/learn/course-compile.mjs'
 import { scriptFromCourse } from '../web/app/imports/api/common/learn/course-script.mjs'
 import { gradeResponse } from 'slateboxjs/workshops/model'
+import { axisSnap } from 'slateboxjs/workshops/rules'
 
 const COURSES = [AI_2010_2026, SECURITY_AWARENESS]
 const facts = (course) => new Map(course.steps.flatMap((step) => step.facts || []).map((fact) => [fact.id, fact]))
@@ -219,4 +220,30 @@ test('a reworked step that changed its kind has a new id: a learner\'s answer to
       if (before.has(step.id)) assert.equal(step.kind, before.get(step.id), `${course.slug} ${step.id} was a ${before.get(step.id)}: a new kind takes a new id`)
     }
   }
+})
+
+test('every estimate can be answered exactly: dropping the marker on the answer snaps onto it and earns full marks', () => {
+  // Security's password length (4 to 32, exactly 16) used to step by 0.28 from 4: the closest a learner could get was
+  // 16.04, which an exact key grades as half, on an era check that counts toward the badge.
+  let seen = 0
+  for (const course of COURSES) {
+    const compiled = compileCourse(course.script, { path: course.steps })
+    const keys = compiled.keys[course.slug] ?? Object.values(compiled.keys)[0]
+    for (const board of compiled.slates.flatMap((slate) => slate.boards)) {
+      if (board.model?.kind !== 'axis' || board.model.axis?.mode !== 'estimate') continue
+      const key = keys[board.id]
+      const [ref] = Object.keys(key)
+      const value = key[ref].value
+      const tol = key[ref].tolerance
+      const placed = axisSnap(board.model, value)
+      // a range: a narrow band around the answer, each end where the marker snaps
+      const third = tol?.kind === 'ratio' ? (1 + tol.full) ** (1 / 3) : null
+      const band = board.model.axis.range ? [axisSnap(board.model, third ? value / third : value - (tol?.full ?? 0) / 3), axisSnap(board.model, third ? value * third : value + (tol?.full ?? 0) / 3)] : null
+      const response = band ? { t: 'ranges', at: { guess: band } } : { t: 'values', at: { guess: placed } }
+      const graded = gradeResponse(board.model, response, key)
+      assert.equal(graded.perQuestion[0].points, graded.perQuestion[0].max, `${course.slug} ${board.id}: the answer ${value} snaps to ${band ? band.join('-') : placed}, ${graded.perQuestion[0].note}`)
+      seen += 1
+    }
+  }
+  assert.ok(seen >= 4, 'the AI course has three estimates and Security has one')
 })
