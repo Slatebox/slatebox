@@ -60,6 +60,16 @@ export function drillDirection(trail, links, to) {
   return 'fresh'
 }
 
+/**
+ * Whether the browser's Back or Forward from the slate the trail last showed (`from`: { here, trail, links }) to
+ * `to` is a step of the trail, so the veil goes up for it: back up to a slate above, or in again to one this slate
+ * links to. A pop to the slate itself, or to one off the trail, is a fresh open (the loading screen).
+ */
+export function backVeilFor(from, to) {
+  if (!from || !to || to === from.here) return false
+  return drillDirection(from.trail, from.links, to) !== 'fresh'
+}
+
 /** The ids of a slate's notes (the engine's), for the camera's box of all of them. */
 export function noteIdsOf(v2) {
   try {

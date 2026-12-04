@@ -2,7 +2,7 @@
 // body, so it outlives the canvas that raised it (the router mounts a new canvas for every slate) and stands in for
 // the loading screen until the next slate is drawn and its zoom starts. It never stays: it lowers itself after
 // VEIL_MAX_MS whatever happens to the next slate. Plus what a step in remembers for the step out (sessionStorage).
-import { drillFor } from '/imports/api/common/drill-zoom.mjs'
+import { backVeilFor, drillFor } from '/imports/api/common/drill-zoom.mjs'
 
 export const VEIL_MAX_MS = 4000
 const DRILL_KEY = 'sb-drill'
@@ -27,6 +27,40 @@ export function raiseVeil(canvas, color) {
   clearTimeout(veilTimer)
   veilTimer = setTimeout(() => lowerVeil(0), VEIL_MAX_MS)
 }
+
+// The browser's Back and Forward between slates of a trail. The canvas open now says where a pop would leave from
+// (noteBackFrom); one popstate listener for the page's life raises the veil. It cannot be the canvas's own: React
+// Router's listener runs first and unmounts that canvas at once (a new Canvas per slate), which removed its listener
+// before the browser called it. Its box is kept too, for when the canvas has already left the page.
+let backFrom = null
+
+/**
+ * The canvas open now: { here, trail, links, canvas, color }. Returns the undo for the canvas's effect cleanup. That
+ * clears it a task later, so the popstate whose router update unmounted the canvas still reads it.
+ */
+export function noteBackFrom(from) {
+  const mine = { ...from, rect: from?.canvas?.getBoundingClientRect?.() || null }
+  backFrom = mine
+  return () => {
+    setTimeout(() => {
+      if (backFrom === mine) backFrom = null
+    }, 0)
+  }
+}
+
+/** On popstate: the veil, when the pop is a step of the trail the last canvas showed (backVeilFor). */
+export function veilForPop(path = typeof window === 'undefined' ? '' : window.location.pathname) {
+  const from = backFrom
+  const to = String(path || '').match(/^\/canvas\/([A-Za-z0-9_-]+)\/?$/)?.[1]
+  if (!from || !backVeilFor(from, to)) return false
+  const canvas = from.canvas?.isConnected ? from.canvas : null
+  const r = canvas ? canvas.getBoundingClientRect() : from.rect
+  if (!r) return false
+  raiseVeil({ getBoundingClientRect: () => r }, from.color)
+  return true
+}
+
+if (typeof window !== 'undefined' && window.addEventListener) window.addEventListener('popstate', () => veilForPop(), true)
 
 /** Whether a veil is up now. */
 export const veilUp = () => Boolean(veil)

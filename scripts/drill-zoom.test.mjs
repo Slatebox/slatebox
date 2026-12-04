@@ -145,7 +145,7 @@ test('the canvas: piles, the zoom through the camera, the veil, reduced motion a
   assert.ok(canvas.includes("camera.drill({ kind, rest, ...input })"), 'leaving: the camera dives or shrinks back')
   assert.ok(canvas.includes("kind: 'enter'") && canvas.includes("kind: 'return'"), 'arriving: the camera grows out of the note, or pulls back from it')
   assert.ok(!canvas.includes("scale(1.6)") && !canvas.includes("scale(0.94)"), 'no CSS scaling of the whole canvas any more')
-  assert.ok(canvas.includes("window.addEventListener('popstate', onPop, true)"), 'the browser\'s Back raises the veil too')
+  assert.ok(src("imports/ui/common/drillVeil.js").includes("window.addEventListener('popstate', () => veilForPop(), true)") && canvas.includes('return noteBackFrom('), "the browser's Back raises the veil too")
   assert.ok(canvas.includes('raiseVeil(canvas, reduced ? backgroundOf(canvas) : color)'), 'reduced motion: a plain veil, no zoom')
   assert.ok(canvas.includes("lowerVeil(reduced ? 0 : 150)"), 'reduced motion: the veil goes at once')
   assert.ok(canvas.includes("${slateTrail.dir === 'up' ? 'Back to' : 'Opened'}"), 'going up is announced too')
@@ -189,9 +189,27 @@ test('a drill-in note added to the top slate gives it a trail at once (no reload
   assert.match(trail, /linksAfterEdit\(\{ notes: notesOf\(v2\)/)
 })
 
-test("the browser's Back raises the veil before the router swaps the slate: the popstate listener is a capture one", () => {
+test("the browser's Back raises the veil: drillVeil's popstate listener for the page's life, the canvas only says where it leaves from", () => {
   const canvas = readFileSync(new URL("../web/app/imports/ui/pages/Canvas.jsx", import.meta.url), "utf8")
-  assert.ok(canvas.includes("window.addEventListener('popstate', onPop, true)"), "added in the capture phase")
-  assert.ok(canvas.includes("window.removeEventListener('popstate', onPop, true)"), "removed with the same phase")
-  assert.ok(!canvas.includes("window.addEventListener('popstate', onPop)\n"), "no bubble-phase listener left")
+  const veil = readFileSync(new URL("../web/app/imports/ui/common/drillVeil.js", import.meta.url), "utf8")
+  const routes = readFileSync(new URL("../web/app/imports/ui/SBRoutes.jsx", import.meta.url), "utf8")
+  // a new Canvas per slate: the router's popstate unmounts it, so no popstate listener may live in it
+  assert.ok(routes.includes("<Canvas key={id} />"), "the router mounts a Canvas per slate")
+  assert.ok(!canvas.includes("'popstate'"), "no popstate listener owned by the Canvas")
+  assert.ok(/return noteBackFrom\(\{ here: /.test(canvas), "the canvas says where Back leaves from, and its cleanup undoes it")
+  assert.ok(/^if \(typeof window !== 'undefined' && window\.addEventListener\) window\.addEventListener\('popstate', \(\) => veilForPop\(\), true\)$/m.test(veil), "one module-level listener, never removed")
+  assert.ok(!veil.includes("removeEventListener('popstate'"), "never removed")
+})
+
+test("backVeilFor: Back up the trail or in again to a linked slate takes the veil; to itself or off the trail does not", async () => {
+  const { backVeilFor } = await import("../web/app/imports/api/common/drill-zoom.mjs")
+  const top = { shareId: "top" }
+  const mid = { shareId: "mid", fromNote: "n1" }
+  // on the top slate after the crumb, Back goes in again to the middle slate it links to (drill-zoom.spec)
+  assert.equal(backVeilFor({ here: "top", trail: [top], links: [{ shareId: "mid", noteId: "n1" }] }, "mid"), true)
+  // on the middle slate, Back goes up to the top
+  assert.equal(backVeilFor({ here: "mid", trail: [top, mid], links: [] }, "top"), true)
+  assert.equal(backVeilFor({ here: "top", trail: [top], links: [] }, "elsewhere"), false)
+  assert.equal(backVeilFor({ here: "top", trail: [top], links: [] }, "top"), false)
+  assert.equal(backVeilFor(null, "mid"), false)
 })

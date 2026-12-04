@@ -93,7 +93,7 @@ import CheckBar from '../components/learn/CheckBar'
 import useCheckTaking from '../components/learn/useCheckTaking'
 import { SHEET_SETTLE_MS, drillHint, linkOrigins, slateLinkOf, stackFor, trailFocusAllows, trailKey, trailLabel } from '../../api/common/slate-links.mjs'
 import { drillDirection, noteIdsOf, screenBoxIn, screenBoxOf, solidColor } from '../../api/common/drill-zoom.mjs'
-import { backgroundOf, cameraOf, drillMemory, lowerVeil, raiseVeil, rememberDrill, saveCamera } from '../common/drillVeil'
+import { backgroundOf, cameraOf, drillMemory, lowerVeil, raiseVeil, rememberDrill, saveCamera, noteBackFrom } from '../common/drillVeil'
 import DrillHint from '../components/DrillHint'
 import useConversationPreview from '../components/useConversationPreview'
 import { cardsPredateLook } from '../../api/common/workshop-look.mjs'
@@ -1719,21 +1719,16 @@ export default function Canvas() {
     }))
     return () => { live = false; cancelAnimationFrame(frame) }
   }, [boardLoaded, trailOn, id, trailHere, slateTrail.dir, slateTrail.pulse]) // eslint-disable-line react-hooks/exhaustive-deps
-  // The browser's Back and Forward to a slate of the trail: the router mounts the next slate at once, so the veil
-  // goes up now (no loading screen in between) and that slate's arrival takes the zoom.
-  // In the capture phase: React Router's own popstate listener (registered first, at the app's root) re-renders at
-  // once with the next slate, which runs this effect's cleanup and removed this listener before the browser called it,
-  // so Back showed the loading screen with no veil (drill-zoom.spec on TEST). Capture listeners at the window run
-  // before its bubble listeners, so the veil goes up while this slate is still the one drawn.
+  // The browser's Back and Forward to a slate of the trail: the veil goes up in the same task, before the next slate
+  // (the router mounts a new Canvas per slate, SBRoutes) paints its loading screen, and that slate's arrival takes the
+  // zoom. The popstate listener is drillVeil's, for the page's life: React Router's own listener runs first and
+  // unmounts this Canvas at once, so a listener this Canvas owned was removed before the browser reached it (drill-
+  // zoom.spec on TEST, patch5: the effect's cleanup ran inside the popstate, its handler never did). This slate
+  // only tells it where Back would leave from.
   React.useEffect(() => {
     if (!trailOn) return undefined
-    const onPop = () => {
-      const to = window.location.pathname.match(/^\/canvas\/([A-Za-z0-9_-]+)\/?$/)?.[1]
-      if (!to || to === (slate.current?.shareId ?? id) || !canvasRef.current) return
-      if (drillDirection(slateTrail.trail, slateTrail.links, to) !== 'fresh') raiseVeil(canvasRef.current, backgroundOf(canvasRef.current))
-    }
-    window.addEventListener('popstate', onPop, true)
-    return () => window.removeEventListener('popstate', onPop, true)
+    const canvas = canvasRef.current
+    return noteBackFrom({ here: slate.current?.shareId ?? id, trail: slateTrail.trail, links: slateTrail.links, canvas, color: backgroundOf(canvas) })
   }, [trailOn, id, slateTrail.trail, slateTrail.links]) // eslint-disable-line react-hooks/exhaustive-deps
   // Arriving, the canvas keeps the keyboard: the engine's keys (Enter edits, typing, arrows, Delete) and the
   // trail's act only with the focus in the canvas or nowhere, so a focus left in the trail (the crumb or menu
