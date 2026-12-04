@@ -6,23 +6,28 @@
 // Prices are estimates for the daily cost cap only; keep them conservative.
 
 export const ENGINES = {
+  // Models are read when called, not at import, so VIS_*_MODEL set in <data>/.env
+  // (loaded by run.mjs after this module is imported) takes effect.
   gemini: {
-    model: process.env.VIS_GEMINI_MODEL || 'gemini-3.5-flash-lite',
+    // A non-lite Flash with Google Search grounding. 2026-12-04 trial on one
+    // daily slice: 3.6-flash grounded 10 of 13 answers, 3.8-flash 5 of 13,
+    // 3.5-flash-lite 13 of 13 (gemini-2.5-flash is closed to new keys).
+    get model() { return process.env.VIS_GEMINI_MODEL || 'gemini-3.6-flash'; },
     // $/1M tokens; Gemini 3.x grounding bills per search query ($14 / 1k past the free tier).
-    price: { in: 0.25, out: 1.5, perSearch: 0.014 },
+    get price() { return /lite/.test(this.model) ? { in: 0.25, out: 1.5, perSearch: 0.014 } : { in: 0.5, out: 3, perSearch: 0.014 }; },
     keyEnv: 'GEMINI_API_KEY',
   },
   openai: {
-    model: process.env.VIS_OPENAI_MODEL || 'gpt-5.4-mini',
+    get model() { return process.env.VIS_OPENAI_MODEL || 'gpt-5.4-mini'; },
     // web_search tool call: $10 / 1k calls.
     price: { in: 0.75, out: 4.5, perSearch: 0.01 },
     keyEnv: 'OPENAI_API_KEY',
   },
   anthropic: {
-    model: process.env.VIS_ANTHROPIC_MODEL || 'claude-haiku-5-5',
+    get model() { return process.env.VIS_ANTHROPIC_MODEL || 'claude-haiku-5-5'; },
     // Haiku takes the basic search tool; the dynamic-filtering 20260209 variant
     // returned invalid_tool_input on it (2026-12-03 trial).
-    toolType: process.env.VIS_ANTHROPIC_SEARCH_TOOL || 'web_search_20250305',
+    get toolType() { return process.env.VIS_ANTHROPIC_SEARCH_TOOL || 'web_search_20250305'; },
     // web search: $10 / 1k searches.
     price: { in: 0.1, out: 0.5, perSearch: 0.01 },
     keyEnv: 'ANTHROPIC_API_KEY',
