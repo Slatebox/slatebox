@@ -16,6 +16,7 @@ import { BUILDER_WORDS } from '../../../../api/common/learn/course-builder-ui.mj
 import { mountPresentation } from '../../presentations/liveDeckStack.mjs'
 import CourseBar from '../CourseBar'
 import CheckBar from '../CheckBar'
+import BoardKeys from '../BoardKeys'
 import useCourseBar from '../useCourseBar'
 import useComponentTaking from '../useComponentTaking'
 import { kitsFor } from '../courseKits'
@@ -86,7 +87,7 @@ export default function CoursePreviewPlayer({ preview, onTry, onLeave }) {
       presenter.current?.fill?.(changes)
       // an axis board's truth is drawn through its release (a ranking, a tree, a flow hold it in their view)
       const id = componentRef.current
-      if (release?.truth && specs.current.get(id)?.model?.kind === 'axis') { try { presenter.current?.board?.(id)?.setRelease?.({ truth: release.truth }) } catch { /* the plain board stays */ } }
+      if (specs.current.get(id)?.model?.kind === 'axis' && (release?.truth || !release)) { try { presenter.current?.board?.(id)?.setRelease?.(release?.truth ? { truth: release.truth } : null) } catch { /* the plain board stays */ } }
     },
   })
   const takingRef = useRef(taking)
@@ -206,6 +207,7 @@ export default function CoursePreviewPlayer({ preview, onTry, onLeave }) {
       <div ref={hostRef} data-course-stage="" style={{ position: 'absolute', inset: 0, overflow: 'clip' }} />
       <CourseBar bar={bar.bar} type={undefined} onGo={bar.go} onClose={bar.close} onHeight={setBarHeight} closeLabel="Leave the preview" contained />
       {strip && <CheckBar check={taking} top={barHeight + 12} palette={palette} />}
+      {!strip && spec?.model && taking.taking && <BoardKeys check={taking} top={barHeight + 12} palette={palette} />}
       {said && (
         <Box role="status" data-course-said="" sx={{ position: 'absolute', top: barHeight + 12, left: 12, right: 12, mx: 'auto', width: 'fit-content', maxWidth: 'calc(100% - 24px)', zIndex: 6, px: 1.5, py: 0.75, borderRadius: 1.5, fontSize: 14, bgcolor: palette.bg2, color: palette.ink, border: `1px solid ${palette.accent}` }}>
           {said}

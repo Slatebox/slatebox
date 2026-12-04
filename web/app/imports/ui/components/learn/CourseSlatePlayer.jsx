@@ -35,6 +35,7 @@ import { nextCourseWords, recallTour } from '../../../api/common/learn/recall.mj
 import { delightFor, finaleDelightEvent, recallDelight } from '../../../api/common/delight.mjs'
 import CourseBar from './CourseBar'
 import CheckBar from './CheckBar'
+import BoardKeys from './BoardKeys'
 import useCourseBar from './useCourseBar'
 import useComponentTaking from './useComponentTaking'
 
@@ -218,6 +219,11 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
       if (b && release?.truth) {
         b.release = release
         if (b.model?.kind === 'axis') { try { presenter.current?.board?.(id)?.setRelease?.({ truth: release.truth }) } catch { /* the plain board stays */ } }
+      } else if (b && !release && isRound2(b.model)) {
+        // Try again: the last answer's truth comes off the board until the new answer is graded
+        b.release = null
+        setComponents((had) => (had[id]?.release ? { ...had, [id]: { ...had[id], release: null } } : had))
+        if (b.model?.kind === 'axis') { try { presenter.current?.board?.(id)?.setRelease?.(null) } catch { /* the plain board stays */ } }
       }
     },
     // a paired spectrum: the learner's own earlier answer, so the board draws how far they moved
@@ -505,6 +511,8 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
       <div ref={hostRef} data-course-stage="" style={{ position: 'absolute', inset: 0, overflow: 'clip' }} />
       <CourseBar bar={course.bar} type={script.type} onGo={course.go} onClose={course.close} onHeight={setBarHeight} />
       {strip && <CheckBar check={taking} top={Math.max(0, barHeight - 22)} palette={palette} docked onHeight={onStripHeight} />}
+      {/* an ungraded board (a spectrum, a ranking, a poll) has no strip: its keyboard row stands alone, out of sight until Tab reaches it */}
+      {!strip && spec?.model && taking.taking && <BoardKeys check={taking} top={barHeight + 12} palette={palette} />}
       {!strip && taking.said && (
         <Box role="status" data-course-said="" sx={{ position: 'absolute', top: barHeight + 12, left: 12, zIndex: 6, px: 1.5, py: 0.75, borderRadius: 1.5, fontSize: 14, bgcolor: palette.bg2, color: palette.ink, border: `1px solid ${palette.accent}` }}>
           {taking.said}

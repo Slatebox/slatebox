@@ -19,6 +19,8 @@ import VolumeOffIcon from '@mui/icons-material/VolumeOff'
 import { onSoundsChange, setSoundsOn, soundsOn } from '../../delight/sounds'
 import { checkStripWords, questionHint, questionSentence } from '../../../api/common/learn/check-taking.mjs'
 import CheckKeys from './CheckKeys'
+import Round2Keys from './Round2Keys'
+import { round2KeyMode } from '../../../api/common/learn/round2-keyboard.mjs'
 
 // Sounds for the check (and every component that celebrates): off until the person turns them on, one setting for all.
 function SoundsToggle() {
@@ -96,8 +98,9 @@ export default function CheckBar({ check, top = 12, palette = null, docked = fal
         </Box>
       )}
       {!attempt && !said && <Box component="span" sx={{ fontSize: 13, color: 'text.secondary' }} data-check-wait="">Opening your attempt…</Box>}
-      {/* answering by keyboard: shows itself while it has focus (CheckKeys.jsx) */}
-      <CheckKeys check={check} />
+      {/* answering by keyboard: shows itself while it has focus (CheckKeys.jsx; a timeline, an estimate, a spectrum or a
+          tree: Round2Keys.jsx, its markers along the line or its cards under the card they belong to) */}
+      {round2KeyMode(check.board) ? <Round2Keys check={check} /> : <CheckKeys check={check} />}
     </Box>
   )
 }
