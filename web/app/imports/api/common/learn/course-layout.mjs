@@ -177,12 +177,19 @@ function drawnSize(model, style) {
  * How much of the slate a board covers once the engine draws it (columns, captions, cards), measured with the engine's
  * own drawing (workshopToSlate, native) at the host style the course gives it. Rules never change a board's shape, so
  * they are left out of the measure (a rule kind newer than the engine on hand is never in the way). A board with more
- * columns than the engine on hand draws (a five-point scale beside its tray: E1 raises the limit for tallied boards)
- * is measured on its first ENGINE_MAX_LANES columns and widened by the engine's own column pitch.
+ * columns than the engine on hand draws (a five-point scale beside its tray: E1 lets a quiz keep its tray beside five)
+ * is measured on its first ENGINE_MAX_LANES columns and widened by the engine's own column pitch; a one-column board
+ * (E1's card to write in) is measured beside a second column and halved.
  * → { width, height, notes } in world units from the board's origin; notes: how many notes the engine draws for it.
  */
 export function boardFootprint(model, style) {
   const lanes = model.lanes || []
+  if (lanes.length === 1) {
+    // a one-column board (a card to write in, E1): measured beside a second column, less that column's pitch
+    const two = drawnSize({ ...model, lanes: [...lanes, { id: 'measure-only', label: 'Measure' }] }, style)
+    const per = Math.round((two.notes - (model.cards || []).length) / 2)
+    return { width: Math.ceil(two.width / 2), height: two.height, notes: two.notes - per }
+  }
   if (lanes.length <= ENGINE_MAX_LANES) return drawnSize(model, style)
   const kept = new Set(lanes.slice(0, ENGINE_MAX_LANES).map((lane) => lane.id))
   const trimmed = {
