@@ -133,9 +133,19 @@ jobs:
           cache: npm
       - name: Install the package workspace
         run: npm ci --ignore-scripts --no-audit --no-fund --workspace slatebox-mcp
-      # tools-against-app.integration.test.js loads the app and the engine, which this
-      # job does not install; maintainers run it (npm run test:mcp) with both installed,
-      # and the post-ship full suite runs it.
+      # The parity tests load the app's server code, which imports the engine; the app consumes
+      # the engine from a file checkout, so this links Slatebox/slateboxjs main (dist/ is
+      # committed) as node_modules/slateboxjs, the same as npm-publish-slatebox-mcp.yml.
+      - name: Check out the engine (slateboxjs)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: Slatebox/slateboxjs
+          path: .ci/slateboxjs
+          persist-credentials: false
+      - name: Link the engine
+        run: ln -sfn "$GITHUB_WORKSPACE/.ci/slateboxjs" node_modules/slateboxjs
+      # tools-against-app.integration.test.js needs the running app; maintainers run it
+      # (npm run test:mcp) with the app installed, and the post-ship full suite runs it.
       - name: MCP tests
         run: npm run test:mcp:unit
 
