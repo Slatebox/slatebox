@@ -13,6 +13,12 @@ release's highlights.
 
 ## [Unreleased]
 
+## [0.20.3] - 2026-12-04
+
+### Fixed
+
+- **learn:** learn.respond takes a multi-question check's sub-question id (stepId~q2) exactly as the compiler names it ([11f8c2c6](https://github.com/Slatebox/slatebox/commit/11f8c2c6ce406dae4bfcccf54ebf68b39216c3c9))
+
 ## [0.20.2] - 2026-12-04
 
 ### Added
@@ -534,7 +540,8 @@ First npm release of `slatebox-mcp`: read, add, update, delete, connect and arra
 authenticated Slatebox API (see 1.3.21 in the [app changelog](../../CHANGELOG.md)). It was published
 from history that predates the public repository, so it is not tagged here.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.20.2...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.20.3...HEAD
+[0.20.3]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.20.2...slatebox-mcp%400.20.3
 [0.20.2]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.20.1...slatebox-mcp%400.20.2
 [0.20.1]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.20.0...slatebox-mcp%400.20.1
 [0.20.0]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.19.0...slatebox-mcp%400.20.0
