@@ -13,9 +13,21 @@ release's highlights.
 
 ## [Unreleased]
 
+## [0.19.0] - 2026-12-04
+
 ### Highlights
 
+#### Highlights
+
 - **A short `describe`.** With no input, `describe` now answers with an index: every area (slates, comments, projects, courses and so on) with a one-line purpose and its method names and titles, the rules, the limits and the example scripts, about 18,500 characters (about 4,600 tokens) instead of about 37,700. `describe({ area: "slates" })` gives an area's methods with their full declarations, types and error codes; `q` (or `query`) finds methods by words, and `methods` names them, as before. Every detailed answer stays within 40,000 characters and names the methods that did not fit in `more`. The server's instance descriptor (canvas and board vocabularies) comes only with `include: ["instance"]` or `area: "instance"`. `slatebox describe --area AREA` does the same in the terminal.
+
+### Added
+
+- **mcp:** describe answers with a short index of areas; area, q or methods give full types ([6a5e450d](https://github.com/Slatebox/slatebox/commit/6a5e450dc3b88fdf75275f45b2805e4bcacd4483))
+
+### Fixed
+
+- **oauth:** /mcp?tools= has its own protected resource metadata naming that exact address ([06138162](https://github.com/Slatebox/slatebox/commit/0613816281e19e1c34eca3ed63f902f3d331808d))
 
 ## [0.18.0] - 2026-12-04
 
@@ -495,7 +507,8 @@ First npm release of `slatebox-mcp`: read, add, update, delete, connect and arra
 authenticated Slatebox API (see 1.3.21 in the [app changelog](../../CHANGELOG.md)). It was published
 from history that predates the public repository, so it is not tagged here.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.18.0...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.19.0...HEAD
+[0.19.0]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.18.0...slatebox-mcp%400.19.0
 [0.18.0]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.17.2...slatebox-mcp%400.18.0
 [0.17.2]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.17.1...slatebox-mcp%400.17.2
 [0.17.1]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.17.0...slatebox-mcp%400.17.1
