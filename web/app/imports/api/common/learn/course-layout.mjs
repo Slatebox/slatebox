@@ -5,7 +5,7 @@
 // A compiled note is the engine's add_nodes operation in one object (course-compile.mjs slateOperations turns a slate
 // into the operations the engine's own applier draws): { id, shape?, text?, x, y, width, height, style, media? }. Every
 // style key is one the engine's note contract takes (slateboxjs/operations NODE_STYLE_KEYS); every note is locked.
-import { workshopToSlate } from 'slateboxjs/workshops/model'
+import { quizStageBoard, workshopLayout, workshopToSlate } from 'slateboxjs/workshops/model'
 import { measureText } from '../infographics/components/text.mjs'
 
 // ---- stable ids ----------------------------------------------------------------------------------------------------
@@ -161,16 +161,20 @@ export function shift(items, dx, dy) {
 /** The most columns the engine on hand draws on one board (slateboxjs/workshops/model). */
 export const ENGINE_MAX_LANES = 5
 
-function drawnSize(model, style) {
+function drawnSize(model, style, layout) {
   const { behaviour: _rules, ...shape } = model
-  const drawn = workshopToSlate(shape, { native: true, origin: { x: 0, y: 0 }, style })
+  const drawn = workshopToSlate(shape, { native: true, origin: { x: 0, y: 0 }, style, ...(layout && { layout }) })
+  // rules never change a board's shape but one: a write rule's card drawn roomy (layout.writeCardHeight) grows its
+  // column by what it adds over a card's slot (measured here without the rulebook, so the compiler never needs it)
+  const writes = new Set((model.behaviour?.rules || []).filter((r) => r.kind === 'write' && r.on).map((r) => r.card))
+  const grow = layout?.writeCardHeight && (model.cards || []).some((c) => writes.has(c.id)) ? Math.max(0, layout.writeCardHeight - workshopLayout.height) : 0
   let w = 0, h = 0
   for (const node of drawn.nodes || []) {
     const o = node.options || {}
     w = Math.max(w, (o.xPos ?? o.x ?? 0) + (o.width || 0))
     h = Math.max(h, (o.yPos ?? o.y ?? 0) + (o.height || 0))
   }
-  return { width: Math.ceil(w), height: Math.ceil(h), notes: (drawn.nodes || []).length }
+  return { width: Math.ceil(w), height: Math.ceil(h + grow), notes: (drawn.nodes || []).length }
 }
 
 /**
@@ -182,21 +186,28 @@ function drawnSize(model, style) {
  * (E1's card to write in) is measured beside a second column and halved.
  * → { width, height, notes } in world units from the board's origin; notes: how many notes the engine draws for it.
  */
-export function boardFootprint(model, style) {
+export function boardFootprint(model, style, layout = null) {
   const lanes = model.lanes || []
+  const questions = model.quiz?.questions || []
+  if (questions.length > 1) {
+    // a check of several questions is shown one question at a time (check-taking.mjs checkStageView, on every course
+    // board): its footprint is its largest question's, and it draws as many notes as that one question does
+    const stages = questions.map((q) => boardFootprint(quizStageBoard(model, q.qid), style, layout))
+    return { width: Math.max(...stages.map((s) => s.width)), height: Math.max(...stages.map((s) => s.height)), notes: Math.max(...stages.map((s) => s.notes)) }
+  }
   if (lanes.length === 1) {
     // a one-column board (a card to write in, E1): measured beside a second column, less that column's pitch
-    const two = drawnSize({ ...model, lanes: [...lanes, { id: 'measure-only', label: 'Measure' }] }, style)
+    const two = drawnSize({ ...model, lanes: [...lanes, { id: 'measure-only', label: 'Measure' }] }, style, layout)
     const per = Math.round((two.notes - (model.cards || []).length) / 2)
     return { width: Math.ceil(two.width / 2), height: two.height, notes: two.notes - per }
   }
-  if (lanes.length <= ENGINE_MAX_LANES) return drawnSize(model, style)
+  if (lanes.length <= ENGINE_MAX_LANES) return drawnSize(model, style, layout)
   const kept = new Set(lanes.slice(0, ENGINE_MAX_LANES).map((lane) => lane.id))
   const trimmed = {
     ...model, lanes: lanes.filter((lane) => kept.has(lane.id)),
     ...(model.quiz && { quiz: { ...model.quiz, questions: model.quiz.questions.map((q) => ({ ...q, lanes: q.lanes.filter((id) => kept.has(id)) })) } }),
   }
-  const five = drawnSize(trimmed, style)
+  const five = drawnSize(trimmed, style, layout)
   const extra = lanes.length - ENGINE_MAX_LANES
   const pitch = five.width / ENGINE_MAX_LANES
   const perLane = Math.round((five.notes - (model.cards || []).length) / ENGINE_MAX_LANES)

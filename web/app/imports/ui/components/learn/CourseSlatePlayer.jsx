@@ -3,8 +3,10 @@
 // course bar (CourseBar), which stays fixed at the top and says where the learner is. The art is the slate's own
 // notes; every feedback piece is the slate's own smart component board, answered in answering mode as any board is
 // (useComponentTaking: the learner's chips and words are theirs alone, graded on the server, never saved on the slate).
-// A graded board brings the knowledge check strip every slate's check has (CheckBar), in the era's colors. Nothing
-// else is drawn: no React quiz widget, no step renderer, no fallback player.
+// A graded board brings the knowledge check strip every slate's check has (CheckBar), in the era's colors, docked
+// under the course bar: the camera frames that stop below it (topFor), so it never covers the board or its question.
+// The map's cards (the tour's ~map stop) and the finale's "Claim your badge" are notes on the slate that act when
+// pressed. Nothing else is drawn: no React quiz widget, no step renderer, no fallback player.
 //
 // Stop and resume (useCourseBar, course-resume.mjs): every settled stop and explore pause is saved on the server
 // (learn.courseStep), so the learner picks up on any device, guest or signed in; Close saves the place, then leaves.
@@ -19,7 +21,7 @@ import { checkStageView } from '../../../api/common/learn/check-taking.mjs'
 import { isMember } from '../../../api/common/account-kind.mjs'
 import { isGraded, revealChanges, writeRule } from '../../../api/common/learn/component-taking.mjs'
 import {
-  answerOfChange, askedStart, claimAction, claimNotes, componentGate, courseBoardSpecs, eraPalette, gatesOf, slateShareOf, stopComponent,
+  answerOfChange, askedStart, claimAction, claimNotes, componentGate, courseBoardSpecs, eraPalette, gatesOf, mapNotes, mapWords, slateShareOf, stopComponent,
 } from '../../../api/common/learn/course-play.mjs'
 import { mountPresentation } from '../presentations/liveDeckStack.mjs'
 import CourseBar from './CourseBar'
@@ -32,6 +34,9 @@ async function readCourseSlate(shareId) {
   const out = await Meteor.callAsync('presentations.stepSlate', { shareId })
   return { json: JSON.parse(out.slateJSON), boards: courseBoardSpecs(out.boards) }
 }
+
+/** The room the docked check strip takes under the course bar (px), until it has been measured. */
+const STRIP_ROOM = 72
 
 /** The learner's own words in a reflection's card, so a returning learner sees what they wrote. */
 const writtenOf = (spec, saved) => {
@@ -57,7 +62,12 @@ export default function CourseSlatePlayer({ state, asked = null, onClose, onEarn
   progressRef.current = progress
   // the finale's "Claim your badge" note acts (claimAction): the certificate opens, or the learner hears what is left
   const claims = useRef(new Set())
+  // the map's cards: each note of a card, by note id, with the stop it goes to (course-play.mjs mapNotes)
+  const maps = useRef(new Map())
   const [claimSaid, setClaimSaid] = useState(null)
+  // the docked check strip's height: the camera frames a graded stop below it
+  const stripRef = useRef(STRIP_ROOM)
+  const [stripHeight, setStripHeight] = useState(0)
   const [gates, setGates] = useState(() => gatesOf(tour, state.components))
   const gatesRef = useRef(gates)
   gatesRef.current = gates
@@ -143,7 +153,12 @@ export default function CourseSlatePlayer({ state, asked = null, onClose, onEarn
       const saved = state.components || {}
       const own = boards.map((b) => {
         const written = writtenOf(b, saved[b.id])
-        return written ? { ...b, written } : b
+        // a check is shown one question at a time everywhere on the slate (its plate is sized for one), not only at its stop
+        let shown = null
+        if (b.model?.quiz?.questions?.length) {
+          try { shown = checkStageView(b.model, { placements: saved[b.id]?.placements || [], perQuestion: saved[b.id]?.perQuestion || null }) } catch { shown = null }
+        }
+        return { ...b, ...(written && { written }), ...(shown && { shown }) }
       })
       for (const b of own) specs.current.set(b.id, b)
       boardsOf.current.set(json, own)
@@ -154,6 +169,7 @@ export default function CourseSlatePlayer({ state, asked = null, onClose, onEarn
         import('slateboxjs/workshops/model'), import('slateboxjs/workshops/behaviour'), import('../../../api/common/learn/course-layout.mjs'),
       ])
       claims.current = claimNotes(tour, layout.noteId)
+      maps.current = mapNotes(tour)
       const first = tour.steps[courseRef.current.index]?.slate || rootKey
       const slateJSON = await loadSlate(first)
       if (!alive) return
@@ -170,6 +186,12 @@ export default function CourseSlatePlayer({ state, asked = null, onClose, onEarn
           onAnswer: (id, next, change) => onAnswer(id, next, change),
           onExplore: ({ view }) => courseRef.current.explore(view),
           paletteOf: (step) => eraPalette(script, step),
+          // a graded stop (a check, an era check) brings the docked strip: the stop is framed under it
+          topFor: (step) => {
+            const id = step?.gate?.component
+            const board = id ? specs.current.get(id)?.model : null
+            return (board ? isGraded(board) : step?.gate?.need === 'passed') ? stripRef.current + 8 : 0
+          },
         },
       })
       if (!alive) { ctl.destroy(); return }
@@ -206,6 +228,16 @@ export default function CourseSlatePlayer({ state, asked = null, onClose, onEarn
   const markClaims = useCallback(() => {
     const host = hostRef.current
     if (!host) return
+    for (const [id, entry] of maps.current) {
+      for (const g of host.querySelectorAll(`g[data-node-id="${id}"]`)) {
+        g.setAttribute('tabindex', entry.first ? '0' : '-1')
+        if (g.getAttribute('role') === 'link') continue
+        g.setAttribute('role', 'link')
+        g.setAttribute('aria-label', mapWords(tour, entry.to).label)
+        g.setAttribute('data-course-map', entry.to)
+        g.style.cursor = 'pointer'
+      }
+    }
     for (const id of claims.current) {
       for (const g of host.querySelectorAll(`g[data-node-id="${id}"]`)) {
         // the engine's own focus order may have taken the note out of the tab order: it is a control, so it goes back in
@@ -226,13 +258,28 @@ export default function CourseSlatePlayer({ state, asked = null, onClose, onEarn
     }
     setClaimSaid(action)
   }, [])
+  // A map card pressed: the stop it names, when the learner has reached it (the course bar's own rule); else they hear
+  // how to get there.
+  const goMap = useCallback((to) => {
+    const i = tour.steps.findIndex((s) => s.id === to)
+    if (i < 0) return
+    if (i === courseRef.current.index) return
+    if (courseRef.current.go(i)) { setClaimSaid(null); return }
+    setClaimSaid({ say: mapWords(tour, to).locked })
+  }, [tour])
   useEffect(() => {
     const host = hostRef.current
     if (!host) return undefined
     let down = null
     const claimOf = (target) => {
       const g = target?.closest?.('g[data-node-id]')
-      return g && claims.current.has(g.getAttribute('data-node-id')) ? g : null
+      const id = g?.getAttribute('data-node-id')
+      return g && (claims.current.has(id) || maps.current.has(id)) ? g : null
+    }
+    const act = (g) => {
+      const id = g.getAttribute('data-node-id')
+      if (maps.current.has(id)) goMap(maps.current.get(id).to)
+      else claim()
     }
     const onDown = (event) => {
       const g = claimOf(event.target)
@@ -244,12 +291,16 @@ export default function CourseSlatePlayer({ state, asked = null, onClose, onEarn
       down = null
       if (!was || was.id !== event.pointerId || !claimOf(event.target)) return
       if (Math.hypot(event.clientX - was.x, event.clientY - was.y) > 8) return
-      claim()
+      const g = claimOf(event.target)
+      act(g)
+      // a press is not a keyboard visit: the note gives up the focus it took, so no focus ring stays on it
+      g.blur?.()
     }
     const onKey = (event) => {
-      if (event.key !== 'Enter' || !claimOf(event.target)) return
+      const g = event.key === 'Enter' ? claimOf(event.target) : null
+      if (!g) return
       event.preventDefault()
-      claim()
+      act(g)
     }
     host.addEventListener('pointerdown', onDown, true)
     host.addEventListener('pointerup', onUp, true)
@@ -259,7 +310,7 @@ export default function CourseSlatePlayer({ state, asked = null, onClose, onEarn
       host.removeEventListener('pointerup', onUp, true)
       host.removeEventListener('keydown', onKey, true)
     }
-  }, [markClaims, claim])
+  }, [markClaims, claim, goMap])
 
   // The stop's board shows this learner's own view: their chips, ringed once graded, the class's counts once allowed.
   const version = taking.check?.version
@@ -283,18 +334,25 @@ export default function CourseSlatePlayer({ state, asked = null, onClose, onEarn
 
   const palette = eraPalette(script, stop)
   const strip = Boolean(spec?.model && isGraded(spec.model) && taking.taking)
+  const onStripHeight = useCallback((h) => {
+    // kept for the next graded stop's framing; the stop on screen is not moved under the learner (a longer sentence
+    // grows the strip down into the stop's own margin)
+    const next = Math.max(STRIP_ROOM, Math.round(Number(h) || 0))
+    setStripHeight(next)
+    stripRef.current = next
+  }, [])
   return (
     <Box data-course-slate={rootKey || ''} data-course-mode="learn" sx={{ position: 'fixed', inset: 0, bgcolor: palette.bg, overflow: 'hidden' }}>
       <div ref={hostRef} data-course-stage="" style={{ position: 'absolute', inset: 0, overflow: 'clip' }} />
       <CourseBar bar={course.bar} type={script.type} onGo={course.go} onClose={course.close} onHeight={setBarHeight} />
-      {strip && <CheckBar check={taking} top={barHeight + 12} palette={palette} />}
+      {strip && <CheckBar check={taking} top={Math.max(0, barHeight - 10)} palette={palette} docked onHeight={onStripHeight} />}
       {!strip && taking.said && (
         <Box role="status" data-course-said="" sx={{ position: 'absolute', top: barHeight + 12, left: 12, zIndex: 6, px: 1.5, py: 0.75, borderRadius: 1.5, fontSize: 14, bgcolor: palette.bg2, color: palette.ink, border: `1px solid ${palette.accent}` }}>
           {taking.said}
         </Box>
       )}
       {claimSaid && (
-        <Box role="status" data-course-claim-said="" sx={{ position: 'absolute', top: barHeight + 12, left: '50%', transform: 'translateX(-50%)', zIndex: 6, display: 'flex', alignItems: 'center', gap: 1.5, maxWidth: 'calc(100% - 24px)', px: 2, py: 1, borderRadius: 1.5, fontSize: 15, bgcolor: palette.bg2, color: palette.ink, border: `1px solid ${palette.accent}` }}>
+        <Box role="status" data-course-claim-said="" sx={{ position: 'absolute', top: barHeight + (strip ? stripHeight : 0) + 12, left: '50%', transform: 'translateX(-50%)', zIndex: 6, display: 'flex', alignItems: 'center', gap: 1.5, maxWidth: 'calc(100% - 24px)', px: 2, py: 1, borderRadius: 1.5, fontSize: 15, bgcolor: palette.bg2, color: palette.ink, border: `1px solid ${palette.accent}` }}>
           <span>{claimSaid.say}</span>
           {claimSaid.signup && <Button href="/signup" size="small" variant="contained" disableElevation sx={{ textTransform: 'none', bgcolor: palette.accent, color: palette.bg, flexShrink: 0, '&:hover': { bgcolor: palette.accent } }}>Make a free account</Button>}
         </Box>

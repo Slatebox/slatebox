@@ -242,11 +242,12 @@ test('drawn: fixed at the top, the mono-caps breadcrumb with the era and stop in
 
 test('drawn: reached segments are buttons, the rest are not (no dead controls); the current one is marked', () => {
   const i = at('x-alexnet')
-  const html = render({ bar: courseBarModel({ title: TITLE, eras: ERAS, tour, index: 3, reached: i }) })
+  const poll = at('q-start-poll')
+  const html = render({ bar: courseBarModel({ title: TITLE, eras: ERAS, tour, index: poll, reached: i }) })
   const buttons = html.match(/<button[^>]*data-bar-segment="[^"]+"/g) || []
   assert.equal(buttons.length, i, 'every reached stop but the current one')
   assert.doesNotMatch(html, /<button[^>]*data-bar-segment="x-gans"/)
-  assert.match(html, new RegExp(`<span[^>]*aria-current="step"[^>]*aria-label="Step 4 of ${tour.steps.length}: Poll, [^"]*"[^>]*data-bar-segment="q-start-poll"[^>]*data-state="current"`))
+  assert.match(html, new RegExp(`<span[^>]*aria-current="step"[^>]*aria-label="Step ${poll + 1} of ${tour.steps.length}: Poll, [^"]*"[^>]*data-bar-segment="q-start-poll"[^>]*data-state="current"`))
   assert.match(html, /<span class="[^"]*" aria-hidden="true" data-bar-segment="x-gans" data-state="upcoming" data-era="era-1"><\/span>/)
   const none = render({ bar: courseBarModel({ title: TITLE, eras: ERAS, tour }) })
   assert.doesNotMatch(none, /data-bar-progress/, 'no percent until the server sends one')

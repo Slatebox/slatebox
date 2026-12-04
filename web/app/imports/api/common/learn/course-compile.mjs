@@ -14,6 +14,10 @@
 //     era's palette (appearance.palette: its columns, headers, counters, cards and chrome, every word at 4.5:1).
 //   - the exercise card, and the finale: badge art, an effect target and the certificate-claim note.
 //
+// The course opens on two stops of its own before the opening chapter: the cover ('~overview': the course's title in
+// large type, its kicker and a strip of each era's art) and the map ('~map': a card per era, or per moment when the
+// course has one era, each a note the learner presses to go there once they have reached it).
+//
 // Too big for one engine instance (COURSE_BUDGET)? The course is split per era: an overview slate keeps the opening
 // and closing and gets a door note per era; each era becomes its own slate (up: the overview) and the tour drills in
 // and out through its door (via: 'drill').
@@ -24,8 +28,8 @@
 //            stepId, kind (catalog kind), role, scope, origin, model (an engine Workshop: never an answer), style,
 //            footprint, callout, prompt, plate, reveal?, need }]
 //   tour     a version 5 deck: { version: 5, decor: [], steps: [{ id (stable resume key: the script step id, or
-//            '<stepId>~frame', '<eraId>~door', '~overview'), slate, era, kind, title, kicker, box, lit, camera, via,
-//            drill?, deep?, explore?, gate?, effect?, pathStepId? }] }
+//            '<stepId>~frame', '<eraId>~door', '~overview', '~map'), slate, era, kind, title, kicker, box, lit, camera,
+//            via, drill?, deep?, explore?, gate?, effect?, pathStepId?, map?: [{ to (a stop id), notes: [note ids] }] }] }
 //   keys     server only (keys.mjs): { [slateKey]: { [boardId]: { [keyRef]: QuizKeyEntry } } }
 //   releases server only: what a learner is given once they answer: { [boardId]: { reveal?, explain?: { [qid]: text } } }
 //   stats    { slates: [{ key, notes, boardNotes, drawn, boards, steps, artBytes, bytes }], split, over: [] }
@@ -36,7 +40,7 @@ import { buildQuizBoard, keyRefFor } from './quiz.mjs'
 import { DEFAULT_TYPE, ERA_PALETTES, questionChoices, sceneTokens, validateScript, ARTIFACT_WORDS } from './course-script.mjs'
 import {
   BOARD_TITLE_ROOM, artNote, backdrop, boardFootprint, boardScope, boxOf, fingerprint, gradient, gridColumns, noteId, paintOrder, panel, placeGrid, shift,
-  textHeight, unionBox, videoNote, words,
+  LINE_HEIGHT as LINE, textHeight, unionBox, videoNote, words,
 } from './course-layout.mjs'
 
 export const COMPILE_VERSION = 1
@@ -61,9 +65,14 @@ export const STATION_KINDS = Object.freeze({
 const SET = Object.freeze({ by: 'Slatebox course compiler', at: '2026-12-03T00:00:00.000Z', via: 'preset' })
 const ROOM_W = 1800
 const CELL_GAP = { x: 320, y: 280 }
-const FRAME_PAD = 260
-const FRAME_TOP = 420
+// Every era's backdrop reaches well past what it holds: a stop framed at the edge of an era (its finale, its last
+// station) never shows the slate's bare ground beside or under it, and the era's label sits clear of the course bar.
+const FRAME_PAD = 640
+const FRAME_TOP = 620
+const LABEL_Y = FRAME_TOP - 320
 const SECTION_GAP = 900
+/** The narrowest a station standing on its own (an era check) is: wide enough for its callout and its question. */
+const STATION_MIN = 1200
 const text = (value) => (typeof value === 'string' ? value.trim() : '')
 const indexIn = (choices, answer) => (typeof answer === 'number' ? answer : choices.findIndex((c) => text(c).toLowerCase() === text(answer).toLowerCase()))
 const slugKey = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 48) || 'slate'
@@ -81,8 +90,13 @@ function looks(p, T) {
 
 /** The host style a station's board is attached with: the era's faces (its colors come from appearance.palette). */
 export function boardStyle(p, T) {
-  return { fontFamily: T.text, fontSize: 20, laneFontSize: 20, captionFontSize: 16, cornerRadius: 14 }
+  // laneNames 'wrap': a long column name ("How computers use language") takes two lines at the lane size, never shrinks
+  return { fontFamily: T.text, fontSize: 20, laneFontSize: 20, captionFontSize: 16, cornerRadius: 14, laneNames: 'wrap' }
 }
+
+/** The geometry a station's board is drawn at: a reflection gets a roomy column and card to write in. */
+export const REFLECT_LAYOUT = Object.freeze({ laneWidth: 760, writeCardHeight: 240 })
+const boardLayout = (kind) => (kind === 'reflect' ? REFLECT_LAYOUT : null)
 
 /**
  * A board on a course slate takes its era's palette (the engine's appearance.palette: columns, headers, counters, cards
@@ -96,12 +110,15 @@ const themed = (model, p) => ({ ...model, appearance: { ...(model.appearance || 
 
 const rule = (id, kind, fields) => ({ id, kind, on: true, severity: 'warn', set: { ...SET }, ...fields })
 const choiceLanes = (tray, labels) => [{ id: 'tray', label: tray }, ...labels.map((label, i) => ({ id: 'c' + (i + 1), label }))]
-function oneQuestion({ title, tray, labels, chips, prompt, mode, rules }) {
+function oneQuestion({ title, tray, labels, chips, mode, rules }) {
   const lanes = choiceLanes(tray, labels)
+  // The station's heading (a note on the slate, joined to its callout) asks the question in large type; the board shows
+  // one question at a time with that question as its title (quizStageBoard), so a one-question board's question is what
+  // to do ("Drag your vote into a column"): the question is said once, never twice in a row.
   return {
     version: 1, title, lanes,
     cards: chips.map((chip) => ({ ...chip, laneId: 'tray' })),
-    quiz: { mode, tray: 'tray', questions: [{ qid: 'q1', prompt, lanes: lanes.slice(1).map((l) => l.id), cards: chips.map((c) => c.id) }] },
+    quiz: { mode, tray: 'tray', questions: [{ qid: 'q1', prompt: title, lanes: lanes.slice(1).map((l) => l.id), cards: chips.map((c) => c.id) }] },
     behaviour: { version: 1, rev: 0, rules },
   }
 }
@@ -260,8 +277,12 @@ function chapterCell(step, era, ctx, { width = 1500, scale = 1 } = {}) {
   c.nodes.push(words(id('kicker'), 0, y, inner, kh, kicker, L.kicker(s(30), p.accent)))
   y += kh + s(24)
   const title = text(step.headline) || step.title
-  const th = textHeight(title, L.display(s(150)), inner)
-  c.nodes.push(words(id('title'), 0, y, inner, th, title, L.display(s(150))))
+  // on one line when it fits down to 110 (its note is then as tall as the line it holds), else on two at 150
+  let size = s(150)
+  while (size > s(110) && textHeight(title, L.display(size), inner) > size * LINE * 1.2) size -= Math.max(1, s(10))
+  if (textHeight(title, L.display(size), inner) > size * LINE * 1.2) size = s(150)
+  const th = textHeight(title, L.display(size), inner)
+  c.nodes.push(words(id('title'), 0, y, inner, th, title, L.display(size)))
   y += th + s(30)
   if (text(step.body)) {
     const bh = textHeight(step.body, L.body(s(40), p.muted), inner)
@@ -328,7 +349,8 @@ function stationCell(step, era, ctx, minWidth) {
   const built = stationBoard(step, { checks: ctx.checks, revealNote })
   built.model = themed(built.model, p)
   const style = boardStyle(p, T)
-  const footprint = boardFootprint(built.model, style)
+  const layout = boardLayout(step.kind)
+  const footprint = boardFootprint(built.model, style, layout)
   const width = Math.max(minWidth, footprint.width + 120)
   const prompt = step.kind === 'eraCheck' ? eraCheckPrompt(ctx.checks.get(step.pathStepId)) : text(step.prompt || step.question?.prompt) || step.title
   const promptW = width - 400 - 56
@@ -354,7 +376,7 @@ function stationCell(step, era, ctx, minWidth) {
     })
   }
   c.boards.push({
-    id: boardId, stepId: step.id, kind: spec.kind, ...(spec.role && { role: spec.role }), scope: boardScope(step.id), origin, model: built.model, style,
+    id: boardId, stepId: step.id, kind: spec.kind, ...(spec.role && { role: spec.role }), scope: boardScope(step.id), origin, model: built.model, style, ...(layout && { layout }),
     footprint: { width: footprint.width, height: footprint.height }, notes: footprint.notes, callout: id('callout'), prompt: id('prompt'), plate: id('plate'),
     ...(revealNote && { reveal: { note: revealNote, look: { fill: p.bg, color: p.ink, edge: p.accent2, family: T.text, size: 26 } } }), need: spec.need,
     ...(step.interactionId && { interactionId: step.interactionId }), ...(step.kind === 'eraCheck' && { pathStepId: step.pathStepId }),
@@ -551,28 +573,54 @@ function looseCell(step, era, ctx) {
  * Where an era's backdrop may be cut so each tile wholly holds what sits on it: a strip for the chapter column and one
  * per grid column, split at the gutters (the middle of each gap), each strip cut across between its rows.
  */
-function frameStrips({ lead, grid, width, height }) {
+function frameStrips({ lead, grid, width, height, top = FRAME_TOP }) {
   const strips = []
   let x0 = 0
+  // the margins above and below what an era holds are tiles of their own, so a tall cell never shares its tile's height
+  // with them (a tile is at most TILE tall, and a cell is never cut across)
+  const edges = [top - 40, height - FRAME_PAD + 40]
   if (lead) {
     const x1 = grid ? FRAME_PAD + lead.width + CELL_GAP.x / 2 : width
-    strips.push({ x0, x1, cuts: [FRAME_TOP + lead.height + CELL_GAP.y / 2] })
+    strips.push({ x0, x1, cuts: [...edges, top + lead.height + CELL_GAP.y / 2] })
     x0 = x1
   }
   if (grid) {
     grid.colX.forEach((cx, c) => {
       const x1 = c === grid.colX.length - 1 ? width : cx + grid.colW[c] + CELL_GAP.x / 2
-      strips.push({ x0, x1, cuts: grid.rowY.slice(0, -1).map((ry, r) => ry + grid.rowH[r] + CELL_GAP.y / 2) })
+      strips.push({ x0, x1, cuts: [...edges, ...grid.rowY.slice(0, -1).map((ry, r) => ry + grid.rowH[r] + CELL_GAP.y / 2)] })
       x0 = x1
     })
   }
-  return strips.length ? strips : [{ x0: 0, x1: width, cuts: [] }]
+  return strips.length ? strips : [{ x0: 0, x1: width, cuts: edges }]
 }
 /** The era's label sits inside the first strip, so no tile is crossed by it. */
 const labelWidth = (leadWidth, grid) => Math.max(600, (leadWidth || grid?.colW?.[0] || 1200) - 40)
 
 
-function layoutSection(section, ctx) {
+/** The widest the banner's own tile is (a tile is at most TILE across): the banner's words sit wholly on it. */
+const BANNER_TILE = 4760
+
+/**
+ * An era's banner: its span and its title in type large enough to read when the era is framed whole (its frame stop
+ * shows every room at once). It sits on a row of backdrop tiles of its own across the era's top, so it is never cut by
+ * the tiles below, which follow the era's columns. → { nodes, height } (the banner row's height, from the era's top).
+ */
+function eraBanner(id, era, ctx, width) {
+  const p = era.palette, L = looks(p, ctx.T)
+  const room = Math.min(width, BANNER_TILE) - FRAME_PAD - 80
+  const nodes = []
+  let y = LABEL_Y
+  if (era.span && era.span !== era.title) {
+    nodes.push(words(noteId(id, 'banner-span'), FRAME_PAD, y, room, 170, era.span, { ...L.kicker(130, p.accent), tracking: 0.14 }))
+    y += 210
+  }
+  let size = 320
+  while (size > 220 && textHeight(era.title, L.display(size, p.ink, 600), room) > size * LINE * 1.2) size -= 10
+  const th = textHeight(era.title, L.display(size, p.ink, 600), room)
+  nodes.push(words(noteId(id, 'banner-title'), FRAME_PAD, y, room, th, era.title, L.display(size, p.ink, 600)))
+  return { nodes, height: y + th + 160 }
+}
+function layoutSection(section, ctx, { banner = false } = {}) {
   const era = section.era, p = era.palette, T = ctx.T
   const steps = section.steps
   const lead = steps[0].kind === 'chapter' ? steps[0] : null
@@ -597,7 +645,7 @@ function layoutSection(section, ctx) {
   }
   const answers = []
   const cells = order.map((o) => {
-    const c = o.room ? roomCell(o.room, era, ctx) : o.station ? stationCell(o.station, era, ctx, 1500)
+    const c = o.room ? roomCell(o.room, era, ctx) : o.station ? stationCell(o.station, era, ctx, STATION_MIN)
       : o.loose ? looseCell(o.loose, era, ctx) : o.chapter ? chapterCell(o.chapter, era, ctx, { width: ROOM_W, scale: 0.6 })
         : o.exercise ? exerciseCell(o.exercise, era, ctx) : finaleCell(o.finale, era, ctx)
     if (c.answers) answers.push(...[].concat(c.answers))
@@ -605,7 +653,10 @@ function layoutSection(section, ctx) {
   })
   const out = cell()
   let x = FRAME_PAD
-  const top = FRAME_TOP
+  // an era the tour frames whole (every era after the first) carries its banner across its top, above what it holds
+  const across = FRAME_PAD * 2 + (lead ? 1500 + CELL_GAP.x : 0) + (cells.length ? placeGrid(cells, { x: 0, y: 0, cols: gridColumns(cells.length), gapX: CELL_GAP.x, gapY: CELL_GAP.y }).width : 0)
+  const head = banner ? eraBanner(steps[0].id, era, ctx, across) : null
+  const top = head ? head.height + FRAME_TOP - LABEL_Y : FRAME_TOP
   let leadH = 0, leadW = 0
   if (lead) {
     const ch = moveCell(chapterCell(lead, era, ctx), x, top)
@@ -623,10 +674,21 @@ function layoutSection(section, ctx) {
   const frameId = noteId(steps[0].id, 'frame')
   const label = era.span && era.span !== era.title ? `${era.span} · ${era.title}` : era.title
   // a section a chapter opens is labelled by it; any other carries the era's name across its top
-  out.nodes.unshift(
-    ...backdrop(frameId, 0, 0, width, height, p.bg, p.bg2, frameStrips({ lead: lead && { width: leadW, height: leadH }, grid, width, height })),
-    ...(lead ? [] : [words(noteId(steps[0].id, 'frame-label'), FRAME_PAD, 150, labelWidth(0, grid), 90, label, { family: T.mono, size: 64, color: p.accent, tracking: 0.16, upper: true })]),
-  )
+  const strips = frameStrips({ lead: lead && { width: leadW, height: leadH }, grid, width, height, top })
+  if (head) {
+    // the banner's row of tiles (its own x cuts: the first tile holds the banner), then the era's tiles under it
+    const below = backdrop(frameId, 0, head.height, width, height - head.height, p.bg, p.bg2,
+      strips.map((st) => ({ ...st, cuts: st.cuts.map((c) => c - head.height).filter((c) => c > 0) })))
+    const cut = Math.min(width, BANNER_TILE)
+    const row = backdrop('banner', 0, 0, width, head.height + 4, p.bg, p.bg2, [{ x0: 0, x1: cut, cuts: [] }, ...(cut < width ? [{ x0: cut, x1: width, cuts: [] }] : [])])
+      .map((t, i) => ({ ...t, id: `${frameId}-${below.length + i + 1}` }))
+    out.nodes.unshift(...below, ...row, ...head.nodes)
+  } else {
+    out.nodes.unshift(
+      ...backdrop(frameId, 0, 0, width, height, p.bg, p.bg2, strips),
+      ...(lead ? [] : [words(noteId(steps[0].id, 'frame-label'), FRAME_PAD, LABEL_Y, labelWidth(0, grid), 90, label, { family: T.mono, size: 64, color: p.accent, tracking: 0.16, upper: true })]),
+    )
+  }
   out.width = width; out.height = height
   out.answers = answers
   out.frame = { era: era.id, box: { x: 0, y: 0, width, height }, note: frameId }
@@ -655,12 +717,149 @@ function doorsSection(doors, era, ctx) {
   const width = grid.width + 2 * FRAME_PAD, height = FRAME_TOP + grid.height + FRAME_PAD
   out.nodes.unshift(
     ...backdrop('eras__frame', 0, 0, width, height, p.bg, p.bg2, frameStrips({ grid, width, height })),
-    words('eras__frame-label', FRAME_PAD, 150, labelWidth(0, grid), 90, 'The eras · zoom in', { family: T.mono, size: 64, color: p.accent, tracking: 0.16, upper: true }),
+    words('eras__frame-label', FRAME_PAD, LABEL_Y, labelWidth(0, grid), 90, 'The eras · zoom in', { family: T.mono, size: 64, color: p.accent, tracking: 0.16, upper: true }),
   )
   out.width = width; out.height = height
   out.frame = { era: 'eras', box: { x: 0, y: 0, width, height }, note: 'eras__frame' }
   out.answers = []
   return out
+}
+
+// ---- the cover and the map: the two stops the course opens on ----------------------------------------------------
+
+/**
+ * What the cover's art strip and the map show: each era that holds moments (its span, title, chapter scene, palette and
+ * how many moments it has), or, for a course of one such era, each of its moments. `to` is filled in once the tour is
+ * made: the first stop of that era (its frame or door), or the moment's own stop.
+ */
+function mapEntries(runs) {
+  const eras = []
+  for (const run of runs) {
+    const moments = run.steps.filter((s) => s.kind === 'exhibit')
+    if (!moments.length) continue
+    let e = eras.find((x) => x.era.id === run.era.id)
+    if (!e) { e = { era: run.era, chapter: null, moments: [], checks: 0 }; eras.push(e) }
+    e.chapter ||= run.steps.find((s) => s.kind === 'chapter') || null
+    e.moments.push(...moments)
+    e.checks += run.steps.filter((s) => s.kind === 'eraCheck').length
+  }
+  if (eras.length >= 2) {
+    return eras.map((e) => ({
+      key: e.era.id, kind: 'era', era: e.era.id, palette: e.era.palette, kicker: e.era.span || '', title: e.era.title,
+      scene: e.chapter?.hero?.scene || e.moments.find((m) => m.hero?.scene)?.hero?.scene || null,
+      foot: `${e.moments.length} ${e.moments.length === 1 ? 'moment' : 'moments'}${e.checks ? ` · ${e.checks === 1 ? 'a check' : `${e.checks} checks`}` : ''}`,
+    }))
+  }
+  const one = eras[0]
+  if (!one) return []
+  return one.moments.slice(0, 6).map((m, i) => ({
+    key: m.id, kind: 'moment', era: one.era.id, palette: one.era.palette, kicker: `${i + 1} of ${Math.min(6, one.moments.length)}`, title: text(m.title) || m.id,
+    scene: m.hero?.scene || one.chapter?.hero?.scene || null, foot: text(m.when) || '', step: m.id,
+  }))
+}
+
+/** A section of the course's own (the cover, the map): its cells on the era's backdrop, framed as an era is. */
+function ownSection(id, era, ctx, draw) {
+  const p = era.palette, out = cell()
+  const inner = draw(out, p, looks(p, ctx.T))
+  // wide enough for a wide screen framing it whole (a tall map is framed by its height): the ground never runs out
+  const padX = Math.max(FRAME_PAD, Math.ceil(((FRAME_TOP + inner.height + FRAME_PAD) * 2 - inner.width) / 2))
+  shift(out.nodes, padX, FRAME_TOP)
+  for (const stop of out.stops.values()) stop.box = { ...stop.box, x: stop.box.x + padX, y: stop.box.y + FRAME_TOP }
+  const width = inner.width + 2 * padX, height = FRAME_TOP + inner.height + FRAME_PAD
+  // tiled as an era is: the margins are tiles of their own, so what the section holds sits wholly on one tile
+  const edges = [FRAME_TOP - 40, height - FRAME_PAD + 40]
+  const strips = [{ x0: 0, x1: padX - 40, cuts: edges }, { x0: padX - 40, x1: padX + inner.width + 40, cuts: edges }, { x0: padX + inner.width + 40, x1: width, cuts: edges }]
+  out.nodes.unshift(...backdrop(`${id}__frame`, 0, 0, width, height, p.bg, p.bg2, strips))
+  out.width = width; out.height = height
+  out.frame = { era: id, box: { x: 0, y: 0, width, height }, note: `${id}__frame` }
+  out.answers = []
+  return out
+}
+
+/** The cover: the course's kicker, its title in large type and a strip of art, one panel per era (or moment). */
+function coverSection(script, era, runs, entries, ctx) {
+  return ownSection('cover', era, ctx, (out, p, L) => {
+    const W = 3000
+    const opening = runs[0]?.steps.find((s) => s.kind === 'chapter') || null
+    const kicker = text(opening?.kicker) || 'A Slatebox course'
+    let y = 0
+    out.nodes.push(words('cover__kicker', 0, y, W, 70, kicker, L.kicker(56, p.accent)))
+    y += 110
+    const title = text(script.title) || opening?.title || 'Course'
+    // the title as large as it goes on one line (250 down to 170), else on two lines at 190
+    let size = 250
+    while (size > 170 && textHeight(title, L.display(size, p.ink, 600), W) > size * LINE * 1.2) size -= 10
+    if (textHeight(title, L.display(size, p.ink, 600), W) > size * LINE * 1.2) size = 190
+    const tLook = L.display(size, p.ink, 600)
+    const th = textHeight(title, tLook, W)
+    out.nodes.push(words('cover__title', 0, y, W, th, title, tLook))
+    y += th + 90
+    const tiles = entries.length ? entries : [{ key: 'opening', palette: p, kicker: '', title: '', scene: opening?.hero?.scene || null }]
+    const gap = 60, n = tiles.length
+    const tw = (W - gap * (n - 1)) / n, tH = Math.round(Math.min(560, tw * (n > 3 ? 0.62 : 0.5)))
+    tiles.forEach((t, i) => {
+      const q = t.palette || p, x = i * (tw + gap)
+      const scene = t.scene && art(t.scene, sceneTokens(q))
+      if (scene) out.nodes.push(artNote(noteId(t.key, 'cover-art'), x, y, tw, tH, scene, q.bg2))
+      else out.nodes.push(panel(noteId(t.key, 'cover-art'), x, y, tw, tH, { fill: q.bg2, gradient: gradient(q.bg2, q.bg, 135) }))
+      // under each panel: its span in the era's accent, then its title in the era's ink
+      if (t.kicker) out.nodes.push(words(noteId(t.key, 'cover-label'), x, y + tH + 28, tw, 46, t.kicker, { ...L.kicker(n > 3 ? 30 : 36, q.accent), tracking: 0.12 }))
+      if (t.title) out.nodes.push(words(noteId(t.key, 'cover-name'), x, y + tH + 84, tw, 64, t.title, L.display(n > 3 ? 40 : 50, q.ink, 600)))
+    })
+    y += tH + (tiles.some((t) => t.kicker || t.title) ? 170 : 0)
+    out.stops.set('~overview', { box: { x: 0, y: 0, width: W, height: y } })
+    return { width: W, height: y }
+  })
+}
+
+/** The map: a card per entry (an era, or a moment), each a set of notes the learner presses to go there. */
+function mapSection(era, entries, ctx) {
+  const notes = []
+  const cellOut = ownSection('map', era, ctx, (out, p, L) => {
+    const T = ctx.T, n = entries.length
+    const cols = n <= 3 ? n : n === 4 ? 2 : 3
+    const CW = 1000, gap = 120
+    const W = cols * CW + (cols - 1) * gap
+    let y = 0
+    out.nodes.push(words('map__kicker', 0, y, W, 66, 'The map', L.kicker(52, p.accent)))
+    y += 96
+    const moments = entries.every((e) => e.kind === 'moment')
+    const head = moments ? 'What you will walk through' : 'Where this course goes'
+    out.nodes.push(words('map__title', 0, y, W, 150, head, L.display(120, p.ink, 600)))
+    y += 170
+    const hint = 'Press an era you have reached to go straight back to it.'
+    out.nodes.push(words('map__hint', 0, y, W, 64, moments ? 'Press a moment you have reached to go straight back to it.' : hint, L.body(48, p.muted)))
+    y += 120
+    const artH = 460
+    const titleLook = (q) => L.display(n > 3 ? 80 : 92, q.ink, 600)
+    const titleH = Math.max(...entries.map((e) => textHeight(e.title, titleLook(e.palette || p), CW - 80)))
+    const footH = entries.some((e) => e.foot) ? 24 + 50 : 0
+    const CH = 40 + artH + 36 + 56 + 16 + titleH + footH + 40
+    entries.forEach((e, i) => {
+      const q = e.palette || p
+      const x = (i % cols) * (CW + gap), cy = y + Math.floor(i / cols) * (CH + gap)
+      const id = (part) => noteId(e.key, 'map-' + part)
+      const own = []
+      const put = (note) => { out.nodes.push(note); own.push(note.id) }
+      put(panel(id('card'), x, cy, CW, CH, { fill: q.bg, gradient: gradient(q.bg, q.bg2, 30), edge: q.accent, edgeWidth: 4 }))
+      const scene = e.scene && art(e.scene, sceneTokens(q))
+      if (scene) put(artNote(id('art'), x + 40, cy + 40, CW - 80, artH, scene, q.bg2))
+      let ty = cy + 40 + artH + 36
+      if (e.kicker) put(words(id('kicker'), x + 40, ty, CW - 80, 56, e.kicker, L.kicker(44, q.accent)))
+      ty += 56 + 16
+      put(words(id('title'), x + 40, ty, CW - 80, titleH, e.title, titleLook(q)))
+      ty += titleH + 24
+      if (e.foot) put(words(id('foot'), x + 40, ty, CW - 80, 50, e.foot, { family: T.mono, size: 36, color: q.muted, tracking: 0.06 }))
+      notes.push({ key: e.key, notes: own })
+    })
+    const rows = Math.ceil(n / cols)
+    y += rows * CH + (rows - 1) * gap
+    out.stops.set('~map', { box: { x: 0, y: 0, width: W, height: y } })
+    return { width: W, height: y }
+  })
+  cellOut.mapNotes = notes
+  return cellOut
 }
 
 // ---- the course ----------------------------------------------------------------------------------------------------
@@ -715,17 +914,25 @@ function build(script, ctx, split) {
   const plan = new Map() // slate key -> [{ kind: 'section'|'doors', run?, cell }]
   const add = (key, part) => { if (!plan.has(key)) plan.set(key, []); plan.get(key).push(part) }
   const slateOfRun = (run) => (split && momentEras.has(run.era.id) ? slugKey(run.era.id) : rootKey)
+  // the course opens on its cover, then its map (a split course's map is its doors: the eras to drill into)
+  const entries = mapEntries(runs)
+  add(rootKey, { kind: 'cover', cell: coverSection(script, rootEra, runs, entries, ctx) })
   let doorsAt = null
   const doors = []
+  if (split) {
+    doorsAt = { kind: 'doors' }
+    add(rootKey, doorsAt)
+  } else if (entries.length) add(rootKey, { kind: 'map', cell: mapSection(rootEra, entries, ctx) })
   for (const run of runs) {
     const key = slateOfRun(run)
     if (key !== rootKey && !doors.some((d) => d.era.id === run.era.id)) {
       doors.push({ era: run.era, chapter: run.steps.find((s) => s.kind === 'chapter') })
-      if (!doorsAt) { doorsAt = { kind: 'doors' }; add(rootKey, doorsAt) }
     }
-    add(key, { kind: 'section', run, cell: layoutSection(run, ctx) })
+    // every era after the first is framed whole on the tour (its frame stop, or the drill into its own slate): a banner
+    add(key, { kind: 'section', run, cell: layoutSection(run, ctx, { banner: run !== runs[0] || key !== rootKey }) })
   }
-  if (doorsAt) doorsAt.cell = doorsSection(doors, rootEra, ctx)
+  if (doorsAt && doors.length) doorsAt.cell = doorsSection(doors, rootEra, ctx)
+  else if (doorsAt) plan.set(rootKey, plan.get(rootKey).filter((part) => part !== doorsAt))
   for (const [, parts] of plan) for (const part of parts) part.era = part.run?.era || rootEra
   const slates = []
   const stopsBySlate = new Map()
@@ -742,7 +949,12 @@ function build(script, ctx, split) {
   const stopOf = new Map()
   for (const [key, ordered] of stopsBySlate) for (const { part, stops } of ordered) for (const [id, stop] of stops) stopOf.set(id, { ...stop, slate: key, part })
   const root = slates.find((s) => s.key === rootKey)
-  if (root) steps.push(tourStep({ id: '~overview', slate: rootKey, era: rootEra, kind: 'overview', title: script.title || rootEra.title, box: unionBox(root.frames.map((f) => f.box)) }))
+  const own = (kind) => stopsBySlate.get(rootKey)?.find((o) => o.part.kind === kind)?.part || null
+  const cover = own('cover')
+  if (root) steps.push(tourStep({ id: '~overview', slate: rootKey, era: rootEra, kind: 'overview', title: script.title || rootEra.title, box: cover ? cover.cell.stops.get('~overview').box : unionBox(root.frames.map((f) => f.box)) }))
+  const mapPart = own('map') || own('doors')
+  const mapStep = mapPart && root ? tourStep({ id: '~map', slate: rootKey, era: rootEra, kind: 'map', title: 'The map', box: mapPart.cell.stops.get('~map')?.box || mapPart.cell.frame.box }) : null
+  if (mapStep) steps.push(mapStep)
   let here = rootKey
   let first = true
   const exit = (id) => {
@@ -776,6 +988,18 @@ function build(script, ctx, split) {
     }
   }
   if (here !== rootKey && root) exit('~end')
+  // the map's entries go to the first stop of their era (its frame, or its door on a split course) or to their moment
+  if (mapStep) {
+    const firstOf = (eraId) => steps.find((s) => s.era === eraId && s.slate === rootKey && s.kind === 'door')?.id || steps.find((s) => s.era === eraId)?.id || null
+    const list = mapPart.kind === 'doors'
+      ? doors.map(({ era: e }) => ({ to: firstOf(e.id), notes: ['door', 'door-art', 'door-span', 'door-title'].map((part) => noteId(e.id, part)) }))
+      : mapPart.cell.mapNotes.map((m) => {
+        const entry = entries.find((e) => e.key === m.key)
+        return { to: entry?.step || firstOf(entry?.era), notes: m.notes }
+      })
+    const map = list.filter((m) => m.to && m.notes.length)
+    if (map.length) mapStep.map = map
+  }
   // ---- the answers, server side
   const keys = {}, releases = {}
   for (const [key, ordered] of stopsBySlate) {

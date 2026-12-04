@@ -287,7 +287,7 @@ test('every stop id is unique, every script step is a stop under its own id, and
     const ids = c.out.tour.steps.map((t) => t.id)
     assert.equal(new Set(ids).size, ids.length, c.name)
     for (const step of c.script.steps) assert.equal(ids.filter((id) => id === step.id).length, 1, `${c.name}: ${step.id} is one stop`)
-    for (const id of ids.filter((item) => !c.script.steps.some((s) => s.id === item))) assert.match(id, /^(~overview|[A-Za-z0-9_-]+~(frame|door|back)|~end)$/, id)
+    for (const id of ids.filter((item) => !c.script.steps.some((s) => s.id === item))) assert.match(id, /^(~overview|~map|[A-Za-z0-9_-]+~(frame|door|back)|~end)$/, id)
     assert.equal(c.out.tour.version, 5)
     for (const t of c.out.tour.steps) {
       for (const k of ['x', 'y', 'width', 'height']) assert.ok(Number.isFinite(t.box[k]), `${t.id} box`)

@@ -137,6 +137,8 @@ const easeOut = (t) => 1 - Math.pow(1 - t, 3)
  *   isMet(step, index, state)            whether a gate is met (the learner's saved answers); default: answered here
  *   onExplore({ index, step, view })     the learner paused the path to explore; `view` is the box on screen
  *   paletteOf(step)                      the stop's era palette ({ bg, bg2, ink, accent }): the controls wear it
+ *   topFor(step)                         more room the host's chrome takes over the canvas at this stop (px, under the
+ *                                        course bar: a knowledge check's strip), so the stop is framed below it
  * and the controller adds next(), back(), resume(), paused(), canNext(), board(id), setGate(id, state), refresh(),
  * setTop(px) (the course bar's height) and look(view) (resume a saved explore view).
  */
@@ -429,7 +431,7 @@ async function mountLearner({ doc, root, canvas, slate, camera, deck, calm, size
   const steps = deck.steps
   const count = steps.length
   const win = doc.defaultView || null
-  const { boards: specs = [], attach = null, kitFor = null, onAnswer = null, isMet = null, onExplore = null, paletteOf = null, go = null } = options
+  const { boards: specs = [], attach = null, kitFor = null, onAnswer = null, isMet = null, onExplore = null, paletteOf = null, go = null, topFor = null } = options
   // Where Next, Back and the pill move: this presenter, or the host's own move (a stack of slates, liveDeckStack.mjs,
   // moves between slates, so a Next at a door drills into the next slate)
   const move = typeof go === 'function' ? go : goTo
@@ -492,12 +494,13 @@ async function mountLearner({ doc, root, canvas, slate, camera, deck, calm, size
       if (!spec?.id || !spec.model) continue
       const id = String(spec.id)
       try {
-        const board = attach(slate, spec.model, {
+        // a board may be shown as its host first draws it (`shown`: a check's first question), its model kept for answers
+        const board = attach(slate, spec.shown || spec.model, {
           readOnly: true, answering: true, controls: 'off', chrome: true,
           // the board sits just under the slate's own callout and question notes: its title grows a little to read at a
           // stop framed from further out, never the overview's 6x that ran under those notes in every flight
           chromeMaxScale: 1.6,
-          ...(spec.scope && { scope: spec.scope }), ...(spec.origin && { origin: spec.origin }), ...(spec.style && { style: spec.style }),
+          ...(spec.scope && { scope: spec.scope }), ...(spec.origin && { origin: spec.origin }), ...(spec.style && { style: spec.style }), ...(spec.layout && { layout: spec.layout }),
           // a reflection's card shows the learner's own words when they come back (kept for them, never on the board)
           ...(spec.written && { written: spec.written }),
           ...(typeof kitFor === 'function' && spec.kind && kitFor(spec.kind) && { kit: kitFor(spec.kind) }),
@@ -688,7 +691,9 @@ async function mountLearner({ doc, root, canvas, slate, camera, deck, calm, size
   function targetFor(index) {
     const target = base(index)
     const { top } = insets()
-    return { ...target, roll: 0, top: Math.max(target.top ?? 0, top ? top + 12 : 0) }
+    let extra = 0
+    try { extra = typeof topFor === 'function' ? Math.max(0, Number(topFor(steps[index])) || 0) : 0 } catch { extra = 0 }
+    return { ...target, roll: 0, top: Math.max(target.top ?? 0, top ? top + extra + 12 : 0) }
   }
 
   return {

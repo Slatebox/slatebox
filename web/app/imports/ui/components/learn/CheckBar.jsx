@@ -3,7 +3,9 @@
 // the strip says which question it is and how many are answered, turns the questions (‹ ›), submits the attempt, and
 // once graded says the score and the question's sentence (right or not quite, and why) with Try again.
 // `check` is useComponentTaking's answer. `palette` ({ bg, bg2, ink, accent }, a course slate's era): the strip wears
-// it, so it reads on a dark course slate as the board does.
+// it, so it reads on a dark course slate as the board does. `docked` (a course slate): the strip is a band centered
+// under the course bar, the same height whatever it says (its sentence row is always kept), and it tells the host its
+// height (onHeight) so the camera frames the stop below it: it never covers the board or a note beside it.
 import React from 'react'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
@@ -38,20 +40,33 @@ const worn = (p) => ({
   '& .MuiButton-root.Mui-disabled, & .MuiIconButton-root.Mui-disabled': { color: p.ink, opacity: 0.38 },
 })
 
-export default function CheckBar({ check, top = 12, palette = null }) {
+export default function CheckBar({ check, top = 12, palette = null, docked = false, onHeight = null }) {
+  const self = React.useRef(null)
+  React.useEffect(() => {
+    if (!onHeight || !self.current) return undefined
+    const report = () => onHeight(Math.ceil(self.current.getBoundingClientRect().height))
+    report()
+    if (typeof ResizeObserver === 'undefined') return undefined
+    const watch = new ResizeObserver(report)
+    watch.observe(self.current)
+    return () => watch.disconnect()
+  }, [onHeight, check?.taking])
   if (!check?.taking) return null
   const { attempt, index, count, qid, answered, busy, said } = check
   const submitted = attempt?.state === 'submitted'
   // Graded: the question's sentence. Before the first chip moves: how to answer.
   const sentence = questionSentence(attempt, qid) || (attempt?.state === 'open' && answered === 0 ? 'Drag each answer chip into the column you choose, then Submit.' : '')
   const control = { size: 'small', disabled: busy || !attempt, sx: { minWidth: 0, px: 1, height: 28, textTransform: 'none' } }
+  const place = docked
+    ? { top, left: '50%', transform: 'translateX(-50%)', width: 'min(960px, calc(100% - 48px))', minHeight: 56, px: 2, py: 0.75, justifyContent: 'center', borderRadius: 2.5, borderWidth: 1.5, borderStyle: 'solid' }
+    : { top, left: 12, minHeight: 32, px: 1, py: 0.25, borderRadius: 1.5, maxWidth: 'calc(100% - 24px)', border: '1px solid rgba(45,108,223,0.35)' }
   return (
-    <Box role="group" aria-label="Knowledge check" data-check-bar={qid || ''}
-      sx={{ position: 'absolute', top, left: 12, zIndex: 6, minHeight: 32, display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 0.5, px: 1, py: 0.25,
-        bgcolor: 'rgba(255,255,255,0.96)', border: '1px solid rgba(45,108,223,0.35)', borderRadius: 1.5, boxShadow: '0 1px 3px rgba(0,0,0,0.08)', maxWidth: 'calc(100% - 24px)',
+    <Box ref={self} role="group" aria-label="Knowledge check" data-check-bar={qid || ''} data-check-docked={docked ? '' : undefined}
+      sx={{ position: 'absolute', zIndex: 6, display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 0.5,
+        bgcolor: 'rgba(255,255,255,0.96)', boxShadow: '0 1px 3px rgba(0,0,0,0.08)', ...place,
         ...(palette?.bg2 && worn(palette)) }}>
       {count > 1 && <Button {...control} disabled={busy || index === 0} aria-label="Previous question" data-check-prev="" onClick={() => check.turn(-1)}>‹</Button>}
-      <Box component="span" aria-live="polite" sx={{ fontSize: 13, mx: 0.5 }} data-check-status="">
+      <Box component="span" aria-live="polite" sx={{ fontSize: docked ? 15 : 13, fontWeight: docked ? 600 : 400, mx: 0.5 }} data-check-status="">
         {checkStripWords({ index, count, attempt, answered })}
       </Box>
       {count > 1 && <Button {...control} disabled={busy || index >= count - 1} aria-label="Next question" data-check-next="" onClick={() => check.turn(1)}>›</Button>}
@@ -60,8 +75,8 @@ export default function CheckBar({ check, top = 12, palette = null }) {
       )}
       {submitted && <Button {...control} variant="outlined" data-check-again="" onClick={check.again}>Try again</Button>}
       <SoundsToggle />
-      {(said || sentence) && (
-        <Box component="span" sx={{ fontSize: 13, color: said ? 'error.main' : 'text.secondary', flexBasis: '100%', px: 0.5, pb: 0.25 }} data-check-said="">
+      {(said || sentence || docked) && (
+        <Box component="span" sx={{ fontSize: docked ? 14 : 13, color: said ? 'error.main' : 'text.secondary', flexBasis: '100%', px: 0.5, pb: 0.25, textAlign: docked ? 'center' : 'left', minHeight: docked ? 20 : 0 }} data-check-said="">
           {said || sentence}
         </Box>
       )}

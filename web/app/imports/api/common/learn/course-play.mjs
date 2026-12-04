@@ -15,6 +15,8 @@
 //   askedStart(tour, asked)          the stop an address's ?step= opens (a stop id, or the first stop of a path step)
 //   claimNotes(tour, noteId)         the finale's "Claim your badge" notes, by note id (course-layout.mjs noteId)
 //   claimAction({ progress, guest }) what pressing that note does: open the certificate, or say what is left
+//   mapNotes(tour)                   the map's cards (the ~map stop's `map`): every note of a card, by id, with its stop
+//   mapWords(tour, to)               what a map card is called, and what is said when its stop is not reached yet
 import { ERA_PALETTES } from './course-script.mjs'
 
 /**
@@ -127,4 +129,26 @@ export function claimAction({ progress = null, guest = false } = {}) {
   if (progress?.complete) return { say: 'You finished the course. Your certificate opens here once it is issued.' }
   const percent = Math.max(0, Math.min(100, Math.round(Number(progress?.percent) || 0)))
   return { say: `Finish every lesson and pass each knowledge check to earn the badge. You are ${percent}% of the way there.` }
+}
+
+/**
+ * The course map's cards (course-compile.mjs: the ~map stop's `map`, [{ to, notes }]): a Map of every note of every
+ * card, by note id, to { to (the stop it goes to), first (the card's first note: the one in the keyboard's tab order) }.
+ */
+export function mapNotes(tour) {
+  const out = new Map()
+  for (const step of tour?.steps || []) {
+    for (const entry of Array.isArray(step.map) ? step.map : []) {
+      if (!entry?.to || !Array.isArray(entry.notes)) continue
+      entry.notes.forEach((id, i) => { if (typeof id === 'string' && !out.has(id)) out.set(id, { to: String(entry.to), first: i === 0 }) })
+    }
+  }
+  return out
+}
+
+/** What a map card says to a screen reader, and what the learner hears when its stop is past where they have reached. */
+export function mapWords(tour, to) {
+  const stop = (tour?.steps || []).find((s) => s.id === to)
+  const name = String(stop?.title || '').trim() || 'this part of the course'
+  return { label: `Go to ${name}`, locked: `You reach ${name} by walking the path: press Next to go on.` }
 }

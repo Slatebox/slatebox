@@ -13,7 +13,7 @@ import { cleanCam, nearestStop } from './course-resume.mjs'
 
 /** What a stop is called on the bar (its aria label and the place line). */
 export const STOP_WORDS = Object.freeze({
-  overview: 'Overview', frame: 'Era', door: 'Door', chapter: 'Chapter', exhibit: 'Moment', artifact: 'Source', video: 'Video',
+  overview: 'Overview', map: 'Map', frame: 'Era', door: 'Door', chapter: 'Chapter', exhibit: 'Moment', artifact: 'Source', video: 'Video',
   poll: 'Poll', confidence: 'Confidence', predict: 'Predict', check: 'Check', reflect: 'Reflect', eraCheck: 'Knowledge check',
   exercise: 'Group exercise', finale: 'Finish',
 })

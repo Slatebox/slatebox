@@ -295,6 +295,11 @@ function learnStepFields(step) {
   }
   if (step.effect && typeof step.effect === 'object' && token(step.effect.node) && token(step.effect.kind, 24)) out.effect = { node: step.effect.node, kind: step.effect.kind }
   if (token(step.pathStepId)) out.pathStepId = step.pathStepId
+  // the course map's entries: each a stop to go to and the notes that are pressed to go there
+  if (Array.isArray(step.map)) {
+    const map = step.map.slice(0, 12).map((m) => (m && token(m.to) && Array.isArray(m.notes) ? { to: m.to, notes: m.notes.filter((n) => token(n)).slice(0, 8) } : null)).filter((m) => m?.notes.length)
+    if (map.length) out.map = map
+  }
   return out
 }
 
