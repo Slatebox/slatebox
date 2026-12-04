@@ -30,7 +30,7 @@ function validKey(key) {
 }
 
 const visibilityFields = ['isPrivate', 'isUnlisted', 'isPublic']
-const projection = { nativeConversationRevision: 1, _id: 1, userId: 1, orgId: 1, shareId: 1, sharingRevision: 1, projectId: 1, 'options.url_name': 1,
+const projection = { nativeConversationRevision: 1, _id: 1, userId: 1, orgId: 1, shareId: 1, sharingRevision: 1, projectId: 1, 'options.url_name': 1, 'options.learn': 1,
   'creative.model': 1, 'creative.revision': 1, 'creative.trades': 1, nativeCanvasDrawing: 1, boards: 1, boardsRevision: 1 }
 
 /**

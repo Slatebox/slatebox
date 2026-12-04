@@ -8,7 +8,7 @@ import { Mongo } from 'meteor/mongo'
 import { Accounts } from 'meteor/accounts-base'
 import { Email } from 'meteor/email'
 import { Random } from 'meteor/random'
-import { LibraryEvents, LibraryItems, LibraryVersions, Organizations, Projects, Slates } from '../../imports/api/common/models'
+import { LibraryEvents, LibraryItems, LibraryVersions, Organizations, Projects, SlateAccess, SlatePresentations, Slates } from '../../imports/api/common/models'
 import { isCloudEdition } from '../../imports/api/common/edition.mjs'
 import { addRemovalHooks } from '../removal-hooks.mjs'
 import { projectAccess } from '../projects/access-meteor'
@@ -38,6 +38,7 @@ import { BUILD_FEATURE, createCourseBuilder } from './builder.mjs'
 import { createLearnSessions } from './sessions.mjs'
 import { createSlateIO } from './slate-io.mjs'
 import { createCourseStarter, isLibraryCourseDrive, seedCoursePack } from './course-pack.mjs'
+import { createCoursePublisher } from './course-publish.mjs'
 import { createEnrollments } from './enrollments.mjs'
 import { setLibraryCourses } from '../library/course-hooks.mjs'
 import { applyPlanToJSON } from 'slateboxjs/operations'
@@ -246,6 +247,7 @@ learn.enrollments = createEnrollments({
   // read when called: the library's Meteor side loads its own dependencies
   isReviewer: async (userId) => Boolean(userId) && (await import('../library/meteor')).isLibraryReviewer(userId),
   appOrigin,
+  presentations: SlatePresentations.rawCollection(),
 })
 
 learn.builder = createCourseBuilder({
@@ -293,10 +295,26 @@ learn.connectLibrary = ({ copyPresentation, loadUser }) => setLibraryCourses(cre
   appOrigin,
 }))
 
+// A course with a guided script is published as real slates (course-publish.mjs): through the save core, unlisted with
+// one general READ link, the tour as the root slate's presentation, each board's answers in the key store.
+const coursePublisher = createCoursePublisher({
+  saveCore: { create: (request) => slateSaveCore.create(request) },
+  slates: Slates.rawCollection(),
+  access: SlateAccess.rawCollection(),
+  presentations: SlatePresentations.rawCollection(),
+  keys,
+  // read when called: methods/slates.js loads its own dependencies
+  generateShareId: async () => (await import('../methods/slates')).generateSlateShareId(),
+  applyPlan: applyPlanToJSON,
+  validate: validateWorkshop,
+  linkTo: (shareId) => new URL(`/canvas/${shareId}`, appOrigin()).href,
+  newKey: () => Random.id(8),
+})
+
 /** The courses Slatebox puts in the library, published or refreshed at every start (server/startup.js). */
 export const seedLibraryCourses = () => seedCoursePack({
   items: LibraryItems.rawCollection(), versions: LibraryVersions.rawCollection(), events: LibraryEvents.rawCollection(),
-  secrets: LearnCoursePacks.rawCollection(), newId: () => Random.id(), courses: SEEDED_LIBRARY_COURSES,
+  secrets: LearnCoursePacks.rawCollection(), newId: () => Random.id(), courses: SEEDED_LIBRARY_COURSES, publisher: coursePublisher,
 })
 
 // Someone signs in with a verified address that courses were assigned to: the assignments become theirs (the project

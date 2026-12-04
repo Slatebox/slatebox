@@ -222,7 +222,9 @@ const ids = (list, n = 400) => (Array.isArray(list) ? list : []).filter((id) => 
 export function sanitizeBakedDeck(raw) {
   if (!raw || typeof raw !== 'object' || raw.version !== 5 || !Array.isArray(raw.steps) || !raw.steps.length) return null
   const str = (value, n) => (typeof value === 'string' ? value.slice(0, n) : '')
-  const steps = raw.steps.slice(0, 40).filter((step) => step && typeof step === 'object' && step.box).map((step) => ({
+  // a course's tour (server/learn/course-publish.mjs) is the only deck with learn: its steps keep their learn-mode fields
+  const learn = learnOfDeck(raw.learn)
+  const steps = raw.steps.slice(0, learn ? LEARN_DECK_STEPS : 40).filter((step) => step && typeof step === 'object' && step.box).map((step) => ({
     layout: str(step.layout, 20) || 'group',
     box: { x: finite(step.box.x), y: finite(step.box.y), width: Math.max(1, finite(step.box.width)), height: Math.max(1, finite(step.box.height)) },
     lit: step.lit === 'all' ? 'all' : ids(step.lit),
@@ -239,14 +241,57 @@ export function sanitizeBakedDeck(raw) {
     },
     reveal: ['fade', 'pop', 'stagger', 'draw'].includes(step.reveal) ? step.reveal : 'fade',
     duration: Math.round(Math.min(10000, Math.max(1500, finite(step.duration) || 3200))),
-    kicker: str(step.kicker, 48),
+    kicker: str(step.kicker, learn ? 120 : 48),
     narrative: str(step.narrative, 200),
     nodeIds: ids(step.nodeIds),
     ...(Array.isArray(step.credits) ? { credits: step.credits.slice(0, 6).map((c) => str(c, 60)).filter(Boolean) } : {}),
+    ...(learn ? learnStepFields(step) : {}),
   }))
   if (!steps.length) return null
   const style = raw.style && typeof raw.style === 'object' && typeof raw.style.id === 'string' ? cleanStyleRecord(raw.style) : null
-  return { version: 5, style, decor: ids(raw.decor, 400), steps }
+  return { version: 5, style, decor: ids(raw.decor, 400), steps, ...(learn ? { learn } : {}) }
+}
+
+// ---- a course's tour (learn mode) ------------------------------------------------------------------------------------
+// Every other deck reads back exactly as before: these fields are kept only on a deck that says which course version it
+// plays (learn), so a deck without it never gains or loses a byte (scripts/fixtures/presentation-decks-before-a3.json).
+
+/** The most steps a course's tour keeps (the compiler's COURSE_BUDGET.steps, one slate's worth). */
+export const LEARN_DECK_STEPS = 140
+const LEARN_VIA = ['pan', 'drill', 'cut']
+const LEARN_NEED = ['answered', 'passed']
+const token = (value, n = 128) => (typeof value === 'string' && /^[A-Za-z0-9_~.:-]+$/.test(value) && value.length <= n ? value : null)
+const learnBox = (b) => ({ x: finite(b.x), y: finite(b.y), width: Math.max(1, finite(b.width)), height: Math.max(1, finite(b.height)) })
+
+function learnOfDeck(raw) {
+  if (!raw || typeof raw !== 'object' || !token(raw.itemId) || !Number.isSafeInteger(raw.version) || raw.version < 1) return null
+  const slates = raw.slates && typeof raw.slates === 'object' && !Array.isArray(raw.slates)
+    ? Object.fromEntries(Object.entries(raw.slates).filter(([key, shareId]) => token(key, 64) && token(shareId, 64)).slice(0, 64)) : {}
+  return { itemId: raw.itemId, version: raw.version, courseId: token(raw.courseId) || '', root: token(raw.root, 64) || '', slates }
+}
+
+/** A tour step's learn-mode fields (course-compile.mjs tourStep), made safe; none when it has no stop id. */
+function learnStepFields(step) {
+  const id = token(step.id)
+  if (!id) return {}
+  const out = { id }
+  if (token(step.slate, 64)) out.slate = step.slate
+  if (token(step.era, 64)) out.era = step.era
+  if (token(step.kind, 24)) out.kind = step.kind
+  if (typeof step.title === 'string') out.title = step.title.slice(0, 200)
+  out.via = LEARN_VIA.includes(step.via) ? step.via : 'pan'
+  const drill = step.drill
+  if (drill && typeof drill === 'object' && token(drill.from, 64) && token(drill.to, 64) && token(drill.note)) {
+    out.drill = { from: drill.from, to: drill.to, note: drill.note, ...(drill.exit === true ? { exit: true } : {}) }
+  }
+  if (step.explore?.box && typeof step.explore.box === 'object') out.explore = { box: learnBox(step.explore.box) }
+  const gate = step.gate
+  if (gate && typeof gate === 'object' && token(gate.component) && LEARN_NEED.includes(gate.need)) {
+    out.gate = { component: gate.component, need: gate.need, ...(token(gate.callout) ? { callout: gate.callout } : {}) }
+  }
+  if (step.effect && typeof step.effect === 'object' && token(step.effect.node) && token(step.effect.kind, 24)) out.effect = { node: step.effect.node, kind: step.effect.kind }
+  if (token(step.pathStepId)) out.pathStepId = step.pathStepId
+  return out
 }
 
 /**

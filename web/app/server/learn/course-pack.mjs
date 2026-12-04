@@ -5,7 +5,12 @@
 //                                and each step's slate, drawn by the engine's own applier, the overview's deck) and
 //                                what it never does (each check's answers, each exercise's injects)
 //   seedCoursePack(deps)       publish or refresh them at every start: builtin-course-<slug>, a version only when the
-//                              content or its answers changed; the answers by version in their own store
+//                              content, its answers or its compiled slates changed; the answers by version in their own
+//                              store. A course with a guided script is also compiled (course-compile.mjs) and each new
+//                              version published as REAL slates (course-publish.mjs: options.learn and options.up, the
+//                              tour as the root slate's presentation, each board's answers in the key store). The
+//                              version names its slates (version.compiled), so an enrollment pinned to its version
+//                              keeps playing them while a newer version gets slates of its own.
 //   createCourseStarter(deps)  library.fork for a course ("Copy this course to edit it"; taking a course enrolls instead:
 //                              enrollments.mjs): preview (the path, nothing made) and start (a project of the
 //                              person's own with every step's slate, the answers in the key store, the drill-in
@@ -20,6 +25,7 @@ import { LIBRARY_COURSES } from '../../imports/api/common/learn/library-courses/
 import { buildQuizBoard } from '../../imports/api/common/learn/quiz.mjs'
 import { buildExerciseBoard } from '../../imports/api/common/learn/exercises.mjs'
 import { cleanCourse } from '../../imports/api/common/learn/course-model.mjs'
+import { compileCourse } from '../../imports/api/common/learn/course-compile.mjs'
 import { scriptFromCourse, splitScript, validateScript } from '../../imports/api/common/learn/course-script.mjs'
 import { DRAFT_NOTE, DRILL_NOTE_STYLE, drillNoteText } from '../../imports/api/common/learn/course-build.mjs'
 import { componentSet } from '../../imports/api/common/component-add.mjs'
@@ -216,13 +222,29 @@ export function coursePackContent(entry) {
   return { content: { kind: 'course', course: record, steps, slate: steps[cover.stepId].slate, script: split.script, readOnly: true }, secrets }
 }
 
-const versionHash = (content, secrets) => createHash('sha256').update(contentHash(content)).update(JSON.stringify(secrets)).digest('hex')
+// A course with no compiled slates hashes exactly as it always has (its version stays the one it was published as).
+function versionHash(content, secrets, compiled = null) {
+  const hash = createHash('sha256').update(contentHash(content)).update(JSON.stringify(secrets))
+  if (compiled) hash.update(JSON.stringify(compiled))
+  return hash.digest('hex')
+}
+
+/** The course's guided script compiled to slates (null for a course without one: it plays as before). */
+export const compiledCourse = (entry) => (entry.script ? compileCourse(entry.script, { path: entry.steps }) : null)
+
+/** What a version records of its published slates (no answer): which slate each key is, its root, its tour. */
+const compiledRecord = (compiled, published) => ({
+  v: compiled.v, root: published.root, rootSlateId: published.rootSlateId, presentationId: published.presentationId, slates: published.slates,
+  split: compiled.stats.split, stops: compiled.tour.steps.length,
+})
 
 /**
  * Seed or refresh the library's courses. → { created, updated, unchanged, unpublished, skipped } (ids).
- * deps: items, versions, events, secrets (collections), newId, now (ms), courses (defaults to LIBRARY_COURSES).
+ * deps: items, versions, events, secrets (collections), newId, now (ms), courses (defaults to LIBRARY_COURSES),
+ * publisher (course-publish.mjs createCoursePublisher: a compiled course's version is published as real slates; without
+ * one, versions name no slates).
  */
-export async function seedCoursePack({ items, versions, events, secrets, newId, now = Date.now, courses = LIBRARY_COURSES }) {
+export async function seedCoursePack({ items, versions, events, secrets, newId, now = Date.now, courses = LIBRARY_COURSES, publisher = null }) {
   const report = { created: [], updated: [], unchanged: [], unpublished: [], skipped: [] }
   const at = () => new Date(now())
   const ids = new Set()
@@ -231,7 +253,9 @@ export async function seedCoursePack({ items, versions, events, secrets, newId, 
     ids.add(_id)
     const { content, secrets: hidden } = coursePackContent(entry)
     const sizeBytes = checkSize(content)
-    const hash = versionHash(content, hidden)
+    // compiled only where it is published as slates (the app always is; a seed without a publisher hashes as before)
+    const compiled = publisher ? compiledCourse(entry) : null
+    const hash = versionHash(content, hidden, compiled)
     const meta = { title: entry.title, summary: entry.summary, description: entry.description, synonyms: [] }
     const fields = {
       kind: 'course', origin: 'builtin', slug: entry.slug, title: entry.title, summary: entry.summary, description: entry.description, synonyms: [],
@@ -253,9 +277,15 @@ export async function seedCoursePack({ items, versions, events, secrets, newId, 
     }
     const n = current?.contentHash === hash ? existing.publishedVersion : (existing?.versionCount || 0) + 1
     if (n !== existing?.publishedVersion) {
-      // the answers first: a version is never published before its answers are kept
-      await secrets.updateOne({ _id: `${_id}:${n}` }, { $set: { itemId: _id, n, ...structuredClone(hidden), updatedAt: at() } }, { upsert: true })
-      await versions.insertOne({ _id: `${_id}:${n}`, itemId: _id, n, source: 'builtin', createdAt: at(), createdBy: null, meta, content, contentHash: hash, sizeBytes })
+      // the answers first: a version is never published before its answers are kept (its slates' answers go to the key
+      // store with the slates; what a learner is given once they answer stays here)
+      await secrets.updateOne({ _id: `${_id}:${n}` }, { $set: { itemId: _id, n, ...structuredClone(hidden), ...(compiled && { releases: structuredClone(compiled.releases) }), updatedAt: at() } }, { upsert: true })
+      // then its slates: a built-in course is Slatebox's, so nobody edits them (a change is a new version)
+      const published = compiled && publisher ? await publisher.publish({ compiled, itemId: _id, version: n, owner: null, name: entry.title }) : null
+      await versions.insertOne({
+        _id: `${_id}:${n}`, itemId: _id, n, source: 'builtin', createdAt: at(), createdBy: null, meta, content, contentHash: hash, sizeBytes,
+        ...(published && { compiled: compiledRecord(compiled, published) }),
+      })
     }
     if (!existing) {
       await items.insertOne({ _id, ...fields, provenance: {}, versionCount: 1, publishedVersion: 1, publishedAt: at(), counts: { copies: 0, adds: 0, branches: 0 }, popularity: 0, createdAt: at(), updatedAt: at() })
@@ -269,12 +299,16 @@ export async function seedCoursePack({ items, versions, events, secrets, newId, 
       await events.insertOne({ _id: newId(), itemId: _id, at: at(), actor: SYSTEM, type: 'approved', version: n, message: 'Updated with Slatebox.' })
     }
     await items.updateOne({ _id }, { $set: set })
+    // published again: its slates (every version's) are read by anyone holding their address again
+    if (publisher && existing.status !== 'published') await publisher.setReadable(_id, true)
     report.updated.push(_id)
   }
   const stale = await items.find({ origin: 'builtin', kind: 'course', status: 'published' }).toArray()
   for (const item of stale) {
     if (ids.has(item._id)) continue
     await items.updateOne({ _id: item._id }, { $set: { status: 'unpublished', updatedAt: at() } })
+    // an unpublished course's slates go private: nobody but its owner reads them (enrollments keep their answers)
+    if (publisher) await publisher.setReadable(item._id, false)
     await events.insertOne({ _id: newId(), itemId: item._id, at: at(), actor: SYSTEM, type: 'unpublished', message: 'No longer part of Slatebox.' })
     report.unpublished.push(item._id)
   }

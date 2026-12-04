@@ -125,6 +125,16 @@ export function libraryCollection(rows = []) {
       if (index >= 0) docs.splice(index, 1);
       return { deletedCount: index >= 0 ? 1 : 0 };
     },
+    async updateMany(selector, update) {
+      const found = docs.filter((doc) => matches(doc, selector));
+      for (const doc of found) applyUpdate(doc, update, false);
+      return { matchedCount: found.length, modifiedCount: found.length };
+    },
+    async deleteMany(selector = {}) {
+      const before = docs.length;
+      for (let i = docs.length - 1; i >= 0; i -= 1) if (matches(docs[i], selector)) docs.splice(i, 1);
+      return { deletedCount: before - docs.length };
+    },
     async createIndex() {},
   };
 }

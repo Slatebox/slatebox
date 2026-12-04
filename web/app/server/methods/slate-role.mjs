@@ -16,7 +16,18 @@ export function slateVisibility(board) {
 // drive's people get its role on every slate in it, on top of the slate's own sharing: the higher
 // of the two wins.
 export function resolveSlateRole(board, user, isAdmin, rows, invitation, projectRole = null) {
-  return maxSlateRole(ownSlateRole(board, user, isAdmin, rows, invitation), projectRoleToSlateRole(projectRole))
+  const role = maxSlateRole(ownSlateRole(board, user, isAdmin, rows, invitation), projectRoleToSlateRole(projectRole))
+  return courseSlateCap(board, user, role)
+}
+
+// A published course's slate (server/learn/course-publish.mjs, options.learn.compiled): only the course's owner edits
+// it; anyone else who may open it (its general READ link, a project, a team admin) reads it, never more. A built-in
+// Slatebox course has no owner (userId null): nobody edits it, a change is a new version. (The save core refuses every
+// other writer too: slate-save-core.mjs.)
+export function courseSlateCap(board, user, role) {
+  if (board?.options?.learn?.compiled !== true) return role
+  if (user?._id && board.userId && user._id === board.userId) return 'EDIT'
+  return role ? 'READ' : null
 }
 
 function ownSlateRole(board, user, isAdmin, rows, invitation) {
