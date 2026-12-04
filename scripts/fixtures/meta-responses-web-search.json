@@ -1,0 +1,97 @@
+{
+  "_fixture": "Meta Model API, POST https://api.meta.ai/v1/responses, model muse-ember-1.0, tools [{type: web_search}]. Shaped on the reply the owner recorded 2026-12-04 (web_search_call items with action type search and a query; status completed or incomplete) and the OpenAI Responses schema Meta mirrors. No key, no account data. scripts/meta-web-search-smoke.mjs --save <path> replaces it with a fresh live reply.",
+  "id": "resp_fixture_meta_01",
+  "object": "response",
+  "created_at": 1764849600,
+  "status": "completed",
+  "model": "muse-ember-1.0",
+  "output": [
+    {
+      "type": "web_search_call",
+      "id": "ws_fixture_01",
+      "status": "completed",
+      "action": {
+        "type": "search",
+        "query": "Apollo 11 landing NASA mission page"
+      }
+    },
+    {
+      "type": "web_search_call",
+      "id": "ws_fixture_02",
+      "status": "completed",
+      "action": {
+        "type": "search",
+        "query": "Saturn V rocket Smithsonian"
+      }
+    },
+    {
+      "type": "web_search_call",
+      "id": "ws_fixture_03",
+      "status": "completed",
+      "action": {
+        "type": "search",
+        "query": "Sputnik 1 launch October 1957 history"
+      }
+    },
+    {
+      "type": "message",
+      "id": "msg_fixture_01",
+      "status": "completed",
+      "role": "assistant",
+      "content": [
+        {
+          "type": "output_text",
+          "text": "```json\n{\n  \"candidates\": [\n    {\n      \"kind\": \"artifact\",\n      \"artifact\": {\n        \"type\": \"page\",\n        \"title\": \"Apollo 11 mission\",\n        \"org\": \"NASA\",\n        \"date\": \"1969-07-20\",\n        \"url\": \"https://www.nasa.gov/apollo-11\",\n        \"check\": \"landed on the Moon on July 20, 1969\"\n      },\n      \"quote\": {\n        \"text\": \"The Eagle has landed\",\n        \"by\": \"Neil Armstrong\"\n      }\n    },\n    {\n      \"kind\": \"artifact\",\n      \"artifact\": {\n        \"type\": \"article\",\n        \"title\": \"Apollo program\",\n        \"org\": \"Wikipedia\",\n        \"date\": \"1961\",\n        \"url\": \"https://en.wikipedia.org/wiki/Apollo_program\",\n        \"check\": \"carried twelve astronauts to the Moon\"\n      }\n    },\n    {\n      \"kind\": \"artifact\",\n      \"artifact\": {\n        \"type\": \"page\",\n        \"title\": \"Saturn V\",\n        \"org\": \"Smithsonian\",\n        \"date\": \"1967\",\n        \"url\": \"https://airandspace.si.edu/saturn-v\",\n        \"check\": \"the most powerful rocket ever flown\"\n      }\n    },\n    {\n      \"kind\": \"artifact\",\n      \"artifact\": {\n        \"type\": \"record\",\n        \"title\": \"Sputnik 1\",\n        \"org\": \"NASA History\",\n        \"date\": \"1957-10\",\n        \"url\": \"https://history.nasa.gov/sputnik\",\n        \"check\": \"launched by the Soviet Union in October 1957\"\n      }\n    }\n  ]\n}\n```",
+          "annotations": [
+            {
+              "type": "url_citation",
+              "start_index": 211,
+              "end_index": 241,
+              "url": "https://www.nasa.gov/apollo-11",
+              "title": "Apollo 11 Mission Overview - NASA"
+            },
+            {
+              "type": "url_citation",
+              "start_index": 593,
+              "end_index": 637,
+              "url": "https://en.wikipedia.org/wiki/Apollo_program",
+              "title": "Apollo program - Wikipedia"
+            },
+            {
+              "type": "url_citation",
+              "start_index": 887,
+              "end_index": 922,
+              "url": "https://airandspace.si.edu/saturn-v",
+              "title": "Saturn V | National Air and Space Museum"
+            },
+            {
+              "type": "url_citation",
+              "start_index": 1177,
+              "end_index": 1209,
+              "url": "https://history.nasa.gov/sputnik",
+              "title": "Sputnik and the Origins of the Space Age"
+            },
+            {
+              "type": "url_citation",
+              "start_index": 211,
+              "end_index": 241,
+              "url": "https://www.nasa.gov/apollo-11",
+              "title": "Apollo 11 Mission Overview - NASA"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "tools": [
+    {
+      "type": "web_search"
+    }
+  ],
+  "max_output_tokens": 12000,
+  "usage": {
+    "input_tokens": 1840,
+    "output_tokens": 2210,
+    "total_tokens": 4050
+  }
+}

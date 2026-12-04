@@ -4,8 +4,8 @@
 // skipped), once a week on Slatebox Cloud, or when an administrator presses Run now. Each answer
 // is stored trimmed with what it mentions, so Admin shows the trend and the latest answers.
 //
-// Where a provider can answer with a live web search (searchModeOf: OpenAI's own API, Anthropic's
-// own API, OpenRouter; Perplexity always searches), each question is asked a second time that way,
+// Where a provider can answer with a live web search (searchModeOf: OpenAI's own API, Meta's own
+// API, Anthropic's own API, OpenRouter; Perplexity always searches), each question is asked a second time that way,
 // because that is what people asking in a chat app with search see. Its row is named "<provider>
 // with web search" so both are counted apart.
 //
@@ -90,8 +90,9 @@ export const COMPETITORS = Object.freeze([
 ].map(([name, pattern]) => Object.freeze({ name, pattern })))
 /**
  * How a provider AI control holds answers with a live web search, from the provider itself (its
- * preset, protocol and address), never from a model list: 'openai-responses', 'anthropic-tool',
- * 'openrouter-online', 'native' (it always searches: Perplexity), or null (no web search).
+ * preset, protocol and address), never from a model list: 'openai-responses', 'meta-responses' (Meta's
+ * Model API at api.meta.ai: its Responses endpoint's web_search tool), 'anthropic-tool', 'openrouter-online',
+ * 'native' (it always searches: Perplexity), or null (no web search).
  */
 export function searchModeOf(provider) {
   let host = ''
@@ -104,6 +105,7 @@ export function searchModeOf(provider) {
   if (provider?.protocol === 'anthropic-messages') return host === 'api.anthropic.com' ? 'anthropic-tool' : null
   if (provider?.protocol !== 'openai-chat') return null
   if (host === 'api.openai.com') return 'openai-responses'
+  if (host === 'api.meta.ai') return 'meta-responses'
   if (host === 'openrouter.ai') return 'openrouter-online'
   return null
 }
