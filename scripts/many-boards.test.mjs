@@ -12,6 +12,8 @@ import { componentPlacing } from "../web/app/imports/api/common/component-add.mj
 import { slatePreview } from "../web/app/imports/api/common/slate-preview.mjs";
 import { nativeCanvasDraft } from "../web/app/imports/api/common/native-canvas-conversation.mjs";
 import { boardRoom } from "../web/app/server/board-room.mjs";
+import { catalog, catalogPreset } from "slateboxjs/catalog";
+import { catalogSamples } from "slateboxjs/workshops/samples";
 
 const sha = (text) => createHash("sha256").update(text).digest("hex");
 let n = 0;
@@ -90,6 +92,25 @@ test("a new board goes 160 past every note and every board's room, on the first 
   // A launch plan keeps its kit's desktop width (1200): a board after it starts past that.
   assert.equal(boardRoom({ ...lanes("x"), title: "Launch" }).width, 1220);
   assert.deepEqual(besideBoards([], [{ x: 0, y: 10, width: 1200, height: 300 }]), { x: 1360, y: 10 });
+});
+
+test("every board the library adds keeps a room, so each kind added after it lands clear of it (an estimate after a timeline was drawn on it)", () => {
+  // r2 TEST walk: on a plain slate, a timeline, then an estimate, a spectrum or a ranking from Ask Slatebox: each was
+  // drawn over the timeline, though the chat said "beside the board". An axis board had no room (its kit was not
+  // loaded), so it was left out of the boxes a new board goes past.
+  const overlaps = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+  for (const entry of catalog) {
+    const first = catalogPreset(entry.id, undefined, catalogSamples);
+    const room = boardRoom(first);
+    assert.ok(room.width > 0 && room.height > 0, entry.id + " keeps a room");
+    const slate = { shareId: "plain", options: { workshopOrigin: { x: 40, y: 40 } }, nodes: [], creative: { revision: 0, model: model(first) } };
+    const box = { x: 40, y: 40, ...room };
+    for (const kind of ["timeline", "estimate", "spectrum", "rank", "tree", "pipeline"]) {
+      const next = catalogPreset(kind, undefined, catalogSamples);
+      const at = componentPlacing(slate, next).origin;
+      assert.ok(!overlaps({ ...at, ...boardRoom(next) }, box), kind + " added after " + entry.id + " lands at " + JSON.stringify(at) + ", on it");
+    }
+  }
 });
 
 test("a slate made by slates.create (its first board's place never stored) takes a further board 160 past the first board's room", async (t) => {
