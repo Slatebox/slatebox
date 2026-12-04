@@ -239,69 +239,76 @@ const compiledRecord = (compiled, published) => ({
 })
 
 /**
- * Seed or refresh the library's courses. → { created, updated, unchanged, unpublished, skipped } (ids).
+ * Seed or refresh the library's courses. → { created, updated, unchanged, unpublished, skipped } (ids) and failed
+ * ([{ id, message }]: a course that could not be refreshed this time, left as it was).
  * deps: items, versions, events, secrets (collections), newId, now (ms), courses (defaults to LIBRARY_COURSES),
  * publisher (course-publish.mjs createCoursePublisher: a compiled course's version is published as real slates; without
  * one, versions name no slates).
  */
 export async function seedCoursePack({ items, versions, events, secrets, newId, now = Date.now, courses = LIBRARY_COURSES, publisher = null }) {
-  const report = { created: [], updated: [], unchanged: [], unpublished: [], skipped: [] }
+  const report = { created: [], updated: [], unchanged: [], unpublished: [], skipped: [], failed: [] }
   const at = () => new Date(now())
   const ids = new Set()
   for (const [index, entry] of courses.entries()) {
     const _id = COURSE_PACK_PREFIX + entry.slug
     ids.add(_id)
-    const { content, secrets: hidden } = coursePackContent(entry)
-    const sizeBytes = checkSize(content)
-    // compiled only where it is published as slates (the app always is; a seed without a publisher hashes as before)
-    const compiled = publisher ? compiledCourse(entry) : null
-    const hash = versionHash(content, hidden, compiled)
-    const meta = { title: entry.title, summary: entry.summary, description: entry.description, synonyms: [] }
-    const fields = {
-      kind: 'course', origin: 'builtin', slug: entry.slug, title: entry.title, summary: entry.summary, description: entry.description, synonyms: [],
-      categoryLocked: false, authorId: null, authorName: BUILTIN_AUTHOR, status: 'published', reviewStatus: null,
-      license: LIBRARY_LICENSE, catalogOrder: index, preview: previewOf(content),
+    // one course that cannot be compiled or published (its script, the key store, a slate write) is reported and left
+    // as it was; the other courses, and the unpublish pass below, still run
+    try {
+      const { content, secrets: hidden } = coursePackContent(entry)
+      const sizeBytes = checkSize(content)
+      // compiled only where it is published as slates (the app always is; a seed without a publisher hashes as before)
+      const compiled = publisher ? compiledCourse(entry) : null
+      const hash = versionHash(content, hidden, compiled)
+      const meta = { title: entry.title, summary: entry.summary, description: entry.description, synonyms: [] }
+      const fields = {
+        kind: 'course', origin: 'builtin', slug: entry.slug, title: entry.title, summary: entry.summary, description: entry.description, synonyms: [],
+        categoryLocked: false, authorId: null, authorName: BUILTIN_AUTHOR, status: 'published', reviewStatus: null,
+        license: LIBRARY_LICENSE, catalogOrder: index, preview: previewOf(content),
+      }
+      // a slug is unique: one another item already holds is left to it
+      const holder = await items.findOne({ slug: entry.slug })
+      if (holder && holder._id !== _id) {
+        report.skipped.push(_id)
+        continue
+      }
+      const existing = await items.findOne({ _id })
+      const current = existing?.publishedVersion ? await versions.findOne({ itemId: _id, n: existing.publishedVersion }) : null
+      if (existing && current?.contentHash === hash && existing.status === 'published' &&
+        ['title', 'summary', 'description'].every((field) => existing[field] === meta[field])) {
+        report.unchanged.push(_id)
+        continue
+      }
+      const n = current?.contentHash === hash ? existing.publishedVersion : (existing?.versionCount || 0) + 1
+      if (n !== existing?.publishedVersion) {
+        // the answers first: a version is never published before its answers are kept (its slates' answers go to the key
+        // store with the slates; what a learner is given once they answer stays here)
+        await secrets.updateOne({ _id: `${_id}:${n}` }, { $set: { itemId: _id, n, ...structuredClone(hidden), ...(compiled && { releases: structuredClone(compiled.releases) }), updatedAt: at() } }, { upsert: true })
+        // then its slates: a built-in course is Slatebox's, so nobody edits them (a change is a new version)
+        const published = compiled && publisher ? await publisher.publish({ compiled, itemId: _id, version: n, owner: null, name: entry.title }) : null
+        await versions.insertOne({
+          _id: `${_id}:${n}`, itemId: _id, n, source: 'builtin', createdAt: at(), createdBy: null, meta, content, contentHash: hash, sizeBytes,
+          ...(published && { compiled: compiledRecord(compiled, published) }),
+        })
+      }
+      if (!existing) {
+        await items.insertOne({ _id, ...fields, provenance: {}, versionCount: 1, publishedVersion: 1, publishedAt: at(), counts: { copies: 0, adds: 0, branches: 0 }, popularity: 0, createdAt: at(), updatedAt: at() })
+        await events.insertOne({ _id: newId(), itemId: _id, at: at(), actor: SYSTEM, type: 'created', version: 1 })
+        report.created.push(_id)
+        continue
+      }
+      const set = { ...fields, updatedAt: at() }
+      if (n !== existing.publishedVersion) {
+        Object.assign(set, { versionCount: n, publishedVersion: n, publishedAt: existing.publishedAt ?? at() })
+        await events.insertOne({ _id: newId(), itemId: _id, at: at(), actor: SYSTEM, type: 'approved', version: n, message: 'Updated with Slatebox.' })
+      }
+      await items.updateOne({ _id }, { $set: set })
+      // published again: its slates (every version's) are read by anyone holding their address again
+      if (publisher && existing.status !== 'published') await publisher.setReadable(_id, true)
+      report.updated.push(_id)
+    } catch (error) {
+      report.failed.push({ id: _id, message: String(error?.message || error).slice(0, 300) })
     }
-    // a slug is unique: one another item already holds is left to it
-    const holder = await items.findOne({ slug: entry.slug })
-    if (holder && holder._id !== _id) {
-      report.skipped.push(_id)
-      continue
-    }
-    const existing = await items.findOne({ _id })
-    const current = existing?.publishedVersion ? await versions.findOne({ itemId: _id, n: existing.publishedVersion }) : null
-    if (existing && current?.contentHash === hash && existing.status === 'published' &&
-      ['title', 'summary', 'description'].every((field) => existing[field] === meta[field])) {
-      report.unchanged.push(_id)
-      continue
-    }
-    const n = current?.contentHash === hash ? existing.publishedVersion : (existing?.versionCount || 0) + 1
-    if (n !== existing?.publishedVersion) {
-      // the answers first: a version is never published before its answers are kept (its slates' answers go to the key
-      // store with the slates; what a learner is given once they answer stays here)
-      await secrets.updateOne({ _id: `${_id}:${n}` }, { $set: { itemId: _id, n, ...structuredClone(hidden), ...(compiled && { releases: structuredClone(compiled.releases) }), updatedAt: at() } }, { upsert: true })
-      // then its slates: a built-in course is Slatebox's, so nobody edits them (a change is a new version)
-      const published = compiled && publisher ? await publisher.publish({ compiled, itemId: _id, version: n, owner: null, name: entry.title }) : null
-      await versions.insertOne({
-        _id: `${_id}:${n}`, itemId: _id, n, source: 'builtin', createdAt: at(), createdBy: null, meta, content, contentHash: hash, sizeBytes,
-        ...(published && { compiled: compiledRecord(compiled, published) }),
-      })
-    }
-    if (!existing) {
-      await items.insertOne({ _id, ...fields, provenance: {}, versionCount: 1, publishedVersion: 1, publishedAt: at(), counts: { copies: 0, adds: 0, branches: 0 }, popularity: 0, createdAt: at(), updatedAt: at() })
-      await events.insertOne({ _id: newId(), itemId: _id, at: at(), actor: SYSTEM, type: 'created', version: 1 })
-      report.created.push(_id)
-      continue
-    }
-    const set = { ...fields, updatedAt: at() }
-    if (n !== existing.publishedVersion) {
-      Object.assign(set, { versionCount: n, publishedVersion: n, publishedAt: existing.publishedAt ?? at() })
-      await events.insertOne({ _id: newId(), itemId: _id, at: at(), actor: SYSTEM, type: 'approved', version: n, message: 'Updated with Slatebox.' })
-    }
-    await items.updateOne({ _id }, { $set: set })
-    // published again: its slates (every version's) are read by anyone holding their address again
-    if (publisher && existing.status !== 'published') await publisher.setReadable(_id, true)
-    report.updated.push(_id)
   }
   const stale = await items.find({ origin: 'builtin', kind: 'course', status: 'published' }).toArray()
   for (const item of stale) {

@@ -16,7 +16,10 @@ export const sourceOnly = ['_id', 'shareId', 'userId', 'orgId', 'created', 'last
 // its first style (styleOriginal: it may hold notes its author deleted since; a copy's original is the
 // copy as made, kept when the copy first wears a style).
 export const sourceOnlyOptions = ['url_name', 'accessKey', 'allowCollaboration', 'isSharing', 'searchName', 'searchDescription', 'searchText',
-  'welcomeAid', 'uploadedFiles', 'lastSavedGoogleDocUrl', 'staticImage', 'staticImageTimestamp', 'staticFrameImage', 'styleOriginal']
+  'welcomeAid', 'uploadedFiles', 'lastSavedGoogleDocUrl', 'staticImage', 'staticImageTimestamp', 'staticFrameImage', 'styleOriginal',
+  // a published course's slate mark (server/learn/course-publish.mjs): a copy is an ordinary slate its maker shares as
+  // they like, never one capped at READ for everyone but its owner
+  'learn']
 
 // A copy is an ordinary slate: none of the retired template, community or featured flags, whatever its source had.
 const templateOptions = ['isTemplate', 'templateApproved', 'templateMarkdown', 'templateTags', 'tags', 'basedOnTemplate', 'templateName', 'isCommunity', 'isFeatured']

@@ -24,6 +24,7 @@ import { createSlateSaveCore } from '../web/app/server/slate-save-core.mjs'
 import { resolveSlateRole } from '../web/app/server/methods/slate-role.mjs'
 import { LEARN_DECK_STEPS, sanitizeBakedDeck } from '../web/app/server/methods/presentationDeck.mjs'
 import { playableDeck } from '../web/app/imports/ui/components/presentations/presentationBake.mjs'
+import { copyDocument } from '../web/app/server/actions/slate-copy.mjs'
 import { libraryCollection } from './library-test-stores.mjs'
 
 const AI = LIBRARY_COURSES.find((entry) => entry.slug === 'ai-2010-2026')
@@ -229,6 +230,17 @@ test('an unpublished course\'s slates go private (only the owner); published aga
   assert.equal(resolveSlateRole(doc, null, false, grantsOf(w, doc), undefined, null), 'READ')
 })
 
+test('a copy of a course slate is an ordinary slate: its maker shares it as they like (review A3)', async () => {
+  const w = publishWorld()
+  const out = await w.publisher.publish({ compiled: compiledAI('auto'), itemId: 'own-course', version: 1, owner: { userId: 'olga' } })
+  const source = docOf(w, out.rootSlateId)
+  const copy = copyDocument(source, { id: 'copy1', shareId: 'shcopy1', user: { _id: 'olga' }, now: 1 })
+  assert.equal(copy.options.learn, undefined, 'the course mark stays on the course')
+  assert.equal(isCourseSlate(copy), false)
+  const grant = { slateId: 'copy1', type: 'private', userId: 'bob', slateAccessPermissionId: 'EDIT' }
+  assert.equal(resolveSlateRole(copy, { _id: 'bob' }, false, [grant], undefined, null), 'EDIT', 'a collaborator the copy names edits it')
+})
+
 // ---- versions: republish, pinned enrollments ------------------------------------------------------------------------
 
 async function seedWorld() {
@@ -308,6 +320,22 @@ test('seeding publishes a compiled course as slates once; republishing makes a n
   assert.ok(w.slates.docs.filter((doc) => doc.options.learn.itemId === ITEM).every((doc) => doc.options.isPrivate && !doc.options.isUnlisted))
   await w.seed([changed, SECURITY])
   assert.ok(w.slates.docs.filter((doc) => doc.options.learn.itemId === ITEM).every((doc) => doc.options.isUnlisted && !doc.options.isPrivate))
+})
+
+test('a course that cannot be published is reported and left as it was; the other courses and the unpublish pass still run (review A3)', async () => {
+  const w = await seedWorld()
+  const broken = structuredClone(AI)
+  broken.script.steps = [{ kind: 'nonsense' }]
+  const report = await w.seed([broken, SECURITY])
+  assert.deepEqual(report.failed.map((f) => f.id), [ITEM])
+  assert.ok(report.failed[0].message.length > 0, 'what went wrong is said')
+  assert.deepEqual(report.created, [COURSE_PACK_PREFIX + SECURITY.slug], 'the next course is still seeded')
+  assert.equal(w.items.docs.some((i) => i._id === ITEM), false, 'nothing half made for the broken one')
+  assert.equal(w.slates.docs.length, 0)
+  // fixed at the next start: published as usual
+  const next = await w.seed([AI, SECURITY])
+  assert.deepEqual([next.failed, next.created], [[], [ITEM]])
+  assert.ok(w.versions.docs.find((v) => v._id === `${ITEM}:1`).compiled)
 })
 
 test('a course with no compiled slates hashes and publishes exactly as before', async () => {

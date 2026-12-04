@@ -491,6 +491,7 @@ Meteor.startup(async () => {
       const courses = await seedLibraryCourses()
       if (courses.created.length || courses.updated.length || courses.unpublished.length || courses.skipped.length)
         console.log('[library] courses', JSON.stringify({ created: courses.created.length, updated: courses.updated.length, unpublished: courses.unpublished.length, skipped: courses.skipped }))
+      if (courses.failed?.length) console.error('[library] courses not refreshed', JSON.stringify(courses.failed))
     } catch (error) {
       console.error('[library] courses', error?.message)
     }
