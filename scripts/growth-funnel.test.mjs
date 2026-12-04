@@ -6,7 +6,7 @@ import test from 'node:test'
 import { readFileSync } from 'node:fs'
 import {
   INVITE_SOURCES, SHARE_SOURCES, stepSource, COURSE_STEPS, COURSE_STEP_LABELS, PROJECT_COURSE_KIND, SIDE_STEPS, certificateCourseKind, courseStepKind,
-  DIRECT, EXISTING, automatedBrowser, GROWTH_STORAGE_KEY, OTHER, PROBE_PARAM, PROBE_UA_MARK, SHARED_LINK, STEPS, cleanLabel, funnelRows, growthOn, planVisit,
+  DIRECT, EXISTING, automatedBrowser, probeBrowser, uncountedBrowser, GROWTH_STORAGE_KEY, OTHER, PROBE_PARAM, PROBE_UA_MARK, SHARED_LINK, STEPS, cleanLabel, funnelRows, growthOn, planVisit,
   privacySignal, privacySignalFromHeaders, probeFromHeaders, probeUserAgent, rate, readRemembered, referrerHost, remember, sourceFromLocation, weekOf,
 } from '../web/app/imports/api/common/growth.mjs'
 import { RAW_TTL_DAYS, createGrowthFunnel, ensureGrowthIndexes, growthSummary, readVisit } from '../web/app/server/growth/funnel-core.mjs'
@@ -129,7 +129,26 @@ test('an automated browser is never counted', () => {
   assert.equal(automatedBrowser({ webdriver: true }), true)
   assert.equal(automatedBrowser({ webdriver: false }), false)
   assert.equal(automatedBrowser(undefined), false)
-  assert.match(read('web/app/imports/ui/components/GrowthBeacon.jsx'), /\|\| automatedBrowser\(\)\) return/)
+  assert.match(read('web/app/imports/ui/components/GrowthBeacon.jsx'), /\|\| silent\(\)\) return/)
+})
+
+test('an automated browser that is our own probe is still recorded (marked probe)', () => {
+  const bot = { webdriver: true, userAgent: 'Mozilla/5.0 HeadlessChrome/131' }
+  // a plain automated browser stays silent
+  assert.equal(uncountedBrowser({ nav: bot, location: { search: '', path: '/' } }), true)
+  // ?probe=1 on this load, remembered from an earlier load, or the probe user agent: it reports
+  assert.equal(uncountedBrowser({ nav: bot, location: { search: '?probe=1', path: '/' } }), false)
+  assert.equal(uncountedBrowser({ nav: bot, location: { search: '', path: '/learn' }, remembered: { s: 'direct', c: null, d: '2026-12-04', p: 1 } }), false)
+  assert.equal(uncountedBrowser({ nav: { webdriver: true, userAgent: `Mozilla/5.0 ${PROBE_UA_MARK}` }, location: {} }), false)
+  // a real browser is never silenced by this check
+  assert.equal(uncountedBrowser({ nav: { webdriver: false, userAgent: 'Mozilla/5.0' }, location: {} }), false)
+  assert.equal(probeBrowser({ location: { search: '?probe=0' }, nav: { userAgent: 'x' } }), false)
+  assert.equal(probeBrowser({ location: { search: '?ref=hn&probe=1' }, nav: { userAgent: 'x' } }), true)
+  // both of the beacon's checks (page load, tab back) use it, with the load's own address and memory
+  const beacon = read('web/app/imports/ui/components/GrowthBeacon.jsx')
+  assert.match(beacon, /const silent = \(\) => uncountedBrowser\(\{ location: initial, remembered: readRemembered\(\) \}\)/)
+  assert.equal(beacon.match(/silent\(\)/g).length, 2)
+  assert.doesNotMatch(beacon, /automatedBrowser\(\)/)
 })
 
 test('Cloud only: off on a self-hosted server, without the Cloud license, or switched off', () => {

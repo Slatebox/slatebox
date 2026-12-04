@@ -385,6 +385,30 @@ export function sourceFromLocation({ search = '', path = '/', referrer = '' } = 
   return { source: DIRECT, campaign, tagged: false, ...probe }
 }
 
+/**
+ * Whether this browser is one of our own probes: the load has ?probe=1, the browser remembered it from an earlier
+ * load (readRemembered p: 1), or its user agent carries PROBE_UA_MARK.
+ */
+export function probeBrowser({ location = {}, remembered = null, nav = globalThis.navigator } = {}) {
+  if (remembered?.p === 1) return true
+  if (sourceFromLocation(location || {}).probe === true) return true
+  try {
+    return probeUserAgent(nav?.userAgent)
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Whether the beacon stays silent for an automated browser: navigator.webdriver (test suites, crawlers that say so),
+ * unless it is one of our own probes. A probe drives an automated browser too (Playwright, agent-browser) and is
+ * still recorded, marked probe: true and never in the counts; silencing it left the server with no people row for
+ * the probe's account, so its slates, sign-ups and course starts were never recorded either.
+ */
+export function uncountedBrowser({ nav = globalThis.navigator, location = {}, remembered = null } = {}) {
+  return automatedBrowser(nav) && !probeBrowser({ location, remembered, nav })
+}
+
 /** The day (UTC, YYYY-MM-DD) of a time in ms. */
 export const dayOf = (at) => new Date(at).toISOString().slice(0, 10)
 
