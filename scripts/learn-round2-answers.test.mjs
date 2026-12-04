@@ -468,6 +468,41 @@ test('a check group passes on its summed points; the gate on its boards opens on
   }
 })
 
+test('a check group holds each board’s truth (its key) until the group passes; a failed group never gets it', async () => {
+  const w = await world()
+  const ann = person('ann')
+  await w.svc.enroll(ann, { itemId: AI_ITEM })
+  // all wrong on the timeline: no truth, so answering it again cannot copy the key
+  const first = await w.svc.respond(ann, { itemId: AI_ITEM, componentId: 'r2-g1', answer: { t: 'values', at: { alexnet: 2016, gans: 2010, alphago: 2010 } } })
+  assert.ok(!first.release?.truth, 'no truth before the group is graded')
+  assert.ok(!JSON.stringify(first).includes('"alexnet":2012'), 'the key is not in the answer')
+  const firstState = await w.svc.state(ann, { itemId: AI_ITEM })
+  assert.ok(!JSON.stringify(firstState).includes('"alexnet":2012'), 'nor in the learner’s course state')
+  assert.ok(!JSON.stringify(firstState).includes('heldTruth'))
+  const tree = { t: 'parents', parent: { 'card-email': 'node-vishing', 'card-text-message': 'node-vishing', 'card-phone-call': 'node-phishing' } }
+  const failed = await w.svc.respond(ann, { itemId: AI_ITEM, componentId: 'r2-g2', answer: tree })
+  assert.equal(failed.group.passed, false)
+  assert.ok(!failed.release?.truth, 'a failed group gets no truth')
+  assert.ok(!JSON.stringify(await w.svc.state(ann, { itemId: AI_ITEM })).includes('"alexnet":2012'))
+  // tries again, passes: the truth of every board comes back now, to ann only
+  await w.svc.respond(ann, { itemId: AI_ITEM, componentId: 'r2-g1', answer: { t: 'values', at: { alexnet: 2012, gans: 2014, alphago: 2016 } } })
+  const passed = await w.svc.respond(ann, { itemId: AI_ITEM, componentId: 'r2-g2', answer: { t: 'parents', parent: { 'card-email': 'node-phishing', 'card-text-message': 'node-phishing', 'card-phone-call': 'node-vishing' } } })
+  assert.equal(passed.group.passed, true)
+  assert.equal(passed.release.truth.t, 'parents')
+  const state = await w.svc.state(ann, { itemId: AI_ITEM })
+  assert.equal(state.components['r2-g1'].release.truth.at.alexnet, 2012, 'the earlier board’s truth is released once the group passed')
+  if (PATH_CHECK) {
+    const submitted = () => w.attemptsCol.docs.filter((a) => a.slateId === checkSlateId(AI_ITEM, PATH_CHECK) && a.state === 'submitted').length
+    const before = submitted()
+    // answering again after the pass is practice: no new attempt, the group still passed
+    const again = await w.svc.respond(ann, { itemId: AI_ITEM, componentId: 'r2-g1', answer: { t: 'values', at: { alexnet: 2016, gans: 2010, alphago: 2010 } } })
+    assert.equal(submitted(), before, 'no new attempt at the path check after a pass')
+    assert.equal(again.group.passed, true)
+    assert.equal(again.correct, true)
+    assert.ok(w.responses.docs.filter((r) => r.componentId === 'r2-g1' || r.componentId === 'r2-g2').every((r) => r.correct === true))
+  }
+})
+
 test('a spectrum asked again gets the learner’s own earlier answer back, never anyone else’s', async () => {
   const w = await world()
   const ann = person('ann'); const bob = person('bob')
@@ -530,6 +565,13 @@ test('exec and MCP: add_component with a spec builds each new kind from its fiel
   // a graded board's answers are set after, apart from the board, in their own shape
   const graded = componentAddition(emptySlate(), readComponentRequest({ component: 'rank', spec: { ...SPECS.rank, graded: true } }), samples)
   assert.ok(!JSON.stringify(graded.workshop).includes('"order":['), 'no key on the board')
+  // the items are said in their right order; the board's cards never wait in it (the tray would show the key)
+  const ids = graded.workshop.cards.map((card) => card.label)
+  assert.notDeepEqual(ids, SPECS.rank.items, 'a graded ranking\'s tray is not in the order its items were given')
+  assert.deepEqual([...ids].sort(), [...SPECS.rank.items].sort())
+  assert.deepEqual(graded.workshop.quiz.questions[0].cards, graded.workshop.cards.map((card) => card.id))
+  const long = componentAddition(emptySlate(), readComponentRequest({ component: 'rank', spec: { title: 'Order', items: ['A1', 'B2', 'C3', 'D4', 'E5', 'F6'], graded: true } }), samples)
+  assert.ok(long.workshop.cards.map((card) => card.label).some((label, i) => label !== ['A1', 'B2', 'C3', 'D4', 'E5', 'F6'][i]))
   assert.match(nextStep(graded.workshop, 'main'), /learn\.setKey .*rank: \{ order/)
 })
 
