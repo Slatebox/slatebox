@@ -5,7 +5,10 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { readFileSync } from 'node:fs'
-import { BURSTS, DELIGHT_EVENTS, NODE_EFFECTS, SOUNDS, attemptPassed, delightFor, gradedDelight, readCelebrate } from '../web/app/imports/api/common/delight.mjs'
+import {
+  BEAT_MS, BURSTS, DELIGHT_EVENTS, INTERACTION_DELIGHT_KINDS, NODE_EFFECTS, PATH_EFFECTS, SOUNDS, STILL_COLOR, attemptPassed, classOrderOf, delightContext,
+  delightFor, delightKindOf, dropDelight, gradedDelight, gradedInteractionDelight, readCelebrate, revealDelight, stillPlan,
+} from '../web/app/imports/api/common/delight.mjs'
 
 const src = (path) => readFileSync(new URL('../web/app/imports/' + path, import.meta.url), 'utf8')
 
@@ -75,6 +78,178 @@ test('a course slate celebrates with the same kit: its components are answered t
   assert.match(player, /useComponentTaking\(\{/)
   assert.match(player, /engine: \(\) => presenter\.current\?\.slate/)
   const hook = src('ui/components/learn/useComponentTaking.js')
-  assert.match(hook, /delightFor\('knowledge-check', event/)
+  // each board plays its kind's delight; a column board's kind is the knowledge check (round 2 boards have their own)
+  assert.match(hook, /delightFor\(kind, event, boardRef\.current\?\.celebrate\)/)
+  assert.match(hook, /kind = delightKindOf\(boardRef\.current\)/)
+  assert.equal(delightKindOf({ lanes: [{ id: 'tray' }, { id: 'a' }], quiz: { questions: [{ qid: 'q1', lanes: ['a'], cards: ['c'] }] } }), 'knowledge-check')
+  assert.equal(delightKindOf(null), 'knowledge-check')
   assert.match(hook, /gradedDelight\(graded/)
+  // a step's pass or certificate is the knowledge check's celebration on every kind of board
+  assert.match(hook, /delight\(ending, \{ reason: ending \}, 'knowledge-check'\)/)
+})
+
+// ---- round 2 interactions (owner 2026-12-04: "keep all the things like confetti", varied and fun): each kind
+// celebrates what it teaches, every placement ripples the same, right or wrong only after the component graded
+
+const AXIS = (mode) => ({ kind: 'axis', axis: { mode, scale: 'linear', min: 2010, max: 2016, unit: 'year', tick: 1 }, lanes: [{ id: 'line' }, { id: 'tray' }], cards: [] })
+const RANK = { lanes: [{ id: 'rank-tray' }, { id: 'ranked' }], rank: { lane: 'ranked', top: 3 }, quiz: { tray: 'rank-tray', questions: [{ qid: 'rank', lanes: ['ranked'], cards: ['a', 'b', 'c'] }] },
+  cards: [{ id: 'a', laneId: 'ranked', order: 'a1' }, { id: 'b', laneId: 'ranked', order: 'a0' }, { id: 'c', laneId: 'rank-tray' }] }
+// root ─ phishing ─ email, text; root ─ vishing ─ call (the learner's own answer puts the cards)
+const TREE = { kind: 'nest', nest: { layout: 'tree' }, lanes: [{ id: 'main' }, { id: 'unsorted' }], quiz: { tray: 'unsorted', questions: [{ qid: 'tree', lanes: ['main'], cards: ['email', 'text', 'call'] }] },
+  cards: [{ id: 'root', laneId: 'main' }, { id: 'phishing', laneId: 'main', parentId: 'root' }, { id: 'vishing', laneId: 'main', parentId: 'root' }, { id: 'email', laneId: 'unsorted' }, { id: 'text', laneId: 'unsorted' }, { id: 'call', laneId: 'unsorted' }] }
+const PIPE = { lanes: [
+  { id: 'use', station: { column: 3, row: 0, next: [] } }, { id: 'text', station: { column: 0, row: 0, next: ['pretrain'] } },
+  { id: 'pretrain', station: { column: 1, row: 0, next: ['task'] } }, { id: 'task', station: { column: 2, row: 0, next: ['use'] } }, { id: 'pieces', station: { column: 0, row: 1, next: [] } }],
+quiz: { tray: 'pieces', questions: [{ qid: 'flow', lanes: ['text', 'pretrain', 'task', 'use'], cards: ['p1', 'p2', 'p3', 'p4', 'decoy'] }] }, cards: [] }
+const placed = (pairs) => ({ t: 'placements', placements: pairs.map(([cardId, laneId]) => ({ cardId, laneId })) })
+
+test('each round 2 kind is known by its board, and every event plays only known effects', () => {
+  assert.deepEqual(INTERACTION_DELIGHT_KINDS, ['timeline', 'estimate', 'spectrum', 'rank', 'tree', 'pipeline'])
+  assert.equal(delightKindOf(AXIS('place')), 'timeline')
+  assert.equal(delightKindOf(AXIS('estimate')), 'estimate')
+  assert.equal(delightKindOf(AXIS('spectrum')), 'spectrum')
+  assert.equal(delightKindOf(RANK), 'rank')
+  assert.equal(delightKindOf(TREE), 'tree')
+  assert.equal(delightKindOf(PIPE), 'pipeline')
+  for (const kind of INTERACTION_DELIGHT_KINDS) assert.ok(DELIGHT_EVENTS[kind], kind)
+  for (const events of Object.values(DELIGHT_EVENTS)) for (const plan of Object.values(events)) if (plan.path) assert.ok(PATH_EFFECTS.includes(plan.path))
+  assert.deepEqual(PATH_EFFECTS, ['flow', 'travel', 'sweep'])
+  // behavior as data: a board's celebrate map may change a path effect, and an unknown one is dropped
+  assert.deepEqual(delightFor('tree', 'branch', { branch: { path: 'travel' } }), { node: null, lane: null, path: 'travel', sound: null, burst: null })
+  assert.deepEqual(readCelebrate({ branch: { path: 'explode', sound: 'chime' } }), { branch: { node: null, lane: null, sound: 'chime', burst: null } })
+})
+
+test('a placement on any round 2 board ripples the same for every answer: never a glow, a shake or a burst before the grade', () => {
+  for (const kind of INTERACTION_DELIGHT_KINDS) {
+    const beats = dropDelight(kind, { cardId: 'x' })
+    assert.equal(beats.length, 1, kind)
+    assert.deepEqual(beats[0].cards, ['x'])
+    const plan = delightFor(kind, beats[0].event)
+    assert.equal(plan.node, 'ripple', kind)
+    assert.equal(plan.burst, null, kind)
+    assert.equal(plan.path ?? null, null, kind)
+    assert.ok(!['glow', 'shake'].includes(plan.node) && !['glow', 'shake'].includes(plan.lane))
+  }
+  // a ranking ticks when its order changed, and stays quiet when nothing moved
+  assert.equal(dropDelight('rank', { cardId: 'a', orderChanged: true })[0].event, 'swap')
+  assert.deepEqual(dropDelight('rank', { cardId: 'a', orderChanged: false }), [])
+  assert.equal(delightFor('rank', 'swap').sound, 'tick')
+})
+
+test('nothing graded, nothing said: an open answer, no marks or no result plays no graded moment, whatever truth the host holds', () => {
+  const truth = { t: 'values', at: { a: 2012 }, close: { a: 'full' } }
+  for (const kind of INTERACTION_DELIGHT_KINDS) {
+    for (const result of [null, undefined, {}, { truth }, { state: 'open' }, { marks: null, truth }]) assert.deepEqual(gradedInteractionDelight(kind, result, { at: { a: 2012 } }), { beats: [], say: null }, kind)
+  }
+  // the hook only asks for a graded moment once the answer is submitted
+  const hook = src('ui/components/learn/useComponentTaking.js')
+  assert.match(hook, /else if \(graded\?\.state === 'submitted'\) \{/)
+  assert.match(hook, /gradedInteractionDelight\(kind, question/)
+  assert.match(hook, /moment\(dropDelight\(kind, \{ cardId: landed\.cardId/)
+})
+
+test('timeline: chips within tolerance glow in turn, left to right; all within half is a medium burst and a chime, all exact a big burst and a fanfare', () => {
+  const at = { gans: 2014, alexnet: 2012, alphago: 2016, deepmind: 2011 }
+  const graded = (close) => ({ marks: Object.fromEntries(Object.entries(close).map(([id, c]) => [id, c === 'full'])), truth: { t: 'values', at: { gans: 2014, alexnet: 2012, alphago: 2016, deepmind: 2010 }, close } })
+  const some = gradedInteractionDelight('timeline', graded({ gans: 'full', alexnet: 'half', alphago: 'off', deepmind: 'full' }), { at })
+  assert.deepEqual(some.beats.map((b) => [b.event, b.cards[0], b.delay]), [['close', 'deepmind', 0], ['close', 'alexnet', BEAT_MS.chip], ['close', 'gans', 2 * BEAT_MS.chip]])
+  assert.ok(!some.beats.some((b) => ['half', 'exact'].includes(b.event)), 'one chip off: no burst')
+  const half = gradedInteractionDelight('timeline', graded({ gans: 'full', alexnet: 'half', alphago: 'full', deepmind: 'half' }), { at })
+  assert.equal(half.beats.at(-1).event, 'half')
+  assert.deepEqual(delightFor('timeline', 'half'), { node: null, lane: null, sound: 'chime', burst: 'medium' })
+  const exact = gradedInteractionDelight('timeline', graded({ gans: 'full', alexnet: 'full', alphago: 'full', deepmind: 'full' }), { at })
+  assert.equal(exact.beats.at(-1).event, 'exact')
+  assert.equal(exact.beats.filter((b) => b.event === 'half').length, 0)
+  assert.deepEqual(delightFor('timeline', 'exact'), { node: null, lane: null, sound: 'fanfare', burst: 'big' })
+  assert.ok(exact.beats.at(-1).delay > exact.beats.at(-2).delay, 'the burst comes after the glows')
+})
+
+test('estimate: within 10% a small burst; closer than most of the class a glow on the marker; way off never shakes', () => {
+  const result = (truth, close = 'off') => ({ marks: { guess: close === 'full' }, truth: { t: 'values', at: { guess: truth }, close: { guess: close } } })
+  assert.deepEqual(gradedInteractionDelight('estimate', result(15.3, 'half'), { at: { guess: 14 } }).beats.map((b) => b.event), ['near'])
+  assert.deepEqual(delightFor('estimate', 'near'), { node: null, lane: null, sound: 'pop', burst: 'small' })
+  const far = gradedInteractionDelight('estimate', result(175e9), { at: { guess: 2e9 } })
+  assert.deepEqual(far.beats, [], 'no burst, and no shake: estimating is not failing')
+  assert.ok(!Object.values(DELIGHT_EVENTS.estimate).some((plan) => plan.node === 'shake'))
+  const closer = gradedInteractionDelight('estimate', result(175e9), { at: { guess: 40e9 }, closerThanMost: true })
+  assert.deepEqual(closer.beats.map((b) => [b.event, b.cards]), [['closer', ['guess']]])
+  assert.equal(delightFor('estimate', 'closer').node, 'glow')
+  // a range that held the answer at full marks (narrow enough) earns the burst too
+  assert.deepEqual(gradedInteractionDelight('estimate', result(15.3, 'full'), { ranges: { guess: [10, 20] } }).beats.map((b) => b.event), ['near'])
+  assert.deepEqual(gradedInteractionDelight('estimate', result(15.3, 'half'), { ranges: { guess: [0, 60] } }).beats, [])
+})
+
+test('spectrum: a ripple on the drop; a paired spectrum\'s shift arrow draws with a pulse, from the learner\'s own earlier answer only', () => {
+  assert.deepEqual(revealDelight('spectrum', { earlier: { me: 30 } }).beats.map((b) => [b.event, b.cards]), [['shift', ['me']]])
+  assert.equal(delightFor('spectrum', 'shift').node, 'pulse')
+  assert.deepEqual(revealDelight('spectrum', {}).beats, [])
+  assert.deepEqual(revealDelight('spectrum', { earlier: {} }).beats, [])
+})
+
+test('rank: once the class order is in, cards where you match the class glow; the same top pick is a small burst and a sentence', () => {
+  const order = delightContext(RANK).order
+  assert.deepEqual(order, ['b', 'a'], 'the ranked column in its order keys')
+  assert.deepEqual(classOrderOf({ as: 'rank', points: { a: 4, b: 9, c: 1 }, n: 4 }), ['b', 'a', 'c'])
+  assert.deepEqual(classOrderOf({ counts: {} }), [])
+  const agree = revealDelight('rank', { order: ['b', 'a', 'c'], classOrder: ['b', 'c', 'a'] })
+  assert.deepEqual(agree.beats.map((b) => [b.event, b.cards]), [['agree', ['b']], ['top', []]])
+  assert.equal(agree.say, 'You and the class agree on the top pick.')
+  assert.deepEqual(delightFor('rank', 'top'), { node: null, lane: null, sound: 'pop', burst: 'small' })
+  const differ = revealDelight('rank', { order: ['a', 'b'], classOrder: ['b', 'a'] })
+  assert.deepEqual(differ, { beats: [], say: null })
+  assert.deepEqual(revealDelight('rank', { order: ['a'], classOrder: [] }), { beats: [], say: null }, 'no class order yet: nothing')
+  // the hook plays it once per component, only after this learner answered
+  const hook = src('ui/components/learn/useComponentTaking.js')
+  assert.match(hook, /if \(answered && classOrder\.length && revealedRef\.current !== sourceKeyRef\.current\)/)
+})
+
+test('tree: graded, each right branch sweeps from the root to its tip; a whole tree right is a medium burst', () => {
+  const context = delightContext(TREE, { t: 'parents', parent: { email: 'phishing', text: 'phishing', call: 'vishing' } })
+  assert.equal(context.parent.phishing, 'root', 'the fixed cards keep their place')
+  const some = gradedInteractionDelight('tree', { marks: { email: true, text: false, call: true } }, context)
+  assert.deepEqual(some.beats.map((b) => [b.event, b.path]), [['branch', ['root', 'phishing', 'email']], ['branch', ['root', 'vishing', 'call']]])
+  assert.deepEqual(some.beats.map((b) => b.delay), [0, BEAT_MS.branch])
+  const whole = gradedInteractionDelight('tree', { marks: { email: true, text: true, call: true } }, context)
+  assert.equal(whole.beats.length, 4)
+  assert.equal(whole.beats.at(-1).event, 'whole')
+  assert.deepEqual(delightFor('tree', 'branch'), { node: null, lane: null, path: 'sweep', sound: null, burst: null })
+  assert.equal(delightFor('tree', 'whole').burst, 'medium')
+})
+
+test('pipeline: complete and right, a packet travels station to station in flow order, then a medium burst; wrong slots shake only after grading', () => {
+  const right = delightContext(PIPE, placed([['p1', 'text'], ['p2', 'pretrain'], ['p3', 'task'], ['p4', 'use']]))
+  assert.deepEqual(right.run, ['p1', 'p2', 'p3', 'p4'], 'flow order from the arrows, not the lane order')
+  const ran = gradedInteractionDelight('pipeline', { marks: { p1: true, p2: true, p3: true, p4: true } }, right)
+  assert.deepEqual(ran.beats.map((b) => [b.event, b.path, b.delay]), [['run', ['p1', 'p2', 'p3', 'p4'], 0], ['complete', null, BEAT_MS.travel]])
+  assert.deepEqual(delightFor('pipeline', 'run'), { node: null, lane: null, path: 'travel', sound: null, burst: null })
+  assert.equal(delightFor('pipeline', 'complete').burst, 'medium')
+  const swapped = delightContext(PIPE, placed([['p2', 'text'], ['p1', 'pretrain'], ['p3', 'task'], ['p4', 'use']]))
+  const wrong = gradedInteractionDelight('pipeline', { marks: { p2: false, p1: false, p3: true, p4: true } }, swapped)
+  assert.deepEqual(wrong.beats.map((b) => [b.event, b.cards]), [['wrong', ['p2']], ['wrong', ['p1']]])
+  assert.equal(delightFor('pipeline', 'wrong').node, 'shake')
+  const partial = delightContext(PIPE, placed([['p1', 'text'], ['p2', 'pretrain']]))
+  assert.deepEqual(gradedInteractionDelight('pipeline', { marks: { p1: true, p2: true } }, partial).beats, [], 'not complete: no run, nothing wrong')
+})
+
+test('reduced motion: a still outline instead of motion; a ripple stays neutral (never right\'s green), a shake becomes nothing, a path glows its end note', () => {
+  assert.deepEqual(stillPlan(delightFor('timeline', 'drop')), { node: 'still', lane: null, sound: 'tick', burst: null })
+  assert.deepEqual(stillPlan(delightFor('knowledge-check', 'drop')), { node: 'still', lane: 'still', sound: 'tick', burst: null })
+  assert.deepEqual(stillPlan(delightFor('knowledge-check', 'wrong')), { node: null, lane: null, sound: 'soft', burst: null })
+  assert.equal(stillPlan({ node: 'shake' }), null)
+  assert.deepEqual(stillPlan(delightFor('tree', 'branch')), { node: null, lane: null, sound: null, burst: null, pathEnd: 'glow' })
+  assert.deepEqual(stillPlan(delightFor('pipeline', 'run')), { node: null, lane: null, sound: null, burst: null, pathEnd: 'glow' })
+  assert.equal(stillPlan(delightFor('spectrum', 'shift')).node, 'still')
+  assert.equal(stillPlan(delightFor('timeline', 'close')).node, 'glow')
+  assert.equal(stillPlan(delightFor('timeline', 'exact')).burst, 'big', 'the kit turns the burst into its calm still note')
+  assert.equal(STILL_COLOR, '#2d6cdf')
+  for (const kind of [...INTERACTION_DELIGHT_KINDS, 'knowledge-check']) for (const event of Object.keys(DELIGHT_EVENTS[kind])) {
+    const still = stillPlan(delightFor(kind, event))
+    if (!still) continue
+    for (const key of ['node', 'lane']) assert.ok([null, 'glow', 'still'].includes(still[key]), `${kind} ${event}: no motion with reduced motion`)
+  }
+  const kit = src('ui/delight/index.js')
+  assert.match(kit, /const use = prefersReducedMotion\(\) \? stillPlan\(plan\) : plan/)
+  assert.match(kit, /const still = \(engine, nodeId\) => glow\(engine, nodeId, \{ color: STILL_COLOR \}\)/)
+  assert.match(kit, /engine\?\.effect\?\.\(list\[0\], kind, \{ path: list\.slice\(1\) \}\)/)
+  assert.match(kit, /export function playBeats\(kind, beats/)
 })
