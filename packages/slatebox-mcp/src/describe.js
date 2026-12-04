@@ -102,7 +102,11 @@ export function describeClient(manifest, input = {}, { instance } = {}) {
       // A tool-only method gives none in the index (the hosted describe, 2026-12-02); a query or methods give it whole.
       // (a tool-only method's index entry leaves the empty summary out: Learn U5, 2026-12-03)
       ...((detailed || !TOOL_ONLY_TOOLSETS.includes(method.toolset)) && { summary: detailed ? method.summary : firstSentence(method.summary) }),
-      kind: method.kind,
+      // A tool-only method leaves its kind out of the index as well: its typed tool's annotations say whether it reads or
+      // writes (readOnlyHint, destructiveHint) (public courses, 2026-12-04: the builder page's courses.build.try beside u11's
+      // course tools took the index to 40,024 at the summary floor; this cut, not a shorter summary or a bigger budget,
+      // keeps it in). A query or methods give it as for every method.
+      ...((detailed || !TOOL_ONLY_TOOLSETS.includes(method.toolset)) && { kind: method.kind }),
       // The index leaves out a method's flags when it has none beyond its kind; a query or methods always give them.
       ...((detailed || describedFlags(method, detailed).length) && { flags: describedFlags(method, detailed) }),
       // A tool-only method leaves its scope out of the index too: its typed tool states it and a refusal names it (patch2,

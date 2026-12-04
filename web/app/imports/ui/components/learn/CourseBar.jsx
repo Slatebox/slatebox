@@ -14,7 +14,8 @@ import { paletteVars } from '../../../api/common/learn/course-script.mjs'
 
 const reducedMotion = () => typeof window !== 'undefined' && Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)
 
-export default function CourseBar({ bar, type, onGo, onClose, onHeight = null, closeLabel = 'Leave the course (your place is kept)' }) {
+// contained: the bar sits in a box of the page instead (the course builder's preview plays beside the builder).
+export default function CourseBar({ bar, type, onGo, onClose, onHeight = null, closeLabel = 'Leave the course (your place is kept)', contained = false }) {
   const f = barFaces(type)
   const vars = paletteVars(bar.palette)
   const reduced = reducedMotion()
@@ -35,7 +36,7 @@ export default function CourseBar({ bar, type, onGo, onClose, onHeight = null, c
   return (
     <Box ref={self} component="header" data-course-bar="" data-era={bar.era} role="banner" aria-label={`${crumb.course}: course`}
       sx={{
-        ...vars, position: 'fixed', top: 0, left: 0, right: 0, zIndex: 'appBar', color: 'var(--sb-ink)',
+        ...vars, position: 'fixed', top: 0, left: 0, right: 0, zIndex: 'appBar', ...(contained && { position: 'absolute', zIndex: 4 }), color: 'var(--sb-ink)',
         px: { xs: 2, md: 4 }, pt: { xs: 1.5, md: 2 }, pb: { xs: 2.5, md: 3.5 }, display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 1,
         // zIndex appBar: over the canvas, under dialogs and menus (sign-in, share), which must cover the bar
         // the era's ground behind the words, fading into the canvas: the line reads over any art below it

@@ -234,6 +234,13 @@ onPageLoad(async (sink) => {
 
   const pathname = urlPath.split('?')[0].replace(/\/+$/, '')
 
+  // The course builder (/courses/new): a person's work in progress, never a page for search engines.
+  if (pathname === '/courses/new') {
+    appendDefaults(sink)
+    sink.appendToHead('<meta name="robots" content="noindex">')
+    return
+  }
+
   // A library item's page: its title, summary and author for share previews, and the marketing site's copy as the
   // canonical page (server/library/item-meta.mjs). Unpublished or unknown items are noindex.
   const librarySlug = librarySlugOf(pathname)

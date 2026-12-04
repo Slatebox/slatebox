@@ -47,6 +47,7 @@
 //   readSource   (url, principal) → { ok, text, address }   a page the author named, read as outside data (optional)
 //   slatePreview { publish, removeSlates } (course-publish.mjs): the preview made into private slates (optional, u11)
 //   appOrigin    () → the app's address, for the preview's links (optional, u11)
+//   grade        { read, quiz }: the engine's readPlacements and gradeQuiz, for tryAnswer (the preview's answers, u07)
 import { problem } from '../actions/errors.mjs'
 import { promptText, codePromptText } from '../ai-control/prompts/index.mjs'
 import { readToolInput } from './builder.mjs'
@@ -58,9 +59,10 @@ import {
   ARTIFACT_TYPES, ERA_PALETTES, QUESTION_TYPES, SCRIPT_LIMITS, SCRIPT_VERSION, BODY_CONTRAST, DISPLAY_CONTRAST,
   artifactUrls, cleanScript, contrastRatio, splitScript, urlKey, validateScript, wordCount,
 } from '../../imports/api/common/learn/course-script.mjs'
-import { RUBRIC_KEYS, courseText } from '../../imports/api/common/learn/course-quality.mjs'
+import { RUBRIC_KEYS, courseQuality, courseText } from '../../imports/api/common/learn/course-quality.mjs'
 import { compileCourse, forClient } from '../../imports/api/common/learn/course-compile.mjs'
 import { SCENES } from '../../imports/api/common/infographics/kit/scenes.mjs'
+import { componentsOf, gradeComponent, readComponentAnswer, releaseFor } from './component-answers.mjs'
 
 export const PUBLIC_FEATURE = 'course-public-build'
 export const AUDIENCES = Object.freeze(['new', 'some', 'deep'])
@@ -415,6 +417,10 @@ export function partSteps(rawSteps, ctx) {
   const dropped = []
   let n = 0
   const nextId = () => `${part}-${++n}`
+  // the compiler draws one room per reading stop (course-compile.mjs layoutSection keys rooms by pathStepId), so each
+  // exhibit after a part's first is a reading stop of its own: two exhibits on one stop drew the same room twice
+  let exhibits = 0
+  const readOf = () => (exhibits++ === 0 ? ctx.read : `${ctx.read}-${exhibits}`)
   for (const raw of list(rawSteps)) {
     if (!plain(raw) || !STEP_KINDS_DRAFTED.includes(raw.kind)) { dropped.push({ what: 'step', why: 'unknown kind' }); continue }
     const title = words(raw.title || raw.headline || raw.prompt || raw.kind, SCRIPT_LIMITS.title)
@@ -436,7 +442,7 @@ export function partSteps(rawSteps, ctx) {
         const quoteFits = quote && shownArtifacts.some((a) => a.id === quote.artifactId)
         const when = DATE.test(String(raw.when || '')) ? String(raw.when) : shownArtifacts[0].date
         steps.push({
-          ...base, pathStepId: ctx.read, when, hero: { scene: sceneOf(raw.scene), alt: words(raw.alt, 140) || title },
+          ...base, pathStepId: readOf(), when, hero: { scene: sceneOf(raw.scene), alt: words(raw.alt, 140) || title },
           artifacts: shownArtifacts.map(shown), whatChanged, whyItMattered,
           ...(quoteFits && { quote: { text: quote.text, by: quote.by, source: quote.source, check: quote.check, verifiedAt: quote.verifiedAt } }),
           ...(words(raw.before, 200) && words(raw.after, 200) && { beforeAfter: { before: words(raw.before, 200), after: words(raw.after, 200) } }),
@@ -677,10 +683,135 @@ export function slatesSummary(result) {
 
 const previewId = (draftId) => `draft-${String(draftId).toLowerCase()}`
 
+// ---- what publish reads (u07 + u11), the checklist (u07), the preview's answers (u07) ----------------------------
+
+/** The audience chip as the library's course level. */
+export const LEVEL_OF = Object.freeze({ new: 'intro', some: 'core', deep: 'advanced' })
+const PASS_MARK = 75
+const HEX6 = /^#[0-9a-fA-F]{6}$/
+
+export const PUBLISH_PASS_MARK = PASS_MARK
+
+/**
+ * finalScript's course as the course pack entry courses.publish reads from the draft (public-publish.mjs: draft.entry;
+ * forPublish writes it): the library entry (title, summary, description, course, steps) and the script without the
+ * section questions (the answers stay: the pack keeps them apart). The steps are the path the slates play: each reading
+ * titled from the script, an exhibit's reading with its date and one fact per source shown, each section check with its
+ * questions. The level is the library's (COURSE_LEVELS: intro, core, advanced). Pure.
+ */
+export function publishEntry(final) {
+  const all = list(final.script?.steps)
+  const { script } = splitEraChecks(final.script)
+  const eraOf = new Map(all.filter((s) => s.pathStepId).map((s) => [s.pathStepId, s.era]))
+  const titleOf = (stepId) => words((all.find((s) => s.pathStepId === stepId && s.kind !== 'eraCheck' && s.title) || {}).title || '', SCRIPT_LIMITS.title)
+  // a reading with no exhibit (the overview, a section's opening chapter) is its chapters' words on the version's slate
+  const notesOf = (stepId) => (all.some((s) => s.pathStepId === stepId && s.kind === 'exhibit') ? []
+    : all.filter((s) => s.pathStepId === stepId && s.kind === 'chapter').flatMap((s) => [s.headline, s.body]).filter(Boolean).map((t) => words(t, SCRIPT_LIMITS.text)).slice(0, 8))
+  const accent = (list(final.script?.eras).find((e) => e.id !== 'opening') || list(final.script?.eras)[0] || {}).palette?.accent
+  const title = words(final.title || all.find((s) => s.kind === 'chapter')?.headline || 'A course', SCRIPT_LIMITS.title)
+  const summary = words(final.summary || '', SCRIPT_LIMITS.text)
+  // an exhibit's reading as the library's version keeps it: its date, a short line and one fact per source shown
+  const readingOf = (stepId) => {
+    const exhibit = all.find((s) => s.pathStepId === stepId && s.kind === 'exhibit')
+    if (!exhibit) return { stepId, kind: 'read', era: eraOf.get(stepId) || null, title: titleOf(stepId) || title, ...(notesOf(stepId).length && { notes: notesOf(stepId) }) }
+    return {
+      stepId, kind: 'read', era: exhibit.era, title: exhibit.title, when: exhibit.when, short: exhibit.whatChanged,
+      // one fact per source: what that source was checked to say (its check), not the exhibit's line repeated
+      facts: list(exhibit.artifacts).map((a, i) => ({ id: `${stepId}-f${i + 1}`, text: `${a.title}: ${a.check || exhibit.whatChanged}`.slice(0, 400), source: a.url })),
+      after: [exhibit.whyItMattered],
+    }
+  }
+  const steps = list(final.path).map((p) => (p.kind === 'check'
+    ? { stepId: p.stepId, kind: 'check', era: eraOf.get(p.stepId) || null, title: titleOf(p.stepId) || 'Section check', passMark: PASS_MARK, questions: structuredClone(final.checks?.[p.stepId]?.questions || []) }
+    : readingOf(p.stepId)))
+  return {
+    title,
+    summary,
+    description: summary,
+    course: {
+      title, summary, level: LEVEL_OF[final.audience] || 'intro', minutes: final.minutes ?? null, completion: { passMark: PASS_MARK },
+      badge: { name: words(final.badgeName || title, BADGE_NAME_MAX), color: HEX6.test(accent || '') ? accent : '#5b3fd6', criteria: 'Finished every part of the course and passed each section check.' },
+      recertMonths: 0,
+    },
+    steps,
+    script,
+  }
+}
+
+// A step id or a path stop's: overview-2, s1-3, s2-check, s1-read-2, finale, and a revision's steps (s1r1-3, overviewr2-1:
+// revise numbers its part `${sectionId}r${n}`)
+const STEP_OF_SECTION = /^(overview|finale|s[1-4])(?:r\d+)?(?:-|$)/
+/** The section a script step belongs to, from its id. */
+const sectionOfStep = (stepId) => (typeof stepId === 'string' ? STEP_OF_SECTION.exec(stepId)?.[1] || null : null)
+/** The first section an item's words name: a step id (schema, cites, links) or a section's title (era checks). */
+function sectionNamed(detail, sections) {
+  const text = String(detail || '')
+  for (const token of text.match(/[A-Za-z0-9][A-Za-z0-9-]*/g) || []) {
+    const id = sectionOfStep(token)
+    if (id) return id
+  }
+  const titled = sections.filter((s) => s.title && text.includes(s.title)).sort((a, b) => b.title.length - a.title.length)[0]
+  return titled?.sectionId || null
+}
+
+/**
+ * The quality checklist the builder page shows (course-quality.mjs, the same gate publish runs, before anyone tries
+ * to publish), each failing item with the one thing that fixes it when there is one: revise a named section with the
+ * item's own hint, or keep a section that was left out. Items nothing in the builder can fix (sources checked too
+ * long ago, a copy of another course, the size) carry no fix: publish says what to do. Publish also compares the
+ * course with other public courses, which this list does not.
+ *   final     finalScript's output; sections: the draft's sections (sectionId, kind, status, title, advice, step ids)
+ * → { ok, items: [{ id, label, pass, severity, detail?, fixHint?, fix?: { action: 'revise'|'keep', sectionId, message? } }] }
+ */
+export function readinessOf(final, sections, { now = Date.now() } = {}) {
+  const result = courseQuality({
+    script: final.script, minutes: final.minutes, eraCheckQuestions: final.eraCheckQuestions, sensitive: final.sensitive, rubric: final.rubric, now,
+  })
+  const kept = list(sections).filter((s) => s.status !== 'discarded')
+  const bodies = kept.filter((s) => s.kind === 'section')
+  const count = (section, kind) => list(section.steps).filter((st) => !kind || st.kind === kind).length
+  const by = (pick) => [...bodies].sort(pick)[0]?.sectionId || null
+  const fewestExhibits = () => by((a, b) => count(a, 'exhibit') - count(b, 'exhibit'))
+  const longest = () => by((a, b) => count(b) - count(a))
+  const shortest = () => by((a, b) => count(a) - count(b))
+  const named = (item) => sectionNamed(item.detail, kept)
+  const revise = (sectionId, item) => (sectionId && kept.some((s) => s.sectionId === sectionId) ? { action: 'revise', sectionId, message: words(item.fixHint || item.label, PUBLIC_BUILD_LIMITS.revise) } : null)
+  const fixFor = (item) => {
+    switch (item.id) {
+      case 'schema': case 'contrast': case 'exhibit_sources': case 'cites': case 'links': return revise(named(item), item)
+      case 'steps': return revise(shortest(), item)
+      case 'exhibits': return revise(fewestExhibits(), item)
+      case 'era_checks': return revise(named(item) || fewestExhibits(), item)
+      case 'engagement': return revise(bodies[0]?.sectionId, item)
+      case 'time': return revise(/trim/i.test(item.fixHint || '') ? longest() : shortest(), item)
+      case 'rubric': return revise(kept.find((s) => list(s.advice).length)?.sectionId || bodies[0]?.sectionId, item)
+      case 'finale': {
+        const finale = list(sections).find((s) => s.kind === 'finale')
+        return finale?.status === 'discarded' ? { action: 'keep', sectionId: 'finale' } : null
+      }
+      default: return null
+    }
+  }
+  const items = result.items.map((item) => {
+    if (item.pass) return { ...item }
+    // sources checked more than a day ago: publish checks every one of them again before anything goes out
+    // (public-publish.mjs reverifyScript) and refuses on any it cannot confirm, so a draft older than a day is not
+    // held back here with an item nothing on the page can fix
+    if (item.id === 'verified') {
+      const { fixHint: _publishDoesIt, ...rest } = item
+      return { ...rest, severity: 'warn', detail: `${item.detail ? `${item.detail} ` : ''}Publish checks them again first.` }
+    }
+    const fix = fixFor(item)
+    return fix ? { ...item, fix } : { ...item }
+  })
+  return { ok: items.every((item) => item.pass || item.severity !== 'error'), items }
+}
+
+
 // ---- the builder -------------------------------------------------------------------------------------------------
 
 export function createPublicCourseBuilder({
-  drafts, caller, caps, request, search, verifier, readSource = null,
+  drafts, caller, caps, request, search, verifier, readSource = null, grade = null,
   newId, now = () => new Date(),
   // u11: the preview as real private slates (course-publish.mjs createCoursePublisher: publish, removeSlates)
   slatePreview = null, appOrigin = () => '',
@@ -734,6 +865,16 @@ export function createPublicCourseBuilder({
     }
   }
 
+  // the checklist (readinessOf) on the draft as it would publish now; a draft that cannot be assembled has none
+  function qualityOf(draft) {
+    try {
+      const sections = list(draft.sections).map((s) => ({ sectionId: s.sectionId, kind: s.kind, status: s.status, title: s.versions?.[s.current]?.title || '', advice: list(s.advice), steps: list(s.versions?.[s.current]?.steps).map((st) => ({ id: st.id, kind: st.kind })) }))
+      return readinessOf(assemble(draft), sections, { now: now().getTime() })
+    } catch {
+      return null
+    }
+  }
+
   async function view(draft, { budget = true } = {}) {
     return {
       draftId: draft._id,
@@ -753,6 +894,7 @@ export function createPublicCourseBuilder({
       sourceList: draft.sources ? sourceListOf(draft.sources) : [],
       rubric: draft.rubric ? { ...draft.rubric, scores: { ...draft.rubric.scores } } : null,
       slates: draft.script ? slatesSummary(compileDraft(draft.script, draft.path, { courseId: previewId(draft._id) })) : null,
+      quality: draft.stage === 'ready' && draft.script ? qualityOf(draft) : null,
       budget: budget ? await budgetOf(draft) : null,
       createdAt: new Date(draft.createdAt).toISOString(),
       expiresAt: new Date(draft.expiresAt).toISOString(),
@@ -1058,7 +1200,9 @@ export function createPublicCourseBuilder({
     const { script, path } = scriptFrom(sections.filter((s) => s.status !== 'discarded').map(partOf), { sources: draft.sources, sensitive: draft.policy?.sensitive || [] })
     const result = compileDraft(script, path, { courseId: previewId(draft._id) })
     if (!result.ok) throw problem(409, 'course_not_ready', `The course can't be shown as slates yet: ${result.problems.map((p) => p.message).join(' ').slice(0, 300)}`, { details: { problems: result.problems.slice(0, 12) } })
-    return { draftId: draft._id, sectionId: sectionId || null, pending, title: draft.title || null, course: forClient(result.compiled), slates: slatesSummary(result) }
+    // the eras (titles and palettes) the course bar and the learn mode's colors read
+    const eras = script.eras.map((e) => ({ id: e.id, title: e.title, span: e.span || '', palette: { ...e.palette } }))
+    return { draftId: draft._id, sectionId: sectionId || null, pending, title: draft.title || null, course: forClient(result.compiled), eras, slates: slatesSummary(result) }
   }
 
   // ---- for publish (u06) -------------------------------------------------------------------------------------------
@@ -1073,6 +1217,11 @@ export function createPublicCourseBuilder({
   async function finalScript(principal, { draftId } = {}) {
     const { draft } = await load(principal, draftId)
     if (draft.stage !== 'ready') throw problem(409, 'not_ready', BUILD_WORDS.notReady)
+    return assemble(draft)
+  }
+
+  /** finalScript's work on a loaded draft (the checklist in view() reads it too). */
+  function assemble(draft) {
     const { script, path } = scriptFrom(draft.sections.filter((s) => s.status !== 'discarded').map(partOf), { sources: draft.sources, sensitive: draft.policy?.sensitive || [] })
     const problems = validateScript(script, { path }, { requireCites: true }).problems
     for (const step of script.steps.filter((s) => s.kind === 'eraCheck')) {
@@ -1160,6 +1309,9 @@ export function createPublicCourseBuilder({
    * publishing (the same problems finalScript finds). No agent call. → { entry, final }
    */
   async function forPublish(principal, { draftId, review = false } = {}) {
+    // the same refusal publish gives a draft with nothing to publish yet (public-publish.mjs ownDraft)
+    const { draft: current } = await load(principal, draftId)
+    if (current.stage !== 'ready') throw problem(409, 'draft_not_ready', 'This course is not drafted yet. Keep building it, then publish.')
     // publish (review: true) never trusts a quality review of an older course: a course changed since its review (a
     // kept revision, a discarded section, an author's own component) is reviewed again, one agent call on the build
     if (review) {
@@ -1220,7 +1372,36 @@ export function createPublicCourseBuilder({
     return scriptFrom(sections.filter((s) => s.status !== 'discarded').map(partOf), { sources: draft.sources, sensitive: draft.policy?.sensitive || [] })
   }
 
-  return Object.freeze({ start, answer, revise, keep, discard, component, status, preview, previewSlates, finalScript, forPublish, view })
+
+  /**
+   * Try a smart component in the preview (the builder page's learn mode, or an agent checking its own course): the
+   * answer is graded against the draft's own keys and what it releases (a prediction's reveal, a check's explanations)
+   * comes back, exactly as learn.respond answers a learner. Nothing is saved, no enrollment is made, no agent call.
+   * With sectionId, that section's pending revision is the one tried, as preview shows it.
+   */
+  async function tryAnswer(principal, { draftId, componentId, answer, sectionId = null } = {}) {
+    if (!grade?.read || !grade?.quiz) throw problem(501, 'not_available', 'Trying a course is not available on this server.')
+    const { draft } = await load(principal, draftId)
+    if (draft.stage !== 'ready') throw problem(409, 'not_ready', BUILD_WORDS.notReady)
+    const { script, path } = previewScript(draft, sectionId)
+    const result = compileDraft(script, path, { courseId: previewId(draft._id) })
+    if (!result.ok) throw problem(409, 'course_not_ready', 'The course can\'t be shown as slates yet.')
+    const component = componentsOf(forClient(result.compiled), { keys: result.compiled.keys, releases: result.compiled.releases }).get(componentId)
+    if (!component) throw problem(404, 'not_found', 'That component is not in this course.')
+    let clean
+    try { clean = readComponentAnswer(component, answer, grade) } catch (error) { throw problem(error?.status || 400, error?.code || 'invalid_request', error?.message || 'That answer does not fit this component.') }
+    let marked = null
+    try { marked = gradeComponent(component, clean, grade) } catch (error) { throw problem(error?.status || 409, error?.code || 'no_key', error?.message || 'This question can\'t be graded just now.') }
+    const correct = marked ? (component.kind === 'eraCheck' ? marked.percent >= PASS_MARK : marked.score === marked.max) : null
+    const release = releaseFor(component, { answered: true, perQuestion: marked?.perQuestion || null })
+    return {
+      draftId: draft._id, componentId, stepId: component.stepId, kind: component.kind, correct, preview: true,
+      ...(marked && { score: marked.score, max: marked.max, percent: marked.percent, perQuestion: marked.perQuestion }),
+      ...(release && { release }), ...(release?.reveal && { reveal: release.reveal.text }),
+    }
+  }
+
+  return Object.freeze({ start, answer, revise, keep, discard, component, status, preview, previewSlates, finalScript, forPublish, view, tryAnswer })
 }
 
 /** Where a working build is, for the author: which of the four steps, in plain words. */
@@ -1240,42 +1421,6 @@ export function sourceListOf(sources) {
     ...list(sources?.videos).map((v) => ({ id: v.id, kind: 'video', title: v.title || '', by: v.publisher || '', url: v.url })),
     ...list(sources?.quotes).map((q) => ({ id: q.id, kind: 'quote', title: q.text || '', by: q.by || '', url: q.source || null })),
   ]
-}
-
-const AUDIENCE_LEVEL = Object.freeze({ new: 'intro', some: 'intermediate', deep: 'advanced' })
-export const PUBLISH_PASS_MARK = 75
-
-/**
- * finalScript's course as the course pack entry the publish path reads (public-publish.mjs, course-pack.mjs): the script
- * without the section questions (answers stay: the pack keeps them apart), the path with each section check's
- * questions, and the course's title, summary, minutes and badge. Pure.
- */
-export function publishEntry(final) {
-  const { script } = splitEraChecks(final.script)
-  const eraOf = new Map(list(final.script?.steps).filter((s) => s.pathStepId).map((s) => [s.pathStepId, s.era]))
-  const firstOf = (stepId) => list(final.script?.steps).find((s) => s.pathStepId === stepId && s.kind !== 'eraCheck')
-  const titleOf = (stepId) => words(firstOf(stepId)?.title || firstOf(stepId)?.headline || final.title || 'The course', SCRIPT_LIMITS.title)
-  // a reading that shows a moment: its date and what changed, from the moment's first source (the pack's exhibit page)
-  const exhibitFacts = (stepId) => {
-    const moment = list(final.script?.steps).find((s) => s.pathStepId === stepId && s.kind === 'exhibit' && s.artifacts?.[0]?.url)
-    return moment ? { when: moment.when, facts: [{ id: `${stepId}-f1`, text: words(moment.whatChanged, SCRIPT_LIMITS.text), source: moment.artifacts[0].url }] } : {}
-  }
-  // the version record's own reading note (the course pack draws one per reading; learners play the compiled slates)
-  const noteOf = (stepId) => words(firstOf(stepId)?.body || firstOf(stepId)?.whatChanged || firstOf(stepId)?.headline || titleOf(stepId), SCRIPT_LIMITS.text)
-  const steps = list(final.path).map((step) => (step.kind === 'check'
-    ? { stepId: step.stepId, kind: 'check', era: eraOf.get(step.stepId) || null, title: 'Check what you learned', passMark: PUBLISH_PASS_MARK, questions: structuredClone(final.checks?.[step.stepId]?.questions || []) }
-    : { stepId: step.stepId, kind: 'read', era: eraOf.get(step.stepId) || null, title: titleOf(step.stepId), notes: [noteOf(step.stepId)], ...exhibitFacts(step.stepId) }))
-  const title = words(final.title, SCRIPT_LIMITS.title)
-  const summary = words(final.summary, SCRIPT_LIMITS.text)
-  return {
-    title, summary, description: '',
-    course: {
-      title, summary, level: AUDIENCE_LEVEL[final.audience] || 'intro', minutes: final.minutes ?? null,
-      completion: { passMark: PUBLISH_PASS_MARK }, recertMonths: 0,
-      badge: { name: words(final.badgeName || title, BADGE_NAME_MAX), color: '#2d6cdf', criteria: 'Opened every part of the course and passed each section\'s check.' },
-    },
-    steps, script,
-  }
 }
 
 // A section's version as a part scriptFrom reads

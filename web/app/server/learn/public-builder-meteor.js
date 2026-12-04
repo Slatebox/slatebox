@@ -7,6 +7,7 @@
 import { Meteor } from 'meteor/meteor'
 import { Mongo } from 'meteor/mongo'
 import { Random } from 'meteor/random'
+import { gradeQuiz, readPlacements } from 'slateboxjs/workshops/model'
 import req from '../methods/ai/req'
 import { guardedFetch, resolveRequestConnection } from '../methods/ai/ai-settings'
 import { protocolOf } from '../methods/ai/connection-request.mjs'
@@ -71,6 +72,8 @@ export const publicCourseBuilder = createPublicCourseBuilder({
     const read = await siteReader.read(new URL(url).hostname, { userId: principal.userId, guest: principal.kind === 'guest', address: principal.address || callerAddress() })
     return { ok: Boolean(read?.ok), text: read?.text || '', address: read?.host ? `https://${read.host}/` : '', reason: read?.reason || null }
   },
+  // the preview's answers (tryAnswer), graded as learn.respond grades them
+  grade: { read: readPlacements, quiz: gradeQuiz },
   newId: () => Random.id(),
   now: () => new Date(),
   // the preview as real private slates (courses.build.slates): the same slate publisher a published course uses

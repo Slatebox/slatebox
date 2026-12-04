@@ -1,0 +1,342 @@
+import './pay-sheet-render-hooks.mjs'
+import test, { after } from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
+import { pathToFileURL } from 'node:url'
+import { applyPlanToJSON } from 'slateboxjs/operations'
+import 'slateboxjs/workshops/behaviour'
+import { validateWorkshop } from 'slateboxjs/workshops/model'
+
+// The public course builder page (public courses u07): /courses/new. The page's words and controls
+// (course-builder-ui.mjs), the preview's slates drawn in the browser exactly as the publisher stores them and the
+// course player reads them back (course-preview.mjs), the conversation's turns, the publish dialog and the page's
+// state (useCourseBuild) rendered for real in jsdom (the pay sheet's render hooks), and the wiring: the route, noindex,
+// a guest made on the first send, the preview's answers through courses.build.try. A course IS a slate: the preview
+// is compileCourse()'s slates in the presenter's learn mode; there is no other renderer.
+
+const appRequire = createRequire(new URL('../web/app/package.json', import.meta.url))
+const appImport = (name) => import(pathToFileURL(appRequire.resolve(name)).href)
+const { JSDOM } = await appImport('jsdom')
+const dom = new JSDOM('<!doctype html><html><body><div id="root"></div></body></html>', { url: 'http://localhost/courses/new', pretendToBeVisual: true })
+for (const k of ['window', 'document', 'navigator', 'HTMLElement', 'HTMLInputElement', 'HTMLTextAreaElement', 'Element', 'Node', 'SVGElement', 'DocumentFragment', 'getComputedStyle', 'requestAnimationFrame', 'cancelAnimationFrame', 'MutationObserver', 'Event', 'CustomEvent', 'KeyboardEvent', 'MouseEvent', 'FocusEvent', 'InputEvent']) {
+  Object.defineProperty(globalThis, k, { value: dom.window[k], configurable: true, writable: true })
+}
+dom.window.matchMedia = (query) => ({ matches: false, media: query, addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {} })
+globalThis.matchMedia = dom.window.matchMedia
+globalThis.IS_REACT_ACT_ENVIRONMENT = true
+
+const React = (await import('app:react')).default
+const { createRoot } = await import('app:react-dom/client')
+const { act } = await import('app:react')
+const dir = '../web/app/imports/ui/components/learn/builder/'
+const { default: CourseBuilderTurns } = await import(new URL(dir + 'CourseBuilderTurns.jsx', import.meta.url).href)
+const { default: CoursePublishDialog } = await import(new URL(dir + 'CoursePublishDialog.jsx', import.meta.url).href)
+const { default: useCourseBuild } = await import(new URL(dir + 'useCourseBuild.jsx', import.meta.url).href)
+const ui = await import(new URL('../web/app/imports/api/common/learn/course-builder-ui.mjs', import.meta.url).href)
+const { previewSlate, previewRootKey } = await import(new URL('../web/app/imports/api/common/learn/course-preview.mjs', import.meta.url).href)
+const { courseSlateDoc } = await import(new URL('../web/app/server/learn/course-publish.mjs', import.meta.url).href)
+const { courseSlateBoards, courseSlateCopy } = await import(new URL('../web/app/server/methods/presentationStepSlateRead.mjs', import.meta.url).href)
+const { BIG_DRAFT, guest, world, ready } = await import(new URL('./public-builder-fixture.mjs', import.meta.url).href)
+
+const read = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf8')
+const h = React.createElement
+const roots = []
+async function render(element) {
+  const host = document.createElement('div')
+  document.body.appendChild(host)
+  const root = createRoot(host)
+  roots.push(root)
+  await act(async () => { root.render(element) })
+  return { host, root, rerender: (next) => act(async () => { root.render(next) }), unmount: async () => { roots.splice(roots.indexOf(root), 1); await act(async () => root.unmount()) } }
+}
+const click = async (el) => { await act(async () => { el.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true })) }) }
+const typeInto = async (el, value) => {
+  const proto = el.tagName === 'TEXTAREA' ? dom.window.HTMLTextAreaElement.prototype : dom.window.HTMLInputElement.prototype
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(proto, 'value').set.call(el, value)
+    el.dispatchEvent(new dom.window.Event('input', { bubbles: true }))
+  })
+}
+const texts = (host, sel) => [...host.querySelectorAll(sel)].map((n) => n.textContent.trim())
+after(async () => {
+  for (const root of roots) await act(async () => root.unmount())
+  // MUI's transitions and jsdom's timers would keep the process alive
+  dom.window.close()
+})
+
+// A drafted course as the server reports it, from the real builder with the u05 stand-ins.
+async function builtDraft(draft = BIG_DRAFT) {
+  const w = world({ draft, tiers: { ann: 'member' } })
+  const ann = { kind: 'person', userId: 'ann' }
+  const started = await w.builder.start(ann, { topic: 'The race to the Moon' })
+  const out = await w.builder.answer(ann, { draftId: started.draftId, audience: 'new', minutes: 15 })
+  return { w, ann, out }
+}
+
+// ---- the words and controls ------------------------------------------------------------------------------------------
+
+test('a link\'s topic is one line of plain words, at most 200 characters', () => {
+  assert.equal(ui.topicFromQuery('?topic=how%20vaccines%0Awere%20invented'), 'how vaccines were invented')
+  assert.equal(ui.topicFromQuery('?topic=' + 'a'.repeat(300)).length, 200)
+  assert.equal(ui.topicFromQuery(''), '')
+  assert.equal(ui.topicFromQuery('?other=1'), '')
+})
+
+test('a part offers only the buttons that work: keep and discard by its state, revise only with agent time left', () => {
+  const budget = { canGenerate: true, revisionsLeft: 3 }
+  assert.deepEqual(ui.sectionActions({ status: 'proposed' }, budget), ['keep', 'discard', 'revise'])
+  assert.deepEqual(ui.sectionActions({ status: 'kept' }, budget), ['discard', 'revise'])
+  assert.deepEqual(ui.sectionActions({ status: 'discarded' }, budget), ['bringBack'])
+  assert.deepEqual(ui.sectionActions({ status: 'proposed', pending: { title: 'x', steps: [] } }, budget), ['keepChange', 'discardChange', 'showChange'])
+  assert.deepEqual(ui.sectionActions({ status: 'proposed' }, { canGenerate: false }), ['keep', 'discard'], 'no Revise once the agent time is used up')
+  assert.deepEqual(ui.sectionActions({ status: 'proposed' }, { canGenerate: true, revisionsLeft: 0 }), ['keep', 'discard'], 'no Revise once the revisions are used up')
+  assert.deepEqual(ui.sectionActions({ status: 'proposed' }, null), ['keep', 'discard'])
+})
+
+test('the checklist shows Fix this only where it works now; Publish waits for every error item', () => {
+  const quality = { ok: false, items: [
+    { id: 'exhibits', label: 'At least 4 exhibits', pass: false, severity: 'error', fixHint: 'Add 1 more', fix: { action: 'revise', sectionId: 's1', message: 'Add 1 more' } },
+    { id: 'finale', label: 'Ends with a finale', pass: false, severity: 'error', fix: { action: 'keep', sectionId: 'finale' } },
+    { id: 'sections', label: 'At least 3 sections', pass: false, severity: 'error', fixHint: 'Split it' },
+    { id: 'schema', label: 'Format', pass: true, severity: 'error' },
+  ] }
+  const live = ui.checklistView(quality, { canGenerate: true })
+  assert.deepEqual(live.items.map((i) => [i.id, i.fix?.action ?? null]), [['exhibits', 'revise'], ['finale', 'keep'], ['sections', null], ['schema', null]])
+  assert.equal(live.ok, false)
+  const spent = ui.checklistView(quality, { canGenerate: false })
+  assert.deepEqual(spent.items.map((i) => i.fix?.action ?? null), [null, 'keep', null, null], 'keeping a part needs no agent time; a revise does')
+  assert.equal(ui.checklistView({ ok: true, items: [{ id: 'dup', label: 'Not a near copy', pass: false, severity: 'warn' }] }, null).ok, true, 'a warning does not hold Publish')
+})
+
+test('the message box: a topic, then the angle, held while the agent works, then a revise of the part picked', () => {
+  assert.equal(ui.composerMode(null).mode, 'topic')
+  assert.equal(ui.composerMode({ stage: 'declined' }).mode, 'topic')
+  assert.equal(ui.composerMode({ stage: 'interview' }).mode, 'angle')
+  assert.equal(ui.composerMode({ stage: 'working' }).mode, 'held')
+  const draft = { stage: 'ready', sections: [{ sectionId: 's1', title: 'The start' }] }
+  assert.equal(ui.composerMode(draft).mode, 'idle')
+  const revise = ui.composerMode(draft, 's1')
+  assert.equal(revise.mode, 'revise')
+  assert.match(revise.placeholder, /The start/)
+  assert.equal(revise.maxLength, 600)
+})
+
+test('the publish choices are checked before anything is sent; public is the default', () => {
+  assert.deepEqual(ui.publishInput({ draftId: 'd', topic: 'history', guest: true }).errors, { authorName: 'Add the name people see as the author. No email needed.' })
+  const ok = ui.publishInput({ draftId: 'd', authorName: '  Sam  the baker ', topic: 'history', tags: 'Space, apollo, space', guest: true })
+  assert.deepEqual(ok, { ok: true, errors: {}, input: { draftId: 'd', topic: 'history', authorName: 'Sam the baker', tags: ['space', 'apollo'], visibility: 'public' } })
+  assert.equal(ui.publishInput({ draftId: 'd', authorName: 'A', topic: 'history', unlisted: true }).input.visibility, 'unlisted')
+  assert.ok(ui.publishInput({ draftId: 'd', authorName: 'A', topic: 'nope' }).errors.topic)
+  assert.ok(ui.publishInput({ draftId: 'd', authorName: 'A', topic: 'history', tags: 'a,b,c,d,e,f' }).errors.tags)
+  assert.equal(ui.publishInput({ draftId: 'd', topic: 'history' }).ok, true, 'a signed-in person may leave the name to their account')
+})
+
+test('a busy day and a used-up limit are said in the server\'s own words', () => {
+  assert.deepEqual(ui.refusalWords({ error: 'course_busy', reason: 'Course building is busy today, try tomorrow.' }), { text: 'Course building is busy today, try tomorrow.', busy: true })
+  assert.equal(ui.refusalWords({ error: 'course_builds', reason: 'You have started today\'s 2 course builds.' }).text, 'You have started today\'s 2 course builds.')
+  assert.equal(ui.refusalWords({ error: 'weird', reason: 'x'.repeat(400) }).text, 'That did not go through. Try again.')
+  assert.equal(ui.budgetLine({ canGenerate: false }).tone, 'warn')
+  assert.equal(ui.budgetLine({ canGenerate: true, words: 'About 6 more changes left.' }).text, 'About 6 more changes left.')
+})
+
+test('the page\'s words are plain, US spelling, and say agent rather than AI', () => {
+  const all = Object.values(ui.BUILDER_WORDS).map((w) => (typeof w === 'function' ? w('X') : w)).concat(Object.values(ui.WORKING_WORDS)).join(' ')
+  assert.doesNotMatch(all, /\bAI\b/)
+  assert.doesNotMatch(all, /colour|organis|behaviour|favourite|centre\b/i)
+  for (const file of ['CourseBuilderTurns.jsx', 'CoursePublishDialog.jsx', 'CoursePreviewPlayer.jsx']) assert.doesNotMatch(read('web/app/imports/ui/components/learn/builder/' + file).replace(/\/\/.*$/gm, ''), /['">]\s*[^'"<]*\bAI\b/, file)
+  assert.equal(ui.sectionSummary({ steps: [{ kind: 'chapter' }, { kind: 'exhibit' }, { kind: 'exhibit' }, { kind: 'poll' }], questions: 3 }), '1 chapter, 2 moments, 1 poll and a check of 3 questions')
+})
+
+// ---- the preview: the slates the course is published as ---------------------------------------------------------------
+
+test('the preview draws each compiled slate exactly as the publisher stores it and the course player reads it back', async () => {
+  const { w, ann, out } = await builtDraft()
+  const preview = await w.builder.preview(ann, { draftId: out.draftId })
+  assert.ok(preview.eras.length >= 2 && preview.eras.every((e) => e.palette?.bg), 'the eras come with the preview, for the course bar')
+  assert.ok(previewRootKey(preview.course))
+  for (const slate of preview.course.slates) {
+    const drawn = previewSlate(slate, { applyPlan: applyPlanToJSON, validate: validateWorkshop })
+    const doc = courseSlateDoc(slate, { ids: { slateId: 'crs1', shareId: 'sh1' }, itemId: 'i', version: 1, now: new Date(0), applyPlan: applyPlanToJSON, validate: validateWorkshop })
+    assert.deepEqual(drawn.json.nodes, JSON.parse(courseSlateCopy(doc)).nodes, `${slate.key}: the same notes`)
+    assert.deepEqual(drawn.boards, courseSlateBoards(doc), `${slate.key}: the same boards`)
+    assert.ok(drawn.json.nodes.every((n) => n.options?.isLocked || n.options?.locked || JSON.stringify(n).includes('"locked":true')), 'every note is locked')
+  }
+  const boards = preview.course.slates.flatMap((s) => s.boards)
+  assert.ok(boards.length >= 6, 'every poll, prediction and check is a smart component board')
+  assert.deepEqual(Object.keys(preview.course).sort(), ['courseId', 'slates', 'stats', 'tour', 'v'], 'no keys or releases in the preview')
+  assert.equal(JSON.stringify(preview.course).includes('Twelve people, from 1969 to 1972'), false, 'no reveal in the preview')
+})
+
+// ---- the conversation, rendered -----------------------------------------------------------------------------------------
+
+test('the interview: chips that toggle, and Just build it', async () => {
+  const picks = []
+  let skipped = 0
+  const draft = { draftId: 'b1', stage: 'interview', topic: 'The race to the Moon', chips: { audience: [{ id: 'new', label: 'New to it' }, { id: 'some', label: 'Some background' }], minutes: [{ id: 10, label: '10 minutes' }, { id: 15, label: '15 minutes' }], skip: 'Just build it' }, sections: [] }
+  const { host, rerender } = await render(h(CourseBuilderTurns, { draft, picks: {}, onPick: (n, v) => picks.push([n, v]), onSkip: () => { skipped += 1 } }))
+  assert.match(host.textContent, /The race to the Moon/)
+  await click(host.querySelector('[data-pick="audience:some"]'))
+  assert.deepEqual(picks, [['audience', 'some']])
+  await rerender(h(CourseBuilderTurns, { draft, picks: { audience: 'some' }, onPick: (n, v) => picks.push([n, v]), onSkip: () => { skipped += 1 } }))
+  assert.equal(host.querySelector('[data-pick="audience:some"]').getAttribute('aria-pressed'), 'true')
+  await click(host.querySelector('[data-pick="audience:some"]'))
+  assert.deepEqual(picks.at(-1), ['audience', null], 'a second press unpicks it')
+  await click(host.querySelector('[data-builder-skip]'))
+  assert.equal(skipped, 1)
+})
+
+test('the drafted parts arrive one by one as suggestions, each with only the buttons that work', async () => {
+  const { out } = await builtDraft()
+  const actions = []
+  const props = { draft: out, picks: {}, onAction: (a, s) => actions.push([a, s]), onFix() {}, onPublish() {} }
+  const { host, rerender } = await render(h(CourseBuilderTurns, { ...props, shown: 1 }))
+  assert.equal(host.querySelectorAll('[data-builder-suggestion]').length, 1)
+  assert.equal(host.querySelector('[data-builder-checklist]'), null, 'the checklist comes once every part is in')
+  await rerender(h(CourseBuilderTurns, { ...props, shown: Infinity }))
+  assert.equal(host.querySelectorAll('[data-builder-suggestion]').length, out.sections.length)
+  const s1 = host.querySelector('[data-builder-section="s1"]')
+  assert.deepEqual([...s1.querySelectorAll('[data-section-action]')].map((b) => b.getAttribute('data-section-action')), ['keep', 'discard', 'revise'])
+  await click(s1.querySelector('[data-section-action="revise"]'))
+  assert.deepEqual(actions, [['revise', 's1']])
+  assert.ok(host.querySelector('[data-builder-checklist]'))
+  assert.ok(host.querySelector('[data-builder-publish]'), 'a course that passes every item can be published')
+  assert.equal(host.querySelectorAll('[data-fix]').length, 0, 'nothing failing, nothing to fix')
+})
+
+test('a failing checklist item has Fix this, which fixes it; no Publish until every item passes', async () => {
+  const w = world()
+  const out = await ready(w)
+  const fixes = []
+  const { host } = await render(h(CourseBuilderTurns, { draft: out, onFix: (f) => fixes.push(f), onAction() {}, onPublish() {} }))
+  assert.equal(host.querySelector('[data-builder-publish]'), null)
+  assert.match(host.textContent, /Publish opens once every item passes/)
+  const fix = host.querySelector('[data-fix="exhibits"]')
+  assert.ok(fix)
+  assert.equal(host.querySelector('[data-fix="sections"]'), null, 'no Fix this where the builder cannot fix it')
+  await click(fix)
+  assert.equal(fixes[0].action, 'revise')
+  assert.match(fixes[0].message, /exhibit/)
+})
+
+test('the agent at work says what it is doing; a declined topic says why in one sentence', async () => {
+  const { host, rerender } = await render(h(CourseBuilderTurns, { draft: { draftId: 'b1', stage: 'working', working: 'research', topic: 'Moon' } }))
+  assert.match(host.textContent, /Researching the topic and checking each source/)
+  assert.ok(host.querySelector('[data-chat-thinking]'))
+  await rerender(h(CourseBuilderTurns, { draft: { draftId: null, stage: 'declined', message: 'Slatebox builds courses that teach a topic.', topic: 'write my essay' } }))
+  assert.match(host.querySelector('[data-builder-declined]').textContent, /teach a topic/)
+})
+
+// ---- publishing -------------------------------------------------------------------------------------------------------
+
+test('the publish dialog: a guest names themselves, picks a topic, may keep it to people with the link', async () => {
+  const sent = []
+  let done = null
+  const { host } = await render(h(CoursePublishDialog, { open: true, draftId: 'b1', title: 'The race to the Moon', guest: true, onPublish: async (input) => { sent.push(input); return { url: 'https://app.example/library/race', status: 'published' } }, onClose() {}, onDone: (o) => { done = o } }))
+  const form = document.querySelector('[data-publish-dialog]')
+  assert.ok(form, 'the dialog is open')
+  await act(async () => { form.dispatchEvent(new dom.window.Event('submit', { bubbles: true, cancelable: true })) })
+  assert.equal(sent.length, 0, 'nothing is sent without a name and a topic')
+  assert.match(document.body.textContent, /No email needed/)
+  await typeInto(document.querySelector('[data-field="authorName"]'), 'Sam the baker')
+  await typeInto(document.querySelector('[data-field="tags"]'), 'space, apollo')
+  // the topic: MUI's select opens on a press and takes the option clicked
+  const combo = document.querySelector('[data-publish-dialog] [role="combobox"]')
+  await act(async () => { combo.dispatchEvent(new dom.window.MouseEvent('mousedown', { bubbles: true, button: 0 })) })
+  await click(document.querySelector('li[data-value="history"]'))
+  await click(document.querySelector('[data-field="unlisted"]'))
+  await act(async () => { form.dispatchEvent(new dom.window.Event('submit', { bubbles: true, cancelable: true })) })
+  assert.deepEqual(sent, [{ draftId: 'b1', topic: 'history', authorName: 'Sam the baker', tags: ['space', 'apollo'], visibility: 'unlisted' }])
+  assert.deepEqual(done, { url: 'https://app.example/library/race', status: 'published', visibility: 'unlisted' })
+  void host
+})
+
+test('the publish dialog says what stops a publish in the server\'s words, on the field it is about', async () => {
+  const refusals = [
+    Object.assign(new Error('x'), { error: 'author_name', reason: 'Your author name can\'t say "official". Use your own name.', details: { field: 'authorName' } }),
+    Object.assign(new Error('x'), { error: 'quality_failed', reason: 'Not ready to publish yet: At least 4 exhibits.' }),
+  ]
+  for (const refusal of refusals) {
+    const shown = await render(h(CoursePublishDialog, { open: true, draftId: 'b1', title: 'T', guest: false, defaultName: 'Ann Baker', onPublish: async () => { throw refusal }, onClose() {} }))
+    const forms = document.querySelectorAll('[data-publish-dialog]')
+    const form = forms[forms.length - 1]
+    const combo = form.querySelector('[role="combobox"]')
+    await act(async () => { combo.dispatchEvent(new dom.window.MouseEvent('mousedown', { bubbles: true, button: 0 })) })
+    const options = document.querySelectorAll('li[data-value="science"]')
+    await click(options[options.length - 1])
+    await act(async () => { form.dispatchEvent(new dom.window.Event('submit', { bubbles: true, cancelable: true })) })
+    await act(async () => { await new Promise((r) => setTimeout(r, 0)) })
+    assert.match(document.body.textContent, refusal.details ? /can't say "official"/ : /Not ready to publish yet: At least 4 exhibits/)
+    await shown.unmount()
+  }
+})
+
+test('useCourseBuild: a visitor becomes a guest on the first send, then the interview, the draft, keep, Fix this and the preview\'s answers', async () => {
+  const calls = []
+  let users = 0
+  const draft = { draftId: 'b1', stage: 'interview', topic: 'The race to the Moon', chips: { audience: [], minutes: [] }, sections: [] }
+  const readyDraft = { draftId: 'b1', stage: 'ready', topic: 'The race to the Moon', title: 'T', sections: [{ sectionId: 's1', title: 'A', status: 'proposed', steps: [], versions: 1 }], budget: { canGenerate: true }, quality: { ok: true, items: [] } }
+  const answers = {
+    'courses.build.start': draft,
+    'courses.build.answer': readyDraft,
+    'courses.build.keep': { ...readyDraft, sections: [{ ...readyDraft.sections[0], status: 'kept' }] },
+    'courses.build.revise': { ...readyDraft, sections: [{ ...readyDraft.sections[0], pending: { title: 'A2', steps: [] }, versions: 2 }] },
+    'courses.build.preview': { draftId: 'b1', course: { slates: [], tour: { steps: [] } }, eras: [], slates: { slates: 1, stops: 1, boards: 0 } },
+    'courses.build.try': { componentId: 'c1', correct: true, preview: true },
+  }
+  let api = null
+  function Probe() { api = useCourseBuild({ call: async (m, i) => { calls.push([m, i]); return structuredClone(answers[m]) }, ensureUser: async () => { users += 1 }, initialTopic: 'The race to the Moon', reducedMotion: true }); return null }
+  await render(h(Probe))
+  assert.equal(api.value, 'The race to the Moon', 'the link\'s topic waits in the message box: nothing runs until the person sends it')
+  assert.equal(calls.length, 0)
+  await act(async () => { await api.send() })
+  assert.equal(users, 1, 'the guest is made on the first send')
+  assert.deepEqual(calls[0], ['courses.build.start', { topic: 'The race to the Moon' }])
+  await act(async () => { api.pick('audience', 'new') })
+  await act(async () => { await api.send() })
+  assert.deepEqual(calls[1], ['courses.build.answer', { draftId: 'b1', audience: 'new' }])
+  assert.equal(api.draft.stage, 'ready')
+  await act(async () => { await new Promise((r) => setTimeout(r, 10)) })
+  assert.ok(calls.some(([m]) => m === 'courses.build.preview'), 'the preview follows the draft')
+  await act(async () => { await api.act('keep', 's1') })
+  assert.deepEqual(calls.find(([m]) => m === 'courses.build.keep'), ['courses.build.keep', { draftId: 'b1', sectionId: 's1' }])
+  await act(async () => { await api.fix({ action: 'revise', sectionId: 's1', message: 'Add 1 more exhibits, each with a source.' }) })
+  assert.deepEqual(calls.find(([m]) => m === 'courses.build.revise'), ['courses.build.revise', { draftId: 'b1', sectionId: 's1', message: 'Add 1 more exhibits, each with a source.' }])
+  await act(async () => { await api.act('showChange', 's1') })
+  const tried = await api.tryAnswer({ componentId: 'c1', answer: { placements: [] } })
+  assert.equal(tried.preview, true)
+  assert.deepEqual(calls.find(([m]) => m === 'courses.build.try')[1], { draftId: 'b1', componentId: 'c1', answer: { placements: [] } })
+  await act(async () => { await api.act('revise', 's1') })
+  assert.equal(api.mode.mode, 'revise')
+})
+
+test('useCourseBuild: a busy day comes back as a notice in the server\'s words, and nothing else changes', async () => {
+  let api = null
+  function Probe() {
+    api = useCourseBuild({ call: async () => { throw Object.assign(new Error('busy'), { error: 'course_busy', reason: 'Course building is busy today, try tomorrow.' }) }, initialTopic: 'Moon', reducedMotion: true })
+    return null
+  }
+  await render(h(Probe))
+  await act(async () => { await api.send() })
+  assert.deepEqual([api.notice.busy, api.notice.text], [true, 'Course building is busy today, try tomorrow.'])
+  assert.equal(api.draft, null)
+  assert.equal(api.value, 'Moon', 'the topic stays to send again')
+})
+
+// ---- wiring -------------------------------------------------------------------------------------------------------------
+
+test('the route, noindex, the guest on first send, and the preview is learn mode over compiled slates only', () => {
+  const routes = read('web/app/imports/ui/SBRoutes.jsx')
+  assert.match(routes, /<Route path="\/courses\/new" element={<CourseBuilder \/>} \/>/)
+  assert.match(read('web/app/server/startup.js'), /pathname === '\/courses\/new'[\s\S]{0,120}noindex/)
+  const page = read('web/app/imports/ui/pages/CourseBuilder.jsx')
+  assert.match(page, /if \(!Meteor\.userId\(\)\) await createAnonymousUser\(\)/)
+  assert.match(page, /noindex/)
+  const player = read('web/app/imports/ui/components/learn/builder/CoursePreviewPlayer.jsx')
+  assert.match(player, /mode: 'learn'/)
+  assert.match(player, /previewSlate\(/)
+  assert.match(player, /CourseBar/)
+  for (const file of [page, player]) assert.doesNotMatch(file, /PlayerSteps|CoursePlayerView/, 'no DOM player: compileCourse slates are the only renderer')
+  const taking = read('web/app/imports/ui/components/learn/useComponentTaking.js')
+  assert.match(taking, /fromRef\.current\.respond \? fromRef\.current\.respond\(input\)/)
+})

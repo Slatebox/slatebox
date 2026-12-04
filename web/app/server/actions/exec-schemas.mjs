@@ -174,8 +174,9 @@ export const describeOutput = {
           modes: { type: 'array', items: { type: 'string' } },
           dts: { type: 'string' },
         },
-        // title is left out of a tool-only method's index entry (education, 2026-12-03), as summary is
-        required: ['name', 'kind'],
+        // title is left out of a tool-only method's index entry (education, 2026-12-03), as summary is; so is kind (public
+        // courses, 2026-12-04: its typed tool's annotations say it). A query or methods give both for every method.
+        required: ['name'],
       },
     },
     types: { type: 'string' },

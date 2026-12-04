@@ -19,6 +19,8 @@ const kit = () => import('../../delight')
 //     graded on the server); an era check answers at Submit; a reflection with its words. What the server releases
 //     once they answered (a reveal, explanations) comes back as `release` (and onRelease); a tallied board shows the
 //     class's counts (learn.tally) once its rule allows.
+//     A source may hand in its own `respond(input)` for learn.respond: the course builder's preview checks its answers
+//     with courses.build.try (graded against the draft's keys, saved nowhere) and has no tally.
 //   source { kind: 'slate', shareId }: an ordinary slate's knowledge check, its attempt (learn.startAttempt,
 //     learn.answer, learn.submit). The check strip (CheckBar) turns the questions and submits.
 // Every call is a learn.* action, the one tokens, exec and the MCP tools reach.
@@ -77,7 +79,8 @@ export default function useComponentTaking({ source = null, shareId = null, enab
   // The class's counts for a tallied board, once its rule allows (numbers by column, never who).
   const readTally = React.useCallback(async (answered) => {
     const now = fromRef.current
-    if (now?.kind !== 'course' || !wantsTally(boardRef.current, { answered, host })) return
+    // a preview (respond handed in: the course builder's) has no class to count
+    if (now?.kind !== 'course' || now.respond || !wantsTally(boardRef.current, { answered, host })) return
     try { setTally(await Meteor.callAsync('learn.tally', { itemId: now.itemId, componentId: now.componentId })) } catch { /* the plain counts stay */ }
   }, [host])
 
@@ -173,7 +176,8 @@ export default function useComponentTaking({ source = null, shareId = null, enab
     setWords(text)
     setBusy(true)
     try {
-      const result = await once('learn.respond', { itemId: from.itemId, componentId: from.componentId, ...(from.stopId && { stepId: from.stopId }), answer: { text } })
+      const input = { componentId: from.componentId, ...(from.stopId && { stepId: from.stopId }), answer: { text } }
+      const result = await (fromRef.current.respond ? fromRef.current.respond(input) : once('learn.respond', { itemId: from.itemId, ...input }))
       answered(result)
       setSaid('')
       return true

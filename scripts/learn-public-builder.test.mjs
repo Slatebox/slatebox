@@ -18,14 +18,7 @@ import { surface } from '../web/app/server/ai-control/catalogue.mjs'
 import { createAppRegistry } from '../web/app/server/actions/index.mjs'
 
 const read = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf8')
-const NOW = new Date('2026-12-03T12:00:00Z')
-
-import {
-  CANDIDATES, DRAFT, PAGES, VIDEO, capsService, filler, memoryCounters, memoryWindows, model, q, refusal, webFetch, world,
-} from './public-builder-fixture.mjs'
-
-const guest = { kind: 'guest', userId: 'guest1' }
-const promptTextOf = (options) => JSON.stringify(options.prompts || options.user || '')
+import { NOW, filler, PAGES, VIDEO, webFetch, CANDIDATES, q, DRAFT, model, memoryCounters, memoryWindows, refusal, capsService, world, guest, promptTextOf, ready } from './public-builder-fixture.mjs'
 
 // ---- intake --------------------------------------------------------------------------------------------------------
 
@@ -173,10 +166,6 @@ test('too few confirmed sources: the build says so and can be answered again', a
 
 // ---- keep, discard, revise ---------------------------------------------------------------------------------------
 
-async function ready(w, principal = guest) {
-  const started = await w.builder.start(principal, { topic: 'The race to the Moon' })
-  return w.builder.answer(principal, { draftId: started.draftId, skip: true })
-}
 
 test('revise puts a pending version on the section; discard undoes it, keep takes it; a discarded section comes back with keep', async () => {
   const w = world()

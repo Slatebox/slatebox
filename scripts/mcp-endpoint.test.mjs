@@ -202,11 +202,13 @@ test("the server card follows typedTools: exec and describe only when typed tool
 // 2 recall and 4 catalog tools above.
 // Restated (public courses u11, MCP/CLI/API parity, 2026-12-04): 264 tools, change_course_component, check_course_build,
 // make_course_preview, list_my_courses and unpublish_course added to the 259.
-test("the app's server card comes from the action registry: 264 tools, 6 prompts, as generated", async () => {
+// Integrated (public course builder page u07 with u11, 2026-12-04): 265 tools, try_course_component (courses.build.try:
+// the builder page's preview answers, nothing saved) added to the 264.
+test("the app's server card comes from the action registry: 265 tools, 6 prompts, as generated", async () => {
   const tools = renderExecTool(buildClientManifest(createAppRegistry()));
   const card = buildServerCard({ tools, version: "1.0", appOrigin: ORIGIN });
   const generated = JSON.parse(await readFile(new URL("../web/app/server/actions/generated/exec-tool.json", import.meta.url), "utf8"));
-  assert.equal(card.tools.length, 264);
+  assert.equal(card.tools.length, 265);
   assert.equal(card.prompts.length, 6);
   assert.equal(card.resources.length, 3);
   assert.equal(card.resourceTemplates.length, 2);

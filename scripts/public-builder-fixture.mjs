@@ -2,6 +2,8 @@
 // u11): a stand-in web with confirmable pages, the research's candidate sources, a stand-in model that drafts, revises,
 // classifies and reviews by forced tool call, the build ledger over in-memory counters (public-caps.mjs, real), and a
 // builder over an in-memory courseDrafts. The policy, the source checker and the course compiler are the real ones.
+// The public course builder's test world (public courses u05; shared by learn-public-builder.test.mjs and the
+// builder page's tests, u07): a stand-in web, a stand-in model, the real build ledger in memory, and the real builder.
 import { memoryMongo } from './memory-mongo.mjs'
 import { guardsPass } from '../web/app/server/metering/holds.mjs'
 import { problem } from '../web/app/server/actions/errors.mjs'
@@ -192,3 +194,31 @@ export function world({ caps = resolvePublicCourseCaps(), scope, draft, revise, 
   })
   return { builder, ai, drafts, service, clock }
 }
+export const guest = { kind: 'guest', userId: 'guest1' }
+export const promptTextOf = (options) => JSON.stringify(options.prompts || options.user || '')
+
+export async function ready(w, principal = guest) {
+  const started = await w.builder.start(principal, { topic: 'The race to the Moon' })
+  return w.builder.answer(principal, { draftId: started.draftId, skip: true })
+}
+
+// A drafted course big enough to pass the quality gate as a 15-minute course (three sections, four exhibits, two of
+// them in one section): what the builder page's tests publish end to end.
+const bigExhibit = (title, ids, when) => ({ kind: 'exhibit', title, when, artifactIds: ids, whatChanged: `${title} changed what people thought was possible in space.`, whyItMattered: `${title} pushed the next step of the race.`, scene: 'data-cloud', alt: 'A picture of the moment' })
+export const BIG_DRAFT = (() => {
+  const big = structuredClone(DRAFT)
+  // no reflection or extra paper here: a 15-minute course has room for the four exhibits
+  big.sections[0].steps = big.sections[0].steps.filter((step) => step.kind !== "reflect" && step.kind !== "artifact")
+  big.sections[0].steps.splice(3, 0, bigExhibit('Vostok 1', ['a4'], '1961'))
+  big.sections.push({
+    title: 'After the landing', span: '1969 to 1972', palette: 'agents',
+    steps: [
+      { kind: 'chapter', headline: 'Coming home', body: 'The race ended, the program went on.', scene: 'road-ahead' },
+      bigExhibit('Apollo 17', ['a2'], '1972'),
+      { kind: 'poll', prompt: 'Should people go back?', options: ['Yes', 'No', 'Not sure'] },
+      { kind: 'predict', prompt: 'How many people walked on the Moon in all?', choices: ['Six', 'Twelve'], answer: 'Twelve', reveal: 'Twelve people, from 1969 to 1972.', citeIds: ['a2'] },
+    ],
+    check: { questions: [q('Last landing year?', ['a2'], { choices: ['1969', '1972'], answer: '1972' }), q('How many walked?', ['a2'], { choices: ['Six', 'Twelve'], answer: 'Twelve' }), { type: 'truefalse', prompt: 'Apollo 17 was the last landing.', answer: true, citeIds: ['a2'] }] },
+  })
+  return big
+})()

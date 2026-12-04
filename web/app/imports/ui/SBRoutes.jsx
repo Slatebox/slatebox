@@ -77,6 +77,8 @@ const LibraryItem = lazy(() => import('./pages/LibraryItem'))
 const LibraryPlay = lazy(() => import('./pages/LibraryPlay'))
 // The public course catalog (Slatebox Learn, public courses): every shelf, signed out too; not indexed (the site's is).
 const Courses = lazy(() => import('./pages/Courses'))
+// Building a public course with the agent (/courses/new?topic=): the preview in learn mode beside Ask Slatebox
+const CourseBuilder = lazy(() => import('./pages/CourseBuilder'))
 const CourseResults = lazy(() => import('./pages/CourseResults'))
 const MyLibrary = lazy(() => import('./pages/MyLibrary'))
 const LibraryReview = lazy(() => import('./pages/LibraryReview'))
@@ -299,6 +301,8 @@ export default function SBRoutes() {
       <Route path="/library" element={<Library />} />
       {/* /learn lands on the Library's Courses (owner hit a 404 at /learn, 2026-12-03); /courses is the public course catalog */}
       <Route path="/learn" element={<Navigate replace to="/library?kind=course" />} />
+      {/* Build a public course by talking with the agent: anyone, a visitor becomes a guest on the first send (noindex) */}
+      <Route path="/courses/new" element={<CourseBuilder />} />
       <Route
         path="/library/mine"
         element={

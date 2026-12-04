@@ -88,6 +88,8 @@ const moderation = createCourseModeration({
 learn.enrollments.connectRatings({ ratings: raw(CourseRatings), rate: (principal, input) => moderation.rate(principal, input) })
 
 export const publicCourses = {
+  // a course built with the agent is readied first by the publisher's prepare (publicCourseBuilder.forPublish writes
+  // the entry publish reads, its quality review run again if the course changed), on every surface
   publish: (principal, input) => publisher.publish(principal, input),
   setVisibility: (principal, input) => publisher.setVisibility(principal, input),
   check: (principal, input) => publisher.check(principal, input),

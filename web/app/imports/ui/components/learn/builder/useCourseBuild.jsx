@@ -1,0 +1,160 @@
+// The course builder page's state (public courses u07): one build through courses.build.* (the same actions MCP, the
+// API and the CLI call), the preview's slates (courses.build.preview) and the publish (courses.publish). The calls are
+// handed in (`call(method, input)`) and so is `ensureUser()` (the page makes a guest on the first send, as /new does),
+// so tests drive it with stand-ins. .jsx so plain node tests load it.
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { answerInput, composerMode, refusalWords } from '../../../../api/common/learn/course-builder-ui.mjs'
+
+const POLL_MS = 4000
+const BEAT_MS = 450
+
+export default function useCourseBuild({ call, ensureUser = async () => {}, initialTopic = '', reducedMotion = false, poll = POLL_MS, beat = BEAT_MS }) {
+  const [draft, setDraft] = useState(null)
+  const [value, setValue] = useState(initialTopic)
+  const [target, setTarget] = useState(null)
+  const [picks, setPicks] = useState({ audience: null, minutes: null })
+  const [busy, setBusy] = useState(false)
+  const [notice, setNotice] = useState(null)
+  const [shown, setShown] = useState(0)
+  const [preview, setPreview] = useState(null)
+  const [previewing, setPreviewing] = useState(null)
+  const [published, setPublished] = useState(null)
+  const draftRef = useRef(null)
+  draftRef.current = draft
+  const callRef = useRef(call)
+  callRef.current = call
+
+  const heard = useCallback((next) => {
+    if (!next) return
+    setDraft(next)
+    if (next.stage !== 'ready') setShown(0)
+  }, [])
+  const refused = useCallback((error) => { setNotice({ ...refusalWords(error), tone: error?.error === 'course_busy' ? 'warn' : 'error' }) }, [])
+  const run = useCallback(async (fn) => {
+    setBusy(true)
+    setNotice(null)
+    try { return await fn() } catch (error) { refused(error); return null } finally { setBusy(false) }
+  }, [refused])
+
+  // While the agent works, the build is read again now and then: a long answer may outlive its call.
+  useEffect(() => {
+    if (draft?.stage !== 'working' || !draft.draftId) return undefined
+    const timer = setInterval(async () => {
+      try {
+        const out = await callRef.current('courses.build.status', { draftId: draftRef.current.draftId })
+        const fresh = out?.drafts?.[0]
+        if (fresh && fresh.stage !== 'working') heard(fresh)
+        else if (fresh?.working && fresh.working !== draftRef.current?.working) setDraft(fresh)
+      } catch { /* the next look tries again */ }
+    }, poll)
+    return () => clearInterval(timer)
+  }, [draft?.stage, draft?.draftId, poll])
+
+  // The drafted parts arrive one by one (all at once under reduced motion).
+  const count = draft?.stage === 'ready' ? (draft.sections || []).length : 0
+  useEffect(() => {
+    if (!count) return undefined
+    if (reducedMotion || shown >= count) { if (shown < count) setShown(count); return undefined }
+    const timer = setTimeout(() => setShown((n) => Math.min(count, n + 1)), shown === 0 ? 0 : beat)
+    return () => clearTimeout(timer)
+  }, [count, shown, reducedMotion, beat])
+
+  // The preview follows the draft: every change to it is played as the slates it would publish as.
+  const loadPreview = useCallback(async (sectionId = null) => {
+    const now = draftRef.current
+    if (now?.stage !== 'ready' || !now.draftId) return
+    try {
+      const out = await callRef.current('courses.build.preview', { draftId: now.draftId, ...(sectionId && { sectionId }) })
+      setPreview(out)
+      setPreviewing(out?.pending ? sectionId : null)
+    } catch (error) {
+      setPreview(null)
+      refused(error)
+    }
+  }, [refused])
+  const version = draft?.stage === 'ready' ? JSON.stringify((draft.sections || []).map((s) => [s.sectionId, s.status, s.versions, Boolean(s.pending)])) : ''
+  useEffect(() => { if (version) loadPreview(null) }, [version])
+
+  const mode = composerMode(draft, target)
+  const send = useCallback(async () => {
+    const words = value.trim()
+    if (mode.mode === 'topic') {
+      if (!words) return
+      const out = await run(async () => {
+        await ensureUser()
+        return callRef.current('courses.build.start', { topic: words })
+      })
+      if (out) {
+        heard(out.draftId ? out : { ...out, topic: words })
+        setPicks({ audience: null, minutes: null })
+        setPublished(null)
+        setPreview(null)
+        if (out.stage !== 'declined') setValue('')
+      }
+    } else if (mode.mode === 'angle') {
+      const now = draftRef.current
+      setDraft({ ...now, stage: 'working', working: 'research' })
+      const out = await run(() => callRef.current('courses.build.answer', answerInput(now.draftId, { ...picks, angle: words })))
+      if (out) { heard(out); setValue('') } else setDraft(now)
+    } else if (mode.mode === 'revise') {
+      if (!words) return
+      const out = await run(() => callRef.current('courses.build.revise', { draftId: draftRef.current.draftId, sectionId: mode.sectionId, message: words }))
+      if (out) { heard(out); setValue(''); setTarget(null) }
+    }
+  }, [value, mode.mode, mode.sectionId, picks, run, heard, ensureUser])
+
+  const skip = useCallback(async () => {
+    const now = draftRef.current
+    setDraft({ ...now, stage: 'working', working: 'research' })
+    const out = await run(() => callRef.current('courses.build.answer', { draftId: now.draftId, skip: true }))
+    if (out) heard(out)
+    else setDraft(now)
+  }, [run, heard])
+
+  const retry = useCallback(async () => {
+    const now = draftRef.current
+    const interview = now.interview || {}
+    const input = interview.skipped || !interview.audience ? { draftId: now.draftId, skip: true } : answerInput(now.draftId, interview)
+    setDraft({ ...now, stage: 'working', working: 'research' })
+    const out = await run(() => callRef.current('courses.build.answer', input))
+    if (out) heard(out)
+    else setDraft(now)
+  }, [run, heard])
+
+  const choose = useCallback(async (method, sectionId) => {
+    const out = await run(() => callRef.current(method, { draftId: draftRef.current.draftId, sectionId }))
+    if (out) heard(out)
+  }, [run, heard])
+
+  /** A suggested part's button (course-builder-ui.mjs sectionActions). */
+  const act = useCallback(async (action, sectionId) => {
+    if (action === 'keep' || action === 'bringBack' || action === 'keepChange') return choose('courses.build.keep', sectionId)
+    if (action === 'discard' || action === 'discardChange') return choose('courses.build.discard', sectionId)
+    if (action === 'revise') { setTarget(sectionId); return null }
+    if (action === 'showChange') return loadPreview(sectionId)
+    return null
+  }, [choose, loadPreview])
+
+  /** A checklist item's Fix this: keep the part back, or revise the part it names with the item's own hint. */
+  const fix = useCallback(async (item) => {
+    if (item.action === 'keep') return choose('courses.build.keep', item.sectionId)
+    const out = await run(() => callRef.current('courses.build.revise', { draftId: draftRef.current.draftId, sectionId: item.sectionId, message: item.message }))
+    if (out) heard(out)
+    return out
+  }, [choose, run, heard])
+
+  /** The preview's answer to one component: checked against the draft's keys, saved nowhere. */
+  const tryAnswer = useCallback((input) => callRef.current('courses.build.try', { draftId: draftRef.current.draftId, ...(previewing && { sectionId: previewing }), ...input }), [previewing])
+
+  const publish = useCallback((input) => callRef.current('courses.publish', input), [])
+  const done = useCallback((out) => setPublished(out), [])
+
+  const reset = useCallback(() => {
+    setDraft(null); setPreview(null); setPreviewing(null); setPublished(null); setTarget(null); setValue(''); setNotice(null); setShown(0)
+  }, [])
+
+  return {
+    draft, value, setValue, target, setTarget, picks, pick: (name, v) => setPicks((had) => ({ ...had, [name]: v })), busy, notice, setNotice, shown,
+    preview, previewing, published, mode, send, skip, retry, act, fix, tryAnswer, publish, done, reset, loadPreview,
+  }
+}

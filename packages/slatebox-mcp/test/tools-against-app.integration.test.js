@@ -1103,6 +1103,8 @@ return slatebox.library.saveDraft({ shareId, title: "Probe triage", summary: "So
     // u11 (MCP, CLI and API parity): a component, the quality checklist and the preview as slates
     "courses.build.component({ draftId: \"b1\", sectionId: \"s1\", action: \"remove\", stepId: \"s1-4\" })",
     "courses.build.slates({ draftId: \"b1\" })",
+    // u07 (the builder page): trying a component of the preview
+    "courses.build.try({ draftId: \"b1\", componentId: \"c1\", answer: { text: \"hi\" } })",
   ]) {
     const noCourseBuilder = await exec(`return slatebox.${call}`);
     assert.deepEqual([noCourseBuilder.error?.status, noCourseBuilder.error?.code], [501, "not_available"], `${call}: ${JSON.stringify(noCourseBuilder).slice(0, 300)}`);

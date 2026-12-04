@@ -233,6 +233,9 @@ test("describe's index gives each method the start of its summary; a query or me
   const copy = index.find((m) => m.name === "slates.copy");
   assert.ok(copy.summary.length < full("slates.copy").length);
   assert.equal(describeClient(manifest, { methods: ["slates.copy"] }).methods[0].summary, full("slates.copy"));
+  // a tool-only method asked for by name gives its kind (the index leaves it out)
+  const toolOnlyName = manifest.methods.find((m) => TOOL_ONLY_TOOLSETS.includes(m.toolset)).name;
+  assert.ok(["read", "write"].includes(describeClient(manifest, { methods: [toolOnlyName] }).methods[0].kind), toolOnlyName);
   assert.equal(describeClient(manifest, { query: "copy" }).methods.find((m) => m.name === "slates.copy").summary, full("slates.copy"));
   // A first sentence under 60 characters takes the next one with it.
   // (a fixture within INDEX_SUMMARY_MAX, 34 since Learn and Join by phone: the cut at a word is checked just below)
@@ -247,8 +250,10 @@ test("describe's index gives each method the start of its summary; a query or me
     // so its line is checked against the manifest's title; every other method's entry carries its title.
     const toolOnly = TOOL_ONLY_TOOLSETS.includes(whole.toolset);
     if (toolOnly) assert.equal(method.title, undefined, method.name);
+    // Restated (public courses, 2026-12-04): a tool-only method gives no kind in the index either (its typed tool annotations say it); every other method entry has its own kind
+    if (toolOnly) assert.equal(method.kind, undefined, method.name);
+    else assert.equal(method.kind, whole.kind, method.name);
     assert.equal(whole.index, `${method.name}${method.index}: ${toolOnly ? whole.title : method.title}`, method.name);
-    assert.equal(method.kind, whole.kind, method.name);
     assert.deepEqual(method.modes, whole.modes.some((mode) => mode !== "save") ? whole.modes : undefined, method.name);
   }
   assert.equal(index.find((m) => m.name === "slates.copy").index, "({shareId,name?,projectId?})");

@@ -1,0 +1,214 @@
+// The course builder's preview (public courses u07): the drafted course played as a learner plays it, in the core
+// presenter's learn mode under the course bar. A course IS a slate: these are the compiled slates the course will be
+// published as (courses.build.preview: compileCourse()'s slates, never an answer), drawn in the browser by the engine's
+// own applier (course-preview.mjs). Every poll, prediction, check and reflection is the slate's own smart component
+// board, answered in answering mode; each answer is checked against the draft's keys on the server
+// (courses.build.try), which gives back the reveal or explanations, and saved nowhere: no enrollment, no progress.
+// It sits in the page (not over it), so the author keeps the builder beside it. The bar's × leaves the preview.
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Slatebox } from 'slateboxjs'
+import Box from '@mui/material/Box'
+import { applyPlanToJSON } from 'slateboxjs/operations'
+import { isGraded, revealChanges } from '../../../../api/common/learn/component-taking.mjs'
+import { answerOfChange, claimNotes, componentGate, eraPalette, gatesOf, stopComponent } from '../../../../api/common/learn/course-play.mjs'
+import { previewRootKey, previewSlate, previewSlateOf } from '../../../../api/common/learn/course-preview.mjs'
+import { BUILDER_WORDS } from '../../../../api/common/learn/course-builder-ui.mjs'
+import { mountPresentation } from '../../presentations/liveDeckStack.mjs'
+import CourseBar from '../CourseBar'
+import CheckBar from '../CheckBar'
+import useCourseBar from '../useCourseBar'
+import useComponentTaking from '../useComponentTaking'
+
+const NO_SAVE = () => {}
+
+/**
+ * `preview` { draftId, sectionId, title, course: { slates, tour }, eras }; `onTry(input)` answers one component
+ * (courses.build.try with the draft and section); `onLeave()` closes the preview.
+ */
+export default function CoursePreviewPlayer({ preview, onTry, onLeave }) {
+  const course = preview.course
+  const tour = course.tour
+  const script = useMemo(() => ({ eras: preview.eras || [], steps: [] }), [preview.eras])
+  const rootKey = previewRootKey(course)
+  const hostRef = useRef(null)
+  const presenter = useRef(null)
+  const [mounted, setMounted] = useState(null)
+  const [failed, setFailed] = useState(false)
+  const [barHeight, setBarHeight] = useState(0)
+  const barHeightRef = useRef(0)
+  barHeightRef.current = barHeight
+  const [components, setComponents] = useState({})
+  const claims = useRef(new Set())
+  const [claimSaid, setClaimSaid] = useState(null)
+  const [gates, setGates] = useState(() => gatesOf(tour, {}))
+  const gatesRef = useRef(gates)
+  gatesRef.current = gates
+  const specs = useRef(new Map())
+  const boardsOf = useRef(new WeakMap())
+  const tryRef = useRef(onTry)
+  tryRef.current = onTry
+
+  const isMet = useCallback((stop) => {
+    const id = stop?.gate?.component
+    if (!id) return true
+    const g = gatesRef.current[id] || {}
+    return stop.gate.need === 'passed' ? Boolean(g.passed) : Boolean(g.answered || g.passed)
+  }, [])
+  const start = useMemo(() => ({ at: tour.steps[0]?.id, seen: [] }), [tour])
+  const bar = useCourseBar({ tour, eras: script.eras, title: preview.title || 'Your course', start, isMet, percent: null, onSave: NO_SAVE, onClose: onLeave })
+  const barRef = useRef(bar)
+  barRef.current = bar
+
+  const componentId = stopComponent(tour, bar.index)
+  const spec = componentId ? specs.current.get(componentId) || null : null
+  const stop = tour.steps[bar.index]
+  const taking = useComponentTaking({
+    source: spec ? {
+      kind: 'course', itemId: `preview:${preview.draftId}`, componentId, stopId: stop?.id, board: spec.model, saved: components[componentId] || null,
+      // the preview's answers: checked on the server against the draft's keys, saved nowhere
+      respond: (input) => tryRef.current({ componentId: input.componentId, answer: input.answer }),
+    } : null,
+    enabled: Boolean(spec),
+    engine: () => presenter.current?.slate || null,
+    passMark: 75,
+    onAnswered: (result) => {
+      if (!result?.componentId) return
+      const id = result.componentId
+      setComponents((had) => ({ ...had, [id]: { ...(had[id] || {}), correct: result.correct ?? null, ...(result.score !== undefined && { score: result.score, max: result.max, perQuestion: result.perQuestion }), ...(result.release && { release: result.release }) } }))
+      const need = tour.steps.find((s) => s.gate?.component === id)?.gate?.need || 'answered'
+      const gate = componentGate({ correct: result.correct ?? null }, need)
+      setGates((had) => ({ ...had, [id]: gate }))
+      presenter.current?.setGate?.(id, gate)
+    },
+    onRelease: (_release, changes) => { presenter.current?.fill?.(changes) },
+  })
+  const takingRef = useRef(taking)
+  takingRef.current = taking
+  const componentRef = useRef(componentId)
+  componentRef.current = componentId
+
+  const onAnswer = useCallback(async (id, model, change) => {
+    const check = takingRef.current?.check
+    if (id !== componentRef.current || !check) return false
+    const answer = answerOfChange(model, change)
+    if (!answer) return false
+    if (answer.write !== undefined) return check.onWrite ? (await check.onWrite(answer.write)) === true : false
+    return check.onMove(model, answer.move) === true
+  }, [])
+
+  // The preview mounts once per draft version: its root slate in learn mode, from the first stop.
+  useEffect(() => {
+    const host = hostRef.current
+    if (!host || !rootKey) return undefined
+    let alive = true
+    let live = null
+    setFailed(false)
+    let validate = (w) => w
+    const loadSlate = async (key) => {
+      const slate = previewSlateOf(course, key)
+      if (!slate) throw new Error(`The course has no slate ${key}.`)
+      const { json, boards } = previewSlate(slate, { applyPlan: applyPlanToJSON, validate })
+      for (const b of boards) specs.current.set(b.id, b)
+      boardsOf.current.set(json, boards)
+      return json
+    }
+    ;(async () => {
+      const [model, , layout] = await Promise.all([
+        import('slateboxjs/workshops/model'), import('slateboxjs/workshops/behaviour'), import('../../../../api/common/learn/course-layout.mjs'),
+      ])
+      validate = model.validateWorkshop || validate
+      claims.current = claimNotes(tour, layout.noteId)
+      const first = tour.steps[0]?.slate || rootKey
+      const slateJSON = await loadSlate(first)
+      if (!alive) return
+      const ctl = await mountPresentation({
+        host, Slatebox, slateJSON, deck: tour, slateKey: first, loadSlate, start: 0, mode: 'learn', name: preview.title || 'Your course',
+        onStep: (event) => {
+          barRef.current.onStep(event)
+          setClaimSaid(null)
+        },
+        learn: {
+          boards: (json) => boardsOf.current.get(json) || [],
+          attach: model.attachWorkshop,
+          onAnswer: (id, next, change) => onAnswer(id, next, change),
+          onExplore: ({ view }) => barRef.current.explore(view),
+          paletteOf: (step) => eraPalette(script, step),
+        },
+      })
+      if (!alive) { ctl.destroy(); return }
+      live = ctl
+      presenter.current = ctl
+      ctl.setTop?.(barHeightRef.current)
+      barRef.current.attach(ctl)
+      setMounted(ctl)
+    })().catch((error) => {
+      console.error('The course preview could not be drawn:', error)
+      if (alive) setFailed(true)
+    })
+    return () => {
+      alive = false
+      if (presenter.current === live) presenter.current = null
+      live?.destroy()
+    }
+  }, [course, rootKey])
+
+  // The finale's "Claim your badge" note says what it does in a preview (never a dead control).
+  useEffect(() => {
+    const host = hostRef.current
+    if (!host) return undefined
+    const claimOf = (target) => {
+      const g = target?.closest?.('g[data-node-id]')
+      return g && claims.current.has(g.getAttribute('data-node-id')) ? g : null
+    }
+    const onUp = (event) => { if (claimOf(event.target)) setClaimSaid(BUILDER_WORDS.claimPreview) }
+    const onKey = (event) => { if (event.key === 'Enter' && claimOf(event.target)) { event.preventDefault(); setClaimSaid(BUILDER_WORDS.claimPreview) } }
+    host.addEventListener('pointerup', onUp, true)
+    host.addEventListener('keydown', onKey, true)
+    return () => { host.removeEventListener('pointerup', onUp, true); host.removeEventListener('keydown', onKey, true) }
+  }, [])
+
+  const version = taking.check?.version
+  useEffect(() => {
+    const ctl = presenter.current
+    if (!ctl || !componentId || !taking.check || !spec?.model?.quiz) return
+    try { ctl.board?.(componentId)?.update(taking.check.view(spec.model)) } catch { /* the plain board stays */ }
+  }, [mounted, componentId, version])
+
+  useEffect(() => { presenter.current?.setTop?.(barHeight) }, [barHeight, mounted])
+  useEffect(() => {
+    const host = hostRef.current
+    if (!host || typeof ResizeObserver === 'undefined') return undefined
+    const watch = new ResizeObserver(() => presenter.current?.resize?.())
+    watch.observe(host)
+    return () => watch.disconnect()
+  }, [])
+  // a release that came back is drawn for this author alone (a prediction's reveal note)
+  useEffect(() => {
+    const changes = revealChanges(components[componentId]?.release)
+    if (changes.length) presenter.current?.fill?.(changes)
+  }, [componentId, mounted])
+
+  const palette = eraPalette(script, stop)
+  const strip = Boolean(spec?.model && isGraded(spec.model) && taking.taking)
+  const said = claimSaid || (!strip && taking.said) || null
+  return (
+    <Box data-course-preview={preview.draftId} data-course-mode="learn" sx={{ position: 'absolute', inset: 0, bgcolor: palette.bg, overflow: 'hidden' }}>
+      <div ref={hostRef} data-course-stage="" style={{ position: 'absolute', inset: 0, overflow: 'clip' }} />
+      <CourseBar bar={bar.bar} type={undefined} onGo={bar.go} onClose={bar.close} onHeight={setBarHeight} closeLabel="Leave the preview" contained />
+      {strip && <CheckBar check={taking} top={barHeight + 12} palette={palette} />}
+      {said && (
+        <Box role="status" data-course-said="" sx={{ position: 'absolute', top: barHeight + 12, left: 12, right: 12, mx: 'auto', width: 'fit-content', maxWidth: 'calc(100% - 24px)', zIndex: 6, px: 1.5, py: 0.75, borderRadius: 1.5, fontSize: 14, bgcolor: palette.bg2, color: palette.ink, border: `1px solid ${palette.accent}` }}>
+          {said}
+        </Box>
+      )}
+      <Box data-preview-note="" sx={{ position: 'absolute', left: 12, bottom: 12, zIndex: 5, px: 1.25, py: 0.5, borderRadius: 1, fontSize: 12.5, bgcolor: palette.bg2, color: palette.muted || palette.ink, opacity: 0.92 }}>
+        {BUILDER_WORDS.previewNote}
+      </Box>
+      {failed && (
+        <Box role="alert" sx={{ position: 'absolute', top: barHeight + 24, left: '50%', transform: 'translateX(-50%)', zIndex: 7, px: 2, py: 1, borderRadius: 1.5, bgcolor: palette.bg2, color: palette.ink, border: `1px solid ${palette.accent}` }}>
+          The preview could not be drawn just now. Leave it and play it again.
+        </Box>
+      )}
+    </Box>
+  )
+}

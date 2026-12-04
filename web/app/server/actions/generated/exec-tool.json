@@ -348,8 +348,7 @@
               }
             },
             "required": [
-              "name",
-              "kind"
+              "name"
             ]
           }
         },
@@ -2444,6 +2443,94 @@
       },
       "method": "courses.build.status",
       "kind": "read"
+    },
+    {
+      "name": "try_course_component",
+      "title": "Try a course component",
+      "description": "Answer a smart component of a drafted course as a learner would: graded against the draft's answers, its reveal given back, nothing saved.\n\nTry a course component. Answer one smart component of a drafted course the way a learner would, to try the course before it is published (the builder page's preview, or an agent checking its own course): the answer is graded against the draft's own answers and what it gives a learner once they answer comes back (a prediction's reveal, a check's explanations). Nothing is saved and no enrollment is made. componentId is a board's id from courses.build.preview; answer is { placements: [{ cardId, laneId }] } for a board of chips or { text } for a reflection. No agent call: it works when the build's spending limit is used up.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "draftId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "The course build, as courses.build.start gives it."
+          },
+          "componentId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_:.-]*$",
+            "description": "The board's id (courses.build.preview: course.slates[].boards[].id)."
+          },
+          "answer": {
+            "type": "object",
+            "properties": {
+              "placements": {
+                "type": "array",
+                "maxItems": 64,
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "cardId": {
+                      "type": "string"
+                    },
+                    "laneId": {
+                      "type": "string"
+                    },
+                    "index": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "cardId",
+                    "laneId"
+                  ]
+                }
+              },
+              "text": {
+                "type": "string",
+                "maxLength": 2000
+              }
+            },
+            "additionalProperties": false
+          },
+          "sectionId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 16,
+            "pattern": "^(overview|finale|s[1-4])$",
+            "description": "The section: overview, s1 to s4, or finale."
+          },
+          "confirm": {
+            "type": "string",
+            "pattern": "^cf_[A-Za-z0-9]{24}$",
+            "description": "The confirmation id from a confirmation_required result, once the person agreed."
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "pattern": "^[!-~]{1,128}$",
+            "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+          }
+        },
+        "required": [
+          "draftId",
+          "componentId",
+          "answer"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Try a course component",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "method": "courses.build.try",
+      "kind": "write"
     },
     {
       "name": "list_public_courses",
