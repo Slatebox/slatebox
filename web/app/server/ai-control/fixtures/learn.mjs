@@ -62,7 +62,7 @@ const PUBLIC_SAMPLES = [
   publicSample('publicResearchSource', 'Public course: finding sources around a page the person named', 'publicResearch', { 'learn.public.research.system': { count: 10, quoteWords: SCRIPT_LIMITS.quoteWords }, 'learn.public.research.user': { minutes: 10, audience: 'Some background', sensitive: 'none', topic: 'Phishing', angle: '' }, 'learn.public.research.source': { address: 'https://example.com/', source: SOURCE } }),
   publicSample('publicDraft', 'Public course: the draft from confirmed sources', 'publicDraft', {
     'learn.public.draft.system': { minSections: PUBLIC_BUILD_LIMITS.sections[0], maxSections: PUBLIC_BUILD_LIMITS.sections[1], minQuestions: PUBLIC_BUILD_LIMITS.eraQuestions[0], scenes: SCENE_IDS.join(', '), palettes: PALETTE_NAMES.join(', ') },
-    'learn.public.draft.user': { minutes: 10, audience: 'New to it', sensitive: 'none', topic: 'The race to the Moon', angle: '', sources: JSON.stringify(sourceCatalog(PUBLIC_SOURCES)), components: '[]' },
+    'learn.public.draft.user': { minutes: 10, audience: 'New to it', sensitive: 'none', topic: 'The race to the Moon', angle: '', sources: JSON.stringify(sourceCatalog(PUBLIC_SOURCES)) },
     'tool.draft_course_script': {},
   }),
   publicSample('publicRevise', 'Public course: a section revised in the author\'s words', 'publicRevise', { 'learn.public.revise.system': { minQuestions: PUBLIC_BUILD_LIMITS.eraQuestions[0], scenes: SCENE_IDS.join(', ') }, 'learn.public.revise.user': { section: JSON.stringify(PUBLIC_SECTION), sources: JSON.stringify(sourceCatalog(PUBLIC_SOURCES)), message: 'Shorter, and add a prediction before the exhibit' }, 'tool.revise_course_section': {} }),

@@ -1,6 +1,7 @@
 // The public course builder (public courses u05): server/learn/public-builder.mjs with stand-in providers. The real
 // policy (course-policy.mjs), the real source checker (source-verify.mjs, over a stand-in web), the real build ledger
-// (public-caps.mjs, in memory) and the real script helpers; the model, the web search and the web are stand-ins.
+// (public-caps.mjs, in memory), the real script helpers and the real course compiler (a course IS a slate: the draft is
+// only ever played as compileCourse() slates); the model, the web search and the web are stand-ins.
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -15,7 +16,7 @@ import { plainChat } from '../web/app/server/agent-reach/plain-chat.mjs'
 import { DISCLAIMER_TEXT, DECLINE_COPY } from '../web/app/imports/api/common/learn/course-policy.mjs'
 import { courseQuality } from '../web/app/imports/api/common/learn/course-quality.mjs'
 import {
-  AUDIENCES, PUBLIC_FEATURE, SEARCH_USES, createPublicCourseBuilder, parseCandidates, researchRequest, sectionPalette, partsFromDraft, scriptFrom,
+  AUDIENCES, PUBLIC_FEATURE, SEARCH_USES, compileDraft, createPublicCourseBuilder, parseCandidates, researchRequest, sectionPalette, partsFromDraft, scriptFrom,
 } from '../web/app/server/learn/public-builder.mjs'
 import { prompts } from '../web/app/server/ai-control/prompts/index.mjs'
 import { surface } from '../web/app/server/ai-control/catalogue.mjs'
@@ -71,7 +72,7 @@ const DRAFT = {
       { kind: 'exhibit', title: 'Sputnik 1', when: '1957-10', artifactIds: ['a4'], whatChanged: 'A satellite circled the Earth.', whyItMattered: 'It started the space race.', scene: 'data-cloud', alt: 'Servers and a cloud' },
       { kind: 'exhibit', title: 'A made-up moment', artifactIds: ['a99'], whatChanged: 'x', whyItMattered: 'y' },
       { kind: 'predict', prompt: 'Who launched the first satellite?', choices: ['The Soviet Union', 'The United States'], answer: 'The Soviet Union', reveal: 'The Soviet Union, in 1957.', citeIds: ['a4'] },
-      { kind: 'component', prompt: 'Sort the events', mode: 'sort', componentSlug: 'before-after' },
+      { kind: 'reflect', prompt: 'What would you have bet on in 1957?' },
       { kind: 'artifact', artifactId: 'a2', summary: 'The whole program in one page.' },
     ], check: { questions: [q('When did Sputnik launch?', ['a4'], { choices: ['1957', '1961', '1969'], answer: '1957', explain: 'October 1957.' }), q('Who launched it?', ['a4'], { choices: ['The Soviet Union', 'NASA'], answer: 'The Soviet Union' }), { type: 'truefalse', prompt: 'Sputnik carried people.', answer: false, citeIds: ['a4'] }] } },
     { title: 'Apollo', span: '1961 to 1972', palette: 'transformer', colors: { bg: '#ffffff', bg2: '#ffffff', ink: '#eeeeee', accent: '#eeeeee', accent2: '#eeeeee', muted: '#eeeeee' }, steps: [
@@ -182,9 +183,7 @@ function capsService({ caps, tierOf, state, now }) {
   return service
 }
 
-const COMPONENTS = [{ slug: 'before-after', version: 2, title: 'Before and after', category: 'plan', summary: 'Sort what changed', lanes: ['Before', 'After'] }]
-
-function world({ caps = resolvePublicCourseCaps(), scope, draft, revise, cost, tiers = {}, componentProblems = [] } = {}) {
+function world({ caps = resolvePublicCourseCaps(), scope, draft, revise, cost, tiers = {} } = {}) {
   const clock = { at: NOW }
   const now = () => clock.at
   const ai = model({ scope, draft, revise, cost })
@@ -199,7 +198,6 @@ function world({ caps = resolvePublicCourseCaps(), scope, draft, revise, cost, t
     request: (o, p) => ai.request(o, p),
     search: (o, p) => ai.search(o, p),
     verifier,
-    components: { list: async () => COMPONENTS, check: async (script) => script.steps.filter((s) => s.kind === 'component' && componentProblems.includes(s.board?.libraryRef?.slug)).map((s) => ({ code: 'component_unpublished', stepId: s.id, message: 'no' })) },
     newId: () => `build${++n}`,
     now,
   })
@@ -293,9 +291,19 @@ test('just build it: research keeps only confirmed sources, the draft cites only
   assert.ok(!/"answer"|"questions"|"check":/.test(JSON.stringify(final.published)))
   assert.deepEqual(final.eraCheckQuestions, { 's1-check': 3, 's2-check': 3 })
   assert.deepEqual(Object.keys(final.secrets).sort(), ['s1-4', 's2-4'], 'the prediction and the check keep their answers apart')
-  // the component names the listed library component by its version
-  const component = final.script.steps.find((s) => s.kind === 'component')
-  assert.deepEqual(component.board, { libraryRef: { slug: 'before-after', version: 2 } })
+  // a course IS a slate: the one course compiler made it, every piece of feedback a smart component board with a gate
+  assert.ok(final.compiled, 'finalScript carries the compiled course for publish')
+  const boards = final.compiled.slates.flatMap((sl) => sl.boards)
+  const interactive = final.script.steps.filter((s) => ['poll', 'confidence', 'predict', 'check', 'reflect', 'eraCheck'].includes(s.kind))
+  assert.deepEqual(boards.map((b) => b.stepId).sort(), interactive.map((s) => s.id).sort(), 'one board per interactive step')
+  assert.deepEqual([...new Set(boards.map((b) => b.kind))].sort(), ['confidence-scale', 'predict', 'quick-poll', 'quiz', 'reflect'])
+  for (const s of interactive) assert.ok(final.compiled.tour.steps.find((t) => t.id === s.id)?.gate, `${s.id} is gated in the tour`)
+  assert.ok(Object.keys(final.compiled.keys).length, 'the graded boards\' keys come out for the key store')
+  assert.ok(!final.script.steps.some((s) => s.kind === 'component'), 'no component step: native boards only')
+  // and the author is told so on the draft itself
+  assert.equal(out.slates.ok, true)
+  assert.equal(out.slates.boards, boards.length)
+  assert.equal(out.slates.slates, final.compiled.slates.length)
   // the quality gate reads it: format, cites, sources checked today
   const gate = courseQuality({ script: final.script, course: { path: final.path }, minutes: 15, eraCheckQuestions: final.eraCheckQuestions, rubric: final.rubric, now: NOW })
   for (const id of ['schema', 'contrast', 'cites', 'exhibit_sources', 'verified', 'finale', 'engagement', 'links']) assert.equal(gate.items.find((i) => i.id === id).pass, true, id + ' ' + JSON.stringify(gate.items.find((i) => i.id === id)))
@@ -420,12 +428,88 @@ test('revisions are capped per build', async () => {
   await assert.rejects(w.builder.revise(guest, { draftId: draft.draftId, sectionId: 's2', message: 'Shorter please' }), (e) => e.code === 'course_revisions')
 })
 
-test('a component the library would refuse is left out of the draft', async () => {
-  const w = world({ componentProblems: ['before-after'] })
-  const draft = await ready(w)
-  const final = await w.builder.finalScript(guest, { draftId: draft.draftId })
-  assert.ok(!final.script.steps.some((s) => s.kind === 'component'))
+test('a component step the agent writes is not a step: every piece of feedback is a native board the compiler draws', async () => {
+  const draft = structuredClone(DRAFT)
+  draft.sections[0].steps.push({ kind: 'component', prompt: 'Sort the events', mode: 'sort', componentSlug: 'before-after', board: { lanes: [{ id: 'a', label: 'A' }] } })
+  const w = world({ draft })
+  const out = await ready(w)
+  const final = await w.builder.finalScript(guest, { draftId: out.draftId })
   assert.deepEqual(final.problems, [])
+  assert.ok(!final.script.steps.some((s) => s.kind === 'component'))
+  assert.ok(!JSON.stringify(final.compiled.slates).includes('libraryRef'))
+  const call = w.ai.calls.find((c) => c.function_call?.name === 'draft_course_script')
+  assert.ok(!JSON.stringify(call.functions[0].parameters).includes('componentSlug'), 'the draft tool offers no component step')
+  assert.doesNotMatch(promptTextOf(call), /Smart components you may use/)
+})
+
+// ---- the preview: learn mode plays the compiled slates -------------------------------------------------------------
+
+test('preview hands over the compiled slates and tour, never the answers, reveals or keys', async () => {
+  const w = world()
+  const out = await ready(w)
+  const seen = await w.builder.preview(guest, { draftId: out.draftId })
+  assert.equal(seen.pending, false)
+  assert.deepEqual(Object.keys(seen.course).sort(), ['courseId', 'slates', 'stats', 'tour', 'v'], 'forClient: no keys, no releases')
+  assert.equal(seen.course.courseId, `draft-${out.draftId}`)
+  assert.equal(seen.course.tour.version, 5)
+  assert.ok(seen.course.tour.steps.length > 10)
+  assert.ok(seen.course.slates[0].nodes.length > 20, 'real notes')
+  const text = JSON.stringify(seen)
+  for (const secret of ['The Soviet Union, in 1957.', 'October 1957.', 'The landing was in 1969.', 'landed on the Moon on July 20, 1969']) assert.ok(!text.includes(secret), secret)
+  assert.ok(!/"keys"|"releases"/.test(text))
+  // the same compile publish gets (deterministic), minus what a browser may not hold
+  const final = await w.builder.finalScript(guest, { draftId: out.draftId })
+  assert.deepEqual(seen.course.tour.steps.map((t) => t.id), final.compiled.tour.steps.map((t) => t.id))
+  // only its author can see it
+  await assert.rejects(w.builder.preview({ kind: 'guest', userId: 'guest2' }, { draftId: out.draftId }), (e) => e.status === 404)
+})
+
+test('preview with a section shows its pending revision in place, as slates, before it is kept', async () => {
+  const w = world()
+  const out = await ready(w)
+  await w.builder.revise(guest, { draftId: out.draftId, sectionId: 's1', message: 'Shorter please' })
+  const before = await w.builder.preview(guest, { draftId: out.draftId })
+  const pending = await w.builder.preview(guest, { draftId: out.draftId, sectionId: 's1' })
+  assert.equal(pending.pending, true)
+  const texts = (p) => JSON.stringify(p.course.slates.map((sl) => sl.nodes.map((n) => n.text || '')))
+  assert.ok(texts(pending).includes('A beeping ball, retold'))
+  assert.ok(!texts(before).includes('A beeping ball, retold'), 'the course in force is unchanged until kept')
+  // a section with nothing pending shows the course as it is
+  assert.equal((await w.builder.preview(guest, { draftId: out.draftId, sectionId: 's2' })).pending, false)
+  // a draft not ready yet has nothing to show
+  const started = await w.builder.start(guest, { topic: 'The race to the Moon' })
+  await assert.rejects(w.builder.preview(guest, { draftId: started.draftId }), (e) => e.code === 'not_ready')
+})
+
+test('preview costs nothing: it works when the spending limit is spent', async () => {
+  const caps = resolvePublicCourseCaps({ stored: { guestBuildMicros: 120_000 } })
+  const w = world({ caps, cost: 40_000 })
+  const out = await ready(w)
+  assert.equal(out.budget.canGenerate, false)
+  const calls = w.ai.calls.length
+  const seen = await w.builder.preview(guest, { draftId: out.draftId })
+  assert.ok(seen.course.slates.length >= 1)
+  assert.equal(w.ai.calls.length, calls)
+})
+
+test('compileDraft feeds the section questions through the path, as a library version holds them, and reports what breaks', () => {
+  const sources = { artifacts: [{ id: 'a1', type: 'page', title: 'T', org: 'O', date: '2000', url: 'https://a.example.org/1', check: 'a phrase on it', verifiedAt: NOW.toISOString() }], quotes: [], videos: [] }
+  const made = partsFromDraft({ title: 'T', overview: { steps: [{ kind: 'chapter', headline: 'Hello' }] }, sections: [{ title: 'S', steps: [
+    { kind: 'chapter', headline: 'Start' },
+    { kind: 'exhibit', artifactIds: ['a1'], whatChanged: 'w', whyItMattered: 'y', when: '2000' },
+  ], check: { questions: [{ type: 'truefalse', prompt: 'q', answer: true, citeIds: ['a1'] }] } }], finale: { headline: 'F' } }, { sources })
+  const { script, path } = scriptFrom(made.parts, { sources })
+  const ok = compileDraft(script, path, { courseId: 'draft-x' })
+  assert.equal(ok.ok, true, JSON.stringify(ok.problems))
+  const board = ok.compiled.slates.flatMap((sl) => sl.boards).find((b) => b.stepId === 's1-check')
+  assert.equal(board.kind, 'quiz')
+  const keyed = Object.values(ok.compiled.keys).find((perSlate) => perSlate[board.id])?.[board.id]
+  assert.ok(keyed && Object.values(keyed).some((k) => k.lane), 'the right lane is in the keys, server side')
+  assert.ok(!/"lane":"c\d"/.test(JSON.stringify(ok.compiled.slates)), 'and never on the slates')
+  // a path that lost its check questions is a problem, not a crash
+  const broken = compileDraft(script, path.filter((p) => p.kind !== 'check'))
+  assert.equal(broken.ok, false)
+  assert.match(broken.problems[0].message, /s1-check/)
 })
 
 test('a build is its author\'s alone; status lists their recent builds', async () => {
@@ -507,7 +591,7 @@ test('the prompts are registered on the learn surface, and the model comes from 
 test('the actions: every surface, a guest too; reads and writes in the learning toolset', () => {
   const registry = createAppRegistry()
   const byId = (id) => registry.list().find((a) => a.id === id)
-  for (const id of ['courses.build.start', 'courses.build.answer', 'courses.build.revise', 'courses.build.keep', 'courses.build.discard', 'courses.build.status']) {
+  for (const id of ['courses.build.start', 'courses.build.answer', 'courses.build.revise', 'courses.build.keep', 'courses.build.discard', 'courses.build.status', 'courses.build.preview']) {
     const action = byId(id)
     assert.ok(action, id)
     assert.deepEqual(action.principals, ['person', 'guest', 'agent'], id)
@@ -515,6 +599,8 @@ test('the actions: every surface, a guest too; reads and writes in the learning 
     assert.ok(action.tool?.name, id)
   }
   assert.equal(byId('courses.build.status').kind, 'read')
+  assert.equal(byId('courses.build.preview').kind, 'read')
+  assert.equal(byId('courses.build.preview').tool.name, 'preview_course_build')
   assert.equal(byId('courses.build.start').openWorld, true)
 })
 

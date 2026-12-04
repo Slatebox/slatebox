@@ -9225,6 +9225,13 @@
                       ],
                       "description": "The quality review: scores 1 to 5, their mean, findings; stale after a change."
                     },
+                    "slates": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "description": "The draft as slates (a course IS a slate): ok, how many slates, stops, smart component boards and gated stops; or the problems that keep it from becoming slates. courses.build.preview gives the slates themselves."
+                    },
                     "budget": {
                       "type": [
                         "object",
@@ -9393,6 +9400,13 @@
                         "null"
                       ],
                       "description": "The quality review: scores 1 to 5, their mean, findings; stale after a change."
+                    },
+                    "slates": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "description": "The draft as slates (a course IS a slate): ok, how many slates, stops, smart component boards and gated stops; or the problems that keep it from becoming slates. courses.build.preview gives the slates themselves."
                     },
                     "budget": {
                       "type": [
@@ -9613,6 +9627,13 @@
                               "null"
                             ],
                             "description": "The quality review: scores 1 to 5, their mean, findings; stale after a change."
+                          },
+                          "slates": {
+                            "type": [
+                              "object",
+                              "null"
+                            ],
+                            "description": "The draft as slates (a course IS a slate): ok, how many slates, stops, smart component boards and gated stops; or the problems that keep it from becoming slates. courses.build.preview gives the slates themselves."
                           },
                           "budget": {
                             "type": [
@@ -9903,6 +9924,13 @@
                       ],
                       "description": "The quality review: scores 1 to 5, their mean, findings; stale after a change."
                     },
+                    "slates": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "description": "The draft as slates (a course IS a slate): ok, how many slates, stops, smart component boards and gated stops; or the problems that keep it from becoming slates. courses.build.preview gives the slates themselves."
+                    },
                     "budget": {
                       "type": [
                         "object",
@@ -10168,6 +10196,13 @@
                         "null"
                       ],
                       "description": "The quality review: scores 1 to 5, their mean, findings; stale after a change."
+                    },
+                    "slates": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "description": "The draft as slates (a course IS a slate): ok, how many slates, stops, smart component boards and gated stops; or the problems that keep it from becoming slates. courses.build.preview gives the slates themselves."
                     },
                     "budget": {
                       "type": [
@@ -10435,6 +10470,13 @@
                       ],
                       "description": "The quality review: scores 1 to 5, their mean, findings; stale after a change."
                     },
+                    "slates": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "description": "The draft as slates (a course IS a slate): ok, how many slates, stops, smart component boards and gated stops; or the problems that keep it from becoming slates. courses.build.preview gives the slates themselves."
+                    },
                     "budget": {
                       "type": [
                         "object",
@@ -10452,6 +10494,110 @@
                   "required": [
                     "draftId",
                     "stage"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Read error.code: 400 invalid_request, 401 unauthorized, 403 insufficient_scope or forbidden, 404 not_found, 409 conflict, 429 rate_limited (see Retry-After).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/courses/builds/{draftId}/preview": {
+      "get": {
+        "operationId": "previewCourseBuild",
+        "summary": "Preview a course as slates",
+        "description": "The drafted course as the slates a learner plays: the one course compiler's slates (locked notes, art, lines and a smart component board for every poll, prediction and check) and its tour of stops, for the presenter's learn mode. Never the answers or the reveals. With sectionId, that section's pending revision is shown in place, so it can be seen before it is kept. No agent call: it works when the build's spending limit is used up.",
+        "x-required-scope": "projects:read",
+        "x-slatebox": {
+          "action": "courses.build.preview",
+          "toolset": "learning",
+          "readOnly": true,
+          "destructive": false,
+          "idempotent": true,
+          "openWorld": false,
+          "confirm": false,
+          "principals": [
+            "person",
+            "guest",
+            "agent"
+          ]
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "draftId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "description": "The course build, as courses.build.start gives it."
+            }
+          },
+          {
+            "in": "query",
+            "name": "sectionId",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 16,
+              "pattern": "^(overview|finale|s[1-4])$",
+              "description": "The section: overview, s1 to s4, or finale."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "draftId": {
+                      "type": "string"
+                    },
+                    "sectionId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "pending": {
+                      "type": "boolean",
+                      "description": "True when the section's pending revision is shown in place."
+                    },
+                    "title": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "course": {
+                      "type": "object",
+                      "description": "The compiled course a browser may hold: v, courseId, slates (notes, lines, boards), tour (a version 5 deck with learn-mode stops) and stats."
+                    },
+                    "slates": {
+                      "type": "object",
+                      "description": "How many slates, stops, boards and gated stops."
+                    }
+                  },
+                  "required": [
+                    "draftId",
+                    "course",
+                    "slates"
                   ]
                 }
               }
@@ -10707,6 +10853,13 @@
                         "null"
                       ],
                       "description": "The quality review: scores 1 to 5, their mean, findings; stale after a change."
+                    },
+                    "slates": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "description": "The draft as slates (a course IS a slate): ok, how many slates, stops, smart component boards and gated stops; or the problems that keep it from becoming slates. courses.build.preview gives the slates themselves."
                     },
                     "budget": {
                       "type": [

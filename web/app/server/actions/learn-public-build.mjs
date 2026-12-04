@@ -8,6 +8,7 @@
 //   courses.build.keep     keep a section (its pending revision, or a discarded section back)
 //   courses.build.discard  discard a section's pending revision (back to how it was), or the section itself
 //   courses.build.status   one build, or your recent builds
+//   courses.build.preview  the draft as the slates a learner plays (compileCourse: a course IS a slate), never the keys
 import { defineAction } from './registry.mjs'
 import { problem } from './errors.mjs'
 import { ANGLE_MAX_CHARS, TOPIC_MAX_CHARS } from '../../imports/api/common/learn/course-policy.mjs'
@@ -54,6 +55,7 @@ const draftOutput = {
     sections: { type: 'array', items: sectionOutput },
     sources: { type: ['object', 'null'], description: 'How many confirmed artifacts, quotes and videos the course may cite, and how many found sources were dropped.' },
     rubric: { type: ['object', 'null'], description: 'The quality review: scores 1 to 5, their mean, findings; stale after a change.' },
+    slates: { type: ['object', 'null'], description: 'The draft as slates (a course IS a slate): ok, how many slates, stops, smart component boards and gated stops; or the problems that keep it from becoming slates. courses.build.preview gives the slates themselves.' },
     budget: { type: ['object', 'null'], description: 'What is left of this build\'s agent time, in plain words, and whether the agent can still write.' },
     createdAt: { type: 'string' },
     expiresAt: { type: 'string' },
@@ -207,4 +209,31 @@ export const coursesBuildStatus = defineAction({
   handler: (principal, input, { deps }) => run(() => builderOf(deps).status(principal, input)),
 })
 
-export default [coursesBuildStart, coursesBuildAnswer, coursesBuildRevise, coursesBuildKeep, coursesBuildDiscard, coursesBuildStatus]
+export const coursesBuildPreview = defineAction({
+  id: 'courses.build.preview',
+  title: 'Preview a course as slates',
+  description:
+    'The drafted course as the slates a learner plays: the one course compiler\'s slates (locked notes, art, lines and a smart component board for every poll, prediction and check) and its tour of stops, for the presenter\'s learn mode. Never the answers or the reveals. With sectionId, that section\'s pending revision is shown in place, so it can be seen before it is kept. No agent call: it works when the build\'s spending limit is used up.',
+  toolset: TOOLSET,
+  kind: 'read',
+  scope: 'projects:read',
+  principals: ['person', 'guest', 'agent'],
+  mounts: { ddp: true, http: { method: 'GET', path: '/courses/builds/{draftId}/preview', operationId: 'previewCourseBuild' } },
+  input: { type: 'object', properties: { draftId: draftIdInput, sectionId: sectionIdInput }, required: ['draftId'], additionalProperties: false },
+  output: {
+    type: 'object',
+    properties: {
+      draftId: { type: 'string' },
+      sectionId: { type: ['string', 'null'] },
+      pending: { type: 'boolean', description: 'True when the section\'s pending revision is shown in place.' },
+      title: { type: ['string', 'null'] },
+      course: { type: 'object', description: 'The compiled course a browser may hold: v, courseId, slates (notes, lines, boards), tour (a version 5 deck with learn-mode stops) and stats.' },
+      slates: { type: 'object', description: 'How many slates, stops, boards and gated stops.' },
+    },
+    required: ['draftId', 'course', 'slates'],
+  },
+  tool: { name: 'preview_course_build', title: 'Preview a course as slates', description: 'Get a drafted course as the slates and tour a learner plays (no answers), optionally with one section\'s pending revision in place.' },
+  handler: (principal, input, { deps }) => run(() => builderOf(deps).preview(principal, input)),
+})
+
+export default [coursesBuildStart, coursesBuildAnswer, coursesBuildRevise, coursesBuildKeep, coursesBuildDiscard, coursesBuildStatus, coursesBuildPreview]

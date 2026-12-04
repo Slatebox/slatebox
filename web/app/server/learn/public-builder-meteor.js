@@ -1,13 +1,12 @@
 // The public course builder on this server (server/learn/public-builder.mjs): its drafts (courseDrafts, gone 30 days
 // after they start), the build ledger (public-caps-meteor.js), the model calls on the learn surface (AI control picks
 // the model; feature course-public-build), the research call with the provider's own web search
-// (agent-reach/plain-chat.mjs), the source checker (source-verify.mjs) and the library's smart components.
+// (agent-reach/plain-chat.mjs) and the source checker (source-verify.mjs). Every piece of feedback in the course is a
+// native smart component the course compiler draws (compileCourse), so no library component is listed here.
 // The actions every surface calls: server/actions/learn-public-build.mjs (deps.publicCourseBuilder, mount.js).
 import { Meteor } from 'meteor/meteor'
 import { Mongo } from 'meteor/mongo'
 import { Random } from 'meteor/random'
-import { LibraryItems, LibraryVersions } from '../../imports/api/common/models'
-import { plainBoardExtras } from '../../imports/api/common/learn/course-script.mjs'
 import req from '../methods/ai/req'
 import { guardedFetch, resolveRequestConnection } from '../methods/ai/ai-settings'
 import { protocolOf } from '../methods/ai/connection-request.mjs'
@@ -18,7 +17,6 @@ import { problem } from '../actions/errors.mjs'
 import { callerAddress } from '../metering/meteor'
 import { publicCourseCaps } from './public-caps-meteor'
 import { createSourceVerifier, safeFetchUrl, videoPublishersFrom } from './source-verify.mjs'
-import { checkComponentRefs } from './course-components.mjs'
 import { createPublicCourseBuilder, PUBLIC_FEATURE } from './public-builder.mjs'
 
 export const CourseDrafts = new Mongo.Collection('courseDrafts')
@@ -50,21 +48,6 @@ async function search({ system, user, maxUses }, principal) {
   return { text: answer.text }
 }
 
-// The library's published smart components a course may point to: plain boards of lanes and cards only (the player
-// draws those), with their lanes so the agent can pick one that fits.
-const raw = (collection) => collection.rawCollection()
-async function listComponents() {
-  const items = await raw(LibraryItems).find({ kind: 'component', status: 'published', publishedVersion: { $gte: 1 } }, { projection: { slug: 1, title: 1, summary: 1, category: 1, publishedVersion: 1 }, limit: 60 }).toArray()
-  const out = []
-  for (const item of items) {
-    const version = await raw(LibraryVersions).findOne({ itemId: item._id, n: item.publishedVersion }, { projection: { 'content.kind': 1, 'content.workshop': 1 } })
-    const board = version?.content?.kind === 'component' ? version.content.workshop : null
-    if (!board || plainBoardExtras(board).length) continue
-    out.push({ slug: item.slug, version: item.publishedVersion, title: item.title || item.slug, category: item.category || '', summary: String(item.summary || '').slice(0, 200), lanes: (board.lanes || []).map((lane) => String(lane.label || '')).slice(0, 5) })
-  }
-  return out
-}
-
 const verifierFor = () => createSourceVerifier({ fetchUrl: safeFetchUrl(), videoPublishers: videoPublishersFrom(Meteor.settings) })
 
 export const publicCourseBuilder = createPublicCourseBuilder({
@@ -80,10 +63,6 @@ export const publicCourseBuilder = createPublicCourseBuilder({
   search,
   // a fresh checker per build step: its page cache lives for that step only
   verifier: { verifySources: (candidates) => verifierFor().verifySources(candidates) },
-  components: {
-    list: listComponents,
-    check: (script) => checkComponentRefs({ items: raw(LibraryItems), versions: raw(LibraryVersions) }, script),
-  },
   // a site the author named: read the way the start conversation reads one (its home page and a few pages; the
   // person's and the network's reads a day count, settings.start.siteReader)
   async readSource(url, principal) {

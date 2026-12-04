@@ -1086,8 +1086,8 @@ return slatebox.library.saveDraft({ shareId, title: "Probe triage", summary: "So
   assert.deepEqual([refusedCapsSet.status, refusedCapsSet.error.status, refusedCapsSet.error.code, refusedCapsSet.error.details?.requiredScope], ["failed", 403, "insufficient_scope", "ai:admin"]);
   const noBuilder = await exec(`return slatebox.learn.publicCourses.today({})`);
   assert.deepEqual([noBuilder.error?.status, noBuilder.error?.code], [501, "not_available"], JSON.stringify(noBuilder).slice(0, 300));
-  // The public course builder (2026-12-03): starting a build, the interview, revising, keeping, discarding and reading
-  // builds are everyone's (a guest too), and this probe server runs no public course builder, so each answers 501
+  // The public course builder (2026-12-03): starting a build, the interview, revising, keeping, discarding, reading
+  // builds and previewing one as slates are everyone's (a guest too), and this probe server runs no public course builder, so each answers 501
   // not_available. (The builder itself, with stand-in providers: scripts/learn-public-builder.test.mjs.)
   for (const call of [
     "courses.build.start({ topic: \"The race to the Moon\" })",
@@ -1096,6 +1096,7 @@ return slatebox.library.saveDraft({ shareId, title: "Probe triage", summary: "So
     "courses.build.keep({ draftId: \"b1\", sectionId: \"s1\" })",
     "courses.build.discard({ draftId: \"b1\", sectionId: \"s1\" })",
     "courses.build.status({})",
+    "courses.build.preview({ draftId: \"b1\" })",
   ]) {
     const noCourseBuilder = await exec(`return slatebox.${call}`);
     assert.deepEqual([noCourseBuilder.error?.status, noCourseBuilder.error?.code], [501, "not_available"], `${call}: ${JSON.stringify(noCourseBuilder).slice(0, 300)}`);

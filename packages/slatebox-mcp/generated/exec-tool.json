@@ -2046,6 +2046,43 @@
       "kind": "write"
     },
     {
+      "name": "preview_course_build",
+      "title": "Preview a course as slates",
+      "description": "Get a drafted course as the slates and tour a learner plays (no answers), optionally with one section's pending revision in place.\n\nPreview a course as slates. The drafted course as the slates a learner plays: the one course compiler's slates (locked notes, art, lines and a smart component board for every poll, prediction and check) and its tour of stops, for the presenter's learn mode. Never the answers or the reveals. With sectionId, that section's pending revision is shown in place, so it can be seen before it is kept. No agent call: it works when the build's spending limit is used up.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "draftId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "The course build, as courses.build.start gives it."
+          },
+          "sectionId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 16,
+            "pattern": "^(overview|finale|s[1-4])$",
+            "description": "The section: overview, s1 to s4, or finale."
+          }
+        },
+        "required": [
+          "draftId"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Preview a course as slates",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "method": "courses.build.preview",
+      "kind": "read"
+    },
+    {
       "name": "revise_course_section",
       "title": "Revise a course section",
       "description": "Change one section of a drafted course in plain words; the change waits to be kept or discarded.\n\nRevise a course section. Ask the agent to change one section of a drafted course, in plain words (up to 600 characters). The change waits as a pending revision: keep it (courses.build.keep) or discard it to go back (courses.build.discard). One of the build's revisions and one agent call on its spending limit.",

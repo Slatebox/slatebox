@@ -4,6 +4,13 @@
 // keeps only the sources it could confirm, drafts a course script from those alone, and offers it section by section.
 // The author keeps, discards or revises each section. Nothing here publishes (courses.publish, u06, reads finalScript).
 //
+// A course IS a slate (course-slate design): the script the agent drafts is only ever played as compileCourse()
+// slates, the same one compiler every library course goes through, under the CourseBar in the presenter's learn mode.
+// Every poll, confidence check, prediction, check, reflection and section check becomes a native smart component board
+// on the slate (course-compile.mjs STATION_KINDS); there is no other renderer and no component step of its own.
+// preview() hands the browser (and any MCP, API or CLI caller) the compiled slates and tour, never the keys;
+// finalScript() hands publish the whole compiled course, keys included, for the key store.
+//
 // The pipeline, one draft in courseDrafts per build:
 //   1. intake     course-policy.mjs first (no cost), then one cheap 'learn.public.scope' call: off-task and blocked
 //                 topics get one plain sentence back; sensitive ones (medical, legal, financial) are marked, and their
@@ -16,7 +23,7 @@
 //   4. draft      one forced tool call, draft_course_script, that names sources only by the ids of confirmed ones;
 //                 code builds the course-script v1 from them (eras with ERA_PALETTES or a generated palette that
 //                 passes contrast, exhibits, artifact and video steps, polls, predictions, checks, an eraCheck per
-//                 section, a finale, cites, a component step when one fits), then cleanScript and splitScript
+//                 section, a finale, cites), then cleanScript and splitScript, then compileCourse() into slates
 //   5. sections   each section is a suggestion: keep, discard, or revise it in the author's words (one
 //                 'learn.public.revise' call each). Nothing is ever lost: a discarded revision goes back to the
 //                 version before it, a discarded section comes back when kept, so every choice can be undone
@@ -37,7 +44,6 @@
 //   request(options, principal)     one forced tool call on the learn surface's model (req)
 //   search({ system, user, maxUses }, principal) → { text }   one call with the provider's web search
 //   verifier     { verifySources(candidates) } (source-verify.mjs)
-//   components   { list() → [{ slug, version, title, category, summary, lanes }], check(script) → [problem] }
 //   readSource   (url, principal) → { ok, text, address }   a page the author named, read as outside data (optional)
 import { problem } from '../actions/errors.mjs'
 import { promptText, codePromptText } from '../ai-control/prompts/index.mjs'
@@ -46,10 +52,11 @@ import {
   ANGLE_MAX_CHARS, DECLINE_COPY, DISCLAIMER_TEXT, SENSITIVE_KINDS, TOPIC_MAX_CHARS, checkText, classifyTopic, normalizeText,
 } from '../../imports/api/common/learn/course-policy.mjs'
 import {
-  ARTIFACT_TYPES, ERA_PALETTES, QUESTION_TYPES, SCRIPT_LIMITS, SCRIPT_VERSION, COMPONENT_MODES, BODY_CONTRAST, DISPLAY_CONTRAST,
+  ARTIFACT_TYPES, ERA_PALETTES, QUESTION_TYPES, SCRIPT_LIMITS, SCRIPT_VERSION, BODY_CONTRAST, DISPLAY_CONTRAST,
   artifactUrls, cleanScript, contrastRatio, splitScript, urlKey, validateScript, wordCount,
 } from '../../imports/api/common/learn/course-script.mjs'
 import { RUBRIC_KEYS, courseText } from '../../imports/api/common/learn/course-quality.mjs'
+import { compileCourse, forClient } from '../../imports/api/common/learn/course-compile.mjs'
 import { SCENES } from '../../imports/api/common/infographics/kit/scenes.mjs'
 
 export const PUBLIC_FEATURE = 'course-public-build'
@@ -61,7 +68,7 @@ export const PUBLIC_BUILD_LIMITS = Object.freeze({
 })
 export const SCENE_IDS = Object.freeze(Object.keys(SCENES))
 export const PALETTE_NAMES = Object.freeze(['deep', 'transformer', 'agents'])
-const STEP_KINDS_DRAFTED = Object.freeze(['chapter', 'exhibit', 'artifact', 'video', 'poll', 'confidence', 'predict', 'check', 'reflect', 'component'])
+const STEP_KINDS_DRAFTED = Object.freeze(['chapter', 'exhibit', 'artifact', 'video', 'poll', 'confidence', 'predict', 'check', 'reflect'])
 const STAGES = Object.freeze(['interview', 'working', 'ready', 'declined', 'failed'])
 const DAY = 24 * 60 * 60 * 1000
 const ID = /^[A-Za-z0-9_-]{1,64}$/
@@ -126,18 +133,6 @@ const stepSchema = {
     reveal: { type: 'string', description: 'predict: what happened, said after the guess.' },
     question: questionSchema,
     citeIds: { type: 'array', items: { type: 'string' }, description: 'predict or check: the ids of the sources it rests on.' },
-    mode: { type: 'string', enum: [...COMPONENT_MODES], description: 'component: sort, vote or place.' },
-    componentSlug: { type: 'string', description: 'component: a smart component from the list given, by its slug.' },
-    board: {
-      type: 'object',
-      description: 'component: a board drafted for this course when none in the list fits: 2 to 5 lanes and up to 24 cards.',
-      properties: {
-        title: { type: 'string' },
-        lanes: { type: 'array', items: { type: 'object', properties: { id: { type: 'string' }, label: { type: 'string' } }, required: ['id', 'label'] } },
-        cards: { type: 'array', items: { type: 'object', properties: { id: { type: 'string' }, label: { type: 'string' }, laneId: { type: 'string' } }, required: ['id', 'label', 'laneId'] } },
-      },
-    },
-    dots: { type: 'integer', description: 'component (vote): dots each learner spends, 1 to 10.' },
   },
   required: ['kind'],
 }
@@ -242,7 +237,7 @@ export function sourceCatalog(sources) {
   }
 }
 
-export function draftRequest({ topic, audience, minutes, angle = '', sources, components = [], sensitive = [] }) {
+export function draftRequest({ topic, audience, minutes, angle = '', sources, sensitive = [] }) {
   const catalog = sourceCatalog(sources)
   return {
     system: promptText('learn.public.draft.system', {
@@ -253,7 +248,6 @@ export function draftRequest({ topic, audience, minutes, angle = '', sources, co
       minutes, audience: AUDIENCE_WORDS[audience] || AUDIENCE_WORDS.new, topic, angle,
       sensitive: sensitive.length ? sensitive.join(', ') : 'none',
       sources: JSON.stringify(catalog),
-      components: JSON.stringify(components.map((c) => ({ slug: c.slug, title: c.title, category: c.category || '', summary: c.summary || '', lanes: c.lanes || [] }))),
     }),
     functions: [withText(DRAFT_TOOL)],
     function_call: { name: DRAFT_TOOL.name },
@@ -382,15 +376,14 @@ function questionOf(raw, cite) {
 
 /**
  * The steps of one part (overview, a section or the finale) from what the agent wrote: sources only by the ids of
- * confirmed ones, every id and interaction made by code. ctx: { sources, components, eraId, part, read, check }.
+ * confirmed ones, every id and interaction made by code. ctx: { sources, eraId, part, read, check }.
  * → { steps, dropped: [{ what, why }] }
  */
 export function partSteps(rawSteps, ctx) {
-  const { sources, components = [], eraId, part } = ctx
+  const { sources, eraId, part } = ctx
   const artifacts = new Map(list(sources?.artifacts).map((a) => [a.id, a]))
   const quotes = new Map(list(sources?.quotes).map((q) => [q.id, q]))
   const videos = new Map(list(sources?.videos).map((v) => [v.id, v]))
-  const bySlug = new Map(components.map((c) => [c.slug, c]))
   const shown = (a) => {
     const { id: _id, ...artifact } = a
     return artifact
@@ -477,32 +470,11 @@ export function partSteps(rawSteps, ctx) {
         steps.push({ ...base, interactionId: base.id, prompt, maxChars: 600 })
         break
       }
-      case 'component': {
-        const prompt = words(raw.prompt, SCRIPT_LIMITS.prompt)
-        const mode = COMPONENT_MODES.includes(raw.mode) ? raw.mode : 'sort'
-        const listed = bySlug.get(String(raw.componentSlug || ''))
-        let board = null
-        if (listed) board = { libraryRef: { slug: listed.slug, version: listed.version } }
-        else if (plain(raw.board)) board = { inline: inlineBoardOf(raw.board, title) }
-        if (!prompt || !board) { dropped.push({ what: base.id, why: 'no board' }); continue }
-        steps.push({ ...base, interactionId: base.id, prompt, mode, board, ...(mode === 'vote' && Number.isInteger(raw.dots) && raw.dots >= 1 && raw.dots <= 10 && { dots: raw.dots }) })
-        break
-      }
       default:
         break
     }
   }
   return { steps, dropped }
-}
-
-const slugOf = (value, fallback) => (String(value || '').toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || fallback)
-/** A plain board of lanes and cards (course-script.mjs inline: no other fields; the publish gate runs the engine's rules). */
-function inlineBoardOf(raw, title) {
-  const lanes = list(raw.lanes).filter(plain).slice(0, 5).map((lane, i) => ({ id: slugOf(lane.id, `lane-${i + 1}`), label: words(lane.label, 80) })).filter((lane) => lane.label)
-  const laneIds = new Set(lanes.map((lane) => lane.id))
-  const cards = list(raw.cards).filter(plain).slice(0, 24).map((card, i) => ({ id: slugOf(card.id, `card-${i + 1}`), label: words(card.label, 80), laneId: slugOf(card.laneId, '') }))
-    .filter((card) => card.label && laneIds.has(card.laneId))
-  return { version: 1, title: words(raw.title, 120) || title, lanes, cards }
 }
 
 /** A section's knowledge check: an eraCheck step whose questions stay with the draft (finalScript turns them into the check). */
@@ -526,17 +498,17 @@ export function disclaimerChapter(kinds) {
  * The draft as parts the author keeps, discards or revises: the overview, each section, the finale.
  * → { title, summary, badgeName, parts: [{ sectionId, kind, title, era, steps }], dropped }
  */
-export function partsFromDraft(input, { sources, components = [], sensitive = [] }) {
+export function partsFromDraft(input, { sources, sensitive = [] }) {
   const dropped = []
   const parts = []
-  const overview = partSteps(input?.overview?.steps, { sources, components, eraId: 'opening', part: 'overview', read: 'overview' })
+  const overview = partSteps(input?.overview?.steps, { sources, eraId: 'opening', part: 'overview', read: 'overview' })
   dropped.push(...overview.dropped)
   const disclaimer = disclaimerChapter(sensitive)
   if (disclaimer || overview.steps.length) parts.push({ sectionId: 'overview', kind: 'overview', title: 'Overview', era: { id: 'opening', title: words(input?.title, SCRIPT_LIMITS.title) || 'The course', span: '', palette: { ...ERA_PALETTES.opening } }, steps: [...(disclaimer ? [disclaimer] : []), ...overview.steps] })
   list(input?.sections).slice(0, PUBLIC_BUILD_LIMITS.sections[1]).forEach((raw, i) => {
     if (!plain(raw)) return
     const sectionId = `s${i + 1}`
-    const ctx = { sources, components, eraId: sectionId, part: sectionId, read: `${sectionId}-read`, check: `${sectionId}-check` }
+    const ctx = { sources, eraId: sectionId, part: sectionId, read: `${sectionId}-read`, check: `${sectionId}-check` }
     const made = partSteps(raw.steps, ctx)
     dropped.push(...made.dropped.map((d) => ({ ...d, section: sectionId })))
     const check = eraCheckStep(raw.check, ctx)
@@ -594,7 +566,7 @@ export function scriptFrom(parts, { sources, sensitive = [] }) {
 // "bit.ly/x". Lowercase endings only, so ASP.NET and Node.js stay; an email address goes whole.
 const BARE_HOST = /(^|[^\w@./-])((?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+(?:com|net|org|io|co|ai|app|dev|info|biz|me|ly|gg|tv|xyz|shop|store|site|online|top|club|link|click|live|pro|cc|ws|to|us|uk|ru|cn|de|fr|in|ca|au|eu|gl|page|blog|news|tech|space|website|vip|win|bet|casino|loan|money)(?![\w.-]*[\w-])(?:\/[^\s<>"'()]*)?)/gi
 const EMAIL = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g
-const HOLDS_SOURCE = new Set(['id', 'kind', 'era', 'pathStepId', 'interactionId', 'url', 'source', 'image', 'cites', 'artifact', 'artifacts', 'media', 'quote', 'credits', 'libraryRef', 'scene'])
+const HOLDS_SOURCE = new Set(['id', 'kind', 'era', 'pathStepId', 'interactionId', 'url', 'source', 'image', 'cites', 'artifact', 'artifacts', 'media', 'quote', 'credits', 'scene'])
 /** Text with every bare web name not of a confirmed source cut to its first word, and every email address cut. */
 export function scrubBareHosts(value, allowed = new Set()) {
   if (typeof value === 'string') {
@@ -635,10 +607,38 @@ export function splitEraChecks(script) {
   return { script: { ...script, steps }, checks }
 }
 
+/**
+ * The course as slates: the one course compiler (course-compile.mjs compileCourse), fed the script without its section
+ * questions and the path with them, as a library course's version holds the two. A draft is only ever played this way
+ * (learn mode in the presenter, under the CourseBar). → { ok, compiled?, problems }
+ */
+export function compileDraft(script, path, { courseId = '' } = {}) {
+  const { script: played, checks } = splitEraChecks(script)
+  const withQuestions = list(path).map((step) => (step.kind === 'check' && checks[step.stepId] ? { ...step, questions: structuredClone(checks[step.stepId].questions) } : { ...step }))
+  try {
+    return { ok: true, compiled: compileCourse({ ...played, ...(courseId && { courseId }) }, { path: withQuestions }), problems: [] }
+  } catch (error) {
+    const problems = list(error?.problems).length ? error.problems : [{ code: 'compile', message: String(error?.message || error).replace(/^compileCourse:\s*/, '') }]
+    return { ok: false, compiled: null, problems }
+  }
+}
+
+/** What the author is told about the slates (counts only: preview() hands over the slates themselves). */
+export function slatesSummary(result) {
+  if (!result?.ok) return { ok: false, problems: list(result?.problems).map((p) => ({ code: p.code || 'compile', message: String(p.message || '') })).slice(0, 12) }
+  const { slates, tour, stats } = result.compiled
+  return {
+    ok: true, slates: slates.length, stops: tour.steps.length, boards: slates.reduce((n, s) => n + s.boards.length, 0),
+    split: stats.split, gates: tour.steps.filter((t) => t.gate).length,
+  }
+}
+
+const previewId = (draftId) => `draft-${String(draftId).toLowerCase()}`
+
 // ---- the builder -------------------------------------------------------------------------------------------------
 
 export function createPublicCourseBuilder({
-  drafts, caller, caps, request, search, verifier, components = { list: async () => [], check: async () => [] }, readSource = null,
+  drafts, caller, caps, request, search, verifier, readSource = null,
   newId, now = () => new Date(),
 }) {
   if (!drafts || !caller || !caps || !request || !search || !verifier || !newId) throw new Error('createPublicCourseBuilder: missing dependencies')
@@ -707,6 +707,7 @@ export function createPublicCourseBuilder({
       sections: list(draft.sections).map(sectionView),
       sources: draft.sources ? { artifacts: draft.sources.artifacts.length, quotes: draft.sources.quotes.length, videos: draft.sources.videos.length, dropped: draft.droppedSources || 0 } : null,
       rubric: draft.rubric ? { ...draft.rubric, scores: { ...draft.rubric.scores } } : null,
+      slates: draft.script ? slatesSummary(compileDraft(draft.script, draft.path, { courseId: previewId(draft._id) })) : null,
       budget: budget ? await budgetOf(draft) : null,
       createdAt: new Date(draft.createdAt).toISOString(),
       expiresAt: new Date(draft.expiresAt).toISOString(),
@@ -835,12 +836,10 @@ export function createPublicCourseBuilder({
   }
 
   async function drafting(principal, person, draft) {
-    let listed = []
-    try { listed = list(await components.list()).slice(0, 30) } catch { listed = [] }
     const { audience, minutes, angle } = draft.interview
-    const response = await ask(person, draft, draftRequest({ topic: draft.topic, audience, minutes, angle, sources: draft.sources, components: listed, sensitive: draft.policy.sensitive }), principal)
+    const response = await ask(person, draft, draftRequest({ topic: draft.topic, audience, minutes, angle, sources: draft.sources, sensitive: draft.policy.sensitive }), principal)
     const input = readToolInput(response, ['sections', 'overview'])
-    const made = partsFromDraft(input, { sources: draft.sources, components: listed, sensitive: draft.policy.sensitive })
+    const made = partsFromDraft(input, { sources: draft.sources, sensitive: draft.policy.sensitive })
     if (made.parts.filter((p) => p.kind === 'section').length < 1) throw problem(502, 'agent_unavailable', BUILD_WORDS.noDraft)
     // the agent's words pass the policy too: a part that would teach what the policy blocks never reaches the author
     const parts = made.parts.map((part) => ({ ...part, steps: cleanSteps(part.steps, draft.sources) }))
@@ -848,23 +847,22 @@ export function createPublicCourseBuilder({
     if (!parts.some((p) => p.kind === 'section')) throw problem(422, 'declined', DECLINE_COPY.blocked)
     // and so do the course's title, summary and badge name, which the catalog and the badge show
     if (checkText([made.title, made.summary, made.badgeName].join(' '), { mode: 'content' }).verdict !== 'ok') throw problem(422, 'declined', DECLINE_COPY.blocked)
-    // components the library would refuse go before the author sees them
-    const { script } = scriptFrom(parts, { sources: draft.sources, sensitive: draft.policy.sensitive })
-    const refused = new Set((await components.check(script).catch(() => [])).map((p) => p.stepId).filter(Boolean))
-    for (const part of parts) part.steps = part.steps.filter((s) => !refused.has(s.id))
     const at = now().toISOString()
     const sections = parts.map((part) => ({
       sectionId: part.sectionId, kind: part.kind, status: 'proposed', current: 0, pending: null, advice: [],
       era: part.era, versions: [{ title: part.title, steps: part.steps, by: 'draft', at }],
     }))
     const final = scriptFrom(sections.map(partOf), { sources: draft.sources, sensitive: draft.policy.sensitive })
+    // the draft is only ever played as slates: one the compiler cannot make into slates never reaches the author
+    const compiled = compileDraft(final.script, final.path, { courseId: previewId(draft._id) })
+    if (!compiled.ok) throw problem(502, 'agent_unavailable', BUILD_WORDS.noDraft, { details: { problems: compiled.problems.slice(0, 6) } })
     const hosts = sourceHosts(draft.sources)
-    return save(draft, { title: scrubBareHosts(made.title, hosts), summary: scrubBareHosts(made.summary, hosts), badgeName: scrubBareHosts(made.badgeName, hosts), sections, script: final.script, path: final.path, droppedSteps: made.dropped.length, working: 'review', components: listed })
+    return save(draft, { title: scrubBareHosts(made.title, hosts), summary: scrubBareHosts(made.summary, hosts), badgeName: scrubBareHosts(made.badgeName, hosts), sections, script: final.script, path: final.path, droppedSteps: made.dropped.length, working: 'review' })
   }
 
   async function reviewing(principal, person, draft) {
-    const preview = splitScript(splitEraChecks(draft.script).script).script
-    const response = await ask(person, draft, reviewRequest({ script: preview, sources: draft.sources, minutes: draft.interview.minutes, audience: draft.interview.audience }), principal)
+    const learnerScript = splitScript(splitEraChecks(draft.script).script).script
+    const response = await ask(person, draft, reviewRequest({ script: learnerScript, sources: draft.sources, minutes: draft.interview.minutes, audience: draft.interview.audience }), principal)
     const answerOf = readToolInput(response, ['scores'])
     const scores = plain(answerOf.scores) ? Object.fromEntries(RUBRIC_KEYS.map((key) => [key, Math.max(1, Math.min(5, Math.round(Number(answerOf.scores[key]) || 1)))])) : null
     if (!scores) return draft
@@ -933,7 +931,7 @@ export function createPublicCourseBuilder({
       steps = [{ ...base.steps[0], title: headline, headline, ...(words(input.body, SCRIPT_LIMITS.text) && { body: words(input.body, SCRIPT_LIMITS.text) }) }]
     } else {
       const eraId = section.kind === 'overview' ? 'opening' : sectionId
-      const ctx = { sources: draft.sources, components: draft.components || [], eraId, part: `${sectionId}r${section.versions.length}`, read: section.kind === 'overview' ? 'overview' : `${sectionId}-read`, check: `${sectionId}-check` }
+      const ctx = { sources: draft.sources, eraId, part: `${sectionId}r${section.versions.length}`, read: section.kind === 'overview' ? 'overview' : `${sectionId}-read`, check: `${sectionId}-check` }
       steps = partSteps(input.steps, ctx).steps
       if (section.kind === 'section') {
         const check = eraCheckStep(input.check, { ...ctx, part: ctx.part }) || base.steps.find((s) => s.kind === 'eraCheck')
@@ -944,11 +942,13 @@ export function createPublicCourseBuilder({
         if (disclaimer) steps.unshift(disclaimer)
       }
       if (!steps.some((s) => s.kind !== 'eraCheck' && s.id !== 'overview-disclaimer')) throw problem(502, 'agent_unavailable', 'The agent could not revise that section. Say it another way.')
-      const refused = new Set((await components.check({ v: SCRIPT_VERSION, eras: [], steps }).catch(() => [])).map((p) => p.stepId).filter(Boolean))
-      steps = steps.filter((s) => !refused.has(s.id))
     }
     steps = cleanSteps(steps, draft.sources)
     if (checkText(visibleText(steps), { mode: 'content' }).verdict !== 'ok') throw problem(422, 'declined', DECLINE_COPY.blocked)
+    // a revision is a suggestion the learner would play as slates too: one the compiler cannot draw is not offered
+    const trial = draft.sections.map((s, i) => (i === index ? { ...s, versions: [...s.versions, { title, steps }], current: s.versions.length } : s))
+    const tried = scriptFrom(trial.filter((s) => s.status !== 'discarded').map(partOf), { sources: draft.sources, sensitive: draft.policy?.sensitive || [] })
+    if (!compileDraft(tried.script, tried.path).ok) throw problem(502, 'agent_unavailable', 'The agent could not revise that section. Say it another way.')
     section.versions.push({ title, steps, by: 'revise', message: wish, at: now().toISOString() })
     section.pending = section.versions.length - 1
     // the draft (and its script) still holds the version in force; the revision waits for keep or discard
@@ -966,13 +966,39 @@ export function createPublicCourseBuilder({
     return { drafts: await Promise.all(rows.map((row) => view(row, { budget: false }))) }
   }
 
+  // ---- the preview: the course as the slates a learner plays ---------------------------------------------------------
+  /**
+   * The draft as compiled slates and their tour (forClient: never the keys or the reveals), played in the presenter's
+   * learn mode with answers kept in the browser (no enrollment). With sectionId, that section's pending revision is
+   * shown in place, so the author sees a suggestion as slates before keeping it. No agent call.
+   * → { draftId, sectionId, pending, title, course: { v, courseId, slates, tour, stats }, slates (the summary) }
+   */
+  async function preview(principal, { draftId, sectionId = null } = {}) {
+    const { draft } = await load(principal, draftId)
+    if (draft.stage !== 'ready') throw problem(409, 'not_ready', BUILD_WORDS.notReady)
+    let sections = draft.sections
+    let pending = false
+    if (sectionId) {
+      const { index, section } = sectionOf(draft, sectionId)
+      if (section.pending !== null && section.pending !== undefined) {
+        sections = draft.sections.map((s, i) => (i === index ? { ...section, current: section.pending, status: 'kept' } : s))
+        pending = true
+      }
+    }
+    const { script, path } = scriptFrom(sections.filter((s) => s.status !== 'discarded').map(partOf), { sources: draft.sources, sensitive: draft.policy?.sensitive || [] })
+    const result = compileDraft(script, path, { courseId: previewId(draft._id) })
+    if (!result.ok) throw problem(409, 'course_not_ready', `The course can't be shown as slates yet: ${result.problems.map((p) => p.message).join(' ').slice(0, 300)}`, { details: { problems: result.problems.slice(0, 12) } })
+    return { draftId: draft._id, sectionId: sectionId || null, pending, title: draft.title || null, course: forClient(result.compiled), slates: slatesSummary(result) }
+  }
+
   // ---- for publish (u06) -------------------------------------------------------------------------------------------
   /**
    * The course as it would publish now (no agent call, so it works when the spending limit is spent): the kept and
    * proposed sections (a discarded one left out), cleaned again, checked against the course format with cites
-   * required, the library's component rules and the policy on all learner-visible words.
+   * required, the policy on all learner-visible words, and compiled into slates by the one course compiler.
    * → { script (full: answers, eraCheck questions, check phrases), published (what the library keeps), secrets,
-   *     checks ({ [pathStepId]: { questions } }), path, eraCheckQuestions, sensitive, problems, policy }
+   *     checks ({ [pathStepId]: { questions } }), path, compiled (compileCourse's whole output, keys included: the
+   *     keys go to the key store, never onto a slate), eraCheckQuestions, sensitive, problems, policy }
    */
   async function finalScript(principal, { draftId } = {}) {
     const { draft } = await load(principal, draftId)
@@ -982,20 +1008,21 @@ export function createPublicCourseBuilder({
     for (const step of script.steps.filter((s) => s.kind === 'eraCheck')) {
       for (const [i, q] of (step.questions || []).entries()) if (!Array.isArray(q.cites) || !q.cites.length) problems.push({ code: 'cites_required', stepId: step.id, message: `${step.id}: question ${i + 1} cites the source it rests on.` })
     }
-    problems.push(...await components.check(script))
+    const compiled = compileDraft(script, path)
+    if (!compiled.ok) problems.push(...compiled.problems.map((p) => ({ code: 'slates', ...(p.stepId && { stepId: p.stepId }), message: p.message })))
     const policy = checkText(`${visibleText(script.steps)} ${draft.title || ''} ${draft.summary || ''} ${draft.badgeName || ''}`, { mode: 'content' })
     if (policy.verdict !== 'ok') problems.push({ code: 'policy', message: DECLINE_COPY.blocked })
     const { script: withoutQuestions, checks } = splitEraChecks(script)
     const { script: published, secrets } = splitScript(withoutQuestions)
     return {
-      script, published, secrets, checks, path,
+      script, published, secrets, checks, path, compiled: compiled.compiled,
       eraCheckQuestions: Object.fromEntries(Object.entries(checks).map(([id, c]) => [id, c.questions.length])),
       title: draft.title, summary: draft.summary, badgeName: draft.badgeName, minutes: draft.interview?.minutes ?? null, audience: draft.interview?.audience ?? null,
       sensitive: [...(draft.policy?.sensitive || [])], rubric: draft.rubric || null, problems, policy: policy.verdict,
     }
   }
 
-  return Object.freeze({ start, answer, revise, keep, discard, status, finalScript, view })
+  return Object.freeze({ start, answer, revise, keep, discard, status, preview, finalScript, view })
 }
 
 // A section's version as a part scriptFrom reads
@@ -1009,17 +1036,13 @@ function sourceIdsOf(step, sources) {
   const idOf = new Map(list(sources?.artifacts).map((a) => [urlKey(a.url), a.id]))
   const ids = (urls) => list(urls).map((url) => idOf.get(urlKey(url))).filter(Boolean)
   const out = { kind: step.kind, title: step.title }
-  for (const key of ['kicker', 'headline', 'body', 'when', 'whatChanged', 'whyItMattered', 'summary', 'caption', 'prompt', 'options', 'labels', 'choices', 'answer', 'reveal', 'question', 'mode']) if (step[key] !== undefined) out[key] = structuredClone(step[key])
+  for (const key of ['kicker', 'headline', 'body', 'when', 'whatChanged', 'whyItMattered', 'summary', 'caption', 'prompt', 'options', 'labels', 'choices', 'answer', 'reveal', 'question']) if (step[key] !== undefined) out[key] = structuredClone(step[key])
   if (step.hero?.scene) out.scene = step.hero.scene
   if (step.kind === 'exhibit') out.artifactIds = ids(step.artifacts.map((a) => a.url))
   if (step.kind === 'artifact') out.artifactId = ids([step.artifact?.url])[0]
   if (step.kind === 'video') out.videoId = (list(sources?.videos).find((v) => urlKey(v.url) === urlKey(step.media?.url)) || {}).id
   if (step.quote) out.quoteId = (list(sources?.quotes).find((q) => q.text === step.quote.text) || {}).id
   if (step.cites) out.citeIds = ids(step.cites)
-  if (step.kind === 'component') {
-    if (step.board?.libraryRef) out.componentSlug = step.board.libraryRef.slug
-    else if (step.board?.inline) out.board = structuredClone(step.board.inline)
-  }
   if (step.kind === 'eraCheck') return { kind: 'check-of-section', questions: (step.questions || []).map((q) => ({ ...q, citeIds: ids(q.cites), cites: undefined })) }
   return out
 }

@@ -124,6 +124,9 @@
 // site kept its bytes.
 // Public courses (u05, 2026-12-03) added six sites (learn.public:scope, :research, :researchSource, :draft, :revise,
 // :review), born in the registry and recorded new; every site before them kept its bytes.
+// A course IS a slate (public courses u05 on the course-slate base, 2026-12-04): the course builder drafts no component
+// step (every piece of feedback is a native board compileCourse draws), so learn.public:draft lost its component list
+// and both learn.public:draft and :revise lost the component fields of their step schema; every other site kept its bytes.
 // Every prompt in the registry is asked for by one of those recordings, so every one is proven; and
 // a published version really reaches the request, while no published version (or no snapshot)
 // serves the built-in text. (The recordings no longer carry a provider, model or fallback per call:
