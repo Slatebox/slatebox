@@ -3,6 +3,8 @@
 Canonical Meteor 3.6.1 product app. Canvas engine comes from the sibling
 library repo `../slateboxjs-v2` (SlateboxJS v3).
 
+AGENTS.md holds the product rules agents follow (Learn: every course varies its interactions by concept).
+
 ## Engine source
 
 Tracked `package.json` keeps the registry pin for `slateboxjs`. Do not switch

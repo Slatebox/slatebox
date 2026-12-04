@@ -30,7 +30,9 @@ export const QUALITY_LIMITS = Object.freeze({
 })
 /** The disclaimer chapter of a sensitive course sits among its first this-many steps. */
 export const DISCLAIMER_WITHIN = 3
-export const ENGAGEMENT_KINDS = Object.freeze(['poll', 'confidence', 'predict'])
+// Steps that ask what the learner thinks, guesses or where they stand (not a graded recall): polls, confidence,
+// predictions, and round 2's estimate, spectrum, rank, 2x2, dial and scenario.
+export const ENGAGEMENT_KINDS = Object.freeze(['poll', 'confidence', 'predict', 'estimate', 'spectrum', 'rank', 'riskmap', 'dial', 'scenario'])
 /** What the 'course-rubric' prompt scores, 1 to 5 each. */
 export const RUBRIC_KEYS = Object.freeze(['accuracy', 'clarity', 'depth', 'engagement', 'sources'])
 
@@ -114,7 +116,11 @@ export function inlineUrls(script) {
 // ---- time ---------------------------------------------------------------------------------------------------------
 
 /** Seconds a learner spends on each kind of step, on average (a video uses its own length when it has one). */
-export const STEP_SECONDS = Object.freeze({ chapter: 40, exhibit: 90, artifact: 60, video: 150, poll: 20, confidence: 15, predict: 40, check: 35, reflect: 75, eraCheck: 30, exercise: 180, finale: 20 })
+export const STEP_SECONDS = Object.freeze({
+  chapter: 40, exhibit: 90, artifact: 60, video: 150, poll: 20, confidence: 15, predict: 40, check: 35, reflect: 75, eraCheck: 30, exercise: 180, finale: 20,
+  // round 2 interactions: placing several chips or wiring a flow takes longer than one pick
+  timeline: 60, estimate: 40, spectrum: 20, rank: 45, tree: 75, pipeline: 60, chain: 75, riskmap: 60, spot: 60, dial: 45, scenario: 60,
+})
 const EXTRA_ARTIFACT_SECONDS = 15
 const ERA_CHECK_QUESTION_SECONDS = 30
 
@@ -230,6 +236,292 @@ export function reputableShare(script, sources = REPUTABLE_SOURCES) {
 
 const byteLength = (value) => new TextEncoder().encode(value).length
 
+// ---- interactions: concept first, varied, better than a column (round 2 standing rule, owner 2026-12-04) ----------
+//
+// Every interactive step names what it teaches (`teaches`), and its kind is picked from that concept (FIT), never by
+// habit. A course mixes enough kinds (VARIETY_MIN), never runs the same kind more than RUN_MAX times in a row, and keeps
+// column boards (a poll, a scale, a prediction, a one-answer check, a sort) to COLUMN_SHARE_MAX of its interactions:
+// the rule caps columns, it does not ban them. FIT, the "better than a column" lines and the targets below are the one
+// table the quality gate, the course builders and their prompts share (fitPromptText).
+
+/** The concepts a step can teach. */
+export const TEACHES = Object.freeze(['when', 'how-much', 'stance', 'priority', 'is-a', 'flow', 'leads-to', 'two-factors', 'spot', 'depends', 'decide', 'recall', 'reflect'])
+
+/**
+ * Concept → the interaction kinds that teach it, and what the step's data needs. Kinds are the catalog's names:
+ * quick-poll is a poll step, check a one-answer check (single, multi or true or false), the rest their own step kinds.
+ */
+export const FIT = Object.freeze({
+  when: Object.freeze({ kinds: Object.freeze(['timeline']), needs: 'dated chips, every chip with a sourced date' }),
+  'how-much': Object.freeze({ kinds: Object.freeze(['estimate']), needs: 'a sourced number and its unit' }),
+  stance: Object.freeze({ kinds: Object.freeze(['spectrum', 'rank', 'quick-poll']), needs: 'no right answer' }),
+  priority: Object.freeze({ kinds: Object.freeze(['rank']), needs: 'three or more items to trade off' }),
+  'is-a': Object.freeze({ kinds: Object.freeze(['tree']), needs: 'a tree at least two levels deep' }),
+  flow: Object.freeze({ kinds: Object.freeze(['pipeline']), needs: 'three or more slots' }),
+  'leads-to': Object.freeze({ kinds: Object.freeze(['chain', 'scenario']), needs: 'three or more links' }),
+  'two-factors': Object.freeze({ kinds: Object.freeze(['riskmap']), needs: 'two named axes' }),
+  spot: Object.freeze({ kinds: Object.freeze(['spot']), needs: 'a picture with three or more regions' }),
+  depends: Object.freeze({ kinds: Object.freeze(['dial']), needs: 'a formula from the table and sourced marks' }),
+  decide: Object.freeze({ kinds: Object.freeze(['scenario', 'predict']), needs: 'a sourced outcome' }),
+  recall: Object.freeze({ kinds: Object.freeze(['check', 'timeline', 'chain']), needs: 'a sourced fact' }),
+  reflect: Object.freeze({ kinds: Object.freeze(['reflect']), needs: 'an open prompt' }),
+})
+
+/** What each kind shows that a plain column sort cannot (design section 1); the builders explain their pick with it. */
+export const BETTER_THAN_COLUMN = Object.freeze({
+  timeline: 'it shows distance in time, not just order: crowded years look crowded, and two events can share a year',
+  estimate: 'the learner commits to a size with no options to rule out; a log scale makes big jumps felt, a range teaches calibration',
+  spectrum: 'opinions are continuous: the class spread shows where people really stand, and a paired spectrum shows how far they moved',
+  rank: 'it forces trade-offs (you cannot pick everything) and compares your order with the class',
+  tree: 'it shows "is a kind of": columns flatten a hierarchy into false peers',
+  pipeline: 'arrows carry meaning: order plus what feeds what, and the packet run shows the flow working',
+  chain: 'it shows lineage and many-to-many links that a column cuts',
+  riskmap: 'two factors at once, and the result is a real team map that stays on the slate',
+  spot: 'it finds the signs in context, the way they show up in real life, not as a list of words',
+  dial: 'it shows how one thing depends on another: the learner finds the threshold themselves',
+  scenario: 'it shows consequences: each choice leads somewhere',
+  'quick-poll': 'a column is fine when the concept really is one pick from a few',
+  predict: 'one committed guess before the reveal is the point',
+  check: 'one sourced fact, one answer: a column is fine for recall',
+  reflect: 'the learner\'s own words, which can seed the retro',
+})
+
+/** The least number of distinct interaction kinds, by course length in minutes (library courses use 30). */
+export const VARIETY_MIN = Object.freeze({ 10: 3, 15: 4, 30: 6 })
+/** No more than this many interactive steps of one kind in a row. */
+export const RUN_MAX = 2
+/** Column boards stay at or under this share of a course's interactions. */
+export const COLUMN_SHARE_MAX = 0.4
+/** The kinds that are column boards (one pick into a column, or a sort into columns). */
+export const COLUMN_KINDS = Object.freeze(['quick-poll', 'confidence-scale', 'predict', 'check', 'graded-sort'])
+/** Courses this long or longer leave the learner something to keep or share (interaction-useful). */
+export const USEFUL_FROM_MINUTES = 15
+/** Round 2's first kinds (wave A). A course maker that can make all of them is held to the interaction items. */
+export const WAVE_A_KINDS = Object.freeze(['timeline', 'estimate', 'spectrum', 'rank', 'tree', 'pipeline'])
+
+/**
+ * How the interaction items count for a course maker that can make `producerKinds` (interaction kinds): errors, unless
+ * the maker cannot make the wave A kinds yet (the public builder before its draft tool learns them), when no author
+ * could fix them and they are warnings that say so. Without producerKinds (a library course, a hand-written script):
+ * errors.
+ */
+export function interactionSeverity(producerKinds) {
+  if (!Array.isArray(producerKinds)) return 'error'
+  return WAVE_A_KINDS.every((kind) => producerKinds.includes(kind)) ? 'error' : 'warn'
+}
+
+// A script step's kind → its interaction kind (the catalog's name). Round 2 step kinds are their own.
+const STEP_INTERACTION = Object.freeze({ poll: 'quick-poll', confidence: 'confidence-scale', predict: 'predict', check: 'check', reflect: 'reflect' })
+const ROUND2_KINDS = Object.freeze(['timeline', 'estimate', 'spectrum', 'rank', 'tree', 'pipeline', 'chain', 'riskmap', 'spot', 'dial', 'scenario'])
+// A knowledge check question's type → its interaction kind (engine quiz.ts types, round 2 included).
+const QUESTION_INTERACTION = Object.freeze({
+  single: 'check', multi: 'check', truefalse: 'check', sort: 'graded-sort', order: 'order', match: 'match',
+  place: 'timeline', estimate: 'estimate', rank: 'rank', tree: 'tree', slot: 'pipeline', connect: 'chain', quadrant: 'riskmap', spot: 'spot', band: 'dial', route: 'scenario',
+})
+
+/** The interaction kind a script step plays, or null for a step that takes no answer (an eraCheck is its questions). */
+export function interactionKindOf(step) {
+  if (!plain(step)) return null
+  if (STEP_INTERACTION[step.kind]) return STEP_INTERACTION[step.kind]
+  return ROUND2_KINDS.includes(step.kind) ? step.kind : null
+}
+/** The interaction kind of a knowledge check question's type, or null when the type is unknown. */
+export const questionKindOf = (type) => QUESTION_INTERACTION[type] ?? null
+
+const asArray = (value) => (Array.isArray(value) ? value : [])
+const asQuestion = (q) => {
+  if (typeof q === 'string') return { type: q }
+  return plain(q) ? q : {}
+}
+const questionTypes = (step, kinds) => {
+  const fromMap = kinds?.[step.pathStepId]
+  return (Array.isArray(fromMap) ? fromMap : asArray(step.questions)).map(asQuestion)
+}
+
+/**
+ * Every interaction a learner meets, in script order: each answer step, and each question of a knowledge check (its
+ * types from `eraCheckKinds` { [pathStepId]: [type | { type, teaches? }] } or the step's own `questions`; a question of
+ * unknown type is left out, since what it plays cannot be seen). → [{ stepId, where, kind, teaches, column, step, question? }]
+ */
+export function scriptInteractions(script, { eraCheckKinds = {} } = {}) {
+  return asArray(script?.steps).filter(plain).flatMap((step) => {
+    if (step.kind === 'eraCheck') {
+      return questionTypes(step, eraCheckKinds)
+        .map((question, i) => ({ question, i, kind: questionKindOf(question.type) }))
+        .filter(({ kind }) => kind)
+        .map(({ question, i, kind }) => ({ stepId: step.id, where: `${step.id} question ${i + 1}`, kind, teaches: question.teaches ?? null, column: COLUMN_KINDS.includes(kind), step, question, inCheck: true }))
+    }
+    const kind = interactionKindOf(step)
+    return kind ? [{ stepId: step.id, where: step.id, kind, teaches: step.teaches ?? null, column: COLUMN_KINDS.includes(kind), step, inCheck: false }] : []
+  })
+}
+
+const num = (value) => (typeof value === 'number' && Number.isFinite(value) ? value : null)
+const rangeOf = (step) => (Array.isArray(step.range) && num(step.range[0]) !== null && num(step.range[1]) !== null && step.range[0] < step.range[1] ? step.range : null)
+const sourced = (step, item = null) => Boolean(text(item?.factId) || text(step.factId) || (Array.isArray(step.cites) && step.cites.length))
+const idOf = (value) => {
+  if (typeof value === 'string') return value
+  return plain(value) ? value.id : null
+}
+
+/** How deep a tree step goes below its root (a card under a parent under the root is 2). */
+export function treeDepth(step) {
+  const root = idOf(step?.root) ?? 'root'
+  const under = new Map([...asArray(step?.parents), ...asArray(step?.cards)].filter((item) => plain(item) && item.id).map((item) => [item.id, idOf(item.under) ?? root]))
+  // the steps from a card up to the root; Infinity when its line never reaches the root (a loop, an unknown parent)
+  const depthOf = (id, seen = new Set()) => {
+    if (id === root) return 0
+    if (!under.has(id) || seen.has(id)) return Infinity
+    return 1 + depthOf(under.get(id), new Set([...seen, id]))
+  }
+  return Math.max(0, ...[...under.keys()].map((id) => depthOf(id)).filter(Number.isFinite))
+}
+
+/**
+ * What is wrong with an interaction's data for its kind (the data half of interaction-fit), as plain sentences. A
+ * question inside a knowledge check is checked by the engine's own validators; this reads script steps.
+ */
+export function interactionDataProblems(entry) {
+  if (!entry || entry.inCheck) return []
+  const { step, kind, where } = entry
+  const problems = []
+  const say = (message) => problems.push(`${where}: ${message}`)
+  const list = (value) => (Array.isArray(value) ? value.filter(plain) : [])
+  switch (kind) {
+    case 'timeline': {
+      const range = rangeOf(step)
+      const chips = list(step.chips)
+      if (!range) say('a timeline needs a range, first year before last.')
+      if (!chips.length) say('a timeline needs chips to place.')
+      if (chips.some((chip) => num(chip.at) === null || (range && (chip.at < range[0] || chip.at > range[1])))) say('every chip needs its true date inside the range.')
+      if (chips.length > 1 && new Set(chips.map((chip) => chip.at)).size < 2) say('the chips all share one date, so there is no distance to see: use a check, or add chips from other years.')
+      if (chips.some((chip) => !sourced(step, chip))) say('every chip\'s date needs a source (factId or cites).')
+      break
+    }
+    case 'estimate': {
+      const range = rangeOf(step)
+      const answer = num(step.answer)
+      if (!range) say('an estimate needs a range, low before high.')
+      if (answer === null) say('an estimate needs its true number.')
+      else if (range && (answer <= range[0] || answer >= range[1])) say('the true number sits at an end of the range, which gives it away: widen the range.')
+      if (step.scale === 'log' && range && range[0] <= 0) say('a log scale starts above zero.')
+      if (!text(step.unit)) say('an estimate names its unit.')
+      if (!sourced(step)) say('the true number needs a source (factId or cites).')
+      break
+    }
+    case 'spectrum': {
+      const labels = Array.isArray(step.labels) ? step.labels.map(text) : []
+      if (labels.length !== 2 || labels.some((label) => !label)) say('a spectrum names its two ends.')
+      break
+    }
+    case 'rank': {
+      const items = Array.isArray(step.items) ? step.items.map((item) => (typeof item === 'string' ? item : item?.label)).map(text) : []
+      if (items.length < 3) say('a ranking needs three or more items to trade off; with two, it is a poll.')
+      if (items.length > 8) say('a ranking has at most eight items.')
+      if (new Set(items).size !== items.length) say('a ranking\'s items are all different.')
+      break
+    }
+    case 'tree':
+      if (treeDepth(step) < 2) say('a tree needs at least two levels (cards under parents under the root); one level is a column sort.')
+      break
+    case 'pipeline': {
+      const slots = list(step.slots)
+      const pieces = list(step.pieces)
+      if (slots.length < 3) say('a pipeline needs three or more slots.')
+      if (slots.some((slot) => pieces.filter((piece) => piece.slot === slot.id).length !== 1)) say('each slot takes exactly one piece.')
+      break
+    }
+    case 'chain':
+      if (list(step.nodes).length < 3 || !Array.isArray(step.edges) || step.edges.length < 3) say('a chain needs three or more links.')
+      break
+    case 'riskmap':
+      if (!text(step.x?.label) || !text(step.y?.label)) say('a 2x2 names both of its axes.')
+      if (list(step.cards).length < 2) say('a 2x2 needs at least two cards to place.')
+      break
+    case 'spot':
+      if (!plain(step.art) || list(step.regions).length < 3) say('a spot step needs a picture with three or more regions.')
+      break
+    case 'dial':
+      if (!['exp', 'linear', 'step', 'table'].includes(step.readout?.fn)) say('a dial\'s readout is one of the formulas exp, linear, step or table.')
+      if (list(step.marks).some((mark) => !text(mark.source))) say('every mark on a dial names its source.')
+      break
+    case 'scenario':
+      if (list(step.stations).length < 3 || !Array.isArray(step.best) || !step.best.length) say('a scenario needs three or more stations and a best route.')
+      break
+    default:
+  }
+  return problems
+}
+
+/** The FIT table, the "better than a column" lines and the targets, as plain lines for a builder's prompt. */
+export function fitPromptText() {
+  const concepts = TEACHES.map((concept) => `${concept}: ${FIT[concept].kinds.join(' or ')} (needs ${FIT[concept].needs})`).join('; ')
+  const better = Object.entries(BETTER_THAN_COLUMN).map(([kind, line]) => `${kind}: ${line}`).join('; ')
+  const targets = Object.entries(VARIETY_MIN).map(([minutes, n]) => `${n} kinds for ${minutes} minutes`).join(', ')
+  return `concepts and the kinds that teach them: ${concepts}. why each kind beats a column: ${better}. targets: at least ${targets}; never more than ${RUN_MAX} steps of one kind in a row; column kinds (${COLUMN_KINDS.join(', ')}) at most ${Math.round(COLUMN_SHARE_MAX * 100)}% of all interactions.`
+}
+
+const KEEPABLE = (entry) => (entry.kind === 'rank' && entry.step.answer === undefined && !entry.inCheck) || entry.kind === 'spectrum' || entry.kind === 'riskmap' || (entry.kind === 'reflect' && entry.step.toRetro === true)
+
+/**
+ * The interaction items of the checklist: interaction-variety, interaction-runs, column-share, interaction-fit
+ * (errors) and interaction-useful (a warning). `minutes` the course's length (null when not one of 10, 15, 30);
+ * `library` true for a library course (held to the 30-minute targets).
+ */
+export function interactionItems(script, { minutes = null, library = false, eraCheckKinds = {}, severity: gate = 'error' } = {}) {
+  const items = []
+  const later = gate === 'warn' ? ' A warning until this course builder can make timelines, estimates, spectrums, rankings, trees and pipelines.' : ''
+  const item = (id, label, pass, { severity = gate, detail, fixHint } = {}) => {
+    const said = !pass && later && severity === 'warn' && id !== 'interaction-useful' ? `${detail || ''}${later}`.trim() : detail
+    items.push({ id, label, pass: Boolean(pass), severity, ...(said && { detail: said }), ...(!pass && fixHint && { fixHint }) })
+  }
+  const all = scriptInteractions(script, { eraCheckKinds })
+  const length = VARIETY_MIN[minutes] ? minutes : 10
+  const need = VARIETY_MIN[library ? 30 : length]
+  const kinds = [...new Set(all.map((entry) => entry.kind))]
+  item('interaction-variety', `At least ${need} kinds of interaction`, kinds.length >= need, {
+    detail: `${kinds.length} ${kinds.length === 1 ? 'kind' : 'kinds'}: ${kinds.join(', ') || 'none'}.`,
+    fixHint: `Swap a few column questions for kinds that fit their concept: a timeline for when things happened, an estimate for a number, a spectrum or a ranking for where people stand, a tree for kinds of things, a pipeline for a process (${need} kinds or more).`,
+  })
+  // runs of one kind, in order: each interaction starts a new run or joins the one before it
+  const runs = all.reduce((list, entry) => {
+    const last = list[list.length - 1]
+    if (last && last[0].kind === entry.kind) last.push(entry)
+    else list.push([entry])
+    return list
+  }, []).filter((run) => run.length > RUN_MAX)
+  item('interaction-runs', `No more than ${RUN_MAX} of the same kind in a row`, runs.length === 0, {
+    detail: runs.length ? `${runs.slice(0, 3).map((run) => `${run.length} ${run[0].kind} in a row: ${run.map((e) => e.where).join(', ')}`).join('; ')}.` : undefined,
+    fixHint: 'Move one of them, or turn one into another kind that fits what it teaches.',
+  })
+  const columns = all.filter((entry) => entry.column).length
+  const share = all.length ? columns / all.length : 0
+  item('column-share', `Column questions are ${Math.round(COLUMN_SHARE_MAX * 100)}% or less of the interactions`, share <= COLUMN_SHARE_MAX, {
+    detail: `${columns} of ${all.length} (${Math.round(share * 100)}%).`,
+    fixHint: `Polls, scales, predictions, one-answer checks and sorts are columns: turn some into a timeline, estimate, spectrum, ranking, tree or pipeline that fits the concept, so columns are at most ${Math.round(COLUMN_SHARE_MAX * 100)}%.`,
+  })
+  const conceptProblem = (entry) => {
+    if (!entry.inCheck && !entry.teaches) return `${entry.where} (${entry.kind}) names no concept (teaches).`
+    if (!entry.teaches) return null
+    if (!TEACHES.includes(entry.teaches)) return `${entry.where} teaches "${entry.teaches}", which is not a concept (${TEACHES.join(', ')}).`
+    return FIT[entry.teaches].kinds.includes(entry.kind) ? null : `${entry.where} teaches ${entry.teaches}, which a ${entry.kind} does not; use ${FIT[entry.teaches].kinds.join(' or ')}.`
+  }
+  const misfits = all.flatMap((entry) => [conceptProblem(entry), ...interactionDataProblems(entry)].filter(Boolean))
+  item('interaction-fit', 'Each interaction fits what it teaches', misfits.length === 0, {
+    detail: misfits.length ? `${misfits.slice(0, 5).join(' ')}${misfits.length > 5 ? ` And ${misfits.length - 5} more.` : ''}` : undefined,
+    fixHint: 'Name what each interactive step teaches (teaches) and pick its kind from the fit table: when → timeline, how-much → estimate, stance → spectrum, ranking or poll, priority → ranking, is-a → tree, flow → pipeline, decide → scenario or prediction, recall → check, timeline or chain, reflect → reflection. Fix the data named.',
+  })
+  const longEnough = library || (Number.isFinite(minutes) && minutes >= USEFUL_FROM_MINUTES)
+  const keepable = all.filter(KEEPABLE)
+  const kept = keepable.length ? `${keepable.map((e) => e.where).join(', ')}.` : undefined
+  item('interaction-useful', 'Leaves the learner something to keep or share', !longEnough || keepable.length > 0, {
+    severity: 'warn',
+    detail: longEnough ? kept : `Not needed under ${USEFUL_FROM_MINUTES} minutes.`,
+    fixHint: 'Add one ungraded step whose result stays useful: a ranking the class agrees on, a spectrum, a 2x2 map of their own work, or a reflection carried into the retro (toRetro).',
+  })
+  return items
+}
+
 // ---- the checklist ------------------------------------------------------------------------------------------------
 
 /**
@@ -238,6 +530,11 @@ const byteLength = (value) => new TextEncoder().encode(value).length
  *   course            the course record (its path), passed to validateScript; optional
  *   minutes           the length the author picked: 10, 15 or 30
  *   eraCheckQuestions { [pathStepId]: number of questions in that knowledge check }
+ *   eraCheckKinds     { [pathStepId]: [question type | { type, teaches? }] }: what each knowledge check's questions play,
+ *                     for the interaction items (a check's questions count as interactions, in order)
+ *   library           true for a library course: held to the 30-minute interaction targets whatever its length
+ *   producerKinds     the interaction kinds the course's maker can make (the public builder's BUILDER_KINDS): the
+ *                     interaction items are warnings while it cannot make the wave A kinds (interactionSeverity)
  *   sensitive         ['medical'|'legal'|'financial'] from the policy's verdict
  *   rubric            { accuracy, clarity, depth, engagement, sources } scores 1 to 5 (or { scores: {...} })
  *   ownCourses        the author's other courses: [{ id, title?, signature? | text? | script? }] → refuse at 0.85
@@ -291,8 +588,11 @@ export function courseQuality(input = {}) {
 
   // engagement and finale
   const engagement = steps.filter((step) => ENGAGEMENT_KINDS.includes(step.kind)).length
-  item('engagement', `At least ${QUALITY_LIMITS.engagementSteps} polls, confidence checks or predictions`, engagement >= QUALITY_LIMITS.engagementSteps, { detail: `${engagement} found.`, fixHint: 'Add a poll or a "predict what happened" question between exhibits.' })
+  item('engagement', `At least ${QUALITY_LIMITS.engagementSteps} polls, predictions, estimates, spectrums or rankings`, engagement >= QUALITY_LIMITS.engagementSteps, { detail: `${engagement} found.`, fixHint: 'Add a poll or a "predict what happened" question between exhibits.' })
   item('finale', 'The course ends with a finale', steps.length > 0 && steps[steps.length - 1].kind === 'finale', { fixHint: 'Add a finale step at the end that sums up what the learner now knows.' })
+
+  // interactions: varied, no runs, columns capped, each fitting its concept, something to keep (round 2 standing rule)
+  items.push(...interactionItems(script, { minutes: length, library: input.library === true, eraCheckKinds: input.eraCheckKinds || {}, severity: interactionSeverity(input.producerKinds) }))
 
   // artifacts per exhibit and cites
   const bareExhibits = ofKind('exhibit').filter((step) => !Array.isArray(step.artifacts) || step.artifacts.length < 1)

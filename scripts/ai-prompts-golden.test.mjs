@@ -140,6 +140,12 @@
 // components, courses, rooms, integrations and the rest), and a folded namespace's line names its methods in braces with
 // the head saying once that their inputs are in describe, so exec:first, :fix and :noChange were recorded again; no
 // prompt text changed. Every other site kept its bytes.
+// Course interactions, round 2 (2026-12-04, owner: "vary how this data is collected in a meaningful and fun way"): the
+// builders pick each interaction from the concept it teaches. learn:outline (and its source variant) says concept first;
+// learn:step and its feedback variant vary the check question kinds (runMax, columnShare from course-quality.mjs);
+// learn.public:draft and :revise carry the shared FIT table (fitPromptText) and a teaches field on steps and questions;
+// learn.public:review scores engagement as varied interactions that fit their concept. Those seven sites were
+// recorded again; every other site kept its bytes.
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
