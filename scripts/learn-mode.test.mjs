@@ -359,7 +359,7 @@ test('keyboard: the arrows and Page keys walk the path before the engine sees th
   assert.equal(s.engineKeys.at(-1), 'ArrowRight')
 })
 
-test('a touch tap on the canvas: the right third goes on, the left third goes back, a tap on a note does nothing', async () => {
+test('a touch tap on the canvas: the right third goes on, the left third goes back; a board or link keeps its tap, a locked art note does not', async () => {
   const s = await stage({ learn: { isMet: () => true } })
   await s.player.goTo(3, { instant: true })
   const root = s.q('.sbp-host')
@@ -378,7 +378,31 @@ test('a touch tap on the canvas: the right third goes on, the left third goes ba
   tap(720)
   tap(1300, s.host.querySelector('g[data-node-id]'))
   await wait(5)
-  assert.equal(s.player.index(), 3)
+  assert.equal(s.player.index(), 3, 'a tap on a smart component\'s chip answers the board, never moves on')
+  // A course slate is art baked in as notes: the era frames cover the whole stage, so a tap almost always lands on a
+  // locked note. That is still the canvas: the tap zones must work there (they never fired on the real course).
+  const ns = 'http://www.w3.org/2000/svg'
+  const svg = s.host.querySelector('.sbp-canvas svg')
+  const art = s.doc.createElementNS(ns, 'g')
+  art.setAttribute('data-node-id', 'ch-era-1__frame-10')
+  svg.appendChild(art)
+  tap(1300, art)
+  await wait(5)
+  assert.equal(s.player.index(), 4, 'a tap on a locked art note in the right third goes on')
+  tap(100, art)
+  await wait(5)
+  assert.equal(s.player.index(), 3, 'a tap on a locked art note in the left third goes back')
+  // A link on a note (a source card's badge) keeps its tap.
+  const badge = s.doc.createElementNS(ns, 'g')
+  badge.setAttribute('role', 'link')
+  art.appendChild(badge)
+  tap(1300, badge)
+  await wait(5)
+  assert.equal(s.player.index(), 3, 'a tap on a note\'s link opens the link, never moves on')
+  // The player's own chrome is not the slate: a wheel over Next never pauses the path.
+  s.q('[data-learn-next]').dispatchEvent(new s.win.WheelEvent('wheel', { deltaY: 40, bubbles: true }))
+  await wait(5)
+  assert.equal(s.player.paused(), false, 'a wheel over the controls is not exploring')
   s.player.destroy()
 })
 

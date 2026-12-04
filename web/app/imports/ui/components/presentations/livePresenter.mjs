@@ -566,9 +566,13 @@ async function mountLearner({ doc, root, canvas, slate, camera, deck, calm, size
       try { onExplore?.({ index, step: steps[index], view: shownNow() }) } catch { /* the host's */ }
     }, 450)
   }
-  const onWheel = () => { if (flying) return; pause(); explored() }
+  // The player's own chrome (Back, Next, the pill, the gate's words) is not the slate: a wheel or press there never explores.
+  const CHROME = '[data-learn-controls],[data-learn-resume],[data-learn-gate]'
+  const onChrome = (event) => Boolean(event.target?.closest?.(CHROME))
+  const onWheel = (event) => { if (flying || onChrome(event)) return; pause(); explored() }
   const pointers = new Map()
   const onDown = (event) => {
+    if (onChrome(event)) return
     pointers.set(event.pointerId, { x: event.clientX, y: event.clientY })
     gesture = { x: event.clientX, y: event.clientY, chip: Boolean(event.target?.closest?.('[data-governed="movable"]')), panned: false }
   }
@@ -589,13 +593,21 @@ async function mountLearner({ doc, root, canvas, slate, camera, deck, calm, size
     // A tap (not a pan) on the canvas itself, by touch: the right third goes on, the left third goes back.
     if (!was || was.panned || was.chip || event.pointerType !== 'touch') return
     if (isDrag(was, { x: event.clientX, y: event.clientY })) return
-    if (event.target?.closest?.('g[data-node-id],[data-learn-controls],[data-learn-resume],a,button')) return
+    // A course slate is art baked in as notes, so a tap nearly always lands on a (locked) note: that is still the canvas.
+    // Only what answers a tap keeps it: a smart component's board, a link, a button or the player's own chrome.
+    const target = event.target
+    if (target?.closest?.(`${CHROME},a,button,[role="link"],[data-board-link],[data-governed="movable"],foreignObject`)) return
+    const note = target?.closest?.('g[data-node-id]')
+    if (note && boardOf(String(note.getAttribute('data-node-id') || ''))) return
     const box = root.getBoundingClientRect?.()
     const zone = tapSide(event.clientX - (box?.left || 0), box?.width || size().w)
     if (zone === 'next') next()
     else if (zone === 'back') back()
   }
   const onKey = (event) => {
+    // A chip being dragged owns Escape (the engine cancels the drag): the presenter never takes a key mid-drag.
+    // eslint-disable-next-line no-underscore-dangle -- the engine marks the note under a governed drag here
+    if (slate._governedDragNode?._governed?.started) return
     const action = keyAction(event, { canvas, paused })
     if (!action) return
     // Taken before the engine's own arrow-key note navigation sees it.
@@ -683,6 +695,7 @@ async function mountLearner({ doc, root, canvas, slate, camera, deck, calm, size
         await camera.flyTo({ bbox: view, fill: 1 }, { arc: 'cut', reduced: true })
         paused = true
         refresh()
+        say(LEARN_WORDS.paused(current() + 1))
       },
     },
   }
