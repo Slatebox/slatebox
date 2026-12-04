@@ -283,6 +283,20 @@ test('places.list states: needs-see when Gamma may see only what is typed; invit
   assert.deepEqual(states, [...states].sort((a, b) => ['ready', 'needs-see', 'paused', 'invite', 'connect'].indexOf(a) - ['ready', 'needs-see', 'paused', 'invite', 'connect'].indexOf(b)))
 })
 
+test('Send to\'s Connect more offers every tool not connected yet: with Gamma, Google and Canva all unconnected, Canva is not cut', async () => {
+  // TEST, small train 5: a person with nothing connected opened Export; Connect more listed Gamma and Google only, as
+  // the third agent's row fell past the place's Connect-row count. Send to keeps them behind one Connect more menu.
+  const fresh = world({ gammaHere: false, gammaConnected: false, driveHere: false })
+  fresh.integrations.rows.splice(0, fresh.integrations.rows.length)
+  const saveTo = await fresh.service.placesList(fresh.ada, { shareId: 'shareP', place: 'export.saveTo', discover: true })
+  const offered = saveTo.entries.filter((e) => e.state === 'connect' || e.state === 'unset')
+  assert.deepEqual([...new Set(offered.map((e) => e.cardId))], ['gamma', 'googledrive', 'canva'], JSON.stringify(offered.map((e) => [e.entryId, e.state])))
+  assert.equal(new Set(offered.map((e) => e.cardId)).size, offered.length, 'one row per tool')
+  // the Present menu shows its Connect rows inline: still at most its own count
+  const present = await fresh.service.placesList(fresh.ada, { shareId: 'shareP', place: 'present.menu', discover: true })
+  assert.ok(present.entries.filter((e) => e.state === 'connect' || e.state === 'unset').length <= PLACES['present.menu'].discover)
+})
+
 test('places.list shows nothing to a viewer, a guest, an outside agent, where outside agents are off, or off Slatebox Cloud for Gamma', async () => {
   const w = world()
   assert.deepEqual((await w.service.placesList(w.viv, { shareId: 'shareP', place: 'present.menu' })).entries, [])
