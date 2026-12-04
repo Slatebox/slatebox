@@ -43,7 +43,7 @@ export const coursesPublish = defineAction({
   id: 'courses.publish',
   title: 'Publish a course',
   description:
-    'Publish a course you built with the course builder (draftId). It is public at once: in the course catalog under New, on its own page, and playable by anyone, but search engines and agents do not index it until an administrator does or learners finish and rate it well. Before publishing, every source checked more than 24 hours ago is checked again, and the course passes the quality gate and the content rules (422 quality_failed lists each item to fix; 422 sources_unconfirmed names the sources that could not be confirmed). authorName: the name people see as the author (a guest must give one; no email is asked; it can\'t say Slatebox, "official" or a brand). topic: one of the catalog\'s topics (the agent\'s pick by default). tags: up to 5. visibility unlisted keeps it out of the catalog (link only). Publishing again from the same draft adds a version only when the course changed. Publishes a day are capped by account (429). The person agrees first.',
+    'Publish a course you built with the course builder (draftId). It is public at once: in the course catalog under New, on its own page, and playable by anyone, but search engines and agents do not index it until an administrator does or learners finish and rate it well. Before publishing, every source checked more than 24 hours ago is checked again, a course changed since its quality review is reviewed again (one agent call on the build; 503 agent_unavailable when that review cannot run), and the course passes the quality gate and the content rules (422 quality_failed lists each item to fix; 422 sources_unconfirmed names the sources that could not be confirmed). authorName: the name people see as the author (a guest must give one; no email is asked; it can\'t say Slatebox, "official" or a brand). topic: one of the catalog\'s topics (the agent\'s pick by default). tags: up to 5. visibility unlisted keeps it out of the catalog (link only). Publishing again from the same draft adds a version only when the course changed. Publishes a day are capped by account (429). The person agrees first.',
   scope: 'slates:share',
   principals: ['person', 'guest', 'agent'],
   confirm: true,
@@ -143,7 +143,7 @@ export const coursesMine = defineAction({
   description: 'The public courses you published, newest first, whatever their state: each one\'s page, status (published, hidden while reports are checked, or unpublished), visibility, version, rating and the course build (draftId) it came from. To change one, revise that build and publish it again; to take one down, courses.unpublish.',
   kind: 'read',
   toolset: 'learning',
-  scope: 'projects:read',
+  scope: 'slates:read',
   principals: ['person', 'guest', 'agent'],
   mounts: { ddp: true, http: { method: 'GET', path: '/courses/mine', operationId: 'listMyCourses' } },
   input: object({ limit: { type: 'integer', minimum: 1, maximum: 100 } }, []),

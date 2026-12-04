@@ -68,6 +68,8 @@ export const AUDIENCE_WORDS = Object.freeze({ new: 'New to it', some: 'Some back
 export const SEARCH_USES = Object.freeze({ 10: 6, 15: 8, 30: 10 })
 export const PUBLIC_BUILD_LIMITS = Object.freeze({
   draftDays: 30, workingMinutes: 10, revise: 600, sections: [2, 4], minArtifacts: 3, candidates: 30, eraQuestions: [3, 6], history: 10, versions: 12,
+  // courses.build.slates: preview slate sets one draft may make (each one writes real slates, then removes the last)
+  previews: 30,
 })
 export const SCENE_IDS = Object.freeze(Object.keys(SCENES))
 export const PALETTE_NAMES = Object.freeze(['deep', 'transformer', 'agents'])
@@ -1118,10 +1120,17 @@ export function createPublicCourseBuilder({
       if (!plain(spec) || !COMPONENT_KINDS.includes(spec.kind)) throw problem(400, 'invalid_request', `Give the component: its kind (${COMPONENT_KINDS.join(', ')}) and its words.`, { details: { field: 'component' } })
       const eraId = section.kind === 'overview' ? 'opening' : sectionId
       const ctx = { sources: draft.sources, eraId, part: `${sectionId}c${section.versions.length}`, read: section.kind === 'overview' ? 'overview' : `${sectionId}-read`, check: `${sectionId}-check` }
-      const read = partSteps([spec], ctx)
+      // a quiz question's sources may be named on the component or on its question
+      const given = spec.kind === 'check' && plain(spec.question) && !Array.isArray(spec.question.citeIds) && Array.isArray(spec.citeIds) ? { ...spec, question: { ...spec.question, citeIds: spec.citeIds } } : spec
+      const read = partSteps([given], ctx)
       made = read.steps[0] || null
       if (!made) throw problem(400, 'invalid_request', `That ${spec.kind} is not complete (${read.dropped[0]?.why || 'check its words'}).`, { details: { field: 'component' } })
       made = cleanSteps([made], draft.sources)[0]
+      // an author's own question or prediction states a fact: it rests on a confirmed source, never on none (the
+      // script's section fallback would otherwise lend it the section's sources)
+      if ((made.kind === 'check' || made.kind === 'predict') && !list(made.cites).length) {
+        throw problem(400, 'cites_required', `A ${spec.kind === 'check' ? 'quiz question' : 'prediction'} names the confirmed source it rests on: give citeIds from sourceList.`, { details: { field: 'citeIds', sources: sourceListOf(draft.sources).map((s) => ({ id: s.id, title: s.title })) } })
+      }
       if (checkText(visibleText([made]), { mode: 'content' }).verdict !== 'ok') throw problem(422, 'declined', DECLINE_COPY.blocked)
     }
     if (action === 'remove') steps.splice(named, 1)
@@ -1150,7 +1159,16 @@ export function createPublicCourseBuilder({
    * questions, the script without them), saved on the draft, or 422 quality_failed naming what keeps it from
    * publishing (the same problems finalScript finds). No agent call. → { entry, final }
    */
-  async function forPublish(principal, { draftId } = {}) {
+  async function forPublish(principal, { draftId, review = false } = {}) {
+    // publish (review: true) never trusts a quality review of an older course: a course changed since its review (a
+    // kept revision, a discarded section, an author's own component) is reviewed again, one agent call on the build
+    if (review) {
+      const { draft, person } = await load(principal, draftId)
+      if (draft.stage === 'ready' && (!draft.rubric || draft.rubric.stale)) {
+        const reviewed = await reviewing(principal, person, draft)
+        if (!reviewed.rubric || reviewed.rubric.stale) throw problem(503, 'agent_unavailable', 'The quality review could not look at your changes just now, so the course was not published. Try again in a minute.')
+      }
+    }
     const final = await finalScript(principal, { draftId })
     if (final.problems.length) {
       throw problem(422, 'quality_failed', `Not ready to publish yet: ${final.problems.slice(0, 6).map((p) => p.message).join('; ')}.`, { details: { problems: final.problems.slice(0, 20) } })
@@ -1173,6 +1191,7 @@ export function createPublicCourseBuilder({
     const { script, path } = previewScript(draft, sectionId)
     const result = compileDraft(script, path, { courseId: previewId(draft._id) })
     const version = (draft.preview?.version || 0) + 1
+    if (version > PUBLIC_BUILD_LIMITS.previews) throw problem(429, 'too_many_previews', `This build has made ${PUBLIC_BUILD_LIMITS.previews} previews, as many as one build can. Use the last link, or read it with courses.build.preview.`)
     const itemId = previewId(draft._id)
     const made = await slatePreview.publish({ compiled: result.compiled, itemId, version, owner: { userId: person.userId }, name: `Preview: ${draft.title || draft.topic}`, readable: false })
     const slateIds = Object.values(made.slates || {}).map((s) => s.slateId)

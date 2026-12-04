@@ -1404,7 +1404,7 @@ declare namespace slatebox.components {
 }
 
 declare namespace slatebox.courses.build {
-  /** Answer the course interview. Answer the course interview, or skip it with skip true ("Just build it": new to it, 15 minutes when open to you). Then the agent researches the topic on the web, keeps only sources it could confirm (each page fetched and checked), drafts the course from those alone, and reviews it. The answer is the draft: the overview, two to four sections and the finale, each to keep, discard or revise. Three agent calls on the build's spending limit. It can take a minute or two: if the call times out, the build keeps going on the server, so read it with courses.build.status (get_course_build) until its stage is ready or failed. @scope projects:write @openWorld */
+  /** Answer the course interview. Answer the course interview, or skip it with skip true ("Just build it": new to it, 15 minutes when open to you). Then the agent researches the topic on the web, keeps only sources it could confirm (each page fetched and checked), drafts the course from those alone, and reviews it. The answer is the draft: the overview, two to four sections and the finale, each to keep, discard or revise. Three agent calls on the build's spending limit. It can take a minute or two: if the call times out, the build keeps going on the server, so read it with courses.build.status (get_course_build) until its stage is ready or failed. @scope slates:write @openWorld */
   function answer(input: {
     /** The course build, as courses.build.start gives it. (1–64 characters) */
     draftId: string;
@@ -1470,7 +1470,7 @@ declare namespace slatebox.courses.build {
 }
 
 declare namespace slatebox.courses.build {
-  /** Check a course before publishing. Run the quality gate courses.publish runs on a drafted course, without publishing it and without using one of today's publishes: the course format with every question citing a confirmed source, the content rules, the badge rules, length and timing, sections and their checks, engagement, clean links, the disclaimer a sensitive topic opens with, the quality review and the duplicate checks. The answer is a checklist: each item passed or not, with what to change. ready is true when nothing that stops a publish fails. authorName and topic are checked as publish would take them. Sources checked more than 24 hours ago are listed; publish checks them again first. No agent call. @scope projects:write @idempotent */
+  /** Check a course before publishing. Run the quality gate courses.publish runs on a drafted course, without publishing it and without using one of today's publishes: the course format with every question citing a confirmed source, the content rules, the badge rules, length and timing, sections and their checks, engagement, clean links, the disclaimer a sensitive topic opens with, the quality review and the duplicate checks. The answer is a checklist: each item passed or not, with what to change. ready is true when nothing that stops a publish fails. authorName and topic are checked as publish would take them. Sources checked more than 24 hours ago are listed; publish checks them again first. No agent call. @scope slates:write @idempotent */
   function check(input: {
     /** The course build, as courses.build.start gives it. (1–64 characters) */
     draftId: string;
@@ -1499,7 +1499,7 @@ declare namespace slatebox.courses.build {
 }
 
 declare namespace slatebox.courses.build {
-  /** Change a course component. Add, swap or remove one native smart component in a section of a drafted course: a poll, confidence scale, prediction, quiz question or reflection, each drawn on the course slate as a board learners answer. add puts it after the step named by after (or at the end of the section, before its closing check); swap replaces the component stepId names; remove takes it out. Your words go through the same checks as the agent's draft (sources only by the ids in sourceList, the content rules, the course compiler), and the change waits as a pending version: keep it (courses.build.keep) or discard it (courses.build.discard). No agent call and no revision used. The finale's rating board and a section's closing check stay: revise the section in plain words to change those. @scope projects:write */
+  /** Change a course component. Add, swap or remove one native smart component in a section of a drafted course: a poll, confidence scale, prediction, quiz question or reflection, each drawn on the course slate as a board learners answer. add puts it after the step named by after (or at the end of the section, before its closing check); swap replaces the component stepId names; remove takes it out. Your words go through the same checks as the agent's draft (sources only by the ids in sourceList, the content rules, the course compiler), and the change waits as a pending version: keep it (courses.build.keep) or discard it (courses.build.discard). No agent call and no revision used. The finale's rating board and a section's closing check stay: revise the section in plain words to change those. @scope slates:write */
   function component(input: {
     /** The course build, as courses.build.start gives it. (1–64 characters) */
     draftId: string;
@@ -1510,7 +1510,7 @@ declare namespace slatebox.courses.build {
     stepId?: string;
     /** add: the step to put it after. Optional. (at most 32 characters) */
     after?: string;
-    /** The component in your own words. poll: prompt and 2 to 6 options. confidence: prompt and labels (its low and high ends). predict: prompt, 2 to 4 choices, answer (one of them) and reveal (what happened). check: question { type single, multi or truefalse, prompt, choices, answer, explain }. reflect: prompt. predict and check point at the sources they rest on with citeIds (the ids in sourceList). */
+    /** The component in your own words. poll: prompt and 2 to 6 options. confidence: prompt and labels (its low and high ends). predict: prompt, 2 to 4 choices, answer (one of them) and reveal (what happened). check: question { type single, multi or truefalse, prompt, choices, answer, explain }. reflect: prompt. predict and check must name at least one confirmed source they rest on with citeIds (the ids in sourceList); one without is refused (400 cites_required). */
     component?: {
       /** poll (a quick poll), confidence (a confidence scale), predict (a prediction), check (a quiz question) or reflect (a reflection). */
       kind: "poll" | "confidence" | "predict" | "check" | "reflect";
@@ -1587,7 +1587,7 @@ declare namespace slatebox.courses.build {
 }
 
 declare namespace slatebox.courses.build {
-  /** Discard a course section. Discard a section's pending revision (the section goes back to how it was), or, with none pending, leave the section out of the course (keep brings it back). Nothing is lost. No agent call. @scope projects:write */
+  /** Discard a course section. Discard a section's pending revision (the section goes back to how it was), or, with none pending, leave the section out of the course (keep brings it back). Nothing is lost. No agent call. @scope slates:write */
   function discard(input: {
     /** The course build, as courses.build.start gives it. (1–64 characters) */
     draftId: string;
@@ -1647,7 +1647,7 @@ declare namespace slatebox.courses.build {
 }
 
 declare namespace slatebox.courses.build {
-  /** Keep a course section. Keep a section of a drafted course: its pending revision becomes the section, or a discarded section comes back. No agent call: it works when the build's spending limit is used up. @scope projects:write */
+  /** Keep a course section. Keep a section of a drafted course: its pending revision becomes the section, or a discarded section comes back. No agent call: it works when the build's spending limit is used up. @scope slates:write */
   function keep(input: {
     /** The course build, as courses.build.start gives it. (1–64 characters) */
     draftId: string;
@@ -1707,7 +1707,7 @@ declare namespace slatebox.courses.build {
 }
 
 declare namespace slatebox.courses.build {
-  /** Preview a course as slates. The drafted course as the slates a learner plays: the one course compiler's slates (locked notes, art, lines and a smart component board for every poll, prediction and check) and its tour of stops, for the presenter's learn mode. Never the answers or the reveals. With sectionId, that section's pending revision is shown in place, so it can be seen before it is kept. No agent call: it works when the build's spending limit is used up. @scope projects:read */
+  /** Preview a course as slates. The drafted course as the slates a learner plays: the one course compiler's slates (locked notes, art, lines and a smart component board for every poll, prediction and check) and its tour of stops, for the presenter's learn mode. Never the answers or the reveals. With sectionId, that section's pending revision is shown in place, so it can be seen before it is kept. No agent call: it works when the build's spending limit is used up. @scope slates:read */
   function preview(input: {
     /** The course build, as courses.build.start gives it. (1–64 characters) */
     draftId: string;
@@ -1728,7 +1728,7 @@ declare namespace slatebox.courses.build {
 }
 
 declare namespace slatebox.courses.build {
-  /** Revise a course section. Ask the agent to change one section of a drafted course, in plain words (up to 600 characters). The change waits as a pending revision: keep it (courses.build.keep) or discard it to go back (courses.build.discard). One of the build's revisions and one agent call on its spending limit. @scope projects:write */
+  /** Revise a course section. Ask the agent to change one section of a drafted course, in plain words (up to 600 characters). The change waits as a pending revision: keep it (courses.build.keep) or discard it to go back (courses.build.discard). One of the build's revisions and one agent call on its spending limit. @scope slates:write */
   function revise(input: {
     /** The course build, as courses.build.start gives it. (1–64 characters) */
     draftId: string;
@@ -1790,7 +1790,7 @@ declare namespace slatebox.courses.build {
 }
 
 declare namespace slatebox.courses.build {
-  /** Preview a course on its slates. Make the drafted course into real slates only you can open (nothing lists them; nobody else reads them), with the tour the presenter's learn mode plays, and get their links: show the course slate in the conversation with show_slate (its shareId), or open url. Every poll, prediction and question is a smart component board on the slate; the answers stay on the server. With sectionId, that section's pending change is shown in place. A draft has one preview at a time: a new one replaces the last. No agent call. @scope projects:write */
+  /** Preview a course on its slates. Make the drafted course into real slates only you can open (nothing lists them; nobody else reads them), with the tour the presenter's learn mode plays, and get their links: show the course slate in the conversation with show_slate (its shareId), or open url. Every poll, prediction and question is a smart component board on the slate; the answers stay on the server. With sectionId, that section's pending change is shown in place. A draft has one preview at a time: a new one replaces the last. No agent call. @scope slates:write */
   function slates(input: {
     /** The course build, as courses.build.start gives it. (1–64 characters) */
     draftId: string;
@@ -1820,7 +1820,7 @@ declare namespace slatebox.courses.build {
 }
 
 declare namespace slatebox.courses.build {
-  /** Start a public course. Start building a public course on a topic with the agent. The topic is checked first (a topic that is not a course, or one Slatebox will not build, gets one plain sentence back and nothing is spent); then one quick agent check marks medical, legal or financial topics, which open with a disclaimer. The answer offers the interview: audience, length and an optional angle (answer with courses.build.answer, or skip it). Takes one of today's builds (learn.publicCourses.today). A guest can build too. @scope projects:write @openWorld */
+  /** Start a public course. Start building a public course on a topic with the agent. The topic is checked first (a topic that is not a course, or one Slatebox will not build, gets one plain sentence back and nothing is spent); then one quick agent check marks medical, legal or financial topics, which open with a disclaimer. The answer offers the interview: audience, length and an optional angle (answer with courses.build.answer, or skip it). Takes one of today's builds (learn.publicCourses.today). A guest can build too. @scope slates:write @openWorld */
   function start(input: {
     /** What the course is about, in plain words ("how vaccines were invented"). (1–200 characters) */
     topic: string;
@@ -1880,7 +1880,7 @@ declare namespace slatebox.courses.build {
 }
 
 declare namespace slatebox.courses.build {
-  /** Course builds. One public course build by draftId (where it is, its sections, the quality review and what is left of its agent time in plain words), or your builds of the last 30 days, newest first. No agent call. @scope projects:read */
+  /** Course builds. One public course build by draftId (where it is, its sections, the quality review and what is left of its agent time in plain words), or your builds of the last 30 days, newest first. No agent call. @scope slates:read */
   function status(input: {
     /** The course build, as courses.build.start gives it. (1–64 characters) */
     draftId?: string;
@@ -2072,7 +2072,7 @@ declare namespace slatebox.courses {
 }
 
 declare namespace slatebox.courses {
-  /** Your public courses. The public courses you published, newest first, whatever their state: each one's page, status (published, hidden while reports are checked, or unpublished), visibility, version, rating and the course build (draftId) it came from. To change one, revise that build and publish it again; to take one down, courses.unpublish. @scope projects:read */
+  /** Your public courses. The public courses you published, newest first, whatever their state: each one's page, status (published, hidden while reports are checked, or unpublished), visibility, version, rating and the course build (draftId) it came from. To change one, revise that build and publish it again; to take one down, courses.unpublish. @scope slates:read */
   function mine(input: {
     /** (1 to 100) */
     limit?: number;
@@ -2195,7 +2195,7 @@ declare namespace slatebox.courses {
 }
 
 declare namespace slatebox.courses {
-  /** Publish a course. Publish a course you built with the course builder (draftId). It is public at once: in the course catalog under New, on its own page, and playable by anyone, but search engines and agents do not index it until an administrator does or learners finish and rate it well. Before publishing, every source checked more than 24 hours ago is checked again, and the course passes the quality gate and the content rules (422 quality_failed lists each item to fix; 422 sources_unconfirmed names the sources that could not be confirmed). authorName: the name people see as the author (a guest must give one; no email is asked; it can't say Slatebox, "official" or a brand). topic: one of the catalog's topics (the agent's pick by default). tags: up to 5. visibility unlisted keeps it out of the catalog (link only). Publishing again from the same draft adds a version only when the course changed. Publishes a day are capped by account (429). The person agrees first. @scope slates:share @confirm */
+  /** Publish a course. Publish a course you built with the course builder (draftId). It is public at once: in the course catalog under New, on its own page, and playable by anyone, but search engines and agents do not index it until an administrator does or learners finish and rate it well. Before publishing, every source checked more than 24 hours ago is checked again, a course changed since its quality review is reviewed again (one agent call on the build; 503 agent_unavailable when that review cannot run), and the course passes the quality gate and the content rules (422 quality_failed lists each item to fix; 422 sources_unconfirmed names the sources that could not be confirmed). authorName: the name people see as the author (a guest must give one; no email is asked; it can't say Slatebox, "official" or a brand). topic: one of the catalog's topics (the agent's pick by default). tags: up to 5. visibility unlisted keeps it out of the catalog (link only). Publishing again from the same draft adds a version only when the course changed. Publishes a day are capped by account (429). The person agrees first. @scope slates:share @confirm */
   function publish(input: {
     /** The course you built (the course builder's draft). (1–64 characters) */
     draftId: string;

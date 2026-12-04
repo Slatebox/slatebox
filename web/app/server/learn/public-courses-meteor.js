@@ -61,7 +61,7 @@ const publisher = createPublicCoursePublisher({
   items: raw(LibraryItems), versions: raw(LibraryVersions), events: raw(LibraryEvents), secrets: raw(LearnCoursePacks), drafts: raw(CourseDrafts),
   newId: () => Random.id(), now: Date.now, appOrigin, loadUser, caps: publicCourseCaps, verifier, slates: coursePublisher,
   // the builder's draft becomes what publish reads (the course compiled by compileCourse, its questions, its badge)
-  prepare: (principal, draftId) => publicCourseBuilder.forPublish(principal, { draftId }),
+  prepare: (principal, draftId, options = {}) => publicCourseBuilder.forPublish(principal, { draftId, ...options }),
 })
 
 // The classifier a 'harmful' report needs: the course's own published words through the policy's blocked patterns.

@@ -36,7 +36,7 @@ BUILD is the draftId start prints; SECTION is overview, s1 to s4 or finale; COUR
 publish and unpublish need the person to agree: at a terminal you are asked; otherwise the command to
 confirm is printed (--confirm ID --idempotency-key KEY) and the exit code is 6.
 
-Set SLATEBOX_API_TOKEN to a personal access token (projects:read, projects:write and slates:share).
+Set SLATEBOX_API_TOKEN to a personal access token (slates:read, slates:write and slates:share).
 Set SLATEBOX_BASE_URL or pass --base-url ORIGIN for a self-hosted instance (default ${DEFAULT_ORIGIN}).
 Exit codes: 0 done, 1 other failure, 2 usage, 3 sign-in, 4 access, 5 refused (409/422), 6 confirmation required.
 `;

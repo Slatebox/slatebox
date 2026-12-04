@@ -14,6 +14,8 @@
 //   courses.build.slates   the preview made into real slates only the author opens: a link, and show_slate shows it (u11)
 // With courses.publish, courses.mine, courses.setVisibility and courses.unpublish (courses-publish.mjs) an agent builds,
 // checks, previews and publishes a whole course by conversation over MCP, the CLI or the API: nothing is web-only.
+// Scopes: slates:read and slates:write (a course IS a slate). The directory profile (/mcp/apps) can only be granted the
+// slate scopes (oauth/core.mjs DIRECTORY_SCOPES), so a projects scope here would make every course tool there unusable.
 import { defineAction } from './registry.mjs'
 import { problem } from './errors.mjs'
 import { ANGLE_MAX_CHARS, TOPIC_MAX_CHARS } from '../../imports/api/common/learn/course-policy.mjs'
@@ -79,7 +81,7 @@ export const coursesBuildStart = defineAction({
     'Start building a public course on a topic with the agent. The topic is checked first (a topic that is not a course, or one Slatebox will not build, gets one plain sentence back and nothing is spent); then one quick agent check marks medical, legal or financial topics, which open with a disclaimer. The answer offers the interview: audience, length and an optional angle (answer with courses.build.answer, or skip it). Takes one of today\'s builds (learn.publicCourses.today). A guest can build too.',
   toolset: TOOLSET,
   kind: 'write',
-  scope: 'projects:write',
+  scope: 'slates:write',
   principals: ['person', 'guest', 'agent'],
   changesNoSlate: true,
   openWorld: true,
@@ -108,7 +110,7 @@ export const coursesBuildAnswer = defineAction({
     'Answer the course interview, or skip it with skip true ("Just build it": new to it, 15 minutes when open to you). Then the agent researches the topic on the web, keeps only sources it could confirm (each page fetched and checked), drafts the course from those alone, and reviews it. The answer is the draft: the overview, two to four sections and the finale, each to keep, discard or revise. Three agent calls on the build\'s spending limit. It can take a minute or two: if the call times out, the build keeps going on the server, so read it with courses.build.status (get_course_build) until its stage is ready or failed.',
   toolset: TOOLSET,
   kind: 'write',
-  scope: 'projects:write',
+  scope: 'slates:write',
   principals: ['person', 'guest', 'agent'],
   changesNoSlate: true,
   openWorld: true,
@@ -140,7 +142,7 @@ export const coursesBuildRevise = defineAction({
   description: `Ask the agent to change one section of a drafted course, in plain words (up to ${PUBLIC_BUILD_LIMITS.revise} characters). The change waits as a pending revision: keep it (courses.build.keep) or discard it to go back (courses.build.discard). One of the build's revisions and one agent call on its spending limit.`,
   toolset: TOOLSET,
   kind: 'write',
-  scope: 'projects:write',
+  scope: 'slates:write',
   principals: ['person', 'guest', 'agent'],
   changesNoSlate: true,
   idempotency: 'optional',
@@ -167,7 +169,7 @@ export const coursesBuildKeep = defineAction({
   description: 'Keep a section of a drafted course: its pending revision becomes the section, or a discarded section comes back. No agent call: it works when the build\'s spending limit is used up.',
   toolset: TOOLSET,
   kind: 'write',
-  scope: 'projects:write',
+  scope: 'slates:write',
   principals: ['person', 'guest', 'agent'],
   changesNoSlate: true,
   idempotency: 'optional',
@@ -187,7 +189,7 @@ export const coursesBuildDiscard = defineAction({
   description: 'Discard a section\'s pending revision (the section goes back to how it was), or, with none pending, leave the section out of the course (keep brings it back). Nothing is lost. No agent call.',
   toolset: TOOLSET,
   kind: 'write',
-  scope: 'projects:write',
+  scope: 'slates:write',
   principals: ['person', 'guest', 'agent'],
   changesNoSlate: true,
   idempotency: 'optional',
@@ -207,7 +209,7 @@ export const coursesBuildStatus = defineAction({
   description: 'One public course build by draftId (where it is, its sections, the quality review and what is left of its agent time in plain words), or your builds of the last 30 days, newest first. No agent call.',
   toolset: TOOLSET,
   kind: 'read',
-  scope: 'projects:read',
+  scope: 'slates:read',
   principals: ['person', 'guest', 'agent'],
   mounts: { ddp: true, http: { method: 'GET', path: '/courses/builds', operationId: 'listCourseBuilds' } },
   input: { type: 'object', properties: { draftId: draftIdInput }, additionalProperties: false },
@@ -223,7 +225,7 @@ export const coursesBuildPreview = defineAction({
     'The drafted course as the slates a learner plays: the one course compiler\'s slates (locked notes, art, lines and a smart component board for every poll, prediction and check) and its tour of stops, for the presenter\'s learn mode. Never the answers or the reveals. With sectionId, that section\'s pending revision is shown in place, so it can be seen before it is kept. No agent call: it works when the build\'s spending limit is used up.',
   toolset: TOOLSET,
   kind: 'read',
-  scope: 'projects:read',
+  scope: 'slates:read',
   principals: ['person', 'guest', 'agent'],
   mounts: { ddp: true, http: { method: 'GET', path: '/courses/builds/{draftId}/preview', operationId: 'previewCourseBuild' } },
   input: { type: 'object', properties: { draftId: draftIdInput, sectionId: sectionIdInput }, required: ['draftId'], additionalProperties: false },
@@ -245,7 +247,7 @@ export const coursesBuildPreview = defineAction({
 
 const componentInput = {
   type: 'object',
-  description: 'The component in your own words. poll: prompt and 2 to 6 options. confidence: prompt and labels (its low and high ends). predict: prompt, 2 to 4 choices, answer (one of them) and reveal (what happened). check: question { type single, multi or truefalse, prompt, choices, answer, explain }. reflect: prompt. predict and check point at the sources they rest on with citeIds (the ids in sourceList).',
+  description: 'The component in your own words. poll: prompt and 2 to 6 options. confidence: prompt and labels (its low and high ends). predict: prompt, 2 to 4 choices, answer (one of them) and reveal (what happened). check: question { type single, multi or truefalse, prompt, choices, answer, explain }. reflect: prompt. predict and check must name at least one confirmed source they rest on with citeIds (the ids in sourceList); one without is refused (400 cites_required).',
   properties: {
     kind: { type: 'string', enum: [...COMPONENT_KINDS], description: 'poll (a quick poll), confidence (a confidence scale), predict (a prediction), check (a quiz question) or reflect (a reflection).' },
     title: { type: 'string', maxLength: 120 },
@@ -269,7 +271,7 @@ export const coursesBuildComponent = defineAction({
     `Add, swap or remove one native smart component in a section of a drafted course: a poll, confidence scale, prediction, quiz question or reflection, each drawn on the course slate as a board learners answer. add puts it after the step named by after (or at the end of the section, before its closing check); swap replaces the component stepId names; remove takes it out. Your words go through the same checks as the agent's draft (sources only by the ids in sourceList, the content rules, the course compiler), and the change waits as a pending version: keep it (courses.build.keep) or discard it (courses.build.discard). No agent call and no revision used. The finale's rating board and a section's closing check stay: revise the section in plain words to change those.`,
   toolset: TOOLSET,
   kind: 'write',
-  scope: 'projects:write',
+  scope: 'slates:write',
   principals: ['person', 'guest', 'agent'],
   changesNoSlate: true,
   idempotency: 'optional',
@@ -311,7 +313,7 @@ export const coursesBuildCheck = defineAction({
     'Run the quality gate courses.publish runs on a drafted course, without publishing it and without using one of today\'s publishes: the course format with every question citing a confirmed source, the content rules, the badge rules, length and timing, sections and their checks, engagement, clean links, the disclaimer a sensitive topic opens with, the quality review and the duplicate checks. The answer is a checklist: each item passed or not, with what to change. ready is true when nothing that stops a publish fails. authorName and topic are checked as publish would take them. Sources checked more than 24 hours ago are listed; publish checks them again first. No agent call.',
   toolset: TOOLSET,
   kind: 'write',
-  scope: 'projects:write',
+  scope: 'slates:write',
   principals: ['person', 'guest', 'agent'],
   changesNoSlate: true,
   idempotent: true,
@@ -354,7 +356,7 @@ export const coursesBuildSlates = defineAction({
     'Make the drafted course into real slates only you can open (nothing lists them; nobody else reads them), with the tour the presenter\'s learn mode plays, and get their links: show the course slate in the conversation with show_slate (its shareId), or open url. Every poll, prediction and question is a smart component board on the slate; the answers stay on the server. With sectionId, that section\'s pending change is shown in place. A draft has one preview at a time: a new one replaces the last. No agent call.',
   toolset: TOOLSET,
   kind: 'write',
-  scope: 'projects:write',
+  scope: 'slates:write',
   principals: ['person', 'guest', 'agent'],
   changesNoSlate: true,
   idempotency: 'optional',

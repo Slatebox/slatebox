@@ -159,7 +159,7 @@ export const DIRECTORY_TOOLS = Object.freeze([
   },
   {
     name: 'publish_public_course',
-    description: 'Publish a drafted course to slatebox.com/courses under the author name the person gives: public at once and playable by anyone, after its sources are checked again and it passes the quality checks (a refusal lists what to fix). Unlisted keeps it to people with the link. Publishing again from the same build adds a version. Held for the person to agree first.',
+    description: 'Publish a drafted course to slatebox.com/courses under the author name the person gives: public at once and playable by anyone, after its sources are checked again and it passes the quality checks (a refusal lists what to fix). A course changed since its quality review is reviewed again first, using some of the build\'s agent time. Unlisted keeps it to people with the link. Publishing again from the same build adds a version. Held for the person to agree first.',
   },
   {
     name: 'list_my_courses',

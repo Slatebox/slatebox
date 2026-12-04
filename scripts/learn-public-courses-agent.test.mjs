@@ -8,7 +8,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
-import { COMPONENT_KINDS, publishEntry } from '../web/app/server/learn/public-builder.mjs'
+import { COMPONENT_KINDS, PUBLIC_BUILD_LIMITS, publishEntry } from '../web/app/server/learn/public-builder.mjs'
 import { DECLINE_COPY } from '../web/app/imports/api/common/learn/course-policy.mjs'
 import { GATE_DRAFT, call, courseAgentWorld } from './public-course-agent-world.mjs'
 
@@ -65,6 +65,10 @@ test('an agent builds, checks, previews and publishes a whole public course over
   const checked = await call(agent, 'check_course_build', { draftId, authorName: 'Ada Lovelace', topic: 'history' })
   assert.equal(checked.ready, true, JSON.stringify(checked.items.filter((item) => !item.pass)))
   assert.ok(checked.items.length > 10)
+  // the review scored the agent's draft; the course changed since (a kept revision, the person's own components)
+  assert.equal(checked.items.find((item) => item.id === 'rubric_current')?.severity, 'warn', 'check says publish reviews it again')
+  const reviews = () => built.ai.calls.filter((c) => c.function_call?.name === 'review_course').length
+  const reviewedBefore = reviews()
 
   // 6. the preview: real slates only the author opens, a link and a shareId show_slate shows
   const preview = await call(agent, 'make_course_preview', { draftId })
@@ -83,6 +87,8 @@ test('an agent builds, checks, previews and publishes a whole public course over
   assert.equal(held.status, 'confirmation_required', JSON.stringify(held))
   const published = await call(agent, 'publish_public_course', { ...args, confirm: held.confirmation.id, idempotencyKey: held.idempotencyKey })
   assert.equal(published.status, 'published', JSON.stringify(published))
+  assert.equal(reviews(), reviewedBefore + 1, 'publish reviewed the changed course again before the gate read its scores')
+  assert.equal((await built.drafts.findOne({ _id: draftId })).rubric.stale, false)
   assert.match(published.url, /^https:\/\/app\.slatebox\.test\/library\//)
   assert.deepEqual([published.course.topic, published.course.visibility, published.course.indexable], ['history', 'public', false])
   const item = await lib.items.findOne({ _id: published.itemId })
@@ -154,12 +160,62 @@ test('components: only the native kinds, never the finale or a closing check; a 
   assert.ok(after.steps.some((s) => s.id === predict.id), 'the section is as it was until it is kept')
   const undone = await builder.discard(p, { draftId: id, sectionId: 's1' })
   assert.ok(!undone.sections.find((s) => s.sectionId === 's1').pending)
-  // a citeId that is not a confirmed source is never written into the course
-  const odd = await builder.component(p, { draftId: id, sectionId: 's1', action: 'add', component: { kind: 'predict', prompt: 'Which came first?', choices: ['Sputnik', 'Apollo'], answer: 'Sputnik', reveal: 'Sputnik, in 1957.', citeIds: ['a99'] } })
+  // an author's question or prediction rests on a confirmed source: a citeId that is not one, or none, is refused (the
+  // section's sources are never lent to it), and the confirmed source it names is what it cites
+  const sputnik = { kind: 'predict', prompt: 'Which came first?', choices: ['Sputnik', 'Apollo'], answer: 'Sputnik', reveal: 'Sputnik, in 1957.' }
+  await assert.rejects(builder.component(p, { draftId: id, sectionId: 's1', action: 'add', component: { ...sputnik, citeIds: ['a99'] } }), { code: 'cites_required' })
+  await assert.rejects(builder.component(p, { draftId: id, sectionId: 's1', action: 'add', component: sputnik }), { code: 'cites_required' })
+  await assert.rejects(builder.component(p, { draftId: id, sectionId: 's1', action: 'add', component: { kind: 'check', question: { type: 'single', prompt: 'When was the landing?', choices: ['1957', '1969'], answer: '1957', explain: 'It was 1957.' } } }), { code: 'cites_required' })
+  const quiz = await builder.component(p, { draftId: id, sectionId: 's1', action: 'add', component: { kind: 'check', citeIds: ['a1'], question: { type: 'single', prompt: 'When was the landing?', choices: ['1957', '1969'], answer: '1969', explain: 'It was 1969.' } } })
+  assert.ok(quiz.sections.find((s) => s.sectionId === 's1').pending.steps.some((s) => s.kind === 'check' && s.question?.prompt === 'When was the landing?'), 'a cited question is added (its sources may sit on the component)')
+  await builder.discard(p, { draftId: id, sectionId: 's1' })
+  const odd = await builder.component(p, { draftId: id, sectionId: 's1', action: 'add', component: { ...sputnik, citeIds: ['a99', 'a1'] } })
   const added = odd.sections.find((s) => s.sectionId === 's1').pending.steps.find((s) => s.prompt === 'Which came first?')
   assert.ok(added, 'added')
-  assert.ok(!JSON.stringify(added).includes('a99'))
+  assert.ok(!JSON.stringify(added).includes('a99'), 'a citeId that is not a confirmed source is never written into the course')
+  const raw = await built.drafts.findOne({ _id: id })
+  const stored = raw.sections.find((s) => s.sectionId === 's1').versions.at(-1).steps.find((s) => s.prompt === 'Which came first?')
+  assert.deepEqual(stored.cites, [raw.sources.artifacts.find((a) => a.id === 'a1').url])
   assert.equal(built.service.counters.rows.get(`course-public-build:build:${id}`)?.revisions ?? 0, 0, 'components use no revision')
+})
+
+test('a changed course is reviewed again before publish; when that review cannot run, nothing is published', async (t) => {
+  const { built } = await courseAgentWorld(t)
+  const p = { kind: 'agent', userId: 'owner' }
+  const started = await built.builder.start(p, { topic: 'The race to the Moon' })
+  await built.builder.answer(p, { draftId: started.draftId, skip: true })
+  const reviews = () => built.ai.calls.filter((c) => c.function_call?.name === 'review_course').length
+  // unchanged since its review: publish reads the review as it is (no agent call)
+  const first = reviews()
+  await built.builder.forPublish(p, { draftId: started.draftId, review: true })
+  assert.equal(reviews(), first)
+  // the person's own quiz question: the review is stale; check (review: false) never calls the agent
+  await built.builder.component(p, { draftId: started.draftId, sectionId: 's1', action: 'add', component: { kind: 'check', citeIds: ['a1'], question: { type: 'single', prompt: 'When was the landing?', choices: ['1957', '1969'], answer: '1969', explain: 'It was 1969.' } } })
+  await built.builder.keep(p, { draftId: started.draftId, sectionId: 's1' })
+  assert.equal((await built.drafts.findOne({ _id: started.draftId })).rubric.stale, true)
+  await built.builder.forPublish(p, { draftId: started.draftId })
+  assert.equal(reviews(), first)
+  // a review that answers no scores leaves it stale: refused, never published on the old scores
+  const request = built.ai.request
+  built.ai.request = async (options, principal) => (options.function_call?.name === 'review_course'
+    ? { json: { content: [{ type: 'tool_use', name: 'review_course', input: { findings: [] } }] } }
+    : request(options, principal))
+  await assert.rejects(built.builder.forPublish(p, { draftId: started.draftId, review: true }), { code: 'agent_unavailable' })
+  built.ai.request = request
+  await built.builder.forPublish(p, { draftId: started.draftId, review: true })
+  assert.equal(reviews(), first + 1)
+  assert.equal((await built.drafts.findOne({ _id: started.draftId })).rubric.stale, false)
+})
+
+test('previews as slates are capped per build: each one writes real slates', async (t) => {
+  const { built } = await courseAgentWorld(t)
+  const p = { kind: 'agent', userId: 'owner' }
+  const started = await built.builder.start(p, { topic: 'The race to the Moon' })
+  await built.builder.answer(p, { draftId: started.draftId, skip: true })
+  const made = await built.builder.previewSlates(p, { draftId: started.draftId })
+  assert.ok(made.shareId)
+  await built.drafts.updateOne({ _id: started.draftId }, { $set: { 'preview.version': PUBLIC_BUILD_LIMITS.previews } })
+  await assert.rejects(built.builder.previewSlates(p, { draftId: started.draftId }), { code: 'too_many_previews', status: 429 })
 })
 
 test('publishEntry: the builder\'s course is the entry publish reads, with each section\'s questions on the path', async (t) => {

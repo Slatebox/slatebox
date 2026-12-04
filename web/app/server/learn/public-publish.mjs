@@ -174,7 +174,8 @@ export function createPublicCoursePublisher(deps) {
   }
 
   async function publish(principal, input = {}) {
-    if (prepare) await prepare(principal, input.draftId)
+    // the draft as publish reads it, its quality review run again when the course changed since (one agent call)
+    if (prepare) await prepare(principal, input.draftId, { review: true })
     const draft = await ownDraft(principal, input.draftId)
     const user = await loadUser(principal.userId)
     const guest = principal.kind === 'guest' || Boolean(user?.isAnonymous)
@@ -338,7 +339,7 @@ export function createPublicCoursePublisher(deps) {
     const add = (id, label, pass, { severity = 'error', detail, fixHint } = {}) => items.push({ id, label, pass: Boolean(pass), severity, ...(detail && { detail }), ...(!pass && fixHint && { fixHint }) })
     if (prepare) {
       try {
-        await prepare(principal, input.draftId)
+        await prepare(principal, input.draftId, { review: false })
       } catch (error) {
         if (error?.code !== 'quality_failed') throw error
         for (const problem of (error.details?.problems || []).slice(0, 20)) {
@@ -367,6 +368,8 @@ export function createPublicCoursePublisher(deps) {
       script: entry.script, minutes: draft.minutes ?? entry.course.minutes, eraCheckQuestions: eraCheckQuestionsOf(entry), sensitive,
       rubric: draft.rubric || null, ownCourses, otherCourses, now: now(),
     })
+    // a review of an older course: publish reviews it again first (one agent call); here it is a warning, not a pass
+    if (draft.rubric?.stale) add('rubric_current', 'The quality review has seen your latest changes', false, { severity: 'warn', detail: 'The course changed after its quality review. Publish reviews it again first, using some of the build\'s agent time.', fixHint: 'Nothing to do: publish runs the review again. Its scores must still pass.' })
     for (const item of quality.items) {
       // publish checks stale sources again itself: here that item says so instead of failing the course
       if (item.id === 'verified' && !item.pass) add('verified', item.label, true, { severity: 'warn', detail: `${item.detail || ''} Publish checks them again first.`.trim() })

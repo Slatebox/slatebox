@@ -18,6 +18,7 @@ import {
 import { renderExecTool } from '../web/app/server/actions/client-render.mjs'
 import { mountMcp } from '../web/app/server/mcp/endpoint.mjs'
 import { DIRECTORY_PATH } from '../web/app/server/mcp/directory.mjs'
+import { DIRECTORY_SCOPES } from '../web/app/server/oauth/core.mjs'
 import { createSlateViews, viewParentActive } from '../web/app/server/mcp/slate-view.mjs'
 import { EXEC_LIMITS } from '../web/app/server/exec/limits.mjs'
 import { createPublicCoursePublisher } from '../web/app/server/learn/public-publish.mjs'
@@ -42,7 +43,9 @@ const sdk = {
   GetPromptRequestSchema, ListResourcesRequestSchema, ListResourceTemplatesRequestSchema, ReadResourceRequestSchema,
 }
 const ORIGIN = 'https://app.slatebox.test'
-const SCOPES = ['slates:read', 'slates:write', 'slates:share', 'projects:read', 'projects:write']
+// Only what a /mcp/apps grant can hold (oauth/core.mjs refuses any other scope for the directory resource): the whole
+// course is built with these, on the directory profile, on /mcp and from the CLI.
+const SCOPES = [...DIRECTORY_SCOPES]
 
 /** The app's actions over in-memory stores, with the course builder, the publish path and the library wired as mount.js wires them. */
 export async function courseAgentWorld(t, { builder: builderOptions = {} } = {}) {
@@ -61,7 +64,7 @@ export async function courseAgentWorld(t, { builder: builderOptions = {} } = {})
     newId: () => `course${++n}`, now: () => NOW.getTime(), appOrigin: () => ORIGIN,
     loadUser: async (userId) => ({ _id: userId, name: userId === 'owner' ? 'Ada Lovelace' : '', isAnonymous: false }),
     caps: { takePublish: async () => {} }, verifier: null, slates: slateWorld.publisher,
-    prepare: (principal, draftId) => built.builder.forPublish(principal, { draftId }),
+    prepare: (principal, draftId, options = {}) => built.builder.forPublish(principal, { draftId, ...options }),
   })
   world.deps.appOrigin = () => ORIGIN
   world.deps.publicCourseBuilder = built.builder
