@@ -1,0 +1,2184 @@
+{
+ "about": "sanitizeBakedDeck outputs recorded from community/main 13436d954 before course tours (A3): every existing deck must read back byte-identical",
+ "decks": [
+  {
+   "name": "worn launch-war-room",
+   "input": {
+    "version": 5,
+    "style": {
+     "id": "neon",
+     "v": 4
+    },
+    "decor": [
+     "sb-deco-star0",
+     "sb-deco-star1",
+     "sb-deco-star2",
+     "sb-deco-star3",
+     "sb-deco-star4",
+     "sb-deco-star5",
+     "sb-deco-star6",
+     "sb-deco-star7",
+     "sb-deco-star8",
+     "sb-deco-star9",
+     "sb-deco-star10",
+     "sb-deco-star11",
+     "sb-deco-star12",
+     "sb-deco-star13",
+     "sb-deco-star14",
+     "sb-deco-star15",
+     "sb-deco-star16",
+     "sb-deco-star17",
+     "sb-deco-star18",
+     "sb-deco-star19",
+     "sb-deco-star20",
+     "sb-deco-star21",
+     "sb-deco-star22",
+     "sb-deco-star23",
+     "sb-deco-star24",
+     "sb-deco-star25",
+     "sb-deco-star26",
+     "sb-deco-star27"
+    ],
+    "steps": [
+     {
+      "layout": "title",
+      "box": {
+       "x": -2460,
+       "y": -550,
+       "width": 2910,
+       "height": 1135
+      },
+      "lit": [
+       "sb-stage-1-kicker",
+       "sb-stage-2-title",
+       "sb-stage-3-bolt",
+       "launch"
+      ],
+      "own": [],
+      "hide": [
+       "sb-stage-4-ribbon",
+       "sb-stage-5-label",
+       "sb-stage-6-number",
+       "sb-stage-7-bar",
+       "sb-stage-8-label",
+       "sb-stage-9-headline",
+       "sb-stage-10-brace",
+       "sb-stage-11-headline",
+       "sb-stage-12-bubble",
+       "sb-stage-13-cta",
+       "sb-stage-14-kicker",
+       "sb-stage-15-caption",
+       "sb-stage-16-kicker",
+       "sb-stage-17-caption",
+       "sb-stage-18-kicker",
+       "sb-stage-19-caption",
+       "sb-stage-20-kicker",
+       "sb-stage-21-caption",
+       "sb-stage-22-kicker",
+       "sb-stage-23-caption",
+       "sb-stage-24-kicker",
+       "sb-stage-25-caption",
+       "sb-stage-26-kicker",
+       "sb-stage-27-caption"
+      ],
+      "camera": {
+       "fill": 0.88,
+       "roll": 0
+      },
+      "reveal": "pop",
+      "duration": 4200,
+      "kicker": "",
+      "narrative": "",
+      "nodeIds": [
+       "launch",
+       "countdown",
+       "golive",
+       "announce",
+       "firstcall",
+       "signals",
+       "signups",
+       "errors",
+       "replies",
+       "owners",
+       "release",
+       "oncall",
+       "support",
+       "risks",
+       "load",
+       "imports"
+      ]
+     },
+     {
+      "layout": "overview",
+      "box": {
+       "x": -150,
+       "y": -304.6222826086956,
+       "width": 1850,
+       "height": 889.6222826086956
+      },
+      "lit": [
+       "launch",
+       "countdown",
+       "golive",
+       "announce",
+       "firstcall",
+       "signals",
+       "signups",
+       "errors",
+       "replies",
+       "owners",
+       "release",
+       "oncall",
+       "support",
+       "risks",
+       "load",
+       "imports",
+       "sb-stage-14-kicker",
+       "sb-stage-15-caption"
+      ],
+      "own": [
+       "sb-stage-14-kicker",
+       "sb-stage-15-caption"
+      ],
+      "hide": [
+       "sb-stage-1-kicker",
+       "sb-stage-2-title",
+       "sb-stage-3-bolt",
+       "sb-stage-4-ribbon",
+       "sb-stage-5-label",
+       "sb-stage-6-number",
+       "sb-stage-7-bar",
+       "sb-stage-8-label",
+       "sb-stage-9-headline",
+       "sb-stage-10-brace",
+       "sb-stage-11-headline",
+       "sb-stage-12-bubble",
+       "sb-stage-13-cta",
+       "sb-stage-16-kicker",
+       "sb-stage-17-caption",
+       "sb-stage-18-kicker",
+       "sb-stage-19-caption",
+       "sb-stage-20-kicker",
+       "sb-stage-21-caption",
+       "sb-stage-22-kicker",
+       "sb-stage-23-caption",
+       "sb-stage-24-kicker",
+       "sb-stage-25-caption",
+       "sb-stage-26-kicker",
+       "sb-stage-27-caption"
+      ],
+      "camera": {
+       "fill": 0.92,
+       "roll": -2
+      },
+      "reveal": "pop",
+      "duration": 3600,
+      "kicker": "T minus 0",
+      "narrative": "Everything we watch today is on one slate.",
+      "nodeIds": [
+       "launch",
+       "countdown",
+       "golive",
+       "announce",
+       "firstcall",
+       "signals",
+       "signups",
+       "errors",
+       "replies",
+       "owners",
+       "release",
+       "oncall",
+       "support",
+       "risks",
+       "load",
+       "imports"
+      ]
+     },
+     {
+      "layout": "trace",
+      "box": {
+       "x": -272.5,
+       "y": -713.76625,
+       "width": 1972.5,
+       "height": 1298.7662500000001
+      },
+      "lit": [
+       "countdown",
+       "golive",
+       "announce",
+       "firstcall",
+       "sb-stage-4-ribbon",
+       "sb-stage-5-label",
+       "launch",
+       "sb-stage-16-kicker",
+       "sb-stage-17-caption"
+      ],
+      "own": [
+       "sb-stage-4-ribbon",
+       "sb-stage-5-label",
+       "sb-stage-16-kicker",
+       "sb-stage-17-caption"
+      ],
+      "hide": [
+       "sb-stage-1-kicker",
+       "sb-stage-2-title",
+       "sb-stage-3-bolt",
+       "sb-stage-6-number",
+       "sb-stage-7-bar",
+       "sb-stage-8-label",
+       "sb-stage-9-headline",
+       "sb-stage-10-brace",
+       "sb-stage-11-headline",
+       "sb-stage-12-bubble",
+       "sb-stage-13-cta",
+       "sb-stage-14-kicker",
+       "sb-stage-15-caption",
+       "sb-stage-18-kicker",
+       "sb-stage-19-caption",
+       "sb-stage-20-kicker",
+       "sb-stage-21-caption",
+       "sb-stage-22-kicker",
+       "sb-stage-23-caption",
+       "sb-stage-24-kicker",
+       "sb-stage-25-caption",
+       "sb-stage-26-kicker",
+       "sb-stage-27-caption"
+      ],
+      "camera": {
+       "fill": 0.9,
+       "roll": 0
+      },
+      "reveal": "pop",
+      "duration": 3800,
+      "kicker": "The countdown",
+      "narrative": "Live at nine, the post at quarter past, a customer by ten.",
+      "nodeIds": [
+       "countdown",
+       "golive",
+       "announce",
+       "firstcall"
+      ]
+     },
+     {
+      "layout": "bigNumber",
+      "box": {
+       "x": 200,
+       "y": 150,
+       "width": 3112.093023255814,
+       "height": 1696
+      },
+      "lit": [
+       "signals",
+       "signups",
+       "sb-stage-6-number",
+       "sb-stage-7-bar",
+       "sb-stage-8-label",
+       "sb-stage-18-kicker",
+       "sb-stage-19-caption"
+      ],
+      "own": [
+       "sb-stage-6-number",
+       "sb-stage-7-bar",
+       "sb-stage-8-label",
+       "sb-stage-18-kicker",
+       "sb-stage-19-caption"
+      ],
+      "hide": [
+       "sb-stage-1-kicker",
+       "sb-stage-2-title",
+       "sb-stage-3-bolt",
+       "sb-stage-4-ribbon",
+       "sb-stage-5-label",
+       "sb-stage-9-headline",
+       "sb-stage-10-brace",
+       "sb-stage-11-headline",
+       "sb-stage-12-bubble",
+       "sb-stage-13-cta",
+       "sb-stage-14-kicker",
+       "sb-stage-15-caption",
+       "sb-stage-16-kicker",
+       "sb-stage-17-caption",
+       "sb-stage-20-kicker",
+       "sb-stage-21-caption",
+       "sb-stage-22-kicker",
+       "sb-stage-23-caption",
+       "sb-stage-24-kicker",
+       "sb-stage-25-caption",
+       "sb-stage-26-kicker",
+       "sb-stage-27-caption"
+      ],
+      "camera": {
+       "fill": 0.86,
+       "roll": 0
+      },
+      "reveal": "pop",
+      "duration": 4200,
+      "kicker": "The signal",
+      "narrative": "The number the whole room is watching.",
+      "nodeIds": [
+       "signals",
+       "signups"
+      ]
+     },
+     {
+      "layout": "group",
+      "box": {
+       "x": 480,
+       "y": 65,
+       "width": 2370,
+       "height": 667.0029069767443
+      },
+      "lit": [
+       "signals",
+       "errors",
+       "replies",
+       "sb-stage-9-headline",
+       "sb-stage-20-kicker",
+       "sb-stage-21-caption"
+      ],
+      "own": [
+       "sb-stage-9-headline",
+       "sb-stage-20-kicker",
+       "sb-stage-21-caption"
+      ],
+      "hide": [
+       "sb-stage-1-kicker",
+       "sb-stage-2-title",
+       "sb-stage-3-bolt",
+       "sb-stage-4-ribbon",
+       "sb-stage-5-label",
+       "sb-stage-6-number",
+       "sb-stage-7-bar",
+       "sb-stage-8-label",
+       "sb-stage-10-brace",
+       "sb-stage-11-headline",
+       "sb-stage-12-bubble",
+       "sb-stage-13-cta",
+       "sb-stage-14-kicker",
+       "sb-stage-15-caption",
+       "sb-stage-16-kicker",
+       "sb-stage-17-caption",
+       "sb-stage-18-kicker",
+       "sb-stage-19-caption",
+       "sb-stage-22-kicker",
+       "sb-stage-23-caption",
+       "sb-stage-24-kicker",
+       "sb-stage-25-caption",
+       "sb-stage-26-kicker",
+       "sb-stage-27-caption"
+      ],
+      "camera": {
+       "fill": 0.86,
+       "roll": 0
+      },
+      "reveal": "pop",
+      "duration": 3400,
+      "kicker": "Still healthy",
+      "narrative": "Errors stay low and support keeps up.",
+      "nodeIds": [
+       "signals",
+       "errors",
+       "replies"
+      ]
+     },
+     {
+      "layout": "treeBuild",
+      "box": {
+       "x": 480,
+       "y": -1296.5581395348836,
+       "width": 1595.3488372093025,
+       "height": 1706.5581395348836
+      },
+      "lit": [
+       "owners",
+       "release",
+       "oncall",
+       "support",
+       "sb-stage-10-brace",
+       "sb-stage-11-headline",
+       "sb-stage-22-kicker",
+       "sb-stage-23-caption"
+      ],
+      "own": [
+       "sb-stage-10-brace",
+       "sb-stage-11-headline",
+       "sb-stage-22-kicker",
+       "sb-stage-23-caption"
+      ],
+      "hide": [
+       "sb-stage-1-kicker",
+       "sb-stage-2-title",
+       "sb-stage-3-bolt",
+       "sb-stage-4-ribbon",
+       "sb-stage-5-label",
+       "sb-stage-6-number",
+       "sb-stage-7-bar",
+       "sb-stage-8-label",
+       "sb-stage-9-headline",
+       "sb-stage-12-bubble",
+       "sb-stage-13-cta",
+       "sb-stage-14-kicker",
+       "sb-stage-15-caption",
+       "sb-stage-16-kicker",
+       "sb-stage-17-caption",
+       "sb-stage-18-kicker",
+       "sb-stage-19-caption",
+       "sb-stage-20-kicker",
+       "sb-stage-21-caption",
+       "sb-stage-24-kicker",
+       "sb-stage-25-caption",
+       "sb-stage-26-kicker",
+       "sb-stage-27-caption"
+      ],
+      "camera": {
+       "fill": 0.86,
+       "roll": 0
+      },
+      "reveal": "stagger",
+      "duration": 3400,
+      "kicker": "Owners",
+      "narrative": "One name on every part of the day.",
+      "nodeIds": [
+       "owners",
+       "release",
+       "oncall",
+       "support"
+      ]
+     },
+     {
+      "layout": "hero",
+      "box": {
+       "x": 275,
+       "y": 450,
+       "width": 2056.8604651162786,
+       "height": 2191.9767441860463
+      },
+      "lit": [
+       "risks",
+       "load",
+       "imports",
+       "sb-stage-12-bubble",
+       "sb-stage-24-kicker",
+       "sb-stage-25-caption"
+      ],
+      "own": [
+       "sb-stage-12-bubble",
+       "sb-stage-24-kicker",
+       "sb-stage-25-caption"
+      ],
+      "hide": [
+       "sb-stage-1-kicker",
+       "sb-stage-2-title",
+       "sb-stage-3-bolt",
+       "sb-stage-4-ribbon",
+       "sb-stage-5-label",
+       "sb-stage-6-number",
+       "sb-stage-7-bar",
+       "sb-stage-8-label",
+       "sb-stage-9-headline",
+       "sb-stage-10-brace",
+       "sb-stage-11-headline",
+       "sb-stage-13-cta",
+       "sb-stage-14-kicker",
+       "sb-stage-15-caption",
+       "sb-stage-16-kicker",
+       "sb-stage-17-caption",
+       "sb-stage-18-kicker",
+       "sb-stage-19-caption",
+       "sb-stage-20-kicker",
+       "sb-stage-21-caption",
+       "sb-stage-22-kicker",
+       "sb-stage-23-caption",
+       "sb-stage-26-kicker",
+       "sb-stage-27-caption"
+      ],
+      "camera": {
+       "fill": 0.86,
+       "roll": -2
+      },
+      "reveal": "pop",
+      "duration": 4200,
+      "kicker": "Eyes open",
+      "narrative": "Two things could still break. Both have an owner.",
+      "nodeIds": [
+       "risks",
+       "load",
+       "imports"
+      ]
+     },
+     {
+      "layout": "finale",
+      "box": {
+       "x": -2460,
+       "y": -550,
+       "width": 2160,
+       "height": 1910.5116279069769
+      },
+      "lit": "all",
+      "own": [
+       "sb-stage-13-cta",
+       "sb-stage-26-kicker",
+       "sb-stage-27-caption"
+      ],
+      "hide": [
+       "sb-stage-4-ribbon",
+       "sb-stage-5-label",
+       "sb-stage-6-number",
+       "sb-stage-7-bar",
+       "sb-stage-8-label",
+       "sb-stage-9-headline",
+       "sb-stage-10-brace",
+       "sb-stage-11-headline",
+       "sb-stage-12-bubble",
+       "sb-stage-14-kicker",
+       "sb-stage-15-caption",
+       "sb-stage-16-kicker",
+       "sb-stage-17-caption",
+       "sb-stage-18-kicker",
+       "sb-stage-19-caption",
+       "sb-stage-20-kicker",
+       "sb-stage-21-caption",
+       "sb-stage-22-kicker",
+       "sb-stage-23-caption",
+       "sb-stage-24-kicker",
+       "sb-stage-25-caption"
+      ],
+      "camera": {
+       "fill": 0.86,
+       "roll": -3,
+       "via": "overview"
+      },
+      "reveal": "fade",
+      "duration": 5000,
+      "kicker": "Your turn",
+      "narrative": "Every number here is a note the team updates.",
+      "nodeIds": [
+       "launch",
+       "countdown",
+       "golive",
+       "announce",
+       "firstcall",
+       "signals",
+       "signups",
+       "errors",
+       "replies",
+       "owners",
+       "release",
+       "oncall",
+       "support",
+       "risks",
+       "load",
+       "imports"
+      ]
+     }
+    ]
+   },
+   "output": "{\"version\":5,\"style\":{\"id\":\"neon\",\"v\":4},\"decor\":[\"sb-deco-star0\",\"sb-deco-star1\",\"sb-deco-star2\",\"sb-deco-star3\",\"sb-deco-star4\",\"sb-deco-star5\",\"sb-deco-star6\",\"sb-deco-star7\",\"sb-deco-star8\",\"sb-deco-star9\",\"sb-deco-star10\",\"sb-deco-star11\",\"sb-deco-star12\",\"sb-deco-star13\",\"sb-deco-star14\",\"sb-deco-star15\",\"sb-deco-star16\",\"sb-deco-star17\",\"sb-deco-star18\",\"sb-deco-star19\",\"sb-deco-star20\",\"sb-deco-star21\",\"sb-deco-star22\",\"sb-deco-star23\",\"sb-deco-star24\",\"sb-deco-star25\",\"sb-deco-star26\",\"sb-deco-star27\"],\"steps\":[{\"layout\":\"title\",\"box\":{\"x\":-2460,\"y\":-550,\"width\":2910,\"height\":1135},\"lit\":[\"sb-stage-1-kicker\",\"sb-stage-2-title\",\"sb-stage-3-bolt\",\"launch\"],\"own\":[],\"hide\":[\"sb-stage-4-ribbon\",\"sb-stage-5-label\",\"sb-stage-6-number\",\"sb-stage-7-bar\",\"sb-stage-8-label\",\"sb-stage-9-headline\",\"sb-stage-10-brace\",\"sb-stage-11-headline\",\"sb-stage-12-bubble\",\"sb-stage-13-cta\",\"sb-stage-14-kicker\",\"sb-stage-15-caption\",\"sb-stage-16-kicker\",\"sb-stage-17-caption\",\"sb-stage-18-kicker\",\"sb-stage-19-caption\",\"sb-stage-20-kicker\",\"sb-stage-21-caption\",\"sb-stage-22-kicker\",\"sb-stage-23-caption\",\"sb-stage-24-kicker\",\"sb-stage-25-caption\",\"sb-stage-26-kicker\",\"sb-stage-27-caption\"],\"camera\":{\"fill\":0.88,\"roll\":0},\"reveal\":\"pop\",\"duration\":4200,\"kicker\":\"\",\"narrative\":\"\",\"nodeIds\":[\"launch\",\"countdown\",\"golive\",\"announce\",\"firstcall\",\"signals\",\"signups\",\"errors\",\"replies\",\"owners\",\"release\",\"oncall\",\"support\",\"risks\",\"load\",\"imports\"]},{\"layout\":\"overview\",\"box\":{\"x\":-150,\"y\":-304.6222826086956,\"width\":1850,\"height\":889.6222826086956},\"lit\":[\"launch\",\"countdown\",\"golive\",\"announce\",\"firstcall\",\"signals\",\"signups\",\"errors\",\"replies\",\"owners\",\"release\",\"oncall\",\"support\",\"risks\",\"load\",\"imports\",\"sb-stage-14-kicker\",\"sb-stage-15-caption\"],\"own\":[\"sb-stage-14-kicker\",\"sb-stage-15-caption\"],\"hide\":[\"sb-stage-1-kicker\",\"sb-stage-2-title\",\"sb-stage-3-bolt\",\"sb-stage-4-ribbon\",\"sb-stage-5-label\",\"sb-stage-6-number\",\"sb-stage-7-bar\",\"sb-stage-8-label\",\"sb-stage-9-headline\",\"sb-stage-10-brace\",\"sb-stage-11-headline\",\"sb-stage-12-bubble\",\"sb-stage-13-cta\",\"sb-stage-16-kicker\",\"sb-stage-17-caption\",\"sb-stage-18-kicker\",\"sb-stage-19-caption\",\"sb-stage-20-kicker\",\"sb-stage-21-caption\",\"sb-stage-22-kicker\",\"sb-stage-23-caption\",\"sb-stage-24-kicker\",\"sb-stage-25-caption\",\"sb-stage-26-kicker\",\"sb-stage-27-caption\"],\"camera\":{\"fill\":0.92,\"roll\":-2},\"reveal\":\"pop\",\"duration\":3600,\"kicker\":\"T minus 0\",\"narrative\":\"Everything we watch today is on one slate.\",\"nodeIds\":[\"launch\",\"countdown\",\"golive\",\"announce\",\"firstcall\",\"signals\",\"signups\",\"errors\",\"replies\",\"owners\",\"release\",\"oncall\",\"support\",\"risks\",\"load\",\"imports\"]},{\"layout\":\"trace\",\"box\":{\"x\":-272.5,\"y\":-713.76625,\"width\":1972.5,\"height\":1298.7662500000001},\"lit\":[\"countdown\",\"golive\",\"announce\",\"firstcall\",\"sb-stage-4-ribbon\",\"sb-stage-5-label\",\"launch\",\"sb-stage-16-kicker\",\"sb-stage-17-caption\"],\"own\":[\"sb-stage-4-ribbon\",\"sb-stage-5-label\",\"sb-stage-16-kicker\",\"sb-stage-17-caption\"],\"hide\":[\"sb-stage-1-kicker\",\"sb-stage-2-title\",\"sb-stage-3-bolt\",\"sb-stage-6-number\",\"sb-stage-7-bar\",\"sb-stage-8-label\",\"sb-stage-9-headline\",\"sb-stage-10-brace\",\"sb-stage-11-headline\",\"sb-stage-12-bubble\",\"sb-stage-13-cta\",\"sb-stage-14-kicker\",\"sb-stage-15-caption\",\"sb-stage-18-kicker\",\"sb-stage-19-caption\",\"sb-stage-20-kicker\",\"sb-stage-21-caption\",\"sb-stage-22-kicker\",\"sb-stage-23-caption\",\"sb-stage-24-kicker\",\"sb-stage-25-caption\",\"sb-stage-26-kicker\",\"sb-stage-27-caption\"],\"camera\":{\"fill\":0.9,\"roll\":0},\"reveal\":\"pop\",\"duration\":3800,\"kicker\":\"The countdown\",\"narrative\":\"Live at nine, the post at quarter past, a customer by ten.\",\"nodeIds\":[\"countdown\",\"golive\",\"announce\",\"firstcall\"]},{\"layout\":\"bigNumber\",\"box\":{\"x\":200,\"y\":150,\"width\":3112.093023255814,\"height\":1696},\"lit\":[\"signals\",\"signups\",\"sb-stage-6-number\",\"sb-stage-7-bar\",\"sb-stage-8-label\",\"sb-stage-18-kicker\",\"sb-stage-19-caption\"],\"own\":[\"sb-stage-6-number\",\"sb-stage-7-bar\",\"sb-stage-8-label\",\"sb-stage-18-kicker\",\"sb-stage-19-caption\"],\"hide\":[\"sb-stage-1-kicker\",\"sb-stage-2-title\",\"sb-stage-3-bolt\",\"sb-stage-4-ribbon\",\"sb-stage-5-label\",\"sb-stage-9-headline\",\"sb-stage-10-brace\",\"sb-stage-11-headline\",\"sb-stage-12-bubble\",\"sb-stage-13-cta\",\"sb-stage-14-kicker\",\"sb-stage-15-caption\",\"sb-stage-16-kicker\",\"sb-stage-17-caption\",\"sb-stage-20-kicker\",\"sb-stage-21-caption\",\"sb-stage-22-kicker\",\"sb-stage-23-caption\",\"sb-stage-24-kicker\",\"sb-stage-25-caption\",\"sb-stage-26-kicker\",\"sb-stage-27-caption\"],\"camera\":{\"fill\":0.86,\"roll\":0},\"reveal\":\"pop\",\"duration\":4200,\"kicker\":\"The signal\",\"narrative\":\"The number the whole room is watching.\",\"nodeIds\":[\"signals\",\"signups\"]},{\"layout\":\"group\",\"box\":{\"x\":480,\"y\":65,\"width\":2370,\"height\":667.0029069767443},\"lit\":[\"signals\",\"errors\",\"replies\",\"sb-stage-9-headline\",\"sb-stage-20-kicker\",\"sb-stage-21-caption\"],\"own\":[\"sb-stage-9-headline\",\"sb-stage-20-kicker\",\"sb-stage-21-caption\"],\"hide\":[\"sb-stage-1-kicker\",\"sb-stage-2-title\",\"sb-stage-3-bolt\",\"sb-stage-4-ribbon\",\"sb-stage-5-label\",\"sb-stage-6-number\",\"sb-stage-7-bar\",\"sb-stage-8-label\",\"sb-stage-10-brace\",\"sb-stage-11-headline\",\"sb-stage-12-bubble\",\"sb-stage-13-cta\",\"sb-stage-14-kicker\",\"sb-stage-15-caption\",\"sb-stage-16-kicker\",\"sb-stage-17-caption\",\"sb-stage-18-kicker\",\"sb-stage-19-caption\",\"sb-stage-22-kicker\",\"sb-stage-23-caption\",\"sb-stage-24-kicker\",\"sb-stage-25-caption\",\"sb-stage-26-kicker\",\"sb-stage-27-caption\"],\"camera\":{\"fill\":0.86,\"roll\":0},\"reveal\":\"pop\",\"duration\":3400,\"kicker\":\"Still healthy\",\"narrative\":\"Errors stay low and support keeps up.\",\"nodeIds\":[\"signals\",\"errors\",\"replies\"]},{\"layout\":\"treeBuild\",\"box\":{\"x\":480,\"y\":-1296.5581395348836,\"width\":1595.3488372093025,\"height\":1706.5581395348836},\"lit\":[\"owners\",\"release\",\"oncall\",\"support\",\"sb-stage-10-brace\",\"sb-stage-11-headline\",\"sb-stage-22-kicker\",\"sb-stage-23-caption\"],\"own\":[\"sb-stage-10-brace\",\"sb-stage-11-headline\",\"sb-stage-22-kicker\",\"sb-stage-23-caption\"],\"hide\":[\"sb-stage-1-kicker\",\"sb-stage-2-title\",\"sb-stage-3-bolt\",\"sb-stage-4-ribbon\",\"sb-stage-5-label\",\"sb-stage-6-number\",\"sb-stage-7-bar\",\"sb-stage-8-label\",\"sb-stage-9-headline\",\"sb-stage-12-bubble\",\"sb-stage-13-cta\",\"sb-stage-14-kicker\",\"sb-stage-15-caption\",\"sb-stage-16-kicker\",\"sb-stage-17-caption\",\"sb-stage-18-kicker\",\"sb-stage-19-caption\",\"sb-stage-20-kicker\",\"sb-stage-21-caption\",\"sb-stage-24-kicker\",\"sb-stage-25-caption\",\"sb-stage-26-kicker\",\"sb-stage-27-caption\"],\"camera\":{\"fill\":0.86,\"roll\":0},\"reveal\":\"stagger\",\"duration\":3400,\"kicker\":\"Owners\",\"narrative\":\"One name on every part of the day.\",\"nodeIds\":[\"owners\",\"release\",\"oncall\",\"support\"]},{\"layout\":\"hero\",\"box\":{\"x\":275,\"y\":450,\"width\":2056.8604651162786,\"height\":2191.9767441860463},\"lit\":[\"risks\",\"load\",\"imports\",\"sb-stage-12-bubble\",\"sb-stage-24-kicker\",\"sb-stage-25-caption\"],\"own\":[\"sb-stage-12-bubble\",\"sb-stage-24-kicker\",\"sb-stage-25-caption\"],\"hide\":[\"sb-stage-1-kicker\",\"sb-stage-2-title\",\"sb-stage-3-bolt\",\"sb-stage-4-ribbon\",\"sb-stage-5-label\",\"sb-stage-6-number\",\"sb-stage-7-bar\",\"sb-stage-8-label\",\"sb-stage-9-headline\",\"sb-stage-10-brace\",\"sb-stage-11-headline\",\"sb-stage-13-cta\",\"sb-stage-14-kicker\",\"sb-stage-15-caption\",\"sb-stage-16-kicker\",\"sb-stage-17-caption\",\"sb-stage-18-kicker\",\"sb-stage-19-caption\",\"sb-stage-20-kicker\",\"sb-stage-21-caption\",\"sb-stage-22-kicker\",\"sb-stage-23-caption\",\"sb-stage-26-kicker\",\"sb-stage-27-caption\"],\"camera\":{\"fill\":0.86,\"roll\":-2},\"reveal\":\"pop\",\"duration\":4200,\"kicker\":\"Eyes open\",\"narrative\":\"Two things could still break. Both have an owner.\",\"nodeIds\":[\"risks\",\"load\",\"imports\"]},{\"layout\":\"finale\",\"box\":{\"x\":-2460,\"y\":-550,\"width\":2160,\"height\":1910.5116279069769},\"lit\":\"all\",\"own\":[\"sb-stage-13-cta\",\"sb-stage-26-kicker\",\"sb-stage-27-caption\"],\"hide\":[\"sb-stage-4-ribbon\",\"sb-stage-5-label\",\"sb-stage-6-number\",\"sb-stage-7-bar\",\"sb-stage-8-label\",\"sb-stage-9-headline\",\"sb-stage-10-brace\",\"sb-stage-11-headline\",\"sb-stage-12-bubble\",\"sb-stage-14-kicker\",\"sb-stage-15-caption\",\"sb-stage-16-kicker\",\"sb-stage-17-caption\",\"sb-stage-18-kicker\",\"sb-stage-19-caption\",\"sb-stage-20-kicker\",\"sb-stage-21-caption\",\"sb-stage-22-kicker\",\"sb-stage-23-caption\",\"sb-stage-24-kicker\",\"sb-stage-25-caption\"],\"camera\":{\"fill\":0.86,\"roll\":-3,\"via\":\"overview\"},\"reveal\":\"fade\",\"duration\":5000,\"kicker\":\"Your turn\",\"narrative\":\"Every number here is a note the team updates.\",\"nodeIds\":[\"launch\",\"countdown\",\"golive\",\"announce\",\"firstcall\",\"signals\",\"signups\",\"errors\",\"replies\",\"owners\",\"release\",\"oncall\",\"support\",\"risks\",\"load\",\"imports\"]}]}"
+  },
+  {
+   "name": "worn checkout-postmortem",
+   "input": {
+    "version": 5,
+    "style": {
+     "id": "blueprint",
+     "v": 4
+    },
+    "decor": [
+     "sb-deco-gx0",
+     "sb-deco-gx2",
+     "sb-deco-gx4",
+     "sb-deco-gx6",
+     "sb-deco-gx8",
+     "sb-deco-gx10",
+     "sb-deco-gx12",
+     "sb-deco-gx14"
+    ],
+    "steps": [
+     {
+      "layout": "title",
+      "box": {
+       "x": -2460,
+       "y": -140,
+       "width": 2805,
+       "height": 850
+      },
+      "lit": [
+       "sb-stage-1-kicker",
+       "sb-stage-2-title",
+       "sb-stage-3-underline",
+       "outage"
+      ],
+      "own": [],
+      "hide": [
+       "sb-stage-4-number",
+       "sb-stage-5-bar",
+       "sb-stage-6-label",
+       "sb-stage-7-ribbon",
+       "sb-stage-8-label",
+       "sb-stage-9-heading",
+       "sb-stage-10-heading",
+       "sb-stage-11-brace",
+       "sb-stage-12-headline",
+       "sb-stage-13-cta",
+       "sb-stage-14-kicker",
+       "sb-stage-15-caption",
+       "sb-stage-16-kicker",
+       "sb-stage-17-caption",
+       "sb-stage-18-kicker",
+       "sb-stage-19-caption",
+       "sb-stage-20-kicker",
+       "sb-stage-21-caption",
+       "sb-stage-22-kicker",
+       "sb-stage-23-caption",
+       "sb-stage-24-kicker",
+       "sb-stage-25-caption"
+      ],
+      "camera": {
+       "fill": 0.88,
+       "roll": 0
+      },
+      "reveal": "stagger",
+      "duration": 4200,
+      "kicker": "",
+      "narrative": "",
+      "nodeIds": [
+       "outage",
+       "timeline",
+       "deploy",
+       "spike",
+       "rollback",
+       "recovered",
+       "cause",
+       "retry",
+       "noalert",
+       "held",
+       "carts",
+       "status",
+       "changes",
+       "alert",
+       "canary",
+       "minutes"
+      ]
+     },
+     {
+      "layout": "overview",
+      "box": {
+       "x": -45,
+       "y": -295.2513586956522,
+       "width": 2065,
+       "height": 855.2513586956522
+      },
+      "lit": [
+       "outage",
+       "timeline",
+       "deploy",
+       "spike",
+       "rollback",
+       "recovered",
+       "cause",
+       "retry",
+       "noalert",
+       "held",
+       "carts",
+       "status",
+       "changes",
+       "alert",
+       "canary",
+       "minutes",
+       "sb-stage-14-kicker",
+       "sb-stage-15-caption"
+      ],
+      "own": [
+       "sb-stage-14-kicker",
+       "sb-stage-15-caption"
+      ],
+      "hide": [
+       "sb-stage-1-kicker",
+       "sb-stage-2-title",
+       "sb-stage-3-underline",
+       "sb-stage-4-number",
+       "sb-stage-5-bar",
+       "sb-stage-6-label",
+       "sb-stage-7-ribbon",
+       "sb-stage-8-label",
+       "sb-stage-9-heading",
+       "sb-stage-10-heading",
+       "sb-stage-11-brace",
+       "sb-stage-12-headline",
+       "sb-stage-13-cta",
+       "sb-stage-16-kicker",
+       "sb-stage-17-caption",
+       "sb-stage-18-kicker",
+       "sb-stage-19-caption",
+       "sb-stage-20-kicker",
+       "sb-stage-21-caption",
+       "sb-stage-22-kicker",
+       "sb-stage-23-caption",
+       "sb-stage-24-kicker",
+       "sb-stage-25-caption"
+      ],
+      "camera": {
+       "fill": 0.92,
+       "roll": 0
+      },
+      "reveal": "stagger",
+      "duration": 3600,
+      "kicker": "Fig. 1",
+      "narrative": "The whole incident on one sheet.",
+      "nodeIds": [
+       "outage",
+       "timeline",
+       "deploy",
+       "spike",
+       "rollback",
+       "recovered",
+       "cause",
+       "retry",
+       "noalert",
+       "held",
+       "carts",
+       "status",
+       "changes",
+       "alert",
+       "canary",
+       "minutes"
+      ]
+     },
+     {
+      "layout": "bigNumber",
+      "box": {
+       "x": 480,
+       "y": 450,
+       "width": 1590.7906976744184,
+       "height": 1702.4651162790697
+      },
+      "lit": [
+       "changes",
+       "minutes",
+       "sb-stage-4-number",
+       "sb-stage-5-bar",
+       "sb-stage-6-label",
+       "sb-stage-16-kicker",
+       "sb-stage-17-caption"
+      ],
+      "own": [
+       "sb-stage-4-number",
+       "sb-stage-5-bar",
+       "sb-stage-6-label",
+       "sb-stage-16-kicker",
+       "sb-stage-17-caption"
+      ],
+      "hide": [
+       "sb-stage-1-kicker",
+       "sb-stage-2-title",
+       "sb-stage-3-underline",
+       "sb-stage-7-ribbon",
+       "sb-stage-8-label",
+       "sb-stage-9-heading",
+       "sb-stage-10-heading",
+       "sb-stage-11-brace",
+       "sb-stage-12-headline",
+       "sb-stage-13-cta",
+       "sb-stage-14-kicker",
+       "sb-stage-15-caption",
+       "sb-stage-18-kicker",
+       "sb-stage-19-caption",
+       "sb-stage-20-kicker",
+       "sb-stage-21-caption",
+       "sb-stage-22-kicker",
+       "sb-stage-23-caption",
+       "sb-stage-24-kicker",
+       "sb-stage-25-caption"
+      ],
+      "camera": {
+       "fill": 0.86,
+       "roll": 0
+      },
+      "reveal": "stagger",
+      "duration": 4200,
+      "kicker": "Impact",
+      "narrative": "From the deploy to the last failed payment.",
+      "nodeIds": [
+       "changes",
+       "minutes"
+      ]
+     },
+     {
+      "layout": "trace",
+      "box": {
+       "x": -272.5,
+       "y": -1200.7662500000001,
+       "width": 2292.5,
+       "height": 1680.7662500000001
+      },
+      "lit": [
+       "timeline",
+       "deploy",
+       "spike",
+       "rollback",
+       "recovered",
+       "sb-stage-7-ribbon",
+       "sb-stage-8-label",
+       "outage",
+       "sb-stage-18-kicker",
+       "sb-stage-19-caption"
+      ],
+      "own": [
+       "sb-stage-7-ribbon",
+       "sb-stage-8-label",
+       "sb-stage-18-kicker",
+       "sb-stage-19-caption"
+      ],
+      "hide": [
+       "sb-stage-1-kicker",
+       "sb-stage-2-title",
+       "sb-stage-3-underline",
+       "sb-stage-4-number",
+       "sb-stage-5-bar",
+       "sb-stage-6-label",
+       "sb-stage-9-heading",
+       "sb-stage-10-heading",
+       "sb-stage-11-brace",
+       "sb-stage-12-headline",
+       "sb-stage-13-cta",
+       "sb-stage-14-kicker",
+       "sb-stage-15-caption",
+       "sb-stage-16-kicker",
+       "sb-stage-17-caption",
+       "sb-stage-20-kicker",
+       "sb-stage-21-caption",
+       "sb-stage-22-kicker",
+       "sb-stage-23-caption",
+       "sb-stage-24-kicker",
+       "sb-stage-25-caption"
+      ],
+      "camera": {
+       "fill": 0.9,
+       "roll": 0
+      },
+      "reveal": "stagger",
+      "duration": 3800,
+      "kicker": "Replay",
+      "narrative": "Minute by minute, from the deploy to recovery.",
+      "nodeIds": [
+       "timeline",
+       "deploy",
+       "spike",
+       "rollback",
+       "recovered"
+      ]
+     },
+     {
+      "layout": "compare",
+      "box": {
+       "x": 480,
+       "y": -560,
+       "width": 2030,
+       "height": 1479.6444444444444
+      },
+      "lit": [
+       "cause",
+       "retry",
+       "noalert",
+       "held",
+       "carts",
+       "status",
+       "sb-stage-9-heading",
+       "sb-stage-10-heading",
+       "sb-stage-20-kicker",
+       "sb-stage-21-caption"
+      ],
+      "own": [
+       "sb-stage-9-heading",
+       "sb-stage-10-heading",
+       "sb-stage-20-kicker",
+       "sb-stage-21-caption"
+      ],
+      "hide": [
+       "sb-stage-1-kicker",
+       "sb-stage-2-title",
+       "sb-stage-3-underline",
+       "sb-stage-4-number",
+       "sb-stage-5-bar",
+       "sb-stage-6-label",
+       "sb-stage-7-ribbon",
+       "sb-stage-8-label",
+       "sb-stage-11-brace",
+       "sb-stage-12-headline",
+       "sb-stage-13-cta",
+       "sb-stage-14-kicker",
+       "sb-stage-15-caption",
+       "sb-stage-16-kicker",
+       "sb-stage-17-caption",
+       "sb-stage-18-kicker",
+       "sb-stage-19-caption",
+       "sb-stage-22-kicker",
+       "sb-stage-23-caption",
+       "sb-stage-24-kicker",
+       "sb-stage-25-caption"
+      ],
+      "camera": {
+       "fill": 0.9,
+       "roll": 0
+      },
+      "reveal": "stagger",
+      "duration": 3800,
+      "kicker": "Cause and cover",
+      "narrative": "A loop doubled the load. The carts survived it.",
+      "nodeIds": [
+       "cause",
+       "retry",
+       "noalert",
+       "held",
+       "carts",
+       "status"
+      ]
+     },
+     {
+      "layout": "treeBuild",
+      "box": {
+       "x": 395,
+       "y": -1596.2790697674418,
+       "width": 2022.6744186046512,
+       "height": 2156.279069767442
+      },
+      "lit": [
+       "changes",
+       "alert",
+       "canary",
+       "sb-stage-11-brace",
+       "sb-stage-12-headline",
+       "sb-stage-22-kicker",
+       "sb-stage-23-caption"
+      ],
+      "own": [
+       "sb-stage-11-brace",
+       "sb-stage-12-headline",
+       "sb-stage-22-kicker",
+       "sb-stage-23-caption"
+      ],
+      "hide": [
+       "sb-stage-1-kicker",
+       "sb-stage-2-title",
+       "sb-stage-3-underline",
+       "sb-stage-4-number",
+       "sb-stage-5-bar",
+       "sb-stage-6-label",
+       "sb-stage-7-ribbon",
+       "sb-stage-8-label",
+       "sb-stage-9-heading",
+       "sb-stage-10-heading",
+       "sb-stage-13-cta",
+       "sb-stage-14-kicker",
+       "sb-stage-15-caption",
+       "sb-stage-16-kicker",
+       "sb-stage-17-caption",
+       "sb-stage-18-kicker",
+       "sb-stage-19-caption",
+       "sb-stage-20-kicker",
+       "sb-stage-21-caption",
+       "sb-stage-24-kicker",
+       "sb-stage-25-caption"
+      ],
+      "camera": {
+       "fill": 0.86,
+       "roll": 0
+      },
+      "reveal": "stagger",
+      "duration": 3400,
+      "kicker": "Actions",
+      "narrative": "Two changes, each with an owner and a date.",
+      "nodeIds": [
+       "changes",
+       "alert",
+       "canary"
+      ]
+     },
+     {
+      "layout": "finale",
+      "box": {
+       "x": -2460,
+       "y": -140,
+       "width": 2160,
+       "height": 1515.2558139534883
+      },
+      "lit": "all",
+      "own": [
+       "sb-stage-13-cta",
+       "sb-stage-24-kicker",
+       "sb-stage-25-caption"
+      ],
+      "hide": [
+       "sb-stage-4-number",
+       "sb-stage-5-bar",
+       "sb-stage-6-label",
+       "sb-stage-7-ribbon",
+       "sb-stage-8-label",
+       "sb-stage-9-heading",
+       "sb-stage-10-heading",
+       "sb-stage-11-brace",
+       "sb-stage-12-headline",
+       "sb-stage-14-kicker",
+       "sb-stage-15-caption",
+       "sb-stage-16-kicker",
+       "sb-stage-17-caption",
+       "sb-stage-18-kicker",
+       "sb-stage-19-caption",
+       "sb-stage-20-kicker",
+       "sb-stage-21-caption",
+       "sb-stage-22-kicker",
+       "sb-stage-23-caption"
+      ],
+      "camera": {
+       "fill": 0.86,
+       "roll": 0,
+       "via": "overview"
+      },
+      "reveal": "fade",
+      "duration": 5000,
+      "kicker": "Your turn",
+      "narrative": "The timeline stays on the slate for the next review.",
+      "nodeIds": [
+       "outage",
+       "timeline",
+       "deploy",
+       "spike",
+       "rollback",
+       "recovered",
+       "cause",
+       "retry",
+       "noalert",
+       "held",
+       "carts",
+       "status",
+       "changes",
+       "alert",
+       "canary",
+       "minutes"
+      ]
+     }
+    ]
+   },
+   "output": "{\"version\":5,\"style\":{\"id\":\"blueprint\",\"v\":4},\"decor\":[\"sb-deco-gx0\",\"sb-deco-gx2\",\"sb-deco-gx4\",\"sb-deco-gx6\",\"sb-deco-gx8\",\"sb-deco-gx10\",\"sb-deco-gx12\",\"sb-deco-gx14\"],\"steps\":[{\"layout\":\"title\",\"box\":{\"x\":-2460,\"y\":-140,\"width\":2805,\"height\":850},\"lit\":[\"sb-stage-1-kicker\",\"sb-stage-2-title\",\"sb-stage-3-underline\",\"outage\"],\"own\":[],\"hide\":[\"sb-stage-4-number\",\"sb-stage-5-bar\",\"sb-stage-6-label\",\"sb-stage-7-ribbon\",\"sb-stage-8-label\",\"sb-stage-9-heading\",\"sb-stage-10-heading\",\"sb-stage-11-brace\",\"sb-stage-12-headline\",\"sb-stage-13-cta\",\"sb-stage-14-kicker\",\"sb-stage-15-caption\",\"sb-stage-16-kicker\",\"sb-stage-17-caption\",\"sb-stage-18-kicker\",\"sb-stage-19-caption\",\"sb-stage-20-kicker\",\"sb-stage-21-caption\",\"sb-stage-22-kicker\",\"sb-stage-23-caption\",\"sb-stage-24-kicker\",\"sb-stage-25-caption\"],\"camera\":{\"fill\":0.88,\"roll\":0},\"reveal\":\"stagger\",\"duration\":4200,\"kicker\":\"\",\"narrative\":\"\",\"nodeIds\":[\"outage\",\"timeline\",\"deploy\",\"spike\",\"rollback\",\"recovered\",\"cause\",\"retry\",\"noalert\",\"held\",\"carts\",\"status\",\"changes\",\"alert\",\"canary\",\"minutes\"]},{\"layout\":\"overview\",\"box\":{\"x\":-45,\"y\":-295.2513586956522,\"width\":2065,\"height\":855.2513586956522},\"lit\":[\"outage\",\"timeline\",\"deploy\",\"spike\",\"rollback\",\"recovered\",\"cause\",\"retry\",\"noalert\",\"held\",\"carts\",\"status\",\"changes\",\"alert\",\"canary\",\"minutes\",\"sb-stage-14-kicker\",\"sb-stage-15-caption\"],\"own\":[\"sb-stage-14-kicker\",\"sb-stage-15-caption\"],\"hide\":[\"sb-stage-1-kicker\",\"sb-stage-2-title\",\"sb-stage-3-underline\",\"sb-stage-4-number\",\"sb-stage-5-bar\",\"sb-stage-6-label\",\"sb-stage-7-ribbon\",\"sb-stage-8-label\",\"sb-stage-9-heading\",\"sb-stage-10-heading\",\"sb-stage-11-brace\",\"sb-stage-12-headline\",\"sb-stage-13-cta\",\"sb-stage-16-kicker\",\"sb-stage-17-caption\",\"sb-stage-18-kicker\",\"sb-stage-19-caption\",\"sb-stage-20-kicker\",\"sb-stage-21-caption\",\"sb-stage-22-kicker\",\"sb-stage-23-caption\",\"sb-stage-24-kicker\",\"sb-stage-25-caption\"],\"camera\":{\"fill\":0.92,\"roll\":0},\"reveal\":\"stagger\",\"duration\":3600,\"kicker\":\"Fig. 1\",\"narrative\":\"The whole incident on one sheet.\",\"nodeIds\":[\"outage\",\"timeline\",\"deploy\",\"spike\",\"rollback\",\"recovered\",\"cause\",\"retry\",\"noalert\",\"held\",\"carts\",\"status\",\"changes\",\"alert\",\"canary\",\"minutes\"]},{\"layout\":\"bigNumber\",\"box\":{\"x\":480,\"y\":450,\"width\":1590.7906976744184,\"height\":1702.4651162790697},\"lit\":[\"changes\",\"minutes\",\"sb-stage-4-number\",\"sb-stage-5-bar\",\"sb-stage-6-label\",\"sb-stage-16-kicker\",\"sb-stage-17-caption\"],\"own\":[\"sb-stage-4-number\",\"sb-stage-5-bar\",\"sb-stage-6-label\",\"sb-stage-16-kicker\",\"sb-stage-17-caption\"],\"hide\":[\"sb-stage-1-kicker\",\"sb-stage-2-title\",\"sb-stage-3-underline\",\"sb-stage-7-ribbon\",\"sb-stage-8-label\",\"sb-stage-9-heading\",\"sb-stage-10-heading\",\"sb-stage-11-brace\",\"sb-stage-12-headline\",\"sb-stage-13-cta\",\"sb-stage-14-kicker\",\"sb-stage-15-caption\",\"sb-stage-18-kicker\",\"sb-stage-19-caption\",\"sb-stage-20-kicker\",\"sb-stage-21-caption\",\"sb-stage-22-kicker\",\"sb-stage-23-caption\",\"sb-stage-24-kicker\",\"sb-stage-25-caption\"],\"camera\":{\"fill\":0.86,\"roll\":0},\"reveal\":\"stagger\",\"duration\":4200,\"kicker\":\"Impact\",\"narrative\":\"From the deploy to the last failed payment.\",\"nodeIds\":[\"changes\",\"minutes\"]},{\"layout\":\"trace\",\"box\":{\"x\":-272.5,\"y\":-1200.7662500000001,\"width\":2292.5,\"height\":1680.7662500000001},\"lit\":[\"timeline\",\"deploy\",\"spike\",\"rollback\",\"recovered\",\"sb-stage-7-ribbon\",\"sb-stage-8-label\",\"outage\",\"sb-stage-18-kicker\",\"sb-stage-19-caption\"],\"own\":[\"sb-stage-7-ribbon\",\"sb-stage-8-label\",\"sb-stage-18-kicker\",\"sb-stage-19-caption\"],\"hide\":[\"sb-stage-1-kicker\",\"sb-stage-2-title\",\"sb-stage-3-underline\",\"sb-stage-4-number\",\"sb-stage-5-bar\",\"sb-stage-6-label\",\"sb-stage-9-heading\",\"sb-stage-10-heading\",\"sb-stage-11-brace\",\"sb-stage-12-headline\",\"sb-stage-13-cta\",\"sb-stage-14-kicker\",\"sb-stage-15-caption\",\"sb-stage-16-kicker\",\"sb-stage-17-caption\",\"sb-stage-20-kicker\",\"sb-stage-21-caption\",\"sb-stage-22-kicker\",\"sb-stage-23-caption\",\"sb-stage-24-kicker\",\"sb-stage-25-caption\"],\"camera\":{\"fill\":0.9,\"roll\":0},\"reveal\":\"stagger\",\"duration\":3800,\"kicker\":\"Replay\",\"narrative\":\"Minute by minute, from the deploy to recovery.\",\"nodeIds\":[\"timeline\",\"deploy\",\"spike\",\"rollback\",\"recovered\"]},{\"layout\":\"compare\",\"box\":{\"x\":480,\"y\":-560,\"width\":2030,\"height\":1479.6444444444444},\"lit\":[\"cause\",\"retry\",\"noalert\",\"held\",\"carts\",\"status\",\"sb-stage-9-heading\",\"sb-stage-10-heading\",\"sb-stage-20-kicker\",\"sb-stage-21-caption\"],\"own\":[\"sb-stage-9-heading\",\"sb-stage-10-heading\",\"sb-stage-20-kicker\",\"sb-stage-21-caption\"],\"hide\":[\"sb-stage-1-kicker\",\"sb-stage-2-title\",\"sb-stage-3-underline\",\"sb-stage-4-number\",\"sb-stage-5-bar\",\"sb-stage-6-label\",\"sb-stage-7-ribbon\",\"sb-stage-8-label\",\"sb-stage-11-brace\",\"sb-stage-12-headline\",\"sb-stage-13-cta\",\"sb-stage-14-kicker\",\"sb-stage-15-caption\",\"sb-stage-16-kicker\",\"sb-stage-17-caption\",\"sb-stage-18-kicker\",\"sb-stage-19-caption\",\"sb-stage-22-kicker\",\"sb-stage-23-caption\",\"sb-stage-24-kicker\",\"sb-stage-25-caption\"],\"camera\":{\"fill\":0.9,\"roll\":0},\"reveal\":\"stagger\",\"duration\":3800,\"kicker\":\"Cause and cover\",\"narrative\":\"A loop doubled the load. The carts survived it.\",\"nodeIds\":[\"cause\",\"retry\",\"noalert\",\"held\",\"carts\",\"status\"]},{\"layout\":\"treeBuild\",\"box\":{\"x\":395,\"y\":-1596.2790697674418,\"width\":2022.6744186046512,\"height\":2156.279069767442},\"lit\":[\"changes\",\"alert\",\"canary\",\"sb-stage-11-brace\",\"sb-stage-12-headline\",\"sb-stage-22-kicker\",\"sb-stage-23-caption\"],\"own\":[\"sb-stage-11-brace\",\"sb-stage-12-headline\",\"sb-stage-22-kicker\",\"sb-stage-23-caption\"],\"hide\":[\"sb-stage-1-kicker\",\"sb-stage-2-title\",\"sb-stage-3-underline\",\"sb-stage-4-number\",\"sb-stage-5-bar\",\"sb-stage-6-label\",\"sb-stage-7-ribbon\",\"sb-stage-8-label\",\"sb-stage-9-heading\",\"sb-stage-10-heading\",\"sb-stage-13-cta\",\"sb-stage-14-kicker\",\"sb-stage-15-caption\",\"sb-stage-16-kicker\",\"sb-stage-17-caption\",\"sb-stage-18-kicker\",\"sb-stage-19-caption\",\"sb-stage-20-kicker\",\"sb-stage-21-caption\",\"sb-stage-24-kicker\",\"sb-stage-25-caption\"],\"camera\":{\"fill\":0.86,\"roll\":0},\"reveal\":\"stagger\",\"duration\":3400,\"kicker\":\"Actions\",\"narrative\":\"Two changes, each with an owner and a date.\",\"nodeIds\":[\"changes\",\"alert\",\"canary\"]},{\"layout\":\"finale\",\"box\":{\"x\":-2460,\"y\":-140,\"width\":2160,\"height\":1515.2558139534883},\"lit\":\"all\",\"own\":[\"sb-stage-13-cta\",\"sb-stage-24-kicker\",\"sb-stage-25-caption\"],\"hide\":[\"sb-stage-4-number\",\"sb-stage-5-bar\",\"sb-stage-6-label\",\"sb-stage-7-ribbon\",\"sb-stage-8-label\",\"sb-stage-9-heading\",\"sb-stage-10-heading\",\"sb-stage-11-brace\",\"sb-stage-12-headline\",\"sb-stage-14-kicker\",\"sb-stage-15-caption\",\"sb-stage-16-kicker\",\"sb-stage-17-caption\",\"sb-stage-18-kicker\",\"sb-stage-19-caption\",\"sb-stage-20-kicker\",\"sb-stage-21-caption\",\"sb-stage-22-kicker\",\"sb-stage-23-caption\"],\"camera\":{\"fill\":0.86,\"roll\":0,\"via\":\"overview\"},\"reveal\":\"fade\",\"duration\":5000,\"kicker\":\"Your turn\",\"narrative\":\"The timeline stays on the slate for the next review.\",\"nodeIds\":[\"outage\",\"timeline\",\"deploy\",\"spike\",\"rollback\",\"recovered\",\"cause\",\"retry\",\"noalert\",\"held\",\"carts\",\"status\",\"changes\",\"alert\",\"canary\",\"minutes\"]}]}"
+  },
+  {
+   "name": "worn investor-update",
+   "input": {
+    "version": 5,
+    "style": {
+     "id": "editorial",
+     "v": 4
+    },
+    "decor": [],
+    "steps": [
+     {
+      "layout": "cover",
+      "box": {
+       "x": -3200,
+       "y": -411,
+       "width": 2800,
+       "height": 1542
+      },
+      "lit": [
+       "sb-stage-1-title",
+       "sb-stage-2-rule",
+       "sb-stage-3-kicker",
+       "sb-stage-4-image",
+       "sb-stage-5-subtitle"
+      ],
+      "own": [],
+      "hide": [
+       "sb-stage-6-number",
+       "sb-stage-7-bar",
+       "sb-stage-8-label",
+       "sb-stage-9-image",
+       "sb-stage-10-headline",
+       "sb-stage-11-quote-marks",
+       "sb-stage-12-quote",
+       "sb-stage-13-attribution",
+       "sb-stage-14-headline",
+       "sb-stage-15-bubble",
+       "sb-stage-16-cta",
+       "sb-stage-17-kicker",
+       "sb-stage-18-caption",
+       "sb-stage-19-kicker",
+       "sb-stage-20-caption",
+       "sb-stage-21-kicker",
+       "sb-stage-22-caption",
+       "sb-stage-23-kicker",
+       "sb-stage-24-caption",
+       "sb-stage-25-kicker",
+       "sb-stage-26-caption",
+       "sb-stage-27-kicker",
+       "sb-stage-28-caption",
+       "sb-stage-29-kicker",
+       "sb-stage-30-caption"
+      ],
+      "camera": {
+       "fill": 0.92,
+       "roll": 0
+      },
+      "reveal": "fade",
+      "duration": 4200,
+      "kicker": "",
+      "narrative": "",
+      "nodeIds": [
+       "quarter",
+       "growth",
+       "mrr",
+       "teams",
+       "runway",
+       "months",
+       "burn",
+       "team",
+       "hires",
+       "support",
+       "voice",
+       "quote",
+       "ask",
+       "intros",
+       "cfo"
+      ]
+     },
+     {
+      "layout": "overview",
+      "box": {
+       "x": -60,
+       "y": 0,
+       "width": 1440,
+       "height": 886.6086956521739
+      },
+      "lit": [
+       "quarter",
+       "growth",
+       "mrr",
+       "teams",
+       "runway",
+       "months",
+       "burn",
+       "team",
+       "hires",
+       "support",
+       "voice",
+       "quote",
+       "ask",
+       "intros",
+       "cfo",
+       "sb-stage-17-kicker",
+       "sb-stage-18-caption"
+      ],
+      "own": [
+       "sb-stage-17-kicker",
+       "sb-stage-18-caption"
+      ],
+      "hide": [
+       "sb-stage-1-title",
+       "sb-stage-2-rule",
+       "sb-stage-3-kicker",
+       "sb-stage-4-image",
+       "sb-stage-5-subtitle",
+       "sb-stage-6-number",
+       "sb-stage-7-bar",
+       "sb-stage-8-label",
+       "sb-stage-9-image",
+       "sb-stage-10-headline",
+       "sb-stage-11-quote-marks",
+       "sb-stage-12-quote",
+       "sb-stage-13-attribution",
+       "sb-stage-14-headline",
+       "sb-stage-15-bubble",
+       "sb-stage-16-cta",
+       "sb-stage-19-kicker",
+       "sb-stage-20-caption",
+       "sb-stage-21-kicker",
+       "sb-stage-22-caption",
+       "sb-stage-23-kicker",
+       "sb-stage-24-caption",
+       "sb-stage-25-kicker",
+       "sb-stage-26-caption",
+       "sb-stage-27-kicker",
+       "sb-stage-28-caption",
+       "sb-stage-29-kicker",
+       "sb-stage-30-caption"
+      ],
+      "camera": {
+       "fill": 0.92,
+       "roll": -0.6666666666666666
+      },
+      "reveal": "fade",
+      "duration": 3600,
+      "kicker": "In this issue",
+      "narrative": "Five stories from one quarter.",
+      "nodeIds": [
+       "quarter",
+       "growth",
+       "mrr",
+       "teams",
+       "runway",
+       "months",
+       "burn",
+       "team",
+       "hires",
+       "support",
+       "voice",
+       "quote",
+       "ask",
+       "intros",
+       "cfo"
+      ]
+     },
+     {
+      "layout": "bigNumber",
+      "box": {
+       "x": 480,
+       "y": -398,
+       "width": 2120,
+       "height": 1524.046511627907
+      },
+      "lit": [
+       "runway",
+       "months",
+       "burn",
+       "sb-stage-6-number",
+       "sb-stage-7-bar",
+       "sb-stage-8-label",
+       "sb-stage-19-kicker",
+       "sb-stage-20-caption"
+      ],
+      "own": [
+       "sb-stage-6-number",
+       "sb-stage-7-bar",
+       "sb-stage-8-label",
+       "sb-stage-19-kicker",
+       "sb-stage-20-caption"
+      ],
+      "hide": [
+       "sb-stage-1-title",
+       "sb-stage-2-rule",
+       "sb-stage-3-kicker",
+       "sb-stage-4-image",
+       "sb-stage-5-subtitle",
+       "sb-stage-9-image",
+       "sb-stage-10-headline",
+       "sb-stage-11-quote-marks",
+       "sb-stage-12-quote",
+       "sb-stage-13-attribution",
+       "sb-stage-14-headline",
+       "sb-stage-15-bubble",
+       "sb-stage-16-cta",
+       "sb-stage-17-kicker",
+       "sb-stage-18-caption",
+       "sb-stage-21-kicker",
+       "sb-stage-22-caption",
+       "sb-stage-23-kicker",
+       "sb-stage-24-caption",
+       "sb-stage-25-kicker",
+       "sb-stage-26-caption",
+       "sb-stage-27-kicker",
+       "sb-stage-28-caption",
+       "sb-stage-29-kicker",
+       "sb-stage-30-caption"
+      ],
+      "camera": {
+       "fill": 0.86,
+       "roll": 0
+      },
+      "reveal": "fade",
+      "duration": 4200,
+      "kicker": "The headline",
+      "narrative": "At today’s burn, with no new money.",
+      "nodeIds": [
+       "runway",
+       "months",
+       "burn"
+      ]
+     },
+     {
+      "layout": "split",
+      "box": {
+       "x": 395,
+       "y": -1806.6279069767443,
+       "width": 1794.7674418604652,
+       "height": 1916.6279069767443
+      },
+      "lit": [
+       "growth",
+       "mrr",
+       "teams",
+       "sb-stage-9-image",
+       "sb-stage-10-headline",
+       "sb-stage-21-kicker",
+       "sb-stage-22-caption"
+      ],
+      "own": [
+       "sb-stage-9-image",
+       "sb-stage-10-headline",
+       "sb-stage-21-kicker",
+       "sb-stage-22-caption"
+      ],
+      "hide": [
+       "sb-stage-1-title",
+       "sb-stage-2-rule",
+       "sb-stage-3-kicker",
+       "sb-stage-4-image",
+       "sb-stage-5-subtitle",
+       "sb-stage-6-number",
+       "sb-stage-7-bar",
+       "sb-stage-8-label",
+       "sb-stage-11-quote-marks",
+       "sb-stage-12-quote",
+       "sb-stage-13-attribution",
+       "sb-stage-14-headline",
+       "sb-stage-15-bubble",
+       "sb-stage-16-cta",
+       "sb-stage-17-kicker",
+       "sb-stage-18-caption",
+       "sb-stage-19-kicker",
+       "sb-stage-20-caption",
+       "sb-stage-23-kicker",
+       "sb-stage-24-caption",
+       "sb-stage-25-kicker",
+       "sb-stage-26-caption",
+       "sb-stage-27-kicker",
+       "sb-stage-28-caption",
+       "sb-stage-29-kicker",
+       "sb-stage-30-caption"
+      ],
+      "camera": {
+       "fill": 0.86,
+       "roll": 0
+      },
+      "reveal": "fade",
+      "duration": 3400,
+      "kicker": "Growth",
+      "narrative": "Up eighteen percent, three hundred and twelve teams.",
+      "nodeIds": [
+       "growth",
+       "mrr",
+       "teams"
+      ]
+     },
+     {
+      "layout": "quote",
+      "box": {
+       "x": 40,
+       "y": 450,
+       "width": 1460,
+       "height": 1439.0232558139535
+      },
+      "lit": [
+       "voice",
+       "quote",
+       "sb-stage-11-quote-marks",
+       "sb-stage-12-quote",
+       "sb-stage-13-attribution",
+       "sb-stage-23-kicker",
+       "sb-stage-24-caption"
+      ],
+      "own": [
+       "sb-stage-11-quote-marks",
+       "sb-stage-12-quote",
+       "sb-stage-13-attribution",
+       "sb-stage-23-kicker",
+       "sb-stage-24-caption"
+      ],
+      "hide": [
+       "sb-stage-1-title",
+       "sb-stage-2-rule",
+       "sb-stage-3-kicker",
+       "sb-stage-4-image",
+       "sb-stage-5-subtitle",
+       "sb-stage-6-number",
+       "sb-stage-7-bar",
+       "sb-stage-8-label",
+       "sb-stage-9-image",
+       "sb-stage-10-headline",
+       "sb-stage-14-headline",
+       "sb-stage-15-bubble",
+       "sb-stage-16-cta",
+       "sb-stage-17-kicker",
+       "sb-stage-18-caption",
+       "sb-stage-19-kicker",
+       "sb-stage-20-caption",
+       "sb-stage-21-kicker",
+       "sb-stage-22-caption",
+       "sb-stage-25-kicker",
+       "sb-stage-26-caption",
+       "sb-stage-27-kicker",
+       "sb-stage-28-caption",
+       "sb-stage-29-kicker",
+       "sb-stage-30-caption"
+      ],
+      "camera": {
+       "fill": 0.86,
+       "roll": -2
+      },
+      "reveal": "fade",
+      "duration": 3400,
+      "kicker": "In their words",
+      "narrative": "A pilot team, in week two.",
+      "nodeIds": [
+       "voice",
+       "quote"
+      ]
+     },
+     {
+      "layout": "group",
+      "box": {
+       "x": 480,
+       "y": 215,
+       "width": 3100,
+       "height": 1305.5523255813955
+      },
+      "lit": [
+       "team",
+       "hires",
+       "support",
+       "sb-stage-14-headline",
+       "sb-stage-25-kicker",
+       "sb-stage-26-caption"
+      ],
+      "own": [
+       "sb-stage-14-headline",
+       "sb-stage-25-kicker",
+       "sb-stage-26-caption"
+      ],
+      "hide": [
+       "sb-stage-1-title",
+       "sb-stage-2-rule",
+       "sb-stage-3-kicker",
+       "sb-stage-4-image",
+       "sb-stage-5-subtitle",
+       "sb-stage-6-number",
+       "sb-stage-7-bar",
+       "sb-stage-8-label",
+       "sb-stage-9-image",
+       "sb-stage-10-headline",
+       "sb-stage-11-quote-marks",
+       "sb-stage-12-quote",
+       "sb-stage-13-attribution",
+       "sb-stage-15-bubble",
+       "sb-stage-16-cta",
+       "sb-stage-17-kicker",
+       "sb-stage-18-caption",
+       "sb-stage-19-kicker",
+       "sb-stage-20-caption",
+       "sb-stage-21-kicker",
+       "sb-stage-22-caption",
+       "sb-stage-23-kicker",
+       "sb-stage-24-caption",
+       "sb-stage-27-kicker",
+       "sb-stage-28-caption",
+       "sb-stage-29-kicker",
+       "sb-stage-30-caption"
+      ],
+      "camera": {
+       "fill": 0.86,
+       "roll": 0
+      },
+      "reveal": "fade",
+      "duration": 3400,
+      "kicker": "The team",
+      "narrative": "Two engineers in, support lead from October.",
+      "nodeIds": [
+       "team",
+       "hires",
+       "support"
+      ]
+     },
+     {
+      "layout": "hero",
+      "box": {
+       "x": 183.66279069767438,
+       "y": -420,
+       "width": 1287.6744186046512,
+       "height": 2583.279069767442
+      },
+      "lit": [
+       "ask",
+       "intros",
+       "cfo",
+       "sb-stage-15-bubble",
+       "sb-stage-27-kicker",
+       "sb-stage-28-caption"
+      ],
+      "own": [
+       "sb-stage-15-bubble",
+       "sb-stage-27-kicker",
+       "sb-stage-28-caption"
+      ],
+      "hide": [
+       "sb-stage-1-title",
+       "sb-stage-2-rule",
+       "sb-stage-3-kicker",
+       "sb-stage-4-image",
+       "sb-stage-5-subtitle",
+       "sb-stage-6-number",
+       "sb-stage-7-bar",
+       "sb-stage-8-label",
+       "sb-stage-9-image",
+       "sb-stage-10-headline",
+       "sb-stage-11-quote-marks",
+       "sb-stage-12-quote",
+       "sb-stage-13-attribution",
+       "sb-stage-14-headline",
+       "sb-stage-16-cta",
+       "sb-stage-17-kicker",
+       "sb-stage-18-caption",
+       "sb-stage-19-kicker",
+       "sb-stage-20-caption",
+       "sb-stage-21-kicker",
+       "sb-stage-22-caption",
+       "sb-stage-23-kicker",
+       "sb-stage-24-caption",
+       "sb-stage-25-kicker",
+       "sb-stage-26-caption",
+       "sb-stage-29-kicker",
+       "sb-stage-30-caption"
+      ],
+      "camera": {
+       "fill": 0.86,
+       "roll": -1
+      },
+      "reveal": "fade",
+      "duration": 4200,
+      "kicker": "The ask",
+      "narrative": "Two introductions and a day a month.",
+      "nodeIds": [
+       "ask",
+       "intros",
+       "cfo"
+      ]
+     },
+     {
+      "layout": "finale",
+      "box": {
+       "x": -3200,
+       "y": -411,
+       "width": 2800,
+       "height": 1883.6279069767443
+      },
+      "lit": "all",
+      "own": [
+       "sb-stage-16-cta",
+       "sb-stage-29-kicker",
+       "sb-stage-30-caption"
+      ],
+      "hide": [
+       "sb-stage-6-number",
+       "sb-stage-7-bar",
+       "sb-stage-8-label",
+       "sb-stage-9-image",
+       "sb-stage-10-headline",
+       "sb-stage-11-quote-marks",
+       "sb-stage-12-quote",
+       "sb-stage-13-attribution",
+       "sb-stage-14-headline",
+       "sb-stage-15-bubble",
+       "sb-stage-17-kicker",
+       "sb-stage-18-caption",
+       "sb-stage-19-kicker",
+       "sb-stage-20-caption",
+       "sb-stage-21-kicker",
+       "sb-stage-22-caption",
+       "sb-stage-23-kicker",
+       "sb-stage-24-caption",
+       "sb-stage-25-kicker",
+       "sb-stage-26-caption",
+       "sb-stage-27-kicker",
+       "sb-stage-28-caption"
+      ],
+      "camera": {
+       "fill": 0.86,
+       "roll": -2,
+       "via": "overview"
+      },
+      "reveal": "fade",
+      "duration": 5000,
+      "kicker": "Your turn",
+      "narrative": "Reply on the slate: every figure is a note.",
+      "nodeIds": [
+       "quarter",
+       "growth",
+       "mrr",
+       "teams",
+       "runway",
+       "months",
+       "burn",
+       "team",
+       "hires",
+       "support",
+       "voice",
+       "quote",
+       "ask",
+       "intros",
+       "cfo"
+      ]
+     }
+    ]
+   },
+   "output": "{\"version\":5,\"style\":{\"id\":\"editorial\",\"v\":4},\"decor\":[],\"steps\":[{\"layout\":\"cover\",\"box\":{\"x\":-3200,\"y\":-411,\"width\":2800,\"height\":1542},\"lit\":[\"sb-stage-1-title\",\"sb-stage-2-rule\",\"sb-stage-3-kicker\",\"sb-stage-4-image\",\"sb-stage-5-subtitle\"],\"own\":[],\"hide\":[\"sb-stage-6-number\",\"sb-stage-7-bar\",\"sb-stage-8-label\",\"sb-stage-9-image\",\"sb-stage-10-headline\",\"sb-stage-11-quote-marks\",\"sb-stage-12-quote\",\"sb-stage-13-attribution\",\"sb-stage-14-headline\",\"sb-stage-15-bubble\",\"sb-stage-16-cta\",\"sb-stage-17-kicker\",\"sb-stage-18-caption\",\"sb-stage-19-kicker\",\"sb-stage-20-caption\",\"sb-stage-21-kicker\",\"sb-stage-22-caption\",\"sb-stage-23-kicker\",\"sb-stage-24-caption\",\"sb-stage-25-kicker\",\"sb-stage-26-caption\",\"sb-stage-27-kicker\",\"sb-stage-28-caption\",\"sb-stage-29-kicker\",\"sb-stage-30-caption\"],\"camera\":{\"fill\":0.92,\"roll\":0},\"reveal\":\"fade\",\"duration\":4200,\"kicker\":\"\",\"narrative\":\"\",\"nodeIds\":[\"quarter\",\"growth\",\"mrr\",\"teams\",\"runway\",\"months\",\"burn\",\"team\",\"hires\",\"support\",\"voice\",\"quote\",\"ask\",\"intros\",\"cfo\"]},{\"layout\":\"overview\",\"box\":{\"x\":-60,\"y\":0,\"width\":1440,\"height\":886.6086956521739},\"lit\":[\"quarter\",\"growth\",\"mrr\",\"teams\",\"runway\",\"months\",\"burn\",\"team\",\"hires\",\"support\",\"voice\",\"quote\",\"ask\",\"intros\",\"cfo\",\"sb-stage-17-kicker\",\"sb-stage-18-caption\"],\"own\":[\"sb-stage-17-kicker\",\"sb-stage-18-caption\"],\"hide\":[\"sb-stage-1-title\",\"sb-stage-2-rule\",\"sb-stage-3-kicker\",\"sb-stage-4-image\",\"sb-stage-5-subtitle\",\"sb-stage-6-number\",\"sb-stage-7-bar\",\"sb-stage-8-label\",\"sb-stage-9-image\",\"sb-stage-10-headline\",\"sb-stage-11-quote-marks\",\"sb-stage-12-quote\",\"sb-stage-13-attribution\",\"sb-stage-14-headline\",\"sb-stage-15-bubble\",\"sb-stage-16-cta\",\"sb-stage-19-kicker\",\"sb-stage-20-caption\",\"sb-stage-21-kicker\",\"sb-stage-22-caption\",\"sb-stage-23-kicker\",\"sb-stage-24-caption\",\"sb-stage-25-kicker\",\"sb-stage-26-caption\",\"sb-stage-27-kicker\",\"sb-stage-28-caption\",\"sb-stage-29-kicker\",\"sb-stage-30-caption\"],\"camera\":{\"fill\":0.92,\"roll\":-0.6666666666666666},\"reveal\":\"fade\",\"duration\":3600,\"kicker\":\"In this issue\",\"narrative\":\"Five stories from one quarter.\",\"nodeIds\":[\"quarter\",\"growth\",\"mrr\",\"teams\",\"runway\",\"months\",\"burn\",\"team\",\"hires\",\"support\",\"voice\",\"quote\",\"ask\",\"intros\",\"cfo\"]},{\"layout\":\"bigNumber\",\"box\":{\"x\":480,\"y\":-398,\"width\":2120,\"height\":1524.046511627907},\"lit\":[\"runway\",\"months\",\"burn\",\"sb-stage-6-number\",\"sb-stage-7-bar\",\"sb-stage-8-label\",\"sb-stage-19-kicker\",\"sb-stage-20-caption\"],\"own\":[\"sb-stage-6-number\",\"sb-stage-7-bar\",\"sb-stage-8-label\",\"sb-stage-19-kicker\",\"sb-stage-20-caption\"],\"hide\":[\"sb-stage-1-title\",\"sb-stage-2-rule\",\"sb-stage-3-kicker\",\"sb-stage-4-image\",\"sb-stage-5-subtitle\",\"sb-stage-9-image\",\"sb-stage-10-headline\",\"sb-stage-11-quote-marks\",\"sb-stage-12-quote\",\"sb-stage-13-attribution\",\"sb-stage-14-headline\",\"sb-stage-15-bubble\",\"sb-stage-16-cta\",\"sb-stage-17-kicker\",\"sb-stage-18-caption\",\"sb-stage-21-kicker\",\"sb-stage-22-caption\",\"sb-stage-23-kicker\",\"sb-stage-24-caption\",\"sb-stage-25-kicker\",\"sb-stage-26-caption\",\"sb-stage-27-kicker\",\"sb-stage-28-caption\",\"sb-stage-29-kicker\",\"sb-stage-30-caption\"],\"camera\":{\"fill\":0.86,\"roll\":0},\"reveal\":\"fade\",\"duration\":4200,\"kicker\":\"The headline\",\"narrative\":\"At today’s burn, with no new money.\",\"nodeIds\":[\"runway\",\"months\",\"burn\"]},{\"layout\":\"split\",\"box\":{\"x\":395,\"y\":-1806.6279069767443,\"width\":1794.7674418604652,\"height\":1916.6279069767443},\"lit\":[\"growth\",\"mrr\",\"teams\",\"sb-stage-9-image\",\"sb-stage-10-headline\",\"sb-stage-21-kicker\",\"sb-stage-22-caption\"],\"own\":[\"sb-stage-9-image\",\"sb-stage-10-headline\",\"sb-stage-21-kicker\",\"sb-stage-22-caption\"],\"hide\":[\"sb-stage-1-title\",\"sb-stage-2-rule\",\"sb-stage-3-kicker\",\"sb-stage-4-image\",\"sb-stage-5-subtitle\",\"sb-stage-6-number\",\"sb-stage-7-bar\",\"sb-stage-8-label\",\"sb-stage-11-quote-marks\",\"sb-stage-12-quote\",\"sb-stage-13-attribution\",\"sb-stage-14-headline\",\"sb-stage-15-bubble\",\"sb-stage-16-cta\",\"sb-stage-17-kicker\",\"sb-stage-18-caption\",\"sb-stage-19-kicker\",\"sb-stage-20-caption\",\"sb-stage-23-kicker\",\"sb-stage-24-caption\",\"sb-stage-25-kicker\",\"sb-stage-26-caption\",\"sb-stage-27-kicker\",\"sb-stage-28-caption\",\"sb-stage-29-kicker\",\"sb-stage-30-caption\"],\"camera\":{\"fill\":0.86,\"roll\":0},\"reveal\":\"fade\",\"duration\":3400,\"kicker\":\"Growth\",\"narrative\":\"Up eighteen percent, three hundred and twelve teams.\",\"nodeIds\":[\"growth\",\"mrr\",\"teams\"]},{\"layout\":\"quote\",\"box\":{\"x\":40,\"y\":450,\"width\":1460,\"height\":1439.0232558139535},\"lit\":[\"voice\",\"quote\",\"sb-stage-11-quote-marks\",\"sb-stage-12-quote\",\"sb-stage-13-attribution\",\"sb-stage-23-kicker\",\"sb-stage-24-caption\"],\"own\":[\"sb-stage-11-quote-marks\",\"sb-stage-12-quote\",\"sb-stage-13-attribution\",\"sb-stage-23-kicker\",\"sb-stage-24-caption\"],\"hide\":[\"sb-stage-1-title\",\"sb-stage-2-rule\",\"sb-stage-3-kicker\",\"sb-stage-4-image\",\"sb-stage-5-subtitle\",\"sb-stage-6-number\",\"sb-stage-7-bar\",\"sb-stage-8-label\",\"sb-stage-9-image\",\"sb-stage-10-headline\",\"sb-stage-14-headline\",\"sb-stage-15-bubble\",\"sb-stage-16-cta\",\"sb-stage-17-kicker\",\"sb-stage-18-caption\",\"sb-stage-19-kicker\",\"sb-stage-20-caption\",\"sb-stage-21-kicker\",\"sb-stage-22-caption\",\"sb-stage-25-kicker\",\"sb-stage-26-caption\",\"sb-stage-27-kicker\",\"sb-stage-28-caption\",\"sb-stage-29-kicker\",\"sb-stage-30-caption\"],\"camera\":{\"fill\":0.86,\"roll\":-2},\"reveal\":\"fade\",\"duration\":3400,\"kicker\":\"In their words\",\"narrative\":\"A pilot team, in week two.\",\"nodeIds\":[\"voice\",\"quote\"]},{\"layout\":\"group\",\"box\":{\"x\":480,\"y\":215,\"width\":3100,\"height\":1305.5523255813955},\"lit\":[\"team\",\"hires\",\"support\",\"sb-stage-14-headline\",\"sb-stage-25-kicker\",\"sb-stage-26-caption\"],\"own\":[\"sb-stage-14-headline\",\"sb-stage-25-kicker\",\"sb-stage-26-caption\"],\"hide\":[\"sb-stage-1-title\",\"sb-stage-2-rule\",\"sb-stage-3-kicker\",\"sb-stage-4-image\",\"sb-stage-5-subtitle\",\"sb-stage-6-number\",\"sb-stage-7-bar\",\"sb-stage-8-label\",\"sb-stage-9-image\",\"sb-stage-10-headline\",\"sb-stage-11-quote-marks\",\"sb-stage-12-quote\",\"sb-stage-13-attribution\",\"sb-stage-15-bubble\",\"sb-stage-16-cta\",\"sb-stage-17-kicker\",\"sb-stage-18-caption\",\"sb-stage-19-kicker\",\"sb-stage-20-caption\",\"sb-stage-21-kicker\",\"sb-stage-22-caption\",\"sb-stage-23-kicker\",\"sb-stage-24-caption\",\"sb-stage-27-kicker\",\"sb-stage-28-caption\",\"sb-stage-29-kicker\",\"sb-stage-30-caption\"],\"camera\":{\"fill\":0.86,\"roll\":0},\"reveal\":\"fade\",\"duration\":3400,\"kicker\":\"The team\",\"narrative\":\"Two engineers in, support lead from October.\",\"nodeIds\":[\"team\",\"hires\",\"support\"]},{\"layout\":\"hero\",\"box\":{\"x\":183.66279069767438,\"y\":-420,\"width\":1287.6744186046512,\"height\":2583.279069767442},\"lit\":[\"ask\",\"intros\",\"cfo\",\"sb-stage-15-bubble\",\"sb-stage-27-kicker\",\"sb-stage-28-caption\"],\"own\":[\"sb-stage-15-bubble\",\"sb-stage-27-kicker\",\"sb-stage-28-caption\"],\"hide\":[\"sb-stage-1-title\",\"sb-stage-2-rule\",\"sb-stage-3-kicker\",\"sb-stage-4-image\",\"sb-stage-5-subtitle\",\"sb-stage-6-number\",\"sb-stage-7-bar\",\"sb-stage-8-label\",\"sb-stage-9-image\",\"sb-stage-10-headline\",\"sb-stage-11-quote-marks\",\"sb-stage-12-quote\",\"sb-stage-13-attribution\",\"sb-stage-14-headline\",\"sb-stage-16-cta\",\"sb-stage-17-kicker\",\"sb-stage-18-caption\",\"sb-stage-19-kicker\",\"sb-stage-20-caption\",\"sb-stage-21-kicker\",\"sb-stage-22-caption\",\"sb-stage-23-kicker\",\"sb-stage-24-caption\",\"sb-stage-25-kicker\",\"sb-stage-26-caption\",\"sb-stage-29-kicker\",\"sb-stage-30-caption\"],\"camera\":{\"fill\":0.86,\"roll\":-1},\"reveal\":\"fade\",\"duration\":4200,\"kicker\":\"The ask\",\"narrative\":\"Two introductions and a day a month.\",\"nodeIds\":[\"ask\",\"intros\",\"cfo\"]},{\"layout\":\"finale\",\"box\":{\"x\":-3200,\"y\":-411,\"width\":2800,\"height\":1883.6279069767443},\"lit\":\"all\",\"own\":[\"sb-stage-16-cta\",\"sb-stage-29-kicker\",\"sb-stage-30-caption\"],\"hide\":[\"sb-stage-6-number\",\"sb-stage-7-bar\",\"sb-stage-8-label\",\"sb-stage-9-image\",\"sb-stage-10-headline\",\"sb-stage-11-quote-marks\",\"sb-stage-12-quote\",\"sb-stage-13-attribution\",\"sb-stage-14-headline\",\"sb-stage-15-bubble\",\"sb-stage-17-kicker\",\"sb-stage-18-caption\",\"sb-stage-19-kicker\",\"sb-stage-20-caption\",\"sb-stage-21-kicker\",\"sb-stage-22-caption\",\"sb-stage-23-kicker\",\"sb-stage-24-caption\",\"sb-stage-25-kicker\",\"sb-stage-26-caption\",\"sb-stage-27-kicker\",\"sb-stage-28-caption\"],\"camera\":{\"fill\":0.86,\"roll\":-2,\"via\":\"overview\"},\"reveal\":\"fade\",\"duration\":5000,\"kicker\":\"Your turn\",\"narrative\":\"Reply on the slate: every figure is a note.\",\"nodeIds\":[\"quarter\",\"growth\",\"mrr\",\"teams\",\"runway\",\"months\",\"burn\",\"team\",\"hires\",\"support\",\"voice\",\"quote\",\"ask\",\"intros\",\"cfo\"]}]}"
+  },
+  {
+   "name": "camera deck",
+   "input": {
+    "version": 5,
+    "style": null,
+    "decor": [],
+    "steps": [
+     {
+      "layout": "group",
+      "box": {
+       "x": 649,
+       "y": 941,
+       "width": 114,
+       "height": 114
+      },
+      "lit": [
+       "n0"
+      ],
+      "own": [],
+      "hide": [],
+      "camera": {
+       "fill": 0.86,
+       "roll": 0
+      },
+      "reveal": "fade",
+      "duration": 3200,
+      "kicker": "",
+      "narrative": "",
+      "nodeIds": [
+       "n0"
+      ]
+     },
+     {
+      "layout": "group",
+      "box": {
+       "x": 649,
+       "y": 431,
+       "width": 685,
+       "height": 1134
+      },
+      "lit": "all",
+      "own": [],
+      "hide": [],
+      "camera": {
+       "fill": 0.86,
+       "roll": 0
+      },
+      "reveal": "fade",
+      "duration": 3200,
+      "kicker": "",
+      "narrative": "",
+      "nodeIds": []
+     },
+     {
+      "layout": "group",
+      "box": {
+       "x": 836,
+       "y": 431,
+       "width": 498,
+       "height": 355
+      },
+      "lit": [
+       "b1",
+       "l1"
+      ],
+      "own": [],
+      "hide": [],
+      "camera": {
+       "fill": 0.86,
+       "roll": 0
+      },
+      "reveal": "fade",
+      "duration": 3200,
+      "kicker": "",
+      "narrative": "",
+      "nodeIds": [
+       "b1",
+       "l1"
+      ]
+     }
+    ]
+   },
+   "output": "{\"version\":5,\"style\":null,\"decor\":[],\"steps\":[{\"layout\":\"group\",\"box\":{\"x\":649,\"y\":941,\"width\":114,\"height\":114},\"lit\":[\"n0\"],\"own\":[],\"hide\":[],\"camera\":{\"fill\":0.86,\"roll\":0},\"reveal\":\"fade\",\"duration\":3200,\"kicker\":\"\",\"narrative\":\"\",\"nodeIds\":[\"n0\"]},{\"layout\":\"group\",\"box\":{\"x\":649,\"y\":431,\"width\":685,\"height\":1134},\"lit\":\"all\",\"own\":[],\"hide\":[],\"camera\":{\"fill\":0.86,\"roll\":0},\"reveal\":\"fade\",\"duration\":3200,\"kicker\":\"\",\"narrative\":\"\",\"nodeIds\":[]},{\"layout\":\"group\",\"box\":{\"x\":836,\"y\":431,\"width\":498,\"height\":355},\"lit\":[\"b1\",\"l1\"],\"own\":[],\"hide\":[],\"camera\":{\"fill\":0.86,\"roll\":0},\"reveal\":\"fade\",\"duration\":3200,\"kicker\":\"\",\"narrative\":\"\",\"nodeIds\":[\"b1\",\"l1\"]}]}"
+  },
+  {
+   "name": "hand-made: every optional field",
+   "input": {
+    "version": 5,
+    "style": {
+     "id": "voyage"
+    },
+    "decor": [
+     "a",
+     2
+    ],
+    "steps": [
+     {
+      "layout": "title",
+      "box": {
+       "x": 1,
+       "y": 2,
+       "width": 3,
+       "height": 4
+      },
+      "lit": "all",
+      "own": [
+       "o"
+      ],
+      "hide": [
+       "h"
+      ],
+      "dim": 0.4,
+      "deep": true,
+      "camera": {
+       "fill": 0.5,
+       "roll": 3,
+       "cover": true,
+       "deep": true,
+       "via": "overview"
+      },
+      "reveal": "pop",
+      "duration": 2000,
+      "kicker": "K",
+      "narrative": "N",
+      "nodeIds": [
+       "n1"
+      ],
+      "credits": [
+       "c1",
+       ""
+      ]
+     },
+     {
+      "box": {
+       "x": 0,
+       "y": 0,
+       "width": 10,
+       "height": 10
+      },
+      "lit": [
+       "x"
+      ],
+      "id": "would-be-learn-but-no",
+      "kind": "poll"
+     }
+    ]
+   },
+   "output": "{\"version\":5,\"style\":{\"id\":\"voyage\"},\"decor\":[\"a\",\"2\"],\"steps\":[{\"layout\":\"title\",\"box\":{\"x\":1,\"y\":2,\"width\":3,\"height\":4},\"lit\":\"all\",\"own\":[\"o\"],\"hide\":[\"h\"],\"dim\":0.4,\"deep\":true,\"camera\":{\"fill\":0.5,\"roll\":3,\"cover\":true,\"deep\":true,\"via\":\"overview\"},\"reveal\":\"pop\",\"duration\":2000,\"kicker\":\"K\",\"narrative\":\"N\",\"nodeIds\":[\"n1\"],\"credits\":[\"c1\"]},{\"layout\":\"group\",\"box\":{\"x\":0,\"y\":0,\"width\":10,\"height\":10},\"lit\":[\"x\"],\"own\":[],\"hide\":[],\"camera\":{\"fill\":0.86,\"roll\":0},\"reveal\":\"fade\",\"duration\":3200,\"kicker\":\"\",\"narrative\":\"\",\"nodeIds\":[]}]}"
+  },
+  {
+   "name": "hostile",
+   "input": {
+    "version": 5,
+    "style": {
+     "id": "nope",
+     "evil": 1
+    },
+    "steps": [
+     {
+      "box": {
+       "x": "a",
+       "y": 1,
+       "width": -5,
+       "height": 2
+      },
+      "lit": [
+       {
+        "$gt": ""
+       },
+       "a"
+      ],
+      "camera": {
+       "roll": 900,
+       "fill": 9
+      },
+      "reveal": "explode",
+      "narrative": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "extra": 1
+     }
+    ]
+   },
+   "output": "{\"version\":5,\"style\":{\"id\":\"voyage\"},\"decor\":[],\"steps\":[{\"layout\":\"group\",\"box\":{\"x\":0,\"y\":1,\"width\":1,\"height\":2},\"lit\":[\"a\"],\"own\":[],\"hide\":[],\"camera\":{\"fill\":1,\"roll\":30},\"reveal\":\"fade\",\"duration\":3200,\"kicker\":\"\",\"narrative\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\",\"nodeIds\":[]}]}"
+  },
+  {
+   "name": "41 steps (capped at 40)",
+   "input": {
+    "version": 5,
+    "steps": [
+     {
+      "box": {
+       "x": 0,
+       "y": 0,
+       "width": 5,
+       "height": 5
+      },
+      "lit": "all"
+     },
+     {
+      "box": {
+       "x": 1,
+       "y": 0,
+       "width": 5,
+       "height": 5
+      },
+      "lit": "all"
+     },
+     {
+      "box": {
+       "x": 2,
+       "y": 0,
+       "width": 5,
+       "height": 5
+      },
+      "lit": "all"
+     },
+     {
+      "box": {
+       "x": 3,
+       "y": 0,
+       "width": 5,
+       "height": 5
+      },
+      "lit": "all"
+     },
+     {
+      "box": {
+       "x": 4,
+       "y": 0,
+       "width": 5,
+       "height": 5
+      },
+      "lit": "all"
+     },
+     {
+      "box": {
+       "x": 5,
+       "y": 0,
+       "width": 5,
+       "height": 5
+      },
+      "lit": "all"
+     },
+     {
+      "box": {
+       "x": 6,
+       "y": 0,
+       "width": 5,
+       "height": 5
+      },
+      "lit": "all"
+     },
+     {
+      "box": {
+       "x": 7,
+       "y": 0,
+       "width": 5,
+       "height": 5
+      },
+      "lit": "all"
+     },
+     {
+      "box": {
+       "x": 8,
+       "y": 0,
+       "width": 5,
+       "height": 5
+      },
+      "lit": "all"
+     },
+     {
+      "box": {
+       "x": 9,
+       "y": 0,
+       "width": 5,
+       "height": 5
+      },
+      "lit": "all"
+     },
+     {
+      "box": {
+       "x": 10,
+       "y": 0,
+       "width": 5,
+       "height": 5
+      },
+      "lit": "all"
+     },
+     {
+      "box": {
+       "x": 11,
+       "y": 0,
+       "width": 5,
+       "height": 5
+      },
+      "lit": "all"
+     },
+     {
+      "box": {
+       "x": 12,
+       "y": 0,
+       "width": 5,
+       "height": 5
+      },
+      "lit": "all"
+     },
+     {
+      "box": {
+       "x": 13,
+       "y": 0,
+       "width": 5,
+       "height": 5
+      },
+      "lit": "all"
+     },
+     {
+      "box": {
+       "x": 14,
+       "y": 0,
+       "width": 5,
+       "height": 5
+      },
+      "lit": "all"
+     },
+     {
+      "box": {
+       "x": 15,
+       "y": 0,
+       "width": 5,
+       "height": 5
+      },
+      "lit": "all"
+     },
+     {
+      "box": {
+       "x": 16,
+       "y": 0,
+       "width": 5,
+       "height": 5
+      },
+      "lit": "all"
+     },
+     {
+      "box": {
+       "x": 17,
+       "y": 0,
+       "width": 5,
+       "height": 5
+      },
+      "lit": "all"
+     },
+     {
+      "box": {
+       "x": 18,
+       "y": 0,
+       "width": 5,
+       "height": 5
+      },
+      "lit": "all"
+     },
+     {
+      "box": {
+       "x": 19,
+       "y": 0,
+       "width": 5,
+       "height": 5
+      },
+      "lit": "all"
+     },
+     {
+      "box": {
+       "x": 20,
+       "y": 0,
+       "width": 5,
+       "height": 5
+      },
+      "lit": "all"
+     },
+     {
+      "box": {
+       "x": 21,
+       "y": 0,
+       "width": 5,
+       "height": 5
+      },
+      "lit": "all"
+     },
+     {
+      "box": {
+       "x": 22,
+       "y": 0,
+       "width": 5,
+       "height": 5
+      },
+      "lit": "all"
+     },
+     {
+      "box": {
+       "x": 23,
+       "y": 0,
+       "width": 5,
+       "height": 5
+      },
+      "lit": "all"
+     },
+     {
+      "box": {
+       "x": 24,
+       "y": 0,
+       "width": 5,
+       "height": 5
+      },
+      "lit": "all"
+     },
+     {
+      "box": {
+       "x": 25,
+       "y": 0,
+       "width": 5,
+       "height": 5
+      },
+      "lit": "all"
+     },
+     {
+      "box": {
+       "x": 26,
+       "y": 0,
+       "width": 5,
+       "height": 5
+      },
+      "lit": "all"
+     },
+     {
+      "box": {
+       "x": 27,
+       "y": 0,
+       "width": 5,
+       "height": 5
+      },
+      "lit": "all"
+     },
+     {
+      "box": {
+       "x": 28,
+       "y": 0,
+       "width": 5,
+       "height": 5
+      },
+      "lit": "all"
+     },
+     {
+      "box": {
+       "x": 29,
+       "y": 0,
+       "width": 5,
+       "height": 5
+      },
+      "lit": "all"
+     },
+     {
+      "box": {
+       "x": 30,
+       "y": 0,
+       "width": 5,
+       "height": 5
+      },
+      "lit": "all"
+     },
+     {
+      "box": {
+       "x": 31,
+       "y": 0,
+       "width": 5,
+       "height": 5
+      },
+      "lit": "all"
+     },
+     {
+      "box": {
+       "x": 32,
+       "y": 0,
+       "width": 5,
+       "height": 5
+      },
+      "lit": "all"
+     },
+     {
+      "box": {
+       "x": 33,
+       "y": 0,
+       "width": 5,
+       "height": 5
+      },
+      "lit": "all"
+     },
+     {
+      "box": {
+       "x": 34,
+       "y": 0,
+       "width": 5,
+       "height": 5
+      },
+      "lit": "all"
+     },
+     {
+      "box": {
+       "x": 35,
+       "y": 0,
+       "width": 5,
+       "height": 5
+      },
+      "lit": "all"
+     },
+     {
+      "box": {
+       "x": 36,
+       "y": 0,
+       "width": 5,
+       "height": 5
+      },
+      "lit": "all"
+     },
+     {
+      "box": {
+       "x": 37,
+       "y": 0,
+       "width": 5,
+       "height": 5
+      },
+      "lit": "all"
+     },
+     {
+      "box": {
+       "x": 38,
+       "y": 0,
+       "width": 5,
+       "height": 5
+      },
+      "lit": "all"
+     },
+     {
+      "box": {
+       "x": 39,
+       "y": 0,
+       "width": 5,
+       "height": 5
+      },
+      "lit": "all"
+     },
+     {
+      "box": {
+       "x": 40,
+       "y": 0,
+       "width": 5,
+       "height": 5
+      },
+      "lit": "all"
+     }
+    ]
+   },
+   "output": "{\"version\":5,\"style\":null,\"decor\":[],\"steps\":[{\"layout\":\"group\",\"box\":{\"x\":0,\"y\":0,\"width\":5,\"height\":5},\"lit\":\"all\",\"own\":[],\"hide\":[],\"camera\":{\"fill\":0.86,\"roll\":0},\"reveal\":\"fade\",\"duration\":3200,\"kicker\":\"\",\"narrative\":\"\",\"nodeIds\":[]},{\"layout\":\"group\",\"box\":{\"x\":1,\"y\":0,\"width\":5,\"height\":5},\"lit\":\"all\",\"own\":[],\"hide\":[],\"camera\":{\"fill\":0.86,\"roll\":0},\"reveal\":\"fade\",\"duration\":3200,\"kicker\":\"\",\"narrative\":\"\",\"nodeIds\":[]},{\"layout\":\"group\",\"box\":{\"x\":2,\"y\":0,\"width\":5,\"height\":5},\"lit\":\"all\",\"own\":[],\"hide\":[],\"camera\":{\"fill\":0.86,\"roll\":0},\"reveal\":\"fade\",\"duration\":3200,\"kicker\":\"\",\"narrative\":\"\",\"nodeIds\":[]},{\"layout\":\"group\",\"box\":{\"x\":3,\"y\":0,\"width\":5,\"height\":5},\"lit\":\"all\",\"own\":[],\"hide\":[],\"camera\":{\"fill\":0.86,\"roll\":0},\"reveal\":\"fade\",\"duration\":3200,\"kicker\":\"\",\"narrative\":\"\",\"nodeIds\":[]},{\"layout\":\"group\",\"box\":{\"x\":4,\"y\":0,\"width\":5,\"height\":5},\"lit\":\"all\",\"own\":[],\"hide\":[],\"camera\":{\"fill\":0.86,\"roll\":0},\"reveal\":\"fade\",\"duration\":3200,\"kicker\":\"\",\"narrative\":\"\",\"nodeIds\":[]},{\"layout\":\"group\",\"box\":{\"x\":5,\"y\":0,\"width\":5,\"height\":5},\"lit\":\"all\",\"own\":[],\"hide\":[],\"camera\":{\"fill\":0.86,\"roll\":0},\"reveal\":\"fade\",\"duration\":3200,\"kicker\":\"\",\"narrative\":\"\",\"nodeIds\":[]},{\"layout\":\"group\",\"box\":{\"x\":6,\"y\":0,\"width\":5,\"height\":5},\"lit\":\"all\",\"own\":[],\"hide\":[],\"camera\":{\"fill\":0.86,\"roll\":0},\"reveal\":\"fade\",\"duration\":3200,\"kicker\":\"\",\"narrative\":\"\",\"nodeIds\":[]},{\"layout\":\"group\",\"box\":{\"x\":7,\"y\":0,\"width\":5,\"height\":5},\"lit\":\"all\",\"own\":[],\"hide\":[],\"camera\":{\"fill\":0.86,\"roll\":0},\"reveal\":\"fade\",\"duration\":3200,\"kicker\":\"\",\"narrative\":\"\",\"nodeIds\":[]},{\"layout\":\"group\",\"box\":{\"x\":8,\"y\":0,\"width\":5,\"height\":5},\"lit\":\"all\",\"own\":[],\"hide\":[],\"camera\":{\"fill\":0.86,\"roll\":0},\"reveal\":\"fade\",\"duration\":3200,\"kicker\":\"\",\"narrative\":\"\",\"nodeIds\":[]},{\"layout\":\"group\",\"box\":{\"x\":9,\"y\":0,\"width\":5,\"height\":5},\"lit\":\"all\",\"own\":[],\"hide\":[],\"camera\":{\"fill\":0.86,\"roll\":0},\"reveal\":\"fade\",\"duration\":3200,\"kicker\":\"\",\"narrative\":\"\",\"nodeIds\":[]},{\"layout\":\"group\",\"box\":{\"x\":10,\"y\":0,\"width\":5,\"height\":5},\"lit\":\"all\",\"own\":[],\"hide\":[],\"camera\":{\"fill\":0.86,\"roll\":0},\"reveal\":\"fade\",\"duration\":3200,\"kicker\":\"\",\"narrative\":\"\",\"nodeIds\":[]},{\"layout\":\"group\",\"box\":{\"x\":11,\"y\":0,\"width\":5,\"height\":5},\"lit\":\"all\",\"own\":[],\"hide\":[],\"camera\":{\"fill\":0.86,\"roll\":0},\"reveal\":\"fade\",\"duration\":3200,\"kicker\":\"\",\"narrative\":\"\",\"nodeIds\":[]},{\"layout\":\"group\",\"box\":{\"x\":12,\"y\":0,\"width\":5,\"height\":5},\"lit\":\"all\",\"own\":[],\"hide\":[],\"camera\":{\"fill\":0.86,\"roll\":0},\"reveal\":\"fade\",\"duration\":3200,\"kicker\":\"\",\"narrative\":\"\",\"nodeIds\":[]},{\"layout\":\"group\",\"box\":{\"x\":13,\"y\":0,\"width\":5,\"height\":5},\"lit\":\"all\",\"own\":[],\"hide\":[],\"camera\":{\"fill\":0.86,\"roll\":0},\"reveal\":\"fade\",\"duration\":3200,\"kicker\":\"\",\"narrative\":\"\",\"nodeIds\":[]},{\"layout\":\"group\",\"box\":{\"x\":14,\"y\":0,\"width\":5,\"height\":5},\"lit\":\"all\",\"own\":[],\"hide\":[],\"camera\":{\"fill\":0.86,\"roll\":0},\"reveal\":\"fade\",\"duration\":3200,\"kicker\":\"\",\"narrative\":\"\",\"nodeIds\":[]},{\"layout\":\"group\",\"box\":{\"x\":15,\"y\":0,\"width\":5,\"height\":5},\"lit\":\"all\",\"own\":[],\"hide\":[],\"camera\":{\"fill\":0.86,\"roll\":0},\"reveal\":\"fade\",\"duration\":3200,\"kicker\":\"\",\"narrative\":\"\",\"nodeIds\":[]},{\"layout\":\"group\",\"box\":{\"x\":16,\"y\":0,\"width\":5,\"height\":5},\"lit\":\"all\",\"own\":[],\"hide\":[],\"camera\":{\"fill\":0.86,\"roll\":0},\"reveal\":\"fade\",\"duration\":3200,\"kicker\":\"\",\"narrative\":\"\",\"nodeIds\":[]},{\"layout\":\"group\",\"box\":{\"x\":17,\"y\":0,\"width\":5,\"height\":5},\"lit\":\"all\",\"own\":[],\"hide\":[],\"camera\":{\"fill\":0.86,\"roll\":0},\"reveal\":\"fade\",\"duration\":3200,\"kicker\":\"\",\"narrative\":\"\",\"nodeIds\":[]},{\"layout\":\"group\",\"box\":{\"x\":18,\"y\":0,\"width\":5,\"height\":5},\"lit\":\"all\",\"own\":[],\"hide\":[],\"camera\":{\"fill\":0.86,\"roll\":0},\"reveal\":\"fade\",\"duration\":3200,\"kicker\":\"\",\"narrative\":\"\",\"nodeIds\":[]},{\"layout\":\"group\",\"box\":{\"x\":19,\"y\":0,\"width\":5,\"height\":5},\"lit\":\"all\",\"own\":[],\"hide\":[],\"camera\":{\"fill\":0.86,\"roll\":0},\"reveal\":\"fade\",\"duration\":3200,\"kicker\":\"\",\"narrative\":\"\",\"nodeIds\":[]},{\"layout\":\"group\",\"box\":{\"x\":20,\"y\":0,\"width\":5,\"height\":5},\"lit\":\"all\",\"own\":[],\"hide\":[],\"camera\":{\"fill\":0.86,\"roll\":0},\"reveal\":\"fade\",\"duration\":3200,\"kicker\":\"\",\"narrative\":\"\",\"nodeIds\":[]},{\"layout\":\"group\",\"box\":{\"x\":21,\"y\":0,\"width\":5,\"height\":5},\"lit\":\"all\",\"own\":[],\"hide\":[],\"camera\":{\"fill\":0.86,\"roll\":0},\"reveal\":\"fade\",\"duration\":3200,\"kicker\":\"\",\"narrative\":\"\",\"nodeIds\":[]},{\"layout\":\"group\",\"box\":{\"x\":22,\"y\":0,\"width\":5,\"height\":5},\"lit\":\"all\",\"own\":[],\"hide\":[],\"camera\":{\"fill\":0.86,\"roll\":0},\"reveal\":\"fade\",\"duration\":3200,\"kicker\":\"\",\"narrative\":\"\",\"nodeIds\":[]},{\"layout\":\"group\",\"box\":{\"x\":23,\"y\":0,\"width\":5,\"height\":5},\"lit\":\"all\",\"own\":[],\"hide\":[],\"camera\":{\"fill\":0.86,\"roll\":0},\"reveal\":\"fade\",\"duration\":3200,\"kicker\":\"\",\"narrative\":\"\",\"nodeIds\":[]},{\"layout\":\"group\",\"box\":{\"x\":24,\"y\":0,\"width\":5,\"height\":5},\"lit\":\"all\",\"own\":[],\"hide\":[],\"camera\":{\"fill\":0.86,\"roll\":0},\"reveal\":\"fade\",\"duration\":3200,\"kicker\":\"\",\"narrative\":\"\",\"nodeIds\":[]},{\"layout\":\"group\",\"box\":{\"x\":25,\"y\":0,\"width\":5,\"height\":5},\"lit\":\"all\",\"own\":[],\"hide\":[],\"camera\":{\"fill\":0.86,\"roll\":0},\"reveal\":\"fade\",\"duration\":3200,\"kicker\":\"\",\"narrative\":\"\",\"nodeIds\":[]},{\"layout\":\"group\",\"box\":{\"x\":26,\"y\":0,\"width\":5,\"height\":5},\"lit\":\"all\",\"own\":[],\"hide\":[],\"camera\":{\"fill\":0.86,\"roll\":0},\"reveal\":\"fade\",\"duration\":3200,\"kicker\":\"\",\"narrative\":\"\",\"nodeIds\":[]},{\"layout\":\"group\",\"box\":{\"x\":27,\"y\":0,\"width\":5,\"height\":5},\"lit\":\"all\",\"own\":[],\"hide\":[],\"camera\":{\"fill\":0.86,\"roll\":0},\"reveal\":\"fade\",\"duration\":3200,\"kicker\":\"\",\"narrative\":\"\",\"nodeIds\":[]},{\"layout\":\"group\",\"box\":{\"x\":28,\"y\":0,\"width\":5,\"height\":5},\"lit\":\"all\",\"own\":[],\"hide\":[],\"camera\":{\"fill\":0.86,\"roll\":0},\"reveal\":\"fade\",\"duration\":3200,\"kicker\":\"\",\"narrative\":\"\",\"nodeIds\":[]},{\"layout\":\"group\",\"box\":{\"x\":29,\"y\":0,\"width\":5,\"height\":5},\"lit\":\"all\",\"own\":[],\"hide\":[],\"camera\":{\"fill\":0.86,\"roll\":0},\"reveal\":\"fade\",\"duration\":3200,\"kicker\":\"\",\"narrative\":\"\",\"nodeIds\":[]},{\"layout\":\"group\",\"box\":{\"x\":30,\"y\":0,\"width\":5,\"height\":5},\"lit\":\"all\",\"own\":[],\"hide\":[],\"camera\":{\"fill\":0.86,\"roll\":0},\"reveal\":\"fade\",\"duration\":3200,\"kicker\":\"\",\"narrative\":\"\",\"nodeIds\":[]},{\"layout\":\"group\",\"box\":{\"x\":31,\"y\":0,\"width\":5,\"height\":5},\"lit\":\"all\",\"own\":[],\"hide\":[],\"camera\":{\"fill\":0.86,\"roll\":0},\"reveal\":\"fade\",\"duration\":3200,\"kicker\":\"\",\"narrative\":\"\",\"nodeIds\":[]},{\"layout\":\"group\",\"box\":{\"x\":32,\"y\":0,\"width\":5,\"height\":5},\"lit\":\"all\",\"own\":[],\"hide\":[],\"camera\":{\"fill\":0.86,\"roll\":0},\"reveal\":\"fade\",\"duration\":3200,\"kicker\":\"\",\"narrative\":\"\",\"nodeIds\":[]},{\"layout\":\"group\",\"box\":{\"x\":33,\"y\":0,\"width\":5,\"height\":5},\"lit\":\"all\",\"own\":[],\"hide\":[],\"camera\":{\"fill\":0.86,\"roll\":0},\"reveal\":\"fade\",\"duration\":3200,\"kicker\":\"\",\"narrative\":\"\",\"nodeIds\":[]},{\"layout\":\"group\",\"box\":{\"x\":34,\"y\":0,\"width\":5,\"height\":5},\"lit\":\"all\",\"own\":[],\"hide\":[],\"camera\":{\"fill\":0.86,\"roll\":0},\"reveal\":\"fade\",\"duration\":3200,\"kicker\":\"\",\"narrative\":\"\",\"nodeIds\":[]},{\"layout\":\"group\",\"box\":{\"x\":35,\"y\":0,\"width\":5,\"height\":5},\"lit\":\"all\",\"own\":[],\"hide\":[],\"camera\":{\"fill\":0.86,\"roll\":0},\"reveal\":\"fade\",\"duration\":3200,\"kicker\":\"\",\"narrative\":\"\",\"nodeIds\":[]},{\"layout\":\"group\",\"box\":{\"x\":36,\"y\":0,\"width\":5,\"height\":5},\"lit\":\"all\",\"own\":[],\"hide\":[],\"camera\":{\"fill\":0.86,\"roll\":0},\"reveal\":\"fade\",\"duration\":3200,\"kicker\":\"\",\"narrative\":\"\",\"nodeIds\":[]},{\"layout\":\"group\",\"box\":{\"x\":37,\"y\":0,\"width\":5,\"height\":5},\"lit\":\"all\",\"own\":[],\"hide\":[],\"camera\":{\"fill\":0.86,\"roll\":0},\"reveal\":\"fade\",\"duration\":3200,\"kicker\":\"\",\"narrative\":\"\",\"nodeIds\":[]},{\"layout\":\"group\",\"box\":{\"x\":38,\"y\":0,\"width\":5,\"height\":5},\"lit\":\"all\",\"own\":[],\"hide\":[],\"camera\":{\"fill\":0.86,\"roll\":0},\"reveal\":\"fade\",\"duration\":3200,\"kicker\":\"\",\"narrative\":\"\",\"nodeIds\":[]},{\"layout\":\"group\",\"box\":{\"x\":39,\"y\":0,\"width\":5,\"height\":5},\"lit\":\"all\",\"own\":[],\"hide\":[],\"camera\":{\"fill\":0.86,\"roll\":0},\"reveal\":\"fade\",\"duration\":3200,\"kicker\":\"\",\"narrative\":\"\",\"nodeIds\":[]}]}"
+  }
+ ]
+}

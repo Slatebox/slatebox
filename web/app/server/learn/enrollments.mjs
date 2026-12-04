@@ -53,7 +53,7 @@ const boardOf = (slate) => slate?.creative?.model?.workshop || null
 
 export function createEnrollments({
   enrollments, responses, items, versions, secrets, progress, attempts, certificates = null, buildStore = null,
-  grade, isReviewer = async () => false, now = () => Date.now(), appOrigin = () => '', rate = RESPOND_RATE,
+  grade, isReviewer = async () => false, now = () => Date.now(), appOrigin = () => '', rate = RESPOND_RATE, presentations = null,
 }) {
   if (!enrollments || !responses || !items || !versions || !secrets || !progress || !attempts || !grade) throw new Error('createEnrollments needs its stores and a grader')
   const recent = new Map()
@@ -181,9 +181,20 @@ export function createEnrollments({
       },
       course: { title: course.title, minutes: course.minutes || 0, badge: course.badge || null, passMark: course.completion.passMark, path: course.path.map(({ slateId: _s, ...step }) => step) },
       script,
+      ...(version.compiled && { slates: await courseSlatesOf(version) }),
       progress: { ...progressView(course, doc), ...(credential !== undefined && { credential }) },
       answers,
     }
+  }
+
+  // The real slates the enrollment's version plays (course-publish.mjs): never another version's, so a course published
+  // again leaves this learner on the slates they started; their tour is the root slate's presentation.
+  async function courseSlatesOf(version) {
+    const compiled = version.compiled
+    const keyOf = Object.fromEntries(Object.entries(compiled.slates).map(([key, s]) => [s.slateId, key]))
+    const slates = Object.fromEntries(Object.entries(compiled.slates).map(([key, s]) => [key, { shareId: s.shareId, up: s.up || null }]))
+    const row = presentations ? await presentations.findOne({ _id: compiled.presentationId }, { projection: { deck: 1 } }) : null
+    return { version: version.n, root: compiled.root, rootKey: keyOf[compiled.rootSlateId] || null, slates, tour: row?.deck || null }
   }
 
   async function enrollmentFor(principal, key) {
