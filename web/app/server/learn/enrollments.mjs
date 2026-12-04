@@ -38,6 +38,7 @@ import { componentsOf, gradeComponent, isComponentId, legacyAnswer, maySeeTally,
 import { cleanCam, continuePlace, mergeEnrollment, nearestStop, pickAnswer, stepOfStop, stopOrder } from '../../imports/api/common/learn/course-resume.mjs'
 import { choicePlacements, nextCourse, ratingOf, readRecallAnswers, recallDeck, starsOfPlacements } from '../../imports/api/common/learn/recall.mjs'
 import { badgeView } from './certificates.mjs'
+import { badgeView, CERTIFICATE_POLICY, heldOf, policyHeldMessage } from './certificates.mjs'
 
 const DWELL_MS = (READ_DWELL_SECONDS - 2) * 1000
 // Time on one step counts up to this much (a tab left open overnight is not an hour of reading).
@@ -191,6 +192,15 @@ export function createEnrollments({
   }
 
   // Keep the first time each step is done and the course complete; then the certificate, once earned.
+  // The course certificates certify for a library item: a built-in library course is Slatebox's own (the server's
+  // libraryCourse flag, checked again by certificates: course-pack.mjs isLibraryCourseDrive), never by its title or badge.
+  // Anyone else's published course names its author (or the team it was published for) as the issuer, the same
+  // badge and issuer rules as a project course (certificates.mjs issuerOf, policyOf): never Slatebox, never nameless.
+  const certDrive = (item) => {
+    if (item.origin === 'builtin' && item.kind === 'course') return { _id: courseKey(item._id), name: item.title, libraryCourse: { itemId: item._id } }
+    return { _id: courseKey(item._id), name: item.title, ...(item.team?.orgId && { orgId: item.team.orgId }), ...(item.authorId && { ownerId: item.authorId }) }
+  }
+
   async function stampAndAward(item, course, learner, doc) {
     if (!doc) return { doc, credential: null }
     const derived = deriveProgress(course, doc.steps || {})
@@ -209,10 +219,10 @@ export function createEnrollments({
       // a built-in library course taken in the player (no copy, no drive of the learner's) is Slatebox's own course:
       // the server's libraryCourse flag on the course it certifies, checked again by certificates (course-pack.mjs
       // isLibraryCourseDrive: one of this pack's items, still origin builtin), never the course's title or badge
-      const drive = { _id: courseKey(item._id), name: item.title, ...(item.origin === 'builtin' && item.kind === 'course' && { libraryCourse: { itemId: item._id } }) }
-      const out = await certificates.certify({ drive, course, learner, steps: kept.steps || {} })
+      const out = await certificates.certify({ drive: certDrive(item), course, learner, steps: kept.steps || {} })
       const cert = out?.certificate
-      if (!cert) return { doc: kept, credential: null }
+      // completed, but no certificate: the learner is told why (heldOf), so Claim your badge never just waits
+      if (!cert) return { doc: kept, credential: null, ...heldOf(out) }
       if (kept.credentialId !== cert.certificateId) kept = await progress.update(courseKey(item._id), learner, () => ({ credentialId: cert.certificateId }), { limit: false })
       return { doc: kept, credential: { certificateId: cert.certificateId, verifyUrl: cert.verifyUrl, issuedAt: cert.issuedAt, expiresAt: cert.expiresAt ?? null, expired: Boolean(cert.expired), issuedNow: out.issued === true } }
     } catch (error) {
@@ -247,7 +257,7 @@ export function createEnrollments({
     const out = await stampAndAward(item, course, learner, kept)
     return {
       record: { answer: null, correct: percent >= passMarkOf(course, pathStep), score: graded.score, max: graded.max, percent, perQuestion: graded.perQuestion || [], attemptId: graded._id },
-      credential: out.credential, progress: progressView(course, out.doc),
+      credential: out.credential, progress: { ...progressView(course, out.doc), ...(out.held && { certificateHeld: out.held }) },
     }
   }
 
@@ -311,6 +321,17 @@ export function createEnrollments({
   const iso = (value) => (value ? new Date(value).toISOString() : null)
   const playUrl = (item, stepId) => (appOrigin() ? new URL(`/library/${item.slug || item._id}/play${stepId ? '?step=' + encodeURIComponent(stepId) : ''}`, appOrigin()).href : null)
 
+  // A completed course with no certificate because of the badge and issuer rules (certificates.mjs policyOf): the
+  // learner is told so whenever the course opens again, not only by the call that completed it.
+  async function heldByPolicy(item, course, doc) {
+    if (!certificates?.policyOf || !doc?.completedAt || doc.credentialId) return {}
+    try {
+      const policy = await certificates.policyOf(certDrive(item), course)
+      const { held } = policy?.problems?.length ? heldOf({ refused: CERTIFICATE_POLICY, message: policyHeldMessage(policy) }) : {}
+      return held ? { certificateHeld: held } : {}
+    } catch { return {} }
+  }
+
   async function stateOf(item, enrollment, learner, credential = undefined) {
     const version = await versionOf(item, enrollment.version)
     const course = libraryCourse(item, version)
@@ -353,7 +374,7 @@ export function createEnrollments({
       course: { title: course.title, minutes: course.minutes || 0, badge: badgeView(item.origin === 'builtin' && item.kind === 'course' ? { libraryCourse: { itemId: item._id } } : {}, course), passMark: course.completion.passMark, path: course.path.map(({ slateId: _s, ...step }) => step) },
       script,
       ...(version.compiled && { slates: await courseSlatesOf(version) }),
-      progress: { ...progressView(course, doc), ...(credential !== undefined && { credential }) },
+      progress: { ...progressView(course, doc), ...(credential !== undefined && { credential }), ...(await heldByPolicy(item, course, doc)) },
       answers,
       components,
       recall: await recallOf(item, version, enrollment, mine),
@@ -564,8 +585,8 @@ export function createEnrollments({
           return { steps, courseVersion: doc.version }
         }, { limit: false })
       }
-      const { doc: done, credential } = await stampAndAward(item, course, learner, kept)
-      return { stepId, stopId: stop, at: saved.at || null, cam: saved.cam || null, spentMs: spent, progress: { ...progressView(course, done), credential } }
+      const { doc: done, credential, held } = await stampAndAward(item, course, learner, kept)
+      return { stepId, stopId: stop, at: saved.at || null, cam: saved.cam || null, spentMs: spent, progress: { ...progressView(course, done), credential, ...(held && { certificateHeld: held }) } }
     },
 
     /**

@@ -121,6 +121,13 @@ const problemsOutput = {
   description: 'What still stops the course being published (a check with no answers yet, no steps ...).',
   items: { type: 'object', properties: { code: { type: 'string' }, stepId: { type: 'string' }, rule: { type: 'string', description: 'certificate_policy: the badge or issuer rule (reserved_word, brand, issuer, title).' }, field: { type: 'string', description: 'certificate_policy: title, badgeName or issuer.' }, message: { type: 'string' } }, required: ['code', 'message'] },
 }
+// Why a completed course earned no certificate (certificates.mjs heldOf), so an agent can say it as the player does.
+export const certificateHeldOutput = {
+  type: 'object',
+  description: 'Present when the course is complete but no certificate was issued: why (code certificate_policy: the author must change the badge, title or issuer; agent_attempt; not_passed; renew_checks) and what to tell the learner.',
+  properties: { code: { type: 'string' }, message: { type: 'string' } },
+  required: ['code', 'message'],
+}
 const progressOutput = {
   type: 'object',
   properties: {
@@ -138,6 +145,7 @@ const progressOutput = {
       description: 'The certificate earned for the course, once complete: its id, the address anyone checks it at, when it lapses, and issuedNow (it was issued by this very call).',
       properties: { certificateId: { type: 'string' }, verifyUrl: { type: 'string' }, issuedAt: { type: 'string' }, expiresAt: { type: ['string', 'null'] }, expired: { type: 'boolean' }, issuedNow: { type: 'boolean' } },
     },
+    certificateHeld: certificateHeldOutput,
     steps: {
       type: 'array',
       items: {

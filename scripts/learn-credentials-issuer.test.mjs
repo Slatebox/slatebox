@@ -10,7 +10,8 @@ import { test } from 'node:test'
 import { inflateSync } from 'node:zlib'
 import { routesFor, TEST_ISSUER, world } from './learn-test-world.mjs'
 import { certificatePdf } from '../web/app/server/learn/certificate-render.mjs'
-import { CERTIFICATE_POLICY, registeredLabel, verifiedOrgName } from '../web/app/server/learn/certificates.mjs'
+import { CERTIFICATE_POLICY, heldOf, policyHeldMessage, registeredLabel, verifiedOrgName } from '../web/app/server/learn/certificates.mjs'
+import { claimAction } from '../web/app/imports/api/common/learn/course-play.mjs'
 import { shareLinks } from '../web/app/server/attestations/verify-page.mjs'
 
 const LIBRARY_ITEM = 'builtin-course-ai-2010-2026'
@@ -68,6 +69,35 @@ test('minting with a forbidden issuer is refused: Slatebox, reserved words, or a
     const out = await refused(named(first, last), {}, `${first} ${last}`)
     assert.deepEqual(out.problems.map((problem) => problem.field), ['issuer'])
   }
+})
+
+test('the learner is told why no certificate came: progress.certificateHeld on learn.progress, and the finale says it', async () => {
+  const { t } = await finish(retitle('Official guide to budgets', 'Budgets'))
+  const shown = await t.run(t.person('hal'), 'learn.progress', { projectId: t.projectId })
+  assert.equal(shown.progress.complete, true)
+  assert.equal(shown.progress.credential, null)
+  assert.equal(shown.progress.certificateHeld.code, CERTIFICATE_POLICY)
+  assert.match(shown.progress.certificateHeld.message, /^This course's certificate can't be issued until its author changes it: /)
+  // the course slate's finale: Claim your badge says the server's reason, not "opens here once it is issued"
+  const said = claimAction({ progress: shown.progress })
+  assert.equal(said.say, shown.progress.certificateHeld.message)
+  assert.equal(said.held, CERTIFICATE_POLICY)
+  assert.equal(said.open, undefined)
+  // a course the rules accept carries no held reason
+  const fine = await finish(personal)
+  const ok = await fine.t.run(fine.t.person('hal'), 'learn.progress', { projectId: fine.t.projectId })
+  assert.equal(ok.progress.certificateHeld, undefined)
+  assert.ok(ok.progress.credential.verifyUrl)
+})
+
+test('heldOf: a refusal becomes { code, message }; a guest\'s refusal and a non-refusal carry none', () => {
+  assert.deepEqual(heldOf({ refused: CERTIFICATE_POLICY, message: 'x' }), { held: { code: CERTIFICATE_POLICY, message: 'x' } })
+  assert.deepEqual(heldOf({ refused: 'registration_required', message: 'Create an account' }), {})
+  assert.deepEqual(heldOf({ certificate: {} }), {})
+  assert.deepEqual(heldOf(null), {})
+  assert.equal(heldOf({ refused: 'agent_attempt', message: 'y'.repeat(900) }).held.message.length, 400)
+  assert.match(policyHeldMessage({ problems: [{ message: 'Badge names may not say official.' }] }), /author changes it: Badge names may not say official\.$/)
+  assert.match(policyHeldMessage({ problems: [] }), /certificate rules/)
 })
 
 test('minting with a forbidden title or badge is refused', async () => {

@@ -131,12 +131,15 @@ export function nextNotes(tour, noteId) {
 /**
  * What pressing the finale's "Claim your badge" note does, so it is never a dead control: the earned certificate opens
  * ({ open: verifyUrl }); a guest is asked to make a free account, which keeps their progress ({ say, signup: true });
- * anyone else hears what is left ({ say }).
+ * a learner who finished but got no certificate hears why (progress.certificateHeld, the server's words: e.g. the
+ * author must change a badge the certificate rules refuse); anyone else hears what is left ({ say }).
  */
 export function claimAction({ progress = null, guest = false } = {}) {
   const url = progress?.credential?.verifyUrl
   if (typeof url === 'string' && /^https?:\/\//.test(url)) return { open: url }
   if (guest) return { say: 'Make a free account to claim your badge. Your progress comes with you.', signup: true }
+  const held = progress?.certificateHeld?.message
+  if (progress?.complete && typeof held === 'string' && held.trim()) return { say: held.trim().slice(0, 400), held: String(progress.certificateHeld.code || '') }
   if (progress?.complete) return { say: 'You finished the course. Your certificate opens here once it is issued.' }
   const percent = Math.max(0, Math.min(100, Math.round(Number(progress?.percent) || 0)))
   return { say: `Finish every lesson and pass each knowledge check to earn the badge. You are ${percent}% of the way there.` }

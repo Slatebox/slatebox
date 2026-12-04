@@ -3548,6 +3548,12 @@ declare namespace slatebox.learn {
       next?: string | null;
       credentialId?: string | null;
       credential?: Record<string, unknown> | null;
+      /** Present when the course is complete but no certificate was issued: why (code certificate_policy: the author must change the badge, title or issuer; agent_attempt; not_passed; renew_checks) and what to tell the learner. */
+      certificateHeld?: {
+        code: string;
+        message: string;
+        [key: string]: unknown;
+      };
       steps?: Array<Record<string, unknown>>;
       [key: string]: unknown;
     };
@@ -3624,6 +3630,12 @@ declare namespace slatebox.learn {
       next?: string | null;
       credentialId?: string | null;
       credential?: Record<string, unknown> | null;
+      /** Present when the course is complete but no certificate was issued: why (code certificate_policy: the author must change the badge, title or issuer; agent_attempt; not_passed; renew_checks) and what to tell the learner. */
+      certificateHeld?: {
+        code: string;
+        message: string;
+        [key: string]: unknown;
+      };
       steps?: Array<Record<string, unknown>>;
       [key: string]: unknown;
     };
@@ -3691,6 +3703,12 @@ declare namespace slatebox.learn {
       next?: string | null;
       credentialId?: string | null;
       credential?: Record<string, unknown> | null;
+      /** Present when the course is complete but no certificate was issued: why (code certificate_policy: the author must change the badge, title or issuer; agent_attempt; not_passed; renew_checks) and what to tell the learner. */
+      certificateHeld?: {
+        code: string;
+        message: string;
+        [key: string]: unknown;
+      };
       steps?: Array<Record<string, unknown>>;
       [key: string]: unknown;
     };
@@ -4464,6 +4482,12 @@ declare namespace slatebox.learn {
         issuedNow?: boolean;
         [key: string]: unknown;
       } | null;
+      /** Present when the course is complete but no certificate was issued: why (code certificate_policy: the author must change the badge, title or issuer; agent_attempt; not_passed; renew_checks) and what to tell the learner. */
+      certificateHeld?: {
+        code: string;
+        message: string;
+        [key: string]: unknown;
+      };
       steps: Array<{
         stepId: string;
         done: boolean;
@@ -4624,6 +4648,12 @@ declare namespace slatebox.learn {
         issuedNow?: boolean;
         [key: string]: unknown;
       } | null;
+      /** Present when the course is complete but no certificate was issued: why (code certificate_policy: the author must change the badge, title or issuer; agent_attempt; not_passed; renew_checks) and what to tell the learner. */
+      certificateHeld?: {
+        code: string;
+        message: string;
+        [key: string]: unknown;
+      };
       steps: Array<{
         stepId: string;
         done: boolean;
@@ -5055,6 +5085,12 @@ declare namespace slatebox.learn {
       next?: string | null;
       credentialId?: string | null;
       credential?: Record<string, unknown> | null;
+      /** Present when the course is complete but no certificate was issued: why (code certificate_policy: the author must change the badge, title or issuer; agent_attempt; not_passed; renew_checks) and what to tell the learner. */
+      certificateHeld?: {
+        code: string;
+        message: string;
+        [key: string]: unknown;
+      };
       steps?: Array<Record<string, unknown>>;
       [key: string]: unknown;
     };

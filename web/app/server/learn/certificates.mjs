@@ -163,6 +163,19 @@ export const ISSUED_ON = 'Issued on Slatebox. Slatebox hosts this course and sig
 /** Badge problems that only change the badge's name (it is issued under the course title); every other one refuses. */
 const BADGE_SHAPE = new Set(['badge_name', 'badge_long', 'badge_not_title'])
 export const CERTIFICATE_POLICY = 'certificate_policy'
+
+/** What a learner reads when the badge and issuer rules hold a course's certificate (certify and the course state). */
+export const policyHeldMessage = (policy) => `This course's certificate can't be issued until its author changes it: ${policy?.problems?.[0]?.message || 'its badge or issuer breaks the certificate rules.'}`
+
+/**
+ * Why a completed course gave the learner no certificate (certify refused), for progress.certificateHeld
+ * { code, message }: the finale's Claim your badge says it. A guest's refusal is left out (the player asks them to
+ * make an account instead). -> { held } or {}
+ */
+export function heldOf(out) {
+  if (!out?.refused || out.refused === 'registration_required' || typeof out.message !== 'string') return {}
+  return { held: { code: out.refused, message: out.message.slice(0, 400) } }
+}
 // Second-level labels under a two-letter country code that are a registry's, not an owner's (example.co.uk, example.com.au).
 const COUNTRY_SECOND_LEVEL = new Set(['co', 'com', 'org', 'net', 'ac', 'gov', 'edu', 'ne', 'or', 'go', 'gob', 'gouv', 'nic', 'ltd', 'plc'])
 /**
@@ -460,7 +473,7 @@ export function createCertificates({ store, users, attempts, record = async () =
     // the badge and issuer rules: a course claiming an authority it does not have earns nobody its certificate
     const policy = await policyOf(drive, course)
     if (policy.problems.length) {
-      return refuse({ refused: CERTIFICATE_POLICY, message: `This course's certificate can't be issued until its author changes it: ${policy.problems[0].message}`, problems: policy.problems })
+      return refuse({ refused: CERTIFICATE_POLICY, message: policyHeldMessage(policy), problems: policy.problems })
     }
     const months = (await recertFor(drive._id, user._id)) ?? course.recertMonths ?? 0
     const issuer = policy

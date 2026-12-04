@@ -13,6 +13,7 @@
 // Copy course (library.fork) stays the way to make a course of your own to edit.
 import { defineAction } from './registry.mjs'
 import { problem } from './errors.mjs'
+import { certificateHeldOutput } from './learn-courses.mjs'
 
 const TOOLSET = 'learning'
 const enrollmentsOf = (deps) => {
@@ -53,7 +54,7 @@ const progressOutput = {
   description: 'Your progress: required steps done, the next one, and the certificate once earned.',
   properties: {
     done: { type: 'integer' }, required: { type: 'integer' }, percent: { type: 'integer' }, complete: { type: 'boolean' }, next: { type: ['string', 'null'] },
-    credentialId: { type: ['string', 'null'] }, credential: { type: ['object', 'null'] }, steps: { type: 'array', items: { type: 'object' } },
+    credentialId: { type: ['string', 'null'] }, credential: { type: ['object', 'null'] }, certificateHeld: certificateHeldOutput, steps: { type: 'array', items: { type: 'object' } },
   },
   required: ['done', 'required', 'percent', 'complete'],
 }

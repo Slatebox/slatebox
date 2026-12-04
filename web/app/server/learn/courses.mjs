@@ -18,7 +18,7 @@ import { CourseError, checkCourse, cleanCourse, deriveProgress, percentOf, minut
 import { LearnError } from './keys.mjs'
 import { learnerOf } from './attempts.mjs'
 import { checkKeyRefs } from './check-board.mjs'
-import { badgeView } from './certificates.mjs'
+import { badgeView, heldOf } from './certificates.mjs'
 
 const ID = /^[A-Za-z0-9_-]{1,64}$/
 // A little slack under the dwell, for the clocks of a page and a server.
@@ -36,24 +36,28 @@ export function createCourses({ projects, slates, access, keys, attempts, progre
 
   // A learner who completed the course earns its certificate (Learn U4, certificates.mjs: a person signed in, every
   // required check passed by their own attempt). Kept on their progress (credentialId). Never fails what called it.
-  // → { certificateId, verifyUrl, expiresAt, expired, issuedNow } or null
-  async function award(drive, course, learner, doc, principal = null) {
-    if (!certificates || !doc?.completedAt || !learner?.userId) return null
+  // → { credential: { certificateId, verifyUrl, expiresAt, expired, issuedNow } or null, held? } where held says why a
+  // completed course gave no certificate (certificates.mjs heldOf: { code, message }); award returns only the credential.
+  async function awardWithReason(drive, course, learner, doc, principal = null) {
+    if (!certificates || !doc?.completedAt || !learner?.userId) return { credential: null }
     try {
       // an agent's request never earns a certificate (certify refuses it): only the learner's own, in the app
       const via = principal?.kind === 'agent' ? 'agent' : 'app'
       const out = await certificates.certify({ drive, course, learner, steps: doc.steps || {}, via })
-      if (!out?.certificate) return null
+      if (!out?.certificate) return { credential: null, ...heldOf(out) }
       const cert = out.certificate
       if (doc.credentialId !== cert.certificateId) {
         await progress.update(drive._id, learner, () => ({ credentialId: cert.certificateId }), { limit: false })
         doc.credentialId = cert.certificateId
       }
-      return { certificateId: cert.certificateId, verifyUrl: cert.verifyUrl, issuedAt: cert.issuedAt, expiresAt: cert.expiresAt, expired: cert.expired, issuedNow: out.issued === true }
+      return { credential: { certificateId: cert.certificateId, verifyUrl: cert.verifyUrl, issuedAt: cert.issuedAt, expiresAt: cert.expiresAt, expired: cert.expired, issuedNow: out.issued === true } }
     } catch (error) {
       console.error('[learn] certificate', error?.message) // eslint-disable-line no-console
-      return null
+      return { credential: null }
     }
+  }
+  async function award(drive, course, learner, doc, principal = null) {
+    return (await awardWithReason(drive, course, learner, doc, principal)).credential
   }
 
   // What the badge and issuer rules refuse of a course (certificates.mjs policyOf), as publishing's problems.
@@ -270,8 +274,8 @@ export function createCourses({ projects, slates, access, keys, attempts, progre
       const learner = learnerOf(principal)
       const { view, facts } = await readView(drive, course, role)
       const doc = await refresh(drive, course, learner, facts)
-      const credential = await award(drive, course, learner, doc, principal)
-      return { course: view, progress: { ...progressView(course, doc), credential } }
+      const { credential, held } = await awardWithReason(drive, course, learner, doc, principal)
+      return { course: view, progress: { ...progressView(course, doc), credential, ...(held && { certificateHeld: held }) } }
     },
 
     /**
@@ -303,9 +307,9 @@ export function createCourses({ projects, slates, access, keys, attempts, progre
         }
         return stamp(course, { ...mine, steps: { ...mine.steps, [stepId]: fact } }, at)
       })
-      const credential = await award(drive, course, learner, doc, principal)
+      const { credential, held } = await awardWithReason(drive, course, learner, doc, principal)
       const { view } = await readView(drive, course, role)
-      return { course: view, progress: { ...progressView(course, doc), credential }, stepId }
+      return { course: view, progress: { ...progressView(course, doc), credential, ...(held && { certificateHeld: held }) }, stepId }
     },
 
     /** learn.mine: the courses this learner has started, with how far they are. */

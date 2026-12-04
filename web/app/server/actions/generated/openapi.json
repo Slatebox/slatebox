@@ -18280,6 +18280,22 @@
                             "null"
                           ]
                         },
+                        "certificateHeld": {
+                          "type": "object",
+                          "description": "Present when the course is complete but no certificate was issued: why (code certificate_policy: the author must change the badge, title or issuer; agent_attempt; not_passed; renew_checks) and what to tell the learner.",
+                          "properties": {
+                            "code": {
+                              "type": "string"
+                            },
+                            "message": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "message"
+                          ]
+                        },
                         "steps": {
                           "type": "array",
                           "items": {
@@ -18711,6 +18727,22 @@
                           "type": [
                             "object",
                             "null"
+                          ]
+                        },
+                        "certificateHeld": {
+                          "type": "object",
+                          "description": "Present when the course is complete but no certificate was issued: why (code certificate_policy: the author must change the badge, title or issuer; agent_attempt; not_passed; renew_checks) and what to tell the learner.",
+                          "properties": {
+                            "code": {
+                              "type": "string"
+                            },
+                            "message": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "message"
                           ]
                         },
                         "steps": {
@@ -19381,6 +19413,22 @@
                             "null"
                           ]
                         },
+                        "certificateHeld": {
+                          "type": "object",
+                          "description": "Present when the course is complete but no certificate was issued: why (code certificate_policy: the author must change the badge, title or issuer; agent_attempt; not_passed; renew_checks) and what to tell the learner.",
+                          "properties": {
+                            "code": {
+                              "type": "string"
+                            },
+                            "message": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "message"
+                          ]
+                        },
                         "steps": {
                           "type": "array",
                           "items": {
@@ -19668,6 +19716,22 @@
                           "type": [
                             "object",
                             "null"
+                          ]
+                        },
+                        "certificateHeld": {
+                          "type": "object",
+                          "description": "Present when the course is complete but no certificate was issued: why (code certificate_policy: the author must change the badge, title or issuer; agent_attempt; not_passed; renew_checks) and what to tell the learner.",
+                          "properties": {
+                            "code": {
+                              "type": "string"
+                            },
+                            "message": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "message"
                           ]
                         },
                         "steps": {
@@ -30789,6 +30853,22 @@
                             }
                           }
                         },
+                        "certificateHeld": {
+                          "type": "object",
+                          "description": "Present when the course is complete but no certificate was issued: why (code certificate_policy: the author must change the badge, title or issuer; agent_attempt; not_passed; renew_checks) and what to tell the learner.",
+                          "properties": {
+                            "code": {
+                              "type": "string"
+                            },
+                            "message": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "message"
+                          ]
+                        },
                         "steps": {
                           "type": "array",
                           "items": {
@@ -35692,6 +35772,22 @@
                               "type": "boolean"
                             }
                           }
+                        },
+                        "certificateHeld": {
+                          "type": "object",
+                          "description": "Present when the course is complete but no certificate was issued: why (code certificate_policy: the author must change the badge, title or issuer; agent_attempt; not_passed; renew_checks) and what to tell the learner.",
+                          "properties": {
+                            "code": {
+                              "type": "string"
+                            },
+                            "message": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "message"
+                          ]
                         },
                         "steps": {
                           "type": "array",

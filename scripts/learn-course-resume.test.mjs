@@ -51,7 +51,7 @@ function store(rows = []) {
   return c
 }
 
-async function world() {
+async function world({ certificates: given = null } = {}) {
   let clock = Date.parse('2026-12-03T12:00:00Z')
   const now = () => clock
   const items = store(); const versions = store(); const events = store(); const secrets = store()
@@ -68,7 +68,7 @@ async function world() {
     },
   }
   const svc = createEnrollments({
-    enrollments, responses, items, versions, secrets, progress, attempts, certificates, grade: { read: readPlacements, quiz: gradeQuiz }, now,
+    enrollments, responses, items, versions, secrets, progress, attempts, certificates: given || certificates, grade: { read: readPlacements, quiz: gradeQuiz }, now,
     isReviewer: async () => false, appOrigin: () => 'https://app.test', compiledFallback: createCompiledFallback({ courses: [AI] }),
   })
   // what server/learn/meteor.js learn.claimGuest runs, in its order
@@ -449,6 +449,63 @@ test('merge: the certificate: a course finished as the guest earns the member th
   await w.claim('g7', 'eve')
   assert.equal((await w.progress.get(courseKey(ITEM), { userId: 'eve', guestId: null, key: 'user:eve' })).credentialId, 'cert-user:eve')
   assert.ok((await w.svc.state(person('eve'), { itemId: ITEM })).progress.complete)
+})
+
+test('a finished course whose certificate the rules hold: the learner reads why, on the last step and when it opens again', async () => {
+  const policy = { problems: [{ code: 'reserved_word', field: 'badgeName', message: 'Badge names may not say official.' }] }
+  const certificates = {
+    async certify() { return { refused: 'certificate_policy', message: `This course's certificate can't be issued until its author changes it: ${policy.problems[0].message}`, problems: policy.problems } },
+    async policyOf() { return policy },
+  }
+  const w = await world({ certificates })
+  const me = person('eve')
+  await w.svc.enroll(me, { itemId: ITEM })
+  for (const c of byKind('eraCheck')) await w.svc.respond(me, { itemId: ITEM, componentId: c.id, answer: { placements: rightPlacements(c.model, c.keys) } })
+  for (const step of AI.script.steps) {
+    await w.svc.step(me, { itemId: ITEM, stepId: step.id })
+    w.tick(21_000)
+  }
+  const last = await w.svc.step(me, { itemId: ITEM, stepId: AI.script.steps.at(-1).id, event: 'leave' })
+  assert.equal(last.progress.complete, true)
+  assert.equal(last.progress.credential, null)
+  assert.deepEqual(last.progress.certificateHeld, { code: 'certificate_policy', message: "This course's certificate can't be issued until its author changes it: Badge names may not say official." })
+  // reopened (learn.enrollment state): the same reason, read from the rules, not kept anywhere
+  const reopened = await w.svc.state(me, { itemId: ITEM })
+  assert.equal(reopened.progress.certificateHeld.code, 'certificate_policy')
+  assert.match(reopened.progress.certificateHeld.message, /Badge names may not say official\./)
+  // the author fixed it: nothing held any more
+  policy.problems = []
+  assert.equal((await w.svc.state(me, { itemId: ITEM })).progress.certificateHeld, undefined)
+  // the contract names it for agents (MCP, CLI and API read the same reason)
+  for (const id of ['learn.course', 'learn.courseStep']) {
+    const progressSchema = enrollActions.find((a) => a.id === id).output.properties.progress
+    assert.deepEqual(progressSchema.properties.certificateHeld.required, ['code', 'message'], id)
+  }
+})
+
+test('an author\'s published course is certified with its author as issuer; a built-in one as Slatebox\'s library course', async () => {
+  const drives = []
+  const certificates = { async certify({ drive }) { drives.push(drive); return { refused: 'not_passed', message: 'Pass every knowledge check first.' } } }
+  const finishAs = async (w, userId, change = async () => {}) => {
+    const me = person(userId)
+    await w.svc.enroll(me, { itemId: ITEM })
+    for (const c of byKind('eraCheck')) await w.svc.respond(me, { itemId: ITEM, componentId: c.id, answer: { placements: rightPlacements(c.model, c.keys) } })
+    await change()
+    for (const step of AI.script.steps) { await w.svc.step(me, { itemId: ITEM, stepId: step.id }); w.tick(21_000) }
+    return w.svc.step(me, { itemId: ITEM, stepId: AI.script.steps.at(-1).id, event: 'leave' })
+  }
+  const built = await world({ certificates })
+  await finishAs(built, 'eve')
+  assert.deepEqual(drives.at(-1).libraryCourse, { itemId: ITEM })
+  assert.equal(drives.at(-1).ownerId, undefined)
+  // the same course published by a person (origin user): their name issues it, through the badge and issuer rules
+  const authored = await world({ certificates })
+  // (the item turns into an author's after the answers: the stub pack's components are served for built-in items)
+  const last = await finishAs(authored, 'eve', () => authored.items.updateOne({ _id: ITEM }, { $set: { origin: 'user', authorId: 'ana', team: { orgId: 'org-ana' } } }))
+  assert.equal(drives.at(-1).libraryCourse, undefined, 'only a built-in course is Slatebox\'s')
+  assert.equal(drives.at(-1).ownerId, 'ana')
+  assert.equal(drives.at(-1).orgId, 'org-ana')
+  assert.deepEqual(last.progress.certificateHeld, { code: 'not_passed', message: 'Pass every knowledge check first.' })
 })
 
 test('merge: a guest certificate id in progress is kept when the account has none (progress store)', async () => {

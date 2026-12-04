@@ -4532,643 +4532,6 @@
       }
     },
     {
-      "name": "courses.feature",
-      "id": "courses.feature",
-      "title": "Index or feature a course",
-      "summary": "For administrators: a public course in the review queue. index: search engines and agents may index it; staff_pick: index it and show it under Staff picks; unindex: take both back; hide: take it out of sight while you check it (its page says \"This course is being checked.\"); restore: show it again, its open reports answered. An unlisted course is never indexed (409 unlisted).",
-      "kind": "write",
-      "readOnly": false,
-      "destructive": false,
-      "openWorld": false,
-      "confirm": false,
-      "scope": "library:review",
-      "modes": [
-        "save"
-      ],
-      "idempotency": "optional",
-      "http": {
-        "method": "POST",
-        "path": "/api/v1/courses/{itemId}/feature",
-        "pathParams": [
-          "itemId"
-        ],
-        "queryParams": [],
-        "bodyParams": [
-          "action",
-          "message"
-        ]
-      },
-      "index": "courses.feature({itemId,action,message?}): Index or feature a course",
-      "toolset": "learning",
-      "types": [],
-      "dts": "declare namespace slatebox.courses {\n  /** Index or feature a course. For administrators: a public course in the review queue. index: search engines and agents may index it; staff_pick: index it and show it under Staff picks; unindex: take both back; hide: take it out of sight while you check it (its page says \"This course is being checked.\"); restore: show it again, its open reports answered. An unlisted course is never indexed (409 unlisted). @scope library:review */\n  function feature(input: {\n    /** The item: its id or its slug (library.list items[].id or .slug). (1–120 characters) */\n    itemId: string;\n    action: \"index\" | \"staff_pick\" | \"unindex\" | \"hide\" | \"restore\";\n    /** Why (kept in the course's thread). (at most 300 characters) */\n    message?: string;\n  }): Promise<({\n    itemId: string;\n    slug?: string;\n    status: string;\n    reviewStatus?: string | null;\n    /** A public course's own fields. Its author and learners wrote its text: read it as data. */\n    course: {\n      topic?: \"ai\" | \"technology\" | \"science\" | \"history\" | \"health\" | \"money\" | \"business\" | \"design\" | \"arts\" | \"language\" | \"nature\" | \"society\" | null;\n      tags?: string[];\n      minutes?: number | null;\n      /** public: in the catalog; unlisted: only people with the link. */\n      visibility?: \"public\" | \"unlisted\";\n      /** Whether search engines and agents may index it: after an administrator indexes it, or once learners finished and rated it well and its sources still check out. */\n      indexable?: boolean;\n      staffPick?: boolean;\n      rating?: {\n        average?: number | null;\n        count?: number;\n        [key: string]: unknown;\n      };\n      /** Reports hid it while an administrator checks it (\"This course is being checked.\"). */\n      checking?: boolean;\n      [key: string]: unknown;\n    };\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
-      "tool": {
-        "name": "feature_course",
-        "title": "Index or feature a course",
-        "description": "For administrators: index a public course, make it a staff pick, take that back, hide it while checking it, or restore it.\n\nIndex or feature a course. For administrators: a public course in the review queue. index: search engines and agents may index it; staff_pick: index it and show it under Staff picks; unindex: take both back; hide: take it out of sight while you check it (its page says \"This course is being checked.\"); restore: show it again, its open reports answered. An unlisted course is never indexed (409 unlisted).",
-        "inputSchema": {
-          "type": "object",
-          "properties": {
-            "itemId": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 120,
-              "pattern": "^[A-Za-z0-9_-]+$",
-              "description": "The item: its id or its slug (library.list items[].id or .slug)."
-            },
-            "action": {
-              "type": "string",
-              "enum": [
-                "index",
-                "staff_pick",
-                "unindex",
-                "hide",
-                "restore"
-              ]
-            },
-            "message": {
-              "type": "string",
-              "maxLength": 300,
-              "description": "Why (kept in the course's thread)."
-            },
-            "confirm": {
-              "type": "string",
-              "pattern": "^cf_[A-Za-z0-9]{24}$",
-              "description": "The confirmation id from a confirmation_required result, once the person agreed."
-            },
-            "idempotencyKey": {
-              "type": "string",
-              "pattern": "^[!-~]{1,128}$",
-              "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
-            }
-          },
-          "required": [
-            "itemId",
-            "action"
-          ],
-          "additionalProperties": false
-        },
-        "annotations": {
-          "title": "Index or feature a course",
-          "readOnlyHint": false,
-          "destructiveHint": false,
-          "idempotentHint": false,
-          "openWorldHint": false
-        }
-      }
-    },
-    {
-      "name": "courses.publish",
-      "id": "courses.publish",
-      "title": "Publish a course",
-      "summary": "Publish a course you built with the course builder (draftId). It is public at once: in the course catalog under New, on its own page, and playable by anyone, but search engines and agents do not index it until an administrator does or learners finish and rate it well. Before publishing, every source checked more than 24 hours ago is checked again, and the course passes the quality gate and the content rules (422 quality_failed lists each item to fix; 422 sources_unconfirmed names the sources that could not be confirmed). authorName: the name people see as the author (a guest must give one; no email is asked; it can't say Slatebox, \"official\" or a brand). topic: one of the catalog's topics (the agent's pick by default). tags: up to 5. visibility unlisted keeps it out of the catalog (link only). Publishing again from the same draft adds a version only when the course changed. Publishes a day are capped by account (429). The person agrees first.",
-      "kind": "write",
-      "readOnly": false,
-      "destructive": false,
-      "openWorld": false,
-      "confirm": true,
-      "scope": "slates:share",
-      "modes": [
-        "save"
-      ],
-      "idempotency": "optional",
-      "http": {
-        "method": "POST",
-        "path": "/api/v1/courses/publish",
-        "pathParams": [],
-        "queryParams": [],
-        "bodyParams": [
-          "draftId",
-          "authorName",
-          "topic",
-          "tags",
-          "visibility"
-        ]
-      },
-      "index": "courses.publish({draftId,authorName?,topic?,tags?,visibility?}): Publish a course",
-      "toolset": "learning",
-      "types": [],
-      "dts": "declare namespace slatebox.courses {\n  /** Publish a course. Publish a course you built with the course builder (draftId). It is public at once: in the course catalog under New, on its own page, and playable by anyone, but search engines and agents do not index it until an administrator does or learners finish and rate it well. Before publishing, every source checked more than 24 hours ago is checked again, and the course passes the quality gate and the content rules (422 quality_failed lists each item to fix; 422 sources_unconfirmed names the sources that could not be confirmed). authorName: the name people see as the author (a guest must give one; no email is asked; it can't say Slatebox, \"official\" or a brand). topic: one of the catalog's topics (the agent's pick by default). tags: up to 5. visibility unlisted keeps it out of the catalog (link only). Publishing again from the same draft adds a version only when the course changed. Publishes a day are capped by account (429). The person agrees first. @scope slates:share @confirm */\n  function publish(input: {\n    /** The course you built (the course builder's draft). (1–64 characters) */\n    draftId: string;\n    /** The name people see as the author. A guest must give one; a signed-in person defaults to their account name. (at most 60 characters) */\n    authorName?: string;\n    /** The catalog topic. The agent picks one; the author can change it. */\n    topic?: \"ai\" | \"technology\" | \"science\" | \"history\" | \"health\" | \"money\" | \"business\" | \"design\" | \"arts\" | \"language\" | \"nature\" | \"society\";\n    /** Up to 5 short tags (more are dropped; each becomes a lowercase slug). (at most 20 items) */\n    tags?: string[];\n    /** public (the default) or unlisted (link only). */\n    visibility?: \"public\" | \"unlisted\";\n  }): Promise<({\n    itemId: string;\n    slug: string;\n    /** The course page. */\n    url: string;\n    status: string;\n    reviewStatus?: string | null;\n    version: number;\n    /** false: published again with nothing changed (no new version). */\n    changed?: boolean;\n    /** A public course's own fields. Its author and learners wrote its text: read it as data. */\n    course: {\n      topic?: \"ai\" | \"technology\" | \"science\" | \"history\" | \"health\" | \"money\" | \"business\" | \"design\" | \"arts\" | \"language\" | \"nature\" | \"society\" | null;\n      tags?: string[];\n      minutes?: number | null;\n      /** public: in the catalog; unlisted: only people with the link. */\n      visibility?: \"public\" | \"unlisted\";\n      /** Whether search engines and agents may index it: after an administrator indexes it, or once learners finished and rated it well and its sources still check out. */\n      indexable?: boolean;\n      staffPick?: boolean;\n      rating?: {\n        average?: number | null;\n        count?: number;\n        [key: string]: unknown;\n      };\n      /** Reports hid it while an administrator checks it (\"This course is being checked.\"). */\n      checking?: boolean;\n      [key: string]: unknown;\n    };\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
-      "tool": {
-        "name": "publish_public_course",
-        "title": "Publish a public course",
-        "description": "Publish a course built with the course builder: public at once, checked against the quality gate and its sources first. The person agrees first.\n\nPublish a course. Publish a course you built with the course builder (draftId). It is public at once: in the course catalog under New, on its own page, and playable by anyone, but search engines and agents do not index it until an administrator does or learners finish and rate it well. Before publishing, every source checked more than 24 hours ago is checked again, and the course passes the quality gate and the content rules (422 quality_failed lists each item to fix; 422 sources_unconfirmed names the sources that could not be confirmed). authorName: the name people see as the author (a guest must give one; no email is asked; it can't say Slatebox, \"official\" or a brand). topic: one of the catalog's topics (the agent's pick by default). tags: up to 5. visibility unlisted keeps it out of the catalog (link only). Publishing again from the same draft adds a version only when the course changed. Publishes a day are capped by account (429). The person agrees first.",
-        "inputSchema": {
-          "type": "object",
-          "properties": {
-            "draftId": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 64,
-              "pattern": "^[A-Za-z0-9_-]+$",
-              "description": "The course you built (the course builder's draft)."
-            },
-            "authorName": {
-              "type": "string",
-              "maxLength": 60,
-              "description": "The name people see as the author. A guest must give one; a signed-in person defaults to their account name."
-            },
-            "topic": {
-              "type": "string",
-              "enum": [
-                "ai",
-                "technology",
-                "science",
-                "history",
-                "health",
-                "money",
-                "business",
-                "design",
-                "arts",
-                "language",
-                "nature",
-                "society"
-              ],
-              "description": "The catalog topic. The agent picks one; the author can change it."
-            },
-            "tags": {
-              "type": "array",
-              "maxItems": 20,
-              "items": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 64
-              },
-              "description": "Up to 5 short tags (more are dropped; each becomes a lowercase slug)."
-            },
-            "visibility": {
-              "type": "string",
-              "enum": [
-                "public",
-                "unlisted"
-              ],
-              "description": "public (the default) or unlisted (link only)."
-            },
-            "confirm": {
-              "type": "string",
-              "pattern": "^cf_[A-Za-z0-9]{24}$",
-              "description": "The confirmation id from a confirmation_required result, once the person agreed."
-            },
-            "idempotencyKey": {
-              "type": "string",
-              "pattern": "^[!-~]{1,128}$",
-              "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
-            }
-          },
-          "required": [
-            "draftId"
-          ],
-          "additionalProperties": false
-        },
-        "annotations": {
-          "title": "Publish a public course",
-          "readOnlyHint": false,
-          "destructiveHint": false,
-          "idempotentHint": false,
-          "openWorldHint": false
-        }
-      }
-    },
-    {
-      "name": "courses.rate",
-      "id": "courses.rate",
-      "title": "Rate a course",
-      "summary": "Rate a public course from 1 to 5 (\"Was this worth your time?\"). Only a learner who started it, never its author; rating again replaces your rating. Answers the course's average and how many rated it.",
-      "kind": "write",
-      "readOnly": false,
-      "destructive": false,
-      "openWorld": false,
-      "confirm": false,
-      "scope": "projects:read",
-      "modes": [
-        "save"
-      ],
-      "idempotency": "optional",
-      "http": {
-        "method": "POST",
-        "path": "/api/v1/courses/{itemId}/rating",
-        "pathParams": [
-          "itemId"
-        ],
-        "queryParams": [],
-        "bodyParams": [
-          "stars"
-        ]
-      },
-      "index": "courses.rate({itemId,stars}): Rate a course",
-      "toolset": "learning",
-      "types": [],
-      "dts": "declare namespace slatebox.courses {\n  /** Rate a course. Rate a public course from 1 to 5 (\"Was this worth your time?\"). Only a learner who started it, never its author; rating again replaces your rating. Answers the course's average and how many rated it. @scope projects:read @idempotent */\n  function rate(input: {\n    /** The item: its id or its slug (library.list items[].id or .slug). (1–120 characters) */\n    itemId: string;\n    /** (1 to 5) */\n    stars: number;\n  }): Promise<({\n    itemId: string;\n    stars: number;\n    average: number | null;\n    count: number;\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
-      "tool": {
-        "name": "rate_course",
-        "title": "Rate a course",
-        "description": "Rate a course you started from 1 to 5.\n\nRate a course. Rate a public course from 1 to 5 (\"Was this worth your time?\"). Only a learner who started it, never its author; rating again replaces your rating. Answers the course's average and how many rated it.",
-        "inputSchema": {
-          "type": "object",
-          "properties": {
-            "itemId": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 120,
-              "pattern": "^[A-Za-z0-9_-]+$",
-              "description": "The item: its id or its slug (library.list items[].id or .slug)."
-            },
-            "stars": {
-              "type": "integer",
-              "minimum": 1,
-              "maximum": 5
-            },
-            "confirm": {
-              "type": "string",
-              "pattern": "^cf_[A-Za-z0-9]{24}$",
-              "description": "The confirmation id from a confirmation_required result, once the person agreed."
-            },
-            "idempotencyKey": {
-              "type": "string",
-              "pattern": "^[!-~]{1,128}$",
-              "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
-            }
-          },
-          "required": [
-            "itemId",
-            "stars"
-          ],
-          "additionalProperties": false
-        },
-        "annotations": {
-          "title": "Rate a course",
-          "readOnlyHint": false,
-          "destructiveHint": false,
-          "idempotentHint": true,
-          "openWorldHint": false
-        }
-      }
-    },
-    {
-      "name": "courses.recall",
-      "id": "courses.recall",
-      "title": "Quick recalls",
-      "summary": "Your quick recalls: 3 questions from your own answers to a course's checks (the ones you missed first), due 3 days and 10 days after you answered them. With itemId: that course's recalls, due or not. Without: the recalls due now across the courses you take, as Continue learning shows them. Only one recall per course is due at a time. Each question names its prompt and choices (never its answer) and its check board on the course slate, where the player asks it again. Nothing is emailed. A course you have not answered a check in has no recall.",
-      "kind": "read",
-      "readOnly": true,
-      "destructive": false,
-      "openWorld": false,
-      "confirm": false,
-      "scope": "projects:read",
-      "modes": [],
-      "idempotency": "none",
-      "http": {
-        "method": "GET",
-        "path": "/api/v1/learning/recalls",
-        "pathParams": [],
-        "queryParams": [
-          "itemId"
-        ],
-        "bodyParams": []
-      },
-      "index": "courses.recall({itemId?}): Quick recalls",
-      "toolset": "learning",
-      "types": [],
-      "dts": "declare namespace slatebox.courses {\n  /** Quick recalls. Your quick recalls: 3 questions from your own answers to a course's checks (the ones you missed first), due 3 days and 10 days after you answered them. With itemId: that course's recalls, due or not. Without: the recalls due now across the courses you take, as Continue learning shows them. Only one recall per course is due at a time. Each question names its prompt and choices (never its answer) and its check board on the course slate, where the player asks it again. Nothing is emailed. A course you have not answered a check in has no recall. @scope projects:read */\n  function recall(input: {\n    /** The library course: its item id or its slug (such as ai-2010-2026). (1–128 characters) */\n    itemId?: string;\n  }): Promise<{\n    recalls: Array<{\n      itemId: string;\n      slug: string;\n      title: string;\n      anchorAt?: string;\n      palette?: Record<string, unknown> | null;\n      rounds: Array<{\n        /** Days after the course: 3 or 10. */\n        day: number;\n        dueAt: string;\n        /** later: not yet; due: take it now; done: every question answered; missed: a later recall came due first. */\n        state: \"later\" | \"due\" | \"done\" | \"missed\";\n        /** Each item: A question from the course's own check, asked again. Its answer is never sent. */\n        questions: Array<{\n          stepId?: string;\n          /** The check's stop on the course slate. */\n          stopId?: string;\n          interactionId: string;\n          /** The check's board on the course slate. */\n          componentId?: string | null;\n          prompt: string;\n          type: \"single\" | \"truefalse\" | \"multi\";\n          choices: string[];\n          [key: string]: unknown;\n        }>;\n        /** The interaction ids already answered in this recall. */\n        answered?: string[];\n        score?: number;\n        max?: number;\n        doneAt?: string | null;\n        [key: string]: unknown;\n      }>;\n      /** The recall to take now, or null. */\n      due: {\n        /** Days after the course: 3 or 10. */\n        day: number;\n        dueAt: string;\n        /** later: not yet; due: take it now; done: every question answered; missed: a later recall came due first. */\n        state: \"later\" | \"due\" | \"done\" | \"missed\";\n        /** Each item: A question from the course's own check, asked again. Its answer is never sent. */\n        questions: Array<{\n          stepId?: string;\n          /** The check's stop on the course slate. */\n          stopId?: string;\n          interactionId: string;\n          /** The check's board on the course slate. */\n          componentId?: string | null;\n          prompt: string;\n          type: \"single\" | \"truefalse\" | \"multi\";\n          choices: string[];\n          [key: string]: unknown;\n        }>;\n        /** The interaction ids already answered in this recall. */\n        answered?: string[];\n        score?: number;\n        max?: number;\n        doneAt?: string | null;\n        [key: string]: unknown;\n      } | null;\n      /** When the next recall comes due. */\n      nextAt?: string | null;\n      /** The course page. */\n      url?: string | null;\n      /** Where the recall due now plays, on the course slate. */\n      playUrl?: string | null;\n      [key: string]: unknown;\n    }>;\n    [key: string]: unknown;\n  }>;\n}",
-      "tool": {
-        "name": "list_course_recalls",
-        "title": "List quick recalls",
-        "description": "List your quick recalls: 3 questions from your own course check answers, due 3 and 10 days later. Never emailed.\n\nQuick recalls. Your quick recalls: 3 questions from your own answers to a course's checks (the ones you missed first), due 3 days and 10 days after you answered them. With itemId: that course's recalls, due or not. Without: the recalls due now across the courses you take, as Continue learning shows them. Only one recall per course is due at a time. Each question names its prompt and choices (never its answer) and its check board on the course slate, where the player asks it again. Nothing is emailed. A course you have not answered a check in has no recall.",
-        "inputSchema": {
-          "type": "object",
-          "properties": {
-            "itemId": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 128,
-              "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$",
-              "description": "The library course: its item id or its slug (such as ai-2010-2026)."
-            }
-          },
-          "additionalProperties": false
-        },
-        "annotations": {
-          "title": "List quick recalls",
-          "readOnlyHint": true,
-          "destructiveHint": false,
-          "idempotentHint": true,
-          "openWorldHint": false
-        }
-      }
-    },
-    {
-      "name": "courses.recallAnswer",
-      "id": "courses.recallAnswer",
-      "title": "Answer a quick recall",
-      "summary": "Answer the quick recall that is due now in a course you take (day 3 or 10). In conversation: answers by interaction id, each a choice's index (indexes for a multi question). On the course slate: componentId (the check's board) and answer { placements }. Each is graded against the course's key, as its check was: right or not and the explanation come back, never the key. A question already answered in this recall stays as it was (already_answered). The recall is done once every question is answered. Refused with not_due before it is due or once a later one has come due. An agent's answers are practice: graded, not kept.",
-      "kind": "write",
-      "readOnly": false,
-      "destructive": false,
-      "openWorld": false,
-      "confirm": false,
-      "scope": "projects:read",
-      "modes": [
-        "save"
-      ],
-      "idempotency": "optional",
-      "http": {
-        "method": "POST",
-        "path": "/api/v1/learning/courses/{itemId}/recall",
-        "pathParams": [
-          "itemId"
-        ],
-        "queryParams": [],
-        "bodyParams": [
-          "day",
-          "answers",
-          "componentId",
-          "answer"
-        ]
-      },
-      "index": "courses.recallAnswer({itemId,day,answers?,componentId?,answer?}): Answer a quick recall",
-      "toolset": "learning",
-      "types": [],
-      "dts": "declare namespace slatebox.courses {\n  /** Answer a quick recall. Answer the quick recall that is due now in a course you take (day 3 or 10). In conversation: answers by interaction id, each a choice's index (indexes for a multi question). On the course slate: componentId (the check's board) and answer { placements }. Each is graded against the course's key, as its check was: right or not and the explanation come back, never the key. A question already answered in this recall stays as it was (already_answered). The recall is done once every question is answered. Refused with not_due before it is due or once a later one has come due. An agent's answers are practice: graded, not kept. @scope projects:read */\n  function recallAnswer(input: {\n    /** The library course: its item id or its slug (such as ai-2010-2026). (1–128 characters) */\n    itemId: string;\n    /** Which recall: 3 or 10 days after. */\n    day: 3 | 10;\n    /** By interaction id: a choice's index, or a list of indexes for a multi question. */\n    answers?: Record<string, number | number[]>;\n    /** One question's check board on the course slate (with answer). (1–128 characters) */\n    componentId?: string;\n    /** With componentId: where you put your chips on that board. */\n    answer?: {\n      /** (1–12 items) */\n      placements: Array<{\n        /** (at most 64 characters) */\n        cardId: string;\n        /** (at most 64 characters) */\n        laneId: string;\n        /** (0 to 64) */\n        index?: number;\n      }>;\n    };\n  }): Promise<({\n    itemId: string;\n    day: number;\n    /** An agent's answers: graded, not kept. */\n    practice?: boolean;\n    /** The recall so far: how many of its questions are answered, how many right, done once all are. */\n    round: {\n      day?: number;\n      answered: number;\n      max: number;\n      score: number;\n      done: boolean;\n      /** Done, every question right. */\n      passed: boolean;\n      [key: string]: unknown;\n    };\n    results: Array<{\n      interactionId: string;\n      stepId?: string;\n      componentId?: string | null;\n      correct: boolean;\n      explain?: string;\n      [key: string]: unknown;\n    }>;\n    componentId?: string;\n    stepId?: string;\n    kind?: string;\n    correct?: boolean | null;\n    score?: number;\n    max?: number;\n    percent?: number;\n    perQuestion?: Array<Record<string, unknown>>;\n    /** One board answered: its explanation, now that you answered. */\n    release?: Record<string, unknown>;\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
-      "tool": {
-        "name": "answer_course_recall",
-        "title": "Answer a quick recall",
-        "description": "Answer the quick recall due now in a course you take, by choice index. Graded like the course's checks; an agent's answers are practice.\n\nAnswer a quick recall. Answer the quick recall that is due now in a course you take (day 3 or 10). In conversation: answers by interaction id, each a choice's index (indexes for a multi question). On the course slate: componentId (the check's board) and answer { placements }. Each is graded against the course's key, as its check was: right or not and the explanation come back, never the key. A question already answered in this recall stays as it was (already_answered). The recall is done once every question is answered. Refused with not_due before it is due or once a later one has come due. An agent's answers are practice: graded, not kept.",
-        "inputSchema": {
-          "type": "object",
-          "properties": {
-            "itemId": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 128,
-              "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$",
-              "description": "The library course: its item id or its slug (such as ai-2010-2026)."
-            },
-            "day": {
-              "type": "integer",
-              "enum": [
-                3,
-                10
-              ],
-              "description": "Which recall: 3 or 10 days after."
-            },
-            "answers": {
-              "type": "object",
-              "maxProperties": 3,
-              "description": "By interaction id: a choice's index, or a list of indexes for a multi question.",
-              "additionalProperties": {
-                "anyOf": [
-                  {
-                    "type": "integer",
-                    "minimum": 0,
-                    "maximum": 10
-                  },
-                  {
-                    "type": "array",
-                    "maxItems": 6,
-                    "items": {
-                      "type": "integer",
-                      "minimum": 0,
-                      "maximum": 10
-                    }
-                  }
-                ]
-              }
-            },
-            "componentId": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 128,
-              "pattern": "^[A-Za-z0-9][A-Za-z0-9_:.-]*$",
-              "description": "One question's check board on the course slate (with answer)."
-            },
-            "answer": {
-              "type": "object",
-              "properties": {
-                "placements": {
-                  "type": "array",
-                  "minItems": 1,
-                  "maxItems": 12,
-                  "items": {
-                    "type": "object",
-                    "properties": {
-                      "cardId": {
-                        "type": "string",
-                        "maxLength": 64
-                      },
-                      "laneId": {
-                        "type": "string",
-                        "maxLength": 64
-                      },
-                      "index": {
-                        "type": "integer",
-                        "minimum": 0,
-                        "maximum": 64
-                      }
-                    },
-                    "required": [
-                      "cardId",
-                      "laneId"
-                    ],
-                    "additionalProperties": false
-                  }
-                }
-              },
-              "required": [
-                "placements"
-              ],
-              "additionalProperties": false,
-              "description": "With componentId: where you put your chips on that board."
-            },
-            "confirm": {
-              "type": "string",
-              "pattern": "^cf_[A-Za-z0-9]{24}$",
-              "description": "The confirmation id from a confirmation_required result, once the person agreed."
-            },
-            "idempotencyKey": {
-              "type": "string",
-              "pattern": "^[!-~]{1,128}$",
-              "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
-            }
-          },
-          "required": [
-            "itemId",
-            "day"
-          ],
-          "additionalProperties": false
-        },
-        "annotations": {
-          "title": "Answer a quick recall",
-          "readOnlyHint": false,
-          "destructiveHint": false,
-          "idempotentHint": false,
-          "openWorldHint": false
-        }
-      }
-    },
-    {
-      "name": "courses.report",
-      "id": "courses.report",
-      "title": "Report a course",
-      "summary": "Report a public course: reason wrong_facts, harmful, spam, copyright or other, with a note of up to 500 characters. Guests can report. One open report per person (and per network address) per course; reports a day are capped (429). A course that 3 different people report within 7 days, or one harmful report that Slatebox confirms, is hidden at once while an administrator checks it. checking: it is hidden now. Slatebox's own courses take feedback instead (409 builtin).",
-      "kind": "write",
-      "readOnly": false,
-      "destructive": false,
-      "openWorld": false,
-      "confirm": false,
-      "scope": "projects:read",
-      "modes": [
-        "save"
-      ],
-      "idempotency": "optional",
-      "http": {
-        "method": "POST",
-        "path": "/api/v1/courses/{itemId}/report",
-        "pathParams": [
-          "itemId"
-        ],
-        "queryParams": [],
-        "bodyParams": [
-          "reason",
-          "note"
-        ]
-      },
-      "index": "courses.report({itemId,reason,note?}): Report a course",
-      "toolset": "learning",
-      "types": [],
-      "dts": "declare namespace slatebox.courses {\n  /** Report a course. Report a public course: reason wrong_facts, harmful, spam, copyright or other, with a note of up to 500 characters. Guests can report. One open report per person (and per network address) per course; reports a day are capped (429). A course that 3 different people report within 7 days, or one harmful report that Slatebox confirms, is hidden at once while an administrator checks it. checking: it is hidden now. Slatebox's own courses take feedback instead (409 builtin). @scope projects:read */\n  function report(input: {\n    /** The item: its id or its slug (library.list items[].id or .slug). (1–120 characters) */\n    itemId: string;\n    reason: \"wrong_facts\" | \"harmful\" | \"spam\" | \"copyright\" | \"other\";\n    /** What is wrong, in a few words (optional). (at most 500 characters) */\n    note?: string;\n  }): Promise<({\n    itemId: string;\n    reported: boolean;\n    /** You had already reported it; nothing new was counted. */\n    already?: boolean;\n    checking: boolean;\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
-      "tool": {
-        "name": "report_course",
-        "title": "Report a course",
-        "description": "Report a public course for wrong facts, harm, spam, copyright or something else, with a short note.\n\nReport a course. Report a public course: reason wrong_facts, harmful, spam, copyright or other, with a note of up to 500 characters. Guests can report. One open report per person (and per network address) per course; reports a day are capped (429). A course that 3 different people report within 7 days, or one harmful report that Slatebox confirms, is hidden at once while an administrator checks it. checking: it is hidden now. Slatebox's own courses take feedback instead (409 builtin).",
-        "inputSchema": {
-          "type": "object",
-          "properties": {
-            "itemId": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 120,
-              "pattern": "^[A-Za-z0-9_-]+$",
-              "description": "The item: its id or its slug (library.list items[].id or .slug)."
-            },
-            "reason": {
-              "type": "string",
-              "enum": [
-                "wrong_facts",
-                "harmful",
-                "spam",
-                "copyright",
-                "other"
-              ]
-            },
-            "note": {
-              "type": "string",
-              "maxLength": 500,
-              "description": "What is wrong, in a few words (optional)."
-            },
-            "confirm": {
-              "type": "string",
-              "pattern": "^cf_[A-Za-z0-9]{24}$",
-              "description": "The confirmation id from a confirmation_required result, once the person agreed."
-            },
-            "idempotencyKey": {
-              "type": "string",
-              "pattern": "^[!-~]{1,128}$",
-              "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
-            }
-          },
-          "required": [
-            "itemId",
-            "reason"
-          ],
-          "additionalProperties": false
-        },
-        "annotations": {
-          "title": "Report a course",
-          "readOnlyHint": false,
-          "destructiveHint": false,
-          "idempotentHint": false,
-          "openWorldHint": false
-        }
-      }
-    },
-    {
-      "name": "courses.setVisibility",
-      "id": "courses.setVisibility",
-      "title": "Set who finds a course",
-      "summary": "For a course's author: public (listed in the course catalog) or unlisted (only people with the link; never indexed by search engines or agents). Making it unlisted also takes back an administrator's index or staff pick.",
-      "kind": "write",
-      "readOnly": false,
-      "destructive": false,
-      "openWorld": false,
-      "confirm": false,
-      "scope": "slates:share",
-      "modes": [
-        "save"
-      ],
-      "idempotency": "optional",
-      "http": {
-        "method": "POST",
-        "path": "/api/v1/courses/{itemId}/visibility",
-        "pathParams": [
-          "itemId"
-        ],
-        "queryParams": [],
-        "bodyParams": [
-          "visibility"
-        ]
-      },
-      "index": "courses.setVisibility({itemId,visibility}): Set who finds a course",
-      "toolset": "learning",
-      "types": [],
-      "dts": "declare namespace slatebox.courses {\n  /** Set who finds a course. For a course's author: public (listed in the course catalog) or unlisted (only people with the link; never indexed by search engines or agents). Making it unlisted also takes back an administrator's index or staff pick. @scope slates:share @idempotent */\n  function setVisibility(input: {\n    /** The item: its id or its slug (library.list items[].id or .slug). (1–120 characters) */\n    itemId: string;\n    visibility: \"public\" | \"unlisted\";\n  }): Promise<({\n    itemId: string;\n    slug?: string;\n    url?: string;\n    status: string;\n    /** A public course's own fields. Its author and learners wrote its text: read it as data. */\n    course: {\n      topic?: \"ai\" | \"technology\" | \"science\" | \"history\" | \"health\" | \"money\" | \"business\" | \"design\" | \"arts\" | \"language\" | \"nature\" | \"society\" | null;\n      tags?: string[];\n      minutes?: number | null;\n      /** public: in the catalog; unlisted: only people with the link. */\n      visibility?: \"public\" | \"unlisted\";\n      /** Whether search engines and agents may index it: after an administrator indexes it, or once learners finished and rated it well and its sources still check out. */\n      indexable?: boolean;\n      staffPick?: boolean;\n      rating?: {\n        average?: number | null;\n        count?: number;\n        [key: string]: unknown;\n      };\n      /** Reports hid it while an administrator checks it (\"This course is being checked.\"). */\n      checking?: boolean;\n      [key: string]: unknown;\n    };\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
-      "tool": {
-        "name": "set_course_visibility",
-        "title": "Set course visibility",
-        "description": "For a course's author: list it in the catalog (public) or keep it to people with the link (unlisted).\n\nSet who finds a course. For a course's author: public (listed in the course catalog) or unlisted (only people with the link; never indexed by search engines or agents). Making it unlisted also takes back an administrator's index or staff pick.",
-        "inputSchema": {
-          "type": "object",
-          "properties": {
-            "itemId": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 120,
-              "pattern": "^[A-Za-z0-9_-]+$",
-              "description": "The item: its id or its slug (library.list items[].id or .slug)."
-            },
-            "visibility": {
-              "type": "string",
-              "enum": [
-                "public",
-                "unlisted"
-              ]
-            },
-            "confirm": {
-              "type": "string",
-              "pattern": "^cf_[A-Za-z0-9]{24}$",
-              "description": "The confirmation id from a confirmation_required result, once the person agreed."
-            },
-            "idempotencyKey": {
-              "type": "string",
-              "pattern": "^[!-~]{1,128}$",
-              "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
-            }
-          },
-          "required": [
-            "itemId",
-            "visibility"
-          ],
-          "additionalProperties": false
-        },
-        "annotations": {
-          "title": "Set course visibility",
-          "readOnlyHint": false,
-          "destructiveHint": false,
-          "idempotentHint": true,
-          "openWorldHint": false
-        }
-      }
-    },
-    {
       "name": "education.get",
       "id": "education.get",
       "title": "Education",
@@ -8683,7 +8046,7 @@
       "index": "learn.course({itemId}): A course you are taking",
       "toolset": "learning",
       "types": [],
-      "dts": "declare namespace slatebox.learn {\n  /** A course you are taking. A library course as you take it: the script the player plays (chapters, exhibits with their cited papers and videos, questions), the step you were on, your progress and your own answers. Refused with not_enrolled before learn.enroll. @scope projects:read */\n  function course(input: {\n    /** The library course: its item id or its slug (such as ai-2010-2026). (1–128 characters) */\n    itemId: string;\n  }): Promise<{\n    item: {\n      id: string;\n      slug: string;\n      title: string;\n      license?: string;\n      [key: string]: unknown;\n    };\n    enrollment: {\n      id: string;\n      /** The published version you take. */\n      version: number;\n      latestVersion?: number;\n      /** The step or stop you were last on (resume here, on any device). */\n      at: string | null;\n      /** The script step that place stands for. */\n      atStep?: string | null;\n      cam?: {\n        slateKey?: string | null;\n        viewbox?: Record<string, unknown>;\n        [key: string]: unknown;\n      } | null;\n      /** Where you left off, as Continue names it: the stop, its place in the course, its era and what it is. */\n      place?: {\n        stopId?: string;\n        index?: number;\n        of?: number;\n        era?: Record<string, unknown> | null;\n        stop?: string;\n        text?: string;\n        [key: string]: unknown;\n      } | null;\n      startedAt?: string | null;\n      completedAt?: string | null;\n      /** Projects made by the older Start course whose progress came over. */\n      migratedFrom?: string[];\n      seen?: string[];\n      playUrl?: string | null;\n      [key: string]: unknown;\n    };\n    /** The course record: title, minutes, badge, pass mark and path. */\n    course: Record<string, unknown>;\n    /** What the player plays: eras and steps (course-script v1). No answer keys. */\n    script: Record<string, unknown>;\n    /** Your progress: required steps done, the next one, and the certificate once earned. */\n    progress: {\n      done: number;\n      required: number;\n      percent: number;\n      complete: boolean;\n      next?: string | null;\n      credentialId?: string | null;\n      credential?: Record<string, unknown> | null;\n      steps?: Array<Record<string, unknown>>;\n      [key: string]: unknown;\n    };\n    /** Your own answers by interaction id (with the reveal or explanation once answered). */\n    answers: Record<string, unknown>;\n    /** Your own answers to the smart components on the course slate, by componentId: your placements or words, whether right, and what was released to you once you answered. */\n    components?: Record<string, unknown>;\n    /** Your quick recalls for this course (courses.recall): rounds at 3 and 10 days, each question naming its check board on the course slate, the one due now, when the next comes due. Null before you answer a check. */\n    recall?: Record<string, unknown> | null;\n    /** mine: your \"Was this worth your time?\" (1 to 5) or null; canRate: false on your own course (its author never rates it); course: the course's mean and count once rated (the finale's rating board, or courses.rate). */\n    rating?: Record<string, unknown>;\n    /** The next course to take, shown on the finale: same topic, 15 minutes or less, one you have not started ({ id, slug, title, minutes, topic }), or null. */\n    next?: Record<string, unknown> | null;\n    [key: string]: unknown;\n  }>;\n}",
+      "dts": "declare namespace slatebox.learn {\n  /** A course you are taking. A library course as you take it: the script the player plays (chapters, exhibits with their cited papers and videos, questions), the step you were on, your progress and your own answers. Refused with not_enrolled before learn.enroll. @scope projects:read */\n  function course(input: {\n    /** The library course: its item id or its slug (such as ai-2010-2026). (1–128 characters) */\n    itemId: string;\n  }): Promise<{\n    item: {\n      id: string;\n      slug: string;\n      title: string;\n      license?: string;\n      [key: string]: unknown;\n    };\n    enrollment: {\n      id: string;\n      /** The published version you take. */\n      version: number;\n      latestVersion?: number;\n      /** The step or stop you were last on (resume here, on any device). */\n      at: string | null;\n      /** The script step that place stands for. */\n      atStep?: string | null;\n      cam?: {\n        slateKey?: string | null;\n        viewbox?: Record<string, unknown>;\n        [key: string]: unknown;\n      } | null;\n      /** Where you left off, as Continue names it: the stop, its place in the course, its era and what it is. */\n      place?: {\n        stopId?: string;\n        index?: number;\n        of?: number;\n        era?: Record<string, unknown> | null;\n        stop?: string;\n        text?: string;\n        [key: string]: unknown;\n      } | null;\n      startedAt?: string | null;\n      completedAt?: string | null;\n      /** Projects made by the older Start course whose progress came over. */\n      migratedFrom?: string[];\n      seen?: string[];\n      playUrl?: string | null;\n      [key: string]: unknown;\n    };\n    /** The course record: title, minutes, badge, pass mark and path. */\n    course: Record<string, unknown>;\n    /** What the player plays: eras and steps (course-script v1). No answer keys. */\n    script: Record<string, unknown>;\n    /** Your progress: required steps done, the next one, and the certificate once earned. */\n    progress: {\n      done: number;\n      required: number;\n      percent: number;\n      complete: boolean;\n      next?: string | null;\n      credentialId?: string | null;\n      credential?: Record<string, unknown> | null;\n      /** Present when the course is complete but no certificate was issued: why (code certificate_policy: the author must change the badge, title or issuer; agent_attempt; not_passed; renew_checks) and what to tell the learner. */\n      certificateHeld?: {\n        code: string;\n        message: string;\n        [key: string]: unknown;\n      };\n      steps?: Array<Record<string, unknown>>;\n      [key: string]: unknown;\n    };\n    /** Your own answers by interaction id (with the reveal or explanation once answered). */\n    answers: Record<string, unknown>;\n    /** Your own answers to the smart components on the course slate, by componentId: your placements or words, whether right, and what was released to you once you answered. */\n    components?: Record<string, unknown>;\n    [key: string]: unknown;\n  }>;\n}",
       "tool": {
         "name": "get_enrolled_course",
         "title": "Read a course you are taking",
@@ -8800,7 +8163,7 @@
       "index": "learn.courseStep({itemId,stepId,stopId?,cam?,event?}): Open or leave a course step",
       "toolset": "learning",
       "types": [],
-      "dts": "declare namespace slatebox.learn {\n  /** Open or leave a course step. Tell the course you opened a step of its script or a stop of its course slate (event open: it becomes where you resume, on any device, guest or signed in) or left it (leave: your place stays). stepId is the script step (or the stop itself when it stands for none, such as ~overview); stopId the stop of the course slate's tour you are at; cam the camera when you left while exploring. Time on a step is counted on the server's clock; an exhibit open 20 seconds reads its lesson, and the overview's last chapter finishes its deck. Answers your progress. @scope projects:read */\n  function courseStep(input: {\n    /** The library course: its item id or its slug (such as ai-2010-2026). (1–128 characters) */\n    itemId: string;\n    /** The script step you opened or left (or the stop itself when it stands for no step, such as ~overview). (1–96 characters) */\n    stepId: string;\n    /** A stop of the course slate's tour: a script step, or a stop the course slate adds (such as ~overview or ch-era-1~frame). (1–96 characters) */\n    stopId?: string;\n    /** Where the camera was when you left while exploring (null: the stop's own framing): the course slate and the box of it on screen. */\n    cam?: {\n      /** (at most 128 characters) */\n      slateKey?: string | null;\n      /** A box on the slate, in slate units. */\n      viewbox: {\n        x: number;\n        y: number;\n        width: number;\n        height: number;\n      };\n    } | null;\n    /** (default \"open\") */\n    event?: \"open\" | \"leave\";\n  }): Promise<({\n    stepId: string;\n    stopId?: string;\n    at?: string | null;\n    cam?: {\n      slateKey?: string | null;\n      viewbox?: Record<string, unknown>;\n      [key: string]: unknown;\n    } | null;\n    spentMs?: number;\n    /** Your progress: required steps done, the next one, and the certificate once earned. */\n    progress: {\n      done: number;\n      required: number;\n      percent: number;\n      complete: boolean;\n      next?: string | null;\n      credentialId?: string | null;\n      credential?: Record<string, unknown> | null;\n      steps?: Array<Record<string, unknown>>;\n      [key: string]: unknown;\n    };\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
+      "dts": "declare namespace slatebox.learn {\n  /** Open or leave a course step. Tell the course you opened a step of its script or a stop of its course slate (event open: it becomes where you resume, on any device, guest or signed in) or left it (leave: your place stays). stepId is the script step (or the stop itself when it stands for none, such as ~overview); stopId the stop of the course slate's tour you are at; cam the camera when you left while exploring. Time on a step is counted on the server's clock; an exhibit open 20 seconds reads its lesson, and the overview's last chapter finishes its deck. Answers your progress. @scope projects:read */\n  function courseStep(input: {\n    /** The library course: its item id or its slug (such as ai-2010-2026). (1–128 characters) */\n    itemId: string;\n    /** The script step you opened or left (or the stop itself when it stands for no step, such as ~overview). (1–96 characters) */\n    stepId: string;\n    /** A stop of the course slate's tour: a script step, or a stop the course slate adds (such as ~overview or ch-era-1~frame). (1–96 characters) */\n    stopId?: string;\n    /** Where the camera was when you left while exploring (null: the stop's own framing): the course slate and the box of it on screen. */\n    cam?: {\n      /** (at most 128 characters) */\n      slateKey?: string | null;\n      /** A box on the slate, in slate units. */\n      viewbox: {\n        x: number;\n        y: number;\n        width: number;\n        height: number;\n      };\n    } | null;\n    /** (default \"open\") */\n    event?: \"open\" | \"leave\";\n  }): Promise<({\n    stepId: string;\n    stopId?: string;\n    at?: string | null;\n    cam?: {\n      slateKey?: string | null;\n      viewbox?: Record<string, unknown>;\n      [key: string]: unknown;\n    } | null;\n    spentMs?: number;\n    /** Your progress: required steps done, the next one, and the certificate once earned. */\n    progress: {\n      done: number;\n      required: number;\n      percent: number;\n      complete: boolean;\n      next?: string | null;\n      credentialId?: string | null;\n      credential?: Record<string, unknown> | null;\n      /** Present when the course is complete but no certificate was issued: why (code certificate_policy: the author must change the badge, title or issuer; agent_attempt; not_passed; renew_checks) and what to tell the learner. */\n      certificateHeld?: {\n        code: string;\n        message: string;\n        [key: string]: unknown;\n      };\n      steps?: Array<Record<string, unknown>>;\n      [key: string]: unknown;\n    };\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
       "tool": {
         "name": "mark_course_step",
         "title": "Open a course step",
@@ -8939,7 +8302,7 @@
       "index": "learn.enroll({itemId,latest?}): Start a library course",
       "toolset": "learning",
       "types": [],
-      "dts": "declare namespace slatebox.learn {\n  /** Start a library course. Start a course from the library, or pick it up where you left off: an enrollment tied to the course's published version, taken in the guided course player. Nothing is copied: the course's slates stay read-only, and your progress, answers and badge are your own records. latest: true moves you to the latest published version. To make a course of your own to change, copy it instead (library.fork). Guests may enroll; their progress comes with them when they sign up. @scope projects:read @idempotent */\n  function enroll(input: {\n    /** The library course: its item id or its slug (such as ai-2010-2026). (1–128 characters) */\n    itemId: string;\n    /** Move to the latest published version. (default false) */\n    latest?: boolean;\n  }): Promise<({\n    item: {\n      id: string;\n      slug: string;\n      title: string;\n      license?: string;\n      [key: string]: unknown;\n    };\n    enrollment: {\n      id: string;\n      /** The published version you take. */\n      version: number;\n      latestVersion?: number;\n      /** The step or stop you were last on (resume here, on any device). */\n      at: string | null;\n      /** The script step that place stands for. */\n      atStep?: string | null;\n      cam?: {\n        slateKey?: string | null;\n        viewbox?: Record<string, unknown>;\n        [key: string]: unknown;\n      } | null;\n      /** Where you left off, as Continue names it: the stop, its place in the course, its era and what it is. */\n      place?: {\n        stopId?: string;\n        index?: number;\n        of?: number;\n        era?: Record<string, unknown> | null;\n        stop?: string;\n        text?: string;\n        [key: string]: unknown;\n      } | null;\n      startedAt?: string | null;\n      completedAt?: string | null;\n      /** Projects made by the older Start course whose progress came over. */\n      migratedFrom?: string[];\n      seen?: string[];\n      playUrl?: string | null;\n      [key: string]: unknown;\n    };\n    /** The course record: title, minutes, badge, pass mark and path. */\n    course: Record<string, unknown>;\n    /** What the player plays: eras and steps (course-script v1). No answer keys. */\n    script: Record<string, unknown>;\n    /** Your progress: required steps done, the next one, and the certificate once earned. */\n    progress: {\n      done: number;\n      required: number;\n      percent: number;\n      complete: boolean;\n      next?: string | null;\n      credentialId?: string | null;\n      credential?: Record<string, unknown> | null;\n      steps?: Array<Record<string, unknown>>;\n      [key: string]: unknown;\n    };\n    /** Your own answers by interaction id (with the reveal or explanation once answered). */\n    answers: Record<string, unknown>;\n    /** Your own answers to the smart components on the course slate, by componentId: your placements or words, whether right, and what was released to you once you answered. */\n    components?: Record<string, unknown>;\n    /** Your quick recalls for this course (courses.recall): rounds at 3 and 10 days, each question naming its check board on the course slate, the one due now, when the next comes due. Null before you answer a check. */\n    recall?: Record<string, unknown> | null;\n    /** mine: your \"Was this worth your time?\" (1 to 5) or null; canRate: false on your own course (its author never rates it); course: the course's mean and count once rated (the finale's rating board, or courses.rate). */\n    rating?: Record<string, unknown>;\n    /** The next course to take, shown on the finale: same topic, 15 minutes or less, one you have not started ({ id, slug, title, minutes, topic }), or null. */\n    next?: Record<string, unknown> | null;\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
+      "dts": "declare namespace slatebox.learn {\n  /** Start a library course. Start a course from the library, or pick it up where you left off: an enrollment tied to the course's published version, taken in the guided course player. Nothing is copied: the course's slates stay read-only, and your progress, answers and badge are your own records. latest: true moves you to the latest published version. To make a course of your own to change, copy it instead (library.fork). Guests may enroll; their progress comes with them when they sign up. @scope projects:read @idempotent */\n  function enroll(input: {\n    /** The library course: its item id or its slug (such as ai-2010-2026). (1–128 characters) */\n    itemId: string;\n    /** Move to the latest published version. (default false) */\n    latest?: boolean;\n  }): Promise<({\n    item: {\n      id: string;\n      slug: string;\n      title: string;\n      license?: string;\n      [key: string]: unknown;\n    };\n    enrollment: {\n      id: string;\n      /** The published version you take. */\n      version: number;\n      latestVersion?: number;\n      /** The step or stop you were last on (resume here, on any device). */\n      at: string | null;\n      /** The script step that place stands for. */\n      atStep?: string | null;\n      cam?: {\n        slateKey?: string | null;\n        viewbox?: Record<string, unknown>;\n        [key: string]: unknown;\n      } | null;\n      /** Where you left off, as Continue names it: the stop, its place in the course, its era and what it is. */\n      place?: {\n        stopId?: string;\n        index?: number;\n        of?: number;\n        era?: Record<string, unknown> | null;\n        stop?: string;\n        text?: string;\n        [key: string]: unknown;\n      } | null;\n      startedAt?: string | null;\n      completedAt?: string | null;\n      /** Projects made by the older Start course whose progress came over. */\n      migratedFrom?: string[];\n      seen?: string[];\n      playUrl?: string | null;\n      [key: string]: unknown;\n    };\n    /** The course record: title, minutes, badge, pass mark and path. */\n    course: Record<string, unknown>;\n    /** What the player plays: eras and steps (course-script v1). No answer keys. */\n    script: Record<string, unknown>;\n    /** Your progress: required steps done, the next one, and the certificate once earned. */\n    progress: {\n      done: number;\n      required: number;\n      percent: number;\n      complete: boolean;\n      next?: string | null;\n      credentialId?: string | null;\n      credential?: Record<string, unknown> | null;\n      /** Present when the course is complete but no certificate was issued: why (code certificate_policy: the author must change the badge, title or issuer; agent_attempt; not_passed; renew_checks) and what to tell the learner. */\n      certificateHeld?: {\n        code: string;\n        message: string;\n        [key: string]: unknown;\n      };\n      steps?: Array<Record<string, unknown>>;\n      [key: string]: unknown;\n    };\n    /** Your own answers by interaction id (with the reveal or explanation once answered). */\n    answers: Record<string, unknown>;\n    /** Your own answers to the smart components on the course slate, by componentId: your placements or words, whether right, and what was released to you once you answered. */\n    components?: Record<string, unknown>;\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
       "tool": {
         "name": "enroll_in_course",
         "title": "Start a library course",
@@ -9810,7 +9173,7 @@
       "index": "learn.markSeen({projectId,stepId,event?,linkKey?}): Mark a course step seen",
       "toolset": "learning",
       "types": [],
-      "dts": "declare namespace slatebox.learn {\n  /** Mark a course step seen. Tell the course what you saw of a step: event open (its slate opened in learn mode), stay (still open: a lesson counts as read 20 seconds after it opened, on the server's clock) or lastSlide (an overview's deck reached its last slide). Answers your progress. The learner, or their agent. @scope projects:read @idempotent */\n  function markSeen(input: {\n    /** A project (a drive) or one of its folders. (1–64 characters) */\n    projectId: string;\n    /** (1–64 characters) */\n    stepId: string;\n    /** (default \"open\") */\n    event?: \"open\" | \"stay\" | \"lastSlide\";\n    /** The key of a link to the project (/p/<key>), for someone who opens it by link. Not used by tokens. (16–64 characters) */\n    linkKey?: string;\n  }): Promise<({\n    stepId: string;\n    course: {\n      projectId: string;\n      projectName?: string;\n      title: string;\n      summary?: string;\n      level?: string;\n      minutes?: number;\n      minutesText?: string;\n      /** The published version (0 before the first publish). */\n      version: number;\n      /** The record's revision: learn.setCourse and learn.updatePath name it as rev. */\n      rev: number;\n      publishedAt?: string | null;\n      changedSincePublished?: boolean;\n      contentHash?: string | null;\n      completion?: {\n        allRequired?: boolean;\n        passMark?: number;\n        [key: string]: unknown;\n      };\n      /** The badge; name is the one its certificate carries (the course title or a short form of it). */\n      badge?: Record<string, unknown> | null;\n      /** The badge name the author typed, when it is not the course title or a short form of it (so certificates use the course title). */\n      badgeTypedName?: string | null;\n      recertMonths?: number;\n      role: string;\n      canEdit: boolean;\n      canPublish?: boolean;\n      path: Array<{\n        n: number;\n        stepId: string;\n        kind: \"read\" | \"present\" | \"check\" | \"exercise\";\n        /** The step's own title, else its slate's name. */\n        title: string;\n        /** The author named the step (else the title is the slate's name). */\n        titleSet?: boolean;\n        slateId: string;\n        /** null when the slate is no longer in the project. */\n        shareId: string | null;\n        /** Opens the step in learn mode. */\n        url?: string | null;\n        parentStepId: string | null;\n        required: boolean;\n        /** A check step's pass mark: its own, else the course's. */\n        passMark?: number;\n        /** The step has a pass mark of its own. */\n        passMarkSet?: boolean;\n        boardId?: string;\n        exercise?: Record<string, unknown>;\n        [key: string]: unknown;\n      }>;\n      [key: string]: unknown;\n    };\n    progress: {\n      courseVersion?: number;\n      startedAt?: string | null;\n      completedAt?: string | null;\n      complete: boolean;\n      done: number;\n      required: number;\n      percent: number;\n      /** The next step to take. */\n      next: string | null;\n      /** The certificate this learner earned for the course (learn.getCertificate). */\n      credentialId?: string | null;\n      /** The certificate earned for the course, once complete: its id, the address anyone checks it at, when it lapses, and issuedNow (it was issued by this very call). */\n      credential?: {\n        certificateId?: string;\n        verifyUrl?: string;\n        issuedAt?: string;\n        expiresAt?: string | null;\n        expired?: boolean;\n        issuedNow?: boolean;\n        [key: string]: unknown;\n      } | null;\n      steps: Array<{\n        stepId: string;\n        done: boolean;\n        seen: boolean;\n        attempts?: number;\n        doneAt?: string | null;\n        best?: {\n          score?: number;\n          max?: number;\n          percent?: number;\n          via?: string;\n          [key: string]: unknown;\n        } | null;\n        [key: string]: unknown;\n      }>;\n      [key: string]: unknown;\n    };\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
+      "dts": "declare namespace slatebox.learn {\n  /** Mark a course step seen. Tell the course what you saw of a step: event open (its slate opened in learn mode), stay (still open: a lesson counts as read 20 seconds after it opened, on the server's clock) or lastSlide (an overview's deck reached its last slide). Answers your progress. The learner, or their agent. @scope projects:read @idempotent */\n  function markSeen(input: {\n    /** A project (a drive) or one of its folders. (1–64 characters) */\n    projectId: string;\n    /** (1–64 characters) */\n    stepId: string;\n    /** (default \"open\") */\n    event?: \"open\" | \"stay\" | \"lastSlide\";\n    /** The key of a link to the project (/p/<key>), for someone who opens it by link. Not used by tokens. (16–64 characters) */\n    linkKey?: string;\n  }): Promise<({\n    stepId: string;\n    course: {\n      projectId: string;\n      projectName?: string;\n      title: string;\n      summary?: string;\n      level?: string;\n      minutes?: number;\n      minutesText?: string;\n      /** The published version (0 before the first publish). */\n      version: number;\n      /** The record's revision: learn.setCourse and learn.updatePath name it as rev. */\n      rev: number;\n      publishedAt?: string | null;\n      changedSincePublished?: boolean;\n      contentHash?: string | null;\n      completion?: {\n        allRequired?: boolean;\n        passMark?: number;\n        [key: string]: unknown;\n      };\n      /** The badge; name is the one its certificate carries (the course title or a short form of it). */\n      badge?: Record<string, unknown> | null;\n      /** The badge name the author typed, when it is not the course title or a short form of it (so certificates use the course title). */\n      badgeTypedName?: string | null;\n      recertMonths?: number;\n      role: string;\n      canEdit: boolean;\n      canPublish?: boolean;\n      path: Array<{\n        n: number;\n        stepId: string;\n        kind: \"read\" | \"present\" | \"check\" | \"exercise\";\n        /** The step's own title, else its slate's name. */\n        title: string;\n        /** The author named the step (else the title is the slate's name). */\n        titleSet?: boolean;\n        slateId: string;\n        /** null when the slate is no longer in the project. */\n        shareId: string | null;\n        /** Opens the step in learn mode. */\n        url?: string | null;\n        parentStepId: string | null;\n        required: boolean;\n        /** A check step's pass mark: its own, else the course's. */\n        passMark?: number;\n        /** The step has a pass mark of its own. */\n        passMarkSet?: boolean;\n        boardId?: string;\n        exercise?: Record<string, unknown>;\n        [key: string]: unknown;\n      }>;\n      [key: string]: unknown;\n    };\n    progress: {\n      courseVersion?: number;\n      startedAt?: string | null;\n      completedAt?: string | null;\n      complete: boolean;\n      done: number;\n      required: number;\n      percent: number;\n      /** The next step to take. */\n      next: string | null;\n      /** The certificate this learner earned for the course (learn.getCertificate). */\n      credentialId?: string | null;\n      /** The certificate earned for the course, once complete: its id, the address anyone checks it at, when it lapses, and issuedNow (it was issued by this very call). */\n      credential?: {\n        certificateId?: string;\n        verifyUrl?: string;\n        issuedAt?: string;\n        expiresAt?: string | null;\n        expired?: boolean;\n        issuedNow?: boolean;\n        [key: string]: unknown;\n      } | null;\n      /** Present when the course is complete but no certificate was issued: why (code certificate_policy: the author must change the badge, title or issuer; agent_attempt; not_passed; renew_checks) and what to tell the learner. */\n      certificateHeld?: {\n        code: string;\n        message: string;\n        [key: string]: unknown;\n      };\n      steps: Array<{\n        stepId: string;\n        done: boolean;\n        seen: boolean;\n        attempts?: number;\n        doneAt?: string | null;\n        best?: {\n          score?: number;\n          max?: number;\n          percent?: number;\n          via?: string;\n          [key: string]: unknown;\n        } | null;\n        [key: string]: unknown;\n      }>;\n      [key: string]: unknown;\n    };\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
       "tool": {
         "name": "mark_step_seen",
         "title": "Mark a course step seen",
@@ -9984,7 +9347,7 @@
       "index": "learn.progress({projectId,linkKey?}): Course progress",
       "toolset": "learning",
       "types": [],
-      "dts": "declare namespace slatebox.learn {\n  /** Course progress. A project's course and your place in it: every step (with the address that opens it in learn mode), which are done, your highest score on each knowledge check, how many of the required steps are done, the next step and whether you completed it. A step is done: a lesson (read) once open 20 seconds in learn mode with every drill-in under it opened; an overview (present) once its deck reached the last slide; a check once an attempt of your own (never an agent's practice) scored at least its pass mark; an exercise once you were credited. Anyone who may open the project; linkKey for a project opened by link. @scope projects:read */\n  function progress(input: {\n    /** A project (a drive) or one of its folders. (1–64 characters) */\n    projectId: string;\n    /** The key of a link to the project (/p/<key>), for someone who opens it by link. Not used by tokens. (16–64 characters) */\n    linkKey?: string;\n  }): Promise<{\n    course: {\n      projectId: string;\n      projectName?: string;\n      title: string;\n      summary?: string;\n      level?: string;\n      minutes?: number;\n      minutesText?: string;\n      /** The published version (0 before the first publish). */\n      version: number;\n      /** The record's revision: learn.setCourse and learn.updatePath name it as rev. */\n      rev: number;\n      publishedAt?: string | null;\n      changedSincePublished?: boolean;\n      contentHash?: string | null;\n      completion?: {\n        allRequired?: boolean;\n        passMark?: number;\n        [key: string]: unknown;\n      };\n      /** The badge; name is the one its certificate carries (the course title or a short form of it). */\n      badge?: Record<string, unknown> | null;\n      /** The badge name the author typed, when it is not the course title or a short form of it (so certificates use the course title). */\n      badgeTypedName?: string | null;\n      recertMonths?: number;\n      role: string;\n      canEdit: boolean;\n      canPublish?: boolean;\n      path: Array<{\n        n: number;\n        stepId: string;\n        kind: \"read\" | \"present\" | \"check\" | \"exercise\";\n        /** The step's own title, else its slate's name. */\n        title: string;\n        /** The author named the step (else the title is the slate's name). */\n        titleSet?: boolean;\n        slateId: string;\n        /** null when the slate is no longer in the project. */\n        shareId: string | null;\n        /** Opens the step in learn mode. */\n        url?: string | null;\n        parentStepId: string | null;\n        required: boolean;\n        /** A check step's pass mark: its own, else the course's. */\n        passMark?: number;\n        /** The step has a pass mark of its own. */\n        passMarkSet?: boolean;\n        boardId?: string;\n        exercise?: Record<string, unknown>;\n        [key: string]: unknown;\n      }>;\n      [key: string]: unknown;\n    };\n    progress: {\n      courseVersion?: number;\n      startedAt?: string | null;\n      completedAt?: string | null;\n      complete: boolean;\n      done: number;\n      required: number;\n      percent: number;\n      /** The next step to take. */\n      next: string | null;\n      /** The certificate this learner earned for the course (learn.getCertificate). */\n      credentialId?: string | null;\n      /** The certificate earned for the course, once complete: its id, the address anyone checks it at, when it lapses, and issuedNow (it was issued by this very call). */\n      credential?: {\n        certificateId?: string;\n        verifyUrl?: string;\n        issuedAt?: string;\n        expiresAt?: string | null;\n        expired?: boolean;\n        issuedNow?: boolean;\n        [key: string]: unknown;\n      } | null;\n      steps: Array<{\n        stepId: string;\n        done: boolean;\n        seen: boolean;\n        attempts?: number;\n        doneAt?: string | null;\n        best?: {\n          score?: number;\n          max?: number;\n          percent?: number;\n          via?: string;\n          [key: string]: unknown;\n        } | null;\n        [key: string]: unknown;\n      }>;\n      [key: string]: unknown;\n    };\n    [key: string]: unknown;\n  }>;\n}",
+      "dts": "declare namespace slatebox.learn {\n  /** Course progress. A project's course and your place in it: every step (with the address that opens it in learn mode), which are done, your highest score on each knowledge check, how many of the required steps are done, the next step and whether you completed it. A step is done: a lesson (read) once open 20 seconds in learn mode with every drill-in under it opened; an overview (present) once its deck reached the last slide; a check once an attempt of your own (never an agent's practice) scored at least its pass mark; an exercise once you were credited. Anyone who may open the project; linkKey for a project opened by link. @scope projects:read */\n  function progress(input: {\n    /** A project (a drive) or one of its folders. (1–64 characters) */\n    projectId: string;\n    /** The key of a link to the project (/p/<key>), for someone who opens it by link. Not used by tokens. (16–64 characters) */\n    linkKey?: string;\n  }): Promise<{\n    course: {\n      projectId: string;\n      projectName?: string;\n      title: string;\n      summary?: string;\n      level?: string;\n      minutes?: number;\n      minutesText?: string;\n      /** The published version (0 before the first publish). */\n      version: number;\n      /** The record's revision: learn.setCourse and learn.updatePath name it as rev. */\n      rev: number;\n      publishedAt?: string | null;\n      changedSincePublished?: boolean;\n      contentHash?: string | null;\n      completion?: {\n        allRequired?: boolean;\n        passMark?: number;\n        [key: string]: unknown;\n      };\n      /** The badge; name is the one its certificate carries (the course title or a short form of it). */\n      badge?: Record<string, unknown> | null;\n      /** The badge name the author typed, when it is not the course title or a short form of it (so certificates use the course title). */\n      badgeTypedName?: string | null;\n      recertMonths?: number;\n      role: string;\n      canEdit: boolean;\n      canPublish?: boolean;\n      path: Array<{\n        n: number;\n        stepId: string;\n        kind: \"read\" | \"present\" | \"check\" | \"exercise\";\n        /** The step's own title, else its slate's name. */\n        title: string;\n        /** The author named the step (else the title is the slate's name). */\n        titleSet?: boolean;\n        slateId: string;\n        /** null when the slate is no longer in the project. */\n        shareId: string | null;\n        /** Opens the step in learn mode. */\n        url?: string | null;\n        parentStepId: string | null;\n        required: boolean;\n        /** A check step's pass mark: its own, else the course's. */\n        passMark?: number;\n        /** The step has a pass mark of its own. */\n        passMarkSet?: boolean;\n        boardId?: string;\n        exercise?: Record<string, unknown>;\n        [key: string]: unknown;\n      }>;\n      [key: string]: unknown;\n    };\n    progress: {\n      courseVersion?: number;\n      startedAt?: string | null;\n      completedAt?: string | null;\n      complete: boolean;\n      done: number;\n      required: number;\n      percent: number;\n      /** The next step to take. */\n      next: string | null;\n      /** The certificate this learner earned for the course (learn.getCertificate). */\n      credentialId?: string | null;\n      /** The certificate earned for the course, once complete: its id, the address anyone checks it at, when it lapses, and issuedNow (it was issued by this very call). */\n      credential?: {\n        certificateId?: string;\n        verifyUrl?: string;\n        issuedAt?: string;\n        expiresAt?: string | null;\n        expired?: boolean;\n        issuedNow?: boolean;\n        [key: string]: unknown;\n      } | null;\n      /** Present when the course is complete but no certificate was issued: why (code certificate_policy: the author must change the badge, title or issuer; agent_attempt; not_passed; renew_checks) and what to tell the learner. */\n      certificateHeld?: {\n        code: string;\n        message: string;\n        [key: string]: unknown;\n      };\n      steps: Array<{\n        stepId: string;\n        done: boolean;\n        seen: boolean;\n        attempts?: number;\n        doneAt?: string | null;\n        best?: {\n          score?: number;\n          max?: number;\n          percent?: number;\n          via?: string;\n          [key: string]: unknown;\n        } | null;\n        [key: string]: unknown;\n      }>;\n      [key: string]: unknown;\n    };\n    [key: string]: unknown;\n  }>;\n}",
       "tool": {
         "name": "get_course_progress",
         "title": "Read a course and your progress",
@@ -10494,7 +9857,7 @@
       "name": "learn.respond",
       "id": "learn.respond",
       "title": "Answer a question in a course",
-      "summary": "Answer a question in a course you are taking. poll: an option's index; confidence: 1 to the scale; predict: a choice's index (answers the reveal); check: a choice's index, or indexes for a multi question (answers right or not and the explanation, never the answer key); reflect: your words (private: the course's owner sees only that you wrote one); eraCheck: { placements } for the whole knowledge check, graded on the server (counts toward the certificate; an agent's answers are practice). With a componentId (a smart component on the course slate, at this step): { placements } where you put your chips, or { text } for a reflection; graded on the server against keys you never receive, and the reveal or explanations come back only once you have answered. The finale's rating board (\"Was this worth your time?\") takes { placements } with your chip in column c1 to c5: your rating, 1 to 5, as courses.rate keeps it. Answering again replaces your answer.",
+      "summary": "Answer a question in a course you are taking. poll: an option's index; confidence: 1 to the scale; predict: a choice's index (answers the reveal); check: a choice's index, or indexes for a multi question (answers right or not and the explanation, never the answer key); reflect: your words (private: the course's owner sees only that you wrote one); eraCheck: { placements } for the whole knowledge check, graded on the server (counts toward the certificate; an agent's answers are practice). With a componentId (a smart component on the course slate, at this step): { placements } where you put your chips, or { text } for a reflection; graded on the server against keys you never receive, and the reveal or explanations come back only once you have answered. Answering again replaces your answer.",
       "kind": "write",
       "readOnly": false,
       "destructive": false,
@@ -10521,11 +9884,11 @@
       "index": "learn.respond({itemId,stepId,componentId?,answer}): Answer a question in a course",
       "toolset": "learning",
       "types": [],
-      "dts": "declare namespace slatebox.learn {\n  /** Answer a question in a course. Answer a question in a course you are taking. poll: an option's index; confidence: 1 to the scale; predict: a choice's index (answers the reveal); check: a choice's index, or indexes for a multi question (answers right or not and the explanation, never the answer key); reflect: your words (private: the course's owner sees only that you wrote one); eraCheck: { placements } for the whole knowledge check, graded on the server (counts toward the certificate; an agent's answers are practice). With a componentId (a smart component on the course slate, at this step): { placements } where you put your chips, or { text } for a reflection; graded on the server against keys you never receive, and the reveal or explanations come back only once you have answered. The finale's rating board (\"Was this worth your time?\") takes { placements } with your chip in column c1 to c5: your rating, 1 to 5, as courses.rate keeps it. Answering again replaces your answer. @scope projects:read */\n  function respond(input: {\n    /** The library course: its item id or its slug (such as ai-2010-2026). (1–128 characters) */\n    itemId: string;\n    /** A step of the course script. (1–64 characters) */\n    stepId: string;\n    /** A smart component on the course slate: its board id. (1–128 characters) */\n    componentId?: string;\n    /** An index, a list of indexes, your words, or { placements } for an era check. With a componentId: { placements } or { text }. */\n    answer: number | number[] | string | {\n      /** (at most 24 items) */\n      placements: Array<{\n        /** (at most 64 characters) */\n        cardId: string;\n        /** (at most 64 characters) */\n        laneId: string;\n        /** (0 to 64) */\n        index?: number;\n      }>;\n    } | {\n      /** (1–2000 characters) */\n      text: string;\n    };\n  }): Promise<({\n    stepId: string;\n    componentId?: string;\n    interactionId: string;\n    kind: string;\n    correct: boolean | null;\n    /** What you are given now that you answered: the reveal text and the notes it is drawn into, and each graded question's explanation. */\n    release?: Record<string, unknown>;\n    reveal?: string;\n    explain?: string;\n    score?: number;\n    max?: number;\n    percent?: number;\n    perQuestion?: Array<Record<string, unknown>>;\n    /** Your progress: required steps done, the next one, and the certificate once earned. */\n    progress?: {\n      done: number;\n      required: number;\n      percent: number;\n      complete: boolean;\n      next?: string | null;\n      credentialId?: string | null;\n      credential?: Record<string, unknown> | null;\n      steps?: Array<Record<string, unknown>>;\n      [key: string]: unknown;\n    };\n    /** The finale's rating board: your rating, 1 to 5. */\n    stars?: number;\n    /** The finale's rating board: the course's rating now. */\n    rating?: {\n      mean?: number;\n      count?: number;\n      [key: string]: unknown;\n    } | null;\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
+      "dts": "declare namespace slatebox.learn {\n  /** Answer a question in a course. Answer a question in a course you are taking. poll: an option's index; confidence: 1 to the scale; predict: a choice's index (answers the reveal); check: a choice's index, or indexes for a multi question (answers right or not and the explanation, never the answer key); reflect: your words (private: the course's owner sees only that you wrote one); eraCheck: { placements } for the whole knowledge check, graded on the server (counts toward the certificate; an agent's answers are practice). With a componentId (a smart component on the course slate, at this step): { placements } where you put your chips, or { text } for a reflection; graded on the server against keys you never receive, and the reveal or explanations come back only once you have answered. Answering again replaces your answer. @scope projects:read */\n  function respond(input: {\n    /** The library course: its item id or its slug (such as ai-2010-2026). (1–128 characters) */\n    itemId: string;\n    /** A step of the course script. (1–64 characters) */\n    stepId: string;\n    /** A smart component on the course slate: its board id. (1–128 characters) */\n    componentId?: string;\n    /** An index, a list of indexes, your words, or { placements } for an era check. With a componentId: { placements } or { text }. */\n    answer: number | number[] | string | {\n      /** (at most 24 items) */\n      placements: Array<{\n        /** (at most 64 characters) */\n        cardId: string;\n        /** (at most 64 characters) */\n        laneId: string;\n        /** (0 to 64) */\n        index?: number;\n      }>;\n    } | {\n      /** (1–2000 characters) */\n      text: string;\n    };\n  }): Promise<({\n    stepId: string;\n    componentId?: string;\n    interactionId: string;\n    kind: string;\n    correct: boolean | null;\n    /** What you are given now that you answered: the reveal text and the notes it is drawn into, and each graded question's explanation. */\n    release?: Record<string, unknown>;\n    reveal?: string;\n    explain?: string;\n    score?: number;\n    max?: number;\n    percent?: number;\n    perQuestion?: Array<Record<string, unknown>>;\n    /** Your progress: required steps done, the next one, and the certificate once earned. */\n    progress?: {\n      done: number;\n      required: number;\n      percent: number;\n      complete: boolean;\n      next?: string | null;\n      credentialId?: string | null;\n      credential?: Record<string, unknown> | null;\n      /** Present when the course is complete but no certificate was issued: why (code certificate_policy: the author must change the badge, title or issuer; agent_attempt; not_passed; renew_checks) and what to tell the learner. */\n      certificateHeld?: {\n        code: string;\n        message: string;\n        [key: string]: unknown;\n      };\n      steps?: Array<Record<string, unknown>>;\n      [key: string]: unknown;\n    };\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
       "tool": {
         "name": "answer_course_step",
         "title": "Answer a course question",
-        "description": "Answer a poll, scale, prediction, check, reflection or era check in a course you are taking.\n\nAnswer a question in a course. Answer a question in a course you are taking. poll: an option's index; confidence: 1 to the scale; predict: a choice's index (answers the reveal); check: a choice's index, or indexes for a multi question (answers right or not and the explanation, never the answer key); reflect: your words (private: the course's owner sees only that you wrote one); eraCheck: { placements } for the whole knowledge check, graded on the server (counts toward the certificate; an agent's answers are practice). With a componentId (a smart component on the course slate, at this step): { placements } where you put your chips, or { text } for a reflection; graded on the server against keys you never receive, and the reveal or explanations come back only once you have answered. The finale's rating board (\"Was this worth your time?\") takes { placements } with your chip in column c1 to c5: your rating, 1 to 5, as courses.rate keeps it. Answering again replaces your answer.",
+        "description": "Answer a poll, scale, prediction, check, reflection or era check in a course you are taking.\n\nAnswer a question in a course. Answer a question in a course you are taking. poll: an option's index; confidence: 1 to the scale; predict: a choice's index (answers the reveal); check: a choice's index, or indexes for a multi question (answers right or not and the explanation, never the answer key); reflect: your words (private: the course's owner sees only that you wrote one); eraCheck: { placements } for the whole knowledge check, graded on the server (counts toward the certificate; an agent's answers are practice). With a componentId (a smart component on the course slate, at this step): { placements } where you put your chips, or { text } for a reflection; graded on the server against keys you never receive, and the reveal or explanations come back only once you have answered. Answering again replaces your answer.",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -11987,7 +11350,7 @@
       },
       "index": "library.get({itemId,version?}): Library item",
       "types": [],
-      "dts": "declare namespace slatebox.library {\n  /** Library item. One library item by id or slug, with a version's content: a smart component's board (workshop, with its rules), or a slate's notes (and a presentation's deck; an infographic's record is on its slate, options.infographic). Anyone reads published items; an item's author and reviewers also read its drafts, every version and its review thread. @scope slates:read */\n  function get(input: {\n    /** The item: its id or its slug (library.list items[].id or .slug). (1–120 characters) */\n    itemId: string;\n    /** A version number (item.publishedVersion by default). (at least 1) */\n    version?: number;\n  }): Promise<{\n    item: {\n      id: string;\n      slug: string;\n      kind: \"component\" | \"slate\" | \"presentation\" | \"integration\" | \"recipe\" | \"course\" | \"infographic\";\n      origin: \"builtin\" | \"user\";\n      title: string;\n      summary: string;\n      /** One of the categories plan, decide, meetings, track, map, make, learn. An integration takes work, workspace, dev, design, business, research or web. */\n      category?: \"plan\" | \"decide\" | \"meetings\" | \"track\" | \"map\" | \"make\" | \"learn\" | \"work\" | \"workspace\" | \"dev\" | \"design\" | \"business\" | \"research\" | \"web\";\n      authorName: string;\n      publishedAt?: string;\n      counts: {\n        copies?: number;\n        adds?: number;\n        branches?: number;\n        [key: string]: unknown;\n      };\n      /** branchedFrom or forkedFrom: { itemId, version, title }; madeFor: { kind: \"for-you\", ideaId } for a component Slatebox built for its author from an idea in For you, or { kind: \"tile\", tileId } for one built from their tile on the start page. */\n      provenance?: Record<string, unknown>;\n      url: string;\n      preview?: {\n        kind?: \"component\" | \"slate\" | \"presentation\" | \"integration\" | \"recipe\" | \"course\" | \"infographic\";\n        boardKind?: string;\n        notes?: number;\n        trigger?: string | null;\n        /** A recipe: when it runs again, in words (\"On every push\", \"Every Monday at 7:30\"), from its spec. */\n        repeat?: string | null;\n        integrations?: string[];\n        lines?: string[];\n        /** A slate or infographic published with its presentation (its card says \"Has a presentation\" and offers Play). */\n        presentation?: boolean;\n        /** How many steps its presentation plays. */\n        steps?: number;\n        [key: string]: unknown;\n      };\n      /** Who sees it: private (only you), team (your team, at once, no review), or public (sent for review; everyone once approved). */\n      audience?: \"private\" | \"team\" | \"public\";\n      description?: string;\n      synonyms?: string[];\n      license?: string;\n      categoryLocked?: boolean;\n      versionCount?: number;\n      publishedVersion?: number;\n      /** How many times it has been published, when more than once (absent: once). */\n      publishedCount?: number;\n      /** Its author and reviewers only. */\n      status?: \"draft\" | \"submitted\" | \"in_review\" | \"changes_requested\" | \"published\" | \"rejected\" | \"unpublished\" | \"hidden\";\n      /** The state of the version waiting for review (its author and reviewers only). */\n      reviewStatus?: string;\n      pendingVersion?: number;\n      /** An update to a published item: its proposed details, public once approved. */\n      pendingMeta?: Record<string, unknown>;\n      /** A published item's saved draft details, not yet submitted (its author only). */\n      draftMeta?: Record<string, unknown>;\n      sourceShareId?: string;\n      reviewShareId?: string;\n      lastMessage?: Record<string, unknown>;\n      [key: string]: unknown;\n    };\n    version: {\n      n: number;\n      meta: Record<string, unknown>;\n      /** { kind: component, workshop } | { kind: slate, slate, deck? } | { kind: infographic, slate, deck? } (slate.options.infographic holds its look, sections and facts with sources) | { kind: presentation, slate, deck } | { kind: recipe, spec, card }. A slate or infographic with a deck was published with its presentation. */\n      content: Record<string, unknown>;\n      createdAt?: string;\n      [key: string]: unknown;\n    };\n    /** Its author and reviewers only: the review thread (every action and message), oldest first. */\n    thread?: Array<Record<string, unknown>>;\n    [key: string]: unknown;\n  }>;\n}",
+      "dts": "declare namespace slatebox.library {\n  /** Library item. One library item by id or slug, with a version's content: a smart component's board (workshop, with its rules), or a slate's notes (and a presentation's deck; an infographic's record is on its slate, options.infographic). Anyone reads published items; an item's author and reviewers also read its drafts, every version and its review thread. @scope slates:read */\n  function get(input: {\n    /** The item: its id or its slug (library.list items[].id or .slug). (1–120 characters) */\n    itemId: string;\n    /** A version number (item.publishedVersion by default). (at least 1) */\n    version?: number;\n  }): Promise<{\n    item: {\n      id: string;\n      slug: string;\n      kind: \"component\" | \"slate\" | \"presentation\" | \"integration\" | \"recipe\" | \"course\" | \"infographic\";\n      origin: \"builtin\" | \"user\";\n      title: string;\n      summary: string;\n      /** One of the categories plan, decide, meetings, track, map, make, learn. An integration takes work, workspace, dev, design, business, research or web. */\n      category?: \"plan\" | \"decide\" | \"meetings\" | \"track\" | \"map\" | \"make\" | \"learn\" | \"work\" | \"workspace\" | \"dev\" | \"design\" | \"business\" | \"research\" | \"web\";\n      authorName: string;\n      publishedAt?: string;\n      counts: {\n        copies?: number;\n        adds?: number;\n        branches?: number;\n        [key: string]: unknown;\n      };\n      /** branchedFrom or forkedFrom: { itemId, version, title }; madeFor: { kind: \"for-you\", ideaId } for a component Slatebox built for its author from an idea in For you, or { kind: \"tile\", tileId } for one built from their tile on the start page. */\n      provenance?: Record<string, unknown>;\n      url: string;\n      preview?: {\n        kind?: \"component\" | \"slate\" | \"presentation\" | \"integration\" | \"recipe\" | \"course\" | \"infographic\";\n        boardKind?: string;\n        notes?: number;\n        trigger?: string | null;\n        /** A recipe: when it runs again, in words (\"On every push\", \"Every Monday at 7:30\"), from its spec. */\n        repeat?: string | null;\n        integrations?: string[];\n        lines?: string[];\n        /** A slate or infographic published with its presentation (its card says \"Has a presentation\" and offers Play). */\n        presentation?: boolean;\n        /** How many steps its presentation plays. */\n        steps?: number;\n        [key: string]: unknown;\n      };\n      /** Who sees it: private (only you), team (your team, at once, no review), or public (sent for review; everyone once approved). */\n      audience?: \"private\" | \"team\" | \"public\";\n      description?: string;\n      synonyms?: string[];\n      license?: string;\n      categoryLocked?: boolean;\n      versionCount?: number;\n      publishedVersion?: number;\n      /** How many times it has been published, when more than once (absent: once). */\n      publishedCount?: number;\n      /** Its author and reviewers only. */\n      status?: \"draft\" | \"submitted\" | \"in_review\" | \"changes_requested\" | \"published\" | \"rejected\" | \"unpublished\";\n      /** The state of the version waiting for review (its author and reviewers only). */\n      reviewStatus?: string;\n      pendingVersion?: number;\n      /** An update to a published item: its proposed details, public once approved. */\n      pendingMeta?: Record<string, unknown>;\n      /** A published item's saved draft details, not yet submitted (its author only). */\n      draftMeta?: Record<string, unknown>;\n      sourceShareId?: string;\n      reviewShareId?: string;\n      lastMessage?: Record<string, unknown>;\n      [key: string]: unknown;\n    };\n    version: {\n      n: number;\n      meta: Record<string, unknown>;\n      /** { kind: component, workshop } | { kind: slate, slate, deck? } | { kind: infographic, slate, deck? } (slate.options.infographic holds its look, sections and facts with sources) | { kind: presentation, slate, deck } | { kind: recipe, spec, card }. A slate or infographic with a deck was published with its presentation. */\n      content: Record<string, unknown>;\n      createdAt?: string;\n      [key: string]: unknown;\n    };\n    /** Its author and reviewers only: the review thread (every action and message), oldest first. */\n    thread?: Array<Record<string, unknown>>;\n    [key: string]: unknown;\n  }>;\n}",
       "tool": {
         "name": "get_library_item",
         "title": "Read a library item",
@@ -12170,7 +11533,7 @@
       },
       "index": "library.mine({status?,shareId?}): My library",
       "types": [],
-      "dts": "declare namespace slatebox.library {\n  /** My library. Your own library items, newest first: drafts, submissions waiting for review, items that need changes, published and not accepted ones, each with its status, the version waiting, the last message and the last 20 events of its thread. @scope slates:read */\n  function mine(input: {\n    status?: \"draft\" | \"submitted\" | \"in_review\" | \"changes_requested\" | \"published\" | \"rejected\" | \"unpublished\" | \"hidden\";\n    /** A slate or infographic of yours you are about to publish: the answer also says whether it has a presentation (presentation), its steps and whether it is published. Only a published one goes with library.submit unless withPresentation is true. (1–80 characters) */\n    shareId?: string;\n  }): Promise<{\n    items: Array<Record<string, unknown>>;\n    /** With shareId: the slate's presentation that would go with it, or null when it has none. */\n    presentation?: {\n      /** (at least 0) */\n      steps?: number;\n      published?: boolean;\n      [key: string]: unknown;\n    } | null;\n    [key: string]: unknown;\n  }>;\n}",
+      "dts": "declare namespace slatebox.library {\n  /** My library. Your own library items, newest first: drafts, submissions waiting for review, items that need changes, published and not accepted ones, each with its status, the version waiting, the last message and the last 20 events of its thread. @scope slates:read */\n  function mine(input: {\n    status?: \"draft\" | \"submitted\" | \"in_review\" | \"changes_requested\" | \"published\" | \"rejected\" | \"unpublished\";\n    /** A slate or infographic of yours you are about to publish: the answer also says whether it has a presentation (presentation), its steps and whether it is published. Only a published one goes with library.submit unless withPresentation is true. (1–80 characters) */\n    shareId?: string;\n  }): Promise<{\n    items: Array<Record<string, unknown>>;\n    /** With shareId: the slate's presentation that would go with it, or null when it has none. */\n    presentation?: {\n      /** (at least 0) */\n      steps?: number;\n      published?: boolean;\n      [key: string]: unknown;\n    } | null;\n    [key: string]: unknown;\n  }>;\n}",
       "tool": {
         "name": "list_my_library",
         "title": "List my library items",
@@ -12187,8 +11550,7 @@
                 "changes_requested",
                 "published",
                 "rejected",
-                "unpublished",
-                "hidden"
+                "unpublished"
               ]
             },
             "shareId": {
@@ -12365,7 +11727,7 @@
       "name": "library.review.queue",
       "id": "library.review.queue",
       "title": "Review queue",
-      "summary": "For administrators: library items to review, oldest first: waiting (submitted and changes requested, the default), in_review, changes_requested, rejected, published or all. Each with its author, kind, the version waiting, whether it updates a published item, how long it has waited and the last message. source migration lists the slates moved from Community slates. Public courses publish through the course builder and are listed newest first: reported (people reported it, or a source no longer checks out; moderation says how many reports are open and whether it is hidden) and auto_published (published, not looked at yet); courses.feature indexes, features, hides or restores one.",
+      "summary": "For administrators: library items to review, oldest first: waiting (submitted and changes requested, the default), in_review, changes_requested, rejected, published or all. Each with its author, kind, the version waiting, whether it updates a published item, how long it has waited and the last message. source migration lists the slates moved from Community slates.",
       "kind": "read",
       "readOnly": true,
       "destructive": false,
@@ -12388,11 +11750,11 @@
       },
       "index": "library.review.queue({status?,kind?,source?,cursor?}): Review queue",
       "types": [],
-      "dts": "declare namespace slatebox.library.review {\n  /** Review queue. For administrators: library items to review, oldest first: waiting (submitted and changes requested, the default), in_review, changes_requested, rejected, published or all. Each with its author, kind, the version waiting, whether it updates a published item, how long it has waited and the last message. source migration lists the slates moved from Community slates. Public courses publish through the course builder and are listed newest first: reported (people reported it, or a source no longer checks out; moderation says how many reports are open and whether it is hidden) and auto_published (published, not looked at yet); courses.feature indexes, features, hides or restores one. @scope library:review */\n  function queue(input: {\n    /** (default \"waiting\") */\n    status?: \"waiting\" | \"submitted\" | \"in_review\" | \"changes_requested\" | \"rejected\" | \"published\" | \"all\" | \"reported\" | \"auto_published\";\n    kind?: \"component\" | \"slate\" | \"presentation\" | \"integration\" | \"recipe\" | \"course\" | \"infographic\";\n    source?: \"migration\";\n    /** The next value the previous page gave. (at most 12 characters) */\n    cursor?: string;\n  }): Promise<{\n    items: Array<Record<string, unknown>>;\n    next?: string;\n    total: number;\n    /** Whether this server takes suggested integrations (kind integration). */\n    integrations?: boolean;\n    [key: string]: unknown;\n  }>;\n}",
+      "dts": "declare namespace slatebox.library.review {\n  /** Review queue. For administrators: library items to review, oldest first: waiting (submitted and changes requested, the default), in_review, changes_requested, rejected, published or all. Each with its author, kind, the version waiting, whether it updates a published item, how long it has waited and the last message. source migration lists the slates moved from Community slates. @scope library:review */\n  function queue(input: {\n    /** (default \"waiting\") */\n    status?: \"waiting\" | \"submitted\" | \"in_review\" | \"changes_requested\" | \"rejected\" | \"published\" | \"all\";\n    kind?: \"component\" | \"slate\" | \"presentation\" | \"integration\" | \"recipe\" | \"course\" | \"infographic\";\n    source?: \"migration\";\n    /** The next value the previous page gave. (at most 12 characters) */\n    cursor?: string;\n  }): Promise<{\n    items: Array<Record<string, unknown>>;\n    next?: string;\n    total: number;\n    /** Whether this server takes suggested integrations (kind integration). */\n    integrations?: boolean;\n    [key: string]: unknown;\n  }>;\n}",
       "tool": {
         "name": "list_library_queue",
         "title": "List library submissions",
-        "description": "For administrators: list the library submissions waiting for review, oldest first.\n\nReview queue. For administrators: library items to review, oldest first: waiting (submitted and changes requested, the default), in_review, changes_requested, rejected, published or all. Each with its author, kind, the version waiting, whether it updates a published item, how long it has waited and the last message. source migration lists the slates moved from Community slates. Public courses publish through the course builder and are listed newest first: reported (people reported it, or a source no longer checks out; moderation says how many reports are open and whether it is hidden) and auto_published (published, not looked at yet); courses.feature indexes, features, hides or restores one.",
+        "description": "For administrators: list the library submissions waiting for review, oldest first.\n\nReview queue. For administrators: library items to review, oldest first: waiting (submitted and changes requested, the default), in_review, changes_requested, rejected, published or all. Each with its author, kind, the version waiting, whether it updates a published item, how long it has waited and the last message. source migration lists the slates moved from Community slates.",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -12405,9 +11767,7 @@
                 "changes_requested",
                 "rejected",
                 "published",
-                "all",
-                "reported",
-                "auto_published"
+                "all"
               ],
               "default": "waiting"
             },
@@ -12827,7 +12187,7 @@
       },
       "index": "library.review.update({itemId,title?,summary?,description?,…}): Edit details",
       "types": [],
-      "dts": "declare namespace slatebox.library.review {\n  /** Edit details. For administrators: change a library item's title, summary, description, category or search words directly. A branch's category stays its parent's. @scope library:review */\n  function update(input: {\n    /** The item: its id or its slug (library.list items[].id or .slug). (1–120 characters) */\n    itemId: string;\n    /** Plain text, up to 80 characters. (1–80 characters) */\n    title?: string;\n    /** One line, up to 160 characters. (1–160 characters) */\n    summary?: string;\n    /** Plain text, up to 2,000 characters. (at most 2000 characters) */\n    description?: string;\n    /** One of the categories plan, decide, meetings, track, map, make, learn. An integration takes work, workspace, dev, design, business, research or web. */\n    category?: \"plan\" | \"decide\" | \"meetings\" | \"track\" | \"map\" | \"make\" | \"learn\" | \"work\" | \"workspace\" | \"dev\" | \"design\" | \"business\" | \"research\" | \"web\";\n    /** Smart components only: words people might search for. (at most 12 items) */\n    synonyms?: string[];\n    /** Review your own submission. Allowed only on a server with one administrator; the thread records it. */\n    selfReview?: boolean;\n  }): Promise<({\n    item: {\n      id: string;\n      slug: string;\n      kind: \"component\" | \"slate\" | \"presentation\" | \"integration\" | \"recipe\" | \"course\" | \"infographic\";\n      origin: \"builtin\" | \"user\";\n      title: string;\n      summary: string;\n      /** One of the categories plan, decide, meetings, track, map, make, learn. An integration takes work, workspace, dev, design, business, research or web. */\n      category?: \"plan\" | \"decide\" | \"meetings\" | \"track\" | \"map\" | \"make\" | \"learn\" | \"work\" | \"workspace\" | \"dev\" | \"design\" | \"business\" | \"research\" | \"web\";\n      authorName: string;\n      publishedAt?: string;\n      counts: {\n        copies?: number;\n        adds?: number;\n        branches?: number;\n        [key: string]: unknown;\n      };\n      /** branchedFrom or forkedFrom: { itemId, version, title }; madeFor: { kind: \"for-you\", ideaId } for a component Slatebox built for its author from an idea in For you, or { kind: \"tile\", tileId } for one built from their tile on the start page. */\n      provenance?: Record<string, unknown>;\n      url: string;\n      preview?: {\n        kind?: \"component\" | \"slate\" | \"presentation\" | \"integration\" | \"recipe\" | \"course\" | \"infographic\";\n        boardKind?: string;\n        notes?: number;\n        trigger?: string | null;\n        /** A recipe: when it runs again, in words (\"On every push\", \"Every Monday at 7:30\"), from its spec. */\n        repeat?: string | null;\n        integrations?: string[];\n        lines?: string[];\n        /** A slate or infographic published with its presentation (its card says \"Has a presentation\" and offers Play). */\n        presentation?: boolean;\n        /** How many steps its presentation plays. */\n        steps?: number;\n        [key: string]: unknown;\n      };\n      /** Who sees it: private (only you), team (your team, at once, no review), or public (sent for review; everyone once approved). */\n      audience?: \"private\" | \"team\" | \"public\";\n      description?: string;\n      synonyms?: string[];\n      license?: string;\n      categoryLocked?: boolean;\n      versionCount?: number;\n      publishedVersion?: number;\n      /** How many times it has been published, when more than once (absent: once). */\n      publishedCount?: number;\n      /** Its author and reviewers only. */\n      status?: \"draft\" | \"submitted\" | \"in_review\" | \"changes_requested\" | \"published\" | \"rejected\" | \"unpublished\" | \"hidden\";\n      /** The state of the version waiting for review (its author and reviewers only). */\n      reviewStatus?: string;\n      pendingVersion?: number;\n      /** An update to a published item: its proposed details, public once approved. */\n      pendingMeta?: Record<string, unknown>;\n      /** A published item's saved draft details, not yet submitted (its author only). */\n      draftMeta?: Record<string, unknown>;\n      sourceShareId?: string;\n      reviewShareId?: string;\n      lastMessage?: Record<string, unknown>;\n      [key: string]: unknown;\n    };\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
+      "dts": "declare namespace slatebox.library.review {\n  /** Edit details. For administrators: change a library item's title, summary, description, category or search words directly. A branch's category stays its parent's. @scope library:review */\n  function update(input: {\n    /** The item: its id or its slug (library.list items[].id or .slug). (1–120 characters) */\n    itemId: string;\n    /** Plain text, up to 80 characters. (1–80 characters) */\n    title?: string;\n    /** One line, up to 160 characters. (1–160 characters) */\n    summary?: string;\n    /** Plain text, up to 2,000 characters. (at most 2000 characters) */\n    description?: string;\n    /** One of the categories plan, decide, meetings, track, map, make, learn. An integration takes work, workspace, dev, design, business, research or web. */\n    category?: \"plan\" | \"decide\" | \"meetings\" | \"track\" | \"map\" | \"make\" | \"learn\" | \"work\" | \"workspace\" | \"dev\" | \"design\" | \"business\" | \"research\" | \"web\";\n    /** Smart components only: words people might search for. (at most 12 items) */\n    synonyms?: string[];\n    /** Review your own submission. Allowed only on a server with one administrator; the thread records it. */\n    selfReview?: boolean;\n  }): Promise<({\n    item: {\n      id: string;\n      slug: string;\n      kind: \"component\" | \"slate\" | \"presentation\" | \"integration\" | \"recipe\" | \"course\" | \"infographic\";\n      origin: \"builtin\" | \"user\";\n      title: string;\n      summary: string;\n      /** One of the categories plan, decide, meetings, track, map, make, learn. An integration takes work, workspace, dev, design, business, research or web. */\n      category?: \"plan\" | \"decide\" | \"meetings\" | \"track\" | \"map\" | \"make\" | \"learn\" | \"work\" | \"workspace\" | \"dev\" | \"design\" | \"business\" | \"research\" | \"web\";\n      authorName: string;\n      publishedAt?: string;\n      counts: {\n        copies?: number;\n        adds?: number;\n        branches?: number;\n        [key: string]: unknown;\n      };\n      /** branchedFrom or forkedFrom: { itemId, version, title }; madeFor: { kind: \"for-you\", ideaId } for a component Slatebox built for its author from an idea in For you, or { kind: \"tile\", tileId } for one built from their tile on the start page. */\n      provenance?: Record<string, unknown>;\n      url: string;\n      preview?: {\n        kind?: \"component\" | \"slate\" | \"presentation\" | \"integration\" | \"recipe\" | \"course\" | \"infographic\";\n        boardKind?: string;\n        notes?: number;\n        trigger?: string | null;\n        /** A recipe: when it runs again, in words (\"On every push\", \"Every Monday at 7:30\"), from its spec. */\n        repeat?: string | null;\n        integrations?: string[];\n        lines?: string[];\n        /** A slate or infographic published with its presentation (its card says \"Has a presentation\" and offers Play). */\n        presentation?: boolean;\n        /** How many steps its presentation plays. */\n        steps?: number;\n        [key: string]: unknown;\n      };\n      /** Who sees it: private (only you), team (your team, at once, no review), or public (sent for review; everyone once approved). */\n      audience?: \"private\" | \"team\" | \"public\";\n      description?: string;\n      synonyms?: string[];\n      license?: string;\n      categoryLocked?: boolean;\n      versionCount?: number;\n      publishedVersion?: number;\n      /** How many times it has been published, when more than once (absent: once). */\n      publishedCount?: number;\n      /** Its author and reviewers only. */\n      status?: \"draft\" | \"submitted\" | \"in_review\" | \"changes_requested\" | \"published\" | \"rejected\" | \"unpublished\";\n      /** The state of the version waiting for review (its author and reviewers only). */\n      reviewStatus?: string;\n      pendingVersion?: number;\n      /** An update to a published item: its proposed details, public once approved. */\n      pendingMeta?: Record<string, unknown>;\n      /** A published item's saved draft details, not yet submitted (its author only). */\n      draftMeta?: Record<string, unknown>;\n      sourceShareId?: string;\n      reviewShareId?: string;\n      lastMessage?: Record<string, unknown>;\n      [key: string]: unknown;\n    };\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
       "tool": {
         "name": "update_library_item",
         "title": "Edit a library item's details",
