@@ -13,6 +13,7 @@ import { memoryDriverCollection } from './action-test-stores.mjs'
 // Restated (P02): the published schema is generated from the action registry.
 const slateOpenApi = buildOpenApi(createAppRegistry())
 import { configureGeneralLink } from '../web/app/server/methods/general-slate-link.mjs'
+import { sharingRefusal, ARCHIVE_SHARING } from '../web/app/server/sharing/sharing-refusal.mjs'
 
 const key = 'grant-1',
   shareId = 'synthetic',
@@ -70,6 +71,40 @@ test('last term\'s class (a read-only archive): no new invitation for its slates
   await assert.rejects(run(issue), { status: 409, code: 'read_only' })
   await assert.rejects(run({ ...issue, body: { role: 'edit' }, key: 'edit' }), { code: 'read_only' })
   assert.deepEqual(touched, [], 'nothing is written for an archived slate')
+})
+
+test('the one sharing rule: the archive first, then the student account; anyone else may share', () => {
+  const student = { _id: 's', classroom: { student: true } }
+  const board = { _id: 'slate', projectId: 'class-fall' }
+  assert.deepEqual(sharingRefusal({ user: student, board, inArchive: true, kind: 'publicLink' }), { status: 409, code: 'read_only', message: ARCHIVE_SHARING })
+  for (const kind of ['publicLink', 'publish', 'outsideInvite'])
+    assert.equal(sharingRefusal({ user: student, board, inArchive: false, kind })?.code, 'classroom_blocked', kind)
+  // archived only counts for a slate in a project
+  assert.equal(sharingRefusal({ user: { _id: 't' }, board: { _id: 'x' }, inArchive: true, kind: 'publicLink' }), null)
+  assert.equal(sharingRefusal({ user: { _id: 't' }, board, inArchive: false, kind: 'outsideInvite' }), null)
+  assert.equal(sharingRefusal({ user: null, kind: 'publish' }), null)
+})
+
+test('a student account (Slatebox Classes) opens no invitation link; withdrawing one is not refused by the rule', async () => {
+  const touched = []
+  const board = { _id: 'slate', shareId, userId: 'owner', options: { isPrivate: true } }
+  const run = createSlateInviteOperation({
+    users: { findOne: async () => ({ _id: 'owner', classroom: { student: true, ageBand: 'under13', source: 'roster' } }) },
+    slates: {
+      findOne: async (query) => (query.shareId === shareId && query.userId === 'owner' ? board : null),
+      updateOne: async () => { touched.push('slates'); return { matchedCount: 1 } },
+    },
+    grants: new Proxy({}, { get: () => async () => { touched.push('grants'); return null } }),
+    runs: { findOne: async () => null, insertOne: async () => { touched.push('runs') } },
+    withTransaction: (f) => f(null),
+    generateKey: () => 'k',
+    appOrigin: () => 'https://operator.example',
+  })
+  for (const role of ['read', 'comment', 'edit'])
+    await assert.rejects(run({ ...issue, body: { role }, key: role }), { status: 403, code: 'classroom_blocked' })
+  assert.deepEqual(touched, [], 'nothing is written for a student')
+  // taking a link away goes past the rule (here it finds no link: invite_changed, not classroom_blocked)
+  await assert.rejects(run({ ...issue, body: undefined, revoke: true, inviteId: 'a'.repeat(32), key: 'revoke' }), { code: 'invite_changed' })
 })
 
 // Restated (P02): the route is mounted from the registry, and a token without slates:share

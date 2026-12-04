@@ -10,12 +10,18 @@ import { createAppRegistry } from '../web/app/server/actions/index.mjs'
 import { ACTION_AUDIT } from '../web/app/server/audit/action-specs.mjs'
 import { AUDIT_ACTIONS } from '../web/app/server/audit/events.mjs'
 import { createEmailInvites, EMAIL_INVITE_LIMITS, inviteMailBlock, slateInviteMail } from '../web/app/server/sharing/email-invites.mjs'
+import { createSlateInviteOperation } from '../web/app/server/slate-invite-api.mjs'
+import issueInviteAction from '../web/app/server/actions/slate-invite-issue.mjs'
+import { createChatActionRunner } from '../web/app/server/chat-actions/run.mjs'
+import { createIdempotencyStore } from '../web/app/server/actions/idempotency.mjs'
+import { memoryDriverCollection } from './action-test-stores.mjs'
+import { CARD_ACTIONS, openCard, press } from '../web/app/imports/api/common/chat-intents/share-present-cards.mjs'
 
 const SCOPES = ['slates:read', 'slates:write', 'slates:share']
 const person = (userId) => ({ kind: 'person', userId, tokenId: null, tokenName: null, scopes: SCOPES })
 const agent = (userId, scopes = SCOPES) => ({ kind: 'agent', userId, tokenId: 'tok-' + userId, tokenName: 'Claude', scopes })
 
-function world({ block = null, now = 1_000_000 } = {}) {
+function world({ block = null, now = 1_000_000, accounts = {}, manageInvite: linkOperation = null, extraActions = [], extraDeps = {} } = {}) {
   let clock = now
   let seq = 0
   const docs = new Map()
@@ -40,6 +46,7 @@ function world({ block = null, now = 1_000_000 } = {}) {
   }
   const manageInvite = async ({ token, shareId, key, body, revoke }) => {
     links.push({ token, shareId, key, body, revoke })
+    if (linkOperation) return linkOperation({ token, shareId, key, body, revoke })
     return { status: 201, body: { shareId, inviteId: 'a'.repeat(32), role: body.role, url: `https://app.example/canvas/KEY-${body.role}` } }
   }
   const service = createEmailInvites({
@@ -47,11 +54,12 @@ function world({ block = null, now = 1_000_000 } = {}) {
     sendMail: async (message) => { mail.push(message) },
     mailBlock: () => block,
     userName: async () => 'Olivia Owner',
+    ...(accounts !== null && { accountOf: async (userId) => accounts[userId] || { _id: userId } }),
     appOrigin: () => 'https://app.example',
     now: () => clock,
     newId: () => `invite${String(++seq).padStart(4, '0')}`,
   })
-  const registry = createRegistry({ actions: emailInviteActions, scopes: SCOPES, deps: { emailInvites: service }, now: () => clock, logFailure: () => {} })
+  const registry = createRegistry({ actions: [...emailInviteActions, ...extraActions], scopes: SCOPES, deps: { emailInvites: service, manageInvite, ...extraDeps }, now: () => clock, logFailure: () => {}, ...(extraActions.length && { idempotency: createIdempotencyStore({ collection: memoryDriverCollection() }) }) })
   return { service, registry, docs, mail, links, tick: (ms) => { clock += ms } }
 }
 
@@ -159,4 +167,89 @@ test('surfaces: invite_by_email is an MCP/exec tool (pending), approve and decli
   assert.ok(AUDIT_ACTIONS['sharing.emailInvite'])
   assert.equal(ACTION_AUDIT['invites.email'], undefined, 'the action declares its own audit')
   assert.equal(action.audit.action, 'sharing.emailInvite')
+})
+
+// Slatebox Classes (parity audit 2026-12-04, item 1): a student account invites nobody, and invites.email was a way
+// round the Share dialog's rule. Every door asks the one sharing rule (server/sharing/sharing-refusal.mjs).
+const STUDENT = { _id: 'owner', classroom: { student: true, ageBand: '13-17', source: 'roster' } }
+
+// The real invitation link operation (slate-invite-api.mjs) over stores that record every write.
+function linkOperation(account) {
+  const writes = []
+  const board = { _id: 's1', shareId: 'share1', userId: 'owner', options: { isPrivate: true } }
+  const run = createSlateInviteOperation({
+    users: { findOne: async (query) => (query._id === account._id ? account : null) },
+    slates: {
+      findOne: async (query) => (query.shareId === 'share1' && query.userId === 'owner' ? board : null),
+      updateOne: async () => { writes.push('slates'); return { matchedCount: 1 } },
+    },
+    grants: new Proxy({}, { get: () => async () => { writes.push('grants'); return null } }),
+    runs: { findOne: async () => null, insertOne: async () => { writes.push('runs') } },
+    withTransaction: (f) => f(null),
+    generateKey: () => 'k',
+    appOrigin: () => 'https://app.example',
+  })
+  return { run, writes }
+}
+
+test('a student calling invites.email is refused classroom_blocked: nothing stored, no link opened, no email sent', async () => {
+  const w = world({ accounts: { owner: STUDENT } })
+  for (const who of [person('owner'), agent('owner')]) {
+    await assert.rejects(
+      w.registry.run(who, 'invites.email', { shareId: 'share1', email: 'outside@example.com', role: 'edit' }),
+      (e) => e.status === 403 && e.code === 'classroom_blocked' && /cannot invite people/.test(e.message),
+    )
+  }
+  assert.equal(w.docs.size, 0)
+  assert.equal(w.links.length, 0)
+  assert.equal(w.mail.length, 0)
+})
+
+test('a student cannot send an invite that waited from before: refused, nothing sent', async () => {
+  const accounts = {}
+  const w = world({ accounts })
+  const { body } = await w.registry.run(agent('owner'), 'invites.email', { shareId: 'share1', email: 'ana@example.com', role: 'read' })
+  accounts.owner = STUDENT
+  await assert.rejects(w.registry.run(person('owner'), 'invites.approveEmail', { inviteId: body.inviteId }), (e) => e.code === 'classroom_blocked')
+  assert.equal(w.docs.get(body.inviteId).state, 'pending')
+  assert.equal(w.links.length + w.mail.length, 0)
+})
+
+test('the link operation itself refuses a student: invites.email opens no link and sends nothing even without its own check', async () => {
+  const link = linkOperation(STUDENT)
+  // accounts null: the email core's own check is left out, so only the link operation stands in the way
+  const w = world({ accounts: null, manageInvite: link.run })
+  await assert.rejects(
+    w.registry.run(person('owner'), 'invites.email', { shareId: 'share1', email: 'outside@example.com', role: 'read' }),
+    (e) => e.status === 403 && e.code === 'classroom_blocked',
+  )
+  assert.deepEqual(link.writes, [], 'no grant, no lock, no receipt')
+  assert.equal(w.mail.length, 0)
+  assert.equal([...w.docs.values()][0].state, 'failed')
+})
+
+test('the chat share card path: a student pressing Send invite or Create link gets classroom_blocked, nothing opened or sent', async () => {
+  const link = linkOperation(STUDENT)
+  const w = world({ accounts: { owner: STUDENT }, manageInvite: link.run, extraActions: [issueInviteAction] })
+  const run = createChatActionRunner({ registry: w.registry, allowed: CARD_ACTIONS, scopes: SCOPES, currentInvite: async () => null, newKey: () => 'chat-key' })
+  const pressed = []
+  const asStudent = async (actionId, input) => {
+    try {
+      return await run({ user: STUDENT, connectionId: 'c1', actionId, input })
+    } catch (error) {
+      pressed.push([actionId, error.code])
+      throw error
+    }
+  }
+  // the share card's own Send invite button (share-present-cards.mjs), pressed by the student
+  const email = openCard({ intent: 'share.email', params: { email: 'outside@example.com', role: 'edit' } }, { shareId: 'share1' })
+  const afterSend = await press(email, 'send', { run: asStudent })
+  assert.ok(afterSend.error, 'the card shows the refusal')
+  assert.notEqual(afterSend.done, true)
+  // and the link card's Create link (slates.issueInvite, run as the student's own first-party agent)
+  await assert.rejects(asStudent('slates.issueInvite', { shareId: 'share1', role: 'read' }), (e) => e.code === 'classroom_blocked')
+  assert.deepEqual(pressed, [['invites.email', 'classroom_blocked'], ['slates.issueInvite', 'classroom_blocked']])
+  assert.deepEqual(link.writes, [])
+  assert.equal(w.mail.length, 0)
+  assert.equal(w.docs.size, 0)
 })

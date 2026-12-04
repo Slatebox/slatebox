@@ -12,7 +12,7 @@ import { slateInArchive, slateProjectRoleOf } from '../projects/access-meteor'
 import { projectCan } from '../../imports/api/common/project-roles.mjs'
 import { SlateLinkSecrets } from '../link-protection/meteor'
 import { withMembers } from '../teams/memberships.mjs'
-import { classroomRefusal } from '../../imports/api/common/classroom.mjs'
+import { sharingRefusal } from '../sharing/sharing-refusal.mjs'
 
 const method = {}
 
@@ -64,12 +64,14 @@ async function logSharing(slateId, entry) {
   })
 }
 
-// Last term's class is a read-only archive (projects/project-access.mjs): its slates are opened to nobody new, its
-// owner included; sharing may only be taken away.
-const ARCHIVE_SHARING = 'This slate is in a class from a past term and is read-only. Copy it forward from Classes to share it.'
-async function refuseInArchive(slateId) {
+// Opening a slate to anyone new asks the one sharing rule (sharing/sharing-refusal.mjs): last term's class is a
+// read-only archive (its owner included), and a student account (Slatebox Classes) makes no links and invites nobody.
+// Sharing may always be taken away.
+async function refuseSharing(slateId, userId, kind) {
   const board = await Slates.findOneAsync({ _id: slateId }, { fields: { _id: 1, projectId: 1 } })
-  if (board?.projectId && await slateInArchive(board)) throw new Meteor.Error('read-only', ARCHIVE_SHARING)
+  const user = await Meteor.users.findOneAsync({ _id: userId }, { fields: { classroom: 1 } })
+  const refusal = sharingRefusal({ user, board, inArchive: Boolean(board?.projectId) && await slateInArchive(board), kind })
+  if (refusal) throw new Meteor.Error(refusal.code, refusal.message)
 }
 
 async function changeSharing(slateId, userId, change) {
@@ -96,13 +98,7 @@ method[CONSTANTS.methods.slateAccess.configureLink] = async function ({ slateId,
   // The owner, or the owner or a manager of the slate's project (as the owner's change).
   const ownerId = await linkOwnerFor(slateId, this.userId)
   if (!ownerId) throw new Meteor.Error('unavailable', 'Only the owner can change sharing.')
-  if (!initialize && type !== 'private') await refuseInArchive(slateId)
-  // a student account (Slatebox Classes) never opens a slate to a link or to everyone
-  if (!initialize && type !== 'private') {
-    const me = await Meteor.users.findOneAsync({ _id: this.userId }, { fields: { classroom: 1 } })
-    const refusal = classroomRefusal(me, type === 'public' ? 'publish' : 'publicLink')
-    if (refusal) throw new Meteor.Error('classroom-blocked', refusal)
-  }
+  if (!initialize && type !== 'private') await refuseSharing(slateId, this.userId, type === 'public' ? 'publish' : 'publicLink')
   let link = null
   await changeSharing(slateId, ownerId, async store => {
     link = await configureGeneralLink(store, { type, permission, initialize, generateKey: () => Random.id(8) })
@@ -120,7 +116,7 @@ method[CONSTANTS.methods.slateAccess.configureMember] = async function ({ slateI
       !Object.values(CONSTANTS.slateAccessPermissions).some(entry => entry.id === permission)) {
     throw new Meteor.Error('invalid-member', 'Choose a teammate and an access level.')
   }
-  if (permission !== 'NONE') await refuseInArchive(slateId)
+  if (permission !== 'NONE') await refuseSharing(slateId, ownerId, 'outsideInvite')
   await changeSharing(slateId, ownerId, async ({ board, grants, session }) => {
     const users = Meteor.users.rawCollection()
     const account = await users.findOne({ _id: ownerId }, { projection: { orgId: 1 }, session })

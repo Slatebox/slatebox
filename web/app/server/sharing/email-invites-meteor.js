@@ -36,6 +36,7 @@ export function meteorEmailInvites({ manageInvite, appOrigin }) {
     manageInvite,
     sendMail: (mail) => Email.sendAsync({ from: Meteor.settings.mailFrom || 'no-reply@slatebox.com', ...mail }),
     mailBlock: (email) => inviteMailBlock({ settings: Meteor.settings, mailAvailable: mailAvailable(), email }),
+    accountOf: (userId) => Meteor.users.rawCollection().findOne({ _id: userId }, { projection: { _id: 1, classroom: 1 } }),
     userName: async (userId) => {
       try {
         return await getExternalUserName(userId)

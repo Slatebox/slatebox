@@ -5,6 +5,7 @@ import {
   sharingVisibility,
 } from './methods/general-slate-link.mjs'
 import { runExpiry } from '../imports/api/common/slate-operation-runs.mjs'
+import { sharingRefusal } from './sharing/sharing-refusal.mjs'
 
 const problem = (status, code, message) =>
   Object.assign(new Error(message), { status, code })
@@ -75,12 +76,11 @@ export function createSlateInviteOperation({
       new URL('/canvas/' + grant.accessKey, appOrigin()).href
 
     async function change(session) {
-      if (
-        !(await users.findOne(
-          { _id: token.userId, isAnonymous: { $ne: true } },
-          { projection: { _id: 1 }, session }
-        ))
+      const account = await users.findOne(
+        { _id: token.userId, isAnonymous: { $ne: true } },
+        { projection: { _id: 1, classroom: 1 }, session }
       )
+      if (!account)
         throw problem(
           403,
           'forbidden',
@@ -92,12 +92,17 @@ export function createSlateInviteOperation({
         session,
       })
       if (!board) throw unavailable()
-      if (!revoke && inArchive && board.projectId && (await inArchive(board)))
-        throw problem(
-          409,
-          'read_only',
-          'This slate is in a class from a past term and is read-only. Copy it forward from Classes to share it.'
-        )
+      // the one sharing rule (sharing/sharing-refusal.mjs): no new invitation for last term's class, and none
+      // from a student account; withdrawing one stays open
+      if (!revoke) {
+        const refusal = sharingRefusal({
+          user: account,
+          board,
+          inArchive: Boolean(inArchive && board.projectId && (await inArchive(board))),
+          kind: 'publicLink',
+        })
+        if (refusal) throw problem(refusal.status, refusal.code, refusal.message)
+      }
       const prior = await runs.findOne(receiptKey, { session })
       const visibility = sharingVisibility(board)
       const identity = { slateId: board._id, type: 'unlisted', userId: null }

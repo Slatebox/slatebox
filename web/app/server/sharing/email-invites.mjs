@@ -18,6 +18,7 @@
 // Pure: the store, the link operation, the sender and the clock are passed in (email-invites-meteor.js gives the real
 // ones; scripts/email-invites.test.mjs fakes).
 import { renderEmail } from '../email/templates.mjs'
+import { sharingRefusal } from './sharing-refusal.mjs'
 
 export const EMAIL_INVITE_LIMITS = Object.freeze({ perSenderHour: 20, perSenderDay: 100, perAddressDay: 3, pendingDays: 7, pendingPerSlate: 20 })
 export const INVITE_ROLES = Object.freeze(['read', 'comment', 'edit'])
@@ -79,9 +80,17 @@ export function slateInviteMail({ inviterName, slateName, role, url, logoUrl }) 
  *          countPending(shareId, at), countSent({ ownerId, since }), countToAddress({ key, since }), ownedSlate(shareId, ownerId) → { _id, name } | null }
  * manageInvite: the invitation link operation (server/slate-invite-api.mjs), as slates.issueInvite calls it
  * sendMail({ to, subject, html, text }); mailBlock(email) → reason | null; userName(userId) → text; appOrigin() → url
+ * accountOf(userId) → the account with its classroom field, for the one sharing rule (sharing-refusal.mjs)
  */
-export function createEmailInvites({ store, manageInvite, sendMail, mailBlock, userName = async () => '', appOrigin, now = Date.now, newId, limits = EMAIL_INVITE_LIMITS }) {
+export function createEmailInvites({ store, manageInvite, sendMail, mailBlock, userName = async () => '', accountOf = async () => null, appOrigin, now = Date.now, newId, limits = EMAIL_INVITE_LIMITS }) {
   const pendingUrl = (shareId) => new URL(`/canvas/${shareId}?invites=pending`, appOrigin()).href
+
+  // a student account (Slatebox Classes) invites nobody: refused before anything is stored, linked or mailed, whatever
+  // the server's mail rules say (the link operation refuses it too, and last term's class)
+  async function refuseSharing(userId) {
+    const refusal = sharingRefusal({ user: await accountOf(userId), kind: 'outsideInvite' })
+    if (refusal) throw problem(refusal.status, refusal.code, refusal.message)
+  }
 
   async function send({ ownerId, shareId, address, role, key, slate }) {
     const at = now()
@@ -117,6 +126,7 @@ export function createEmailInvites({ store, manageInvite, sendMail, mailBlock, u
       const slate = await store.ownedSlate(input.shareId, principal.userId)
       // only the slate's registered owner shares its invitation link (as slates.issueInvite)
       if (!slate) throw problem(403, 'forbidden', 'Only the slate\'s owner invites people by email.')
+      await refuseSharing(principal.userId)
       const at = now()
       const id = newId()
       const doc = {
@@ -144,6 +154,7 @@ export function createEmailInvites({ store, manageInvite, sendMail, mailBlock, u
     /** invites.approveEmail: the owner's own click on the pending card. Never a token's. */
     async approve(principal, { inviteId }) {
       if (principal.kind !== 'person') throw problem(403, 'session_required', 'Only the slate\'s owner sends an invite, from Slatebox.')
+      await refuseSharing(principal.userId)
       const at = now()
       const invite = await store.claim(inviteId, 'pending', { state: 'sending', approvedAt: at }, { ownerId: principal.userId, notExpiredAt: at })
       if (!invite) throw problem(404, 'not_found', 'That invite is gone: sent, declined or expired.')

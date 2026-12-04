@@ -36,7 +36,7 @@ import {
 import { privateSlateDocument } from '../private-slate-document.mjs'
 import { checkPlacement, PROJECT_ID } from './place.mjs'
 import { PROJECT_ITEM_FIELDS, PROJECT_ITEM_KINDS, projectItemKind } from '../../imports/api/common/project-items.mjs'
-import { classroomRefusal } from '../../imports/api/common/classroom.mjs'
+import { sharingRefusal } from '../sharing/sharing-refusal.mjs'
 
 export const PROJECT_LIMITS = Object.freeze({ drivesPerOwner: 200, foldersPerDrive: 500, grantsPerDrive: 500, listMax: 200, movesPerCall: 100, viewDrives: 200 })
 
@@ -756,9 +756,11 @@ export function createProjectsCore({
     const who = await caller(principal)
     registered(who)
     const { drive } = await withRole(who, projectId, 'share')
-    // a student account (Slatebox Classes) makes no links and invites nobody; taking access away stays open
-    const classroom = classroomRefusal(who.user, input.link !== undefined ? 'publicLink' : 'outsideInvite')
-    if (classroom && !(input.link === 'none' || input.role === 'none')) throw problem(403, 'classroom_blocked', classroom)
+    // the one sharing rule (sharing/sharing-refusal.mjs): a student account (Slatebox Classes) makes no links and
+    // invites nobody; taking access away stays open. Last term's class is refused by withRole above.
+    const refusal = input.link === 'none' || input.role === 'none' ? null
+      : sharingRefusal({ user: who.user, kind: input.link !== undefined ? 'publicLink' : 'outsideInvite' })
+    if (refusal) throw problem(refusal.status, refusal.code, refusal.message)
     const forms = ['userId', 'email', 'orgId', 'link'].filter((key) => input[key] !== undefined)
     if (forms.length !== 1) throw invalid('Share with one of: userId, email, orgId (a team), or link.')
     const at = now()
