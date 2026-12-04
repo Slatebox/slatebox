@@ -1,7 +1,9 @@
-// FROZEN TEST FIXTURE: "AI from 2010 to 2026" exactly as it was before the round 2 rework (app 12f1e481f), all
-// classic column kinds (poll, confidence, predict, check, order and match era checks). The compiler and player tests
-// keep their classic coverage pinned to it, so a content change to the live course never weakens them. Never edit;
-// the live course is web/app/imports/api/common/learn/library-courses/ai-2010-2026.mjs.
+// FROZEN: "AI from 2010 to 2026" exactly as it was before the round 2 rework (app 12f1e481f, the version on production
+// that walked to a claimed badge), all classic column kinds (poll, confidence, predict, check, order and match era
+// checks). Production and self-hosted servers keep seeding it (index.mjs WALKED_LIBRARY_VERSIONS) until the rework
+// (ai-2010-2026.mjs) walks to a claimed badge on TEST; the compiler and player tests keep their classic coverage pinned
+// to it (scripts/fixtures/classic-courses). Never edit; delete it with its WALKED_LIBRARY_VERSIONS entry once the
+// rework has walked and the tests' classic fixture has moved here for good.
 //
 // The flagship course Slatebox puts in the library: AI from 2010 to 2026 (server/learn/course-pack.mjs seeds it as
 // builtin-course-ai-2010-2026). An overview played as a deck, one drill-in slate per moment (in date order, under the
@@ -12,7 +14,7 @@
 // no moment from 2026 is here yet, because none had a source that said it plainly when the course was written.
 // AI is the subject of this course, so the copy says AI; plain words and US spelling otherwise.
 
-import { aiScript } from './ai-2010-2026.script.mjs'
+import { aiScript } from './ai-2010-2026.walked.script.mjs'
 
 const WIKI = 'https://en.wikipedia.org/wiki/'
 const ARXIV = 'https://arxiv.org/abs/'
@@ -146,7 +148,7 @@ const steps = [
   RETRO,
 ]
 
-export const AI_2010_2026_CLASSIC = Object.freeze({
+export const AI_2010_2026_WALKED = Object.freeze({
   slug: 'ai-2010-2026',
   title: 'AI from 2010 to 2026',
   summary: 'A course: the moments and players that made modern AI, an overview deck, a slate per moment with sources, a check per era and a badge.',

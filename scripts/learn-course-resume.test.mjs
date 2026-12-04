@@ -13,7 +13,7 @@ import { test } from 'node:test'
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { gradeQuiz, readPlacements } from 'slateboxjs/workshops/model'
-import { LIBRARY_COURSES } from '../web/app/imports/api/common/learn/library-courses/index.mjs'
+import { AI_2010_2026_CLASSIC } from './fixtures/classic-courses/index.mjs'
 import { compileCourse } from '../web/app/imports/api/common/learn/course-compile.mjs'
 import { seedCoursePack } from '../web/app/server/learn/course-pack.mjs'
 import { createLearnProgress } from '../web/app/server/learn/progress.mjs'
@@ -28,7 +28,9 @@ import {
 import { continueEntries, continueLabel } from '../web/app/imports/api/common/learn/course-continue.mjs'
 import { libraryCollection, matches } from './library-test-stores.mjs'
 
-const AI = LIBRARY_COURSES.find((entry) => entry.slug === 'ai-2010-2026')
+// The server mechanics here are proven over every classic kind on the courses as they were before round 2 (frozen
+// fixtures); the live round 2 courses play end to end in learn-course-slate-play.test.mjs and learn-round2-answers.
+const AI = AI_2010_2026_CLASSIC
 const ITEM = 'builtin-course-ai-2010-2026'
 const COMPILED = compileCourse(AI.script, { path: AI.steps })
 const TOUR = COMPILED.tour

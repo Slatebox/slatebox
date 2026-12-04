@@ -14,7 +14,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { existsSync, readFileSync } from 'node:fs'
 import { gradeQuiz, readPlacements } from 'slateboxjs/workshops/model'
-import { LIBRARY_COURSES } from '../web/app/imports/api/common/learn/library-courses/index.mjs'
+import { AI_2010_2026_CLASSIC, SECURITY_AWARENESS_CLASSIC } from './fixtures/classic-courses/index.mjs'
 import { compileCourse } from '../web/app/imports/api/common/learn/course-compile.mjs'
 import { gradeAnswer, questionChoices, scriptFromCourse, splitScript } from '../web/app/imports/api/common/learn/course-script.mjs'
 import { coursePackContent, seedCoursePack } from '../web/app/server/learn/course-pack.mjs'
@@ -29,8 +29,10 @@ import {
 } from '../web/app/imports/api/common/learn/component-taking.mjs'
 import { libraryCollection, matches } from './library-test-stores.mjs'
 
-const AI = LIBRARY_COURSES.find((entry) => entry.slug === 'ai-2010-2026')
-const SEC = LIBRARY_COURSES.find((entry) => entry.slug === 'security-awareness')
+// The server mechanics here are proven over every classic kind on the courses as they were before round 2 (frozen
+// fixtures); the live round 2 courses play end to end in learn-course-slate-play.test.mjs and learn-round2-answers.
+const AI = AI_2010_2026_CLASSIC
+const SEC = SECURITY_AWARENESS_CLASSIC
 const scriptOf = (entry) => entry.script || scriptFromCourse(entry)
 const compiledOf = (entry) => compileCourse(scriptOf(entry), { path: entry.steps })
 const AI_ITEM = 'builtin-course-ai-2010-2026'

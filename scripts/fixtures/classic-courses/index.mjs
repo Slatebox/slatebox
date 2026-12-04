@@ -1,4 +1,4 @@
-// Frozen classic courses for the compiler and player tests (see ./ai-2010-2026.mjs): the AI course before round 2, and
-// Security awareness as it walked (the library keeps that one itself: production still seeds it, WALKED_LIBRARY_VERSIONS).
-export { AI_2010_2026_CLASSIC } from "./ai-2010-2026.mjs"
-export { SECURITY_AWARENESS_WALKED as SECURITY_AWARENESS_CLASSIC } from "../../../web/app/imports/api/common/learn/library-courses/security-awareness.walked.mjs"
+// The library courses as they were before round 2, for the compiler and player tests: every classic kind, byte-identical
+// compiles. Both are the walked versions production still seeds (library-courses/index.mjs WALKED_LIBRARY_VERSIONS).
+export { AI_2010_2026_WALKED as AI_2010_2026_CLASSIC } from '../../../web/app/imports/api/common/learn/library-courses/ai-2010-2026.walked.mjs'
+export { SECURITY_AWARENESS_WALKED as SECURITY_AWARENESS_CLASSIC } from '../../../web/app/imports/api/common/learn/library-courses/security-awareness.walked.mjs'

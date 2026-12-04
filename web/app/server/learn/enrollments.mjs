@@ -318,7 +318,10 @@ export function createEnrollments({
   async function respondComponent(principal, { learner, item, doc, version, script, stepId, componentId, answer }) {
     const hidden = await hiddenOf(item, doc.version)
     const component = await componentFor(item, version, hidden, componentId)
-    if (stepId !== undefined && stepId !== component.stepId) throw fail(404, 'not_found', 'That component is not at this step.')
+    // a check group's boards stand at its era check's stops: the step's own id, then <step id>~q2, ~q3... (the player
+    // sends the stop it is on)
+    const atStop = stepId === component.stepId || (component.checkStepId && new RegExp(`^${component.stepId.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}~q\\d+$`).test(String(stepId)))
+    if (stepId !== undefined && !atStop) throw fail(404, 'not_found', 'That component is not at this step.')
     const step = script.steps.find((s) => s.id === component.stepId) || null
     const via = principal.kind === 'agent' ? 'agent' : 'app'
     const at = now()
