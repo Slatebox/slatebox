@@ -96,6 +96,7 @@ import { learn } from '../learn/meteor'
 import { publicCourseCaps } from '../learn/public-caps-meteor'
 import { publicCourseBuilder } from '../learn/public-builder-meteor'
 import { publicCourses } from '../learn/public-courses-meteor'
+import { mountPublicCourseRoutes, publicCatalog } from '../learn/public-catalog-meteor'
 import { slateTrail } from '../methods/slate-trail'
 import { rooms, roomFeeds, roomAsks } from '../rooms/meteor'
 import { walkthroughs } from '../walkthroughs/meteor'
@@ -409,6 +410,8 @@ deps.publicCourseCaps = publicCourseCaps
 deps.publicCourseBuilder = publicCourseBuilder
 // courses.* (server/learn/public-courses-meteor.js): publish, visibility, reports, ratings, an administrator's index
 deps.publicCourses = publicCourses
+// courses.* reads (server/learn/public-catalog-meteor.js): the public course catalog, shelves, a course's page, the site's export
+deps.publicCatalog = publicCatalog
 // Start course in the library: the course pack's starter, with the presentation copy the library's own forks use
 learn.connectLibrary({ copyPresentation: (...args) => deps.copyPresentation(...args), loadUser: (...args) => deps.loadUser(...args) })
 // trail.get and trail.setParent (server/methods/slate-trail.js): each slate as the caller may open it
@@ -480,6 +483,8 @@ export function mountActions(app) {
   mountAuditExport(app)
   // A signed-off version's public page (/verify/<id>) and its signed downloads (/attestations/<id>/<file>).
   mountAttestationRoutes(app)
+  // A public course's share picture (/library/<slug>/og.png) and its short share link (/c/<slug>, a 301 to /library/<slug>).
+  mountPublicCourseRoutes(app)
   // each account's first action through the app, beside the first by an agent (agent-reach)
   const ddp = {
     defineMethods: (methods) => Meteor.methods(methods),

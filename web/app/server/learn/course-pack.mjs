@@ -21,7 +21,7 @@
 // course's editors read them.
 import { createHash } from 'node:crypto'
 import { BUILTIN_AUTHOR, LIBRARY_LICENSE } from '../../imports/api/common/library-model.mjs'
-import { LIBRARY_COURSES } from '../../imports/api/common/learn/library-courses/index.mjs'
+import { LIBRARY_COURSES, LIBRARY_COURSE_CATALOG } from '../../imports/api/common/learn/library-courses/index.mjs'
 import { buildQuizBoard } from '../../imports/api/common/learn/quiz.mjs'
 import { buildExerciseBoard } from '../../imports/api/common/learn/exercises.mjs'
 import { cleanCourse } from '../../imports/api/common/learn/course-model.mjs'
@@ -269,6 +269,9 @@ export async function seedCoursePack({ items, versions, events, secrets, newId, 
         categoryLocked: false, authorId: null, authorName: BUILTIN_AUTHOR, status: 'published', reviewStatus: null,
         license: LIBRARY_LICENSE, catalogOrder: index, preview: previewOf(content),
       }
+      // its place in the public course catalog (topic and tags), kept on the item beside what the catalog counts
+      const catalog = LIBRARY_COURSE_CATALOG[entry.slug] || null
+      const catalogSet = catalog ? { 'course.topic': catalog.topic, 'course.tags': [...catalog.tags] } : {}
       // a slug is unique: one another item already holds is left to it
       const holder = await items.findOne({ slug: entry.slug })
       if (holder && holder._id !== _id) {
@@ -277,7 +280,8 @@ export async function seedCoursePack({ items, versions, events, secrets, newId, 
       }
       const existing = await items.findOne({ _id })
       const current = existing?.publishedVersion ? await versions.findOne({ itemId: _id, n: existing.publishedVersion }) : null
-      if (existing && current?.contentHash === hash && existing.status === 'published' &&
+      const sameCatalog = !catalog || (existing?.course?.topic === catalog.topic && JSON.stringify(existing?.course?.tags || []) === JSON.stringify(catalog.tags))
+      if (existing && current?.contentHash === hash && existing.status === 'published' && sameCatalog &&
         ['title', 'summary', 'description'].every((field) => existing[field] === meta[field])) {
         report.unchanged.push(_id)
         continue
@@ -295,12 +299,12 @@ export async function seedCoursePack({ items, versions, events, secrets, newId, 
         })
       }
       if (!existing) {
-        await items.insertOne({ _id, ...fields, provenance: {}, versionCount: 1, publishedVersion: 1, publishedAt: at(), counts: { copies: 0, adds: 0, branches: 0 }, popularity: 0, createdAt: at(), updatedAt: at() })
+        await items.insertOne({ _id, ...fields, ...(catalog && { course: { topic: catalog.topic, tags: [...catalog.tags] } }), provenance: {}, versionCount: 1, publishedVersion: 1, publishedAt: at(), counts: { copies: 0, adds: 0, branches: 0 }, popularity: 0, createdAt: at(), updatedAt: at() })
         await events.insertOne({ _id: newId(), itemId: _id, at: at(), actor: SYSTEM, type: 'created', version: 1 })
         report.created.push(_id)
         continue
       }
-      const set = { ...fields, updatedAt: at() }
+      const set = { ...fields, ...catalogSet, updatedAt: at() }
       if (n !== existing.publishedVersion) {
         Object.assign(set, { versionCount: n, publishedVersion: n, publishedAt: existing.publishedAt ?? at() })
         await events.insertOne({ _id: newId(), itemId: _id, at: at(), actor: SYSTEM, type: 'approved', version: n, message: 'Updated with Slatebox.' })

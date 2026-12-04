@@ -78,6 +78,8 @@ const { seedCoursePack } = await import(new URL("server/learn/course-pack.mjs", 
 // a course IS a slate: a seeded course's smart components, compiled as the server compiles them (course-compiled.mjs)
 const { createCompiledFallback } = await import(new URL("server/learn/course-compiled.mjs", app));
 const { libraryCollection } = await import(new URL("../../scripts/library-test-stores.mjs", app));
+// The public course catalog (courses.*; its rules: scripts/learn-public-catalog.test.mjs) over the course pack's items.
+const { createPublicCatalog } = await import(new URL("server/learn/public-catalog.mjs", app));
 const { gradeQuiz, readPlacements } = await import("slateboxjs/workshops/model");
 // Certificates, assignments and the learners report (Learn U4; their rules: scripts/learn-credentials.test.mjs).
 const { createCertificateStore, createCertificates } = await import(new URL("server/learn/certificates.mjs", app));
@@ -295,6 +297,7 @@ async function instance(t) {
     },
     voting: createVoting({ collection: memoryDriverCollection(), newId: () => "round1" }),
     ideas: createIdeas({ collection: memoryDriverCollection(), newId: () => "idea" + Math.random().toString(36).slice(2, 8) }),
+    publicCatalog: createPublicCatalog({ items: coursePack.items, versions: coursePack.versions, appOrigin: () => "https://app.example", siteOrigin: () => "https://slatebox.com", cacheMs: 0 }),
     learn: (() => {
       const keys = createLearnKeys({ collection: memoryDriverCollection() });
       const attempts = createLearnAttempts({ collection: memoryDriverCollection() });
@@ -1121,6 +1124,19 @@ return slatebox.library.saveDraft({ shareId, title: "Probe triage", summary: "So
     if (out.status === "confirmation_required") out = await exec(`return slatebox.${call}`, { confirm: out.confirmation.id, idempotencyKey: out.idempotencyKey });
     assert.deepEqual([out.error?.status, out.error?.code], [501, "not_available"], `${call}: ${JSON.stringify(out).slice(0, 300)}`);
   }
+
+  // The public course catalog (2026-12-03): anyone reads it; the seeded library course is listed, staff-picked and
+  // indexable, so it is in the site's export with its canonical slatebox.com address.
+  const catalogPage = await ok(`return slatebox.courses.catalog({ topic: "ai" })`);
+  assert.deepEqual(catalogPage.courses.map((course) => course.slug), ["ai-2010-2026"]);
+  const shelves = await ok(`return slatebox.courses.shelves({})`);
+  assert.equal(shelves.shelves[0].id, "staff-picks");
+  assert.deepEqual(shelves.continue, [], "the probe's owner takes no course yet");
+  const coursePage = await ok(`return slatebox.courses.page({ slug: "ai-2010-2026" })`);
+  assert.deepEqual([coursePage.indexable, coursePage.canonical, coursePage.jsonLd["@type"]], [true, "https://slatebox.com/courses/ai-2010-2026/", "Course"]);
+  assert.equal((await ok(`return slatebox.courses.export({})`)).courses[0].url, "https://slatebox.com/courses/ai-2010-2026/");
+  const noCourse = await exec(`return slatebox.courses.page({ slug: "no-such-course" })`);
+  assert.deepEqual([noCourse.error?.status, noCourse.error?.code], [404, "not_found"]);
 
   // About you and For you (2026-11-26) need profile:read / profile:write, which this token was not given:
   // each is refused with that scope named, and nothing about the person is read or written.

@@ -40,6 +40,7 @@ const LAYOUT = {
   Classroom: ['pages/Classroom.jsx'],
   SignInProviders: ['pages/admin/SignInProviders.jsx'],
   Library: ['pages/Library.jsx'],
+  Courses: ['pages/Courses.jsx'],
   MyLibrary: ['pages/MyLibrary.jsx'],
   LibraryItem: ['pages/LibraryItem.jsx'],
   CourseResults: ['pages/CourseResults.jsx'],
@@ -149,10 +150,14 @@ test('Manage team stretches its cards across the page like Team slates\' grid', 
   assert.doesNotMatch(manage, /data-team-page=""[^>]*maxWidth/)
 })
 
-test("/learn and /courses land on the Library\x27s Courses, never the 404 page (2026-12-03)", () => {
+// Restated (public course catalog, 2026-12-04): the stop-gap is over for /courses, which is now the catalog itself;
+// /learn still lands on the Library's Courses. Both are matched before the catch-all 404.
+test("/learn lands on the Library's Courses and /courses is the public course catalog, never the 404 page (2026-12-03)", () => {
   const routes = ui("SBRoutes.jsx")
+  assert.match(routes, /<Route path="\/learn" element={<Navigate replace to="\/library\?kind=course" \/>} \/>/)
+  assert.match(routes, /<Route path="\/courses" element={<Courses \/>} \/>/)
+  assert.equal(routes.split('path="/courses"').length, 2, "/courses has one route only")
   for (const path of ["/learn", "/courses"]) {
-    assert.match(routes, new RegExp(`<Route path="${path}" element={<Navigate replace to="/library\\?kind=course" />} />`), path)
     const at = routes.indexOf(`path="${path}"`)
     assert.ok(at > 0 && at < routes.indexOf("<Route path=\"*\" element={<NotFound />} />"), `${path} is matched before the catch-all 404`)
   }

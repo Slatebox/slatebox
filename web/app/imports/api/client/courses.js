@@ -14,6 +14,14 @@ async function asSomeone() {
 }
 
 const coursesApi = {
+  // the catalog (server/actions/courses-read.mjs): open to visitors; a signed-in person or a guest also gets their own
+  // Continue learning and Badges earned on shelves()
+  /** @param {{topic?: string, shelf?: string, q?: string, cursor?: string, limit?: number}} [input] → { courses, total, next?, topics } */
+  catalog: (input) => call('courses.catalog', input),
+  /** → { shelves, topics, total, continue?, badges? } */
+  shelves: () => call('courses.shelves', {}),
+  /** @param {{slug: string}} input → { course, teaches, sources, indexable, beingChecked, canonical, jsonLd? } */
+  page: (input) => call('courses.page', input),
   /** @param {{draftId: string, authorName?: string, topic?: string, tags?: string[], visibility?: 'public'|'unlisted'}} input */
   publish: (input) => call('courses.publish', input),
   /** @param {{itemId: string, visibility: 'public'|'unlisted'}} input */

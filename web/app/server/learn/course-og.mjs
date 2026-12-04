@@ -1,0 +1,251 @@
+// A public course's share picture (Slatebox Learn, public courses): GET /library/<slug>/og.png, 1200 by 630, the
+// picture a link to the course shows in a chat, a post or a search result, and the og:image of the app's course page
+// and of the site's slatebox.com/courses/<slug>/.
+//
+// It is the course card drawn large: the course's palette, the opening chapter's kit scene painted in it (kit/scenes.mjs,
+// the infographics kit's own art), the topic, the title, minutes, questions and author, and the badge's seal. The words
+// are drawn as paths in the app's self-hosted faces (public/fonts: Fraunces, Inter, IBM Plex Mono, read with fontkit),
+// so the PNG renderer (librsvg in a child process, server/common/render-svg.mjs) needs no font of its own and every
+// server draws the same picture. A face that cannot be read falls back to plain text.
+//
+// Drawn SVG to PNG with sharp and kept per published version (a new version, or a changed item, draws again).
+import { existsSync, readFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { createHash } from 'node:crypto'
+import { create as openFont } from 'fontkit'
+import { SCENES, paintTokens } from '../../imports/api/common/infographics/kit/index.mjs'
+import { readableOn } from '../../imports/api/common/infographics/compile.mjs'
+import { sceneTokens } from '../../imports/api/common/learn/course-script.mjs'
+import { cardPalette } from '../../imports/api/common/learn/public-catalog.mjs'
+
+export const OG_SIZE = Object.freeze({ width: 1200, height: 630 })
+const LEFT = 72
+const TEXT_WIDTH = 610
+
+// The faces a picture uses: [folder, file stem, weight].
+export const OG_FACES = Object.freeze({
+  display: ['fraunces', 'fraunces', 800],
+  text: ['inter', 'inter', 600],
+  strong: ['inter', 'inter', 800],
+  mono: ['ibm-plex-mono', 'ibm-plex-mono', 700],
+})
+
+const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
+
+// Where public/fonts is: the Meteor bundle's browser assets (programs/web.browser/app/fonts), else the source tree
+// above the working directory (the node tests).
+export function fontsHome() {
+  const candidates = []
+  const serverDir = globalThis.__meteor_bootstrap__?.serverDir
+  if (serverDir) candidates.push(join(serverDir, '..', 'web.browser', 'app', 'fonts'))
+  for (let dir = process.cwd(); ; dir = dirname(dir)) {
+    candidates.push(join(dir, 'public', 'fonts'), join(dir, 'web', 'app', 'public', 'fonts'))
+    if (dirname(dir) === dir) break
+  }
+  return candidates.find((dir) => existsSync(join(dir, 'fraunces'))) || null
+}
+
+/** The faces as fontkit fonts: { display: [latin, latinExt], ... }, a face that cannot be read left out. */
+export function loadFaces(home = fontsHome()) {
+  const out = {}
+  if (!home) return out
+  for (const [role, [folder, stem, weight]] of Object.entries(OG_FACES)) {
+    const list = []
+    for (const subset of ['latin', 'latin-ext']) {
+      const file = join(home, folder, `${stem}-${subset}-${weight}-normal.woff2`)
+      try {
+        if (existsSync(file)) list.push(openFont(readFileSync(file)))
+      } catch (error) {
+        console.warn('[courses] a share picture face could not be read:', file, error?.message) // eslint-disable-line no-console
+      }
+    }
+    if (list.length) out[role] = list
+  }
+  return out
+}
+
+// The text split into runs, each in the first face of the list that has all of its letters.
+function runsOf(fonts, text) {
+  const out = []
+  for (const ch of Array.from(String(text))) {
+    const cp = ch.codePointAt(0)
+    const font = fonts.find((f) => f.hasGlyphForCodePoint(cp)) || fonts[0]
+    const last = out[out.length - 1]
+    if (last && last.font === font) last.text += ch
+    else out.push({ font, text: ch })
+  }
+  return out
+}
+
+/** How wide a line is drawn at `size` in a face (0 with no face: the caller keeps its own guess). */
+export function measure(fonts, text, size, tracking = 0) {
+  if (!fonts?.length) return String(text).length * size * 0.55
+  let width = 0
+  for (const run of runsOf(fonts, text)) {
+    const laid = run.font.layout(run.text)
+    for (const p of laid.positions) width += (p.xAdvance * size) / run.font.unitsPerEm + tracking
+  }
+  return width
+}
+
+/** One line as a <path> in a face (or, with no face, as <text>). */
+export function textPath(fonts, { text, x, y, size, fill, tracking = 0, family = 'sans-serif', weight = 600, opacity = 1 }) {
+  if (!fonts?.length) {
+    return `<text x="${x}" y="${y}" font-family="${esc(family)}" font-weight="${weight}" font-size="${size}" fill="${fill}"${opacity < 1 ? ` fill-opacity="${opacity}"` : ''}>${esc(text)}</text>`
+  }
+  let d = ''
+  let at = x
+  for (const run of runsOf(fonts, text)) {
+    const scale = size / run.font.unitsPerEm
+    const laid = run.font.layout(run.text)
+    laid.glyphs.forEach((glyph, i) => {
+      const pos = laid.positions[i]
+      const path = glyph.path.scale(scale, -scale).translate(at + pos.xOffset * scale, y - pos.yOffset * scale)
+      d += path.toSVG()
+      at += pos.xAdvance * scale + tracking
+    })
+  }
+  return d ? `<path d="${d}" fill="${fill}"${opacity < 1 ? ` fill-opacity="${opacity}"` : ''}/>` : ''
+}
+
+/** The title on at most `most` lines of `width`, the biggest of `sizes` it fits at (else the smallest, cut with …). */
+export function wrapTitle(fonts, title, { sizes = [68, 60, 52], width = TEXT_WIDTH, most = 3 } = {}) {
+  const words = String(title || '').replace(/\s+/g, ' ').trim().split(' ').filter(Boolean)
+  const lay = (size) => {
+    const lines = []
+    let line = ''
+    for (const word of words) {
+      const next = line ? `${line} ${word}` : word
+      if (!line || measure(fonts, next, size) <= width) line = next
+      else { lines.push(line); line = word }
+    }
+    if (line) lines.push(line)
+    return lines
+  }
+  for (const size of sizes) {
+    const lines = lay(size)
+    if (lines.length <= most && lines.every((l) => measure(fonts, l, size) <= width)) return { size, lines }
+  }
+  const size = sizes[sizes.length - 1]
+  const lines = lay(size).slice(0, most)
+  let last = lines[most - 1] || lines[lines.length - 1] || ''
+  if (lay(size).length > most || measure(fonts, last, size) > width) {
+    while (last && measure(fonts, last + '…', size) > width) last = last.slice(0, -1).trimEnd()
+    lines[lines.length - 1] = last + '…'
+  }
+  return { size, lines }
+}
+
+// The scene's markup sized into a box (slice: it fills the box), its own <title> left out (the picture is one image).
+function sceneIn(id, palette, box) {
+  const scene = SCENES[id] || SCENES['road-ahead']
+  const painted = paintTokens(scene.svg, sceneTokens(palette)).replace(/<title>[\s\S]*?<\/title>/, '')
+  return painted.replace(/^<svg\b([^>]*)>/, (_m, attrs) => `<svg${attrs.replace(/\s(?:x|y|width|height|preserveAspectRatio)="[^"]*"/g, '')} x="${box.x}" y="${box.y}" width="${box.w}" height="${box.h}" preserveAspectRatio="xMidYMid slice">`)
+}
+
+/** "15 min · 12 questions · by Ada": the picture's facts line. */
+export function factsLine(card) {
+  const parts = []
+  if (card.minutes) parts.push(`${card.minutes} min`)
+  if (card.questions) parts.push(`${card.questions} ${card.questions === 1 ? 'question' : 'questions'}`)
+  parts.push(`by ${card.author}`)
+  return parts.join(' · ')
+}
+
+/** The picture as an SVG document (1200 by 630), from a course card (public-catalog.mjs courseCard). Pure given faces. */
+export function courseOgSvg(card, { faces = {} } = {}) {
+  const { width: W, height: H } = OG_SIZE
+  const p = cardPalette(card.palette)
+  const under = [p.bg, p.bg2]
+  const ink = readableOn(under, [p.ink, '#ffffff', '#111111'])
+  const muted = readableOn(under, [p.muted, ink])
+  const accent = readableOn(under, [p.accent, p.accent2, ink], 3)
+  const kicker = (card.topicTitle || 'Course').toUpperCase()
+  const title = wrapTitle(faces.display, card.title)
+  const lineHeight = Math.round(title.size * 1.08)
+  const titleTop = 196 + title.size * 0.2
+  const titleSvg = title.lines.map((line, i) => textPath(faces.display, { text: line, x: LEFT, y: Math.round(titleTop + i * lineHeight), size: title.size, fill: ink, family: 'Georgia, serif', weight: 800 })).join('')
+  const factsY = Math.round(titleTop + (title.lines.length - 1) * lineHeight + 64)
+  const badge = card.badge
+  const seal = badge
+    ? `<g transform="translate(1104 534)"><circle r="46" fill="${badge.color}" stroke="${ink}" stroke-opacity="0.85" stroke-width="4"/><circle r="36" fill="none" stroke="#ffffff" stroke-opacity="0.6" stroke-width="2" stroke-dasharray="4 6"/><path d="M-16 0 l11 11 l22 -24" fill="none" stroke="#ffffff" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/></g>`
+    : ''
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">`
+    + `<defs><linearGradient id="og-bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${p.bg}"/><stop offset="1" stop-color="${p.bg2}"/></linearGradient>`
+    + `<linearGradient id="og-fade" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="${p.bg}" stop-opacity="1"/><stop offset="0.36" stop-color="${p.bg}" stop-opacity="1"/><stop offset="0.5" stop-color="${p.bg}" stop-opacity="0.82"/><stop offset="0.76" stop-color="${p.bg}" stop-opacity="0"/></linearGradient></defs>`
+    + `<rect width="${W}" height="${H}" fill="url(#og-bg)"/>`
+    + sceneIn(card.scene, p, { x: 360, y: 0, w: 840, h: H })
+    + `<rect width="${W}" height="${H}" fill="url(#og-fade)"/>`
+    + `<rect x="${LEFT}" y="92" width="44" height="6" rx="3" fill="${accent}"/>`
+    + textPath(faces.mono, { text: kicker, x: LEFT + 60, y: 102, size: 22, fill: accent, tracking: 2.5, family: 'monospace', weight: 700 })
+    + titleSvg
+    + textPath(faces.text, { text: factsLine(card), x: LEFT, y: factsY, size: 28, fill: muted, family: 'sans-serif', weight: 600 })
+    + textPath(faces.strong, { text: 'Slatebox', x: LEFT, y: 566, size: 30, fill: ink, family: 'sans-serif', weight: 800 })
+    + textPath(faces.text, { text: 'Free course · slatebox.com/courses', x: LEFT + measure(faces.strong, 'Slatebox ', 30) + 6, y: 566, size: 24, fill: muted, family: 'sans-serif', weight: 600 })
+    + seal
+    + '</svg>'
+}
+
+/** A short hash of a picture's SVG (for its ETag). */
+export const svgTag = (svg) => createHash('sha256').update(svg).digest('base64url').slice(0, 22)
+
+/**
+ * The share pictures: drawn once per course version, kept in memory (the newest `keep`), a picture asked for while it
+ * is being drawn waits for that drawing. catalog: public-catalog.mjs (forPicture); render(svg) → PNG bytes.
+ */
+export function createCourseOg({ catalog, render, faces = null, keep = 120 }) {
+  let loaded = faces
+  const kept = new Map() // versionKey → { png, etag }
+  const drawing = new Map()
+  const facesNow = () => (loaded ||= loadFaces())
+  return {
+    /** → { png, etag } for an open course, or null (no such public course). */
+    async picture(slug) {
+      const found = await catalog.forPicture(slug)
+      if (!found) return null
+      const key = found.versionKey
+      if (kept.has(key)) return kept.get(key)
+      if (drawing.has(key)) return drawing.get(key)
+      const job = (async () => {
+        const svg = courseOgSvg(found.card, { faces: facesNow() })
+        const out = { png: await render(svg), etag: `"${svgTag(svg)}"` }
+        kept.set(key, out)
+        if (kept.size > keep) kept.delete(kept.keys().next().value)
+        return out
+      })().finally(() => drawing.delete(key))
+      drawing.set(key, job)
+      return job
+    },
+  }
+}
+
+/**
+ * The routes: GET /library/<slug>/og.png (the share picture) and GET /c/<slug> (the short share link: a 301 to
+ * /library/<slug>, its query kept). og: createCourseOg; allowed(address, cost): a per-address budget; addressOf(req).
+ */
+export function mountCourseRoutes(app, { og, addressOf = () => 'unknown', allowed = () => true, log = (m, d) => console.error(m, d) }) { // eslint-disable-line no-console
+  app.get('/library/:slug/og.png', async (req, res) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff')
+    const slug = String(req.params.slug || '')
+    if (!/^[a-z0-9][a-z0-9-]{0,119}$/.test(slug)) return res.status(404).type('text/plain').send('Not found.')
+    if (!allowed(addressOf(req), 5, 240)) return res.status(429).type('text/plain').send('Too many requests. Try again in a minute.')
+    try {
+      const found = await og.picture(slug)
+      if (!found) return res.status(404).type('text/plain').send('There is no public course at that address.')
+      res.setHeader('Cache-Control', 'public, max-age=3600, stale-while-revalidate=86400')
+      res.setHeader('ETag', found.etag)
+      if (req.headers['if-none-match'] === found.etag) return res.status(304).end()
+      return res.status(200).type('image/png').send(found.png)
+    } catch (error) {
+      log('[courses] share picture', error?.message)
+      return res.status(error?.code === 'busy' ? 503 : 500).type('text/plain').send('The picture could not be made. Try again shortly.')
+    }
+  })
+  app.get('/c/:slug', (req, res) => {
+    const slug = String(req.params.slug || '')
+    if (!/^[a-z0-9][a-z0-9-]{0,119}$/.test(slug)) return res.status(404).type('text/plain').send('Not found.')
+    const query = req.originalUrl.includes('?') ? req.originalUrl.slice(req.originalUrl.indexOf('?')) : ''
+    res.setHeader('Cache-Control', 'public, max-age=86400')
+    return res.redirect(301, `/library/${slug}${query}`)
+  })
+}

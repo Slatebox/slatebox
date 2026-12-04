@@ -8,8 +8,9 @@ import { onPageLoad } from 'meteor/server-render'
 import app from './expressApp'
 import { presentationMeta } from './common/presentationMeta.mjs'
 import { slateShareImage, slateShareText } from './common/share-image.mjs'
-import { libraryItemHead, librarySlugOf } from './library/item-meta.mjs'
+import { coursesAppHead, libraryItemHead, librarySlugOf } from './library/item-meta.mjs'
 import { infographicsHere } from '../imports/api/common/infographics/flag.mjs'
+import { publicCatalog } from './learn/public-catalog-meteor'
 import { marketingCanonicalHead } from './seo/marketing-redirects.mjs'
 import { deckSlateFields, oembed } from './oembed/meteor'
 import { publishedDeckOf } from './methods/presentations'
@@ -240,10 +241,12 @@ onPageLoad(async (sink) => {
     appendDefaults(sink)
     try {
       const item = await LibraryItems.findOneAsync({ slug: librarySlug, status: 'published' },
-        { fields: { slug: 1, status: 1, kind: 1, origin: 1, title: 1, summary: 1, authorName: 1, publishedAt: 1 } })
+        { fields: { slug: 1, status: 1, kind: 1, origin: 1, title: 1, summary: 1, authorName: 1, publishedAt: 1, publishedVersion: 1, course: 1 } })
       const appOrigin = Meteor.settings.public.baseUrl || Meteor.absoluteUrl().replace(/\/$/, '')
       const siteOrigin = Meteor.settings.public.env === 'selfhost' ? null : (Meteor.settings.public.marketingOrigin || 'https://slatebox.com')
-      sink.appendToHead(libraryItemHead(item, { appOrigin, siteOrigin, infographicsOn: infographicsHere() }))
+      // a course's page also carries its Course JSON-LD when indexable (courses.page, the same answer the site renders)
+      const coursePage = item?.kind === 'course' ? await publicCatalog.page(null, { slug: librarySlug }).catch(() => null) : null
+      sink.appendToHead(libraryItemHead(item, { appOrigin, siteOrigin, infographicsOn: infographicsHere(), coursePage }))
     } catch {
       sink.appendToHead('<meta name="robots" content="noindex">')
     }
@@ -324,6 +327,9 @@ onPageLoad(async (sink) => {
     // /plans: the app's page, kept for the app's own flows, is not indexed; the pricing page is slatebox.com/plans/.
     const marketingHead = marketingCanonicalHead(pathname, Meteor.settings)
     if (marketingHead) sink.appendToHead(marketingHead)
+    // /courses (the app's catalog and builder): the site's slatebox.com/courses/ is the page search engines list
+    const coursesHead = coursesAppHead(pathname)
+    if (coursesHead) sink.appendToHead(coursesHead)
   }
 })
 

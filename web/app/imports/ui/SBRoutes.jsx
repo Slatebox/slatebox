@@ -75,11 +75,19 @@ const Trash = lazy(() => import('./pages/Trash'))
 const Classes = lazy(() => import('./pages/Classes'))
 const LibraryItem = lazy(() => import('./pages/LibraryItem'))
 const LibraryPlay = lazy(() => import('./pages/LibraryPlay'))
+// The public course catalog (Slatebox Learn, public courses): every shelf, signed out too; not indexed (the site's is).
+const Courses = lazy(() => import('./pages/Courses'))
 const CourseResults = lazy(() => import('./pages/CourseResults'))
 const MyLibrary = lazy(() => import('./pages/MyLibrary'))
 const LibraryReview = lazy(() => import('./pages/LibraryReview'))
 const LibraryIntegrationReview = lazy(() => import('./pages/LibraryIntegrationReview'))
 const Credits = lazy(() => import('./pages/Credits'))
+
+// /c/<slug>: a course's short share link. The server answers it with a 301 to /library/<slug>; inside the app, the same.
+function CourseShortLink() {
+  const { slug } = useParams()
+  return <Navigate to={`/library/${encodeURIComponent(slug || '')}`} replace />
+}
 
 // /recipes/new?words=… (older links): the install wizard building one from those words.
 // The address before the wizard (/recipes/new?words=…&from=<library item>): that item's wizard, else built from the words.
@@ -286,10 +294,11 @@ export default function SBRoutes() {
       <Route path="/recipes/install/:key" element={<InstallRecipe />} />
       {/* The older address for building one from words: the wizard, with its words */}
       <Route path="/recipes/new" element={<RecipeNewRedirect />} />
+      <Route path="/courses" element={<Courses />} />
+      <Route path="/c/:slug" element={<CourseShortLink />} />
       <Route path="/library" element={<Library />} />
-      {/* /learn and /courses land on the Library's Courses (until the public course catalog ships; owner hit a 404 at /learn, 2026-12-03) */}
+      {/* /learn lands on the Library's Courses (owner hit a 404 at /learn, 2026-12-03); /courses is the public course catalog */}
       <Route path="/learn" element={<Navigate replace to="/library?kind=course" />} />
-      <Route path="/courses" element={<Navigate replace to="/library?kind=course" />} />
       <Route
         path="/library/mine"
         element={

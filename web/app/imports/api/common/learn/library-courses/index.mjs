@@ -20,6 +20,13 @@ import { SECURITY_AWARENESS } from './security-awareness.mjs'
 
 export const LIBRARY_COURSES = Object.freeze([AI_2010_2026, SECURITY_AWARENESS])
 
+// Where each course sits in the public course catalog (public-catalog.mjs): one of the 12 topics (course-topics.mjs) and
+// up to 5 tags. Kept beside the entries, not in them, so a catalog change never makes a new course version.
+export const LIBRARY_COURSE_CATALOG = Object.freeze({
+  'ai-2010-2026': Object.freeze({ topic: 'ai', tags: Object.freeze(['history', 'machine-learning', 'agents']) }),
+  'security-awareness': Object.freeze({ topic: 'technology', tags: Object.freeze(['security', 'phishing', 'passwords']) }),
+})
+
 // Held back from the PUBLIC library on production (and on a self-hosted server) until the owner says so (owner,
 // 2026-12-03: the AI course stays held on prod): the startup seed there leaves these out, so a held course already
 // published is unpublished (course-pack.mjs, never deleted). A preview server (dev, test, stage) seeds every course,
