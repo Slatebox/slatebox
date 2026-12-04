@@ -20,6 +20,30 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+## [2.6.0] - 2026-12-04
+
+### Added
+
+- **growth:** course funnel steps (course-start, course-finish, certificate-issued) ([fb58bdfd](https://github.com/Slatebox/slatebox/commit/fb58bdfdd9c82d8ca8cde78ff28cea775fe02ed0))
+- **visibility:** daily AEO + SEO scoreboard with history ([3330036a](https://github.com/Slatebox/slatebox/commit/3330036aca0afbd22973582792fa8bbc7aca1cb3))
+- **export:** a cleaner Export dialog, Download and Send to in two lists ([0b626745](https://github.com/Slatebox/slatebox/commit/0b626745c6d178359a63073a22976a66378c4b4b))
+
+### Changed
+
+- **deps:** svgo 4 is not resolvable in the Meteor server bundle (Cannot find module svgo at boot) ([aa1d09f2](https://github.com/Slatebox/slatebox/commit/aa1d09f25aab6d7531b9c79378f1d9ff5ef94d85))
+
+### Fixed
+
+- **verify:** a missing certificate gets a not-found page that names certificates, not only signed-off versions ([c7d222c8](https://github.com/Slatebox/slatebox/commit/c7d222c8ba039095b9102f2c10b93043394f144a))
+- **learn:** keep the enrollments wiring order the publish test pins (funnel before presentations) ([d0901384](https://github.com/Slatebox/slatebox/commit/d0901384edb157bda43de71c7cad39a6a34b5e57))
+- **courses:** public course builder can reach Publish ([ef1665b2](https://github.com/Slatebox/slatebox/commit/ef1665b2ac3964213a8ef0656f2a694c6052df48))
+- **live:** the free try is off by default (tryMinutes 0) until the owner decides pricing ([61237d35](https://github.com/Slatebox/slatebox/commit/61237d352386e8a699a3384dee502376e94f029b))
+- **mcp:** honest hints for create_slate_invite and add_comment (OpenAI plugin review) ([d878d1fc](https://github.com/Slatebox/slatebox/commit/d878d1fcd90bcc3cad5e7e916a1c1411b5b92194))
+- **mcp:** delete_slate says it goes to the 30-day trash; protect_slate_invite is destructive (an end date or password takes access away) ([1aeb8f76](https://github.com/Slatebox/slatebox/commit/1aeb8f7666a1c71d71d4ebadc37090e81d6560f2))
+- **visibility:** room for direct labels at line ends ([d5a53a46](https://github.com/Slatebox/slatebox/commit/d5a53a464d55a66313b46f1dcb8c27a46e1e4d9f))
+- **visibility:** judge whole brand answers, separate cited from retrieved, pin the panel ([61970150](https://github.com/Slatebox/slatebox/commit/61970150a2c87420da9c35156da6508323882a9a))
+- **visibility:** --help prints usage and exits; an unknown flag is refused, not run ([e3a28f47](https://github.com/Slatebox/slatebox/commit/e3a28f47d57623ee955872bb6d8f903794705761))
+
 ## [2.5.0] - 2026-12-04
 
 ### Added
@@ -2352,7 +2376,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.5.0...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.6.0...HEAD
+[2.6.0]: https://github.com/Slatebox/slatebox/compare/v2.5.0...v2.6.0
 [2.5.0]: https://github.com/Slatebox/slatebox/compare/v2.4.0...v2.5.0
 [2.4.0]: https://github.com/Slatebox/slatebox/compare/v2.3.0...v2.4.0
 [2.3.0]: https://github.com/Slatebox/slatebox/compare/v2.2.1...v2.3.0
