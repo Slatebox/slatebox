@@ -75,6 +75,8 @@ const { createCourses } = await import(new URL("server/learn/courses.mjs", app))
 // Taking a library course in the guided player (Learn v2: enrollments, never copies; their rules: scripts/learn-course-player.test.mjs).
 const { createEnrollments } = await import(new URL("server/learn/enrollments.mjs", app));
 const { seedCoursePack } = await import(new URL("server/learn/course-pack.mjs", app));
+// the courses a production server seeds (the walked versions while the round 2 reworks wait for their TEST walk)
+const { SEEDED_LIBRARY_COURSES } = await import(new URL("imports/api/common/learn/library-courses/index.mjs", app));
 // a course IS a slate: a seeded course's smart components, compiled as the server compiles them (course-compiled.mjs)
 const { createCompiledFallback } = await import(new URL("server/learn/course-compiled.mjs", app));
 const { libraryCollection } = await import(new URL("../../scripts/library-test-stores.mjs", app));
@@ -172,9 +174,9 @@ function workshopSlate(shareId, workshop) {
 }
 
 async function instance(t) {
-  // the librarys courses, seeded as at startup, for learn.enroll and the players actions
+  // the librarys courses, seeded as at startup on production, for learn.enroll and the players actions
   const coursePack = { items: libraryCollection(), versions: libraryCollection(), events: libraryCollection(), secrets: libraryCollection() };
-  await seedCoursePack({ ...coursePack, newId: () => "ev" + Math.random().toString(36).slice(2, 8) });
+  await seedCoursePack({ ...coursePack, courses: SEEDED_LIBRARY_COURSES, newId: () => "ev" + Math.random().toString(36).slice(2, 8) });
   const canvas = { _id: "canvas-id", shareId: "canvas", userId: "owner", orgId: null, lastSaved: 1,
     options: { name: "Probe", isPrivate: true }, nodes: [note("a", "Alpha", 0), note("b", "Beta", 300), note("c", "Gamma", 600)] };
   canvas.nodes[0].relationships.associations.push({ id: "a->b", parentId: "a", childId: "b", lineColor: "#333333", lineWidth: 3 });
@@ -333,7 +335,7 @@ async function instance(t) {
       const enrollments = createEnrollments({
         enrollments: libraryCollection(), responses: libraryCollection(), items: coursePack.items, versions: coursePack.versions, secrets: coursePack.secrets,
         progress, attempts, certificates, grade: { read: readPlacements, quiz: gradeQuiz }, isReviewer: async (userId) => userId === "owner", appOrigin: () => "https://app.example",
-        compiledFallback: createCompiledFallback(),
+        compiledFallback: createCompiledFallback({ courses: SEEDED_LIBRARY_COURSES }),
       });
       return { keys, attempts, progress, courses, certificates, assignments, report, builder, sessions, enrollments, moveCounts: async () => ({}) };
     })(),
