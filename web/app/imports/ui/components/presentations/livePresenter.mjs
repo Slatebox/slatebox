@@ -517,6 +517,9 @@ async function mountLearner({ doc, root, canvas, slate, camera, deck, calm, size
     try { return kitFor(kind) || null } catch { return null }
   }
   // The smart components: real boards on the slate in answering mode, view-only until their stop is the current one.
+  // Their one instruction line (the engine's lesson title) is set in the course's display face, as its prompts are.
+  const display = specs.find((spec) => spec?.style?.headerFontFamily)?.style.headerFontFamily
+  if (display) root.style.setProperty('--slatebox-board-display-font', display)
   const boards = new Map()
   const scopes = new Map()
   if (typeof attach === 'function') {
@@ -527,6 +530,9 @@ async function mountLearner({ doc, root, canvas, slate, camera, deck, calm, size
         // a board may be shown as its host first draws it (`shown`: a check's first question), its model kept for answers
         const board = attach(slate, spec.shown || spec.model, {
           readOnly: true, answering: true, controls: 'off', chrome: true,
+          // learn mode's look (the engine's lesson): one plain instruction line, no editor rule chips; an emptied tray
+          // folds (still a place to drop back); headers in the course's display face and the era's colors; a size up
+          lesson: true,
           // the board sits just under the slate's own callout and question notes: its title grows a little to read at a
           // stop framed from further out, never the overview's 6x that ran under those notes in every flight
           chromeMaxScale: 1.6,
@@ -740,7 +746,9 @@ async function mountLearner({ doc, root, canvas, slate, camera, deck, calm, size
     const { top } = insets()
     let extra = 0
     try { extra = typeof topFor === 'function' ? Math.max(0, Number(topFor(steps[index])) || 0) : 0 } catch { extra = 0 }
-    return { ...target, roll: 0, top: Math.max(target.top ?? 0, top ? top + extra + 12 : 0) }
+    // a phone frames a station from far out: the stop fills the screen's width, edge to edge, so its boards read larger
+    const phone = size().w < 600
+    return { ...target, roll: 0, ...(phone && { fill: 0.98 }), top: Math.max(target.top ?? 0, top ? top + extra + 12 : 0) }
   }
 
   return {

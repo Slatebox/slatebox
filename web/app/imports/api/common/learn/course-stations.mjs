@@ -65,7 +65,8 @@ export const RATING_STATION = Object.freeze({ kind: 'confidence-scale', role: 'r
 export const STATION_SIZES = Object.freeze({
   axis: Object.freeze({ width: 1600, height: 420, row: 140 }),
   tall: Object.freeze({ width: 760, top: 120, per: 96 }),
-  tree: Object.freeze({ tray: 300, leaf: 220 }),
+  // a tree is drawn a size up in learn mode (the nest kit's lesson): its tray and its cards' spread are wider
+  tree: Object.freeze({ tray: 302, leaf: 250 }),
   pipeline: Object.freeze({ pad: 120, pitch: 272, height: 520 }),
 })
 
@@ -255,7 +256,8 @@ const axisCount = (axis) => (axis.scale === 'log' ? Math.floor(Math.log10(axis.m
 function axisSize(model) {
   const { width, height, row } = STATION_SIZES.axis
   const rows = model.axis.rows?.length || 0
-  const drawn = axisLayout(model)
+  // drawn as a learner takes it: learn mode's chips, bands and words a size up (the axis kit's lesson)
+  const drawn = axisLayout(model, { lesson: true })
   return { width: Math.max(width, drawn.width), height: Math.max(height + rows * row, drawn.height), notes: 8 + axisCount(model.axis) + 2 * model.cards.length + (model.axis.anchors?.length || 0) }
 }
 const axisLanes = (line, tray) => [{ id: 'line', label: line }, { id: 'tray', label: tray }]
@@ -434,8 +436,12 @@ function pipeline(step, { graded = false } = {}) {
   // so the tray holds them in the order of a fingerprint of their own words: it says nothing of which slot takes which
   const tray = unordered(built.board.cards, (c) => c.label, 'pipeline', step.slots.map((sl) => text(pieceIn(sl.id).label)))
   const trayIds = tray.map((c) => c.id)
+  // the pieces wait on the flow's left, on its row (the engine's builder puts them on a row of their own under it, which
+  // a station's frame then has to hold: the flow drawn half the size at the stop), and the slots follow left to right
+  const lanes = built.board.lanes.map((lane) => (lane.id === built.board.quiz.tray ? { ...lane, station: { ...lane.station, column: 0, row: 0 } }
+    : { ...lane, station: { ...lane.station, column: lane.station.column + 1 } }))
   const model = stamped(withoutCallout({
-    ...built.board, title, cards: tray,
+    ...built.board, title, lanes, cards: tray,
     quiz: { ...built.board.quiz, questions: built.board.quiz.questions.map((q) => ({ ...q, cards: trayIds.filter((id) => q.cards.includes(id)) })) },
   }))
   const slots = step.slots.length
