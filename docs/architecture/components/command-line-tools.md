@@ -36,7 +36,6 @@ flowchart LR
   ga_nru6wp33mp23 -->|"uses"| ga_4b7r3dibbibx
   ga_wq5mxorkmc3x -->|"stores files and serves assets [HTTPS]"| ga_b7zmjkul2w3n
   ga_wq5mxorkmc3x -->|"uses"| ga_nru6wp33mp23
-  ga_wq5mxorkmc3x -->|"stores files and serves assets [HTTPS]"| ga_sdgyot4mqbhf
 ```
 
 ## Parts
