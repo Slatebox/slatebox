@@ -16206,6 +16206,7 @@
               "learn.public.research.source",
               "learn.public.draft.system",
               "learn.public.draft.user",
+              "learn.public.improve.user",
               "tool.draft_course_script",
               "learn.public.revise.system",
               "learn.public.revise.user",
@@ -17714,6 +17715,7 @@
               "learn.public.research.source",
               "learn.public.draft.system",
               "learn.public.draft.user",
+              "learn.public.improve.user",
               "tool.draft_course_script",
               "learn.public.revise.system",
               "learn.public.revise.user",
@@ -18034,6 +18036,7 @@
               "learn.public.research.source",
               "learn.public.draft.system",
               "learn.public.draft.user",
+              "learn.public.improve.user",
               "tool.draft_course_script",
               "learn.public.revise.system",
               "learn.public.revise.user",
@@ -18383,6 +18386,7 @@
               "learn.public.research.source",
               "learn.public.draft.system",
               "learn.public.draft.user",
+              "learn.public.improve.user",
               "tool.draft_course_script",
               "learn.public.revise.system",
               "learn.public.revise.user",
@@ -18731,6 +18735,7 @@
               "learn.public.research.source",
               "learn.public.draft.system",
               "learn.public.draft.user",
+              "learn.public.improve.user",
               "tool.draft_course_script",
               "learn.public.revise.system",
               "learn.public.revise.user",
@@ -56215,7 +56220,7 @@
           },
           "working": {
             "type": "string",
-            "description": "While working: scope, research, draft or review."
+            "description": "While working: scope, research, draft, review or improve (the self-review writing the draft again)."
           },
           "topic": {
             "type": "string"
@@ -56348,7 +56353,7 @@
               "object",
               "null"
             ],
-            "description": "While working: which of the four steps (step of 4) and what it is doing, in plain words."
+            "description": "While working: which of the steps (step of 5) and what it is doing, in plain words."
           },
           "sourceList": {
             "type": "array",
@@ -56496,7 +56501,7 @@
           },
           "working": {
             "type": "string",
-            "description": "While working: scope, research, draft or review."
+            "description": "While working: scope, research, draft, review or improve (the self-review writing the draft again)."
           },
           "topic": {
             "type": "string"
@@ -56629,7 +56634,7 @@
               "object",
               "null"
             ],
-            "description": "While working: which of the four steps (step of 4) and what it is doing, in plain words."
+            "description": "While working: which of the steps (step of 5) and what it is doing, in plain words."
           },
           "sourceList": {
             "type": "array",
@@ -56763,7 +56768,7 @@
           },
           "working": {
             "type": "string",
-            "description": "While working: scope, research, draft or review."
+            "description": "While working: scope, research, draft, review or improve (the self-review writing the draft again)."
           },
           "topic": {
             "type": "string"
@@ -56896,7 +56901,7 @@
               "object",
               "null"
             ],
-            "description": "While working: which of the four steps (step of 4) and what it is doing, in plain words."
+            "description": "While working: which of the steps (step of 5) and what it is doing, in plain words."
           },
           "sourceList": {
             "type": "array",
@@ -57022,7 +57027,7 @@
           },
           "working": {
             "type": "string",
-            "description": "While working: scope, research, draft or review."
+            "description": "While working: scope, research, draft, review or improve (the self-review writing the draft again)."
           },
           "topic": {
             "type": "string"
@@ -57155,7 +57160,7 @@
               "object",
               "null"
             ],
-            "description": "While working: which of the four steps (step of 4) and what it is doing, in plain words."
+            "description": "While working: which of the steps (step of 5) and what it is doing, in plain words."
           },
           "sourceList": {
             "type": "array",
@@ -57281,7 +57286,7 @@
           },
           "working": {
             "type": "string",
-            "description": "While working: scope, research, draft or review."
+            "description": "While working: scope, research, draft, review or improve (the self-review writing the draft again)."
           },
           "topic": {
             "type": "string"
@@ -57414,7 +57419,7 @@
               "object",
               "null"
             ],
-            "description": "While working: which of the four steps (step of 4) and what it is doing, in plain words."
+            "description": "While working: which of the steps (step of 5) and what it is doing, in plain words."
           },
           "sourceList": {
             "type": "array",
@@ -57528,7 +57533,7 @@
                 },
                 "working": {
                   "type": "string",
-                  "description": "While working: scope, research, draft or review."
+                  "description": "While working: scope, research, draft, review or improve (the self-review writing the draft again)."
                 },
                 "topic": {
                   "type": "string"
@@ -57661,7 +57666,7 @@
                     "object",
                     "null"
                   ],
-                  "description": "While working: which of the four steps (step of 4) and what it is doing, in plain words."
+                  "description": "While working: which of the steps (step of 5) and what it is doing, in plain words."
                 },
                 "sourceList": {
                   "type": "array",
@@ -57997,7 +58002,7 @@
           },
           "working": {
             "type": "string",
-            "description": "While working: scope, research, draft or review."
+            "description": "While working: scope, research, draft, review or improve (the self-review writing the draft again)."
           },
           "topic": {
             "type": "string"
@@ -58130,7 +58135,7 @@
               "object",
               "null"
             ],
-            "description": "While working: which of the four steps (step of 4) and what it is doing, in plain words."
+            "description": "While working: which of the steps (step of 5) and what it is doing, in plain words."
           },
           "sourceList": {
             "type": "array",

@@ -35,15 +35,17 @@ export function fixtureScript({ verifiedAt = FRESH } = {}) {
     steps: [
       { id: 'intro', kind: 'chapter', era: 'early', title: 'Welcome', pathStepId: 'overview', kicker: 'Start', headline: 'Bread in ten minutes', body: 'How flour, water and time became the loaf.' },
       exhibit('e1', 'early', [a('arxiv', 'Attention is all you need', { type: 'paper' })]),
-      { id: 'p1', kind: 'poll', era: 'early', title: 'Your bread', interactionId: 'p1', prompt: 'Do you bake?', options: ['Yes', 'No'] },
+      // every interaction names what it teaches and is picked for it (the gate's interaction items: the builder makes
+      // round 2's kinds, so its courses are held to them): a spectrum for where you stand, checks for one fact
+      { id: 'p1', kind: 'spectrum', era: 'early', title: 'Your bread', interactionId: 'p1', teaches: 'stance', prompt: 'How often do you bake?', labels: ['Never', 'Every week'] },
       exhibit('e2', 'early', [a('nature', 'Deep learning'), a('wiki', 'Bread')]),
-      { id: 'c1', kind: 'check', era: 'early', title: 'Quick check', interactionId: 'c1', cites: [ARTIFACTS.nature], question: { type: 'truefalse', prompt: 'Yeast makes dough rise.', answer: true } },
-      { id: 'pr1', kind: 'predict', era: 'early', title: 'Predict', interactionId: 'pr1', cites: [ARTIFACTS.arxiv], prompt: 'What came next?', choices: ['Mills', 'Ovens'], answer: 'Mills', reveal: 'Mills came next.' },
+      { id: 'c1', kind: 'check', era: 'early', title: 'Quick check', interactionId: 'c1', teaches: 'recall', cites: [ARTIFACTS.nature], question: { type: 'truefalse', prompt: 'Yeast makes dough rise.', answer: true } },
+      { id: 'pr1', kind: 'predict', era: 'early', title: 'Predict', interactionId: 'pr1', teaches: 'decide', cites: [ARTIFACTS.arxiv], prompt: 'What came next?', choices: ['Mills', 'Ovens'], answer: 'Mills', reveal: 'Mills came next.' },
       { id: 'k1', kind: 'eraCheck', era: 'early', title: 'Early check', pathStepId: 'check-early' },
       exhibit('e3', 'modern', [a('nasa', 'Apollo program')]),
-      { id: 'cf1', kind: 'confidence', era: 'modern', title: 'How sure', interactionId: 'cf1', prompt: 'How sure are you?', scale: 5, labels: ['Not sure', 'Very sure'] },
+      { id: 'cf1', kind: 'spectrum', era: 'modern', title: 'Where you stand', interactionId: 'cf1', teaches: 'stance', prompt: 'Sliced bread or a whole loaf?', labels: ['Sliced', 'Whole loaf'] },
       { id: 'a1', kind: 'artifact', era: 'modern', title: 'Read this', artifact: a('bbc', 'Science news'), reader: 'side' },
-      { id: 'c2', kind: 'check', era: 'modern', title: 'Check two', interactionId: 'c2', cites: [ARTIFACTS.nasa], question: { type: 'single', prompt: 'Which came first?', choices: ['Sliced bread', 'Toasters'], answer: 'Toasters' } },
+      { id: 'c2', kind: 'check', era: 'modern', title: 'Check two', interactionId: 'c2', teaches: 'recall', cites: [ARTIFACTS.nasa], question: { type: 'single', prompt: 'Which came first?', choices: ['Sliced bread', 'Toasters'], answer: 'Toasters' } },
       { id: 'k2', kind: 'eraCheck', era: 'modern', title: 'Modern check', pathStepId: 'check-modern' },
       { id: 'end', kind: 'finale', era: 'modern', title: 'Done', headline: 'You know your bread' },
     ],
@@ -53,7 +55,14 @@ export function fixtureScript({ verifiedAt = FRESH } = {}) {
 const fact = (id, url) => ({ id: `${id}-f1`, text: `A dated fact about ${id}, from its page.`, source: url, check: `${id} check` })
 const read = (id, era, url) => ({ stepId: `read-${id}`, kind: 'read', parentStepId: 'overview', era, when: '1900', title: `Moment ${id}`, short: `What happened at ${id}.`, facts: [fact(id, url)], after: [`Why ${id} matters.`] })
 const question = (n, factId) => ({ type: 'truefalse', prompt: `Statement ${n} about bread is true.`, answer: true, explain: `It is true (${n}).`, factId })
-const check = (stepId, era, factId) => ({ stepId, kind: 'check', era, title: `Check: ${era}`, passMark: 75, questions: [question(1, factId), question(2, factId), question(3, factId)] })
+// each section check mixes a one-answer question with round 2's graded ones (a check group)
+const place = (factId) => ({ type: 'place', teaches: 'when', prompt: 'Put the two moments on their years.', unit: 'year', range: [1890, 1960], chips: [{ id: 'mills', label: 'Roller mills', at: 1900, factId }, { id: 'slicer', label: 'The bread slicer', at: 1928, factId }], tolerance: { full: 0, half: 1 }, explain: 'Mills came first, the slicer later.', factId })
+const slot = (factId) => ({ type: 'slot', teaches: 'flow', prompt: 'Put the loaf\'s steps in order.', slots: [{ id: 's1', label: 'Step 1' }, { id: 's2', label: 'Step 2' }, { id: 's3', label: 'Step 3' }], pieces: [{ id: 'mix', label: 'Mix', slot: 's1' }, { id: 'rise', label: 'Let it rise', slot: 's2' }, { id: 'bake', label: 'Bake', slot: 's3' }, { id: 'fry', label: 'Fry it', slot: null }], explain: 'Mix, rise, bake.', factId })
+const estimateQ = (factId) => ({ type: 'estimate', teaches: 'how-much', prompt: 'How many minutes does a loaf bake?', scale: 'linear', range: [0, 120], unit: 'number', mode: 'point', answer: 40, tolerance: { kind: 'abs', full: 5, half: 15 }, explain: 'About forty minutes.', factId })
+const tree = (factId) => ({ type: 'tree', teaches: 'is-a', prompt: 'Sort the breads under their kinds.', root: 'Bread', parents: [{ id: 'yeast', label: 'Yeast breads' }, { id: 'flat', label: 'Flatbreads' }], cards: [{ id: 'baguette', label: 'Baguette', under: 'yeast' }, { id: 'tortilla', label: 'Tortilla', under: 'flat' }, { id: 'brioche', label: 'Brioche', under: 'yeast' }], explain: 'Yeast makes a loaf rise.', factId })
+const rankQ = (factId) => ({ type: 'rank', prompt: 'Order the steps from first to last.', items: ['Grind the grain', 'Mix the dough', 'Bake the loaf'], answer: ['Grind the grain', 'Mix the dough', 'Bake the loaf'], explain: 'Grain, dough, loaf.', factId })
+const QUESTIONS = { early: (factId) => [question(1, factId), place(factId), slot(factId)], modern: (factId) => [estimateQ(factId), rankQ(factId), tree(factId)] }
+const check = (stepId, era, factId) => ({ stepId, kind: 'check', era, title: `Check: ${era}`, passMark: 75, questions: QUESTIONS[era](factId) })
 
 export function fixtureEntry(opts = {}) {
   return {

@@ -55,7 +55,10 @@ export const publicCourseBuilder = createPublicCourseBuilder({
     return user ? { userId: user._id, guest: Boolean(user.isAnonymous) } : null
   },
   caps: publicCourseCaps,
-  request: (options, principal) => req({ feature: PUBLIC_FEATURE, ...options, allowPlainText: true, userId: principal?.userId, maxTokens: 16000 }),
+  // a call the model spells out as text (Muse Ember now and then writes draft_course_script in its own markup instead of
+  // tool_calls) is read as the call (textToolCalls); the draft's own cap (DRAFT_MAX_TOKENS: a reasoning model thinks
+  // through a whole course first) or 16000
+  request: (options, principal) => req({ feature: PUBLIC_FEATURE, ...options, allowPlainText: true, textToolCalls: true, userId: principal?.userId, maxTokens: options.maxTokens || 16000 }),
   search,
   // a fresh checker per build step: its page cache lives for that step only
   verifier: { verifySources: (candidates) => verifierFor().verifySources(candidates) },

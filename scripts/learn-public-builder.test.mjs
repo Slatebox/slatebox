@@ -11,14 +11,14 @@ import { plainChat } from '../web/app/server/agent-reach/plain-chat.mjs'
 import { DISCLAIMER_TEXT, DECLINE_COPY } from '../web/app/imports/api/common/learn/course-policy.mjs'
 import { courseQuality } from '../web/app/imports/api/common/learn/course-quality.mjs'
 import {
-  AUDIENCES, PUBLIC_FEATURE, SEARCH_USES, compileDraft, createPublicCourseBuilder, parseCandidates, researchRequest, sectionPalette, partsFromDraft, scriptFrom,
+  AUDIENCES, BUILDER_KINDS, PUBLIC_BUILD_LIMITS, PUBLIC_FEATURE, round2Of, round2Draft, repairToCompile, SEARCH_USES, compileDraft, createPublicCourseBuilder, lengthPlan, parseCandidates, researchRequest, reviewScript, sectionPalette, sourceCatalog, partsFromDraft, scriptFrom,
 } from '../web/app/server/learn/public-builder.mjs'
 import { prompts } from '../web/app/server/ai-control/prompts/index.mjs'
 import { surface } from '../web/app/server/ai-control/catalogue.mjs'
 import { createAppRegistry } from '../web/app/server/actions/index.mjs'
 
 const read = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf8')
-import { NOW, filler, PAGES, VIDEO, webFetch, CANDIDATES, q, DRAFT, model, memoryCounters, memoryWindows, refusal, capsService, world, guest, promptTextOf, ready } from './public-builder-fixture.mjs'
+import { NOW, filler, PAGES, VIDEO, webFetch, CANDIDATES, q, DRAFT, varied, model, memoryCounters, memoryWindows, refusal, capsService, world, guest, promptTextOf, ready } from './public-builder-fixture.mjs'
 
 // ---- intake --------------------------------------------------------------------------------------------------------
 
@@ -108,7 +108,9 @@ test('just build it: research keeps only confirmed sources, the draft cites only
   // a course IS a slate: the one course compiler made it, every piece of feedback a smart component board with a gate
   assert.ok(final.compiled, 'finalScript carries the compiled course for publish')
   const boards = final.compiled.slates.flatMap((sl) => sl.boards)
-  const interactive = final.script.steps.filter((s) => ['poll', 'confidence', 'predict', 'check', 'reflect', 'eraCheck'].includes(s.kind))
+  // (the draft's confidence check plays as a spectrum: the gate's fit table has no concept a confidence scale teaches)
+  assert.equal(final.script.steps.find((s) => s.id === 'overview-3').kind, 'spectrum')
+  const interactive = final.script.steps.filter((s) => ['poll', 'confidence', 'predict', 'check', 'reflect', 'eraCheck', 'timeline', 'estimate', 'spectrum', 'rank', 'tree', 'pipeline'].includes(s.kind))
   // every finale also carries its rating board (u08: "Was this worth your time?", saved through courses.rate), never gated
   const finale = final.script.steps.find((s) => s.kind === 'finale')
   const ratingBoards = boards.filter((b) => b.stepId === finale.id)
@@ -116,7 +118,7 @@ test('just build it: research keeps only confirmed sources, the draft cites only
   assert.ok(!final.compiled.tour.steps.find((t) => t.id === finale.id)?.gate, 'the rating is the learner\'s choice: never gated')
   const stepBoards = boards.filter((b) => b.stepId !== finale.id)
   assert.deepEqual(stepBoards.map((b) => b.stepId).sort(), interactive.map((s) => s.id).sort(), 'one board per interactive step')
-  assert.deepEqual([...new Set(stepBoards.map((b) => b.kind))].sort(), ['confidence-scale', 'predict', 'quick-poll', 'quiz', 'reflect'])
+  assert.deepEqual([...new Set(stepBoards.map((b) => b.kind))].sort(), ['predict', 'quick-poll', 'quiz', 'reflect', 'spectrum'])
   for (const s of interactive) assert.ok(final.compiled.tour.steps.find((t) => t.id === s.id)?.gate, `${s.id} is gated in the tour`)
   assert.ok(Object.keys(final.compiled.keys).length, 'the graded boards\' keys come out for the key store')
   assert.ok(!final.script.steps.some((s) => s.kind === 'component'), 'no component step: native boards only')
@@ -636,7 +638,7 @@ import { fitToLength } from '../web/app/server/learn/public-builder.mjs'
 // A 10-minute draft one exhibit short (two, a 10-minute course needs three), inside its time, everything else passing
 const exhibit = (title, ids, when, extra = {}) => ({ kind: 'exhibit', title, when, artifactIds: ids, whatChanged: `${title} changed what people thought was possible.`, whyItMattered: `${title} pushed the race on.`, scene: 'data-cloud', alt: 'The moment', ...extra })
 const sputnikCheck = { questions: [q('When did Sputnik launch?', ['a4'], { choices: ['1957', '1961'], answer: '1957' }), q('Who launched it?', ['a4'], { choices: ['The Soviet Union', 'NASA'], answer: 'The Soviet Union' }), { type: 'truefalse', prompt: 'Sputnik carried people.', answer: false, citeIds: ['a4'] }] }
-const SHORT_DRAFT = {
+const SHORT_DRAFT = varied({
   title: 'The race to the Moon', summary: 'From Sputnik to Apollo 11.', badgeName: 'Race to the Moon',
   overview: { steps: [
     { kind: 'chapter', headline: 'Why the Moon?', body: 'Two countries raced to reach it.', scene: 'road-ahead' },
@@ -656,7 +658,7 @@ const SHORT_DRAFT = {
     ], check: { questions: [q('Year of the landing?'), q('Which rocket?', ['a3'], { choices: ['Saturn V', 'Sputnik'], answer: 'Saturn V' }), q('How many walked on the Moon?', ['a2'], { choices: ['Six', 'Twelve'], answer: 'Twelve' })] } },
   ],
   finale: { headline: 'You now know the race', body: 'From a beeping ball to footprints on the Moon.' },
-}
+})
 // the stand-in review reads the course it is shown: thin on sources with two exhibits, shallow until a section goes
 // in depth (2.8 to start, as the TEST run saw), so a score that never moved would show here
 const reviewOf = (options) => {
@@ -671,7 +673,9 @@ const reviewOf = (options) => {
 const reviseOf = (options) => {
   const asked = promptTextOf(options)
   const base = [{ kind: 'chapter', headline: 'A beeping ball', body: 'Sputnik started it.', scene: 'science-lab' }, exhibit('Sputnik 1', ['a4'], '1957-10')]
-  const predict = { kind: 'predict', prompt: 'Who launched the first satellite?', choices: ['The Soviet Union', 'The United States'], answer: 'The Soviet Union', reveal: 'The Soviet Union, in 1957.', citeIds: ['a4'] }
+  const predict = { kind: 'predict', teaches: 'decide', prompt: 'Who launched the first satellite?', choices: ['The Soviet Union', 'The United States'], answer: 'The Soviet Union', reveal: 'The Soviet Union, in 1957.', citeIds: ['a4'] }
+  // its section check mixes kinds as the draft's does (a one-answer question, a timeline, an estimate)
+  const mixed = [sputnikCheck.questions[0], { type: 'place', prompt: 'When did these happen?', chips: [{ label: 'Sputnik 1', at: 1957 }, { label: 'Apollo 11', at: 1969 }], citeIds: ['a4', 'a1'] }, { type: 'estimate', prompt: 'How many people walked on the Moon?', range: [0, 30], answer: 12, unit: 'number', citeIds: ['a2'] }]
   if (/depth/i.test(asked)) {
     return { title: 'The start of the race, in depth', steps: [
       { kind: 'chapter', headline: 'A beeping ball, in depth', body: 'Why Sputnik frightened a nation, in depth.', scene: 'science-lab' },
@@ -680,16 +684,16 @@ const reviseOf = (options) => {
       { kind: 'chapter', headline: 'The shock', body: 'Schools changed their science lessons.' },
       { kind: 'chapter', headline: 'The answer', body: 'A new agency, NASA.' },
       predict,
-      { kind: 'reflect', prompt: 'What would you have bet on in 1957?' },
+      { kind: 'reflect', teaches: 'reflect', prompt: 'What would you have bet on in 1957?' },
       { kind: 'artifact', artifactId: 'a2', summary: 'The whole program in one page.' },
-    ], check: sputnikCheck }
+    ], check: { questions: mixed } }
   }
   return { title: 'The start of the race', steps: [
     ...base, exhibit('The Apollo program', ['a2'], '1961'),
-    { kind: 'reflect', prompt: 'What would you have bet on in 1957?' },
+    { kind: 'reflect', teaches: 'reflect', prompt: 'What would you have bet on in 1957?' },
     { kind: 'video', videoId: 'v1', caption: 'The landing in four minutes.' },
     predict,
-  ], check: { questions: [...sputnikCheck.questions, q('What did Sputnik start?', ['a4'], { choices: ['The space race', 'The internet'], answer: 'The space race' }), q('Sputnik was launched in?', ['a4'], { choices: ['1957', '1969'], answer: '1957' }), q('Which country answered with Apollo?', ['a2'], { choices: ['The United States', 'France'], answer: 'The United States' })] } }
+  ], check: { questions: [...mixed, q('What did Sputnik start?', ['a4'], { choices: ['The space race', 'The internet'], answer: 'The space race' }), q('Sputnik was launched in?', ['a4'], { choices: ['1957', '1969'], answer: '1957' }), q('Which country answered with Apollo?', ['a2'], { choices: ['The United States', 'France'], answer: 'The United States' })] } }
 }
 const itemOf = (row, id) => row.quality.items.find((i) => i.id === id)
 
@@ -701,6 +705,10 @@ test('a draft failing exhibits and quality reaches a passing checklist through i
   const budget = lengthBudget(10)
   const reviews = () => w.ai.calls.filter((c) => c.function_call?.name === 'review_course').length
   const minutesOf = (row) => Number(/About ([\d.]+) minutes/.exec(itemOf(row, 'time').detail)[1])
+  // the self-review rewrote the 2.8 draft its rounds (the stand-in agent hands back the same course each time), each
+  // rewrite reviewed: the reviews below count from there
+  const drafted = reviews()
+  assert.equal(drafted, 1 + PUBLIC_BUILD_LIMITS.improveRounds)
   assert.equal(draft.quality.ok, false)
   assert.equal(itemOf(draft, 'exhibits').pass, false)
   assert.equal(itemOf(draft, 'rubric').pass, false)
@@ -713,12 +721,12 @@ test('a draft failing exhibits and quality reaches a passing checklist through i
   const fixExhibits = itemOf(draft, 'exhibits').fix
   assert.match(fixExhibits.message, /within 13 minutes/)
   const pending = await w.builder.revise(ann, { draftId: draft.draftId, sectionId: fixExhibits.sectionId, message: fixExhibits.message })
-  assert.equal(reviews(), 1, 'a pending revision is not reviewed: the course has not changed yet')
+  assert.equal(reviews(), drafted, 'a pending revision is not reviewed: the course has not changed yet')
   const waiting = pending.sections.find((s) => s.sectionId === fixExhibits.sectionId).pending
   assert.equal(waiting.steps.filter((s) => s.kind === 'exhibit').length, 2, 'the added exhibit stays')
   assert.ok(!waiting.steps.some((s) => s.kind === 'reflect' || s.kind === 'video'), 'the cheapest steps went to fit the length')
   const kept1 = await w.builder.keep(ann, { draftId: draft.draftId, sectionId: fixExhibits.sectionId })
-  assert.equal(reviews(), 2, 'keeping the fix reviewed the changed course')
+  assert.equal(reviews(), drafted + 1, 'keeping the fix reviewed the changed course')
   assert.equal(kept1.rubric.stale, false)
   assert.equal(itemOf(kept1, 'exhibits').pass, true)
   assert.equal(itemOf(kept1, 'time').pass, true, itemOf(kept1, 'time').detail)
@@ -734,23 +742,47 @@ test('a draft failing exhibits and quality reaches a passing checklist through i
   assert.match(fixQuality.message, /within 13 minutes/)
   await w.builder.revise(ann, { draftId: draft.draftId, sectionId: fixQuality.sectionId, message: fixQuality.message })
   const kept2 = await w.builder.keep(ann, { draftId: draft.draftId, sectionId: fixQuality.sectionId })
-  assert.equal(reviews(), 3)
+  assert.equal(reviews(), drafted + 2)
   assert.match(itemOf(kept2, 'rubric').detail, /Average 4\.0/)
   assert.ok(minutesOf(kept2) <= budget.most, `${minutesOf(kept2)} minutes`)
   assert.equal(kept2.quality.ok, true, JSON.stringify(kept2.quality.items.filter((i) => !i.pass)))
   // and the course publish reads is that one: its gate passes with no review left to run
   const out = await w.builder.forPublish(ann, { draftId: draft.draftId, review: true })
-  assert.equal(reviews(), 3, 'publish found the review current')
+  assert.equal(reviews(), drafted + 2, 'publish found the review current')
   assert.equal(out.final.problems.length, 0)
 })
 
+test('a draft that runs past its length comes back inside it, trimmed of its cheapest steps', async () => {
+  // the fixture's draft runs past 13 minutes as a 10-minute course
+  const w = world({ tiers: { ann: 'member' } })
+  const ann = { kind: 'person', userId: 'ann' }
+  const started = await w.builder.start(ann, { topic: 'The race to the Moon' })
+  const draft = await w.builder.answer(ann, { draftId: started.draftId, audience: 'new', minutes: 10 })
+  const sources = (await w.drafts.findOne({ _id: draft.draftId })).sources
+  const untrimmed = partsFromDraft(DRAFT, { sources })
+  const long = estimateMinutes({ steps: untrimmed.parts.flatMap((p) => p.steps) })
+  assert.ok(long > lengthBudget(10).most, `${long} minutes as drafted`)
+  const time = itemOf(draft, 'time')
+  assert.equal(time.pass, true, time.detail)
+  assert.ok(Number(/About ([\d.]+)/.exec(time.detail)[1]) <= lengthBudget(10).most)
+  // never below what the length needs: the minimums the draft met stay met (its two exhibits are one short, as drafted)
+  for (const kind of ['steps', 'sections', 'engagement', 'era_checks']) assert.equal(itemOf(draft, kind).pass, true, kind)
+})
+
 test('the time item\'s Fix this shortens the course, even when the agent hands the section back as long as it was', async () => {
-  // the fixture's draft runs past 13 minutes as a 10-minute course; the reviser returns its longest section unchanged
+  // a draft saved long (before drafts were trimmed to their length, drafts live 30 days): the fixture's draft as it
+  // was, past 13 minutes as a 10-minute course; the reviser returns its longest section unchanged
   const longest = DRAFT.sections[1]
   const w = world({ revise: () => ({ title: longest.title, steps: structuredClone(longest.steps), check: structuredClone(longest.check) }), tiers: { ann: 'member' } })
   const ann = { kind: 'person', userId: 'ann' }
   const started = await w.builder.start(ann, { topic: 'The race to the Moon' })
-  const draft = await w.builder.answer(ann, { draftId: started.draftId, audience: 'new', minutes: 10 })
+  const trimmed = await w.builder.answer(ann, { draftId: started.draftId, audience: 'new', minutes: 10 })
+  const stored = await w.drafts.findOne({ _id: trimmed.draftId })
+  const asDrafted = partsFromDraft(DRAFT, { sources: stored.sources }).parts
+  const sections = stored.sections.map((s) => ({ ...s, versions: [{ ...s.versions[0], steps: asDrafted.find((p) => p.sectionId === s.sectionId).steps }] }))
+  const final = scriptFrom(sections.map((s) => ({ sectionId: s.sectionId, kind: s.kind, title: s.versions[0].title, era: s.era, steps: s.versions[0].steps })), { sources: stored.sources })
+  await w.drafts.updateOne({ _id: stored._id }, { $set: { sections, script: final.script, path: final.path } })
+  const draft = (await w.builder.status(ann, { draftId: stored._id })).drafts[0]
   const time = itemOf(draft, 'time')
   assert.equal(time.pass, false)
   const before = Number(/About ([\d.]+)/.exec(time.detail)[1])
@@ -800,4 +832,202 @@ test('"Just build it" keeps the audience and the length already picked', async (
   // nothing picked: new to it, 15 minutes as before
   const again = await ready(world())
   assert.deepEqual(again.interview, { audience: 'new', minutes: 15, angle: '', skipped: true })
+})
+
+// ---- the self-review: a weak draft is written again with its review in hand, before the author sees it -------------
+
+// the stand-in agent's rewrite: the short draft in depth when it is handed its first draft and the review
+const IMPROVE_MARK = /quality review of that draft/
+const DEEP_DRAFT = (() => {
+  const deep = structuredClone(SHORT_DRAFT)
+  deep.sections[0].steps[0] = { ...deep.sections[0].steps[0], body: 'Sputnik started it, and we look at why in depth.' }
+  // and the third exhibit a 10-minute course needs (the gate's own exhibits item, a finding the rewrite was handed)
+  deep.sections[1].steps.splice(2, 0, exhibit('The Apollo program', ['a2'], '1961'))
+  return deep
+})()
+const rewriter = (options) => (IMPROVE_MARK.test(promptTextOf(options)) ? DEEP_DRAFT : SHORT_DRAFT)
+
+test('the self-review: a draft the review scores under the bar is written again with that review, reviewed again, and the better course is shown', async () => {
+  const w = world({ draft: rewriter, review: reviewOf, tiers: { ann: 'member' } })
+  const ann = { kind: 'person', userId: 'ann' }
+  const started = await w.builder.start(ann, { topic: 'The race to the Moon' })
+  const draft = await w.builder.answer(ann, { draftId: started.draftId, audience: 'new', minutes: 10 })
+  const drafts = w.ai.calls.filter((c) => c.function_call?.name === 'draft_course_script')
+  const reviews = w.ai.calls.filter((c) => c.function_call?.name === 'review_course')
+  assert.equal(drafts.length, 2, 'one rewrite: the rewritten course passed, so no second round')
+  assert.equal(reviews.length, 2)
+  // the rewrite carried the first draft (sources by id) and the review's scores and findings, as data
+  const asked = promptTextOf(drafts[1])
+  assert.match(asked, IMPROVE_MARK)
+  assert.match(asked, /<data name=\\"draft\\">/)
+  assert.match(asked, /Go deeper on why Sputnik mattered/)
+  assert.match(asked, /At least 3 exhibits: not yet/, 'and the gate\'s own failing items')
+  assert.match(asked, /a beeping ball/i)
+  assert.ok(!IMPROVE_MARK.test(promptTextOf(drafts[0])), 'the first draft is not a rewrite')
+  assert.equal(draft.stage, 'ready')
+  assert.equal(draft.rubric.mean, 4)
+  assert.deepEqual(draft.rubric.history.map((h) => h.mean), [2.8], 'the score it rose from is kept')
+  assert.equal(itemOf(draft, 'rubric').pass, true)
+  assert.match(draft.sections.find((s) => s.sectionId === 's1').steps[0].body, /in depth/)
+})
+
+test('the self-review keeps the first draft when the rewrite scores lower, and stops at the build\'s reserve', async () => {
+  // a rewrite the review scores lower: the course before it stands, with its own review
+  const lower = { scores: { accuracy: 2, clarity: 2, depth: 2, engagement: 2, sources: 2 }, findings: [] }
+  // (a rewrite that fixes none of the gate's own items either: the review alone decides)
+  const wordsOnly = structuredClone(SHORT_DRAFT)
+  wordsOnly.sections[0].steps[0] = { ...wordsOnly.sections[0].steps[0], body: 'Sputnik started it, and we look at why in depth.' }
+  const w = world({ draft: (options) => (IMPROVE_MARK.test(promptTextOf(options)) ? wordsOnly : SHORT_DRAFT), review: (options) => (/in depth/i.test(promptTextOf(options)) ? lower : reviewOf(options)), tiers: { ann: 'member' } })
+  const ann = { kind: 'person', userId: 'ann' }
+  const started = await w.builder.start(ann, { topic: 'The race to the Moon' })
+  const draft = await w.builder.answer(ann, { draftId: started.draftId, audience: 'new', minutes: 10 })
+  assert.equal(draft.rubric.mean, 2.8, 'the better reviewed course stands')
+  assert.ok(!/in depth/.test(JSON.stringify(draft.sections)), 'the lower scoring rewrite is not shown')
+  assert.deepEqual(draft.rubric.history.map((h) => [h.mean, h.kept]), [[2, false], [2, false]], 'both rounds tried, neither kept')
+
+  // a guest whose build has spent past its reserve gets no rewrite: the author keeps the rest for their own changes
+  const tight = world({ draft: rewriter, review: reviewOf, cost: 150_000 })
+  const ready = await (async () => {
+    const s = await tight.builder.start(guest, { topic: 'The race to the Moon' })
+    return tight.builder.answer(guest, { draftId: s.draftId, audience: 'new', minutes: 10 })
+  })()
+  assert.equal(tight.ai.calls.filter((c) => c.function_call?.name === 'draft_course_script').length, 1)
+  assert.equal(ready.rubric.mean, 2.8)
+  assert.equal(ready.rubric.history, undefined)
+})
+
+test('the draft and the review read each source\'s confirmed page words; the course never carries them', async () => {
+  const w = world({ tiers: { ann: 'member' } })
+  const ann = { kind: 'person', userId: 'ann' }
+  const started = await w.builder.start(ann, { topic: 'The race to the Moon' })
+  const draft = await w.builder.answer(ann, { draftId: started.draftId, audience: 'new', minutes: 15 })
+  const stored = await w.drafts.findOne({ _id: draft.draftId })
+  const a1 = stored.sources.artifacts[0]
+  assert.ok(a1.excerpt && a1.excerpt.includes(a1.check), 'the excerpt holds the check phrase it was cut around')
+  const catalog = sourceCatalog(stored.sources)
+  assert.equal(catalog.artifacts[0].page, a1.excerpt)
+  assert.ok(JSON.stringify(catalog).length < 40_000, 'the catalog fits the prompt\'s sources')
+  const drafted = promptTextOf(w.ai.calls.find((c) => c.function_call?.name === 'draft_course_script'))
+  assert.ok(drafted.includes(a1.excerpt.slice(0, 60)), 'the draft read the page words')
+  assert.match(drafted, /The length: The course must play in/)
+  assert.ok(!JSON.stringify(stored.script).includes('"excerpt"'), 'no page words in the script')
+  // the review reads the course as the learner meets it: section questions, answers and reveals, sources by id
+  const shown = reviewScript(stored.script, stored.sources)
+  const check = shown.steps.find((s) => s.kind === 'eraCheck')
+  assert.ok(check.questions.length >= 3 && check.questions.every((q) => q.prompt && 'answer' in q))
+  assert.ok(shown.steps.filter((s) => s.kind === 'exhibit').every((s) => s.sourceIds.length && s.sourceIds.every((id) => /^a\d+$/.test(id))))
+  const text = JSON.stringify(shown)
+  assert.ok(!/https?:\/\//.test(text), 'no addresses')
+  assert.ok(!text.includes(a1.check) || stored.script.steps.some((s) => JSON.stringify(s).includes(a1.check) && s.kind !== 'exhibit'), 'no check phrases')
+  assert.ok(!text.includes('verifiedAt'))
+  const reviewed = promptTextOf(w.ai.calls.find((c) => c.function_call?.name === 'review_course'))
+  assert.ok(reviewed.includes(check.questions[0].prompt), 'the review saw the section check')
+})
+
+test('lengthPlan: the plan it offers fits the time check and the length\'s minimums', () => {
+  for (const minutes of [10, 15, 30]) {
+    const plan = lengthPlan(minutes)
+    const budget = lengthBudget(minutes)
+    assert.match(plan, new RegExp(`play in ${budget.least} to ${budget.most} minutes`))
+    const m = /(\d+) sections, each a chapter, its exhibits \((\d+) in all.*?\((\d+) in all[:)].*?(one reflection;)?.*?about (\d+) minutes/.exec(plan)
+    assert.ok(m, plan)
+    const [sections, exhibits, asks] = [Number(m[1]), Number(m[2]), Number(m[3])]
+    const steps = [{ kind: 'chapter' }, { kind: 'poll' }, { kind: 'finale' }, ...(m[4] ? [{ kind: 'reflect' }] : [])]
+    for (let i = 0; i < sections; i += 1) steps.push({ kind: 'chapter' }, { kind: 'eraCheck', questions: [1, 2, 3] })
+    for (let i = 0; i < exhibits; i += 1) steps.push({ kind: 'exhibit', artifacts: [{}] })
+    // the interactions between the exhibits: a mix of round 2's kinds (a timeline and an estimate average the plan's 50 s)
+    for (let i = 0; i < asks; i += 1) steps.push({ kind: i % 2 ? 'estimate' : 'timeline' })
+    const est = estimateMinutes({ steps })
+    assert.ok(est >= budget.least && est <= budget.most, `${minutes}: ${est}`)
+    assert.ok(steps.length >= budget.steps && exhibits >= budget.exhibits && sections >= budget.sections, `${minutes}: ${steps.length} steps`)
+  }
+  assert.equal(lengthPlan(12), '')
+})
+
+// ---- round 2 in the draft: the interactions that teach better than a column ------------------------------------------
+
+test('round2Of: the draft\'s round 2 interactions become valid steps, every id made by code; anything unusable is none', async () => {
+  const { round2Problems, holdsTruth } = await import('../web/app/imports/api/common/learn/course-script.mjs')
+  const { WAVE_A_KINDS } = await import('../web/app/imports/api/common/learn/course-quality.mjs')
+  for (const kind of WAVE_A_KINDS) assert.ok(BUILDER_KINDS.includes(kind), kind)
+  const problems = (kind, fields) => { const out = []; round2Problems({ kind, prompt: 'A prompt.', ...fields }, 'x', (code, message) => out.push(message)); return out }
+  const timeline = round2Of('timeline', { chips: [{ label: 'Sputnik 1', at: 1957 }, { label: 'Apollo 11', at: '1969' }, { label: 'Apollo 11', at: 1970 }], range: [1960, 1965] })
+  assert.deepEqual(timeline.chips.map((c) => [c.id, c.at]), [['c1', 1957], ['c2', 1969]], 'ids made here, a label once')
+  assert.ok(timeline.range[0] < 1957 && timeline.range[1] > 1969, 'a range that leaves a moment off the line is widened')
+  assert.deepEqual(problems('timeline', timeline), [])
+  assert.equal(round2Of('timeline', { chips: [{ label: 'A', at: 1969 }, { label: 'B', at: 1969 }] }), null, 'one year has no distance to show')
+  const estimate = round2Of('estimate', { range: [0, 30], answer: 12, unit: 'number', reveal: 'Twelve people.' })
+  assert.deepEqual(problems('estimate', estimate), [])
+  assert.equal(round2Of('estimate', { range: [0, 12], answer: 12 }), null, 'an answer at an end gives itself away')
+  assert.equal(round2Of('estimate', { range: [1, 1e6], answer: 400, scale: 'log' }).scale, 'log')
+  assert.deepEqual(problems('spectrum', round2Of('spectrum', { labels: ['Not worth it', 'Worth it'] })), [])
+  const ranked = round2Of('rank', { items: ['Mix', 'Rise', 'Bake'], answer: ['mix', 'rise', 'bake'] })
+  assert.deepEqual(ranked.answer, ['Mix', 'Rise', 'Bake'])
+  assert.equal(round2Of('rank', { items: ['Mix', 'Rise', 'Bake'] }, { graded: true }), null, 'a graded ranking holds its order')
+  assert.equal(round2Of('rank', { items: ['Mix', 'Rise', 'Bake'] }).answer, undefined, 'an opinion ranking has none')
+  const tree = round2Of('tree', { root: 'Bread', parents: ['Yeast breads', 'Flatbreads'], cards: [{ label: 'Baguette', under: 'yeast breads' }, { label: 'Tortilla', under: 'Flatbreads' }, { label: 'Brioche', under: 'Yeast breads' }, { label: 'Lost', under: 'Cakes' }] })
+  assert.deepEqual(tree.cards.map((c) => [c.label, c.under]), [['Baguette', 'p1'], ['Tortilla', 'p2'], ['Brioche', 'p1']], 'a card under no parent named is left out')
+  assert.deepEqual(problems('tree', tree), [])
+  const big = round2Of('tree', { root: 'R', parents: ['A', 'B'], cards: Array.from({ length: 11 }, (_, i) => ({ label: `card ${i}`, under: i % 2 ? 'A' : 'B' })) })
+  assert.equal(big.cards.length, 8, 'a question holds 8 answer chips at most (the engine\'s quiz)')
+  const pipeline = round2Of('pipeline', { flow: ['Mix', 'Rise', 'Bake'], decoys: ['Fry', 'Mix'] })
+  assert.deepEqual(pipeline.pieces.map((p) => [p.label, p.slot]), [['Mix', 's1'], ['Rise', 's2'], ['Bake', 's3'], ['Fry', null]])
+  assert.deepEqual(problems('pipeline', pipeline), [])
+  assert.equal(round2Of('pipeline', { flow: ['Mix', 'Bake'] }), null, 'a flow has three or more stages')
+  // what the agent wrote comes back for a revision, ids gone
+  assert.deepEqual(round2Draft('tree', tree).cards, [{ label: 'Baguette', under: 'Yeast breads' }, { label: 'Tortilla', under: 'Flatbreads' }, { label: 'Brioche', under: 'Yeast breads' }])
+  assert.deepEqual(round2Draft('pipeline', pipeline), { flow: ['Mix', 'Rise', 'Bake'], decoys: ['Fry'] })
+  // a drafted course with them: steps with their concepts, graded section questions, cites on every truth, compiled
+  const w = world({ draft: varied(DRAFT), tiers: { ann: 'member' } })
+  const ann = { kind: 'person', userId: 'ann' }
+  const started = await w.builder.start(ann, { topic: 'The race to the Moon' })
+  const draft = await w.builder.answer(ann, { draftId: started.draftId, audience: 'new', minutes: 15 })
+  const stored = await w.drafts.findOne({ _id: draft.draftId })
+  const line = stored.script.steps.find((s) => s.kind === 'timeline')
+  assert.deepEqual([line.teaches, line.graded, line.cites.length > 0, holdsTruth(line)], ['when', false, true, true])
+  const check = stored.script.steps.find((s) => s.kind === 'eraCheck')
+  assert.deepEqual(check.questions.map((q) => q.type), ['single', 'place', 'estimate'])
+  assert.ok(check.questions.every((q) => q.cites?.length))
+  assert.equal(stored.script.steps.find((s) => s.id === 'overview-3').kind, 'spectrum')
+  assert.equal(draft.slates.ok, true, JSON.stringify(draft.slates))
+  for (const id of ['interaction-variety', 'interaction-runs', 'column-share', 'interaction-fit']) assert.equal(itemOf(draft, id).severity, 'error', id)
+})
+
+test('a draft with no usable section is asked for once more; sections sent as JSON text are read', async () => {
+  let n = 0
+  const w = world({ draft: () => (++n === 1 ? { title: 'Thinking ran out' } : { ...varied(DRAFT), sections: JSON.stringify(varied(DRAFT).sections) }), tiers: { ann: 'member' } })
+  const ann = { kind: 'person', userId: 'ann' }
+  const started = await w.builder.start(ann, { topic: 'The race to the Moon' })
+  const draft = await w.builder.answer(ann, { draftId: started.draftId, audience: 'new', minutes: 15 })
+  assert.equal(draft.stage, 'ready')
+  // two draft calls before the first review (the self-review's rewrites, if any, come after it)
+  const names = w.ai.calls.map((c) => c.function_call?.name).filter(Boolean)
+  assert.deepEqual(names.slice(0, names.indexOf('review_course')).filter((name) => name === 'draft_course_script').length, 2)
+  assert.ok(draft.sections.filter((s) => s.kind === 'section').length >= 2)
+  // two empty answers still fail as before
+  const empty = world({ draft: { title: 'Nothing' } })
+  const s2 = await empty.builder.start(guest, { topic: 'The race to the Moon' })
+  await assert.rejects(empty.builder.answer(guest, { draftId: s2.draftId, skip: true }), (e) => e.code === 'agent_unavailable')
+  assert.equal(empty.ai.calls.filter((c) => c.function_call?.name === 'draft_course_script').length, 2)
+})
+
+test('repairToCompile: an interaction the compiler cannot draw goes, not the whole draft', async () => {
+  const w = world({ tiers: { ann: 'member' } })
+  const started = await w.builder.start({ kind: 'person', userId: 'ann' }, { topic: 'The race to the Moon' })
+  await w.builder.answer({ kind: 'person', userId: 'ann' }, { draftId: started.draftId, audience: 'new', minutes: 15 })
+  const { sources } = await w.drafts.findOne({ _id: started.draftId })
+  const draft = varied(DRAFT)
+  // a section question whose choice is longer than a board's 60 characters: the compiler refuses the whole course
+  draft.sections[0].check.questions[0] = q('Who launched it?', ['a4'], { choices: ['The Soviet Union, with a rocket built from a missile design of the time', 'NASA'], answer: 'NASA' })
+  const { parts } = partsFromDraft(draft, { sources })
+  const made = scriptFrom(parts, { sources })
+  assert.equal(compileDraft(made.script, made.path).ok, false)
+  const fixed = repairToCompile(parts, { sources })
+  assert.equal(fixed.removed.length, 1, JSON.stringify(fixed.removed))
+  assert.deepEqual([fixed.removed[0].sectionId, fixed.removed[0].question], ['s1', 0])
+  const again = scriptFrom(fixed.parts, { sources })
+  assert.equal(compileDraft(again.script, again.path).ok, true)
+  assert.equal(again.script.steps.find((st) => st.id === 's1-check').questions.length, 2, 'only that question went')
+  // a course that compiles comes back as it was
+  assert.deepEqual(repairToCompile(fixed.parts, { sources }).removed, [])
 })
