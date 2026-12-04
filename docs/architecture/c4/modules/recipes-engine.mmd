@@ -1,0 +1,15 @@
+%% slatebox:e027761ce4 rev:14 hash:f617ae65f419eed4
+flowchart LR
+  ga_53ynn4ypeisi["Modules: Recipes Engine<br>As of Slatebox/slatebox @ 11a8dca<br>Recipes Engine: Runs the server-side recipe engine, vendor connections and webhook handling that generate boards from external sources. Each box is one area of its code, with what it holds, and links to its folder on GitHub.<br>Icons from Noun Project (public domain): Cloud by Khulqi Rosyid.<br>Up: Components: Application Server ›"]
+  subgraph ga_wqt4ehw2noro["Recipes Engine"]
+    ga_dltfoarbv3t5["Shared Recipe Infrastructure<br>Shared events, manifests, cron, text"]
+    ga_qfrouchojjux["Server Recipe Engine<br>Executes recipes via vendor connections"]
+    ga_wz4itcxqftly["Core Recipe Rendering<br>Compiles schemas and renders boards"]
+  end
+  ga_qfrouchojjux -->|"uses"| ga_dltfoarbv3t5
+  ga_qfrouchojjux -->|"uses"| ga_wz4itcxqftly
+  ga_wz4itcxqftly -->|"uses"| ga_dltfoarbv3t5
+  click ga_53ynn4ypeisi "https://app.slatebox.com/canvas/376a4b7f2e" _blank
+  click ga_dltfoarbv3t5 "https://github.com/Slatebox/slatebox/tree/main/enterprise/common/recipes" _blank
+  click ga_qfrouchojjux "https://github.com/Slatebox/slatebox/tree/main/enterprise/server/recipes" _blank
+  click ga_wz4itcxqftly "https://github.com/Slatebox/slatebox/tree/main/enterprise/recipes" _blank

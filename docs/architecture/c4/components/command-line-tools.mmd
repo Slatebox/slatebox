@@ -1,0 +1,35 @@
+%% slatebox:b6a1db0d4f rev:50 hash:b2e075c4a764c232
+flowchart LR
+  ga_346fqiazr2tn["System Administrators"]
+  ga_53ynn4ypeisi["Components: Command Line Tools<br>As of Slatebox/slatebox @ 11a8dca<br>Command Line Tools: They are tools people install and run from the command line. Each part links to its folder on GitHub.<br>Not drawn: single-import links.<br>Icons from Noun Project (public domain): Cloud by Khulqi Rosyid, Lightning Bolt by Robin Locksley, Server by YOSHA, group by Icons8, website by Selot Lo.<br>Up: Containers: Slatebox ›"]
+  ga_b7zmjkul2w3n["Cloud services"]
+  ga_eqresjlaffil["Model Providers"]
+  subgraph ga_juo37t3pz32k["Command Line Tools [create-slatebox, slatebox]"]
+    ga_4b7r3dibbibx("Core CLI Logic")
+    ga_74ea6h6unwbu["AI Settings Adapter"]
+    ga_efbyapi2a3ij("Project Scaffolding")
+    ga_llur4cahp5lt("Updater")
+    ga_nru6wp33mp23("Config Rendering")
+    ga_w3eo7ndjgp23["Terminal Interface"]
+    ga_wq5mxorkmc3x("Deployment Targets")
+  end
+  ga_sdgyot4mqbhf["Other Outside Services"]
+  ga_346fqiazr2tn -->|"installs and upgrades [shell]"| ga_juo37t3pz32k
+  ga_4b7r3dibbibx -->|"uses"| ga_74ea6h6unwbu
+  ga_4b7r3dibbibx <-->|"uses"| ga_w3eo7ndjgp23
+  ga_4b7r3dibbibx <-->|"uses"| ga_wq5mxorkmc3x
+  ga_74ea6h6unwbu -->|"runs agent features [HTTPS]"| ga_eqresjlaffil
+  ga_llur4cahp5lt -->|"uses"| ga_4b7r3dibbibx
+  ga_llur4cahp5lt -->|"reads code [HTTPS]"| ga_sdgyot4mqbhf
+  ga_llur4cahp5lt -->|"uses"| ga_wq5mxorkmc3x
+  ga_nru6wp33mp23 -->|"uses"| ga_4b7r3dibbibx
+  ga_wq5mxorkmc3x -->|"stores files and serves assets [HTTPS]"| ga_b7zmjkul2w3n
+  ga_wq5mxorkmc3x -->|"uses"| ga_nru6wp33mp23
+  click ga_4b7r3dibbibx "https://github.com/Slatebox/slatebox/tree/main/packages/slatebox" _blank
+  click ga_53ynn4ypeisi "https://app.slatebox.com/canvas/04a0a3993e" _blank
+  click ga_74ea6h6unwbu "https://github.com/Slatebox/slatebox/tree/main/packages/slatebox/src/ai" _blank
+  click ga_efbyapi2a3ij "https://github.com/Slatebox/slatebox/tree/main/packages/create-slatebox" _blank
+  click ga_llur4cahp5lt "https://github.com/Slatebox/slatebox/tree/main/packages/slatebox/src/updater" _blank
+  click ga_nru6wp33mp23 "https://github.com/Slatebox/slatebox/tree/main/packages/slatebox/src/render" _blank
+  click ga_w3eo7ndjgp23 "https://github.com/Slatebox/slatebox/tree/main/packages/slatebox/src/ui" _blank
+  click ga_wq5mxorkmc3x "https://github.com/Slatebox/slatebox/tree/main/packages/slatebox/src/targets" _blank

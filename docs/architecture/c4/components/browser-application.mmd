@@ -1,0 +1,44 @@
+%% slatebox:c4a1159282 rev:52 hash:031234bf0f3d11fd
+flowchart LR
+  ga_53ynn4ypeisi["Components: Browser Application<br>As of Slatebox/slatebox @ 11a8dca<br>Browser Application: It is what people use in the browser. A part with modules opens them; the others link to their folder on GitHub.<br>Not drawn: more links between these parts; single-import links.<br>Icons from Noun Project (public domain): Cloud by Khulqi Rosyid, Gear by Max Hancock, Lightning Bolt by Robin Locksley, Server by YOSHA, Speedometer by Rizalwale, code by BlockSurvey, padlock by HideMaru, website by Selot Lo.<br>Up: Containers: Slatebox ›"]
+  ga_7raef7lcg7iv["Application Server<br>[Meteor on Node]<br>11 components ›"]
+  ga_dt4nsc42i5oy["Work Tools"]
+  subgraph ga_nimkdlxuwktn["Browser Application [Meteor client]"]
+    ga_2phce4lcsqt6[/"Shared API and Client<br>7 modules ›"/]
+    ga_34t4iuny4cop["Billing and Plans<br>4 modules ›"]
+    ga_5snj3gk4rruq["Recipes and Library"]
+    ga_7zeojlqri3m5["AI Agents and Integrations"]
+    ga_n2gnetnukxdz["App Shell and Pages"]
+    ga_nyj6sa2dcnal["Accounts and Teams<br>4 modules ›"]
+    ga_suk5je5xwyxn["Canvas and Boards<br>12 modules ›"]
+    ga_va25nzmsh5po["Admin and Control"]
+    ga_w4pvbm7zjlas["Brand and Infographics"]
+    ga_wtpkhx4aa547["Collaboration and Live"]
+  end
+  ga_qkdv433onqxk["Video Call Services"]
+  ga_sdgyot4mqbhf["Other Outside Services"]
+  ga_7raef7lcg7iv -->|"uses"| ga_2phce4lcsqt6
+  ga_7zeojlqri3m5 -->|"syncs work items [HTTPS]"| ga_dt4nsc42i5oy
+  ga_7zeojlqri3m5 -->|"hosts calls [HTTPS]"| ga_qkdv433onqxk
+  ga_7zeojlqri3m5 -->|"reads code [HTTPS]"| ga_sdgyot4mqbhf
+  ga_n2gnetnukxdz -->|"uses"| ga_2phce4lcsqt6
+  ga_n2gnetnukxdz -->|"reads code [HTTPS]"| ga_sdgyot4mqbhf
+  ga_n2gnetnukxdz <-->|"uses"| ga_suk5je5xwyxn
+  ga_nimkdlxuwktn -->|"calls methods and subscribes [DDP]"| ga_7raef7lcg7iv
+  ga_nyj6sa2dcnal -->|"uses"| ga_2phce4lcsqt6
+  ga_suk5je5xwyxn -->|"uses"| ga_2phce4lcsqt6
+  ga_suk5je5xwyxn -->|"uses"| ga_7raef7lcg7iv
+  ga_suk5je5xwyxn -->|"uses"| ga_wtpkhx4aa547
+  ga_va25nzmsh5po -->|"uses"| ga_2phce4lcsqt6
+  ga_va25nzmsh5po -->|"uses"| ga_n2gnetnukxdz
+  ga_wtpkhx4aa547 -->|"uses"| ga_2phce4lcsqt6
+  click ga_2phce4lcsqt6 "https://app.slatebox.com/canvas/83e4f3037c" _blank
+  click ga_34t4iuny4cop "https://app.slatebox.com/canvas/189acd3450" _blank
+  click ga_53ynn4ypeisi "https://app.slatebox.com/canvas/04a0a3993e" _blank
+  click ga_7raef7lcg7iv "https://app.slatebox.com/canvas/376a4b7f2e" _blank
+  click ga_n2gnetnukxdz "https://github.com/Slatebox/slatebox/tree/main/web/app/imports/ui" _blank
+  click ga_nyj6sa2dcnal "https://app.slatebox.com/canvas/b116b315a9" _blank
+  click ga_suk5je5xwyxn "https://app.slatebox.com/canvas/66bb840fdb" _blank
+  click ga_va25nzmsh5po "https://github.com/Slatebox/slatebox/tree/main/web/app/imports/ui" _blank
+  click ga_w4pvbm7zjlas "https://github.com/Slatebox/slatebox/tree/main/web/app/imports/ui/components" _blank
+  click ga_wtpkhx4aa547 "https://github.com/Slatebox/slatebox/tree/main/web/app/imports/ui/components" _blank

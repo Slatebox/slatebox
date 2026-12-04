@@ -1,0 +1,26 @@
+%% slatebox:5a0e8f5c6f rev:19 hash:f830633a715ed5ec
+flowchart LR
+  ga_53ynn4ypeisi["Modules: Platform Security and Admin<br>As of Slatebox/slatebox @ 11a8dca<br>Platform Security and Admin: Covers platform administration, auditing, attestations, link protection, self-hosting, mobile links, updates and team export. Each box is one area of its code, with what it holds, and links to its folder on GitHub.<br>Icons from Noun Project (public domain): Cloud by Khulqi Rosyid, Server by YOSHA, hierarchy by Stephen Copinger.<br>Up: Components: Application Server ›"]
+  subgraph ga_fxoykljnlroo["Platform Security and Admin"]
+    ga_5jd623i4lkrb("Self-host setup<br>Self-hosting setup state and guard")
+    ga_7f26ftklj4go["Attestations<br>Attestation storage and public verification"]
+    ga_ccuxenvq5nzx["Audit<br>Audit event chains and exports"]
+    ga_cdd7gvrfync3["Instance identity<br>Instance identity and account summary"]
+    ga_gpp7e4nd5xj5["Link protection<br>Guards protected slate link access"]
+    ga_msxl7cwc74gr["Team export<br>Team export import and transfer"]
+    ga_uz3id56jphbv["Updates<br>Update feed policy and verification"]
+    ga_zdhkyvixbor5("Mobile app links<br>Mobile app links and discovery")
+  end
+  ga_7f26ftklj4go -->|"reads and writes"| ga_ccuxenvq5nzx
+  ga_msxl7cwc74gr -->|"reads and writes"| ga_cdd7gvrfync3
+  ga_uz3id56jphbv -->|"uses"| ga_5jd623i4lkrb
+  ga_uz3id56jphbv -->|"reads and writes"| ga_cdd7gvrfync3
+  click ga_53ynn4ypeisi "https://app.slatebox.com/canvas/376a4b7f2e" _blank
+  click ga_5jd623i4lkrb "https://github.com/Slatebox/slatebox/tree/main/web/app/server/self-host-setup" _blank
+  click ga_7f26ftklj4go "https://github.com/Slatebox/slatebox/tree/main/web/app/server/attestations" _blank
+  click ga_ccuxenvq5nzx "https://github.com/Slatebox/slatebox/tree/main/web/app/server/audit" _blank
+  click ga_cdd7gvrfync3 "https://github.com/Slatebox/slatebox/tree/main/web/app/server/instance" _blank
+  click ga_gpp7e4nd5xj5 "https://github.com/Slatebox/slatebox/tree/main/web/app/server/link-protection" _blank
+  click ga_msxl7cwc74gr "https://github.com/Slatebox/slatebox/tree/main/web/app/server/team-export" _blank
+  click ga_uz3id56jphbv "https://github.com/Slatebox/slatebox/tree/main/web/app/server/updates" _blank
+  click ga_zdhkyvixbor5 "https://github.com/Slatebox/slatebox/tree/main/web/app/server/mobile" _blank

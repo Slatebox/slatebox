@@ -1,0 +1,54 @@
+%% slatebox:376a4b7f2e rev:54 hash:64380f2375262099
+flowchart LR
+  ga_2bvxn4gkzayh["Live Collaboration Service"]
+  ga_53ynn4ypeisi["Components: Application Server<br>As of Slatebox/slatebox @ 11a8dca<br>Application Server: It serves the app, its methods and its API. A part with modules opens them; the others link to their folder on GitHub.<br>Not drawn: more links between these parts; single-import links; also used: Main Database.<br>Icons from Noun Project (public domain): Cloud by Khulqi Rosyid, Gear by Max Hancock, Lightning Bolt by Robin Locksley, Network by Noun Project, Server by YOSHA, Speedometer by Rizalwale, code by BlockSurvey, padlock by HideMaru, website by Selot Lo.<br>Up: Containers: Slatebox ›"]
+  subgraph ga_543y6tekcjko["Application Server [Meteor on Node]"]
+    ga_dfz526xkxquy["Live Voice and Metering<br>3 modules ›"]
+    ga_hwfpbortj3dw[/"Shared API Code"/]
+    ga_intxbbb2poqb["AI Agents and Control"]
+    ga_kij7xmd5inm5["Recipes Engine<br>3 modules ›"]
+    ga_l3jpm6vs4ygr("Usage and Voice<br>3 modules ›")
+    ga_l5uqkgknuqwk["Enterprise Integrations"]
+    ga_mnvkkcjsvsyi["Platform Security and Admin<br>8 modules ›"]
+    ga_oqp5c77knq3y["Recipes and Templates<br>12 modules ›"]
+    ga_sapxdgd2sdxk["Accounts and Identity"]
+    ga_wdveqj5iejtf["Diagrams and Architecture<br>7 modules ›"]
+    ga_wyv5vl6vh2pi[/"Core Server and Methods"/]
+  end
+  ga_b7zmjkul2w3n["Cloud services"]
+  ga_dt4nsc42i5oy["Work Tools"]
+  ga_eqresjlaffil["Model Providers"]
+  ga_grdjte5oa7ao["Request Router<br>[caddy]"]
+  ga_qkdv433onqxk["Video Call Services"]
+  ga_rhv4wnbz5f5f["Browser Application<br>[Meteor client]<br>10 components ›"]
+  ga_sdgyot4mqbhf["Other Outside Services"]
+  ga_wzafgueqy2b7[/"Smaller Code Parts<br>[slatebox-mcp]<br>7 components ›"/]
+  ga_543y6tekcjko -->|"routes requests to [HTTPS]"| ga_2bvxn4gkzayh
+  ga_grdjte5oa7ao -->|"routes pages and methods [HTTPS]"| ga_543y6tekcjko
+  ga_intxbbb2poqb -->|"runs agent features [HTTPS]"| ga_eqresjlaffil
+  ga_rhv4wnbz5f5f -->|"calls methods and subscribes [DDP]"| ga_543y6tekcjko
+  ga_rhv4wnbz5f5f -->|"uses"| ga_hwfpbortj3dw
+  ga_sapxdgd2sdxk -->|"stores files and serves assets [HTTPS]"| ga_b7zmjkul2w3n
+  ga_sapxdgd2sdxk -->|"syncs work items [HTTPS]"| ga_dt4nsc42i5oy
+  ga_sapxdgd2sdxk -->|"reads code [HTTPS]"| ga_sdgyot4mqbhf
+  ga_wdveqj5iejtf -->|"uses"| ga_wyv5vl6vh2pi
+  ga_wyv5vl6vh2pi -->|"uses"| ga_hwfpbortj3dw
+  ga_wyv5vl6vh2pi -->|"uses"| ga_intxbbb2poqb
+  ga_wyv5vl6vh2pi -->|"uses"| ga_l3jpm6vs4ygr
+  ga_wyv5vl6vh2pi -->|"uses"| ga_mnvkkcjsvsyi
+  ga_wyv5vl6vh2pi -->|"hosts calls [HTTPS]"| ga_qkdv433onqxk
+  ga_wzafgueqy2b7 -->|"calls the API [HTTPS]"| ga_543y6tekcjko
+  click ga_53ynn4ypeisi "https://app.slatebox.com/canvas/04a0a3993e" _blank
+  click ga_dfz526xkxquy "https://app.slatebox.com/canvas/98d8683c5d" _blank
+  click ga_hwfpbortj3dw "https://github.com/Slatebox/slatebox/tree/main/web/app/imports/api/common" _blank
+  click ga_intxbbb2poqb "https://github.com/Slatebox/slatebox/tree/main/web/app/server" _blank
+  click ga_kij7xmd5inm5 "https://app.slatebox.com/canvas/e027761ce4" _blank
+  click ga_l3jpm6vs4ygr "https://app.slatebox.com/canvas/b5e4cf670e" _blank
+  click ga_l5uqkgknuqwk "https://github.com/Slatebox/slatebox/tree/main/enterprise/server" _blank
+  click ga_mnvkkcjsvsyi "https://app.slatebox.com/canvas/5a0e8f5c6f" _blank
+  click ga_oqp5c77knq3y "https://app.slatebox.com/canvas/cd807ed5bd" _blank
+  click ga_rhv4wnbz5f5f "https://app.slatebox.com/canvas/c4a1159282" _blank
+  click ga_sapxdgd2sdxk "https://github.com/Slatebox/slatebox/tree/main/web/app/server" _blank
+  click ga_wdveqj5iejtf "https://app.slatebox.com/canvas/0b1b0fc8b0" _blank
+  click ga_wyv5vl6vh2pi "https://github.com/Slatebox/slatebox/tree/main/web/app/server" _blank
+  click ga_wzafgueqy2b7 "https://app.slatebox.com/canvas/0be112d473" _blank
