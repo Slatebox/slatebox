@@ -20,6 +20,29 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+## [2.5.0] - 2026-12-04
+
+### Added
+
+- **mcp:** describe answers with a short index of areas; area, q or methods give full types ([6a5e450d](https://github.com/Slatebox/slatebox/commit/6a5e450dc3b88fdf75275f45b2805e4bcacd4483))
+- **ask:** chat intent router, Connect cards and get_connect_link (conversational parity 1/6) ([9ae5375f](https://github.com/Slatebox/slatebox/commit/9ae5375ff6100697197e2e5806211a844bf20aac))
+- **conv-u3:** export, download and Save to in Ask Slatebox ("export to Canva") ([6339e67d](https://github.com/Slatebox/slatebox/commit/6339e67d016b9465324a573843fe35f5a3eb812a))
+- **chat:** import pickers in Ask Slatebox (conversational parity U2, integrated) ([0d3a1091](https://github.com/Slatebox/slatebox/commit/0d3a1091eef4dbb1ba45116ba5e63ee0e1598569))
+- **ask:** share, present, rooms, Live and huddle by plain words (conversational parity U4, integrated) ([a9456952](https://github.com/Slatebox/slatebox/commit/a9456952b86747ea455c152a759b81dd9fcb2a70))
+- **ask:** facilitation and slate controls in Ask Slatebox (conversational parity U5, integrated) ([156631ff](https://github.com/Slatebox/slatebox/commit/156631ff7160cd33f372f0346853111e50c3ede0))
+- **agents:** advertise the full agent surface and guard conversational parity (U6, integrated) ([49be6c89](https://github.com/Slatebox/slatebox/commit/49be6c89a4cee9b60f9594a0f9f60a1f423d6073))
+
+### Fixed
+
+- **mcp:** /.well-known/mcp/server-card.json answers (discovery at /.well-known/mcp was 404ing every path below it) ([dc65f87c](https://github.com/Slatebox/slatebox/commit/dc65f87c9f26df9e6ef2dab54b3e4ba9b674a707))
+- **learn:** era check of several questions turns, gates Submit, resets on Try again (P0) ([f022a8f9](https://github.com/Slatebox/slatebox/commit/f022a8f92b801b442942ff984d40cd3cc66db448))
+- **learn:** the strip names every question left, a one-question check too (no nested ternary) ([223b957e](https://github.com/Slatebox/slatebox/commit/223b957ee01318e55b59e2afe93e187007f6cbc9))
+- **oauth:** /mcp?tools= has its own protected resource metadata naming that exact address ([06138162](https://github.com/Slatebox/slatebox/commit/0613816281e19e1c34eca3ed63f902f3d331808d))
+- **ci:** npm publish workflows get the engine, can re-run a tag, and alert on failure ([ee4d715a](https://github.com/Slatebox/slatebox/commit/ee4d715a92c92c8b95c34884ef9768fbb59ef828))
+- **ask:** review of conversational parity 1/6 (phrasings, Google popup, no dead Invite) ([e33a3c99](https://github.com/Slatebox/slatebox/commit/e33a3c99c6ed3a465736ed89199346749789964a))
+- **conv-u3:** Save to words review: tools by name, no stolen drawing asks, more ways to ask ([d3ce7fe0](https://github.com/Slatebox/slatebox/commit/d3ce7fe04616de53cccc8782f315a5e73db6ea53))
+- **agents:** conversational parity on describe-by-area: one instruction set each within 1,000 characters, purposes for the brand, evidence, huddle and signoffs areas, describe --area and --served together ([835b1653](https://github.com/Slatebox/slatebox/commit/835b1653eeb644111ed67463c934a228cde8ba1d))
+
 ## [2.4.0] - 2026-12-04
 
 ### Highlights
@@ -2329,7 +2352,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.4.0...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.5.0...HEAD
+[2.5.0]: https://github.com/Slatebox/slatebox/compare/v2.4.0...v2.5.0
 [2.4.0]: https://github.com/Slatebox/slatebox/compare/v2.3.0...v2.4.0
 [2.3.0]: https://github.com/Slatebox/slatebox/compare/v2.2.1...v2.3.0
 [2.2.1]: https://github.com/Slatebox/slatebox/compare/v2.2.0...v2.2.1
