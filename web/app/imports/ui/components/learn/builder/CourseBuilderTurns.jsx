@@ -15,6 +15,18 @@ import {
 } from '../../../../api/common/learn/course-builder-ui.mjs'
 
 const list = { m: 0, p: 0 }
+// Read by screen readers only. Sizes in px: in sx a width or height of 1 is 100%, which drew each label as wide as the
+// panel at its text's indent and let the page scroll about 105px sideways (TEST, small train 5).
+const srOnly = { position: 'absolute', width: '1px', height: '1px', p: 0, m: '-1px', overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap', border: 0 }
+// A picked chip stays readable while the agent works: a disabled chip would fade to 38% opacity (white on a pale green,
+// under 2:1), so a picked one keeps its full colors (primary on its contrast text: AA in both themes) and an unpicked
+// one keeps the secondary text color, never the faded default.
+const pickSx = (on) => ({
+  fontWeight: on ? 700 : 500,
+  '&.Mui-disabled': on
+    ? { opacity: 1, bgcolor: 'primary.main', color: 'primary.contrastText' }
+    : { opacity: 1, color: 'text.secondary', borderColor: 'divider' },
+})
 
 function Picks({ label, options, value, onPick, disabled, name }) {
   return (
@@ -23,7 +35,7 @@ function Picks({ label, options, value, onPick, disabled, name }) {
       <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.75 }}>
         {options.map((o) => (
           <Chip key={o.id} label={o.label} clickable disabled={disabled} color={value === o.id ? 'primary' : 'default'} variant={value === o.id ? 'filled' : 'outlined'}
-            aria-pressed={value === o.id} onClick={() => onPick(value === o.id ? null : o.id)} data-pick={`${name}:${o.id}`} />
+            aria-pressed={value === o.id} onClick={() => onPick(value === o.id ? null : o.id)} data-pick={`${name}:${o.id}`} sx={pickSx(value === o.id)} />
         ))}
       </Box>
     </Box>
@@ -76,7 +88,7 @@ function Checklist({ quality, budget, busy, onFix, onPublish }) {
             <Box aria-hidden="true" sx={{ fontWeight: 700, color: item.pass ? 'success.main' : item.severity === 'warn' ? 'warning.main' : 'error.main' }}>{item.pass ? '✓' : item.severity === 'warn' ? '!' : '✗'}</Box>
             <Box>
               <Typography variant="body2" sx={{ fontWeight: item.pass ? 400 : 600 }}>
-                <Box component="span" sx={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)' }}>{item.pass ? 'Passes: ' : 'Not yet: '}</Box>
+                <Box component="span" sx={srOnly}>{item.pass ? 'Passes: ' : 'Not yet: '}</Box>
                 {item.label}
               </Typography>
               {!item.pass && (item.detail || item.hint) && <Typography variant="caption" color="text.secondary" component="div">{[item.detail, item.hint].filter(Boolean).join(' ')}</Typography>}

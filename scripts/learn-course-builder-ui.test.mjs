@@ -186,6 +186,34 @@ test('the interview: chips that toggle, and Just build it', async () => {
   assert.equal(skipped, 1)
 })
 
+test('a picked chip stays readable while the agent works (WCAG AA), and screen reader words take no room', async () => {
+  // TEST, small train 5: once picked, the chips were disabled while the build ran and faded to 38% opacity (white on a
+  // pale green, under 2:1). A picked chip keeps its full colors; its colors are the theme's primary on its contrast text.
+  const draft = { draftId: 'b1', stage: 'interview', topic: 'The race to the Moon', chips: { audience: [{ id: 'new', label: 'New to it' }, { id: 'some', label: 'Some background' }], minutes: [], skip: 'Just build it' }, sections: [] }
+  const { host } = await render(h(CourseBuilderTurns, { draft, picks: { audience: 'some' }, busy: true, onPick() {}, onSkip() {} }))
+  const chip = host.querySelector('[data-pick="audience:some"]')
+  assert.ok(chip.classList.contains('Mui-disabled'), 'disabled while the agent works')
+  // emotion's rules, whether written into style tags or inserted into their sheets
+  const css = [...document.querySelectorAll('style')].map((el) => el.textContent).join('\n') + [...document.styleSheets].flatMap((sheet) => { try { return [...sheet.cssRules].map((r) => r.cssText) } catch { return [] } }).join('\n').replace(/\s+/g, '').replace(/;\}/g, '}')
+  const own = [...chip.classList].filter((name) => name.startsWith('css-'))
+  const rule = own.flatMap((name) => [...css.matchAll(new RegExp(`\\.${name}\\.Mui-disabled\\{([^}]*)\\}`, 'g'))].map((m) => m[1])).join(';')
+  assert.ok(rule && /opacity:1/.test(rule), `the picked chip keeps full opacity when disabled: ${rule}`)
+  const { contrastRatio } = await import(new URL('../web/app/imports/api/common/learn/course-script.mjs', import.meta.url).href)
+  const themes = read('web/app/imports/ui/common/muiThemes.js')
+  const primaries = [...themes.matchAll(/primary: \{ main: '(#[0-9a-f]{6})'.*?contrastText: '(#[0-9a-f]{6})'/g)].map((m) => [m[1], m[2]])
+  assert.equal(primaries.length, 2, 'the light and the dark theme')
+  for (const [bg, fg] of primaries) assert.ok(contrastRatio(fg, bg) >= 4.5, `${fg} on ${bg}: ${contrastRatio(fg, bg).toFixed(2)}`)
+  // screen-reader-only words are 1px (in sx a width of 1 is 100%: as wide as the panel, at the text's indent, which let
+  // the page scroll about 105px sideways)
+  const source = read('web/app/imports/ui/components/learn/builder/CourseBuilderTurns.jsx')
+  assert.doesNotMatch(source, /position: 'absolute', width: 1, height: 1/)
+  assert.match(source, /const srOnly = \{ position: 'absolute', width: '1px', height: '1px'/)
+  const page = read('web/app/imports/ui/pages/CourseBuilder.jsx')
+  assert.match(page, /data-course-builder="" sx=\{\{[^}]*overflow: 'hidden'/, 'nothing inside widens the main area')
+  // after a resize the live slate frames the part it shows again at the new size (it stayed cut at the pane's edge)
+  assert.match(read('web/app/imports/ui/components/learn/builder/CourseLiveSlate.jsx'), /new ResizeObserver\([\s\S]*ctl\.resize\?\.\(\)[\s\S]*ctl\.goTo\?\.\(now\.index \?\? 0, \{ instant: true \}\)/)
+})
+
 test('the drafted parts arrive one by one as suggestions, each with only the buttons that work', async () => {
   const { out } = await builtDraft()
   const actions = []

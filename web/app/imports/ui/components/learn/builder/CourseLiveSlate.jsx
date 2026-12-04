@@ -130,9 +130,20 @@ export default function CourseLiveSlate({ preview, focus = null, reduced = false
   useEffect(() => {
     const host = hostRef.current
     if (!host || typeof ResizeObserver === 'undefined') return undefined
-    const watch = new ResizeObserver(() => live.current?.ctl?.resize?.())
+    // a new pane size (the window resized, the conversation opened or closed) frames the part shown again at that size:
+    // resize alone kept the camera where the old size had put it, so the whole slate was cut at the pane's edge
+    let frame = 0
+    const watch = new ResizeObserver(() => {
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(() => {
+        const now = live.current
+        if (!now?.ctl) return
+        now.ctl.resize?.()
+        Promise.resolve(now.ctl.goTo?.(now.index ?? 0, { instant: true })).catch(() => {})
+      })
+    })
     watch.observe(host)
-    return () => watch.disconnect()
+    return () => { cancelAnimationFrame(frame); watch.disconnect() }
   }, [])
 
   return (
