@@ -6193,7 +6193,7 @@ declare namespace slatebox.learn {
   function respond(input: {
     /** The library course: its item id or its slug (such as ai-2010-2026). (1–128 characters) */
     itemId: string;
-    /** A step of the course script. (1–64 characters) */
+    /** A step of the course script, or a later question of a multi-question check (<stepId>~q2). (1–64 characters) */
     stepId: string;
     /** A smart component on the course slate: its board id. (1–128 characters) */
     componentId?: string;

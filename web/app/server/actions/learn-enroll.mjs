@@ -29,7 +29,9 @@ const run = async (fn) => {
 
 const itemIdInput = { type: 'string', minLength: 1, maxLength: 128, pattern: '^[A-Za-z0-9][A-Za-z0-9_-]*$', description: 'The library course: its item id or its slug (such as ai-2010-2026).' }
 const componentIdInput = { type: 'string', minLength: 1, maxLength: 128, pattern: '^[A-Za-z0-9][A-Za-z0-9_:.-]*$', description: 'A smart component on the course slate: its board id.' }
-const stepIdInput = { type: 'string', minLength: 1, maxLength: 64, pattern: '^[A-Za-z0-9][A-Za-z0-9_-]*$', description: 'A step of the course script.' }
+// A script step, or a later question of a multi-question check as the course compiler names it ('<stepId>~q2',
+// course-compile.mjs): exactly '~q' and a number, nothing looser.
+const stepIdInput = { type: 'string', minLength: 1, maxLength: 64, pattern: '^[A-Za-z0-9][A-Za-z0-9_-]*(~q[1-9][0-9]{0,2})?$', description: 'A step of the course script, or a later question of a multi-question check (<stepId>~q2).' }
 // a stop of a course slate's tour: a script step, or one of the compiler's own ('~overview', 'ch-era-1~frame')
 const stopIdInput = { type: 'string', minLength: 1, maxLength: 96, pattern: '^[A-Za-z0-9~][A-Za-z0-9_~-]*$', description: 'A stop of the course slate\'s tour: a script step, or a stop the course slate adds (such as ~overview or ch-era-1~frame).' }
 const boxInput = {
