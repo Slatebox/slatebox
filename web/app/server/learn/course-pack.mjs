@@ -26,7 +26,8 @@ import { buildQuizBoard } from '../../imports/api/common/learn/quiz.mjs'
 import { buildExerciseBoard } from '../../imports/api/common/learn/exercises.mjs'
 import { cleanCourse } from '../../imports/api/common/learn/course-model.mjs'
 import { compileCourse } from '../../imports/api/common/learn/course-compile.mjs'
-import { scriptFromCourse, splitScript, validateScript } from '../../imports/api/common/learn/course-script.mjs'
+import { GROUP_TYPES, scriptFromCourse, splitScript, validateScript } from '../../imports/api/common/learn/course-script.mjs'
+import { groupMembers } from '../../imports/api/common/learn/course-stations.mjs'
 import { DRAFT_NOTE, DRILL_NOTE_STYLE, drillNoteText } from '../../imports/api/common/learn/course-build.mjs'
 import { componentSet } from '../../imports/api/common/component-add.mjs'
 import { checkSize, contentHash } from '../library/snapshot.mjs'
@@ -192,9 +193,23 @@ export function coursePackContent(entry) {
       Object.assign(own, overviewSlate(entry, step))
       own.deck = overviewDeck(step.title, own.slate)
     } else if (step.kind === 'check') {
-      const { workshop, keys } = buildQuizBoard({ title: step.title, mode: 'graded', questions: step.questions.map(({ factId: _f, ...question }) => question) })
-      own.slate = boardSlate(step.title, workshop)
-      secrets.keys[step.stepId] = keys
+      // a check's classic questions make its board and its keys, as always; a round 2 question (a timeline, an estimate,
+      // a ranking, a tree, a pipeline: course-script.mjs GROUP_TYPES) is answered on a board of its own on the course
+      // slate (a check group), and its keys are kept here by its place in the check: secrets.groups[stepId]
+      const classic = step.questions.filter((q) => !Object.hasOwn(GROUP_TYPES, String(q?.type)))
+      if (classic.length) {
+        const { workshop, keys } = buildQuizBoard({ title: step.title, mode: 'graded', questions: classic.map(({ factId: _f, ...question }) => question) })
+        own.slate = boardSlate(step.title, workshop)
+        secrets.keys[step.stepId] = keys
+      }
+      if (classic.length !== step.questions.length) {
+        const members = groupMembers({ id: step.stepId, kind: 'eraCheck', title: step.title, questions: step.questions }, new Map())
+        ;(secrets.groups ||= {})[step.stepId] = members.flatMap(({ step: m, build }, index) => {
+          if (!Object.hasOwn(GROUP_TYPES, String(step.questions[index]?.type))) return []
+          const built = build({})
+          return [{ index, kind: m.kind, keys: built.keys, ...(built.release && { release: built.release }) }]
+        })
+      }
     } else {
       const { template, title, prompt, roles = [], injects = [] } = step.exercise
       const board = buildExerciseBoard(template, { title, roles })
