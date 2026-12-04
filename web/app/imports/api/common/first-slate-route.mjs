@@ -1,16 +1,32 @@
 // Which page /new opens (client/main.jsx CreationEntry). Pure, so the routing is tested in node.
 //   'retired'  a hash naming a source that no longer exists (the old Friday sample): back to /new,
 //              never "could not be found"
-//   'brief'    a hash with a brief or a source that exists: NewCreativeSlate, as before
-//   'first'    the first run (FirstSlate): nobody here has answered it yet, ?again=1, a ?job= deep link, a link
+//   'brief'    a hash with a brief or a source that exists: NewCreativeSlate (a brief in plain words opens the start
+//              conversation there: briefTalkWords)
+//   'first'   the first run (FirstSlate): nobody here has answered it yet, ?again=1, a ?job= deep link, a link
 //              that says what they want (?say=, linkedWords), a launch-day welcome (launchWelcome: ?ref=hn or
 //              ?ref=producthunt, or arriving from either), or a person who keeps tiles of their own there
 //              (profile.startTiles: their talks' tiles, under "Yours")
 //   'blank'    a blank slate (GetStarted): they answered before, a member, ?empty=1, or an old template link
-import { nativeDiagramSources } from './native-diagram-brief.mjs'
-import { hasStarted } from './first-slate.mjs'
+import { nativeDiagramSources, readCreationBrief } from './native-diagram-brief.mjs'
+import { FIRST_TEXT_LIMIT, hasStarted, textRoute } from './first-slate.mjs'
 
 const knownSources = new Set([...nativeDiagramSources, 'pilot-budget'])
+
+/**
+ * The words a #brief link hands to the start conversation, or '' (growth tick 43, 2026-12-04). A brief in plain words
+ * (a question, "Add an impact x effort board. Which ideas go in Do now?") opens Ask Slatebox with the brief already
+ * sent, like words typed on /new (firstSlate.open), never a slate holding the brief as its one note. Steps
+ * ("A -> B"), a list, lanes, a named source's drawing or an interactive map (play=1) still draw at once, as before.
+ * textTalk: settings.public.start.textTalk (off, every brief draws as before).
+ */
+export function briefTalkWords(hash = '', { textTalk = false } = {}) {
+  if (textTalk !== true || !hash || hash === '#') return ''
+  let read
+  try { read = readCreationBrief(hash) } catch { return '' }
+  if (read.source !== null || read.play || read.brief.length > FIRST_TEXT_LIMIT) return ''
+  return textRoute(read.brief) === 'talk' ? read.brief : ''
+}
 
 // The words a link carries for "Or say it in your own words" (?say=, or ?q=): an answer engine or an agent hands
 // someone a link that continues what they asked (https://app.slatebox.com/new?say=plan%20our%20team%20retro).
