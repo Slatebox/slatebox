@@ -4,8 +4,8 @@ import { Random } from 'meteor/random'
 import { useTracker } from 'meteor/react-meteor-data'
 import { workshopNodeIds } from 'slateboxjs/workshops/model'
 import { CreativeStates } from '../../../api/client/creativeSlateStates'
-import { classOrderOf, delightContext, delightFor, delightKindOf, dropDelight, gradedDelight, gradedInteractionDelight, rankNeed, revealDelight } from '../../../api/common/delight.mjs'
-import { answeredCount, checkErrorWords, checkQuestions, checkStageView, createAnswerSync, nextQuestionIndex, placementsAfterMove, questionDone, questionsLeft, questionsLeftWords, takesCheck } from '../../../api/common/learn/check-taking.mjs'
+import { delightContext, delightFor, delightKindOf, dropDelight, gradedDelight, gradedInteractionDelight, rankClassOf, rankNeed, revealDelight } from '../../../api/common/delight.mjs'
+import { answeredCount, checkErrorWords, checkQuestions, checkStageView, createAnswerSync, nextQuestionIndex, placementsAfterMove, PRACTICE_WORDS, questionDone, questionsLeft, questionsLeftWords, takesCheck } from '../../../api/common/learn/check-taking.mjs'
 import { answerShape, answersWhenWhole, applyResponse, componentErrorWords, courseAttempt, courseTransport, earlierOnBoard, isRound2, responseAnswered, responseOfBoard, revealChanges, round2Qid, wantsTally, withTally, withTruth, writeRule } from '../../../api/common/learn/component-taking.mjs'
 // The delight kit loads the first time something celebrates, never with the page.
 const kit = () => import('../../delight')
@@ -60,6 +60,8 @@ export default function useComponentTaking({ source = null, shareId = null, enab
   // a round 2 board (a timeline, an estimate, a spectrum, a ranking, a tree, a flow) answers in its own shape
   const round2 = course && isRound2(board)
   const taking = course ? Boolean(enabled && board && (questions || write || round2)) : Boolean(record && takesCheck({ board, canEdit: Boolean(record.canEdit), learnStepKind }))
+  // a course board graded for feedback that counts toward nothing (course-play.mjs practiceBoard): checked, not submitted
+  const practice = Boolean(course && from.practice)
   // a quick recall asks a course board again: an answer of its own, never the course's (recall.mjs)
   const sourceKey = course ? `course:${from.itemId}:${from.componentId}${from.recall ? ':recall-' + from.recall : ''}` : `slate:${slateId}`
   const [attempt, setAttempt] = React.useState(null)
@@ -130,8 +132,10 @@ export default function useComponentTaking({ source = null, shareId = null, enab
     try {
       const counts = await Meteor.callAsync('learn.tally', { itemId: now.itemId, componentId: now.componentId })
       setTally(counts)
-      // a ranking: once the class order is in (after this learner ranked: the tally rule), where you agree glows
-      const classOrder = classOrderOf(counts)
+      // a ranking: once the class order is in (after this learner ranked: the tally rule), where you agree glows; while
+      // too few have ranked for a class order, the learner hears when it shows (never a class view that silently is not)
+      const { order: classOrder, wait } = rankClassOf(counts)
+      if (answered && wait) setSaid(wait)
       if (answered && classOrder.length && revealedRef.current !== sourceKeyRef.current) {
         const { beats, say } = revealDelight('rank', { order: delightContext(boardRef.current, ownAnswer(attemptRef.current)).order, classOrder, need: rankNeed(boardRef.current) })
         // played once per component, and only once the ranking is finished (an unfinished one waits for the next count)
@@ -396,7 +400,10 @@ export default function useComponentTaking({ source = null, shareId = null, enab
     done: Boolean(board && !round2 && qid && questionDone(board, attempt?.placements, qid)),
     note,
     // what the strip says before a round 2 board is answered (how its drag answers)
-    hint: round2 ? [ROUND2_HINT[answerShape(board)], answersWhenWhole(board) ? '' : 'Then Submit.'].filter(Boolean).join(' ') || null : null,
+    hint: round2 ? [ROUND2_HINT[answerShape(board)], answersWhenWhole(board) ? '' : practice ? PRACTICE_WORDS.then : 'Then Submit.'].filter(Boolean).join(' ') || null : null,
+    // a course board's place in its check group ({ index, of }) and whether it is practice (the strip's words)
+    group: course ? from.group ?? null : null,
+    practice,
     busy,
     said,
     submit,

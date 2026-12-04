@@ -49,6 +49,11 @@ const LIFETIME_MS = 30 * 60 * 1000
 // back to the slate, where the request is sent (imports/ui/components/ArchitectureViewerBar.jsx).
 const ARCH_SLATE = /^[A-Za-z0-9_-]{1,80}$/
 const ARCH_JOIN = /^\/canvas\/[A-Za-z0-9_-]{1,80}\?join=1$/
+// A library course a guest was taking when they made an account (?course=<slug>&step=<stop>, course-play.mjs
+// courseSignupPath): back into the course at that stop, their progress with them (learn.claimGuest).
+const COURSE_SLUG = /^[A-Za-z0-9_-]{1,120}$/
+const COURSE_STOP = /^[A-Za-z0-9_.~-]{1,120}$/
+const COURSE_PLAY = /^\/library\/[A-Za-z0-9_-]{1,120}\/play(\?step=[A-Za-z0-9_.~-]{1,120})?$/
 /** The sign-in page's address for asking to join the team of an architecture slate. */
 export const archJoinLoginPath = (shareId) => (ARCH_SLATE.test(String(shareId || '')) ? `/login?arch=${shareId}` : '/login')
 
@@ -58,7 +63,7 @@ const allowed = (path) =>
     /^\/team-move\/join\?token=[A-Za-z0-9_-]{43}$/.test(path) || path === '/zoom/panel' ||
     /^\/integrations\/(slack|zoom)\/installed\?flow=f[A-Za-z0-9_-]{20,64}$/.test(path) ||
     /^\/profile\?tab=credits&pay=(pro|topup|card|manage)$/.test(path) || path === '/profile' || path === '/profile?tab=sign-in' || RECIPE_INSTALL.test(path) ||
-    ARCH_JOIN.test(path) || PHONE_PAGE.test(path) || /^\/education\/verify(\?token=[A-Za-z0-9_-]{43})?$/.test(path) || path === '/teach'))
+    ARCH_JOIN.test(path) || PHONE_PAGE.test(path) || COURSE_PLAY.test(path) || /^\/education\/verify(\?token=[A-Za-z0-9_-]{43})?$/.test(path) || path === '/teach'))
 
 /**
  * The sign-in page's query that comes back to a place (only a recipe being set up), for a link to
@@ -99,6 +104,9 @@ export function loginDestination(query) {
   // an architecture slate whose team the person asked to join: back to it, to send the request
   const arch = query.get('arch')
   if (ARCH_SLATE.test(arch || '')) return `/canvas/${arch}?join=1`
+  // a library course taken as a guest: back into it at the stop they were on
+  const course = query.get('course')
+  if (COURSE_SLUG.test(course || '')) return `/library/${course}/play${COURSE_STOP.test(query.get('step') || '') ? `?step=${query.get('step')}` : ''}`
   // a school email link opened while signed out: back to finish it; ?education=1: start there
   const education = query.get('education')
   if (EDUCATION_TOKEN.test(education || '')) return `/education/verify?token=${education}`

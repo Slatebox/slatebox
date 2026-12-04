@@ -28,7 +28,7 @@ import { isMember } from '../../../api/common/account-kind.mjs'
 import { earlierOnBoard, isGraded, isRound2, revealChanges, round2Shown, writeRule } from '../../../api/common/learn/component-taking.mjs'
 import { kitsFor } from './courseKits'
 import {
-  answerOfChange, askedStart, claimAction, claimNotes, componentGate, courseBoardSpecs, eraPalette, gatesOf, mapNotes, mapWords, nextNotes, reflectView, slateShareOf, stopComponent,
+  answerOfChange, askedStart, claimAction, claimNotes, componentGate, courseBoardSpecs, courseSignupPath, eraPalette, finaleFill, finaleJump, gatesOf, mapNotes, mapWords, nextNotes, practiceBoard, reflectView, slateShareOf, stopComponent,
 } from '../../../api/common/learn/course-play.mjs'
 import { mountPresentation } from '../presentations/liveDeckStack.mjs'
 import { nextCourseWords, recallTour } from '../../../api/common/learn/recall.mjs'
@@ -90,6 +90,8 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
   const maps = useRef(new Map())
   // the finale's "Next course" slots (note id -> its finale stop), and whether the finale has celebrated yet
   const nexts = useRef(new Map())
+  // the layout's note ids (course-layout.mjs noteId), loaded with the engine: the finale's card is filled for the learner
+  const noteIdOf = useRef(null)
   const celebrated = useRef(false)
   const [claimSaid, setClaimSaid] = useState(null)
   // the docked check strip's height: the camera frames a graded stop below it
@@ -160,6 +162,8 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
   const taking = useComponentTaking({
     source: spec ? {
       kind: 'course', itemId, componentId, stopId: stop?.id, board: spec.model, saved: components[componentId] || null,
+      // its place in a check group (the strip names it as its card does) and whether it is practice (checked, not graded)
+      group: spec.group ?? null, practice: practiceBoard(spec),
       // a recall's answers are graded against the course's keys and kept on the recall, never as the course's answers
       ...(recalling && { recall: recall.day, respond: (input) => learnApi.player.recallAnswer({ itemId, day: recall.day, componentId: input.componentId, answer: input.answer }) }),
     } : null,
@@ -296,6 +300,7 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
         import('slateboxjs/workshops/model'), import('slateboxjs/workshops/behaviour'), import('../../../api/common/learn/course-layout.mjs'),
       ])
       claims.current = claimNotes(tour, layout.noteId)
+      noteIdOf.current = layout.noteId
       maps.current = mapNotes(tour)
       nexts.current = state.next?.slug ? nextNotes(tour, layout.noteId) : new Map()
       const first = tour.steps[courseRef.current.index]?.slate || rootKey
@@ -314,6 +319,9 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
           // by the board's own kind (model.kind): the presenter asks only for the kinds that draw with a kit
           kitFor: (kind) => (kitFor.current ? kitFor.current(kind) : null),
           onAnswer: (id, next, change) => onAnswer(id, next, change),
+          // Next follows the learner's answers as the server has them (gatesOf, setGate), never a chip let go on the board
+          // alone: a range estimate or a timeline of several moments waits for Submit, as every graded question does
+          isMet: (step) => isMet(step),
           onExplore: ({ view }) => courseRef.current.explore(view),
           paletteOf: (step) => eraPalette(script, step),
           // a graded stop (a check, an era check) brings the docked strip: the stop is framed under it
@@ -357,12 +365,14 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
   // a certificate earned celebrated, once.
   const landed = useCallback((step) => {
     if (step?.kind !== 'finale' || recalling) return
+    // the card says how far the learner really is: done, or what is left (never "Course complete" before the badge)
+    presenter.current?.fill?.(finaleFill({ stop: step, progress: progressRef.current, path: state.course?.path, script, title: state.item.title, noteId: noteIdOf.current }))
     const words = nextCourseWords(state.next)
     const slots = [...nexts.current].filter(([, stopId]) => stopId === step.id).map(([id]) => ({ id, text: words }))
     if (words && slots.length) { presenter.current?.fill?.(slots); markClaims() }
     const event = finaleDelightEvent(progressRef.current)
     if (event && !celebrated.current) { celebrated.current = true; cheer(event) }
-  }, [recalling, state.next])
+  }, [recalling, state.next, state.course, script, state.item.title])
   // the recall's last answer: how it went, and a pass celebrated
   useEffect(() => { if (recallRound?.done && recallDelight(recallRound)) cheer(recallDelight(recallRound)) }, [recallRound?.done])
 
@@ -413,8 +423,10 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
       window.open(action.open, '_blank', 'noopener')
       return
     }
-    setClaimSaid(action)
-  }, [state.course])
+    // not done yet: a way straight to what is left (its first stop)
+    const to = finaleJump(tour, progressRef.current)
+    setClaimSaid({ ...action, ...(to && { to, toLabel: mapWords(tour, to).label }) })
+  }, [state.course, tour])
   // A map card pressed: the stop it names, when the learner has reached it (the course bar's own rule); else they hear
   // how to get there.
   const goMap = useCallback((to) => {
@@ -521,7 +533,8 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
       {claimSaid && (
         <Box role="status" data-course-claim-said="" sx={{ position: 'absolute', top: barHeight + (strip ? stripHeight : 0) + 12, left: '50%', transform: 'translateX(-50%)', zIndex: 6, display: 'flex', alignItems: 'center', gap: 1.5, maxWidth: 'calc(100% - 24px)', px: 2, py: 1, borderRadius: 1.5, fontSize: 15, bgcolor: palette.bg2, color: palette.ink, border: `1px solid ${palette.accent}` }}>
           <span>{claimSaid.say}</span>
-          {claimSaid.signup && <Button href="/signup" size="small" variant="contained" disableElevation sx={{ textTransform: 'none', bgcolor: palette.accent, color: palette.bg, flexShrink: 0, '&:hover': { bgcolor: palette.accent } }}>Make a free account</Button>}
+          {claimSaid.to && <Button onClick={() => goMap(claimSaid.to)} size="small" variant="outlined" data-course-claim-go="" aria-label={claimSaid.toLabel} sx={{ textTransform: 'none', color: palette.ink, borderColor: palette.accent, flexShrink: 0 }}>Go there</Button>}
+          {claimSaid.signup && <Button href={courseSignupPath(state.item.slug, stop?.id)} size="small" variant="contained" disableElevation sx={{ textTransform: 'none', bgcolor: palette.accent, color: palette.bg, flexShrink: 0, '&:hover': { bgcolor: palette.accent } }}>Make a free account</Button>}
         </Box>
       )}
       {recalling && recallRound?.done && (

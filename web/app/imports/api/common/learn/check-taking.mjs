@@ -132,17 +132,36 @@ export function questionsLeftWords(left = []) {
  * attempt says whether it passed), "Passed" or "Not passed yet: try again", so a learner never wonders why Next stays
  * locked. Without `left` the open strip counts the answered questions.
  */
-export function checkStripWords({ index = 0, count = 0, attempt = null, answered = 0, left = null } = {}) {
-  const where = count > 1 ? `Question ${index + 1} of ${count}` : 'Question 1 of 1'
+export function checkStripWords({ index = 0, count = 0, attempt = null, answered = 0, left = null, group = null, practice = false } = {}) {
+  const where = stripPlace({ index, count, group, practice })
   if (!attempt) return where
   if (attempt.state === 'submitted') {
     const score = `${where} · Score ${attempt.scoreText ?? `${attempt.score ?? 0} of ${attempt.max ?? 0}`}`
+    // practice counts toward nothing: there is no pass to win, so no "Passed" or "try again" (Try again is still there)
+    if (practice) return score
     if (attempt.correct === true) return `${score} · Passed`
     if (attempt.correct === false) return `${score} · Not passed yet: try again`
     return score
   }
+  if (practice && Array.isArray(left) && !left.length) return `${where} · ${PRACTICE_WORDS.ready}`
   if (Array.isArray(left)) return `${where} · ${questionsLeftWords(left)}`
   return `${where} · ${answered} of ${count} answered`
+}
+
+/** What a practice board (graded for feedback, counted toward nothing) says, and what its button is called. */
+export const PRACTICE_WORDS = Object.freeze({ place: 'Practice', ready: 'Check your answer when you are ready', button: 'Check', then: 'Then Check.' })
+
+/**
+ * Which question the strip names. A board of one question in a check group (an era check made of a board per question,
+ * course-compile.mjs groupCell: `group: { index, of }`) is that question of the group, as its card says ("Question 2
+ * of 4"), never "Question 1 of 1". A practice board of one question is "Practice".
+ */
+export function stripPlace({ index = 0, count = 0, group = null, practice = false } = {}) {
+  if (count > 1) return `Question ${index + 1} of ${count}`
+  const of = Number(group?.of)
+  const at = Number(group?.index)
+  if (Number.isInteger(of) && of > 1 && Number.isInteger(at) && at >= 0 && at < of) return `Question ${at + 1} of ${of}`
+  return practice ? PRACTICE_WORDS.place : 'Question 1 of 1'
 }
 
 /** How to answer the question shown, before it is done. */

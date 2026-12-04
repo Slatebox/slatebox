@@ -21,8 +21,13 @@
 //   mapWords(tour, to)               what a map card is called, and what is said when its stop is not reached yet
 //   nextNotes(tour, noteId)          the finale's "Next course" slots, note id -> its finale stop (the player draws the
 //                                    learner's next course into them: a link for them alone)
+//   practiceBoard(spec)              whether a course board is practice: graded for feedback, counted toward nothing
+//   finaleFill({ stop, progress, path, script, title, noteId }) the finale card's words for this learner: done, or how
+//                                    far they are and what is left (never "Course complete" before the badge's rules)
+//   finaleJump(tour, progress)       the stop where what is left starts (the claim note leads there), or null
+//   courseSignupPath(slug, stopId)   the sign-up address that comes back to this stop of the course (login-return.mjs)
 import { ERA_PALETTES } from './course-script.mjs'
-import { writeRule } from './component-taking.mjs'
+import { isGraded, writeRule } from './component-taking.mjs'
 
 /**
  * → 'play' (the version's slates and tour are here), 'latest' (an older version that predates its slates: move to the
@@ -218,4 +223,81 @@ export function reflectView(model, saved) {
     lanes: (model.lanes || []).map((lane) => (lane.id === card.laneId ? { ...lane, label: saved ? REFLECT_WORDS.saved : REFLECT_WORDS.lane } : lane)),
     cards: model.cards.map((c) => (c.id === card.id ? { ...c, label: saved ? REFLECT_WORDS.saved : REFLECT_WORDS.prompt } : c)),
   }
+}
+
+/**
+ * Whether a course board is practice: graded on the server for feedback (it has an answer rule) but counted toward
+ * nothing, so it is checked, never "submitted to grade", and says nothing of passing. A board that counts says so by its
+ * role (a check, an era check's question). A ranking, a tree or a flow on its own is built as practice (its quiz's mode,
+ * course-stations.mjs asMode); a timeline on its own is always practice (interactions.mjs timeline: graded: false is
+ * practice, graded timelines live in an era check). An estimate on its own stays a graded question.
+ */
+export function practiceBoard(spec) {
+  const model = spec?.model
+  if (!model || !isGraded(model) || spec.role) return false
+  if (model.quiz) return model.quiz.mode === 'practice'
+  return spec.kind === 'timeline'
+}
+
+/** What a path step is called when the finale counts what is left ("2 lessons and 1 knowledge check"). */
+const LEFT_KINDS = Object.freeze({ read: ['lesson', 'lessons'], present: ['overview', 'overviews'], check: ['knowledge check', 'knowledge checks'], exercise: ['group exercise', 'group exercises'] })
+const listWords = (parts) => (parts.length < 2 ? parts.join('') : `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}`)
+
+/** What is left for the badge, in words ("Still to do: 12 lessons and 2 knowledge checks."), from the learner's progress (progress.steps) and the course's path. */
+export function leftWords(progress, path = []) {
+  const done = new Map((progress?.steps || []).map((s) => [s.stepId, Boolean(s.done)]))
+  const counts = new Map()
+  for (const step of Array.isArray(path) ? path : []) {
+    if (!step?.stepId || step.required === false || done.get(step.stepId)) continue
+    const kind = LEFT_KINDS[step.kind] ? step.kind : 'read'
+    counts.set(kind, (counts.get(kind) || 0) + 1)
+  }
+  const parts = Object.keys(LEFT_KINDS).filter((k) => counts.get(k)).map((k) => `${counts.get(k)} ${LEFT_KINDS[k][counts.get(k) === 1 ? 0 : 1]}`)
+  // one line on the finale's card (its body note is sized for one); what is next is said when the claim note is pressed
+  return parts.length ? `Still to do: ${listWords(parts)}.` : 'A little is still to do for the badge.'
+}
+
+/** The words the finale's card says when the course is done (the slate's own), and its claim note's. */
+export const FINALE_WORDS = Object.freeze({ kicker: 'Course complete', claim: 'Claim your badge', left: 'Go to what is left' })
+
+/**
+ * The finale card's words for this learner (course-compile.mjs finaleCell: its kicker, headline, body and claim notes),
+ * as the presenter's fill takes them ([{ id, text }]). The slate's own words say the course is done; until the badge's
+ * rules are met (progress.complete), the kicker says how far the learner is, the body says what is left and the claim
+ * note leads there. Once complete, the slate's own words come back. A headline the compiler wrote to say the course was
+ * walked ("You walked the whole of...", "You finished the course") is the course's title until then; an author's own
+ * headline stays. [] when there is no finale stop or no progress yet.
+ */
+export function finaleFill({ stop, progress, path = [], script = null, title = '', noteId } = {}) {
+  if (stop?.kind !== 'finale' || !stop.id || typeof noteId !== 'function' || !progress) return []
+  const own = (script?.steps || []).find((s) => s.id === stop.id) || {}
+  const headline = String(own.headline || own.title || stop.title || '')
+  const claimed = /^You (walked|finished)\b/.test(headline)
+  const body = typeof own.body === 'string' && own.body.trim() ? own.body : null
+  const id = (part) => noteId(stop.id, part)
+  if (progress.complete) {
+    return [{ id: id('kicker'), text: FINALE_WORDS.kicker }, { id: id('claim'), text: FINALE_WORDS.claim },
+      ...(claimed ? [{ id: id('headline'), text: headline }] : []), ...(body ? [{ id: id('body'), text: body }] : [])]
+  }
+  const percent = Math.max(0, Math.min(99, Math.round(Number(progress.percent) || 0)))
+  return [{ id: id('kicker'), text: `${percent}% of the badge` }, { id: id('claim'), text: FINALE_WORDS.left },
+    ...(claimed && title ? [{ id: id('headline'), text: String(title) }] : []), ...(body ? [{ id: id('body'), text: leftWords(progress, path) }] : [])]
+}
+
+/** The stop where what is left for the badge starts (the first stop of progress.next), or null once complete. */
+export function finaleJump(tour, progress) {
+  if (!progress || progress.complete) return null
+  return askedStart(tour, progress.next)
+}
+
+/**
+ * The sign-up address that comes back to this course at this stop once the account is made (login-return.mjs reads
+ * ?course=&step=): a guest's progress comes with them (learn.claimGuest), so they carry on where they were. Plain
+ * /signup for anything it cannot name.
+ */
+export function courseSignupPath(slug, stopId) {
+  const course = String(slug || '')
+  if (!/^[A-Za-z0-9_-]{1,120}$/.test(course)) return '/signup'
+  const step = String(stopId || '')
+  return `/signup?course=${course}${/^[A-Za-z0-9_.~-]{1,120}$/.test(step) ? `&step=${step}` : ''}`
 }

@@ -335,6 +335,21 @@ export const RANK_MIN_CLASS = 3
 /** The class's ranking from a rank tally ({ as: 'rank', points, n }: Borda points by card), most points first. */
 export const classOrderOf = (tally) => (tally?.as === 'rank' && isPlain(tally.points) && Number(tally.n) >= RANK_MIN_CLASS ? Object.entries(tally.points).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([id]) => id) : [])
 
+/**
+ * A ranking's class view from learn.tally's answer ({ componentId, as: 'rank', tally: { as: 'rank', points, n }, total }:
+ * the engine's Workshop.tally one level in), or from the tally itself: the class order, and, while fewer than
+ * RANK_MIN_CLASS have ranked (the order would show one other person's), the words that say when it shows. Nothing for
+ * any other tally.
+ */
+export function rankClassOf(answer) {
+  const tally = isPlain(answer?.tally) ? answer.tally : answer
+  if (tally?.as !== 'rank') return { order: [], wait: '' }
+  const order = classOrderOf(tally)
+  if (order.length) return { order, wait: '' }
+  const n = Math.max(1, Math.round(Number(tally.n) || 0))
+  return { order, wait: `You are one of the first to rank this. The class order shows here once ${RANK_MIN_CLASS} people have ranked (${n} so far).` }
+}
+
 /** How many cards a learner's ranking holds once it is finished: the board's top n, else every card it ranks. */
 export function rankNeed(board) {
   if (!isPlain(board?.rank)) return 0

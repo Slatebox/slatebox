@@ -17,7 +17,7 @@ import Tooltip from '@mui/material/Tooltip'
 import VolumeUpIcon from '@mui/icons-material/VolumeUp'
 import VolumeOffIcon from '@mui/icons-material/VolumeOff'
 import { onSoundsChange, setSoundsOn, soundsOn } from '../../delight/sounds'
-import { checkStripWords, questionHint, questionSentence } from '../../../api/common/learn/check-taking.mjs'
+import { checkStripWords, PRACTICE_WORDS, questionHint, questionSentence } from '../../../api/common/learn/check-taking.mjs'
 import CheckKeys from './CheckKeys'
 import Round2Keys from './Round2Keys'
 import { round2KeyMode } from '../../../api/common/learn/round2-keyboard.mjs'
@@ -57,7 +57,9 @@ export default function CheckBar({ check, top = 12, palette = null, docked = fal
     return () => watch.disconnect()
   }, [onHeight, check?.taking])
   if (!check?.taking) return null
-  const { attempt, index, count, qid, answered, busy, said, left = null, done = false, note = '', board = null } = check
+  // group: a board of one question in a check group ({ index, of }: the strip names it as its card does); practice: a
+  // board graded for feedback that counts toward nothing (it is checked, never submitted for a grade)
+  const { attempt, index, count, qid, answered, busy, said, left = null, done = false, note = '', board = null, group = null, practice = false } = check
   const submitted = attempt?.state === 'submitted'
   const open = attempt?.state === 'open'
   const several = count > 1
@@ -84,11 +86,11 @@ export default function CheckBar({ check, top = 12, palette = null, docked = fal
         ...(palette?.bg2 && worn(palette)) }}>
       {several && <Button size="small" variant="outlined" sx={turnSx} disabled={busy || !attempt || index === 0} aria-label="Previous question" data-check-prev="" onClick={() => check.turn(-1)}>‹ Previous question</Button>}
       <Box component="span" aria-live="polite" sx={{ fontSize: docked ? 15 : 13, fontWeight: docked ? 600 : 400, mx: 0.5 }} data-check-status="">
-        {checkStripWords({ index, count, attempt, answered, left })}
+        {checkStripWords({ index, count, attempt, answered, left, group, practice })}
       </Box>
       {several && <Button size="small" variant={nextLeads ? 'contained' : 'outlined'} disableElevation sx={turnSx} disabled={busy || !attempt || last} aria-label="Next question" data-check-next="" onClick={() => check.turn(1)}>Next question ›</Button>}
       {attempt && !submitted && (
-        <Button {...control} sx={{ ...control.sx, px: 1.5, height: docked ? 36 : 28, fontWeight: 600 }} variant={ready ? 'contained' : 'outlined'} disableElevation data-check-submit="" data-check-ready={ready ? 'yes' : 'no'} onClick={check.submit}>Submit</Button>
+        <Button {...control} sx={{ ...control.sx, px: 1.5, height: docked ? 36 : 28, fontWeight: 600 }} variant={ready ? 'contained' : 'outlined'} disableElevation data-check-submit="" data-check-ready={ready ? 'yes' : 'no'} data-check-practice={practice ? '' : undefined} onClick={check.submit}>{practice ? PRACTICE_WORDS.button : 'Submit'}</Button>
       )}
       {submitted && <Button {...control} sx={{ ...control.sx, px: 1.5, height: docked ? 36 : 28, fontWeight: 600 }} variant={attempt?.correct === true ? 'outlined' : 'contained'} disableElevation data-check-again="" onClick={check.again}>Try again</Button>}
       <SoundsToggle />
