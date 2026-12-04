@@ -105,13 +105,13 @@ const steps = [
     // a tree, not three columns: phishing, vishing and in-person tricks are all kinds of social engineering
     treeQuestion('Sort each attempt under its kind of social engineering.', {
       root: 'Social engineering',
-      parents: [{ label: 'Phishing' }, { label: 'Vishing' }, { label: 'In person' }],
+      parents: [{ id: 'phishing', label: 'Phishing' }, { id: 'vishing', label: 'Vishing' }, { id: 'in-person', label: 'In person' }],
       cards: [
-        { label: 'A fake email from your bank', under: 'Phishing', factId: 'phishing-f1' },
-        { label: 'A text message with a link', under: 'Phishing', factId: 'phishing-f1' },
-        { label: 'A direct message on social media', under: 'Phishing', factId: 'phishing-f1' },
-        { label: 'A phone call asking for your password', under: 'Vishing', factId: 'social-f3' },
-        { label: 'A visitor posing as a repair person', under: 'In person', factId: 'social-f1' },
+        { id: 'email', label: 'A fake email from your bank', under: 'phishing', factId: 'phishing-f1' },
+        { id: 'text', label: 'A text message with a link', under: 'phishing', factId: 'phishing-f1' },
+        { id: 'social-dm', label: 'A direct message on social media', under: 'phishing', factId: 'phishing-f1' },
+        { id: 'call', label: 'A phone call asking for your password', under: 'vishing', factId: 'social-f3' },
+        { id: 'visitor', label: 'A visitor posing as a repair person', under: 'in-person', factId: 'social-f1' },
       ],
       explain: 'Phishing is a form of social engineering and can arrive by email, text or social media; vishing is the same by voice; posing as a visitor works in person.', factId: 'social-f3',
     }),
