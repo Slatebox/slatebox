@@ -169,6 +169,9 @@ import { infographicsHere } from '../../api/common/infographics/flag.mjs'
 const OPEN_KEPT_AFTER_MS = 4000
 
 // Viewport and presence packages can save a snapshot without changing the team's work.
+// Edits that can change which slates this slate links to (the slate trail looks again; SlateTrail.jsx notesChanged).
+const TRAIL_EDITS = new Set(['onNodeAdded', 'onNodeDeleted', 'onNodeLinkAdded', 'onNodeLinkRemoved', 'onNodeOptionsChanged', 'onNodeTextChanged'])
+
 const viewEvents = new Set(['onZoom', 'onCanvasMove', 'onMouseMoved', 'onCursorMoved', 'onPresenceChanged',
   'onFollowMeChanged', 'onSlateFollowMeChanged', 'onSlateHuddleChanged', 'onCollaborationUserCustomDataChanged',
   'onSlateChanged'])
@@ -412,6 +415,7 @@ export default function Canvas() {
   // Whether linked slates open in place here (not in an embed, a creative slate or an overlay): when
   // off, the engine follows a link as before (a new tab), so an embedded slate never turns into the app.
   const trailOnRef = React.useRef(false)
+  const slateTrailEditRef = React.useRef(null)
   // The notes a recipe keeps up to date (enterprise/ fills it): the engine takes no edits on them
   // (events.nodeCapabilities), and a click on one that opens another slate opens it (followLinkOnClick).
   const maintainedIds = useAtomValue(maintainedNoteIds)
@@ -620,6 +624,8 @@ export default function Canvas() {
         }
 
         if (pkg.type && !viewEvents.has(pkg.type)) pendingEdit = pkg
+        // a note added, removed or relinked: the slate trail looks again (a new drill-in note shows its pile and the breadcrumb)
+        if (TRAIL_EDITS.has(pkg.type)) slateTrailEditRef.current?.()
         // an infographic's sections follow edits only where infographics are turned on (infographics/flag.mjs);
         // off, its notes are ordinary notes
         if (pkg.type && !viewEvents.has(pkg.type) && infographicsHere()) infographicSections.onPackage(pkg)
@@ -1603,6 +1609,7 @@ export default function Canvas() {
   const trailOn = Boolean(boardLoaded && !creativeKind && !asEmbed && !overlayKind && slate.current?.v2)
   trailOnRef.current = trailOn
   const slateTrail = useSlateTrail({ shareId: trailOn ? (slate.current.shareId ?? id) : null, v2: trailOn ? slate.current.v2 : null })
+  slateTrailEditRef.current = slateTrail.notesChanged
   const [linkSheet, setLinkSheet] = React.useState(null)
   // When the phone's sheet opened: the tap that opened it (the engine follows the link on pointerup) is followed
   // by the browser's mouse events for the same tap, which land on the sheet's backdrop and closed it at once.

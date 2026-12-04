@@ -14,7 +14,7 @@ import Drawer from '@mui/material/Drawer'
 import Button from '@mui/material/Button'
 import Typography from '@mui/material/Typography'
 import CONSTANTS from '../../api/common/constants'
-import { childLinksOf, linkOrigins, mergeTrail, stepTrail, trailLabel } from '../../api/common/slate-links.mjs'
+import { childLinksOf, linkOrigins, linksAfterEdit, mergeTrail, stepTrail, trailLabel } from '../../api/common/slate-links.mjs'
 import useCanvasReserve from '../common/useCanvasReserve'
 
 const STACK_KEY = 'sb-slate-trail'
@@ -94,7 +94,23 @@ export function useSlateTrail({ shareId, v2 }) {
     setState((s) => ({ ...s, links }))
   }, [shareId, v2, origins, state.trail])
 
-  return { ...state, origins, refreshLinks }
+  // An edit on this slate (a note added or removed, a link set or taken off): the trail looks again, so a drill-in
+  // note added here shows its pile and the breadcrumb at once (Canvas.jsx calls this from onSlateChanged).
+  const stateRef = React.useRef(state)
+  stateRef.current = state
+  const editTimer = React.useRef(null)
+  React.useEffect(() => () => clearTimeout(editTimer.current), [])
+  const notesChanged = React.useCallback(() => {
+    if (!shareId || !v2) return
+    clearTimeout(editTimer.current)
+    editTimer.current = setTimeout(() => {
+      const now = stateRef.current
+      const { changed } = linksAfterEdit({ notes: notesOf(v2), origins, shareId, trail: now.trail, current: now.links })
+      if (changed) load({ stack: now.trail.length ? now.trail : [{ shareId }], pulse: null, dir: now.dir })
+    }, 400)
+  }, [shareId, v2, origins, load])
+
+  return { ...state, origins, refreshLinks, notesChanged }
 }
 
 const NO_ACCESS = 'Not shared with you'

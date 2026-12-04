@@ -11,7 +11,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { DRILL_FRESH_MS, drillDirection, drillFor, noteIdsOf, screenBoxIn, screenBoxOf, solidColor } from '../web/app/imports/api/common/drill-zoom.mjs'
-import { drillHint, mergeTrail, stackDepth, stackFor, stepTrail, trailLabel } from '../web/app/imports/api/common/slate-links.mjs'
+import { drillHint, linksAfterEdit, mergeTrail, stackDepth, stackFor, stepTrail, trailLabel } from '../web/app/imports/api/common/slate-links.mjs'
 import { linkedSlates } from '../web/app/server/common/slate-trail.mjs'
 
 const src = (path) => readFileSync(new URL(`../web/app/${path}`, import.meta.url), 'utf8')
@@ -157,4 +157,34 @@ test('the canvas: piles, the zoom through the camera, the veil, reduced motion a
   assert.ok(hint.includes('role="tooltip"') && hint.includes("setAttribute('aria-describedby', TIP_ID)"), 'the focused pile is described by the hint')
   const server = src('server/methods/slate-trail.js')
   assert.ok(server.includes('notes: nodes.length, inside'), 'the server counts what is inside a linked slate')
+})
+
+test('a drill-in note added to the top slate gives it a trail at once (no reload): linksAfterEdit + the canvas wiring', () => {
+  const origins = ['https://test.slatebox.com']
+  const link = (to) => ({ show: true, type: 'url', data: `https://test.slatebox.com/canvas/${to}` })
+  const top = 'topSlate01'
+  // the top slate as it loaded: no links yet, a trail of itself alone
+  const loaded = linksAfterEdit({ notes: [{ id: 'n0', text: 'Synced from drill/test' }], origins, shareId: top, trail: [{ shareId: top }], current: [] })
+  assert.deepEqual(loaded, { links: [], changed: false })
+  // a drill-in note and a web link added: the trail now lists the linked slate (never the web page)
+  const notes = [
+    { id: 'n0', text: 'Synced from drill/test' },
+    { id: 'n1', text: 'Containers ›', link: link('middleSl01'), y: 300, x: 300 },
+    { id: 'n2', text: 'Source on GitHub', link: { show: true, type: 'url', data: 'https://github.com/Slatebox/slatebox' }, y: 300, x: 700 },
+  ]
+  const after = linksAfterEdit({ notes, origins, shareId: top, trail: [{ shareId: top }], current: loaded.links })
+  assert.equal(after.changed, true)
+  assert.deepEqual(after.links.map((l) => l.shareId), ['middleSl01'])
+  // the same notes again: nothing to look up
+  assert.equal(linksAfterEdit({ notes, origins, shareId: top, trail: [{ shareId: top }], current: after.links }).changed, false)
+  // a link to a slate above on the trail is a parent, never a slate inside
+  assert.deepEqual(linksAfterEdit({ notes: [{ id: 'u', link: link('parentSl01') }], origins, shareId: top, trail: [{ shareId: 'parentSl01' }, { shareId: top }] }).links, [])
+  // the canvas calls the trail's notesChanged on edits that can change the links
+  const canvas = src('imports/ui/pages/Canvas.jsx')
+  assert.match(canvas, /const TRAIL_EDITS = new Set\(\[[^\]]*'onNodeAdded'[^\]]*'onNodeLinkAdded'/)
+  assert.match(canvas, /if \(TRAIL_EDITS\.has\(pkg\.type\)\) slateTrailEditRef\.current\?\.\(\)/)
+  assert.match(canvas, /slateTrailEditRef\.current = slateTrail\.notesChanged/)
+  const trail = src('imports/ui/components/SlateTrail.jsx')
+  assert.match(trail, /const notesChanged = React\.useCallback/)
+  assert.match(trail, /linksAfterEdit\(\{ notes: notesOf\(v2\)/)
 })

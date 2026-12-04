@@ -92,6 +92,18 @@ export function childLinksOf(nodes, origins = [], { exclude = [] } = {}) {
 }
 
 /**
+ * After an edit on the open slate (a note added, removed, or its link changed): the slates its notes link to now,
+ * not counting the slates above it on the trail, and whether that list differs from the one the trail shows
+ * (`current`). A drill-in note added to the top slate gives it a trail at once, without a reload.
+ * @returns {{ links: object[], changed: boolean }}
+ */
+export function linksAfterEdit({ notes, origins = [], shareId, trail = [], current = [] }) {
+  const links = childLinksOf(notes, origins, { exclude: [shareId, ...trail.slice(0, -1).map((e) => e?.shareId)] })
+  const key = (list) => list.map((l) => `${l.shareId}:${l.noteId}:${l.text}`).join('|')
+  return { links, changed: key(links) !== key(current || []) }
+}
+
+/**
  * The session's trail after opening `to` (sessionStorage keeps it per tab):
  *  - `to` is on the trail already: back up to it (going up), and `pulse` is the note that opened the
  *    step left (to light it once);
