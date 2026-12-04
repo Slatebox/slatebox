@@ -86,8 +86,9 @@ test('the published course IS compileCourse() slates: real slate docs the author
   const { compiled } = version
   assert.ok(compiled, 'the version records its compiled slates')
   assert.equal(compiled.split, 'none', 'a small course is one slate')
-  // course polish: the opening is a cover and a map stop (~map) follows it
-  assert.equal(compiled.stops, 16)
+  // course polish: the opening is a cover and a map stop (~map) follows it; each section check is a check group (a
+  // one-answer question beside round 2's graded ones), a stop for each of its three boards
+  assert.equal(compiled.stops, 20)
   const docs = w.course.slates.docs.filter((doc) => doc.options?.learn?.itemId === out.itemId)
   assert.equal(docs.length, Object.keys(compiled.slates).length)
   const root = docs.find((doc) => doc._id === compiled.rootSlateId)
@@ -103,7 +104,7 @@ test('the published course IS compileCourse() slates: real slate docs the author
   assert.ok(JSON.stringify(root).includes('p1__board'), 'the poll is a board on the slate')
   const tour = w.course.presentations.docs.find((row) => row._id === compiled.presentationId)
   assert.ok(tour, 'the tour is the root slate\'s presentation')
-  assert.deepEqual(tour.deck.steps.filter((step) => step.gate).map((step) => step.gate.component).sort(), ['c1__board', 'c2__board', 'cf1__board', 'k1__board', 'k2__board', 'p1__board', 'pr1__board'])
+  assert.deepEqual(tour.deck.steps.filter((step) => step.gate).map((step) => step.gate.component).sort(), ['c1__board', 'c2__board', 'cf1__board', 'k1-q3__board', 'k2-q3__board', 'p1__board', 'pr1__board'], 'a check group gates on its last board')
   assert.equal(JSON.stringify(docs).includes('Mills came next.'), false, 'the reveal is released after answering, never on the slate')
   const kept = await w.secrets.findOne({ _id: `${out.itemId}:1` })
   assert.match(JSON.stringify(kept.releases), /Mills came next\./, 'the reveal stays with the version\'s secrets')

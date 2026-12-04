@@ -129,6 +129,11 @@
 // A course IS a slate (public courses u05 on the course-slate base, 2026-12-04): the course builder drafts no component
 // step (every piece of feedback is a native board compileCourse draws), so learn.public:draft lost its component list
 // and both learn.public:draft and :revise lost the component fields of their step schema; every other site kept its bytes.
+// The public course quality fix (2026-12-04): learn.public:draft reads each confirmed page's words, the rubric, the
+// finale, round 2's kinds and a length plan (its user prompt gained plan; its tool schema round 2's fields and a 32k
+// cap); :research asks for fact-bearing check phrases from four or more organizations; :review reads the course with
+// its section checks; :revise and :review read the page words (the sources catalog). One site was born in the
+// registry: learn.public:improve (the self-review's rewrite, learn.public.improve.user). Every other site kept its bytes.
 // Every prompt in the registry is asked for by one of those recordings, so every one is proven; and
 // a published version really reaches the request, while no published version (or no snapshot)
 // serves the built-in text. (The recordings no longer carry a provider, model or fallback per call:
