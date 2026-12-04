@@ -47,6 +47,7 @@ const SLATE_MENU = [
   { uiAction: 'Slate style (background, line color)', where: 'Slate menu > Slate style', actionId: 'slates.applyOperations', askIntent: 'route:draw', card: 'preview-keep-discard', mcpTool: 'edit_slate' },
   { uiAction: 'Start a vote', where: 'Slate menu > Vote and timer', actionId: 'votes.start', askIntent: 'vote.start', card: 'vote', mcpTool: 'start_vote' },
   { uiAction: 'Reveal the votes', where: 'Slate menu > Vote and timer', actionId: 'votes.reveal', askIntent: 'vote.reveal', card: 'vote', mcpTool: 'reveal_votes' },
+  { uiAction: 'Summarize the votes', where: 'Voting bar > Summarize', actionId: 'votes.summarize', askIntent: 'vote.summarize', card: 'vote-timer', mcpTool: 'summarize_votes' },
   { uiAction: 'Set the timer', where: 'Slate menu > Vote and timer', actionId: 'timer.set', askIntent: 'timer.set', card: 'timer', mcpTool: 'set_timer' },
   { uiAction: 'Private ideas round', where: 'Slate menu > Private ideas', actionId: 'ideas.start', askIntent: 'ideas.start', card: 'private-round', mcpTool: 'start_private_round' },
   { uiAction: 'Reveal private ideas', where: 'Slate menu > Private ideas', actionId: 'ideas.reveal', askIntent: 'ideas.reveal', card: 'private-round', mcpTool: 'reveal_private_round' },
@@ -80,6 +81,7 @@ const PRESENT_MENU = [
 
 const TOOLBAR = [
   { uiAction: 'Invite people', where: 'Toolbar > Invite people', actionId: 'slates.issueInvite', askIntent: 'share.invite', card: 'share', mcpTool: 'create_slate_invite' },
+  { uiAction: 'Protect the invite link (password, end date)', where: 'Share > Link protection', actionId: 'invites.protect', askIntent: 'share.protect', card: 'share', mcpTool: 'protect_slate_invite' },
   { uiAction: 'Make private or public', where: 'Share dialog', actionId: 'security.set', askIntent: 'share.public', card: 'share', mcpTool: 'set_slate_security' },
   { uiAction: 'Add notes, text, lines and shapes', where: '+ Add', actionId: 'slates.applyOperations', askIntent: 'route:draw', card: 'preview-keep-discard', mcpTool: 'edit_slate' },
   { uiAction: 'Custom shape', where: '+ Add > Custom shape', actionId: 'shapes.generate', askIntent: 'shape.generate', card: 'preview-keep-discard', mcpTool: 'generate_shape', pending: u5 },
@@ -92,6 +94,7 @@ const TOOLBAR = [
   { uiAction: 'Redo', where: 'Corner dock', actionId: 'slates.redo', askIntent: 'redo', card: 'reply', mcpTool: 'redo_my_edit' },
   { uiAction: 'Invite an agent onto the slate', where: 'Presence pill > + Invite agent', actionId: 'integrations.invite', askIntent: 'integrations.invite', card: 'invite', mcpTool: 'invite_integration_to_slate' },
   { uiAction: 'Ask an invited agent', where: '@mention', actionId: 'connectors.call', askIntent: 'route:mention', card: 'agent-reply', mcpTool: 'ask_invited_agent' },
+  { uiAction: 'Give an agent a task', where: 'Agent tasks panel', actionId: 'agentTasks.create', askIntent: 'route:mention', card: 'agent-reply', mcpTool: 'ask_agent' },
   { uiAction: 'Pause agents', where: 'Presence pill', actionId: 'agents.control', askIntent: 'agents.pause', card: 'agents-control', mcpTool: null, personOnlyReason: 'Pausing agents, or letting one edit directly, is the person\'s control over agents (agents.control is person-only).', handoff: 'card:agents-control', pending: u5 },
   { uiAction: 'Start a huddle', where: 'Bottom bar > Huddle', actionId: 'huddle.link', askIntent: 'huddle.start', card: 'huddle', mcpTool: null, personOnlyReason: 'Joining a call turns on the person\'s camera and microphone.', handoff: 'huddle.link' },
   { uiAction: 'Start Slatebox Live', where: 'canvas.live', actionId: 'live.open', askIntent: 'live.start', card: 'live', mcpTool: 'live_status', personOnlyReason: 'Listening to a call starts on the person\'s click.', handoff: 'card:live' },
