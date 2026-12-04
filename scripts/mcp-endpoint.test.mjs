@@ -308,17 +308,18 @@ test("the server card says which list it is and how to get every tool", async (t
 // make_course_preview, list_my_courses and unpublish_course added to the 259.
 // Integrated (public course builder page u07 with u11, 2026-12-04): 265 tools, try_course_component (courses.build.try:
 // the builder page's preview answers, nothing saved) added to the 264.
+// Restated (conversational parity U4, 2026-12-04): invite_by_email and get_huddle_link added: 265 typed tools (267 with exec and describe); the default list stays exec, describe and the ten core tools.
 // Restated (exec-first, owner 2026-12-04): the card lists the default, exec, describe and the ten core tools (12; every
-// typed tool listed came to about 103,000 tokens), and says how to list all 263 typed tools (265 with exec and describe).
+// typed tool listed came to about 103,000 tokens), and says how to list all 265 typed tools (267 with exec and describe).
 const CORE_TOOLS = ["create_presentation", "create_slate", "edit_slate", "get_slate", "import_mermaid", "list_components", "list_slates", "search_icons", "show_slate", "start_course_build"];
-test("the app's server card comes from the action registry: 12 tools of 265, 6 prompts, as generated", async () => {
+test("the app's server card comes from the action registry: 12 tools of 267, 6 prompts, as generated", async () => {
   const tools = renderExecTool(buildClientManifest(createAppRegistry()));
   const card = buildServerCard({ tools, version: "1.0", appOrigin: ORIGIN });
   const generated = JSON.parse(await readFile(new URL("../web/app/server/actions/generated/exec-tool.json", import.meta.url), "utf8"));
   assert.equal(card.tools.length, 12);
   assert.deepEqual(card.tools.slice(2).map((tool) => tool.name).sort(), CORE_TOOLS);
-  assert.equal(card.toolList.typedInAll, 263);
-  assert.equal(buildServerCard({ tools, version: "1.0", appOrigin: ORIGIN, typedTools: "all" }).tools.length, 265);
+  assert.equal(card.toolList.typedInAll, 265);
+  assert.equal(buildServerCard({ tools, version: "1.0", appOrigin: ORIGIN, typedTools: "all" }).tools.length, 267);
   assert.equal(buildServerCard({ tools, version: "1.0", appOrigin: ORIGIN, typedTools: "off" }).tools.length, 2);
   // show_slate, the one tool with an in-chat view, is core
   assert.ok(card.tools.some((tool) => tool.name === "show_slate" && tool._meta?.ui?.resourceUri));

@@ -1,0 +1,427 @@
+// What each share/present chat card shows and what its buttons do (conversational parity, unit 4). Pure: the card
+// components (imports/ui/components/chat-cards/share-present.jsx) draw these states, and the transcripts
+// (scripts/chat-transcripts/share-present.test.mjs) press their buttons with fake runners.
+//
+// A card state: { kind, intent, title, words, fields?, buttons, data, done?, error?, autoRun? }
+//   buttons  [{ id, label, primary?, danger?, confirm?, run?: { actionId, input } | client?: { step, args } }]
+//            run:    a registry action, through the chat runner (chatActions.run): the same action MCP, exec and
+//                    the API call, as the person (their click is the consent)
+//            client: a step only the person's own screen takes: presentHere (?present=1), huddleJoin (the huddle
+//                    button's join, which runs daily.join), liveOpen / liveZoom (Listen to a call, whose Start runs
+//                    live.open after Tell the room), copy (the clipboard), makePublic / makePrivate (Share's own
+//                    link setting, slateAccess.configureLink)
+//            confirm: the card first turns into "Are you sure?" with the words given, and runs only on Confirm
+//   autoRun  the run the card makes as it opens, for what the words asked outright and that sends nothing to
+//            anyone outside: a presentation (planned for the asker only), presenting to the people already here,
+//            moving or ending that, opening a room, reading the room's results, the huddle's link
+//
+// press(card, buttonId, { run, client, values }) → the next state (a promise). run(actionId, input) and
+// client(step, args) are the host's; values are the card's fields as the person left them.
+
+export const ROLE_LABELS = Object.freeze({ read: 'Can view', comment: 'Can comment', edit: 'Can edit' })
+const ROLE_OF_WORDS = Object.freeze({ view: 'read', read: 'read', comment: 'comment', edit: 'edit' })
+export const ROOM_ASK_KINDS = Object.freeze({ poll: 'Poll', rating: 'Rating (1 to 5)', pulse: 'Pace check' })
+const DEFAULT_POLL = Object.freeze(['Yes', 'No', 'Not sure'])
+
+const errorWords = (error) => error?.reason || error?.message || 'That did not work. Try again.'
+const plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`
+
+// The conversation's memory of what its cards started on this slate: the live presentation it leads, the room it
+// opened. Kept by the host (one per slate in the page) and passed in as `here.session`.
+export function createCardSession() {
+  return { live: null, room: null }
+}
+
+// The button a card shows in place of its autoRun when the words did not come from the person typing them.
+const AUTO_RUN_LABELS = Object.freeze({
+  'presentations.create': 'Make the presentation', 'presentations.live.start': 'Present to everyone', 'presentations.live.move': 'Move everyone',
+  'presentations.live.end': 'End the presentation', 'rooms.open': 'Open a room', 'rooms.results': 'Show the results', 'huddle.link': 'Find the call',
+})
+
+/**
+ * The card a matched row opens. here: { shareId, session, typed }.
+ * typed: the words are the person's own, typed (or a retry of them). Words from anywhere else (an agent's starter, a
+ * library entry's add message, the voice agent, a brief) never run anything as the card opens: the card's autoRun
+ * becomes its first button, so the person's click starts it. Text an agent or a slate wrote never acts on its own.
+ */
+export function openCard(match, here = {}) {
+  const card = cardFor(match, here)
+  if (!card?.autoRun || here.typed !== false) return card
+  const { autoRun, ...rest } = card
+  return { ...rest, autoRun: null, words: card.title + '. Nothing runs until you press it.', buttons: [{ id: 'go', label: AUTO_RUN_LABELS[autoRun.actionId] || 'Go ahead', primary: true, run: autoRun }, { id: 'cancel', label: 'Not now' }, ...(card.buttons || [])] }
+}
+
+function cardFor(match, here) {
+  const { intent, params = {} } = match
+  const shareId = here.shareId
+  const session = here.session || createCardSession()
+  const base = { intent, data: { shareId }, buttons: [] }
+  switch (intent) {
+    case 'share.email': {
+      const role = ROLE_OF_WORDS[params.role] || 'read'
+      return {
+        ...base, kind: 'share', title: 'Invite by email',
+        words: `Slatebox emails ${params.email} a link to this slate. Anyone with that link gets ${ROLE_LABELS[role].toLowerCase().replace('can ', '')} access, so it turns on the slate's invitation link.`,
+        fields: { email: params.email, role },
+        buttons: [
+          { id: 'send', label: 'Send invite', primary: true, run: { actionId: 'invites.email', input: { shareId, email: params.email, role } } },
+          { id: 'cancel', label: 'Not now' },
+        ],
+      }
+    }
+    case 'share.invite':
+    case 'share.viewLink':
+    case 'share.copyLink': {
+      const role = ROLE_OF_WORDS[params.role] || 'read'
+      return {
+        ...base, kind: 'share', title: intent === 'share.copyLink' ? 'Copy a link' : 'Share this slate',
+        words: 'Pick what people with the link can do, then make the link. It works for anyone who has it; you can withdraw it any time.',
+        fields: { role },
+        data: { shareId, copy: Boolean(params.copy) },
+        buttons: [
+          { id: 'create', label: 'Create link', primary: true, run: { actionId: 'slates.issueInvite', input: { shareId, role } } },
+          { id: 'cancel', label: 'Not now' },
+        ],
+      }
+    }
+    case 'share.protect':
+      return {
+        ...base, kind: 'share', title: 'Protect the link',
+        words: 'People opening the slate\'s link enter the password first; after the end date it opens for nobody. People you added by name are not asked.',
+        fields: { password: '', expiresAt: '' },
+        data: { shareId, protect: true, expires: Boolean(params.expires) },
+        buttons: [
+          { id: 'protect', label: 'Save', primary: true, run: { actionId: 'invites.protect', input: { shareId } } },
+          { id: 'cancel', label: 'Not now' },
+        ],
+      }
+    case 'share.private':
+    case 'share.revoke':
+      return {
+        ...base, kind: 'share', title: intent === 'share.revoke' ? 'Withdraw the link' : 'Make it private',
+        words: 'Anyone holding the slate\'s link loses access at once. People you added by name keep theirs.',
+        buttons: [
+          { id: 'confirm', label: intent === 'share.revoke' ? 'Withdraw link' : 'Make private', danger: true, confirm: 'Withdraw the link now?', run: { actionId: 'slates.revokeInvite', input: { shareId } } },
+          { id: 'cancel', label: 'Keep it' },
+        ],
+      }
+    case 'share.public':
+      return {
+        ...base, kind: 'share', title: 'Make it public',
+        words: 'A public slate is open to anyone on the web, and search engines may find it. Only you can do this.',
+        buttons: [
+          { id: 'confirm', label: 'Make public', danger: true, confirm: 'Make this slate public for anyone on the web?', client: { step: 'makePublic', args: { shareId } } },
+          { id: 'cancel', label: 'Keep it as it is' },
+        ],
+      }
+    case 'present.create':
+      return {
+        ...base, kind: 'present', title: 'A presentation of this slate',
+        words: 'The agent is grouping the notes into steps.',
+        autoRun: { actionId: 'presentations.create', input: { shareId, ...(params.brief && { brief: params.brief }) } },
+      }
+    case 'present.here':
+      return {
+        ...base, kind: 'present', title: 'Present on this screen',
+        words: 'Full screen, step by step, on your screen only.',
+        buttons: [{ id: 'here', label: 'Present here', primary: true, client: { step: 'presentHere', args: { shareId } } }, { id: 'cancel', label: 'Not now' }],
+      }
+    case 'present.everyone':
+      return {
+        ...base, kind: 'present', title: 'Presenting to everyone here',
+        words: 'Everyone with this slate open follows your steps.',
+        autoRun: { actionId: 'presentations.live.start', input: { shareId } },
+      }
+    case 'present.next':
+    case 'present.end': {
+      const live = session.live
+      // nothing this chat leads to end: say so, and never offer to start presenting to a request to stop
+      if (!live && intent === 'present.end') {
+        return { ...base, kind: 'present', title: 'Not presenting to everyone from here', words: 'This chat is not leading a presentation on this slate. End one you started with Present from its own bar.', done: true }
+      }
+      if (!live) {
+        return {
+          ...base, kind: 'present', title: 'Not presenting to everyone',
+          words: 'You are not presenting this slate to everyone from here. Start, and everyone with it open follows.',
+          buttons: [{ id: 'start', label: 'Present to everyone', primary: true, run: { actionId: 'presentations.live.start', input: { shareId } } }],
+        }
+      }
+      const card = { ...base, kind: 'present', title: 'Presenting to everyone here', data: { shareId, live } }
+      if (intent === 'present.end') return { ...card, words: 'Ending the presentation.', autoRun: { actionId: 'presentations.live.end', input: liveInput(shareId, live) } }
+      const to = Number.isInteger(params.step) ? params.step : live.step + (params.back ? -1 : 1)
+      return { ...card, words: 'Moving everyone along.', autoRun: { actionId: 'presentations.live.move', input: { ...liveInput(shareId, live), step: clampStep(to, live.steps) } } }
+    }
+    case 'present.gamma':
+    case 'present.slides':
+      return {
+        ...base, kind: 'place', title: intent === 'present.gamma' ? 'Make a Gamma deck' : 'Make Google Slides',
+        words: 'Pick it below. It opens a card that shows what is sent and waits for your Approve; nothing is sent before. Not listed? Connect it on Integrations first.',
+        data: { shareId, place: 'present.menu', want: params.want },
+      }
+    case 'rooms.open':
+      return { ...base, kind: 'room', title: 'Join by phone', words: 'Opening a room.', autoRun: { actionId: 'rooms.open', input: { shareId } } }
+    case 'rooms.end': {
+      const room = session.room
+      if (!room) return { ...base, kind: 'room', title: 'No room open here', words: 'This chat has not opened a room on this slate. End it from the room panel.', done: true }
+      return {
+        ...base, kind: 'room', title: 'End the room', data: { shareId, room },
+        words: 'Phones stop answering and the code stops working. Its answers are deleted a day later.',
+        buttons: [{ id: 'end', label: 'End room', danger: true, confirm: 'End the room now?', run: { actionId: 'rooms.end', input: { roomId: room.roomId } } }, { id: 'cancel', label: 'Keep it open' }],
+      }
+    }
+    case 'rooms.ask': {
+      const kind = ROOM_ASK_KINDS[params.kind] ? params.kind : 'poll'
+      return {
+        ...base, kind: 'roomAsk', title: 'Ask the room', data: { shareId, room: session.room },
+        words: session.room ? 'People answer from their phones; answers stay hidden until you reveal them.' : 'It is added to the slate. Let people join by phone to open it on their phones.',
+        fields: { question: params.question || '', kind, options: [...DEFAULT_POLL] },
+        buttons: [{ id: 'ask', label: 'Ask', primary: true, run: { actionId: 'rooms.ask', input: { shareId } } }],
+      }
+    }
+    case 'rooms.results': {
+      const room = session.room
+      if (!room) return { ...base, kind: 'roomAsk', title: 'No room open here', words: 'Open a room first: say "let people join by phone".', done: true }
+      return { ...base, kind: 'roomAsk', title: 'Room results', data: { shareId, room }, words: 'Reading the answers.', autoRun: { actionId: 'rooms.results', input: { roomId: room.roomId } } }
+    }
+    case 'live.start':
+    case 'live.zoom':
+      return {
+        ...base, kind: 'live', title: intent === 'live.zoom' ? 'Invite Slatebox to a Zoom meeting' : 'Slatebox Live',
+        words: 'The agent listens to the call and builds this slate as people talk. You tell the room first, and it starts only when you press Start.',
+        data: { shareId, source: params.source || 'dock' },
+        buttons: [
+          { id: 'listen', label: 'Start listening', primary: intent !== 'live.zoom', client: { step: 'liveOpen', args: { shareId, source: 'dock' } } },
+          { id: 'zoom', label: 'Invite to Zoom meeting', primary: intent === 'live.zoom', client: { step: 'liveZoom', args: { shareId, source: 'zoom' } } },
+        ],
+      }
+    case 'huddle.start':
+      return { ...base, kind: 'huddle', title: 'Huddle', words: 'Finding the call on this slate.', data: { shareId, mode: params.mode || 'voice' }, autoRun: { actionId: 'huddle.link', input: { shareId } } }
+    default:
+      return null
+  }
+}
+
+/** A pending email invite an agent asked for, shown to the person to send or not. */
+export function pendingInviteCard(invite) {
+  return {
+    kind: 'share', intent: 'share.pending', title: 'Send this invite?',
+    words: `${invite.agentName || 'An agent'} asked to email ${invite.email} a link to this slate (${ROLE_LABELS[invite.role] || ROLE_LABELS.read}). Nothing is sent until you press Send.`,
+    data: { inviteId: invite.inviteId, shareId: invite.shareId },
+    buttons: [
+      { id: 'send', label: 'Send', primary: true, run: { actionId: 'invites.approveEmail', input: { inviteId: invite.inviteId } } },
+      { id: 'decline', label: 'Don\'t send', run: { actionId: 'invites.declineEmail', input: { inviteId: invite.inviteId } } },
+    ],
+  }
+}
+
+const liveInput = (shareId, live) => ({ shareId, sessionId: live.sessionId, controlKey: live.controlKey, revision: live.revision })
+const clampStep = (step, steps) => Math.max(-1, Math.min(Number.isInteger(steps) && steps > 0 ? steps - 1 : step, step))
+
+function liveCard(card, live, words) {
+  const at = live.step < 0 ? 'the whole slate' : `step ${live.step + 1} of ${live.steps}`
+  return {
+    ...card, kind: 'present', title: 'Presenting to everyone here', data: { ...card.data, live }, error: null, autoRun: null,
+    words: words || `Everyone here follows you. Now on ${at}.`,
+    buttons: [
+      { id: 'back', label: 'Back', run: { actionId: 'presentations.live.move', input: { ...liveInput(card.data.shareId, live), step: clampStep(live.step - 1, live.steps) } } },
+      { id: 'next', label: 'Next', primary: true, run: { actionId: 'presentations.live.move', input: { ...liveInput(card.data.shareId, live), step: clampStep(live.step + 1, live.steps) } } },
+      { id: 'end', label: 'End', run: { actionId: 'presentations.live.end', input: liveInput(card.data.shareId, live) } },
+    ],
+  }
+}
+
+function roomCard(card, room, joinWays = null) {
+  const words = room.status === 'locked'
+    ? `Locked: no new seats. ${plural(room.seatCount || 0, 'person', 'people')} in.`
+    : `${plural(room.seatCount || 0, 'person', 'people')} in. Scan the code or type it at the join page.`
+  return {
+    ...card, kind: 'room', title: 'Join by phone', error: null, autoRun: null,
+    data: { ...card.data, room: { roomId: room.roomId, status: room.status, seatCount: room.seatCount || 0 }, ...(joinWays && { code: joinWays.code, link: joinWays.link }) },
+    words,
+    buttons: [
+      { id: 'joinCard', label: 'Show join card', run: { actionId: 'rooms.showJoinCard', input: { roomId: room.roomId } } },
+      room.status === 'locked'
+        ? { id: 'unlock', label: 'Unlock', run: { actionId: 'rooms.unlock', input: { roomId: room.roomId } } }
+        : { id: 'lock', label: 'Lock', run: { actionId: 'rooms.lock', input: { roomId: room.roomId } } },
+      ...(!joinWays && !card.data.code ? [{ id: 'newCode', label: 'New code', run: { actionId: 'rooms.rotateCode', input: { roomId: room.roomId } } }] : []),
+      { id: 'end', label: 'End', danger: true, confirm: 'End the room now?', run: { actionId: 'rooms.end', input: { roomId: room.roomId } } },
+    ],
+  }
+}
+
+function resultsWords(results) {
+  if (!results || !results.responders) return 'No answers yet.'
+  const rows = (results.rows || []).map((row) => `${row.label}: ${row.count}`).join(', ')
+  return `${plural(results.responders, 'answer')}. ${rows}${results.average != null ? ` (average ${results.average})` : ''}`
+}
+
+/** What the card shows after its run answered (or failed). session is the host's createCardSession(). */
+export function settle(card, actionId, result, session = createCardSession()) {
+  const shareId = card.data?.shareId
+  switch (actionId) {
+    case 'invites.email': {
+      const sent = result?.status === 'sent'
+      return { ...card, done: true, buttons: [], words: sent ? `Invite sent to ${result.email}.` : result?.status === 'pending' ? `Waiting for you to send it from Ask Slatebox.` : (result?.message || 'Not sent.') }
+    }
+    case 'invites.approveEmail':
+      return { ...card, done: true, buttons: [], words: result?.status === 'sent' ? `Invite sent to ${result.email}.` : (result?.message || 'Not sent.') }
+    case 'invites.declineEmail':
+      return { ...card, done: true, buttons: [], words: 'Not sent.' }
+    case 'slates.issueInvite':
+      return {
+        ...card, title: 'Link ready', done: false, error: null, data: { ...card.data, link: result.url, inviteId: result.inviteId, role: result.role },
+        words: `${ROLE_LABELS[result.role] || 'Can view'}: anyone with this link. ${result.url}`,
+        buttons: [
+          { id: 'copy', label: 'Copy link', primary: true, client: { step: 'copy', args: { text: result.url } } },
+          { id: 'withdraw', label: 'Withdraw link', confirm: 'Withdraw the link now?', run: { actionId: 'slates.revokeInvite', input: { shareId, inviteId: result.inviteId } } },
+        ],
+      }
+    case 'invites.protect':
+      return { ...card, done: true, buttons: [], words: [result?.passwordProtected ? 'The link asks for its password now.' : 'The link has no password.', result?.expiresAt ? `It stops working ${new Date(result.expiresAt).toUTCString().slice(0, 16)}.` : ''].filter(Boolean).join(' ') }
+    case 'slates.revokeInvite':
+      return { ...card, done: true, buttons: [], words: 'The link is withdrawn. The slate is private again.' }
+    case 'presentations.create': {
+      const steps = Array.isArray(result?.steps) ? result.steps : []
+      return {
+        ...card, error: null, autoRun: null,
+        data: { ...card.data, presentationId: result.presentationId, link: result.link, steps: steps.map((s) => s.caption || s.kicker || s.title || '').filter(Boolean).slice(0, 12) },
+        words: `${plural(steps.length, 'step')}, saved for you. Present it here or to everyone with this slate open.`,
+        buttons: [
+          { id: 'keep', label: 'Keep' },
+          { id: 'here', label: 'Present here', primary: true, client: { step: 'presentHere', args: { shareId } } },
+          { id: 'everyone', label: 'Present to everyone', run: { actionId: 'presentations.live.start', input: { shareId } } },
+        ],
+      }
+    }
+    case 'presentations.live.start':
+    case 'presentations.live.move': {
+      const prior = session.live || card.data?.live || {}
+      const live = { sessionId: result.sessionId, controlKey: result.controlKey || prior.controlKey, revision: result.revision, step: result.step, steps: result.steps ?? prior.steps ?? 0 }
+      session.live = live
+      return liveCard(card, live)
+    }
+    case 'presentations.live.end':
+      session.live = null
+      return { ...card, done: true, buttons: [], autoRun: null, words: 'The presentation ended. Everyone is back on the slate.' }
+    case 'rooms.open':
+      session.room = { roomId: result.room.roomId, status: result.room.status, seatCount: result.room.seatCount || 0 }
+      return roomCard(card, result.room, { code: result.code, link: result.link })
+    case 'rooms.lock':
+    case 'rooms.unlock':
+    case 'rooms.showJoinCard':
+      if (result?.room?.roomId || result?.roomId) {
+        const room = result.room || result
+        session.room = { ...session.room, ...room }
+        return { ...roomCard(card, { ...card.data.room, ...room }), words: actionId === 'rooms.showJoinCard' ? 'The join card is on the slate.' : roomCard(card, { ...card.data.room, ...room }).words }
+      }
+      return card
+    case 'rooms.rotateCode':
+      return roomCard({ ...card, data: { ...card.data, code: result.code, link: result.link } }, result.room || card.data.room)
+    case 'rooms.end':
+      session.room = null
+      return { ...card, done: true, buttons: [], autoRun: null, words: 'The room ended. Phones show that it is over.' }
+    case 'rooms.ask':
+      return {
+        ...card, error: null, data: { ...card.data, askId: result.askId },
+        words: card.data.room ? 'Asked. Phones are answering; reveal when you are ready.' : 'The question is on the slate. Let people join by phone to open it on their phones.',
+        buttons: card.data.room ? [{ id: 'reveal', label: 'Reveal', primary: true, run: { actionId: 'rooms.reveal', input: { roomId: card.data.room.roomId } } }] : [],
+        done: !card.data.room,
+      }
+    case 'rooms.openActivity':
+      return card
+    case 'rooms.results':
+      return {
+        ...card, error: null, autoRun: null, words: resultsWords(result?.results ?? result),
+        buttons: [{ id: 'reveal', label: 'Reveal on the slate', primary: true, run: { actionId: 'rooms.reveal', input: { roomId: card.data.room.roomId } } }],
+      }
+    case 'rooms.reveal':
+      return { ...card, done: true, buttons: [], words: result?.drawn === false ? 'Already on the slate.' : `Revealed. ${resultsWords(result?.results)}` }
+    case 'huddle.link': {
+      if (result?.available === false) return { ...card, done: true, autoRun: null, words: result.message || 'Calls are unavailable here.' }
+      const words = result.open
+        ? `A ${result.mode || 'voice'} call is on: ${plural(result.people || 0, 'person', 'people')} in it.`
+        : 'No call on this slate yet. Joining starts one for everyone here.'
+      return {
+        ...card, autoRun: null, error: null, data: { ...card.data, url: result.url, open: Boolean(result.open) }, words,
+        buttons: [{ id: 'join', label: 'Join call', primary: true, client: { step: 'huddleJoin', args: { shareId, mode: card.data.mode } } }],
+      }
+    }
+    default:
+      return card
+  }
+}
+
+/** Press a button: confirm first where it asks, run its action or client step, and answer the next state. */
+export async function press(card, buttonId, { run, client, values = {}, session = createCardSession() } = {}) {
+  if (card.confirming) {
+    if (buttonId === 'no') return { ...card, confirming: null }
+    if (buttonId !== 'yes') return card
+    const button = card.confirming
+    return act({ ...card, confirming: null }, { ...button, confirm: null }, { run, client, values, session })
+  }
+  const button = card.buttons.find((b) => b.id === buttonId)
+  if (!button) return card
+  if (button.confirm) {
+    return { ...card, confirming: { ...button }, words: button.confirm, buttons: [{ id: 'yes', label: 'Confirm', danger: true }, { id: 'no', label: 'Cancel' }], before: card }
+  }
+  return act(card, button, { run, client, values, session })
+}
+
+async function act(card, button, { run, client, values, session }) {
+  const base = card.before ? { ...card.before, confirming: null } : card
+  if (!button.run && !button.client) return { ...base, done: true, buttons: [], words: button.id === 'keep' ? 'Kept.' : 'Okay, nothing changed.' }
+  try {
+    if (button.client) {
+      await client(button.client.step, button.client.args)
+      if (button.client.step === 'copy') return { ...base, words: `Copied. ${base.data.link || ''}`.trim() }
+      if (button.client.step === 'makePublic') return { ...base, done: true, buttons: [], words: 'The slate is public. Anyone on the web can open it.' }
+      return base
+    }
+    const input = withValues(base, button.run, values)
+    if (button.run.actionId === 'rooms.ask') return askTheRoom(base, input, { run, session })
+    const result = await run(button.run.actionId, input)
+    return settle(base, button.run.actionId, result, session)
+  } catch (error) {
+    return { ...base, error: errorWords(error) }
+  }
+}
+
+// The card's fields as the person left them, into the run's input.
+function withValues(card, runSpec, values) {
+  const fields = { ...card.fields, ...values }
+  const input = { ...runSpec.input }
+  if (runSpec.actionId === 'slates.issueInvite' && fields.role) input.role = fields.role
+  if (runSpec.actionId === 'invites.email') Object.assign(input, { email: fields.email, role: fields.role })
+  if (runSpec.actionId === 'invites.protect') {
+    if (fields.password) input.password = String(fields.password)
+    if (fields.expiresAt) input.expiresAt = new Date(fields.expiresAt).toISOString()
+  }
+  return input
+}
+
+// Ask: the question kept with the slate (rooms.ask), then opened on the phones when this chat has a room.
+async function askTheRoom(card, _input, { run, session }) {
+  const fields = card.fields
+  const question = String(fields.question || '').trim()
+  if (!question) return { ...card, error: 'Write the question first.' }
+  const publicPart = fields.kind === 'poll' ? { question, options: (fields.options || DEFAULT_POLL).filter(Boolean) } : { question }
+  const asked = await run('rooms.ask', { shareId: card.data.shareId, kind: fields.kind, publicPart })
+  const room = session.room || card.data.room
+  if (room) await run('rooms.openActivity', { roomId: room.roomId, askId: asked.askId })
+  return settle({ ...card, data: { ...card.data, room } }, 'rooms.ask', asked, session)
+}
+
+/** Every action a card here may run (for the parity test and the runner's allow list). */
+export const CARD_ACTIONS = Object.freeze([
+  'invites.email', 'invites.approveEmail', 'invites.declineEmail', 'slates.issueInvite', 'slates.revokeInvite', 'invites.protect',
+  'presentations.create', 'presentations.live.start', 'presentations.live.move', 'presentations.live.end',
+  'rooms.open', 'rooms.showJoinCard', 'rooms.rotateCode', 'rooms.lock', 'rooms.unlock', 'rooms.end',
+  'rooms.ask', 'rooms.openActivity', 'rooms.results', 'rooms.reveal', 'huddle.link',
+])
+
+/** The card as it opens: its autoRun made (if it has one), as the chat and the transcripts both show it. */
+export async function runOpening(card, { run, client, session = createCardSession() } = {}) {
+  if (!card?.autoRun) return card
+  const next = await press({ ...card, buttons: [{ id: 'auto', run: card.autoRun }] }, 'auto', { run, client, values: card.fields || {}, session })
+  return { ...next, autoRun: null, buttons: (next.buttons || []).filter((button) => button.id !== 'auto') }
+}

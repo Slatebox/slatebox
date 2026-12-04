@@ -47,7 +47,7 @@ import { SlateAccess, Slates } from '../../api/common/models'
 import { COPY_LINK_WORDS, COPY_SOURCE, copyLinkPlan, ownLinkKey, slateLinkUrl } from '../../api/common/copy-link.mjs'
 import { originCredit } from './library/libraryCopy.mjs'
 import confirmService from '../common/confirm'
-import { builderHeaderSlot, collaborationUsers, conversationArrival, conversationAvailable, conversationOpen, importDiagramDialog, isPresentOpen, mermaidDialog, shareDialogAsk, signOffDialog } from '../jotai/atoms'
+import { builderHeaderSlot, chatAskAtom, collaborationUsers, conversationArrival, conversationAvailable, conversationOpen, importDiagramDialog, isPresentOpen, mermaidDialog, shareDialogAsk, signOffDialog } from '../jotai/atoms'
 import { toggledConversation } from '../../api/common/conversation-toggle.mjs'
 import { presentedBoards } from './presentations/workshopScenes.mjs'
 import usePhoneView from '../common/usePhoneView'
@@ -181,6 +181,20 @@ export default function CanvasToolbar({ slate, title, privacy, user, manage, bus
     setSearch(rest, { replace: true })
     startPresentation()
   }, [presentAsked, Boolean(slate), manage])
+
+  // An agent's link to this slate's call (huddle.link: ?huddle=join) or to invites waiting for the owner's Send
+  // (invites.email: ?invites=pending): Ask Slatebox opens with that card. Nothing joins or sends until a click.
+  const setChatAsk = useSetAtom(chatAskAtom)
+  const linkAsked = search.get('huddle') === 'join' ? 'huddle' : search.get('invites') === 'pending' ? 'invites' : null
+  useEffect(() => {
+    if (!linkAsked || !slate) return
+    const rest = new URLSearchParams(search)
+    rest.delete('huddle')
+    rest.delete('invites')
+    setSearch(rest, { replace: true })
+    setAskOpen(true)
+    if (linkAsked === 'huddle') setChatAsk({ text: 'start a huddle', nonce: Date.now() })
+  }, [linkAsked, Boolean(slate)])
 
   // Copy link (copy-link.mjs): a link that opens for whoever it is sent to. On the owner's private slate the address
   // opens for nobody else, so Copy link opens Share at its copy step (Copy edit link, Copy view link: the slate becomes

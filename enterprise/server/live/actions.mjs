@@ -110,6 +110,34 @@ export function liveActions(service) {
     }),
     defineAction({
       ...base,
+      id: 'live.startLink',
+      title: 'Listening to calls: the link to start',
+      principals: ['person', 'agent'],
+      scope: 'live:read',
+      mounts: { ddp: true, http: { method: 'GET', path: '/live/start-link', operationId: 'getLiveStartLink' } },
+      tool: { name: 'live_start_link', title: 'Get the link to start Slatebox Live', description: 'Get the link that opens Listen to a call on a slate, for the person to start Slatebox Live (or invite it to a Zoom meeting) with their own click, and whether they may (entitled). It starts nothing: only the person starts listening.' },
+      description: 'The link that opens a slate with Listen to a call ready (source zoom: on Invite Slatebox to a Zoom meeting), and whether you may start listening there now (entitled, as live.status says: your plan, minutes left, the team\'s switches). It starts nothing: the person opens the link, tells the room and presses Start. When not entitled, code and message say why, in the words live.status uses (a plan to get, a try to open).',
+      input: obj({
+        shareId: { type: 'string', minLength: 1, maxLength: 80, pattern: '^[A-Za-z0-9_-]+$', description: 'The slate\'s share id, as in its address.' },
+        source: { type: 'string', enum: ['call', 'zoom'], description: 'call (the default): listen to a call in this browser. zoom: invite Slatebox to a Zoom meeting.' },
+      }, ['shareId']),
+      output: open({
+        url: { type: 'string', description: 'The slate with Listen to a call open. The person presses Start there.' },
+        entitled: { type: 'boolean' }, plan, minutesLeft: minutes,
+        code: { type: 'string', enum: MESSAGE_CODES }, message: { type: 'string' }, startsOnClick: { type: 'boolean' },
+      }),
+      handler: call(async (s, p, i, ctx) => {
+        const status = await s.status(p, { shareId: i.shareId }, ctx)
+        const origin = ctx?.deps?.appOrigin?.() || ''
+        const url = new URL(`/canvas/${i.shareId}?live=${i.source === 'zoom' ? 'zoom' : 'start'}`, origin || 'https://app.slatebox.com').href
+        return {
+          url, entitled: Boolean(status?.available), plan: status?.plan ?? null, minutesLeft: status?.minutesLeft ?? null, startsOnClick: true,
+          ...(status?.code && { code: status.code }), ...(status?.message && { message: status.message }),
+        }
+      }),
+    }),
+    defineAction({
+      ...base,
       id: 'live.usage',
       title: 'Listening to calls: this month',
       principals: ['person', 'guest', 'agent'],

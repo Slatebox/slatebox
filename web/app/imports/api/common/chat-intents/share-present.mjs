@@ -1,5 +1,295 @@
-// Share, present, rooms, Live and huddles ("share with ana@example.com", "present to everyone"): unit 4 fills these rows.
-// Each row: { intent, match(text, ctx) | patterns[], actionId, card, confirm?, personOnly?, personOnlyReason?, mcpTool }
-// (chat-intents/index.mjs). Rows read cleaned words (words.mjs cleanRequest) and resolve vendors from data
-// (words.mjs resolveVendor over ctx.vendors), never per-vendor code.
-export const SHARE_PRESENT_ROWS = Object.freeze([])
+// Ask Slatebox: share, present, rooms, Slatebox Live and huddle by plain words (conversational parity, unit 4).
+// One row per thing a person can do from Share, Present, Join by phone, Listen to a call and the huddle button.
+// The rows are data: the chat router (chat-intents/index.mjs) reads them before the drawing fallback, and
+// scripts/conversational-parity.test.mjs reads them to check every UI action has words and an agent path.
+//
+// A row: { intent, patterns, actionId, card, confirm?, personOnly?, personOnlyReason?, mcpTool, needs?, read? }
+//   patterns          the phrasings, tried against the message with its polite opening taken off
+//   actionId          the registry action the card's main button runs (the same one MCP, exec and the API call),
+//                     or a client step ('client.presentHere', 'client.huddleJoin') that only the person's own
+//                     screen can take
+//   card              which chat card answers it (chat-cards/share-present.jsx)
+//   confirm           the card asks once more before it runs (making a slate public, withdrawing its link,
+//                     ending a room)
+//   personOnly        only the person's click runs it: no token may (an outward send, a microphone, consent)
+//   personOnlyReason  why, in words the parity test prints
+//   mcpTool           the typed tool an outside agent uses for the same thing (or the link handoff tool that
+//                     brings the person to the click)
+//   needs             'rooms': only where Join by phone is on here; 'live': only where Slatebox Live runs here
+//   read(words, text) the details the words carry (an email address and a role, the question for the room)
+//
+// Nothing here calls anything: a match is only words → { intent, row, params }. Pure.
+
+const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,24}/
+// "draw a sharing diagram", "map our presentation flow": a drawing about sharing, not a share
+const DRAWING = /\b(?:draw|diagram|flow ?chart|map|sketch|chart|mind ?map|timeline|swim ?lanes?|notes? (?:about|on))\b/i
+const OPENING = /^(?:(?:hey|ok|okay|so|now|and|then)[,\s]+)*(?:(?:please|pls|kindly)\s+)?(?:(?:can|could|would|will)\s+(?:you|we|i)\s+(?:please\s+)?|i(?:'|’)?d\s+like\s+(?:you\s+)?to\s+|i\s+(?:want|need)\s+(?:you\s+)?to\s+|let(?:'|’)?s\s+|go\s+ahead\s+and\s+|help\s+me\s+)?(?:please\s+)?/i
+
+const ROLE_WORDS = Object.freeze({ edit: 'edit', editor: 'edit', edits: 'edit', editing: 'edit', comment: 'comment', commenter: 'comment', comments: 'comment', commenting: 'comment', view: 'view', viewer: 'view', read: 'view', 'read-only': 'view', readonly: 'view', viewing: 'view' })
+/** "as editor", "who can comment", "view only" → edit | comment | view, or null when the words name none. */
+export function roleOf(text) {
+  const words = String(text ?? '').toLowerCase()
+  const named = words.match(/\b(?:as\s+(?:an?\s+)?|to\s+|can\s+|with\s+|for\s+)(editor|edit|commenter|comment|viewer|view|read-only|readonly|read)\b/)
+    || words.match(/\b(edit|comment|view|read-only|read)(?:\s+(?:only|access|rights|link))\b/)
+    || words.match(/\b(editor|commenter|viewer)s?\b/)
+  return named ? ROLE_WORDS[named[1]] || null : null
+}
+
+/** The message as the rows read it: one line, its polite opening and closing taken off. */
+export function plainWords(text) {
+  return String(text ?? '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(OPENING, '')
+    .replace(/\s*(?:please|thanks|thank you|now|for me)?[.!?\s]*$/i, '')
+    .trim()
+}
+
+const ROOM_KINDS = Object.freeze([
+  ['pulse', /\b(?:pace|pulse|too (?:fast|slow)|speed)\b/i],
+  ['rating', /\b(?:rate|rating|1 ?(?:to|-) ?5|out of (?:5|five)|scale)\b/i],
+])
+/** "ask the room: are we ready?" → { question, kind }: a poll unless the words say a rating or a pace check. */
+export function roomQuestionOf(text) {
+  const words = String(text ?? '')
+  const after = words.match(/\b(?:ask|poll|survey)\s+(?:the\s+)?(?:room|audience|everyone|people|class)\b\s*(?:[:,-]|whether|if|to)?\s*(.*)$/i)
+  const said = (after?.[1] || '').trim().replace(/^["“']|["”']$/g, '').slice(0, 280)
+  const question = said ? said[0].toUpperCase() + said.slice(1) : ''
+  const kind = (ROOM_KINDS.find(([, re]) => re.test(words)) || ['poll'])[0]
+  return { question, kind }
+}
+
+const step = (text) => {
+  const named = String(text ?? '').match(/\b(?:slide|step)\s+(\d{1,3})\b/i)
+  return named ? Math.max(0, Number(named[1]) - 1) : null
+}
+
+export const SHARE_PRESENT_ROWS = Object.freeze([
+  // ── Share ───────────────────────────────────────────────────────────────────────────────────────────────
+  {
+    intent: 'share.email',
+    patterns: [/^(?:share|invite|send|email|e-mail|mail)\b.*@/i, /^(?:add|give|grant)\s+\S+@\S+/i],
+    actionId: 'invites.email',
+    card: 'share',
+    personOnly: false,
+    mcpTool: 'invite_by_email',
+    read: (text) => ({ email: (String(text).match(EMAIL) || [''])[0].toLowerCase(), role: roleOf(text) || 'view' }),
+  },
+  {
+    intent: 'share.viewLink',
+    patterns: [/^(?:make|create|get|give me|turn on|set up)\s+(?:an?|the)?\s*(?:view(?:-only)?|read(?:-only)?|edit(?:ing)?|comment(?:ing)?|share|sharing|invite|invitation)\s+link\b/i,
+      /^(?:make|create|get)\s+(?:an?|the)?\s*link\s+(?:people|anyone|they)\s+can\s+(?:view|edit|comment)/i,
+      /^(?:i\s+(?:want|need)|(?:get|give|send)\s+me)\s+(?:an?|the)\s*(?:view(?:-only)?|read(?:-only)?|edit(?:ing)?|comment(?:ing)?|share|sharing|invite|invitation)\s+link\b/i],
+    actionId: 'slates.issueInvite',
+    card: 'share',
+    mcpTool: 'create_slate_invite',
+    read: (text) => ({ role: roleOf(text) || (/\bedit/i.test(text) ? 'edit' : /\bcomment/i.test(text) ? 'comment' : 'view') }),
+  },
+  {
+    intent: 'share.copyLink',
+    patterns: [/^(?:copy|grab|get|give me)\s+(?:the|a|this)?\s*(?:slate(?:'s)?\s+)?(?:link|url|address)\b/i, /^(?:what(?:'s| is)\s+the\s+link)\b/i],
+    actionId: 'slates.issueInvite',
+    card: 'share',
+    mcpTool: 'create_slate_invite',
+    read: (text) => ({ role: roleOf(text) || 'view', copy: true }),
+  },
+  {
+    intent: 'share.invite',
+    patterns: [/^(?:invite|add)\s+(?:people|someone|others|teammates|my team|collaborators|a collaborator)\b/i,
+      /^share\s+(?:this|the|my)?\s*(?:slate|board|canvas|it)?$/i, /^share\s+(?:it\s+|this\s+)?with\s+(?:my\s+|the\s+|our\s+)?(?:team|everyone|everybody|people|others|colleagues|co-?workers)\b/i,
+      /^open\s+(?:the\s+)?(?:share|sharing)\s*(?:settings|dialog|options|panel)?$/i, /^share\s+(?:this|the|my|it)\b(?!.*\bdiagram)/i, /^(?:open\s+)?(?:share|sharing)(?:\s+(?:settings|dialog|options))?$/i],
+    actionId: 'slates.issueInvite',
+    card: 'share',
+    mcpTool: 'create_slate_invite',
+    read: (text) => ({ role: roleOf(text) || 'view' }),
+  },
+  {
+    intent: 'share.protect',
+    patterns: [/^(?:add|put|set)\s+(?:an?\s+)?(?:password|passcode|end date|expiry|expiration)\s+(?:on|to|for)\s+(?:the|this|my)?\s*link\b/i, /^(?:password[- ]protect|protect)\s+(?:the|this|my)?\s*link\b/i, /^make\s+the\s+link\s+expire\b/i],
+    actionId: 'invites.protect',
+    card: 'share',
+    mcpTool: 'protect_slate_invite',
+    read: (text) => ({ expires: /\b(?:expire|expiry|expiration|end date)\b/i.test(text) }),
+  },
+  {
+    intent: 'share.private',
+    patterns: [/^(?:make|set|turn)\s+(?:it|this|the slate|this slate|the board)?\s*(?:back\s+)?(?:to\s+)?private\b/i, /^(?:stop sharing|unshare)\b/i],
+    actionId: 'slates.revokeInvite',
+    card: 'share',
+    // anyone holding the link loses the slate: said first
+    confirm: true,
+    mcpTool: 'revoke_slate_invite',
+  },
+  {
+    intent: 'share.public',
+    patterns: [/^(?:make|set|turn)\s+(?:it|this|the slate|this slate|the board)?\s*(?:to\s+)?public\b/i, /^publish\s+(?:it|this|the slate)\s+(?:to everyone|publicly|on the web)\b/i],
+    actionId: 'client.makePublic',
+    card: 'share',
+    confirm: true,
+    personOnly: true,
+    personOnlyReason: 'A public slate is open to anyone on the web. Only the owner makes one, with a click in Share (or this card); no token may, so an agent hands the person the Share link.',
+    mcpTool: 'get_slate',
+  },
+  {
+    intent: 'share.revoke',
+    patterns: [/^(?:revoke|withdraw|turn off|disable|kill|cancel|remove|delete)\s+(?:the|this|that|my|our)?\s*(?:share\s+|sharing\s+|invite\s+|invitation\s+|view\s+|edit\s+)?link\b/i],
+    actionId: 'slates.revokeInvite',
+    card: 'share',
+    confirm: true,
+    mcpTool: 'revoke_slate_invite',
+  },
+  // ── Present ─────────────────────────────────────────────────────────────────────────────────────────────
+  {
+    intent: 'present.gamma',
+    patterns: [/^(?:make|create|build|turn (?:this|it) into|(?:export|send|save) (?:this |it )?(?:to|as))\s+(?:an?\s+)?gamma\b/i, /\bgamma\s+(?:deck|version|presentation)\b/i],
+    actionId: 'places.run',
+    card: 'place',
+    mcpTool: 'run_place_action',
+    needs: 'places',
+    read: () => ({ place: 'present.menu', want: 'gamma' }),
+  },
+  {
+    intent: 'present.slides',
+    patterns: [/^(?:make|create|build|turn (?:this|it) into|(?:export|send|save) (?:this |it )?(?:to|as))\s+(?:a\s+)?(?:google\s+slides?|slides? in google)\b/i, /\bgoogle slides?\s+(?:deck|version)\b/i],
+    actionId: 'places.run',
+    card: 'place',
+    mcpTool: 'run_place_action',
+    needs: 'places',
+    read: () => ({ place: 'present.menu', want: 'slides' }),
+  },
+  {
+    intent: 'present.create',
+    patterns: [/^(?:make|create|build|generate|draft|turn (?:this|it) into)\s+(?:an?\s+|the\s+)?(?:new\s+)?(?:presentation|deck|slide ?show|slides)\b(?!.*\b(?:gamma|google)\b)/i],
+    actionId: 'presentations.create',
+    card: 'present',
+    mcpTool: 'create_presentation',
+    read: (text) => {
+      const brief = String(text).match(/\b(?:about|on|focus(?:ing)? on|for)\s+(.{3,200})$/i)
+      return brief ? { brief: brief[1].trim() } : {}
+    },
+  },
+  {
+    intent: 'present.everyone',
+    patterns: [/^(?:present|start presenting|share my screen)\s+(?:this\s+|it\s+)?(?:live\s+)?to\s+(?:everyone|everybody|all|the room|the team|people)(?:\s+here)?\b/i, /^present\s+live\b/i],
+    actionId: 'presentations.live.start',
+    card: 'present',
+    mcpTool: 'start_live_presentation',
+  },
+  {
+    intent: 'present.next',
+    patterns: [/^(?:next|forward)(?:\s+(?:slide|step))?$/i, /^(?:go\s+to\s+(?:the\s+)?)?next\s+(?:slide|step)\b/i, /^(?:go\s+(?:to|back to)|jump to|show)\s+(?:slide|step)\s+\d{1,3}\b/i, /^(?:previous|back|prev)(?:\s+(?:slide|step))?$/i],
+    actionId: 'presentations.live.move',
+    card: 'present',
+    mcpTool: 'move_live_presentation',
+    read: (text) => ({ step: step(text), back: /^(?:previous|back|prev)\b/i.test(text) }),
+  },
+  {
+    intent: 'present.end',
+    patterns: [/^(?:end|stop|finish|close|exit)\s+(?:the\s+|my\s+|this\s+)?(?:live\s+)?(?:presentation|presenting|slide ?show|deck)\b/i, /^stop presenting\b/i],
+    actionId: 'presentations.live.end',
+    card: 'present',
+    mcpTool: 'end_live_presentation',
+  },
+  {
+    intent: 'present.here',
+    patterns: [/^(?:present|start presenting|start the presentation|play the presentation|present (?:this|it|the slate)(?: here| on this screen)?)$/i, /^present\s+(?:it|this)\s+on\s+(?:this|my)\s+screen\b/i],
+    actionId: 'client.presentHere',
+    card: 'present',
+    personOnly: true,
+    personOnlyReason: 'Present on this screen is the person\'s own screen going full screen; an agent hands over the presentation\'s link (create_presentation answers it), which opens and plays it.',
+    mcpTool: 'create_presentation',
+  },
+  // ── Join by phone (rooms) ───────────────────────────────────────────────────────────────────────────────
+  {
+    intent: 'rooms.ask',
+    patterns: [/^(?:ask|poll|survey)\s+(?:the\s+)?(?:room|audience|everyone|class)\b/i, /^(?:run|start|do)\s+a\s+(?:quick\s+)?(?:poll|pulse check|pace check|rating)\b/i],
+    actionId: 'rooms.ask',
+    card: 'roomAsk',
+    needs: 'rooms',
+    mcpTool: 'ask_the_room',
+    read: (_words, original) => roomQuestionOf(original),
+  },
+  {
+    intent: 'rooms.results',
+    patterns: [/^(?:show|reveal|see|read)\s+(?:me\s+)?(?:the\s+)?(?:room(?:'s)?\s+|poll\s+|audience\s+)?(?:results|answers|votes|responses)\b/i],
+    actionId: 'rooms.results',
+    card: 'roomAsk',
+    needs: 'rooms',
+    mcpTool: 'get_room_results',
+  },
+  {
+    intent: 'rooms.end',
+    patterns: [/^(?:end|close|stop|shut)\s+(?:the\s+)?(?:room|join by phone|phone room)\b/i],
+    actionId: 'rooms.end',
+    card: 'room',
+    needs: 'rooms',
+    confirm: true,
+    mcpTool: 'end_room',
+  },
+  {
+    intent: 'rooms.open',
+    patterns: [/\b(?:join|answer|vote)\s+(?:by|from|on|with)\s+(?:their\s+|your\s+|a\s+)?phones?\b/i, /^(?:open|start)\s+(?:a\s+)?(?:room|join by phone)\b/i, /^(?:show|put up)\s+(?:a|the)\s+(?:qr|join)\s*(?:code|card)?\b/i],
+    actionId: 'rooms.open',
+    card: 'room',
+    needs: 'rooms',
+    mcpTool: 'open_room',
+  },
+  // ── Slatebox Live (the call agent) ──────────────────────────────────────────────────────────────────────
+  {
+    intent: 'live.zoom',
+    patterns: [/\b(?:invite|add|bring)\s+(?:slatebox|the agent|you)\s+(?:in)?to\s+(?:my|our|the|a)\s+zoom\b/i, /^(?:join|listen to)\s+(?:my|our|the)\s+zoom\b/i],
+    actionId: 'live.zoom.prepare',
+    card: 'live',
+    needs: 'live',
+    personOnly: true,
+    personOnlyReason: 'Listening to a Zoom meeting starts inside Zoom on the person\'s click (Zoom shares the audio only then); an agent hands over the Live link (live_start_link).',
+    mcpTool: 'live_start_link',
+    read: () => ({ source: 'zoom' }),
+  },
+  {
+    intent: 'live.start',
+    patterns: [/^(?:start|turn on|open)\s+(?:slatebox\s+)?live\b/i, /^(?:start\s+)?listen(?:ing)?\s+(?:to|in on)\s+(?:this|my|our|the)\s+(?:call|meeting)\b/i, /^(?:take notes|build the slate)\s+(?:from|during)\s+(?:this|my|our|the)\s+(?:call|meeting)\b/i],
+    actionId: 'live.open',
+    card: 'live',
+    needs: 'live',
+    personOnly: true,
+    personOnlyReason: 'Listening uses the person\'s microphone or call audio and needs them to tell the room first; only their click starts it. An agent hands over the Live link (live_start_link).',
+    mcpTool: 'live_start_link',
+    read: () => ({ source: 'dock' }),
+  },
+  // ── Huddle (a Daily call on the slate) ──────────────────────────────────────────────────────────────────
+  {
+    intent: 'huddle.start',
+    patterns: [/^(?:start|open|begin|join|hop on|jump on|have)\s+(?:a\s+|the\s+)?(?:quick\s+)?(?:huddle|call|video call|voice call|audio call|video chat)\b/i, /^(?:huddle|call)\s+(?:up|now)\b/i],
+    actionId: 'huddle.link',
+    card: 'huddle',
+    mcpTool: 'get_huddle_link',
+    read: (text) => ({ mode: /\bvideo\b/i.test(text) ? 'video' : 'voice' }),
+  },
+])
+
+/**
+ * The share/present row these words ask for, or null (the message goes on to the next route, the drawing last).
+ * here: { rooms, live, places } — what this server and page have on; a row that needs one that is off is not
+ * matched, so the words go on as before.
+ * → { intent, row, params } | null
+ */
+export function matchSharePresent(text, here = {}) {
+  const words = plainWords(text)
+  if (!words || words.length > 400) return null
+  // "draw a sharing diagram", "map how we present": a drawing about these things
+  if (DRAWING.test(words)) return null
+  for (const row of SHARE_PRESENT_ROWS) {
+    if (row.needs === 'rooms' && !here.rooms) continue
+    if (row.needs === 'live' && !here.live) continue
+    if (row.needs === 'places' && here.places === false) continue
+    if (!row.patterns.some((re) => re.test(words))) continue
+    const params = row.read ? row.read(words, String(text).replace(/\s+/g, ' ').trim()) : {}
+    // an email share with no address in it is the plain invite card
+    if (row.intent === 'share.email' && !params.email) continue
+    return { intent: row.intent, row, params }
+  }
+  return null
+}
+
+export default SHARE_PRESENT_ROWS

@@ -234,7 +234,9 @@ test('the page: guest only, once per slate (marked as shown), dismissible, insid
 
 test('both conversations send a picked starter as it stands, on this slate only, once', () => {
   const native = read('web/app/imports/ui/components/NativeCanvasConversation.jsx')
-  assert.match(native, /if\(!starterRun \|\| starterRun\.shareId!==shareId \|\| busy \|\| inFlight\.current \|\| draft\) return\n\s*setStarterRun\(null\)\n\s*setView\(null\)\n\s*ask\(starterRun\.text,\{to:'slatebox'\}\)/)
+  // Restated (conversational parity U4 review, 2026-12-04): the starter is an agent's words, so it is asked as outside
+  // words: a share/present card it opens runs nothing until the person presses it (share-present-cards.mjs openCard).
+  assert.match(native, /if\(!starterRun \|\| starterRun\.shareId!==shareId \|\| busy \|\| inFlight\.current \|\| draft\) return\n\s*setStarterRun\(null\)\n\s*setView\(null\)\n\s*ask\(starterRun\.text,\{to:'slatebox',outside:true\}\)/)
   const workshop = read('web/app/imports/ui/components/workshop/WorkshopConversation.jsx')
   assert.match(workshop, /if \(!starterRun \|\| starterRun\.shareId !== shareId \|\| access === null \|\| busy \|\| running\.current \|\| locked \|\| drawing \|\| boards\.some\(item => item\.preview\)\) return\n\s*setStarterRun\(null\)\n\s*setView\(null\)\n\s*starterAsk\.current = starterRun\.example \? \{ text: starterRun\.text\.trim\(\), kind: starterRun\.example \} : null\n\s*submit\(starterRun\.text\)/)
   assert.match(read('web/app/imports/ui/jotai/atoms.js'), /export const agentStarterRun = atom\(null\)/)

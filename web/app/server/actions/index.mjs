@@ -15,6 +15,8 @@ import slatesApplyOperations from './slate-operations.mjs'
 import slatesIssueInvite from './slate-invite-issue.mjs'
 import slatesRevokeInvite from './slate-invite-revoke.mjs'
 import slatesProtectInvite from './slate-protect-invite.mjs'
+import emailInviteActions from './slate-invite-email.mjs'
+import huddleLinkActions from './huddle-link.mjs'
 import slatesUpdateSettings from './slate-update-settings.mjs'
 import slatesCopy from './slate-copy.mjs'
 import slatesExportMermaid from './slate-mermaid-export.mjs'
@@ -122,6 +124,8 @@ export const actions = [
   slatesRevokeInvite,
   // a password or an end date on the invitation link (server/link-protection)
   slatesProtectInvite,
+  // invite by email: a person's click sends; an agent's call waits for the owner's Send (server/sharing/email-invites.mjs)
+  ...emailInviteActions,
   slatesUpdateSettings,
   slatesCopy,
   slatesExportMermaid,
@@ -175,6 +179,8 @@ export const actions = [
   ...presentationActions,
   // presenting a slate live to everyone on it (Present to everyone here)
   ...livePresentationActions,
+  // the huddle's link: where a person joins the call on a slate, on their own click (server/huddle/link.mjs)
+  ...huddleLinkActions,
   slatesList,
   slatesDelete,
   // the trash: a deleted slate kept 30 days, restored or deleted for good (server/trash)

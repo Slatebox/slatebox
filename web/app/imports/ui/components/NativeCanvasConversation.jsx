@@ -1,4 +1,4 @@
-import React,{Suspense,lazy,useEffect,useRef,useState} from 'react'
+import React,{Suspense,lazy,useEffect,useMemo,useRef,useState} from 'react'
 import {Meteor} from 'meteor/meteor'
 import {Box,Button,Typography} from '@mui/material'
 import ConversationPanel,{ConversationComposer,focusMessageAfterReload} from './ConversationPanel'
@@ -16,7 +16,7 @@ import {loadLibrary} from './library/libraryBus'
 import BoardRules from './workshop/BoardRules'
 import {previewAsksForCards,previewHeading,previewKeepSentence,previewSaidLine} from '../../api/common/conversation-preview.mjs'
 import {useAtom,useAtomValue,useSetAtom} from 'jotai'
-import {agentStarterRun,askableAgentsAtom,feedbackOpenAtom,importDiagramDialog,openChatWithAtom} from '../jotai/atoms'
+import {agentStarterRun,askableAgentsAtom,chatAskAtom,feedbackOpenAtom,huddleEnabled,importDiagramDialog,openChatWithAtom} from '../jotai/atoms'
 import {agentChatReply,agentErrorReply,agentOfTurn,mentionItems,routeMessage,sameAgentName} from '../../api/common/agent-mention.mjs'
 import {inviteAvailableAtom,inviteRequestAtom,openAgentAtom,revealSuggestion} from './AgentPresenceListener'
 import SuggestionChoice from './SuggestionChoice'
@@ -37,6 +37,12 @@ import {matchImportIntent} from '../../api/common/chat-intents/import-match.mjs'
 import {importReply} from '../../api/common/chat-intents/import.mjs'
 import {chatCard} from './chat-cards/import-cards.jsx'
 import {enterpriseSlots} from '../../api/client/enterprise-slots.mjs'
+import {matchSharePresent} from '../../api/common/chat-intents/share-present.mjs'
+import {openCard} from '../../api/common/chat-intents/share-present-cards.mjs'
+import {PendingInviteCards,SharePresentTurn,createCardSession} from './chat-cards/share-present'
+import {chatClientSteps,liveCanOpen,runChatAction} from '../../api/client/chatActions'
+import {roomsHere} from '../../api/common/rooms/flag.mjs'
+import {useSearchParams} from '../router'
 
 // The library (a view inside this conversation) and its cards: the library chunk, loaded on demand.
 const LibraryView=lazy(loadLibrary)
@@ -160,6 +166,29 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
     if(!vendorsRead.current) vendorsRead.current=Meteor.callAsync('integrations.connectables',{}).then(res=>Array.isArray(res?.cards) ? res.cards : []).catch(()=>{vendorsRead.current=null;return []})
     return vendorsRead.current
   }
+  // Share, present, Join by phone, Slatebox Live and the huddle by plain words (chat-intents/share-present.mjs): a card
+  // whose buttons run the registry's own actions as this person (chatActions.run), or this screen's own steps.
+  const cardSession=useRef(createCardSession())
+  const [,setSearchParams]=useSearchParams()
+  const setHuddleOn=useSetAtom(huddleEnabled)
+  const cardHost=useMemo(()=>({shareId,session:cardSession.current,run:runChatAction,
+    client:chatClientSteps({setSearch:next=>setSearchParams(next),setHuddleOn,slateId:board?._id || null}),
+    slots:{place:()=><EnterpriseSlot name="place.present.menu" variant="card" shareId={shareId} />}}),[shareId,board?._id])
+  // Invites an agent asked to email (invites.email): each waits here for the owner's Send.
+  const [pendingInvites,setPendingInvites]=useState([])
+  useEffect(() => {
+    if(!Meteor.userId()) return undefined
+    let gone=false
+    Meteor.callAsync('invites.pendingEmail',{shareId}).then(res=>{if(!gone) setPendingInvites(res?.invites || [])}).catch(()=>{})
+    return () => {gone=true}
+  }, [shareId])
+  // Words asked from outside the conversation (a link to this slate's call: CanvasToolbar), once it is open.
+  const [chatAsk,setChatAsk]=useAtom(chatAskAtom)
+  useEffect(() => {
+    if(!chatAsk?.text) return
+    setChatAsk(null)
+    ask(chatAsk.text,{to:'slatebox'})
+  }, [chatAsk?.nonce])
   // "Ask in chat" on an agent's chip: replying to it, the box ready to type.
   const [chatWith,setChatWith]=useAtom(openChatWithAtom)
   useEffect(() => {
@@ -228,7 +257,9 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
     }
   }
   // notFeedback: asked again from a feedback card's "No, do it on the slate": the words go to the slate as they are.
-  async function ask(message,{to=null,replace=null,notFeedback=false}={}) {
+  // outside: the words were not typed by the person (an agent's starter, a library entry's add message, the voice agent,
+  // the brief): a share/present card they open runs nothing until the person presses it (share-present-cards.mjs).
+  async function ask(message,{to=null,replace=null,notFeedback=false,outside=false}={}) {
     if(inFlight.current || !message.trim()) return
     inFlight.current=true;setBusy('asking');setError('');setRefusal(null)
     const turn=++asked.current
@@ -267,6 +298,15 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
       if(picked && chatCard(picked.card)) {
         const reply=importReply(picked) || 'Here it is.'
         remember({id,message,reply,card:{name:picked.card,intent:picked.intent,params:picked.params}})
+        return replyAnswer(reply)
+      }
+      // Share, present, rooms, Live and the huddle ("share with ana@example.com as editor", "present to everyone here",
+      // "start a huddle"): a card, with no agent call. Anything else, a drawing about sharing too, goes on as before.
+      const sharePresent=matchSharePresent(message,{rooms:roomsHere(),live:liveCanOpen(),places:enterpriseState(Meteor.settings).unlocked})
+      if(sharePresent) {
+        const typed=!outside
+        const reply=openCard(sharePresent,{shareId,session:cardSession.current,typed})?.title || 'Here you go.'
+        remember({id,message,reply,attach:{type:'sharePresent',match:{intent:sharePresent.intent,params:sharePresent.params,typed}}})
         return replyAnswer(reply)
       }
       remember({id,message,reply:'',pending:true})
@@ -439,7 +479,7 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
     const found=typeof entry==='string' ? lib.catalogEntry(entry) : entry
     if(!found) return
     setView(null)
-    ask(found.addSay[0],{to:'slatebox'})
+    ask(found.addSay[0],{to:'slatebox',outside:true})
   }
   const browse = (start={}) => setView({start})
   const say = value => { setView(null); suggest({text:value}) }
@@ -454,7 +494,7 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
     if(!starterRun || starterRun.shareId!==shareId || busy || inFlight.current || draft) return
     setStarterRun(null)
     setView(null)
-    ask(starterRun.text,{to:'slatebox'})
+    ask(starterRun.text,{to:'slatebox',outside:true})
   }, [starterRun?.nonce, busy, Boolean(draft)])
   // Talking with the agent: what it asks Slatebox goes through this conversation's own submit, and
   // "yes, keep it" presses Keep (or No on a removal), as the buttons above the box do.
@@ -475,7 +515,7 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
     setView(null)
     // What the person was typing stays in the box (ask empties it for its own message).
     const typed=text
-    const out=await ask(said)
+    const out=await ask(said,{outside:true})
     if(typed.trim()) setText(typed)
     // a turn that came to nothing (a newer one took its place): the agent hears why, never nothing
     return out ?? ANSWER.busy
@@ -508,7 +548,7 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
     </Box>} />
   if(view) return <ConversationPanel anchor="top" onClose={onClose} composer={composer}>
     <Suspense fallback={<Typography variant="body2" sx={{my:2}}>Opening the library…</Typography>}>
-      <LibraryView start={view.start} onBack={()=>setView(null)} onAdd={addEntry} onSay={say} onSend={value=>{setView(null);ask(value,{to:'slatebox'})}} />
+      <LibraryView start={view.start} onBack={()=>setView(null)} onAdd={addEntry} onSay={say} onSend={value=>{setView(null);ask(value,{to:'slatebox',outside:true})}} />
     </Suspense>
   </ConversationPanel>
   return <ConversationPanel anchor={firstTurn ? 'top' : 'bottom'} onClose={onClose} composer={composer}>
@@ -517,15 +557,17 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
     <EnterpriseSlot name="chat.pendingPlaces" shareId={shareId} />
     {brief && <Box aria-label="Opening message" sx={{my:1}}>
       <ChatTurn who="you" as="div" after={!draft && !history.some(turn=>turn.message===brief) &&
-        <Button size="small" disabled={Boolean(busy)} onClick={()=>ask(brief,{to:'slatebox'})}>Draft from this brief</Button>}>{brief}</ChatTurn></Box>}
+        <Button size="small" disabled={Boolean(busy)} onClick={()=>ask(brief,{to:'slatebox',outside:true})}>Draft from this brief</Button>}>{brief}</ChatTurn></Box>}
     {firstTurn && <Suspense fallback={null}><FirstTurn onAdd={addEntry} onOpen={entry=>browse({entry:entry.id})} onBrowse={browse} onGoal={value=>suggest({text:value})}
-      build={board.library?.mode==='build' ? board.library : null} onSend={value=>ask(value,{to:'slatebox'})} /></Suspense>}
+      build={board.library?.mode==='build' ? board.library : null} onSend={value=>ask(value,{to:'slatebox',outside:true})} /></Suspense>}
+    <PendingInviteCards invites={pendingInvites} host={cardHost} />
     {history.length>0 && <Box component="ol" aria-label="Kept conversation" sx={{listStyle:'none',p:0,my:1}}>
       {history.map(turn=><Box component="li" key={turn.id} data-turn-failed={turn.failed ? '' : undefined}>
         {turn.message!==brief && <ChatTurn who="you" as="div">{turn.message}</ChatTurn>}
         {turn.pending ? (turn.agent ? <ChatTurn who="agent" agent={turn.agent} as="div"><Typography variant="body2" color="text.secondary">Working on it…</Typography></ChatTurn> : <ChatThinking as="div" />)
           : <ChatTurn who={turn.agent ? 'agent' : 'slatebox'} agent={turn.agent ?? null} as="div" after={turn.suggest && turn===history[history.length-1] && turn.attach?.type!=='intent' ? <EnterpriseSlot name="place.ask.suggest" shareId={shareId} />
             : turn.attach?.type==='catalog' ? <Suspense fallback={null}><CatalogTurn ids={turn.attach.entries} onAdd={addEntry} onOpen={entry=>browse({entry:entry.id})} onBrowse={()=>browse()} /></Suspense>
+            : turn.attach?.type==='sharePresent' ? <SharePresentTurn match={turn.attach.match} host={cardHost} />
             : turn.attach?.type==='recipe' ? <RecipeCardSlot draft={turn.attach.draft} projectId={turn.attach.projectId} words={turn.attach.words} />
             : turn.attach?.type==='feedback' ? <FeedbackChatCard draft={turn.attach.draft}
               onSent={(to,{admin}={})=>remember({id:turn.id,message:turn.message,reply:to!=='admin' ? FEEDBACK_WORDS.thanksSlatebox : admin ? FEEDBACK_WORDS.thanksKept : FEEDBACK_WORDS.thanksAdmin})}

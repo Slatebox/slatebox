@@ -127,7 +127,8 @@ test("describe gives an index of areas with rules and recipes, and slices declar
   assert.match(sliced.types, /declare class SlateboxError/);
   const found = (await client.callTool({ name: "describe", arguments: { query: "INVITATION" } })).structuredContent;
   // Restated (sharing safety): a password or an end date on the invitation link (invites.protect) is found too.
-  assert.deepEqual(found.methods.map((m) => m.name).sort(), ["invites.protect", "projects.access", "slates.issueInvite", "slates.revokeInvite"]);
+  // Restated (conversational parity U4, 2026-12-04): invite by email sends the invitation link, so it is found too.
+  assert.deepEqual(found.methods.map((m) => m.name).sort(), ["invites.email", "invites.protect", "projects.access", "slates.issueInvite", "slates.revokeInvite"]);
   const tokens = (await client.callTool({ name: "describe", arguments: { methods: ["apiTokens.create"] } })).structuredContent;
   assert.deepEqual(tokens.methods, [], "token management is not part of the client");
   const bad = await client.callTool({ name: "describe", arguments: { methods: "slates.get" } });

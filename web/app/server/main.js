@@ -59,6 +59,8 @@ import './methods/educator-start'
 import './methods/native-conversation'
 import './methods/recipe-conversation'
 import './methods/canvas-conversation'
+// Ask Slatebox's cards run registry actions as the person who pressed (server/chat-actions)
+import './chat-actions/meteor'
 // the interview in About you: the agent gets to know the person's work (server/interview/core.mjs)
 import './methods/interview'
 // voice: talking with the agent, full duplex, through the relay at /voice/ws (server/voice)

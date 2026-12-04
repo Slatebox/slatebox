@@ -1,0 +1,162 @@
+// Invite by email (web/app/server/sharing/email-invites.mjs, actions/slate-invite-email.mjs): a person's click sends;
+// a token's call only waits (status pending) and sends nothing; no token can approve; the owner's Send emails the
+// slate's invitation link through the same link operation slates.issueInvite uses; the mail rules hold.
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { createRegistry } from '../web/app/server/actions/registry.mjs'
+import emailInviteActions from '../web/app/server/actions/slate-invite-email.mjs'
+import { boundActions } from '../web/app/server/actions/exec-binding.mjs'
+import { createAppRegistry } from '../web/app/server/actions/index.mjs'
+import { ACTION_AUDIT } from '../web/app/server/audit/action-specs.mjs'
+import { AUDIT_ACTIONS } from '../web/app/server/audit/events.mjs'
+import { createEmailInvites, EMAIL_INVITE_LIMITS, inviteMailBlock, slateInviteMail } from '../web/app/server/sharing/email-invites.mjs'
+
+const SCOPES = ['slates:read', 'slates:write', 'slates:share']
+const person = (userId) => ({ kind: 'person', userId, tokenId: null, tokenName: null, scopes: SCOPES })
+const agent = (userId, scopes = SCOPES) => ({ kind: 'agent', userId, tokenId: 'tok-' + userId, tokenName: 'Claude', scopes })
+
+function world({ block = null, now = 1_000_000 } = {}) {
+  let clock = now
+  let seq = 0
+  const docs = new Map()
+  const mail = []
+  const links = []
+  const slates = { share1: { _id: 's1', name: 'Launch plan', ownerId: 'owner' } }
+  const store = {
+    insert: async (doc) => { docs.set(doc._id, structuredClone(doc)) },
+    update: async (id, set) => { Object.assign(docs.get(id), set) },
+    claim: async (id, from, set, { ownerId, notExpiredAt } = {}) => {
+      const doc = docs.get(id)
+      if (!doc || doc.state !== from || (ownerId && doc.ownerId !== ownerId) || (notExpiredAt && !(doc.expiresAt > notExpiredAt))) return null
+      const before = structuredClone(doc)
+      Object.assign(doc, set)
+      return before
+    },
+    pendingFor: async (shareId, ownerId, at) => [...docs.values()].filter((d) => d.shareId === shareId && d.ownerId === ownerId && d.state === 'pending' && d.expiresAt > at),
+    countPending: async (shareId, at) => [...docs.values()].filter((d) => d.shareId === shareId && d.state === 'pending' && d.expiresAt > at).length,
+    countSent: async ({ ownerId, since }) => [...docs.values()].filter((d) => d.ownerId === ownerId && d.state === 'sent' && d.sentAt >= since).length,
+    countToAddress: async ({ key, since }) => [...docs.values()].filter((d) => d.addressKey === key && d.state === 'sent' && d.sentAt >= since).length,
+    ownedSlate: async (shareId, ownerId) => (slates[shareId]?.ownerId === ownerId ? { _id: slates[shareId]._id, name: slates[shareId].name } : null),
+  }
+  const manageInvite = async ({ token, shareId, key, body, revoke }) => {
+    links.push({ token, shareId, key, body, revoke })
+    return { status: 201, body: { shareId, inviteId: 'a'.repeat(32), role: body.role, url: `https://app.example/canvas/KEY-${body.role}` } }
+  }
+  const service = createEmailInvites({
+    store, manageInvite,
+    sendMail: async (message) => { mail.push(message) },
+    mailBlock: () => block,
+    userName: async () => 'Olivia Owner',
+    appOrigin: () => 'https://app.example',
+    now: () => clock,
+    newId: () => `invite${String(++seq).padStart(4, '0')}`,
+  })
+  const registry = createRegistry({ actions: emailInviteActions, scopes: SCOPES, deps: { emailInvites: service }, now: () => clock, logFailure: () => {} })
+  return { service, registry, docs, mail, links, tick: (ms) => { clock += ms } }
+}
+
+test('a person\'s click sends now: the slate\'s invitation link with the role, by email', async () => {
+  const w = world()
+  const { body } = await w.registry.run(person('owner'), 'invites.email', { shareId: 'share1', email: 'Ana@Example.com', role: 'edit' })
+  assert.equal(body.status, 'sent')
+  assert.equal(body.email, 'ana@example.com')
+  assert.equal(w.mail.length, 1)
+  assert.equal(w.mail[0].to, 'ana@example.com')
+  assert.match(w.mail[0].subject, /Olivia Owner invited you to "Launch plan"/)
+  assert.match(w.mail[0].text, /KEY-edit/)
+  // the link came from the same operation slates.issueInvite runs, as the owner
+  assert.deepEqual(w.links.map((l) => [l.token.userId, l.shareId, l.body.role, l.revoke]), [['owner', 'share1', 'edit', false]])
+})
+
+test('an agent\'s call waits for the owner: pending, and no email or link before Send', async () => {
+  const w = world()
+  const { body } = await w.registry.run(agent('owner'), 'invites.email', { shareId: 'share1', email: 'ana@example.com', role: 'comment' })
+  assert.equal(body.status, 'pending')
+  assert.match(body.url, /\/canvas\/share1\?invites=pending$/)
+  assert.equal(w.mail.length, 0)
+  assert.equal(w.links.length, 0)
+  const pending = await w.registry.run(person('owner'), 'invites.pendingEmail', { shareId: 'share1' })
+  assert.deepEqual(pending.body.invites.map((i) => [i.email, i.role, i.agentName]), [['ana@example.com', 'comment', 'Claude']])
+})
+
+test('no token approves an invite: the agent cannot send its own', async () => {
+  const w = world()
+  const { body } = await w.registry.run(agent('owner'), 'invites.email', { shareId: 'share1', email: 'ana@example.com', role: 'read' })
+  await assert.rejects(w.registry.run(agent('owner'), 'invites.approveEmail', { inviteId: body.inviteId }), (e) => e.status === 403 && e.code === 'session_required')
+  // and the core refuses a non-person too, whatever calls it
+  await assert.rejects(w.service.approve(agent('owner'), { inviteId: body.inviteId }), (e) => e.code === 'session_required')
+  assert.equal(w.mail.length, 0)
+  assert.equal(w.docs.get(body.inviteId).state, 'pending')
+})
+
+test('the owner\'s Send emails it once; Don\'t send sends nothing; someone else cannot send it', async () => {
+  const w = world()
+  const first = (await w.registry.run(agent('owner'), 'invites.email', { shareId: 'share1', email: 'ana@example.com', role: 'edit' })).body
+  const second = (await w.registry.run(agent('owner'), 'invites.email', { shareId: 'share1', email: 'ben@example.com', role: 'read' })).body
+  await assert.rejects(w.registry.run(person('stranger'), 'invites.approveEmail', { inviteId: first.inviteId }), (e) => e.status === 404)
+  const sent = (await w.registry.run(person('owner'), 'invites.approveEmail', { inviteId: first.inviteId })).body
+  assert.equal(sent.status, 'sent')
+  assert.equal(sent.shareId, 'share1')
+  assert.deepEqual(w.mail.map((m) => m.to), ['ana@example.com'])
+  await assert.rejects(w.registry.run(person('owner'), 'invites.approveEmail', { inviteId: first.inviteId }), (e) => e.status === 404)
+  assert.equal((await w.registry.run(person('owner'), 'invites.declineEmail', { inviteId: second.inviteId })).body.status, 'declined')
+  await assert.rejects(w.registry.run(person('owner'), 'invites.approveEmail', { inviteId: second.inviteId }), (e) => e.status === 404)
+  assert.equal(w.mail.length, 1)
+})
+
+test('a lapsed pending invite cannot be sent', async () => {
+  const w = world()
+  const { body } = await w.registry.run(agent('owner'), 'invites.email', { shareId: 'share1', email: 'ana@example.com', role: 'read' })
+  w.tick(EMAIL_INVITE_LIMITS.pendingDays * 24 * 3_600_000 + 1)
+  await assert.rejects(w.registry.run(person('owner'), 'invites.approveEmail', { inviteId: body.inviteId }), (e) => e.status === 404)
+  assert.equal(w.mail.length, 0)
+})
+
+test('only the slate\'s owner invites; a bad address or role is refused before anything', async () => {
+  const w = world()
+  await assert.rejects(w.registry.run(person('editor'), 'invites.email', { shareId: 'share1', email: 'ana@example.com', role: 'read' }), (e) => e.status === 403)
+  await assert.rejects(w.registry.run(agent('editor'), 'invites.email', { shareId: 'share1', email: 'ana@example.com', role: 'read' }), (e) => e.status === 403)
+  await assert.rejects(w.registry.run(person('owner'), 'invites.email', { shareId: 'share1', email: 'not an address', role: 'read' }), (e) => e.status === 400)
+  await assert.rejects(w.registry.run(person('owner'), 'invites.email', { shareId: 'share1', email: 'ana@example.com', role: 'owner' }), (e) => e.status === 400)
+  await assert.rejects(w.registry.run(agent('owner', ['slates:read', 'slates:write']), 'invites.email', { shareId: 'share1', email: 'ana@example.com', role: 'read' }), (e) => e.code === 'insufficient_scope')
+  assert.equal(w.mail.length + w.links.length, 0)
+})
+
+test('the mail rules: no mail server, a test server and the limits say not_sent and send nothing', async () => {
+  for (const reason of ['off', 'test-inbox']) {
+    const w = world({ block: reason })
+    const { body } = await w.registry.run(person('owner'), 'invites.email', { shareId: 'share1', email: 'ana@example.com', role: 'read' })
+    assert.equal(body.status, 'not_sent')
+    assert.equal(body.reason, reason)
+    assert.equal(w.mail.length + w.links.length, 0)
+  }
+  const w = world()
+  for (let i = 0; i < EMAIL_INVITE_LIMITS.perAddressDay; i += 1) await w.registry.run(person('owner'), 'invites.email', { shareId: 'share1', email: `ana+${i}@example.com`, role: 'read' })
+  const over = (await w.registry.run(person('owner'), 'invites.email', { shareId: 'share1', email: 'ana@example.com', role: 'read' })).body
+  assert.equal(over.reason, 'busy-address')
+  assert.equal(w.mail.length, EMAIL_INVITE_LIMITS.perAddressDay)
+  assert.equal(inviteMailBlock({ settings: { public: { env: 'test' }, sharing: { testInboxes: ['@slatebox.com'] } }, mailAvailable: true, email: 'qa@slatebox.com' }), null)
+  assert.equal(inviteMailBlock({ settings: { public: { env: 'test' } }, mailAvailable: true, email: 'ana@example.com' }), 'test-inbox')
+  assert.equal(inviteMailBlock({ settings: { public: { env: 'prod' } }, mailAvailable: true, email: 'ana@example.com' }), null)
+  assert.equal(inviteMailBlock({ settings: { public: { env: 'prod' }, sharing: { emailInvites: false } }, mailAvailable: true, email: 'ana@example.com' }), 'off')
+})
+
+test('the email says who, which slate and what they can do, on one line each', () => {
+  const mail = slateInviteMail({ inviterName: 'Ana\nBcc: x@y.z', slateName: 'Plan', role: 'comment', url: 'https://app.example/canvas/K' })
+  assert.doesNotMatch(mail.subject, /\n/)
+  assert.match(mail.text, /comment on the slate "Plan"/)
+})
+
+test('surfaces: invite_by_email is an MCP/exec tool (pending), approve and decline are the app\'s only, and the log knows it', () => {
+  const registry = createAppRegistry()
+  const bound = boundActions(registry).map((a) => a.id)
+  assert.ok(bound.includes('invites.email'))
+  for (const id of ['invites.approveEmail', 'invites.declineEmail', 'invites.pendingEmail']) assert.ok(!bound.includes(id), id)
+  const action = registry.get('invites.email')
+  assert.equal(action.tool.name, 'invite_by_email')
+  assert.match(action.tool.description, /Nothing is emailed by this call/)
+  assert.equal(action.idempotency, 'optional')
+  assert.ok(AUDIT_ACTIONS['sharing.emailInvite'])
+  assert.equal(ACTION_AUDIT['invites.email'], undefined, 'the action declares its own audit')
+  assert.equal(action.audit.action, 'sharing.emailInvite')
+})

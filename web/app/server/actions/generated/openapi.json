@@ -5516,6 +5516,7 @@
                 "sharing.memberChanged",
                 "sharing.inviteIssued",
                 "sharing.inviteRevoked",
+                "sharing.emailInvite",
                 "sharing.linkProtected",
                 "sharing.embedOpened",
                 "sharing.cloudLink",
@@ -6002,6 +6003,7 @@
                       "sharing.memberChanged",
                       "sharing.inviteIssued",
                       "sharing.inviteRevoked",
+                      "sharing.emailInvite",
                       "sharing.linkProtected",
                       "sharing.embedOpened",
                       "sharing.cloudLink",
@@ -51843,6 +51845,112 @@
         }
       }
     },
+    "/slates/{shareId}/huddle": {
+      "get": {
+        "operationId": "getHuddleLink",
+        "summary": "Huddle link",
+        "description": "The link where people join the voice or video call (huddle) on a slate you can open, and whether a call is on now (open, its mode and how many are in it). It starts nothing and joins nobody: the person opens the link and presses Join call; the first to join starts the call for everyone on the slate. available false, with a message, where this server runs no calls.",
+        "x-required-scope": "slates:read",
+        "x-slatebox": {
+          "action": "huddle.link",
+          "toolset": "presenting",
+          "readOnly": true,
+          "destructive": false,
+          "idempotent": true,
+          "openWorld": false,
+          "confirm": false,
+          "principals": [
+            "person",
+            "agent"
+          ]
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "shareId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "description": "The slate ID from its address: /canvas/<shareId>."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "available": {
+                      "type": "boolean",
+                      "description": "false: this server runs no calls (message says so)."
+                    },
+                    "shareId": {
+                      "type": "string"
+                    },
+                    "url": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "The slate with its Join call card open. Hand it to the person; they press Join call."
+                    },
+                    "open": {
+                      "type": "boolean",
+                      "description": "A call is on now."
+                    },
+                    "mode": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "enum": [
+                        "voice",
+                        "video",
+                        null
+                      ]
+                    },
+                    "people": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "joinsOnClick": {
+                      "type": "boolean",
+                      "description": "Always true: only the person's own click joins."
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "available",
+                    "shareId",
+                    "url",
+                    "open",
+                    "joinsOnClick"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Read error.code: 400 invalid_request, 401 unauthorized, 403 insufficient_scope or forbidden, 404 not_found, 409 conflict, 429 rate_limited (see Retry-After).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/slates/{shareId}/ideas": {
       "get": {
         "operationId": "getPrivateRound",
@@ -54496,6 +54604,227 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Invitation"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Read error.code: 400 invalid_request, 401 unauthorized, 403 insufficient_scope or forbidden, 404 not_found, 409 conflict, 429 rate_limited (see Retry-After).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/slates/{shareId}/invite/email": {
+      "post": {
+        "operationId": "inviteToSlateByEmail",
+        "summary": "Invite by email",
+        "description": "Email someone a link to a slate you own, with a role (read, comment or edit): the slate's invitation link, as create_slate_invite turns on, so it also opens for anyone the email is passed to. From the app it sends at once. From a token it never sends: it answers status pending, and the slate's owner presses Send (or Don't send) on the slate in Slatebox. not_sent says why no email went (the server sends no mail, a test server, too many invites).",
+        "x-required-scope": "slates:share",
+        "x-slatebox": {
+          "action": "invites.email",
+          "toolset": "safety",
+          "readOnly": false,
+          "destructive": false,
+          "idempotent": false,
+          "openWorld": true,
+          "confirm": false,
+          "principals": [
+            "person",
+            "agent"
+          ],
+          "modes": [
+            "save"
+          ],
+          "idempotency": "optional"
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "shareId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "description": "The slate ID from its address: /canvas/<shareId>."
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "description": "Reuse the same key with the same token only to retry one intended write. A different request under a used key answers 409.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[!-~]+$"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Slatebox-Confirm",
+            "required": false,
+            "description": "An agent's save that removes something, changes someone else's notes, rewrites many notes' text or widens access answers 409 confirmation_required. Once the person agrees, send the same request again (same Idempotency-Key) with this header set to details.confirmationId. It works once and expires after 10 minutes.",
+            "schema": {
+              "type": "string",
+              "pattern": "^cf_[A-Za-z0-9]{24}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "email": {
+                    "type": "string",
+                    "minLength": 6,
+                    "maxLength": 254,
+                    "format": "email",
+                    "description": "One address, like ana@example.com."
+                  },
+                  "role": {
+                    "type": "string",
+                    "enum": [
+                      "read",
+                      "comment",
+                      "edit"
+                    ]
+                  }
+                },
+                "required": [
+                  "email",
+                  "role"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "A preview, or the answer to a repeated request with the same key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "sent",
+                        "pending",
+                        "not_sent",
+                        "declined"
+                      ],
+                      "description": "sent: emailed now. pending: waiting for the slate's owner to press Send in Slatebox; nothing was emailed. not_sent: no email went (reason says why)."
+                    },
+                    "inviteId": {
+                      "type": "string"
+                    },
+                    "shareId": {
+                      "type": "string"
+                    },
+                    "email": {
+                      "type": "string"
+                    },
+                    "role": {
+                      "type": "string",
+                      "enum": [
+                        "read",
+                        "comment",
+                        "edit"
+                      ]
+                    },
+                    "url": {
+                      "type": "string",
+                      "description": "pending: where the owner sends it (the slate in Slatebox). sent: the link the email carried."
+                    },
+                    "reason": {
+                      "type": "string",
+                      "enum": [
+                        "off",
+                        "test-inbox",
+                        "busy-sender",
+                        "busy-address"
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "status"
+                  ]
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "sent",
+                        "pending",
+                        "not_sent",
+                        "declined"
+                      ],
+                      "description": "sent: emailed now. pending: waiting for the slate's owner to press Send in Slatebox; nothing was emailed. not_sent: no email went (reason says why)."
+                    },
+                    "inviteId": {
+                      "type": "string"
+                    },
+                    "shareId": {
+                      "type": "string"
+                    },
+                    "email": {
+                      "type": "string"
+                    },
+                    "role": {
+                      "type": "string",
+                      "enum": [
+                        "read",
+                        "comment",
+                        "edit"
+                      ]
+                    },
+                    "url": {
+                      "type": "string",
+                      "description": "pending: where the owner sends it (the slate in Slatebox). sent: the link the email carried."
+                    },
+                    "reason": {
+                      "type": "string",
+                      "enum": [
+                        "off",
+                        "test-inbox",
+                        "busy-sender",
+                        "busy-address"
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "status"
+                  ]
                 }
               }
             }

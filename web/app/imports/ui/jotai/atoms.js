@@ -28,6 +28,10 @@ export const conversationOpen = atom((get) => get(conversationOpenBase), (get, s
   set(conversationOpenBase, open)
 })
 
+// Words to ask Ask Slatebox as if typed, from outside the conversation (a link that opens the slate's call card:
+// ?huddle=join, CanvasToolbar): { text, nonce }. The conversation asks them once it is open.
+export const chatAskAtom = atom(null)
+
 export const isPresentOpen = atom(false)
 // How many presenter frames are on screen (a presentation, a live one, a walkthrough): the app's
 // own offers (installing Slatebox) wait while one is.

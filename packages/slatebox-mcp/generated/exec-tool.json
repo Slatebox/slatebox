@@ -3653,6 +3653,36 @@
       "kind": "write"
     },
     {
+      "name": "get_huddle_link",
+      "title": "Get the link to a slate's call",
+      "description": "Get the link where the person joins the voice or video call on a slate, and whether one is on. It starts nothing: they open it and press Join call.\n\nHuddle link. The link where people join the voice or video call (huddle) on a slate you can open, and whether a call is on now (open, its mode and how many are in it). It starts nothing and joins nobody: the person opens the link and presses Join call; the first to join starts the call for everyone on the slate. available false, with a message, where this server runs no calls.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "shareId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "The slate ID from its address: /canvas/<shareId>."
+          }
+        },
+        "required": [
+          "shareId"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Get the link to a slate's call",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "method": "huddle.link",
+      "kind": "read"
+    },
+    {
       "name": "add_private_idea",
       "title": "Add a private idea",
       "description": "Add an idea to a private round, seen only by the person until the reveal, or take one back.\n\nAdd a private idea. Add a private idea to the open round, or take one of yours back. text is 1 to 280 characters; remove takes back your idea with that id. Only you see it until the reveal; an agent adds as its person, from the same 20. Needs edit or comment access.",
@@ -5075,6 +5105,63 @@
       },
       "method": "instance.describe",
       "kind": "read"
+    },
+    {
+      "name": "invite_by_email",
+      "title": "Invite someone to a slate by email (the owner sends it)",
+      "description": "Ask to email someone a link to a slate with a role. Nothing is emailed by this call: it waits as a card on the slate until its owner presses Send in Slatebox (status pending).\n\nInvite by email. Email someone a link to a slate you own, with a role (read, comment or edit): the slate's invitation link, as create_slate_invite turns on, so it also opens for anyone the email is passed to. From the app it sends at once. From a token it never sends: it answers status pending, and the slate's owner presses Send (or Don't send) on the slate in Slatebox. not_sent says why no email went (the server sends no mail, a test server, too many invites).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "shareId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "The slate ID from its address: /canvas/<shareId>."
+          },
+          "email": {
+            "type": "string",
+            "minLength": 6,
+            "maxLength": 254,
+            "format": "email",
+            "description": "One address, like ana@example.com."
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "read",
+              "comment",
+              "edit"
+            ]
+          },
+          "confirm": {
+            "type": "string",
+            "pattern": "^cf_[A-Za-z0-9]{24}$",
+            "description": "The confirmation id from a confirmation_required result, once the person agreed."
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "pattern": "^[!-~]{1,128}$",
+            "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+          }
+        },
+        "required": [
+          "shareId",
+          "email",
+          "role"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Invite someone to a slate by email (the owner sends it)",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "method": "invites.email",
+      "kind": "write"
     },
     {
       "name": "protect_slate_invite",

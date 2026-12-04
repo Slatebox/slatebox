@@ -38,7 +38,9 @@ test('Ask Slatebox on a drawing slate: the mic goes through its own submit; yes 
   assert.match(run, /confirm==='keep'[\s\S]*await keep\(\)/)
   assert.match(run, /confirm==='discard'[\s\S]*discard\(\)/)
   assert.match(run, /if\(hold \|\| inFlight\.current\) return hold\?\.reason/)
-  assert.match(run, /await ask\(said\)/)
+  // Restated (conversational parity U4 review, 2026-12-04): what the voice agent asks is its words, not typed, so a
+  // share/present card it opens runs nothing until the person presses it (share-present-cards.mjs openCard).
+  assert.match(run, /await ask\(said,\{outside:true\}\)/)
   assert.match(run, /if\(typed\.trim\(\)\) setText\(typed\)/, 'what the person was typing stays in the box')
   // what the agent hears of a preview is what the screen shows under "Review the preview"
   assert.match(native, /return spokenPreview\(res\)/)

@@ -101,6 +101,8 @@ import { slateTrail } from '../methods/slate-trail'
 import { rooms, roomFeeds, roomAsks } from '../rooms/meteor'
 import { walkthroughs } from '../walkthroughs/meteor'
 import { createInfographicsService } from '../infographics/meteor'
+import { meteorEmailInvites } from '../sharing/email-invites-meteor'
+import { meteorHuddleLinks } from '../huddle/link-meteor'
 
 const IdempotencyRecords = new Mongo.Collection('apiIdempotencyRecords')
 // show_slate's view tokens (server/mcp/slate-view.mjs): hashes only, gone at expiresAt.
@@ -429,6 +431,10 @@ export const limiter = createRateLimiter({ collection: RateWindows.rawCollection
 export const quota = createWindowQuota({ collection: RateWindows.rawCollection() })
 // exports.slate and exports.presentation: so many an hour per person, in the same windows.
 deps.exportQuota = quota
+// huddle.link: the slate's call link, never a new call (server/huddle/link.mjs); asked so many times per slate an hour
+deps.huddleLinks = meteorHuddleLinks({ quota, appOrigin })
+// invites.email: the invitation link by email, a person's click sends, an agent's waits (server/sharing)
+deps.emailInvites = meteorEmailInvites({ manageInvite: deps.manageInvite, appOrigin })
 export const registry = createAppRegistry({ deps, idempotency, limiter, extraActions: enterpriseHost.actions })
 // apiTokens.list and apiTokens.create: the scopes a token may hold here, the ones some action checks
 // (no recipes:* or live:* on a server without the enterprise code)

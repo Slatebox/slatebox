@@ -157,7 +157,9 @@ test('live.status: why not, in order (turned off, edit access, hold, budget, min
 
 // Restated (agent parity, 2026-11-30): a person's agent reaches what they see of listening (live:read) and the after-call
 // Zoom import (live:write) through /api/v1 too (scripts/live-agent-parity.test.mjs); every other action stays a person's, DDP only.
-const AGENT_LIVE = ['live.status', 'live.usage', 'live.zoom.importReady', 'live.zoom.meetings', 'live.zoom.import', 'live.transcript.get', 'live.sessions.list',
+// Restated (conversational parity U4, 2026-12-04): live.startLink, the link that opens Listen to a call for the person
+// to start (scripts/live-start-link.test.mjs), is an agent's read too.
+const AGENT_LIVE = ['live.status', 'live.startLink', 'live.usage', 'live.zoom.importReady', 'live.zoom.meetings', 'live.zoom.import', 'live.transcript.get', 'live.sessions.list',
   // after the call (gap build W2.2): the slate's action items, sending them to a tracker, and its meeting history (scripts/live-tracked.test.mjs)
   'live.actions.list', 'live.actions.update', 'live.actions.push', 'live.history']
 test('live.status and live.usage are registry reads, for people and guests (and their agents), with no activity log entry', async () => {
@@ -167,7 +169,7 @@ test('live.status and live.usage are registry reads, for people and guests (and 
   // actions (scripts/live-team-settings.test.mjs, live-admin.test.mjs, live-retention.test.mjs); Zoom's
   // side panel and after-call import (scripts/live-zoom-panel-model.test.mjs, live-zoom-import.test.mjs)
   assert.deepEqual(actions.map((a) => a.id), [
-    'live.status', 'live.usage', 'live.open', 'live.undo', 'live.undoAll', 'live.instruct', 'live.optOut', 'live.catchUp',
+    'live.status', 'live.startLink', 'live.usage', 'live.open', 'live.undo', 'live.undoAll', 'live.instruct', 'live.optOut', 'live.catchUp',
     'live.zoom.prepare', 'live.zoom.state', 'live.zoom.stop', 'live.zoom.slates', 'live.zoom.importReady', 'live.zoom.meetings', 'live.zoom.import', 'live.zoom.signInCode', 'live.zoom.forget', 'live.zoom.pairings', 'live.zoom.unpair',
     'live.me.get', 'live.me.set', 'live.team.get', 'live.team.set', 'live.admin.get', 'live.admin.set', 'live.transcript.get', 'live.transcript.delete', 'live.sessions.list',
     'live.actions.list', 'live.actions.update', 'live.actions.push', 'live.history',

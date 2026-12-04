@@ -31,7 +31,20 @@ let listenAsker = null
 /** The canvas registers: { ready() → bool, ask({ source }) }. → unregister */
 export function onListenAsk(asker) {
   listenAsker = asker
+  // arrived from Live's link (live.startLink: ?live=start or ?live=zoom): Listen to a call opens once, and the
+  // person still tells the room and presses Start
+  setTimeout(landFromLink, 0)
   return () => { if (listenAsker === asker) listenAsker = null }
+}
+function landFromLink() {
+  if (typeof window === 'undefined' || !window.location) return
+  const params = new URLSearchParams(window.location.search)
+  const asked = params.get('live')
+  if (asked !== 'start' && asked !== 'zoom') return
+  params.delete('live')
+  const rest = params.toString()
+  window.history.replaceState(window.history.state, '', window.location.pathname + (rest ? '?' + rest : '') + window.location.hash)
+  askToListen(asked === 'zoom' ? { source: 'zoom' } : {})
 }
 export const canAskToListen = () => Boolean(listenAsker?.ready?.())
 /** → whether the canvas opened it */
@@ -58,4 +71,16 @@ export function takeNextSlateAsk(at = Date.now()) {
   const ask = nextSlateAsk
   nextSlateAsk = null
   return ask && at - ask.at <= NEXT_SLATE_ASK_MS ? { entry: ask.entry } : null
+}
+
+// Ask Slatebox's Live card (the MIT app, imports/api/client/chatActions.js) asks through a window event, as it
+// cannot import this code: { probe: true } asks only whether it could open; otherwise it opens Listen to a call
+// ({ source: 'zoom' } on Invite Slatebox to a Zoom meeting). detail.handled says whether it did.
+export const LIVE_ASK_EVENT = 'slatebox:live-ask'
+if (typeof window !== 'undefined' && !window.__slateboxLiveAsk) {
+  window.__slateboxLiveAsk = true
+  window.addEventListener(LIVE_ASK_EVENT, (event) => {
+    const detail = event.detail || {}
+    detail.handled = detail.probe ? canAskToListen() : askToListen(detail.source ? { source: detail.source } : {})
+  })
 }

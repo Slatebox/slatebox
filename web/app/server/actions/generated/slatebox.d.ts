@@ -2911,6 +2911,29 @@ declare namespace slatebox.feedback {
   }) & { mode: "save" }>;
 }
 
+declare namespace slatebox.huddle {
+  /** Huddle link. The link where people join the voice or video call (huddle) on a slate you can open, and whether a call is on now (open, its mode and how many are in it). It starts nothing and joins nobody: the person opens the link and presses Join call; the first to join starts the call for everyone on the slate. available false, with a message, where this server runs no calls. @scope slates:read */
+  function link(input: {
+    /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */
+    shareId: string;
+  }): Promise<{
+    /** false: this server runs no calls (message says so). */
+    available: boolean;
+    shareId: string;
+    /** The slate with its Join call card open. Hand it to the person; they press Join call. */
+    url: string | null;
+    /** A call is on now. */
+    open: boolean;
+    mode?: "voice" | "video" | null;
+    /** (at least 0) */
+    people?: number;
+    /** Always true: only the person's own click joins. */
+    joinsOnClick: boolean;
+    message?: string;
+    [key: string]: unknown;
+  }>;
+}
+
 declare namespace slatebox.ideas {
   /** Add a private idea. Add a private idea to the open round, or take one of yours back. text is 1 to 280 characters; remove takes back your idea with that id. Only you see it until the reveal; an agent adds as its person, from the same 20. Needs edit or comment access. @scope slates:write */
   function add(input: {
@@ -3657,6 +3680,29 @@ declare namespace slatebox.instance {
     library?: Record<string, unknown>;
     [key: string]: unknown;
   }>;
+}
+
+declare namespace slatebox.invites {
+  /** Invite by email. Email someone a link to a slate you own, with a role (read, comment or edit): the slate's invitation link, as create_slate_invite turns on, so it also opens for anyone the email is passed to. From the app it sends at once. From a token it never sends: it answers status pending, and the slate's owner presses Send (or Don't send) on the slate in Slatebox. not_sent says why no email went (the server sends no mail, a test server, too many invites). @scope slates:share @openWorld */
+  function email(input: {
+    /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */
+    shareId: string;
+    /** One address, like ana@example.com. (6–254 characters) */
+    email: string;
+    role: "read" | "comment" | "edit";
+  }): Promise<({
+    /** sent: emailed now. pending: waiting for the slate's owner to press Send in Slatebox; nothing was emailed. not_sent: no email went (reason says why). */
+    status: "sent" | "pending" | "not_sent" | "declined";
+    inviteId?: string;
+    shareId?: string;
+    email?: string;
+    role?: "read" | "comment" | "edit";
+    /** pending: where the owner sends it (the slate in Slatebox). sent: the link the email carried. */
+    url?: string;
+    reason?: "off" | "test-inbox" | "busy-sender" | "busy-address";
+    message?: string;
+    [key: string]: unknown;
+  }) & { mode: "save" }>;
 }
 
 declare namespace slatebox.invites {
