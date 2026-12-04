@@ -1413,7 +1413,8 @@ export function createConnectorService({
     // One Connect row per agent ("Connect Canva" once, however many of its entries this place has),
     // so a second agent's row is not crowded out by the first one's other entries.
     const agents = new Set()
-    const connect = offered.filter((row) => !hiddenIds.has(row.entryId)).filter((row) => !agents.has(row.cardId) && agents.add(row.cardId)).slice(0, at.discover)
+    // A place that keeps them behind Connect more (Send to) offers every tool not connected yet, up to its max.
+    const connect = offered.filter((row) => !hiddenIds.has(row.entryId)).filter((row) => !agents.has(row.cardId) && agents.add(row.cardId)).slice(0, at.connectMore ? at.max : at.discover)
     const hidden = offered.filter((row) => hiddenIds.has(row.entryId)).length
     return { ...empty, entries: [...shown, ...connect], ...(discover && { hidden }) }
   }
