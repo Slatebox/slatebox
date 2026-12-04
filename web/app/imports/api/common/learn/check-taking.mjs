@@ -69,12 +69,90 @@ export function answeredCount(board, placements) {
   return questions.filter((question) => question.cards.some((card) => out.has(card))).length
 }
 
-/** What the check strip says: the question it shows, and the attempt's state or score. */
-export function checkStripWords({ index = 0, count = 0, attempt = null, answered = 0 } = {}) {
+/** The question type the board's answer rule gives a question (single, multi, truefalse, order, match, sort), or null. */
+export function questionType(board, qid) {
+  const questions = checkQuestions(board)
+  const rule = questions ? quizAnswerRule(board) : null
+  const at = questions ? questions.findIndex((question) => question.qid === qid) : -1
+  if (!rule || at < 0) return null
+  return rule.questions?.find((question) => question.qid === qid)?.type ?? rule.questions?.[at]?.type ?? null
+}
+
+const placedOf = (board, placements) => {
+  const tray = board?.quiz?.tray
+  return new Set((placements ?? []).filter((item) => item.laneId !== tray).map((item) => item.cardId))
+}
+
+/**
+ * Whether a question is done, so the strip may turn to the next one by itself (owner 2026-12-04: question 2 of an era
+ * check never appeared). A one-answer question (single, true or false) is done once its chip is out of the tray; any
+ * other once every one of its chips is placed. A choose-all question (multi) is done only when every choice is chosen:
+ * the browser never holds the key, so it cannot know how many are right; the learner turns it with Next question.
+ */
+export function questionDone(board, placements, qid) {
+  const stage = checkQuestions(board)?.find((question) => question.qid === qid)
+  if (!stage) return false
+  const out = placedOf(board, placements)
+  const type = questionType(board, qid)
+  if (type === 'single' || type === 'truefalse') return stage.cards.some((card) => out.has(card))
+  return stage.cards.length > 0 && stage.cards.every((card) => out.has(card))
+}
+
+/** The questions with no chip out of the tray yet, as numbers from 1 (the strip names them). */
+export function questionsLeft(board, placements) {
+  const out = placedOf(board, placements)
+  return (checkQuestions(board) ?? []).map((question, i) => (question.cards.some((card) => out.has(card)) ? 0 : i + 1)).filter(Boolean)
+}
+
+/**
+ * The question to show after the one at `index`: the first after it with nothing answered (around to the start), else
+ * the next in order; null on the last question with nothing left to answer.
+ */
+export function nextQuestionIndex(board, placements, index) {
+  const count = checkQuestions(board)?.length ?? 0
+  if (count < 2) return null
+  const left = questionsLeft(board, placements).map((n) => n - 1)
+  const after = left.find((i) => i > index) ?? left.find((i) => i !== index)
+  if (after !== undefined) return after
+  return index < count - 1 ? index + 1 : null
+}
+
+/** What is left to answer, in words: "Answer question 3", "Answer questions 2–4", "Answer questions 1, 3 and 4". */
+export function questionsLeftWords(left = []) {
+  if (!left.length) return 'Submit to grade'
+  if (left.length === 1) return `Answer question ${left[0]}`
+  const run = left.every((n, i) => i === 0 || n === left[i - 1] + 1)
+  if (run) return `Answer questions ${left[0]}–${left.at(-1)}`
+  return `Answer questions ${left.slice(0, -1).join(', ')} and ${left.at(-1)}`
+}
+
+/**
+ * What the check strip says: the question it shows, then what is left to do. Open: which questions still need an
+ * answer (`left`, numbers from 1), or "Submit to grade" once each has one. Graded: the score and, on a course check (the
+ * attempt says whether it passed), "Passed" or "Not passed yet: try again", so a learner never wonders why Next stays
+ * locked. Without `left` the open strip counts the answered questions.
+ */
+export function checkStripWords({ index = 0, count = 0, attempt = null, answered = 0, left = null } = {}) {
   const where = count > 1 ? `Question ${index + 1} of ${count}` : 'Question 1 of 1'
   if (!attempt) return where
-  if (attempt.state === 'submitted') return `${where} · Score ${attempt.scoreText ?? `${attempt.score ?? 0} of ${attempt.max ?? 0}`}`
+  if (attempt.state === 'submitted') {
+    const score = `${where} · Score ${attempt.scoreText ?? `${attempt.score ?? 0} of ${attempt.max ?? 0}`}`
+    if (attempt.correct === true) return `${score} · Passed`
+    if (attempt.correct === false) return `${score} · Not passed yet: try again`
+    return score
+  }
+  if (Array.isArray(left)) return `${where} · ${questionsLeftWords(left)}`
   return `${where} · ${answered} of ${count} answered`
+}
+
+/** How to answer the question shown, before it is done. */
+export function questionHint(board, qid, { count = 1, last = false } = {}) {
+  const type = questionType(board, qid)
+  const then = count > 1 && !last ? 'then choose Next question' : 'then Submit'
+  if (type === 'multi') return `Drag a chip into every answer that fits, ${then}.`
+  if (type === 'order') return `Drag each chip into its place, first to last, ${then}.`
+  if (type === 'match' || type === 'sort') return `Drag each chip into the column it belongs in, ${then}.`
+  return count > 1 && !last ? 'Drag the answer chip into the column you choose. The next question follows.' : 'Drag the answer chip into the column you choose, then Submit.'
 }
 
 /** The sentence a graded question says (right or not quite, and the author's explanation), or ''. */

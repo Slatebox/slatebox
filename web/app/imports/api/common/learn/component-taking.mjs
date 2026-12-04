@@ -50,7 +50,7 @@ export function courseAttempt(componentId, board, saved = null) {
   const graded = isGraded(board)
   const placements = Array.isArray(saved?.placements) ? saved.placements : []
   if (saved && graded) {
-    return { attemptId: componentId, rev: 1, state: 'submitted', placements, perQuestion: saved.perQuestion || [], score: saved.score, max: saved.max, scoreText: scoreText(saved) }
+    return { attemptId: componentId, rev: 1, state: 'submitted', placements, perQuestion: saved.perQuestion || [], score: saved.score, max: saved.max, scoreText: scoreText(saved), correct: saved.correct ?? null }
   }
   return { attemptId: componentId, rev: saved ? 1 : 0, state: 'open', placements, perQuestion: null }
 }
@@ -74,7 +74,8 @@ export function courseTransport({ componentId, stopId, board, respond, onAnswere
   const boardNow = () => (typeof board === 'function' ? board() : board)
   const answer = async (placements) => {
     const result = await respond({ componentId, ...(stopId && { stepId: stopId }), answer: { placements } })
-    onAnswered(result)
+    // the placements go with it: the player keeps them with the score, so a stop shown again draws this answer's chips
+    onAnswered(result, placements)
     return attemptAfterRespond(componentId, boardNow(), placements, result)
   }
   return {

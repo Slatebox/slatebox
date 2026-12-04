@@ -76,6 +76,9 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
   const barHeightRef = useRef(0)
   barHeightRef.current = barHeight
   const [components, setComponents] = useState(() => saved0)
+  // the learner's answers as they are now (an era slate read later draws these, never the answers the page opened with)
+  const componentsRef = useRef(components)
+  componentsRef.current = components
   const [progress, setProgress] = useState(state.progress)
   const progressRef = useRef(progress)
   progressRef.current = progress
@@ -159,10 +162,10 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
     enabled: Boolean(spec),
     engine: () => presenter.current?.slate || null,
     passMark: state.course?.passMark ?? null,
-    onAnswered: (result) => {
+    onAnswered: (result, placements) => {
       if (!result?.componentId) return
       const id = result.componentId
-      setComponents((had) => ({ ...had, [id]: { ...(had[id] || {}), correct: result.correct ?? null, ...(result.score !== undefined && { score: result.score, max: result.max, perQuestion: result.perQuestion }), ...(result.release && { release: result.release }) } }))
+      setComponents((had) => ({ ...had, [id]: { ...(had[id] || {}), ...(Array.isArray(placements) && { placements }), correct: result.correct ?? null, ...(result.score !== undefined && { score: result.score, max: result.max, perQuestion: result.perQuestion }), ...(result.release && { release: result.release }) } }))
       const need = tour.steps.find((s) => s.gate?.component === id)?.gate?.need || 'answered'
       const gate = componentGate({ correct: result.correct ?? null }, need)
       setGates((had) => ({ ...had, [id]: gate }))
@@ -207,7 +210,7 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
       const shareId = slateShareOf(state.slates, key)
       if (!shareId) throw new Error(`The course has no slate ${key}.`)
       const { json, boards } = await readCourseSlate(shareId)
-      const saved = saved0
+      const saved = componentsRef.current
       const own = boards.map((b) => {
         const written = writtenOf(b, saved[b.id])
         // a check is shown one question at a time everywhere on the slate (its plate is sized for one), not only at its stop

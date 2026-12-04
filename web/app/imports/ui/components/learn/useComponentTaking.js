@@ -5,7 +5,7 @@ import { useTracker } from 'meteor/react-meteor-data'
 import { workshopNodeIds } from 'slateboxjs/workshops/model'
 import { CreativeStates } from '../../../api/client/creativeSlateStates'
 import { delightFor, gradedDelight } from '../../../api/common/delight.mjs'
-import { answeredCount, checkErrorWords, checkQuestions, checkStageView, createAnswerSync, placementsAfterMove, takesCheck } from '../../../api/common/learn/check-taking.mjs'
+import { answeredCount, checkErrorWords, checkQuestions, checkStageView, createAnswerSync, nextQuestionIndex, placementsAfterMove, questionDone, questionsLeft, questionsLeftWords, takesCheck } from '../../../api/common/learn/check-taking.mjs'
 import { componentErrorWords, courseAttempt, courseTransport, revealChanges, wantsTally, withTally, writeRule } from '../../../api/common/learn/component-taking.mjs'
 // The delight kit loads the first time something celebrates, never with the page.
 const kit = () => import('../../delight')
@@ -30,6 +30,8 @@ const once = (method, input) => Meteor.callAsync(method, input, { idempotencyKey
 const names = workshopNodeIds.of()
 // Effects play once the chip has come to rest in its slot (the engine's glide is 160 ms) and the board is redrawn.
 const SETTLE_MS = 220
+// A question done on a check of several turns to the next one by itself once its chip has settled and been seen.
+export const ADVANCE_MS = 700
 
 /**
  * `engine`: () => the canvas's engine (slate.v2), for the delight effects; `passMark`: the course step's pass mark (a
@@ -52,6 +54,11 @@ export default function useComponentTaking({ source = null, shareId = null, enab
   const [index, setIndex] = React.useState(0)
   const [busy, setBusy] = React.useState(false)
   const [said, setSaid] = React.useState('')
+  // the strip's word when it turned to another question by itself ("Question 2 of 4"), for the live region
+  const [note, setNote] = React.useState('')
+  const advanceRef = React.useRef(null)
+  const stopAdvance = React.useCallback(() => { if (advanceRef.current) { clearTimeout(advanceRef.current); advanceRef.current = null } }, [])
+  React.useEffect(() => stopAdvance, [stopAdvance])
   const [version, setVersion] = React.useState(0)
   const [release, setRelease] = React.useState(course ? from.saved?.release ?? null : null)
   const [tally, setTally] = React.useState(null)
@@ -85,12 +92,12 @@ export default function useComponentTaking({ source = null, shareId = null, enab
   }, [host])
 
   // A course answer came back: what it released, its counts, its celebration.
-  const answered = React.useCallback((result) => {
+  const answered = React.useCallback((result, placements = null) => {
     if (result?.release) {
       setRelease(result.release)
       handlers.current.onRelease?.(result.release, revealChanges(result.release))
     }
-    handlers.current.onAnswered?.(result)
+    handlers.current.onAnswered?.(result, placements)
     readTally(true)
   }, [readTally])
 
@@ -103,7 +110,7 @@ export default function useComponentTaking({ source = null, shareId = null, enab
         componentId: from.componentId, stopId: from.stopId, board: () => boardRef.current,
         // learn.respond, or the source's own (a quick recall: courses.recallAnswer)
         respond: (input) => (fromRef.current.respond ? fromRef.current.respond(input) : once('learn.respond', { itemId: fromRef.current.itemId, ...input })),
-        onAnswered: (result) => answered(result),
+        onAnswered: (result, placements) => answered(result, placements),
       })
       : null
     syncRef.current = {
@@ -129,8 +136,10 @@ export default function useComponentTaking({ source = null, shareId = null, enab
   }, [sourceKey, sync])
   React.useEffect(() => {
     sync.reset(null)
+    stopAdvance()
     setIndex(0)
     setSaid('')
+    setNote('')
     setTally(null)
     // another component: its own released reveal and words (or none), never the last component's
     if (course) { setRelease(from.saved?.release ?? null); setWords(from.saved?.text ?? '') }
@@ -164,11 +173,26 @@ export default function useComponentTaking({ source = null, shareId = null, enab
     setSaid('')
     const next = placementsAfterMove(whole, now.placements, drawn, qid)
     const moved = sync.move(next)
+    // the question is done (and it was not before this move): the next one follows by itself, said in the strip
+    stopAdvance()
+    setNote('')
+    if (moved && count > 1 && questionDone(whole, next, qid) && !questionDone(whole, now.placements, qid)) {
+      const to = nextQuestionIndex(whole, next, at)
+      if (to !== null && to !== at) {
+        advanceRef.current = setTimeout(() => {
+          advanceRef.current = null
+          if (attemptRef.current?.state !== 'open') return
+          setIndex(to)
+          setNote(`Question ${to + 1} of ${count}`)
+          setVersion((n) => n + 1)
+        }, ADVANCE_MS)
+      }
+    }
     // A ripple on the chip where it landed and a pulse on its column: the same for every answer (graded once sent).
     const landed = change?.cardId ? change : next.find((item) => !(now.placements ?? []).some((was) => was.cardId === item.cardId && was.laneId === item.laneId))
     if (moved && landed?.cardId) setTimeout(() => delight('drop', { nodeId: names.card(landed.cardId), laneNodeId: names.column(landed.laneId) }), SETTLE_MS)
     return moved
-  }, [qid, sync, delight, course])
+  }, [qid, at, count, sync, delight, course, stopAdvance])
 
   // A reflection: the learner's words in their own card (the write rule), kept for them alone (learn.respond { text }).
   const onWrite = React.useCallback(async (text) => {
@@ -202,6 +226,17 @@ export default function useComponentTaking({ source = null, shareId = null, enab
 
   const submit = React.useCallback(async () => {
     if (!attemptRef.current || attemptRef.current.state !== 'open') return
+    // a check of several questions is graded once each has an answer: the strip turns to the first one left
+    const left = count > 1 ? questionsLeft(boardRef.current, attemptRef.current.placements) : []
+    if (left.length) {
+      stopAdvance()
+      setIndex(left[0] - 1)
+      setNote('')
+      setSaid(`${questionsLeftWords(left)} first, then Submit.`)
+      setVersion((n) => n + 1)
+      return
+    }
+    stopAdvance()
     setBusy(true)
     try {
       // Every chip let go before Submit is graded: the answers on their way are answered first.
@@ -215,7 +250,7 @@ export default function useComponentTaking({ source = null, shareId = null, enab
       handlers.current.onSubmitted?.(graded)
       cheer(graded, true)
     } catch (error) { refused(error) } finally { setBusy(false) }
-  }, [sourceKey, sync, transport])
+  }, [sourceKey, sync, transport, count, stopAdvance])
 
   // Turning to another question of a graded attempt shows its results the same way (no celebration again).
   React.useEffect(() => {
@@ -223,12 +258,21 @@ export default function useComponentTaking({ source = null, shareId = null, enab
     if (attemptRef.current?.state === 'submitted') cheer(attemptRef.current)
   }, [qid])
 
+  // Try again: a new attempt from nothing (a course check: open and empty, graded afresh as a new attempt at Submit;
+  // a slate check: learn.startAttempt opens a new one), question 1, no score, no sentence, nothing turning.
   const again = React.useCallback(async () => {
+    stopAdvance()
     setBusy(true)
-    try { await start(true); setIndex(0) } finally { setBusy(false) }
-  }, [start])
+    try {
+      await start(true)
+      lastState.current = attemptRef.current?.state ?? null
+      setIndex(0)
+      setNote('')
+      setVersion((n) => n + 1)
+    } finally { setBusy(false) }
+  }, [start, stopAdvance])
 
-  const turn = React.useCallback((by) => { setIndex((n) => Math.max(0, Math.min(count - 1, n + by))); setVersion((n) => n + 1) }, [count])
+  const turn = React.useCallback((by) => { stopAdvance(); setNote(''); setIndex((n) => Math.max(0, Math.min(count - 1, n + by))); setVersion((n) => n + 1) }, [count, stopAdvance])
 
   return {
     taking,
@@ -241,6 +285,10 @@ export default function useComponentTaking({ source = null, shareId = null, enab
     count,
     qid,
     answered: board ? answeredCount(board, attempt?.placements) : 0,
+    // the questions still without an answer (numbers from 1), and whether the one shown is done
+    left: board && count > 1 ? questionsLeft(board, attempt?.placements) : (board && count === 1 && !answeredCount(board, attempt?.placements) ? [1] : []),
+    done: Boolean(board && qid && questionDone(board, attempt?.placements, qid)),
+    note,
     busy,
     said,
     submit,

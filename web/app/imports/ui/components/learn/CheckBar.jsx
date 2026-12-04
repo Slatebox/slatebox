@@ -1,7 +1,9 @@
 // A knowledge check on the canvas (Slatebox Learn): a small strip like the course bar, never over the notes. The
 // question itself is the board on the canvas (its title, its columns and the learner's own chips, which they drag);
-// the strip says which question it is and how many are answered, turns the questions (‹ ›), submits the attempt, and
-// once graded says the score and the question's sentence (right or not quite, and why) with Try again.
+// the strip says which question it is and what is left to answer, turns the questions (Previous question / Next
+// question, labeled buttons; a question done turns to the next by itself), submits the attempt once every question has
+// an answer, and once graded says the score, whether it passed, and the question's sentence (right or not quite, and
+// why) with Try again.
 // `check` is useComponentTaking's answer. `palette` ({ bg, bg2, ink, accent }, a course slate's era): the strip wears
 // it, so it reads on a dark course slate as the board does. `docked` (a course slate): the strip is a band edge to edge
 // under the course bar, its words centered, the same height whatever it says (its sentence row is always kept), and it
@@ -15,7 +17,7 @@ import Tooltip from '@mui/material/Tooltip'
 import VolumeUpIcon from '@mui/icons-material/VolumeUp'
 import VolumeOffIcon from '@mui/icons-material/VolumeOff'
 import { onSoundsChange, setSoundsOn, soundsOn } from '../../delight/sounds'
-import { checkStripWords, questionSentence } from '../../../api/common/learn/check-taking.mjs'
+import { checkStripWords, questionHint, questionSentence } from '../../../api/common/learn/check-taking.mjs'
 import CheckKeys from './CheckKeys'
 
 // Sounds for the check (and every component that celebrates): off until the person turns them on, one setting for all.
@@ -53,11 +55,21 @@ export default function CheckBar({ check, top = 12, palette = null, docked = fal
     return () => watch.disconnect()
   }, [onHeight, check?.taking])
   if (!check?.taking) return null
-  const { attempt, index, count, qid, answered, busy, said } = check
+  const { attempt, index, count, qid, answered, busy, said, left = null, done = false, note = '', board = null } = check
   const submitted = attempt?.state === 'submitted'
-  // Graded: the question's sentence. Before the first chip moves: how to answer.
-  const sentence = questionSentence(attempt, qid) || (attempt?.state === 'open' && answered === 0 ? 'Drag each answer chip into the column you choose, then Submit.' : '')
+  const open = attempt?.state === 'open'
+  const several = count > 1
+  const last = index >= count - 1
+  // every question has an answer: Submit grades them (a check of several is never graded half answered)
+  const ready = !several || (Array.isArray(left) ? left.length === 0 : answered >= count)
+  // Graded: the question's sentence. Open: the turn just made, else how to answer the question shown.
+  const hint = open && !done ? questionHint(board, qid, { count, last }) : ''
+  const sentence = questionSentence(attempt, qid) || note || hint || (open && answered === 0 ? 'Drag each answer chip into the column you choose, then Submit.' : '')
   const control = { size: 'small', disabled: busy || !attempt, sx: { minWidth: 0, px: 1, height: 28, textTransform: 'none' } }
+  // the question controls: large, labeled in words, reached by Tab like any button
+  const turnSx = { minWidth: 0, px: 1.5, height: docked ? 36 : 30, fontSize: docked ? 15 : 13, fontWeight: 600, textTransform: 'none', whiteSpace: 'nowrap' }
+  // the way on is the strong button: Next question while this one is answered and others are left, else Submit
+  const nextLeads = several && open && !last && !ready && (done || answered > 0)
   const place = docked
     // docked: a band edge to edge under the course bar (its words centered), so nothing beside the stop shows around it
     ? { top, left: 0, right: 0, minHeight: 56, px: 2, py: 0.75, justifyContent: 'center', borderRadius: 0, borderStyle: 'solid', borderWidth: '1.5px 0' }
@@ -67,15 +79,15 @@ export default function CheckBar({ check, top = 12, palette = null, docked = fal
       sx={{ position: 'absolute', zIndex: 6, display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 0.5,
         bgcolor: 'rgba(255,255,255,0.96)', boxShadow: '0 1px 3px rgba(0,0,0,0.08)', ...place,
         ...(palette?.bg2 && worn(palette)) }}>
-      {count > 1 && <Button {...control} disabled={busy || index === 0} aria-label="Previous question" data-check-prev="" onClick={() => check.turn(-1)}>‹</Button>}
+      {several && <Button size="small" variant="outlined" sx={turnSx} disabled={busy || !attempt || index === 0} aria-label="Previous question" data-check-prev="" onClick={() => check.turn(-1)}>‹ Previous question</Button>}
       <Box component="span" aria-live="polite" sx={{ fontSize: docked ? 15 : 13, fontWeight: docked ? 600 : 400, mx: 0.5 }} data-check-status="">
-        {checkStripWords({ index, count, attempt, answered })}
+        {checkStripWords({ index, count, attempt, answered, left })}
       </Box>
-      {count > 1 && <Button {...control} disabled={busy || index >= count - 1} aria-label="Next question" data-check-next="" onClick={() => check.turn(1)}>›</Button>}
+      {several && <Button size="small" variant={nextLeads ? 'contained' : 'outlined'} disableElevation sx={turnSx} disabled={busy || !attempt || last} aria-label="Next question" data-check-next="" onClick={() => check.turn(1)}>Next question ›</Button>}
       {attempt && !submitted && (
-        <Button {...control} variant="contained" disableElevation data-check-submit="" onClick={check.submit}>Submit</Button>
+        <Button {...control} sx={{ ...control.sx, px: 1.5, height: docked ? 36 : 28, fontWeight: 600 }} variant={ready ? 'contained' : 'outlined'} disableElevation data-check-submit="" data-check-ready={ready ? 'yes' : 'no'} onClick={check.submit}>Submit</Button>
       )}
-      {submitted && <Button {...control} variant="outlined" data-check-again="" onClick={check.again}>Try again</Button>}
+      {submitted && <Button {...control} sx={{ ...control.sx, px: 1.5, height: docked ? 36 : 28, fontWeight: 600 }} variant={attempt?.correct === true ? 'outlined' : 'contained'} disableElevation data-check-again="" onClick={check.again}>Try again</Button>}
       <SoundsToggle />
       {(said || sentence || docked) && (
         <Box component="span" sx={{ fontSize: docked ? 14 : 13, color: said ? 'error.main' : 'text.secondary', flexBasis: '100%', px: 0.5, pb: 0.25, textAlign: docked ? 'center' : 'left', minHeight: docked ? 20 : 0 }} data-check-said="">
