@@ -91,7 +91,7 @@ const theme = createTheme({
 
 /**
  * A library item's presentation, as it was published (/library/<slug>/play): the deck in its published version, played
- * as a published presentation is, with no copy made. → the presentations.get shape the player reads, or null.
+ * as a published presentation is, with no copy made. → the presentations.forPlayer shape the player reads, or null.
  */
 async function libraryDeck(slug) {
   const answer = await libraryApi.get({ itemId: slug })

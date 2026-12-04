@@ -6,7 +6,11 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
-import { createApiTokenService } from "../web/app/server/api-token-core.mjs";
+import { API_TOKEN_SCOPES, createApiTokenService } from "../web/app/server/api-token-core.mjs";
+import { principalFromUser } from "../web/app/server/actions/principal.mjs";
+import { removeSlates } from "../web/app/server/methods/slates-remove.mjs";
+import { readdir } from "node:fs/promises";
+import { join } from "node:path";
 import { createAppRegistry } from "../web/app/server/actions/index.mjs";
 import { boundActions } from "../web/app/server/actions/exec-binding.mjs";
 import { buildClientManifest, compactLine, renderExecTool, DESCRIPTION_BUDGET, KEEP_WHOLE, TOOL_ONLY_TOOLSETS } from "../web/app/server/actions/client-render.mjs";
@@ -222,12 +226,89 @@ test("in an exec script, deleting a slate or a comment is held for the person to
   }
 });
 
+// Restated (parity audit 2026-12-04, item 3): the Slates page's Delete (slates.remove) no longer copies the rule; it runs
+// the slates.delete action once per slate, and slates.delete deletes through deleteOwnedSlate.
 test("the Slates page's Delete and slates.delete delete through one function", async () => {
   const source = await readFile(new URL("../web/app/server/methods/slates.js", import.meta.url), "utf8");
   assert.match(source, /export async function deleteOwnedSlate\(slate\)/);
-  assert.match(source.slice(source.indexOf("methods.slates.remove]")), /await deleteOwnedSlate\(slate\)/);
+  const remove = source.slice(source.indexOf("method[CONSTANTS.methods.slates.remove]"), source.indexOf("method[CONSTANTS.methods.slates.update]"));
+  assert.match(remove, /removeSlates\(\{\n\s+registry,/);
+  assert.match(remove, /principalFromUser\(user, API_TOKEN_SCOPES\), opts\?\.slateIds\)/);
+  assert.match(remove, /throw new Meteor\.Error\(403, error\.message\)/);
+  assert.doesNotMatch(remove, /slateProjectRoleOf|if \(slates\)/, "no copy of the owner rule, no always-true check");
   const mount = await readFile(new URL("../web/app/server/actions/mount.js", import.meta.url), "utf8");
   assert.match(mount, /deleteSlate: \(slate\) => deleteOwnedSlate\(slate\)/);
+});
+
+// Regression (parity audit 2026-12-04, item 3): a refused or signed-out Delete answered success and deleted nothing.
+test("slates.remove runs slates.delete per slate and is refused with a 403, never a success, when nothing was deleted", async () => {
+  const { registry, deleted, slates } = makeWorld();
+  const person = (userId) => principalFromUser({ _id: userId }, API_TOKEN_SCOPES);
+  const stores = { registry, slateRows: async (ids) => slates.filter((s) => ids.includes(s._id)) };
+  const refused = (error) => error.status === 403 && error.code === "forbidden";
+  await assert.rejects(removeSlates(stores, person("ana"), ["s-pub", "s-priv"]), refused, "someone else's slates");
+  await assert.rejects(removeSlates(stores, null, ["s-own"]), refused, "signed out");
+  await assert.rejects(removeSlates(stores, person("ana"), []), refused, "nothing named");
+  await assert.rejects(removeSlates(stores, person("ana"), "s-own"), refused, "not a list");
+  await assert.rejects(removeSlates(stores, person("ana"), ["missing"]), refused, "no such slate");
+  assert.deepEqual(deleted, []);
+  // A mixed batch deletes what the person may and skips the rest, each slate once.
+  assert.deepEqual(await removeSlates(stores, person("ana"), ["s-own", "s-pub", "s-own"]), { deleted: 1 });
+  assert.deepEqual(deleted, ["own"]);
+  // A failure of the server is not hidden as a skip.
+  const broken = { ...stores, registry: { run: async () => { throw new Error("database down"); } } };
+  await assert.rejects(removeSlates(broken, person("ana"), ["s-own"]), /database down/);
+});
+
+// Regression (parity audit 2026-12-04, item 4): two old web methods shared a name with registry actions
+// (slates.get, presentations.get) and answered differently. No action id may equal a hand-written Meteor method.
+test("no action id equals a hand-written Meteor method name", async () => {
+  const root = new URL("../", import.meta.url).pathname;
+  const constantsText = await readFile(join(root, "web/app/imports/api/common/constants.js"), "utf8");
+  const CONSTANTS = (await import("data:text/javascript," + encodeURIComponent(constantsText))).default;
+  const constant = (path) => path.split(".").reduce((o, k) => o?.[k], CONSTANTS.methods);
+  async function* files(dir) {
+    for (const entry of await readdir(dir, { withFileTypes: true })) {
+      if (entry.name === "node_modules" || entry.name.startsWith(".")) continue;
+      const path = join(dir, entry.name);
+      if (entry.isDirectory()) yield* files(path);
+      else if (/\.m?js$/.test(entry.name)) yield path;
+    }
+  }
+  const methods = new Map();
+  for (const dir of ["web/app/server", "web/app/imports", "enterprise"]) {
+    for await (const file of files(join(root, dir))) {
+      const text = await readFile(file, "utf8");
+      if (!text.includes("Meteor.methods(")) continue;
+      for (const [, path] of text.matchAll(/\[CONSTANTS\.methods\.([\w.]+)\]/g)) if (typeof constant(path) === "string") methods.set(constant(path), file);
+      for (const [, name] of text.matchAll(/^\s*(?:async\s+)?['"]([\w-]+\.[\w.-]+)['"]\s*[(:]/gm)) methods.set(name, file);
+    }
+  }
+  assert.ok(methods.has("slates.open") && methods.has("presentations.forPlayer") && methods.has("slates.remove"), "the scan finds the web methods");
+  // The shape methods call the same shapeService the actions call (one reader under one name).
+  const SAME_SERVICE = ["shapes.generate", "shapes.list", "shapes.searchIcons"];
+  const shapes = await readFile(join(root, "web/app/server/shapes/meteor.js"), "utf8");
+  for (const name of SAME_SERVICE) assert.match(shapes.slice(shapes.indexOf(`'${name}'`)), new RegExp(`^'${name.replace(".", "\\.")}': call\\(async[\\s\\S]{0,400}?return shapeService\\.`), name);
+  const ids = createAppRegistry().list().map((action) => action.id);
+  assert.ok(ids.includes("slates.get") && ids.includes("presentations.get"));
+  const clashes = ids.filter((id) => methods.has(id) && !SAME_SERVICE.includes(id)).map((id) => `${id} (${methods.get(id).slice(root.length)})`);
+  assert.deepEqual(clashes, []);
+  assert.equal(CONSTANTS.methods.slates.open, "slates.open");
+  assert.equal(CONSTANTS.methods.presentations.forPlayer, "presentations.forPlayer");
+});
+
+// Regression (parity audit 2026-12-04, item 4): the API, MCP and exec picked an arbitrary published deck; they read the
+// slate's published presentation by the player's own rule now (publishedDeckOf).
+test("the action's published presentation is the player's: publishedDeckOf", async () => {
+  const mount = await readFile(new URL("../web/app/server/actions/mount.js", import.meta.url), "utf8");
+  const wiring = mount.slice(mount.indexOf("async publishedPresentation("), mount.indexOf("latestPresentation:"));
+  assert.match(wiring, /return slate \? publishedDeckOf\(slate, \{ withSteps \}\) : null/);
+  assert.doesNotMatch(wiring, /SlatePresentations/);
+  assert.match(mount, /import \{ createPresentationFor, publishedDeckOf \} from '\.\.\/methods\/presentations'/);
+  const presentations = await readFile(new URL("../web/app/server/methods/presentations.js", import.meta.url), "utf8");
+  const rule = presentations.slice(presentations.indexOf("export async function publishedDeckOf"), presentations.indexOf("function barColors"));
+  assert.match(rule, /\.\.\.\(withSteps && \{ 'viewpoints\.0': \{ \$exists: true \} \}\)/);
+  assert.match(rule, /row\.userId === slateDetails\.userId \|\| await canEditSlate\(row\.userId, slateDetails\)/);
 });
 
 // Owner decision (2026-11-23): commenting follows the sharing comment role, on every surface.

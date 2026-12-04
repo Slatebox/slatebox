@@ -44,10 +44,10 @@ const ids = {}
 async function addLinkedNote(page, shareId, { id, text, x, y, link }) {
   if (!page.url().endsWith(`/canvas/${shareId}`)) await page.goto(`${ORIGIN}/canvas/${shareId}`)
   await page.waitForFunction(() => Boolean(window.slate?.v2?.addNode) && Boolean(window.Meteor?.userId()), null, { timeout: 90000 })
-  const before = await page.evaluate((key) => window.Meteor.callAsync('slates.get', { shareId: key }).then((v) => v?.slateBase?.nodes?.length ?? 0), shareId)
+  const before = await page.evaluate((key) => window.Meteor.callAsync('slates.open', { shareId: key }).then((v) => v?.slateBase?.nodes?.length ?? 0), shareId)
   ids[id] = await page.evaluate((o) => window.slate.v2.addNode({ id: o.id, text: o.text, x: o.x, y: o.y, width: 220, height: 120,
     ...(o.link ? { link: { show: true, type: 'url', data: o.link } } : {}) }).options.id, { id, text, x, y, link })
-  await expect.poll(() => page.evaluate((key) => window.Meteor.callAsync('slates.get', { shareId: key }).then((v) => v?.slateBase?.nodes?.length ?? 0), shareId), { timeout: 30000 }).toBeGreaterThan(before)
+  await expect.poll(() => page.evaluate((key) => window.Meteor.callAsync('slates.open', { shareId: key }).then((v) => v?.slateBase?.nodes?.length ?? 0), shareId), { timeout: 30000 }).toBeGreaterThan(before)
 }
 
 async function openCanvas(page, shareId) {

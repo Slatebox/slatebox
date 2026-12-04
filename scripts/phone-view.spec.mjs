@@ -66,7 +66,7 @@ test('a phone views the slate a desktop edits: no editing, pan and zoom, live up
   await expect(chat).toBeHidden()
   await typeNote(editor, 'A note to view', { x: 0.2, y: 0.25 })
   await expect.poll(() => editor.evaluate(async (shareId) => {
-    const found = await window.Meteor.callAsync('slates.get', { shareId }).catch(() => null)
+    const found = await window.Meteor.callAsync('slates.open', { shareId }).catch(() => null)
     return found?.slateBase?.nodes?.some(n => n.options?.text === 'A note to view') ?? false
   }, editor.url().split('/').pop()), { timeout: 30000 }).toBe(true)
   const url = editor.url()
@@ -174,7 +174,7 @@ test('a phone views the slate a desktop edits: no editing, pan and zoom, live up
   expect(Math.abs(dragged.x - editFrom.x) + Math.abs(dragged.y - editFrom.y)).toBeGreaterThan(20)
   // The move is saved, as any edit is.
   await expect.poll(() => phone.evaluate(async ({ shareId, id, x }) => {
-    const found = await window.Meteor.callAsync('slates.get', { shareId }).catch(() => null)
+    const found = await window.Meteor.callAsync('slates.open', { shareId }).catch(() => null)
     const n = found?.slateBase?.nodes?.find(o => o.options?.id === id)
     return n ? Math.round(n.options.x) === Math.round(x) : false
   }, { shareId: url.split('/').pop(), id: note.id, x: dragged.x }), { timeout: 30000 }).toBe(true)

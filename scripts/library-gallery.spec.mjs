@@ -41,7 +41,7 @@ const currentUser = page => page.evaluate(() => {
 })
 /** The slate a canvas shows, read through the app's own method as the person on the page. */
 const slateOf = (page, shareId) => page.evaluate(async id => {
-  const answer = await window.Package.meteor.Meteor.callAsync('slates.get', { shareId: id })
+  const answer = await window.Package.meteor.Meteor.callAsync('slates.open', { shareId: id })
   const s = answer?.slateBase
   return s && { userId: s.userId, isPrivate: Boolean(s.options?.isPrivate), isPublic: Boolean(s.options?.isPublic), libraryOrigin: s.libraryOrigin ?? null,
     boards: (s.creative?.model?.workshop ? 1 : 0) + Object.keys(s.boards ?? {}).length, name: s.options?.name }

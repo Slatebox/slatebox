@@ -85,7 +85,7 @@ test('A: signed out, a public architecture opens read-only from its GitHub link,
     const robots = await page.locator('meta[name="robots"]').first().getAttribute('content').catch(() => null)
     expect(robots).toBe('noindex')
     // the server's answer for this browser: read only
-    const opened = await call(page, 'slates.get', { shareId: ARCH })
+    const opened = await call(page, 'slates.open', { shareId: ARCH })
     expect(opened?.accessLevel).toBe('READ')
     // the team's own parts stay with the team: no call on the slate
     expect((await call(page, 'daily.join', { shareId: ARCH })).thrown).toBe(true)
@@ -110,7 +110,7 @@ test('B: a private repository\'s architecture does not open signed out', async (
   try {
     await page.goto(`${ORIGIN}/canvas/${PRIVATE_ARCH}?ref=github-arch&probe=1`)
     await page.waitForFunction(() => Boolean(window.Meteor), null, { timeout: 90000 })
-    expect(await call(page, 'slates.get', { shareId: PRIVATE_ARCH })).toBeNull()
+    expect(await call(page, 'slates.open', { shareId: PRIVATE_ARCH })).toBeNull()
     expect(await call(page, 'architecturePublic.view', PRIVATE_ARCH)).toBeNull()
   } finally {
     await context.close()

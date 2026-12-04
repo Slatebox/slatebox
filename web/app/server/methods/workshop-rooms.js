@@ -4,10 +4,11 @@ import { WorkshopRooms } from '../../imports/api/common/workshopRooms'
 import { Permissions, SlateAccess, Slates } from '../../imports/api/common/models'
 import CONSTANTS from '../../imports/api/common/constants'
 import { withMembers } from '../teams/memberships.mjs'
+import { canEditSlate, canReadSlate } from '../common/slate-access'
 
 const unavailable = () => new Meteor.Error('unavailable', 'This private workshop is unavailable to this account.')
 const validId = value => typeof value === 'string' && /^[a-f0-9]{10}$/.test(value)
-const slateFields = { shareId: 1, userId: 1, orgId: 1, 'options.isPrivate': 1, 'options.isUnlisted': 1, 'options.isPublic': 1 }
+const slateFields = { shareId: 1, userId: 1, orgId: 1, projectId: 1, 'options.isPrivate': 1, 'options.isUnlisted': 1, 'options.isPublic': 1 }
 const privateSlate = slate => slate?.options?.isPrivate === true && !slate.options.isPublic && !slate.options.isUnlisted
 const grantLevels = ['EDIT', 'READ', 'COMMENT', 'NONE']
 
@@ -20,15 +21,12 @@ async function accessTo(shareId, userId) {
   if (!room || !user) return null
   const slate = await Slates.findOneAsync({ _id: room.slateId, shareId, userId: room.ownerId }, { fields: slateFields })
   if (!privateSlate(slate)) return null
+  // Who may see the room and who may move in it: the slate's own rule (common/slate-access.js), so a
+  // read-only archive (last term's class) takes no moves and a project's editors move as on the canvas.
+  if (!await canReadSlate(userId, slate)) return null
   const owner = slate.userId === userId
   const sameTeam = Boolean(slate.orgId && user.orgId === slate.orgId)
-  if (owner || user.isMasterUser || (sameTeam && await Permissions.findOneAsync({ userId, claimId: CONSTANTS.claims.admin._id }))) {
-    return { room, slate, owner, sameTeam, edit: true }
-  }
-  if (slate.orgId && !sameTeam) return null
-  const grant = await SlateAccess.findOneAsync({ slateId: slate._id, type: 'private', userId })
-  if (!grant || !['EDIT', 'READ', 'COMMENT'].includes(grant.slateAccessPermissionId)) return null
-  return { room, slate, owner: false, sameTeam, edit: grant.slateAccessPermissionId === 'EDIT' }
+  return { room, slate, owner, sameTeam, edit: await canEditSlate(userId, slate) }
 }
 
 Meteor.methods({

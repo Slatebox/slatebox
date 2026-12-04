@@ -1,5 +1,5 @@
 // The one answer to "may this person open this slate, and as what": the canvas's read
-// (slates.get, getSlatesForUser) and the collaboration relay's room token (collaborators.init)
+// (slates.open, getSlatesForUser) and the collaboration relay's room token (collaborators.init)
 // both ask here, so the relay never lets in anyone the canvas would turn away.
 //
 // key is what the address names: a slate's share id, its url name, or an invitation's access key

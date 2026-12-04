@@ -38,7 +38,7 @@ export default function AddToSlateDialog({ open, title, busy, onPick, onClose })
     if (!Meteor.userId()) { setSlates([]); return }
     let gone = false
     setSlates(null)
-    Meteor.callAsync(CONSTANTS.methods.slates.get, projectId ? { type: 'project', projectId, skip: 0, limit: 20 } : { type: 'mine', skip: 0, limit: 20 })
+    Meteor.callAsync(CONSTANTS.methods.slates.open, projectId ? { type: 'project', projectId, skip: 0, limit: 20 } : { type: 'mine', skip: 0, limit: 20 })
       .then(answer => { if (!gone) setSlates((answer?.slates ?? []).filter(slate => slate?.shareId)) }, () => { if (!gone) setSlates([]) })
     return () => { gone = true }
   }, [open, projectId])

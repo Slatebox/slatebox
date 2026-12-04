@@ -113,7 +113,7 @@ export default function DisplaySlates({
   const setGlobalMessage = useSetAtom(globalMessage)
   const [slates, setSlates] = React.useState([])
   const [loading, setLoading] = React.useState(false)
-  // The last reply from slates.get (null until the first one): the empty state waits for a reply saying none.
+  // The last reply from slates.open (null until the first one): the empty state waits for a reply saying none.
   const [answer, setAnswer] = React.useState(null)
   const [isSelectAllToggled, setSelectAllToggled] = React.useState(false)
   // A new key clears the filter field when the empty state's Clear the filter is used.
@@ -151,7 +151,7 @@ export default function DisplaySlates({
         slatePage = 1
       }
       Meteor.call(
-        CONSTANTS.methods.slates.get,
+        CONSTANTS.methods.slates.open,
         {
           skip: (slateFilter.slatePage - 1) * slateFilter.slateRecordsPerPage,
           limit: slateFilter.slateRecordsPerPage,

@@ -170,13 +170,16 @@ Meteor.startup(async () => {
 
 // The published presentation of a slate, which /present/<shareId> plays to anyone: the newest
 // published deck made by someone who may edit that slate. Also what an oEmbed of the /present
-// link embeds (server/oembed). slateDetails: the slate row (userId, orgId, shareId, options).
-export async function publishedDeckOf(slateDetails) {
+// link embeds (server/oembed), and what the API, MCP and exec read (actions/mount.js publishedPresentation).
+// slateDetails: the slate row (userId, orgId, shareId, options). withSteps (an export): only a deck with
+// at least one step counts.
+export async function publishedDeckOf(slateDetails, { withSteps = false } = {}) {
   if (!slateDetails?.userId || typeof slateDetails.shareId !== 'string') return null
   const published = await SlatePresentations.find({
     slateShareId: slateDetails.shareId,
     isPublished: true,
     ...deck,
+    ...(withSteps && { 'viewpoints.0': { $exists: true } }),
   }, { sort: { updated: -1, timestamp: -1 } }).fetchAsync()
   for (const row of published) {
     if (row.userId === slateDetails.userId || await canEditSlate(row.userId, slateDetails)) return row
@@ -193,7 +196,7 @@ function barColors(orgSettings) {
   }
 }
 
-method[CONSTANTS.methods.presentations.get] = async ({
+method[CONSTANTS.methods.presentations.forPlayer] = async ({
   slateShareId,
   asPublished,
   forPlayback = false,

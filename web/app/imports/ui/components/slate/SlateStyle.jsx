@@ -49,7 +49,7 @@ export async function revertSlateAndPresentations(slate, { call = (...args) => M
   await replaceSlateAsOwnStep(slate, back, 'style-revert')
   const slateShareId = slate?.shareId ?? slate?.options?.shareId
   if (!slateShareId) return back
-  const saved = await call(CONSTANTS.methods.presentations.get, { slateShareId, asPublished: false })
+  const saved = await call(CONSTANTS.methods.presentations.forPlayer, { slateShareId, asPublished: false })
   for (const row of saved?.presentations || []) {
     if (!playsWornStyle(row)) continue
     const revert = revertedPresentation(back, presentation, row.viewpoints)

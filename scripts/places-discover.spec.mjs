@@ -35,7 +35,7 @@ const shot = async (page, name) => {
 // A new slate is created on the server by the page's first save, a moment after its address shows: wait for it
 // (places.list answers "not found" for a slate that does not exist yet).
 const saved = (page, shareId) => expect.poll(async () => {
-  const got = await call(page, 'slates.get', { shareId })
+  const got = await call(page, 'slates.open', { shareId })
   return Boolean(got.ok && got.value?.slateBase)
 }, { timeout: 60000 }).toBe(true)
 

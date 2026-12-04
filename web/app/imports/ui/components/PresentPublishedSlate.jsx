@@ -37,7 +37,7 @@ function publishedLook(row) {
 }
 
 // load: where the deck comes from (default: the slate's published presentation); a library item's Play hands in its own.
-const publishedDeck = (slateShareId) => Meteor.callAsync(CONSTANTS.methods.presentations.get, { slateShareId, asPublished: true })
+const publishedDeck = (slateShareId) => Meteor.callAsync(CONSTANTS.methods.presentations.forPlayer, { slateShareId, asPublished: true })
 
 export default function PresentPublishedSlate({ slateShareId, surfaceId = 'presentMain', load = publishedDeck }) {
   const refMethods = useRef(null)

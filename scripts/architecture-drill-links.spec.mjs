@@ -56,7 +56,7 @@ async function newSlate(page) {
 
 async function stored(page, shareId) {
   return page.evaluate(async (id) => {
-    const found = await window.Package.meteor.Meteor.callAsync('slates.get', { shareId: id }).catch(() => null)
+    const found = await window.Package.meteor.Meteor.callAsync('slates.open', { shareId: id }).catch(() => null)
     return found?.slateBase?.nodes?.length ?? 0
   }, shareId)
 }

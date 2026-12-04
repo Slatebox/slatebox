@@ -38,7 +38,7 @@ try {
    const field=page.locator('.sb-inline-editor[contenteditable="true"]')
    await field.fill('Request owner approval')
    await field.press('Enter')
-   await expect.poll(()=>page.evaluate(async key=>(await Meteor.callAsync('slates.get',{shareId:key})).slateBase.nodes.find(n=>n.options.id==='step-5').options.text,key)).toBe('Request owner approval')
+   await expect.poll(()=>page.evaluate(async key=>(await Meteor.callAsync('slates.open',{shareId:key})).slateBase.nodes.find(n=>n.options.id==='step-5').options.text,key)).toBe('Request owner approval')
    await page.reload()
    await expect(note).toHaveAttribute('aria-label','Request owner approval')
    const camera = () => page.evaluate(() => {

@@ -47,7 +47,7 @@ test('a guest deletes three slates, then Delete all empties the trash after one 
     const ids = await page.evaluate(async (shareIds) => {
       const out = []
       for (const shareId of shareIds) {
-        const got = await window.Meteor.callAsync('slates.get', { shareId })
+        const got = await window.Meteor.callAsync('slates.open', { shareId })
         out.push(got?.slateBase?._id ?? got?.slateBase?.options?.id ?? null)
       }
       return out
@@ -86,7 +86,7 @@ test('a guest deletes three slates, then Delete all empties the trash after one 
     const after = await page.evaluate(async (shareIds) => {
       const list = await window.Meteor.callAsync('trash.list', {})
       const found = []
-      for (const shareId of shareIds) found.push(await window.Meteor.callAsync('slates.get', { shareId }).catch(() => null))
+      for (const shareId of shareIds) found.push(await window.Meteor.callAsync('slates.open', { shareId }).catch(() => null))
       const again = await window.Meteor.callAsync('trash.purgeAll', {})
       return { listed: list.slates.length, total: list.total, inTrash: found.filter(got => got?.inTrash).length, again }
     }, keys)

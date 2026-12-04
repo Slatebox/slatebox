@@ -115,7 +115,7 @@ async function labelClear(scope, name) {
 }
 /** The slate a canvas shows, read through the app's own method as the person on the page. */
 const slateOf = (page, shareId) => page.evaluate(async id => {
-  const s = (await window.Meteor.callAsync('slates.get', { shareId: id }))?.slateBase
+  const s = (await window.Meteor.callAsync('slates.open', { shareId: id }))?.slateBase
   return s && { userId: s.userId, isPrivate: Boolean(s.options?.isPrivate), libraryOrigin: s.libraryOrigin ?? null,
     boards: (s.creative?.model?.workshop ? 1 : 0) + Object.keys(s.boards ?? {}).length }
 }, shareId)

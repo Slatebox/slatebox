@@ -241,7 +241,7 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
     if (!authoring) return
     async function fetchPresentations() {
       const getPrezis = await Meteor.callAsync(
-        CONSTANTS.methods.presentations.get,
+        CONSTANTS.methods.presentations.forPlayer,
         {
           slateShareId: slate?.shareId,
           asPublished: false,
@@ -408,7 +408,7 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
         if (!authoring) {
           // The published deck, as the slate is now; otherwise, presenting to everyone, this
           // person's plan (the AI's), and for anyone else the local sequence.
-          const saved = await Meteor.callAsync(CONSTANTS.methods.presentations.get, {
+          const saved = await Meteor.callAsync(CONSTANTS.methods.presentations.forPlayer, {
             slateShareId: slate.shareId, asPublished: true, forPlayback: !live,
           }).catch(() => null)
           if (!isMounted) return

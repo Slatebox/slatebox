@@ -104,7 +104,7 @@ export async function slatePdfBytes(engine, { layout = 'fit', paper = 'letter', 
 }
 
 /**
- * The presentation's steps as the player frames them (presentations.get + playableDeck): each step's
+ * The presentation's steps as the player frames them (presentations.forPlayer + playableDeck): each step's
  * box, fill and the style's notes hidden on it, its kicker and caption, its speaker notes (your own
  * deck's: a published deck someone else made comes without them), and whether its pictures show the
  * captions (a deck that wears a style). Empty when the slate has no presentation.
@@ -113,10 +113,10 @@ export async function presentationSteps({ shareId, slateJSON, call }) {
   const { playableDeck } = await import('../presentations/presentationBake.mjs')
   // Your own latest deck, else the slate's published one: the deck the agents' export takes too.
   const plays = (p) => Array.isArray(p?.viewpoints) && p.viewpoints.length > 0
-  const own = await call('presentations.get', { slateShareId: shareId, asPublished: false })
+  const own = await call('presentations.forPlayer', { slateShareId: shareId, asPublished: false })
   let row = (own?.presentations || []).find(plays) || null
   if (!row) {
-    const published = await call('presentations.get', { slateShareId: shareId, asPublished: true })
+    const published = await call('presentations.forPlayer', { slateShareId: shareId, asPublished: true })
     row = plays(published?.presentation) ? published.presentation : null
   }
   if (!row) return []

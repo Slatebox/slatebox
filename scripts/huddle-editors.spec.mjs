@@ -85,7 +85,7 @@ test('Chromium and Firefox play remote huddle media and rejoin with the shared e
       await page.locator('#slateCanvas [data-node-id]').first().waitFor()
       const result = await page.evaluate(async shareId => {
         const constants = require('/imports/api/common/constants.js').default
-        const record = await Meteor.callAsync(constants.methods.slates.get, { shareId })
+        const record = await Meteor.callAsync(constants.methods.slates.open, { shareId })
         return {
           user: Meteor.userId(),
           edit: record.accessLevel === constants.slateAccessPermissions.edit.id,
@@ -141,7 +141,7 @@ test('Chromium and Firefox play remote huddle media and rejoin with the shared e
         .find(s => s.element.id === 'slateCanvas').nodes.one(id)?.options.text, nodeId)).toBe(callEdit)
     }
     await expect.poll(() => b.evaluate(async ({ shareId, id }) => {
-      const record = await Meteor.callAsync('slates.get', { shareId })
+      const record = await Meteor.callAsync('slates.open', { shareId })
       return record?.slateBase?.nodes?.find(node => node.options.id === id)?.options.text
     }, { shareId: target.pathname.split('/').pop(), id: nodeId })).toBe(callEdit)
     const lateContext = await browser.newContext({ storageState: first, viewport })

@@ -224,14 +224,14 @@ return slatebox.slates.applyOperations({ shareId: ${JSON.stringify(share)}, expe
       if(!teamDir) {
       const safe=await page.evaluate(async({owner,share,email})=>{
         const m=window.Meteor,u=m.user()
-        const b=await m.callAsync('slates.get',{type:'mine',skip:0,limit:5,filterString:'',private:false})
+        const b=await m.callAsync('slates.open',{type:'mine',skip:0,limit:5,filterString:'',private:false})
         return u._id===owner && !u.orgId && (u.isAnonymous || u.emails?.[0]?.address===email) &&
           b.counts.total===1 && b.slates[0]?.shareId===share && b.slates[0]?.userId===owner
       },{owner,share,email})
       assert(safe,'Refuse cleanup outside exact owned fixture')
       } else {
         assert.equal(await page.evaluate(()=>window.Meteor.userId()),team.id)
-        const owned=await page.evaluate(async share=>(await window.Meteor.callAsync('slates.get',{shareId:share})).slateBase,share)
+        const owned=await page.evaluate(async share=>(await window.Meteor.callAsync('slates.open',{shareId:share})).slateBase,share)
         assert(owned?.shareId===share && owned.userId===team.id && (!docId || owned._id===docId),'Refuse cleanup outside exact synthetic team slate')
         docId=owned._id
       }
@@ -241,7 +241,7 @@ return slatebox.slates.applyOperations({ shareId: ${JSON.stringify(share)}, expe
       }
       if(teamDir){
         await page.evaluate(id=>window.Meteor.callAsync('slates.remove',{slateIds:[id]}),docId)
-        const gone=await page.evaluate(async key=>!(await window.Meteor.callAsync('slates.get',{shareId:key}))?.slateBase,share)
+        const gone=await page.evaluate(async key=>!(await window.Meteor.callAsync('slates.open',{shareId:key}))?.slateBase,share)
         assert(gone)
         console.log('This run’s tokens revoked and exact private slate removed. Both pre-existing fixture accounts retained.')
       } else {

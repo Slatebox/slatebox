@@ -19,7 +19,7 @@ export function emptySlatesCopy({ type, signedIn, filter = '', privateOnly = fal
   }
 }
 
-// Which of the list's states to paint. `answer` is the last reply from slates.get: null before the
+// Which of the list's states to paint. `answer` is the last reply from slates.open: null before the
 // first one comes back, { ok: false } when the fetch failed, { ok: true, total } otherwise. The
 // empty state shows only once a reply said there are none, so it never flashes before the first fetch
 // and never tells someone with slates that they have none because a fetch failed.

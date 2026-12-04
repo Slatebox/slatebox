@@ -77,7 +77,7 @@ export function createProjectAccess({ projects, projectAccess, users, isTeamAdmi
     async roleFor(user, projectId, options = {}) {
       return roleIn(await driveOf(projectId), user, options)
     },
-    // The projects a list of this project's slates covers for this person (the slates.get project
+    // The projects a list of this project's slates covers for this person (the slates.open project
     // page), or [] when they have no role in it. A drive link's key (/p/<key>) gives its holder the
     // link's role, and so the drive's slates: a project role opens every slate in the drive on top
     // of the slate's own sharing (methods/slate-role.mjs resolveSlateRole).

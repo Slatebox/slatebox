@@ -88,7 +88,7 @@ export async function writeNote(page, text) {
 export async function savedNotes(page) {
   const key = new URL(page.url()).pathname.split('/')[2]
   return page.evaluate(async shareId => {
-    const record = await window.Meteor.callAsync('slates.get', { shareId })
+    const record = await window.Meteor.callAsync('slates.open', { shareId })
     return record.slateBase.nodes.map(node => node.options.text)
   }, key)
 }

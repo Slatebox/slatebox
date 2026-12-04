@@ -100,8 +100,8 @@ function publicPlan() {
   const subs = [...homeSubs, ...['slates.presentationState', 'votes.forSlate', 'ideas.forSlate', 'agentPresence.forSlate', 'agentSuggestions.forSlate'].map((name) => ({ name, params: [slate] })), { name: 'slateOperationRuns', params: [slate, { revision: 0 }] }, { name: 'me', params: [] }, { name: 'slateAccess', params: [{}] }, { name: 'messages', params: [{ types: ['system'] }] }]
   // shareableSlate is left out: for a visitor who is not signed in it never becomes ready (it returns null).
   if (slateId) subs.push({ name: 'comments', params: [{ slateId }] })
-  // read-only: slates.get reads the slate; madeWith.status and the help guides read settings.
-  return { subs, methods: [...homeMethods('/canvas'), { method: 'madeWith.status', params: [] }, { method: 'slates.get', params: [{ shareId: slate }] }] }
+  // read-only: slates.open reads the slate; madeWith.status and the help guides read settings.
+  return { subs, methods: [...homeMethods('/canvas'), { method: 'madeWith.status', params: [] }, { method: 'slates.open', params: [{ shareId: slate }] }] }
 }
 
 async function visit(kind, jar) {
@@ -158,7 +158,7 @@ async function main() {
     const probe = await new Promise((resolve) => {
       const ws = new WebSocket(`${base.replace(/^http/, 'ws')}/websocket`)
       ws.on('open', () => ws.send(JSON.stringify({ msg: 'connect', version: '1', support: ['1'] })))
-      ws.on('message', (raw) => { const m = JSON.parse(raw); if (m.msg === 'connected') ws.send(JSON.stringify({ msg: 'method', id: '1', method: 'slates.get', params: [{ shareId: slate }] })); if (m.msg === 'result') { ws.close(); resolve(m.result) } })
+      ws.on('message', (raw) => { const m = JSON.parse(raw); if (m.msg === 'connected') ws.send(JSON.stringify({ msg: 'method', id: '1', method: 'slates.open', params: [{ shareId: slate }] })); if (m.msg === 'result') { ws.close(); resolve(m.result) } })
       ws.on('error', () => resolve(null))
     })
     const row = Array.isArray(probe) ? probe[0] : probe

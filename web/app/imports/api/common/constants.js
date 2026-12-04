@@ -485,7 +485,7 @@ const CONSTANTS = {
       update: 'slates.update',
       generateShareId: 'slates.generateShareId',
       getEmbedCode: 'slates.getEmbedCode',
-      get: 'slates.get',
+      open: 'slates.open',
       scale: 'slates.scale',
       translate: 'slates.translate',
       remove: 'slates.remove',
@@ -623,7 +623,7 @@ const CONSTANTS = {
     },
     presentations: {
       analyze: 'presentations.analyze',
-      get: 'presentations.get',
+      forPlayer: 'presentations.forPlayer',
       publish: 'presentations.publish',
       unpublish: 'presentations.unpublish',
       update: 'presentations.update',
