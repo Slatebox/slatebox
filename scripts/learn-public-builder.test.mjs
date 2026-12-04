@@ -185,14 +185,19 @@ test('revise puts a pending version on the section; discard undoes it, keep take
   assert.equal(back.pending, undefined)
   assert.deepEqual(back.steps, before.steps)
   assert.equal(back.status, 'proposed')
-  // revise again and keep it: the course changes, the review is stale, the section keeps its closing check
+  // discarding a pending revision leaves the course as it was: nothing to review again
+  const reviews = () => w.ai.calls.filter((c) => c.function_call?.name === 'review_course').length
+  const reviewed = reviews()
+  // revise again and keep it: the course changes and is reviewed again at once; the section keeps its closing check
   await w.builder.revise(guest, { draftId: draft.draftId, sectionId: 's1', message: 'Shorter please' })
+  assert.equal(reviews(), reviewed, 'a pending revision is not reviewed: the course has not changed yet')
   const kept = await w.builder.keep(guest, { draftId: draft.draftId, sectionId: 's1' })
   const now1 = kept.sections.find((s) => s.sectionId === 's1')
   assert.equal(now1.title, 'The start of the race, retold')
   assert.equal(now1.status, 'kept')
   assert.equal(now1.questions, 3, 'the closing check stays')
-  assert.equal(kept.rubric.stale, true)
+  assert.equal(reviews(), reviewed + 1, 'keeping the revision reviews the changed course')
+  assert.equal(kept.rubric.stale, false)
   // discard the whole section, then bring it back
   const gone = await w.builder.discard(guest, { draftId: draft.draftId, sectionId: 's2' })
   assert.equal(gone.sections.find((s) => s.sectionId === 's2').status, 'discarded')
@@ -623,3 +628,176 @@ test('the title and badge name the agent writes always pass the badge rules publ
   assert.equal((await ready(kept)).badgeName, 'Race to the Moon', 'a short form the agent wrote stays')
 })
 
+
+// ---- the publish gate through its fixes: rescored on every change, held to the picked length ----------------------
+import { estimateMinutes, lengthBudget } from '../web/app/imports/api/common/learn/course-quality.mjs'
+import { fitToLength } from '../web/app/server/learn/public-builder.mjs'
+
+// A 10-minute draft one exhibit short (two, a 10-minute course needs three), inside its time, everything else passing
+const exhibit = (title, ids, when, extra = {}) => ({ kind: 'exhibit', title, when, artifactIds: ids, whatChanged: `${title} changed what people thought was possible.`, whyItMattered: `${title} pushed the race on.`, scene: 'data-cloud', alt: 'The moment', ...extra })
+const sputnikCheck = { questions: [q('When did Sputnik launch?', ['a4'], { choices: ['1957', '1961'], answer: '1957' }), q('Who launched it?', ['a4'], { choices: ['The Soviet Union', 'NASA'], answer: 'The Soviet Union' }), { type: 'truefalse', prompt: 'Sputnik carried people.', answer: false, citeIds: ['a4'] }] }
+const SHORT_DRAFT = {
+  title: 'The race to the Moon', summary: 'From Sputnik to Apollo 11.', badgeName: 'Race to the Moon',
+  overview: { steps: [
+    { kind: 'chapter', headline: 'Why the Moon?', body: 'Two countries raced to reach it.', scene: 'road-ahead' },
+    { kind: 'poll', prompt: 'What do you know already?', options: ['Not much', 'A lot'] },
+    { kind: 'confidence', prompt: 'How sure are you about the dates?' },
+  ] },
+  sections: [
+    { title: 'The start of the race', span: '1957', palette: 'deep', steps: [
+      { kind: 'chapter', headline: 'A beeping ball', body: 'Sputnik started it.', scene: 'science-lab' },
+      exhibit('Sputnik 1', ['a4'], '1957-10'),
+      { kind: 'predict', prompt: 'Who launched the first satellite?', choices: ['The Soviet Union', 'The United States'], answer: 'The Soviet Union', reveal: 'The Soviet Union, in 1957.', citeIds: ['a4'] },
+    ], check: sputnikCheck },
+    { title: 'Apollo', span: '1961 to 1969', palette: 'transformer', steps: [
+      { kind: 'chapter', headline: 'One giant leap', scene: 'growth-summit' },
+      exhibit('Apollo 11', ['a1', 'a3'], '1969-07-20'),
+      { kind: 'check', question: q('When did Apollo 11 land?', ['a1']) },
+    ], check: { questions: [q('Year of the landing?'), q('Which rocket?', ['a3'], { choices: ['Saturn V', 'Sputnik'], answer: 'Saturn V' }), q('How many walked on the Moon?', ['a2'], { choices: ['Six', 'Twelve'], answer: 'Twelve' })] } },
+  ],
+  finale: { headline: 'You now know the race', body: 'From a beeping ball to footprints on the Moon.' },
+}
+// the stand-in review reads the course it is shown: thin on sources with two exhibits, shallow until a section goes
+// in depth (2.8 to start, as the TEST run saw), so a score that never moved would show here
+const reviewOf = (options) => {
+  const shown = promptTextOf(options)
+  const exhibits = (shown.match(/kind\W+exhibit/g) || []).length
+  const deep = /in depth/i.test(shown)
+  const scores = deep ? { accuracy: 4, clarity: 4, depth: 4, engagement: 4, sources: 4 } : { accuracy: 3, clarity: 3, depth: 2, engagement: 3, sources: exhibits >= 3 ? 4 : 3 }
+  return { scores, findings: deep ? [] : [{ sectionId: 's1', text: 'Go deeper on why Sputnik mattered.' }] }
+}
+// the stand-in reviser grows the section whatever it is asked (as the TEST run's agent did): a fix for exhibits adds
+// an exhibit with a reflection, a video and three more questions; a fix for depth adds chapters, a reading and a reflection
+const reviseOf = (options) => {
+  const asked = promptTextOf(options)
+  const base = [{ kind: 'chapter', headline: 'A beeping ball', body: 'Sputnik started it.', scene: 'science-lab' }, exhibit('Sputnik 1', ['a4'], '1957-10')]
+  const predict = { kind: 'predict', prompt: 'Who launched the first satellite?', choices: ['The Soviet Union', 'The United States'], answer: 'The Soviet Union', reveal: 'The Soviet Union, in 1957.', citeIds: ['a4'] }
+  if (/depth/i.test(asked)) {
+    return { title: 'The start of the race, in depth', steps: [
+      { kind: 'chapter', headline: 'A beeping ball, in depth', body: 'Why Sputnik frightened a nation, in depth.', scene: 'science-lab' },
+      exhibit('Sputnik 1', ['a4'], '1957-10', { whyItMattered: 'In depth: it made space a race of nations.' }),
+      exhibit('The Apollo program', ['a2'], '1961'),
+      { kind: 'chapter', headline: 'The shock', body: 'Schools changed their science lessons.' },
+      { kind: 'chapter', headline: 'The answer', body: 'A new agency, NASA.' },
+      predict,
+      { kind: 'reflect', prompt: 'What would you have bet on in 1957?' },
+      { kind: 'artifact', artifactId: 'a2', summary: 'The whole program in one page.' },
+    ], check: sputnikCheck }
+  }
+  return { title: 'The start of the race', steps: [
+    ...base, exhibit('The Apollo program', ['a2'], '1961'),
+    { kind: 'reflect', prompt: 'What would you have bet on in 1957?' },
+    { kind: 'video', videoId: 'v1', caption: 'The landing in four minutes.' },
+    predict,
+  ], check: { questions: [...sputnikCheck.questions, q('What did Sputnik start?', ['a4'], { choices: ['The space race', 'The internet'], answer: 'The space race' }), q('Sputnik was launched in?', ['a4'], { choices: ['1957', '1969'], answer: '1957' }), q('Which country answered with Apollo?', ['a2'], { choices: ['The United States', 'France'], answer: 'The United States' })] } }
+}
+const itemOf = (row, id) => row.quality.items.find((i) => i.id === id)
+
+test('a draft failing exhibits and quality reaches a passing checklist through its fixes: rescored on every change, held to its length', async () => {
+  const w = world({ draft: SHORT_DRAFT, review: reviewOf, revise: reviseOf, tiers: { ann: 'member' } })
+  const ann = { kind: 'person', userId: 'ann' }
+  const started = await w.builder.start(ann, { topic: 'The race to the Moon' })
+  const draft = await w.builder.answer(ann, { draftId: started.draftId, audience: 'new', minutes: 10 })
+  const budget = lengthBudget(10)
+  const reviews = () => w.ai.calls.filter((c) => c.function_call?.name === 'review_course').length
+  const minutesOf = (row) => Number(/About ([\d.]+) minutes/.exec(itemOf(row, 'time').detail)[1])
+  assert.equal(draft.quality.ok, false)
+  assert.equal(itemOf(draft, 'exhibits').pass, false)
+  assert.equal(itemOf(draft, 'rubric').pass, false)
+  assert.match(itemOf(draft, 'rubric').detail, /Average 2\.8/)
+  assert.equal(itemOf(draft, 'time').pass, true)
+  assert.deepEqual(draft.quality.items.filter((i) => !i.pass && i.severity === 'error').map((i) => i.id).sort(), ['exhibits', 'rubric'])
+
+  // 1. Fix this on exhibits: the reviser adds an exhibit and runs the course past 13 minutes; the revision comes back
+  // trimmed to the length (its extra questions, reflection and video go first), the new exhibit kept
+  const fixExhibits = itemOf(draft, 'exhibits').fix
+  assert.match(fixExhibits.message, /within 13 minutes/)
+  const pending = await w.builder.revise(ann, { draftId: draft.draftId, sectionId: fixExhibits.sectionId, message: fixExhibits.message })
+  assert.equal(reviews(), 1, 'a pending revision is not reviewed: the course has not changed yet')
+  const waiting = pending.sections.find((s) => s.sectionId === fixExhibits.sectionId).pending
+  assert.equal(waiting.steps.filter((s) => s.kind === 'exhibit').length, 2, 'the added exhibit stays')
+  assert.ok(!waiting.steps.some((s) => s.kind === 'reflect' || s.kind === 'video'), 'the cheapest steps went to fit the length')
+  const kept1 = await w.builder.keep(ann, { draftId: draft.draftId, sectionId: fixExhibits.sectionId })
+  assert.equal(reviews(), 2, 'keeping the fix reviewed the changed course')
+  assert.equal(kept1.rubric.stale, false)
+  assert.equal(itemOf(kept1, 'exhibits').pass, true)
+  assert.equal(itemOf(kept1, 'time').pass, true, itemOf(kept1, 'time').detail)
+  assert.ok(minutesOf(kept1) <= budget.most)
+  assert.match(itemOf(kept1, 'rubric').detail, /Average 3\.0/, 'the checklist shows the new score, not the draft\'s 2.8')
+  assert.equal(itemOf(kept1, 'rubric').pass, false)
+
+  // 2. Fix this on quality: the reviser deepens the section and grows it again; trimmed back inside the length, then
+  // reviewed again on keep, and the checklist passes
+  const fixQuality = itemOf(kept1, 'rubric').fix
+  assert.equal(fixQuality.sectionId, 's1', 'the section the review named')
+  assert.match(fixQuality.message, /Revise for depth/)
+  assert.match(fixQuality.message, /within 13 minutes/)
+  await w.builder.revise(ann, { draftId: draft.draftId, sectionId: fixQuality.sectionId, message: fixQuality.message })
+  const kept2 = await w.builder.keep(ann, { draftId: draft.draftId, sectionId: fixQuality.sectionId })
+  assert.equal(reviews(), 3)
+  assert.match(itemOf(kept2, 'rubric').detail, /Average 4\.0/)
+  assert.ok(minutesOf(kept2) <= budget.most, `${minutesOf(kept2)} minutes`)
+  assert.equal(kept2.quality.ok, true, JSON.stringify(kept2.quality.items.filter((i) => !i.pass)))
+  // and the course publish reads is that one: its gate passes with no review left to run
+  const out = await w.builder.forPublish(ann, { draftId: draft.draftId, review: true })
+  assert.equal(reviews(), 3, 'publish found the review current')
+  assert.equal(out.final.problems.length, 0)
+})
+
+test('the time item\'s Fix this shortens the course, even when the agent hands the section back as long as it was', async () => {
+  // the fixture's draft runs past 13 minutes as a 10-minute course; the reviser returns its longest section unchanged
+  const longest = DRAFT.sections[1]
+  const w = world({ revise: () => ({ title: longest.title, steps: structuredClone(longest.steps), check: structuredClone(longest.check) }), tiers: { ann: 'member' } })
+  const ann = { kind: 'person', userId: 'ann' }
+  const started = await w.builder.start(ann, { topic: 'The race to the Moon' })
+  const draft = await w.builder.answer(ann, { draftId: started.draftId, audience: 'new', minutes: 10 })
+  const time = itemOf(draft, 'time')
+  assert.equal(time.pass, false)
+  const before = Number(/About ([\d.]+)/.exec(time.detail)[1])
+  assert.ok(before > lengthBudget(10).most)
+  assert.equal(time.fix.sectionId, 's2', 'the section that takes longest')
+  assert.match(time.fix.message, /^Shorten this section/)
+  await w.builder.revise(ann, { draftId: draft.draftId, sectionId: time.fix.sectionId, message: time.fix.message })
+  const kept = await w.builder.keep(ann, { draftId: draft.draftId, sectionId: time.fix.sectionId })
+  const after = itemOf(kept, 'time')
+  assert.ok(Number(/About ([\d.]+)/.exec(after.detail)[1]) < before, after.detail)
+  assert.equal(after.pass, true, after.detail)
+})
+
+test('fitToLength trims only what the length can spare, and leaves a course inside its length alone', () => {
+  const steps = (kinds) => kinds.map((kind, i) => ({ id: `s1-${i + 1}`, kind, era: 's1', ...(kind === 'eraCheck' && { questions: [1, 2, 3, 4, 5].map((n) => ({ prompt: `q${n}` })) }) }))
+  const parts = [
+    { sectionId: 'overview', kind: 'overview', steps: [{ id: 'overview-1', kind: 'chapter' }, { id: 'overview-2', kind: 'poll' }, { id: 'overview-3', kind: 'confidence' }] },
+    { sectionId: 's1', kind: 'section', steps: steps(['chapter', 'exhibit', 'exhibit', 'exhibit', 'video', 'video', 'reflect', 'reflect', 'poll', 'poll', 'check', 'check', 'eraCheck']) },
+    { sectionId: 'finale', kind: 'finale', steps: [{ id: 'finale', kind: 'finale' }] },
+  ]
+  const fit = fitToLength(parts, { minutes: 10 })
+  assert.ok(fit.fits && fit.minutes <= 13, JSON.stringify(fit))
+  const s1 = fit.parts.find((p) => p.sectionId === 's1').steps
+  assert.equal(s1.filter((s) => s.kind === 'exhibit').length, 3, 'exhibits the length needs stay')
+  assert.equal(s1.find((s) => s.kind === 'eraCheck').questions.length, 3, 'questions past three went first')
+  // questions past three, then both reflections, then one video was enough: polls and quiz questions untouched
+  assert.deepEqual(fit.removed.map((r) => r.kind), ['question', 'question', 'reflect', 'reflect', 'video'])
+  assert.equal(s1.filter((s) => s.kind === 'poll' || s.kind === 'check').length, 4)
+  assert.ok(fit.parts.find((p) => p.sectionId === 'overview').steps.length === 3, 'only the named parts lose steps')
+  // never below the steps the length needs, even when that leaves it long
+  const thin = fitToLength(parts.map((p) => (p.sectionId === 's1' ? { ...p, steps: p.steps.slice(0, 8).concat(p.steps.slice(-1)) } : p)), { minutes: 10 })
+  assert.ok(thin.parts.flatMap((p) => p.steps).length >= lengthBudget(10).steps)
+  assert.equal(thin.fits, false)
+  const inside = fitToLength(fit.parts, { minutes: 10 })
+  assert.deepEqual(inside.removed, [])
+  assert.equal(estimateMinutes({ steps: inside.parts.flatMap((p) => p.steps) }), inside.minutes)
+})
+
+test('"Just build it" keeps the audience and the length already picked', async () => {
+  const w = world({ tiers: { ann: 'member' } })
+  const ann = { kind: 'person', userId: 'ann' }
+  const started = await w.builder.start(ann, { topic: 'The race to the Moon' })
+  const out = await w.builder.answer(ann, { draftId: started.draftId, skip: true, audience: 'some', minutes: 10, angle: 'ignored when skipping' })
+  assert.deepEqual(out.interview, { audience: 'some', minutes: 10, angle: '', skipped: true })
+  assert.equal(w.ai.calls.find((c) => c.search).search.maxUses, SEARCH_USES[10])
+  assert.match(promptTextOf(w.ai.calls.find((c) => c.function_call?.name === 'draft_course_script')), /10/)
+  // nothing picked: new to it, 15 minutes as before
+  const again = await ready(world())
+  assert.deepEqual(again.interview, { audience: 'new', minutes: 15, angle: '', skipped: true })
+})

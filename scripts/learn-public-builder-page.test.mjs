@@ -137,7 +137,10 @@ test('the draft carries the quality checklist; each failing item that the builde
   assert.equal(out.quality.ok, false)
   const failing = Object.fromEntries(out.quality.items.filter((i) => !i.pass).map((i) => [i.id, i]))
   assert.ok(failing.exhibits && failing.steps && failing.sections, Object.keys(failing).join())
-  assert.deepEqual(failing.exhibits.fix, { action: 'revise', sectionId: failing.exhibits.fix.sectionId, message: failing.exhibits.fixHint })
+  assert.equal(failing.exhibits.fix.action, 'revise')
+  // the item's hint, and the length the fix must stay within (an added exhibit swaps for something, never only adds)
+  assert.ok(failing.exhibits.fix.message.startsWith(failing.exhibits.fixHint), failing.exhibits.fix.message)
+  assert.match(failing.exhibits.fix.message, /within 19\.5 minutes/)
   assert.ok(['s1', 's2'].includes(failing.exhibits.fix.sectionId))
   assert.equal(failing.sections.fix, undefined, 'nothing in the builder adds a section: no dead Fix this')
   for (const item of out.quality.items.filter((i) => i.fix)) {

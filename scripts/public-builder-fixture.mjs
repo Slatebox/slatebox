@@ -75,14 +75,17 @@ export const DRAFT = {
   finale: { headline: 'You now know the race', body: 'From a beeping ball to footprints on the Moon.' },
 }
 
-export function model({ scope = { verdict: 'ok', sensitive: [] }, draft = DRAFT, revise = null, cost = 50_000 } = {}) {
+// review and revise may be answers or functions of the request (a stand-in that reads the course it is shown)
+export function model({ scope = { verdict: 'ok', sensitive: [] }, draft = DRAFT, revise = null, review = null, cost = 50_000 } = {}) {
   const calls = []
   const state = { action: null }
   const answerFor = (options) => {
     const name = options.function_call?.name
     if (name === 'classify_course_topic') return scope
     if (name === 'draft_course_script') return draft
+    if (name === 'review_course' && review) return typeof review === 'function' ? review(options) : review
     if (name === 'review_course') return { scores: { accuracy: 4, clarity: 4, depth: 3, engagement: 4, sources: 4 }, findings: [{ sectionId: 's1', text: 'Add a date to the chapter.' }, { sectionId: 'nope', text: 'General note.' }] }
+    if (name === 'revise_course_section' && typeof revise === 'function') return revise(options)
     if (name === 'revise_course_section') return revise || { title: 'The start of the race, retold', steps: [{ kind: 'chapter', headline: 'A beeping ball, retold', scene: 'science-lab' }, { kind: 'exhibit', title: 'Sputnik 1', when: '1957-10', artifactIds: ['a4'], whatChanged: 'A satellite.', whyItMattered: 'The race began.' }] }
     throw new Error('unexpected call ' + name)
   }
@@ -173,10 +176,10 @@ export function capsService({ caps, tierOf, state, now }) {
   return service
 }
 
-export function world({ caps = resolvePublicCourseCaps(), scope, draft, revise, cost, tiers = {}, drafts: draftStore = null, builderDeps = {} } = {}) {
+export function world({ caps = resolvePublicCourseCaps(), scope, draft, revise, review, cost, tiers = {}, drafts: draftStore = null, builderDeps = {} } = {}) {
   const clock = { at: NOW }
   const now = () => clock.at
-  const ai = model({ scope, draft, revise, cost })
+  const ai = model({ scope, draft, revise, review, cost })
   const drafts = draftStore || memoryMongo()
   const service = capsService({ caps, tierOf: (userId) => tiers[userId] || 'guest', state: ai.state, now })
   let n = 0

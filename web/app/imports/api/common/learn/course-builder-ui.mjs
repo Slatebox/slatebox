@@ -141,6 +141,14 @@ export function answerInput(draftId, { audience = null, minutes = null, angle = 
   return { draftId, ...(audience && { audience }), ...(minutes && { minutes }), ...(words && { angle: words }) }
 }
 
+/**
+ * "Just build it" as courses.build.answer reads it: skip, with the audience and the length the person already picked
+ * (a chip clicked before the button), so skipping never drops a choice they made; no angle.
+ */
+export function skipInput(draftId, { audience = null, minutes = null } = {}) {
+  return { draftId, skip: true, ...(audience && { audience }), ...(minutes && { minutes }) }
+}
+
 /** The publish dialog's choices, checked before anything is sent. → { ok, input, errors: { field: message } } */
 export function publishInput({ draftId, authorName = '', topic = '', tags = '', unlisted = false, guest = false }) {
   const errors = {}

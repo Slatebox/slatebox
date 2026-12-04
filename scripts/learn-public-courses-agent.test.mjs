@@ -65,8 +65,9 @@ test('an agent builds, checks, previews and publishes a whole public course over
   const checked = await call(agent, 'check_course_build', { draftId, authorName: 'Ada Lovelace', topic: 'history' })
   assert.equal(checked.ready, true, JSON.stringify(checked.items.filter((item) => !item.pass)))
   assert.ok(checked.items.length > 10)
-  // the review scored the agent's draft; the course changed since (a kept revision, the person's own components)
-  assert.equal(checked.items.find((item) => item.id === 'rubric_current')?.severity, 'warn', 'check says publish reviews it again')
+  // the course changed since the draft's review (a kept revision, the person's own components): each change was
+  // reviewed again when it was kept, so the check reads a current review and publish has none to redo
+  assert.equal(checked.items.find((item) => item.id === 'rubric_current'), undefined, 'the review has seen every kept change')
   const reviews = () => built.ai.calls.filter((c) => c.function_call?.name === 'review_course').length
   const reviewedBefore = reviews()
 
@@ -87,7 +88,7 @@ test('an agent builds, checks, previews and publishes a whole public course over
   assert.equal(held.status, 'confirmation_required', JSON.stringify(held))
   const published = await call(agent, 'publish_public_course', { ...args, confirm: held.confirmation.id, idempotencyKey: held.idempotencyKey })
   assert.equal(published.status, 'published', JSON.stringify(published))
-  assert.equal(reviews(), reviewedBefore + 1, 'publish reviewed the changed course again before the gate read its scores')
+  assert.equal(reviews(), reviewedBefore, 'every change was reviewed when kept: publish reads a current review')
   assert.equal((await built.drafts.findOne({ _id: draftId })).rubric.stale, false)
   assert.match(published.url, /^https:\/\/app\.slatebox\.test\/library\//)
   assert.deepEqual([published.course.topic, published.course.visibility, published.course.indexable], ['history', 'public', false])
@@ -179,7 +180,7 @@ test('components: only the native kinds, never the finale or a closing check; a 
   assert.equal(built.service.counters.rows.get(`course-public-build:build:${id}`)?.revisions ?? 0, 0, 'components use no revision')
 })
 
-test('a changed course is reviewed again before publish; when that review cannot run, nothing is published', async (t) => {
+test('a changed course is reviewed again when kept; when that review cannot run, publish reviews it first and nothing is published until it does', async (t) => {
   const { built } = await courseAgentWorld(t)
   const p = { kind: 'agent', userId: 'owner' }
   const started = await built.builder.start(p, { topic: 'The race to the Moon' })
@@ -189,21 +190,26 @@ test('a changed course is reviewed again before publish; when that review cannot
   const first = reviews()
   await built.builder.forPublish(p, { draftId: started.draftId, review: true })
   assert.equal(reviews(), first)
-  // the person's own quiz question: the review is stale; check (review: false) never calls the agent
+  // the person's own quiz question, kept: the changed course is reviewed again at once
   await built.builder.component(p, { draftId: started.draftId, sectionId: 's1', action: 'add', component: { kind: 'check', citeIds: ['a1'], question: { type: 'single', prompt: 'When was the landing?', choices: ['1957', '1969'], answer: '1969', explain: 'It was 1969.' } } })
   await built.builder.keep(p, { draftId: started.draftId, sectionId: 's1' })
-  assert.equal((await built.drafts.findOne({ _id: started.draftId })).rubric.stale, true)
-  await built.builder.forPublish(p, { draftId: started.draftId })
-  assert.equal(reviews(), first)
-  // a review that answers no scores leaves it stale: refused, never published on the old scores
+  assert.equal(reviews(), first + 1)
+  assert.equal((await built.drafts.findOne({ _id: started.draftId })).rubric.stale, false)
+  // a review that answers no scores (on keeping the next change) leaves it stale: check (review: false) never calls
+  // the agent, and publish reviews it again; refused while the review can't answer, never published on old scores
   const request = built.ai.request
   built.ai.request = async (options, principal) => (options.function_call?.name === 'review_course'
     ? { json: { content: [{ type: 'tool_use', name: 'review_course', input: { findings: [] } }] } }
     : request(options, principal))
+  await built.builder.component(p, { draftId: started.draftId, sectionId: 's1', action: 'add', component: { kind: 'poll', prompt: 'Would you have flown?', options: ['Yes', 'No'] } })
+  await built.builder.keep(p, { draftId: started.draftId, sectionId: 's1' })
+  assert.equal((await built.drafts.findOne({ _id: started.draftId })).rubric.stale, true)
+  const before = reviews()
+  await built.builder.forPublish(p, { draftId: started.draftId })
+  assert.equal(reviews(), before)
   await assert.rejects(built.builder.forPublish(p, { draftId: started.draftId, review: true }), { code: 'agent_unavailable' })
   built.ai.request = request
   await built.builder.forPublish(p, { draftId: started.draftId, review: true })
-  assert.equal(reviews(), first + 1)
   assert.equal((await built.drafts.findOne({ _id: started.draftId })).rubric.stale, false)
 })
 

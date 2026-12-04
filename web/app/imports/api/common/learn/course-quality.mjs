@@ -133,6 +133,19 @@ export function estimateMinutes(script, { eraCheckQuestions = {} } = {}) {
   }
   return Math.round((seconds / 60) * 10) / 10
 }
+/**
+ * What a course of a length must fit (the 'time' item and the length minimums): the most and least minutes the time
+ * check allows, and the least steps, exhibits, sections, polls and section-check questions it holds. A fix keeps the
+ * course inside this. → { minutes, most, least, steps, exhibits, sections, engagement, eraCheckQuestions } | null
+ */
+export function lengthBudget(minutes) {
+  if (!COURSE_LENGTHS.includes(minutes)) return null
+  const slack = minutes * QUALITY_LIMITS.timeTolerance
+  return {
+    minutes, most: Math.round((minutes + slack) * 10) / 10, least: Math.round((minutes - slack) * 10) / 10,
+    ...LENGTH_MINIMUMS[minutes], engagement: QUALITY_LIMITS.engagementSteps, eraCheckQuestions: QUALITY_LIMITS.eraCheckQuestions,
+  }
+}
 const questionsOf = (step, counts) => {
   const fromMap = counts?.[step.pathStepId]
   if (Number.isInteger(fromMap)) return fromMap

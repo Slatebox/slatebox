@@ -340,3 +340,17 @@ test('the route, noindex, the guest on first send, and the preview is learn mode
   const taking = read('web/app/imports/ui/components/learn/useComponentTaking.js')
   assert.match(taking, /fromRef\.current\.respond \? fromRef\.current\.respond\(input\)/)
 })
+
+test('useCourseBuild: "Just build it" sends the audience and the length already picked', async () => {
+  const calls = []
+  const draft = { draftId: 'b1', stage: 'interview', topic: 'The race to the Moon', chips: { audience: [], minutes: [] }, sections: [] }
+  const answers = { 'courses.build.start': draft, 'courses.build.answer': { ...draft, stage: 'failed', failure: { code: 'few_sources' } } }
+  let api = null
+  function Probe() { api = useCourseBuild({ call: async (m, i) => { calls.push([m, i]); return structuredClone(answers[m]) }, initialTopic: 'The race to the Moon', reducedMotion: true }); return null }
+  await render(h(Probe))
+  await act(async () => { await api.send() })
+  await act(async () => { api.pick('audience', 'new'); api.pick('minutes', 10) })
+  await act(async () => { await api.skip() })
+  assert.deepEqual(calls.find(([m]) => m === 'courses.build.answer'), ['courses.build.answer', { draftId: 'b1', skip: true, audience: 'new', minutes: 10 }])
+  assert.deepEqual(ui.skipInput('b1', {}), { draftId: 'b1', skip: true })
+})

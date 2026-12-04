@@ -63,7 +63,7 @@ import {
   ARTIFACT_TYPES, ERA_PALETTES, QUESTION_TYPES, SCRIPT_LIMITS, SCRIPT_VERSION, BODY_CONTRAST, DISPLAY_CONTRAST,
   artifactUrls, cleanScript, contrastRatio, splitScript, urlKey, validateScript, wordCount,
 } from '../../imports/api/common/learn/course-script.mjs'
-import { RUBRIC_KEYS, courseQuality, courseText } from '../../imports/api/common/learn/course-quality.mjs'
+import { ENGAGEMENT_KINDS, RUBRIC_KEYS, courseQuality, courseText, estimateMinutes, lengthBudget } from '../../imports/api/common/learn/course-quality.mjs'
 import { compileCourse, forClient } from '../../imports/api/common/learn/course-compile.mjs'
 import { SCENES } from '../../imports/api/common/infographics/kit/scenes.mjs'
 import { componentsOf, gradeComponent, readComponentAnswer, releaseFor } from './component-answers.mjs'
@@ -759,6 +759,73 @@ export function slatesSummary(result) {
 
 const previewId = (draftId) => `draft-${String(draftId).toLowerCase()}`
 
+// ---- the length budget: a change keeps the course inside the length the author picked ------------------------------
+
+/**
+ * What goes first when a course runs past its length, cheapest loss first: a section check's questions past the least
+ * it needs, then reflections, videos, side readings, chapters after a part's first, polls and predictions past the
+ * least the course needs, quiz questions, and last an exhibit past the least the course needs.
+ */
+const CUT_ORDER = Object.freeze(['questions', 'reflect', 'video', 'artifact', 'chapter', 'confidence', 'poll', 'predict', 'check', 'exhibit'])
+
+/**
+ * The course's parts with the named parts trimmed until the whole course fits its length's most minutes
+ * (course-quality.mjs lengthBudget: the 'time' item's upper bound), never below what the length needs: its least
+ * steps, exhibits (and an exhibit in every section that has one), polls/predictions and section-check questions.
+ * A course already inside its length comes back as it was. Pure.
+ *   parts    [{ sectionId, kind, steps, ... }] as scriptFrom reads them (a discarded part left out)
+ *   trim     the sectionIds that may lose steps (default: every section)
+ * → { parts, removed: [{ sectionId, stepId, kind }], minutes, most, fits }
+ */
+export function fitToLength(parts, { minutes, trim = null } = {}) {
+  const budget = lengthBudget(minutes)
+  const out = list(parts).map((p) => ({ ...p, steps: structuredClone(list(p.steps)) }))
+  const all = () => out.flatMap((p) => p.steps)
+  const estimate = () => estimateMinutes({ steps: all() })
+  if (!budget) return { parts: out, removed: [], minutes: estimate(), most: null, fits: true }
+  const removed = []
+  const may = (p) => (trim ? trim.includes(p.sectionId) : p.kind === 'section') && p.kind !== 'finale'
+  const count = (kinds) => all().filter((s) => kinds.includes(s.kind)).length
+  const partSeconds = (p) => estimateMinutes({ steps: p.steps })
+  // one cut, or null when nothing more can go without breaking what the length needs
+  const nextCut = () => {
+    const targets = out.filter(may).sort((a, b) => partSeconds(b) - partSeconds(a))
+    for (const rule of CUT_ORDER) {
+      for (const part of targets) {
+        const teaching = part.steps.filter((s) => s.kind !== 'eraCheck' && s.id !== 'overview-disclaimer')
+        for (let i = part.steps.length - 1; i >= 0; i -= 1) {
+          const step = part.steps[i]
+          if (rule === 'questions') {
+            if (step.kind === 'eraCheck' && list(step.questions).length > budget.eraCheckQuestions) return { part, i, question: true }
+            continue
+          }
+          if (step.kind !== rule || step.id === 'overview-disclaimer') continue
+          if (all().length - 1 < budget.steps || teaching.length <= 1) continue
+          if (rule === 'chapter' && part.steps.findIndex((s) => s.kind === 'chapter' && s.id !== 'overview-disclaimer') === i) continue
+          if (ENGAGEMENT_KINDS.includes(rule) && count(ENGAGEMENT_KINDS) - 1 < budget.engagement) continue
+          if (rule === 'exhibit' && (count(['exhibit']) - 1 < budget.exhibits || part.steps.filter((s) => s.kind === 'exhibit').length <= 1)) continue
+          return { part, i }
+        }
+      }
+    }
+    return null
+  }
+  while (estimate() > budget.most) {
+    const cut = nextCut()
+    if (!cut) break
+    const step = cut.part.steps[cut.i]
+    if (cut.question) {
+      step.questions = step.questions.slice(0, -1)
+      removed.push({ sectionId: cut.part.sectionId, stepId: step.id, kind: 'question' })
+    } else {
+      cut.part.steps.splice(cut.i, 1)
+      removed.push({ sectionId: cut.part.sectionId, stepId: step.id, kind: step.kind })
+    }
+  }
+  const now = estimate()
+  return { parts: out, removed, minutes: now, most: budget.most, fits: now <= budget.most }
+}
+
 // ---- what publish reads (u07 + u11), the checklist (u07), the preview's answers (u07) ----------------------------
 
 /** The audience chip as the library's course level. */
@@ -848,19 +915,29 @@ export function readinessOf(final, sections, { now = Date.now() } = {}) {
   const count = (section, kind) => list(section.steps).filter((st) => !kind || st.kind === kind).length
   const by = (pick) => [...bodies].sort(pick)[0]?.sectionId || null
   const fewestExhibits = () => by((a, b) => count(a, 'exhibit') - count(b, 'exhibit'))
-  const longest = () => by((a, b) => count(b) - count(a))
   const shortest = () => by((a, b) => count(a) - count(b))
+  // the longest section by the time it takes (a video or an exhibit weighs more than a poll), not by its step count
+  const longest = () => by((a, b) => estimateMinutes({ steps: list(b.steps) }) - estimateMinutes({ steps: list(a.steps) }))
   const named = (item) => sectionNamed(item.detail, kept)
-  const revise = (sectionId, item) => (sectionId && kept.some((s) => s.sectionId === sectionId) ? { action: 'revise', sectionId, message: words(item.fixHint || item.label, PUBLIC_BUILD_LIMITS.revise) } : null)
+  // every fix says the length it must stay within: an added exhibit or a deeper section swaps for something, never
+  // only adds (the server holds a revision to the length too: fitToLength)
+  const budget = lengthBudget(final.minutes)
+  const estimate = result.estimateMinutes
+  const room = budget ? ` Keep the whole course within ${budget.most} minutes (it is about ${estimate} now): swap out a chapter, reflection or video for it rather than only adding.` : ''
+  const revise = (sectionId, item, message = (item.fixHint || item.label) + room) => (sectionId && kept.some((s) => s.sectionId === sectionId) ? { action: 'revise', sectionId, message: words(message, PUBLIC_BUILD_LIMITS.revise) } : null)
+  const timeFix = (item) => {
+    if (!budget || estimate <= budget.most) return revise(shortest(), item, `${item.fixHint || item.label} Bring the whole course to about ${budget?.minutes ?? ''} minutes (it is about ${estimate} now) with an exhibit or a question.`)
+    return revise(longest(), item, `Shorten this section so the whole course takes at most ${budget.most} minutes (it is about ${estimate} now, ${Math.round((estimate - budget.most) * 10) / 10} over): drop reflections, videos and extra chapters, and keep its exhibits and its knowledge check.`)
+  }
   const fixFor = (item) => {
     switch (item.id) {
-      case 'schema': case 'contrast': case 'exhibit_sources': case 'cites': case 'links': return revise(named(item), item)
+      case 'schema': case 'contrast': case 'exhibit_sources': case 'cites': case 'links': return revise(named(item), item, item.fixHint || item.label)
       case 'steps': return revise(shortest(), item)
       case 'exhibits': return revise(fewestExhibits(), item)
-      case 'era_checks': return revise(named(item) || fewestExhibits(), item)
+      case 'era_checks': return revise(named(item) || fewestExhibits(), item, item.fixHint || item.label)
       case 'engagement': return revise(bodies[0]?.sectionId, item)
-      case 'time': return revise(/trim/i.test(item.fixHint || '') ? longest() : shortest(), item)
-      case 'rubric': return revise(kept.find((s) => list(s.advice).length)?.sectionId || bodies[0]?.sectionId, item)
+      case 'time': return timeFix(item)
+      case 'rubric': return revise(kept.find((s) => list(s.advice).length)?.sectionId || bodies[0]?.sectionId, item, `${item.fixHint || item.label} Deepen the steps already here rather than adding new ones.${budget ? ` Keep the whole course within ${budget.most} minutes (it is about ${estimate} now).` : ''}`)
       case 'finale': {
         const finale = list(sections).find((s) => s.kind === 'finale')
         return finale?.status === 'discarded' ? { action: 'keep', sectionId: 'finale' } : null
@@ -878,7 +955,9 @@ export function readinessOf(final, sections, { now = Date.now() } = {}) {
       return { ...rest, severity: 'warn', detail: `${item.detail ? `${item.detail} ` : ''}Publish checks them again first.` }
     }
     const fix = fixFor(item)
-    return fix ? { ...item, fix } : { ...item }
+    // the course is reviewed again after every change; a review that could not run (agent time spent) says so
+    const shown = item.id === 'rubric' && final.rubric?.stale ? { ...item, detail: `${item.detail ? `${item.detail} ` : ''}Scored before your latest change.` } : item
+    return fix ? { ...shown, fix } : { ...shown }
   })
   return { ok: items.every((item) => item.pass || item.severity !== 'error'), items }
 }
@@ -1081,8 +1160,10 @@ export function createPublicCourseBuilder({
       const kinds = SENSITIVE_KINDS.filter((kind) => [...list(policy?.sensitive), ...list(verdict.sensitive)].includes(kind))
       policy = { ...policy, sensitive: kinds, disclaimers: kinds.map((kind) => DISCLAIMER_TEXT[kind]) }
     }
+    // "Just build it" skips what is left of the interview: an audience or a length the person already picked stays
+    // (only the angle, which they did not give, is left out)
     const interview = {
-      audience: !skip && AUDIENCES.includes(audience) ? audience : 'new',
+      audience: AUDIENCES.includes(audience) ? audience : 'new',
       minutes: pickedMinutes || (lengths.includes(15) ? 15 : lengths[0] || 10),
       angle: angleText, skipped: Boolean(skip),
     }
@@ -1191,25 +1272,49 @@ export function createPublicCourseBuilder({
     return save(draft, set)
   }
 
-  /** Keep a section: its pending revision becomes the section, or a discarded section comes back. Free. */
-  async function keep(principal, { draftId, sectionId } = {}) {
-    const { draft } = await load(principal, draftId)
-    const { index, section } = sectionOf(draft, sectionId)
-    const revised = section.pending !== null && section.pending !== undefined
-    if (revised) { section.current = section.pending; section.pending = null }
-    section.status = 'kept'
-    return view(await changed(draft, index, section, { stale: revised }))
+  /**
+   * The quality review again, on the course as it now stands: every change to the course (a kept revision or fix, a
+   * section left out or brought back, an author's own component) is scored again at once, so the checklist never
+   * shows the score of an older course. One agent call on the build's spending limit; when it can't run (the limit
+   * is spent, the agent is down) the review stays marked stale and publish reviews it again first.
+   */
+  async function rescore(principal, person, draft) {
+    try {
+      return await reviewing(principal, person, draft)
+    } catch {
+      return (await drafts.findOne({ _id: draft._id })) || draft
+    }
   }
 
-  /** Discard: a pending revision goes (the section is as it was: undo), else the section leaves the course. Free. */
-  async function discard(principal, { draftId, sectionId } = {}) {
-    const { draft } = await load(principal, draftId)
+  /**
+   * Keep a section: its pending revision becomes the section, or a discarded section comes back. Keeping costs
+   * nothing; a change to the course is then reviewed again (rescore).
+   */
+  async function keep(principal, { draftId, sectionId } = {}) {
+    const { draft, person } = await load(principal, draftId)
     const { index, section } = sectionOf(draft, sectionId)
-    if (section.pending !== null && section.pending !== undefined) {
+    const revised = section.pending !== null && section.pending !== undefined
+    const back = section.status === 'discarded'
+    if (revised) { section.current = section.pending; section.pending = null }
+    section.status = 'kept'
+    const next = await changed(draft, index, section, { stale: revised || back })
+    return view(revised || back ? await rescore(principal, person, next) : next)
+  }
+
+  /**
+   * Discard: a pending revision goes (the section is as it was: undo, the course unchanged), else the section leaves
+   * the course and the course is reviewed again (rescore).
+   */
+  async function discard(principal, { draftId, sectionId } = {}) {
+    const { draft, person } = await load(principal, draftId)
+    const { index, section } = sectionOf(draft, sectionId)
+    const leaves = section.pending === null || section.pending === undefined
+    if (!leaves) {
       section.versions[section.pending].discarded = true
       section.pending = null
     } else section.status = 'discarded'
-    return view(await changed(draft, index, section, { stale: true }))
+    const next = await changed(draft, index, section, { stale: leaves })
+    return view(leaves ? await rescore(principal, person, next) : next)
   }
 
   /** Revise a section in the author's words: one agent call, one of the build's revisions; the result is pending. */
@@ -1249,11 +1354,28 @@ export function createPublicCourseBuilder({
     steps = cleanSteps(steps, draft.sources)
     if (checkText(visibleText(steps, section.kind === 'section' ? [{ title }] : []), { mode: 'content' }).verdict !== 'ok') throw problem(422, 'declined', DECLINE_COPY.blocked)
     // a revision is a suggestion the learner would play as slates too: one the compiler cannot draw is not offered
-    const trial = draft.sections.map((s, i) => (i === index ? { ...s, versions: [...s.versions, { title, steps }], current: s.versions.length } : s))
     // (a discarded section's revision too: keep brings the section back with it)
-    const tried = scriptFrom(trial.filter((s, i) => s.status !== 'discarded' || i === index).map(partOf), { sources: draft.sources, sensitive: draft.policy?.sensitive || [] })
-    if (!compileDraft(tried.script, tried.path).ok) throw problem(502, 'agent_unavailable', 'The agent could not revise that section. Say it another way.')
-    section.versions.push({ title, steps, by: 'revise', message: wish, at: now().toISOString() })
+    const course = (candidate) => draft.sections.map((s, i) => (i === index ? { ...s, versions: [...s.versions, { title, steps: candidate }], current: s.versions.length } : s))
+      .filter((s, i) => s.status !== 'discarded' || i === index).map(partOf)
+    const draws = (candidate) => {
+      const tried = scriptFrom(course(candidate), { sources: draft.sources, sensitive: draft.policy?.sensitive || [] })
+      return compileDraft(tried.script, tried.path).ok
+    }
+    // and it keeps the course inside the length the author picked: a revision (a Fix this above all) that runs the
+    // course past it is trimmed back, the cheapest steps of this section first, never below what the length needs
+    let fitted = null
+    if (section.kind !== 'finale') {
+      const fit = fitToLength(course(steps), { minutes: draft.interview?.minutes, trim: [sectionId] })
+      if (fit.removed.length) {
+        const trimmed = fit.parts.find((p) => p.sectionId === sectionId)?.steps
+        if (trimmed && draws(trimmed)) {
+          steps = trimmed
+          fitted = { removed: fit.removed.map((r) => r.kind), minutes: fit.minutes, fits: fit.fits }
+        }
+      }
+    }
+    if (!draws(steps)) throw problem(502, 'agent_unavailable', 'The agent could not revise that section. Say it another way.')
+    section.versions.push({ title, steps, by: 'revise', message: wish, ...(fitted && { fitted }), at: now().toISOString() })
     section.pending = section.versions.length - 1
     // the draft (and its script) still holds the version in force; the revision waits for keep or discard
     return view(await save(draft, { sections: draft.sections.map((s, i) => (i === index ? section : s)) }))

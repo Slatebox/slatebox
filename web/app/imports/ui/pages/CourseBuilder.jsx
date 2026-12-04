@@ -120,7 +120,9 @@ export default function CourseBuilder() {
     )
 
   return (
-    <Box data-course-builder="" sx={{ position: 'fixed', inset: 0, display: 'flex', flexDirection: 'column', bgcolor: 'background.default' }}>
+    // the page fills the app's main area (MainPaper, position relative), never the whole window: drawn fixed over the
+    // window, the app's own navigation and header lay over its left and top and cut the slate's titles
+    <Box data-course-builder="" sx={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', bgcolor: 'background.default' }}>
       <Box component="header" sx={{ flex: 'none', display: 'flex', alignItems: 'center', gap: 1.5, px: 2, height: 52, borderBottom: 1, borderColor: 'divider' }}>
         <Box component="a" href="/" sx={{ fontWeight: 800, color: 'text.primary', textDecoration: 'none' }}>Slatebox</Box>
         <Typography component="h1" variant="subtitle1" sx={{ fontWeight: 650 }}>{BUILDER_WORDS.title}</Typography>

@@ -3,7 +3,7 @@
 // handed in (`call(method, input)`) and so is `ensureUser()` (the page makes a guest on the first send, as /new does),
 // so tests drive it with stand-ins. .jsx so plain node tests load it.
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { answerInput, composerMode, refusalWords } from '../../../../api/common/learn/course-builder-ui.mjs'
+import { answerInput, composerMode, refusalWords, skipInput } from '../../../../api/common/learn/course-builder-ui.mjs'
 
 const POLL_MS = 4000
 const BEAT_MS = 450
@@ -118,15 +118,16 @@ export default function useCourseBuild({ call, ensureUser = async () => {}, init
   const skip = useCallback(async () => {
     const now = draftRef.current
     setDraft({ ...now, stage: 'working', working: 'research' })
-    const out = await run(() => callRef.current('courses.build.answer', { draftId: now.draftId, skip: true }))
+    // "Just build it" keeps the audience and the length already picked: it skips only what is left (the angle)
+    const out = await run(() => callRef.current('courses.build.answer', skipInput(now.draftId, picks)))
     if (out) heard(out)
     else setDraft(now)
-  }, [run, heard])
+  }, [run, heard, picks])
 
   const retry = useCallback(async () => {
     const now = draftRef.current
     const interview = now.interview || {}
-    const input = interview.skipped || !interview.audience ? { draftId: now.draftId, skip: true } : answerInput(now.draftId, interview)
+    const input = interview.skipped || !interview.audience ? skipInput(now.draftId, interview) : answerInput(now.draftId, interview)
     setDraft({ ...now, stage: 'working', working: 'research' })
     const out = await run(() => callRef.current('courses.build.answer', input))
     if (out) heard(out)
