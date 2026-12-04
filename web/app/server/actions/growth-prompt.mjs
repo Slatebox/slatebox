@@ -15,12 +15,13 @@ import { problem } from './errors.mjs'
 import { MOMENT_OFFERS, PROMPT_MOMENTS, PROMPT_OFFERS, PROMPT_VIAS } from '../../imports/api/common/growth.mjs'
 
 const TEAM_MOMENTS = new Set(['business-sso', 'business-scim', 'business-log'])
-// a guest's own moments: the free agent requests, and the save nudge right after a Keep (guests only: a member has saved)
-const GUEST_ONLY = new Set(['save-after-keep'])
+// a guest's own moments: the free agent requests, and the save nudge (guests only: a member has saved): right after a Keep,
+// right after their own first change, and by its other rules (5 notes, about 3 minutes on a filled slate)
+const GUEST_ONLY = new Set(['save-after-keep', 'save-after-edit', 'save-nudge'])
 
 export const TEAM_REQUIRED = 'Single sign-on, SCIM and the activity log are for teams. Join or make a team first.'
 export const GUEST_REQUIRED = 'Slatebox Business and Slatebox Live are for saved accounts. Save your work first.'
-export const SAVED_ALREADY = 'save-after-keep is a guest\'s moment: this account has saved its work already.'
+export const SAVED_ALREADY = 'The save nudge is a guest\'s moment: this account has saved its work already.'
 
 async function refusal(principal, input, deps) {
   if (input.stage === 'clicked' && !input.offer) throw problem(400, 'invalid_input', 'clicked needs the offer the person chose.')
@@ -49,7 +50,7 @@ const growthPrompt = defineAction({
   id: 'growth.prompt',
   title: 'Report a next-step offer',
   description:
-    'The page says that the person was shown one of Slatebox\'s next-step offers, or chose one, so Slatebox can tell which offers help. moment agent-limit: the day\'s agent allowance ran out. business-sso, business-scim, business-log: a team opened single sign-on, SCIM or the activity log, which come with Slatebox Business on Slatebox Cloud. business-live: listening to a call, which comes with Pro or Business there. save-after-keep: a guest kept an agent change and was asked to save their work (guests only). menu-pro: the account menu opened with its Get Slatebox Pro row (a guest or a member). stage shown or clicked; clicked names the offer. via agent: the person opened one of the next-step links an agent passed on. Counted once per person per moment, first-party, and only on Slatebox Cloud: on a self-hosted server, or for someone who asked not to be tracked, nothing is kept and counted is false. Team moments need a team; Business and Live moments need a saved account.',
+    'The page says that the person was shown one of Slatebox\'s next-step offers, or chose one, so Slatebox can tell which offers help. moment agent-limit: the day\'s agent allowance ran out. business-sso, business-scim, business-log: a team opened single sign-on, SCIM or the activity log, which come with Slatebox Business on Slatebox Cloud. business-live: listening to a call, which comes with Pro or Business there. save-after-keep: a guest kept an agent change and was asked to save their work (guests only). save-after-edit: a guest was asked to save their work right after their own first change on their slate (guests only). save-nudge: a guest was asked to save their work by the other rules of the nudge: 5 notes, or about 3 minutes on a filled slate (guests only). menu-pro: the account menu opened with its Get Slatebox Pro row (a guest or a member). stage shown or clicked; clicked names the offer. via agent: the person opened one of the next-step links an agent passed on. Counted once per person per moment, first-party, and only on Slatebox Cloud: on a self-hosted server, or for someone who asked not to be tracked, nothing is kept and counted is false. Team moments need a team; Business and Live moments need a saved account.',
   toolset: 'funnel',
   kind: 'write',
   changesNoSlate: true,
@@ -61,9 +62,9 @@ const growthPrompt = defineAction({
   input: {
     type: 'object',
     properties: {
-      moment: { type: 'string', enum: [...PROMPT_MOMENTS], description: 'Which offer: agent-limit, business-sso, business-scim, business-log, business-live, save-after-keep or menu-pro.' },
+      moment: { type: 'string', enum: [...PROMPT_MOMENTS], description: 'Which offer: agent-limit, business-sso, business-scim, business-log, business-live, save-after-keep, menu-pro, save-after-edit or save-nudge.' },
       stage: { type: 'string', enum: ['shown', 'clicked'], description: 'shown: the person saw it. clicked: they chose an offer (name it).' },
-      offer: { type: 'string', enum: [...PROMPT_OFFERS], description: 'With clicked: sign-up, verify, pro, topup or own-key (agent-limit); business (the Business moments); pro (business-live, menu-pro); sign-up (save-after-keep).' },
+      offer: { type: 'string', enum: [...PROMPT_OFFERS], description: 'With clicked: sign-up, verify, pro, topup or own-key (agent-limit); business (the Business moments); pro (business-live, menu-pro); sign-up (save-after-keep, save-after-edit, save-nudge).' },
       via: { type: 'string', enum: [...PROMPT_VIAS], description: 'app (default): the page\'s own notice or button. agent: a next-step link an agent passed on, opened by the person.' },
     },
     required: ['moment', 'stage'],

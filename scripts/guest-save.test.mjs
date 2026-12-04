@@ -5,6 +5,8 @@ import test from 'node:test'
 import { readFileSync } from 'node:fs'
 import {
   AGENT_KEPT_EVENT, SAVE_AFTER_KEEP_MOMENT, agentKeptKey, keptWords,
+  EDIT_BODY, EDIT_EVENTS, EDIT_PAUSE_MS, EDIT_SETTLE_MS, GUEST_EDIT_EVENT, SAVE_AFTER_EDIT_MOMENT, SAVE_NUDGE_MOMENT, editCounts, isPersonEdit,
+  nudgeMoment, nudgeReason,
   GUEST_AGENT_REASON, NUDGE_COPY, NUDGE_FIRST_RUN_MS, NUDGE_NOTES, SAVE_TO_ASK_MESSAGE, isGuestRefusal, nudgeDue, nudgeSeenKey, opensFilled,
   nudgeWords, returningGuest, savedSince, slateNoteCount,
 } from '../web/app/imports/api/common/guest-save.mjs'
@@ -215,4 +217,82 @@ test('the nudge after a Keep: both conversations mark it, the nudge asks with th
   assert.match(workshop, /'\.keep', shareId, drawing\.id\)\n\s*markAgentKept\(shareId\)/)
   // the server tells a guest what saving brings (meter.agentAllowance summary)
   assert.match(read('web/app/server/metering/agent-allowance.mjs'), /const saving = tier === 'guest' \? \{ savedPerDay: agentPerDay\('unconfirmed', settings, level\) \} : \{\}/)
+})
+
+// Growth tick 41 (2026-12-04): prod guests made in 7 days: 126; 96 made a slate; 93 of their 98 slates were never changed
+// after they were made, and the 5 that were changed were never asked (a blank slate waited for 5 notes, a filled one for
+// about 3 minutes). Only the nudge after a Keep was counted, so no other showing could be seen in the funnel.
+test('the nudge after the guest\'s own first change: once it settles, once per slate, never for a member, a phone or over the conversation', () => {
+  const base = { guest: true, own: true, notes: 1, openNotes: 0, openedMs: 10_000 }
+  // a blank slate with one note added: the notes rule alone waits for 5
+  assert.equal(nudgeReason({ ...base }), null)
+  assert.equal(nudgeReason({ ...base, edited: true }), 'edit')
+  assert.equal(nudgeDue({ ...base, edited: true }), true)
+  // a library copy or a board, changed right away: no 3-minute wait
+  assert.equal(nudgeReason({ ...base, notes: 41, openNotes: 41, edited: true }), 'edit')
+  assert.equal(nudgeReason({ ...base, board: true, edited: true }), 'edit')
+  for (const off of [{ guest: false }, { own: false }, { phone: true }, { covered: true }, { seen: true }]) {
+    assert.equal(nudgeReason({ ...base, edited: true, ...off }), null, JSON.stringify(off))
+    assert.equal(nudgeDue({ ...base, edited: true, ...off }), false, JSON.stringify(off))
+  }
+  // the order: a Keep first (its words carry the meter's numbers), then the edit, then the notes and the clock
+  assert.equal(nudgeReason({ ...base, kept: true, edited: true }), 'kept')
+  assert.equal(nudgeReason({ ...base, notes: 6, edited: true }), 'edit')
+  assert.equal(nudgeReason({ ...base, notes: 6 }), 'notes')
+  assert.equal(nudgeReason({ ...base, notes: 41, openNotes: 41, openedMs: NUDGE_FIRST_RUN_MS }), 'time')
+  assert.equal(GUEST_EDIT_EVENT, 'slatebox:guest-edit')
+})
+
+test('only the guest\'s own change counts: after the slate settles, and once they pause', () => {
+  assert.equal(EDIT_SETTLE_MS, 3000)
+  assert.equal(EDIT_PAUSE_MS, 1500)
+  const openedAt = 100_000
+  // no change, or one made while the slate was still opening (layout, fitting)
+  assert.equal(editCounts({ openedAt, editedAt: 0, now: openedAt + 60_000 }), false)
+  assert.equal(editCounts({ openedAt, editedAt: openedAt + EDIT_SETTLE_MS - 1, now: openedAt + 60_000 }), false)
+  // a change after it settled: not under the guest's hand, only once they pause
+  const editedAt = openedAt + EDIT_SETTLE_MS
+  assert.equal(editCounts({ openedAt, editedAt, now: editedAt + EDIT_PAUSE_MS - 1 }), false)
+  assert.equal(editCounts({ openedAt, editedAt, now: editedAt + EDIT_PAUSE_MS }), true)
+  assert.equal(editCounts(), false)
+  // the person's own edits; views (zoom, pan, cursors, presence) and the agent's own events are not
+  for (const type of ['onNodeAdded', 'onNodeDeleted', 'onNodeTextChanged', 'onNodesMove', 'onNodeLinkAdded']) assert.equal(isPersonEdit(type), true, type)
+  for (const type of ['onZoom', 'onCanvasMove', 'onMouseMoved', 'onCursorMoved', 'onPresenceChanged', 'onNodeAITextChanged', 'onSlateAISet', 'onSlateChanged', undefined, null, '']) {
+    assert.equal(isPersonEdit(type), false, String(type))
+  }
+  assert.ok(EDIT_EVENTS.length >= 5)
+})
+
+test('the words after the guest\'s own first change: honest, plain, no prices', () => {
+  assert.equal(EDIT_BODY, 'Your change is kept in this browser only. Save your work to keep this slate on every device and invite your team.')
+  assert.deepEqual(nudgeWords(false, true), { title: 'Keep this slate.', body: EDIT_BODY })
+  // a returning guest who changes something is told about the change
+  assert.deepEqual(nudgeWords(true, true), { title: 'Keep this slate.', body: EDIT_BODY })
+  // unchanged without an edit
+  assert.deepEqual(nudgeWords(true), { title: 'Welcome back.', body: "Save your work so your slates aren't tied to this browser." })
+  assert.doesNotMatch(EDIT_BODY, /\bAI\b|\$|\bPro\b|price|month|free|unlimited/i)
+})
+
+test('every showing of the nudge is counted by the rule that showed it, and its Save your work click too', () => {
+  assert.equal(SAVE_AFTER_EDIT_MOMENT, 'save-after-edit')
+  assert.equal(SAVE_NUDGE_MOMENT, 'save-nudge')
+  assert.deepEqual(['kept', 'edit', 'notes', 'time', null, 'other'].map(nudgeMoment), ['save-after-keep', 'save-after-edit', 'save-nudge', 'save-nudge', null, null])
+  const nudge = read('web/app/imports/ui/components/GuestSaveNudge.jsx')
+  // the canvas tells it of a guest's own change only (a member is never told), and it asks again once the guest pauses
+  assert.match(nudge, /export function markGuestEdit\(shareId, type\) \{[\s\S]*?if \(!shareId \|\| !isPersonEdit\(type\) \|\| Meteor\.user\(\)\?\.isAnonymous !== true\) return\n\s*window\.dispatchEvent\(new CustomEvent\(GUEST_EDIT_EVENT/)
+  assert.match(nudge, /window\.addEventListener\(GUEST_EDIT_EVENT, onEdit\)/)
+  assert.match(nudge, /pause = setTimeout\(again, EDIT_PAUSE_MS \+ 50\)/)
+  assert.match(nudge, /editCounts\(\{ openedAt: opened\.current\.at, editedAt: edit\.current\.at, now: Date\.now\(\) \}\)/)
+  assert.match(nudge, /\n    edited,\n    kept,\n  \}\) : null/)
+  // shown: every rule, once per slate (the seen mark first); the Keep's own count is unchanged
+  assert.match(nudge, /write\(nudgeSeenKey\(shareId\), today\(\)\)\n\s*if \(!kept\) \{\n\s*const counted = nudgeMoment\(reason\)\n\s*setWhy\(null\); setMoment\(\{ shareId, name: counted, edit: reason === 'edit' \}\); setShown\(true\); reportPrompt\(counted, 'shown'\); return\n\s*\}/)
+  // clicked: the rule that showed it, never counted twice for a Keep
+  assert.match(nudge, /if \(!afterKeep && counted\?\.name\) reportPrompt\(counted\.name, 'clicked', 'sign-up'\); if \(afterKeep\) reportPrompt\(SAVE_AFTER_KEEP_MOMENT, 'clicked', 'sign-up'\); saveYourWork\(\)/)
+  assert.match(nudge, /data-guest-save-moment=\{counted\?\.name \|\| ''\}/)
+  // the canvas's change events reach it, every one, in the same place the page marks an edit to save
+  const canvas = read('web/app/imports/ui/pages/Canvas.jsx')
+  assert.match(canvas, /import \{ markGuestEdit \} from '\.\.\/components\/GuestSaveNudge'/)
+  assert.match(canvas, /if \(pkg\.type && !viewEvents\.has\(pkg\.type\)\) pendingEdit = pkg\n(\s*\/\/[^\n]*\n)?\s*markGuestEdit\(id, pkg\.type\)/)
+  // still never blocks
+  assert.doesNotMatch(nudge, /<Dialog|Backdrop|Modal/)
 })

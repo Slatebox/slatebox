@@ -136,6 +136,24 @@ test('save-after-keep (growth tick 24): a guest\'s moment only; a member, saved 
   ])
 })
 
+test('save-after-edit and save-nudge (growth tick 41): guests\' moments only; their one offer is sign-up; a member is refused', async () => {
+  const { registry, calls } = world()
+  for (const moment of ['save-after-edit', 'save-nudge']) {
+    await registry.run(guest, 'growth.prompt', { moment, stage: 'shown' })
+    await registry.run(guest, 'growth.prompt', { moment, stage: 'clicked', offer: 'sign-up' })
+    await refused(registry.run(guest, 'growth.prompt', { moment, stage: 'clicked', offer: 'pro' }), 400, 'invalid_input')
+    await refused(registry.run(guest, 'growth.prompt', { moment, stage: 'clicked', offer: 'sign-up', via: 'agent' }), 400, 'invalid_input')
+    for (const who of [person, loner]) await refused(registry.run(who, 'growth.prompt', { moment, stage: 'shown' }), 403, 'forbidden', SAVED_ALREADY)
+    await refused(registry.run(null, 'growth.prompt', { moment, stage: 'shown' }), 401, 'unauthorized')
+  }
+  assert.deepEqual(calls, [
+    { userId: 'gus', moment: 'save-after-edit', stage: 'shown', offer: null, via: 'app' },
+    { userId: 'gus', moment: 'save-after-edit', stage: 'clicked', offer: 'sign-up', via: 'app' },
+    { userId: 'gus', moment: 'save-nudge', stage: 'shown', offer: null, via: 'app' },
+    { userId: 'gus', moment: 'save-nudge', stage: 'clicked', offer: 'sign-up', via: 'app' },
+  ])
+})
+
 test('menu-pro (growth tick 21): a guest and a member report the account menu\'s Get Slatebox Pro row; its one offer is pro', async () => {
   const { registry, calls } = world()
   await registry.run(guest, 'growth.prompt', { moment: 'menu-pro', stage: 'shown' })
