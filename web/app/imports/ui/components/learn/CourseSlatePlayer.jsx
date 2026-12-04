@@ -55,6 +55,9 @@ const writtenOf = (spec, saved) => {
   return rule?.card && typeof saved?.text === 'string' && saved.text ? { [rule.card]: saved.text } : null
 }
 
+/** How often the stop on screen tells the server it is still open (learn.courseStep event stay). */
+export const STAY_EVERY_MS = 10_000
+
 export default function CourseSlatePlayer({ state, asked = null, recall = null, onClose, onEarned, onPlace }) {
   const itemId = state.item.id
   // a quick recall plays the course's own check stops again, on its own slate (recall.mjs recallTour)
@@ -122,6 +125,18 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
   })
   const courseRef = useRef(course)
   courseRef.current = course
+
+  // The stop on screen stays open on the server (STAY_EVERY_MS heartbeat, only while the page is visible): its time
+  // counts on the server's clock (a lesson is read after 20 seconds in all on its stops), even before the next move.
+  useEffect(() => {
+    if (!save) return undefined
+    const beat = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return
+      Promise.resolve(save(courseRef.current.index, { stay: true })).catch(() => {})
+    }
+    const timer = setInterval(beat, STAY_EVERY_MS)
+    return () => clearInterval(timer)
+  }, [save])
 
   // the stop's smart component, answered as one learner
   const componentId = stopComponent(tour, course.index)
@@ -306,13 +321,13 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
     if (state.next?.slug) window.location.assign(`/library/${encodeURIComponent(state.next.slug)}`)
   }, [state.next])
   const claim = useCallback(() => {
-    const action = claimAction({ progress: progressRef.current, guest: !isMember(Meteor.user()) })
+    const action = claimAction({ progress: progressRef.current, guest: !isMember(Meteor.user()), criteria: state.course?.badge?.criteria, path: state.course?.path })
     if (action.open) {
       window.open(action.open, '_blank', 'noopener')
       return
     }
     setClaimSaid(action)
-  }, [])
+  }, [state.course])
   // A map card pressed: the stop it names, when the learner has reached it (the course bar's own rule); else they hear
   // how to get there.
   const goMap = useCallback((to) => {

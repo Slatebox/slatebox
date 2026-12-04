@@ -43,7 +43,7 @@ const learnApi = {
     /**
      * Where you are (your place to resume, on any device): the script step, the course slate's stop, and the camera when
      * you left while exploring (course-bar.mjs courseSaver builds it).
-     * @param {{itemId: string, stepId: string, stopId?: string, cam?: {slateKey?: string|null, viewbox: {x: number, y: number, width: number, height: number}}|null, event?: 'open'|'leave'}} input
+     * @param {{itemId: string, stepId: string, stopId?: string, cam?: {slateKey?: string|null, viewbox: {x: number, y: number, width: number, height: number}}|null, event?: 'open'|'stay'|'leave'}} input
      */
     step: (input) => call('learn.courseStep', input),
     /** @param {{itemId: string, stepId: string, answer: any}} input */

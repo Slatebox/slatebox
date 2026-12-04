@@ -524,7 +524,8 @@ export function createEnrollments({
     },
 
     /**
-     * learn.courseStep: the learner opened a step or stop (event open) or left it (leave), for a guest as for a member.
+     * learn.courseStep: the learner opened a step or stop (event open), is still on it (stay: the player's heartbeat
+     * while the stop is on screen) or left it (leave), for a guest as for a member.
      * `stopId` is where they are (a stop of the course slate's tour, or a script step; defaults to stepId), kept as the
      * place to resume on any device; `cam` ({ slateKey, viewbox }) is the camera when they left while exploring, null
      * or absent for the stop's own framing. The server's clock times the script step the stop stands for; an exhibit
@@ -560,6 +561,8 @@ export function createEnrollments({
           times[left.stepId] = (times[left.stepId] || 0) + spent
         }
         if (event === 'leave') return { times, open: null, ...place }
+        // still on screen (the player's heartbeat): the open step keeps its clock running from now; the place stays
+        if (event === 'stay') return { times, open: left?.stepId ? { stepId: left.stepId, at: new Date(at) } : null }
         seen.add(stop)
         if (timed) seen.add(timed)
         return { times, seen: [...seen], open: timed ? { stepId: timed, at: new Date(at) } : null, ...place }
@@ -570,9 +573,13 @@ export function createEnrollments({
       const lastChapter = (pathStepId) => script.steps.filter((s) => s.kind === 'chapter' && s.pathStepId === pathStepId).at(-1)?.id
       const facts = {}
       if (event === 'open' && step?.pathStepId) facts[step.pathStepId] = { open: true, lastSlide: step.kind === 'chapter' && course.path.find((p) => p.stepId === step.pathStepId)?.kind === 'present' && lastChapter(step.pathStepId) === step.id }
-      if (leftStep?.pathStepId && leftStep.kind === 'exhibit' && spent >= DWELL_MS) facts[leftStep.pathStepId] = { ...(facts[leftStep.pathStepId] || {}), dwell: true }
-      // a lesson played as a chapter (a course with no moments of its own) reads the same way
-      if (leftStep?.pathStepId && leftStep.kind === 'chapter' && course.path.find((p) => p.stepId === leftStep.pathStepId)?.kind === 'read' && spent >= DWELL_MS) facts[leftStep.pathStepId] = { ...(facts[leftStep.pathStepId] || {}), dwell: true }
+      // A lesson (a read path step) is read once the server's clock has READ_DWELL_SECONDS on it in all: every stop that
+      // stands for it (its exhibit, video, artifact, questions, or its chapter in a course with no moments of its own),
+      // over every visit and explore pause, added up. A learner who scrolls, explores or comes back is never reset.
+      if (leftStep?.pathStepId && spent > 0 && course.path.find((p) => p.stepId === leftStep.pathStepId)?.kind === 'read') {
+        const total = script.steps.filter((s) => s.pathStepId === leftStep.pathStepId).reduce((sum, s) => sum + (saved.times?.[s.id] || 0), 0)
+        if (total >= DWELL_MS) facts[leftStep.pathStepId] = { ...(facts[leftStep.pathStepId] || {}), dwell: true }
+      }
       let kept = await progress.get(courseKey(item._id), learner)
       if (Object.keys(facts).length) {
         kept = await progress.update(courseKey(item._id), learner, (mine) => {

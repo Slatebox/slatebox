@@ -184,7 +184,7 @@ test('the finale\'s Claim your badge note is never a dead control: it names a re
   const player = app('imports/ui/components/learn/CourseSlatePlayer.jsx')
   assert.match(player, /claims\.current = claimNotes\(tour, layout\.noteId\)/)
   assert.match(player, /g\.setAttribute\('role', 'link'\)/, 'a link the tap zones and the keyboard leave to it')
-  assert.match(player, /claimAction\(\{ progress: progressRef\.current, guest: !isMember\(Meteor\.user\(\)\) \}\)/)
+  assert.match(player, /claimAction\(\{ progress: progressRef\.current, guest: !isMember\(Meteor\.user\(\)\), criteria: state\.course\?\.badge\?\.criteria, path: state\.course\?\.path \}\)/)
   // the check strip reads on a dark course slate: the waiting words and a turned-off arrow wear the era's ink
   const strip = app('imports/ui/components/learn/CheckBar.jsx')
   assert.match(strip, /'& \[data-check-wait\]': \{ color: p\.ink/)

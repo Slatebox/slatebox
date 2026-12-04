@@ -14,7 +14,8 @@
 //   answerOfChange(model, change)    what a learner's move on a board is: { write } words, { move } a chip, or null
 //   askedStart(tour, asked)          the stop an address's ?step= opens (a stop id, or the first stop of a path step)
 //   claimNotes(tour, noteId)         the finale's "Claim your badge" notes, by note id (course-layout.mjs noteId)
-//   claimAction({ progress, guest }) what pressing that note does: open the certificate, or say what is left
+//   claimAction({ progress, guest, criteria, path }) what pressing that note does: open the certificate, or say what is
+//                                    left in the badge's own words (its criteria, as the finale card says) and what is next
 //   mapNotes(tour)                   the map's cards (the ~map stop's `map`): every note of a card, by id, with its stop
 //   mapWords(tour, to)               what a map card is called, and what is said when its stop is not reached yet
 //   nextNotes(tour, noteId)          the finale's "Next course" slots, note id -> its finale stop (the player draws the
@@ -134,7 +135,7 @@ export function nextNotes(tour, noteId) {
  * a learner who finished but got no certificate hears why (progress.certificateHeld, the server's words: e.g. the
  * author must change a badge the certificate rules refuse); anyone else hears what is left ({ say }).
  */
-export function claimAction({ progress = null, guest = false } = {}) {
+export function claimAction({ progress = null, guest = false, criteria = null, path = null } = {}) {
   const url = progress?.credential?.verifyUrl
   if (typeof url === 'string' && /^https?:\/\//.test(url)) return { open: url }
   if (guest) return { say: 'Make a free account to claim your badge. Your progress comes with you.', signup: true }
@@ -142,7 +143,10 @@ export function claimAction({ progress = null, guest = false } = {}) {
   if (progress?.complete && typeof held === 'string' && held.trim()) return { say: held.trim().slice(0, 400), held: String(progress.certificateHeld.code || '') }
   if (progress?.complete) return { say: 'You finished the course. Your certificate opens here once it is issued.' }
   const percent = Math.max(0, Math.min(100, Math.round(Number(progress?.percent) || 0)))
-  return { say: `Finish every lesson and pass each knowledge check to earn the badge. You are ${percent}% of the way there.` }
+  // the badge's own words (the finale card and the certificate say the same), then what the meter counts and what is next
+  const rule = typeof criteria === 'string' && criteria.trim() ? `The badge says: "${criteria.trim().slice(0, 300)}"` : 'Finish every lesson and pass each knowledge check to earn the badge.'
+  const next = progress?.next && Array.isArray(path) ? path.find((step) => step?.stepId === progress.next)?.title : null
+  return { say: `${rule} You are ${percent}% of the way there.${typeof next === 'string' && next.trim() ? ` Next: ${next.trim().slice(0, 120)}.` : ''}` }
 }
 
 /**

@@ -153,15 +153,17 @@ export function barFaces(type = DEFAULT_TYPE) {
  * The saver a page hands the bar: every settled stop is sent to learn.courseStep with the stop itself (stopId: where the
  * learner resumes, on any device) and the script step it stands for (stepId: the server times it; the overview, before
  * any step, sends its own stop); an explore pause sends the camera too (cam: { slateKey, viewbox }); close leaves (the
- * clock stops; the place and the camera stay). `call` is learnApi.player.step. The same stop with the same camera is
+ * clock stops; the place and the camera stay); stay (the heartbeat while a stop is on screen) keeps the clock running. `call` is learnApi.player.step. The same stop with the same camera is
  * not sent twice in a row.
  */
 export function courseSaver({ call, itemId, tour, stepIds }) {
   const known = new Set(stepIds || [])
   let sent = null
-  return async function save(index, { leave = false, cam = null } = {}) {
+  return async function save(index, { leave = false, cam = null, stay = false } = {}) {
     const { stopId, stepId } = savePoint(tour, index, known)
     if (!stopId) return null
+    // still on screen (the heartbeat): the server's clock keeps running on the open step; never deduplicated
+    if (stay) return call({ itemId, stepId: stepId || stopId, stopId, event: 'stay' })
     const kept = cleanCam(cam)
     const withCam = kept ? { cam: { ...kept, slateKey: kept.slateKey ?? tour?.steps?.[index]?.slate ?? null } } : {}
     const input = { itemId, stepId: stepId || stopId, stopId, ...withCam }

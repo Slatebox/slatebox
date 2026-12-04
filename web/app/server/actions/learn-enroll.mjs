@@ -127,7 +127,7 @@ export const learnCourse = defineAction({
 export const learnCourseStep = defineAction({
   id: 'learn.courseStep',
   title: 'Open or leave a course step',
-  description: 'Tell the course you opened a step of its script or a stop of its course slate (event open: it becomes where you resume, on any device, guest or signed in) or left it (leave: your place stays). stepId is the script step (or the stop itself when it stands for none, such as ~overview); stopId the stop of the course slate\'s tour you are at; cam the camera when you left while exploring. Time on a step is counted on the server\'s clock; an exhibit open 20 seconds reads its lesson, and the overview\'s last chapter finishes its deck. Answers your progress.',
+  description: 'Tell the course you opened a step of its script or a stop of its course slate (event open: it becomes where you resume, on any device, guest or signed in) is still on it (stay: the player sends it while the stop is on screen, so the time counts) or left it (leave: your place stays). stepId is the script step (or the stop itself when it stands for none, such as ~overview); stopId the stop of the course slate\'s tour you are at; cam the camera when you left while exploring. Time on a step is counted on the server\'s clock; a lesson is read once its stops have had 20 seconds in all, and the overview\'s last chapter finishes its deck. Answers your progress.',
   toolset: TOOLSET,
   kind: 'write',
   scope: 'projects:read',
@@ -139,7 +139,7 @@ export const learnCourseStep = defineAction({
   mounts: { ddp: true, http: { method: 'POST', path: '/learning/courses/{itemId}/steps/{stepId}', operationId: 'markCourseStep' } },
   input: {
     type: 'object',
-    properties: { itemId: itemIdInput, stepId: { ...stopIdInput, description: 'The script step you opened or left (or the stop itself when it stands for no step, such as ~overview).' }, stopId: stopIdInput, cam: camInput, event: { type: 'string', enum: ['open', 'leave'], default: 'open' } },
+    properties: { itemId: itemIdInput, stepId: { ...stopIdInput, description: 'The script step you opened or left (or the stop itself when it stands for no step, such as ~overview).' }, stopId: stopIdInput, cam: camInput, event: { type: 'string', enum: ['open', 'stay', 'leave'], default: 'open' } },
     required: ['itemId', 'stepId'], additionalProperties: false,
   },
   output: { type: 'object', properties: { stepId: { type: 'string' }, stopId: { type: 'string' }, at: { type: ['string', 'null'] }, cam: camOutput, spentMs: { type: 'integer' }, progress: progressOutput }, required: ['stepId', 'progress'] },
