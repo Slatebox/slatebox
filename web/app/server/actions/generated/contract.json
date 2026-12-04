@@ -608,7 +608,8 @@
                   "budget",
                   "hiring-plan",
                   "nest",
-                  "grid"
+                  "grid",
+                  "axis"
                 ]
               },
               "launch": {
@@ -1871,7 +1872,8 @@
                       "budget",
                       "hiring-plan",
                       "nest",
-                      "grid"
+                      "grid",
+                      "axis"
                     ]
                   },
                   "launch": {
@@ -5048,7 +5050,7 @@
                               {
                                 "type": "object",
                                 "additionalProperties": false,
-                                "description": "Rename the workshop or map. The slate takes the same name. Boards: lanes, release-plan, customer-interviews, experiment-budget, map, launch-plan, pipeline, budget, hiring-plan, nest, grid.",
+                                "description": "Rename the workshop or map. The slate takes the same name. Boards: lanes, release-plan, customer-interviews, experiment-budget, map, launch-plan, pipeline, budget, hiring-plan, nest, grid, axis.",
                                 "required": [
                                   "kind",
                                   "title"
@@ -5068,7 +5070,7 @@
                               {
                                 "type": "object",
                                 "additionalProperties": false,
-                                "description": "Rename a lane, or a step on a map. Boards: lanes, release-plan, customer-interviews, experiment-budget, map, launch-plan, pipeline, budget, hiring-plan, nest, grid.",
+                                "description": "Rename a lane, or a step on a map. Boards: lanes, release-plan, customer-interviews, experiment-budget, map, launch-plan, pipeline, budget, hiring-plan, nest, grid, axis.",
                                 "required": [
                                   "kind",
                                   "lane",
@@ -5113,7 +5115,7 @@
                               {
                                 "type": "object",
                                 "additionalProperties": false,
-                                "description": "Rename a card, a feature or a token. Boards: lanes, release-plan, customer-interviews, experiment-budget, map, launch-plan, pipeline, budget, hiring-plan, nest, grid.",
+                                "description": "Rename a card, a feature or a token. Boards: lanes, release-plan, customer-interviews, experiment-budget, map, launch-plan, pipeline, budget, hiring-plan, nest, grid, axis.",
                                 "required": [
                                   "kind",
                                   "card",
@@ -5222,7 +5224,7 @@
                               {
                                 "type": "object",
                                 "additionalProperties": false,
-                                "description": "Add a card to a lane that has room, or a token at a step. A workshop has up to 24 cards. Boards: lanes, experiment-budget, map, launch-plan, pipeline, budget, hiring-plan, nest, grid.",
+                                "description": "Add a card to a lane that has room, or a token at a step. A workshop has up to 24 cards. Boards: lanes, experiment-budget, map, launch-plan, pipeline, budget, hiring-plan, nest, grid, axis.",
                                 "required": [
                                   "kind",
                                   "lane"
@@ -5451,7 +5453,7 @@
                               {
                                 "type": "object",
                                 "additionalProperties": false,
-                                "description": "Remove a card or token, with the dependencies and outcomes that named it. Boards: lanes, release-plan, customer-interviews, experiment-budget, map, launch-plan, pipeline, budget, hiring-plan, nest, grid.",
+                                "description": "Remove a card or token, with the dependencies and outcomes that named it. Boards: lanes, release-plan, customer-interviews, experiment-budget, map, launch-plan, pipeline, budget, hiring-plan, nest, grid, axis.",
                                 "required": [
                                   "kind",
                                   "card"
@@ -5489,7 +5491,7 @@
                               {
                                 "type": "object",
                                 "additionalProperties": false,
-                                "description": "Move a card to a lane, or a token to a step, by the board’s rules. A release plan brings the features that must move with it. Boards: lanes, release-plan, customer-interviews, experiment-budget, map, launch-plan, pipeline, budget, hiring-plan, nest, grid.",
+                                "description": "Move a card to a lane, or a token to a step, by the board’s rules. A release plan brings the features that must move with it. Boards: lanes, release-plan, customer-interviews, experiment-budget, map, launch-plan, pipeline, budget, hiring-plan, nest, grid, axis.",
                                 "required": [
                                   "kind",
                                   "card",
@@ -5550,6 +5552,12 @@
                                   "override": {
                                     "type": "boolean",
                                     "description": "True to move it anyway when a rule refuses it, once the person agreed to break that rule (every board but release plans and startup experiences). The card shows who moved it anyway and when."
+                                  },
+                                  "index": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 24,
+                                    "description": "A ranking: the place it takes in the ranked column, 0 first (a card already there is reordered). Left out, it goes last."
                                   }
                                 }
                               },
@@ -7239,7 +7247,7 @@
                               {
                                 "type": "object",
                                 "additionalProperties": false,
-                                "description": "Add a rule (capacity, path from a lane or \"any\", gate or bin; refuse or warn; on a poll a tally, a reveal of notes after an answer, or a card to write in). It moves no card. Boards: lanes, pipeline, launch-plan, hiring-plan, nest, grid.",
+                                "description": "Add a rule (capacity, path from a lane or \"any\", gate or bin; refuse or warn; on a poll a tally, a reveal of notes after an answer, or a card to write in). It moves no card. Boards: lanes, pipeline, launch-plan, hiring-plan, nest, grid, axis.",
                                 "required": [
                                   "kind",
                                   "rule"
@@ -7284,7 +7292,11 @@
                                           "tileTypes",
                                           "tileMax",
                                           "tileNeeds",
-                                          "tileSpan"
+                                          "tileSpan",
+                                          "axisSnap",
+                                          "axisRows",
+                                          "axisSpacing",
+                                          "rangeWidth"
                                         ]
                                       },
                                       "severity": {
@@ -7686,6 +7698,23 @@
                                         "type": "integer",
                                         "minimum": 1,
                                         "maximum": 8
+                                      },
+                                      "step": {
+                                        "type": "number",
+                                        "exclusiveMinimum": 0
+                                      },
+                                      "min": {
+                                        "type": "number",
+                                        "minimum": 0
+                                      },
+                                      "as": {
+                                        "enum": [
+                                          "counts",
+                                          "distribution"
+                                        ]
+                                      },
+                                      "truth": {
+                                        "type": "boolean"
                                       }
                                     },
                                     "description": "The rule, lanes by id or name."
@@ -7695,7 +7724,7 @@
                               {
                                 "type": "object",
                                 "additionalProperties": false,
-                                "description": "Change a rule: on, severity, max (a limit), to (a path), show (a tally), notes (a reveal), or maxChars and private (a write rule). Boards: lanes, pipeline, launch-plan, hiring-plan, nest, grid.",
+                                "description": "Change a rule: on, severity, max (a limit), to (a path), show (a tally), notes (a reveal), or maxChars and private (a write rule). Boards: lanes, pipeline, launch-plan, hiring-plan, nest, grid, axis.",
                                 "required": [
                                   "kind",
                                   "rule"
@@ -7904,7 +7933,7 @@
                               {
                                 "type": "object",
                                 "additionalProperties": false,
-                                "description": "Remove a rule. Boards: lanes, pipeline, launch-plan, hiring-plan, nest, grid.",
+                                "description": "Remove a rule. Boards: lanes, pipeline, launch-plan, hiring-plan, nest, grid, axis.",
                                 "required": [
                                   "kind",
                                   "rule"
@@ -7976,7 +8005,7 @@
                               {
                                 "type": "object",
                                 "additionalProperties": false,
-                                "description": "Change how the board looks, on every kind of board; it moves nothing. Give one or more of the looks, or a lane with a color. Boards: lanes, release-plan, customer-interviews, experiment-budget, map, launch-plan, pipeline, budget, hiring-plan, nest, grid.",
+                                "description": "Change how the board looks, on every kind of board; it moves nothing. Give one or more of the looks, or a lane with a color. Boards: lanes, release-plan, customer-interviews, experiment-budget, map, launch-plan, pipeline, budget, hiring-plan, nest, grid, axis.",
                                 "required": [
                                   "kind"
                                 ],
@@ -9220,6 +9249,167 @@
                                     "description": "Its name. Left out, “Page N”."
                                   }
                                 }
+                              },
+                              {
+                                "type": "object",
+                                "additionalProperties": false,
+                                "description": "Axis board (timeline, estimate, spectrum): place a chip at a value on the line (snapped to its step), on a row of a timeline with rows; or tray: true to take it back to the tray. Boards: axis.",
+                                "required": [
+                                  "kind",
+                                  "card"
+                                ],
+                                "properties": {
+                                  "kind": {
+                                    "const": "place_card"
+                                  },
+                                  "card": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 200
+                                      },
+                                      {
+                                        "type": "object",
+                                        "additionalProperties": false,
+                                        "required": [
+                                          "id"
+                                        ],
+                                        "properties": {
+                                          "id": {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 64
+                                          }
+                                        }
+                                      }
+                                    ],
+                                    "description": "The chip."
+                                  },
+                                  "at": {
+                                    "type": "number",
+                                    "description": "The value: a year, a month (year × 12 + month − 1), a number or a percent, on the line."
+                                  },
+                                  "row": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 200
+                                      },
+                                      {
+                                        "type": "object",
+                                        "additionalProperties": false,
+                                        "required": [
+                                          "id"
+                                        ],
+                                        "properties": {
+                                          "id": {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 64
+                                          }
+                                        }
+                                      }
+                                    ],
+                                    "description": "A timeline with rows: the row, by id or name."
+                                  },
+                                  "tray": {
+                                    "type": "boolean",
+                                    "description": "True to take the chip back to the tray."
+                                  }
+                                }
+                              },
+                              {
+                                "type": "object",
+                                "additionalProperties": false,
+                                "description": "Estimate or spectrum: set the marker’s value, or a range estimate’s low and high ends. Boards: axis.",
+                                "required": [
+                                  "kind"
+                                ],
+                                "properties": {
+                                  "kind": {
+                                    "const": "set_value"
+                                  },
+                                  "card": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 200
+                                      },
+                                      {
+                                        "type": "object",
+                                        "additionalProperties": false,
+                                        "required": [
+                                          "id"
+                                        ],
+                                        "properties": {
+                                          "id": {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 64
+                                          }
+                                        }
+                                      }
+                                    ],
+                                    "description": "The marker. Left out, the board’s one marker."
+                                  },
+                                  "value": {
+                                    "type": "number",
+                                    "description": "Its value, on the line."
+                                  },
+                                  "low": {
+                                    "type": "number",
+                                    "description": "A range: its low end."
+                                  },
+                                  "high": {
+                                    "type": "number",
+                                    "description": "A range: its high end."
+                                  }
+                                }
+                              },
+                              {
+                                "type": "object",
+                                "additionalProperties": false,
+                                "description": "Axis board: change the line: its ends, unit, tick or scale. Chips that no longer fit go back to the tray. Boards: axis.",
+                                "required": [
+                                  "kind"
+                                ],
+                                "properties": {
+                                  "kind": {
+                                    "const": "set_axis"
+                                  },
+                                  "min": {
+                                    "type": "number",
+                                    "description": "Where the line starts."
+                                  },
+                                  "max": {
+                                    "type": "number",
+                                    "description": "Where it ends."
+                                  },
+                                  "tick": {
+                                    "type": "number",
+                                    "description": "The space between its marks."
+                                  },
+                                  "unit": {
+                                    "enum": [
+                                      "year",
+                                      "month",
+                                      "day",
+                                      "number",
+                                      "percent"
+                                    ],
+                                    "description": "year, month, day, number or percent."
+                                  },
+                                  "scale": {
+                                    "enum": [
+                                      "linear",
+                                      "log"
+                                    ],
+                                    "description": "linear or log (a log line starts above 0)."
+                                  }
+                                }
                               }
                             ]
                           },
@@ -9593,7 +9783,13 @@
                             "confidence-scale",
                             "predict",
                             "reflect",
-                            "graded-sort"
+                            "graded-sort",
+                            "timeline",
+                            "estimate",
+                            "spectrum",
+                            "rank",
+                            "tree",
+                            "pipeline"
                           ],
                           "description": "The library entry to add (components.list ids). Or name a shared library item with library instead."
                         },
@@ -9623,6 +9819,10 @@
                           "minLength": 1,
                           "maxLength": 100,
                           "description": "What it is about: names the board (\"Retro: Q3 launch\")."
+                        },
+                        "spec": {
+                          "type": "object",
+                          "description": "Build a timeline, estimate, spectrum, rank, tree or pipeline from its fields (components.get lists them), e.g. { title, range: [2010, 2016], unit: \"year\", chips: [\"AlexNet\", \"AlphaGo\"] } for a timeline. In place of topic; graded answers are set after with learn.setKey."
                         },
                         "expectedRevision": {
                           "type": "integer",
@@ -9816,7 +10016,8 @@
                   "budget",
                   "hiring-plan",
                   "nest",
-                  "grid"
+                  "grid",
+                  "axis"
                 ]
               },
               "launch": {
@@ -44784,7 +44985,7 @@
     {
       "id": "learn.setKey",
       "title": "Set a knowledge check's answers",
-      "description": "Set the answers of a knowledge check, by the keyRef its answer rule names for each question. They are kept apart from the board, so no read of the slate (the board, exports, the library, versions) carries them; learn.submit grades with them on the server. Each answer is checked against its question: { lane } for single and truefalse, { lanes } for multi, { order } for order (every chip, first to last), { pairs } for match, { lanes: { chipId: laneId } } for sort (the group of every chip). null takes an answer away. Needs edit access.",
+      "description": "Set the answers of a knowledge check, by the keyRef its answer rule names for each question. They are kept apart from the board, so no read of the slate (the board, exports, the library, versions) carries them; learn.submit grades with them on the server. Each answer is checked against its question: { lane } for single and truefalse, { lanes } for multi, { order } for order (every chip, first to last), { pairs } for match, { lanes: { chipId: laneId } } for sort (the group of every chip); for a timeline { at, tolerance? }, an estimate { value, tolerance? }, a ranking { order }, a tree { parent } and a flow { slot, captions? }. null takes an answer away. Needs edit access.",
       "action": "learn.setKey",
       "toolset": "learning",
       "readOnly": false,
@@ -44836,7 +45037,7 @@
               "anyOf": [
                 {
                   "type": "object",
-                  "description": "One question's answer: { lane } (single, truefalse), { lanes } (multi: the right columns; sort: { chipId: laneId }, each chip's group), { order: chip ids first to last } or { pairs: { chipId: laneId } } (match).",
+                  "description": "One question's answer: { lane } (single, truefalse), { lanes } (multi: the right columns; sort: { chipId: laneId }, each chip's group), { order: chip ids first to last } (order, rank) or { pairs: { chipId: laneId } } (match); a timeline's { at: { chipId: value }, tolerance?: { full, half } }, an estimate's { value, tolerance?: { kind: ratio | abs, full, half } }, a tree's { parent: { cardId: parentId } }, a flow's { slot: { slotId: cardId }, captions?: { slotId: words shown after checking } }.",
                   "properties": {
                     "lane": {
                       "type": "string",
@@ -44868,7 +45069,7 @@
                         "type": "string",
                         "maxLength": 64
                       },
-                      "maxItems": 6
+                      "maxItems": 8
                     },
                     "pairs": {
                       "type": "object",
@@ -44876,6 +45077,68 @@
                         "type": "string",
                         "maxLength": 64
                       }
+                    },
+                    "at": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "number"
+                      },
+                      "maxProperties": 12
+                    },
+                    "value": {
+                      "type": "number"
+                    },
+                    "tolerance": {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "ratio",
+                            "abs"
+                          ]
+                        },
+                        "full": {
+                          "type": "number",
+                          "minimum": 0
+                        },
+                        "half": {
+                          "type": "number",
+                          "minimum": 0
+                        }
+                      },
+                      "required": [
+                        "full",
+                        "half"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "parent": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "maxLength": 64
+                      },
+                      "maxProperties": 40
+                    },
+                    "slot": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "string",
+                        "maxLength": 64
+                      },
+                      "maxProperties": 6
+                    },
+                    "captions": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "string",
+                        "maxLength": 160
+                      },
+                      "maxProperties": 6
                     }
                   },
                   "additionalProperties": false
@@ -45021,7 +45284,7 @@
             "type": "object",
             "additionalProperties": {
               "type": "object",
-              "description": "One question's answer: { lane } (single, truefalse), { lanes } (multi: the right columns; sort: { chipId: laneId }, each chip's group), { order: chip ids first to last } or { pairs: { chipId: laneId } } (match).",
+              "description": "One question's answer: { lane } (single, truefalse), { lanes } (multi: the right columns; sort: { chipId: laneId }, each chip's group), { order: chip ids first to last } (order, rank) or { pairs: { chipId: laneId } } (match); a timeline's { at: { chipId: value }, tolerance?: { full, half } }, an estimate's { value, tolerance?: { kind: ratio | abs, full, half } }, a tree's { parent: { cardId: parentId } }, a flow's { slot: { slotId: cardId }, captions?: { slotId: words shown after checking } }.",
               "properties": {
                 "lane": {
                   "type": "string",
@@ -45053,7 +45316,7 @@
                     "type": "string",
                     "maxLength": 64
                   },
-                  "maxItems": 6
+                  "maxItems": 8
                 },
                 "pairs": {
                   "type": "object",
@@ -45061,6 +45324,68 @@
                     "type": "string",
                     "maxLength": 64
                   }
+                },
+                "at": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "number"
+                  },
+                  "maxProperties": 12
+                },
+                "value": {
+                  "type": "number"
+                },
+                "tolerance": {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "ratio",
+                        "abs"
+                      ]
+                    },
+                    "full": {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    "half": {
+                      "type": "number",
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "full",
+                    "half"
+                  ],
+                  "additionalProperties": false
+                },
+                "parent": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 64
+                  },
+                  "maxProperties": 40
+                },
+                "slot": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "string",
+                    "maxLength": 64
+                  },
+                  "maxProperties": 6
+                },
+                "captions": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "string",
+                    "maxLength": 160
+                  },
+                  "maxProperties": 6
                 }
               },
               "additionalProperties": false
@@ -48005,7 +48330,7 @@
     {
       "id": "learn.respond",
       "title": "Answer a question in a course",
-      "description": "Answer a question in a course you are taking. poll: an option's index; confidence: 1 to the scale; predict: a choice's index (answers the reveal); check: a choice's index, or indexes for a multi question (answers right or not and the explanation, never the answer key); reflect: your words (private: the course's owner sees only that you wrote one); eraCheck: { placements } for the whole knowledge check, graded on the server (counts toward the certificate; an agent's answers are practice). With a componentId (a smart component on the course slate, at this step): { placements } where you put your chips, or { text } for a reflection; graded on the server against keys you never receive, and the reveal or explanations come back only once you have answered. The finale's rating board (\"Was this worth your time?\") takes { placements } with your chip in column c1 to c5: your rating, 1 to 5, as courses.rate keeps it. Answering again replaces your answer.",
+      "description": "Answer a question in a course you are taking. poll: an option's index; confidence: 1 to the scale; predict: a choice's index (answers the reveal); check: a choice's index, or indexes for a multi question (answers right or not and the explanation, never the answer key); reflect: your words (private: the course's owner sees only that you wrote one); eraCheck: { placements } for the whole knowledge check, graded on the server (counts toward the certificate; an agent's answers are practice). With a componentId (a smart component on the course slate, at this step): { placements } where you put your chips, or { text } for a reflection; on a timeline, estimate, spectrum, ranking, tree or flow its own answer: { t: 'values', at: { cardId: number } }, { t: 'ranges', at: { cardId: [low, high] } }, { t: 'order', order: [cardId] }, { t: 'parents', parent: { cardId: parentId } } or { t: 'placements', placements } (a flow's slots); graded on the server against keys you never receive, and the reveal or explanations come back only once you have answered. The finale's rating board (\"Was this worth your time?\") takes { placements } with your chip in column c1 to c5: your rating, 1 to 5, as courses.rate keeps it. Answering again replaces your answer.",
       "action": "learn.respond",
       "toolset": "learning",
       "readOnly": false,
@@ -48062,7 +48387,7 @@
             "description": "A smart component on the course slate: its board id."
           },
           "answer": {
-            "description": "An index, a list of indexes, your words, or { placements } for an era check. With a componentId: { placements } or { text }.",
+            "description": "An index, a list of indexes, your words, or { placements } for an era check. With a componentId: { placements }, { text }, or a tagged answer { t, ... } (values, ranges, order, parents or placements).",
             "anyOf": [
               {
                 "type": "integer",
@@ -48131,6 +48456,91 @@
                   "text"
                 ],
                 "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "description": "A tagged answer (round 2 smart components), read against the board on the server.",
+                "properties": {
+                  "t": {
+                    "type": "string",
+                    "enum": [
+                      "placements",
+                      "values",
+                      "ranges",
+                      "order",
+                      "parents"
+                    ]
+                  },
+                  "placements": {
+                    "type": "array",
+                    "maxItems": 24,
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "cardId": {
+                          "type": "string",
+                          "maxLength": 64
+                        },
+                        "laneId": {
+                          "type": "string",
+                          "maxLength": 64
+                        },
+                        "index": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 64
+                        }
+                      },
+                      "required": [
+                        "cardId",
+                        "laneId"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "at": {
+                    "type": "object",
+                    "maxProperties": 24,
+                    "additionalProperties": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "array",
+                          "minItems": 2,
+                          "maxItems": 2,
+                          "items": {
+                            "type": "number"
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "order": {
+                    "type": "array",
+                    "maxItems": 24,
+                    "items": {
+                      "type": "string",
+                      "maxLength": 64
+                    }
+                  },
+                  "parent": {
+                    "type": "object",
+                    "maxProperties": 40,
+                    "additionalProperties": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "maxLength": 64
+                    }
+                  }
+                },
+                "required": [
+                  "t"
+                ],
+                "additionalProperties": false
               }
             ]
           }
@@ -48165,7 +48575,7 @@
           },
           "release": {
             "type": "object",
-            "description": "What you are given now that you answered: the reveal text and the notes it is drawn into, and each graded question's explanation."
+            "description": "What you are given now that you answered: the reveal text and the notes it is drawn into, each graded question's explanation, and once graded the truth the board draws for you alone (true values, the right order, the expert tree, a flow's slots)."
           },
           "reveal": {
             "type": "string"
@@ -48174,13 +48584,26 @@
             "type": "string"
           },
           "score": {
-            "type": "integer"
+            "type": "number",
+            "description": "Points earned; round 2 boards give partial credit (0.5)."
           },
           "max": {
             "type": "integer"
           },
           "percent": {
             "type": "integer"
+          },
+          "group": {
+            "type": "object",
+            "description": "A board of a check group (an era check, one board per question): how many of its boards you answered and, once all are, the group's score and whether it passed (a percentage over the summed points)."
+          },
+          "delight": {
+            "type": "object",
+            "description": "An estimate: closerThanMost, whether you came closer than most of the class (a yes or no, never anyone's number)."
+          },
+          "paired": {
+            "type": "object",
+            "description": "A spectrum asked again: your own earlier answer (never anyone else's), to show how far you moved."
           },
           "perQuestion": {
             "type": "array",
@@ -48294,7 +48717,7 @@
     {
       "id": "learn.tally",
       "title": "How the class answered",
-      "description": "How everyone taking a course answered a poll or confidence scale on its slate: the count in each answer column and the total. Numbers only, never who answered or what anyone else wrote. Shown as the component's tally rule says: always, once you have answered (refused with answer_first before), or only to the course's owner (host_only).",
+      "description": "How everyone taking a course answered a poll, confidence scale, estimate, spectrum or ranking on its slate: the count in each answer column and the total; or, as: distribution, the spread under a line (bins and the class median); or, as: rank, the class order as Borda points and means. Aggregates only, from 3 answers up, never who answered or what anyone else wrote. Shown as the component's tally rule says: always, once you have answered (refused with answer_first before), or only to the course's owner (host_only).",
       "action": "learn.tally",
       "toolset": "learning",
       "readOnly": true,
@@ -48372,12 +48795,34 @@
             "enum": [
               "host"
             ]
+          },
+          "as": {
+            "type": "string",
+            "enum": [
+              "distribution",
+              "rank"
+            ],
+            "description": "Left out for counts by column."
+          },
+          "tally": {
+            "type": "object",
+            "description": "The spread (bins, n, median) or the class order (points, n), as the board draws it."
+          },
+          "means": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "number"
+            },
+            "description": "A ranking: each item's mean Borda points."
+          },
+          "closerThanMost": {
+            "type": "boolean",
+            "description": "An estimate you answered: whether you came closer than most of the class."
           }
         },
         "required": [
           "componentId",
           "show",
-          "counts",
           "total"
         ]
       },

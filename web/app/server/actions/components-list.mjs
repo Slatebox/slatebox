@@ -4,7 +4,7 @@ import { shareIdInput } from './slate-schemas.mjs'
 import { catalog, catalogEntry, catalogFits, catalogVersion } from 'slateboxjs/catalog'
 import { problem } from './errors.mjs'
 // The plans' edits and rule keys join the engine's table as the rules load: load them before reading it.
-import 'slateboxjs/workshops/rules'
+import { learnComponentKinds } from 'slateboxjs/workshops/rules'
 import { describeWorkshopEdits } from 'slateboxjs/workshops/model'
 import { slateBoards } from '../../imports/api/common/slate-boards.mjs'
 
@@ -22,6 +22,8 @@ function entrySummary(entry, slate) {
     // The edit kinds it takes; what each does is said once for the whole answer (editsSaid), not again on every entry.
     edits: [...entry.edits],
     rules: entry.rules, limits: entry.limits, loop: { src: entry.loop.src, alt: entry.loop.alt, caption: entry.loop.caption },
+    // round 2's smart components: the fields add_component's spec takes (a timeline's range and chips, a ranking's items)
+    ...(specFields(entry) && { spec: specFields(entry) }),
     ...(slate && { fits: fitsOn(entry.id, slate) }),
   }
 }
@@ -38,6 +40,11 @@ function fitsOn(id, slate) {
 // whole list (25 entries share a handful of kinds), so the list stays well inside exec's result as the library grows.
 function editsSaid(entries) {
   return Object.fromEntries([...new Set(entries.flatMap((entry) => entry.edits))].map((kind) => [kind, summaries.get(kind)]))
+}
+
+/** The fields add_component's spec builds an entry from (the engine's catalog add.fields, or its learn kinds' fields), or null. */
+function specFields(entry) {
+  return entry.add?.fields || learnComponentKinds[entry.id]?.fields || null
 }
 
 export function listComponents(slate = null) {

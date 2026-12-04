@@ -123,6 +123,7 @@ export const slateComponents = {
           description: 'A smart component from the shared library (in place of component).',
         },
         topic: { type: 'string', minLength: 1, maxLength: 100, description: 'What it is about: names the board ("Retro: Q3 launch").' },
+        spec: { type: 'object', description: 'Build a timeline, estimate, spectrum, rank, tree or pipeline from its fields (components.get lists them), e.g. { title, range: [2010, 2016], unit: "year", chips: ["AlexNet", "AlphaGo"] } for a timeline. In place of topic; graded answers are set after with learn.setKey.' },
         expectedRevision: { ...revision, description: 'The slate revision you read (slates.get).' },
       }, ['kind', 'expectedRevision']),
       additionalProperties: false,
