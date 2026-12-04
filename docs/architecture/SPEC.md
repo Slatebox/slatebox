@@ -2,7 +2,7 @@
 
 This is the Slatebox system itself.
 
-This file is kept by the Living architecture recipe from Slatebox/slatebox as of 0f26b3f. Edits people make on the architecture slates are kept on the next update.
+This file is kept by the Living architecture recipe from Slatebox/slatebox as of 11a8dca. Edits people make on the architecture slates are kept on the next update.
 
 ## System context
 
@@ -17,7 +17,7 @@ What it relies on outside itself:
 - **Work Tools**: It includes Google Workspace, Slack and Linear.
 - **Model Providers**: It includes Anthropic, OpenAI, Cohere and Google Gemini.
 - **Video Call Services**: It includes Daily and Zoom for video calls.
-- **Stripe**: It handles charges and metering for Slatebox.
+- **Cloud services**: AWS, Cloudflare and Microsoft Azure.
 - **Other Outside Services**: It includes AWS, Cloudflare, n8n, Zapier, PostHog and GitHub.
 
 ## Containers
@@ -43,7 +43,7 @@ The parts that run or ship, each on its own.
 
 It is what people use in the browser. 10 components.
 
-- **App Shell and Pages**: Browser entry points, routing, shared layout and the main page screens users move between. Folders: `web/app/client`, `web/app/imports/ui/classes`, `web/app/imports/ui/classroom` and `web/app/imports/ui/common` and 2 more.
+- **App Shell and Pages**: Browser entry points, routing, shared layout and the main page screens users move between. Folders: `web/app/client`, `web/app/imports/ui/classes`, `web/app/imports/ui/classroom` and `web/app/imports/ui/common` and 3 more.
 - **Shared API and Client**: Common data models and client-side API helpers shared by accounts, boards, billing and integrations. Folders: `web/app/imports/api/client`.
 - **Accounts and Teams**: Profile settings, organizations and teams, and sign-in through passkeys, SSO, social accounts and phone pairing. Folders: `web/app/imports/ui/components/phones`, `web/app/imports/ui/components/profile`, `web/app/imports/ui/components/teams` and `web/app/imports/ui/passkeys` and 2 more.
 - **Billing and Plans**: Credits and balances, checkout and payment panes, and pro and business pricing and plan catalogues. Folders: `web/app/imports/ui/components/billing`.
@@ -62,12 +62,12 @@ It serves the app, its methods and its API. 11 components.
 - **Accounts and Identity**: Handles user accounts, sign-in, single sign-on, OAuth, social login, profiles and team address provisioning. Folders: `enterprise/team-addresses`, `web/app/server/installs`, `web/app/server/oauth` and `web/app/server/profile` and 3 more.
 - **AI Agents and Control**: Provides AI agents, prompts, execution controls, MCP tool access and enterprise agent policies. Folders: `enterprise/server/agent-policy`, `web/app/server/agent-reach`, `web/app/server/agents` and `web/app/server/ai-control/prompts` and 3 more.
 - **Usage and Voice**: Tracks usage and allowances and supports voice metering, relay and walkthrough transcription. Folders: `web/app/server/metering`, `web/app/server/voice` and `web/app/server/walkthroughs`.
-- **Diagrams and Architecture**: Imports diagrams and creates, renders and exports infographics, Mermaid diagrams and presentation visuals. Folders: `web/app/imports/api/common/architecture`, `web/app/imports/api/common/infographics/kit`, `web/app/imports/api/common/mermaid` and `web/app/server/actions/infographics` and 2 more.
+- **Diagrams and Architecture**: Imports diagrams and creates, renders and exports infographics, Mermaid diagrams and presentation visuals. Folders: `web/app/imports/api/common/architecture`, `web/app/imports/api/common/mermaid`, `web/app/server/actions/infographics` and `web/app/server/diagram-import` and 1 more.
 - **Shared API Code**: Provides shared common code and library slate definitions used across the app. Folders: `web/app/imports/api/common/diagram-export`, `web/app/imports/api/common/learn/library-courses`, `web/app/imports/api/common/library-slates` and `web/app/imports/api/common/rooms`.
 - **Live Voice and Metering**: Supports enterprise live collaboration sessions, Zoom integration, speech transcription and synced cards. Folders: `enterprise/live`, `enterprise/server/live` and `enterprise/server/synced-cards`.
-- **Enterprise Integrations**: Connects enterprise servers to external clouds, hubs, evidence providers and Slack. Folders: `enterprise/server/canva`, `enterprise/server/connect-hub`, `enterprise/server/connect` and `enterprise/server/evidence` and 7 more.
+- **Enterprise Integrations**: Connects enterprise servers to external clouds, hubs, evidence providers and Slack. Folders: `enterprise/infra-agent`, `enterprise/server/canva`, `enterprise/server/connect-hub` and `enterprise/server/connect` and 9 more.
 - **Recipes Engine**: Runs the server-side recipe engine, vendor connections and webhook handling that generate boards from external sources. Folders: `enterprise/recipes/_shared`, `enterprise/recipes/custom`, `enterprise/recipes/webhook-render` and `enterprise/server/recipes`.
-- **Recipes and Templates**: Contains individual integration recipes that sync and render boards from GitHub, Slack, Google, Linear and architecture sources. Folders: `enterprise/recipes/_github-code`, `enterprise/recipes/_linear`, `enterprise/recipes/_slack-ledger` and `enterprise/recipes/github-architecture` and 12 more.
+- **Recipes and Templates**: Contains individual integration recipes that sync and render boards from GitHub, Slack, Google, Linear and architecture sources. Folders: `enterprise/recipes/_github-code`, `enterprise/recipes/_linear`, `enterprise/recipes/_slack-ledger` and `enterprise/recipes/github-architecture` and 13 more.
 - **Platform Security and Admin**: Covers platform administration, auditing, attestations, link protection, self-hosting, mobile links, updates and team export. Folders: `web/app/server/attestations`, `web/app/server/audit`, `web/app/server/instance` and `web/app/server/link-protection` and 4 more.
 
 ### Command Line Tools
@@ -126,4 +126,4 @@ Main links between components:
 ## Not drawn
 
 - Not drawn: tooling, test support, build files and assets.
-- Seen once and not drawn: Asana, Microsoft Azure, Datadog, GitLab, Groq, Hugging Face, Microsoft 365, Miro, Mistral, Neon, Noun Project, OpenRouter, PayPal and Vanta.
+- Seen once and not drawn: Asana, Datadog, Google Cloud, GitLab, Groq, Hugging Face, Microsoft 365, Miro, Mistral, Neon, Noun Project, OpenRouter, PayPal and Vanta.

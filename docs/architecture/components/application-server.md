@@ -26,10 +26,10 @@ flowchart LR
     ga_wdveqj5iejtf["Diagrams and Architecture<br>7 modules ›"]
     ga_wyv5vl6vh2pi[/"Core Server and Methods"/]
   end
+  ga_b7zmjkul2w3n["Cloud services"]
   ga_dt4nsc42i5oy["Work Tools"]
   ga_eqresjlaffil["Model Providers"]
   ga_grdjte5oa7ao["Request Router<br>[caddy]"]
-  ga_j3j2qfd6trlp["Stripe"]
   ga_qkdv433onqxk["Video Call Services"]
   ga_rhv4wnbz5f5f["Browser Application<br>[Meteor client]<br>10 components ›"]
   ga_sdgyot4mqbhf["Other Outside Services"]
@@ -39,12 +39,12 @@ flowchart LR
   ga_intxbbb2poqb -->|"runs agent features [HTTPS]"| ga_eqresjlaffil
   ga_rhv4wnbz5f5f -->|"calls methods and subscribes [DDP]"| ga_543y6tekcjko
   ga_rhv4wnbz5f5f -->|"uses"| ga_hwfpbortj3dw
+  ga_sapxdgd2sdxk -->|"stores files and serves assets [HTTPS]"| ga_b7zmjkul2w3n
   ga_sapxdgd2sdxk -->|"syncs work items [HTTPS]"| ga_dt4nsc42i5oy
-  ga_sapxdgd2sdxk -->|"uses [HTTPS]"| ga_sdgyot4mqbhf
+  ga_sapxdgd2sdxk -->|"reads code [HTTPS]"| ga_sdgyot4mqbhf
   ga_wdveqj5iejtf -->|"uses"| ga_wyv5vl6vh2pi
   ga_wyv5vl6vh2pi -->|"uses"| ga_hwfpbortj3dw
   ga_wyv5vl6vh2pi -->|"uses"| ga_intxbbb2poqb
-  ga_wyv5vl6vh2pi -->|"charges and meters [HTTPS]"| ga_j3j2qfd6trlp
   ga_wyv5vl6vh2pi -->|"uses"| ga_l3jpm6vs4ygr
   ga_wyv5vl6vh2pi -->|"uses"| ga_mnvkkcjsvsyi
   ga_wyv5vl6vh2pi -->|"hosts calls [HTTPS]"| ga_qkdv433onqxk

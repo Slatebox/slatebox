@@ -14,7 +14,6 @@ It is what people use in the browser.
 flowchart LR
   ga_7raef7lcg7iv["Application Server<br>[Meteor on Node]<br>11 components ›"]
   ga_dt4nsc42i5oy["Work Tools"]
-  ga_j3j2qfd6trlp["Stripe"]
   subgraph ga_nimkdlxuwktn["Browser Application [Meteor client]"]
     ga_2phce4lcsqt6[/"Shared API and Client<br>7 modules ›"/]
     ga_34t4iuny4cop["Billing and Plans<br>4 modules ›"]
@@ -29,12 +28,12 @@ flowchart LR
   end
   ga_qkdv433onqxk["Video Call Services"]
   ga_sdgyot4mqbhf["Other Outside Services"]
-  ga_34t4iuny4cop -->|"charges and meters [HTTPS]"| ga_j3j2qfd6trlp
   ga_7raef7lcg7iv -->|"uses"| ga_2phce4lcsqt6
   ga_7zeojlqri3m5 -->|"syncs work items [HTTPS]"| ga_dt4nsc42i5oy
   ga_7zeojlqri3m5 -->|"hosts calls [HTTPS]"| ga_qkdv433onqxk
   ga_7zeojlqri3m5 -->|"reads code [HTTPS]"| ga_sdgyot4mqbhf
   ga_n2gnetnukxdz -->|"uses"| ga_2phce4lcsqt6
+  ga_n2gnetnukxdz -->|"reads code [HTTPS]"| ga_sdgyot4mqbhf
   ga_n2gnetnukxdz <-->|"uses"| ga_suk5je5xwyxn
   ga_nimkdlxuwktn -->|"calls methods and subscribes [DDP]"| ga_7raef7lcg7iv
   ga_nyj6sa2dcnal -->|"uses"| ga_2phce4lcsqt6

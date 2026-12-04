@@ -1,7 +1,8 @@
-%% slatebox:b6a1db0d4f rev:46 hash:ecc4d504f9b702d1
+%% slatebox:b6a1db0d4f rev:48 hash:b636a3e5e20fc734
 flowchart LR
   ga_346fqiazr2tn["System Administrators"]
-  ga_53ynn4ypeisi["Components: Command Line Tools<br>As of Slatebox/slatebox @ 0f26b3f<br>Command Line Tools: They are tools people install and run from the command line. Each part links to its folder on GitHub.<br>Not drawn: single-import links.<br>Icons from Noun Project (public domain): Cloud by Khulqi Rosyid, Lightning Bolt by Robin Locksley, Server by YOSHA, group by Icons8, website by Selot Lo.<br>Up: Containers: Slatebox ›"]
+  ga_53ynn4ypeisi["Components: Command Line Tools<br>As of Slatebox/slatebox @ 11a8dca<br>Command Line Tools: They are tools people install and run from the command line. Each part links to its folder on GitHub.<br>Not drawn: single-import links.<br>Icons from Noun Project (public domain): Cloud by Khulqi Rosyid, Lightning Bolt by Robin Locksley, Server by YOSHA, group by Icons8, website by Selot Lo.<br>Up: Containers: Slatebox ›"]
+  ga_b7zmjkul2w3n["Cloud services"]
   ga_eqresjlaffil["Model Providers"]
   subgraph ga_juo37t3pz32k["Command Line Tools [create-slatebox, slatebox]"]
     ga_4b7r3dibbibx("Core CLI Logic")
@@ -22,6 +23,7 @@ flowchart LR
   ga_llur4cahp5lt -->|"reads code [HTTPS]"| ga_sdgyot4mqbhf
   ga_llur4cahp5lt -->|"uses"| ga_wq5mxorkmc3x
   ga_nru6wp33mp23 -->|"uses"| ga_4b7r3dibbibx
+  ga_wq5mxorkmc3x -->|"stores files and serves assets [HTTPS]"| ga_b7zmjkul2w3n
   ga_wq5mxorkmc3x -->|"uses"| ga_nru6wp33mp23
   ga_wq5mxorkmc3x -->|"stores files and serves assets [HTTPS]"| ga_sdgyot4mqbhf
   click ga_4b7r3dibbibx "https://github.com/Slatebox/slatebox/tree/main/packages/slatebox" _blank

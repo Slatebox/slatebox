@@ -9,20 +9,20 @@ This is the Slatebox system itself.
 ```mermaid
 flowchart LR
   ga_346fqiazr2tn["System Administrators"]
+  ga_b7zmjkul2w3n["Cloud services"]
   ga_bloi6wd4ll5s["Everyday Users"]
   ga_dt4nsc42i5oy["Work Tools"]
   ga_eqresjlaffil["Model Providers"]
   ga_fq5strccolt5["Outside agents"]
-  ga_j3j2qfd6trlp["Stripe"]
   ga_qkdv433onqxk["Video Call Services"]
   ga_sdgyot4mqbhf["Other Outside Services"]
   ga_w4efu2jxei73("Slatebox<br>12 containers ›")
   ga_346fqiazr2tn -->|"installs and upgrades [shell]"| ga_w4efu2jxei73
   ga_bloi6wd4ll5s -->|"works in the browser [HTTPS]"| ga_w4efu2jxei73
   ga_fq5strccolt5 -->|"calls tools [MCP]"| ga_w4efu2jxei73
+  ga_w4efu2jxei73 -->|"stores files and serves assets [HTTPS]"| ga_b7zmjkul2w3n
   ga_w4efu2jxei73 -->|"syncs work items [HTTPS]"| ga_dt4nsc42i5oy
   ga_w4efu2jxei73 -->|"runs agent features [HTTPS]"| ga_eqresjlaffil
-  ga_w4efu2jxei73 -->|"charges and meters [HTTPS]"| ga_j3j2qfd6trlp
   ga_w4efu2jxei73 -->|"hosts calls [HTTPS]"| ga_qkdv433onqxk
   ga_w4efu2jxei73 -->|"reads code [HTTPS]"| ga_sdgyot4mqbhf
 ```
@@ -35,7 +35,7 @@ flowchart LR
 - **Work Tools**: It includes Google Workspace, Slack and Linear.
 - **Model Providers**: It includes Anthropic, OpenAI, Cohere and Google Gemini.
 - **Video Call Services**: It includes Daily and Zoom for video calls.
-- **Stripe**: It handles charges and metering for Slatebox.
+- **Cloud services**: AWS, Cloudflare and Microsoft Azure.
 - **Other Outside Services**: It includes AWS, Cloudflare, n8n, Zapier, PostHog and GitHub.
 
 ## Drill into
@@ -46,6 +46,6 @@ flowchart LR
 
 ## About these files
 
-Each page draws one view of the architecture as a Mermaid diagram, kept by Slatebox's Living architecture from Slatebox/slatebox as of 0f26b3f. The same diagrams are in `.mmd` files beside these pages, for tools.
+Each page draws one view of the architecture as a Mermaid diagram, kept by Slatebox's Living architecture from Slatebox/slatebox as of 11a8dca. The same diagrams are in `.mmd` files beside these pages, for tools.
 
 The architecture in words: [SPEC.md](SPEC.md).
