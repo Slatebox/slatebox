@@ -110,8 +110,15 @@ export function foundUsStepKind(step, kind) {
 /**
  * Whether the card shows now: a member (not a guest, not a student) whose account is marked 'due', on Slatebox Cloud,
  * in a browser that has not asked not to be tracked, with the account dialog closed (it shows after the dialog, never
- * over it).
+ * over it), and with no cookie notice on the page (consentPending: the person answers that first; on a phone both sit
+ * at the foot of the screen, so the card would cover it).
  */
-export function foundUsCardDue({ member, student = false, ask, cloud, privacy = false, dialogOpen = false }) {
-  return Boolean(member && !student && cloud && !privacy && !dialogOpen && ask === 'due')
+export function foundUsCardDue({ member, student = false, ask, cloud, privacy = false, dialogOpen = false, consentPending = false }) {
+  return Boolean(member && !student && cloud && !privacy && !dialogOpen && !consentPending && ask === 'due')
+}
+
+/** Whether the cookie notice is still waiting for its answer on this page (CookieNotice.jsx renders data-cookie-notice until Got it). */
+export const COOKIE_NOTICE_SELECTOR = '[data-cookie-notice]'
+export function consentPendingOn(doc = globalThis.document) {
+  try { return Boolean(doc?.querySelector(COOKIE_NOTICE_SELECTOR)) } catch { return false }
 }

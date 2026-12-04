@@ -9,7 +9,7 @@ import CONSTANTS from '../../api/common/constants'
 import { privacySignal } from '../../api/common/growth.mjs'
 import {
   FOUND_US_AGENTS, FOUND_US_AGENT_LABELS, FOUND_US_CHOICES, FOUND_US_COPY, FOUND_US_HINTS, FOUND_US_LABELS, FOUND_US_OTHER_MAX,
-  foundUsCardDue,
+  consentPendingOn, foundUsCardDue,
 } from '../../api/common/found-us.mjs'
 import { CornerDockItem, DOCK_ORDER } from './CanvasCornerDock'
 
@@ -38,15 +38,22 @@ export default function FoundUsCard() {
   const [choice, setChoice] = useState(null)
   const [other, setOther] = useState('')
   const asked = useRef(false)
-  const due = !asked.current && foundUsCardDue({
-    member: user?.member, student: user?.student, ask: user?.ask, cloud: Meteor.settings.public?.growth?.on === true,
-    privacy: privacySignal(), dialogOpen,
-  })
+  const [, tick] = useState(0)
+  const waiting = { member: user?.member, student: user?.student, ask: user?.ask, cloud: Meteor.settings.public?.growth?.on === true, privacy: privacySignal(), dialogOpen }
+  // The cookie notice is answered first: while it is on the page the card waits (and looks again each second).
+  const consentPending = consentPendingOn()
+  const due = !asked.current && foundUsCardDue({ ...waiting, consentPending })
+  const dueAfterConsent = !asked.current && consentPending && foundUsCardDue(waiting)
+  useEffect(() => {
+    if (!dueAfterConsent) return undefined
+    const timer = setInterval(() => { if (!consentPendingOn()) tick((n) => n + 1) }, 1000)
+    return () => clearInterval(timer)
+  }, [dueAfterConsent])
 
   useEffect(() => {
     if (!due) return undefined
     const timer = setTimeout(() => {
-      if (asked.current) return
+      if (asked.current || consentPendingOn()) return
       asked.current = true
       // only the card whose call moved the account from 'due' shows (a second tab's does not)
       call({ step: 'shown' }).then((mine) => { if (mine === true) setPhase('ask') }, () => {})

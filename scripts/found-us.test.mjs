@@ -6,7 +6,7 @@ import test from 'node:test'
 import { readFileSync } from 'node:fs'
 import {
   FOUND_US_AGENTS, FOUND_US_ANSWER_MS, FOUND_US_CHOICES, FOUND_US_COPY, FOUND_US_DETAIL_MS, FOUND_US_LABELS, FOUND_US_OTHER_MAX, FOUND_US_STEPS,
-  cleanFoundUsOther, foundUsCardDue, foundUsStepKind, readFoundUsAnswer,
+  COOKIE_NOTICE_SELECTOR, cleanFoundUsOther, consentPendingOn, foundUsCardDue, foundUsStepKind, readFoundUsAnswer,
 } from '../web/app/imports/api/common/found-us.mjs'
 import { SIDE_STEPS } from '../web/app/imports/api/common/growth.mjs'
 import { FoundUsProblem, createFoundUs } from '../web/app/server/growth/found-us-core.mjs'
@@ -284,4 +284,21 @@ test('the server asks on every sign-up path, publishes only the ask, and refuses
   assert.match(read('web/app/server/passkeys/meteor.js'), /if \(updated === 1\) growthStep\(id, 'signup'\)/)
   assert.match(read('web/app/server/methods/pro.js'), /growthStep\(userId, 'signup'\)/)
   assert.match(read('web/app/server/social-signin/meteor.js'), /growthStep\(user\._id, 'signup'\)/)
+})
+
+test('the cookie notice is answered first: the card never shows (or covers it) while the notice is on the page', () => {
+  const base = { member: true, ask: 'due', cloud: true }
+  assert.equal(foundUsCardDue({ ...base, consentPending: true }), false)
+  assert.equal(foundUsCardDue({ ...base, consentPending: false }), true)
+  // the notice's own marker, read from the page
+  assert.match(read('web/app/imports/ui/components/CookieNotice.jsx'), /data-cookie-notice=""/)
+  assert.equal(COOKIE_NOTICE_SELECTOR, '[data-cookie-notice]')
+  assert.equal(consentPendingOn({ querySelector: (q) => (q === '[data-cookie-notice]' ? {} : null) }), true)
+  assert.equal(consentPendingOn({ querySelector: () => null }), false)
+  assert.equal(consentPendingOn(undefined), false)
+  const card = read('web/app/imports/ui/components/FoundUsCard.jsx')
+  assert.match(card, /const due = !asked\.current && foundUsCardDue\(\{ \.\.\.waiting, consentPending \}\)/)
+  // checked again right before it shows, and looked at again each second while the notice waits
+  assert.match(card, /if \(asked\.current \|\| consentPendingOn\(\)\) return/)
+  assert.match(card, /setInterval\(\(\) => \{ if \(!consentPendingOn\(\)\) tick/)
 })
