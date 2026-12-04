@@ -229,3 +229,34 @@ export function placeGrid(cells, { x, y, cols, gapX, gapY }) {
   const height = rowH.reduce((a, b) => a + b, 0) + gapY * Math.max(0, rows - 1)
   return { places, width, height, colX, colW, rowY, rowH }
 }
+
+// ---- paint order -------------------------------------------------------------------------------------------------------
+
+/** Whether `outer` wholly holds `inner` and is larger (the engine's frame rule, core/frameLayer.ts holdsBox). */
+export const holdsNote = (outer, inner) =>
+  outer !== inner && outer.width * outer.height > inner.width * inner.height &&
+  outer.x <= inner.x && outer.y <= inner.y && outer.x + outer.width >= inner.x + inner.width && outer.y + outer.height >= inner.y + inner.height
+
+/**
+ * The notes in the order the engine paints them so a slate line stays visible. The engine paints, back to front,
+ * frames → lines → notes, and a frame is only a note in the leading run of notes that each hold a note drawn after
+ * them (core/lineLayer.ts firstNoteOverLines). A course nests its holders (backdrop tile → room → sources tray →
+ * source card), so in script order a backdrop tile or a room came after the first plain note and painted over every
+ * line drawn on it (the before → after arrows vanished). Here every note that holds another comes first, larger
+ * before smaller (so each still paints under what it holds), then everything else in its own order. Stable and pure.
+ */
+export function paintOrder(nodes) {
+  const byX = nodes.map((n, i) => ({ n, i })).sort((a, b) => a.n.x - b.n.x || a.i - b.i)
+  const holder = new Array(nodes.length).fill(false)
+  for (const { n: outer, i } of byX) {
+    // only a note starting at or right of outer.x can be held by it
+    let lo = 0, hi = byX.length
+    while (lo < hi) { const mid = (lo + hi) >> 1; if (byX[mid].n.x < outer.x) lo = mid + 1; else hi = mid }
+    for (let b = lo; b < byX.length && byX[b].n.x <= outer.x + outer.width; b++) {
+      if (holdsNote(outer, byX[b].n)) { holder[i] = true; break }
+    }
+  }
+  const area = (n) => n.width * n.height
+  const holders = nodes.map((n, i) => ({ n, i })).filter(({ i }) => holder[i]).sort((a, b) => area(b.n) - area(a.n) || a.i - b.i).map(({ n }) => n)
+  return [...holders, ...nodes.filter((_, i) => !holder[i])]
+}
