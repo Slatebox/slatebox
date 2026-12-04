@@ -20,6 +20,12 @@ import { readJsonl, appendJsonl, latestBy, addDays, utcDay, FILES } from './stor
 
 const here = path.dirname(new URL(import.meta.url).pathname);
 
+export const USAGE = `usage: node scripts/visibility/run.mjs [--data ~/slatebox-visibility] [--date YYYY-MM-DD]
+       [--steps regrade,aeo,serp,crawlers,rum,prod,inbox,score,report] [--engines gemini,openai,anthropic]
+       [--max-usd 1] [--full] [--limit N] [--backfill 7] [--dry]
+  --dry   AEO step lists the questions it would ask, no engine calls (other steps still run: add --steps aeo)
+  --help  print this and exit (no run)`;
+
 export function parseArgs(argv) {
   const a = { data: path.join(os.homedir(), 'slatebox-visibility'), date: utcDay(), steps: 'regrade,aeo,serp,crawlers,rum,prod,inbox,score,report', engines: 'gemini,openai,anthropic', maxUsd: 1, full: false, limit: 0, backfill: 7, dry: false };
   for (let i = 0; i < argv.length; i += 1) {
@@ -34,6 +40,9 @@ export function parseArgs(argv) {
     else if (k === '--limit') a.limit = +v();
     else if (k === '--backfill') a.backfill = +v();
     else if (k === '--dry') a.dry = true;
+    else if (k === '--help' || k === '-h') a.help = true;
+    // An unknown flag must not fall through into a full run (paid engine calls, ledger writes).
+    else throw new Error(`unknown option ${k}\n${USAGE}`);
   }
   a.steps = new Set(a.steps.split(','));
   a.engines = a.engines.split(',').filter((e) => ENGINES[e]);
@@ -293,6 +302,10 @@ export function ownerSteps(env = process.env) {
 
 async function main() {
   const args = parseArgs(process.argv.slice(2));
+  if (args.help) {
+    console.log(USAGE);
+    return;
+  }
   fs.mkdirSync(args.data, { recursive: true });
   loadEnvFiles([path.join(args.data, '.env'), process.env.VIS_ENV_FILE]);
   const logLines = [];
