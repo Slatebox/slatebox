@@ -26,6 +26,8 @@ import { dirname, join, resolve } from 'node:path'
 import { CANVA_TARGETS, EXPORT_FORMATS, PNG_SCALES, THEME_FONTS } from '../../imports/api/common/infographics/contract.mjs'
 import { canvaHandoffSet, sendFileToCanva, setCanvaHandoff } from '../canva/send.mjs'
 import { slateToEditablePptx, INFOGRAPHIC_PPTX_MIME } from '../../imports/api/common/infographics/pptx-native.mjs'
+import { lineGeometry } from '../common/slate-export-svg.mjs'
+import { slateViewModel } from '../mcp/slate-view.mjs'
 import { a11yOf, artworkSvgOf, CANVA_LABELS, exportNameOf, frameOf, notesInFrame, recordOf, unapprovedFacts } from '../../imports/ui/components/infographics/infographic-export.mjs'
 
 export const EXPORT_LIMITS = Object.freeze({
@@ -305,17 +307,29 @@ export async function picturesOf(slate, frame, { render, fetchImage = async () =
 }
 
 /**
+ * A slate's lines for the editable PPTX: each line between two notes as the canvas draws it (curved,
+ * elbow or straight, routed by slateboxjs/lines; its arrowheads, label, color, width, dash and
+ * opacity), and the notes painted under the lines (frames). → { lines, under }
+ */
+export function pptxLinesOf(slateJSON) {
+  const picture = slateViewModel(slateJSON)
+  return { lines: lineGeometry(picture), under: picture.nodes.filter((node) => node.under).map((node) => node.id) }
+}
+
+/**
  * The editable PPTX of an infographic slate. theme: the record's theme (themes.mjs themeById), for
  * the document's title only; every note already carries its own fonts and colors.
  * deps: { render, fetchImage, date, frame? } (frame: the box to make the slide from, else the infographic's).
- * → { bytes, warnings, width, height, shapes, pictures }
+ * Every line between two notes is drawn too, on the path the canvas draws it (pptxLinesOf).
+ * → { bytes, warnings, width, height, shapes, lines, pictures }
  */
 export async function buildInfographicPptx(slateJSON, record = recordOf(slateJSON), _theme = null, deps = {}) {
   const frame = deps.frame ?? frameOf(slateJSON)
   if (!frame) throw new InfographicExportError(422, 'no_frame', 'This slate has no infographic frame to export.')
   const { pictures, warnings: pictureWarnings } = await picturesOf(slateJSON, frame, deps)
   const title = record?.content?.title || slateJSON?.options?.name || 'Infographic'
-  const made = slateToEditablePptx(slateJSON, { frame, title, date: deps.date ?? null, pictures })
+  const { lines, under } = pptxLinesOf(slateJSON)
+  const made = slateToEditablePptx(slateJSON, { frame, title, date: deps.date ?? null, pictures, lines, under })
   return { ...made, warnings: [...pictureWarnings, ...made.warnings] }
 }
 

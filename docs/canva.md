@@ -4,7 +4,8 @@ Slatebox works with Canva in two ways, both from a person's own click:
 
 - **Save to Canva** (Export › Save to › *Canva design* or *Canva graphic*, and an infographic's
   *Send to Canva*): a slate becomes a design you can edit in Canva (a PowerPoint file Canva imports:
-  the slate's presentation when it has one, else its notes as shapes with their words), or a picture of
+  the slate's presentation when it has one, else its notes as shapes with their words and the lines
+  between them: curved, elbow and straight, with their arrowheads, labels and colors), or a picture of
   it lands in your Canva uploads. The design's link is noted back on the slate.
 - **Import from Canva** (+ › Import, *From Canva*): pick one of your designs, or paste its link. Canva
   exports it as PowerPoint (nothing in Canva changes) and it comes in as notes, lines and frames you can

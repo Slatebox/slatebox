@@ -238,6 +238,75 @@ function lineFor(line, byId, background) {
 }
 
 /**
+ * Every line of a picture as plain geometry, for files that draw lines as their own shapes (the
+ * editable PowerPoint file Save to Canva sends): the path the canvas draws (curved, elbow or
+ * straight, from slateboxjs/lines), else the simple path lineFor draws; its arrowheads' tips
+ * ({ x, y, angle, size }); its label where it sits, with its measured width; its color, width, dash
+ * and opacity, with the same defaults as the SVG. Lines whose notes are not in the picture are left out.
+ * → [{ id, from, to, d, color, width, dash, opacity, start, end, label, labelAt, labelSize, labelWidth, routed }]
+ */
+export function lineGeometry(picture) {
+  const byId = new Map((picture?.nodes || []).map((node) => [node.id, node]))
+  const out = []
+  for (const line of picture?.lines || []) {
+    const a = byId.get(line.from)
+    const b = byId.get(line.to)
+    if (!a || !b) continue
+    const routed = Boolean(line.path?.d)
+    const width = line.width === null || line.width === undefined ? (routed ? 3 : 2) : line.width
+    const color = line.color || (routed ? '#333333' : '#6b7280')
+    let d
+    let start = null
+    let end = null
+    let labelAt = null
+    if (routed) {
+      d = line.path.d
+      start = line.path.start || null
+      end = line.path.end || null
+      labelAt = line.path.labelAt || null
+    } else {
+      const ca = { x: a.x + a.w / 2, y: a.y + a.h / 2 }
+      const cb = { x: b.x + b.w / 2, y: b.y + b.h / 2 }
+      const p0 = edgePoint(a, cb)
+      const p1 = edgePoint(b, ca)
+      let c1 = p0
+      let c2 = p1
+      if (line.straight) d = `M${f(p0.x)},${f(p0.y)} L${f(p1.x)},${f(p1.y)}`
+      else {
+        const horizontal = Math.abs(cb.x - ca.x) >= Math.abs(cb.y - ca.y)
+        c1 = horizontal ? { x: (p0.x + p1.x) / 2, y: p0.y } : { x: p0.x, y: (p0.y + p1.y) / 2 }
+        c2 = horizontal ? { x: (p0.x + p1.x) / 2, y: p1.y } : { x: p1.x, y: (p0.y + p1.y) / 2 }
+        d = `M${f(p0.x)},${f(p0.y)} C${f(c1.x)},${f(c1.y)} ${f(c2.x)},${f(c2.y)} ${f(p1.x)},${f(p1.y)}`
+      }
+      const size = 8 + width * 2
+      const tip = (at, from) => ({ x: r(at.x), y: r(at.y), size, angle: Math.atan2(at.y - from.y, at.x - from.x) })
+      if (line.arrowEnd) end = tip(p1, c2.x === p1.x && c2.y === p1.y ? p0 : c2)
+      if (line.arrowStart) start = tip(p0, c1.x === p0.x && c1.y === p0.y ? p1 : c1)
+      labelAt = { x: r((p0.x + p1.x) / 2), y: r((p0.y + p1.y) / 2) }
+    }
+    const labelSize = routed ? 13 : 12
+    out.push({
+      id: line.id,
+      from: line.from,
+      to: line.to,
+      d,
+      color,
+      width,
+      dash: line.dash || null,
+      opacity: line.opacity ?? null,
+      start,
+      end,
+      label: line.label || null,
+      labelAt: line.label ? labelAt : null,
+      labelSize,
+      labelWidth: line.label ? r(measure(line.label, labelSize, 'Roboto', 'normal')) : 0,
+      routed,
+    })
+  }
+  return out
+}
+
+/**
  * The picture as an SVG document.
  * @param picture slateViewModel(drawnSlate(slate))
  * @param {{frame?: {x,y,width,height}, width?: number, height?: number, hide?: Iterable<string>}} [opts]

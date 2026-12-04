@@ -3,7 +3,8 @@
 // or not. Through the person's own Canva connection (Integrations; free everywhere):
 //   design:  a PowerPoint file Canva imports as a design: an infographic's editable file; else the
 //            slate's presentation (one slide per step) when it has one; else the slate's notes, each a
-//            real shape with its words (lines are left out, said in warnings).
+//            real shape with its words, and its lines (curved, elbow or straight, with their
+//            arrowheads, labels and colors) on the paths the canvas draws them.
 //   graphic: a picture of the slate (SVG) in the person's Canva uploads.
 // Once Canva answers, the design's link is noted back on the slate: one linked note beside it.
 // Only the person, from their own click in Slatebox, after its card showed what is sent, what it uses
@@ -80,7 +81,7 @@ export const slatesSaveToCanva = defineAction({
   id: 'slates.saveToCanva',
   title: 'Save slate to Canva',
   description:
-    'Save a slate you can edit to your own Canva through your Canva connection, from Save to in Slatebox. format design (the default): Canva imports a PowerPoint file as a design you can edit: an infographic\'s editable file, else the slate\'s presentation (one slide per step) when it has one, else its notes as shapes with their words. format graphic: a picture of the slate (SVG) in your Canva uploads. The design\'s link is noted back on the slate as a linked note. Refused when Canva is not connected (needs_connect) or not set up on this server (not_configured), with the file\'s download address.',
+    'Save a slate you can edit to your own Canva through your Canva connection, from Save to in Slatebox. format design (the default): Canva imports a PowerPoint file as a design you can edit: an infographic\'s editable file, else the slate\'s presentation (one slide per step) when it has one, else its notes as shapes with their words and the lines between them. format graphic: a picture of the slate (SVG) in your Canva uploads. The design\'s link is noted back on the slate as a linked note. Refused when Canva is not connected (needs_connect) or not set up on this server (not_configured), with the file\'s download address.',
   toolset: 'exports',
   kind: 'write',
   openWorld: true,

@@ -16,6 +16,12 @@
 //   Background: the slate's color or gradient as the slide's background; its glows as soft radial
 //     shapes behind everything. Paper grain is left out (said in the warnings).
 //   Sections: the notes of one section, in a row, become one group, so they move together.
+//   Lines: each line between two notes on the path the canvas draws it (curved, elbow or straight,
+//     given as SVG path data by the caller: server/common/slate-export-svg.mjs lineGeometry), as an
+//     open custGeom shape with its color, width, dash and opacity; its arrowheads as filled
+//     triangles (a shape every importer keeps, where a line end's arrow is not); its label as a text
+//     box on the canvas's chip. The three are one group, painted where the canvas paints lines: over
+//     the frames (a boundary, a lane: the caller's under ids), under every other note.
 //
 // Everything lives inside infographicPptxBuilder(), which reads nothing from outside itself (no
 // imports, no module-level names), like export-pptx.mjs's pptxBuilder: the server may build a file in
@@ -31,6 +37,7 @@ export function infographicPptxBuilder() {
   const MAX_SIDE = 51206400
   const MAX_TEXT = 20000
   const MAX_SHAPES = 2000
+  const MAX_LINES = 3000
   const SVG_BLIP_EXT = '{96DAC541-7B7A-43D3-8B79-37D633B846F1}'
   const SVG_NS = 'http://schemas.microsoft.com/office/drawing/2016/SVG/main'
   // The engine's two-layer shadows (slateboxjs/operations ELEVATION_LAYERS), copied so this builder
@@ -354,7 +361,7 @@ export function infographicPptxBuilder() {
     const y = Math.min(...ys)
     return { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y }
   }
-  function custGeom(segments, w, h, bounds = null) {
+  function custGeom(segments, w, h, bounds = null, { open = false } = {}) {
     const box = bounds || curveBounds(segments)
     if (!box) return null
     const minX = box.x
@@ -368,7 +375,7 @@ export function infographicPptxBuilder() {
       if (seg.c === 'C') return `<a:cubicBezTo>${pt(seg.p[0], seg.p[1])}${pt(seg.p[2], seg.p[3])}${pt(seg.p[4], seg.p[5])}</a:cubicBezTo>`
       return '<a:close/>'
     }).join('')
-    return `<a:custGeom><a:avLst/><a:gdLst/><a:ahLst/><a:cxnLst/><a:rect l="0" t="0" r="r" b="b"/><a:pathLst><a:path w="${int(w)}" h="${int(h)}">${body}</a:path></a:pathLst></a:custGeom>`
+    return `<a:custGeom><a:avLst/><a:gdLst/><a:ahLst/><a:cxnLst/><a:rect l="0" t="0" r="r" b="b"/><a:pathLst><a:path w="${int(w)}" h="${int(h)}"${open ? ' fill="none"' : ''}>${body}</a:path></a:pathLst></a:custGeom>`
   }
   /** The note's outline: { xml, kind } where kind is preset, polygon, path or box (an unknown named shape, drawn as its box). */
   function geometryOf(o, w, h) {
@@ -548,9 +555,12 @@ export function infographicPptxBuilder() {
    *   frame: the artboard (record.frame.box); pictures: each picture note's art by note id, the SVG
    *   (artwork, icons) with its PNG fallback, or a raster picture's bytes. A picture note with none
    *   is drawn as its box and said in the warnings.
-   * → { bytes: Uint8Array, shapes: number, pictures: number, warnings: string[], width: number, height: number }
+   *   lines: each line between two notes in canvas units ({ id, from, to, d, color, width, dash,
+   *   opacity, start, end, label, labelAt, labelSize, labelWidth }: slate-export-svg.mjs
+   *   lineGeometry); under: the ids of the notes painted under the lines (frames).
+   * → { bytes: Uint8Array, shapes: number, lines: number, pictures: number, warnings: string[], width: number, height: number }
    */
-  function slateToEditablePptx(slate, { frame, title = '', date = null, pictures = {} } = {}) {
+  function slateToEditablePptx(slate, { frame, title = '', date = null, pictures = {}, lines = [], under = [] } = {}) {
     if (!frame || !(frame.width > 0) || !(frame.height > 0)) throw new Error('The infographic has no frame to make a slide from.')
     const warnings = new Set()
     const slideW = clamp(emu(frame.width), MIN_SIDE, MAX_SIDE)
@@ -576,12 +586,10 @@ export function infographicPptxBuilder() {
       const x = num(glow.x, 0) - frame.x - r
       const y = num(glow.y, 0) - frame.y - r
       const fill = gradFill({ type: 'radial', center: { x: 0.5, y: 0.5 }, stops: [{ offset: 0, color, opacity: clamp(num(glow.opacity, 0.5), 0, 1) }, { offset: 1, color, opacity: 0 }] })
-      drawn.push({ section: null, xml: `<p:sp><p:nvSpPr><p:cNvPr id="${shapeId}" name="Background glow ${shapeId}"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="${E(x)}" y="${E(y)}"/><a:ext cx="${E(2 * r)}" cy="${E(2 * r)}"/></a:xfrm><a:prstGeom prst="ellipse"><a:avLst/></a:prstGeom>${fill}<a:ln><a:noFill/></a:ln></p:spPr></p:sp>` })
+      drawn.push({ section: null, under: true, xml: `<p:sp><p:nvSpPr><p:cNvPr id="${shapeId}" name="Background glow ${shapeId}"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="${E(x)}" y="${E(y)}"/><a:ext cx="${E(2 * r)}" cy="${E(2 * r)}"/></a:xfrm><a:prstGeom prst="ellipse"><a:avLst/></a:prstGeom>${fill}<a:ln><a:noFill/></a:ln></p:spPr></p:sp>` })
       shapeId += 1
     }
-    let lines = 0
-    for (const node of Array.isArray(slate?.nodes) ? slate.nodes : []) lines += (node?.relationships?.associations || []).length
-    if (lines) warnings.add('Lines between notes are left out of the PowerPoint file.')
+    const underIds = new Set((Array.isArray(under) ? under : [...(under || [])]).map(String))
     for (const o of nodes) {
       if (drawn.length >= MAX_SHAPES) {
         warnings.add(`Only the first ${MAX_SHAPES} notes are drawn.`)
@@ -634,27 +642,109 @@ export function infographicPptxBuilder() {
           parts.push(`<p:pic><p:nvPicPr><p:cNvPr id="${id}" name="${label}"${o.sbAccent ? ` descr="${xmlText(o.sbAccent === 'raster' ? 'Agent-drawn image' : String(o.sbAccent), 40)}"` : ''}/><p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="${pngRid}">${alpha < 1 ? `<a:alphaModFix amt="${int(alpha * 100000)}"/>` : ''}${svgExt}</a:blip><a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr>${xfrm}<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>`)
         }
       }
-      if (parts.length) drawn.push({ section, xml: parts.join(''), box: { x, y, w, h } })
+      if (parts.length) drawn.push({ section, under: underIds.has(String(o.id)), xml: parts.join(''), box: { x, y, w, h } })
     }
-    // A section's notes in a row become one group (the stacking order stays as it is).
-    const tree = []
-    for (let i = 0; i < drawn.length; ) {
-      const section = drawn[i].section
-      let j = i + 1
-      while (section && j < drawn.length && drawn[j].section === section) j += 1
-      const run = drawn.slice(i, j)
-      if (section && run.length > 1) {
-        const bx = Math.min(...run.map((d) => d.box.x))
-        const by = Math.min(...run.map((d) => d.box.y))
-        const bw = Math.max(...run.map((d) => d.box.x + d.box.w)) - bx
-        const bh = Math.max(...run.map((d) => d.box.y + d.box.h)) - by
-        const off = `<a:off x="${bx}" y="${by}"/><a:ext cx="${Math.max(1, bw)}" cy="${Math.max(1, bh)}"/>`
-        tree.push(`<p:grpSp><p:nvGrpSpPr><p:cNvPr id="${shapeId++}" name="${xmlText(`Section ${section}`, 120)}"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm>${off}<a:chOff x="${bx}" y="${by}"/><a:chExt cx="${Math.max(1, bw)}" cy="${Math.max(1, bh)}"/></a:xfrm></p:grpSpPr>${run.map((d) => d.xml).join('')}</p:grpSp>`)
-      } else {
-        tree.push(...run.map((d) => d.xml))
+    // The lines: each an open path, its arrowheads and its label, as one group.
+    const lineXml = []
+    const named = new Map(nodes.map((o) => [String(o.id), String(o.text ?? '').replace(/\s+/g, ' ').trim().slice(0, 40) || String(o.id)]))
+    const dashOf = (dash) => (dash === 'dashed' ? 'dash' : dash === 'dotted' ? 'sysDot' : null)
+    const triangle = (tip) => {
+      const cos = Math.cos(num(tip.angle, 0))
+      const sin = Math.sin(num(tip.angle, 0))
+      const size = Math.max(1, num(tip.size, 10))
+      const bx = num(tip.x, 0) - size * cos
+      const by = num(tip.y, 0) - size * sin
+      const half = size * 0.4
+      return [[num(tip.x, 0), num(tip.y, 0)], [bx - half * sin, by + half * cos], [bx + half * sin, by - half * cos]]
+    }
+    // A shape drawn from canvas-unit segments: placed at their bounds, its path in EMU.
+    const pathShape = (segments, name, spPr, { open = false, bounds = null } = {}) => {
+      const box = bounds || curveBounds(segments)
+      if (!box) return null
+      const w = Math.max(1, E(box.w))
+      const h = Math.max(1, E(box.h))
+      const geom = custGeom(segments, w, h, box, { open })
+      const x = E(box.x - frame.x)
+      const y = E(box.y - frame.y)
+      return { xml: `<p:sp><p:nvSpPr><p:cNvPr id="${shapeId++}" name="${xmlText(name, 120)}"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="${x}" y="${y}"/><a:ext cx="${w}" cy="${h}"/></a:xfrm>${geom}${spPr}</p:spPr><p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:endParaRPr lang="en-US"/></a:p></p:txBody></p:sp>`, box: { x, y, w, h } }
+    }
+    let lineCount = 0
+    for (const line of Array.isArray(lines) ? lines : []) {
+      if (lineCount >= MAX_LINES) {
+        warnings.add(`Only the first ${MAX_LINES} lines are drawn.`)
+        break
       }
-      i = j
+      const segments = pathSegments(line?.d)
+      const bounds = segments.length > 1 ? curveBounds(segments) : null
+      if (!bounds) {
+        warnings.add('Some lines could not be drawn and are left out.')
+        continue
+      }
+      if (!meets({ x: bounds.x, y: bounds.y, w: bounds.w, h: bounds.h }, frame)) continue
+      const color = colorOf(line.color) || { hex: '333333', alpha: 1 }
+      const alpha = line.opacity === null || line.opacity === undefined ? 1 : clamp(num(line.opacity, 1), 0, 1)
+      const width = clamp(num(line.width, 3), 0.25, 100)
+      const dash = dashOf(line.dash)
+      const ends = `${named.get(String(line.from)) ?? line.from} to ${named.get(String(line.to)) ?? line.to}`
+      const parts = []
+      const stroke = pathShape(segments, `Line ${ends}`, `<a:noFill/><a:ln w="${Math.max(1, E(width))}" cap="rnd"><a:solidFill>${srgb(color, alpha)}</a:solidFill>${dash ? `<a:prstDash val="${dash}"/>` : ''}<a:round/></a:ln>`, { open: true, bounds })
+      parts.push(stroke)
+      for (const [which, tip] of [['end', line.end], ['start', line.start]]) {
+        if (!tip) continue
+        const pts = triangle(tip)
+        const seg = [{ c: 'M', p: pts[0] }, { c: 'L', p: pts[1] }, { c: 'L', p: pts[2] }, { c: 'Z' }]
+        parts.push(pathShape(seg, `Arrowhead (${which}) ${ends}`, `<a:solidFill>${srgb(color, alpha)}</a:solidFill><a:ln><a:noFill/></a:ln>`))
+      }
+      if (line.label && line.labelAt) {
+        const size = clamp(num(line.labelSize, 13), 4, 200)
+        const lw = Math.max(size, num(line.labelWidth, String(line.label).length * size * 0.55))
+        const lx = num(line.labelAt.x, 0) - lw / 2 - 5
+        const ly = num(line.labelAt.y, 0) - size / 2 - 4
+        const x = E(lx - frame.x)
+        const y = E(ly - frame.y)
+        const w = Math.max(1, E(lw + 10))
+        const h = Math.max(1, E(size + 8))
+        const adj = clamp(int(((3 * PX) / Math.max(1, Math.min(w, h))) * 100000), 0, 50000)
+        const sz = clamp(int(size * 0.75 * 100), 100, 400000)
+        const words = xmlText(String(line.label).replace(/\s+/g, ' ').trim(), 400)
+        parts.push({
+          xml: `<p:sp><p:nvSpPr><p:cNvPr id="${shapeId++}" name="${xmlText(`Line label ${ends}`, 120)}"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="${x}" y="${y}"/><a:ext cx="${w}" cy="${h}"/></a:xfrm><a:prstGeom prst="roundRect"><a:avLst><a:gd name="adj" fmla="val ${adj}"/></a:avLst></a:prstGeom><a:solidFill>${srgb({ hex: 'FFFFFF', alpha: 0.85 }, alpha)}</a:solidFill><a:ln><a:noFill/></a:ln></p:spPr><p:txBody><a:bodyPr wrap="none" lIns="0" tIns="0" rIns="0" bIns="0" anchor="ctr" rtlCol="0"><a:noAutofit/></a:bodyPr><a:lstStyle/><a:p><a:pPr algn="ctr"/><a:r><a:rPr lang="en-US" sz="${sz}" b="0" dirty="0"><a:solidFill>${srgb({ hex: '333333', alpha: 1 }, alpha)}</a:solidFill><a:latin typeface="Roboto"/><a:ea typeface="Roboto"/><a:cs typeface="Roboto"/></a:rPr><a:t>${words}</a:t></a:r><a:endParaRPr lang="en-US" sz="${sz}"/></a:p></p:txBody></p:sp>`,
+          box: { x, y, w, h },
+        })
+      }
+      const shown = parts.filter(Boolean)
+      const bx = Math.min(...shown.map((p) => p.box.x))
+      const by = Math.min(...shown.map((p) => p.box.y))
+      const bw = Math.max(1, Math.max(...shown.map((p) => p.box.x + p.box.w)) - bx)
+      const bh = Math.max(1, Math.max(...shown.map((p) => p.box.y + p.box.h)) - by)
+      const descr = line.label ? ` descr="${xmlText(String(line.label), 200)}"` : ''
+      lineXml.push(`<p:grpSp><p:nvGrpSpPr><p:cNvPr id="${shapeId++}" name="${xmlText(`Line ${ends}`, 120)}"${descr}/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm><a:off x="${bx}" y="${by}"/><a:ext cx="${bw}" cy="${bh}"/><a:chOff x="${bx}" y="${by}"/><a:chExt cx="${bw}" cy="${bh}"/></a:xfrm></p:grpSpPr>${shown.map((p) => p.xml).join('')}</p:grpSp>`)
+      lineCount += 1
     }
+    // A section's notes in a row become one group (the stacking order stays as it is). As the canvas
+    // paints them: the frames at the back, then the lines, then every other note.
+    const grouped = (list) => {
+      const tree = []
+      for (let i = 0; i < list.length; ) {
+        const section = list[i].section
+        let j = i + 1
+        while (section && j < list.length && list[j].section === section) j += 1
+        const run = list.slice(i, j)
+        if (section && run.length > 1) {
+          const bx = Math.min(...run.map((d) => d.box.x))
+          const by = Math.min(...run.map((d) => d.box.y))
+          const bw = Math.max(...run.map((d) => d.box.x + d.box.w)) - bx
+          const bh = Math.max(...run.map((d) => d.box.y + d.box.h)) - by
+          const off = `<a:off x="${bx}" y="${by}"/><a:ext cx="${Math.max(1, bw)}" cy="${Math.max(1, bh)}"/>`
+          tree.push(`<p:grpSp><p:nvGrpSpPr><p:cNvPr id="${shapeId++}" name="${xmlText(`Section ${section}`, 120)}"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm>${off}<a:chOff x="${bx}" y="${by}"/><a:chExt cx="${Math.max(1, bw)}" cy="${Math.max(1, bh)}"/></a:xfrm></p:grpSpPr>${run.map((d) => d.xml).join('')}</p:grpSp>`)
+        } else {
+          tree.push(...run.map((d) => d.xml))
+        }
+        i = j
+      }
+      return tree
+    }
+    const tree = [...grouped(drawn.filter((d) => d.under)), ...lineXml, ...grouped(drawn.filter((d) => !d.under))]
     const NS = 'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"'
     const head = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
     const slideXml = `${head}<p:sld ${NS}><p:cSld><p:bg><p:bgPr>${backgroundOf(cs)}<a:effectLst/></p:bgPr></p:bg><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/><a:chOff x="0" y="0"/><a:chExt cx="0" cy="0"/></a:xfrm></p:grpSpPr>${tree.join('')}</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>`
@@ -682,7 +772,7 @@ export function infographicPptxBuilder() {
     ].map(([n, text]) => ({ name: n, data: utf8(text) }))
     for (const m of media) files.push({ name: m.name, data: m.data })
     const bytes = zip(files, date)
-    return { bytes, shapes: drawn.length, pictures: pictureCount, warnings: [...warnings], width: slideW, height: slideH }
+    return { bytes, shapes: drawn.length, lines: lineCount, pictures: pictureCount, warnings: [...warnings], width: slideW, height: slideH }
   }
 
   return { PPTX_MIME, ELEVATION_LAYERS, POLYGONS, colorOf, pathSegments, geometryOf, gradientOf, slateToEditablePptx }
