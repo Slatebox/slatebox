@@ -336,10 +336,10 @@ test('a learner passes a knowledge check of a started course, and the course cou
   assert.ok(!JSON.stringify(await t.w.slates.find({ projectId: made.projectId }).toArray()).includes('a reporter asks'))
 })
 
-test("both starter courses are held out of the public library seed until the course player ships (owner, 2026-12-03)", async () => {
+test("the AI course ships with the course player; Security awareness stays held out of the public library seed (owner, 2026-12-04)", async () => {
   const { SEEDED_LIBRARY_COURSES, HELD_LIBRARY_COURSES } = await import("../web/app/imports/api/common/learn/library-courses/index.mjs")
-  assert.ok(HELD_LIBRARY_COURSES.has(AI) && HELD_LIBRARY_COURSES.has(SECURITY))
-  assert.deepEqual(SEEDED_LIBRARY_COURSES.map((entry) => entry.slug), [])
+  assert.ok(!HELD_LIBRARY_COURSES.has(AI) && HELD_LIBRARY_COURSES.has(SECURITY))
+  assert.deepEqual(SEEDED_LIBRARY_COURSES.map((entry) => entry.slug), [AI])
   const learnMeteor = readFileSync(new URL("../web/app/server/learn/meteor.js", import.meta.url), "utf8")
   assert.match(learnMeteor, /courses: SEEDED_LIBRARY_COURSES/)
   // a held course already published is unpublished by the next start, never deleted
@@ -348,8 +348,9 @@ test("both starter courses are held out of the public library seed until the cou
   const newId = () => "h" + ++n
   await seedCoursePack({ ...stores, newId })
   const held = await seedCoursePack({ ...stores, newId, courses: SEEDED_LIBRARY_COURSES })
-  assert.deepEqual(held.unpublished, [COURSE_PACK_PREFIX + AI, COURSE_PACK_PREFIX + SECURITY])
-  for (const slug of [AI, SECURITY]) assert.equal(stores.items.docs.find((item) => item.slug === slug).status, "unpublished")
+  assert.deepEqual(held.unpublished, [COURSE_PACK_PREFIX + SECURITY])
+  assert.equal(stores.items.docs.find((item) => item.slug === SECURITY).status, "unpublished")
+  assert.equal(stores.items.docs.find((item) => item.slug === AI).status, "published")
 })
 
 test('Start course makes a copy that is not a Slatebox library course: only the drive\'s server-side flag, naming a built-in item, is', async () => {
