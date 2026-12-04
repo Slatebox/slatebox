@@ -16,7 +16,9 @@ concept. This applies to every course: library courses, team courses built with 
    that teach it. The quality gate, the course builders and their prompts all use that one table.
 2. **Better than a column.** Each kind has one line saying what it shows that a column sort cannot
    (`BETTER_THAN_COLUMN`, and each catalog entry). If the concept really is "pick one of four", a column is fine. The
-   rule caps columns, it does not ban them.
+   rule caps columns, it does not ban them. One exception: a confidence scale fits no concept in `FIT` (so it fails
+   `interaction-fit`); ask where the learner stands with a spectrum instead, paired before and after (`pairsWith`) to
+   show how far they moved.
 3. **Useful after the course.** Every kind is a real native smart component that a team can use on its own slate:
    catalog, plus `add_component` through chat, MCP and exec. Where it fits, the learner's result stays useful: the
    risk map they built, the ranking the class agreed on, the reflection that seeds the retro.

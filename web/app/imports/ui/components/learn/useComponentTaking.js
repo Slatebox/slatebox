@@ -4,7 +4,7 @@ import { Random } from 'meteor/random'
 import { useTracker } from 'meteor/react-meteor-data'
 import { workshopNodeIds } from 'slateboxjs/workshops/model'
 import { CreativeStates } from '../../../api/client/creativeSlateStates'
-import { classOrderOf, delightContext, delightFor, delightKindOf, dropDelight, gradedDelight, gradedInteractionDelight, revealDelight } from '../../../api/common/delight.mjs'
+import { classOrderOf, delightContext, delightFor, delightKindOf, dropDelight, gradedDelight, gradedInteractionDelight, rankNeed, revealDelight } from '../../../api/common/delight.mjs'
 import { answeredCount, checkErrorWords, checkQuestions, checkStageView, createAnswerSync, placementsAfterMove, takesCheck } from '../../../api/common/learn/check-taking.mjs'
 import { componentErrorWords, courseAttempt, courseTransport, revealChanges, wantsTally, withTally, writeRule } from '../../../api/common/learn/component-taking.mjs'
 // The delight kit loads the first time something celebrates, never with the page.
@@ -80,11 +80,24 @@ export default function useComponentTaking({ source = null, shareId = null, enab
     const plan = delightFor(kind, event, boardRef.current?.celebrate)
     if (plan) kit().then(({ playDelight }) => playDelight(plan, { engine: engineRef.current?.() ?? null, ...at })).catch(() => {})
   }, [])
-  // A round 2 moment (a list of beats on cards and paths), played by the kit on this canvas's notes.
-  const moment = React.useCallback((beats) => {
+  // A round 2 moment (a list of beats on cards and paths), played by the kit on this canvas's notes after `wait` ms.
+  // Its timers are kept so a learner who moves on to another component (or leaves) never sees the last one's packet
+  // run or burst land on the next board.
+  const beatTimers = React.useRef([])
+  const stopBeats = React.useCallback(() => { beatTimers.current.forEach(clearTimeout); beatTimers.current = [] }, [])
+  const moment = React.useCallback((beats, wait = 0) => {
     if (!beats?.length) return
-    kit().then(({ playBeats }) => playBeats(delightKindOf(boardRef.current), beats, { engine: engineRef.current?.() ?? null, nodeOf: names.card, declared: boardRef.current?.celebrate })).catch(() => {})
+    const key = sourceKeyRef.current
+    const later = setTimeout(() => {
+      if (sourceKeyRef.current !== key) return
+      kit().then(({ playBeats }) => {
+        if (sourceKeyRef.current !== key) return
+        beatTimers.current.push(...playBeats(delightKindOf(boardRef.current), beats, { engine: engineRef.current?.() ?? null, nodeOf: names.card, declared: boardRef.current?.celebrate }))
+      }).catch(() => {})
+    }, Math.max(0, wait))
+    beatTimers.current.push(later)
   }, [])
+  React.useEffect(() => stopBeats, [sourceKey, stopBeats])
   // The learner's own answer as the moments read it: what they sent (a round 2 response), else their placements.
   const ownAnswer = (now) => now?.response ?? { t: 'placements', placements: now?.placements ?? [] }
 
@@ -99,10 +112,13 @@ export default function useComponentTaking({ source = null, shareId = null, enab
       // a ranking: once the class order is in (after this learner ranked: the tally rule), where you agree glows
       const classOrder = classOrderOf(counts)
       if (answered && classOrder.length && revealedRef.current !== sourceKeyRef.current) {
-        revealedRef.current = sourceKeyRef.current
-        const { beats, say } = revealDelight('rank', { order: delightContext(boardRef.current, ownAnswer(attemptRef.current)).order, classOrder })
-        setTimeout(() => moment(beats), SETTLE_MS)
-        if (say) setSaid(say)
+        const { beats, say } = revealDelight('rank', { order: delightContext(boardRef.current, ownAnswer(attemptRef.current)).order, classOrder, need: rankNeed(boardRef.current) })
+        // played once per component, and only once the ranking is finished (an unfinished one waits for the next count)
+        if (beats.length || say) {
+          revealedRef.current = sourceKeyRef.current
+          moment(beats, SETTLE_MS)
+          if (say) setSaid(say)
+        }
       }
     } catch { /* the plain counts stay */ }
   }, [host, moment])
@@ -115,7 +131,7 @@ export default function useComponentTaking({ source = null, shareId = null, enab
     }
     // a paired spectrum: the arrow from this learner's own earlier answer draws with a pulse
     const earlier = result?.earlier ?? fromRef.current?.earlier ?? null
-    if (delightKindOf(boardRef.current) === 'spectrum' && earlier) setTimeout(() => moment(revealDelight('spectrum', { earlier }).beats), SETTLE_MS)
+    if (delightKindOf(boardRef.current) === 'spectrum' && earlier) moment(revealDelight('spectrum', { earlier }).beats, SETTLE_MS)
     handlers.current.onAnswered?.(result)
     readTally(true)
   }, [readTally, moment])
@@ -197,7 +213,7 @@ export default function useComponentTaking({ source = null, shareId = null, enab
     // a round 2 board: its own drop (a ranking ticks only when the order changed), still nothing about right or wrong
     else if (moved && landed?.cardId) {
       const order = (placements) => delightContext(whole, { t: 'placements', placements }).order.join('|')
-      setTimeout(() => moment(dropDelight(kind, { cardId: landed.cardId, orderChanged: order(now.placements ?? []) !== order(next) })), SETTLE_MS)
+      moment(dropDelight(kind, { cardId: landed.cardId, orderChanged: order(now.placements ?? []) !== order(next) }), SETTLE_MS)
     }
     return moved
   }, [qid, sync, delight, moment, course])
@@ -229,7 +245,7 @@ export default function useComponentTaking({ source = null, shareId = null, enab
       // a round 2 board's graded moment: chips glowing in turn, a branch sweeping, a packet running, a wrong slot shaking
       const question = graded.perQuestion?.find((item) => item.qid === qidRef.current) ?? graded.perQuestion?.[0] ?? null
       const { beats } = gradedInteractionDelight(kind, question, { ...delightContext(boardRef.current, ownAnswer(graded)), closerThanMost: graded.closerThanMost === true })
-      setTimeout(() => moment(beats), SETTLE_MS)
+      moment(beats, SETTLE_MS)
       after = SETTLE_MS + Math.max(0, ...beats.map((beat) => beat.delay)) + 150
       burst = beats.some((beat) => delightFor(kind, beat.event, boardRef.current?.celebrate)?.burst)
     }

@@ -6,7 +6,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { readFileSync } from 'node:fs'
 import {
-  BEAT_MS, BURSTS, DELIGHT_EVENTS, INTERACTION_DELIGHT_KINDS, NODE_EFFECTS, PATH_EFFECTS, SOUNDS, STILL_COLOR, attemptPassed, classOrderOf, delightContext,
+  BEAT_MS, BURSTS, DELIGHT_EVENTS, INTERACTION_DELIGHT_KINDS, NODE_EFFECTS, PATH_EFFECTS, SOUNDS, STILL_COLOR, attemptPassed, classOrderOf, delightContext, rankNeed, RANK_MIN_CLASS,
   delightFor, delightKindOf, dropDelight, gradedDelight, gradedInteractionDelight, readCelebrate, revealDelight, stillPlan,
 } from '../web/app/imports/api/common/delight.mjs'
 
@@ -203,6 +203,25 @@ test('rank: once the class order is in, cards where you match the class glow; th
   assert.match(hook, /if \(answered && classOrder\.length && revealedRef\.current !== sourceKeyRef\.current\)/)
 })
 
+test('rank: no class order below three answers, and no reveal until the ranking is finished (review fixes)', () => {
+  assert.equal(RANK_MIN_CLASS, 3)
+  // a class of two would show the other person's own ranking card by card
+  assert.deepEqual(classOrderOf({ as: 'rank', points: { a: 4, b: 9 }, n: 2 }), [])
+  assert.deepEqual(classOrderOf({ as: 'rank', points: { a: 4, b: 9 } }), [], 'a tally that does not say how many answered shows nothing')
+  assert.deepEqual(classOrderOf({ as: 'rank', points: { a: 4, b: 9 }, n: 3 }), ['b', 'a'])
+  // top 3: one or two cards ranked is not a finished ranking, so nothing plays (and the hook does not lock the reveal)
+  assert.equal(rankNeed(RANK), 3)
+  assert.equal(rankNeed({ ...RANK, rank: { lane: 'ranked' } }), 3, 'no top: every card the question ranks')
+  assert.equal(rankNeed(TREE), 0)
+  assert.deepEqual(revealDelight('rank', { order: ['b'], classOrder: ['b', 'a', 'c'], need: 3 }), { beats: [], say: null })
+  assert.equal(revealDelight('rank', { order: ['b', 'a', 'c'], classOrder: ['b', 'a', 'c'], need: 3 }).beats.at(-1).event, 'top')
+  const hook = src('ui/components/learn/useComponentTaking.js')
+  assert.match(hook, /need: rankNeed\(boardRef\.current\)/)
+  assert.match(hook, /if \(beats\.length \|\| say\) \{\s+revealedRef\.current = sourceKeyRef\.current/)
+  // a moment's timers stop when the learner moves to another component
+  assert.match(hook, /React\.useEffect\(\(\) => stopBeats, \[sourceKey, stopBeats\]\)/)
+})
+
 test('tree: graded, each right branch sweeps from the root to its tip; a whole tree right is a medium burst', () => {
   const context = delightContext(TREE, { t: 'parents', parent: { email: 'phishing', text: 'phishing', call: 'vishing' } })
   assert.equal(context.parent.phishing, 'root', 'the fixed cards keep their place')
@@ -214,6 +233,15 @@ test('tree: graded, each right branch sweeps from the root to its tip; a whole t
   assert.equal(whole.beats.at(-1).event, 'whole')
   assert.deepEqual(delightFor('tree', 'branch'), { node: null, lane: null, path: 'sweep', sound: null, burst: null })
   assert.equal(delightFor('tree', 'whole').burst, 'medium')
+})
+
+test('pipeline: a loop packet comes back to its first station (as the engine pipelineRun)', () => {
+  const LOOP = { ...PIPE, lanes: PIPE.lanes.map((lane) => (lane.id === 'use' ? { ...lane, station: { ...lane.station, next: ['text'] } } : lane)) }
+  const context = delightContext(LOOP, placed([['p1', 'text'], ['p2', 'pretrain'], ['p3', 'task'], ['p4', 'use']]))
+  // no slot is unfed in a loop, so the run starts at the board's first slot ('use'), as the engine's does
+  assert.deepEqual(context.run, ['p4', 'p1', 'p2', 'p3', 'p4'])
+  const ran = gradedInteractionDelight('pipeline', { marks: { p1: true, p2: true, p3: true, p4: true } }, context)
+  assert.deepEqual(ran.beats[0].path, ['p4', 'p1', 'p2', 'p3', 'p4'])
 })
 
 test('pipeline: complete and right, a packet travels station to station in flow order, then a medium burst; wrong slots shake only after grading', () => {
