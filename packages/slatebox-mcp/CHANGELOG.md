@@ -13,6 +13,31 @@ release's highlights.
 
 ## [Unreleased]
 
+## [0.17.0] - 2026-12-04
+
+### Added
+
+- **courses:** caps and a spending ledger for public course builds (u04) ([a47b0c6a](https://github.com/Slatebox/slatebox/commit/a47b0c6a9105848e3d961c6c10e4053b6a399e20))
+- **learn:** cites and verified sources for public courses on the course-slate design (u02, kept pieces) ([f4b800d3](https://github.com/Slatebox/slatebox/commit/f4b800d31fa3240532d26f18c6c3fc0e6cb7de4c))
+- **courses:** build a public course by talking with the agent (public courses u05) ([bdf742b2](https://github.com/Slatebox/slatebox/commit/bdf742b259f7d2bc46722bfd62f94421f5130fc4))
+- **courses:** the public course builder makes slates: compileCourse() is its only output (u05 on the course-slate base) ([9277d506](https://github.com/Slatebox/slatebox/commit/9277d50695d2ba6de78152419f62e22cde08dd4f))
+- **courses:** publish, visibility, reports and ratings for public courses on the course-slate design (u06) ([bd87d99e](https://github.com/Slatebox/slatebox/commit/bd87d99e95f6beb2b6cdff1b9d63af5abcf62e23))
+- **courses:** coming back on the course slate - quick recalls, the finale rating board, next course, delight (public courses u08) ([8485a5cb](https://github.com/Slatebox/slatebox/commit/8485a5cbbb9ad0d5ab642bc6d3800686b312c4a8))
+- **learn:** certificate issuer and badge rules for author courses (public courses u09) ([a7e82581](https://github.com/Slatebox/slatebox/commit/a7e825812264e84c1e056ae0034a1fdf8b79312e))
+- **learn:** u09 on the course-slate design: learners hear why no certificate came; published courses name their author ([bbe4209d](https://github.com/Slatebox/slatebox/commit/bbe4209dc0c178addc50f265862372ac74947e88))
+- **courses:** public course catalog at /courses on the course-slate design (u10) ([ec0d7741](https://github.com/Slatebox/slatebox/commit/ec0d774191e0fa491433fd3a88c96f85718e5184))
+- **courses:** a whole public course by conversation over MCP, the CLI and the API (public courses u11) ([b755e725](https://github.com/Slatebox/slatebox/commit/b755e7258d62c40067f88ff1eeade116ab63829a))
+- **courses:** the public course builder page, /courses/new, on the integrated courses branch (u07 with u11) ([1e4e4342](https://github.com/Slatebox/slatebox/commit/1e4e4342fe1efaa42b9299203394e93df8d30812))
+
+### Fixed
+
+- **courses:** u05 review - disclaimer survives discard, angle scope-checked, spam names cut, site reading works ([d876b131](https://github.com/Slatebox/slatebox/commit/d876b131180ed3bb04be9f45bdea89dfbf223421))
+- **courses:** u05 review - fail-closed scope check, section titles policed, publishable badge names ([e0d8cafc](https://github.com/Slatebox/slatebox/commit/e0d8cafcc9eec1200d66364c77247f1b3ed42ea9))
+- **learn:** u09 review - brand teams prove the registered domain, learners see the badge they get ([4399dd3e](https://github.com/Slatebox/slatebox/commit/4399dd3e559cf0f3c76e9fb1a8d3b726ad5b2642))
+- **courses:** integration of u05, u06, u08, u09 and u10 for u11 ([0e04d070](https://github.com/Slatebox/slatebox/commit/0e04d07094cba1dc6afe86724653b63d92b73de7))
+- **courses:** u11 review: course tools usable on /mcp/apps, questions cite a source, a changed course is reviewed again ([d15ed75a](https://github.com/Slatebox/slatebox/commit/d15ed75aa48876bf438025271b96282f780e20c3))
+- **courses:** a published course's boards answer; an agent tries a component by its step ([c9091142](https://github.com/Slatebox/slatebox/commit/c9091142476a71abd3c09f1a70d64345e90ef3b5))
+
 ## [0.16.0] - 2026-12-04
 
 ### Added
@@ -445,7 +470,8 @@ First npm release of `slatebox-mcp`: read, add, update, delete, connect and arra
 authenticated Slatebox API (see 1.3.21 in the [app changelog](../../CHANGELOG.md)). It was published
 from history that predates the public repository, so it is not tagged here.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.16.0...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.17.0...HEAD
+[0.17.0]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.16.0...slatebox-mcp%400.17.0
 [0.16.0]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.15.0...slatebox-mcp%400.16.0
 [0.15.0]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.14.0...slatebox-mcp%400.15.0
 [0.14.0]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.13.0...slatebox-mcp%400.14.0
