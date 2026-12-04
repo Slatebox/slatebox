@@ -16,7 +16,7 @@ import { JSDOM } from 'jsdom'
 import { Camera } from 'slateboxjs'
 import 'slateboxjs/workshops/behaviour'
 import { mountLiveDeck } from '../web/app/imports/ui/components/presentations/livePresenter.mjs'
-import { LEARN_WORDS, backMove, exploreLimits, gateOpen, gateWords, keyAction, nextMove, stopBoards, stopWords, tapSide, visibleBox } from '../web/app/imports/ui/components/presentations/learnMode.mjs'
+import { LEARN_WORDS, backMove, exploreLimits, matteRect, gateOpen, gateWords, keyAction, nextMove, stopBoards, stopWords, tapSide, visibleBox } from '../web/app/imports/ui/components/presentations/learnMode.mjs'
 import { compileCourse, forClient } from '../web/app/imports/api/common/learn/course-compile.mjs'
 import { LIBRARY_COURSES } from '../web/app/imports/api/common/learn/library-courses/index.mjs'
 import { presentScenario } from './fixtures/present-mode-scenario.mjs'
@@ -310,12 +310,19 @@ test('explore: a pan or zoom pauses the path and shows "Back to step n", which f
   s.player.destroy()
 })
 
-test('resume a saved explore view: look(view) cuts there, paused, with the pill offering the stop', async () => {
+test('resume a saved explore view: look(view) cuts there, with no "Back to step n" pill until the learner explores this visit', async () => {
   const s = await stage({ learn: { isMet: () => true } })
   await s.player.goTo(exploreStop, { instant: true })
   await s.player.look({ x: 13000, y: 500, width: 600, height: 375 })
+  // a view put back on load (a reload, another device) is not a pause of this visit: no stale pill
+  assert.equal(s.player.paused(), false)
+  assert.equal(s.q('[data-learn-resume]').hidden, true)
+  assert.equal(s.q('[data-learn-matte]').hidden, true, 'the matte frames a stop, not a view put back')
+  // the learner's own pan here does pause, and only then the pill offers the stop
+  s.q('.sbp-host').dispatchEvent(new s.win.WheelEvent('wheel', { deltaY: -120, bubbles: true }))
   assert.equal(s.player.paused(), true)
   assert.equal(s.q('[data-learn-resume]').hidden, false)
+  assert.equal(s.q('[data-learn-resume]').textContent, `Back to step ${exploreStop + 1}`)
   const shown = visibleBox(s.slate.canvas.viewbox(), { w: 1440, h: 900 }, Math.ceil(Math.hypot(1440, 900)) + 4)
   assert.ok(Math.abs(shown.x + shown.width / 2 - 13300) < 1 && Math.abs(shown.y + shown.height / 2 - 687.5) < 1)
   s.player.destroy()
@@ -457,7 +464,46 @@ test('the course bar\'s height keeps each stop below it, and learn mode flies le
   s.player.destroy()
 })
 
+test('each stop frames only itself: the matte clears its own box and keeps the next stop under the era\'s ground', async () => {
+  const s = await stage({ learn: { isMet: () => true } })
+  s.player.setTop(110)
+  const matte = s.q('[data-learn-matte]')
+  let checked = 0
+  for (let i = 0; i < TOUR.steps.length - 1; i += 1) {
+    const a = TOUR.steps[i].box
+    const b = TOUR.steps[i + 1].box
+    const apart = a.y + a.height <= b.y || b.y + b.height <= a.y || a.x + a.width <= b.x || b.x + b.width <= a.x
+    if (!apart) continue
+    await s.player.goTo(i, { instant: true })
+    assert.equal(matte.hidden, false, `stop ${i + 1} is matted`)
+    const shown = visibleBox(s.slate.canvas.viewbox(), { w: 1440, h: 900 }, Math.ceil(Math.hypot(1440, 900)) + 4)
+    const k = 1440 / shown.width
+    const clear = { left: parseFloat(matte.style.left), top: parseFloat(matte.style.top), width: parseFloat(matte.style.width), height: parseFloat(matte.style.height) }
+    const nb = { left: (b.x - shown.x) * k, top: (b.y - shown.y) * k, right: (b.x + b.width - shown.x) * k, bottom: (b.y + b.height - shown.y) * k }
+    const overlaps = nb.left < clear.left + clear.width && nb.right > clear.left && nb.top < clear.top + clear.height && nb.bottom > clear.top
+    assert.equal(overlaps, false, `stop ${i + 1} (${TOUR.steps[i].id}) shows none of stop ${i + 2} (${TOUR.steps[i + 1].id}) in its frame`)
+    checked += 1
+  }
+  assert.ok(checked > 10, 'stacked neighbours were checked')
+  // exploring lifts the matte; the stop's own framing brings it back
+  s.q('.sbp-host').dispatchEvent(new s.win.WheelEvent('wheel', { deltaY: -120, bubbles: true }))
+  assert.equal(matte.hidden, true)
+  s.key('Escape')
+  await wait(5)
+  assert.equal(matte.hidden, false)
+  s.player.destroy()
+})
+
 // ---- the pure part ----------------------------------------------------------------------------------------------------
+
+test('learnMode: matteRect frames the stop\'s box on screen, padded and kept on the stage', () => {
+  const shown = { x: 0, y: 0, width: 1440, height: 900 }
+  assert.deepEqual(matteRect({ x: 100, y: 200, width: 400, height: 100 }, shown, { w: 1440, h: 900 }), { left: 84, top: 184, width: 432, height: 132 })
+  assert.deepEqual(matteRect({ x: 0, y: 0, width: 400, height: 100 }, { ...shown, width: 720, height: 450 }, { w: 1440, h: 900 }, 0), { left: 0, top: 0, width: 800, height: 200 }, 'scaled to the screen')
+  assert.deepEqual(matteRect({ x: -50, y: -50, width: 5000, height: 5000 }, shown, { w: 1440, h: 900 }), { left: 0, top: 0, width: 1440, height: 900 }, 'never past the stage')
+  assert.equal(matteRect({ x: 5000, y: 0, width: 10, height: 10 }, shown, { w: 1440, h: 900 }), null, 'off screen')
+  assert.equal(matteRect(null, shown, { w: 1440, h: 900 }), null)
+})
 
 test('learnMode: moves, gates, words, keys and boxes', () => {
   assert.deepEqual(nextMove({ index: 0, count: 3, open: true }), { kind: 'go', to: 1 })

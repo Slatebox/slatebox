@@ -17,7 +17,7 @@ import { STYLES, cleanStyleRef } from './presentationStyles.mjs'
 import { loadSlateFaces } from './slateFaces.mjs'
 import { stepTarget } from './presentationCamera.mjs'
 import { litWithGround, slateNoteBoxes } from './presentationDim.mjs'
-import { LEARN_WORDS, backMove, exploreLimits, gateOpen, gateWords, isDrag, keyAction, nextMove, stopBoards, stopWords, tapSide, visibleBox } from './learnMode.mjs'
+import { LEARN_WORDS, backMove, exploreLimits, matteRect, gateOpen, gateWords, isDrag, keyAction, nextMove, stopBoards, stopWords, tapSide, visibleBox } from './learnMode.mjs'
 
 const LOCKED = { allowDrag: false, allowMenu: false, allowContext: false, allowResize: false, showMenu: false }
 const CALM_MOTION = { arc: 'prezi', pace: 1, reveal: 'fade', rollMax: 0 }
@@ -99,7 +99,8 @@ const CSS = `
 .sbp-learn-controls button:focus-visible,.sbp-learn-resume:focus-visible{outline:3px solid var(--sbp-learn-accent,#f2c14e);outline-offset:3px}
 .sbp-learn-where{font:500 12px/1 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.12em;color:var(--sbp-learn-ink,#fff);background:var(--sbp-learn-chip,rgba(0,0,0,.55));border-radius:999px;padding:9px 12px}
 .sbp-learn-gate{position:absolute;right:clamp(12px,2vw,28px);bottom:calc(clamp(12px,2.4vh,24px) + 58px);z-index:4;max-width:min(360px,80vw);padding:10px 14px;border-radius:12px;font:500 14px/1.35 system-ui,sans-serif;color:var(--sbp-learn-ink,#fff);background:var(--sbp-learn-chip,rgba(0,0,0,.62))}
-.sbp-learn-gate[hidden],.sbp-learn-resume[hidden]{display:none}
+.sbp-learn-gate[hidden],.sbp-learn-resume[hidden],.sbp-learn-matte[hidden]{display:none}
+.sbp-learn-matte{position:absolute;z-index:2;pointer-events:none;border-radius:18px;box-shadow:0 0 0 200vmax color-mix(in srgb,var(--sbp-learn-matte,#10231c) 84%,transparent)}
 .sbp-learn-resume{position:absolute;left:50%;bottom:clamp(12px,2.4vh,24px);transform:translateX(-50%);z-index:4;color:var(--sbp-learn-on-accent,#10231c);background:var(--sbp-learn-accent,#f2c14e);font:600 15px/1 system-ui,sans-serif;box-shadow:0 4px 18px rgba(0,0,0,.35);animation:sbp-pill-in .28s ease-out}
 .sbp-reduced .sbp-learn-resume{animation:none}
 .sbp-reduced .sbp-learn-controls button{transition:none}
@@ -354,6 +355,7 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
   function rest() {
     if (!learner) return
     try { rested = slate.canvas?.viewbox?.() || null } catch { rested = null }
+    learner.frame(current)
   }
   /**
    * The box of the slate on screen, in slate units, when the camera is away from where the step framed it (the learner
@@ -459,9 +461,13 @@ async function mountLearner({ doc, root, canvas, slate, camera, deck, calm, size
   gateNote.hidden = true
   const pill = make('button', { type: 'button', class: 'sbp-learn-resume', 'data-learn-resume': '' })
   pill.hidden = true
+  // The matte: the stop on screen is kept to itself (its neighbors on the slate sit under the era's ground) while the
+  // camera rests on it; exploring lifts it, so the learner sees the whole slate as they pan.
+  const matte = make('div', { class: 'sbp-learn-matte', 'data-learn-matte': '', 'aria-hidden': 'true' })
+  matte.hidden = true
   // What the learner hears: the stop as it settles, and why Next is held (said again on each press).
   const said = make('div', { class: 'sbp-sr', 'aria-live': 'polite', 'aria-atomic': 'true', 'data-learn-spoken': '' })
-  root.append(controls, gateNote, pill, said)
+  root.append(matte, controls, gateNote, pill, said)
   // The controls wear the stop's era (paletteOf(step): { bg, bg2, ink, accent }): Next and the pill in its accent with
   // the era's ground for their words, Back and the gate's words on its second ground, so they read on any era's slate.
   let worn = ''
@@ -472,6 +478,7 @@ async function mountLearner({ doc, root, canvas, slate, camera, deck, calm, size
     if (key === worn) return
     worn = key
     root.style.setProperty('--sbp-learn-accent', p.accent)
+    root.style.setProperty('--sbp-learn-matte', p.bg)
     root.style.setProperty('--sbp-learn-on-accent', p.bg)
     root.style.setProperty('--sbp-learn-ink', p.ink || '#ffffff')
     root.style.setProperty('--sbp-learn-chip', `color-mix(in srgb, ${p.bg2 || p.bg} 88%, transparent)`)
@@ -612,6 +619,7 @@ async function mountLearner({ doc, root, canvas, slate, camera, deck, calm, size
   function pause() {
     if (flying || paused || current() < 0) return
     paused = true
+    matte.hidden = true
     refresh()
     say(LEARN_WORDS.paused(current() + 1))
   }
@@ -705,6 +713,7 @@ async function mountLearner({ doc, root, canvas, slate, camera, deck, calm, size
       paused = false
       if (exploreTimer) { clearTimeout(exploreTimer); exploreTimer = null }
       try { camera.bounds?.(null) } catch { /* an older engine */ }
+      matte.hidden = true
       gateNote.hidden = true
       delete gateNote.dataset.shown
       pill.hidden = true
@@ -712,6 +721,16 @@ async function mountLearner({ doc, root, canvas, slate, camera, deck, calm, size
       for (const board of boards.values()) { try { board.setReadOnly(true) } catch { /* gone */ } }
       where.textContent = `${index + 1} / ${count}`
       wear(index)
+    },
+    /** The camera rests on stop `index` (landed, or refitted after a resize or the bar's height): the matte frames it. */
+    frame(index) {
+      const rect = paused ? null : matteRect(steps[index]?.box, shownNow(), size())
+      matte.hidden = !rect
+      if (!rect) return
+      matte.style.left = `${rect.left}px`
+      matte.style.top = `${rect.top}px`
+      matte.style.width = `${rect.width}px`
+      matte.style.height = `${rect.height}px`
     },
     /** The camera came to rest on a stop: its boards take answers, its explore box holds the view, and it is said. */
     landed(index) {
@@ -769,13 +788,16 @@ async function mountLearner({ doc, root, canvas, slate, camera, deck, calm, size
         return drew
       },
       setTop: onTop,
-      /** Resume a saved explore view (A7): show `view` (world box on screen) at the current stop, paused. */
+      /**
+       * Put back a saved explore view (A7): show `view` (world box on screen) at the current stop. It is not a pause of
+       * this visit: the "Back to step n" pill (and Back's fly-home) wait for the learner's own pan or zoom here, so a
+       * reload never brings back a pill from storage or the server.
+       */
       async look(view) {
         if (!view || !(view.width > 0) || !(view.height > 0) || current() < 0) return
         await camera.flyTo({ bbox: view, fill: 1 }, { arc: 'cut', reduced: true })
-        paused = true
+        matte.hidden = true
         refresh()
-        say(LEARN_WORDS.paused(current() + 1))
       },
     },
   }

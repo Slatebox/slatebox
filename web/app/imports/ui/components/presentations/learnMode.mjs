@@ -7,7 +7,7 @@
 //   - A gated stop (tour step `gate: { component, need: 'answered' | 'passed', callout }`) holds Next until the learner
 //     has answered (or passed) its smart component. Pressing Next then says why, and the slate points at the question.
 //     Back is never gated.
-//   - Explore: any pan or zoom of the learner's own pauses the path and offers "Back to step n". Next goes on from the
+//   - Explore: any pan or zoom of the learner's own (this visit; never a view put back on load) pauses the path and offers "Back to step n". Next goes on from the
 //     stop (through its gate); Back, Escape and the pill fly back to the stop.
 //   - Only the current stop's boards take answers: every other board on the slate is view-only.
 
@@ -131,6 +131,23 @@ export function exploreLimits(box, shown = null) {
   const x = Math.min(box.x, shown.x)
   const y = Math.min(box.y, shown.y)
   return { x, y, width: Math.max(box.x + box.width, shown.x + shown.width) - x, height: Math.max(box.y + box.height, shown.y + shown.height) - y }
+}
+
+/**
+ * The stop's own frame on screen (px), for the matte that keeps a stop to itself: stops on a course slate sit close
+ * (a room's videos 40 apart, its stations 90), and a stop framed at its fill shows the edges of the stops around it.
+ * `box` is the stop's box and `shown` the slate on screen (world units, visibleBox), `view` the stage's size; the frame
+ * is the box grown by `pad` px, never past the stage. Null when either is missing or the box is off screen.
+ */
+export function matteRect(box, shown, view, pad = 16) {
+  if (!box || !(box.width > 0) || !(box.height > 0) || !shown?.width || !shown?.height || !(view?.w > 0) || !(view?.h > 0)) return null
+  const k = view.w / shown.width
+  const left = Math.max(0, (box.x - shown.x) * k - pad)
+  const top = Math.max(0, (box.y - shown.y) * k - pad)
+  const right = Math.min(view.w, (box.x + box.width - shown.x) * k + pad)
+  const bottom = Math.min(view.h, (box.y + box.height - shown.y) * k + pad)
+  if (right <= left || bottom <= top) return null
+  return { left: Math.round(left), top: Math.round(top), width: Math.round(right - left), height: Math.round(bottom - top) }
 }
 
 /** Whether a pointer that went down at `from` and is now at `to` is a pan (not a tap): past 8 screen pixels. */
