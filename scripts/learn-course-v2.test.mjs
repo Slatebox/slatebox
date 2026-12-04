@@ -15,7 +15,7 @@ import { readFileSync } from 'node:fs'
 import { MEDIA_PROVIDERS, parseMediaUrl } from 'slateboxjs/operations'
 import { LIBRARY_COURSES } from '../web/app/imports/api/common/learn/library-courses/index.mjs'
 import {
-  ANSWER_KINDS, BODY_CONTRAST, DISPLAY_CONTRAST, SCRIPT_VIDEO_PROVIDERS, SELF_HOSTED_FONTS, contrastRatio, gradeAnswer,
+  ANSWER_KINDS, CLASSIC_ANSWER_KINDS, ROUND2_KINDS, BODY_CONTRAST, DISPLAY_CONTRAST, SCRIPT_VIDEO_PROVIDERS, SELF_HOSTED_FONTS, contrastRatio, gradeAnswer,
   questionChoices, scriptCounts, splitScript, validateScript,
 } from '../web/app/imports/api/common/learn/course-script.mjs'
 import { coursePackContent, factNoteText } from '../web/app/server/learn/course-pack.mjs'
@@ -132,7 +132,9 @@ test('every graded step tests a fact with a source, and its answer is kept apart
   // splitScript leaves the source script as it was
   splitScript(SCRIPT)
   assert.ok(stepsOf('predict')[0].answer && stepsOf('exhibit')[0].artifacts[0].check)
-  for (const kind of ANSWER_KINDS) assert.ok(PUBLISHED.steps.some((s) => s.kind === kind), kind)
+  // the course plays every classic answer kind (round 2 kinds are played by their own reworks: course-interactions-r2 A6, A7)
+  assert.deepEqual(ANSWER_KINDS, [...CLASSIC_ANSWER_KINDS, ...ROUND2_KINDS])
+  for (const kind of CLASSIC_ANSWER_KINDS) assert.ok(PUBLISHED.steps.some((s) => s.kind === kind), kind)
 })
 
 test('the version is read-only for learners, and each chapter points at the deck viewpoint that plays it', () => {

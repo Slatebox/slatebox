@@ -36,6 +36,31 @@
 //               own session space, never on the course's slates)
 //   finale      { headline, body? }
 //
+// Round 2 (interactions that teach better than a column; each is a real smart component of the engine catalog). The
+// secret fields go to the secrets (splitScript), never into the published script:
+//   timeline    { interactionId, prompt, unit: year|month|day, range: [start, end], chips: [{ id, label, at (secret),
+//               factId? }] (1 to 12), rows?: [{ id, label }], anchors?: [{ label, at }], tolerance?: { full, half } }
+//               a month is 'YYYY-MM', a day 'YYYY-MM-DD'; every chip has its at (a truth to reveal) or none does
+//   estimate    { interactionId, prompt, scale: linear|log, range: [min, max], unit?, format?, mode: point|range,
+//               answer (secret), tolerance? (secret), anchors?: [{ label, at }], reveal? (secret), factId? }
+//   spectrum    { interactionId, prompt, labels: [left, right], pairsWith?: an earlier spectrum's interactionId }
+//   rank        { interactionId, prompt, items: [2 to 8], top?, answer? (secret: every item, first to last) }
+//   tree        { interactionId, prompt, root, parents: [{ id, label, under?, place? }], cards: [{ id, label,
+//               under (secret) }] }  a parent to place keeps its under in the secrets too
+//   pipeline    { interactionId, prompt, slots: [{ id, label?, caption? (secret) }], pieces: [{ id, label,
+//               slot (secret): a slot's id, or null for a decoy }], loop? }
+// Every interactive step may say what it teaches (teaches: one of TEACHES) and cite its artifacts (cites: a public
+// course must cite on every step that holds a truth). A reflect may carry toRetro: true (its owner may take it into the
+// retro). chain, riskmap, spot, dial and scenario are designed and switched off (PLANNED_KINDS): a script naming one is
+// refused with a clear message until their smart components land.
+//
+// An eraCheck may hold its own questions (questions: [Question]; else its path step's questions are played). A question
+// is a classic one ({ type: single|truefalse|multi|order|match, ... }, quiz.mjs) or a round 2 one, written as that
+// kind's step without its interactionId: { type: place (a timeline) | estimate | rank | tree | slot (a pipeline), ... }.
+// A check with any round 2 question (or layout: 'group') is a check group: one board per question, sharing its
+// checkStepId; the pass mark is a percentage of the group's summed points. A check of classic questions alone stays one
+// board, as it always was.
+//
 //   Artifact { type: paper|announcement|code|model|dataset|record|law|talk|article|page, title, authors? | org?,
 //              date (YYYY, YYYY-MM or YYYY-MM-DD), venue?, url (https), check, verifiedAt? }
 //              check: a phrase the page must contain (scripts/learn-course-sources.mjs fetches it again)
@@ -47,10 +72,32 @@
 import { parseMediaUrl } from 'slateboxjs/operations'
 
 export const SCRIPT_VERSION = 1
-export const SCRIPT_KINDS = Object.freeze(['chapter', 'exhibit', 'artifact', 'video', 'poll', 'confidence', 'predict', 'check', 'reflect', 'eraCheck', 'exercise', 'finale'])
+/** Round 2's interactions (each a smart component of the engine catalog under the same name). */
+export const ROUND2_KINDS = Object.freeze(['timeline', 'estimate', 'spectrum', 'rank', 'tree', 'pipeline'])
+export const SCRIPT_KINDS = Object.freeze(['chapter', 'exhibit', 'artifact', 'video', 'poll', 'confidence', 'predict', 'check', 'reflect', 'eraCheck', 'exercise', 'finale', ...ROUND2_KINDS])
 /** The steps a learner answers (each with an interactionId, except eraCheck which answers by its path step). */
-export const INTERACTIVE_KINDS = Object.freeze(['poll', 'confidence', 'predict', 'check', 'reflect', 'eraCheck'])
-export const ANSWER_KINDS = Object.freeze(['poll', 'confidence', 'predict', 'check', 'reflect'])
+export const INTERACTIVE_KINDS = Object.freeze(['poll', 'confidence', 'predict', 'check', 'reflect', 'eraCheck', ...ROUND2_KINDS])
+/** The answer kinds every course could always play (the classic column boards and the reflection). */
+export const CLASSIC_ANSWER_KINDS = Object.freeze(['poll', 'confidence', 'predict', 'check', 'reflect'])
+export const ANSWER_KINDS = Object.freeze([...CLASSIC_ANSWER_KINDS, ...ROUND2_KINDS])
+/** The kinds drawn on a line (the engine's axis board). */
+export const AXIS_KINDS = Object.freeze(['timeline', 'estimate', 'spectrum'])
+/**
+ * Wave B: designed (course-interactions-r2 design, sections 2.7 to 2.11) and switched off until their smart components
+ * land in the engine. A script naming one is refused with this sentence, never played as something else.
+ */
+export const PLANNED_KINDS = Object.freeze({ chain: 'connect cause and effect', riskmap: 'place on a 2 by 2', spot: 'find it in the picture', dial: 'drag and watch', scenario: 'choose your path' })
+/** What an interactive step teaches: the concept the interaction is chosen from (course-quality.mjs FIT reads it). */
+export const TEACHES = Object.freeze(['when', 'how-much', 'stance', 'priority', 'is-a', 'flow', 'leads-to', 'two-factors', 'spot', 'depends', 'decide', 'recall', 'reflect'])
+/** A check group's round 2 question types, and the step kind each one is built as. */
+export const GROUP_TYPES = Object.freeze({ place: 'timeline', estimate: 'estimate', rank: 'rank', tree: 'tree', slot: 'pipeline' })
+/** Wave B's question types: declared by the engine's answer contract and refused there until their boards land. */
+export const PLANNED_QUESTION_TYPES = Object.freeze({ connect: 'chain', quadrant: 'riskmap', spot: 'spot', band: 'dial', route: 'scenario' })
+/** A check's classic question types (quiz.mjs buildQuizBoard). */
+export const CLASSIC_TYPES = Object.freeze(['single', 'truefalse', 'multi', 'order', 'match'])
+export const AXIS_UNITS = Object.freeze(['year', 'month', 'day', 'number', 'percent'])
+export const AXIS_FORMATS = Object.freeze(['percent', 'count', 'money', 'plain'])
+export const ROUND2_LIMITS = Object.freeze({ chips: 12, anchors: 6, rows: 6, rowLabel: 40, label: 80, caption: 160, rankItems: 8, treeParents: 8, treeCards: 12, slots: 6, pieces: 10, groupQuestions: 12 })
 export const ARTIFACT_TYPES = Object.freeze(['paper', 'announcement', 'code', 'model', 'dataset', 'record', 'law', 'talk', 'article', 'page'])
 export const QUESTION_TYPES = Object.freeze(['single', 'truefalse', 'multi'])
 /** Videos come from these hosts only (a subset of the engine's MEDIA_PROVIDERS: official channels post here). */
@@ -169,6 +216,10 @@ export function validateScript(script, course = null, { requireCites = false } =
     if (!plain(step) || !SLUG.test(String(step.id || ''))) { bad('step_id', `Step ${i + 1} has an id: a short slug.`); continue }
     if (ids.has(step.id)) bad('step_twice', `Two steps are called ${step.id}.`, step.id)
     ids.add(step.id)
+    if (Object.hasOwn(PLANNED_KINDS, String(step.kind))) {
+      bad('kind_off', `${where}: ${step.kind} (${PLANNED_KINDS[step.kind]}) is planned and not switched on yet. Use one of: ${ROUND2_KINDS.join(', ')}, or a classic kind.`, step.id)
+      continue
+    }
     if (!SCRIPT_KINDS.includes(step.kind)) { bad('kind', `${where} is one of: ${SCRIPT_KINDS.join(', ')}.`, step.id); continue }
     if (!eraIds.has(step.era)) bad('era', `${where} names an era the script does not have (${step.era}).`, step.id)
     if (!text(step.title) || text(step.title).length > SCRIPT_LIMITS.title) bad('title', `${where} has a title of 1 to ${SCRIPT_LIMITS.title} characters.`, step.id)
@@ -186,14 +237,22 @@ export function validateScript(script, course = null, { requireCites = false } =
       else if (interactions.has(step.interactionId)) bad('interaction_twice', `Two steps answer as ${step.interactionId}.`, step.id)
       else interactions.add(step.interactionId)
     }
+    if (step.teaches !== undefined && (!INTERACTIVE_KINDS.includes(step.kind) || !TEACHES.includes(step.teaches))) bad('teaches', `${where}: teaches names what an interactive step teaches, one of: ${TEACHES.join(', ')}.`, step.id)
     kindProblems(step, where, bad)
     for (const credit of step.credits || []) {
       if (!plain(credit) || !text(credit.what) || !text(credit.who) || !text(credit.license) || !https(credit.url)) bad('credit', `${where}: each credit names what, who, license and an https url.`, step.id)
     }
   }
+  // a spectrum's pair is an earlier spectrum of this script (its shift arrow starts at the learner's own earlier answer)
+  const spectrums = []
+  for (const step of steps) {
+    if (!plain(step) || step.kind !== 'spectrum') continue
+    if (step.pairsWith !== undefined && !spectrums.includes(step.pairsWith)) bad('pairs_with', `${step.id}: pairsWith names an earlier spectrum's interactionId (${step.pairsWith} is not one).`, step.id)
+    spectrums.push(step.interactionId)
+  }
   const cited = new Set(artifactUrls({ steps }))
   for (const step of steps) {
-    if (!plain(step) || !['predict', 'check'].includes(step.kind)) continue
+    if (!plain(step) || !(['predict', 'check'].includes(step.kind) || (ROUND2_KINDS.includes(step.kind) && holdsTruth(step)))) continue
     const where = SLUG.test(String(step.id || '')) ? step.id : 'a step'
     if (step.cites === undefined) {
       if (requireCites) bad('cites_required', `${where}: a public course's ${step.kind} cites the artifacts it rests on (cites).`, step.id)
@@ -207,6 +266,39 @@ export function validateScript(script, course = null, { requireCites = false } =
     if (!played.has(own.stepId)) bad('path_unplayed', `The course's step ${own.stepId} (${own.kind}) is not played by any step of the script, so the course could never be finished in the player.`, own.stepId)
   }
   return { ok: problems.length === 0, problems }
+}
+
+/**
+ * Whether a step holds a truth the server keeps (and so must cite its sources on a public course): a predict or check,
+ * a timeline whose chips have their dates, an estimate, a ranking with its answer, a tree, a pipeline. A spectrum (and a
+ * ranking of opinion) holds none.
+ */
+export function holdsTruth(step) {
+  switch (step?.kind) {
+    case 'predict': case 'check': case 'estimate': case 'tree': case 'pipeline': return true
+    case 'timeline': return Array.isArray(step.chips) && step.chips.length > 0 && step.chips.every((chip) => chip?.at !== undefined)
+    case 'rank': return step.answer !== undefined
+    default: return false
+  }
+}
+
+/**
+ * A value on a line, as the engine's axis keeps it: a year as itself, a month ('YYYY-MM') as whole months from year 0
+ * (2019-02 is 2019 * 12 + 1), a day ('YYYY-MM-DD') as whole days from 1970-01-01, any other unit as the number given.
+ * NaN when it is not one.
+ */
+export function axisValue(unit, value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : NaN
+  const s = String(value ?? '')
+  const month = /^(\d{4})-(\d{2})$/.exec(s)
+  if (unit === 'month' && month && +month[2] >= 1 && +month[2] <= 12) return +month[1] * 12 + (+month[2] - 1)
+  const day = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s)
+  if (unit === 'day' && day) {
+    const at = Date.UTC(+day[1], +day[2] - 1, +day[3])
+    // a date that does not exist (2021-02-30) rolls over: refused
+    if (new Intl.DateTimeFormat('en-CA', { timeZone: 'UTC' }).format(at) === s) return Math.round(at / 86400000)
+  }
+  return NaN
 }
 
 function artifactProblems(artifact, where, bad, stepId) {
@@ -297,10 +389,177 @@ function kindProblems(step, where, bad) {
     case 'reflect':
       need(step.prompt, SCRIPT_LIMITS.prompt, 'the prompt')
       if (step.maxChars !== undefined && (!Number.isInteger(step.maxChars) || step.maxChars < 40 || step.maxChars > SCRIPT_LIMITS.reflectChars)) bad('max_chars', `${where}: maxChars is from 40 to ${SCRIPT_LIMITS.reflectChars}.`, id)
+      if (step.toRetro !== undefined && typeof step.toRetro !== 'boolean') bad('to_retro', `${where}: toRetro is true or false.`, id)
+      break
+    case 'timeline': case 'estimate': case 'spectrum': case 'rank': case 'tree': case 'pipeline':
+      round2Problems(step, where, (code, message) => bad(code, message, id))
+      break
+    case 'eraCheck':
+      if (step.layout !== undefined && !['group', 'board'].includes(step.layout)) bad('layout', `${where}: an era check's layout is group (a board per question) or board.`, id)
+      if (step.questions !== undefined) {
+        if (!Array.isArray(step.questions) || step.questions.length < 1 || step.questions.length > ROUND2_LIMITS.groupQuestions) { bad('questions', `${where}: an era check holds 1 to ${ROUND2_LIMITS.groupQuestions} questions.`, id); break }
+        step.questions.forEach((q, i) => groupQuestionProblems(q, `${where} question ${i + 1}`, (code, message) => bad(code, message, id)))
+        if (step.layout === 'board' && step.questions.some((q) => Object.hasOwn(GROUP_TYPES, String(q?.type)))) bad('layout', `${where}: a ${ROUND2_KINDS.join(', ')} question needs a board of its own, so this check is a group.`, id)
+      }
       break
     case 'finale':
       need(step.headline, SCRIPT_LIMITS.title, 'the headline')
       break
+    default:
+      break
+  }
+}
+
+// ---- round 2: the interactions that teach better than a column ----------------------------------------------------
+
+const slugs = (list) => {
+  const ids = list.map((item) => item?.id)
+  return ids.every((sid) => SLUG.test(String(sid || ''))) && new Set(ids).size === ids.length
+}
+const label = (value, max = ROUND2_LIMITS.label) => Boolean(text(value)) && text(value).length <= max
+const fine = (value) => typeof value === 'number' && Number.isFinite(value)
+
+/**
+ * A check group's question: a round 2 one is checked as its kind's step (a question of a group is graded, so it must
+ * hold its truth); a wave B one is refused; any other is a classic question, which its own builder checks when the
+ * check is built (quiz.mjs buildQuizBoard), as a path check's questions always were.
+ */
+export function groupQuestionProblems(q, where, bad) {
+  if (!plain(q)) return
+  if (Object.hasOwn(PLANNED_QUESTION_TYPES, String(q.type))) {
+    const kind = PLANNED_QUESTION_TYPES[q.type]
+    bad('kind_off', `${where}: a ${q.type} question (${kind}: ${PLANNED_KINDS[kind]}) is planned and not switched on yet.`)
+    return
+  }
+  const kind = GROUP_TYPES[q.type]
+  if (!kind) return
+  const step = { ...q, kind }
+  round2Problems(step, where, bad)
+  if (!holdsTruth(step)) bad('question_key', `${where}: a question of a check is graded, so it holds its answer (${kind === 'timeline' ? 'every chip its at' : 'its answer'}).`)
+}
+
+/** A round 2 step's own fields (the shapes in the file's head). */
+export function round2Problems(step, where, bad) {
+  const prompt = () => { if (!label(step.prompt, SCRIPT_LIMITS.prompt)) bad('words', `${where}: the prompt has 1 to ${SCRIPT_LIMITS.prompt} characters.`) }
+  const tolerance = (t, kinds) => {
+    if (t === undefined) return
+    if (!plain(t) || !fine(t.full) || !fine(t.half) || t.full < 0 || t.half < t.full || (kinds && !['ratio', 'abs'].includes(t.kind))) {
+      bad('tolerance', `${where}: a tolerance names its full and half marks (half at least full, neither below 0)${kinds ? ' and its kind: ratio or abs' : ''}.`)
+    }
+  }
+  const line = (unit, range, scale = 'linear') => {
+    if (!Array.isArray(range) || range.length !== 2) { bad('range', `${where}: the range is [start, end].`); return null }
+    const [min, max] = range.map((v) => axisValue(unit, v))
+    if (!fine(min) || !fine(max) || min >= max) { bad('range', `${where}: the range runs from its start to a later end${unit === 'month' ? ' (months as YYYY-MM)' : unit === 'day' ? ' (days as YYYY-MM-DD)' : ''}.`); return null }
+    if (scale === 'log' && min <= 0) { bad('range', `${where}: a log line starts above 0.`); return null }
+    return { min, max, on: (v) => fine(v) && v >= min && v <= max }
+  }
+  const anchors = (list, unit, axis) => {
+    if (list === undefined) return
+    if (!Array.isArray(list) || list.length > ROUND2_LIMITS.anchors || list.some((a) => !plain(a) || !label(a.label, ROUND2_LIMITS.rowLabel) || (axis && !axis.on(axisValue(unit, a.at))))) {
+      bad('anchors', `${where}: up to ${ROUND2_LIMITS.anchors} anchors, each a label of up to ${ROUND2_LIMITS.rowLabel} characters at a value on the line.`)
+    }
+  }
+  switch (step.kind) {
+    case 'timeline': {
+      prompt()
+      const unit = step.unit ?? 'year'
+      if (!['year', 'month', 'day'].includes(unit)) { bad('unit', `${where}: a timeline is in years, months or days.`); break }
+      const axis = line(unit, step.range)
+      const chips = step.chips
+      if (!Array.isArray(chips) || chips.length < 1 || chips.length > ROUND2_LIMITS.chips || !slugs(chips) || chips.some((c) => !label(c.label))) {
+        bad('chips', `${where}: a timeline places 1 to ${ROUND2_LIMITS.chips} chips, each with its own id and a label of up to ${ROUND2_LIMITS.label} characters.`)
+        break
+      }
+      const dated = chips.filter((c) => c.at !== undefined)
+      if (dated.length && dated.length !== chips.length) bad('chips', `${where}: every chip has its true date (at), or none does.`)
+      if (axis) for (const c of dated) if (!axis.on(axisValue(unit, c.at))) bad('chip_at', `${where}: ${text(c.label)} is dated off the line.`)
+      if (step.rows !== undefined && (!Array.isArray(step.rows) || step.rows.length < 1 || step.rows.length > ROUND2_LIMITS.rows || !slugs(step.rows) || step.rows.some((r) => !label(r.label, ROUND2_LIMITS.rowLabel)))) {
+        bad('rows', `${where}: 1 to ${ROUND2_LIMITS.rows} rows, each with its own id and a label of up to ${ROUND2_LIMITS.rowLabel} characters.`)
+      }
+      anchors(step.anchors, unit, axis)
+      tolerance(step.tolerance, false)
+      break
+    }
+    case 'estimate': {
+      prompt()
+      const scale = step.scale ?? 'linear'
+      if (!['linear', 'log'].includes(scale)) bad('scale', `${where}: an estimate's scale is linear or log.`)
+      const unit = step.unit ?? 'number'
+      if (!AXIS_UNITS.includes(unit)) bad('unit', `${where}: an estimate's unit is one of: ${AXIS_UNITS.join(', ')}.`)
+      if (step.format !== undefined && !AXIS_FORMATS.includes(step.format)) bad('format', `${where}: an estimate's format is one of: ${AXIS_FORMATS.join(', ')}.`)
+      if (step.mode !== undefined && !['point', 'range'].includes(step.mode)) bad('mode', `${where}: an estimate takes a point or a range.`)
+      const axis = line(unit, step.range, scale)
+      // the truth sits inside the line, never at either end (a guess pinned to an end would score for free)
+      if (axis && (!fine(step.answer) || step.answer <= axis.min || step.answer >= axis.max)) bad('answer', `${where}: the answer is a number inside the range, not at either end.`)
+      tolerance(step.tolerance, true)
+      anchors(step.anchors, unit, axis)
+      if (step.reveal !== undefined && !label(step.reveal, SCRIPT_LIMITS.text)) bad('words', `${where}: the reveal has 1 to ${SCRIPT_LIMITS.text} characters.`)
+      break
+    }
+    case 'spectrum':
+      prompt()
+      if (!Array.isArray(step.labels) || step.labels.length !== 2 || step.labels.some((l) => !label(l, ROUND2_LIMITS.rowLabel))) bad('labels', `${where}: a spectrum names its two ends, up to ${ROUND2_LIMITS.rowLabel} characters each.`)
+      if (step.pairsWith !== undefined && !SLUG.test(String(step.pairsWith))) bad('pairs_with', `${where}: pairsWith names an earlier spectrum's interactionId.`)
+      break
+    case 'rank': {
+      prompt()
+      const items = step.items
+      if (!Array.isArray(items) || items.length < 2 || items.length > ROUND2_LIMITS.rankItems || items.some((item) => !label(item)) || new Set(items.map((item) => text(item).toLowerCase())).size !== items.length) {
+        bad('items', `${where}: a ranking has 2 to ${ROUND2_LIMITS.rankItems} items, each named once, up to ${ROUND2_LIMITS.label} characters.`)
+        break
+      }
+      const graded = step.answer !== undefined
+      if (step.top !== undefined && (!Number.isInteger(step.top) || step.top < (graded ? 2 : 1) || step.top > items.length)) bad('top', `${where}: a top n counts ${graded ? 2 : 1} to ${items.length} places.`)
+      if (graded) {
+        const order = Array.isArray(step.answer) ? step.answer.map((a) => indexIn(items, a)) : []
+        if (order.length !== items.length || order.some((i) => i < 0) || new Set(order).size !== items.length) bad('answer', `${where}: the answer lists every item once, first to last.`)
+      }
+      break
+    }
+    case 'tree': {
+      prompt()
+      if (!label(step.root)) bad('root', `${where}: a tree names its root, up to ${ROUND2_LIMITS.label} characters.`)
+      const parents = step.parents, cards = step.cards
+      if (!Array.isArray(parents) || parents.length < 1 || parents.length > ROUND2_LIMITS.treeParents || !slugs(parents) || parents.some((p) => !label(p.label) || (p.place !== undefined && typeof p.place !== 'boolean'))) {
+        bad('parents', `${where}: a tree has 1 to ${ROUND2_LIMITS.treeParents} parents, each with its own id and a label.`)
+        break
+      }
+      if (!Array.isArray(cards) || cards.length < 2 || cards.length > ROUND2_LIMITS.treeCards || !slugs(cards) || cards.some((c) => !label(c.label))) {
+        bad('cards', `${where}: a tree places 2 to ${ROUND2_LIMITS.treeCards} cards, each with its own id and a label.`)
+        break
+      }
+      const names = [step.root, ...parents.map((p) => p.label), ...cards.map((c) => c.label)].map((n) => text(n).toLowerCase())
+      if (new Set(names).size !== names.length) bad('tree_names', `${where}: each name on a tree is its own.`)
+      const ids = [...parents, ...cards].map((n) => n.id)
+      if (new Set(ids).size !== ids.length || ids.includes('root')) bad('tree_ids', `${where}: parents and cards each have their own id (root names the root).`)
+      const given = new Set(parents.filter((p) => !p.place).map((p) => p.id))
+      for (const p of parents) {
+        const under = p.under ?? 'root'
+        if (!p.place && under !== 'root') bad('tree_under', `${where}: ${text(p.label)} is given, so it sits under the root (say place: true to have it placed).`)
+        if (p.place && under !== 'root' && !given.has(under)) bad('tree_under', `${where}: ${text(p.label)} sits under the root or a given parent.`)
+      }
+      const parentIds = new Set(['root', ...parents.map((p) => p.id)])
+      for (const c of cards) if (!parentIds.has(c.under)) bad('tree_under', `${where}: ${text(c.label)} sits under the root or one of the parents (under names its id).`)
+      break
+    }
+    case 'pipeline': {
+      prompt()
+      const slots = step.slots, pieces = step.pieces
+      if (!Array.isArray(slots) || slots.length < 2 || slots.length > ROUND2_LIMITS.slots || !slugs(slots) || slots.some((sl) => (sl.label !== undefined && !label(sl.label)) || (sl.caption !== undefined && !label(sl.caption, ROUND2_LIMITS.caption)))) {
+        bad('slots', `${where}: a pipeline has 2 to ${ROUND2_LIMITS.slots} slots, each with its own id (a label up to ${ROUND2_LIMITS.label} and a caption up to ${ROUND2_LIMITS.caption} characters).`)
+        break
+      }
+      if (!Array.isArray(pieces) || pieces.length < slots.length || pieces.length > ROUND2_LIMITS.pieces || !slugs(pieces) || pieces.some((pc) => !label(pc.label))) {
+        bad('pieces', `${where}: a pipeline has a piece for each slot, up to ${ROUND2_LIMITS.pieces} with its decoys, each with its own id and a label.`)
+        break
+      }
+      if (new Set(pieces.map((pc) => text(pc.label).toLowerCase())).size !== pieces.length) bad('pieces', `${where}: each piece is named once.`)
+      for (const sl of slots) if (pieces.filter((pc) => pc.slot === sl.id).length !== 1) bad('slot_piece', `${where}: slot ${sl.id} takes exactly one piece.`)
+      for (const pc of pieces) if (pc.slot !== null && !slots.some((sl) => sl.id === pc.slot)) bad('slot_piece', `${where}: ${text(pc.label)} names a slot of this pipeline, or null for a decoy.`)
+      if (step.loop !== undefined && typeof step.loop !== 'boolean') bad('loop', `${where}: loop is true or false.`)
+      break
+    }
     default:
       break
   }
@@ -423,10 +682,76 @@ const indexIn = (choices, answer) => (typeof answer === 'number' ? answer : choi
 export const questionChoices = (question) => (question?.type === 'truefalse' ? ['True', 'False'] : [...(question?.choices || [])])
 
 /**
+ * A round 2 step without its truths, and the secret it holds (null when it holds none). Exported for the check groups
+ * and the course pack. → { step, secret }
+ */
+export function splitRound2(step) {
+  switch (step.kind) {
+    case 'timeline': {
+      if (!holdsTruth(step)) return { step, secret: null }
+      const unit = step.unit ?? 'year'
+      const { tolerance, ...rest } = step
+      return {
+        step: { ...rest, chips: step.chips.map(({ at: _at, ...chip }) => chip) },
+        secret: { kind: 'timeline', at: Object.fromEntries(step.chips.map((chip) => [chip.id, axisValue(unit, chip.at)])), ...(tolerance && { tolerance: { ...tolerance } }) },
+      }
+    }
+    case 'estimate': {
+      const { answer, tolerance, reveal, ...rest } = step
+      return { step: rest, secret: { kind: 'estimate', answer, ...(tolerance && { tolerance: { ...tolerance } }), ...(reveal !== undefined && { reveal: text(reveal) }) } }
+    }
+    case 'rank': {
+      if (step.answer === undefined) return { step, secret: null }
+      const { answer, ...rest } = step
+      return { step: rest, secret: { kind: 'rank', answer: answer.map((a) => indexIn(step.items, a)) } }
+    }
+    case 'tree': {
+      const under = {}
+      const parents = step.parents.map((p) => {
+        if (!p.place) return p
+        const { under: u = 'root', ...rest } = p
+        under[p.id] = u
+        return rest
+      })
+      const cards = step.cards.map(({ under: u, ...card }) => { under[card.id] = u; return card })
+      return { step: { ...step, parents, cards }, secret: { kind: 'tree', under } }
+    }
+    case 'pipeline': {
+      const captions = Object.fromEntries(step.slots.filter((sl) => sl.caption !== undefined).map((sl) => [sl.id, text(sl.caption)]))
+      return {
+        step: { ...step, slots: step.slots.map(({ caption: _c, ...sl }) => sl), pieces: step.pieces.map(({ slot: _s, ...pc }) => pc) },
+        secret: { kind: 'pipeline', slot: Object.fromEntries(step.pieces.map((pc) => [pc.id, pc.slot])), ...(Object.keys(captions).length && { captions }) },
+      }
+    }
+    default:
+      return { step, secret: null }
+  }
+}
+
+/**
+ * A ranking's card ids, item by item (the board's ids and the answers' order both use them): a readable slug of each
+ * item's words (never its place), made unique in the items' order.
+ */
+export function rankItemIds(items) {
+  const taken = new Set()
+  return (items || []).map((item) => {
+    const base = text(item).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'item'
+    let id = /^[a-z0-9]/.test(base) ? base : `item-${base}`
+    for (let n = 2; taken.has(id); n++) id = `${base}-${n}`
+    taken.add(id)
+    return id
+  })
+}
+
+/** The key a check group's questions are kept under in a script's secrets (no interactionId of its own). */
+export const groupSecretKey = (stepId) => `check:${stepId}`
+
+/**
  * The script as the library publishes it (no answer, no reveal, no explanation, no check phrase) and what the server
  * keeps apart:
  * { script, secrets: { [interactionId]: { kind, answer (index, or sorted indexes for multi), reveal?, explain? } } }.
- * Nothing is changed in place.
+ * Round 2 steps keep their truths there too (splitRound2), and an era check's own questions go whole to
+ * secrets['check:<stepId>'] (the published step keeps only how many it has). Nothing is changed in place.
  */
 export function splitScript(script) {
   const secrets = {}
@@ -448,6 +773,16 @@ export function splitScript(script) {
           : indexIn(choices, answer)
       secrets[step.interactionId] = { kind: 'check', type: step.question.type, answer: key, ...(explain !== undefined && { explain: text(explain) }) }
       return { ...step, question }
+    }
+    if (ROUND2_KINDS.includes(step.kind)) {
+      const split = splitRound2(step)
+      if (split.secret) secrets[step.interactionId] = split.secret
+      return split.step
+    }
+    if (step.kind === 'eraCheck' && Array.isArray(step.questions)) {
+      const { questions, ...rest } = step
+      secrets[groupSecretKey(step.id)] = { kind: 'eraCheck', questions: structuredClone(questions) }
+      return { ...rest, questionCount: questions.length }
     }
     return step
   })
@@ -625,13 +960,75 @@ const median = (list) => {
   return sorted.length % 2 ? sorted[mid] : Math.round((sorted[mid - 1] + sorted[mid]) / 2)
 }
 
+const middle = (list) => {
+  if (!list.length) return null
+  const sorted = [...list].sort((a, b) => a - b)
+  const mid = Math.floor(sorted.length / 2)
+  return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2
+}
+const meanPercent = (rows) => {
+  const scores = rows.map((r) => r.score).filter((n) => Number.isFinite(n))
+  return scores.length ? Math.round((scores.reduce((sum, n) => sum + n, 0) / scores.length) * 100) : null
+}
+// what a round 2 answer (a QuizResponse) says, as numbers: a value (or a range's middle) per card, an order, parents
+const valuesOf = (answer) => {
+  if (answer?.t === 'values') return answer.at || {}
+  if (answer?.t === 'ranges') return Object.fromEntries(Object.entries(answer.at || {}).map(([id, [lo, hi]]) => [id, (lo + hi) / 2]))
+  return {}
+}
+/** Ten bins across a line, counting the values that fall in each (the top end falls in the last). */
+const bins = (values, min, max, n = 10) => {
+  const out = Array.from({ length: n }, () => 0)
+  for (const v of values) if (Number.isFinite(v) && v >= min && v <= max) out[Math.min(n - 1, Math.floor(((v - min) / (max - min)) * n))]++
+  return out
+}
+
+/**
+ * A round 2 step's row: aggregates only, never who. aggregate is what the server's learn.tally gives for the
+ * component ({ as: 'distribution', bins, n, median } or { as: 'rank', points, n }); without it, the same numbers are
+ * worked out from the rows.
+ */
+function round2Row(step, mine, aggregate) {
+  const row = {}
+  if (step.kind === 'spectrum' || step.kind === 'estimate') {
+    const card = step.kind === 'spectrum' ? 'me' : 'guess'
+    const values = mine.map((r) => valuesOf(r.answer)[card]).filter((v) => Number.isFinite(v))
+    const [min, max] = step.kind === 'spectrum' ? [0, 100] : (step.range || []).map((v) => axisValue(step.unit ?? 'number', v))
+    if (aggregate?.as === 'distribution') Object.assign(row, { bins: [...(aggregate.bins || [])], median: aggregate.median ?? null })
+    else Object.assign(row, { bins: Number.isFinite(min) && Number.isFinite(max) && (step.kind === 'spectrum' || step.scale !== 'log') ? bins(values, min, max) : null, median: middle(values) })
+  }
+  if (step.kind === 'estimate' || step.kind === 'timeline' || step.kind === 'tree' || step.kind === 'pipeline' || (step.kind === 'rank' && mine.some((r) => r.correct !== undefined && r.correct !== null))) {
+    row.correct = mine.filter((r) => r.correct === true).length
+    row.meanPercent = meanPercent(mine)
+  }
+  if (step.kind === 'rank') {
+    const ids = rankItemIds(step.items)
+    const points = Object.fromEntries(ids.map((id) => [id, 0]))
+    if (aggregate?.as === 'rank') Object.assign(points, aggregate.points || {})
+    else {
+      // Borda: an item ranked first of n earns n - 1, the last 0; an item left out earns nothing
+      for (const r of mine) {
+        const order = Array.isArray(r.answer?.order) ? r.answer.order.filter((id) => ids.includes(id)) : []
+        order.forEach((id, i) => { points[id] += ids.length - 1 - i })
+      }
+    }
+    const byId = new Map(ids.map((id, i) => [id, step.items[i]]))
+    row.points = points
+    row.classOrder = [...ids].sort((a, b) => points[b] - points[a] || ids.indexOf(a) - ids.indexOf(b)).map((id) => byId.get(id))
+  }
+  return row
+}
+
 /**
  * The course owner's results, from every learner's enrollment and answers: per step how many reached it and the median
  * time on it, and per question the totals (poll and confidence counts, how many were right). A reflection is never
- * shown: only how many wrote one. responses: [{ learner, interactionId, stepId, kind, answer, correct, msOnStep }].
- * enrollments: [{ learner, times: { [stepId]: ms }, seen: [stepId] }].
+ * shown: only how many wrote one. responses: [{ learner, interactionId, stepId, kind, answer, correct, score?,
+ * msOnStep }]. enrollments: [{ learner, times: { [stepId]: ms }, seen: [stepId] }]. Round 2 steps get their own
+ * summaries: a spectrum's or an estimate's spread (ten bins and the median), how many timelines, estimates, trees and
+ * pipelines were right with their mean score, and a ranking's class order (Borda). aggregates: { [interactionId]: the
+ * server's learn.tally aggregate } when the server has one (it wins over what the rows say).
  */
-export function resultsSummary(script, enrollments = [], responses = []) {
+export function resultsSummary(script, enrollments = [], responses = [], aggregates = {}) {
   return (script?.steps || []).map((step) => {
     const reached = enrollments.filter((e) => (e.seen || []).includes(step.id) || e.times?.[step.id] !== undefined).length
     const times = enrollments.map((e) => e.times?.[step.id]).filter((ms) => Number.isFinite(ms) && ms > 0)
@@ -649,6 +1046,7 @@ export function resultsSummary(script, enrollments = [], responses = []) {
       const choices = step.kind === 'predict' ? step.choices : questionChoices(step.question)
       row.counts = choices.map((_, i) => mine.filter((r) => (Array.isArray(r.answer) ? r.answer.includes(i) : r.answer === i)).length)
     }
+    if (ROUND2_KINDS.includes(step.kind)) Object.assign(row, round2Row(step, mine, aggregates?.[step.interactionId]))
     if (step.kind === 'eraCheck') {
       row.passed = mine.filter((r) => r.correct === true).length
       row.meanPercent = mine.length ? Math.round(mine.reduce((sum, r) => sum + (r.percent || 0), 0) / mine.length) : null

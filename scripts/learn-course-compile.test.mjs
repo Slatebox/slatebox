@@ -12,14 +12,16 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { readFileSync } from 'node:fs'
 import 'slateboxjs/workshops/behaviour'
-import { validateWorkshop } from 'slateboxjs/workshops/model'
+import { gradeResponse, readResponseKeyEntry, validateWorkshop } from 'slateboxjs/workshops/model'
 import { applyPlanToJSON } from 'slateboxjs/operations'
 import { LIBRARY_COURSES } from '../web/app/imports/api/common/learn/library-courses/index.mjs'
 import { scriptFromCourse, sceneTokens } from '../web/app/imports/api/common/learn/course-script.mjs'
 import { kitArtwork } from '../web/app/imports/api/common/infographics/kit/index.mjs'
 import {
-  COURSE_BUDGET, STATION_KINDS, compileCourse, forClient, sections, slateOperations,
+  COURSE_BUDGET, STATION_KINDS, STATION_SIZES, checkGroups, compileCourse, forClient, sections, slateOperations,
 } from '../web/app/imports/api/common/learn/course-compile.mjs'
+import { axisLayout } from 'slateboxjs/boards/axis'
+import { ERA1_GROUP, R2_STEPS, r2Script } from './learn-course-r2-fixture.mjs'
 import { NOTE_MAX, boardScope, isNoteId, noteId } from '../web/app/imports/api/common/learn/course-layout.mjs'
 
 const AI = LIBRARY_COURSES.find((entry) => entry.slug === 'ai-2010-2026')
@@ -432,4 +434,216 @@ test('the copy is the course\'s own words in plain case (caps are a text transfo
 test('the course needs the whole script (its answers): a script that breaks its schema is refused', () => {
   assert.throws(() => compileCourse({ ...AI.script, steps: AI.script.steps.map((s) => (s.id === 'q-start-poll' ? { ...s, options: ['Only one'] } : s)) }, { path: AI.steps }), /compileCourse: the script has problems/)
   assert.throws(() => compileCourse(SEC.script || scriptFromCourse(SEC), { path: [] }), /has no questions/)
+})
+
+// ---- round 2: the interactions that teach better than a column (course-interactions-r2, unit A3) --------------------
+//   - every round 2 step becomes its catalog's smart component (timeline, estimate, spectrum, rank, tree, pipeline) at
+//     its natural size, with a callout joined to its prompt and a tour stop; every board is a valid engine workshop;
+//   - its keys are the engine's answer contract: read by readResponseKeyEntry, and the right answer grades full marks;
+//   - no truth (a chip's date, an estimate's number, a tree's parents, a pipeline's slots and captions) is in the
+//     client output; release.truth names the key the server draws the truth from once answered;
+//   - an era check of round 2 questions is a check group: a two-column grid of boards in the check room, a tour stop
+//     per board, the gate on the last, the pass mark over the group's summed points;
+//   - steps the round 2 kinds do not touch compile exactly as before.
+
+const R2 = { name: 'AI 2010 to 2026 with round 2', entry: AI, script: r2Script() }
+const R2_OUT = compile(R2)
+const r2Board = (stepId) => R2_OUT.slates.flatMap((s) => s.boards.map((b) => ({ ...b, slate: s }))).find((b) => b.stepId === stepId && !b.checkStepId)
+
+test('round 2: compiling the same script twice gives identical output, and the script is not changed', () => {
+  const before = JSON.stringify(R2.script)
+  assert.equal(JSON.stringify(compile(R2)), JSON.stringify(R2_OUT))
+  assert.equal(JSON.stringify(compileCourse(structuredClone(R2.script), { path: structuredClone(AI.steps) })), JSON.stringify(R2_OUT))
+  assert.equal(JSON.stringify(R2.script), before)
+  const source = readFileSync(new URL('../web/app/imports/api/common/learn/course-stations.mjs', import.meta.url), 'utf8')
+  assert.doesNotMatch(source, /from 'meteor\/|Meteor\./)
+  assert.doesNotMatch(source, /Date\.now|new Date\(|Math\.random|crypto\./)
+})
+
+test('round 2: each kind is its catalog\'s smart component at its natural size, on its plate, with its callout and stop', () => {
+  const words = { timeline: 'Place it', estimate: 'Estimate', spectrum: 'Your view', rank: 'Rank it', tree: 'Sort it', pipeline: 'Build it' }
+  for (const [kind, step] of Object.entries(R2_STEPS)) {
+    const board = r2Board(step.id)
+    assert.ok(board, step.id)
+    assert.equal(board.kind, kind, `${step.id}: the catalog's own kind`)
+    assert.equal(STATION_KINDS[kind].kind, kind)
+    assert.equal(nodeOf(board.slate, board.callout).text, words[kind])
+    assert.ok(board.slate.lines.some((l) => l.from === board.callout && l.to === board.prompt), `${step.id}: callout joined to its prompt`)
+    assert.equal(nodeOf(board.slate, board.prompt).text, step.prompt)
+    assert.equal(board.interactionId, step.interactionId)
+    assert.equal(board.teaches, step.teaches)
+    // natural sizes: a line is a 1600 wide strip (rows add 140 each), a ranking or a tree 760 by 120 + 96 a card (at
+    // least: the engine's own measure wins when larger), a pipeline as wide as its slots
+    const n = board.model.cards.length
+    if (['timeline', 'estimate', 'spectrum'].includes(kind)) {
+      assert.equal(board.model.kind, 'axis')
+      // at least the natural strip, and at least what the axis kit draws (an estimate's room for the class's spread)
+      const drawn = axisLayout(board.model)
+      assert.equal(board.footprint.width, Math.max(STATION_SIZES.axis.width, drawn.width), step.id)
+      assert.equal(board.footprint.height, Math.max(STATION_SIZES.axis.height + (board.model.axis.rows?.length || 0) * STATION_SIZES.axis.row, drawn.height), step.id)
+      assert.ok(drawn.histTop === null || kind !== 'timeline', 'a timeline keeps no room for a spread')
+    } else if (kind === 'pipeline') {
+      assert.ok(board.footprint.width >= STATION_SIZES.pipeline.pad + step.slots.length * STATION_SIZES.pipeline.pitch && board.footprint.height >= STATION_SIZES.pipeline.height, step.id)
+    } else {
+      assert.ok(board.footprint.width >= STATION_SIZES.tall.width && board.footprint.height >= STATION_SIZES.tall.top + n * STATION_SIZES.tall.per, `${step.id}: ${JSON.stringify(board.footprint)}`)
+      if (kind === 'tree') assert.ok(board.footprint.width >= STATION_SIZES.tree.tray + step.cards.length * STATION_SIZES.tree.leaf, `${step.id}: room for every card on one row`)
+    }
+    const plate = nodeOf(board.slate, board.plate)
+    assert.ok(within({ ...board.origin, width: board.footprint.width, height: board.footprint.height }, plate), `${step.id}: the board sits on its plate`)
+    const stop = R2_OUT.tour.steps.find((t) => t.id === step.id)
+    assert.deepEqual(stop.gate, { component: board.id, need: 'answered', callout: board.callout }, `${step.id}: a step on its own is practice, never held against the learner`)
+    assert.ok(within(plate, stop.box), `${step.id}: the stop frames the station`)
+  }
+  // an estimate with a reveal gets its reveal slot, named by its reveal rule with the truth
+  const est = r2Board('q-r2-estimate')
+  const reveal = est.model.behaviour.rules.find((r) => r.kind === 'reveal')
+  assert.deepEqual([reveal.after, reveal.truth, reveal.notes], ['answer', true, [est.reveal.note]])
+  assert.ok(nodeOf(est.slate, est.reveal.note))
+  // a paired spectrum names its earlier one; a reflection taken to the retro says so
+  assert.equal(r2Board('q-r2-spectrum-end').pairsWith, 'q-r2-spectrum')
+  assert.equal(r2Board('q-r2-spectrum').pairsWith, undefined)
+})
+
+test('round 2: every board is a valid engine workshop, and its keys are the engine\'s answer contract', () => {
+  const responses = {
+    place: (key) => ({ t: 'values', at: { ...key.at } }),
+    estimate: (key) => ({ t: 'values', at: { guess: key.value } }),
+    rank: (key) => ({ t: 'order', order: [...key.order] }),
+    tree: (key) => ({ t: 'parents', parent: { ...key.parent } }),
+    slot: (key) => ({ t: 'placements', placements: Object.entries(key.slot).map(([laneId, cardId]) => ({ cardId, laneId, index: 0 })) }),
+  }
+  let graded = 0
+  for (const slate of R2_OUT.slates) {
+    for (const board of slate.boards.filter((b) => ['timeline', 'estimate', 'spectrum', 'rank', 'tree', 'pipeline'].includes(b.kind))) {
+      assert.doesNotThrow(() => validateWorkshop(board.model), board.id)
+      const rule = board.model.behaviour.rules.find((r) => r.kind === 'answer')
+      const keys = R2_OUT.keys[slate.key]?.[board.id]
+      if (!rule) { assert.equal(keys, undefined, `${board.id}: no answer rule, no key`); continue }
+      assert.deepEqual(Object.keys(keys).sort(), rule.questions.map((q) => q.keyRef).sort(), board.id)
+      for (const q of rule.questions) {
+        assert.doesNotThrow(() => readResponseKeyEntry(board.model, q, keys[q.keyRef]), board.id)
+        const right = gradeResponse(board.model, responses[q.type](keys[q.keyRef]), keys)
+        assert.equal(right.score, right.max, `${board.id}: the right answer earns every point`)
+        assert.ok(right.perQuestion.every((r) => r.correct && r.truth), board.id)
+        graded++
+      }
+      assert.equal(R2_OUT.releases[board.id].truth, rule.questions[0].type, `${board.id}: the release names the key the truth is drawn from`)
+    }
+  }
+  assert.ok(graded >= 7, `${graded} keyed round 2 boards graded`)
+  // a wrong timeline earns partial points, never all of them
+  const tl = r2Board('q-r2-timeline')
+  const key = R2_OUT.keys[tl.slate.key][tl.id]
+  const off = gradeResponse(tl.model, { t: 'values', at: { watson: 2012, alexnet: 2012, gans: 2016, alphago: 2016 } }, key)
+  assert.ok(off.score > 0 && off.score < off.max)
+})
+
+test('round 2: no truth reaches the client, and a tray never lists its cards in the answer\'s order', () => {
+  const client = JSON.stringify(forClient(R2_OUT))
+  for (const slate of R2_OUT.slates) {
+    for (const board of slate.boards) {
+      if (board.model.kind === 'axis') {
+        const locked = new Set(board.model.behaviour.rules.filter((r) => r.kind === 'locked').flatMap((r) => r.cards))
+        for (const card of board.model.cards) if (!locked.has(card.id)) assert.ok(card.at === undefined && card.laneId === 'tray', `${board.id}: ${card.id} waits in the tray`)
+      }
+      if (board.model.kind === 'nest') for (const card of board.model.cards.filter((c) => c.laneId === 'tray')) assert.equal(card.parentId, undefined, `${board.id}: ${card.id}`)
+      for (const q of board.model.behaviour.rules.find((r) => r.kind === 'answer')?.questions || []) assert.deepEqual(Object.keys(q).sort(), ['keyRef', 'qid', 'type'], board.id)
+      const keys = R2_OUT.keys[slate.key]?.[board.id] || {}
+      for (const entry of Object.values(keys)) {
+        for (const caption of Object.values(entry.captions || {})) assert.ok(!client.includes(caption), `${board.id}: a caption is shown only once answered`)
+        if (entry.order) assert.notDeepEqual(board.model.cards.filter((c) => entry.order.includes(c.id)).map((c) => c.id), entry.order, board.id)
+        if (entry.slot) assert.notDeepEqual(board.model.cards.filter((c) => Object.values(entry.slot).includes(c.id)).map((c) => c.id), Object.values(entry.slot), board.id)
+      }
+    }
+  }
+  assert.ok(!client.includes('175000000000') && !client.includes('1.75e11'), 'the estimate\'s answer stays on the server')
+  for (const release of Object.values(R2_OUT.releases)) if (release.reveal) assert.ok(!client.includes(release.reveal))
+  // the timeline's dates are only in the key
+  const tl = r2Board('q-r2-timeline')
+  assert.deepEqual(R2_OUT.keys[tl.slate.key][tl.id], { 'k-q1': { at: { watson: 2011, alexnet: 2012, gans: 2014, alphago: 2016 }, tolerance: { full: 0, half: 1 } } })
+})
+
+test('round 2: an era check of round 2 questions is a check group: a board per question, a stop per board, the gate on the last', () => {
+  const step = R2.script.steps.find((s) => s.id === 'c-check-era-1')
+  const slate = R2_OUT.slates[0]
+  const members = slate.boards.filter((b) => b.checkStepId === step.id)
+  assert.equal(members.length, ERA1_GROUP.length)
+  assert.deepEqual(members.map((b) => b.kind), ['timeline', 'quiz', 'tree', 'pipeline'])
+  for (const [i, b] of members.entries()) {
+    assert.equal(b.role, 'era-check', b.id)
+    assert.equal(b.stepId, step.id, `${b.id} stands for the era check`)
+    assert.equal(b.pathStepId, 'check-era-1')
+    assert.deepEqual(b.group, { index: i, of: 4, points: 1, passMark: 75 })
+    assert.equal(nodeOf(slate, b.callout).text, `Question ${i + 1} of 4`)
+    assert.equal(nodeOf(slate, b.prompt).text, ERA1_GROUP[i].prompt)
+    assert.ok(R2_OUT.keys[slate.key][b.id], `${b.id} has its keys`)
+    if (b.model.quiz) assert.equal(b.model.quiz.mode, 'graded', b.id)
+  }
+  // the group's pass mark is a percentage of its summed points: checkGroups gives the server what gradeGroup reads
+  assert.deepEqual(checkGroups(R2_OUT.slates), { [step.id]: { slate: slate.key, pathStepId: 'check-era-1', passMark: 75, boards: members.map((b) => b.id), points: 4 } })
+  assert.equal(members.reduce((sum, b) => sum + b.group.points, 0), 4)
+  // a two-column grid: the boards alternate between two columns, rows top to bottom, no plate over another
+  const plates = members.map((b) => nodeOf(slate, b.plate))
+  assert.equal(new Set(plates.map((p) => p.x)).size, 2)
+  assert.ok(plates[0].x === plates[2].x && plates[1].x === plates[3].x && plates[0].x < plates[1].x)
+  assert.ok(plates[0].y === plates[1].y && plates[2].y > plates[0].y + plates[0].height - 1)
+  for (let i = 0; i < plates.length; i++) for (let j = i + 1; j < plates.length; j++) assert.ok(!overlap(plates[i], plates[j]), `${members[i].id} / ${members[j].id}`)
+  // the era check's own plate: its callout joined to how many questions and the pass mark
+  const head = noteId(step.id, 'callout')
+  assert.equal(nodeOf(slate, head).text, 'Era check')
+  assert.ok(slate.lines.some((l) => l.from === head && l.to === noteId(step.id, 'prompt')))
+  assert.match(nodeOf(slate, noteId(step.id, 'prompt')).text, /^4 questions on what you just walked through\. Get 75% right to pass this era\.$/)
+  // the tour: a stop per board in order (the first is the script step's own id), the gate only on the last
+  const ids = R2_OUT.tour.steps.map((t) => t.id)
+  const at = ids.indexOf(step.id)
+  assert.deepEqual(ids.slice(at, at + 4), [step.id, `${step.id}~q2`, `${step.id}~q3`, `${step.id}~q4`])
+  const stops = R2_OUT.tour.steps.slice(at, at + 4)
+  stops.forEach((stop, i) => {
+    assert.ok(within(plates[i], stop.box), `${stop.id} frames its question`)
+    assert.equal(stop.kind, 'eraCheck')
+    assert.equal(stop.pathStepId, 'check-era-1')
+    assert.equal(stop.title, `${step.title} · question ${i + 1} of 4`)
+  })
+  assert.ok(within(nodeOf(slate, noteId(step.id, 'plate')), stops[0].box), 'the first stop shows the era check\'s plate too')
+  assert.deepEqual(stops.map((s) => Boolean(s.gate)), [false, false, false, true])
+  assert.deepEqual(stops[3].gate, { component: members[3].id, need: 'passed', callout: members[3].callout, group: step.id })
+  // what each question releases: its explanation, and the truth for a round 2 one
+  assert.deepEqual(R2_OUT.releases[members[0].id], { truth: 'place', explain: { q1: ERA1_GROUP[0].explain } })
+  assert.deepEqual(R2_OUT.releases[members[1].id], { explain: { q1: ERA1_GROUP[1].explain } })
+  assert.equal(R2_OUT.releases[members[3].id].truth, 'slot')
+  // the path's own era checks (classic questions only) are still one board each
+  for (const id of ['c-check-era-2', 'c-check-era-3']) {
+    assert.equal(slate.boards.filter((b) => b.stepId === id).length, 1, id)
+    assert.ok(R2_OUT.tour.steps.find((t) => t.id === id).gate.need === 'passed')
+  }
+})
+
+test('round 2: a check of classic questions becomes a group only when asked (layout group); the budget holds 60 boards', () => {
+  assert.equal(COURSE_BUDGET.boards, 60)
+  const script = structuredClone(AI.script)
+  script.steps.find((s) => s.id === 'c-check-era-2').layout = 'group'
+  const out = compileCourse(script, { path: AI.steps })
+  const members = out.slates[0].boards.filter((b) => b.checkStepId === 'c-check-era-2')
+  assert.equal(members.length, AI.steps.find((s) => s.stepId === 'check-era-2').questions.length)
+  assert.ok(members.every((b) => b.kind === 'quiz' && b.model.quiz.questions.length === 1))
+  assert.deepEqual(out.stats.over, [])
+  assert.deepEqual(R2_OUT.stats.over, [])
+  assert.equal(R2_OUT.slates.length, 1)
+})
+
+test('round 2: steps the round 2 kinds do not touch compile exactly as before', () => {
+  const ai = BUILT[0].out
+  const was = new Map(ai.slates[0].boards.map((b) => [b.id, b]))
+  let same = 0
+  for (const b of R2_OUT.slates[0].boards) {
+    const old = was.get(b.id)
+    if (!old || b.checkStepId) continue
+    assert.equal(JSON.stringify(b.model), JSON.stringify(old.model), b.id)
+    assert.deepEqual([b.kind, b.role, b.need, b.footprint, b.callout, b.prompt], [old.kind, old.role, old.need, old.footprint, old.callout, old.prompt], b.id)
+    same++
+  }
+  // every board but era 1's check (now a group)
+  assert.equal(same, was.size - 1)
+  // and their stops keep their gates
+  for (const t of ai.tour.steps.filter((s) => s.gate && s.id !== 'c-check-era-1')) assert.deepEqual(R2_OUT.tour.steps.find((s) => s.id === t.id).gate, t.gate, t.id)
 })
