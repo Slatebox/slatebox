@@ -18,6 +18,7 @@
 import { AI_2010_2026 } from './ai-2010-2026.mjs'
 import { SECURITY_AWARENESS } from './security-awareness.mjs'
 import { SECURITY_AWARENESS_WALKED } from './security-awareness.walked.mjs'
+import { AI_2010_2026_WALKED } from './ai-2010-2026.walked.mjs'
 
 export const LIBRARY_COURSES = Object.freeze([AI_2010_2026, SECURITY_AWARENESS])
 
@@ -36,11 +37,12 @@ export const LIBRARY_COURSE_CATALOG = Object.freeze({
 export const HELD_LIBRARY_COURSES = Object.freeze(new Set([]))
 /**
  * A course whose newest version waits for its own full walk on TEST: production and self-hosted servers keep seeding
- * the version that walked (frozen beside it), previews seed the newest. Security awareness's round 2 rework (its first
- * guided script, with estimates, pipelines and a tree) is held here until it walks to a claimed badge on TEST; then drop
- * its entry and delete security-awareness.walked.mjs.
+ * the version that walked (frozen beside it), previews seed the newest. Both round 2 reworks are held here (the AI
+ * course's spectrums, estimates, timelines and pipelines; Security awareness's first guided script, with an estimate,
+ * pipelines and a tree) until each walks to a claimed badge on TEST, answered in the course player by drag and by
+ * keyboard; then drop its entry (and its .walked file once no test reads it).
  */
-export const WALKED_LIBRARY_VERSIONS = Object.freeze({ 'security-awareness': SECURITY_AWARENESS_WALKED })
+export const WALKED_LIBRARY_VERSIONS = Object.freeze({ 'ai-2010-2026': AI_2010_2026_WALKED, 'security-awareness': SECURITY_AWARENESS_WALKED })
 /** The servers that seed held courses too: previews, never production or a self-hosted server. */
 export const PREVIEW_ENVS = Object.freeze(new Set(['dev', 'test', 'stage']))
 /**

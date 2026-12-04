@@ -7,6 +7,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { gradeQuiz, readPlacements } from 'slateboxjs/workshops/model'
 import { LIBRARY_COURSES } from '../web/app/imports/api/common/learn/library-courses/index.mjs'
+import { AI_2010_2026_CLASSIC } from './fixtures/classic-courses/index.mjs'
 import { coursePackContent, isLibraryCourseDrive, seedCoursePack } from '../web/app/server/learn/course-pack.mjs'
 import {
   BODY_CONTRAST, DISPLAY_CONTRAST, ERA_PALETTES, contrastRatio, gradeAnswer, readAnswer, resultsSummary,
@@ -21,7 +22,9 @@ import { libraryCollection, matches } from './library-test-stores.mjs'
 import { TEST_ISSUER, world as certificateWorld } from './learn-test-world.mjs'
 import { SLATEBOX_LINKEDIN_ORGANIZATION_ID } from '../web/app/server/learn/certificate-render.mjs'
 
-const AI = LIBRARY_COURSES.find((entry) => entry.slug === 'ai-2010-2026')
+// The server mechanics here are proven over every classic kind on the courses as they were before round 2 (frozen
+// fixtures); the live round 2 courses play end to end in learn-course-slate-play.test.mjs and learn-round2-answers.
+const AI = AI_2010_2026_CLASSIC
 const pathOf = (entry) => coursePackContent(entry).content.course
 
 // A store with the few extra calls the enrollments make.

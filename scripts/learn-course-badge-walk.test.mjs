@@ -10,7 +10,7 @@ import { test } from 'node:test'
 import 'slateboxjs/workshops/behaviour'
 import { applyPlanToJSON } from 'slateboxjs/operations'
 import { gradeQuiz, readPlacements, validateWorkshop } from 'slateboxjs/workshops/model'
-import { LIBRARY_COURSES } from '../web/app/imports/api/common/learn/library-courses/index.mjs'
+import { AI_2010_2026_CLASSIC } from './fixtures/classic-courses/index.mjs'
 import { courseSaver } from '../web/app/imports/api/common/learn/course-bar.mjs'
 import { claimAction, componentGate, slateShareOf, stopComponent } from '../web/app/imports/api/common/learn/course-play.mjs'
 import { READ_DWELL_SECONDS } from '../web/app/imports/api/common/learn/course-model.mjs'
@@ -24,7 +24,9 @@ import { readStepSlate } from '../web/app/server/methods/presentationStepSlateRe
 import { libraryCollection } from './library-test-stores.mjs'
 import { world as certificateWorld } from './learn-test-world.mjs'
 
-const AI = LIBRARY_COURSES.find((entry) => entry.slug === 'ai-2010-2026')
+// The server mechanics here are proven over every classic kind on the courses as they were before round 2 (frozen
+// fixtures); the live round 2 courses play end to end in learn-course-slate-play.test.mjs and learn-round2-answers.
+const AI = AI_2010_2026_CLASSIC
 const ITEM = COURSE_PACK_PREFIX + AI.slug
 
 function store(rows = []) {

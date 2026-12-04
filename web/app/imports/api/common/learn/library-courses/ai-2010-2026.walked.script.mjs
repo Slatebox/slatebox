@@ -1,4 +1,4 @@
-// FROZEN TEST FIXTURE: the classic AI course script (app 12f1e481f), see ./ai-2010-2026.mjs. Never edit.
+// FROZEN: the classic AI course script (app 12f1e481f), see ./ai-2010-2026.walked.mjs. Never edit.
 //
 // The guided script of "AI from 2010 to 2026" (course v2; imports/api/common/learn/course-script.mjs has the schema):
 // three art-directed eras, an exhibit per moment with its primary artifacts (the paper, the announcement, the code, the

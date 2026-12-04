@@ -7,6 +7,7 @@ import assert from 'node:assert/strict'
 import { AI_2010_2026 } from '../web/app/imports/api/common/learn/library-courses/ai-2010-2026.mjs'
 import { SECURITY_AWARENESS } from '../web/app/imports/api/common/learn/library-courses/security-awareness.mjs'
 import { SECURITY_AWARENESS_WALKED } from '../web/app/imports/api/common/learn/library-courses/security-awareness.walked.mjs'
+import { AI_2010_2026_WALKED } from '../web/app/imports/api/common/learn/library-courses/ai-2010-2026.walked.mjs'
 import { LIBRARY_COURSES, WALKED_LIBRARY_VERSIONS, seededLibraryCourses } from '../web/app/imports/api/common/learn/library-courses/index.mjs'
 import { factIdsOf, ym } from '../web/app/imports/api/common/learn/library-courses/interactions.mjs'
 
@@ -146,6 +147,8 @@ test('pipelines and the tree: one piece per slot, decoys fit nowhere, captions s
   const tree = checks(SECURITY_AWARENESS).get('check-social-engineering').questions[1]
   assert.equal(tree.root, 'Social engineering')
   assert.deepEqual(tree.cards.filter((c) => c.under === 'phishing').length, 3)
+  // the tray never lists the cards grouped by their parent (a hint): no two neighbors share one
+  for (let i = 1; i < tree.cards.length; i++) assert.notEqual(tree.cards[i].under, tree.cards[i - 1].under, tree.cards[i].id)
 })
 
 test('copy: plain words, no all-caps placeholder, agent not AI in Security, nothing that names a real bank or brand', () => {
@@ -156,16 +159,21 @@ test('copy: plain words, no all-caps placeholder, agent not AI in Security, noth
   for (const course of COURSES) assert.ok(!/(colour|organis|favour|behaviour|centre)/.test(said(course)), `${course.slug}: US spelling`)
 })
 
-test('production keeps seeding the Security course that walked; previews seed the rework until it walks on TEST', () => {
-  assert.deepEqual(Object.keys(WALKED_LIBRARY_VERSIONS), ['security-awareness'])
+test('production keeps seeding the courses that walked; previews seed the reworks until each walks on TEST', () => {
+  assert.deepEqual(Object.keys(WALKED_LIBRARY_VERSIONS), ['ai-2010-2026', 'security-awareness'])
   const prod = seededLibraryCourses('prod')
   assert.deepEqual(prod.map((e) => e.slug), ['ai-2010-2026', 'security-awareness'])
   assert.equal(prod[1], SECURITY_AWARENESS_WALKED)
   assert.equal(prod[1].script, undefined)
-  assert.equal(prod[0], AI_2010_2026)
+  assert.equal(prod[0], AI_2010_2026_WALKED)
+  // the walked AI course is the classic one: no round 2 step anywhere
+  assert.ok(prod[0].script.steps.every((s) => !['timeline', 'estimate', 'spectrum', 'rank', 'tree', 'pipeline'].includes(s.kind)))
+  assert.deepEqual([...new Set(prod[0].steps.filter((s) => s.kind === 'check').flatMap((s) => s.questions.map((q) => q.type)))].sort(), ['match', 'multi', 'order', 'single', 'truefalse'])
   for (const env of ['dev', 'test', 'stage']) assert.deepEqual(seededLibraryCourses(env), [...LIBRARY_COURSES], env)
   assert.equal(seededLibraryCourses('test')[1], SECURITY_AWARENESS)
+  assert.equal(seededLibraryCourses('test')[0], AI_2010_2026)
   assert.equal(seededLibraryCourses(undefined)[1], SECURITY_AWARENESS_WALKED)
+  assert.equal(seededLibraryCourses('selfhost')[0], AI_2010_2026_WALKED)
   // the walked copy is the course as it walked: the same slug and badge, its classic checks
   assert.equal(SECURITY_AWARENESS_WALKED.slug, SECURITY_AWARENESS.slug)
   assert.deepEqual(SECURITY_AWARENESS_WALKED.course.badge, SECURITY_AWARENESS.course.badge)

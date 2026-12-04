@@ -329,7 +329,9 @@ function groupCell(step, era, ctx) {
     st.stops.clear()
     absorb(c, st)
     answers.push(st.answers)
-    c.stops.set(stopId, { box, title: n > 1 ? `${step.title} · question ${i + 1} of ${n}` : step.title, ...(last && { gate: { ...own.gate, group: step.id } }) })
+    // every question's board takes answers at its own stop (the player activates a stop's boards: stopBoards); only the
+    // last carries the group's gate
+    c.stops.set(stopId, { box, title: n > 1 ? `${step.title} · question ${i + 1} of ${n}` : step.title, ...(last ? { gate: { ...own.gate, group: step.id } } : { boards: [own.gate.component] }) })
     ids.push(stopId)
   })
   c.stops.get(step.id).more = ids.slice(1)
