@@ -1,6 +1,6 @@
 import React, { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react'
 import { Slatebox } from 'slateboxjs'
-import { mountLiveDeck } from './livePresenter.mjs'
+import { mountPresentation } from './liveDeckStack.mjs'
 import { PRESENTATION_STYLES_MARKER } from './presentationStyles.mjs'
 
 /**
@@ -8,14 +8,18 @@ import { PRESENTATION_STYLES_MARKER } from './presentationStyles.mjs'
  * (a worn style is on it as real notes) and the engine's camera flying between steps. Nothing is
  * drawn here that the slate does not hold. `goTo(index)` moves it; it remounts when the deck or the
  * slate changes, landing on the step it was on. A phone fits the same frames.
+ * A deck on several slates (drill stops: presentationDrill.mjs) plays as a stack of them (liveDeckStack.mjs), each
+ * slate past the first read with `loadSlate(key)` (fetched ahead of its step); `slateKey` names `slateJSON`'s slate.
  */
-const LiveStage = forwardRef(({ deck, slateJSON, name = '', onReady, onTap, bottomInset = 0 }, ref) => {
+const LiveStage = forwardRef(({ deck, slateJSON, name = '', onReady, onTap, bottomInset = 0, slateKey = null, loadSlate = null }, ref) => {
   const hostRef = useRef(null)
   const controller = useRef(null)
   const wanted = useRef(0)
   const down = useRef(null)
   const insetRef = useRef(bottomInset)
   insetRef.current = bottomInset
+  const loadRef = useRef(loadSlate)
+  loadRef.current = loadSlate
   useEffect(() => { controller.current?.setInset(bottomInset) }, [bottomInset])
   const [failed, setFailed] = useState(false)
 
@@ -33,7 +37,8 @@ const LiveStage = forwardRef(({ deck, slateJSON, name = '', onReady, onTap, bott
     let alive = true
     let live = null
     setFailed(false)
-    mountLiveDeck({ host, Slatebox, slateJSON, deck, name })
+    // a resume inside a drill step's slate mounts that slate first (start), never the root on the way
+    mountPresentation({ host, Slatebox, slateJSON, deck, name, slateKey, loadSlate: (key) => loadRef.current?.(key), start: wanted.current })
       .then(async (mounted) => {
         if (!alive) { mounted.destroy(); return }
         live = mounted
@@ -51,7 +56,7 @@ const LiveStage = forwardRef(({ deck, slateJSON, name = '', onReady, onTap, bott
       if (controller.current === live) controller.current = null
       live?.destroy()
     }
-  }, [deck, slateJSON])
+  }, [deck, slateJSON, slateKey])
 
   // Refit on resize (a turn of the phone fits the same frames to the new screen).
   useEffect(() => {

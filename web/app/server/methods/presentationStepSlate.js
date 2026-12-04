@@ -1,0 +1,29 @@
+// presentations.stepSlate: the slate a presentation's drill step opens, fetched ahead by the player (LiveStage) so
+// the zoom into it never waits (presentationStepSlate.mjs says what it returns and to whom).
+import { Meteor } from 'meteor/meteor'
+import { check } from 'meteor/check'
+import { DDPRateLimiter } from 'meteor/ddp-rate-limiter'
+import { Slates } from '../../imports/api/common/models'
+import { canReadSlate } from '../common/slate-access'
+import { readStepSlate } from './presentationStepSlate.mjs'
+
+const NAME = 'presentations.stepSlate'
+const FIELDS = { _id: 1, shareId: 1, userId: 1, orgId: 1, projectId: 1, nodes: 1, options: 1 }
+
+Meteor.methods({
+  async [NAME]({ shareId } = {}) {
+    check(shareId, String)
+    try {
+      return await readStepSlate({
+        findSlate: (id) => Slates.findOneAsync({ shareId: id }, { fields: FIELDS }),
+        canRead: (userId, slate) => canReadSlate(userId, slate),
+      }, { userId: this.userId, shareId })
+    } catch (error) {
+      if (error?.code === 'invalid' || error?.code === 'not_found') throw new Meteor.Error(error.code, error.message)
+      throw error
+    }
+  },
+})
+
+// a deck drills into a handful of slates; a player fetches each once
+DDPRateLimiter.addRule({ type: 'method', name: NAME, connectionId: () => true }, 60, 60000)

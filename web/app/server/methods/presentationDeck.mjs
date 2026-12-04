@@ -224,6 +224,9 @@ export function sanitizeBakedDeck(raw) {
   const str = (value, n) => (typeof value === 'string' ? value.slice(0, n) : '')
   // a course's tour (server/learn/course-publish.mjs) is the only deck with learn: its steps keep their learn-mode fields
   const learn = learnOfDeck(raw.learn)
+  // a plain presentation that drills into the slates its notes open says so (stack: { root }): its steps keep only
+  // the drill fields (presentationDrill.mjs); a deck with neither keeps none
+  const stack = learn ? null : stackOfDeck(raw.stack)
   const steps = raw.steps.slice(0, learn ? LEARN_DECK_STEPS : 40).filter((step) => step && typeof step === 'object' && step.box).map((step) => ({
     layout: str(step.layout, 20) || 'group',
     box: { x: finite(step.box.x), y: finite(step.box.y), width: Math.max(1, finite(step.box.width)), height: Math.max(1, finite(step.box.height)) },
@@ -246,10 +249,11 @@ export function sanitizeBakedDeck(raw) {
     nodeIds: ids(step.nodeIds),
     ...(Array.isArray(step.credits) ? { credits: step.credits.slice(0, 6).map((c) => str(c, 60)).filter(Boolean) } : {}),
     ...(learn ? learnStepFields(step) : {}),
+    ...(stack ? drillStepFields(step) : {}),
   }))
   if (!steps.length) return null
   const style = raw.style && typeof raw.style === 'object' && typeof raw.style.id === 'string' ? cleanStyleRecord(raw.style) : null
-  return { version: 5, style, decor: ids(raw.decor, 400), steps, ...(learn ? { learn } : {}) }
+  return { version: 5, style, decor: ids(raw.decor, 400), steps, ...(learn ? { learn } : {}), ...(stack ? { stack } : {}) }
 }
 
 // ---- a course's tour (learn mode) ------------------------------------------------------------------------------------
@@ -291,6 +295,27 @@ function learnStepFields(step) {
   }
   if (step.effect && typeof step.effect === 'object' && token(step.effect.node) && token(step.effect.kind, 24)) out.effect = { node: step.effect.node, kind: step.effect.kind }
   if (token(step.pathStepId)) out.pathStepId = step.pathStepId
+  return out
+}
+
+// ---- a plain presentation's drill steps (course-slate A8) ------------------------------------------------------------
+// Any slate presentation may zoom into the slate a note opens and back (presentationDrill.mjs, liveDeckStack.mjs).
+
+/** A plain deck's stack: { root } (the shareId of the slate the deck belongs to), or null. */
+function stackOfDeck(raw) {
+  if (!raw || typeof raw !== 'object' || !token(raw.root, 64)) return null
+  return { root: raw.root }
+}
+
+/** A plain deck's step on another slate: slate, via and drill only, made safe; none for a step on the root. */
+function drillStepFields(step) {
+  const slate = token(step.slate, 64)
+  if (!slate) return {}
+  const out = { slate, via: LEARN_VIA.includes(step.via) ? step.via : 'cut' }
+  const drill = step.drill
+  if (drill && typeof drill === 'object' && token(drill.from, 64) && token(drill.to, 64) && token(drill.note)) {
+    out.drill = { from: drill.from, to: drill.to, note: drill.note, ...(drill.exit === true ? { exit: true } : {}) }
+  }
   return out
 }
 

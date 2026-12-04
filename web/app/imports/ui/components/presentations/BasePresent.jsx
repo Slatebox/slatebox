@@ -35,6 +35,7 @@ import { cameraTransform, fitFrame, inSvgPixels, unionFrame, wholeSlateFrame } f
 import { isOverviewAt, startView, stepOf } from './presentationSteps.mjs'
 import { currentPresentation, isMobileOrTouchDevice } from '../../jotai/atoms'
 import LiveStage from './LiveStage'
+import { stepSlateLoader } from './stepSlate'
 import { playableDeck } from './presentationBake.mjs'
 import { STYLES } from './presentationStyles.mjs'
 import { layoutBoxes, litWithGround, slateNoteBoxes } from './presentationDim.mjs'
@@ -980,6 +981,7 @@ const BasePresent = forwardRef(
               ref={liveRef}
               deck={liveDeck}
               slateJSON={curPresentation.slateJSON}
+              loadSlate={stepSlateLoader(liveDeck)}
               name={curPresentation.presentationName}
               onReady={() => setSVGHasLoaded(true)}
               bottomInset={showControls ? controlsHeight : 0}

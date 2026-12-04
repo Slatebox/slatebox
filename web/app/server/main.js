@@ -155,6 +155,8 @@ import './heartbeats/manage'
 
 // presentations methods
 import './methods/presentations'
+// the slate a presentation's drill step opens (course-slate A8)
+import './methods/presentationStepSlate'
 // Custom shapes: the AI feature `shape`, the shape library and its methods.
 import './shapes/meteor'
 
