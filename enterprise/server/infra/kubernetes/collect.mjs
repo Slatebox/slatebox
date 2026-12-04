@@ -3,7 +3,7 @@
 //
 // What Slatebox reads from a Kubernetes cluster, and the small shape it keeps. One module for both
 // ways in: the in-cluster reporter (enterprise/infra-agent/kubernetes/reporter.mjs) and, on a
-// self-hosted install, a kubeconfig on the server (kubeconfig.mjs). Read-only by design: the only
+// self-hosted install, a kubeconfig on the server (kube-config.mjs). Read-only by design: the only
 // call is get(path), a GET of a list endpoint in RESOURCES, paged with limit/continue.
 //
 // Each item is cut down to an allowlist (reduce*): names, labels a diagram needs, replicas, images,

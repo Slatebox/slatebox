@@ -17,7 +17,7 @@
 // node; cluster → namespace → workload, service, ingress.
 import { collect } from '../kubernetes/collect.mjs'
 import { sanitizeSnapshot } from '../kubernetes/sanitize.mjs'
-import { kubeconfigClient } from '../kubernetes/kubeconfig.mjs'
+import { kubeconfigClient } from '../kubernetes/kube-config.mjs'
 import { RESOURCES } from '../kubernetes/collect.mjs'
 import { rbacRules } from '../kubernetes/manifest.mjs'
 

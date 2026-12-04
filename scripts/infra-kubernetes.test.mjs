@@ -22,7 +22,7 @@ import { addressOf, kubernetesRoutes } from '../enterprise/server/infra/kubernet
 import { createKubernetesService } from '../enterprise/server/infra/kubernetes/service.mjs'
 import { kubernetesActions } from '../enterprise/server/infra/kubernetes/actions.mjs'
 import { registerInfraKubernetes } from '../enterprise/server/infra/kubernetes/index.mjs'
-import { clientOptionsFromKubeconfig, kubeconfigClient } from '../enterprise/server/infra/kubernetes/kubeconfig.mjs'
+import { clientOptionsFromKubeconfig, kubeconfigClient } from '../enterprise/server/infra/kubernetes/kube-config.mjs'
 import kubernetes, { card, inventoryFromSnapshot, INVENTORY_LIMITS } from '../enterprise/server/infra/providers/kubernetes.mjs'
 import { fitBody, runOnce, send, snapshotUrl } from '../enterprise/infra-agent/kubernetes/reporter.mjs'
 import { createAppRegistry } from '../web/app/server/actions/index.mjs'
@@ -173,7 +173,7 @@ test('read-only: the cluster client can only GET the named lists, with the CA ch
 })
 
 test('read-only: no code path names a write verb toward a cluster; the reporter\'s one POST goes to Slatebox', () => {
-  const clusterSide = ['enterprise/server/infra/kubernetes/collect.mjs', 'enterprise/server/infra/kubernetes/kube-client.mjs', 'enterprise/server/infra/kubernetes/kubeconfig.mjs', 'enterprise/server/infra/providers/kubernetes.mjs']
+  const clusterSide = ['enterprise/server/infra/kubernetes/collect.mjs', 'enterprise/server/infra/kubernetes/kube-client.mjs', 'enterprise/server/infra/kubernetes/kube-config.mjs', 'enterprise/server/infra/providers/kubernetes.mjs']
   for (const path of clusterSide) {
     const text = source(path)
     assert.ok(!/['"](POST|PUT|PATCH|DELETE)['"]/.test(text), `${path} names a write verb`)
@@ -524,13 +524,13 @@ test('the adapter caps resources per run (2000 by default), most useful first, a
 // ---------------------------------------------------------------- self-host kubeconfig
 
 test('self-host: a kubeconfig on the server, read with the same GET-only client; never on Cloud', async () => {
-  const text = readFileSync(join(FIXTURES, 'kubeconfig-token.json'), 'utf8')
+  const text = readFileSync(join(FIXTURES, 'kube-config-token.json'), 'utf8')
   assert.throws(() => clientOptionsFromKubeconfig(text, { via: 'cloud' }), /self-hosted installs only/)
   const options = clientOptionsFromKubeconfig(text, { via: 'self-host' })
   assert.equal(options.server, 'https://203.0.113.10:6443')
   assert.equal(options.token, 'fixture-not-a-real-token')
   assert.match(options.ca.toString(), /BEGIN CERTIFICATE/)
-  assert.throws(() => clientOptionsFromKubeconfig(readFileSync(join(FIXTURES, 'kubeconfig-exec.json'), 'utf8'), { via: 'self-host' }), /running a program/)
+  assert.throws(() => clientOptionsFromKubeconfig(readFileSync(join(FIXTURES, 'kube-config-exec.json'), 'utf8'), { via: 'self-host' }), /running a program/)
   assert.throws(() => clientOptionsFromKubeconfig(text.replace('"certificate-authority-data"', '"insecure-skip-tls-verify": true, "x"'), { via: 'self-host' }), /certificate checks/)
   assert.throws(() => clientOptionsFromKubeconfig('apiVersion: v1\nkind: Config', { via: 'self-host' }), /kubectl config view --raw --minify --flatten -o json/)
   assert.throws(() => kubeconfigClient({ path: 'relative/config' }, { via: 'self-host' }), /absolute path/)
