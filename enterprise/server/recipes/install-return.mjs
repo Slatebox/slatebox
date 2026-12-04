@@ -8,6 +8,22 @@
 // The address is Slatebox's own, worked out on the server from a record only its person can read,
 // so the sign-in can never be sent anywhere a link chose.
 export const WIZARD_RETURN = /^\/recipes\/install\/[A-Za-z0-9_-]{1,120}\?i=[A-Za-z0-9_-]{22,64}$/
+// Ask Slatebox on a slate (a Connect card in the chat, same tab): /canvas/<shareId>?chat=import-<kind>. The
+// slate page reopens the chat and asks the import again (web/app/imports/api/common/chat-intents/chat-return.mjs).
+export const CHAT_RETURN = /^\/canvas\/[A-Za-z0-9_-]{1,80}\?chat=import-[a-z]{2,20}$/
+
+/** Whether a sign-in may send its same tab back to this address: the wizard's or the chat's own shape, nothing else. */
+export const isReturnPath = (path) => typeof path === 'string' && (WIZARD_RETURN.test(path) || CHAT_RETURN.test(path))
+
+/**
+ * The chat's address on a slate for a sign-in begun from its Connect card, or null. Built here from the
+ * slate's id and the integration's kind only, so a sign-in can never be sent anywhere a link chose.
+ */
+export function chatReturn(shareId, kind) {
+  if (typeof shareId !== 'string' || typeof kind !== 'string') return null
+  const path = `/canvas/${shareId}?chat=import-${kind}`
+  return CHAT_RETURN.test(path) ? path : null
+}
 
 let lookup = null
 

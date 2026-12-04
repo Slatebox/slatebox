@@ -1,7 +1,8 @@
 // SharePoint and OneDrive ship dark: settings.connectors.microsoftImport.enabled (off by default) is the one switch.
 // Off: no Import from SharePoint or OneDrive in the page, the recipe "SharePoint diagram, kept in sync" is not in the
 // catalog, the install wizard or the library and cannot be added, the microsoft.* actions answer not_available and
-// are left out of every tool list, and the notification and admin-approval addresses are inert. On: all of it shows.
+// are left out of every tool list, the notification and admin-approval addresses are inert, and Ask Slatebox has no
+// SharePoint or OneDrive source (it says they are not turned on here). On: all of it shows.
 // Run: node --import ./scripts/enterprise-resolve.mjs --test scripts/microsoft-import-dark.test.mjs
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -17,6 +18,8 @@ import { microsoftVendorFactory } from '../enterprise/server/recipes/vendors/mic
 import { NOTIFY_PATH, LIFECYCLE_PATH } from '../enterprise/server/recipes/vendors/microsoft/watch.mjs'
 import { LISTED_CATALOG } from '../enterprise/common/recipes/catalog.mjs'
 import { RECIPE_TEMPLATES } from '../web/app/imports/api/common/recipe-templates.mjs'
+import { chatImportSources, chatImportUnavailable } from '../enterprise/client/places/chat-import-sources.mjs'
+import { matchImportIntent } from '../web/app/imports/api/common/chat-intents/import-match.mjs'
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8')
 const ana = { kind: 'person', userId: 'ana', scopes: ['slates:read', 'slates:write'] }
@@ -153,4 +156,19 @@ test('off: the admin-approval page answers 404 and does nothing; on: it answers'
 
 test('off: recipes get no Microsoft connection to read with (the hand-off is null)', () => {
   assert.match(read('enterprise/server/meteor.js'), /microsoft: microsoftImportHere\(\) \? \{ fetch: microsoftFetch, accounts: microsoftAccountsStore \} : null/)
+})
+
+test('off: Ask Slatebox has no SharePoint or OneDrive source and says plainly it is not turned on here; on: the picker card', () => {
+  const ctx = (on) => ({ importSources: chatImportSources(undefined, { microsoft: on ? { connect: () => {} } : null }), importUnavailable: chatImportUnavailable({ microsoftOn: on }) })
+  const off = ctx(false)
+  assert.ok(!off.importSources.some((s) => s.pick === 'microsoft.browse'))
+  const said = matchImportIntent('import my Visio from SharePoint', off)
+  assert.deepEqual([said.intent, said.card], ['import.unavailable', null])
+  assert.match(said.say, /SharePoint and OneDrive aren't turned on here/)
+  const on = ctx(true)
+  assert.deepEqual(on.importUnavailable, [])
+  const picked = matchImportIntent('import my Visio from SharePoint', on)
+  assert.deepEqual([picked.intent, picked.card, picked.actionId], ['import.pick', 'picker', 'microsoft.browse'])
+  // the page reads the same switch
+  assert.match(read('enterprise/client/index.jsx'), /const microsoftOn = microsoftImportHere\(\)\n[^\n]*microsoft: microsoftOn \? \{ connect: connectMicrosoftFromChat \} : null/)
 })

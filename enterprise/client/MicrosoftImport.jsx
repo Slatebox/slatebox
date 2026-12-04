@@ -20,8 +20,8 @@ import ToggleButton from '@mui/material/ToggleButton'
 import ToggleButtonGroup from '@mui/material/ToggleButtonGroup'
 import Typography from '@mui/material/Typography'
 import { enterpriseSlots } from '/imports/api/client/enterprise-slots.mjs'
-import { followSignIn, openSignInWindow } from './signin'
-import { MICROSOFT_NOT_FINISHED } from '../common/microsoft-words.mjs'
+import { claimFlow, followSignIn, openSignInWindow } from './signin'
+import { MICROSOFT_CHAT_NOT_FINISHED, MICROSOFT_NOT_FINISHED } from '../common/microsoft-words.mjs'
 
 /** Must be called inside the click: the sign-in window opens at once. → { ok, code?, message? } */
 export async function connectMicrosoft({ onPending = () => {} } = {}) {
@@ -37,6 +37,23 @@ export async function connectMicrosoft({ onPending = () => {} } = {}) {
     try { win?.close() } catch {}
     throw error
   }
+}
+
+/**
+ * Ask Slatebox's Connect for SharePoint and OneDrive (its picker card). On a slate: Microsoft's page in this
+ * same tab, which comes back to this slate's chat and asks the import again (microsoft.connect with shareId).
+ * Elsewhere: the sign-in window, as Import a diagram opens it. Must be called inside the click.
+ * → { ok, leaving?, message? }
+ */
+export async function connectMicrosoftFromChat({ shareId = null } = {}) {
+  if (shareId) {
+    const started = await Meteor.callAsync('microsoft.connect', { shareId })
+    window.location.assign(await claimFlow(started.flowId))
+    return { ok: true, leaving: true }
+  }
+  const outcome = await connectMicrosoft()
+  if (outcome.ok) return outcome
+  return { ...outcome, message: outcome.code === 'cancelled' || outcome.code === 'timeout' || !outcome.message ? MICROSOFT_CHAT_NOT_FINISHED : outcome.message }
 }
 
 const say = (error) => {

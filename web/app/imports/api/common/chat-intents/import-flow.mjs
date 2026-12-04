@@ -6,6 +6,10 @@
 //
 // A source (one import.from pick entry, from the enterprise client):
 //   { entryId, cardId, name, label, pick, run, shape: { list, id, title, thumbnail?, when?, arg, noun, more?, slate? }, connect?, connectHref? }
+// A shape may also say (SharePoint and OneDrive's browse list): ask (the input every list call sends, such as
+// { where: 'recent' }), askQuery (sent in its place with words to search), only (keep the listed items whose
+// fields equal these: files Slatebox can draw), and keys (the fields the run action takes from the picked item
+// in place of { [arg]: id }, the item's id being those fields joined).
 // A pick state: { kind: 'loading' | 'ready' | 'connect' | 'unset' | 'error', items, more, message, again }
 // An outcome (what the chat turn says next):
 //   suggestion  drawn on this slate as suggestions to keep or discard: { actionId, reply }
@@ -31,6 +35,14 @@ export function readRefusal(error, { name = 'it' } = {}) {
   return { kind: 'error', message: message || 'That did not work. Try again.', again: false, code: code || null }
 }
 
+// An item's id: its shape's id field, or its keys joined (every one a string), else null.
+function itemId(shape, item) {
+  if (Array.isArray(shape?.keys) && shape.keys.length) return shape.keys.every((key) => typeof item[key] === 'string' && item[key]) ? shape.keys.map((key) => item[key]).join(':') : null
+  return typeof item[shape?.id] === 'string' && item[shape.id] ? item[shape.id] : null
+}
+// Whether the item is one to list (shape.only: the fields it must hold, such as { kind: 'file', importable: true }).
+const kept = (shape, item) => !shape?.only || Object.entries(shape.only).every(([key, value]) => item[key] === value)
+
 /** A pick action's answer read through its shape: the items (id, title, thumbnail, when), the continuation, or why there are none. */
 export function readPickAnswer(shape, answer, { name = 'it' } = {}) {
   if (!answer || typeof answer !== 'object') return { kind: 'error', items: [], more: null, message: 'That did not work. Try again.', again: false }
@@ -40,9 +52,10 @@ export function readPickAnswer(shape, answer, { name = 'it' } = {}) {
     return { kind: 'connect', items: [], more: null, message: text(answer.message, 300) || null, again: AGAIN_CODES.has(answer.status) }
   const list = Array.isArray(answer[shape?.list]) ? answer[shape.list] : []
   const items = list
-    .filter((item) => item && typeof item[shape.id] === 'string' && item[shape.id])
+    .filter((item) => item && typeof item === 'object' && itemId(shape, item) && kept(shape, item))
     .map((item) => ({
-      id: item[shape.id],
+      id: itemId(shape, item),
+      ...(Array.isArray(shape.keys) && { input: Object.fromEntries(shape.keys.map((key) => [key, item[key]])) }),
       title: text(item[shape.title], 200) || `Untitled ${shape.noun || 'item'}`,
       ...(shape.thumbnail && typeof item[shape.thumbnail] === 'string' && /^https:\/\//.test(item[shape.thumbnail]) && { thumbnail: item[shape.thumbnail] }),
       ...(shape.when && typeof item[shape.when] === 'string' && { when: item[shape.when] }),
@@ -55,6 +68,7 @@ export function readPickAnswer(shape, answer, { name = 'it' } = {}) {
 export async function loadPicks(source, call, { query = '', more = null } = {}) {
   const words = text(query, source.shape?.queryMax || 120)
   const input = {
+    ...((words && source.shape?.askQuery) || source.shape?.ask || {}),
     ...(words && { query: words }),
     ...(more && source.shape?.more && { [source.shape.more]: more }),
   }
@@ -75,8 +89,9 @@ export function morePicks(shown, next) {
 /** The input the source's action runs with for one picked item: on this slate, as suggestions where it can. */
 export function runInput(source, item, { shareId = null } = {}) {
   const arg = source.shape?.arg || 'id'
-  if (source.shape?.slate) return { [arg]: item.id, ...(shareId && { shareId }) }
-  return { [arg]: item.id, ...(shareId && { shareId, suggest: true }) }
+  const picked = Array.isArray(source.shape?.keys) && item.input ? Object.fromEntries(source.shape.keys.map((key) => [key, item.input[key]])) : { [arg]: item.id }
+  if (source.shape?.slate) return { ...picked, ...(shareId && { shareId }) }
+  return { ...picked, ...(shareId && { shareId, suggest: true }) }
 }
 
 /**
@@ -150,6 +165,6 @@ export function pickWords(source, state, { query = '' } = {}) {
     heading: `Your ${source.name} ${noun}s`,
     loading: `Looking for your ${source.name} ${noun}s…`,
     empty: query ? `No ${source.name} ${noun}s match "${text(query, 60)}".` : `No ${source.name} ${noun}s yet.`,
-    connect: state?.message || `Connect ${source.name} once, then pick a ${noun}. It comes in as notes you can edit.`,
+    connect: state?.message || `Connect ${source.connectName || source.name} once, then pick a ${noun}. It comes in as notes you can edit.`,
   }
 }

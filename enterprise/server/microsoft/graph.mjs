@@ -28,7 +28,7 @@
 // No Microsoft token reaches a browser, a log line or an answer.
 import { SignInProblem, tokenResult } from '../oauth.mjs'
 import { IMPORT_EXTENSIONS, IMPORT_LIMITS } from '/server/diagram-import/index.mjs'
-import { installReturn } from '../recipes/install-return.mjs'
+import { chatReturn, installReturn } from '../recipes/install-return.mjs'
 
 export const MICROSOFT_ADDRESS = 'microsoft://graph'
 // The same issuer the Microsoft 365 card's provider names (oauth.mjs): any work or school tenant.
@@ -231,7 +231,9 @@ export function createMicrosoftService({ vault, accounts, signIn, fetch, apps, o
 
   /**
    * Connect: a sign-in on Microsoft's own page (Accept). → { flowId, authHost } for the popup, or, with
-   * installId (begun in the recipe install wizard), for the same tab, which comes back to the wizard.
+   * installId (begun in the recipe install wizard), for the same tab, which comes back to the wizard; or
+   * with shareId (begun from Ask Slatebox's Connect card on that slate), back to the slate's chat, which
+   * asks the import again.
    */
   async function connect(principal, input = {}) {
     requirePerson(principal)
@@ -239,7 +241,7 @@ export function createMicrosoftService({ vault, accounts, signIn, fetch, apps, o
     const app = await appOf()
     if (!app?.clientId || !app?.clientSecret) refuse(422, 'not_configured', 'Microsoft is not set up on this server yet. An admin adds it in Admin › AI control › Integration apps.')
     if (!vault?.available?.()) refuse(422, 'vault_off', 'Microsoft needs the server\'s key-encryption key, which is not set.')
-    const returnTo = await installReturn(principal, input?.installId)
+    const returnTo = (await installReturn(principal, input?.installId)) || (input?.installId ? null : chatReturn(input?.shareId, 'microsoft'))
     try {
       return await signIn.startNative({
         userId: principal.userId, kind: 'microsoft', issuer: MICROSOFT_ISSUER, scopes: [...MICROSOFT_SCOPES], pkce: true,

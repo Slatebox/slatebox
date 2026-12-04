@@ -298,7 +298,12 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
       }
       // An action said in words ("import from Canva", "import this file"): its card, here, with no agent call.
       // Only the person's click on the card runs the action: the same registry actions as MCP, exec and the API.
-      const picked=matchImportIntent(message,{importSources:enterpriseSlots.get('chat.importSources') || []})
+      // A tool this server has not turned on (SharePoint and OneDrive while their switch is off): it says so plainly.
+      const picked=matchImportIntent(message,{importSources:enterpriseSlots.get('chat.importSources') || [],importUnavailable:enterpriseSlots.get('chat.importUnavailable') || []})
+      if(picked && !picked.card && picked.say) {
+        remember({id,message,reply:picked.say})
+        return replyAnswer(picked.say)
+      }
       if(picked && chatCard(picked.card)) {
         const reply=importReply(picked) || 'Here it is.'
         remember({id,message,reply,card:{name:picked.card,intent:picked.intent,params:picked.params}})

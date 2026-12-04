@@ -31,9 +31,10 @@ import SyncedCardsDialog from './SyncedCardsDialog'
 import { registerLive, ZoomImportEntry, ZoomInviteEntry } from './live/index.js'
 import SlackInstalled from './SlackInstalled'
 import ZoomInstalled from './ZoomInstalled'
-import MicrosoftImport from './MicrosoftImport'
+import MicrosoftImport, { connectMicrosoftFromChat } from './MicrosoftImport'
 import ImportPicks from './places/ImportPicks'
-import { chatImportSources } from './places/chat-import-sources.mjs'
+import { chatImportSources, chatImportUnavailable } from './places/chat-import-sources.mjs'
+import { microsoftImportHere } from '/imports/api/common/microsoft-import/flag.mjs'
 import MiroImport, { connectMiro } from './MiroImport'
 import AgentPolicy from './AgentPolicy'
 import TeamLearningReport from './TeamLearningReport'
@@ -98,8 +99,11 @@ export function register(api, context) {
   // the app's Import a diagram dialog.
   api.fill('diagramimport.sources', ImportSources)
   // Ask Slatebox's import cards (conversational parity): the same import.from entries as data for the chat's
-  // picker card, and Google's Picker from the person's click.
-  api.fill('chat.importSources', chatImportSources(undefined, { connects: { 'miro.boards': connectMiro } }))
+  // picker card, and Google's Picker from the person's click. SharePoint and OneDrive only where their switch is on
+  // (settings.connectors.microsoftImport.enabled); off, the chat says plainly they are not turned on here.
+  const microsoftOn = microsoftImportHere()
+  api.fill('chat.importSources', chatImportSources(undefined, { connects: { 'miro.boards': connectMiro }, microsoft: microsoftOn ? { connect: connectMicrosoftFromChat } : null }))
+  api.fill('chat.importUnavailable', chatImportUnavailable({ microsoftOn }))
   api.fill('chat.googlePicker', ChatGooglePick)
   // Slatebox Live: the agent that builds a slate from a call (./live). Not behind the invited agents' switch.
   registerLive(api, context)

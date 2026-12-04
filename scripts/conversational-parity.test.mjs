@@ -131,6 +131,16 @@ test('the table covers the owner\'s three examples', () => {
   assert.equal(posthog.handoff, '/integrations?connect=posthog', 'connect to PostHog hands over the connect link')
 })
 
+test('SharePoint and OneDrive import and connect are rows: Ask Slatebox\'s picker card, the person\'s own click', () => {
+  const imports = ROWS.find((row) => row.actionId === 'microsoft.importFile')
+  const connect = ROWS.find((row) => row.actionId === 'microsoft.connect')
+  for (const row of [imports, connect]) {
+    assert.ok(row, 'a row')
+    assert.deepEqual([row.askIntent, row.card, row.handoff, row.mcpTool], ['import.pick', 'picker', 'card:picker', undefined])
+    assert.ok(row.personOnlyReason)
+  }
+})
+
 test('rows never claim an agent does the person\'s click: person-only actions are not mcpTools', async () => {
   const served = servedClient('cloud')
   const methodOf = new Map(served.typed.map((tool) => [tool.name, tool.method]))

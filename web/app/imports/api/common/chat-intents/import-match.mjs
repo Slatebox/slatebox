@@ -12,7 +12,7 @@ import { IMPORT_ROWS } from './import.mjs'
 
 export const IMPORT_ROUTER_ROWS = Object.freeze([...IMPORT_ROWS])
 
-const FIELDS = ['intent', 'actionId', 'card', 'confirm', 'personOnly', 'personOnlyReason', 'mcpTool']
+const FIELDS = ['intent', 'actionId', 'card', 'confirm', 'personOnly', 'personOnlyReason', 'mcpTool', 'say']
 
 /** The words as matched: one line, spaces collapsed, trimmed, at most 400 characters. */
 export const chatWords = (text) => String(text ?? '').replace(/\s+/g, ' ').trim().slice(0, 400)

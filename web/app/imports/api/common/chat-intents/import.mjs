@@ -19,18 +19,33 @@ const STARTS = { test: (words) => STRONG.test(words) || (WEAK.test(words) && PIC
 const FILE_VERB = new RegExp(`${LEAD}(?:(?:import|bring(?: in| over)?|pull(?: in)?)\\b|(?:add|open|load|turn|convert|put)\\s+(?:this|that|these|the attached|my)\\b)`, 'i')
 const LISTS = new RegExp(`${LEAD}(?:show|list|find|see|browse)(?: me)?\\b.*\\b(?:my|our)\\b`, 'i')
 const ESCAPE = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+const text = (value) => (typeof value === 'string' ? value.replace(/\s+/g, ' ').trim().slice(0, 120) : '')
 
 // A file named in words: "this file", "a drawio", "the attached diagram", "my visio".
 const FILE_WORDS = /\b(?:files?|attach(?:ed|ment)|upload(?:ed)?|draw\.?io|diagrams?\.net|visio|vsdx|lucid(?:chart)?|excalidraw|tldraw|graphviz|plantuml|puml|mermaid|xmind|freemind|opml|pptx|powerpoint)\b/i
 const THIS_FILE = /\b(?:this|that|the|my|a|an|these)\s+(?:attached\s+|uploaded\s+)?(?:files?|attach(?:ment|ed)|upload|draw\.?io|visio|vsdx|lucid(?:chart)?|excalidraw|tldraw|graphviz|plantuml|mermaid|xmind|freemind|opml|pptx|powerpoint)\b/i
 const GOOGLE = /\bgoogle\s*(?:drive|docs?|sheets?|slides?|files?)\b|\bfrom (?:my )?drive\b|\bgdrive\b/i
 
-/** The source the words name (by its card's name, whole words), or null. */
+// The words a source answers to: its card's name, then its own say words ("SharePoint", "OneDrive").
+const namesOf = (source) => [source?.name, ...(Array.isArray(source?.say) ? source.say : [])]
+  .filter((name) => typeof name === 'string' && name.trim()).map((name) => name.trim())
+
+/** Which of the source's names the words say (whole words), or null. */
+export function saidName(words, source) {
+  return namesOf(source).find((name) => new RegExp(`\\b${ESCAPE(name)}\\b`, 'i').test(words)) || null
+}
+
+/** The source the words name (by its card's name or its say words, whole words), or null. */
 export function namedSource(words, sources = []) {
-  return (Array.isArray(sources) ? sources : []).find((source) => {
-    const name = typeof source?.name === 'string' ? source.name.trim() : ''
-    return Boolean(name && source.pick && source.run && new RegExp(`\\b${ESCAPE(name)}\\b`, 'i').test(words))
-  }) || null
+  return (Array.isArray(sources) ? sources : []).find((source) => Boolean(source?.pick && source.run && saidName(words, source))) || null
+}
+
+/**
+ * A tool that cannot be picked from here (its switch is off on this server: SharePoint and OneDrive ship dark),
+ * as the enterprise client hands it over (ctx.importUnavailable: [{ name, say, reply, actionId }]): named by the words.
+ */
+export function namedUnavailable(words, unavailable = []) {
+  return (Array.isArray(unavailable) ? unavailable : []).find((tool) => typeof tool?.reply === 'string' && tool.reply && saidName(words, tool)) || null
 }
 
 const asksImport = (words) => STARTS.test(words) || LISTS.test(words)
@@ -51,6 +66,22 @@ const sourceImport = (words, name) => new RegExp(`^${OWNER}${ESCAPE(name)}\\s+im
 export const IMPORT_ROWS = Object.freeze([
   // A file came with the message ("import this", "import this drawio"), or the words name one: the file
   // card (with the attachment it runs at once; without, a Choose a file button).
+  // A tool this server has not turned on (SharePoint and OneDrive while their switch is off): plain words that
+  // say so, no card and no call. Before the file row, so "import my Visio from SharePoint" never offers a file.
+  Object.freeze({
+    intent: 'import.unavailable',
+    match(words, ctx) {
+      if (ctx.attachment || namedSource(words, ctx.importSources)) return null
+      const tool = namedUnavailable(words, ctx.importUnavailable)
+      if (!tool || towardSource(words, saidName(words, tool))) return null
+      return asksImport(words) || SLATE_FROM.test(words) || sourceImport(words, saidName(words, tool)) ? { tool } : null
+    },
+    // the tool's own status read (what says it is off here), named by its data
+    actionId: ({ tool }) => tool.actionId || null,
+    card: null,
+    say: ({ tool }) => tool.reply,
+    mcpTool: 'list_place_actions',
+  }),
   Object.freeze({
     intent: 'import.file',
     match(words, ctx) {
@@ -67,11 +98,15 @@ export const IMPORT_ROWS = Object.freeze([
     intent: 'import.pick',
     match(words, ctx) {
       const source = namedSource(words, ctx.importSources)
-      if (!source || towardSource(words, source.name)) return null
-      return asksImport(words) || SLATE_FROM.test(words) || sourceImport(words, source.name) ? { source } : null
+      const name = source && saidName(words, source)
+      if (!source || towardSource(words, name)) return null
+      return asksImport(words) || SLATE_FROM.test(words) || sourceImport(words, name) ? { source } : null
     },
     actionId: ({ source }) => source.pick,
     card: 'picker',
+    // A source only the person picks from (SharePoint and OneDrive: read only in their own session).
+    personOnly: ({ source }) => source.personOnly === true,
+    personOnlyReason: ({ source }) => (source.personOnly === true ? text(source.personOnlyReason) || 'your own files' : null),
     mcpTool: 'list_place_actions',
   }),
   // Google Drive: Google's Picker runs in the browser, from the person's own click; then google.importFile.
@@ -93,6 +128,7 @@ export function importReply(intent) {
     const noun = source?.shape?.noun || 'item'
     return source?.shape?.slate ? `Pick a ${source.name} ${noun}: the Slatebox agent builds this slate from it.` : `Pick a ${source?.name || ''} ${noun} to bring in.`.replace(/\s+/g, ' ')
   }
+  if (intent?.intent === 'import.unavailable') return intent.say || ''
   if (intent?.intent === 'import.google') return 'Choose a file in Google Picker to bring in. It comes in as notes to keep or discard.'
   if (intent?.intent === 'import.file') return intent.params?.attachment?.name ? `Bringing in ${intent.params.attachment.name}.` : 'Choose a diagram file to bring in.'
   return ''

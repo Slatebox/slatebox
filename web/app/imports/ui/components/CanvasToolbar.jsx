@@ -58,6 +58,7 @@ import { ideasSetupOpen } from './ideas/IdeasBar'
 import EnterpriseSlot from '../common/EnterpriseSlot'
 import usePlaceItems, { PLACE_GROUP_HEADING } from '../common/usePlaceItems'
 import { enterpriseSlots } from '../../api/client/enterprise-slots.mjs'
+import { chatReturnAsk } from '../../api/common/chat-intents/chat-return.mjs'
 import SyncIcon from '@mui/icons-material/Sync'
 import QrCode2 from '@mui/icons-material/QrCode2'
 import Poll from '@mui/icons-material/Poll'
@@ -195,6 +196,18 @@ export default function CanvasToolbar({ slate, title, privacy, user, manage, bus
     setAskOpen(true)
     if (linkAsked === 'huddle') setChatAsk({ text: 'start a huddle', nonce: Date.now() })
   }, [linkAsked, Boolean(slate)])
+  // Back from a sign-in begun on Ask Slatebox's import card (same tab: ?chat=import-<kind>, chat-return.mjs): Ask
+  // Slatebox opens and asks the import again, once the enterprise code has handed over its import sources.
+  const chatBack = chatReturnAsk(search)
+  const importsReady = useSyncExternalStore(enterpriseSlots.subscribe, () => Boolean(enterpriseSlots.get('chat.importSources')) || enterpriseSlots.status() === 'off')
+  useEffect(() => {
+    if (!chatBack || !slate || !importsReady) return
+    const rest = new URLSearchParams(search)
+    chatBack.drop.forEach((key) => rest.delete(key))
+    setSearch(rest, { replace: true })
+    setAskOpen(true)
+    setChatAsk({ text: chatBack.text, nonce: Date.now() })
+  }, [chatBack?.text, Boolean(slate), importsReady])
 
   // Copy link (copy-link.mjs): a link that opens for whoever it is sent to. On the owner's private slate the address
   // opens for nobody else, so Copy link opens Share at its copy step (Copy edit link, Copy view link: the slate becomes

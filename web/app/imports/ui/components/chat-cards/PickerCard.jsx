@@ -3,7 +3,8 @@
 // tool (Canva's designs, Miro's boards, a past Zoom meeting). It calls the entry's pick action, lists each
 // item's thumbnail and title (More: the action's continuation), and the person's click on one runs the
 // entry's action (imports/api/common/chat-intents/import-flow.mjs). Not connected or not set up: the
-// Connect card (handed in as ConnectCard), never a second connect flow here. Prop-driven (no Meteor), so
+// Connect card (handed in as ConnectCard), never a second connect flow here; a source with its own sign-in
+// and no Integrations card (ownConnect: SharePoint and OneDrive) gets its own Connect button instead. Prop-driven (no Meteor), so
 // the tests render it directly.
 import React, { useEffect, useRef, useState } from 'react'
 import Box from '@mui/material/Box'
@@ -16,19 +17,40 @@ import Typography from '@mui/material/Typography'
 import { EMPTY_PICKS, loadPicks, morePicks, pickWords, runPick } from '../../../api/common/chat-intents/import-flow.mjs'
 
 /** Where the tool is not connected (or not set up here) and no Connect card was handed in: plain words and the way to connect. */
-function ConnectFallback({ source, state, onConnected }) {
+function ConnectFallback({ source, state, shareId = null, onConnected }) {
+  const [busy, setBusy] = useState(false)
+  const [note, setNote] = useState('')
   const words = pickWords(source, state)
   if (state.kind === 'unset') return <Typography variant="body2" color="text.secondary" data-picker-unset="">{state.message}</Typography>
-  const label = state.again ? `Connect ${source.name} again` : `Connect ${source.name}`
-  // The tool's own sign-in in this browser where it has one (Miro's import), else its tile on Integrations.
+  const who = source.connectName || source.name
+  const label = state.again ? `Connect ${who} again` : `Connect ${who}`
+  // The tool's own sign-in in this browser where it has one (Miro's import; SharePoint and OneDrive in this same
+  // tab, back to this chat), else its tile on Integrations. A sign-in that did not finish says why, in its words.
+  const connect = () => {
+    setBusy(true)
+    setNote('')
+    return Promise.resolve(source.connect({ shareId }))
+      .then((outcome) => {
+        if (outcome?.leaving) return
+        if (outcome && outcome.ok === false && outcome.message) setNote(outcome.message)
+        setBusy(false)
+        onConnected()
+      })
+      .catch((error) => {
+        setNote(error?.reason || error?.message || 'That did not work. Try again.')
+        setBusy(false)
+      })
+  }
   const way = source.connect
-    ? { onClick: () => Promise.resolve(source.connect()).finally(onConnected) }
+    ? { onClick: connect, disabled: busy }
     : source.connectHref && { href: source.connectHref, target: '_blank', rel: 'noopener' }
   return (
     <Box data-picker-connect={source.cardId}>
       <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>{words.connect}</Typography>
-      {way && <Button size="small" variant="outlined" {...way}>{label}</Button>}
+      {source.connectNote && <Typography variant="caption" color="text.secondary" component="p" sx={{ mb: 1 }} data-picker-connect-about="">{source.connectNote}</Typography>}
+      {way && <Button size="small" variant="outlined" data-picker-connect-go="" {...way}>{busy ? 'Connecting…' : label}</Button>}
       <Button size="small" color="inherit" sx={{ ml: 1 }} onClick={onConnected}>I connected it</Button>
+      {note && <Typography role="status" variant="body2" sx={{ mt: 0.5 }} data-picker-connect-note="">{note}</Typography>}
     </Box>
   )
 }
@@ -74,8 +96,8 @@ export default function PickerCard({ source, call, shareId = null, onDone = () =
   if (state.kind === 'connect' || state.kind === 'unset') {
     return (
       <Box data-picker-card={source.entryId} data-picker-state={state.kind} sx={{ mt: 0.5 }}>
-        {ConnectCard ? <ConnectCard cardId={source.cardId} name={source.name} state={state.kind} message={state.message} again={state.again} connect={source.connect || null} href={source.connectHref || null} onConnected={() => load(query)} />
-          : <ConnectFallback source={source} state={state} onConnected={() => load(query)} />}
+        {ConnectCard && !source.ownConnect ? <ConnectCard cardId={source.cardId} name={source.name} state={state.kind} message={state.message} again={state.again} connect={source.connect || null} href={source.connectHref || null} onConnected={() => load(query)} />
+          : <ConnectFallback source={source} state={state} shareId={shareId} onConnected={() => load(query)} />}
       </Box>
     )
   }

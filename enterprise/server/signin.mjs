@@ -40,7 +40,7 @@
 //           presses Connect (claimInstall): a code someone else forwards links nothing by itself.
 //
 // Flows expire after 10 minutes and are used once; a used or unknown state is refused.
-import { WIZARD_RETURN } from './recipes/install-return.mjs'
+import { isReturnPath } from './recipes/install-return.mjs'
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
 import { open, seal } from '/server/metering/vault.mjs'
 import {
@@ -217,8 +217,8 @@ export function createSignIn({ flows, clients, vault, master, fetch, apps = () =
    * own sign-in address. Single use, 10 minutes, tied to the browser that begins it, like any flow.
    * scopes: what this sign-in asks the vendor for, kept on the flow for its finisher (the stored
    * address is cleared when the callback takes the flow, so the finisher cannot read it back).
-   * returnTo: the recipe install wizard's address (install-return.mjs, worked out on the server): the
-   * callback sends this same tab back there instead of showing its close-this-window page.
+   * returnTo: the recipe install wizard's or a slate chat's address (install-return.mjs, worked out on the
+   * server): the callback sends this same tab back there instead of showing its close-this-window page.
    * → { flowId, authHost }
    */
   async function startNative({ userId, kind, issuer, authorize, scopes = null, pkce = false, returnTo = null }) {
@@ -242,7 +242,7 @@ export function createSignIn({ flows, clients, vault, master, fetch, apps = () =
       status: 'created',
       authorizeUrl,
       ...(Array.isArray(scopes) && { scopes: scopes.map((x) => String(x).slice(0, 80)).slice(0, 20) }),
-      ...(typeof returnTo === 'string' && WIZARD_RETURN.test(returnTo) && { returnTo }),
+      ...(isReturnPath(returnTo) && { returnTo }),
       createdAt: new Date(now()),
       expiresAt: new Date(now() + OAUTH_LIMITS.flowMinutes * 60000),
     }

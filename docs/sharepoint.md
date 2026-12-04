@@ -19,6 +19,11 @@ install whose admin has added the Microsoft app.
 4. Slatebox draws it as notes, lines and frames you can edit, where its shapes were drawn. The new
    slate links back to the file (**Open original**).
 
+You can also ask in **Ask Slatebox** on a slate: "import my Visio from SharePoint" or "bring in the diagram
+from OneDrive". The chat shows your recent diagrams, with a search box. Pick one and it is drawn on the slate
+for you to keep or discard. If you are not connected yet, the chat shows **Connect Microsoft**. Microsoft's page
+opens in the same tab and then brings you back to the chat.
+
 Slatebox draws Visio (`.vsdx`, `.vssx`, `.vstx`), draw.io, Mermaid, PlantUML, Graphviz, XMind,
 FreeMind, OPML, Excalidraw and tldraw files, a Lucidchart CSV export, and Markdown or text outlines,
 up to 5 MB. Word documents, spreadsheets and PDFs are not read yet; Slatebox says so if you pick one.

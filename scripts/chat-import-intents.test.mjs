@@ -92,6 +92,13 @@ test('the chat\'s sources are those entries, with how each answers and where to 
   assert.match(byName.Canva.connectHref, /^\/integrations\?open=/)
   const connect = () => {}
   assert.equal(chatImportSources(undefined, { connects: { 'miro.boards': connect } }).find((s) => s.name === 'Miro').connect, connect)
+  // SharePoint and OneDrive join last, only where their switch is on (scripts/microsoft-chat-import.test.mjs): not a
+  // gallery entry, read only by the person, with its own sign-in
+  const withMicrosoft = chatImportSources(undefined, { microsoft: { connect } })
+  assert.deepEqual(withMicrosoft.map((s) => s.entryId), [...SOURCES.map((s) => s.entryId), 'microsoft.sharepoint-import'])
+  const microsoft = withMicrosoft.at(-1)
+  assert.deepEqual([microsoft.pick, microsoft.run, microsoft.personOnly, microsoft.ownConnect, microsoft.connect], ['microsoft.browse', 'microsoft.importFile', true, true, connect])
+  assert.ok(!PLACE_PICK_SHAPES[microsoft.pick], 'no gallery entry carries it')
 })
 
 const ctx = { importSources: SOURCES }

@@ -36,7 +36,7 @@
 import { randomBytes } from 'node:crypto'
 import { AGAIN_PATH, CALLBACK_PATH, CLIENT_DOCUMENT_PATH, clientDocument, START_PATH } from './oauth.mjs'
 import { INSTALL_LIMITS } from './signin.mjs'
-import { WIZARD_RETURN } from './recipes/install-return.mjs'
+import { isReturnPath } from './recipes/install-return.mjs'
 
 export const COOKIE_PREFIX = 'sb_agent_signin_'
 export const CHANNEL = 'slatebox-agent-sign-in'
@@ -215,8 +215,8 @@ export function signInRoutes({ signIn, origin, userFor = async () => null, perso
           return res.status(302).end()
         }
         if (result.flowId) res.setHeader('Set-Cookie', cookie(result.flowId, '', 0))
-        // Begun in the recipe install wizard (same tab, no window): back to the wizard, saying how it went.
-        if (result.returnTo && WIZARD_RETURN.test(result.returnTo) && /^[a-z]{2,20}$/.test(result.kind || '')) {
+        // Begun in the recipe install wizard or a chat Connect card (same tab, no window): back there, saying how it went.
+        if (isReturnPath(result.returnTo) && /^[a-z]{2,20}$/.test(result.kind || '')) {
           noStore(res)
           res.setHeader('Location', `${origin()}${result.returnTo}&${result.kind}=${result.ok ? 'connected' : result.code === 'cancelled' ? 'cancelled' : 'refused'}`)
           return res.status(302).end()

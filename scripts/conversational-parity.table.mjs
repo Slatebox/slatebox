@@ -150,6 +150,10 @@ const INTEGRATIONS = [
   { uiAction: 'Review an integration\'s tools and allow changes', where: 'Integrations sheet', actionId: 'integrations.allowChanges', askIntent: 'integrations.review', card: 'consent', mcpTool: 'integrations_review', personOnlyReason: 'Letting an integration change things is the person\'s consent.', handoff: '/integrations', pending: u1 },
   { uiAction: 'What is connected', where: 'Integrations page', actionId: 'integrations.list', askIntent: 'integrations.list', card: 'connected', mcpTool: 'list_integrations' },
   { placeEntry: 'miroboard.miro-import', uiAction: 'Import from Miro', where: 'Import a diagram > Miro', actionId: 'miro.importBoard', askIntent: 'import.pick', card: 'picker', mcpTool: 'import_miro_board' },
+  // SharePoint and OneDrive (dark until settings.connectors.microsoftImport.enabled): not a gallery entry, and read only
+  // by the person in their own session, so Ask Slatebox's picker card is the conversational path and no agent tool reads them.
+  { uiAction: 'Import from SharePoint or OneDrive', where: 'Import a diagram > SharePoint or OneDrive', actionId: 'microsoft.importFile', askIntent: 'import.pick', card: 'picker', personOnlyReason: 'SharePoint and OneDrive files are read only by the person, in their own Slatebox session.', handoff: 'card:picker' },
+  { uiAction: 'Connect Microsoft to import from SharePoint and OneDrive', where: 'Import a diagram > SharePoint or OneDrive', actionId: 'microsoft.connect', askIntent: 'import.pick', card: 'picker', personOnlyReason: SIGN_IN, handoff: 'card:picker' },
   { uiAction: 'Import a Google file (Doc, Sheet, Slides)', where: '+ Add > Import > Google', actionId: 'google.importFile', askIntent: 'import.google', card: 'google', mcpTool: 'import_google_file' },
 ]
 
