@@ -158,8 +158,14 @@ test.afterAll(async () => {
 
 test('at 1440: piles for drill-ins, two levels in and back out with the zoom, a centered breadcrumb clear of the notes', async () => {
   const { page } = desktop
+  // A fresh trail at the top slate: the session is emptied, then the top slate is LOADED (as a person opening it in
+  // a new tab). beforeAll leaves the page on the top slate already, so an in-app step to the same URL would not
+  // reopen it, and the trail's session (the slate and its links) would stay empty: the dive would then start a
+  // fresh trail with nothing to announce. The in-app steps below are the drill's own.
   await page.evaluate(() => sessionStorage.clear())
-  await openInApp(page, S.top)
+  await page.goto(P(`${ORIGIN}/canvas/${S.top}`))
+  await page.waitForFunction(() => window.slate?.v2 && window.Package?.meteor?.Meteor?.userId(), null, { timeout: 90000 })
+  expect(await page.evaluate(() => sessionStorage.getItem('sb-slate-trail')), 'the top slate starts its trail').toContain(S.top)
   await settled(page, N.toMiddle)
   await expect(page.locator('[data-slate-trail]')).toBeVisible({ timeout: 30000 })
 

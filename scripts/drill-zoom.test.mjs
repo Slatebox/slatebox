@@ -145,7 +145,7 @@ test('the canvas: piles, the zoom through the camera, the veil, reduced motion a
   assert.ok(canvas.includes("camera.drill({ kind, rest, ...input })"), 'leaving: the camera dives or shrinks back')
   assert.ok(canvas.includes("kind: 'enter'") && canvas.includes("kind: 'return'"), 'arriving: the camera grows out of the note, or pulls back from it')
   assert.ok(!canvas.includes("scale(1.6)") && !canvas.includes("scale(0.94)"), 'no CSS scaling of the whole canvas any more')
-  assert.ok(canvas.includes("window.addEventListener('popstate', onPop)"), 'the browser\'s Back raises the veil too')
+  assert.ok(canvas.includes("window.addEventListener('popstate', onPop, true)"), 'the browser\'s Back raises the veil too')
   assert.ok(canvas.includes('raiseVeil(canvas, reduced ? backgroundOf(canvas) : color)'), 'reduced motion: a plain veil, no zoom')
   assert.ok(canvas.includes("lowerVeil(reduced ? 0 : 150)"), 'reduced motion: the veil goes at once')
   assert.ok(canvas.includes("${slateTrail.dir === 'up' ? 'Back to' : 'Opened'}"), 'going up is announced too')
@@ -187,4 +187,11 @@ test('a drill-in note added to the top slate gives it a trail at once (no reload
   const trail = src('imports/ui/components/SlateTrail.jsx')
   assert.match(trail, /const notesChanged = React\.useCallback/)
   assert.match(trail, /linksAfterEdit\(\{ notes: notesOf\(v2\)/)
+})
+
+test("the browser's Back raises the veil before the router swaps the slate: the popstate listener is a capture one", () => {
+  const canvas = readFileSync(new URL("../web/app/imports/ui/pages/Canvas.jsx", import.meta.url), "utf8")
+  assert.ok(canvas.includes("window.addEventListener('popstate', onPop, true)"), "added in the capture phase")
+  assert.ok(canvas.includes("window.removeEventListener('popstate', onPop, true)"), "removed with the same phase")
+  assert.ok(!canvas.includes("window.addEventListener('popstate', onPop)\n"), "no bubble-phase listener left")
 })

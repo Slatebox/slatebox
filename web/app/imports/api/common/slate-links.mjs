@@ -139,14 +139,14 @@ export function mergeTrail(sessionStack, upChain, current) {
   return [{ shareId: current, ...(known.get(current) || {}) }]
 }
 
-/** "Containers · Slatebox": a trail item's words. */
 /**
- * A slates name as the trail tells it: the name its owner gave, else Untitled slate, the same words the slates
+ * A slate's name as the trail tells it: the name its owner gave, else "Untitled slate", the same words the slate's
  * own header shows (CanvasToolbar). Never empty, so a step into or out of an untitled slate is still announced
  * ("Opened Untitled slate, 1 level in.") and its crumb never falls back to a nameless "Slate".
  */
 export const trailName = (options) => String(options?.name || '').trim().slice(0, 120) || 'Untitled slate'
 
+/** "Containers · Slatebox": a trail item's words. */
 export function trailLabel(entry) {
   if (!entry) return ''
   const name = String(entry.name || '').trim()

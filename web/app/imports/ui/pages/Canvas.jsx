@@ -1721,6 +1721,10 @@ export default function Canvas() {
   }, [boardLoaded, trailOn, id, trailHere, slateTrail.dir, slateTrail.pulse]) // eslint-disable-line react-hooks/exhaustive-deps
   // The browser's Back and Forward to a slate of the trail: the router mounts the next slate at once, so the veil
   // goes up now (no loading screen in between) and that slate's arrival takes the zoom.
+  // In the capture phase: React Router's own popstate listener (registered first, at the app's root) re-renders at
+  // once with the next slate, which runs this effect's cleanup and removed this listener before the browser called it,
+  // so Back showed the loading screen with no veil (drill-zoom.spec on TEST). Capture listeners at the window run
+  // before its bubble listeners, so the veil goes up while this slate is still the one drawn.
   React.useEffect(() => {
     if (!trailOn) return undefined
     const onPop = () => {
@@ -1728,8 +1732,8 @@ export default function Canvas() {
       if (!to || to === (slate.current?.shareId ?? id) || !canvasRef.current) return
       if (drillDirection(slateTrail.trail, slateTrail.links, to) !== 'fresh') raiseVeil(canvasRef.current, backgroundOf(canvasRef.current))
     }
-    window.addEventListener('popstate', onPop)
-    return () => window.removeEventListener('popstate', onPop)
+    window.addEventListener('popstate', onPop, true)
+    return () => window.removeEventListener('popstate', onPop, true)
   }, [trailOn, id, slateTrail.trail, slateTrail.links]) // eslint-disable-line react-hooks/exhaustive-deps
   // Arriving, the canvas keeps the keyboard: the engine's keys (Enter edits, typing, arrows, Delete) and the
   // trail's act only with the focus in the canvas or nowhere, so a focus left in the trail (the crumb or menu
