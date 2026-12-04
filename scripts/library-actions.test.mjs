@@ -64,7 +64,8 @@ test("a visitor reads published items over HTTP, cached and readable from any or
   const call = await env.world.serve(t);
   const stats = await call("/api/v1/library/stats");
   assert.equal(stats.status, 200);
-  assert.deepEqual(stats.body.components, { builtin: 25, community: 0, total: 25 });
+  // the catalog's 25 entries and round 2's six smart components (timeline, estimate, spectrum, rank, tree, pipeline)
+  assert.deepEqual(stats.body.components, { builtin: 31, community: 0, total: 31 });
   assert.equal(stats.headers.get("cache-control"), "public, max-age=60, s-maxage=300");
   assert.equal(stats.headers.get("access-control-allow-origin"), "*");
   assert.equal(stats.headers.get("vary"), "Authorization");
@@ -73,13 +74,13 @@ test("a visitor reads published items over HTTP, cached and readable from any or
   assert.equal(preflight.headers.get("access-control-allow-methods"), "GET");
   assert.equal(preflight.headers.get("access-control-allow-credentials"), null);
   const list = await call("/api/v1/library?kind=component&limit=5");
-  assert.deepEqual([list.status, list.body.items.length, list.body.total, list.body.next], [200, 5, 25, "5"]);
-  assert.equal((await call("/api/v1/library?cursor=20&kind=component")).body.items.length, 5);
+  assert.deepEqual([list.status, list.body.items.length, list.body.total, list.body.next], [200, 5, 31, "5"]);
+  assert.equal((await call("/api/v1/library?cursor=26&kind=component")).body.items.length, 5);
   const retro = await call("/api/v1/library/retro");
   assert.deepEqual([retro.status, retro.body.item.authorName, retro.body.item.status], [200, "Slatebox", undefined]);
   assert.equal(retro.body.version.content.kind, "component");
   const exported = await call("/api/v1/library/export");
-  assert.equal(exported.body.items.length, 25);
+  assert.equal(exported.body.items.length, 31);
   assert.equal(exported.headers.get("cache-control"), "public, max-age=60, s-maxage=120");
   // With a token: the same answer, never cached.
   const { token } = await env.world.mint(["slates:read"]);

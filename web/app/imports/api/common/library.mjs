@@ -96,7 +96,9 @@ export function inGroup(entry, group) {
 // for its kind, then its line, then any part of a word. 0 when it does not fit at all.
 function wordScore(entry, word) {
   const groups = [GROUP_LABELS[entry.group], ...(entry.build?.kind === 'map' ? ['map'] : [])]
-  if (startsWord(entry.name, word)) return 8
+  // A learning component's name says what it teaches ("Assemble the flow", "Sort into a tree"): it ranks as a synonym
+  // does, so a team's own board of that word (a flow finds the Decision path) comes first.
+  if (startsWord(entry.name, word)) return entry.group === 'learn' ? 5 : 8
   if (groups.some(label => hasWord(label, word))) return 6
   if (entry.synonyms.some(syn => hasWord(syn, word))) return 5
   if ([...(KIND_WORDS[entry.build?.kind] ?? []), ...(ENTRY_WORDS[entry.id] ?? [])].some(term => hasWord(term, word))) return 4
@@ -211,8 +213,12 @@ function fillings(say, board, selection) {
     ...(board.kind === 'nest' && (() => {
       const placed = pick(board.cards.filter(card => card.laneId === board.lanes[0].id), selection?.kind === 'card' ? selection.id : null)
       const parents = new Set(board.cards.flatMap(card => card.parentId ? [card.parentId] : []))
-      return { pile: placed.filter(card => !card.parentId), item: placed.filter(card => card.parentId && !parents.has(card.id)),
-        parent: placed.filter(card => parents.has(card.id)), opportunity: placed.filter(card => card.role === 'opportunity'),
+      // A sort-into-a-tree (round 2): its cards wait in the tray and its groups have nothing under them yet, so they come
+      // after the board's own (a card placed, a parent with children), never before.
+      const waitingItems = board.cards.filter(card => card.role === 'item' && card.laneId !== board.lanes[0].id)
+      const emptyGroups = placed.filter(card => card.role === 'group' && !parents.has(card.id))
+      return { pile: placed.filter(card => !card.parentId), item: [...placed.filter(card => card.parentId && !parents.has(card.id)), ...waitingItems],
+        parent: [...placed.filter(card => parents.has(card.id)), ...emptyGroups], opportunity: placed.filter(card => card.role === 'opportunity'),
         // A 2 by 2: the cards on the square, the cards waiting to be scored. An org chart: people, managers, open roles. Goals: key results.
         scored: board.nest?.layout === 'matrix' ? placed : [], waiting: board.cards.filter(card => card.laneId === board.lanes[1].id),
         person: placed.filter(card => card.role && !['manager', 'open role'].includes(card.role) && !parents.has(card.id)), manager: placed.filter(card => card.role === 'manager' && card.parentId),
