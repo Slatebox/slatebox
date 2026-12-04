@@ -74,11 +74,25 @@ const indexIn = (choices, answer) => (typeof answer === 'number' ? answer : choi
 export const rule = (id, kind, fields) => ({ id, kind, on: true, severity: 'warn', set: { ...SET }, ...fields })
 /** An engine builder's rules, stamped as the compiler's own (the same board every time). */
 const stamped = (model) => ({ ...model, behaviour: { ...model.behaviour, rules: model.behaviour.rules.map((r) => ({ ...r, set: { ...SET } })) } })
-/** A list in an order that says nothing of the answer: by a fingerprint of each item's own words. */
-const unordered = (list, words, salt) => [...list].sort((a, b) => {
-  const fa = fingerprint(`${salt}:${words(a).toLowerCase()}`), fb = fingerprint(`${salt}:${words(b).toLowerCase()}`)
-  return fa < fb ? -1 : fa > fb ? 1 : 0
-})
+/**
+ * A list in an order that says nothing of the answer: by a fingerprint of each item's own words. `answer` (the items'
+ * words in the answer's order, when there is one) keeps the fingerprint from landing on the answer itself: a short
+ * list comes out in its answer order often (three pieces: one time in six), and then the tray IS the key, so the first
+ * answer item moves to just after the last one.
+ */
+const unordered = (list, words, salt, answer = null) => {
+  const out = [...list].sort((a, b) => {
+    const fa = fingerprint(`${salt}:${words(a).toLowerCase()}`), fb = fingerprint(`${salt}:${words(b).toLowerCase()}`)
+    return fa < fb ? -1 : fa > fb ? 1 : 0
+  })
+  const want = (answer || []).map((w) => text(w).toLowerCase())
+  if (want.length < 2) return out
+  const at = out.map((item, i) => (want.includes(words(item).toLowerCase()) ? i : -1)).filter((i) => i >= 0)
+  if (at.map((i) => words(out[i]).toLowerCase()).join('\n') !== want.join('\n')) return out
+  const [first] = out.splice(at[0], 1)
+  out.splice(at.at(-1), 0, first)
+  return out
+}
 
 // ---- the classic boards ------------------------------------------------------------------------------------------
 
@@ -257,7 +271,10 @@ function timeline(step, { graded = false } = {}) {
   const [min, max] = step.range.map((v) => axisValue(unit, v))
   const rows = step.rows?.map((r) => ({ id: r.id, label: text(r.label) }))
   const anchors = (step.anchors || []).map((a, i) => ({ id: `anchor-${i + 1}`, label: text(a.label), laneId: 'line', at: axisValue(unit, a.at), ...(rows && { row: rows[0].id }) }))
-  const chips = unordered(step.chips, (c) => text(c.label), 'timeline').map((c) => ({ id: c.id, label: text(c.label), laneId: 'tray' }))
+  // in date order the tray would be the answer: a keyed timeline's chips never wait in it that way
+  const byDate = step.chips.every((c) => c.at !== undefined) && new Set(step.chips.map((c) => axisValue(unit, c.at))).size === step.chips.length
+    ? [...step.chips].sort((a, b) => axisValue(unit, a.at) - axisValue(unit, b.at)).map((c) => text(c.label)) : null
+  const chips = unordered(step.chips, (c) => text(c.label), 'timeline', byDate).map((c) => ({ id: c.id, label: text(c.label), laneId: 'tray' }))
   const split = splitRound2(step)
   const keyed = Boolean(split.secret)
   // a whole year, month or day; chips that land close fan out (spacing warns, never refuses)
@@ -360,7 +377,7 @@ function rank(step, { graded = false } = {}) {
   const ids = rankItemIds(items)
   const idOf = new Map(items.map((item, i) => [item.toLowerCase(), ids[i]]))
   const keyed = step.answer !== undefined
-  const shown = keyed ? unordered(items, (item) => item, 'rank') : items
+  const shown = keyed ? unordered(items, (item) => item, 'rank', splitRound2(step).secret.answer.map((i) => items[i])) : items
   const title = step.top ? `Drag your top ${step.top} into the column, ${keyed ? 'in order' : 'most important first'}` : `Drag the cards into order, ${keyed ? 'first to last' : 'most important first'}`
   const built = rankBoard({ title: step.title, items: shown, ...(step.top && { top: step.top }), graded: keyed, prompt: title })
   const rename = new Map(built.board.cards.map((card) => [card.id, idOf.get(card.label.toLowerCase())]))
@@ -412,7 +429,7 @@ function pipeline(step, { graded = false } = {}) {
   })
   // the engine shuffles its pieces by a fixed stride of their count, which anyone can undo (the pieces go in slot order),
   // so the tray holds them in the order of a fingerprint of their own words: it says nothing of which slot takes which
-  const tray = unordered(built.board.cards, (c) => c.label, 'pipeline')
+  const tray = unordered(built.board.cards, (c) => c.label, 'pipeline', step.slots.map((sl) => text(pieceIn(sl.id).label)))
   const trayIds = tray.map((c) => c.id)
   const model = stamped(withoutCallout({
     ...built.board, title, cards: tray,

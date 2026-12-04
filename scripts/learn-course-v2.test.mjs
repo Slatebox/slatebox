@@ -108,7 +108,7 @@ test('feedback is mixed into the flow: each era has a stance (spectrum or rank),
   for (const step of stepsOf('predict')) assert.equal(SCRIPT.steps[SCRIPT.steps.indexOf(step) + 1].id, step.revealStepId, step.id)
   for (const step of stepsOf('estimate')) assert.equal(SCRIPT.steps[SCRIPT.steps.indexOf(step) + 1].id, `x-${step.pathStepId}`, step.id)
   // the closing spectrum pairs with the opening one, so the learner sees how far they moved
-  assert.equal(SCRIPT.steps.find((step) => step.id === 'q-end-confidence').pairsWith, SCRIPT.steps.find((step) => step.kind === 'spectrum').interactionId)
+  assert.equal(SCRIPT.steps.find((step) => step.id === 'q-end-spectrum').pairsWith, SCRIPT.steps.find((step) => step.kind === 'spectrum').interactionId)
   // a one-question check is the era check's own question
   for (const step of stepsOf('check')) {
     const q = AI.steps.find((s) => s.stepId === step.questionRef.stepId).questions[step.questionRef.index]
