@@ -10,12 +10,13 @@ The routes and operations the system offers.
 
 ```mermaid
 flowchart LR
-  subgraph ga_2xeyheazbi3l["slates"]
-    ga_djnl7ge54ixl["GET /slates/createOrDisplay"]
-    ga_ougrlccgfhhh["GET /slates/:file"]
+  subgraph ga_2k3uji65vf6b["c"]
+    ga_4ky7odoewzmh["GET /c/:slug"]
   end
-  subgraph ga_3l4vminsbaun["stripehooks"]
-    ga_gazxhvkw3fsu["POST /stripehooks"]
+  subgraph ga_2xeyheazbi3l["slates"]
+    subgraph ga_djnl7ge54ixl["GET /slates/createOrDisplay"]
+      ga_5xuvhpxlcufs["GET /verify/:id.json"]
+    end
   end
   subgraph ga_564dqyow42tr["readyz"]
     ga_4wu2wtk7w7ez["GET /readyz"]
@@ -58,6 +59,9 @@ flowchart LR
   subgraph ga_elpa7xijbez2["ResourceTypes"]
     ga_5dxqpv3x7bvm["GET /ResourceTypes/:id"]
     ga_n445ljov4grv["GET /ResourceTypes"]
+  end
+  subgraph ga_ij63d7zzz3ku["library"]
+    ga_kfvf6npi6lt6["GET /library/:slug/og.png"]
   end
   subgraph ga_iprletsypauo["__state"]
     ga_hynxqillz6ib["GET /__state"]
@@ -114,15 +118,18 @@ flowchart LR
     ga_s6kjonc5k2ru["GET /j/:code"]
   end
   subgraph ga_yxavbpczd24w["verify"]
-    ga_5xuvhpxlcufs["GET /verify/:id.json"]
+    subgraph ga_3l4vminsbaun["stripehooks"]
+      ga_gazxhvkw3fsu["POST /stripehooks"]
+      subgraph ga_ougrlccgfhhh["GET /slates/:file"]
+        subgraph ga_dl2zws5jtpms["GET /verify/:id"]
+          ga_5mcqskx4uqhf["GET /x"]
+        end
+      end
+      ga_x5gu4pkvru53["x"]
+    end
     ga_ksywxx3d253r["GET /verify/:id/badge.:ext"]
     ga_vkz5svpf7i36["GET /verify/:id/credential.:ext"]
     ga_wcfgqdm4qb6s["POST /verify/credential"]
-    subgraph ga_x5gu4pkvru53["x"]
-      subgraph ga_dl2zws5jtpms["GET /verify/:id"]
-        ga_5mcqskx4uqhf["GET /x"]
-      end
-    end
   end
   subgraph ga_zvzhmy6y5mlg["attestations"]
     ga_u2c5ygjleapm["GET /attestations/:id/:file"]
@@ -152,6 +159,7 @@ flowchart LR
 - **.well-known**: `GET /.well-known/did.json`
 - **attestations**: `GET /attestations/:id/:file`
 - **audit-export**: `GET /audit-export/:ticket`
+- **c**: `GET /c/:slug`
 - **client.json**: `GET /client.json`
 - **credentials**: `GET /credentials/:id`, `GET /credentials/:id/check.json`, `GET /credentials/:id/ob2`, `GET /credentials/:id/ob2/badge`, `GET /credentials/:id/ob2/issuer`, `GET /credentials/issuer/did.json`, `GET /credentials/issuer/ob2`, `GET /credentials/status/:listId`
 - **device**: `GET /device`, `POST /device/decide`
@@ -159,6 +167,7 @@ flowchart LR
 - **Groups**: `DELETE /Groups/:id`, `GET /Groups`, `GET /Groups/:id`, `PATCH /Groups/:id`, `POST /Groups`, `PUT /Groups/:id`
 - **j**: `GET /j`, `GET /j/:code`
 - **join**: `POST /join`
+- **library**: `GET /library/:slug/og.png`
 - **livez**: `GET /livez`
 - **openapi.json**: `GET /openapi.json`
 - **readyz**: `GET /readyz`
@@ -168,8 +177,7 @@ flowchart LR
 - **sbupload**: `POST /sbupload/image`
 - **Schemas**: `GET /Schemas`, `GET /Schemas/:id`
 - **ServiceProviderConfig**: `GET /ServiceProviderConfig`
-- **slates**: `GET /slates/:file`, `GET /slates/createOrDisplay`
-- **stripehooks**: `POST /stripehooks`
+- **slates**: `GET /verify/:id.json`
 - **Users**: `DELETE /Users/:id`, `GET /Users`, `GET /Users/:id`, `PATCH /Users/:id`, `POST /Users`, `PUT /Users/:id`
-- **verify**: `GET /verify/:id.json`, `GET /verify/:id/badge.:ext`, `GET /verify/:id/credential.:ext`, `GET /x`, `POST /verify/credential`
+- **verify**: `GET /verify/:id/badge.:ext`, `GET /verify/:id/credential.:ext`, `GET /x`, `POST /stripehooks`, `POST /verify/credential`, `x`
 
