@@ -10,7 +10,7 @@ import crypto from 'node:crypto';
 import { dailyRows, windowRows, climbers } from './score.mjs';
 import { summariseOwned, AI_REF_RE } from './owned.mjs';
 import { bestPosition } from './serp.mjs';
-import { sliceFor, loadPanel, checkPanelLedger, stepScore, stepRegrade, same } from './run.mjs';
+import { parseArgs, USAGE, sliceFor, loadPanel, checkPanelLedger, stepScore, stepRegrade, same } from './run.mjs';
 import { buildReport, niceMax } from './report.mjs';
 import { appendJsonl, readJsonl, latestBy, FILES } from './store.mjs';
 
@@ -232,4 +232,11 @@ test('axis maximum rounds to a clean number', () => {
   assert.equal(niceMax(3), 3);
   assert.equal(niceMax(1), 1);
   assert.equal(niceMax(140), 150);
+});
+
+test('--help prints usage and never runs; an unknown flag is refused, not run', () => {
+  assert.equal(parseArgs(['--help']).help, true);
+  assert.equal(parseArgs(['--dry']).help, undefined);
+  assert.match(USAGE, /--dry/);
+  assert.throws(() => parseArgs(['--nope']), /unknown option --nope/);
 });
