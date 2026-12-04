@@ -192,3 +192,29 @@ test('fixture: once chat-intents has the intent, a pending row is reported as bu
   assert.deepEqual(pending, [])
   assert.equal(stale.length, 1)
 })
+
+// Everything is conversational, everywhere (owner, 2026-12-04): a board's or workshop's chat reads the same router as the
+// slate's Ask Slatebox, before any board edit or drawing (chat-intents/route.mjs; phrase by phrase in
+// scripts/board-chat-intents.test.mjs). A new chat surface that takes a message on a slate is added to CHAT_SURFACES.
+const CHAT_SURFACES = Object.freeze({
+  'web/app/imports/ui/components/NativeCanvasConversation.jsx': ['matchImportIntent(message', 'matchSharePresent(message', 'matchFacilitationIntent(message', 'matchChatIntent(message'],
+  'web/app/imports/ui/components/workshop/WorkshopConversation.jsx': ['intentRouter.current.route(said'],
+})
+
+test('every chat on a slate (the slate\'s Ask Slatebox and a board\'s chat) reads every chat-intents area', async () => {
+  const route = readFileSync(new URL('web/app/imports/api/common/chat-intents/route.mjs', root), 'utf8')
+  for (const matcher of ['matchImportIntent', 'matchSharePresent', 'matchFacilitationIntent', 'matchChatIntent']) assert.ok(route.includes(matcher + '('), `route.mjs reads ${matcher}`)
+  // the router's matchers together cover every row of INTENT_ROWS
+  const intents = await import(new URL('index.mjs', INTENTS_DIR))
+  const areas = await Promise.all(['import.mjs', 'share-present.mjs', 'facilitation.mjs'].map((file) => import(new URL(file, INTENTS_DIR))))
+  const covered = new Set([...intents.ROUTED_ROWS, ...areas[0].IMPORT_ROWS, ...areas[1].SHARE_PRESENT_ROWS, ...areas[2].FACILITATION_ROWS].map((row) => row.intent))
+  for (const row of intents.INTENT_ROWS) assert.ok(covered.has(row.intent), `${row.intent} is read by the router`)
+  for (const [file, markers] of Object.entries(CHAT_SURFACES)) {
+    const src = readFileSync(new URL(file, root), 'utf8')
+    for (const marker of markers) assert.ok(src.includes(marker), `${file} reads ${marker}`)
+  }
+  // a board's chat asks the router before its own edits and the board editor's agent
+  const board = readFileSync(new URL('web/app/imports/ui/components/workshop/WorkshopConversation.jsx', root), 'utf8')
+  const submit = board.slice(board.indexOf('async function submit('))
+  assert.ok(submit.indexOf('intentRouter.current.route(said') < submit.indexOf('await propose(message, target)'))
+})

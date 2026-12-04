@@ -1,0 +1,67 @@
+// The one order Ask Slatebox reads an action said in words, for every chat that takes a message on a slate:
+// the slate's own Ask Slatebox (NativeCanvasConversation.jsx ask()) and a board's or workshop's chat
+// (workshop/WorkshopConversation.jsx submit()). Owner rule (2026-12-04): everything is conversational,
+// everywhere, so "connect PostHog", "import from Canva", "download as PDF", "share with ana@example.com as viewer"
+// and "start a vote" answer with the same card on a board as on a plain slate, BEFORE a board edit or a drawing
+// (a board must never draft a "PostHog" card).
+// MIT, pure (no Meteor): scripts/board-chat-intents.test.mjs.
+//
+// The order (the same as NativeCanvasConversation ask(), which the test checks):
+//   import       import-match.mjs matchImportIntent    → { kind: 'import', match }
+//   share etc.   share-present.mjs matchSharePresent   → { kind: 'sharePresent', match }
+//   facilitation facilitation-match.mjs                → { kind: 'facilitation', match }
+//   connect, export (index.mjs matchChatIntent)        → { kind: 'intent', match }
+import { matchChatIntent, needsVendors } from './index.mjs'
+import { matchImportIntent } from './import-match.mjs'
+import { matchSharePresent } from './share-present.mjs'
+import { matchFacilitationIntent } from './facilitation-match.mjs'
+
+export const ROUTE_ORDER = Object.freeze(['import', 'sharePresent', 'facilitation', 'intent'])
+
+/** Whether the message might name a vendor, so the caller reads the gallery (once) before routing it. */
+export const routeNeedsVendors = (message) => needsVendors(message)
+
+// A board's own sentences that the router would otherwise take: a grid sheet prints and saves itself as a PDF
+// (grid-chat.mjs "print page 2", "export a PDF"), through the page's print control.
+const GRID_PRINT = /\b(?:print|pdf)\b/i
+
+/**
+ * What a chat message asks the router for, or null (the message goes on: a board edit, the library, a drawing).
+ * ctx: { importSources, acceptImportCard(name) → boolean, rooms, live, places, vendors, shareId, integrations,
+ *        board (a workshop model, when the chat is a board's) }
+ */
+export function routeChatIntent(message, ctx = {}) {
+  const text = String(message ?? '')
+  if (!text.trim()) return null
+  const here = ctx || {}
+  const imported = matchImportIntent(text, { importSources: here.importSources || [] })
+  if (imported && (typeof here.acceptImportCard !== 'function' || here.acceptImportCard(imported.card))) return { kind: 'import', match: imported }
+  const shared = matchSharePresent(text, { rooms: Boolean(here.rooms), live: Boolean(here.live), places: here.places })
+  if (shared) return { kind: 'sharePresent', match: shared }
+  const facilitation = matchFacilitationIntent(text)
+  if (facilitation) return { kind: 'facilitation', match: facilitation }
+  const intent = matchChatIntent(text, { vendors: here.vendors || [], shareId: here.shareId, integrations: here.integrations })
+  if (intent) {
+    if (here.board?.kind === 'grid' && intent.intent.startsWith('export.') && GRID_PRINT.test(text)) return null
+    return { kind: 'intent', match: intent }
+  }
+  return null
+}
+
+const small = (value) => { try { return JSON.stringify(value).length < 20000 } catch { return false } }
+const plainObject = (value) => Boolean(value) && typeof value === 'object' && !Array.isArray(value)
+
+/**
+ * A routed turn's card as a chat keeps it on this device (localStorage), checked again when read back, or null:
+ * { type: 'intent', intent } | { type: 'import', card } | { type: 'sharePresent', match } | { type: 'card', card } | { type: 'link', shareId }
+ */
+export function storedRouted(value, storeIntent) {
+  if (!plainObject(value)) return null
+  if (value.type === 'intent') { const intent = storeIntent(value.intent); return intent ? { type: 'intent', intent } : null }
+  if (value.type === 'import') return plainObject(value.card) && typeof value.card.name === 'string' && /^[A-Za-z][A-Za-z-]{0,30}$/.test(value.card.name) && small(value.card) ? { type: 'import', card: value.card } : null
+  if (value.type === 'sharePresent') return plainObject(value.match) && typeof value.match.intent === 'string' && small(value.match)
+    ? { type: 'sharePresent', match: { intent: value.match.intent.slice(0, 60), params: plainObject(value.match.params) ? value.match.params : {}, typed: value.match.typed !== false } } : null
+  if (value.type === 'card') return plainObject(value.card) && typeof value.card.kind === 'string' && small(value.card) ? { type: 'card', card: value.card } : null
+  if (value.type === 'link') return typeof value.shareId === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(value.shareId) ? { type: 'link', shareId: value.shareId } : null
+  return null
+}
