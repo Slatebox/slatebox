@@ -10,8 +10,11 @@
 //     and a line), the kit spot art, the official videos as video notes, and the sources tray: a small card per
 //     artifact with its link (a deep stop dives into one; it replaces the side reader);
 //   - a station per interactive step, under the room whose content it tests: a plate in the era's second background
-//     holding a callout ("Your turn", "Predict") joined by a slate line to the prompt, and the board, which takes the
-//     era's palette (appearance.palette: its columns, headers, counters, cards and chrome, every word at 4.5:1).
+//     holding a callout ("Your turn", "Predict", "Place it") joined by a slate line to the prompt, and the board, which
+//     takes the era's palette (appearance.palette: its columns, headers, counters, cards and chrome, every word at 4.5:1).
+//     The board each kind becomes, its keys and its natural size come from course-stations.mjs (STATION_BUILDERS);
+//   - an era check of round 2 questions (a check group): a check room holding the era check's plate and a two-column
+//     grid of question stations, a tour stop per board and the gate on the last;
 //   - the exercise card, and the finale: badge art, an effect target, the certificate-claim note, the learner's own
 //     "Was this worth your time?" (a rating board, 1 to 5, answered as any board is) and an empty "Next course" slot
 //     the player draws the learner's next course into (never saved on the slate).
@@ -28,23 +31,28 @@
 //   slates   [{ key, title, up, background, palette, type, nodes, lines, boards, frames, media, claims }]
 //            nodes: the engine's add_nodes in one object each (slateOperations); boards: [{ id (the componentId),
 //            stepId, kind (catalog kind), role, scope, origin, model (an engine Workshop: never an answer), style,
-//            footprint, callout, prompt, plate, reveal?, need }]
+//            footprint, callout, prompt, plate, reveal?, need, interactionId?, pathStepId?, teaches?, pairsWith?,
+//            toRetro?, checkStepId? and group?: { index, of, points, passMark } (a check group's question) }]
 //   tour     a version 5 deck: { version: 5, decor: [], steps: [{ id (stable resume key: the script step id, or
 //            '<stepId>~frame', '<eraId>~door', '~overview', '~map'), slate, era, kind, title, kicker, box, lit, camera,
 //            via, drill?, deep?, explore?, gate?, effect?, pathStepId?, map?: [{ to (a stop id), notes: [note ids] }] }] }
 //   keys     server only (keys.mjs): { [slateKey]: { [boardId]: { [keyRef]: QuizKeyEntry } } }
-//   releases server only: what a learner is given once they answer: { [boardId]: { reveal?, explain?: { [qid]: text } } }
+//   releases server only: what a learner is given once they answer: { [boardId]: { reveal?, explain?: { [qid]: text },
+//            truth?: the key type the server draws the truth from ('place', 'estimate', 'rank', 'tree', 'slot') } }
 //   stats    { slates: [{ key, notes, boardNotes, drawn, boards, steps, artBytes, bytes }], split, over: [] }
 // forClient(compiled) is what a browser may hold: the slates, the tour and the stats, never keys or releases.
 import { parseMediaUrl } from 'slateboxjs/operations'
+import { boardChromeBox } from 'slateboxjs/workshops/model'
 import { kitArtwork, kitPiece } from '../infographics/kit/index.mjs'
-import { buildQuizBoard, keyRefFor } from './quiz.mjs'
-import { DEFAULT_TYPE, ERA_PALETTES, questionChoices, sceneTokens, validateScript, ARTIFACT_WORDS } from './course-script.mjs'
-import { RATING_PROMPT, RATING_WORDS } from './recall.mjs'
+import { DEFAULT_TYPE, ERA_PALETTES, sceneTokens, validateScript, ARTIFACT_WORDS } from './course-script.mjs'
+import { RATING_PROMPT } from './recall.mjs'
 import {
-  BOARD_TITLE_ROOM, artNote, backdrop, boardFootprint, boardScope, boxOf, fingerprint, gradient, gridColumns, noteId, paintOrder, panel, placeGrid, shift,
+  BOARD_TITLE_ROOM, artNote, backdrop, boardFootprint, boardScope, boxOf, gradient, gridColumns, noteId, paintOrder, panel, placeGrid, shift,
   LINE_HEIGHT as LINE, textHeight, unionBox, videoNote, words,
 } from './course-layout.mjs'
+import { RATING_STATION, STATION_KINDS, checkQuestions, groupMembers, isCheckGroup, stationBoard } from './course-stations.mjs'
+
+export { RATING_STATION, STATION_BUILDERS, STATION_KINDS, STATION_SIZES, checkGroups, opaqueChips, stationBoard } from './course-stations.mjs'
 
 export const COMPILE_VERSION = 1
 
@@ -53,25 +61,8 @@ export const COMPILE_VERSION = 1
  * stops, artwork markup and the slate's stored size (a quarter of MongoDB's 16 MB document, as the library keeps a
  * course version). A slate past any of these splits the course per era.
  */
-export const COURSE_BUDGET = Object.freeze({ drawn: 2400, boards: 40, steps: 140, artBytes: 600_000, bytes: 4_000_000 })
+export const COURSE_BUDGET = Object.freeze({ drawn: 2400, boards: 60, steps: 140, artBytes: 600_000, bytes: 4_000_000 })
 
-/** The smart component a script kind becomes (the engine catalog's kinds), and the words on its callout. */
-export const STATION_KINDS = Object.freeze({
-  poll: { kind: 'quick-poll', callout: 'Your turn', need: 'answered' },
-  confidence: { kind: 'confidence-scale', callout: 'How sure?', need: 'answered' },
-  predict: { kind: 'predict', callout: 'Predict', need: 'answered' },
-  check: { kind: 'quiz', role: 'check', callout: 'Check', need: 'passed' },
-  reflect: { kind: 'reflect', callout: 'Reflect', need: 'answered' },
-  eraCheck: { kind: 'quiz', role: 'era-check', callout: 'Era check', need: 'passed' },
-})
-
-/**
- * The finale's rating station (no script kind of its own: every finale has one). A scale of five columns, one chip,
- * no key and no tally: a learner's rating is their own (courses.rate keeps it; the course keeps only the sum and count).
- */
-export const RATING_STATION = Object.freeze({ kind: 'confidence-scale', role: 'rating', callout: 'Your say', need: 'answered' })
-
-const SET = Object.freeze({ by: 'Slatebox course compiler', at: '2026-12-03T00:00:00.000Z', via: 'preset' })
 const ROOM_W = 1800
 const CELL_GAP = { x: 320, y: 280 }
 // Every era's backdrop reaches well past what it holds: a stop framed at the edge of an era (its finale, its last
@@ -83,7 +74,6 @@ const SECTION_GAP = 900
 /** The narrowest a station standing on its own (an era check) is: wide enough for its callout and its question. */
 const STATION_MIN = 1200
 const text = (value) => (typeof value === 'string' ? value.trim() : '')
-const indexIn = (choices, answer) => (typeof answer === 'number' ? answer : choices.findIndex((c) => text(c).toLowerCase() === text(answer).toLowerCase()))
 const slugKey = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 48) || 'slate'
 const factRoom = (factId) => /^([A-Za-z0-9_-]+?)-f\d+$/.exec(String(factId || ''))?.[1] || null
 
@@ -114,151 +104,6 @@ const boardLayout = (kind) => (kind === 'reflect' ? REFLECT_LAYOUT : null)
  */
 export const boardPalette = (p) => ({ ink: p.ink, paper: p.bg2, accent: p.accent })
 const themed = (model, p) => ({ ...model, appearance: { ...(model.appearance || {}), palette: boardPalette(p) } })
-
-// ---- the boards (smart components), one per interactive step ------------------------------------------------------
-
-const rule = (id, kind, fields) => ({ id, kind, on: true, severity: 'warn', set: { ...SET }, ...fields })
-const choiceLanes = (tray, labels) => [{ id: 'tray', label: tray }, ...labels.map((label, i) => ({ id: 'c' + (i + 1), label }))]
-function oneQuestion({ title, tray, labels, chips, mode, rules }) {
-  const lanes = choiceLanes(tray, labels)
-  // The station's heading (a note on the slate, joined to its callout) asks the question in large type; the board shows
-  // one question at a time with that question as its title (quizStageBoard), so a one-question board's question is what
-  // to do ("Drag your vote into a column"): the question is said once, never twice in a row.
-  return {
-    version: 1, title, lanes,
-    cards: chips.map((chip) => ({ ...chip, laneId: 'tray' })),
-    quiz: { mode, tray: 'tray', questions: [{ qid: 'q1', prompt: title, lanes: lanes.slice(1).map((l) => l.id), cards: chips.map((c) => c.id) }] },
-    behaviour: { version: 1, rev: 0, rules },
-  }
-}
-
-/**
- * The board for an interactive step, its answers (server only) and what is released once it is answered.
- * → { model, keys: { [keyRef]: entry } | null, release: { reveal?, explain? } | null, reveal: boolean }
- */
-export function stationBoard(step, { checks = new Map(), revealNote = null } = {}) {
-  switch (step.kind) {
-    case 'poll':
-      return {
-        model: oneQuestion({ title: 'Drag your vote into a column', tray: 'Your vote', labels: step.options.map(text), chips: [{ id: 'vote', label: 'My vote' }], prompt: step.prompt, mode: 'practice', rules: [rule('rule-1', 'tally', { show: 'after-answer' })] }),
-        keys: null, release: null,
-      }
-    case 'confidence': {
-      const scale = step.scale || 5
-      const [low, high] = step.labels || ['Not at all', 'Very well']
-      const labels = Array.from({ length: scale }, (_, i) => (i === 0 ? `1 · ${low}` : i === scale - 1 ? `${scale} · ${high}` : String(i + 1)))
-      return {
-        model: oneQuestion({ title: 'Drag your chip to how sure you are', tray: 'You', labels, chips: [{ id: 'me', label: 'Me' }], prompt: step.prompt, mode: 'practice', rules: [rule('rule-1', 'tally', { show: 'after-answer' })] }),
-        keys: null, release: null,
-      }
-    }
-    case 'predict': {
-      const keyRef = keyRefFor('q1')
-      const at = indexIn(step.choices, step.answer)
-      const rules = [rule('rule-1', 'answer', { questions: [{ qid: 'q1', type: 'single', keyRef }] })]
-      if (revealNote) rules.push(rule('rule-2', 'reveal', { after: 'answer', notes: [revealNote] }))
-      return {
-        model: oneQuestion({ title: 'Drag your guess into a column', tray: 'Your guess', labels: step.choices.map(text), chips: [{ id: 'guess', label: 'My guess' }], prompt: step.prompt, mode: 'practice', rules }),
-        keys: at >= 0 ? { [keyRef]: { lane: 'c' + (at + 1) } } : null,
-        release: text(step.reveal) ? { reveal: text(step.reveal) } : null,
-      }
-    }
-    case 'check': {
-      const q = step.question
-      const keyRef = keyRefFor('q1')
-      const labels = questionChoices(q).map(text)
-      const multi = q.type === 'multi'
-      const chips = multi ? labels.map((_, i) => ({ id: 'pick' + (i + 1), label: 'Pick' })) : [{ id: 'answer', label: 'My answer' }]
-      let key = null
-      if (q.type === 'truefalse' && typeof q.answer === 'boolean') key = { lane: q.answer ? 'c1' : 'c2' }
-      else if (multi && Array.isArray(q.answer)) key = { lanes: [...new Set(q.answer.map((a) => indexIn(labels, a)))].filter((i) => i >= 0).sort((a, b) => a - b).map((i) => 'c' + (i + 1)) }
-      else if (!multi && q.answer !== undefined && indexIn(labels, q.answer) >= 0) key = { lane: 'c' + (indexIn(labels, q.answer) + 1) }
-      return {
-        model: oneQuestion({
-          title: multi ? 'Drag a pick into every right column' : 'Drag your answer into a column', tray: multi ? 'Your picks' : 'Your answer', labels, chips,
-          prompt: q.prompt, mode: 'graded', rules: [rule('rule-1', 'answer', { questions: [{ qid: 'q1', type: q.type, keyRef }] })],
-        }),
-        keys: key ? { [keyRef]: key } : null,
-        release: text(q.explain) ? { explain: { q1: text(q.explain) } } : null,
-      }
-    }
-    case 'rating':
-      return {
-        model: oneQuestion({
-          title: 'Drag your chip to your answer', tray: 'You', labels: RATING_WORDS.map((w, i) => `${i + 1} · ${w}`), chips: [{ id: 'me', label: 'Me' }],
-          prompt: step.prompt, mode: 'practice', rules: [],
-        }),
-        keys: null, release: null,
-      }
-    case 'reflect':
-      // the learner's own card, written where it sits; private: the host keeps the words for that learner alone
-      return {
-        model: {
-          version: 1, title: 'Only you see what you write here', lanes: [{ id: 'mine', label: 'Your reflection' }],
-          cards: [{ id: 'words', label: 'Write your answer here', laneId: 'mine' }],
-          behaviour: { version: 1, rev: 0, rules: [rule('rule-1', 'write', { card: 'words', maxChars: step.maxChars || 600, private: true })] },
-        },
-        keys: null, release: null,
-      }
-    case 'eraCheck': {
-      const check = checks.get(step.pathStepId)
-      if (!check?.questions?.length) throw new Error(`compileCourse: ${step.id} plays check ${step.pathStepId}, which has no questions.`)
-      const built = buildQuizBoard({ title: step.title, mode: 'graded', questions: check.questions.map(({ factId: _f, ...q }) => q), by: SET.by, at: SET.at })
-      const { workshop, keys } = opaqueChips(built.workshop, built.keys)
-      // the explanations are said once a question is graded: released by the server, never on the board
-      const explain = {}
-      for (const r of workshop.behaviour.rules) {
-        if (r.kind !== 'answer') continue
-        r.questions = r.questions.map(({ explain: words, ...q }) => { if (words) explain[q.qid] = words; return q })
-      }
-      return { model: workshop, keys, release: Object.keys(explain).length ? { explain } : null }
-    }
-    default:
-      throw new Error(`compileCourse: ${step.kind} takes no board.`)
-  }
-}
-
-/**
- * An order or match question's chips under ids that say nothing of the answer. buildQuizBoard numbers an order
- * question's chips first to last (q1-i1, q1-i2...) and only moves each one place on, and a match question's chips
- * keep the order of their pairs, so a course slate (which anyone it is shared with can read) would carry the key in its
- * chip ids and in its tray order. Here each such chip is named by its own words (a fingerprint, never its place), the
- * tray holds them in that name's order, and the keys follow the new ids. Pure: the same board gives the same ids.
- */
-export function opaqueChips(workshop, keys) {
-  const answer = (workshop.behaviour?.rules || []).find((r) => r.kind === 'answer')
-  const cardOf = new Map((workshop.cards || []).map((c) => [c.id, c]))
-  const rename = new Map()
-  let cards = workshop.cards || []
-  const stages = (workshop.quiz?.questions || []).map((stage) => {
-    const q = answer?.questions?.find((item) => item.qid === stage.qid)
-    if (!q || (q.type !== 'order' && q.type !== 'match')) return stage
-    const used = new Set()
-    const fresh = new Map()
-    for (const id of stage.cards) {
-      const base = `${stage.qid}-${fingerprint(`${q.type}:${String(cardOf.get(id)?.label || '').toLowerCase()}`)}`
-      let next = base
-      for (let n = 2; used.has(next); n++) next = `${base}x${n}`
-      used.add(next)
-      rename.set(id, next)
-      fresh.set(next, { ...cardOf.get(id), id: next })
-    }
-    const sorted = [...fresh.keys()].sort()
-    // the question's chips keep their places in the tray, filled in the new order
-    const mine = new Set(stage.cards)
-    let k = 0
-    cards = cards.map((c) => (mine.has(c.id) ? fresh.get(sorted[k++]) : c))
-    return { ...stage, cards: sorted }
-  })
-  if (!rename.size) return { workshop, keys }
-  const out = {}
-  for (const [ref, key] of Object.entries(keys)) {
-    if (Array.isArray(key?.order)) out[ref] = { ...key, order: key.order.map((id) => rename.get(id) || id) }
-    else if (key?.pairs) out[ref] = { ...key, pairs: Object.fromEntries(Object.entries(key.pairs).map(([id, lane]) => [rename.get(id) || id, lane])) }
-    else out[ref] = key
-  }
-  return { workshop: { ...workshop, cards, quiz: { ...workshop.quiz, questions: stages } }, keys: out }
-}
 
 // ---- the parts of an era ------------------------------------------------------------------------------------------
 
@@ -349,33 +194,43 @@ function sourceCard(c, base, a, x, y, w, h, p, T) {
 }
 
 /** What an era check asks of the learner, in words (its board's own title already names the era). */
-function eraCheckPrompt(check) {
-  const n = check?.questions?.length || 0
-  const mark = check?.passMark
+function eraCheckPrompt(n, mark) {
   return `${n} ${n === 1 ? 'question' : 'questions'} on what you just walked through.${mark ? ` Get ${mark}% right to pass this era.` : ''}`
 }
+const checkMark = (step, ctx) => step.passMark ?? ctx.checks.get(step.pathStepId)?.passMark
 
-/** A station: its plate, the callout joined to the prompt by a line, the board and (predict) its reveal slot. */
-function stationCell(step, era, ctx, minWidth, spec = STATION_KINDS[step.kind]) {
+/**
+ * A station: its plate, the callout joined to the prompt by a line, the board and (a predict, an estimate with a reveal)
+ * its reveal slot. opts: { built (the board, when the caller built it: a check group's question), prompt, extra (more
+ * fields on the board record) }. A round 2 board is drawn at its builder's natural size; a classic one is measured.
+ */
+function stationCell(step, era, ctx, minWidth, spec = STATION_KINDS[step.kind], opts = {}) {
   const c = cell()
   const p = era.palette, T = ctx.T, L = looks(p, T)
   const id = (part) => noteId(step.id, part)
   const boardId = noteId(step.id, 'board')
-  const revealNote = step.kind === 'predict' ? id('reveal') : null
-  const built = stationBoard(step, { checks: ctx.checks, revealNote })
+  const revealNote = step.kind === 'predict' || (step.kind === 'estimate' && text(step.reveal)) ? id('reveal') : null
+  const built = opts.built || stationBoard(step, { checks: ctx.checks, revealNote })
   built.model = themed(built.model, p)
   const style = boardStyle(p, T)
   const layout = boardLayout(step.kind)
-  const footprint = boardFootprint(built.model, style, layout)
+  const measured = !built.size || built.measure ? boardFootprint(built.model, style, layout) : null
+  const footprint = !built.size ? measured
+    : measured ? { width: Math.max(built.size.width, measured.width), height: Math.max(built.size.height, measured.height), notes: Math.max(built.size.notes, measured.notes) } : built.size
   const width = Math.max(minWidth, footprint.width + 120)
-  const prompt = step.kind === 'eraCheck' ? eraCheckPrompt(ctx.checks.get(step.pathStepId)) : text(step.prompt || step.question?.prompt) || step.title
+  const prompt = opts.prompt ?? (step.kind === 'eraCheck' ? eraCheckPrompt(checkQuestions(step, ctx.checks).length, checkMark(step, ctx)) : text(step.prompt || step.question?.prompt) || step.title)
   const promptW = width - 400 - 56
   const promptLook = L.display(40, p.ink)
   const ph = textHeight(prompt, promptLook, promptW)
   const top = Math.max(56 + 84, 48 + ph) + 40
   // a board narrower than its plate (a room's station is as wide as the room) stands in the plate's middle, never in
-  // its left half with an empty right one (a reflection, a check of four short answers)
-  const origin = { x: Math.max(60, Math.round((width - footprint.width) / 2)), y: top + BOARD_TITLE_ROOM }
+  // its left half with an empty right one (a reflection, a check of four short answers). A round 2 board's title row
+  // and rule chips may wrap to more rows (a ranking or a tree is narrow): it gets the room its chrome takes, grown as
+  // far as the player lets it grow (CHROME_GROWTH), so nothing it draws above itself runs under the callout
+  const titleRoom = built.size ? Math.max(BOARD_TITLE_ROOM, Math.ceil(-boardChromeBox(built.model, footprint, { room: footprint.width }).y * CHROME_GROWTH)) : BOARD_TITLE_ROOM
+  // a board of lanes is measured by the engine exactly (a ranking, a pipeline): it is centered by what it draws
+  const drawnWidth = built.size && measured && !built.model.kind ? measured.width : footprint.width
+  const origin = { x: Math.max(60, Math.round((width - drawnWidth) / 2)), y: top + titleRoom }
   let bottom = origin.y + footprint.height
   if (revealNote) bottom += 30
   const revealBox = revealNote ? { x: 60, y: bottom, width: width - 120, height: 130 } : null
@@ -393,15 +248,93 @@ function stationCell(step, era, ctx, minWidth, spec = STATION_KINDS[step.kind]) 
       style: { opacity: 0, borderColor: p.muted, borderOpacity: 0.6, borderWidth: 2, borderStyle: 'dashed', fontFamily: T.text, fontSize: 26, fontStyle: 'italic', foregroundColor: p.muted, textXAlign: 'middle', textYAlign: 'middle', locked: true },
     })
   }
+  const kind = built.kind || spec.kind
+  const role = built.role ?? spec.role
+  const need = built.need || spec.need
   c.boards.push({
-    id: boardId, stepId: step.id, kind: spec.kind, ...(spec.role && { role: spec.role }), scope: boardScope(step.id), origin, model: built.model, style, ...(layout && { layout }),
+    id: boardId, stepId: step.id, kind, ...(role && { role }), scope: boardScope(step.id), origin, model: built.model, style, ...(layout && { layout }),
     footprint: { width: footprint.width, height: footprint.height }, notes: footprint.notes, callout: id('callout'), prompt: id('prompt'), plate: id('plate'),
-    ...(revealNote && { reveal: { note: revealNote, look: { fill: p.bg, color: p.ink, edge: p.accent2, family: T.text, size: 26 } } }), need: spec.need,
-    ...(step.interactionId && { interactionId: step.interactionId }), ...(step.kind === 'eraCheck' && { pathStepId: step.pathStepId }),
+    ...(revealNote && { reveal: { note: revealNote, look: { fill: p.bg, color: p.ink, edge: p.accent2, family: T.text, size: 26 } } }), need,
+    ...(step.interactionId && { interactionId: step.interactionId }), ...(step.kind === 'eraCheck' && step.pathStepId && { pathStepId: step.pathStepId }),
+    ...(step.teaches && { teaches: step.teaches }), ...(step.pairsWith && { pairsWith: step.pairsWith }), ...(step.toRetro === true && { toRetro: true }),
+    ...opts.extra,
   })
   c.answers = { boardId, keys: built.keys, release: built.release }
   c.width = width; c.height = height
-  c.stops.set(step.id, { box: { x: 0, y: 0, width, height }, gate: { component: boardId, need: spec.need, callout: id('callout') } })
+  c.stops.set(step.id, { box: { x: 0, y: 0, width, height }, gate: { component: boardId, need, callout: id('callout') } })
+  return c
+}
+
+/** How far the course player lets a board's chrome grow zoomed out (livePresenter's chromeMaxScale). */
+export const CHROME_GROWTH = 1.6
+
+/** The narrowest a check group's question station is, and the gaps of its room. */
+const GROUP = Object.freeze({ min: 1300, gap: 120, pad: 80 })
+
+/**
+ * A check group (an era check of round 2 questions, or layout 'group'): a check room holding the era check's plate (its
+ * callout joined to how many questions and the pass mark) and a two-column grid of question stations, one board each,
+ * every board standing for the era check (checkStepId) with its place in the group. The tour stops at each question in
+ * turn: the first stop (the script step's own id) frames the plate and the first question, the next ones are
+ * '<stepId>~q2'..., and the gate (the group's pass mark, worked out on the server over the summed points) sits on the
+ * last.
+ */
+function groupCell(step, era, ctx) {
+  const c = cell()
+  const p = era.palette, T = ctx.T, L = looks(p, T)
+  const id = (part) => noteId(step.id, part)
+  const members = groupMembers(step, ctx.checks)
+  const n = members.length
+  const passMark = checkMark(step, ctx) ?? null
+  const stations = members.map(({ step: m, build }, i) => {
+    const built = build({ checks: ctx.checks })
+    // each question is its own kind's component (a classic one a one-question check), graded as part of the era check
+    const spec = { kind: STATION_KINDS[m.kind].kind, role: 'era-check', need: 'passed', callout: `Question ${i + 1} of ${n}` }
+    return stationCell(m, era, ctx, GROUP.min, spec, {
+      built, prompt: text(m.prompt) || step.title,
+      extra: { stepId: step.id, checkStepId: step.id, ...(step.pathStepId && { pathStepId: step.pathStepId }), group: { index: i, of: n, points: 1, passMark } },
+    })
+  })
+  const cols = Math.min(2, n)
+  const colW = Array.from({ length: cols }, (_, k) => Math.max(...stations.filter((_, i) => i % cols === k).map((st) => st.width)))
+  const inner = colW.reduce((sum, w) => sum + w, 0) + (cols - 1) * GROUP.gap
+  // the era check's own plate, as wide as the grid under it
+  const prompt = eraCheckPrompt(n, passMark)
+  const promptW = inner - 400 - 56
+  const ph = textHeight(prompt, L.display(40, p.ink), promptW)
+  const headH = Math.max(56 + 84, 48 + ph) + 56
+  const head = []
+  head.push(panel(id('plate'), GROUP.pad, GROUP.pad, inner, headH, { fill: p.bg2, edge: p.accent, edgeWidth: 3, edgeOpacity: 0.7 }))
+  head.push(panel(id('callout'), GROUP.pad + 56, GROUP.pad + 56, 300, 84, { fill: p.accent, text: STATION_KINDS.eraCheck.callout, type: { family: T.mono, size: 24, color: p.bg, weight: 700, tracking: 0.14, upper: true } }))
+  head.push(words(id('prompt'), GROUP.pad + 400, GROUP.pad + 48, promptW, ph, prompt, L.display(40, p.ink)))
+  c.lines.push({ from: id('callout'), to: id('prompt'), style: { lineColor: p.accent, lineWidth: 4, lineType: 'straight', showChildArrow: true } })
+  // the questions, two to a row, each row as tall as its tallest station
+  let y = GROUP.pad + headH + GROUP.gap
+  for (let r = 0; r * cols < n; r++) {
+    const row = stations.slice(r * cols, r * cols + cols)
+    let x = GROUP.pad
+    row.forEach((st, k) => { moveCell(st, x, y); x += colW[k] + GROUP.gap })
+    y += Math.max(...row.map((st) => st.height)) + GROUP.gap
+  }
+  const height = y - GROUP.gap + GROUP.pad
+  const width = inner + 2 * GROUP.pad
+  c.nodes.push(panel(id('room'), 0, 0, width, height, { fill: p.bg, gradient: gradient(p.bg2, p.bg, 135), edge: p.accent, edgeWidth: 2, edgeOpacity: 0.35 }), ...head)
+  const answers = []
+  const ids = []
+  stations.forEach((st, i) => {
+    const own = st.stops.get(members[i].step.id)
+    const last = i === n - 1
+    const stopId = i === 0 ? step.id : `${step.id}~q${i + 1}`
+    const box = i === 0 ? unionBox([{ x: GROUP.pad, y: GROUP.pad, width: inner, height: headH }, own.box]) : own.box
+    st.stops.clear()
+    absorb(c, st)
+    answers.push(st.answers)
+    c.stops.set(stopId, { box, title: n > 1 ? `${step.title} · question ${i + 1} of ${n}` : step.title, ...(last && { gate: { ...own.gate, group: step.id } }) })
+    ids.push(stopId)
+  })
+  c.stops.get(step.id).more = ids.slice(1)
+  c.answers = answers
+  c.width = width; c.height = height
   return c
 }
 
@@ -698,7 +631,7 @@ function layoutSection(section, ctx, { banner = false } = {}) {
   }
   const answers = []
   const cells = order.map((o) => {
-    const c = o.room ? roomCell(o.room, era, ctx) : o.station ? stationCell(o.station, era, ctx, STATION_MIN)
+    const c = o.room ? roomCell(o.room, era, ctx) : o.station ? (isCheckGroup(o.station, ctx.checks) ? groupCell(o.station, era, ctx) : stationCell(o.station, era, ctx, STATION_MIN))
       : o.loose ? looseCell(o.loose, era, ctx) : o.chapter ? chapterCell(o.chapter, era, ctx, { width: ROOM_W, scale: 0.6 })
         : o.exercise ? exerciseCell(o.exercise, era, ctx) : finaleCell(o.finale, era, ctx)
     if (c.answers) answers.push(...[].concat(c.answers))
@@ -1038,7 +971,9 @@ function build(script, ctx, split) {
     first = false
     for (const s of run.steps) {
       const stop = stopOf.get(s.id)
-      if (stop) steps.push(tourStep({ id: s.id, slate: key, era: run.era, kind: s.kind, title: s.title, stop, pathStepId: s.pathStepId }))
+      if (stop) steps.push(tourStep({ id: s.id, slate: key, era: run.era, kind: s.kind, title: stop.title || s.title, stop, pathStepId: s.pathStepId }))
+      // a check group stops at each of its questions in turn
+      for (const more of stop?.more || []) steps.push(tourStep({ id: more, slate: key, era: run.era, kind: s.kind, title: stopOf.get(more).title || s.title, stop: stopOf.get(more), pathStepId: s.pathStepId }))
     }
   }
   if (here !== rootKey && root) exit('~end')
