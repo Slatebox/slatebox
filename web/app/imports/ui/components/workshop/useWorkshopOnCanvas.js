@@ -433,7 +433,9 @@ export default function useWorkshopOnCanvas({ engine, shareId, enabled, embedded
   // loads it; the chat loads it when a rule is first said. A failed fetch is tried again when the
   // connection comes back, or when the person asks (retryBoard), as a kit's is.
   // A kit board's legend is its rulebook's sentences too, so the board shows them on a cold load as its preview did.
-  const hasRules = Boolean(workshop?.behaviour) || BOARD_KINDS.includes(workshop?.kind)
+  // A ranking, a released truth or a class spread is read by the engine code that loads with the rulebook
+  // (slateboxjs/workshops/learn), with or without rules.
+  const hasRules = Boolean(workshop?.behaviour || workshop?.rank || workshop?.truth || workshop?.tally?.as === 'distribution') || BOARD_KINDS.includes(workshop?.kind)
   const [rules, setRules] = useState(rulebookLoaded())
   const [rulesTry, setRulesTry] = useState(0)
   useEffect(() => {
