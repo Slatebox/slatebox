@@ -2,9 +2,11 @@
 // step of every round 2 kind added and era 1's check made a check group (a timeline, a classic question from the path,
 // a tree and a pipeline). Every date, number and order is one the course already teaches (MOMENTS), as a real rework
 // must be; this is a test fixture, not the A6 rework.
-import { LIBRARY_COURSES } from '../web/app/imports/api/common/learn/library-courses/index.mjs'
+import { AI_2010_2026_CLASSIC } from './fixtures/classic-courses/index.mjs'
 
-export const AI = LIBRARY_COURSES.find((entry) => entry.slug === 'ai-2010-2026')
+// The classic AI course (frozen before its round 2 rework), so these fixtures add each round 2 kind to a course of
+// column kinds only and the "steps round 2 does not touch compile as before" checks keep their meaning.
+export const AI = AI_2010_2026_CLASSIC
 
 /** One valid step of each round 2 kind, keyed by kind (ids and interactionIds unique across them). */
 export const R2_STEPS = Object.freeze({
