@@ -286,7 +286,7 @@ export default function useComponentTaking({ source = null, shareId = null, enab
     qid,
     answered: board ? answeredCount(board, attempt?.placements) : 0,
     // the questions still without an answer (numbers from 1), and whether the one shown is done
-    left: board && count > 1 ? questionsLeft(board, attempt?.placements) : (board && count === 1 && !answeredCount(board, attempt?.placements) ? [1] : []),
+    left: board ? questionsLeft(board, attempt?.placements) : [],
     done: Boolean(board && qid && questionDone(board, attempt?.placements, qid)),
     note,
     busy,
