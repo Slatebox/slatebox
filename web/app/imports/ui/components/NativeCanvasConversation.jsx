@@ -36,6 +36,8 @@ import EnterpriseSlot from '../common/EnterpriseSlot'
 import {matchImportIntent} from '../../api/common/chat-intents/import-match.mjs'
 import {importReply} from '../../api/common/chat-intents/import.mjs'
 import {chatCard} from './chat-cards/import-cards.jsx'
+// An import action's card, shared with the board's chat (chat-cards/RoutedIntentCard.jsx).
+import {ChatCardTurn} from './chat-cards/RoutedIntentCard.jsx'
 import {enterpriseSlots} from '../../api/client/enterprise-slots.mjs'
 import {matchSharePresent} from '../../api/common/chat-intents/share-present.mjs'
 import {openCard} from '../../api/common/chat-intents/share-present-cards.mjs'
@@ -702,25 +704,6 @@ export function keptTurn(turn) {
   if(!turn.card) return turn
   const {attachment:_a,...params}=turn.card.params || {}
   return {...turn,card:{...turn.card,resumed:true,params}}
-}
-
-/** An action's card (chat-cards), its click running the registry action with the person's own rights. */
-function ChatCardTurn({card,shareId,onDone}) {
-  const [open,setOpen]=useState(!card.resumed)
-  const Card=chatCard(card.name)
-  if(!Card) return null
-  if(!open) return <Button size="small" data-chat-card-again={card.name} onClick={()=>setOpen(true)}>Show it again</Button>
-  // A kept source is plain data: take today's entry (with its own sign-in) where the enterprise client has it.
-  const kept=card.params?.source
-  const source=kept && ((enterpriseSlots.get('chat.importSources') || []).find(s=>s.entryId===kept.entryId) || kept)
-  return <Card {...card.params} {...(source && {source})} call={(method,input)=>Meteor.callAsync(method,input)} shareId={shareId} onDone={onDone}
-    ConnectCard={PickerConnectCard} Picker={enterpriseSlots.get('chat.googlePicker')} />
-}
-
-// Not connected on a picker card: U1's Connect card for that tool (the person's own sign-in), then the list loads again.
-const LazyConnectCard=lazy(()=>import('./chat-cards/ConnectCard'))
-function PickerConnectCard({cardId,name,onConnected}) {
-  return <Suspense fallback={null}><LazyConnectCard intent={{intent:'integrations.connect',card:'connect',args:{cardId,vendor:name}}} onSettled={()=>onConnected?.()} /></Suspense>
 }
 
 /** A catalogue turn: the entries the conversation answered with, as cards (the library chunk). */

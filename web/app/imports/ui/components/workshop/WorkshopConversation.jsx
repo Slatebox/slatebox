@@ -36,6 +36,14 @@ import { agentStarterRun, exampleDecision, feedbackOpenAtom } from '../../jotai/
 import { FEEDBACK_WORDS, KINDS as FEEDBACK_KINDS, feedbackDraft, isFeedbackRequest } from '../../../api/common/feedback.mjs'
 import FeedbackChatCard from '../feedback/FeedbackChatCard'
 import { markAgentKept } from '../GuestSaveNudge'
+// Connect, import, export or download, share, present, rooms, Live, votes and the rest Ask Slatebox knows: the same
+// router and cards as the slate's own Ask Slatebox, read before any board edit or drawing (chat-intents/route.mjs).
+import { createIntentRouter } from '../../../api/client/chatIntentRoute'
+import { storedRouted } from '../../../api/common/chat-intents/route.mjs'
+import { storedIntent } from '../../../api/common/chat-intents/index.mjs'
+import { facilitationContext } from '../../../api/client/chatFacilitation.js'
+import RoutedIntentCard, { useCardHost } from '../chat-cards/RoutedIntentCard.jsx'
+import { revealSuggestion } from '../AgentPresenceListener'
 
 const LibraryView = lazy(loadLibrary)
 const LibraryCards = lazy(() => loadLibrary().then(m => ({ default: m.LibraryCards })))
@@ -100,7 +108,9 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
   const full = boards.length >= MAX_BOARDS
   const map = Boolean(model.lanes[0].station)
   const storageKey = (map ? 'slatebox-map-studio:' : 'slatebox-workshop-studio:') + Meteor.userId() + ':' + shareId
-  const keep = turns => turns.slice(map ? -8 : -10).map(({ role, content, catalog, opens, adds, boards: asked, again, choices, pay, feedback, example }) => ({ role, content: content.slice(0, map ? 800 : 1000),
+  const keep = turns => turns.slice(map ? -8 : -10).map(({ role, content, catalog, opens, adds, boards: asked, again, choices, pay, feedback, example, routed }) => ({ role, content: content.slice(0, map ? 800 : 1000),
+    // A routed action's card (Connect, Download, Share, a vote…), until it settles into its words.
+    ...(role === 'assistant' && storedRouted(routed, storedIntent) && { routed: storedRouted(routed, storedIntent) }),
     // The request the agent sent by itself (its example on a guest's first library board): shown as the agent's, not theirs.
     ...(role === 'user' && example === true && { example: true }),
     // Feedback said here: its card (Send, Edit, Dismiss, No, do it on the slate) until the person picks one.
@@ -152,6 +162,14 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
     return grammar.current
   }
   const actor = { by: moverName(Meteor.user()) }
+  // The one chat-intent order (chat-intents/route.mjs) and the card host its share and present cards run in.
+  const intentRouter = useRef(null)
+  intentRouter.current ??= createIntentRouter({ shareId })
+  const cardHost = useCardHost(shareId)
+  const routedContext = typed => facilitationContext({ shareId, board: null, readNodes, readSelection: null, typed })
+  // A routed card settled or pressed: its words replace the turn's, and its next card (if any) stays.
+  const settleRouted = (index, { reply, attach, failed }) => setHistory(prev => keep(prev.map((turn, i) => (i === index
+    ? { role: 'assistant', content: typeof reply === 'string' && reply ? reply : turn.content, ...(attach && { routed: attach }), ...(failed && { failed: true }) } : turn))))
   const running = useRef(false)
   const asked = useRef(0)
   // The example the agent runs by itself on a guest's first library board (AgentStarters): { text, kind } until its answer.
@@ -355,6 +373,25 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
       const reply = 'That sounds like feedback for the people who make Slatebox. Check it, then send it.'
       append(userTurn(said), { role: 'assistant', content: reply, feedback: { again: said, draft } })
       return replyAnswer(reply)
+    }
+    // Connect, import, export or download, share, present, rooms, Live, votes, facilitation: the card Ask Slatebox shows on a
+    // plain slate, BEFORE any board edit or drawing ("connect PostHog" never drafts a card on the board). No agent call; only
+    // the person's click on the card runs its registry action. A board's own print and PDF stay its own (route.mjs).
+    if (!chosenId) {
+      running.current = true
+      try {
+        const routed = await intentRouter.current.route(said, { board: model })
+        if (routed) {
+          setRequest('')
+          const out = await intentRouter.current.answer(routed, { typed: !byAgent, session: cardHost.session, context: routedContext })
+          if (!mounted.current) return undefined
+          append(userTurn(said), { role: 'assistant', content: out.reply || 'Here it is.', ...(out.attach && { routed: out.attach }) })
+          return replyAnswer(out.reply || 'Here it is.')
+        }
+      } catch (err) {
+        setError(err.reason || err.message || 'Could not open that. Try again.')
+        return { text: err.reason || err.message || 'Could not open that. Try again.', ok: false }
+      } finally { running.current = false }
     }
     // "Add a retro": a library entry, added beside the boards (no board to choose).
     const lib = await libraryModule().catch(() => null)
@@ -703,7 +740,10 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
         const last = index === history.length - 1
         return turn.role === 'user'
           ? <ChatTurn who={turn.example ? 'example' : 'you'} key={index}>{turn.content}</ChatTurn>
-          : <ChatTurn who="slatebox" key={index} after={(turn.opens || turn.catalog || turn.feedback || (last && (turn.adds || turn.boards || turn.choices))) && <>
+          : <ChatTurn who="slatebox" key={index} after={(turn.opens || turn.catalog || turn.feedback || turn.routed || (last && (turn.adds || turn.boards || turn.choices))) && <>
+            {/* A routed action's card: the same card Ask Slatebox shows on a plain slate (RoutedIntentCard). */}
+            {turn.routed && <RoutedIntentCard routed={turn.routed} shareId={shareId} host={cardHost} context={routedContext}
+              onChange={next => settleRouted(index, next)} onSuggestion={actionId => revealSuggestion(shareId, actionId)} />}
             {/* Feedback said here: send it, edit it in Send feedback, dismiss it, or take it back to the slate. */}
             {turn.feedback && <FeedbackChatCard draft={turn.feedback.draft}
               onSent={(to, { admin } = {}) => settleFeedback(index, to !== 'admin' ? FEEDBACK_WORDS.thanksSlatebox : admin ? FEEDBACK_WORDS.thanksKept : FEEDBACK_WORDS.thanksAdmin)}
