@@ -63,7 +63,7 @@ import {
   ARTIFACT_TYPES, ERA_PALETTES, QUESTION_TYPES, SCRIPT_LIMITS, SCRIPT_VERSION, BODY_CONTRAST, DISPLAY_CONTRAST,
   artifactUrls, cleanScript, contrastRatio, splitScript, urlKey, validateScript, wordCount,
 } from '../../imports/api/common/learn/course-script.mjs'
-import { RUBRIC_KEYS, courseQuality, courseText } from '../../imports/api/common/learn/course-quality.mjs'
+import { RUBRIC_KEYS, TEACHES, courseQuality, courseText, fitPromptText, interactionKindOf, questionKindOf } from '../../imports/api/common/learn/course-quality.mjs'
 import { compileCourse, forClient } from '../../imports/api/common/learn/course-compile.mjs'
 import { SCENES } from '../../imports/api/common/infographics/kit/scenes.mjs'
 import { componentsOf, gradeComponent, readComponentAnswer, releaseFor } from './component-answers.mjs'
@@ -113,6 +113,12 @@ const STEP_KINDS_DRAFTED = Object.freeze(['chapter', 'exhibit', 'artifact', 'vid
  * check → quiz, reflect → reflection. The finale's rating board and a section's closing check are the compiler's own.
  */
 export const COMPONENT_KINDS = Object.freeze(['poll', 'confidence', 'predict', 'check', 'reflect'])
+/**
+ * The interaction kinds this builder's draft can make (course-quality.mjs names): its answer steps' and its section
+ * checks' question types. The quality gate's interaction items stay warnings until these hold round 2's wave A kinds
+ * (interactionSeverity), so they turn into errors on their own the day the draft tool learns them.
+ */
+export const BUILDER_KINDS = Object.freeze([...new Set([...STEP_KINDS_DRAFTED.map((kind) => interactionKindOf({ kind })), ...QUESTION_TYPES.map(questionKindOf)].filter(Boolean))])
 export const COMPONENT_ACTIONS = Object.freeze(['add', 'swap', 'remove'])
 /** Where a build is while the agent works (courses.build.status progress), in plain words. */
 export const PROGRESS_WORDS = Object.freeze({
@@ -157,6 +163,7 @@ const questionSchema = {
     answer: { description: 'single: the right choice; multi: the right choices; truefalse: true or false.' },
     explain: { type: 'string' },
     citeIds: { type: 'array', items: { type: 'string' }, description: 'The ids of the sources (a1, a2...) the question rests on.' },
+    teaches: { type: 'string', enum: [...TEACHES], description: 'The concept the question teaches (the fit table in your instructions).' },
   },
   required: ['type', 'prompt', 'answer'],
 }
@@ -189,6 +196,7 @@ const stepSchema = {
     reveal: { type: 'string', description: 'predict: what happened, said after the guess.' },
     question: questionSchema,
     citeIds: { type: 'array', items: { type: 'string' }, description: 'predict or check: the ids of the sources it rests on.' },
+    teaches: { type: 'string', enum: [...TEACHES], description: 'poll, confidence, predict, check or reflect: the concept it teaches, picked first; its kind comes from the fit table in your instructions.' },
   },
   required: ['kind'],
 }
@@ -298,7 +306,7 @@ export function draftRequest({ topic, audience, minutes, angle = '', sources, se
   return {
     system: promptText('learn.public.draft.system', {
       minSections: PUBLIC_BUILD_LIMITS.sections[0], maxSections: PUBLIC_BUILD_LIMITS.sections[1], minQuestions: PUBLIC_BUILD_LIMITS.eraQuestions[0],
-      scenes: SCENE_IDS.join(', '), palettes: PALETTE_NAMES.join(', '),
+      scenes: SCENE_IDS.join(', '), palettes: PALETTE_NAMES.join(', '), fit: fitPromptText(),
     }),
     prompts: userText('learn.public.draft.user', {
       minutes, audience: AUDIENCE_WORDS[audience] || AUDIENCE_WORDS.new, topic, angle,
@@ -312,7 +320,7 @@ export function draftRequest({ topic, audience, minutes, angle = '', sources, se
 
 export function reviseRequest({ section, message, sources }) {
   return {
-    system: promptText('learn.public.revise.system', { minQuestions: PUBLIC_BUILD_LIMITS.eraQuestions[0], scenes: SCENE_IDS.join(', ') }),
+    system: promptText('learn.public.revise.system', { minQuestions: PUBLIC_BUILD_LIMITS.eraQuestions[0], scenes: SCENE_IDS.join(', '), fit: fitPromptText() }),
     prompts: userText('learn.public.revise.user', { section: JSON.stringify(section), sources: JSON.stringify(sourceCatalog(sources)), message }),
     functions: [withText(REVISE_TOOL)],
     function_call: { name: REVISE_TOOL.name },
@@ -470,6 +478,7 @@ function questionOf(raw, cite) {
     q.answer = raw.type === 'multi' ? answers : raw.answer
   }
   if (words(raw.explain, SCRIPT_LIMITS.prompt)) q.explain = words(raw.explain, SCRIPT_LIMITS.prompt)
+  if (TEACHES.includes(raw.teaches)) q.teaches = raw.teaches
   const cites = cite(raw.citeIds)
   return { question: q, cites }
 }
@@ -501,6 +510,8 @@ export function partSteps(rawSteps, ctx) {
     if (!plain(raw) || !STEP_KINDS_DRAFTED.includes(raw.kind)) { dropped.push({ what: 'step', why: 'unknown kind' }); continue }
     const title = words(raw.title || raw.headline || raw.prompt || raw.kind, SCRIPT_LIMITS.title)
     const base = { id: nextId(), kind: raw.kind, era: eraId, title }
+    // what an interactive step teaches (the concept it was picked for): the quality gate's interaction-fit reads it
+    const teaches = TEACHES.includes(raw.teaches) ? { teaches: raw.teaches } : {}
     switch (raw.kind) {
       case 'chapter': {
         const headline = words(raw.headline || raw.title, SCRIPT_LIMITS.title)
@@ -542,14 +553,14 @@ export function partSteps(rawSteps, ctx) {
         const options = choiceList(raw.options, SCRIPT_LIMITS.options)
         const prompt = words(raw.prompt, SCRIPT_LIMITS.prompt)
         if (!prompt || options.length < 2) { dropped.push({ what: base.id, why: 'incomplete poll' }); continue }
-        steps.push({ ...base, interactionId: base.id, prompt, options })
+        steps.push({ ...base, interactionId: base.id, ...teaches, prompt, options })
         break
       }
       case 'confidence': {
         const labels = choiceList(raw.labels, 2)
         const prompt = words(raw.prompt, SCRIPT_LIMITS.prompt)
         if (!prompt) { dropped.push({ what: base.id, why: 'no prompt' }); continue }
-        steps.push({ ...base, interactionId: base.id, prompt, scale: 5, labels: labels.length === 2 ? labels : ['Not sure', 'Very sure'] })
+        steps.push({ ...base, interactionId: base.id, ...teaches, prompt, scale: 5, labels: labels.length === 2 ? labels : ['Not sure', 'Very sure'] })
         break
       }
       case 'predict': {
@@ -559,19 +570,22 @@ export function partSteps(rawSteps, ctx) {
         const answer = typeof raw.answer === 'number' ? choices[raw.answer] : choices.find((c) => c.toLowerCase() === words(String(raw.answer ?? ''), SCRIPT_LIMITS.option).toLowerCase())
         if (!prompt || choices.length < 2 || !answer || !reveal) { dropped.push({ what: base.id, why: 'incomplete prediction' }); continue }
         const cites = cite(raw.citeIds)
-        steps.push({ ...base, interactionId: base.id, prompt, choices, answer, reveal, ...(cites.length && { cites }) })
+        steps.push({ ...base, interactionId: base.id, ...teaches, prompt, choices, answer, reveal, ...(cites.length && { cites }) })
         break
       }
       case 'check': {
         const made = questionOf(raw.question, cite)
         if (!made) { dropped.push({ what: base.id, why: 'incomplete question' }); continue }
-        steps.push({ ...base, title: words(raw.title || made.question.prompt, SCRIPT_LIMITS.title), interactionId: base.id, question: made.question, ...(made.cites.length && { cites: made.cites }) })
+        // a one-question check's concept is the step's (the agent may name it on the step or on its question)
+        const { teaches: onQuestion, ...question } = made.question
+        const concept = teaches.teaches || onQuestion
+        steps.push({ ...base, title: words(raw.title || made.question.prompt, SCRIPT_LIMITS.title), interactionId: base.id, ...(concept && { teaches: concept }), question, ...(made.cites.length && { cites: made.cites }) })
         break
       }
       case 'reflect': {
         const prompt = words(raw.prompt, SCRIPT_LIMITS.prompt)
         if (!prompt) { dropped.push({ what: base.id, why: 'no prompt' }); continue }
-        steps.push({ ...base, interactionId: base.id, prompt, maxChars: 600 })
+        steps.push({ ...base, interactionId: base.id, ...teaches, prompt, maxChars: 600 })
         break
       }
       default:
@@ -842,6 +856,7 @@ function sectionNamed(detail, sections) {
 export function readinessOf(final, sections, { now = Date.now() } = {}) {
   const result = courseQuality({
     script: final.script, minutes: final.minutes, eraCheckQuestions: final.eraCheckQuestions, sensitive: final.sensitive, rubric: final.rubric, now,
+    producerKinds: BUILDER_KINDS,
   })
   const kept = list(sections).filter((s) => s.status !== 'discarded')
   const bodies = kept.filter((s) => s.kind === 'section')
@@ -859,6 +874,9 @@ export function readinessOf(final, sections, { now = Date.now() } = {}) {
       case 'exhibits': return revise(fewestExhibits(), item)
       case 'era_checks': return revise(named(item) || fewestExhibits(), item)
       case 'engagement': return revise(bodies[0]?.sectionId, item)
+      // the interaction items: the section their detail names (a step id), else the first section. While they are
+      // warnings (this builder cannot make the kinds they ask for yet), a revise could not fix them: no Fix this
+      case 'interaction-variety': case 'interaction-runs': case 'column-share': case 'interaction-fit': return item.severity === 'error' ? revise(named(item) || bodies[0]?.sectionId, item) : null
       case 'time': return revise(/trim/i.test(item.fixHint || '') ? longest() : shortest(), item)
       case 'rubric': return revise(kept.find((s) => list(s.advice).length)?.sectionId || bodies[0]?.sectionId, item)
       case 'finale': {
