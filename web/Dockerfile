@@ -7,6 +7,9 @@ COPY ./app $APP_SOURCE_FOLDER/
 
 RUN bash $SCRIPTS_FOLDER/build-app-npm-dependencies.sh
 
+# meteor build outgrew meteor-tool's default 4 GB V8 heap (OOM at 4,096 MB with public courses, 2026-12-04);
+# the build container has ~16 GB, so give the tool 8 GB.
+ENV TOOL_NODE_FLAGS="--max-old-space-size=8192"
 RUN bash $SCRIPTS_FOLDER/build-meteor-bundle.sh
 
 # Meteor 3.6.1 bundles against Node 26.13.1. Keep both runtime stages identical.

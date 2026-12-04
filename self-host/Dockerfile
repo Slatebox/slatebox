@@ -113,6 +113,9 @@ COPY --from=engine /out/ $APP_SOURCE_FOLDER/
 RUN found="$(find "$APP_SOURCE_FOLDER" -name 'settings*.json' -not -path '*/node_modules/*')" \
  && if [ -n "$found" ]; then echo "Settings files must not enter the image:" >&2; echo "$found" >&2; exit 1; fi
 RUN bash $SCRIPTS_FOLDER/build-app-npm-dependencies.sh
+# meteor build outgrew meteor-tool's default 4 GB V8 heap (OOM at 4,096 MB with public courses, 2026-12-04);
+# the build container has ~16 GB, so give the tool 8 GB.
+ENV TOOL_NODE_FLAGS="--max-old-space-size=8192"
 RUN bash $SCRIPTS_FOLDER/build-meteor-bundle.sh
 
 # --- Runtime base: Ubuntu 24.04, the platform MongoDB 8.0 is built for --------
