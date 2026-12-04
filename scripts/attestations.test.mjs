@@ -19,7 +19,7 @@ import { parseXml, XmlError } from '../web/app/server/diagram-import/xml.mjs'
 import { importPlans as graphPlans, readDiagram, formatOf, DiagramImportError } from '../web/app/server/diagram-import/index.mjs'
 import { parseCsv } from '../web/app/server/diagram-import/readers/lucid-csv.mjs'
 import { attestationPdf, slateSvg, pdfSafe } from '../web/app/server/attestations/render.mjs'
-import { verifyPage, verifyHeaders } from '../web/app/server/attestations/verify-page.mjs'
+import { notFoundPage, verifyPage, verifyHeaders } from '../web/app/server/attestations/verify-page.mjs'
 import { renderSvgToPng } from '../web/app/server/common/render-svg.mjs'
 import { buildEntry } from '../web/app/server/audit/events.mjs'
 import { principalFromVisitor } from '../web/app/server/actions/principal.mjs'
@@ -949,4 +949,12 @@ test('a signed-off picture draws the canvas\'s lines: over the boundaries, under
   // the boundaries (frames) are painted before the lines, every box after them
   assert.ok(textAt('Slatebox') > 0 && textAt('Slatebox') < firstLine, 'the Slatebox boundary is under the lines')
   for (const box of ['App server', 'Keycloak SSO', 'MongoDB']) assert.ok(textAt(box) > firstLine, `${box} is over the lines`)
+})
+
+test('/verify/<id> with no record says so for a course certificate too (one route serves certificates and signed-off versions)', () => {
+  const page = notFoundPage()
+  assert.match(page, /<title>Not found · Slatebox<\/title>/)
+  assert.match(page, /No certificate or signed-off version here/)
+  assert.match(page, /no course certificate and no signed-off slate version has it/)
+  assert.match(page, /name="robots" content="noindex"/)
 })

@@ -131,7 +131,7 @@ ${files}
 }
 
 export function notFoundPage({ appName = 'Slatebox' } = {}) {
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>Not found · ${esc(appName)}</title><style>${STYLE}</style></head><body><main><h1>No signed-off version here</h1><p class="lead">Check the address. A record is kept for at least 24 months after it was made.</p></main></body></html>`
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>Not found · ${esc(appName)}</title><style>${STYLE}</style></head><body><main><h1>No certificate or signed-off version here</h1><p class="lead">Check that the whole address was copied. Nothing at this address can be verified: no course certificate and no signed-off slate version has it. The record of a signed-off version is kept for at least 24 months after it was made.</p></main></body></html>`
 }
 
 // A course certificate (Slatebox Learn): the badge, who earned it, the course and the version they took, the score,
