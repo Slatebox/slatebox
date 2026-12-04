@@ -484,14 +484,14 @@ export function isCheckGroup(step, checks = new Map()) {
   return step.layout === 'group' || checkQuestions(step, checks).some((q) => Object.hasOwn(GROUP_TYPES, String(q?.type)))
 }
 
-/**
- * A check group's questions as steps of their own (each a graded board): a classic question is a one-question check
- * board, a round 2 one is its kind's board. Ids: '<stepId>-q1', '<stepId>-q2'... → [{ step, build }]
- */
 /** What a classic question's board says under a heading that asks the question: how its chips answer, by its kind. */
 const CLASSIC_DOING = Object.freeze({ multi: 'Drag a pick into every right column', match: 'Drag each one into the column it matches', order: 'Drag the chips into their order' })
 const classicDoing = (type) => CLASSIC_DOING[type] ?? 'Drag your answer into a column'
 
+/**
+ * A check group's questions as steps of their own (each a graded board): a classic question is a one-question check
+ * board, a round 2 one is its kind's board. Ids: '<stepId>-q1', '<stepId>-q2'... → [{ step, build }]
+ */
 export function groupMembers(step, checks = new Map()) {
   const questions = checkQuestions(step, checks)
   return questions.map((q, i) => {

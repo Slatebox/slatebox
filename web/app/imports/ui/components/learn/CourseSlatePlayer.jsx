@@ -100,6 +100,13 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
   const [gates, setGates] = useState(() => gatesOf(tour, saved0))
   const gatesRef = useRef(gates)
   gatesRef.current = gates
+  // A gate the server answered: kept where isMet reads it before the presenter is told, since setGate asks isMet at once
+  // (before React renders the new state); else Next stayed locked after an answer until something else redrew it.
+  const putGate = useCallback((id, gate) => {
+    gatesRef.current = { ...gatesRef.current, [id]: gate }
+    setGates((had) => ({ ...had, [id]: gate }))
+    presenter.current?.setGate?.(id, gate)
+  }, [])
   // which reflections hold the learner's saved words (componentId -> true): their card's column says so (reflectView)
   const reflected = useRef(new Map(Object.entries(saved0).filter(([, mine]) => typeof mine?.text === 'string' && mine.text).map(([id]) => [id, true])))
   const showReflect = useCallback((id, saved) => {
@@ -179,8 +186,7 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
       setComponents((had) => ({ ...had, [id]: { ...(had[id] || {}), ...answer, correct: result.correct ?? null, ...(result.score !== undefined && { score: result.score, max: result.max, perQuestion: result.perQuestion }), ...(result.release && { release: result.release }), ...(result.group && { group: result.group }) } }))
       const need = tour.steps.find((s) => s.gate?.component === id)?.gate?.need || 'answered'
       const gate = componentGate({ correct: result.correct ?? null }, need)
-      setGates((had) => ({ ...had, [id]: gate }))
-      presenter.current?.setGate?.(id, gate)
+      putGate(id, gate)
       // a check group graded whole (its last board answered, in any order): the gate on the group's last stop follows
       // the group's pass, whichever of its boards finished it
       if (result.group?.complete) {
@@ -188,8 +194,7 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
         const lastId = last?.gate?.component
         if (lastId && lastId !== id) {
           const grouped = componentGate({ correct: result.group.passed === true }, last.gate.need)
-          setGates((had) => ({ ...had, [lastId]: grouped }))
-          presenter.current?.setGate?.(lastId, grouped)
+          putGate(lastId, grouped)
         }
       }
       // a check group passed just now: every board of it is given its truth (held back until the pass, so it could not

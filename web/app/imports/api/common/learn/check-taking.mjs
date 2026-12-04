@@ -174,10 +174,19 @@ export function questionHint(board, qid, { count = 1, last = false } = {}) {
   return count > 1 && !last ? 'Drag the answer chip into the column you choose. The next question follows.' : 'Drag the answer chip into the column you choose, then Submit.'
 }
 
-/** The sentence a graded question says (right or not quite, and the author's explanation), or ''. */
-export function questionSentence(attempt, qid) {
+/**
+ * The sentence a graded question says (right or not quite, and the author's explanation), or ''. The grader numbers the
+ * board's own questions ("Question 1: right."); a board of one question names it as the strip does (stripPlace): in a
+ * check group by its place in the group ("Question 2: right."), as practice with no number ("Right.").
+ */
+export function questionSentence(attempt, qid, { count = 0, group = null, practice = false } = {}) {
   if (attempt?.state !== 'submitted' || !Array.isArray(attempt.perQuestion)) return ''
-  return attempt.perQuestion.find((question) => question.qid === qid)?.sentence ?? ''
+  const said = attempt.perQuestion.find((question) => question.qid === qid)?.sentence ?? ''
+  if (count > 1 || !/^Question 1: /.test(said)) return said
+  const place = stripPlace({ count, group, practice })
+  if (place === PRACTICE_WORDS.place) return said.replace(/^Question 1: (\w)/, (_, c) => c.toUpperCase())
+  const at = /^Question (\d+) of /.exec(place)
+  return at ? said.replace(/^Question 1: /, `Question ${at[1]}: `) : said
 }
 
 /** A refusal from a learn.* call, in words the strip can show. */

@@ -69,7 +69,7 @@ export default function CheckBar({ check, top = 12, palette = null, docked = fal
   // Graded: the question's sentence. Open: the turn just made, else how to answer the question shown (a round 2 board:
   // how its own drag answers, check.hint).
   const hint = open && !done ? check.hint || questionHint(board, qid, { count, last }) : ''
-  const sentence = questionSentence(attempt, qid) || note || hint || (open && answered === 0 ? 'Drag each answer chip into the column you choose, then Submit.' : '')
+  const sentence = questionSentence(attempt, qid, { count, group, practice }) || note || hint || (open && answered === 0 ? 'Drag each answer chip into the column you choose, then Submit.' : '')
   const control = { size: 'small', disabled: busy || !attempt, sx: { minWidth: 0, px: 1, height: 28, textTransform: 'none' } }
   // the question controls: large, labeled in words, reached by Tab like any button
   const turnSx = { minWidth: 0, px: 1.5, height: docked ? 36 : 30, fontSize: docked ? 15 : 13, fontWeight: 600, textTransform: 'none', whiteSpace: 'nowrap' }

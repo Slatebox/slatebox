@@ -15,7 +15,7 @@ import { compiledCourse } from '../web/app/server/learn/course-pack.mjs'
 import { compileCourse } from '../web/app/imports/api/common/learn/course-compile.mjs'
 import { noteId } from '../web/app/imports/api/common/learn/course-layout.mjs'
 import { isGraded, withTally } from '../web/app/imports/api/common/learn/component-taking.mjs'
-import { checkStripWords, PRACTICE_WORDS, stripPlace } from '../web/app/imports/api/common/learn/check-taking.mjs'
+import { checkStripWords, PRACTICE_WORDS, questionSentence, stripPlace } from '../web/app/imports/api/common/learn/check-taking.mjs'
 import { askedStart, componentGate, courseSignupPath, finaleFill, finaleJump, gatesOf, practiceBoard } from '../web/app/imports/api/common/learn/course-play.mjs'
 import { rankClassOf } from '../web/app/imports/api/common/delight.mjs'
 import { loginDestination, recalledLoginReturn, rememberLoginReturn } from '../web/app/imports/api/common/login-return.mjs'
@@ -41,7 +41,7 @@ async function gateStage({ deck, boards, isMet = null, onAnswer = null }) {
   const attached = []
   const attach = (_s, model, opts) => { attached.push({ model, opts }); return { setReadOnly() {}, whenDrawn: async () => {}, pulse() {}, destroy() {}, update() {} } }
   const player = await mountLiveDeck({ host, Slatebox, slateJSON: { options: { name: 'course' }, nodes: [] }, deck, reduced: true, mode: 'learn', learn: { boards, attach, ...(isMet && { isMet }), ...(onAnswer && { onAnswer }) } })
-  return { player, attached }
+  return { player, attached, next: () => host.querySelector('[data-learn-next]')?.getAttribute('aria-disabled') }
 }
 
 const BOARDS = LIBRARY_COURSES.flatMap((entry) => compiledCourse(entry).slates.flatMap((slate) => (slate.boards || []).map((b) => ({ ...b, course: entry.slug, slate }))))
@@ -92,6 +92,41 @@ test('Next waits for the server\'s answer: a range estimate dragged but not subm
   assert.equal(s.player.canNext(), true, 'submitted: Next opens')
   s.player.destroy()
   assert.match(app('imports/ui/components/learn/CourseSlatePlayer.jsx'), /onAnswer: \(id, next, change\) => onAnswer\(id, next, change\),[\s\S]{0,400}isMet: \(step\) => isMet\(step\),/)
+})
+
+test('the graded line names a check group\'s question as the strip does ("Question 2: right."), practice with no number', () => {
+  const graded = { state: 'submitted', perQuestion: [{ qid: 'q1', sentence: 'Question 1: right. Grammar proves nothing.' }] }
+  assert.equal(questionSentence(graded, 'q1', { count: 1, group: { index: 1, of: 3 } }), 'Question 2: right. Grammar proves nothing.')
+  assert.equal(questionSentence(graded, 'q1', { count: 1, practice: true }), 'Right. Grammar proves nothing.')
+  // a board of its own questions, or one question on its own, keeps the grader's numbering
+  assert.equal(questionSentence(graded, 'q1', { count: 1 }), 'Question 1: right. Grammar proves nothing.')
+  assert.equal(questionSentence({ ...graded, perQuestion: [{ qid: 'q1', sentence: 'Question 1: not quite.' }] }, 'q1', { count: 3, group: { index: 1, of: 3 } }), 'Question 1: not quite.')
+  assert.equal(questionSentence({ state: 'open' }, 'q1', { count: 1, group: { index: 1, of: 3 } }), '')
+  assert.match(app('imports/ui/components/learn/CheckBar.jsx'), /questionSentence\(attempt, qid, \{ count, group, practice \}\)/)
+})
+
+test('Next opens the moment the server answers: the host has the gate before the presenter asks isMet', async () => {
+  // the presenter asks isMet as soon as setGate redraws Next; a host that keeps the gate only in React state (written on
+  // the next render) leaves Next drawn locked after a right answer (the r2-fix walk: stuck at the first spectrum)
+  const board = BOARDS.find((b) => b.kind === 'spectrum' && !b.role)
+  const deck = { version: 5, steps: [{ id: 's', box: { x: 0, y: 0, width: 100, height: 100 }, lit: 'all', gate: { component: board.id, need: 'answered' } }, { id: 'after', box: { x: 200, y: 0, width: 100, height: 100 }, lit: 'all' }] }
+  const drawnNext = (stage) => stage.player.host?.querySelector?.('[data-learn-next]')?.getAttribute('aria-disabled')
+  for (const early of [false, true]) {
+    let gates = {}
+    const met = (step) => Boolean(gates[step.gate.component]?.answered)
+    const s = await gateStage({ deck, boards: [{ id: board.id, model: board.model }], isMet: met, onAnswer: async () => true })
+    await s.player.goTo(0, { instant: true })
+    const gate = componentGate({ correct: null }, 'answered')
+    if (early) gates = { ...gates, [board.id]: gate }
+    s.player.setGate(board.id, gate)
+    const next = s.next()
+    if (!early) gates = { ...gates, [board.id]: gate }
+    assert.equal(next, early ? 'false' : 'true', early ? 'kept first: Next is drawn open' : 'kept after: Next is drawn locked (the bug)')
+    s.player.destroy()
+  }
+  const src = app('imports/ui/components/learn/CourseSlatePlayer.jsx')
+  assert.match(src, /const putGate = useCallback\(\(id, gate\) => \{\s*gatesRef\.current = \{ \.\.\.gatesRef\.current, \[id\]: gate \}\s*setGates\(\(had\) => \(\{ \.\.\.had, \[id\]: gate \}\)\)\s*presenter\.current\?\.setGate\?\.\(id, gate\)/)
+  assert.equal((src.match(/presenter\.current\?\.setGate\?\./g) || []).length, 1, 'every answer reaches the presenter through putGate')
 })
 
 test('a standalone timeline is practice: checked, never "Submit to grade", and it says nothing of passing', () => {
