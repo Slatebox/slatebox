@@ -15,6 +15,7 @@ import { chargeProviderCall } from '../metering/context.mjs'
 import { plainChat } from '../agent-reach/plain-chat.mjs'
 import { searchModeOf } from '../agent-reach/sov-core.mjs'
 import { problem } from '../actions/errors.mjs'
+import { callerAddress } from '../metering/meteor'
 import { publicCourseCaps } from './public-caps-meteor'
 import { createSourceVerifier, safeFetchUrl, videoPublishersFrom } from './source-verify.mjs'
 import { checkComponentRefs } from './course-components.mjs'
@@ -83,11 +84,12 @@ export const publicCourseBuilder = createPublicCourseBuilder({
     list: listComponents,
     check: (script) => checkComponentRefs({ items: raw(LibraryItems), versions: raw(LibraryVersions) }, script),
   },
-  // a page the author named: read the way the course builder reads one (server/learn/meteor.js)
+  // a site the author named: read the way the start conversation reads one (its home page and a few pages; the
+  // person's and the network's reads a day count, settings.start.siteReader)
   async readSource(url, principal) {
     const { siteReader } = await import('../start/meteor')
-    const read = await siteReader.read(new URL(url).hostname, { userId: principal.userId, guest: principal.kind === 'guest' })
-    return { ok: Boolean(read?.ok), text: read?.text || '', address: url }
+    const read = await siteReader.read(new URL(url).hostname, { userId: principal.userId, guest: principal.kind === 'guest', address: principal.address || callerAddress() })
+    return { ok: Boolean(read?.ok), text: read?.text || '', address: read?.host ? `https://${read.host}/` : '', reason: read?.reason || null }
   },
   newId: () => Random.id(),
   now: () => new Date(),

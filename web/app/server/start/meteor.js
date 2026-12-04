@@ -137,7 +137,7 @@ const mongoCounter = {
     await SiteReadCounts.rawCollection().updateOne({ _id: countId(key), n: { $gt: 0 } }, { $inc: { n: -1 } })
   },
 }
-const siteReader = createSiteReader({ counter: mongoCounter, settings: () => (process.env.SLATEBOX_SITE_READER === 'off' ? { enabled: false } : Meteor.settings?.start?.siteReader) })
+export const siteReader = createSiteReader({ counter: mongoCounter, settings: () => (process.env.SLATEBOX_SITE_READER === 'off' ? { enabled: false } : Meteor.settings?.start?.siteReader) })
 
 // The switch for the start conversation (start/text-talk.mjs): the page reads it here, the server refuses talks while it is off.
 export const textTalkOn = () => textTalkSwitch(process.env, Meteor.settings)

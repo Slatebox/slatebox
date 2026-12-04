@@ -54145,7 +54145,7 @@
           "url": {
             "type": "string",
             "maxLength": 2000,
-            "description": "A page to build it from (https), read first. Optional."
+            "description": "A website to build it from (https): Slatebox reads its home page and a few of its pages first. Optional."
           }
         },
         "required": [

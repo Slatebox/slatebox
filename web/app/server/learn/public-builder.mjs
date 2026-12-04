@@ -220,14 +220,14 @@ const withText = (tool) => ({ ...tool, description: promptText(`tool.${tool.name
 
 const userText = (id, values) => [{ role: 'user', content: [{ type: 'text', text: promptText(id, values) }] }]
 
-export function scopeRequest({ topic }) {
-  return { system: promptText('learn.public.scope.system'), prompts: userText('learn.public.scope.user', { topic }), functions: [withText(SCOPE_TOOL)], function_call: { name: SCOPE_TOOL.name } }
+export function scopeRequest({ topic, angle = '' }) {
+  return { system: promptText('learn.public.scope.system'), prompts: userText('learn.public.scope.user', { topic, angle }), functions: [withText(SCOPE_TOOL)], function_call: { name: SCOPE_TOOL.name } }
 }
 
-export function researchRequest({ topic, audience, minutes, angle = '', source = null }) {
+export function researchRequest({ topic, audience, minutes, angle = '', source = null, sensitive = [] }) {
   const count = Math.max(PUBLIC_BUILD_LIMITS.minArtifacts * 2, Math.round(minutes / 2) + 4)
   const user = [
-    promptText('learn.public.research.user', { minutes, audience: AUDIENCE_WORDS[audience] || AUDIENCE_WORDS.new, topic, angle }),
+    promptText('learn.public.research.user', { minutes, audience: AUDIENCE_WORDS[audience] || AUDIENCE_WORDS.new, sensitive: sensitive.length ? sensitive.join(', ') : 'none', topic, angle }),
     ...(source?.text ? [promptText('learn.public.research.source', { address: source.address || 'none', source: source.text })] : []),
   ].join('\n\n')
   return { system: promptText('learn.public.research.system', { count, quoteWords: SCRIPT_LIMITS.quoteWords }), user, maxUses: SEARCH_USES[minutes] || SEARCH_USES[15] }
@@ -553,10 +553,13 @@ export function partsFromDraft(input, { sources, components = [], sensitive = []
  * still shows, and cleanScript over all of it: no address that is not a confirmed source survives.
  * → { script, path, dropped }
  */
-export function scriptFrom(parts, { sources }) {
+export function scriptFrom(parts, { sources, sensitive = [] }) {
   const opening = parts.find((p) => p.kind === 'overview')?.era || { id: 'opening', title: 'The course', span: '', palette: { ...ERA_PALETTES.opening } }
   const eras = [opening, ...parts.filter((p) => p.kind === 'section').map((p) => p.era)]
   const steps = parts.flatMap((p) => p.steps.map((s) => structuredClone(s)))
+  // a sensitive course always opens with its disclaimer: discarding the overview leaves it standing
+  const disclaimer = disclaimerChapter(sensitive)
+  if (disclaimer && !steps.some((s) => s.id === disclaimer.id)) steps.unshift(disclaimer)
   const shownUrls = new Set(artifactUrls({ steps }))
   for (const step of steps) {
     const section = parts.find((p) => p.steps.some((s) => s.id === step.id))
@@ -587,9 +590,33 @@ export function scriptFrom(parts, { sources }) {
   return { script: cleaned.script, path, dropped: cleaned.dropped }
 }
 
-/** Steps with every address that is not a confirmed source cut out (cleanScript), as the author will see them. */
+// A web name written without https:// or www. (cleanScript catches those), as spam is: "cheap-pills.shop",
+// "bit.ly/x". Lowercase endings only, so ASP.NET and Node.js stay; an email address goes whole.
+const BARE_HOST = /(^|[^\w@./-])((?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+(?:com|net|org|io|co|ai|app|dev|info|biz|me|ly|gg|tv|xyz|shop|store|site|online|top|club|link|click|live|pro|cc|ws|to|us|uk|ru|cn|de|fr|in|ca|au|eu|gl|page|blog|news|tech|space|website|vip|win|bet|casino|loan|money)(?![\w.-]*[\w-])(?:\/[^\s<>"'()]*)?)/gi
+const EMAIL = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g
+const HOLDS_SOURCE = new Set(['id', 'kind', 'era', 'pathStepId', 'interactionId', 'url', 'source', 'image', 'cites', 'artifact', 'artifacts', 'media', 'quote', 'credits', 'libraryRef', 'scene'])
+/** Text with every bare web name not of a confirmed source cut to its first word, and every email address cut. */
+export function scrubBareHosts(value, allowed = new Set()) {
+  if (typeof value === 'string') {
+    return value.replace(EMAIL, '').replace(BARE_HOST, (found, lead, host) => {
+      const name = host.split('/')[0].toLowerCase().replace(/^www\./, '')
+      if (/[A-Z]/.test(host.split('/')[0].split('.').pop())) return found
+      if ([...allowed].some((ok) => name === ok || name.endsWith('.' + ok))) return found
+      return lead + host.split('.')[0]
+    }).replace(/[ \t]{2,}/g, ' ')
+  }
+  if (Array.isArray(value)) return value.map((item) => scrubBareHosts(item, allowed))
+  if (plain(value)) return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, HOLDS_SOURCE.has(key) ? item : scrubBareHosts(item, allowed)]))
+  return value
+}
+const sourceHosts = (sources) => new Set(verifiedOf(sources).map((v) => { try { return new URL(String(v.url)).hostname.toLowerCase().replace(/^www\./, '') } catch { return '' } }).filter(Boolean))
+
+/**
+ * Steps with every address that is not a confirmed source cut out (cleanScript), and every bare web name or email
+ * address that is not one cut too, as the author will see them.
+ */
 export function cleanSteps(steps, sources) {
-  return cleanScript({ v: SCRIPT_VERSION, eras: [], steps }, verifiedOf(sources)).script.steps
+  return scrubBareHosts(cleanScript({ v: SCRIPT_VERSION, eras: [], steps }, verifiedOf(sources)).script.steps, sourceHosts(sources))
 }
 const verifiedOf = (sources) => [...list(sources?.artifacts), ...list(sources?.videos), ...list(sources?.quotes).map((q) => ({ url: q.source }))]
 
@@ -748,16 +775,24 @@ export function createPublicCourseBuilder({
     if (audience !== undefined && audience !== null && !AUDIENCES.includes(audience)) throw problem(400, 'invalid_request', 'Pick new, some or deep.', { details: { field: 'audience' } })
     const angleText = skip ? '' : normalizeText(angle, ANGLE_MAX_CHARS + 1)
     if (angleText.length > ANGLE_MAX_CHARS) throw problem(400, 'invalid_request', `Keep the angle to ${ANGLE_MAX_CHARS} characters or fewer.`, { details: { field: 'angle' } })
+    let policy = draft.policy
     if (angleText) {
       const seen = checkText(angleText, { mode: 'message' })
       if (seen.verdict !== 'ok') throw problem(422, 'declined', seen.message || DECLINE_COPY.off_task)
+      // the angle steers the research and the draft, so the agent's scope check reads it with the topic: it can
+      // decline the pair, or mark it medical, legal or financial (the course then opens with that disclaimer)
+      const classifier = async () => readToolInput(await ask(person, draft, scopeRequest({ topic: draft.topic, angle: angleText }), principal), ['verdict'])
+      const verdict = await classifyTopic(draft.topic, { angle: angleText, classifier })
+      if (verdict.verdict !== 'ok') throw problem(422, 'declined', verdict.message || DECLINE_COPY.off_task)
+      const kinds = SENSITIVE_KINDS.filter((kind) => [...list(draft.policy?.sensitive), ...list(verdict.sensitive)].includes(kind))
+      policy = { ...draft.policy, sensitive: kinds, disclaimers: kinds.map((kind) => DISCLAIMER_TEXT[kind]) }
     }
     const interview = {
       audience: !skip && AUDIENCES.includes(audience) ? audience : 'new',
       minutes: pickedMinutes || (lengths.includes(15) ? 15 : lengths[0] || 10),
       angle: angleText, skipped: Boolean(skip),
     }
-    let working = await save(draft, { stage: 'working', working: 'research', interview, failure: null, message: null })
+    let working = await save(draft, { stage: 'working', working: 'research', interview, policy, failure: null, message: null })
     try {
       working = await research(principal, person, working)
       working = await drafting(principal, person, working)
@@ -779,11 +814,14 @@ export function createPublicCourseBuilder({
     let source = null
     if (draft.url) {
       const read = await readSource(draft.url, principal)
-      if (!read?.ok || !read.text) throw problem(422, 'source_unreadable', 'Slatebox could not read that page. Say what the course is about instead.')
-      source = { text: String(read.text).slice(0, 20000), address: read.address || draft.url }
+      if (!read?.ok || !read.text) {
+        await save(draft, { url: null })
+        throw problem(422, 'source_unreadable', 'Slatebox could not read that site. Answer again to build the course from the topic alone.')
+      }
+      source = { text: String(read.text).slice(0, 20000), address: read.address || `https://${new URL(draft.url).hostname}/` }
     }
     const { audience, minutes, angle } = draft.interview
-    const asked = researchRequest({ topic: draft.topic, audience, minutes, angle, source })
+    const asked = researchRequest({ topic: draft.topic, audience, minutes, angle, source, sensitive: draft.policy?.sensitive || [] })
     const answered = await charged(person, draft, () => search(asked, principal))
     const candidates = parseCandidates(answered?.text)
     const checked = await verifier.verifySources(candidates)
@@ -808,8 +846,10 @@ export function createPublicCourseBuilder({
     const parts = made.parts.map((part) => ({ ...part, steps: cleanSteps(part.steps, draft.sources) }))
       .filter((part) => checkText(visibleText(part.steps), { mode: 'content' }).verdict === 'ok')
     if (!parts.some((p) => p.kind === 'section')) throw problem(422, 'declined', DECLINE_COPY.blocked)
+    // and so do the course's title, summary and badge name, which the catalog and the badge show
+    if (checkText([made.title, made.summary, made.badgeName].join(' '), { mode: 'content' }).verdict !== 'ok') throw problem(422, 'declined', DECLINE_COPY.blocked)
     // components the library would refuse go before the author sees them
-    const { script } = scriptFrom(parts, { sources: draft.sources })
+    const { script } = scriptFrom(parts, { sources: draft.sources, sensitive: draft.policy.sensitive })
     const refused = new Set((await components.check(script).catch(() => [])).map((p) => p.stepId).filter(Boolean))
     for (const part of parts) part.steps = part.steps.filter((s) => !refused.has(s.id))
     const at = now().toISOString()
@@ -817,8 +857,9 @@ export function createPublicCourseBuilder({
       sectionId: part.sectionId, kind: part.kind, status: 'proposed', current: 0, pending: null, advice: [],
       era: part.era, versions: [{ title: part.title, steps: part.steps, by: 'draft', at }],
     }))
-    const final = scriptFrom(sections.map(partOf), { sources: draft.sources })
-    return save(draft, { title: made.title, summary: made.summary, badgeName: made.badgeName, sections, script: final.script, path: final.path, droppedSteps: made.dropped.length, working: 'review', components: listed })
+    const final = scriptFrom(sections.map(partOf), { sources: draft.sources, sensitive: draft.policy.sensitive })
+    const hosts = sourceHosts(draft.sources)
+    return save(draft, { title: scrubBareHosts(made.title, hosts), summary: scrubBareHosts(made.summary, hosts), badgeName: scrubBareHosts(made.badgeName, hosts), sections, script: final.script, path: final.path, droppedSteps: made.dropped.length, working: 'review', components: listed })
   }
 
   async function reviewing(principal, person, draft) {
@@ -843,7 +884,7 @@ export function createPublicCourseBuilder({
   }
   async function changed(draft, index, section, { stale = false } = {}) {
     const sections = draft.sections.map((s, i) => (i === index ? section : s))
-    const final = scriptFrom(sections.filter((s) => s.status !== 'discarded').map(partOf), { sources: draft.sources })
+    const final = scriptFrom(sections.filter((s) => s.status !== 'discarded').map(partOf), { sources: draft.sources, sensitive: draft.policy?.sensitive || [] })
     const set = { sections, script: final.script, path: final.path }
     if (stale && draft.rubric) set.rubric = { ...draft.rubric, stale: true }
     return save(draft, set)
@@ -936,13 +977,13 @@ export function createPublicCourseBuilder({
   async function finalScript(principal, { draftId } = {}) {
     const { draft } = await load(principal, draftId)
     if (draft.stage !== 'ready') throw problem(409, 'not_ready', BUILD_WORDS.notReady)
-    const { script, path } = scriptFrom(draft.sections.filter((s) => s.status !== 'discarded').map(partOf), { sources: draft.sources })
+    const { script, path } = scriptFrom(draft.sections.filter((s) => s.status !== 'discarded').map(partOf), { sources: draft.sources, sensitive: draft.policy?.sensitive || [] })
     const problems = validateScript(script, { path }, { requireCites: true }).problems
     for (const step of script.steps.filter((s) => s.kind === 'eraCheck')) {
       for (const [i, q] of (step.questions || []).entries()) if (!Array.isArray(q.cites) || !q.cites.length) problems.push({ code: 'cites_required', stepId: step.id, message: `${step.id}: question ${i + 1} cites the source it rests on.` })
     }
     problems.push(...await components.check(script))
-    const policy = checkText(visibleText(script.steps), { mode: 'content' })
+    const policy = checkText(`${visibleText(script.steps)} ${draft.title || ''} ${draft.summary || ''} ${draft.badgeName || ''}`, { mode: 'content' })
     if (policy.verdict !== 'ok') problems.push({ code: 'policy', message: DECLINE_COPY.blocked })
     const { script: withoutQuestions, checks } = splitEraChecks(script)
     const { script: published, secrets } = splitScript(withoutQuestions)

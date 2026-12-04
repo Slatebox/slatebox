@@ -81,7 +81,7 @@ export const coursesBuildStart = defineAction({
     type: 'object',
     properties: {
       topic: { type: 'string', minLength: 1, maxLength: TOPIC_MAX_CHARS, description: 'What the course is about, in plain words ("how vaccines were invented").' },
-      url: { type: 'string', maxLength: 2000, description: 'A page to build it from (https), read first. Optional.' },
+      url: { type: 'string', maxLength: 2000, description: 'A website to build it from (https): Slatebox reads its home page and a few of its pages first. Optional.' },
     },
     required: ['topic'],
     additionalProperties: false,
