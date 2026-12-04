@@ -76,12 +76,28 @@ export const SEARCH_USES = Object.freeze({ 10: 6, 15: 8, 30: 10 })
 export const RESEARCH_MAX_TOKENS = 12000
 
 /**
- * How the research call searches, from agent-reach/sov-core.mjs searchModeOf: 'openai-responses', 'anthropic-tool' and
- * 'openrouter-online' are plainChat search modes; 'native' (Perplexity) searches on every answer, so plainChat sends
+ * How the research call searches, from agent-reach/sov-core.mjs searchModeOf: 'openai-responses', 'meta-responses',
+ * 'anthropic-tool' and 'openrouter-online' are plainChat search modes; 'native' (Perplexity) searches on every answer, so plainChat sends
  * none; null is a provider with no web search. → { search, webSearch }
  */
 export function searchPlanOf(mode) {
   return { search: mode && mode !== 'native' ? mode : null, webSearch: Boolean(mode) }
+}
+
+/**
+ * The research call's usage as the meter reads it (metering/prices.mjs aiCostMicros): its tokens (Anthropic's and
+ * OpenAI's usage, either spelling) and the web searches it ran (plainChat's searches), each priced per search, so a
+ * build's ledger counts them. A reply that searched but gave no token counts is still charged for its searches.
+ * → { inputTokens, outputTokens, totalTokens, webSearches? } or null
+ */
+export function researchUsageOf(answer) {
+  const usage = answer?.usage
+  const inputTokens = usage?.input_tokens ?? usage?.prompt_tokens ?? 0
+  const outputTokens = usage?.output_tokens ?? usage?.completion_tokens ?? 0
+  const tokens = inputTokens || outputTokens ? { inputTokens, outputTokens, totalTokens: usage.total_tokens ?? inputTokens + outputTokens } : null
+  const webSearches = Number.isInteger(answer?.searches) && answer.searches > 0 ? answer.searches : 0
+  if (!webSearches) return tokens
+  return { ...(tokens || { inputTokens: 0, outputTokens: 0, totalTokens: 0 }), webSearches }
 }
 export const PUBLIC_BUILD_LIMITS = Object.freeze({
   draftDays: 30, workingMinutes: 10, revise: 600, sections: [2, 4], minArtifacts: 3, candidates: 30, eraQuestions: [3, 6], history: 10, versions: 12,

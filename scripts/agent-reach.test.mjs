@@ -357,7 +357,9 @@ test('web search: decided from the provider AI control holds (preset address and
   assert.equal(searchModeOf({ protocol: 'anthropic-messages', baseUrl: 'https://api.anthropic.com/v1' }), 'anthropic-tool')
   assert.equal(searchModeOf({ protocol: 'openai-chat', baseUrl: 'https://openrouter.ai/api/v1' }), 'openrouter-online')
   assert.equal(searchModeOf({ protocol: 'openai-chat', baseUrl: 'https://api.perplexity.ai' }), 'native')
-  assert.equal(searchModeOf({ protocol: 'openai-chat', baseUrl: 'https://api.meta.ai/v1' }), null)
+  // Meta's Model API has the Responses web_search tool (2026-12-04; meta-web-search.test.mjs)
+  assert.equal(searchModeOf({ protocol: 'openai-chat', baseUrl: 'https://api.meta.ai/v1' }), 'meta-responses')
+  assert.equal(searchModeOf({ protocol: 'openai-chat', baseUrl: 'https://llm.example.com/v1' }), null, 'an openai-compatible host has none')
   assert.equal(searchModeOf({ protocol: 'anthropic-messages', baseUrl: 'https://proxy.example.com/v1' }), null, 'a proxy may not offer the server tool')
   assert.equal(searchModeOf({ protocol: 'openai-chat', baseUrl: 'not a url' }), null)
   const targets = expandTargets([

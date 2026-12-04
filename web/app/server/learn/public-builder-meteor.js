@@ -18,21 +18,13 @@ import { problem } from '../actions/errors.mjs'
 import { callerAddress } from '../metering/meteor'
 import { publicCourseCaps } from './public-caps-meteor'
 import { createSourceVerifier, safeFetchUrl, videoPublishersFrom } from './source-verify.mjs'
-import { RESEARCH_MAX_TOKENS, createPublicCourseBuilder, PUBLIC_FEATURE, searchPlanOf } from './public-builder.mjs'
+import { RESEARCH_MAX_TOKENS, createPublicCourseBuilder, PUBLIC_FEATURE, researchUsageOf, searchPlanOf } from './public-builder.mjs'
 import { coursePublisher } from './meteor'
 
 export const CourseDrafts = new Mongo.Collection('courseDrafts')
 
-// Tokens as the meter reads them (req.js passes the same shape): Anthropic's and OpenAI's usage, either spelling.
-const usageOf = (usage) => {
-  if (!usage) return null
-  const inputTokens = usage.input_tokens ?? usage.prompt_tokens ?? 0
-  const outputTokens = usage.output_tokens ?? usage.completion_tokens ?? 0
-  return inputTokens || outputTokens ? { inputTokens, outputTokens, totalTokens: usage.total_tokens ?? inputTokens + outputTokens } : null
-}
-
-// The research: one call to the learn surface's model with its provider's web search where it has one (OpenAI's
-// Responses API, Anthropic's web search tool, OpenRouter's web plugin); a provider without one answers from what the
+// The research: one call to the learn surface's model with its provider's web search where it has one (OpenAI's and
+// Meta's Responses APIs, Anthropic's web search tool, OpenRouter's web plugin); a provider without one answers from what the
 // model knows, and the source checker drops whatever it made up. The answer says which (webSearch), so a build that
 // confirms too few sources without a web search says this server's agent can't search the web, not that the topic is
 // thin. Charged on the build's meter like any other call.
@@ -46,7 +38,7 @@ async function search({ system, user, maxUses }, principal) {
     search: plan.search, maxUses,
   }).catch((error) => { throw problem(502, 'agent_unavailable', `The research did not finish: ${String(error?.message || 'the model did not answer').slice(0, 160)}`) })
   if (!chosen.own) {
-    const usage = usageOf(answer.usage)
+    const usage = researchUsageOf(answer) // its tokens and its web searches
     await chargeProviderCall({ ref: `course_research_${Random.id()}`, provider: chosen.provider || connection.type, model: connection.model, usage, connection: chosen.ref ?? null })
   }
   return { text: answer.text, webSearch: plan.webSearch }

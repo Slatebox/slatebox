@@ -15,9 +15,14 @@ const retryable = (status) => status === 429 || status >= 500
 // Answering with a live web search, where the provider offers it (sov-core searchModeOf decides
 // from the provider AI control holds, never from a list of models):
 //   'openai-responses'  OpenAI's Responses API with its web_search tool
+//   'meta-responses'    Meta's Model API (api.meta.ai/v1), whose OpenAI-compatible Responses endpoint has the same
+//                       web_search tool for Muse Ember, Spark and Wonder ($2.50 per 1,000 searches, metering/prices.mjs
+//                       WEB_SEARCH_PRICES). It has no documented per-call search limit, so maxUses goes in the
+//                       instructions and the output tokens bound the rest.
 //   'anthropic-tool'    Anthropic's Messages API with its web search server tool
 //   'openrouter-online' OpenRouter's web plugin (the model id with ':online')
-export const SEARCH_MODES = Object.freeze(['openai-responses', 'anthropic-tool', 'openrouter-online'])
+export const SEARCH_MODES = Object.freeze(['openai-responses', 'meta-responses', 'anthropic-tool', 'openrouter-online'])
+const RESPONSES_MODES = new Set(['openai-responses', 'meta-responses'])
 export const ANTHROPIC_WEB_SEARCH = Object.freeze({ type: 'web_search_20250305', name: 'web_search', max_uses: 3 })
 
 // The answer's text from an OpenAI Responses reply: output_text where it is given, else every
@@ -32,11 +37,38 @@ export function responsesText(json) {
     .join('')
 }
 
+/**
+ * The pages a Responses reply cites (OpenAI's and Meta's alike): every url_citation annotation on an output_text part,
+ * once per address, in the order first cited. → [{ url, title }]
+ */
+export function responsesCitations(json) {
+  const seen = new Map()
+  ;(Array.isArray(json?.output) ? json.output : [])
+    .filter((item) => item?.type === 'message' && Array.isArray(item.content))
+    .flatMap((item) => item.content)
+    .flatMap((part) => (Array.isArray(part?.annotations) ? part.annotations : []))
+    .filter((note) => note?.type === 'url_citation' && typeof note.url === 'string' && /^https?:\/\//i.test(note.url))
+    .forEach((note) => { if (!seen.has(note.url)) seen.set(note.url, { url: note.url, title: typeof note.title === 'string' ? note.title : '' }) })
+  return [...seen.values()]
+}
+
+/** How many web searches a Responses reply ran: its web_search_call output items (each one is billed). */
+export function responsesSearches(json) {
+  return (Array.isArray(json?.output) ? json.output : []).filter((item) => item?.type === 'web_search_call').length
+}
+
+/** The Responses search's limit, said in the instructions (neither OpenAI's nor Meta's web_search tool takes max_uses). */
+export function searchLimitLine(maxUses) {
+  return `Run at most ${maxUses} web ${maxUses === 1 ? 'search' : 'searches'} for this answer.`
+}
+
 function requestFor({ connection, system, user, maxTokens, search, maxUses }) {
   const base = String(connection.baseUrl).replace(/\/+$/, '')
   const anthropic = protocolOf(connection) === 'anthropic-messages'
-  if (search === 'openai-responses') {
-    return { url: `${base}/responses`, kind: 'responses', body: { model: connection.model, instructions: system, input: user, tools: [{ type: 'web_search' }], max_output_tokens: maxTokens } }
+  if (RESPONSES_MODES.has(search)) {
+    const limited = Number.isInteger(maxUses) && maxUses > 0
+    const instructions = limited ? `${system}\n\n${searchLimitLine(maxUses)}` : system
+    return { url: `${base}/responses`, kind: 'responses', body: { model: connection.model, instructions, input: user, tools: [{ type: 'web_search' }], max_output_tokens: maxTokens } }
   }
   if (anthropic) {
     return {
@@ -50,9 +82,12 @@ function requestFor({ connection, system, user, maxTokens, search, maxUses }) {
 
 /**
  * plainChat({ connection, system, user, fetchImpl, timeoutMs, maxTokens, retries, search, maxUses })
- * -> { text, usage } ; throws Error('HTTP 4xx: ...') with the key scrubbed. search: one of
- * SEARCH_MODES to answer with a live web search, or null (the model's own knowledge). maxUses: how many
- * searches Anthropic's web search tool may run (default 3; the public course research asks for 6 to 10).
+ * -> { text, usage } (and, for a Responses search, citations, searches, incomplete) ; throws Error('HTTP 4xx: ...') with the key scrubbed. search:
+ * one of SEARCH_MODES to answer with a live web search, or null (the model's own knowledge). maxUses: how many
+ * searches the web search may run (default 3 on Anthropic's tool, its max_uses; a Responses search is told it in its
+ * instructions; the public course research asks for 6 to 10). citations: the pages a Responses reply cites
+ * (url_citation); searches: the web searches it ran (metered per search, usage.webSearches); incomplete: the reply
+ * stopped at the token limit (its text is what it wrote so far).
  */
 export async function plainChat({ connection, system, user, fetchImpl = fetch, timeoutMs = 120000, maxTokens = 4096, retries = 1, search = null, maxUses = null }) {
   if (search !== null && !SEARCH_MODES.includes(search)) throw new Error(`Unknown web search mode ${search}.`)
@@ -79,7 +114,9 @@ export async function plainChat({ connection, system, user, fetchImpl = fetch, t
         : kind === 'anthropic'
           ? (json?.content || []).filter((c) => c?.type === 'text').map((c) => c.text).join('')
           : json?.choices?.[0]?.message?.content ?? ''
-      return { text: typeof text === 'string' ? text : '', usage: json?.usage ?? null }
+      const out = { text: typeof text === 'string' ? text : '', usage: json?.usage ?? null }
+      if (kind !== 'responses') return out
+      return { ...out, citations: responsesCitations(json), searches: responsesSearches(json), incomplete: json?.status === 'incomplete' }
     } catch (error) {
       if (error === lastError && !retryable(error.status)) throw error
       lastError = error?.name === 'AbortError' ? new Error('The model did not answer in time.') : error

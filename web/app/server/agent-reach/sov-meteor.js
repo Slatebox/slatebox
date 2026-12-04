@@ -23,6 +23,9 @@ const ShareOfVoiceRuns = new Mongo.Collection('shareOfVoiceRuns')
 const runs = ShareOfVoiceRuns.rawCollection()
 const CHAT = new Set(['openai-chat', 'anthropic-messages'])
 const TICK_MS = 60 * 60 * 1000
+// An answer with web search reads its results first: a Responses reply (OpenAI's, Meta's) cut off at 1200 tokens can
+// stop before it writes a word, so a search ask gets more room (the stored answer is trimmed to 1500 characters anyway).
+const SEARCH_MAX_TOKENS = 4000
 
 export const shareOfVoiceOn = () => cloudOn() || /^on$/i.test(String(process.env.SLATEBOX_SHARE_OF_VOICE || ''))
 const webSearchOn = () => !/^off$/i.test(String(process.env.SLATEBOX_SHARE_OF_VOICE_WEB || ''))
@@ -51,7 +54,7 @@ async function ask({ provider, model, question, system, search = null }) {
   if (!target) throw new Error('This provider has no key or model now.')
   const key = await aiKeys.keyFor(provider)
   if (key.error) throw new Error(key.error)
-  return plainChat({ connection: { type: provider, baseUrl: target.baseUrl, apiKey: key.apiKey, model }, system, user: question, fetchImpl: guardedFetch(rules()), maxTokens: 1200, search })
+  return plainChat({ connection: { type: provider, baseUrl: target.baseUrl, apiKey: key.apiKey, model }, system, user: question, fetchImpl: guardedFetch(rules()), maxTokens: search ? SEARCH_MAX_TOKENS : 1200, search })
 }
 
 export const shareOfVoice = createShareOfVoice({

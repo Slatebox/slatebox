@@ -48,6 +48,29 @@ export const AI_PRICES = Object.freeze([
   { model: 'muse-ember-1.0', inPerMillion: 0.3, outPerMillion: 1.5, source: META, read: READ_2 },
 ])
 
+// A provider's web search tool, dollars per 1,000 searches, by the model that ran it (plain-chat.mjs counts each
+// web_search_call of a Responses reply into usage.webSearches; aiCostMicros adds them to the call's cost, so a
+// build's ledger and the shared budget count them). Meta's Model API lists web_search for Muse Ember, Spark and
+// Wonder at $2.50 per 1,000 queries. A model with no row here that searched anyway is priced at the dearest row,
+// so a search is never counted as free.
+const READ_SEARCH = '2026-12-04'
+export const WEB_SEARCH_PRICES = Object.freeze([
+  { model: 'muse-ember-1.0', perThousand: 2.5, source: META, read: READ_SEARCH },
+  { model: 'muse-spark-1.3', perThousand: 2.5, source: META, read: READ_SEARCH },
+].map(Object.freeze))
+const DEAREST_SEARCH = WEB_SEARCH_PRICES.reduce((a, b) => (b.perThousand > a.perThousand ? b : a))
+
+/** The price of one model's web searches: its row, else the dearest row. → { model, perThousand, source } */
+export function webSearchPrice(model) {
+  return WEB_SEARCH_PRICES.find((row) => row.model === model) || DEAREST_SEARCH
+}
+
+/** What a number of web searches cost, in whole micro-dollars (rounded up). $2.50 per 1,000 is 2,500 micros each. */
+export function webSearchCostMicros(searches, model) {
+  const n = Number.isFinite(searches) && searches > 0 ? Math.floor(searches) : 0
+  return n ? Math.ceil(n * Math.round(webSearchPrice(model).perThousand * 1e6) / 1000) : 0
+}
+
 // Realtime voice models (server/voice), dollars per million tokens by modality: what the person
 // says (audio in), what the agent says (audio out), and the text around it (instructions, the
 // tool's replies, transcripts). Kept apart from AI_PRICES: a voice model never prices a text call,
@@ -255,7 +278,8 @@ export function aiCostMicros({ model, usage = {}, connection = null, provider = 
   const price = aiPrice(model, where)
   // Whole micro-dollars per million tokens keep the arithmetic exact; round up.
   const perToken = (usage.inputTokens || 0) * Math.round(price.inPerMillion * 1e6) + (usage.outputTokens || 0) * Math.round(price.outPerMillion * 1e6)
-  const table = Math.ceil(perToken / 1e6)
+  // a call's web searches (usage.webSearches) cost on top of its tokens
+  const table = Math.ceil(perToken / 1e6) + webSearchCostMicros(usage.webSearches, model)
   const provider$ = typeof usage.providerCostUsd === 'number' && usage.providerCostUsd > 0 ? Math.ceil(usage.providerCostUsd * 1_000_000) : 0
   if (provider$ > table) return { costMicros: provider$, source: 'provider', priceModel: model }
   return { costMicros: table, source: price.source === 'db' ? 'db' : 'table', priceModel: price.model }
