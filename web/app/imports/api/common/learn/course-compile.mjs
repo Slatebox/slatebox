@@ -51,6 +51,7 @@ import {
   LINE_HEIGHT as LINE, textHeight, unionBox, videoNote, words,
 } from './course-layout.mjs'
 import { RATING_STATION, STATION_KINDS, checkQuestions, groupMembers, isCheckGroup, stationBoard } from './course-stations.mjs'
+import { PHONE, phoneHead, phoneStation, placePhoneColumn } from './course-phone.mjs'
 
 export { RATING_STATION, STATION_BUILDERS, STATION_KINDS, STATION_SIZES, checkGroups, opaqueChips, stationBoard } from './course-stations.mjs'
 
@@ -73,6 +74,8 @@ const LABEL_Y = FRAME_TOP - 320
 const SECTION_GAP = 900
 /** The narrowest a station standing on its own (an era check) is: wide enough for its callout and its question. */
 const STATION_MIN = 1200
+/** How much of the screen a station's stop fills (a room's is 0.86): the plate's own edge is the margin. */
+export const STATION_FILL = 0.95
 const text = (value) => (typeof value === 'string' ? value.trim() : '')
 const slugKey = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 48) || 'slate'
 const factRoom = (factId) => /^([A-Za-z0-9_-]+?)-f\d+$/.exec(String(factId || ''))?.[1] || null
@@ -120,7 +123,8 @@ const themed = (model, p) => ({ ...model, appearance: { ...(model.appearance || 
 
 /** A cell of an era's grid, drawn at its own (0, 0): notes, lines, boards and the stops it holds, moved together. */
 function cell() {
-  return { nodes: [], lines: [], boards: [], stops: new Map(), media: [], claims: [], width: 0, height: 0 }
+  // phone: the cell's phone units (course-phone.mjs), stacked beside the slate once the tour's order is known
+  return { nodes: [], lines: [], boards: [], stops: new Map(), media: [], claims: [], phone: [], width: 0, height: 0 }
 }
 function moveCell(c, dx, dy) {
   shift(c.nodes, dx, dy)
@@ -132,7 +136,7 @@ function moveCell(c, dx, dy) {
   return c
 }
 function absorb(into, c) {
-  into.nodes.push(...c.nodes); into.lines.push(...c.lines); into.boards.push(...c.boards); into.media.push(...c.media); into.claims.push(...c.claims)
+  into.nodes.push(...c.nodes); into.lines.push(...c.lines); into.boards.push(...c.boards); into.media.push(...c.media); into.claims.push(...c.claims); into.phone.push(...(c.phone || []))
   for (const [k, v] of c.stops) into.stops.set(k, v)
 }
 const art = (id, tokens) => (kitPiece(id) ? kitArtwork(id, tokens) : null)
@@ -233,7 +237,7 @@ function stationCell(step, era, ctx, minWidth, spec = STATION_KINDS[step.kind], 
   const promptW = width - 400 - 56
   const promptLook = L.display(40, p.ink)
   const ph = textHeight(prompt, promptLook, promptW)
-  const top = Math.max(56 + 84, 48 + ph) + 40
+  const top = Math.max(56 + 84, 48 + ph) + 28
   // a board narrower than its plate (a room's station is as wide as the room) stands in the plate's middle, never in
   // its left half with an empty right one (a reflection, a check of four short answers). A round 2 board's title row
   // and rule chips may wrap to more rows (a ranking or a tree is narrow): it gets the room its chrome takes, grown as
@@ -243,10 +247,10 @@ function stationCell(step, era, ctx, minWidth, spec = STATION_KINDS[step.kind], 
   const drawnWidth = built.size && measured && !built.model.kind ? measured.width : footprint.width
   const origin = { x: Math.max(60, Math.round((width - drawnWidth) / 2)), y: top + titleRoom }
   let bottom = origin.y + footprint.height
-  if (revealNote) bottom += 30
-  const revealBox = revealNote ? { x: 60, y: bottom, width: width - 120, height: 130 } : null
+  if (revealNote) bottom += 20
+  const revealBox = revealNote ? { x: 60, y: bottom, width: width - 120, height: 110 } : null
   if (revealBox) bottom += revealBox.height
-  const height = bottom + 60
+  const height = bottom + 44
   c.nodes.push(panel(id('plate'), 0, 0, width, height, { fill: p.bg2, edge: p.accent, edgeWidth: 3, edgeOpacity: 0.7 }))
   c.nodes.push(panel(id('callout'), 56, 56, 300, 84, { fill: p.accent, text: spec.callout, type: { family: T.mono, size: 24, color: p.bg, weight: 700, tracking: 0.14, upper: true } }))
   c.nodes.push(words(id('prompt'), 400, 48, promptW, ph, prompt, promptLook))
@@ -273,6 +277,10 @@ function stationCell(step, era, ctx, minWidth, spec = STATION_KINDS[step.kind], 
   c.answers = { boardId, keys: built.keys, release: built.release }
   c.width = width; c.height = height
   c.stops.set(step.id, { box: { x: 0, y: 0, width, height }, gate: { component: boardId, need, callout: id('callout') } })
+  // the same station on a phone (course-phone.mjs): its own notes and its board, laid out again for a narrow screen
+  const phone = phoneStation({ ids: { plate: id('plate'), callout: id('callout'), prompt: id('prompt'), ...(revealNote && { reveal: revealNote }) }, prompt, promptLook, model: built.model, style })
+  c.phoneStation = { ...phone, boardId }
+  c.phone = [{ boards: [{ id: boardId, rel: phone.board }], notes: phone.notes, stops: { [step.id]: { x: 0, y: 0, width: phone.width, height: phone.height } }, width: phone.width, height: phone.height }]
   return c
 }
 
@@ -281,6 +289,8 @@ export const CHROME_GROWTH = 1.6
 
 /** The narrowest a check group's question station is, and the gaps of its room. */
 const GROUP = Object.freeze({ min: 1300, gap: 120, pad: 80 })
+/** The tallest a check group's first stop is with its era check's plate over it (a 1440 screen reads it at about 13px). */
+const GROUP_STOP_TALL = 1100
 
 /**
  * A check group (an era check of round 2 questions, or layout 'group'): a check room holding the era check's plate (its
@@ -311,11 +321,14 @@ function groupCell(step, era, ctx) {
   const inner = colW.reduce((sum, w) => sum + w, 0) + (cols - 1) * GROUP.gap
   // the era check's own plate, as wide as the grid under it
   const prompt = eraCheckPrompt(n, passMark)
-  const promptW = inner - 400 - 56
+  // its words stay over the first question's column: the first stop frames the plate's left part with that question,
+  // never the whole grid's width (an estimate or a ranking framed from twice as far out for it)
+  const promptW = Math.min(inner, colW[0]) - 400 - 56
   const ph = textHeight(prompt, L.display(40, p.ink), promptW)
   const headH = Math.max(56 + 84, 48 + ph) + 56
   const head = []
-  head.push(panel(id('plate'), GROUP.pad, GROUP.pad, inner, headH, { fill: p.bg2, edge: p.accent, edgeWidth: 3, edgeOpacity: 0.7 }))
+  // (over the first question's column: the plate and its first question are framed together)
+  head.push(panel(id('plate'), GROUP.pad, GROUP.pad, Math.min(inner, colW[0]), headH, { fill: p.bg2, edge: p.accent, edgeWidth: 3, edgeOpacity: 0.7 }))
   head.push(panel(id('callout'), GROUP.pad + 56, GROUP.pad + 56, 300, 84, { fill: p.accent, text: STATION_KINDS.eraCheck.callout, type: { family: T.mono, size: 24, color: p.bg, weight: 700, tracking: 0.14, upper: true } }))
   head.push(words(id('prompt'), GROUP.pad + 400, GROUP.pad + 48, promptW, ph, prompt, L.display(40, p.ink)))
   c.lines.push({ from: id('callout'), to: id('prompt'), style: { lineColor: p.accent, lineWidth: 4, lineType: 'straight', showChildArrow: true } })
@@ -336,7 +349,10 @@ function groupCell(step, era, ctx) {
     const own = st.stops.get(members[i].step.id)
     const last = i === n - 1
     const stopId = i === 0 ? step.id : `${step.id}~q${i + 1}`
-    const box = i === 0 ? unionBox([{ x: GROUP.pad, y: GROUP.pad, width: inner, height: headH }, own.box]) : own.box
+    // the first stop frames the era check's plate with its first question, unless that question is a tall one (an
+    // estimate): framed with the plate it read at 10px at 1440, so it is framed alone, the plate standing just above it
+    const withHead = unionBox([{ x: GROUP.pad, y: GROUP.pad, width: colW[0], height: headH }, own.box])
+    const box = i === 0 ? (withHead.height <= GROUP_STOP_TALL ? withHead : own.box) : own.box
     st.stops.clear()
     absorb(c, st)
     answers.push(st.answers)
@@ -346,6 +362,20 @@ function groupCell(step, era, ctx) {
     ids.push(stopId)
   })
   c.stops.get(step.id).more = ids.slice(1)
+  // on a phone: the era check's own plate over its first question, then each question a stop of its own
+  const phoneTop = phoneHead({ ids: { plate: id('plate'), callout: id('callout'), prompt: id('prompt') }, prompt, promptLook: L.display(40, p.ink) })
+  c.phone = stations.map((st, i) => {
+    const ph = st.phoneStation
+    const dy = i === 0 ? phoneTop.height + PHONE.gap : 0
+    const shifted = Object.fromEntries(Object.entries(ph.notes).map(([nid, g]) => [nid, { ...g, y: g.y + dy }]))
+    const board = { ...ph.board, origin: { x: ph.board.origin.x, y: ph.board.origin.y + dy } }
+    const width = Math.max(phoneTop.width, ph.width), height = ph.height + dy
+    // the first stop frames its question; the era check's plate stands just above it (a phone has no room for both)
+    return {
+      boards: [{ id: ph.boardId, rel: board }], notes: i === 0 ? { ...phoneTop.notes, ...shifted } : shifted,
+      stops: { [ids[i]]: { x: 0, y: dy, width: ph.width, height: ph.height } }, width, height,
+    }
+  })
   c.answers = answers
   c.width = width; c.height = height
   return c
@@ -525,6 +555,27 @@ function finaleCell(step, era, ctx) {
   c.nodes.push(panel(id('card'), 0, 0, W, cardH, { fill: p.bg2, gradient: gradient(p.bg2, p.bg, 45), edge: p.accent, edgeWidth: 3 }), ...body)
   absorb(c, rating)
   c.width = W; c.height = y
+  // on a phone: the card, its claim and the rating stacked in one narrow column, the words a phone's size
+  const PW = PHONE.width, pad = 24, iw = PW - 2 * pad
+  const pn = {}
+  let py = 24
+  if (trophy) { pn[id('badge')] = { x: (PW - 150) / 2, y: py, width: 150, height: 150 }; py += 166 }
+  pn[id('kicker')] = { x: pad, y: py, width: iw, height: 30, size: 20 }; py += 42
+  const phH = textHeight(head, L.display(34), iw)
+  pn[id('headline')] = { x: pad, y: py, width: iw, height: phH, size: 34 }; py += phH + 14
+  if (text(step.body)) {
+    const pbH = textHeight(step.body, L.body(22, p.muted), iw)
+    pn[id('body')] = { x: pad, y: py, width: iw, height: pbH, size: 22 }; py += pbH + 22
+  }
+  pn[id('claim')] = { x: (PW - 380) / 2, y: py, width: 380, height: 72, size: 22 }; py += 72 + 32
+  pn[id('card')] = { x: 0, y: 0, width: PW, height: py }
+  py += PHONE.gap
+  const rs = rating.phoneStation
+  for (const [nid, g] of Object.entries(rs.notes)) pn[nid] = { ...g, y: g.y + py }
+  const ratingRel = { ...rs.board, origin: { x: rs.board.origin.x, y: rs.board.origin.y + py } }
+  py += rs.height + PHONE.gap
+  pn[id('next')] = { x: pad, y: py, width: iw, height: 70, size: 24 }; py += 70
+  c.phone = [{ boards: [{ id: ratingBoard, rel: ratingRel }], notes: pn, stops: { [step.id]: { x: 0, y: 0, width: Math.max(PW, rs.width), height: py } }, width: Math.max(PW, rs.width), height: py }]
   c.stops.set(step.id, { box: { x: 0, y: 0, width: W, height: y }, boards: [ratingBoard], ...(trophy && { effect: { node: id('badge'), kind: 'glow' } }) })
   return c
 }
@@ -899,7 +950,8 @@ function assemble(key, title, up, laid, background, ctx) {
 function tourStep({ id, slate, era, kind, title, box, via = 'pan', stop = {}, pathStepId }) {
   return {
     id, slate, era: era.id, kind, title: String(title || ''), kicker: era.span && era.span !== era.title ? `${era.span} · ${era.title}` : era.title,
-    box: boxOf(stop.box || box), lit: 'all', camera: { fill: stop.deep ? 0.8 : 0.86 }, via,
+    // a station is framed closer (its plate is its own margin): its board's words read larger at the stop
+    box: boxOf(stop.box || box), lit: 'all', camera: { fill: stop.deep ? 0.8 : stop.gate || stop.boards ? STATION_FILL : 0.86 }, via,
     ...(stop.deep && { deep: true }), ...(stop.explore && { explore: stop.explore }), ...(stop.gate && { gate: stop.gate }), ...(stop.effect && { effect: stop.effect }),
     ...(stop.boards && { boards: [...stop.boards] }),
     ...(pathStepId && { pathStepId }),
@@ -1001,6 +1053,14 @@ function build(script, ctx, split) {
       })
     const map = list.filter((m) => m.to && m.notes.length)
     if (map.length) mapStep.map = map
+  }
+  // ---- the phone column of each slate (course-phone.mjs): every unit in the order the tour stops at it
+  const order = new Map(steps.map((s, i) => [s.id, i]))
+  for (const slate of slates) {
+    const units = []
+    for (const { part } of stopsBySlate.get(slate.key) || []) units.push(...(part.cell?.phone || []))
+    const first = (u) => Math.min(...Object.keys(u.stops).map((id) => order.get(id) ?? Infinity))
+    placePhoneColumn(slate, units.sort((a, b) => first(a) - first(b)))
   }
   // ---- the answers, server side
   const keys = {}, releases = {}

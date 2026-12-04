@@ -67,7 +67,12 @@ export default function CheckBar({ check, top = 12, palette = null, docked = fal
   // Graded: the question's sentence. Open: the turn just made, else how to answer the question shown (a round 2 board:
   // how its own drag answers, check.hint).
   const hint = open && !done ? check.hint || questionHint(board, qid, { count, last }) : ''
-  const sentence = questionSentence(attempt, qid) || note || hint || (open && answered === 0 ? 'Drag each answer chip into the column you choose, then Submit.' : '')
+  const graded = questionSentence(attempt, qid)
+  const sentence = graded || note || hint || (open && answered === 0 ? 'Drag each answer chip into the column you choose, then Submit.' : '')
+  // on a phone the how-to line is left out: the board's own instruction line says it, and the strip's second and third
+  // rows pushed the stop down a quarter of the screen. A grade, a turn just made or a refusal still shows.
+  const hintOnly = !said && !graded && !note
+  const phoneLine = { '@media (max-width: 599.95px)': { display: 'none' } }
   const control = { size: 'small', disabled: busy || !attempt, sx: { minWidth: 0, px: 1, height: 28, textTransform: 'none' } }
   // the question controls: large, labeled in words, reached by Tab like any button
   const turnSx = { minWidth: 0, px: 1.5, height: docked ? 36 : 30, fontSize: docked ? 15 : 13, fontWeight: 600, textTransform: 'none', whiteSpace: 'nowrap' }
@@ -83,7 +88,7 @@ export default function CheckBar({ check, top = 12, palette = null, docked = fal
         bgcolor: 'rgba(255,255,255,0.96)', boxShadow: '0 1px 3px rgba(0,0,0,0.08)', ...place,
         ...(palette?.bg2 && worn(palette)) }}>
       {several && <Button size="small" variant="outlined" sx={turnSx} disabled={busy || !attempt || index === 0} aria-label="Previous question" data-check-prev="" onClick={() => check.turn(-1)}>‹ Previous question</Button>}
-      <Box component="span" aria-live="polite" sx={{ fontSize: docked ? 15 : 13, fontWeight: docked ? 600 : 400, mx: 0.5 }} data-check-status="">
+      <Box component="span" aria-live="polite" sx={{ fontSize: docked ? { xs: 14, sm: 15 } : 13, fontWeight: docked ? 600 : 400, mx: 0.5 }} data-check-status="">
         {checkStripWords({ index, count, attempt, answered, left })}
       </Box>
       {several && <Button size="small" variant={nextLeads ? 'contained' : 'outlined'} disableElevation sx={turnSx} disabled={busy || !attempt || last} aria-label="Next question" data-check-next="" onClick={() => check.turn(1)}>Next question ›</Button>}
@@ -93,7 +98,7 @@ export default function CheckBar({ check, top = 12, palette = null, docked = fal
       {submitted && <Button {...control} sx={{ ...control.sx, px: 1.5, height: docked ? 36 : 28, fontWeight: 600 }} variant={attempt?.correct === true ? 'outlined' : 'contained'} disableElevation data-check-again="" onClick={check.again}>Try again</Button>}
       <SoundsToggle />
       {(said || sentence || docked) && (
-        <Box component="span" sx={{ fontSize: docked ? 14 : 13, color: said ? 'error.main' : 'text.secondary', flexBasis: '100%', px: 0.5, pb: 0.25, textAlign: docked ? 'center' : 'left', minHeight: docked ? 20 : 0 }} data-check-said="">
+        <Box component="span" sx={{ fontSize: docked ? 14 : 13, color: said ? 'error.main' : 'text.secondary', flexBasis: '100%', px: 0.5, pb: 0.25, textAlign: docked ? 'center' : 'left', minHeight: docked ? 20 : 0, ...(hintOnly && phoneLine) }} data-check-said="">
           {said || sentence}
         </Box>
       )}
