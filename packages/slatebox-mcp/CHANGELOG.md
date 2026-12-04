@@ -13,6 +13,12 @@ release's highlights.
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-12-04
+
+### Fixed
+
+- **presentation:** Gemini 4 Neon as a working presentation fallback ([f4f19525](https://github.com/Slatebox/slatebox/commit/f4f19525e8148af94480ad5f98bddc83db967c86))
+
 ## [0.14.0] - 2026-12-03
 
 ### Added
@@ -430,7 +436,8 @@ First npm release of `slatebox-mcp`: read, add, update, delete, connect and arra
 authenticated Slatebox API (see 1.3.21 in the [app changelog](../../CHANGELOG.md)). It was published
 from history that predates the public repository, so it is not tagged here.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.14.0...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.15.0...HEAD
+[0.15.0]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.14.0...slatebox-mcp%400.15.0
 [0.14.0]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.13.0...slatebox-mcp%400.14.0
 [0.13.0]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.12.0...slatebox-mcp%400.13.0
 [0.12.0]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.11.0...slatebox-mcp%400.12.0

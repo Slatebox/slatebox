@@ -50,6 +50,6 @@
   },
   "dependencies": {
     "@clack/core": "1.6.0",
-    "slatebox-mcp": "0.14.0"
+    "slatebox-mcp": "0.15.0"
   }
 }
