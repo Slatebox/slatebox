@@ -4149,7 +4149,7 @@
           "readOnlyHint": false,
           "destructiveHint": false,
           "idempotentHint": false,
-          "openWorldHint": false
+          "openWorldHint": true
         }
       }
     },
@@ -22347,7 +22347,7 @@
         "annotations": {
           "title": "Invite people to a slate by link",
           "readOnlyHint": false,
-          "destructiveHint": false,
+          "destructiveHint": true,
           "idempotentHint": true,
           "openWorldHint": true
         }

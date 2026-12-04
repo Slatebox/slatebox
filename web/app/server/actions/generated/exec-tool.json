@@ -1817,7 +1817,7 @@
         "readOnlyHint": false,
         "destructiveHint": false,
         "idempotentHint": false,
-        "openWorldHint": false
+        "openWorldHint": true
       },
       "method": "comments.add",
       "kind": "write"
@@ -13841,7 +13841,7 @@
       "annotations": {
         "title": "Invite people to a slate by link",
         "readOnlyHint": false,
-        "destructiveHint": false,
+        "destructiveHint": true,
         "idempotentHint": true,
         "openWorldHint": true
       },

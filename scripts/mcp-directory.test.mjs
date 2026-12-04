@@ -279,6 +279,14 @@ test("the profile's descriptions name each tool's side effects, and never ask fo
   assert.match(words("create_presentation"), /Counts toward the person's agent use; each call saves a new version/);
   assert.match(words("edit_slate"), /suggestions for people to keep or discard/);
   assert.match(words("create_slate_invite"), /a changed role applies to everyone who already has the link/);
+  // ...and its hints say so too (OpenAI plugin review, 2026-11-30): destructive, open world.
+  assert.equal(listed.get("create_slate_invite").annotations.destructiveHint, true);
+  assert.equal(listed.get("create_slate_invite").annotations.openWorldHint, true);
+  // A comment the team sees live, from anyone the slate is shared with: open world, but only added.
+  assert.equal(listed.get("add_comment").annotations.openWorldHint, true);
+  assert.equal(listed.get("add_comment").annotations.destructiveHint, false);
+  for (const name of ["revoke_slate_invite", "delete_slate", "remove_comment"])
+    assert.equal(listed.get(name).annotations.destructiveHint, true, name);
   // show_slate is for when the person wants to see the slate, not after every change.
   assert.match(words("show_slate"), /when the person wants to see the slate/);
   for (const [name, tool] of listed) assert.doesNotMatch(tool.description, /\b(after (creating|editing|every)|always call|each time)\b/i, name);

@@ -96,6 +96,28 @@ test("every tool carries a title and all four annotations as booleans, true to i
   assert.equal(byName.create_slate_invite.annotations.openWorldHint, true);
 });
 
+// OpenAI plugin review (scanned 2026-11-30): the sharing and comment tools' hints, exactly. The invite
+// link is destructive (a changed role applies to everyone holding the link) and open world (anyone with
+// the link); a comment is open world (everyone the slate is shared with sees it live) but only adds.
+// The hints never move the exec gate: create_slate_invite is still held by confirm, not by destructive.
+test("sharing and comment tools carry the hints the directories reviewed", () => {
+  const byName = Object.fromEntries(tools.typed.map((tool) => [tool.name, tool]));
+  const hints = (name) => { const { title, ...rest } = byName[name].annotations; return rest; };
+  assert.deepEqual(hints("create_slate_invite"), { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true });
+  assert.deepEqual(hints("revoke_slate_invite"), { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false });
+  assert.deepEqual(hints("delete_slate"), { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false });
+  assert.deepEqual(hints("add_comment"), { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true });
+  assert.deepEqual(hints("remove_comment"), { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false });
+  const invite = registry.get(byName.create_slate_invite.method);
+  assert.equal(invite.destructive, false);
+  assert.equal(invite.confirm, true);
+  assert.equal(registry.get(byName.add_comment.method).openWorld, false);
+  const contract = buildContract(registry);
+  const contractHints = (name) => contract.actions.find((a) => a.tool?.name === name).tool.annotations;
+  assert.equal(contractHints("create_slate_invite").destructiveHint, true);
+  assert.equal(contractHints("add_comment").openWorldHint, true);
+});
+
 test("overwrite-style tools are destructive hints for hosts, while the exec gate keeps reading the action", () => {
   const byName = Object.fromEntries(tools.typed.map((tool) => [tool.name, tool]));
   // An overwrite a host should ask about first, even when undo can take it back.

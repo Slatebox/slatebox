@@ -17,6 +17,9 @@ export default defineAction({
   idempotency: 'required',
   replay: 'rerun',
   idempotent: true,
+  // destructive (so destructiveHint true, reviewed 2026-12-04): everyone holding the link loses
+  // access at once, and they cannot get it back themselves. OpenAI's guidelines name access
+  // revocation as destructive. Not open world: it only narrows who can open the slate.
   destructive: true,
   input: {
     type: 'object',

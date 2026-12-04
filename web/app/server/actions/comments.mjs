@@ -133,7 +133,15 @@ export const commentsAdd = defineAction({
     },
   },
   load: loadCommenter,
-  tool: { name: 'add_comment', title: 'Comment on a note', description: 'Leave a comment on a note of a shared slate, under the person\'s name, where the team sees it live.' },
+  // Hints for hosts (OpenAI plugin review, 2026-11-30): openWorldHint true. The comment is
+  // published under the person's name to everyone the slate is shared with, live, and on a slate
+  // shared by an unlisted link that is anyone holding the link: an open-ended audience the person
+  // does not pick, not a closed store only they read (MCP: "may interact with an 'open world' of
+  // external entities"; OpenAI: a bounded private workspace may say false, this one need not be
+  // bounded). A "@Slatebox" comment also starts the Slatebox agent on the slate. destructiveHint
+  // stays false: the call only adds a comment and deletes or overwrites nothing (the agent run it
+  // may start is its own task, under its own holds); remove_comment, the removal, is destructive.
+  tool: { name: 'add_comment', title: 'Comment on a note', description: 'Leave a comment on a note of a shared slate, under the person\'s name, where the team sees it live.', annotations: { openWorldHint: true } },
   async handler(principal, input, { deps, now, resource: slate, access }) {
     if (!hasNote(slate, input.noteId)) throw noNote()
     const text = input.text.trim()
@@ -200,6 +208,8 @@ export const commentsRemove = defineAction({
   scope: 'slates:delete',
   // Ask Slatebox ("show comments", "resolve all comments", Remove after its confirm card) calls it for its person too.
   principals: ['person', 'agent'],
+  // destructive (destructiveHint true, reviewed 2026-12-04): the comment is deleted, not hidden,
+  // and nothing brings it back, even though only its author (or an editor, for an agent reply) may.
   destructive: true,
   idempotency: 'optional',
   mounts: { ddp: true, http: { method: 'DELETE', path: '/slates/{shareId}/comments/{commentId}', operationId: 'removeComment' } },

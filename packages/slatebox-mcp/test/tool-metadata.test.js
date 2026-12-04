@@ -53,6 +53,8 @@ test("every tool the hosted /mcp lists has annotations.title and the four hints"
 test("exec is open world, as the open-world tools it can do the work of", async () => {
   const typed = Object.fromEntries(generated.tools.typed.map((tool) => [tool.name, tool]));
   assert.equal(typed.create_slate_invite.annotations.openWorldHint, true);
+  assert.equal(typed.create_slate_invite.annotations.destructiveHint, true);
+  assert.equal(typed.add_comment.annotations.openWorldHint, true);
   assert.equal(typed.check_ai_connection.annotations.openWorldHint, true);
   for (const tools of [await listedByLocalServer({ typedTools: false }), listedTools(generated.tools, { typed: "all" })]) {
     const exec = tools.find((tool) => tool.name === "exec");
