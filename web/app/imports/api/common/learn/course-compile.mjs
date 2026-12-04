@@ -373,7 +373,9 @@ function stationCell(step, era, ctx, minWidth, spec = STATION_KINDS[step.kind]) 
   const promptLook = L.display(40, p.ink)
   const ph = textHeight(prompt, promptLook, promptW)
   const top = Math.max(56 + 84, 48 + ph) + 40
-  const origin = { x: 60, y: top + BOARD_TITLE_ROOM }
+  // a board narrower than its plate (a room's station is as wide as the room) stands in the plate's middle, never in
+  // its left half with an empty right one (a reflection, a check of four short answers)
+  const origin = { x: Math.max(60, Math.round((width - footprint.width) / 2)), y: top + BOARD_TITLE_ROOM }
   let bottom = origin.y + footprint.height
   if (revealNote) bottom += 30
   const revealBox = revealNote ? { x: 60, y: bottom, width: width - 120, height: 130 } : null

@@ -3,9 +3,10 @@
 // the strip says which question it is and how many are answered, turns the questions (‹ ›), submits the attempt, and
 // once graded says the score and the question's sentence (right or not quite, and why) with Try again.
 // `check` is useComponentTaking's answer. `palette` ({ bg, bg2, ink, accent }, a course slate's era): the strip wears
-// it, so it reads on a dark course slate as the board does. `docked` (a course slate): the strip is a band centered
-// under the course bar, the same height whatever it says (its sentence row is always kept), and it tells the host its
-// height (onHeight) so the camera frames the stop below it: it never covers the board or a note beside it.
+// it, so it reads on a dark course slate as the board does. `docked` (a course slate): the strip is a band edge to edge
+// under the course bar, its words centered, the same height whatever it says (its sentence row is always kept), and it
+// tells the host its height (onHeight) so the camera frames the stop below it: it never covers the board or a note
+// beside it.
 import React from 'react'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
@@ -58,7 +59,8 @@ export default function CheckBar({ check, top = 12, palette = null, docked = fal
   const sentence = questionSentence(attempt, qid) || (attempt?.state === 'open' && answered === 0 ? 'Drag each answer chip into the column you choose, then Submit.' : '')
   const control = { size: 'small', disabled: busy || !attempt, sx: { minWidth: 0, px: 1, height: 28, textTransform: 'none' } }
   const place = docked
-    ? { top, left: '50%', transform: 'translateX(-50%)', width: 'min(960px, calc(100% - 48px))', minHeight: 56, px: 2, py: 0.75, justifyContent: 'center', borderRadius: 2.5, borderWidth: 1.5, borderStyle: 'solid' }
+    // docked: a band edge to edge under the course bar (its words centered), so nothing beside the stop shows around it
+    ? { top, left: 0, right: 0, minHeight: 56, px: 2, py: 0.75, justifyContent: 'center', borderRadius: 0, borderStyle: 'solid', borderWidth: '1.5px 0' }
     : { top, left: 12, minHeight: 32, px: 1, py: 0.25, borderRadius: 1.5, maxWidth: 'calc(100% - 24px)', border: '1px solid rgba(45,108,223,0.35)' }
   return (
     <Box ref={self} role="group" aria-label="Knowledge check" data-check-bar={qid || ''} data-check-docked={docked ? '' : undefined}

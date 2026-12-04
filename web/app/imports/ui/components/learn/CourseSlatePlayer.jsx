@@ -398,10 +398,17 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
     stripRef.current = next
   }, [])
   return (
-    <Box data-course-slate={rootKey || ''} data-course-mode="learn" sx={{ position: 'fixed', inset: 0, bgcolor: palette.bg, overflow: 'hidden' }}>
+    <Box data-course-slate={rootKey || ''} data-course-mode="learn" sx={{
+      position: 'fixed', inset: 0, bgcolor: palette.bg, overflow: 'hidden',
+      // a note out of the tab order (a backdrop tile, a card's inner note) that takes focus from a press, as after
+      // writing in a reflection and pressing beside it, draws no browser ring across the stop; a note the keyboard
+      // reaches (a map card, Claim your badge) is ringed in the era's accent
+      '& [data-course-stage] g[tabindex="-1"]:focus': { outline: 'none' },
+      '& [data-course-stage] g[tabindex="0"]:focus-visible': { outline: `3px solid ${palette.accent}`, outlineOffset: 4 },
+    }}>
       <div ref={hostRef} data-course-stage="" style={{ position: 'absolute', inset: 0, overflow: 'clip' }} />
       <CourseBar bar={course.bar} type={script.type} onGo={course.go} onClose={course.close} onHeight={setBarHeight} />
-      {strip && <CheckBar check={taking} top={Math.max(0, barHeight - 10)} palette={palette} docked onHeight={onStripHeight} />}
+      {strip && <CheckBar check={taking} top={Math.max(0, barHeight - 22)} palette={palette} docked onHeight={onStripHeight} />}
       {!strip && taking.said && (
         <Box role="status" data-course-said="" sx={{ position: 'absolute', top: barHeight + 12, left: 12, zIndex: 6, px: 1.5, py: 0.75, borderRadius: 1.5, fontSize: 14, bgcolor: palette.bg2, color: palette.ink, border: `1px solid ${palette.accent}` }}>
           {taking.said}
