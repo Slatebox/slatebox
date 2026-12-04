@@ -11,7 +11,8 @@ import express from "express";
 import { test } from "node:test";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
-import { UnauthorizedError } from "@modelcontextprotocol/sdk/client/auth.js";
+import { UnauthorizedError, selectResourceURL } from "@modelcontextprotocol/sdk/client/auth.js";
+import { checkResourceAllowed, resourceUrlFromServerUrl } from "@modelcontextprotocol/sdk/shared/auth-utils.js";
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import * as types from "@modelcontextprotocol/sdk/types.js";
@@ -808,4 +809,95 @@ test("the MCP SDK's own OAuth client: discovers, registers, signs in through con
   assert.ok(tools.tools.some((tool) => tool.name === "exec"));
   const got = await client.callTool({ name: "get_slate", arguments: { shareId: "demo" } });
   assert.equal(got.isError, false);
+});
+
+// ---- /mcp?tools= as its own address (RFC 9728 §3.3, RFC 8707) ------------------------------------
+// A client that connects to /mcp?tools=all and finds the metadata through WWW-Authenticate checks that its resource is
+// identical to the address it connected to. The 401 names /mcp?tools=all's own metadata, which names that exact address;
+// the SDK's client (checkResourceAllowed: origin and path, the query aside) accepts it and sends it verbatim as resource.
+// A token for /mcp or for any /mcp?tools= opens every one of them.
+
+const challengeOf = async (rawMcp, path) => (await rawMcp({}, path)).headers.get("www-authenticate");
+const metadataUrlOf = (header) => /resource_metadata="([^"]+)"/.exec(header)?.[1];
+
+test("/mcp?tools=all: the 401 and its metadata name that exact address; /mcp, other queries and /mcp/apps as before", async (t) => {
+  const { origin, rawMcp } = await setup(t);
+  for (const [path, metadataUrl, resource] of [
+    ["/mcp?tools=all", `${origin}/.well-known/oauth-protected-resource/mcp?tools=all`, `${origin}/mcp?tools=all`],
+    ["/mcp?tools=core", `${origin}/.well-known/oauth-protected-resource/mcp?tools=core`, `${origin}/mcp?tools=core`],
+    ["/mcp?tools=off", `${origin}/.well-known/oauth-protected-resource/mcp?tools=off`, `${origin}/mcp?tools=off`],
+    ["/mcp", `${origin}/.well-known/oauth-protected-resource/mcp`, `${origin}/mcp`],
+    ["/mcp?tools=all&x=1", `${origin}/.well-known/oauth-protected-resource/mcp`, `${origin}/mcp`],
+    ["/mcp?tools=typo", `${origin}/.well-known/oauth-protected-resource/mcp`, `${origin}/mcp`],
+    ["/mcp/apps", `${origin}/.well-known/oauth-protected-resource/mcp/apps`, `${origin}/mcp/apps`],
+    ["/mcp/apps?tools=all", `${origin}/.well-known/oauth-protected-resource/mcp/apps`, `${origin}/mcp/apps`],
+  ]) {
+    const header = await challengeOf(rawMcp, path);
+    assert.equal(metadataUrlOf(header), metadataUrl, path);
+    const response = await fetch(metadataUrl);
+    assert.equal(response.status, 200, path);
+    const metadata = await response.json();
+    assert.equal(metadata.resource, resource, path);
+    assert.deepEqual(metadata.authorization_servers, [origin]);
+    // A strict client: the metadata found through WWW-Authenticate names exactly the address it connected to,
+    // wherever the server serves that address as itself (a query it does not serve as its own is /mcp's).
+    if (resource === `${origin}${path}`) assert.equal(metadata.resource, new URL(`${origin}${path}`).href, path);
+    // The official SDK client's own check, and the resource it would send.
+    const serverUrl = new URL(`${origin}${path}`);
+    assert.equal(checkResourceAllowed({ requestedResource: resourceUrlFromServerUrl(serverUrl), configuredResource: metadata.resource }), true, path);
+    assert.equal((await selectResourceURL(serverUrl, {}, metadata)).href, new URL(metadata.resource).href, path);
+  }
+  // the bare well-known address is still /mcp's
+  assert.equal((await (await fetch(`${origin}/.well-known/oauth-protected-resource`)).json()).resource, `${origin}/mcp`);
+});
+
+test("a token for /mcp?tools=all opens /mcp and every listing; a token for /mcp opens /mcp?tools=all", async (t) => {
+  const { origin, grant, mcp, world } = await setup(t);
+  const exact = await grant({ resource: `${origin}/mcp?tools=all` });
+  assert.equal(exact.status, 200);
+  const plain = await grant({ resource: `${origin}/mcp` });
+  for (const token of [exact.tokens.access_token, plain.tokens.access_token]) {
+    const all = await mcp(token, "/mcp?tools=all");
+    assert.ok((await all.listTools()).tools.some((tool) => tool.name === "export_mermaid"));
+    const core = await mcp(token, "/mcp?tools=core");
+    assert.ok((await core.listTools()).tools.length < (await all.listTools()).tools.length);
+    const bare = await mcp(token, "/mcp");
+    assert.equal((await bare.callTool({ name: "get_slate", arguments: { shareId: "demo" } })).isError, false);
+  }
+  assert.equal(world.tokens.docs.find((doc) => doc.tokenHash === hashApiToken(exact.tokens.access_token)).resource, `${origin}/mcp`);
+});
+
+test("the MCP SDK's own OAuth client connects to /mcp?tools=all: discovers its metadata, asks for that exact resource, lists every tool", async (t) => {
+  const { origin, core, user } = await setup(t);
+  const redirect = "http://127.0.0.1:7789/callback";
+  const saved = {};
+  let authorizeUrl = null;
+  let consentAt = null;
+  const provider = {
+    get redirectUrl() { return redirect; },
+    get clientMetadata() { return { client_name: "SDK client", redirect_uris: [redirect], grant_types: ["authorization_code", "refresh_token"], response_types: ["code"], token_endpoint_auth_method: "none" }; },
+    state: () => "sdk-state",
+    clientInformation: () => saved.client,
+    saveClientInformation: (info) => { saved.client = info; },
+    tokens: () => saved.tokens,
+    saveTokens: (tokens) => { saved.tokens = tokens; },
+    redirectToAuthorization: async (url) => {
+      authorizeUrl = new URL(url);
+      const response = await fetch(url, { redirect: "manual" });
+      consentAt = new URL(response.headers.get("location"), origin);
+    },
+    saveCodeVerifier: (verifier) => { saved.verifier = verifier; },
+    codeVerifier: () => saved.verifier,
+  };
+  const serverUrl = new URL(`${origin}/mcp?tools=all`);
+  const first = new StreamableHTTPClientTransport(serverUrl, { authProvider: provider });
+  await assert.rejects(new Client({ name: "sdk", version: "1" }).connect(first), UnauthorizedError);
+  assert.equal(authorizeUrl.searchParams.get("resource"), `${origin}/mcp?tools=all`);
+  assert.equal(consentAt.pathname, "/oauth/consent");
+  const { redirectTo } = await core.decide({ requestId: consentAt.searchParams.get("request"), user: user("owner"), allow: true });
+  await first.finishAuth(new URL(redirectTo).searchParams.get("code"));
+  const client = new Client({ name: "sdk", version: "1" });
+  await client.connect(new StreamableHTTPClientTransport(serverUrl, { authProvider: provider }));
+  t.after(() => client.close());
+  assert.ok((await client.listTools()).tools.some((tool) => tool.name === "export_mermaid"));
 });

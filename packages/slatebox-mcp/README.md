@@ -62,7 +62,7 @@ Choose a local stdio server in your MCP client, set its command to the installed
 
 For a client that connects by URL, start `slatebox-mcp --http`. It listens at `http://127.0.0.1:3917/mcp` (change the port with `--port`). It listens on 127.0.0.1 only, refuses requests whose `Host` or `Origin` is not loopback, and answers only requests that send the token it was started with as `Authorization: Bearer <token>`. Without these rules, any program or web page that could reach the port could run code as you.
 
-The agent calls `describe` to learn the client, then `exec` with:
+The agent calls `describe` to learn the client (with no input, a short index of areas and their method names; `describe({ area: "slates" })` for an area's full declarations; `q` to search; `include: ["instance"]` for this server's vocabularies), then `exec` with:
 
 | Field | Meaning |
 |---|---|
@@ -144,6 +144,7 @@ slatebox exec -e 'return (await slatebox.slates.get({ shareId: "the-share-id" })
 slatebox exec script.js --preview
 slatebox exec script.js --remote
 slatebox describe
+slatebox describe --area comments
 slatebox describe --method slates.applyOperations
 ```
 

@@ -21,6 +21,7 @@ import { DEFAULT_TYPED_TOOLS, TYPED_TOOLS_MODES, clientGuide, matchSlateResource
 import { describeClient, instructionsFor, wantsInstance, listedPrompts, listedTemplates, listedTools, renderDeclarations } from '../actions/client-render.mjs'
 import { ActionError } from '../actions/errors.mjs'
 import { DESCRIBE_INCLUDES, describeInput } from '../actions/exec-schemas.mjs'
+import { listingQuery } from '../oauth/core.mjs'
 import { clientAddress } from '../actions/http.mjs'
 import { withAuditContext } from '../audit/recorder.mjs'
 import { cleanClient } from '../agent-reach/usage-core.mjs'
@@ -341,12 +342,15 @@ export function createMcpHandler({
     try {
       principal = await authenticate(req)
     } catch {}
+    // The protected resource metadata for the address this client connected to: /mcp?tools=all has its own, naming
+    // that exact address (RFC 9728 §3.3), so a client that compares the resource exactly accepts it.
+    const metadataUrl = resourceMetadata && !directory ? resourceMetadata + listingQuery(new URL(req.originalUrl || req.url, 'http://mcp.invalid').search) : resourceMetadata
     if (!principal) {
       const presented = Boolean(req.headers.authorization)
       const challenge = [
         'Bearer realm="Slatebox"',
         ...(presented ? ['error="invalid_token"', 'error_description="The token is not valid for this endpoint."'] : []),
-        ...(resourceMetadata ? [`resource_metadata="${resourceMetadata}"`] : []),
+        ...(metadataUrl ? [`resource_metadata="${metadataUrl}"`] : []),
         `scope="${advertised.join(' ')}"`,
       ].join(', ')
       return rpcError(res, 401, -32001, 'Sign in to Slatebox, or send a personal API token (Authorization: Bearer).', {
@@ -374,7 +378,7 @@ export function createMcpHandler({
         'Bearer realm="Slatebox"',
         'error="insufficient_scope"',
         `error_description="This connection lacks the ${state.missingScope} permission."`,
-        ...(resourceMetadata ? [`resource_metadata="${resourceMetadata}"`] : []),
+        ...(metadataUrl ? [`resource_metadata="${metadataUrl}"`] : []),
         `scope="${scopes.join(' ')}"`,
       ].join(', '))
       return writeHead(403, ...rest)

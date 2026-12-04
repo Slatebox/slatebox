@@ -6,7 +6,7 @@
 // metadataHandler } from @modelcontextprotocol/sdk/server/auth/handlers/*. rateLimit is passed to
 // each handler (express-rate-limit options, or false); the app keys it by the caller's address.
 import { API_TOKEN_SCOPES, hashApiToken } from '../api-token-core.mjs'
-import { DIRECTORY_SCOPES, OAUTH_PATHS, authorizationServerMetadata, protectedResourceMetadata } from './core.mjs'
+import { DIRECTORY_SCOPES, OAUTH_PATHS, authorizationServerMetadata, listingQuery, protectedResourceMetadata } from './core.mjs'
 import { DEVICE_GRANT, DEVICE_PATHS, deviceErrorBody, regionFrom } from './device.mjs'
 
 // Only the hash of a client secret is stored, so the secret a client sends is hashed before the
@@ -62,11 +62,20 @@ export function mountOAuth(app, { express, handlers, core, rateLimit, scopes = u
   const limit = rateLimit === undefined ? {} : { rateLimit }
 
   const resourceMetadata = metadataHandler(protectedResourceMetadata(urls, scopes))
+  // /mcp?tools=all's own metadata (/.well-known/oauth-protected-resource/mcp?tools=all, RFC 9728 §3.1: the query
+  // follows the inserted well-known path) names that exact address as its resource; any other query, /mcp's.
+  const listingMetadata = new Map()
+  const mcpMetadata = (req, res, next) => {
+    const query = listingQuery(new URL(req.originalUrl || req.url, urls.issuer).search)
+    if (!query || req.path !== '/') return resourceMetadata(req, res, next)
+    if (!listingMetadata.has(query)) listingMetadata.set(query, metadataHandler(protectedResourceMetadata({ ...urls, resource: urls.resource + query }, scopes)))
+    return listingMetadata.get(query)(req, res, next)
+  }
   // The directory profile's (/mcp/apps) first: the /mcp one is a prefix of its address.
   // It lists only the scopes its tools can need (DIRECTORY_SCOPES), of those this server offers.
   const directoryScopes = DIRECTORY_SCOPES.filter((scope) => (scopes || API_TOKEN_SCOPES).includes(scope))
   app.use(OAUTH_PATHS.directoryResourceMetadata, metadataHandler(protectedResourceMetadata({ ...urls, resource: urls.directoryResource }, directoryScopes)))
-  app.use(OAUTH_PATHS.resourceMetadata, resourceMetadata)
+  app.use(OAUTH_PATHS.resourceMetadata, mcpMetadata)
   app.use('/.well-known/oauth-protected-resource', (req, res, next) => (req.path === '/' ? resourceMetadata(req, res, next) : notFound(req, res)))
   app.use('/.well-known/oauth-authorization-server', (req, res, next) =>
     req.path === '/' ? next() : notFound(req, res)

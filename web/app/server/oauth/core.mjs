@@ -125,7 +125,13 @@ export function allowedRedirect(value) {
 
 // /mcp?tools=all (server/mcp/endpoint.mjs) picks which tools /mcp lists, not another resource: a client that names
 // the address it was given, with that option, asks for /mcp. Only that option, only alone, is set aside.
-const withoutListing = (value) => `${value}`.replace(/\?tools=(?:core|all|off)$/i, '')
+const LISTING = /\?tools=(?:core|all|off)$/i
+const withoutListing = (value) => `${value}`.replace(LISTING, '')
+// The listing option of an address's query ("?tools=all"), as the client wrote it, or '' for any other query. The
+// endpoint's 401 and its protected resource metadata name the exact address a client connected to (RFC 9728 §3.3: a
+// client that found the metadata through WWW-Authenticate checks that its resource is identical to that address),
+// while a token for /mcp, or for any of these, opens all of them (sameResource).
+export const listingQuery = (search) => (typeof search === 'string' && new RegExp(`^${LISTING.source}`, 'i').test(search) ? search : '')
 const sameResource = (a, b) => withoutListing(a).replace(/\/+$/, '') === withoutListing(b).replace(/\/+$/, '')
 
 // An error the consent page shows (code, message).

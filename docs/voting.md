@@ -87,7 +87,7 @@ The same actions on every surface (the action registry; REST, MCP and `slatebox 
   answers that task with `asked: false`; `again: true` asks for another (and spends agent requests
   again).
 - In a script: `await slatebox.votes.cast({ shareId, noteId })`. The methods are in `describe`
-  (`slatebox describe votes`); they are typed MCP tools and not lines of the exec tool's description.
+  (`slatebox describe --area votes`); they are typed MCP tools and not lines of the exec tool's description.
 
 Example (one dot, then the view):
 

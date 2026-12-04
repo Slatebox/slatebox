@@ -13,6 +13,10 @@ release's highlights.
 
 ## [Unreleased]
 
+### Highlights
+
+- **A short `describe`.** With no input, `describe` now answers with an index: every area (slates, comments, projects, courses and so on) with a one-line purpose and its method names and titles, the rules, the limits and the example scripts, about 18,500 characters (about 4,600 tokens) instead of about 37,700. `describe({ area: "slates" })` gives an area's methods with their full declarations, types and error codes; `q` (or `query`) finds methods by words, and `methods` names them, as before. Every detailed answer stays within 40,000 characters and names the methods that did not fit in `more`. The server's instance descriptor (canvas and board vocabularies) comes only with `include: ["instance"]` or `area: "instance"`. `slatebox describe --area AREA` does the same in the terminal.
+
 ## [0.18.0] - 2026-12-04
 
 ### Highlights
