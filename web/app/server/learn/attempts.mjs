@@ -127,7 +127,8 @@ export function createLearnAttempts({ collection, now = () => Date.now(), rate =
      * numbered after the last of both. -> how many came over.
      */
     async claimGuest(guestId, userId) {
-      if (!guestId || !userId || guestId === userId) return 0
+      // the same id (signed up in place) only marks the attempts the member's
+      if (!guestId || !userId) return 0
       const result = await collection.updateMany({ guestId }, { $set: { guestId: null, userId, learner: 'user:' + userId } })
       return result?.modifiedCount ?? 0
     },

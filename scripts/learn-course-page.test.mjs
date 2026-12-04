@@ -204,7 +204,7 @@ test('each path node is a link into the player at that step, named for screen re
 
 // ---- buttons ------------------------------------------------------------------------------------------------------
 
-test('Start course enrolls (the player), never copies; Resume and Review once enrolled; Copy is for a signed-in person on a computer', () => {
+test('Start course enrolls (the player), never copies; Continue where you left off and Review once enrolled; Copy is for a signed-in person on a computer', () => {
   assert.equal(coursePlayerPath(ITEM), '/library/ai-2010-2026/play')
   assert.equal(coursePlayerPath(ITEM, 'alexnet'), '/library/ai-2010-2026/play?step=alexnet')
   assert.equal(coursePlayerPath({ id: 'u-1' }), '/library/u-1/play')
@@ -214,7 +214,12 @@ test('Start course enrolls (the player), never copies; Resume and Review once en
   assert.equal(courseActions({ signedIn: true, phone: true }).copy, false, 'copying is editing: it waits for a computer')
   assert.equal(courseActions({ signedIn: true, phone: true }).primary.label, 'Start course', 'a phone takes the course')
   const progress = { complete: false, resumeStepId: 'alexnet' }
-  assert.deepEqual(courseActions({ progress, place: { stepId: 'alexnet', text: 'Step 7 of 24' } }).primary, { label: 'Resume · Step 7 of 24', stepId: null }, 'the player picks up from the enrollment')
+  assert.deepEqual(courseActions({ progress, place: { stepId: 'alexnet', text: 'Step 7 of 24' } }).primary, { label: 'Continue where you left off', stepId: null, place: 'Step 7 of 24' }, 'the player picks up from the enrollment')
+  assert.deepEqual(courseActions({ progress }).primary, { label: 'Continue where you left off', stepId: null })
+  // a course slate's place, as the server names it: the era and the stop
+  const slated = enrollmentProgress(aiContent.course, { at: 'ch-era-1~frame', atStep: 'x-deepmind', place: { text: 'Deep learning takes off · The era opens', era: { title: 'Deep learning takes off' } }, facts: {} }, aiScript)
+  assert.equal(slated.resumeStepId, 'deepmind')
+  assert.equal(resumePlace(aiContent, slated, aiScript).text, 'Deep learning takes off · The era opens')
   assert.equal(courseActions({ progress: { complete: true } }).primary.label, 'Review the course')
   assert.equal(COURSE_COPY.label, 'Copy this course to edit it')
   assert.match(COURSE_COPY.caption, /CC BY 4\.0/)

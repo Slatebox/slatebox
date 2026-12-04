@@ -81,11 +81,17 @@ export function createLearnProgress({ collection, now = () => Date.now(), rate =
 
     /**
      * A guest signs up: their progress becomes their account's. Where the account already has progress in the same
-     * course, the two are merged step by step (the first time seen, anything done, the best scores).
+     * course, the two are merged step by step (the first time seen, anything done, the best scores), the first
+     * completion stands and a certificate either earned is kept.
      * → how many courses came over.
      */
     async claimGuest(guestId, userId) {
-      if (!guestId || !userId || guestId === userId) return 0
+      if (!guestId || !userId) return 0
+      if (guestId === userId) {
+        // signed up in place (the same id): the progress is already under it; it is only marked the member's
+        const result = await collection.updateMany({ guestId }, { $set: { guestId: null, userId, learner: 'user:' + userId } })
+        return result?.modifiedCount ?? 0
+      }
       const docs = await collection.find({ guestId }).toArray()
       let moved = 0
       for (const doc of docs) {
@@ -98,7 +104,8 @@ export function createLearnProgress({ collection, now = () => Date.now(), rate =
             courseVersion: Math.max(mine.courseVersion || 0, doc.courseVersion || 0),
             startedAt: earliest(mine.startedAt, doc.startedAt),
             completedAt: earliest(mine.completedAt, doc.completedAt),
-            credentialId: mine.credentialId ?? null,
+            // a certificate either of them earned is kept
+            credentialId: mine.credentialId ?? doc.credentialId ?? null,
           }
         }, { limit: false })
         await collection.deleteOne({ _id: doc._id })

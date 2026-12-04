@@ -126,7 +126,7 @@ const easeOut = (t) => 1 - Math.pow(1 - t, 3)
 /**
  * Mount the deck in `host` and play it. `Slatebox` is the engine's v1 facade (slateboxjs), so the
  * presenter uses the app's engine build. `deck` is a version 5 deck (presentationBake). →
- * controller { goTo(index, { instant }), index(), resize(), setInset(px), destroy(), slate }.
+ * controller { goTo(index, { instant }), index(), resize(), setInset(px), view(), look(box), destroy(), slate }.
  * `onStep({ index, step, flying })` reports moves.
  *
  * `mode: 'learn'` plays a course slate for a learner (see the top of this file and learnMode.mjs). `learn` then holds:
@@ -287,10 +287,13 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
     credit.textContent = names.length ? `Pictures: ${names.join(', ')}` : ''
   }
 
+  // Where the camera rests on the current step once it lands (rest(), view()); null while flying.
+  let rested = null
   async function goTo(index, { instant = false } = {}) {
     if (!deck.steps[index]) return
     const from = current
     current = index
+    rested = null // in flight: no view to keep until the camera lands (view() answers null)
     const step = deck.steps[index]
     if (learner) learner.leaving(index)
     const target = learner ? learner.targetFor(index) : targetFor(index)
@@ -301,10 +304,10 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
       paint(index)
       if (!instant && calm && from >= 0) root.animate?.([{ opacity: 0.15 }, { opacity: 1 }], { duration: 260, easing: 'ease-out' })
       await camera.flyTo(target, { arc: 'cut', reduced: calm })
-      if (learner) {
-        if (current !== index) return
-        learner.landed(index)
-      } else speak(index)
+      if (learner && current !== index) return
+      rest()
+      if (learner) learner.landed(index)
+      else speak(index)
       onStep?.({ index, step, flying: false })
       return
     }
@@ -329,6 +332,7 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
       throw error
     }
     if (current !== index) return
+    rest()
     reveal(index, own)
     if (learner) learner.landed(index)
     else speak(index)
@@ -338,7 +342,36 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
   function resize() {
     layoutHost()
     camera.configure({ hostSide: side })
-    if (current >= 0 && !learner?.paused()) camera.flyTo(learner ? learner.targetFor(current) : targetFor(current), { arc: 'cut' })
+    if (current >= 0 && !learner?.paused()) Promise.resolve(camera.flyTo(learner ? learner.targetFor(current) : targetFor(current), { arc: 'cut' })).then(rest, () => {})
+  }
+
+  // Where the camera rests on the current step (its viewbox once it lands), so view() can tell a learner who looked
+  // around (learn mode's explore) from one who stayed.
+  function rest() {
+    try { rested = slate.canvas?.viewbox?.() || null } catch { rested = null }
+  }
+  /**
+   * The box of the slate on screen, in slate units, when the camera is away from where the step framed it (the learner
+   * panned or zoomed to explore), else null. What a course saves to resume there (course-resume.mjs cam.viewbox).
+   */
+  function view() {
+    if (current < 0) return null
+    let vb = null
+    try { vb = slate.canvas?.viewbox?.() } catch { return null }
+    // still flying to the step (Close mid-flight): the step's own framing is the place, not a frame of the flight
+    if (!vb?.width || !side || !rested?.width) return null
+    const tol = Math.abs(rested.width) * 0.01
+    if (Math.abs(vb.x - rested.x) <= tol && Math.abs(vb.y - rested.y) <= tol && Math.abs(vb.width - rested.width) <= tol) return null
+    const { w, h } = size()
+    const k = vb.width / side
+    const cx = vb.x + vb.width / 2
+    const cy = vb.y + vb.height / 2
+    return { x: cx - (w * k) / 2, y: cy - (h * k) / 2, width: w * k, height: h * k }
+  }
+  /** Show `box` (a saved view) at once: a resume puts the camera back where the learner left it, on any screen. */
+  async function look(box) {
+    if (!box || !(box.width > 0) || !(box.height > 0)) return
+    await camera.flyTo({ bbox: { x: box.x, y: box.y, width: box.width, height: box.height }, fill: 1, roll: 0 }, { arc: 'cut' })
   }
 
   function destroy() {
@@ -354,7 +387,7 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
     if (next === inset) return
     inset = next
     root.style.setProperty('--sbp-inset', `${inset}px`)
-    if (current >= 0 && !learner?.paused()) camera.flyTo(learner ? learner.targetFor(current) : targetFor(current), { arc: 'cut' })
+    if (current >= 0 && !learner?.paused()) Promise.resolve(camera.flyTo(learner ? learner.targetFor(current) : targetFor(current), { arc: 'cut' })).then(rest, () => {})
   }
 
   // Learn mode: the learner's controls, the boards that take answers, gates and exploring (none of it in present mode).
@@ -364,11 +397,11 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
       const next = Math.max(0, Math.round(Number(px) || 0))
       if (next === top) return
       top = next
-      if (current >= 0 && !learner.paused()) camera.flyTo(learner.targetFor(current), { arc: 'cut' })
+      if (current >= 0 && !learner.paused()) Promise.resolve(camera.flyTo(learner.targetFor(current), { arc: 'cut' })).then(rest, () => {})
     },
   }) : null
 
-  const controller = { goTo, index: () => current, resize, setInset, destroy, slate, reduced: calm }
+  const controller = { goTo, index: () => current, resize, setInset, view, look, destroy, slate, reduced: calm }
   return learner ? { ...controller, ...learner.api, mode: 'learn' } : controller
 }
 

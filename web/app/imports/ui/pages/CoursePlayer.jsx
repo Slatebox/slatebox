@@ -40,7 +40,8 @@ export default function CoursePlayer() {
       setState(taken)
       setContent(lib.version?.content || null)
       const asked = new URLSearchParams(location.search).get('step')
-      setIndex(resumeIndex(taken.script, asked || taken.enrollment.at))
+      // a course slate's stop (an era frame, the overview) resumes here at the script step it stands for
+      setIndex(resumeIndex(taken.script, asked || taken.enrollment.atStep || taken.enrollment.at))
       document.title = `${taken.item.title} · Slatebox Learn`
     }, (err) => {
       if (!gone) setFailure(err?.error === 'not_found' ? 'This course isn’t in the library. It may have been taken down.' : (err?.reason || 'This course could not be opened. Try again in a moment.'))

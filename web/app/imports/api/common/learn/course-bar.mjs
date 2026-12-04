@@ -6,8 +6,10 @@
 //              the era and stop drawn in the era's accent
 //   segments   one per tour stop, colored by its era: done (visited), current or upcoming; only stops the learner
 //              has reached, and none past an unmet gate, can be clicked
-//   save       what close (and every settled move) tells learn.courseStep: the stop, and the script step it stands for
+//   save       what close (and every settled move) tells learn.courseStep: the stop, the script step it stands for,
+//              and the camera when the learner left while exploring (course-resume.mjs)
 import { DEFAULT_TYPE, ERA_PALETTES } from './course-script.mjs'
+import { cleanCam, nearestStop } from './course-resume.mjs'
 
 /** What a stop is called on the bar (its aria label and the place line). */
 export const STOP_WORDS = Object.freeze({
@@ -93,28 +95,35 @@ export function visit(state, index, tour) {
   return { index, reached: Math.max(state.reached, index), visited }
 }
 
-/** Where a learner starts: the saved stop (or its nearest earlier stop), what they reached, what they have seen. */
-export function startState(tour, { at = null, seen = [] } = {}) {
+/**
+ * Where a learner starts: the saved stop (or its nearest earlier stop), what they reached, what they have seen, and the
+ * camera they left at (only on the very stop it was saved on, and on that stop's slate: a fallback stop is shown as the
+ * stop frames it).
+ */
+export function startState(tour, { at = null, atStep = null, seen = [], cam = null } = {}) {
   const steps = tour?.steps || []
   const ids = steps.map((s) => s.id)
   let index = at ? ids.indexOf(at) : -1
-  if (index < 0 && at) index = nearestEarlier(tour, at)
+  const exact = index >= 0
+  if (index < 0 && (at || atStep)) index = nearestEarlier(tour, at, atStep)
   index = Math.max(0, index)
   const seenSet = new Set(seen || [])
   let reached = index
   steps.forEach((s, i) => { if (seenSet.has(s.id)) reached = Math.max(reached, i) })
-  return { index, reached, visited: ids.filter((id) => seenSet.has(id)) }
+  const kept = exact ? cleanCam(cam) : null
+  const onSlate = Boolean(kept) && (!kept.slateKey || !steps[index]?.slate || kept.slateKey === steps[index].slate)
+  return { index, reached, visited: ids.filter((id) => seenSet.has(id)), cam: onSlate ? kept : null }
 }
 
 /**
- * A saved stop missing from this version of the tour: a compiler stop ('<step>~frame', '<step>~door') falls back to
- * the script step it was made for; anything else to the start (A7 widens this to the nearest earlier stop).
+ * A saved stop missing from this version of the tour: its nearest earlier stop still there. A compiler stop
+ * ('<step>~frame', '<step>~door') falls back to the script step it was made for, then to the script step it was saved
+ * with (`atStep`); else the start.
  */
-export function nearestEarlier(tour, at) {
-  const steps = tour?.steps || []
-  const base = String(at || '').split('~')[0]
-  const exact = steps.findIndex((s) => s.id === base)
-  return exact >= 0 ? exact : 0
+export function nearestEarlier(tour, at, atStep = null) {
+  const ids = (tour?.steps || []).map((s) => s.id)
+  const near = nearestStop(ids, at, { atStep })
+  return near ? ids.indexOf(near) : 0
 }
 
 /**
@@ -141,27 +150,32 @@ export function barFaces(type = DEFAULT_TYPE) {
 }
 
 /**
- * The saver a page hands the bar: every settled stop opens its script step on learn.courseStep (the server times it
- * and keeps it as the place to resume), close leaves it (the clock stops; the place stays). `call` is
- * learnApi.player.step. A stop that stands for the step already open is not sent twice.
+ * The saver a page hands the bar: every settled stop is sent to learn.courseStep with the stop itself (stopId: where the
+ * learner resumes, on any device) and the script step it stands for (stepId: the server times it; the overview, before
+ * any step, sends its own stop); an explore pause sends the camera too (cam: { slateKey, viewbox }); close leaves (the
+ * clock stops; the place and the camera stay). `call` is learnApi.player.step. The same stop with the same camera is
+ * not sent twice in a row.
  */
 export function courseSaver({ call, itemId, tour, stepIds }) {
   const known = new Set(stepIds || [])
-  let open = null
-  return async function save(index, { leave = false } = {}) {
-    const { stepId } = savePoint(tour, index, known)
+  let sent = null
+  return async function save(index, { leave = false, cam = null } = {}) {
+    const { stopId, stepId } = savePoint(tour, index, known)
+    if (!stopId) return null
+    const kept = cleanCam(cam)
+    const withCam = kept ? { cam: { ...kept, slateKey: kept.slateKey ?? tour?.steps?.[index]?.slate ?? null } } : {}
+    const input = { itemId, stepId: stepId || stopId, stopId, ...withCam }
     if (leave) {
-      // closing on a stop before any step (the overview) still stops the clock on the step left open
-      const left = stepId || open
-      open = null
-      return left ? call({ itemId, stepId: left, event: 'leave' }) : null
+      sent = null
+      return call({ ...input, event: 'leave' })
     }
-    if (!stepId || open === stepId) return null
-    open = stepId
+    const key = stopId + (kept ? JSON.stringify(kept.viewbox) : '')
+    if (sent === key) return null
+    sent = key
     try {
-      return await call({ itemId, stepId, event: 'open' })
+      return await call({ ...input, event: 'open' })
     } catch (error) {
-      if (open === stepId) open = null // not kept: the next settled stop on this step sends it again
+      if (sent === key) sent = null // not kept: the next settled move here sends it again
       throw error
     }
   }

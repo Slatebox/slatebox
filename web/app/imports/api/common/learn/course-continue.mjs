@@ -1,0 +1,28 @@
+// "Continue where you left off" (Slatebox Learn): the entries the course page, Library and My slates show for the
+// library courses a learner has started and not finished, read from learn.myEnrollments (enrollments.mjs mine: each
+// course's place as course-resume.mjs continuePlace names it: the era and the stop). Pure, for the browser and node.
+// An entry opens the player with no step: the player picks up from the enrollment itself (its stop and its camera), on
+// any device, as a guest or a member.
+
+/**
+ * The entries to show, newest first: unfinished courses with a place (a course never opened has nowhere to continue
+ * from, a finished one is reviewed from its page). `itemId` keeps only that course (its own page); `limit` caps them.
+ * → [{ itemId, slug, title, percent, line, era, span, stop, palette, step, along, to }]
+ */
+export function continueEntries(courses = [], { itemId = null, limit = 3 } = {}) {
+  return (Array.isArray(courses) ? courses : [])
+    .filter((c) => c && !c.complete && c.at && c.place?.text && (!itemId || c.itemId === itemId || c.slug === itemId))
+    .sort((a, b) => new Date(b.updatedAt || 0) - new Date(a.updatedAt || 0))
+    .slice(0, Math.max(0, limit))
+    .map((c) => ({
+      itemId: c.itemId, slug: c.slug || c.itemId, title: c.title || 'Course', percent: Math.max(0, Math.min(100, Math.round(Number(c.percent) || 0))),
+      line: c.place.text, era: c.place.era?.title || '', span: c.place.era?.span || '', stop: c.place.stop || '', palette: c.place.palette || null,
+      // where they are along the course: "Step 31 of 70", and how far that is (the card's track)
+      step: Number.isInteger(c.place.index) && c.place.of ? `Step ${c.place.index + 1} of ${c.place.of}` : '',
+      along: Number.isInteger(c.place.index) && c.place.of ? Math.round(((c.place.index + 1) / c.place.of) * 100) : 0,
+      to: `/library/${encodeURIComponent(c.slug || c.itemId)}/play`,
+    }))
+}
+
+/** What a screen reader hears for an entry (the card is one link). */
+export const continueLabel = (entry) => `Continue where you left off in ${entry.title}: ${entry.line}${entry.step ? `, ${entry.step.toLowerCase()}` : ''}, ${entry.percent}% done`

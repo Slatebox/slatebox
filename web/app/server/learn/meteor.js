@@ -220,15 +220,18 @@ export const learn = {
   assignments,
   report: createLearnReport({ projectsCore: projects, progress, assignments, certificates }),
   /**
-   * A guest signs up (server/methods/guest-handover.js): their attempts and their progress become the account's, and
-   * the courses they completed as the guest earn their certificates.
+   * A guest signs in (server/methods/guest-handover.js) or signs up in place (users.identify, the same id): their
+   * attempts, their progress, and their library course enrollments, answers and place become the account's (merged
+   * where the account already takes the course: enrollments.mjs claimGuest), and the courses complete now earn their
+   * certificates, project courses and library courses alike.
    */
   async claimGuest(guestId, userId) {
     const moved = await attempts.claimGuest(guestId, userId)
-    await learn.enrollments.claimGuest(guestId, userId)
     const total = moved + (await progress.claimGuest(guestId, userId))
+    const enrolled = await learn.enrollments.claimGuest(guestId, userId)
     if (total) await learn.courses.certifyPending(userId)
-    return total
+    if (total || enrolled) await learn.enrollments.awardClaimed(userId)
+    return total + enrolled
   },
 }
 

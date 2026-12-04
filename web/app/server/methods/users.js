@@ -7,6 +7,7 @@ import { Random } from 'meteor/random'
 import { JoinedSlates } from './joined-slates'
 import { deliverTeamInvitations } from './team-invitations.mjs'
 import { forgetGrowthOf, growthStep } from '../growth/meteor'
+import { adoptGuestLearning } from '../learn/adopt-guest'
 import { stepSource } from '../../imports/api/common/growth.mjs'
 import { Meteor } from 'meteor/meteor'
 import { Email } from 'meteor/email'
@@ -193,6 +194,8 @@ method[CONSTANTS.methods.users.identify] = async (opts) => {
     )
     // A guest just became a member: the funnel's signup step (counted once per account).
     if (user.isAnonymous) growthStep(user._id, 'signup')
+    // and what they did in courses as the guest is the member's now (same id)
+    if (user.isAnonymous) adoptGuestLearning(user._id)
     return sendVerification(user._id)
   }
   return false

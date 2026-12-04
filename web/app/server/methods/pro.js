@@ -22,6 +22,7 @@ import { handleBusiness, membersChanged, setProSync } from './business'
 import { requireCloudLicense } from '../cloud-lock-meteor'
 import { classroomRefusal } from '../../imports/api/common/classroom.mjs'
 import { growthPay, growthStep } from '../growth/meteor'
+import { adoptGuestLearning } from '../learn/adopt-guest'
 import { businessCovers, nudgeArms, nudgeDue } from '../pro-nudge.mjs'
 import { emailLogoUrl } from '../email/setup'
 import { firstNameOf, proMergeLink as proMergeLinkEmail } from '../email/templates.mjs'
@@ -89,6 +90,7 @@ export const claimStore = {
       if (result.modifiedCount !== 1) return 'skipped'
       // A guest who paid just became a member: the funnel's signup step (counted once per account).
       growthStep(userId, 'signup')
+      adoptGuestLearning(userId)
       return 'attached'
     } catch (error) {
       // the unique index on emails.address: someone took the address a moment ago

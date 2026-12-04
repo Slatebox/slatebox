@@ -32,12 +32,13 @@ export default function MyLearning({ grid }) {
       <Typography id="my-learning" component="h2" variant="h6" sx={{ mb: 1 }}>My learning</Typography>
       <Box sx={grid}>
         {taking.map((c) => (
-          <Box key={c.itemId} component={Link} to={`/library/${c.slug}/play${c.at ? `?step=${encodeURIComponent(c.at)}` : ''}`} data-learning-enrollment={c.slug}
+          // no step in the address: the player picks up from the enrollment itself (its stop and camera)
+          <Box key={c.itemId} component={Link} to={`/library/${c.slug}/play`} data-learning-enrollment={c.slug}
             sx={{ display: 'grid', gap: 0.75, p: 2, border: 1, borderColor: 'divider', borderRadius: 2, color: 'text.primary', textDecoration: 'none',
               '&:hover': { borderColor: 'primary.main' }, '&:focus-visible': { outline: '3px solid', outlineColor: 'primary.main' } }}>
             <Typography fontWeight={700} noWrap>{c.title}</Typography>
             <LinearProgress variant="determinate" value={c.percent} aria-label={`${c.percent}% done`} sx={{ height: 6, borderRadius: 3 }} />
-            <Typography variant="caption" color="text.secondary">{c.complete ? 'Finished · review your answers' : `${c.done} of ${c.required} steps done · Continue`}</Typography>
+            <Typography variant="caption" color="text.secondary">{c.complete ? 'Finished · review your answers' : [`${c.done} of ${c.required} steps done`, c.place?.text, 'Continue'].filter(Boolean).join(' · ')}</Typography>
           </Box>
         ))}
         {courses.map((c) => (

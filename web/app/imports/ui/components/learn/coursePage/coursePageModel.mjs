@@ -121,8 +121,14 @@ export function enrollmentProgress(course, enrollment, script = null) {
   const progress = own?.steps
     ? { ...own, steps: Array.isArray(own.steps) ? Object.fromEntries(own.steps.map((s) => [s.stepId, s])) : own.steps }
     : deriveProgress(progressCourse(course), enrollment.facts || {})
-  const atStep = enrollment.at ? (script?.steps || []).find((s) => s.id === enrollment.at) : null
-  return { ...progress, at: atStep ? atStep.id : null, resumeStepId: atStep?.pathStepId || enrollment.resumeStepId || progress.next || null }
+  // a course slate's stop (an era frame, the overview) stands for the script step before it (atStep)
+  const atId = enrollment.atStep || enrollment.at
+  const atStep = atId ? (script?.steps || []).find((s) => s.id === atId) : null
+  return {
+    ...progress, at: atStep ? atStep.id : null, resumeStepId: atStep?.pathStepId || enrollment.resumeStepId || progress.next || null,
+    // where the learner left off, as the server names it (course-resume.mjs continuePlace: the era and the stop)
+    place: enrollment.place || null,
+  }
 }
 
 /**
@@ -165,6 +171,7 @@ export function pathTrack({ content = null, script = null, progress = null } = {
  */
 export function resumePlace(content, progress, script = null) {
   if (!progress) return null
+  if (progress.place?.text) return { stepId: progress.resumeStepId || null, text: progress.place.text, era: progress.place.era || null }
   if (script && progress.at) return { stepId: progress.resumeStepId, text: stepPlaceText(resumeIndex(script, progress.at), script.steps.length) }
   const order = (content?.course?.path || []).map((s) => s.stepId)
   const at = progress.resumeStepId ? order.indexOf(progress.resumeStepId) : -1
@@ -174,16 +181,17 @@ export function resumePlace(content, progress, script = null) {
 // ---- Buttons ------------------------------------------------------------------------------------------------------
 
 /**
- * What the page offers. `primary` is always there (a guest and a phone can take a course): Start course, Resume
- * ("Resume · Step 7 of 48"), or Review once complete. `copy` (Copy this course to edit it) is for a signed-in person on a
- * computer: copying makes a project they edit, which a guest account cannot keep and a phone cannot edit.
+ * What the page offers. `primary` is always there (a guest and a phone can take a course): Start course, Continue where
+ * you left off (the place is the caption: "You are at Deep learning takes off · AlexNet."), or Review once complete.
+ * `copy` (Copy this course to edit it) is for a signed-in person on a computer: copying makes a project they edit,
+ * which a guest account cannot keep and a phone cannot edit.
  * → { primary: { label, stepId }, copy: boolean }
  */
 export function courseActions({ progress = null, place = null, signedIn = false, guest = false, phone = false } = {}) {
-  // Resume opens the player with no step: the player picks up from the enrollment itself.
+  // Continue opens the player with no step: the player picks up from the enrollment itself (its stop and camera).
   let primary = { label: 'Start course', stepId: null }
   if (progress?.complete) primary = { label: 'Review the course', stepId: null }
-  else if (progress) primary = { label: place ? `Resume · ${place.text}` : 'Resume', stepId: null }
+  else if (progress) primary = { label: 'Continue where you left off', stepId: null, ...(place?.text && { place: place.text }) }
   return { primary, copy: Boolean(signedIn && !guest && !phone) }
 }
 

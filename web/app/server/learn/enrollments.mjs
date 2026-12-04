@@ -4,8 +4,11 @@
 // Start course ENROLLS, it never copies: the learner gets an enrollment (learnEnrollments) tied to the course's
 // published library version, and plays that version's script read-only. Nothing of theirs is written to a slate.
 // What they did lives in their own records:
-//   learnEnrollments  one per learner per course (_id 'lib:<itemId>:<learner id>'): the version they take, the step
-//                     they are on (resume), time on each step (the server's clock), the steps seen
+//   learnEnrollments  one per learner per course (_id 'lib:<itemId>:<learner id>'): the version they take, where they
+//                     are (at: the stop of the course slate's tour, or the script step; atStep: the script step it
+//                     stands for; cam: the camera when they left while exploring, { slateKey, viewbox }), time on
+//                     each step (the server's clock), the stops seen. Stop and resume on any device, guest or member
+//                     (course-resume.mjs); a guest who signs in brings it all (claimGuest merges by its rules)
 //   learnProgress     the same facts deriveProgress reads for a project course, kept under 'lib:<itemId>' (an exhibit
 //                     open READ_DWELL_SECONDS reads its lesson, the last overview chapter is the deck's last slide)
 //   learnAttempts     an era check's attempts, graded on the server against the course pack's keys (slate id
@@ -25,6 +28,7 @@ import { learnerOf } from './attempts.mjs'
 import { mergeFacts } from './progress.mjs'
 import { progressView } from './courses.mjs'
 import { componentsOf, gradeComponent, isComponentId, legacyAnswer, maySeeTally, readComponentAnswer, releaseFor, tallyOf } from './component-answers.mjs'
+import { cleanCam, continuePlace, mergeEnrollment, nearestStop, pickAnswer, stepOfStop, stopOrder } from '../../imports/api/common/learn/course-resume.mjs'
 
 const DWELL_MS = (READ_DWELL_SECONDS - 2) * 1000
 // Time on one step counts up to this much (a tab left open overnight is not an hour of reading).
@@ -116,6 +120,22 @@ export function createEnrollments({
     if (!component) throw fail(404, 'not_found', 'That component is not in this course.')
     return component
   }
+  // The stops a version plays, in order (a course IS a slate): its course slate's tour (the root slate's presentation,
+  // course-publish.mjs), else the tour the server compiles for a seeded version (compiledFallback), else null (a course
+  // played as its script). Kept per version: a version never changes.
+  const tourCache = new Map()
+  async function tourFor(item, version) {
+    const key = `${item._id}:${version.n}`
+    if (tourCache.has(key)) return tourCache.get(key)
+    let tour = null
+    if (version.compiled?.presentationId && presentations) tour = (await presentations.findOne({ _id: version.compiled.presentationId }, { projection: { deck: 1 } }))?.deck || null
+    if (!tour?.steps?.length && compiledFallback) tour = (await compiledFallback(item, version))?.content?.tour || null
+    if (tourCache.size > 200) tourCache.clear()
+    tourCache.set(key, tour?.steps?.length ? tour : null)
+    return tourCache.get(key)
+  }
+  const orderOf = async (item, version) => stopOrder({ tour: await tourFor(item, version), script: versionScript(version) })
+
   const isHost = async (principal, item) => Boolean(principal?.userId && principal.kind !== 'guest' && ((item.authorId && item.authorId === principal.userId) || (await isReviewer(principal.userId))))
 
   async function write(doc, fields) {
@@ -273,6 +293,7 @@ export function createEnrollments({
     const version = await versionOf(item, enrollment.version)
     const course = libraryCourse(item, version)
     const script = versionScript(version)
+    const tour = await tourFor(item, version)
     const doc = await progress.get(courseKey(item._id), learner)
     const mine = await responses.find({ enrollmentId: enrollment._id }).toArray()
     const answers = {}
@@ -297,8 +318,10 @@ export function createEnrollments({
       item: { id: item._id, slug: item.slug || item._id, title: item.title, license: item.license || '' },
       enrollment: {
         id: enrollment._id, version: enrollment.version, latestVersion: item.publishedVersion, at: enrollment.at || null,
+        atStep: enrollment.atStep ?? (script.steps.some((s) => s.id === enrollment.at) ? enrollment.at : null), cam: cleanCam(enrollment.cam),
+        place: continuePlace({ tour, script, eras: script.eras, at: enrollment.at }),
         startedAt: iso(enrollment.startedAt), completedAt: iso(doc?.completedAt), migratedFrom: enrollment.migratedFrom || [],
-        seen: enrollment.seen || [], playUrl: playUrl(item, enrollment.at),
+        seen: enrollment.seen || [], playUrl: playUrl(item, enrollment.atStep ?? enrollment.at),
       },
       course: { title: course.title, minutes: course.minutes || 0, badge: course.badge || null, passMark: course.completion.passMark, path: course.path.map(({ slateId: _s, ...step }) => step) },
       script,
@@ -352,8 +375,15 @@ export function createEnrollments({
         const from = await migrate(item, version, learner)
         if (from.length) doc = (await write(doc, { migratedFrom: from })) || (await enrollments.findOne({ _id }))
       } else if (latest && doc.version !== item.publishedVersion) {
-        await versionOf(item, item.publishedVersion)
-        doc = await change(_id, () => ({ version: item.publishedVersion }))
+        // the place comes along: the same stop in the new version, else its nearest earlier stop still there
+        const next = await versionOf(item, item.publishedVersion)
+        const from = await orderOf(item, await versionOf(item, doc.version)).catch(() => null)
+        const order = await orderOf(item, next)
+        const known = new Set(versionScript(next).steps.map((s) => s.id))
+        doc = await change(_id, (mine) => {
+          const at = nearestStop(order, mine.at, { from, atStep: mine.atStep })
+          return { version: next.n, at, atStep: at ? stepOfStop(order, known, at) : null, cam: null, open: null }
+        })
       }
       return stateOf(item, doc, learner)
     },
@@ -366,17 +396,29 @@ export function createEnrollments({
     },
 
     /**
-     * learn.courseStep: the learner opened a step (event open) or left it (leave). The server's clock times the step;
-     * an exhibit open long enough reads its lesson; the last chapter of an overview reaches its last slide.
+     * learn.courseStep: the learner opened a step or stop (event open) or left it (leave), for a guest as for a member.
+     * `stopId` is where they are (a stop of the course slate's tour, or a script step; defaults to stepId), kept as the
+     * place to resume on any device; `cam` ({ slateKey, viewbox }) is the camera when they left while exploring, null
+     * or absent for the stop's own framing. The server's clock times the script step the stop stands for; an exhibit
+     * open long enough reads its lesson; the last chapter of an overview reaches its last slide.
      */
-    async step(principal, { itemId, stepId, event = 'open' }) {
+    async step(principal, { itemId, stepId, stopId, cam, event = 'open' }) {
       const { learner, item, doc } = await enrollmentFor(principal, itemId)
       if (!doc) throw fail(404, 'not_enrolled', 'Start the course first.')
       take(doc._id)
       const version = await versionOf(item, doc.version)
       const script = versionScript(version)
-      const step = script.steps.find((s) => s.id === stepId)
-      if (!step) throw fail(404, 'not_found', 'That step is not in this course.')
+      const order = await orderOf(item, version)
+      const scriptIds = new Set(script.steps.map((s) => s.id))
+      const stop = stopId ?? stepId
+      const known = (id) => typeof id === 'string' && (scriptIds.has(id) || order.includes(id))
+      if (!known(stepId) || !known(stop)) throw fail(404, 'not_found', 'That step is not in this course.')
+      const camera = cleanCam(cam)
+      if (cam != null && !camera) throw fail(400, 'invalid_request', 'A camera is { slateKey, viewbox: { x, y, width, height } } with a width and height above 0.')
+      // the script step the move stands for: timed, counted toward progress (none before the first step: the overview)
+      const timed = stepOfStop(order, scriptIds, stepId)
+      const step = timed ? script.steps.find((s) => s.id === timed) : null
+      const place = { at: stop, atStep: stepOfStop(order, scriptIds, stop), cam: camera }
       const at = now()
       let spent = 0
       let left = null
@@ -389,16 +431,17 @@ export function createEnrollments({
           spent = Math.min(Math.max(0, at - new Date(left.at).getTime()), STEP_TIME_CAP_MS)
           times[left.stepId] = (times[left.stepId] || 0) + spent
         }
-        if (event === 'leave') return { times, open: null, at: stepId }
-        seen.add(stepId)
-        return { times, seen: [...seen], open: { stepId, at: new Date(at) }, at: stepId }
+        if (event === 'leave') return { times, open: null, ...place }
+        seen.add(stop)
+        if (timed) seen.add(timed)
+        return { times, seen: [...seen], open: timed ? { stepId: timed, at: new Date(at) } : null, ...place }
       })
       // the facts deriveProgress reads, on the path steps the script stands for
       const course = libraryCourse(item, version)
       const leftStep = left?.stepId ? script.steps.find((s) => s.id === left.stepId) : null
       const lastChapter = (pathStepId) => script.steps.filter((s) => s.kind === 'chapter' && s.pathStepId === pathStepId).at(-1)?.id
       const facts = {}
-      if (event === 'open' && step.pathStepId) facts[step.pathStepId] = { open: true, lastSlide: step.kind === 'chapter' && course.path.find((p) => p.stepId === step.pathStepId)?.kind === 'present' && lastChapter(step.pathStepId) === step.id }
+      if (event === 'open' && step?.pathStepId) facts[step.pathStepId] = { open: true, lastSlide: step.kind === 'chapter' && course.path.find((p) => p.stepId === step.pathStepId)?.kind === 'present' && lastChapter(step.pathStepId) === step.id }
       if (leftStep?.pathStepId && leftStep.kind === 'exhibit' && spent >= DWELL_MS) facts[leftStep.pathStepId] = { ...(facts[leftStep.pathStepId] || {}), dwell: true }
       // a lesson played as a chapter (a course with no moments of its own) reads the same way
       if (leftStep?.pathStepId && leftStep.kind === 'chapter' && course.path.find((p) => p.stepId === leftStep.pathStepId)?.kind === 'read' && spent >= DWELL_MS) facts[leftStep.pathStepId] = { ...(facts[leftStep.pathStepId] || {}), dwell: true }
@@ -417,7 +460,7 @@ export function createEnrollments({
         }, { limit: false })
       }
       const { doc: done, credential } = await stampAndAward(item, course, learner, kept)
-      return { stepId, at: saved.at || null, spentMs: spent, progress: { ...progressView(course, done), credential } }
+      return { stepId, stopId: stop, at: saved.at || null, cam: saved.cam || null, spentMs: spent, progress: { ...progressView(course, done), credential } }
     },
 
     /**
@@ -542,7 +585,8 @@ export function createEnrollments({
     /** The library courses this learner is enrolled in (My learning), newest first. */
     async mine(principal) {
       const learner = learnerOf(principal)
-      const docs = await enrollments.find(learner.userId ? { userId: learner.userId } : { guestId: learner.guestId }).toArray()
+      // a member who signed up from their guest account in place keeps its id: those enrollments are theirs too
+      const docs = await enrollments.find(learner.userId ? { $or: [{ userId: learner.userId }, { guestId: learner.userId }] } : { guestId: learner.guestId }).toArray()
       const out = []
       for (const doc of docs.sort((a, b) => new Date(b.updatedAt) - new Date(a.updatedAt)).slice(0, 100)) {
         const item = await items.findOne({ _id: doc.itemId })
@@ -550,31 +594,93 @@ export function createEnrollments({
         if (!item || !version?.content?.course) continue
         const course = libraryCourse(item, version)
         const derived = deriveProgress(course, (await progress.get(courseKey(item._id), learner))?.steps || {})
-        out.push({ itemId: item._id, slug: item.slug || item._id, title: item.title, version: doc.version, done: derived.done, required: derived.required, percent: derived.percent, complete: derived.complete, at: doc.at || null, startedAt: iso(doc.startedAt), updatedAt: iso(doc.updatedAt), url: playUrl(item, doc.at) })
+        const script = versionScript(version)
+        const place = continuePlace({ tour: await tourFor(item, version).catch(() => null), script, eras: script.eras, at: doc.at })
+        out.push({
+          itemId: item._id, slug: item.slug || item._id, title: item.title, version: doc.version, done: derived.done, required: derived.required, percent: derived.percent, complete: derived.complete,
+          at: doc.at || null, atStep: doc.atStep ?? null, place, startedAt: iso(doc.startedAt), updatedAt: iso(doc.updatedAt), url: playUrl(item, doc.atStep ?? doc.at),
+        })
       }
       return { courses: out }
     },
 
-    /** A guest signs up: their enrollments and answers become the account's (progress and attempts move in their own stores). */
+    /**
+     * A guest signs in (users.handOverGuest → learn.claimGuest): their enrollments and answers become the account's.
+     * Where the account already takes the same course the two are merged (course-resume.mjs): the furthest place by
+     * deck index (with its camera), every stop seen, the time on each step added up; per component the latest answer,
+     * except a graded right answer is never replaced by a wrong one. The guest's rows are deleted. A guest who signs up
+     * in place (the same id: users.identify) keeps everything; their rows are only marked the member's.
+     * → how many enrollments came over.
+     */
     async claimGuest(guestId, userId) {
-      if (!guestId || !userId || guestId === userId) return 0
+      if (!guestId || !userId) return 0
+      const member = { userId, guestId: null, learner: 'user:' + userId }
+      if (guestId === userId) {
+        const mine = await enrollments.find({ guestId }).toArray()
+        for (const doc of mine) await enrollments.updateOne({ _id: doc._id }, { $set: member })
+        for (const row of await responses.find({ guestId }).toArray()) await responses.updateOne({ _id: row._id }, { $set: member })
+        return mine.length
+      }
       const docs = await enrollments.find({ guestId }).toArray()
       let moved = 0
       for (const doc of docs) {
         const _id = `${courseKey(doc.itemId)}:${userId}`
-        const theirs = await enrollments.findOne({ _id })
-        if (!theirs) await enrollments.insertOne({ ...doc, _id, userId, guestId: null, learner: 'user:' + userId, rev: 1 }).catch(() => null)
-        const rows = await responses.find({ enrollmentId: doc._id }).toArray()
-        for (const row of rows) {
+        let theirs = await enrollments.findOne({ _id })
+        if (!theirs) {
+          try {
+            await enrollments.insertOne({ ...doc, _id, ...member, open: null, rev: 1 })
+          } catch (error) {
+            if (error?.code !== 11000) throw error
+            theirs = await enrollments.findOne({ _id }) // the account enrolled at the same moment: merge into it
+          }
+        }
+        if (theirs) {
+          // the stop orders of both versions, so a place on either is found on the version kept
+          const item = await items.findOne({ _id: doc.itemId })
+          const orders = new Map()
+          for (const n of new Set([theirs.version, doc.version])) {
+            const version = item && await versions.findOne({ itemId: item._id, n })
+            orders.set(n, version?.content ? await orderOf(item, version).catch(() => []) : [])
+          }
+          await change(_id, (mine) => mergeEnrollment(mine, doc, (n) => orders.get(n) || []))
+        }
+        for (const row of await responses.find({ enrollmentId: doc._id }).toArray()) {
           // the row's own key after its enrollment's (an interaction id, or a course slate's componentId)
           const next = `${_id}:${row._id.slice(doc._id.length + 1)}`
-          if (!(await responses.findOne({ _id: next }))) await responses.updateOne({ _id: next }, { $set: { ...row, _id: next, enrollmentId: _id, userId, guestId: null, learner: 'user:' + userId } }, { upsert: true })
+          const had = await responses.findOne({ _id: next })
+          const keep = pickAnswer(had, { ...row, _id: next })
+          await responses.updateOne({ _id: next }, { $set: { ...keep, _id: next, enrollmentId: _id, ...member } }, { upsert: true })
           await responses.deleteOne({ _id: row._id })
         }
         await enrollments.deleteOne({ _id: doc._id })
         moved += 1
       }
       return moved
+    },
+
+    /**
+     * After a guest's records came over (claimGuest, and the progress merged in its own store): each library course the
+     * member now has complete earns its certificate, whether it was finished as the guest, as the member, or only by
+     * the two together. → how many were issued just now.
+     */
+    async awardClaimed(userId) {
+      if (!userId) return 0
+      const learner = { userId, guestId: null, key: 'user:' + userId }
+      let issued = 0
+      for (const doc of await enrollments.find({ userId }).toArray()) {
+        try {
+          const item = await items.findOne({ _id: doc.itemId })
+          const version = item && await versions.findOne({ itemId: item._id, n: doc.version })
+          if (!version?.content?.course) continue
+          const kept = await progress.get(courseKey(item._id), learner)
+          if (!kept) continue
+          const out = await stampAndAward(item, libraryCourse(item, version), learner, kept)
+          if (out.credential?.issuedNow) issued += 1
+        } catch (error) {
+          console.error('[learn] certificate after sign-in', error?.message) // eslint-disable-line no-console
+        }
+      }
+      return issued
     },
 
     /** A deleted account takes its enrollments and answers. */

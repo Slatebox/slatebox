@@ -3190,8 +3190,25 @@ declare namespace slatebox.learn {
       /** The published version you take. */
       version: number;
       latestVersion?: number;
-      /** The step you were last on (resume here). */
+      /** The step or stop you were last on (resume here, on any device). */
       at: string | null;
+      /** The script step that place stands for. */
+      atStep?: string | null;
+      cam?: {
+        slateKey?: string | null;
+        viewbox?: Record<string, unknown>;
+        [key: string]: unknown;
+      } | null;
+      /** Where you left off, as Continue names it: the stop, its place in the course, its era and what it is. */
+      place?: {
+        stopId?: string;
+        index?: number;
+        of?: number;
+        era?: Record<string, unknown> | null;
+        stop?: string;
+        text?: string;
+        [key: string]: unknown;
+      } | null;
       startedAt?: string | null;
       completedAt?: string | null;
       /** Projects made by the older Start course whose progress came over. */
@@ -3242,17 +3259,37 @@ declare namespace slatebox.learn {
 }
 
 declare namespace slatebox.learn {
-  /** Open or leave a course step. Tell the course you opened a step of its script (event open: it becomes where you resume) or left it (leave). Time on a step is counted on the server's clock; an exhibit open 20 seconds reads its lesson, and the overview's last chapter finishes its deck. Answers your progress. @scope projects:read */
+  /** Open or leave a course step. Tell the course you opened a step of its script or a stop of its course slate (event open: it becomes where you resume, on any device, guest or signed in) or left it (leave: your place stays). stepId is the script step (or the stop itself when it stands for none, such as ~overview); stopId the stop of the course slate's tour you are at; cam the camera when you left while exploring. Time on a step is counted on the server's clock; an exhibit open 20 seconds reads its lesson, and the overview's last chapter finishes its deck. Answers your progress. @scope projects:read */
   function courseStep(input: {
     /** The library course: its item id or its slug (such as ai-2010-2026). (1–128 characters) */
     itemId: string;
-    /** A step of the course script. (1–64 characters) */
+    /** The script step you opened or left (or the stop itself when it stands for no step, such as ~overview). (1–96 characters) */
     stepId: string;
+    /** A stop of the course slate's tour: a script step, or a stop the course slate adds (such as ~overview or ch-era-1~frame). (1–96 characters) */
+    stopId?: string;
+    /** Where the camera was when you left while exploring (null: the stop's own framing): the course slate and the box of it on screen. */
+    cam?: {
+      /** (at most 128 characters) */
+      slateKey?: string | null;
+      /** A box on the slate, in slate units. */
+      viewbox: {
+        x: number;
+        y: number;
+        width: number;
+        height: number;
+      };
+    } | null;
     /** (default "open") */
     event?: "open" | "leave";
   }): Promise<({
     stepId: string;
+    stopId?: string;
     at?: string | null;
+    cam?: {
+      slateKey?: string | null;
+      viewbox?: Record<string, unknown>;
+      [key: string]: unknown;
+    } | null;
     spentMs?: number;
     /** Your progress: required steps done, the next one, and the certificate once earned. */
     progress: {
@@ -3290,8 +3327,25 @@ declare namespace slatebox.learn {
       /** The published version you take. */
       version: number;
       latestVersion?: number;
-      /** The step you were last on (resume here). */
+      /** The step or stop you were last on (resume here, on any device). */
       at: string | null;
+      /** The script step that place stands for. */
+      atStep?: string | null;
+      cam?: {
+        slateKey?: string | null;
+        viewbox?: Record<string, unknown>;
+        [key: string]: unknown;
+      } | null;
+      /** Where you left off, as Continue names it: the stop, its place in the course, its era and what it is. */
+      place?: {
+        stopId?: string;
+        index?: number;
+        of?: number;
+        era?: Record<string, unknown> | null;
+        stop?: string;
+        text?: string;
+        [key: string]: unknown;
+      } | null;
       startedAt?: string | null;
       completedAt?: string | null;
       /** Projects made by the older Start course whose progress came over. */
@@ -4122,7 +4176,7 @@ declare namespace slatebox.learn {
 }
 
 declare namespace slatebox.learn {
-  /** Library courses I am taking. The library courses you are enrolled in, newest first: how many of their required steps you have done, whether you finished, and the address that resumes each in the player. @scope projects:read */
+  /** Library courses I am taking. The library courses you are enrolled in, newest first: how many of their required steps you have done, whether you finished, where you left off (the era and the stop) and the address that resumes each in the player. @scope projects:read */
   function myEnrollments(input: Record<string, unknown>): Promise<{
     courses: Array<{
       itemId: string;
@@ -4134,6 +4188,17 @@ declare namespace slatebox.learn {
       percent: number;
       complete: boolean;
       at?: string | null;
+      atStep?: string | null;
+      /** Where you left off, as Continue names it: the stop, its place in the course, its era and what it is. */
+      place?: {
+        stopId?: string;
+        index?: number;
+        of?: number;
+        era?: Record<string, unknown> | null;
+        stop?: string;
+        text?: string;
+        [key: string]: unknown;
+      } | null;
       startedAt?: string | null;
       updatedAt?: string | null;
       url?: string | null;

@@ -22,6 +22,7 @@ import { canAddToProject } from '../../api/common/project-items.mjs'
 import ForYou from '../components/personal/ForYou'
 import usePhoneView from '../common/usePhoneView'
 import { categoryChipsFor, chipAriaLabel, countLine, emptyCategory, emptyTabText, facetScope, galleryQuery, kindTabsFor, listInput, readGalleryQuery, SORTS, tabsShown } from '../components/library/gallery/galleryCopy.mjs'
+import ContinueCourses from '../components/learn/ContinueCourses'
 
 /**
  * The shared library (library spec §7.1), open to everyone, signed in or not: the smart components, slates and
@@ -108,6 +109,8 @@ export default function Library() {
       </>}
       actions={phoneView ? undefined : <Button component={RouterLink} to="/new#build=new" variant="outlined" sx={{ flexShrink: 0 }}>Build your own component</Button>}
     >
+      {/* the courses this person started and has not finished: back to the stop they left (nothing until there is one) */}
+      <ContinueCourses surface="library" />
       <Box sx={{ borderBottom: 1, borderColor: 'divider', mb: 2 }}>
         <Tabs value={filters.kind ?? 'all'} onChange={(_e, value) => setFilters({ kind: value === 'all' ? null : value })} variant="scrollable" allowScrollButtonsMobile aria-label="Kind">
           {kindTabsFor(tabsShown(stats)).map(tab => <Tab key={tab.label} value={tab.id ?? 'all'} label={tab.label} />)}

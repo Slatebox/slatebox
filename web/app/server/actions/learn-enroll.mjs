@@ -2,7 +2,8 @@
 // methods over DDP), /api/v1, exec scripts, the MCP tools and the CLI. The rules are in server/learn/enrollments.mjs.
 //   learn.enroll          start (or pick up) a library course: an enrollment, never a copy
 //   learn.course          the course as you take it: the script, your place, your progress, your own answers
-//   learn.courseStep      you opened or left a step (the server times it; lessons read, the overview's last slide)
+//   learn.courseStep      you opened or left a step or stop: your place to resume on any device (and the camera when
+//                         you left exploring); the server times the step (lessons read, the overview's last slide)
 //   learn.respond         your answer to a question in the course (polls, scales, predictions, checks, reflections,
 //                         era checks graded on the server); with a componentId, your answer to a smart component on
 //                         the course slate, graded on the server, its reveal or explanation released only then
@@ -28,6 +29,25 @@ const run = async (fn) => {
 const itemIdInput = { type: 'string', minLength: 1, maxLength: 128, pattern: '^[A-Za-z0-9][A-Za-z0-9_-]*$', description: 'The library course: its item id or its slug (such as ai-2010-2026).' }
 const componentIdInput = { type: 'string', minLength: 1, maxLength: 128, pattern: '^[A-Za-z0-9][A-Za-z0-9_:.-]*$', description: 'A smart component on the course slate: its board id.' }
 const stepIdInput = { type: 'string', minLength: 1, maxLength: 64, pattern: '^[A-Za-z0-9][A-Za-z0-9_-]*$', description: 'A step of the course script.' }
+// a stop of a course slate's tour: a script step, or one of the compiler's own ('~overview', 'ch-era-1~frame')
+const stopIdInput = { type: 'string', minLength: 1, maxLength: 96, pattern: '^[A-Za-z0-9~][A-Za-z0-9_~-]*$', description: 'A stop of the course slate\'s tour: a script step, or a stop the course slate adds (such as ~overview or ch-era-1~frame).' }
+const boxInput = {
+  type: 'object', description: 'A box on the slate, in slate units.',
+  properties: { x: { type: 'number' }, y: { type: 'number' }, width: { type: 'number', exclusiveMinimum: 0 }, height: { type: 'number', exclusiveMinimum: 0 } },
+  required: ['x', 'y', 'width', 'height'], additionalProperties: false,
+}
+const camInput = {
+  type: ['object', 'null'],
+  description: 'Where the camera was when you left while exploring (null: the stop\'s own framing): the course slate and the box of it on screen.',
+  properties: { slateKey: { type: ['string', 'null'], maxLength: 128 }, viewbox: boxInput },
+  required: ['viewbox'], additionalProperties: false,
+}
+const camOutput = { type: ['object', 'null'], properties: { slateKey: { type: ['string', 'null'] }, viewbox: { type: 'object' } } }
+const placeOutput = {
+  type: ['object', 'null'],
+  description: 'Where you left off, as Continue names it: the stop, its place in the course, its era and what it is.',
+  properties: { stopId: { type: 'string' }, index: { type: 'integer' }, of: { type: 'integer' }, era: { type: ['object', 'null'] }, stop: { type: 'string' }, text: { type: 'string' } },
+}
 const progressOutput = {
   type: 'object',
   description: 'Your progress: required steps done, the next one, and the certificate once earned.',
@@ -45,7 +65,9 @@ const stateOutput = {
       type: 'object',
       properties: {
         id: { type: 'string' }, version: { type: 'integer', description: 'The published version you take.' }, latestVersion: { type: 'integer' },
-        at: { type: ['string', 'null'], description: 'The step you were last on (resume here).' }, startedAt: { type: ['string', 'null'] }, completedAt: { type: ['string', 'null'] },
+        at: { type: ['string', 'null'], description: 'The step or stop you were last on (resume here, on any device).' },
+        atStep: { type: ['string', 'null'], description: 'The script step that place stands for.' }, cam: camOutput, place: placeOutput,
+        startedAt: { type: ['string', 'null'] }, completedAt: { type: ['string', 'null'] },
         migratedFrom: { type: 'array', items: { type: 'string' }, description: 'Projects made by the older Start course whose progress came over.' },
         seen: { type: 'array', items: { type: 'string' } }, playUrl: { type: ['string', 'null'] },
       },
@@ -101,7 +123,7 @@ export const learnCourse = defineAction({
 export const learnCourseStep = defineAction({
   id: 'learn.courseStep',
   title: 'Open or leave a course step',
-  description: 'Tell the course you opened a step of its script (event open: it becomes where you resume) or left it (leave). Time on a step is counted on the server\'s clock; an exhibit open 20 seconds reads its lesson, and the overview\'s last chapter finishes its deck. Answers your progress.',
+  description: 'Tell the course you opened a step of its script or a stop of its course slate (event open: it becomes where you resume, on any device, guest or signed in) or left it (leave: your place stays). stepId is the script step (or the stop itself when it stands for none, such as ~overview); stopId the stop of the course slate\'s tour you are at; cam the camera when you left while exploring. Time on a step is counted on the server\'s clock; an exhibit open 20 seconds reads its lesson, and the overview\'s last chapter finishes its deck. Answers your progress.',
   toolset: TOOLSET,
   kind: 'write',
   scope: 'projects:read',
@@ -111,8 +133,12 @@ export const learnCourseStep = defineAction({
   replay: 'rerun',
   successStatus: 200,
   mounts: { ddp: true, http: { method: 'POST', path: '/learning/courses/{itemId}/steps/{stepId}', operationId: 'markCourseStep' } },
-  input: { type: 'object', properties: { itemId: itemIdInput, stepId: stepIdInput, event: { type: 'string', enum: ['open', 'leave'], default: 'open' } }, required: ['itemId', 'stepId'], additionalProperties: false },
-  output: { type: 'object', properties: { stepId: { type: 'string' }, at: { type: ['string', 'null'] }, spentMs: { type: 'integer' }, progress: progressOutput }, required: ['stepId', 'progress'] },
+  input: {
+    type: 'object',
+    properties: { itemId: itemIdInput, stepId: { ...stopIdInput, description: 'The script step you opened or left (or the stop itself when it stands for no step, such as ~overview).' }, stopId: stopIdInput, cam: camInput, event: { type: 'string', enum: ['open', 'leave'], default: 'open' } },
+    required: ['itemId', 'stepId'], additionalProperties: false,
+  },
+  output: { type: 'object', properties: { stepId: { type: 'string' }, stopId: { type: 'string' }, at: { type: ['string', 'null'] }, cam: camOutput, spentMs: { type: 'integer' }, progress: progressOutput }, required: ['stepId', 'progress'] },
   audit: off,
   tool: { name: 'mark_course_step', title: 'Open a course step', description: 'Record that you opened or left a step of a course you are taking.' },
   handler: (principal, input, { deps }) => run(() => enrollmentsOf(deps).step(principal, input)),
@@ -221,7 +247,7 @@ export const learnCourseResults = defineAction({
 export const learnMyEnrollments = defineAction({
   id: 'learn.myEnrollments',
   title: 'Library courses I am taking',
-  description: 'The library courses you are enrolled in, newest first: how many of their required steps you have done, whether you finished, and the address that resumes each in the player.',
+  description: 'The library courses you are enrolled in, newest first: how many of their required steps you have done, whether you finished, where you left off (the era and the stop) and the address that resumes each in the player.',
   toolset: TOOLSET,
   kind: 'read',
   scope: 'projects:read',
@@ -237,7 +263,8 @@ export const learnMyEnrollments = defineAction({
           type: 'object',
           properties: {
             itemId: { type: 'string' }, slug: { type: 'string' }, title: { type: 'string' }, version: { type: 'integer' }, done: { type: 'integer' }, required: { type: 'integer' },
-            percent: { type: 'integer' }, complete: { type: 'boolean' }, at: { type: ['string', 'null'] }, startedAt: { type: ['string', 'null'] }, updatedAt: { type: ['string', 'null'] }, url: { type: ['string', 'null'] },
+            percent: { type: 'integer' }, complete: { type: 'boolean' }, at: { type: ['string', 'null'] }, atStep: { type: ['string', 'null'] }, place: placeOutput,
+            startedAt: { type: ['string', 'null'] }, updatedAt: { type: ['string', 'null'] }, url: { type: ['string', 'null'] },
           },
           required: ['itemId', 'slug', 'title', 'percent', 'complete'],
         },

@@ -114,13 +114,14 @@ test('segments reach only visited stops: the furthest reached, never past an unm
 
 test('moves: a settled stop is visited and pushes the furthest reached; going back keeps it', () => {
   let s = startState(tour, {})
-  assert.deepEqual(s, { index: 0, reached: 0, visited: [] })
+  assert.deepEqual(s, { index: 0, reached: 0, visited: [], cam: null })
   s = visit(s, 0, tour)
   s = visit(s, 1, tour)
   s = visit(s, 2, tour)
   assert.equal(s.reached, 2)
   s = visit(s, 1, tour)
   assert.deepEqual(s, { index: 1, reached: 2, visited: tour.steps.slice(0, 3).map((x) => x.id) })
+  assert.equal('cam' in s, false, 'a move drops the camera the learner resumed at: the stop frames itself')
   assert.equal(visit(s, 999, tour), s, 'no such stop: nothing changes')
 })
 
@@ -142,7 +143,7 @@ test('a move saves the stop and the script step it stands for; the tour\'s own s
   assert.deepEqual(savePoint(tour, 999, STEP_IDS), { stopId: null, stepId: null })
 })
 
-test('the saver: each settled stop opens its step once; Close leaves it (the server keeps the place)', async () => {
+test('the saver: each settled stop is sent with its stop and the step it stands for; Close leaves it (the server keeps the place)', async () => {
   const calls = []
   const save = courseSaver({ call: async (input) => { calls.push(input); return input }, itemId: 'ai', tour, stepIds: STEP_IDS })
   await save(0)
@@ -151,37 +152,72 @@ test('the saver: each settled stop opens its step once; Close leaves it (the ser
   await save(at('ch-era-1~frame'))
   await save(at('ch-era-1'))
   await save(at('ch-era-1'), { leave: true })
+  const before = tour.steps[at('ch-era-1~frame') - 1].id
   assert.deepEqual(calls, [
-    { itemId: 'ai', stepId: 'ch-open', event: 'open' },
-    { itemId: 'ai', stepId: tour.steps[at('ch-era-1~frame') - 1].id, event: 'open' },
-    { itemId: 'ai', stepId: 'ch-era-1', event: 'open' },
-    { itemId: 'ai', stepId: 'ch-era-1', event: 'leave' },
-  ])
+    { itemId: 'ai', stepId: '~overview', stopId: '~overview', event: 'open' },
+    { itemId: 'ai', stepId: 'ch-open', stopId: 'ch-open', event: 'open' },
+    { itemId: 'ai', stepId: before, stopId: 'ch-era-1~frame', event: 'open' },
+    { itemId: 'ai', stepId: 'ch-era-1', stopId: 'ch-era-1', event: 'open' },
+    { itemId: 'ai', stepId: 'ch-era-1', stopId: 'ch-era-1', event: 'leave' },
+  ], 'an era frame saves as itself (resume lands on the frame, not one stop early)')
 })
 
-test('the saver: Close on the overview still stops the clock on the open step; a failed open is sent again', async () => {
+test('the saver: an explore pause sends the camera on that stop; Close while exploring keeps it; a bad camera is not sent', async () => {
+  const calls = []
+  const save = courseSaver({ call: async (input) => { calls.push(input); return input }, itemId: 'ai', tour, stepIds: STEP_IDS })
+  const i = at('x-alexnet')
+  const viewbox = { x: 120.5, y: -40, width: 640, height: 400 }
+  await save(i)
+  await save(i, { cam: { viewbox } })
+  await save(i, { cam: { viewbox } })
+  await save(i, { cam: { viewbox: { ...viewbox, x: 200 } } })
+  await save(i, { leave: true, cam: { viewbox: { ...viewbox, x: 200 } } })
+  await save(i, { cam: { viewbox: { x: 0, y: 0, width: -1, height: 2 } } })
+  const slate = tour.steps[i].slate
+  assert.deepEqual(calls, [
+    { itemId: 'ai', stepId: 'x-alexnet', stopId: 'x-alexnet', event: 'open' },
+    { itemId: 'ai', stepId: 'x-alexnet', stopId: 'x-alexnet', cam: { slateKey: slate, viewbox }, event: 'open' },
+    { itemId: 'ai', stepId: 'x-alexnet', stopId: 'x-alexnet', cam: { slateKey: slate, viewbox: { ...viewbox, x: 200 } }, event: 'open' },
+    { itemId: 'ai', stepId: 'x-alexnet', stopId: 'x-alexnet', cam: { slateKey: slate, viewbox: { ...viewbox, x: 200 } }, event: 'leave' },
+    { itemId: 'ai', stepId: 'x-alexnet', stopId: 'x-alexnet', event: 'open' },
+  ], 'the same camera twice is sent once; a camera that is not a box is dropped')
+})
+
+test('the saver: Close on the overview is still sent (the server stops the clock on the open step); a failed open is sent again', async () => {
   const calls = []
   let fail = false
   const save = courseSaver({ call: async (input) => { calls.push(input); if (fail) throw new Error('offline'); return input }, itemId: 'ai', tour, stepIds: STEP_IDS })
   await save(at('ch-open'))
   await save(0, { leave: true })
-  assert.deepEqual(calls.at(-1), { itemId: 'ai', stepId: 'ch-open', event: 'leave' }, 'the open step is left, not kept running')
+  assert.deepEqual(calls.at(-1), { itemId: 'ai', stepId: '~overview', stopId: '~overview', event: 'leave' }, 'the overview is the place; the server closes the open step')
   calls.length = 0
-  assert.equal(await save(0, { leave: true }), null, 'nothing open and no step: nothing to send')
+  assert.equal(await save(999, { leave: true }), null, 'no such stop: nothing to send')
   assert.deepEqual(calls, [])
   fail = true
   await assert.rejects(save(at('ch-era-1')))
   fail = false
   await save(at('ch-era-1'))
   assert.deepEqual(calls, [
-    { itemId: 'ai', stepId: 'ch-era-1', event: 'open' },
-    { itemId: 'ai', stepId: 'ch-era-1', event: 'open' },
-  ], 'the open that failed is retried on the next settle of that step')
+    { itemId: 'ai', stepId: 'ch-era-1', stopId: 'ch-era-1', event: 'open' },
+    { itemId: 'ai', stepId: 'ch-era-1', stopId: 'ch-era-1', event: 'open' },
+  ], 'the open that failed is retried on the next settle of that stop')
+})
+
+test('the start: a camera is restored only on the exact stop and slate it was saved on', () => {
+  const viewbox = { x: 10, y: 20, width: 300, height: 200 }
+  const slate = tour.steps[at('x-alexnet')].slate
+  assert.deepEqual(startState(tour, { at: 'x-alexnet', cam: { slateKey: slate, viewbox } }).cam, { slateKey: slate, viewbox })
+  assert.deepEqual(startState(tour, { at: 'x-alexnet', cam: { viewbox } }).cam, { slateKey: null, viewbox }, 'no slate named: the stop\'s own')
+  assert.equal(startState(tour, { at: 'x-alexnet', cam: { slateKey: 'another-slate', viewbox } }).cam, null, 'another slate\'s camera is not used here')
+  assert.equal(startState(tour, { at: 'gone~frame', cam: { viewbox } }).cam, null, 'a fallback stop frames itself')
+  assert.equal(startState(tour, { at: 'x-alexnet', cam: { viewbox: { x: 'a', y: 0, width: 1, height: 1 } } }).cam, null)
+  // the nearest earlier stop: the step it was saved with when the stop itself is gone
+  assert.equal(startState(tour, { at: 'renamed-stop', atStep: 'x-gans' }).index, at('x-gans'))
 })
 
 test('the server keeps the stop a learner closed on: learn.courseStep leave records the place', () => {
   const source = read('server/learn/enrollments.mjs')
-  assert.match(source, /if \(event === 'leave'\) return \{ times, open: null, at: stepId \}/)
+  assert.match(source, /if \(event === 'leave'\) return \{ times, open: null, \.\.\.place \}/)
 })
 
 // ---- the bar drawn -------------------------------------------------------------------------------------------------
@@ -296,7 +332,7 @@ test('in a page: the presenter\'s steps light the bar, a reached segment moves i
 
 test('Close leaves even when saving fails (the last settled stop was already kept)', async () => {
   const source = read('imports/ui/components/learn/useCourseBar.jsx')
-  assert.match(source, /try \{ await hooks\.current\.onSave\?\.\(live\.current\.index, \{ leave: true \}\) \} catch \{[^}]*\}\s*hooks\.current\.onClose\?\.\(\)/)
+  assert.match(source, /try \{ await hooks\.current\.onSave\?\.\(live\.current\.index, \{ leave: true, \.\.\.\(box && \{ cam: \{ viewbox: box \} \}\) \}\) \} catch \{[^}]*\}\s*hooks\.current\.onClose\?\.\(\)/)
 })
 
 test('in a page: a course that loads after the first render still resumes at the saved stop', async () => {
@@ -325,6 +361,63 @@ test('in a page: a course that loads after the first render still resumes at the
     await act(async () => { course.attach(presenter) })
     assert.deepEqual(moves, [[at('x-alexnet'), true]], 'attach cuts to the saved stop, not the start')
     assert.equal(dom.window.document.querySelector('[data-bar-segment="ch-open"]').tagName, 'BUTTON', 'what was reached stays reachable')
+    await act(async () => { root.unmount() })
+  } finally {
+    for (const k of keys) before[k] ? Object.defineProperty(globalThis, k, before[k]) : delete globalThis[k]
+    dom.window.close()
+  }
+})
+
+test('in a page: resume cuts to the saved stop and puts the camera back; an explore pause and Close while exploring save the camera', async () => {
+  const { JSDOM } = appRequire('jsdom')
+  const dom = new JSDOM('<!doctype html><div id="root"></div>', { pretendToBeVisual: true, url: 'http://localhost/' })
+  const keys = ['window', 'document', 'navigator', 'HTMLElement', 'Element', 'Node', 'getComputedStyle', 'requestAnimationFrame', 'cancelAnimationFrame', 'MouseEvent']
+  const before = Object.fromEntries(keys.map((k) => [k, Object.getOwnPropertyDescriptor(globalThis, k)]))
+  for (const k of keys) Object.defineProperty(globalThis, k, { value: k === 'window' ? dom.window : dom.window[k], configurable: true, writable: true })
+  globalThis.IS_REACT_ACT_ENVIRONMENT = true
+  try {
+    const { createRoot } = appRequire('react-dom/client')
+    const { act } = React
+    let course = null
+    const log = []
+    const saved = []
+    const slate = tour.steps[at('x-alexnet')].slate
+    const left = { x: 1200, y: 300, width: 480, height: 300 }
+    let looking = null
+    const presenter = {
+      cur: -1,
+      index() { return this.cur },
+      async goTo(index, opts = {}) { this.cur = index; looking = null; log.push(['goTo', index, Boolean(opts.instant)]); course.onStep({ index, flying: true }); course.onStep({ index, flying: false }) },
+      async look(box) { looking = box; log.push(['look', box]) },
+      view() { return looking },
+    }
+    function Host() {
+      course = useCourseBar({
+        tour, eras: ERAS, title: TITLE, start: { at: 'x-alexnet', seen: ['ch-open', 'x-alexnet'], cam: { slateKey: slate, viewbox: left } },
+        onSave: async (index, opts = {}) => { saved.push({ stop: tour.steps[index].id, ...opts }) },
+        onClose: () => log.push(['closed']),
+      })
+      return React.createElement(CourseBar, { bar: course.bar, type: SCRIPT.type, onGo: course.go, onClose: course.close })
+    }
+    const root = createRoot(dom.window.document.getElementById('root'))
+    await act(async () => { root.render(React.createElement(Host)) })
+    await act(async () => { course.attach(presenter) })
+    assert.deepEqual(log.slice(0, 2), [['goTo', at('x-alexnet'), true], ['look', left]], 'the stop first (a cut), then the camera the learner left at')
+    assert.deepEqual(saved[0], { stop: 'x-alexnet', cam: { viewbox: left } }, 'the resumed stop\'s settle keeps the camera on the server (a reopen elsewhere finds it again)')
+    // Close while still looking there: the camera is kept with the place
+    await act(async () => { dom.window.document.querySelector('[data-bar-close]').click() })
+    assert.deepEqual(saved.at(-1), { stop: 'x-alexnet', leave: true, cam: { viewbox: left } })
+    assert.deepEqual(log.at(-1), ['closed'])
+    // a move frames the stop again: Close then keeps no camera
+    await act(async () => { presenter.goTo(at('x-gans')) })
+    await act(async () => { dom.window.document.querySelector('[data-bar-close]').click() })
+    assert.deepEqual(saved.at(-1), { stop: 'x-gans', leave: true })
+    // an explore pause (learn mode) saves the camera on the stop
+    looking = { x: 5, y: 6, width: 70, height: 80 }
+    await act(async () => { await course.explore() })
+    assert.deepEqual(saved.at(-1), { stop: 'x-gans', cam: { viewbox: looking } })
+    looking = null
+    assert.equal(await course.explore(), null, 'at rest on the stop: nothing to save')
     await act(async () => { root.unmount() })
   } finally {
     for (const k of keys) before[k] ? Object.defineProperty(globalThis, k, before[k]) : delete globalThis[k]
