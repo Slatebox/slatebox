@@ -13,6 +13,7 @@ import { projectCan } from '../../imports/api/common/project-roles.mjs'
 import { SlateLinkSecrets } from '../link-protection/meteor'
 import { withMembers } from '../teams/memberships.mjs'
 import { sharingRefusal } from '../sharing/sharing-refusal.mjs'
+import { createShareRecipients } from '../sharing/share-recipients.mjs'
 
 const method = {}
 
@@ -38,16 +39,16 @@ method[CONSTANTS.methods.slateAccess.get] = async (opts) => {
   return []
 }
 
+// The owner's teammates; a student account sees only its teachers and classmates (sharing/share-recipients.mjs).
+const rosterCollection = (name) => MongoInternals.defaultRemoteCollectionDriver().mongo.db.collection(name)
+const shareRecipients = createShareRecipients({
+  users: Meteor.users.rawCollection(),
+  slates: Slates.rawCollection(),
+  get identities() { return rosterCollection('rosterIdentities') },
+  get classes() { return rosterCollection('rosterClasses') },
+})
 method[CONSTANTS.methods.slateAccess.recipients] = async function (slateId) {
-  if (!this.userId || typeof slateId !== 'string') return []
-  const owner = await Meteor.users.findOneAsync(this.userId, { fields: { orgId: 1 } })
-  if (!owner?.orgId) return []
-  const board = await Slates.findOneAsync({ _id: slateId, userId: this.userId }, { fields: { orgId: 1 } })
-  if (!board || (board.orgId && board.orgId !== owner.orgId)) return []
-  return Meteor.users.find(withMembers(owner.orgId, { _id: { $ne: this.userId } }), {
-    fields: { 'profile.firstName': 1, 'profile.lastName': 1 },
-    sort: { 'profile.firstName': 1, 'profile.lastName': 1 },
-  }).fetchAsync()
+  return shareRecipients(this.userId, slateId)
 }
 
 // The activity log's entry for a sharing change, after it is saved: the slate by its share id.
@@ -68,10 +69,13 @@ async function logSharing(slateId, entry) {
 // read-only archive (its owner included), and a student account (Slatebox Classes) makes no links and invites nobody.
 // Sharing may always be taken away.
 async function refuseSharing(slateId, userId, kind) {
+  const refusal = await sharingRefusalFor(slateId, userId, kind)
+  if (refusal) throw new Meteor.Error(refusal.code, refusal.message)
+}
+async function sharingRefusalFor(slateId, userId, kind) {
   const board = await Slates.findOneAsync({ _id: slateId }, { fields: { _id: 1, projectId: 1 } })
   const user = await Meteor.users.findOneAsync({ _id: userId }, { fields: { classroom: 1 } })
-  const refusal = sharingRefusal({ user, board, inArchive: Boolean(board?.projectId) && await slateInArchive(board), kind })
-  if (refusal) throw new Meteor.Error(refusal.code, refusal.message)
+  return sharingRefusal({ user, board, inArchive: Boolean(board?.projectId) && await slateInArchive(board), kind })
 }
 
 async function changeSharing(slateId, userId, change) {
@@ -99,6 +103,9 @@ method[CONSTANTS.methods.slateAccess.configureLink] = async function ({ slateId,
   const ownerId = await linkOwnerFor(slateId, this.userId)
   if (!ownerId) throw new Meteor.Error('unavailable', 'Only the owner can change sharing.')
   if (!initialize && type !== 'private') await refuseSharing(slateId, this.userId, type === 'public' ? 'publish' : 'publicLink')
+  // The panel's first-open setup writes a link row (and hands back its key) for a slate already unlisted or public:
+  // where the sharing rule refuses this person, it does nothing and hands back nothing, so no key reaches them.
+  if (initialize && type !== 'private' && await sharingRefusalFor(slateId, this.userId, type === 'public' ? 'publish' : 'publicLink')) return undefined
   let link = null
   await changeSharing(slateId, ownerId, async store => {
     link = await configureGeneralLink(store, { type, permission, initialize, generateKey: () => Random.id(8) })

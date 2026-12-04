@@ -33,6 +33,8 @@
 //   publisher      course-publish.mjs createCoursePublisher (learn.build.slates); without one, slates is not available
 import { problem } from '../actions/errors.mjs'
 import { atLeast } from '../../imports/api/common/project-roles.mjs'
+import { sharingRefusal } from '../sharing/sharing-refusal.mjs'
+import { isArchiveDrive } from '../projects/project-access.mjs'
 import { codePromptText, promptText } from '../ai-control/prompts/index.mjs'
 import { slatePathOf } from '../../imports/api/common/drill-links.mjs'
 import { buildQuizBoard } from '../../imports/api/common/learn/quiz.mjs'
@@ -784,8 +786,12 @@ export function createCourseBuilder({
    * → { projectId, version, root (share id), url, presentationId, slates, stops, split, skipped, stats }
    */
   async function courseSlates(principal, { projectId }) {
-    const { drive } = await editorOf(principal, projectId)
+    const { who, drive } = await editorOf(principal, projectId)
     if (!drive.course) throw problem(404, 'no_course', 'This project is not a course yet. Ask the agent for an outline first.')
+    // the course slates open to anyone holding the address: the one sharing rule (sharing/sharing-refusal.mjs) asks
+    // first. Last term's class opens to nobody new; a student account (Slatebox Classes) makes no links.
+    const refusal = sharingRefusal({ user: who.user, board: { projectId: drive._id }, inArchive: isArchiveDrive(drive), kind: 'publicLink' })
+    if (refusal) throw problem(refusal.status, refusal.code, refusal.message)
     if (!publisher) throw problem(501, 'not_available', 'Course slates are not available on this server.')
     const build = await readBuild(drive._id)
     // each step's kept draft: the latest applied one (its questions and answers stay on the server)

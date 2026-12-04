@@ -561,3 +561,33 @@ test('learn.build.slates: an agent-built course is compiled by the one compiler 
   assert.equal(action.tool.name, 'make_course_slates')
   assert.deepEqual(action.principals, ['person', 'agent'])
 })
+
+// Slatebox Classes (parity w1b): learn.build.slates opens the course slates to anyone holding the address, so it asks the
+// one sharing rule (server/sharing/sharing-refusal.mjs) first: a student editor of a class project makes no links, and
+// last term's class opens to nobody new. Refused, nothing is published.
+test('learn.build.slates: a student editor is refused classroom_blocked and last term\'s class read_only; nothing is published', async () => {
+  const { course, build, drafts } = builtCourse()
+  const w = await world([])
+  const projects = store([{ _id: 'p1', ownerId: 'olga', orgId: 'org1', course }, { _id: 'p2', ownerId: 'olga', orgId: 'org1', course, lastTerm: true }])
+  const buildStore = store([{ _id: 'p1', ...build, rev: 1 }, { _id: 'p2', ...build, rev: 1 }])
+  const suggestions = store(['p1', 'p2'].flatMap((driveId) => [
+    { _id: `${driveId}c1`, driveId, kind: 'step', stepId: 'c1', status: 'applied', created: new Date('2026-12-01'), draft: drafts.c1 },
+    { _id: `${driveId}l1`, driveId, kind: 'step', stepId: 'l1', status: 'applied', created: new Date('2026-12-01'), draft: drafts.l1 },
+  ]))
+  const accounts = { sam: { _id: 'sam', isAnonymous: false, classroom: { student: true, ageBand: '13-17', source: 'roster' } }, olga: { _id: 'olga', isAnonymous: false } }
+  const builder = createCourseBuilder({
+    suggestions, buildStore, projects, slates: w.slates,
+    projectsCore: { caller: async (p) => ({ user: accounts[p.userId] }), withRole: async (_who, id) => ({ drive: { _id: id }, role: 'editor' }) },
+    courses: {}, keys: w.keys, slateIO: {}, request: async () => { throw new Error('no agent request') }, run: async (fn) => fn(),
+    audit: { record: async () => {} }, newId: () => 'id', now: () => new Date('2026-12-04T08:00:00Z'), appOrigin: () => 'https://app.test',
+    publisher: w.publisher,
+  })
+  const madeFor = (driveId) => w.slates.docs.filter((d) => d.options.learn?.itemId === `project-${driveId}`)
+  await assert.rejects(builder.slates(person('sam'), { projectId: 'p1' }), (e) => e.status === 403 && e.code === 'classroom_blocked')
+  await assert.rejects(builder.slates(person('olga'), { projectId: 'p2' }), (e) => e.status === 409 && e.code === 'read_only')
+  assert.equal(madeFor('p1').length + madeFor('p2').length, 0, 'no course slate made')
+  assert.equal(buildStore.docs.find((d) => d._id === 'p1').slates, undefined, 'the build record names no slates')
+  // the teacher's own class this term is unchanged
+  assert.equal((await builder.slates(person('olga'), { projectId: 'p1' })).version, 1)
+  assert.ok(madeFor('p1').length > 0)
+})

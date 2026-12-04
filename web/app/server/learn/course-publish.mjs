@@ -20,6 +20,7 @@
 // while a newer version is published beside them.
 import { createHash } from 'node:crypto'
 import { COMPILE_VERSION, slateOperations } from '../../imports/api/common/learn/course-compile.mjs'
+import { sharingRefusal } from '../sharing/sharing-refusal.mjs'
 
 export const COURSE_SLATE_SOURCE = 'learn-publish'
 const PLAN = 50
@@ -155,9 +156,18 @@ export function courseTourDeck(compiled, { itemId, version, shareIds }) {
  *   applyPlan, validate  the engine's applyPlanToJSON and validateWorkshop
  *   linkTo          (shareId) → the address (http or https) a door note opens; without it doors carry no link
  *   newKey          () → a sharing link key
+ *   loadUser        (userId) → the account with its classroom field, or null: a course slate owned by a student account
+ *                   (Slatebox Classes) is never made readable by address (sharing/sharing-refusal.mjs, kind publicLink),
+ *                   whichever door asked; the doors refuse first in their own words. Without it nothing is checked here.
  */
-export function createCoursePublisher({ saveCore, slates, access, presentations, keys, generateShareId, applyPlan, validate = (w) => w, linkTo = null, newKey, now = () => Date.now() }) {
+export function createCoursePublisher({ saveCore, slates, access, presentations, keys, generateShareId, applyPlan, validate = (w) => w, linkTo = null, newKey, loadUser = null, now = () => Date.now() }) {
   if (!saveCore || !slates || !access || !presentations || !keys || !generateShareId || !applyPlan || !newKey) throw new Error('createCoursePublisher needs its stores')
+
+  // the one sharing rule, for an owner whose slates would open to anyone holding the address
+  async function ownerRefusal(userId) {
+    if (!userId || !loadUser) return null
+    return sharingRefusal({ user: await loadUser(userId), kind: 'publicLink' })
+  }
 
   /**
    * Publish one version's compiled course. → { root, slates: { [key]: { slateId, shareId, up } }, presentationId }.
@@ -166,6 +176,8 @@ export function createCoursePublisher({ saveCore, slates, access, presentations,
    *   owner     { userId, orgId? } | null
    */
   async function publish({ compiled, itemId, version, owner = null, name = '', readable = true }) {
+    const refusal = readable ? await ownerRefusal(owner?.userId) : null
+    if (refusal) throw Object.assign(new Error(refusal.message), refusal)
     const at = now()
     const ordered = [...compiled.slates].sort((a, b) => (a.up ? 1 : 0) - (b.up ? 1 : 0))
     const made = {}
@@ -257,8 +269,16 @@ export function createCoursePublisher({ saveCore, slates, access, presentations,
    * private (only the owner). → the number of slates changed.
    */
   async function setReadable(itemId, readable) {
+    const selector = { 'options.learn.itemId': itemId, 'options.learn.compiled': true, 'options.isUnlisted': !readable }
+    if (readable && loadUser) {
+      // a student owner's course slates stay private: made readable, they would open to anyone holding the address
+      const owners = [...new Set((await slates.find(selector, { projection: { userId: 1 } }).toArray()).map((row) => row.userId).filter(Boolean))]
+      const kept = []
+      for (const userId of owners) if (await ownerRefusal(userId)) kept.push(userId)
+      if (kept.length) selector.userId = { $nin: kept }
+    }
     const out = await slates.updateMany(
-      { 'options.learn.itemId': itemId, 'options.learn.compiled': true, 'options.isUnlisted': !readable },
+      selector,
       { $set: { 'options.isUnlisted': readable, 'options.isPrivate': !readable, 'options.isPublic': false } },
     )
     return out?.modifiedCount ?? 0

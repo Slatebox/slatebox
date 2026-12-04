@@ -264,3 +264,32 @@ test("an agent adds a library board to a slate, or keeps a refinement, only whil
   paused.delete(demo._id);
   assert.ok((await run(agent, "library.fork", { itemId: "retro", targetShareId: "demo" })).boardId, "resumed: the agent adds it");
 });
+
+// Slatebox Classes (parity w1b): a student account sends nothing to the public library and shares nothing with its
+// teacher's whole team: the one sharing rule (server/sharing/sharing-refusal.mjs). A roster can claim an account that
+// already made things, so the rule is the account's now, not when the draft was saved.
+test("a student account: library.submit and Share with team are refused classroom_blocked; nothing is written; keeping it private stays open", async (t) => {
+  const users = { owner: { name: "Ada", orgId: "org1" }, other: { name: "Ben Smith" } };
+  const env = await setup(t, { users });
+  const { run, person, item, world } = env;
+  const ada = person("owner");
+  const { shareId } = await run(ada, "library.branch", { itemId: "retro" });
+  const draft = await run(ada, "library.saveDraft", { shareId, title: "Class retro", summary: "Went well, change, try" });
+  users.owner.classroom = { student: true, ageBand: "13-17", source: "roster" };
+  const before = JSON.stringify(item(draft.itemId));
+  const versions = world.library.versions.docs.length;
+  for (const [id, input] of [
+    ["library.submit", { kind: "component", itemId: draft.itemId }],
+    ["library.setAudience", { itemId: draft.itemId, audience: "public" }],
+    ["library.setAudience", { itemId: draft.itemId, audience: "team" }],
+    ["library.submit", { kind: "slate", shareId }],
+  ]) {
+    await assert.rejects(run(ada, id, input), (e) => e.status === 403 && e.code === "classroom_blocked", `${id} ${input.audience || input.kind}`);
+  }
+  assert.equal(JSON.stringify(item(draft.itemId)), before, "the item is as it was");
+  assert.equal(world.library.versions.docs.length, versions, "no version written");
+  assert.equal((await run(ada, "library.setAudience", { itemId: draft.itemId, audience: "private" })).audience, "private");
+  // the same account before it was a student account sends it for review as before
+  delete users.owner.classroom;
+  assert.equal((await run(ada, "library.submit", { kind: "component", itemId: draft.itemId })).status, "submitted");
+});

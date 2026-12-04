@@ -28,6 +28,7 @@ import {
   secretInPath, secretInPathSentence, audienceOf, listedKinds, LIBRARY_AUDIENCES, TEAM_STATUSES, COURSE_QUEUE_STATUSES,
 } from '../../imports/api/common/library-model.mjs'
 import { CHECKING_WORDS, isPublicCourse, publicCourseShape } from '../../imports/api/common/learn/public-course-model.mjs'
+import { sharingRefusal } from '../sharing/sharing-refusal.mjs'
 import { recipeRepeat } from '../../imports/api/common/recipe-spec.mjs'
 import { INFOGRAPHICS_OFF } from '../../imports/api/common/infographics/flag.mjs'
 import { readRecord } from '../../imports/api/common/infographics/model.mjs'
@@ -182,6 +183,12 @@ export function createLibraryCore(deps) {
   }
   // A refusal from the code that reaches MCP servers keeps its status, code and sentence.
   const asLibraryError = (error) => (error?.status && error?.code ? fail(error.status, error.code, error.message, error.details) : error)
+  // The one sharing rule (sharing/sharing-refusal.mjs): a student account (Slatebox Classes) sends nothing to the public
+  // library ('publish') and shares nothing with its teacher's whole team ('outsideInvite'). Taking an item back stays open.
+  async function refuseStudent(principal, kind) {
+    const refusal = principal?.userId ? sharingRefusal({ user: await loadUser(principal.userId), kind }) : null
+    if (refusal) throw fail(refusal.status, refusal.code, refusal.message)
+  }
   async function agentsGate(principal, slate) {
     if (principal?.kind === 'agent' && slate?._id && (await agentsPaused(slate._id)))
       throw fail(423, 'agents_paused', 'People on this slate paused its agents. Ask one of them to resume agents, then retry.')
@@ -778,6 +785,7 @@ export function createLibraryCore(deps) {
     if (item.kind === 'integration') throw fail(400, 'invalid_request', 'A suggested integration is for everyone once approved; it has no team audience.', { field: 'itemId' })
     if (item.kind === 'recipe') recipeHooks()
     if (item.kind === 'infographic' && !infographicsOn()) throw infographicsOff()
+    if (input.audience === 'team') await refuseStudent(principal, 'outsideInvite')
     if (input.audience === 'public') return submit(principal, { kind: item.kind, itemId: item._id, ...(item.sourceShareId && item.kind !== 'component' && { shareId: item.sourceShareId }), ...(input.note && { note: input.note }) })
     if (input.audience === 'private') {
       if (item.status === 'published') throw fail(409, 'invalid_transition', 'It is in the public library. Withdraw it to take it out.')
@@ -890,6 +898,7 @@ export function createLibraryCore(deps) {
     // server/learn/public-publish.mjs), never sent here.
     if (input.kind === 'course') throw fail(400, 'invalid_request', 'Courses are published from the course builder (courses.publish), which checks their sources and quality first. Share a course project by sharing its project.', { field: 'kind' })
     if (input.kind === 'infographic' && !infographicsOn()) throw infographicsOff()
+    await refuseStudent(principal, 'publish')
     const note = readMessage(input.note, { required: false })
     const actor = await authorActor(principal)
     let item, content, created = false

@@ -39,10 +39,11 @@ const appOrigin = () => Meteor.settings.public?.baseUrl || ''
 const verifier = createSourceVerifier({ videoPublishers: videoPublishersFrom(Meteor.settings) })
 
 async function loadUser(userId) {
-  const user = userId && (await Meteor.users.findOneAsync(userId, { fields: { _id: 1, isAnonymous: 1, 'profile.firstName': 1, 'profile.lastName': 1 } }))
+  const user = userId && (await Meteor.users.findOneAsync(userId, { fields: { _id: 1, isAnonymous: 1, classroom: 1, 'profile.firstName': 1, 'profile.lastName': 1 } }))
   if (!user) return null
   const name = user.isAnonymous ? '' : [user.profile?.firstName, user.profile?.lastName].filter((part) => typeof part === 'string' && part.trim()).join(' ')
-  return { _id: user._id, isAnonymous: Boolean(user.isAnonymous), name }
+  // classroom: whether it is a student account (the one sharing rule reads it)
+  return { _id: user._id, isAnonymous: Boolean(user.isAnonymous), name, ...(user.classroom && { classroom: user.classroom }) }
 }
 
 const mailAvailable = () => Boolean(process.env.MAIL_URL || Meteor.settings.packages?.email?.service)

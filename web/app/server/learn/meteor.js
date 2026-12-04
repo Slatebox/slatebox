@@ -339,6 +339,8 @@ export const coursePublisher = createCoursePublisher({
   validate: validateWorkshop,
   linkTo: (shareId) => new URL(`/canvas/${shareId}`, appOrigin()).href,
   newKey: () => Random.id(8),
+  // a student account's course slates are never made readable by address (the one sharing rule)
+  loadUser: (userId) => Meteor.users.findOneAsync({ _id: userId }, { fields: { _id: 1, classroom: 1 } }),
 })
 
 /** The courses Slatebox puts in the library, published or refreshed at every start (server/startup.js). */

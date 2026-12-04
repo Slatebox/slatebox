@@ -413,3 +413,51 @@ test('a course slate doc is drawn the same every time (deterministic publish)', 
   const make = () => courseSlateDoc(slate, { ids: { slateId: 's', shareId: 'h' }, itemId: ITEM, version: 1, now: 1, applyPlan: applyPlanToJSON, validate: validateWorkshop })
   assert.equal(json(make()), json(make()))
 })
+
+// ---- Slatebox Classes: a student owner's course slates never open by address (parity w1b) ----------------------------
+
+const STUDENT_ACCOUNT = { _id: 'sam', classroom: { student: true, ageBand: '13-17', source: 'roster' } }
+function studentPublishWorld() {
+  const w = publishWorld()
+  const accounts = { sam: STUDENT_ACCOUNT, olga: { _id: 'olga' } }
+  let share = 100; let key = 100
+  w.publisher = createCoursePublisher({
+    saveCore: w.saveCore, slates: w.slates, access: w.access, presentations: w.presentations, keys: w.keys,
+    generateShareId: async () => 'st' + String(share += 1).padStart(6, '0'), applyPlan: applyPlanToJSON, validate: validateWorkshop,
+    linkTo: (id) => `${ORIGIN}/canvas/${id}`, newKey: () => 'sk' + (key += 1), loadUser: async (userId) => accounts[userId] || null,
+  })
+  return { w, accounts }
+}
+
+test('a student owner: publishing course slates readable is refused classroom_blocked and nothing is made; private is allowed', async () => {
+  const { w } = studentPublishWorld()
+  await assert.rejects(
+    w.publisher.publish({ compiled: compiledAI('era'), itemId: 'project-pS', version: 1, owner: { userId: 'sam' }, readable: true }),
+    (e) => e.status === 403 && e.code === 'classroom_blocked' && /public links/.test(e.message),
+  )
+  assert.equal(w.slates.docs.length, 0, 'no slate made')
+  assert.equal(w.access.docs.length, 0, 'no link row')
+  const made = await w.publisher.publish({ compiled: compiledAI('era'), itemId: 'project-pS', version: 1, owner: { userId: 'sam' }, readable: false })
+  assert.ok(Object.values(made.slates).every(({ slateId }) => docOf(w, slateId).options.isPrivate === true), 'a private preview is still the student\'s to make')
+  // a teacher's own course is unchanged
+  const olga = await w.publisher.publish({ compiled: compiledAI('era'), itemId: 'project-pO', version: 1, owner: { userId: 'olga' }, readable: true })
+  assert.equal(docOf(w, olga.rootSlateId).options.isUnlisted, true)
+})
+
+test('setReadable(true) leaves a student owner\'s course slates private; everyone else\'s open by address again', async () => {
+  const { w, accounts } = studentPublishWorld()
+  // made while the owner was not yet a student account, then taken down
+  accounts.sam = { _id: 'sam' }
+  const sam = await w.publisher.publish({ compiled: compiledAI('era'), itemId: 'item-shared', version: 1, owner: { userId: 'sam' } })
+  const olga = await w.publisher.publish({ compiled: compiledAI('era'), itemId: 'item-shared', version: 2, owner: { userId: 'olga' } })
+  await w.publisher.setReadable('item-shared', false)
+  accounts.sam = STUDENT_ACCOUNT
+  assert.equal(await w.publisher.setReadable('item-shared', true), Object.keys(olga.slates).length, 'only the teacher\'s slates change')
+  for (const { slateId } of Object.values(sam.slates)) {
+    const doc = docOf(w, slateId)
+    assert.deepEqual([doc.options.isUnlisted, doc.options.isPrivate], [false, true])
+    assert.equal(resolveSlateRole(doc, null, false, grantsOf(w, doc), undefined, null), null, 'nobody reads the student\'s slate by address')
+  }
+  const doc = docOf(w, olga.rootSlateId)
+  assert.equal(resolveSlateRole(doc, null, false, grantsOf(w, doc), undefined, null), 'READ')
+})

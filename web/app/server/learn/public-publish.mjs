@@ -44,6 +44,7 @@ import { checkSize, contentHash } from '../library/snapshot.mjs'
 import { previewOf } from '../library/core.mjs'
 import { compiledCourse, compiledRecord, coursePackContent } from './course-pack.mjs'
 import { answerableRecord } from './component-answers.mjs'
+import { sharingRefusal } from '../sharing/sharing-refusal.mjs'
 
 const fail = libraryError
 const DRAFT_ID = /^[A-Za-z0-9_-]{1,64}$/
@@ -177,11 +178,19 @@ export function createPublicCoursePublisher(deps) {
     return rows.filter((row) => Array.isArray(row.course?.signature)).map((row) => ({ id: row._id, title: row.title, signature: row.course.signature }))
   }
 
+  // the one sharing rule (sharing/sharing-refusal.mjs): a student account (Slatebox Classes) publishes nothing public
+  function refuseStudent(user) {
+    const refusal = sharingRefusal({ user, kind: 'publish' })
+    if (refusal) throw fail(refusal.status, refusal.code, refusal.message)
+  }
+
   async function publish(principal, input = {}) {
+    // a student is refused before anything is read again or an agent is asked
+    const user = principal?.userId ? await loadUser(principal.userId) : null
+    refuseStudent(user)
     // the draft as publish reads it, its quality review run again when the course changed since (one agent call)
     if (prepare) await prepare(principal, input.draftId, { review: true })
     const draft = await ownDraft(principal, input.draftId)
-    const user = await loadUser(principal.userId)
     const guest = principal.kind === 'guest' || Boolean(user?.isAnonymous)
     const choices = readPublishChoices(input, { guest, accountName: user?.name || '', suggested: draft.suggested || {} })
     if (!choices.ok) throw fail(400, 'invalid_request', choices.message, { field: choices.field })
@@ -327,6 +336,7 @@ export function createPublicCoursePublisher(deps) {
     const item = await items.findOne({ $or: [{ _id: itemId }, { slug: String(itemId || '').toLowerCase() }] })
     if (!isPublicCourse(item) || item.status === 'unpublished') throw fail(404, 'not_found', 'There is no such course of yours.')
     if (!principal?.userId || item.authorId !== principal.userId) throw fail(403, 'author_required', 'Only its author can do this.')
+    if (visibility === 'public') refuseStudent(await loadUser(principal.userId))
     const set = { 'course.visibility': visibility, updatedAt: at() }
     // unlisted: link only, never indexed (an administrator's index or staff pick goes with it)
     if (visibility === 'unlisted') Object.assign(set, { 'course.indexable': false, 'course.indexedBy': null, 'course.staffPick': false })

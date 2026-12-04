@@ -31,7 +31,7 @@ function world({ drafts = [], verifier = null, caps = null, users = {}, clock = 
   const publisher = createPublicCoursePublisher({
     items: lib.items, versions: lib.versions, events: lib.events, secrets: store.secrets, drafts: store.drafts,
     newId: () => `id${++n}`, now: () => clock, appOrigin: () => 'https://app.example',
-    loadUser: async (userId) => ({ _id: userId, name: users[userId]?.name ?? (userId === 'ann' ? 'Ann Baker' : ''), isAnonymous: userId.startsWith('guest') }),
+    loadUser: async (userId) => ({ _id: userId, name: users[userId]?.name ?? (userId === 'ann' ? 'Ann Baker' : ''), isAnonymous: userId.startsWith('guest'), ...(users[userId]?.classroom && { classroom: users[userId].classroom }) }),
     caps: caps ?? { takePublish: async ({ userId }) => { store.taken.push(userId) } },
     verifier, contentClassifier, ...(maxVersionBytes && { maxVersionBytes }), slates: slateWorld.publisher,
   })
@@ -353,4 +353,34 @@ test('readPublishChoices: plain names, a known topic, visibility public or unlis
   assert.equal(readPublishChoices({}, { guest: false, accountName: 'Ann', suggested: { topic: 'history' } }).authorName, 'Ann')
   assert.equal(readPublishChoices({ authorName: 'x'.repeat(61) }, { suggested: { topic: 'history' } }).field, 'authorName')
   assert.equal(readPublishChoices({ authorName: 'Sam', visibility: 'private' }, { suggested: { topic: 'history' } }).field, 'visibility')
+})
+
+// Slatebox Classes (parity w1b): a student account publishes nothing public, a course included. The one sharing rule
+// (server/sharing/sharing-refusal.mjs) is asked before anything is checked again, an agent is asked or a publish is taken.
+const STUDENT_CLASSROOM = { student: true, ageBand: '13-17', source: 'roster' }
+
+test('a student account cannot publish a public course: classroom_blocked, nothing made, no agent asked, no publish taken', async () => {
+  const w = world({ drafts: [fixtureDraft('sam')], users: { sam: { name: 'Sam Student', classroom: STUDENT_CLASSROOM } } })
+  const SAM = { kind: 'person', userId: 'sam' }
+  for (const visibility of ['public', 'unlisted']) {
+    await assert.rejects(
+      w.publisher.publish(SAM, { draftId: 'draft-sam', visibility }),
+      (e) => e.status === 403 && e.code === 'classroom_blocked' && /cannot publish/.test(e.message),
+    )
+  }
+  assert.deepEqual(w.taken, [])
+  assert.equal(await w.items.countDocuments({ kind: 'course' }), 0)
+  assert.equal(w.course.slates.docs.length, 0, 'no course slate made')
+})
+
+test('a student account cannot list a course it authored as public; unlisting stays open', async () => {
+  const users = { sam: { name: 'Sam Student' } }
+  const w = world({ drafts: [fixtureDraft('sam')], users })
+  const SAM = { kind: 'person', userId: 'sam' }
+  // published before the account became a student account (a roster can claim an existing account)
+  const out = await w.publisher.publish(SAM, { draftId: 'draft-sam', visibility: 'unlisted' })
+  users.sam.classroom = STUDENT_CLASSROOM
+  await assert.rejects(w.publisher.setVisibility(SAM, { itemId: out.itemId, visibility: 'public' }), (e) => e.code === 'classroom_blocked')
+  assert.equal((await w.items.findOne({ _id: out.itemId })).course.visibility, 'unlisted')
+  assert.equal((await w.publisher.setVisibility(SAM, { itemId: out.itemId, visibility: 'unlisted' })).course.visibility, 'unlisted')
 })

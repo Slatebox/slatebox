@@ -157,7 +157,7 @@ export function makeLibrary({ slates, saveCore, reviewers = ["admin"], users = {
     items, versions, events, counters, slates, saveCore,
     isLibraryReviewer: async (userId) => reviewers.includes(userId),
     countReviewers: async () => reviewers.length,
-    loadUser: async (userId) => (userId ? { _id: userId, orgId: users[userId]?.orgId ?? null, isAnonymous: Boolean(users[userId]?.isAnonymous), name: users[userId]?.name ?? "" } : null),
+    loadUser: async (userId) => (userId ? { _id: userId, orgId: users[userId]?.orgId ?? null, isAnonymous: Boolean(users[userId]?.isAnonymous), name: users[userId]?.name ?? "", ...(users[userId]?.classroom && { classroom: users[userId].classroom }) } : null),
     isTeamAdmin: async (userId, orgId) => teamAdmins.some((admin) => admin.userId === userId && admin.orgId === orgId),
     resolveSlateForUser: resolveSlateForUser || (async (shareId, userId) => {
       const slate = await slates.findOne({ shareId });
