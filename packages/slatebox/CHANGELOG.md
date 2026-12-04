@@ -13,6 +13,16 @@ release's highlights.
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-04
+
+### Added
+
+- **courses:** a whole public course by conversation over MCP, the CLI and the API (public courses u11) ([b755e725](https://github.com/Slatebox/slatebox/commit/b755e7258d62c40067f88ff1eeade116ab63829a))
+
+### Changed
+
+- Runs slatebox-mcp [0.17.1](https://github.com/Slatebox/slatebox/releases/tag/slatebox-mcp%400.17.1) (was 0.6.4).
+
 ## [0.4.1] - 2026-12-02
 
 No user-facing changes are recorded in Conventional Commits for this release.
@@ -311,7 +321,8 @@ First release of `npx slatebox`. Installs the self-host image 0.1.0, pinned by d
 
 _Not tagged:_ `0.0.0-stage` (2026-11-24) only reserved the package name on npm.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox%400.4.1...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox%400.5.0...HEAD
+[0.5.0]: https://github.com/Slatebox/slatebox/compare/slatebox%400.4.1...slatebox%400.5.0
 [0.4.1]: https://github.com/Slatebox/slatebox/compare/slatebox%400.4.0...slatebox%400.4.1
 [0.4.0]: https://github.com/Slatebox/slatebox/compare/slatebox%400.3.9...slatebox%400.4.0
 [0.3.9]: https://github.com/Slatebox/slatebox/compare/slatebox%400.3.8...slatebox%400.3.9
