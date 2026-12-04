@@ -494,6 +494,9 @@ async function mountLearner({ doc, root, canvas, slate, camera, deck, calm, size
       try {
         const board = attach(slate, spec.model, {
           readOnly: true, answering: true, controls: 'off', chrome: true,
+          // the board sits just under the slate's own callout and question notes: its title grows a little to read at a
+          // stop framed from further out, never the overview's 6x that ran under those notes in every flight
+          chromeMaxScale: 1.6,
           ...(spec.scope && { scope: spec.scope }), ...(spec.origin && { origin: spec.origin }), ...(spec.style && { style: spec.style }),
           // a reflection's card shows the learner's own words when they come back (kept for them, never on the board)
           ...(spec.written && { written: spec.written }),
