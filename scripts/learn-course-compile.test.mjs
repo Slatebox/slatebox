@@ -22,6 +22,7 @@ import {
   COURSE_BUDGET, STATION_KINDS, STATION_SIZES, checkGroups, compileCourse, forClient, sections, slateOperations,
 } from '../web/app/imports/api/common/learn/course-compile.mjs'
 import { axisLayout } from 'slateboxjs/boards/axis'
+import { nestLayout } from 'slateboxjs/boards/nest'
 import { stationBoard } from '../web/app/imports/api/common/learn/course-stations.mjs'
 import { ERA1_GROUP, R2_STEPS, r2Script } from './learn-course-r2-fixture.mjs'
 import { NOTE_MAX, boardScope, isNoteId, noteId } from '../web/app/imports/api/common/learn/course-layout.mjs'
@@ -516,9 +517,21 @@ test('round 2: each kind is its catalog\'s smart component at its natural size, 
       assert.ok(drawn.histTop === null || kind !== 'timeline', 'a timeline keeps no room for a spread')
     } else if (kind === 'pipeline') {
       assert.ok(board.footprint.width >= STATION_SIZES.pipeline.pad + step.slots.length * STATION_SIZES.pipeline.pitch && board.footprint.height >= STATION_SIZES.pipeline.height, step.id)
+    } else if (kind === 'tree') {
+      // a tree: room for every card on one row, and for everything the nest kit draws as a learner takes it (lesson):
+      // the full tray at the start and the answered tree (each card under its key's parent), measured by the kit itself
+      assert.ok(board.footprint.width >= STATION_SIZES.tall.width, `${step.id}: ${JSON.stringify(board.footprint)}`)
+      assert.ok(board.footprint.width >= STATION_SIZES.tree.tray + step.cards.length * STATION_SIZES.tree.leaf, `${step.id}: room for every card on one row`)
+      const built = stationBoard(step)
+      const parent = built.keys.tree.parent
+      const main = built.model.cards.find((c) => c.role === 'root').laneId
+      const answered = validateWorkshop({ ...built.model, cards: built.model.cards.map((c) => (parent[c.id] ? { ...c, laneId: main, parentId: parent[c.id] } : c)) })
+      for (const [when, model] of [['at the start', built.model], ['answered', answered]]) {
+        const drawn = nestLayout(model, { lesson: true })
+        assert.ok(board.footprint.width >= drawn.width && board.footprint.height >= drawn.height, `${step.id} ${when}: ${JSON.stringify(board.footprint)} holds ${drawn.width}x${drawn.height}`)
+      }
     } else {
       assert.ok(board.footprint.width >= STATION_SIZES.tall.width && board.footprint.height >= STATION_SIZES.tall.top + n * STATION_SIZES.tall.per, `${step.id}: ${JSON.stringify(board.footprint)}`)
-      if (kind === 'tree') assert.ok(board.footprint.width >= STATION_SIZES.tree.tray + step.cards.length * STATION_SIZES.tree.leaf, `${step.id}: room for every card on one row`)
     }
     const plate = nodeOf(board.slate, board.plate)
     assert.ok(within({ ...board.origin, width: board.footprint.width, height: board.footprint.height }, plate), `${step.id}: the board sits on its plate`)
