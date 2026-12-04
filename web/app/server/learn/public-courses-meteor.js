@@ -20,6 +20,7 @@ import { enrollmentId } from './enrollments.mjs'
 import { learnerOf } from './attempts.mjs'
 import { LearnCoursePacks, LearnEnrollments, LearnProgress, coursePublisher, learn } from './meteor'
 import { publicCourseCaps } from './public-caps-meteor'
+import { CourseDrafts, publicCourseBuilder } from './public-builder-meteor'
 import { isLibraryReviewer } from '../library/meteor'
 import { createLibraryNotifier } from '../library/notify.mjs'
 import { addressBucket } from '../metering/client-address.mjs'
@@ -27,7 +28,8 @@ import { callerAddress } from '../metering/meteor'
 import { emailLogoUrl } from '../email/setup'
 import { firstNameOf } from '../email/templates.mjs'
 
-export const CourseDrafts = new Mongo.Collection('courseDrafts')
+// courseDrafts has one definition: the course builder's (public-builder-meteor.js); Meteor refuses a second
+export { CourseDrafts }
 export const CourseReports = new Mongo.Collection('courseReports')
 export const CourseRatings = new Mongo.Collection('courseRatings')
 
@@ -58,6 +60,8 @@ const notify = createLibraryNotifier({
 const publisher = createPublicCoursePublisher({
   items: raw(LibraryItems), versions: raw(LibraryVersions), events: raw(LibraryEvents), secrets: raw(LearnCoursePacks), drafts: raw(CourseDrafts),
   newId: () => Random.id(), now: Date.now, appOrigin, loadUser, caps: publicCourseCaps, verifier, slates: coursePublisher,
+  // the builder's draft becomes what publish reads (the course compiled by compileCourse, its questions, its badge)
+  prepare: (principal, draftId) => publicCourseBuilder.forPublish(principal, { draftId }),
 })
 
 // The classifier a 'harmful' report needs: the course's own published words through the policy's blocked patterns.
@@ -86,6 +90,9 @@ learn.enrollments.connectRatings({ ratings: raw(CourseRatings), rate: (principal
 export const publicCourses = {
   publish: (principal, input) => publisher.publish(principal, input),
   setVisibility: (principal, input) => publisher.setVisibility(principal, input),
+  check: (principal, input) => publisher.check(principal, input),
+  mine: (principal, input) => publisher.mine(principal, input),
+  ownCourse: (principal, itemId) => publisher.ownCourse(principal, itemId),
   report: (principal, input) => moderation.report(principal, input, { address: callerAddress() }),
   rate: (principal, input) => moderation.rate(principal, input),
   feature: (principal, input) => moderation.feature(principal, input),

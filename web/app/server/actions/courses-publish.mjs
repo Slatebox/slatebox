@@ -7,6 +7,8 @@
 //   courses.report         wrong facts, harmful, spam, copyright or other; guests too, counted by account and address
 //   courses.rate           1 to 5, a learner who started the course
 //   courses.feature        administrators, from Library review: index, staff pick, unindex, hide, restore
+//   courses.mine           the courses you published, any status (u11)
+//   courses.unpublish      take your course down: off the catalog, its page and its slates closed (u11)
 import { defineAction } from './registry.mjs'
 import { problem } from './errors.mjs'
 import { itemRef, object, requireReviewer } from './library-schemas.mjs'
@@ -18,6 +20,8 @@ const coursesOf = (deps) => {
   return deps.publicCourses
 }
 const write = { kind: 'write', toolset: 'learning', idempotency: 'optional', replay: 'stored' }
+// one of the caller's own public courses, as courses.mine lists it
+const courseRef = { ...itemRef, description: 'The course: its itemId or slug (as courses.mine lists them).' }
 
 export const courseShape = {
   type: 'object',
@@ -74,7 +78,7 @@ export const coursesSetVisibility = defineAction({
   idempotent: true,
   replay: 'rerun',
   mounts: { ddp: true, http: { method: 'POST', path: '/courses/{itemId}/visibility', operationId: 'setCourseVisibility' } },
-  input: object({ itemId: itemRef, visibility: { type: 'string', enum: [...COURSE_VISIBILITY] } }, ['itemId', 'visibility']),
+  input: object({ itemId: courseRef, visibility: { type: 'string', enum: [...COURSE_VISIBILITY] } }, ['itemId', 'visibility']),
   output: { type: 'object', properties: { itemId: { type: 'string' }, slug: { type: 'string' }, url: { type: 'string' }, status: { type: 'string' }, course: courseShape }, required: ['itemId', 'status', 'course'] },
   tool: { name: 'set_course_visibility', title: 'Set course visibility', description: 'For a course\'s author: list it in the catalog (public) or keep it to people with the link (unlisted).' },
   handler: (principal, input, { deps }) => coursesOf(deps).setVisibility(principal, input),
@@ -133,4 +137,57 @@ export const reviewFeature = defineAction({
   handler: (principal, input, { deps }) => coursesOf(deps).feature(principal, input),
 })
 
-export default [coursesPublish, coursesSetVisibility, coursesReport, coursesRate, reviewFeature]
+export const coursesMine = defineAction({
+  id: 'courses.mine',
+  title: 'Your public courses',
+  description: 'The public courses you published, newest first, whatever their state: each one\'s page, status (published, hidden while reports are checked, or unpublished), visibility, version, rating and the course build (draftId) it came from. To change one, revise that build and publish it again; to take one down, courses.unpublish.',
+  kind: 'read',
+  toolset: 'learning',
+  scope: 'projects:read',
+  principals: ['person', 'guest', 'agent'],
+  mounts: { ddp: true, http: { method: 'GET', path: '/courses/mine', operationId: 'listMyCourses' } },
+  input: object({ limit: { type: 'integer', minimum: 1, maximum: 100 } }, []),
+  output: {
+    type: 'object',
+    properties: {
+      courses: {
+        type: 'array',
+        items: {
+          type: 'object',
+          properties: {
+            itemId: { type: 'string' }, slug: { type: 'string' }, title: { type: 'string' }, url: { type: 'string' }, status: { type: 'string' },
+            reviewStatus: { type: ['string', 'null'] }, version: { type: ['integer', 'null'] }, publishedAt: { type: ['string', 'null'] },
+            draftId: { type: ['string', 'null'] }, course: courseShape,
+          },
+          required: ['itemId', 'slug', 'title', 'status'],
+        },
+      },
+    },
+    required: ['courses'],
+  },
+  tool: { name: 'list_my_courses', title: 'List your public courses', description: 'List the public courses the person published, with each one\'s page, status and visibility.' },
+  handler: (principal, input, { deps }) => coursesOf(deps).mine(principal, input),
+})
+
+export const coursesUnpublish = defineAction({
+  ...write,
+  id: 'courses.unpublish',
+  title: 'Take a course down',
+  description: 'For a course\'s author: take a public course down. It leaves the catalog, its page stops showing it, and its slates close (the addresses learners kept stop opening them). Certificates already earned stay valid. It can\'t be published again from the same build: start a new course for that. The person agrees first.',
+  scope: 'slates:share',
+  principals: ['person', 'guest', 'agent'],
+  confirm: true,
+  audit: { inside: 'the library\'s withdraw path logs it on the item (withdrawn) and closes the course\'s slates' },
+  mounts: { ddp: true, http: { method: 'POST', path: '/courses/{itemId}/unpublish', operationId: 'unpublishCourse' } },
+  input: object({ itemId: courseRef }, ['itemId']),
+  output: { type: 'object', properties: { itemId: { type: 'string' }, status: { type: 'string' } }, required: ['itemId', 'status'] },
+  tool: { name: 'unpublish_course', title: 'Take a course down', description: 'For a course\'s author: take a public course down, off the catalog with its slates closed. The person agrees first.' },
+  // the library's own withdraw (server/library/core.mjs): one take-down path for every course, its slates closed with it
+  handler: async (principal, input, { deps }) => {
+    const item = await coursesOf(deps).ownCourse(principal, input.itemId)
+    if (!deps.library?.withdraw) throw problem(501, 'not_available', 'Public courses are not available on this server.')
+    return deps.library.withdraw(principal, { itemId: item._id })
+  },
+})
+
+export default [coursesPublish, coursesSetVisibility, coursesReport, coursesRate, reviewFeature, coursesMine, coursesUnpublish]

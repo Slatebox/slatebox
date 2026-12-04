@@ -1,0 +1,194 @@
+// The public course builder's stand-ins (public courses u05, shared by the builder test and the agent end-to-end test,
+// u11): a stand-in web with confirmable pages, the research's candidate sources, a stand-in model that drafts, revises,
+// classifies and reviews by forced tool call, the build ledger over in-memory counters (public-caps.mjs, real), and a
+// builder over an in-memory courseDrafts. The policy, the source checker and the course compiler are the real ones.
+import { memoryMongo } from './memory-mongo.mjs'
+import { guardsPass } from '../web/app/server/metering/holds.mjs'
+import { problem } from '../web/app/server/actions/errors.mjs'
+import { createWindowQuota } from '../web/app/server/actions/rate-limit.mjs'
+import { createPublicCourseLedger } from '../web/app/server/learn/public-caps.mjs'
+import { resolvePublicCourseCaps } from '../web/app/imports/api/common/learn/public-course-caps.mjs'
+import { createSourceVerifier } from '../web/app/server/learn/source-verify.mjs'
+import { createPublicCourseBuilder } from '../web/app/server/learn/public-builder.mjs'
+
+export const NOW = new Date('2026-12-03T12:00:00Z')
+
+// ---- a stand-in web ------------------------------------------------------------------------------------------------
+export const filler = 'This page is long enough to read as a real page with plenty of words about the subject at hand. '.repeat(12)
+export const PAGES = {
+  'https://www.nasa.gov/apollo-11': `Apollo 11 landed on the Moon on July 20, 1969. The Eagle has landed said the crew. ${filler}`,
+  'https://en.wikipedia.org/wiki/Apollo_program': `The Apollo program ran from 1961 to 1972 and carried twelve astronauts to the Moon. ${filler}`,
+  'https://airandspace.si.edu/saturn-v': `The Saturn V rocket was the most powerful rocket ever flown at the time. ${filler}`,
+  'https://history.nasa.gov/sputnik': `Sputnik 1 was launched by the Soviet Union in October 1957 and started the space race. ${filler}`,
+  // answers, but without the phrase the research claimed
+  'https://example.org/space-blog': `A blog about rockets and nothing in particular. ${filler}`,
+}
+export const VIDEO = 'https://www.youtube.com/watch?v=abc123DEF45'
+export function webFetch(url) {
+  if (url.includes('/oembed')) return { status: 200, text: JSON.stringify({ title: 'Apollo 11 in 4 minutes', author_name: 'NASA' }), url }
+  if (url === VIDEO) return { status: 200, text: 'watch page', url }
+  if (PAGES[url]) return { status: 200, text: `<html><body><p>${PAGES[url]}</p></body></html>`, url }
+  return { status: 404, text: '', url }
+}
+
+export const CANDIDATES = [
+  { kind: 'artifact', artifact: { type: 'page', title: 'Apollo 11 mission', org: 'NASA', date: '1969-07-20', url: 'https://www.nasa.gov/apollo-11', check: 'landed on the Moon on July 20, 1969' }, quote: { text: 'The Eagle has landed', by: 'Neil Armstrong' } },
+  { kind: 'artifact', artifact: { type: 'article', title: 'Apollo program', org: 'Wikipedia', date: '1961', url: 'https://en.wikipedia.org/wiki/Apollo_program', check: 'carried twelve astronauts to the Moon' } },
+  { kind: 'artifact', artifact: { type: 'page', title: 'Saturn V', org: 'Smithsonian', date: '1967', url: 'https://airandspace.si.edu/saturn-v', check: 'the most powerful rocket ever flown' } },
+  { kind: 'artifact', artifact: { type: 'record', title: 'Sputnik 1', org: 'NASA History', date: '1957-10', url: 'https://history.nasa.gov/sputnik', check: 'launched by the Soviet Union in October 1957' } },
+  // made up by the model: the page does not exist
+  { kind: 'artifact', artifact: { type: 'paper', title: 'A paper that never was', authors: 'Nobody', date: '1970', url: 'https://made-up.example.com/moon-paper', check: 'this sentence was invented by a model' } },
+  // the page exists, but does not say what the research claims
+  { kind: 'artifact', artifact: { type: 'page', title: 'Space blog', org: 'A blog', date: '2020', url: 'https://example.org/space-blog', check: 'the moon landing was staged in a studio' } },
+  { kind: 'video', media: { url: VIDEO, title: 'Apollo 11 in 4 minutes', publisher: 'NASA' } },
+]
+
+// ---- the stand-in model --------------------------------------------------------------------------------------------
+export const q = (prompt, citeIds = ['a1'], extra = {}) => ({ type: 'single', prompt, choices: ['1957', '1961', '1969'], answer: '1969', explain: 'The landing was in 1969.', citeIds, ...extra })
+export const DRAFT = {
+  title: 'The race to the Moon',
+  summary: 'How people got to the Moon, from Sputnik to Apollo 11.',
+  badgeName: 'Race to the Moon',
+  overview: { steps: [
+    { kind: 'chapter', headline: 'Why the Moon?', body: 'Two countries raced to reach it. Read more at https://evil.example/tracker?utm_source=x', scene: 'road-ahead', alt: 'A road toward the horizon' },
+    { kind: 'poll', prompt: 'What do you know already?', options: ['Not much', 'A little', 'A lot'] },
+    { kind: 'confidence', prompt: 'How sure are you about the dates?', labels: ['Not sure', 'Very sure'] },
+  ] },
+  sections: [
+    { title: 'The start of the race', span: '1957 to 1961', palette: 'deep', steps: [
+      { kind: 'chapter', headline: 'A beeping ball', body: 'Sputnik started it all.', scene: 'science-lab' },
+      { kind: 'exhibit', title: 'Sputnik 1', when: '1957-10', artifactIds: ['a4'], whatChanged: 'A satellite circled the Earth.', whyItMattered: 'It started the space race.', scene: 'data-cloud', alt: 'Servers and a cloud' },
+      { kind: 'exhibit', title: 'A made-up moment', artifactIds: ['a99'], whatChanged: 'x', whyItMattered: 'y' },
+      { kind: 'predict', prompt: 'Who launched the first satellite?', choices: ['The Soviet Union', 'The United States'], answer: 'The Soviet Union', reveal: 'The Soviet Union, in 1957.', citeIds: ['a4'] },
+      { kind: 'reflect', prompt: 'What would you have bet on in 1957?' },
+      { kind: 'artifact', artifactId: 'a2', summary: 'The whole program in one page.' },
+    ], check: { questions: [q('When did Sputnik launch?', ['a4'], { choices: ['1957', '1961', '1969'], answer: '1957', explain: 'October 1957.' }), q('Who launched it?', ['a4'], { choices: ['The Soviet Union', 'NASA'], answer: 'The Soviet Union' }), { type: 'truefalse', prompt: 'Sputnik carried people.', answer: false, citeIds: ['a4'] }] } },
+    { title: 'Apollo', span: '1961 to 1972', palette: 'transformer', colors: { bg: '#ffffff', bg2: '#ffffff', ink: '#eeeeee', accent: '#eeeeee', accent2: '#eeeeee', muted: '#eeeeee' }, steps: [
+      { kind: 'chapter', headline: 'One giant leap', scene: 'growth-summit' },
+      { kind: 'exhibit', title: 'Apollo 11', when: '1969-07-20', artifactIds: ['a1', 'a3'], quoteId: 'q1', whatChanged: 'People walked on the Moon.', whyItMattered: 'It ended the race.', scene: 'road-ahead' },
+      { kind: 'video', videoId: 'v1', caption: 'The landing in four minutes.' },
+      { kind: 'check', question: q('When did Apollo 11 land?', ['a1']) },
+    ], check: { questions: [q('Year of the landing?'), q('Which rocket?', ['a3'], { choices: ['Saturn V', 'Sputnik'], answer: 'Saturn V' }), q('How many walked on the Moon?', ['a2'], { choices: ['Six', 'Twelve'], answer: 'Twelve' })] } },
+  ],
+  finale: { headline: 'You now know the race', body: 'From a beeping ball to footprints on the Moon.' },
+}
+
+export function model({ scope = { verdict: 'ok', sensitive: [] }, draft = DRAFT, revise = null, cost = 50_000 } = {}) {
+  const calls = []
+  const state = { action: null }
+  const answerFor = (options) => {
+    const name = options.function_call?.name
+    if (name === 'classify_course_topic') return scope
+    if (name === 'draft_course_script') return draft
+    if (name === 'review_course') return { scores: { accuracy: 4, clarity: 4, depth: 3, engagement: 4, sources: 4 }, findings: [{ sectionId: 's1', text: 'Add a date to the chapter.' }, { sectionId: 'nope', text: 'General note.' }] }
+    if (name === 'revise_course_section') return revise || { title: 'The start of the race, retold', steps: [{ kind: 'chapter', headline: 'A beeping ball, retold', scene: 'science-lab' }, { kind: 'exhibit', title: 'Sputnik 1', when: '1957-10', artifactIds: ['a4'], whatChanged: 'A satellite.', whyItMattered: 'The race began.' }] }
+    throw new Error('unexpected call ' + name)
+  }
+  return {
+    calls, state,
+    async request(options) {
+      calls.push(options)
+      if (state.action) state.action.spentMicros += cost
+      return { json: { content: [{ type: 'tool_use', name: options.function_call?.name, input: structuredClone(answerFor(options)) }] } }
+    },
+    async search(options) {
+      calls.push({ search: options })
+      if (state.action) state.action.spentMicros += cost
+      return { text: 'Here is what I found:\n' + JSON.stringify({ candidates: CANDIDATES }) }
+    },
+  }
+}
+
+// ---- the build ledger, as public-caps-meteor.js serves it ----------------------------------------------------------
+export function memoryCounters() {
+  const rows = new Map()
+  return {
+    rows,
+    async get(_store, key) { return rows.has(key) ? { ...rows.get(key) } : null },
+    async incIf(_store, key, inc, guards = []) {
+      const doc = rows.get(key) || {}
+      if (!guardsPass(doc, guards)) return false
+      const next = { ...doc }
+      for (const [f, v] of Object.entries(inc)) next[f] = (next[f] || 0) + v
+      rows.set(key, next)
+      return true
+    },
+    async add(_store, key, fields) {
+      const next = { ...(rows.get(key) || {}) }
+      for (const [f, v] of Object.entries(fields)) next[f] = (next[f] || 0) + v
+      rows.set(key, next)
+    },
+  }
+}
+export function memoryWindows() {
+  const docs = new Map()
+  return {
+    async findOneAndUpdate({ _id }, update) {
+      const doc = docs.get(_id) || { _id, ...(update.$setOnInsert || {}) }
+      for (const [f, v] of Object.entries(update.$inc || {})) doc[f] = (doc[f] || 0) + v
+      docs.set(_id, doc)
+      return { ...doc }
+    },
+    async updateOne(filter, update) {
+      const doc = docs.get(filter._id)
+      if (!doc) return { modifiedCount: 0 }
+      for (const [f, v] of Object.entries(update.$inc || {})) doc[f] = (doc[f] || 0) + v
+      return { modifiedCount: 1 }
+    },
+    async findOne({ _id }) { return docs.has(_id) ? { ...docs.get(_id) } : null },
+  }
+}
+export const refusal = (out) => problem(out.code === 'busy' ? 503 : 429, `course_${out.code.replace(/-/g, '_')}`, out.words)
+export function capsService({ caps, tierOf, state, now }) {
+  const counters = memoryCounters()
+  const ledger = createPublicCourseLedger({ counters, quota: createWindowQuota({ collection: memoryWindows(), now: () => now().getTime() }), now: () => now().getTime() })
+  const service = {
+    counters,
+    builds: 0,
+    async startBuild({ userId, buildId, address }) {
+      const out = await ledger.startBuild({ caps, tier: tierOf(userId), userId, addressBucket: address ?? 'bucket-1', buildId })
+      if (!out.ok) throw refusal(out)
+      service.builds += 1
+      return out.build
+    },
+    async runCall({ build }, _opts, fn) {
+      const held = await ledger.holdCall({ caps, build, estimateMicros: 20_000, ceilingMicros: 120_000 })
+      if (!held.ok) throw refusal(held)
+      const action = { spentMicros: 0 }
+      state.action = action
+      try { return await fn(action) } finally {
+        state.action = null
+        await ledger.settleCall(held.hold, action.spentMicros)
+      }
+    },
+    async takeRevision({ build }) {
+      const out = await ledger.takeRevision({ build })
+      if (!out.ok) throw refusal(out)
+      return { left: out.left }
+    },
+    buildStatus: ({ build }) => ledger.buildStatus({ caps, build }),
+  }
+  return service
+}
+
+export function world({ caps = resolvePublicCourseCaps(), scope, draft, revise, cost, tiers = {}, drafts: draftStore = null, builderDeps = {} } = {}) {
+  const clock = { at: NOW }
+  const now = () => clock.at
+  const ai = model({ scope, draft, revise, cost })
+  const drafts = draftStore || memoryMongo()
+  const service = capsService({ caps, tierOf: (userId) => tiers[userId] || 'guest', state: ai.state, now })
+  let n = 0
+  const verifier = createSourceVerifier({ fetchUrl: async (url) => webFetch(url), sleep: async () => {}, now })
+  const builder = createPublicCourseBuilder({
+    drafts,
+    caller: async (principal) => (principal?.userId ? { userId: principal.userId, guest: principal.kind === 'guest' } : null),
+    caps: service,
+    request: (o, p) => ai.request(o, p),
+    search: (o, p) => ai.search(o, p),
+    verifier,
+    newId: () => `build${++n}`,
+    now,
+    ...builderDeps,
+  })
+  return { builder, ai, drafts, service, clock }
+}

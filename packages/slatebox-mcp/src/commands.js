@@ -9,14 +9,20 @@ import { runLocal, runRemote, summaryLine, withoutViewTokens } from "./exec/inde
 import { ExecInputError, validateExecInput } from "./exec/result.js";
 import { describe } from "./describe.js";
 import { defaultGenerated, generatedFor } from "./generated.js";
+import { runCourse } from "./course.js";
 
 const help = `Usage:
   slatebox exec FILE | - | -e CODE  [--intent TEXT] [--preview] [--confirm ID]
                                     [--idempotency-key KEY] [--remote] [--json] [--base-url ORIGIN]
   slatebox describe [QUERY] [--method NAME ...] [--json]
-  slatebox exec --help
+  slatebox course start "TOPIC" | answer | status | revise | keep | discard | component | check
+                  | preview | publish | list | visibility | unpublish | report | catalog
+  slatebox exec --help | slatebox course --help
 
-(slatebox-mcp exec and slatebox-mcp describe are the same commands.)
+(slatebox-mcp exec and slatebox-mcp describe are the same commands; slatebox-mcp course too.)
+
+course builds a public course by conversation, one API call per word: start a topic, answer the
+interview, keep, discard or revise sections, change a component, check, preview and publish.
 
 exec runs a JavaScript or TypeScript script. The global \`slatebox\` is a typed client for
 what your token may do: slatebox.slates.get({ shareId }), and so on. Top-level await and
@@ -188,6 +194,7 @@ export async function run(argv, io = {}) {
   const name = io.name ?? "slatebox";
   const streams = { name, env, fetch: io.fetch, stdin: io.stdin ?? process.stdin, stdout: guard(io.stdout ?? process.stdout), stderr: guard(io.stderr ?? process.stderr) };
   try {
+    if (argv[0] === "course") return await runCourse(argv.slice(1), streams);
     return await main(argv, streams);
   } catch (error) {
     const api = error instanceof SlateboxError;
@@ -195,7 +202,7 @@ export async function run(argv, io = {}) {
     streams.stderr.write(`${name}: ${status}${error.message}\n`);
     if (api && error.details !== undefined) streams.stderr.write(JSON.stringify(error.details, null, 2) + "\n");
     const usage = error instanceof UsageError || error instanceof ExecInputError;
-    if (usage) streams.stderr.write(`Run ${name} exec --help for usage.\n`);
+    if (usage) streams.stderr.write(`Run ${name} ${argv[0] === "course" ? "course" : "exec"} --help for usage.\n`);
     return usage ? 2 : api ? exitFor(error.status) : 1;
   }
 }

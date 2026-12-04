@@ -18,6 +18,7 @@ import { callerAddress } from '../metering/meteor'
 import { publicCourseCaps } from './public-caps-meteor'
 import { createSourceVerifier, safeFetchUrl, videoPublishersFrom } from './source-verify.mjs'
 import { createPublicCourseBuilder, PUBLIC_FEATURE } from './public-builder.mjs'
+import { coursePublisher } from './meteor'
 
 export const CourseDrafts = new Mongo.Collection('courseDrafts')
 
@@ -72,6 +73,9 @@ export const publicCourseBuilder = createPublicCourseBuilder({
   },
   newId: () => Random.id(),
   now: () => new Date(),
+  // the preview as real private slates (courses.build.slates): the same slate publisher a published course uses
+  slatePreview: { publish: (input) => coursePublisher.publish(input), removeSlates: (ids) => coursePublisher.removeSlates(ids) },
+  appOrigin: () => Meteor.settings.public?.baseUrl || '',
 })
 
 /** A guest signs up as another account (methods/guest-handover.js through learn.claimGuest): their builds move with them. */

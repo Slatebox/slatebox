@@ -119,6 +119,60 @@ export const DIRECTORY_TOOLS = Object.freeze([
     name: 'apply_shape',
     description: 'Give notes on a slate a built-in shape (such as ellipse or star), a saved custom shape, or a technical pack shape such as pack:uml/class or pack:cloud/database from list_shapes. Each note keeps its width.',
   },
+  // Public courses (owner 2026-12-04: a whole course is built by conversation, nothing web-only). A course is a slate:
+  // the person talks, these tools build it, show it (show_slate) and publish it to slatebox.com/courses.
+  {
+    name: 'start_course_build',
+    description: 'Start building a public course on a topic with the Slatebox agent. Topics that are not courses, or that Slatebox does not build, get one plain sentence back and nothing is spent. The answer asks who it is for, how long, and any angle: ask the person, then answer with answer_course_interview. Uses one of the person\'s builds for today; a guest can build too.',
+  },
+  {
+    name: 'answer_course_interview',
+    description: 'Give the person\'s answers to the course interview (audience, length, an optional angle), or skip it. The agent then researches the topic, keeps only sources it could confirm, drafts the course from them and reviews it: the answer is the draft, section by section, for the person to keep, discard or revise. Counts toward the build\'s agent time. It can take a minute or two; if the call times out, read the build with get_course_build until it is ready.',
+  },
+  {
+    name: 'get_course_build',
+    description: 'Read a course build: where it is (and, while the agent works, which step), its sections with their steps, the confirmed sources it may cite, the quality review and the agent time left. Without a build id, lists the person\'s recent builds.',
+  },
+  {
+    name: 'revise_course_section',
+    description: 'Change one section of a drafted course the way the person asks, in plain words. The change waits as a suggestion: keep_course_section takes it, discard_course_section undoes it. Counts toward the build\'s agent time and its revisions.',
+  },
+  {
+    name: 'keep_course_section',
+    description: 'Keep a section of a drafted course: its waiting change becomes the section, or a section left out comes back.',
+  },
+  {
+    name: 'discard_course_section',
+    description: 'Undo a section\'s waiting change, or, with none waiting, leave the section out of the course. Nothing is lost: keep_course_section brings it back.',
+  },
+  {
+    name: 'change_course_component',
+    description: 'Add, swap or remove a poll, confidence scale, prediction, quiz question or reflection in a section of a drafted course, in the person\'s words: each is a board learners answer on the course slate. A prediction or question names the confirmed sources it rests on. The change waits to be kept or discarded.',
+  },
+  {
+    name: 'check_course_build',
+    description: 'Check a drafted course against the quality checks publishing runs, without publishing it: a checklist of what passes and, for anything that does not, what to change.',
+  },
+  {
+    name: 'make_course_preview',
+    description: 'Make a drafted course into slates only the person can open, as learners will play it, and get the link. Show it in the conversation with show_slate when the person wants to see it. A new preview replaces the last.',
+  },
+  {
+    name: 'publish_public_course',
+    description: 'Publish a drafted course to slatebox.com/courses under the author name the person gives: public at once and playable by anyone, after its sources are checked again and it passes the quality checks (a refusal lists what to fix). Unlisted keeps it to people with the link. Publishing again from the same build adds a version. Held for the person to agree first.',
+  },
+  {
+    name: 'list_my_courses',
+    description: 'List the public courses the person published, with each one\'s page, status, visibility and rating, and the build it came from.',
+  },
+  {
+    name: 'set_course_visibility',
+    description: 'For a course\'s author: list it in the course catalog (public) or keep it to people with the link (unlisted).',
+  },
+  {
+    name: 'unpublish_course',
+    description: 'For a course\'s author: take a public course down. It leaves the catalog and its slates close; badges already earned stay valid. Held for the person to agree first.',
+  },
 ])
 
 // edit_slate's plan is too long a type for a tool listing; /mcp points to describe for it. This

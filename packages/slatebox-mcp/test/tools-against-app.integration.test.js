@@ -1100,6 +1100,9 @@ return slatebox.library.saveDraft({ shareId, title: "Probe triage", summary: "So
     "courses.build.discard({ draftId: \"b1\", sectionId: \"s1\" })",
     "courses.build.status({})",
     "courses.build.preview({ draftId: \"b1\" })",
+    // u11 (MCP, CLI and API parity): a component, the quality checklist and the preview as slates
+    "courses.build.component({ draftId: \"b1\", sectionId: \"s1\", action: \"remove\", stepId: \"s1-4\" })",
+    "courses.build.slates({ draftId: \"b1\" })",
   ]) {
     const noCourseBuilder = await exec(`return slatebox.${call}`);
     assert.deepEqual([noCourseBuilder.error?.status, noCourseBuilder.error?.code], [501, "not_available"], `${call}: ${JSON.stringify(noCourseBuilder).slice(0, 300)}`);
@@ -1118,6 +1121,10 @@ return slatebox.library.saveDraft({ shareId, title: "Probe triage", summary: "So
     "courses.report({ itemId: \"probe-course\", reason: \"spam\", note: \"A probe\" })",
     "courses.rate({ itemId: \"probe-course\", stars: 5 })",
     "courses.feature({ itemId: \"probe-course\", action: \"index\" })",
+    // u11: the author's own courses, the quality checklist, and taking a course down (held for the person first)
+    "courses.mine({})",
+    "courses.build.check({ draftId: \"b1\" })",
+    "courses.unpublish({ itemId: \"probe-course\" })",
   ]) {
     // visibility can widen who finds a course, so the gate holds it for the person first, as it holds publish
     let out = await exec(`return slatebox.${call}`);

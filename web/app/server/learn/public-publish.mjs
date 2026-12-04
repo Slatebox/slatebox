@@ -151,6 +151,9 @@ export function createPublicCoursePublisher(deps) {
     maxOtherCourses = 500,
     // the largest version (240 KB: the library's 250 KB cap minus headroom)
     maxVersionBytes = COURSE_VERSION_BYTES,
+    // u11: the course builder's draft made into the entry publish reads (public-builder.mjs forPublish), run before
+    // publish and check read the draft: (principal, draftId) → throws 422 quality_failed with details.problems
+    prepare = null,
   } = deps
   if (!items || !versions || !events || !secrets || !drafts || !newId || !slates?.publish) throw new Error('createPublicCoursePublisher needs its stores and the slate publisher')
   const at = () => new Date(now())
@@ -171,6 +174,7 @@ export function createPublicCoursePublisher(deps) {
   }
 
   async function publish(principal, input = {}) {
+    if (prepare) await prepare(principal, input.draftId)
     const draft = await ownDraft(principal, input.draftId)
     const user = await loadUser(principal.userId)
     const guest = principal.kind === 'guest' || Boolean(user?.isAnonymous)
@@ -322,5 +326,88 @@ export function createPublicCoursePublisher(deps) {
     return { itemId: next._id, slug: next.slug, url: url(next), status: next.status, course: publicCourseShape(next) }
   }
 
-  return { publish, setVisibility }
+  /**
+   * The quality gate as publish runs it, as a checklist with a fix for each item that fails, without publishing and
+   * without using a publish (u11: check_course_build). The same policy, badge rules, course format with cites required,
+   * quality items and duplicate checks; sources are not fetched here: any checked more than 24 hours ago is listed,
+   * and publish checks them again. No agent call. → { draftId, ready, items: [{ id, label, pass, severity, detail?,
+   * fixHint? }], choices: { authorName, topic, tags, visibility } | null }
+   */
+  async function check(principal, input = {}) {
+    const items = []
+    const add = (id, label, pass, { severity = 'error', detail, fixHint } = {}) => items.push({ id, label, pass: Boolean(pass), severity, ...(detail && { detail }), ...(!pass && fixHint && { fixHint }) })
+    if (prepare) {
+      try {
+        await prepare(principal, input.draftId)
+      } catch (error) {
+        if (error?.code !== 'quality_failed') throw error
+        for (const problem of (error.details?.problems || []).slice(0, 20)) {
+          add(`format_${problem.code || 'problem'}`, problem.message, false, { fixHint: problemHint(problem) })
+        }
+        return { draftId: input.draftId, ready: false, items, choices: null }
+      }
+    }
+    const draft = await ownDraft(principal, input.draftId)
+    const user = await loadUser(principal.userId)
+    const guest = principal.kind === 'guest' || Boolean(user?.isAnonymous)
+    const choices = readPublishChoices(input, { guest, accountName: user?.name || '', suggested: draft.suggested || {} })
+    add('choices', 'Your author name and the course\'s topic are set', choices.ok, { detail: choices.ok ? undefined : choices.message, fixHint: choices.ok ? undefined : `Give ${choices.field} when you publish: ${choices.message}` })
+    const claimed = choices.ok ? claimedAuthority(choices.authorName) : []
+    if (choices.ok) add('author_name', 'The author name is your own', !claimed.length && choices.authorName !== BUILTIN_AUTHOR, { fixHint: 'Use your own name: it can\'t say Slatebox, "official" or a brand.' })
+    const entry = draft.entry
+    const verdict = checkText(learnerText(entry), { mode: 'content' })
+    add('content', 'Every word is something Slatebox courses cover', verdict.verdict !== 'blocked', { fixHint: 'Revise or discard the section with the words the content rules refuse.' })
+    const badge = checkBadge({ title: entry.course.title || entry.title, badgeName: entry.course.badge?.name, issuer: choices.ok ? choices.authorName : 'the author' })
+    add('badge', 'The title and badge follow the badge rules', badge.ok, { detail: badge.ok ? undefined : badge.problems.map((p) => p.message).join(' '), fixHint: 'Name the course and its badge in your own words, without "official", "certified" or a brand.' })
+    const existing = draft.itemId ? await items.findOne({ _id: draft.itemId }) : null
+    const sensitive = [...new Set([...(draft.policy?.sensitive || []), ...(verdict.sensitive || [])])]
+    const ownCourses = (await signaturesOf({ kind: 'course', origin: 'user', authorId: principal.userId, status: { $in: ['published', 'hidden'] } })).filter((row) => row.id !== existing?._id)
+    const otherCourses = await signaturesOf({ kind: 'course', origin: 'user', status: 'published', authorId: { $ne: principal.userId } })
+    const quality = courseQuality({
+      script: entry.script, minutes: draft.minutes ?? entry.course.minutes, eraCheckQuestions: eraCheckQuestionsOf(entry), sensitive,
+      rubric: draft.rubric || null, ownCourses, otherCourses, now: now(),
+    })
+    for (const item of quality.items) {
+      // publish checks stale sources again itself: here that item says so instead of failing the course
+      if (item.id === 'verified' && !item.pass) add('verified', item.label, true, { severity: 'warn', detail: `${item.detail || ''} Publish checks them again first.`.trim() })
+      else items.push(item)
+    }
+    const strict = validateScript(entry.script, null, { requireCites: true }).problems.filter((p) => p.code !== 'contrast' && p.code !== 'cite_unknown')
+    for (const problem of strict.slice(0, 10)) add(`format_${problem.code || 'problem'}`, problem.message, false, { fixHint: problemHint(problem) })
+    const ready = items.every((item) => item.pass || item.severity !== 'error')
+    return { draftId: draft._id, ready, items, choices: choices.ok ? { authorName: choices.authorName, topic: choices.topic, tags: choices.tags, visibility: choices.visibility } : null }
+  }
+
+  /** The public courses the caller published (any status), newest first: what list_my_courses answers. */
+  async function mine(principal, { limit = 50 } = {}) {
+    if (!principal?.userId) throw fail(401, 'unauthorized', 'Sign in, or start as a guest, to see your courses.')
+    const rows = await items.find({ kind: 'course', origin: 'user', authorId: principal.userId }, { sort: { updatedAt: -1 }, limit: Math.max(1, Math.min(100, limit)) }).toArray()
+    return {
+      courses: rows.map((item) => ({
+        itemId: item._id, slug: item.slug, title: item.title, url: url(item), status: item.status, reviewStatus: item.reviewStatus || null,
+        version: item.publishedVersion || null, publishedAt: item.publishedAt ? new Date(item.publishedAt).toISOString() : null,
+        draftId: item.provenance?.draftId || null, course: publicCourseShape(item),
+      })),
+    }
+  }
+
+  /** One of the caller's own public courses by id or slug, still up (published or hidden), or 404/403. */
+  async function ownCourse(principal, itemId) {
+    const item = await items.findOne({ $or: [{ _id: itemId }, { slug: String(itemId || '').toLowerCase() }] })
+    if (!isPublicCourse(item) || item.status === 'unpublished') throw fail(404, 'not_found', 'There is no such course of yours.')
+    if (!principal?.userId || item.authorId !== principal.userId) throw fail(403, 'author_required', 'Only its author can do this.')
+    return item
+  }
+
+  return { publish, setVisibility, check, mine, ownCourse }
+}
+
+// A fix in plain words for a course-format problem (course-script.mjs validateScript, the builder's finalScript)
+function problemHint(problem) {
+  const code = String(problem?.code || '')
+  if (code.startsWith('cite')) return 'Point the question at one of the course\'s confirmed sources (its citeIds), or revise the section.'
+  if (code === 'slates' || code === 'compile') return 'Revise the section the problem names, or discard it.'
+  if (code === 'policy') return 'Revise or discard the section with the words the content rules refuse.'
+  if (code.startsWith('badge') || code === 'title') return 'Name the course and its badge in your own words.'
+  return 'Revise the section the problem names in plain words, or discard it.'
 }

@@ -32,12 +32,20 @@ const sdk = {
 };
 const ORIGIN = "https://app.slatebox.test";
 
+// The public course tools the profile serves (u11): build, revise, components, check, preview, publish, manage.
+const COURSE_TOOLS = [
+  "start_course_build", "answer_course_interview", "get_course_build", "revise_course_section", "keep_course_section", "discard_course_section",
+  "change_course_component", "check_course_build", "make_course_preview", "publish_public_course", "list_my_courses", "set_course_visibility",
+  "unpublish_course",
+];
 // The curated slate tools, in the order tools/list answers them (G2 of the directory packs).
 const PROFILE = [
   "list_slates", "get_slate", "create_slate", "import_mermaid", "import_diagram", "export_mermaid", "edit_slate", "show_slate",
   "copy_slate", "delete_slate", "undo_my_edit", "redo_my_edit", "list_comments", "add_comment", "resolve_comments", "remove_comment",
   "create_slate_invite", "revoke_slate_invite", "create_presentation", "get_presentation", "style_presentation",
   "list_components", "get_component", "search_icons", "list_shapes", "apply_shape",
+  // public courses (owner 2026-12-04: a whole course by conversation through MCP, nothing web-only)
+  ...COURSE_TOOLS,
 ];
 
 const registry = createAppRegistry();
@@ -88,7 +96,14 @@ test("tools/list on /mcp/apps is the curated slate tools only: no exec, no descr
   const { tools: listed } = await client.listTools();
   assert.deepEqual(listed.map((tool) => tool.name), PROFILE);
   assert.deepEqual(DIRECTORY_TOOLS.map((tool) => tool.name), PROFILE);
-  assert.ok(listed.length >= 20 && listed.length <= 30, String(listed.length));
+  // Restated (public courses, owner 2026-12-04): the 26 slate tools (20 to 30 as before) and the 13 course tools.
+  const slateTools = listed.filter((tool) => !COURSE_TOOLS.includes(tool.name));
+  assert.ok(slateTools.length >= 20 && slateTools.length <= 30, String(slateTools.length));
+  assert.equal(listed.length - slateTools.length, COURSE_TOOLS.length);
+  // publishing a course and taking one down are held for the person; reading builds and courses never writes
+  const byName = new Map(listed.map((tool) => [tool.name, tool]));
+  for (const name of ["publish_public_course", "unpublish_course"]) assert.match(byName.get(name).description, /Held for the person to agree first/, name);
+  for (const name of ["get_course_build", "list_my_courses"]) assert.equal(byName.get(name).annotations.readOnlyHint, true, name);
   assert.equal(JSON.stringify(listed), JSON.stringify(directoryTools(tools).map(({ served }) => served)));
   assert.equal(client.getInstructions(), DIRECTORY_INSTRUCTIONS);
   // /mcp still serves exec and describe first, then every typed tool.

@@ -20,6 +20,7 @@ PUBLIC_FILES = {
     "README.md": 0o644,
     "src/cli.js": 0o755,
     "src/commands.js": 0o644,
+    "src/course.js": 0o644,
     "src/mcp.js": 0o644,
     "src/server.js": 0o644,
     "src/http-server.js": 0o644,

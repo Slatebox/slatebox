@@ -1950,6 +1950,196 @@
       "kind": "write"
     },
     {
+      "name": "check_course_build",
+      "title": "Check a course before publishing",
+      "description": "Run the quality gate on a drafted course without publishing it: a checklist of what passes and what to change.\n\nCheck a course before publishing. Run the quality gate courses.publish runs on a drafted course, without publishing it and without using one of today's publishes: the course format with every question citing a confirmed source, the content rules, the badge rules, length and timing, sections and their checks, engagement, clean links, the disclaimer a sensitive topic opens with, the quality review and the duplicate checks. The answer is a checklist: each item passed or not, with what to change. ready is true when nothing that stops a publish fails. authorName and topic are checked as publish would take them. Sources checked more than 24 hours ago are listed; publish checks them again first. No agent call.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "draftId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "The course build, as courses.build.start gives it."
+          },
+          "authorName": {
+            "type": "string",
+            "maxLength": 60,
+            "description": "The author name you will publish under (a guest must give one)."
+          },
+          "topic": {
+            "type": "string",
+            "maxLength": 32,
+            "description": "The catalog topic you will publish under."
+          },
+          "confirm": {
+            "type": "string",
+            "pattern": "^cf_[A-Za-z0-9]{24}$",
+            "description": "The confirmation id from a confirmation_required result, once the person agreed."
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "pattern": "^[!-~]{1,128}$",
+            "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+          }
+        },
+        "required": [
+          "draftId"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Check a course before publishing",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "method": "courses.build.check",
+      "kind": "write"
+    },
+    {
+      "name": "change_course_component",
+      "title": "Change a course component",
+      "description": "Add, swap or remove a poll, confidence scale, prediction, quiz question or reflection in a section of a drafted course. The change waits to be kept or discarded.\n\nChange a course component. Add, swap or remove one native smart component in a section of a drafted course: a poll, confidence scale, prediction, quiz question or reflection, each drawn on the course slate as a board learners answer. add puts it after the step named by after (or at the end of the section, before its closing check); swap replaces the component stepId names; remove takes it out. Your words go through the same checks as the agent's draft (sources only by the ids in sourceList, the content rules, the course compiler), and the change waits as a pending version: keep it (courses.build.keep) or discard it (courses.build.discard). No agent call and no revision used. The finale's rating board and a section's closing check stay: revise the section in plain words to change those.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "draftId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "The course build, as courses.build.start gives it."
+          },
+          "sectionId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 16,
+            "pattern": "^(overview|s[1-4])$",
+            "description": "The section: overview, or s1 to s4."
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "add",
+              "swap",
+              "remove"
+            ]
+          },
+          "stepId": {
+            "type": "string",
+            "maxLength": 32,
+            "description": "swap or remove: the component's step id (as get_course_build lists the section's steps)."
+          },
+          "after": {
+            "type": "string",
+            "maxLength": 32,
+            "description": "add: the step to put it after. Optional."
+          },
+          "component": {
+            "type": "object",
+            "description": "The component in your own words. poll: prompt and 2 to 6 options. confidence: prompt and labels (its low and high ends). predict: prompt, 2 to 4 choices, answer (one of them) and reveal (what happened). check: question { type single, multi or truefalse, prompt, choices, answer, explain }. reflect: prompt. predict and check point at the sources they rest on with citeIds (the ids in sourceList).",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "poll",
+                  "confidence",
+                  "predict",
+                  "check",
+                  "reflect"
+                ],
+                "description": "poll (a quick poll), confidence (a confidence scale), predict (a prediction), check (a quiz question) or reflect (a reflection)."
+              },
+              "title": {
+                "type": "string",
+                "maxLength": 120
+              },
+              "prompt": {
+                "type": "string",
+                "maxLength": 300
+              },
+              "options": {
+                "type": "array",
+                "maxItems": 6,
+                "items": {
+                  "type": "string",
+                  "maxLength": 80
+                }
+              },
+              "labels": {
+                "type": "array",
+                "maxItems": 2,
+                "items": {
+                  "type": "string",
+                  "maxLength": 80
+                }
+              },
+              "choices": {
+                "type": "array",
+                "maxItems": 4,
+                "items": {
+                  "type": "string",
+                  "maxLength": 80
+                }
+              },
+              "answer": {
+                "description": "predict: the right choice (its words or its position from 0)."
+              },
+              "reveal": {
+                "type": "string",
+                "maxLength": 600
+              },
+              "question": {
+                "type": "object",
+                "description": "check: { type single, multi or truefalse, prompt, choices, answer, explain, citeIds }."
+              },
+              "citeIds": {
+                "type": "array",
+                "maxItems": 4,
+                "items": {
+                  "type": "string",
+                  "maxLength": 16
+                },
+                "description": "The ids of the confirmed sources it rests on (sourceList)."
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "additionalProperties": false
+          },
+          "confirm": {
+            "type": "string",
+            "pattern": "^cf_[A-Za-z0-9]{24}$",
+            "description": "The confirmation id from a confirmation_required result, once the person agreed."
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "pattern": "^[!-~]{1,128}$",
+            "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+          }
+        },
+        "required": [
+          "draftId",
+          "sectionId",
+          "action"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Change a course component",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "method": "courses.build.component",
+      "kind": "write"
+    },
+    {
       "name": "discard_course_section",
       "title": "Discard a course section",
       "description": "Undo a section's pending revision, or leave the section out of the course. Nothing is lost.\n\nDiscard a course section. Discard a section's pending revision (the section goes back to how it was), or, with none pending, leave the section out of the course (keep brings it back). Nothing is lost. No agent call.",
@@ -2135,6 +2325,53 @@
         "openWorldHint": false
       },
       "method": "courses.build.revise",
+      "kind": "write"
+    },
+    {
+      "name": "make_course_preview",
+      "title": "Preview a course on its slates",
+      "description": "Make a drafted course into private preview slates and get the link; show it in the conversation with show_slate.\n\nPreview a course on its slates. Make the drafted course into real slates only you can open (nothing lists them; nobody else reads them), with the tour the presenter's learn mode plays, and get their links: show the course slate in the conversation with show_slate (its shareId), or open url. Every poll, prediction and question is a smart component board on the slate; the answers stay on the server. With sectionId, that section's pending change is shown in place. A draft has one preview at a time: a new one replaces the last. No agent call.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "draftId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "The course build, as courses.build.start gives it."
+          },
+          "sectionId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 16,
+            "pattern": "^(overview|finale|s[1-4])$",
+            "description": "The section: overview, s1 to s4, or finale."
+          },
+          "confirm": {
+            "type": "string",
+            "pattern": "^cf_[A-Za-z0-9]{24}$",
+            "description": "The confirmation id from a confirmation_required result, once the person agreed."
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "pattern": "^[!-~]{1,128}$",
+            "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+          }
+        },
+        "required": [
+          "draftId"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Preview a course on its slates",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "method": "courses.build.slates",
       "kind": "write"
     },
     {
@@ -2359,6 +2596,32 @@
       },
       "method": "courses.feature",
       "kind": "write"
+    },
+    {
+      "name": "list_my_courses",
+      "title": "List your public courses",
+      "description": "List the public courses the person published, with each one's page, status and visibility.\n\nYour public courses. The public courses you published, newest first, whatever their state: each one's page, status (published, hidden while reports are checked, or unpublished), visibility, version, rating and the course build (draftId) it came from. To change one, revise that build and publish it again; to take one down, courses.unpublish.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "List your public courses",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "method": "courses.mine",
+      "kind": "read"
     },
     {
       "name": "get_public_course",
@@ -2728,7 +2991,7 @@
             "minLength": 1,
             "maxLength": 120,
             "pattern": "^[A-Za-z0-9_-]+$",
-            "description": "The item: its id or its slug (library.list items[].id or .slug)."
+            "description": "The course: its itemId or slug (as courses.mine lists them)."
           },
           "visibility": {
             "type": "string",
@@ -2782,6 +3045,46 @@
       },
       "method": "courses.shelves",
       "kind": "read"
+    },
+    {
+      "name": "unpublish_course",
+      "title": "Take a course down",
+      "description": "For a course's author: take a public course down, off the catalog with its slates closed. The person agrees first.\n\nTake a course down. For a course's author: take a public course down. It leaves the catalog, its page stops showing it, and its slates close (the addresses learners kept stop opening them). Certificates already earned stay valid. It can't be published again from the same build: start a new course for that. The person agrees first.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "itemId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "The course: its itemId or slug (as courses.mine lists them)."
+          },
+          "confirm": {
+            "type": "string",
+            "pattern": "^cf_[A-Za-z0-9]{24}$",
+            "description": "The confirmation id from a confirmation_required result, once the person agreed."
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "pattern": "^[!-~]{1,128}$",
+            "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+          }
+        },
+        "required": [
+          "itemId"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Take a course down",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "method": "courses.unpublish",
+      "kind": "write"
     },
     {
       "name": "get_education",

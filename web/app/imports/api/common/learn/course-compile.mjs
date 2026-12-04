@@ -661,15 +661,29 @@ function layoutSection(section, ctx, { banner = false } = {}) {
   const era = section.era, p = era.palette, T = ctx.T
   const steps = section.steps
   const lead = steps[0].kind === 'chapter' ? steps[0] : null
+  // A room per exhibit. Several exhibits may share one reading (a public course's section reads as one path step):
+  // a video, paper or station that names that reading sits in the room the script last reached for it (the first
+  // such room when it comes before any), so two exhibits of one reading are two rooms, never one room drawn twice.
   const rooms = new Map()
-  for (const s of steps) if (s.kind === 'exhibit') rooms.set(s.pathStepId, { exhibit: s, videos: [], readers: [], stations: [] })
-  const roomFor = (s) => rooms.get(factRoom(s.factId)) || rooms.get(s.pathStepId) || null
+  const byPath = new Map()
+  for (const s of steps) {
+    if (s.kind !== 'exhibit') continue
+    const room = { exhibit: s, videos: [], readers: [], stations: [] }
+    rooms.set(s.id, room)
+    if (!byPath.has(s.pathStepId)) byPath.set(s.pathStepId, room)
+  }
+  const reached = new Map()
+  const pathRoom = (pathStepId) => (pathStepId ? reached.get(pathStepId) || byPath.get(pathStepId) || null : null)
+  const roomFor = (s) => pathRoom(factRoom(s.factId)) || pathRoom(s.pathStepId)
   const order = [] // cells, in the order the script first reaches them
   for (const s of steps) {
     if (s === lead) continue
-    if (s.kind === 'exhibit') order.push({ room: rooms.get(s.pathStepId) })
-    else if (s.kind === 'video' || s.kind === 'artifact') {
-      const room = rooms.get(s.pathStepId)
+    if (s.kind === 'exhibit') {
+      const room = rooms.get(s.id)
+      reached.set(s.pathStepId, room)
+      order.push({ room })
+    } else if (s.kind === 'video' || s.kind === 'artifact') {
+      const room = pathRoom(s.pathStepId)
       if (room) room[s.kind === 'video' ? 'videos' : 'readers'].push(s)
       else order.push({ loose: s })
     } else if (STATION_KINDS[s.kind]) {

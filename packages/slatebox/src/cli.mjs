@@ -64,10 +64,11 @@ export const COMMANDS = Object.freeze([
   { name: 'exec', usage: 'exec <file> | - | -e <code> [--preview] [--remote]', summary: 'run an agent script against your Slatebox (SLATEBOX_API_TOKEN)' },
   { name: 'describe', usage: 'describe [query] [--method <name>]', summary: 'the methods an exec script can call' },
   { name: 'mcp', usage: 'mcp [--http --port <n>]', summary: 'start the MCP server (the same as slatebox-mcp)' },
+  { name: 'course', usage: 'course start "<topic>" | answer | check | preview | publish ...', summary: 'build and publish a public course by conversation (slatebox course --help)' },
   { name: 'help', usage: 'help', summary: 'this text' },
 ])
 const ALIASES = Object.freeze({ remove: 'uninstall', update: 'updates' })
-const SLATE_COMMANDS = new Set(['exec', 'describe', 'mcp'])
+const SLATE_COMMANDS = new Set(['exec', 'describe', 'mcp', 'course'])
 const COMMAND_NAMES = new Set(COMMANDS.map(command => command.name))
 
 const commandList = () => COMMANDS.map(({ usage, summary }) => {
@@ -230,7 +231,7 @@ export function suggest(word) {
   return best && best.d <= Math.max(1, Math.floor(word.length / 3)) ? best.name : null
 }
 
-// exec, describe and mcp are slatebox-mcp's, a dependency of this package, run in this process.
+// exec, describe, course and mcp are slatebox-mcp's, a dependency of this package, run in this process.
 async function slateCommand(argv, io) {
   let commands
   try {
