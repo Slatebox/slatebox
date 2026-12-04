@@ -81,7 +81,7 @@ function OpenBriefTalk({ words, onOff }) {
       if (!active) return
       // made here: on a phone it opens editing (phoneView.mjs)
       openMadeSlateEditing(shareId)
-      navigate(`/canvas/${shareId}`, { replace: true })
+      navigate('/canvas/' + shareId, { replace: true })
     }).catch(failure => {
       talks.delete(key)
       if (!active) return
@@ -204,7 +204,7 @@ function NewSlateFromRoute({fromBrief = false}) {
       }
       // made here: on a phone it opens editing (phoneView.mjs)
       openMadeSlateEditing(shareId)
-      navigate(`/canvas/${shareId}`, { replace: true })
+      navigate('/canvas/' + shareId, { replace: true })
     }).catch(failure => { if (active) setError(guestRefusal(failure) || 'Could not open this slate.') })
     return () => { active = false }
   }, [creativeKind, title, data, invalidLink, loggingIn, navigate, retry, starterMap, state, creation, waiting])
