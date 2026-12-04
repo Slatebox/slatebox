@@ -278,7 +278,7 @@ function stationCell(step, era, ctx, minWidth, spec = STATION_KINDS[step.kind], 
   c.width = width; c.height = height
   c.stops.set(step.id, { box: { x: 0, y: 0, width, height }, gate: { component: boardId, need, callout: id('callout') } })
   // the same station on a phone (course-phone.mjs): its own notes and its board, laid out again for a narrow screen
-  const phone = phoneStation({ ids: { plate: id('plate'), callout: id('callout'), prompt: id('prompt'), ...(revealNote && { reveal: revealNote }) }, prompt, promptLook, model: built.model, style })
+  const phone = phoneStation({ ids: { plate: id('plate'), callout: id('callout'), prompt: id('prompt'), ...(revealNote && { reveal: revealNote }) }, prompt, promptLook, model: built.model, style, callout: spec.callout })
   c.phoneStation = { ...phone, boardId }
   c.phone = [{ boards: [{ id: boardId, rel: phone.board }], notes: phone.notes, stops: { [step.id]: { x: 0, y: 0, width: phone.width, height: phone.height } }, width: phone.width, height: phone.height }]
   return c
@@ -289,6 +289,11 @@ export const CHROME_GROWTH = 1.6
 
 /** The narrowest a check group's question station is, and the gaps of its room. */
 const GROUP = Object.freeze({ min: 1300, gap: 120, pad: 80 })
+/**
+ * On a phone, how far above its first question a check group's own plate stands: clear of that question's stop, so the
+ * stop shows none of it (at 18 the plate's bottom edge showed as a cut-off sliver under the check strip).
+ */
+const PHONE_HEAD_GAP = 260
 /** The tallest a check group's first stop is with its era check's plate over it (a 1440 screen reads it at about 13px). */
 const GROUP_STOP_TALL = 1100
 
@@ -363,10 +368,11 @@ function groupCell(step, era, ctx) {
   })
   c.stops.get(step.id).more = ids.slice(1)
   // on a phone: the era check's own plate over its first question, then each question a stop of its own
-  const phoneTop = phoneHead({ ids: { plate: id('plate'), callout: id('callout'), prompt: id('prompt') }, prompt, promptLook: L.display(40, p.ink) })
+  const phoneTop = phoneHead({ ids: { plate: id('plate'), callout: id('callout'), prompt: id('prompt') }, prompt, promptLook: L.display(40, p.ink), callout: STATION_KINDS.eraCheck.callout })
   c.phone = stations.map((st, i) => {
     const ph = st.phoneStation
-    const dy = i === 0 ? phoneTop.height + PHONE.gap : 0
+    // (far enough above that no sliver of it shows over the first question's stop under the strip)
+    const dy = i === 0 ? phoneTop.height + PHONE_HEAD_GAP : 0
     const shifted = Object.fromEntries(Object.entries(ph.notes).map(([nid, g]) => [nid, { ...g, y: g.y + dy }]))
     const board = { ...ph.board, origin: { x: ph.board.origin.x, y: ph.board.origin.y + dy } }
     const width = Math.max(phoneTop.width, ph.width), height = ph.height + dy
@@ -559,15 +565,16 @@ function finaleCell(step, era, ctx) {
   const PW = PHONE.width, pad = 24, iw = PW - 2 * pad
   const pn = {}
   let py = 24
-  if (trophy) { pn[id('badge')] = { x: (PW - 150) / 2, y: py, width: 150, height: 150 }; py += 166 }
-  pn[id('kicker')] = { x: pad, y: py, width: iw, height: 30, size: 20 }; py += 42
+  // (set close: the whole stack is one stop a phone frames by its height, so every unit it saves reads larger)
+  if (trophy) { pn[id('badge')] = { x: (PW - 112) / 2, y: py, width: 112, height: 112 }; py += 120 }
+  pn[id('kicker')] = { x: pad, y: py, width: iw, height: 30, size: 20 }; py += 38
   const phH = textHeight(head, L.display(34), iw)
   pn[id('headline')] = { x: pad, y: py, width: iw, height: phH, size: 34 }; py += phH + 14
   if (text(step.body)) {
     const pbH = textHeight(step.body, L.body(22, p.muted), iw)
     pn[id('body')] = { x: pad, y: py, width: iw, height: pbH, size: 22 }; py += pbH + 22
   }
-  pn[id('claim')] = { x: (PW - 380) / 2, y: py, width: 380, height: 72, size: 22 }; py += 72 + 32
+  pn[id('claim')] = { x: (PW - 380) / 2, y: py, width: 380, height: 72, size: 22 }; py += 72 + 24
   pn[id('card')] = { x: 0, y: 0, width: PW, height: py }
   py += PHONE.gap
   const rs = rating.phoneStation

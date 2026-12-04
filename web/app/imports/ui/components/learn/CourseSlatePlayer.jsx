@@ -51,6 +51,8 @@ async function readCourseSlate(shareId) {
 
 /** The room the docked check strip takes under the course bar (px), until it has been measured. */
 const STRIP_ROOM = 72
+/** The docked strip stands this far up into the course bar's own bottom (it is placed at the bar's height less it). */
+const STRIP_TUCK = 22
 
 /** The learner's own words in a reflection's card, so a returning learner sees what they wrote. */
 const writtenOf = (spec, saved) => {
@@ -330,9 +332,13 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
           paletteOf: (step) => eraPalette(script, step),
           // a graded stop (a check, an era check) brings the docked strip: the stop is framed under it
           topFor: (step) => {
-            const id = step?.gate?.component
+            // (a check group's questions before its last carry their board in step.boards, not a gate: graded all the
+            // same, so the strip is up there too and the stop is framed under it; a station framed close at 0.95 had its
+            // plate run under the strip)
+            const id = step?.gate?.component || step?.boards?.[0]
             const board = id ? specs.current.get(id)?.model : null
-            return (board ? isGraded(board) : step?.gate?.need === 'passed') ? stripRef.current + 8 : 0
+            // the strip's own room under the bar (it is tucked STRIP_TUCK up into the bar), and a little more
+            return (board ? isGraded(board) : step?.gate?.need === 'passed') ? stripRef.current - STRIP_TUCK + 8 : 0
           },
         },
       })
@@ -522,7 +528,7 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
     }}>
       <div ref={hostRef} data-course-stage="" style={{ position: 'absolute', inset: 0, overflow: 'clip' }} />
       <CourseBar bar={course.bar} type={script.type} onGo={course.go} onClose={course.close} onHeight={setBarHeight} />
-      {strip && <CheckBar check={taking} top={Math.max(0, barHeight - 22)} palette={palette} docked onHeight={onStripHeight} />}
+      {strip && <CheckBar check={taking} top={Math.max(0, barHeight - STRIP_TUCK)} palette={palette} docked onHeight={onStripHeight} />}
       {/* an ungraded board (a spectrum, a ranking, a poll) has no strip: its keyboard row stands alone, out of sight until Tab reaches it */}
       {!strip && spec?.model && taking.taking && <BoardKeys check={taking} top={barHeight + 12} palette={palette} />}
       {!strip && taking.said && (
