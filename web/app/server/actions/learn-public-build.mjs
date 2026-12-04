@@ -391,7 +391,7 @@ export const coursesBuildTry = defineAction({
   id: 'courses.build.try',
   title: 'Try a course component',
   description:
-    'Answer one smart component of a drafted course the way a learner would, to try the course before it is published (the builder page\'s preview, or an agent checking its own course): the answer is graded against the draft\'s own answers and what it gives a learner once they answer comes back (a prediction\'s reveal, a check\'s explanations). Nothing is saved and no enrollment is made. componentId is a board\'s id from courses.build.preview; answer is { placements: [{ cardId, laneId }] } for a board of chips or { text } for a reflection. No agent call: it works when the build\'s spending limit is used up.',
+    'Answer one smart component of a drafted course the way a learner would, to try the course before it is published (the builder page\'s preview, or an agent checking its own course): the answer is graded against the draft\'s own answers and what it gives a learner once they answer comes back (a prediction\'s reveal, a check\'s explanations). Nothing is saved and no enrollment is made. Name the component by stepId (a step id as courses.build.status lists the section\'s steps) or by componentId (a board\'s id from courses.build.preview). Without answer, the board comes back to answer on: each question\'s chips (cards) and the columns they go in, or a reflection\'s room for words. answer is { placements: [{ cardId, laneId }] } for a board of chips (a chip\'s id and a column\'s id) or { text } for a reflection. No agent call: it works when the build\'s spending limit is used up.',
   toolset: TOOLSET,
   kind: 'write',
   scope: 'slates:read',
@@ -404,7 +404,8 @@ export const coursesBuildTry = defineAction({
     type: 'object',
     properties: {
       draftId: draftIdInput,
-      componentId: { type: 'string', minLength: 1, maxLength: 128, pattern: '^[A-Za-z0-9][A-Za-z0-9_:.-]*$', description: 'The board\'s id (courses.build.preview: course.slates[].boards[].id).' },
+      componentId: { type: 'string', minLength: 1, maxLength: 128, pattern: '^[A-Za-z0-9][A-Za-z0-9_:.-]*$', description: 'The board\'s id (courses.build.preview: course.slates[].boards[].id). Or name it by stepId.' },
+      stepId: { type: 'string', minLength: 1, maxLength: 32, description: 'The step the component stands for, as courses.build.status lists the section\'s steps (such as s2-4).' },
       answer: {
         type: 'object',
         properties: {
@@ -415,13 +416,14 @@ export const coursesBuildTry = defineAction({
       },
       sectionId: sectionIdInput,
     },
-    required: ['draftId', 'componentId', 'answer'],
+    required: ['draftId'],
     additionalProperties: false,
   },
   output: {
     type: 'object',
     properties: {
       draftId: { type: 'string' }, componentId: { type: 'string' }, stepId: { type: ['string', 'null'] }, kind: { type: 'string' },
+      board: { type: 'object', description: 'Without answer: the board to answer on. questions: [{ qid, prompt, cards (chip ids), columns: [{ id, label }] }], or write: { maxChars } for a reflection. Never a key.' },
       correct: { type: ['boolean', 'null'], description: 'Graded components: right or not (a section check: at least 75%). Polls, scales and reflections: null.' },
       score: { type: 'integer' }, max: { type: 'integer' }, percent: { type: 'integer' }, perQuestion: { type: 'array', items: { type: 'object' } },
       release: { type: 'object', description: 'What a learner is given once they answer: reveal { text, notes } and explain { [qid]: text }.' },
@@ -431,7 +433,7 @@ export const coursesBuildTry = defineAction({
     required: ['draftId', 'componentId', 'kind', 'correct', 'preview'],
   },
   audit: { off: 'trying a component of a draft saves nothing' },
-  tool: { name: 'try_course_component', title: 'Try a course component', description: 'Answer a smart component of a drafted course as a learner would: graded against the draft\'s answers, its reveal given back, nothing saved.' },
+  tool: { name: 'try_course_component', title: 'Try a course component', description: 'Read a smart component of a drafted course, or answer it as a learner would: graded against the draft\'s answers, its reveal given back, nothing saved.' },
   handler: (principal, input, { deps }) => run(() => builderOf(deps).tryAnswer(principal, input)),
 })
 

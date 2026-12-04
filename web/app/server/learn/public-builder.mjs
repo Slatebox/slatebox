@@ -808,6 +808,20 @@ export function readinessOf(final, sections, { now = Date.now() } = {}) {
 }
 
 
+/**
+ * A component's board as an agent answers it (courses.build.try without an answer): a reflection's room for words, or
+ * each question's chips and the columns they go in, with the columns' labels. The keys are never on a board.
+ */
+export function boardFor(component) {
+  if (component.write) return { write: { maxChars: component.write.maxChars || 600 } }
+  const labels = new Map(list(component.model?.lanes).map((lane) => [lane.id, lane.label || lane.title || lane.id]))
+  return {
+    questions: list(component.model?.quiz?.questions).map((q) => ({
+      qid: q.qid, prompt: q.prompt || '', cards: [...list(q.cards)], columns: list(q.lanes).map((id) => ({ id, label: labels.get(id) || id })),
+    })),
+  }
+}
+
 // ---- the builder -------------------------------------------------------------------------------------------------
 
 export function createPublicCourseBuilder({
@@ -1379,15 +1393,23 @@ export function createPublicCourseBuilder({
    * comes back, exactly as learn.respond answers a learner. Nothing is saved, no enrollment is made, no agent call.
    * With sectionId, that section's pending revision is the one tried, as preview shows it.
    */
-  async function tryAnswer(principal, { draftId, componentId, answer, sectionId = null } = {}) {
+  async function tryAnswer(principal, { draftId, componentId = null, stepId = null, answer, sectionId = null } = {}) {
     if (!grade?.read || !grade?.quiz) throw problem(501, 'not_available', 'Trying a course is not available on this server.')
+    if (!componentId && !stepId) throw problem(400, 'invalid_request', 'Name the component: its stepId (as get_course_build lists the section\'s steps) or its componentId.', { details: { field: 'stepId' } })
     const { draft } = await load(principal, draftId)
     if (draft.stage !== 'ready') throw problem(409, 'not_ready', BUILD_WORDS.notReady)
     const { script, path } = previewScript(draft, sectionId)
     const result = compileDraft(script, path, { courseId: previewId(draft._id) })
     if (!result.ok) throw problem(409, 'course_not_ready', 'The course can\'t be shown as slates yet.')
-    const component = componentsOf(forClient(result.compiled), { keys: result.compiled.keys, releases: result.compiled.releases }).get(componentId)
+    const all = componentsOf(forClient(result.compiled), { keys: result.compiled.keys, releases: result.compiled.releases })
+    // an agent names a component by the step it stands for (the step ids get_course_build lists): the preview's
+    // boards are far more than a tool result holds, so a board's id is not something an agent can read
+    const component = componentId ? all.get(componentId) : [...all.values()].find((c) => c.stepId === stepId)
     if (!component) throw problem(404, 'not_found', 'That component is not in this course.')
+    // no answer yet: the board to answer on, as an agent reads it (its chips and columns, never a key)
+    if (answer === undefined || answer === null) {
+      return { draftId: draft._id, componentId: component.id, stepId: component.stepId, kind: component.kind, correct: null, preview: true, board: boardFor(component) }
+    }
     let clean
     try { clean = readComponentAnswer(component, answer, grade) } catch (error) { throw problem(error?.status || 400, error?.code || 'invalid_request', error?.message || 'That answer does not fit this component.') }
     let marked = null

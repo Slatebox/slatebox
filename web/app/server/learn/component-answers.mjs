@@ -28,6 +28,16 @@ export function packCompiled(compiled) {
   return { content: forClient(compiled), secrets: { keys: structuredClone(compiled.keys || {}), releases: structuredClone(compiled.releases || {}) } }
 }
 
+/**
+ * What a published version keeps of its compiled course so its components can be answered (enrollments.mjs
+ * componentsFor reads content.compiled and secrets.compiled): on the version, each slate's boards (forClient: no
+ * answer, no reveal; the slates' notes and art are the real slates already), and in the secrets, the keys and releases.
+ */
+export function answerableRecord(compiled) {
+  const { content, secrets } = packCompiled(compiled)
+  return { content: { v: content.v, slates: (content.slates || []).map((slate) => ({ key: slate.key, boards: slate.boards || [] })) }, secrets }
+}
+
 const rulesOf = (model) => model?.behaviour?.rules || []
 const ruleOf = (model, kind) => rulesOf(model).find((r) => r.kind === kind && r.on !== false) || null
 

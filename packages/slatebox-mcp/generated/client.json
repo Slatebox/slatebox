@@ -5164,7 +5164,7 @@
       "name": "courses.build.try",
       "id": "courses.build.try",
       "title": "Try a course component",
-      "summary": "Answer one smart component of a drafted course the way a learner would, to try the course before it is published (the builder page's preview, or an agent checking its own course): the answer is graded against the draft's own answers and what it gives a learner once they answer comes back (a prediction's reveal, a check's explanations). Nothing is saved and no enrollment is made. componentId is a board's id from courses.build.preview; answer is { placements: [{ cardId, laneId }] } for a board of chips or { text } for a reflection. No agent call: it works when the build's spending limit is used up.",
+      "summary": "Answer one smart component of a drafted course the way a learner would, to try the course before it is published (the builder page's preview, or an agent checking its own course): the answer is graded against the draft's own answers and what it gives a learner once they answer comes back (a prediction's reveal, a check's explanations). Nothing is saved and no enrollment is made. Name the component by stepId (a step id as courses.build.status lists the section's steps) or by componentId (a board's id from courses.build.preview). Without answer, the board comes back to answer on: each question's chips (cards) and the columns they go in, or a reflection's room for words. answer is { placements: [{ cardId, laneId }] } for a board of chips (a chip's id and a column's id) or { text } for a reflection. No agent call: it works when the build's spending limit is used up.",
       "kind": "write",
       "readOnly": false,
       "destructive": false,
@@ -5184,18 +5184,19 @@
         "queryParams": [],
         "bodyParams": [
           "componentId",
+          "stepId",
           "answer",
           "sectionId"
         ]
       },
-      "index": "courses.build.try({draftId,componentId,answer,sectionId?}): Try a course component",
+      "index": "courses.build.try({draftId,componentId?,stepId?,answer?,sectionId?}): Try a course component",
       "toolset": "learning",
       "types": [],
-      "dts": "declare namespace slatebox.courses.build {\n  /** Try a course component. Answer one smart component of a drafted course the way a learner would, to try the course before it is published (the builder page's preview, or an agent checking its own course): the answer is graded against the draft's own answers and what it gives a learner once they answer comes back (a prediction's reveal, a check's explanations). Nothing is saved and no enrollment is made. componentId is a board's id from courses.build.preview; answer is { placements: [{ cardId, laneId }] } for a board of chips or { text } for a reflection. No agent call: it works when the build's spending limit is used up. @scope slates:read */\n  function try_(input: {\n    /** The course build, as courses.build.start gives it. (1–64 characters) */\n    draftId: string;\n    /** The board's id (courses.build.preview: course.slates[].boards[].id). (1–128 characters) */\n    componentId: string;\n    answer: {\n      /** (at most 64 items) */\n      placements?: Array<{\n        cardId: string;\n        laneId: string;\n        index?: number;\n        [key: string]: unknown;\n      }>;\n      /** (at most 2000 characters) */\n      text?: string;\n    };\n    /** The section: overview, s1 to s4, or finale. (1–16 characters) */\n    sectionId?: string;\n  }): Promise<({\n    draftId: string;\n    componentId: string;\n    stepId?: string | null;\n    kind: string;\n    /** Graded components: right or not (a section check: at least 75%). Polls, scales and reflections: null. */\n    correct: boolean | null;\n    score?: number;\n    max?: number;\n    percent?: number;\n    perQuestion?: Array<Record<string, unknown>>;\n    /** What a learner is given once they answer: reveal { text, notes } and explain { [qid]: text }. */\n    release?: Record<string, unknown>;\n    /** A prediction's reveal text. */\n    reveal?: string;\n    /** Always true: nothing was saved. */\n    preview: boolean;\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n  export { try_ as try };\n}",
+      "dts": "declare namespace slatebox.courses.build {\n  /** Try a course component. Answer one smart component of a drafted course the way a learner would, to try the course before it is published (the builder page's preview, or an agent checking its own course): the answer is graded against the draft's own answers and what it gives a learner once they answer comes back (a prediction's reveal, a check's explanations). Nothing is saved and no enrollment is made. Name the component by stepId (a step id as courses.build.status lists the section's steps) or by componentId (a board's id from courses.build.preview). Without answer, the board comes back to answer on: each question's chips (cards) and the columns they go in, or a reflection's room for words. answer is { placements: [{ cardId, laneId }] } for a board of chips (a chip's id and a column's id) or { text } for a reflection. No agent call: it works when the build's spending limit is used up. @scope slates:read */\n  function try_(input: {\n    /** The course build, as courses.build.start gives it. (1–64 characters) */\n    draftId: string;\n    /** The board's id (courses.build.preview: course.slates[].boards[].id). Or name it by stepId. (1–128 characters) */\n    componentId?: string;\n    /** The step the component stands for, as courses.build.status lists the section's steps (such as s2-4). (1–32 characters) */\n    stepId?: string;\n    answer?: {\n      /** (at most 64 items) */\n      placements?: Array<{\n        cardId: string;\n        laneId: string;\n        index?: number;\n        [key: string]: unknown;\n      }>;\n      /** (at most 2000 characters) */\n      text?: string;\n    };\n    /** The section: overview, s1 to s4, or finale. (1–16 characters) */\n    sectionId?: string;\n  }): Promise<({\n    draftId: string;\n    componentId: string;\n    stepId?: string | null;\n    kind: string;\n    /** Without answer: the board to answer on. questions: [{ qid, prompt, cards (chip ids), columns: [{ id, label }] }], or write: { maxChars } for a reflection. Never a key. */\n    board?: Record<string, unknown>;\n    /** Graded components: right or not (a section check: at least 75%). Polls, scales and reflections: null. */\n    correct: boolean | null;\n    score?: number;\n    max?: number;\n    percent?: number;\n    perQuestion?: Array<Record<string, unknown>>;\n    /** What a learner is given once they answer: reveal { text, notes } and explain { [qid]: text }. */\n    release?: Record<string, unknown>;\n    /** A prediction's reveal text. */\n    reveal?: string;\n    /** Always true: nothing was saved. */\n    preview: boolean;\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n  export { try_ as try };\n}",
       "tool": {
         "name": "try_course_component",
         "title": "Try a course component",
-        "description": "Answer a smart component of a drafted course as a learner would: graded against the draft's answers, its reveal given back, nothing saved.\n\nTry a course component. Answer one smart component of a drafted course the way a learner would, to try the course before it is published (the builder page's preview, or an agent checking its own course): the answer is graded against the draft's own answers and what it gives a learner once they answer comes back (a prediction's reveal, a check's explanations). Nothing is saved and no enrollment is made. componentId is a board's id from courses.build.preview; answer is { placements: [{ cardId, laneId }] } for a board of chips or { text } for a reflection. No agent call: it works when the build's spending limit is used up.",
+        "description": "Read a smart component of a drafted course, or answer it as a learner would: graded against the draft's answers, its reveal given back, nothing saved.\n\nTry a course component. Answer one smart component of a drafted course the way a learner would, to try the course before it is published (the builder page's preview, or an agent checking its own course): the answer is graded against the draft's own answers and what it gives a learner once they answer comes back (a prediction's reveal, a check's explanations). Nothing is saved and no enrollment is made. Name the component by stepId (a step id as courses.build.status lists the section's steps) or by componentId (a board's id from courses.build.preview). Without answer, the board comes back to answer on: each question's chips (cards) and the columns they go in, or a reflection's room for words. answer is { placements: [{ cardId, laneId }] } for a board of chips (a chip's id and a column's id) or { text } for a reflection. No agent call: it works when the build's spending limit is used up.",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -5211,7 +5212,13 @@
               "minLength": 1,
               "maxLength": 128,
               "pattern": "^[A-Za-z0-9][A-Za-z0-9_:.-]*$",
-              "description": "The board's id (courses.build.preview: course.slates[].boards[].id)."
+              "description": "The board's id (courses.build.preview: course.slates[].boards[].id). Or name it by stepId."
+            },
+            "stepId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 32,
+              "description": "The step the component stands for, as courses.build.status lists the section's steps (such as s2-4)."
             },
             "answer": {
               "type": "object",
@@ -5264,9 +5271,7 @@
             }
           },
           "required": [
-            "draftId",
-            "componentId",
-            "answer"
+            "draftId"
           ],
           "additionalProperties": false
         },

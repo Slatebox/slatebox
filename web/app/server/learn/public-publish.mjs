@@ -42,6 +42,7 @@ import {
 import { checkSize, contentHash } from '../library/snapshot.mjs'
 import { previewOf } from '../library/core.mjs'
 import { compiledCourse, compiledRecord, coursePackContent } from './course-pack.mjs'
+import { answerableRecord } from './component-answers.mjs'
 
 const fail = libraryError
 const DRAFT_ID = /^[A-Za-z0-9_-]{1,64}$/
@@ -242,8 +243,13 @@ export function createPublicCoursePublisher(deps) {
     } catch (error) {
       throw fail(422, 'quality_failed', 'Not ready to publish yet: the course does not hold together as a course.', { problems: error?.details?.problems || [] })
     }
+    // its smart components as a learner answers them (the boards on the version, their keys with the secrets): without
+    // them every poll, prediction, check and the rating board of a published course answered 404 (the seeded courses
+    // are compiled again by compiledFallback; a member's course is not)
+    const answerable = answerableRecord(compiled)
+    const content = { ...pack.content, compiled: answerable.content }
     let sizeBytes
-    try { sizeBytes = checkSize(pack.content) } catch { sizeBytes = Infinity }
+    try { sizeBytes = checkSize(content) } catch { sizeBytes = Infinity }
     if (sizeBytes > maxVersionBytes) throw fail(413, 'course_too_large', `The course is ${Number.isFinite(sizeBytes) ? Math.round(sizeBytes / 1024) : 'over 250'} KB; a public course is ${Math.floor(maxVersionBytes / 1024)} KB or less. Shorten long text or drop a section.`)
 
     // one of today's publishes (after the gate: a course that is not ready never uses one)
@@ -260,12 +266,12 @@ export function createPublicCoursePublisher(deps) {
     if (changed) {
       // the answers (and the sources to check again later) first: a version is never published before its answers are kept
       // (what a learner is given once they answer, the reveals, stays with the version's secrets, as course-pack does)
-      await secrets.updateOne({ _id: `${id}:${n}` }, { $set: { itemId: id, n, ...structuredClone(pack.secrets), releases: structuredClone(compiled.releases || {}), sources, updatedAt: at() } }, { upsert: true })
+      await secrets.updateOne({ _id: `${id}:${n}` }, { $set: { itemId: id, n, ...structuredClone(pack.secrets), releases: structuredClone(compiled.releases || {}), compiled: answerable.secrets, sources, updatedAt: at() } }, { upsert: true })
       // then its slates: real slate documents the author owns (only they edit them; anyone holding the address reads)
       // a course hidden while it is checked: the new version's slates are made private, never readable for a moment
       const published = await slates.publish({ compiled, itemId: id, version: n, owner: { userId: principal.userId }, name: entry.title, readable: existing?.status !== 'hidden' })
       await versions.insertOne({
-        _id: `${id}:${n}`, itemId: id, n, source: 'course-builder', createdAt: at(), createdBy: principal.userId, meta, content: pack.content, contentHash: hash, sizeBytes,
+        _id: `${id}:${n}`, itemId: id, n, source: 'course-builder', createdAt: at(), createdBy: principal.userId, meta, content, contentHash: hash, sizeBytes,
         compiled: compiledRecord(compiled, published),
       })
     }

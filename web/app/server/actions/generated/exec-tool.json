@@ -2447,7 +2447,7 @@
     {
       "name": "try_course_component",
       "title": "Try a course component",
-      "description": "Answer a smart component of a drafted course as a learner would: graded against the draft's answers, its reveal given back, nothing saved.\n\nTry a course component. Answer one smart component of a drafted course the way a learner would, to try the course before it is published (the builder page's preview, or an agent checking its own course): the answer is graded against the draft's own answers and what it gives a learner once they answer comes back (a prediction's reveal, a check's explanations). Nothing is saved and no enrollment is made. componentId is a board's id from courses.build.preview; answer is { placements: [{ cardId, laneId }] } for a board of chips or { text } for a reflection. No agent call: it works when the build's spending limit is used up.",
+      "description": "Read a smart component of a drafted course, or answer it as a learner would: graded against the draft's answers, its reveal given back, nothing saved.\n\nTry a course component. Answer one smart component of a drafted course the way a learner would, to try the course before it is published (the builder page's preview, or an agent checking its own course): the answer is graded against the draft's own answers and what it gives a learner once they answer comes back (a prediction's reveal, a check's explanations). Nothing is saved and no enrollment is made. Name the component by stepId (a step id as courses.build.status lists the section's steps) or by componentId (a board's id from courses.build.preview). Without answer, the board comes back to answer on: each question's chips (cards) and the columns they go in, or a reflection's room for words. answer is { placements: [{ cardId, laneId }] } for a board of chips (a chip's id and a column's id) or { text } for a reflection. No agent call: it works when the build's spending limit is used up.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -2463,7 +2463,13 @@
             "minLength": 1,
             "maxLength": 128,
             "pattern": "^[A-Za-z0-9][A-Za-z0-9_:.-]*$",
-            "description": "The board's id (courses.build.preview: course.slates[].boards[].id)."
+            "description": "The board's id (courses.build.preview: course.slates[].boards[].id). Or name it by stepId."
+          },
+          "stepId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 32,
+            "description": "The step the component stands for, as courses.build.status lists the section's steps (such as s2-4)."
           },
           "answer": {
             "type": "object",
@@ -2516,9 +2522,7 @@
           }
         },
         "required": [
-          "draftId",
-          "componentId",
-          "answer"
+          "draftId"
         ],
         "additionalProperties": false
       },

@@ -13,6 +13,9 @@ import { createPublicCourseBuilder, publishEntry, readinessOf, LEVEL_OF } from '
 import { COURSE_LEVELS } from '../web/app/imports/api/common/learn/course-model.mjs'
 import { createPublicCoursePublisher } from '../web/app/server/learn/public-publish.mjs'
 import { libraryCollection, makeLibrary } from './library-test-stores.mjs'
+import { createEnrollments } from '../web/app/server/learn/enrollments.mjs'
+import { createLearnProgress } from '../web/app/server/learn/progress.mjs'
+import { createLearnAttempts } from '../web/app/server/learn/attempts.mjs'
 import { courseSlateWorld } from './public-course-fixture.mjs'
 import { createAppRegistry } from '../web/app/server/actions/index.mjs'
 
@@ -69,6 +72,33 @@ test('a course built with the agent publishes: forPublish writes the entry publi
   const slates = await pub.slateWorld.slates.find({}).toArray()
   assert.ok(slates.length >= 1 && slates.every((s) => s.options?.learn?.compiled === true), 'the course is real compiled slates')
   assert.equal(JSON.stringify(slates).includes('Twelve people, from 1969 to 1972'), false, 'no reveal on any slate')
+})
+
+test('a learner answers a published course on its slate: its boards are answerable, as the seeded courses are', async () => {
+  const { w, out } = await built(ann)
+  const pub = publishWorld(w.drafts)
+  await w.builder.forPublish(ann, { draftId: out.draftId })
+  const done = await pub.publisher.publish(ann, { draftId: out.draftId, topic: 'history' })
+  const version = await pub.versions.findOne({ itemId: done.itemId, n: done.version })
+  const boards = version.content.compiled.slates.flatMap((slate) => slate.boards)
+  assert.ok(boards.length > 0, 'the version keeps its boards')
+  assert.equal(JSON.stringify(version.content).includes('Twelve people, from 1969 to 1972'), false, 'no reveal on the version')
+  assert.equal(JSON.stringify(version.content.compiled).includes('"keys"'), false, 'and no key')
+  const hidden = await pub.secrets.findOne({ _id: `${done.itemId}:${done.version}` })
+  assert.ok(Object.keys(hidden.compiled.keys).length > 0, 'the keys stay with the secrets')
+  const store = () => libraryCollection()
+  const svc = createEnrollments({
+    enrollments: store(), responses: store(), items: pub.items, versions: pub.versions, secrets: pub.secrets,
+    progress: createLearnProgress({ collection: store(), now: () => NOW }), attempts: createLearnAttempts({ collection: store(), now: () => NOW }),
+    grade: { read: readPlacements, quiz: gradeQuiz }, now: () => NOW, appOrigin: () => 'https://app.test', presentations: pub.slateWorld.presentations,
+  })
+  const learner = { kind: 'person', userId: 'learner1' }
+  await svc.enroll(learner, { itemId: done.itemId })
+  const predict = boards.find((b) => b.kind === 'predict' && JSON.stringify(b.model).includes('Twelve'))
+  const twelve = predict.model.lanes.find((lane) => lane.label === 'Twelve')
+  const right = await svc.respond(learner, { itemId: done.itemId, componentId: predict.id, stepId: predict.stepId, answer: { placements: [{ cardId: predict.model.cards[0].id, laneId: twelve.id }] } })
+  assert.equal(right.correct, true, 'before this, every board of a published course answered 404 not_found')
+  assert.equal(right.release.reveal.text, 'Twelve people, from 1969 to 1972.')
 })
 
 test('forPublish refuses a draft that is not drafted yet, and another person\'s draft', async () => {
@@ -248,6 +278,29 @@ test('courses.build.try grades a preview answer against the draft\'s keys and gi
   assert.equal(wrong.correct, false)
   assert.equal(JSON.stringify(w.drafts.docs()), before, 'trying saves nothing on the draft')
   assert.equal(w.ai.calls.filter((c) => c.function_call || c.search).length, w.callsAtReady, 'no agent call')
+})
+
+test('courses.build.try by step, for an agent: without an answer the board comes back (chips and columns, no key), then it is answered by step', async () => {
+  const w = pageWorldFrom(await built(ann))
+  const status = await w.builder.status(ann, { draftId: w.draftId })
+  const draft = status.drafts ? status.drafts[0] : status
+  // the step id an agent reads from courses.build.status (get_course_build), never a board id from the far larger preview
+  const step = draft.sections.flatMap((s) => s.steps || []).find((st) => st.kind === 'predict' && /How many people walked/.test(st.prompt || ''))
+  assert.ok(step, 'the prediction is a step the agent can name')
+  const board = await w.builder.tryAnswer(ann, { draftId: w.draftId, stepId: step.id })
+  assert.deepEqual([board.correct, board.preview, board.stepId, board.kind], [null, true, step.id, 'predict'])
+  assert.equal(board.componentId, `${step.id}__board`)
+  const q = board.board.questions[0]
+  assert.ok(q.cards.length === 1 && q.columns.length === 2, JSON.stringify(board.board))
+  assert.deepEqual(q.columns.map((c) => c.label), ['Six', 'Twelve'])
+  assert.equal(JSON.stringify(board).includes('Twelve people, from 1969 to 1972'), false, 'reading the board releases nothing')
+  assert.equal(JSON.stringify(board).includes('"keys"'), false, 'and holds no key')
+  const twelve = q.columns.find((c) => c.label === 'Twelve')
+  const right = await w.builder.tryAnswer(ann, { draftId: w.draftId, stepId: step.id, answer: { placements: [{ cardId: q.cards[0], laneId: twelve.id }] } })
+  assert.equal(right.correct, true)
+  assert.equal(right.reveal, 'Twelve people, from 1969 to 1972.')
+  await assert.rejects(w.builder.tryAnswer(ann, { draftId: w.draftId }), (e) => e.status === 400 && e.code === 'invalid_request')
+  await assert.rejects(w.builder.tryAnswer(ann, { draftId: w.draftId, stepId: 's9-9' }), (e) => e.status === 404)
 })
 
 test('courses.build.try: a poll answers ungraded, a section check is graded at 75%, an unknown board is not found', async () => {
