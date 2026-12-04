@@ -262,26 +262,26 @@ export function aiScript(checks, moments) {
   const steps = [
     chapter('ch-open', 'opening', 'A course in nineteen moments', 'AI from 2010 to 2026', 'open', { scene: 'road-ahead', alt: 'A road running toward a bright horizon.' }, 'Sixteen years of AI in nineteen moments: the papers, the matches, the launches and the laws, each from its source.'),
     // a spectrum, not five columns: you mark where you are, and the course's last step draws how far you moved
-    spectrum('q-start-confidence', 'overview', 'opening', 'Before we start: how well do you know the story of modern AI?', ['Not at all', 'Very well'], { title: 'How sure are you?' }),
+    spectrum('q-start-spectrum', 'overview', 'opening', 'Before we start: how well do you know the story of modern AI?', ['Not at all', 'Very well'], { title: 'How sure are you?' }),
     // a ranking, not one pick: a trade-off, then the class order beside yours
-    rank('q-start-poll', 'overview', 'opening', 'Rank what you think changed the most since 2010, biggest change first.', ['How computers see', 'How computers use language', 'How science is done', 'How work gets done'], { title: 'Rank it, then see the class' }),
+    rank('q-start-rank', 'overview', 'opening', 'Rank what you think changed the most since 2010, biggest change first.', ['How computers see', 'How computers use language', 'How science is done', 'How work gets done'], { title: 'Rank it, then see the class' }),
     // ---- era 1
     chapter('ch-era-1', 'era-1', '2010 to 2016', 'Deep learning takes off', 'era-1', { scene: 'science-lab', alt: 'A lab bench under a night sky: the research years.' }),
     X.deepmind, video('deepmind', 'era-1', V.thinkingGame, 'Inside DeepMind', 'Google DeepMind\'s feature documentary follows Demis Hassabis and the lab\'s long bet on systems that learn.'),
     X.watson, video('watson', 'era-1', V.watson, 'Watson on Jeopardy!', 'IBM Research on how its team built a system to answer Jeopardy! clues, puns and all.'),
     // an estimate with a range: no options to rule out, and the width of your range is your confidence (calibration)
-    estimate('q-predict-alexnet', 'alexnet', 'era-1', 'In the 2012 ImageNet contest, how often was AlexNet\'s top-5 guess wrong? Drag a range you are fairly sure holds it.', {
+    estimate('q-estimate-alexnet', 'alexnet', 'era-1', 'In the 2012 ImageNet contest, how often was AlexNet\'s top-5 guess wrong? Drag a range you are fairly sure holds it.', {
       range: [0, 60], unit: 'percent', format: 'percent', mode: 'range', answer: 15.3, tolerance: { kind: 'abs', full: 10, half: 10 },
       reveal: 'Its top-5 error rate was 15.3%, far ahead of the next entry.', factId: 'alexnet-f1', title: 'Estimate, then see',
     }),
     X.alexnet, reader('alexnet', 'era-1', A.alexnet, 'Read the AlexNet paper'), video('alexnet', 'era-1', V.feifei, 'Teaching computers to see', 'Fei-Fei Li, who led ImageNet, on why computers needed millions of labeled pictures before they could see.'),
     X.gans,
-    spectrum('q-poll-gans', 'gans', 'era-1', 'A maker and a judge training each other: where would that pair help your team most?', ['Making new things', 'Checking things are real']),
+    spectrum('q-spectrum-gans', 'gans', 'era-1', 'A maker and a judge training each other: where would that pair help your team most?', ['Making new things', 'Checking things are real']),
     X.openai,
     predict('q-predict-alphago', 'alphago', 'era-1', 'AlphaGo played Lee Sedol five games in Seoul. How did the match end?', ['5 to 0 for AlphaGo', '4 to 1 for AlphaGo', '3 to 2 for Lee Sedol', '4 to 1 for Lee Sedol'], '4 to 1 for AlphaGo', 'AlphaGo won four games to one; Lee Sedol won game four.', 'alphago-f1'),
     X.alphago, video('alphago', 'era-1', V.alphago, 'The match in Seoul', 'Google DeepMind\'s documentary on AlphaGo\'s five-game match against Lee Sedol, from inside the team.'),
     // a timeline, not a quiz question: the era's spacing (one big moment almost every year)
-    timeline('q-check-watson', 'alphago', 'era-1', 'Drop era 1\'s moments on the years they happened.', {
+    timeline('q-timeline-era-1', 'alphago', 'era-1', 'Drop era 1\'s moments on the years they happened.', {
       range: [2009, 2017], chips: [
         { id: 'deepmind', label: 'DeepMind is founded', at: 2010, factId: 'deepmind-f1' },
         { id: 'watson', label: 'Watson wins Jeopardy!', at: 2011, factId: 'watson-f1' },
@@ -298,7 +298,7 @@ export function aiScript(checks, moments) {
     X.transformer, reader('transformer', 'era-2', A.transformer, 'Read Attention Is All You Need'),
     X['gpt1-bert'],
     // a pipeline, not a rating: the standard recipe as a flow, with the old way as the decoy
-    pipeline('q-confidence-transformer', 'gpt1-bert', 'era-2', 'Assemble the recipe GPT-1 and BERT made standard, first step on the left.', {
+    pipeline('q-pipeline-transformer', 'gpt1-bert', 'era-2', 'Assemble the recipe GPT-1 and BERT made standard, first step on the left.', {
       slots: [
         { id: 'text', label: 'First', caption: 'Gather a huge pile of text, no labels needed.' },
         { id: 'pretrain', label: 'Then', caption: 'Pre-train: the model learns general language from that text.' },
@@ -315,9 +315,9 @@ export function aiScript(checks, moments) {
     }),
     checkFrom(checks, 'q-check-transformer', 'check-era-2', 0, 'era-2', 'gpt1-bert'),
     X.gpt2,
-    spectrum('q-poll-gpt2', 'gpt2', 'era-2', 'Should a lab hold back a model until it understands the risks? Mark where you stand.', ['Always hold back', 'Share right away']),
+    spectrum('q-spectrum-gpt2', 'gpt2', 'era-2', 'Should a lab hold back a model until it understands the risks? Mark where you stand.', ['Always hold back', 'Share right away']),
     // a log scale makes the jump felt: GPT-2 is anchored, and GPT-3 sits two notches further along
-    estimate('q-predict-gpt3', 'gpt3', 'era-2', 'GPT-3 was much larger than GPT-2. How many parameters did it have? Drag your guess.', {
+    estimate('q-estimate-gpt3', 'gpt3', 'era-2', 'GPT-3 was much larger than GPT-2. How many parameters did it have? Drag your guess.', {
       scale: 'log', range: [1e8, 1e13], unit: 'number', format: 'count', answer: 175e9, tolerance: { kind: 'ratio', full: 0.5, half: 2 },
       anchors: [{ label: 'GPT-2: 1.5 billion', at: 1.5e9, factId: 'gpt2-f1' }],
       reveal: 'GPT-3 had 175 billion parameters; the full GPT-2 had 1.5 billion.', factId: 'gpt3-f1', title: 'Estimate, then see',
@@ -325,7 +325,7 @@ export function aiScript(checks, moments) {
     X.gpt3, reader('gpt3', 'era-2', A.gpt3, 'Read Language Models are Few-Shot Learners'),
     X.alphafold, video('alphafold', 'era-2', V.alphafold, 'Solving protein folding', 'Google DeepMind\'s short film on the AlphaFold team and its result at the CASP14 contest.'),
     // the timeline shows what a list hides: GPT-3 and AlphaFold 2 share 2020
-    timeline('q-check-alphafold', 'alphafold', 'era-2', 'Drop era 2\'s moments on the years they happened.', {
+    timeline('q-timeline-era-2', 'alphafold', 'era-2', 'Drop era 2\'s moments on the years they happened.', {
       range: [2016, 2022], chips: [
         { id: 'transformer', label: 'The transformer paper', at: 2017, factId: 'transformer-f1' },
         { id: 'gpt1', label: 'GPT-1', at: 2018, factId: 'gpt1-f1' },
@@ -337,29 +337,29 @@ export function aiScript(checks, moments) {
       ],
     }),
     X.anthropic,
-    rank('q-poll-era-2', 'anthropic', 'era-2', 'Which mattered most in this era? Rank them, most first.', ['The transformer', 'Pre-training on lots of text', 'Making models bigger', 'AI for science']),
+    rank('q-rank-era-2', 'anthropic', 'era-2', 'Which mattered most in this era? Rank them, most first.', ['The transformer', 'Pre-training on lots of text', 'Making models bigger', 'AI for science']),
     reflect('q-reflect-era-2', 'anthropic', 'era-2', 'Where have you already met a transformer at work, maybe without knowing it?'),
     eraCheck('era-2', 'check-era-2', 'Era check: 2017 to 2021'),
     // ---- era 3
     chapter('ch-era-3', 'era-3', '2022 to 2026', 'Chatbots, rules and agents', 'era-3', { scene: 'data-cloud', alt: 'Servers linked to a cloud: AI at work everywhere.' }),
     X.chatgpt,
-    timeline('q-check-chatgpt', 'chatgpt', 'era-3', 'When was ChatGPT released? Drop it on its month.', {
+    timeline('q-timeline-chatgpt', 'chatgpt', 'era-3', 'When was ChatGPT released? Drop it on its month.', {
       unit: 'month', range: [ym(2020, 1), ym(2024, 12)], chips: [{ id: 'chatgpt', label: 'ChatGPT', at: ym(2022, 11), factId: 'chatgpt-f1' }],
     }),
     X['gpt4-claude-llama'], video('gpt4-claude-llama', 'era-3', V.gpt4, 'GPT-4, live', 'OpenAI\'s developer livestream for GPT-4: the model at work on the day it was released.'),
     X['eu-ai-act'], video('eu-ai-act', 'era-3', V.aiAct, 'Rules sorted by risk', 'The European Parliament explains the AI Act, which sorts uses of AI by how much risk they carry.'),
     // the Act sorts uses by risk; here you sort your own team's uses the same way, then see how the class sorted them
-    rank('q-poll-ai-act', 'eu-ai-act', 'era-3', 'Sort these uses of agents by how much risk they carry for your team, riskiest first.', ['Screening job applicants', 'A customer chatbot', 'Drafting emails', 'Meeting summaries'], { title: 'Sort by risk' }),
+    rank('q-rank-ai-act', 'eu-ai-act', 'era-3', 'Sort these uses of agents by how much risk they carry for your team, riskiest first.', ['Screening job applicants', 'A customer chatbot', 'Drafting emails', 'Meeting summaries'], { title: 'Sort by risk' }),
     X.nobel, video('nobel', 'era-3', V.nobelPhysics, 'The physics prize', 'The Royal Swedish Academy of Sciences names John Hopfield and Geoffrey Hinton, for work that lets neural networks learn.'), video('nobel', 'era-3', V.nobelChemistry, 'The chemistry prize', 'The academy names David Baker for protein design, and Demis Hassabis and John Jumper for predicting protein structures.'),
     X.mcp, video('mcp', 'era-3', V.mcp, 'One plug for every tool', 'Anthropic explains the Model Context Protocol, an open standard that connects agents to data and tools.'),
-    estimate('q-predict-deepseek', 'deepseek-r1', 'era-3', 'A week after DeepSeek-R1 launched, how far did Nvidia\'s share price move in one day? Drag your guess.', {
+    estimate('q-estimate-deepseek', 'deepseek-r1', 'era-3', 'A week after DeepSeek-R1 launched, how far did Nvidia\'s share price move in one day? Drag your guess.', {
       range: [-30, 30], unit: 'percent', format: 'percent', answer: -18, tolerance: { kind: 'abs', full: 3, half: 8 },
       reveal: 'Nvidia\'s share price dropped 18% on January 27, 2025.', factId: 'deepseek-f1', title: 'Estimate, then see',
     }),
     X['deepseek-r1'], reader('deepseek-r1', 'era-3', A.r1, 'Read the DeepSeek-R1 paper'),
     X.agents, video('agents', 'era-3', V.claudeCode, 'An agent that writes code', 'Anthropic introduces Claude Code, an agent that reads a codebase and makes changes from the terminal.'), video('agents', 'era-3', V.donated, 'Why MCP was given away', 'Anthropic on why it built the Model Context Protocol and handed it to an open foundation.'),
     // the arrows carry the idea: one protocol between the agent and every tool, with the old way as the decoy
-    pipeline('q-check-claude-code', 'agents', 'era-3', 'How does an agent reach a team\'s files and tools? Assemble the flow, agent on the left.', {
+    pipeline('q-pipeline-agents', 'agents', 'era-3', 'How does an agent reach a team\'s files and tools? Assemble the flow, agent on the left.', {
       slots: [
         { id: 'agent', label: 'Asks', caption: 'An agent, like Claude Code, needs data or a tool to finish the job.' },
         { id: 'protocol', label: 'Through', caption: 'It asks through one open protocol, the Model Context Protocol.' },
@@ -373,7 +373,7 @@ export function aiScript(checks, moments) {
       decoys: ['A custom link for every tool'], factId: 'mcp-f1', title: 'Assemble the flow',
     }),
     // paired with the first step: the second marker draws an arrow from where you started
-    spectrum('q-end-confidence', 'agents', 'era-3', 'Now: how well do you know the story of modern AI?', ['Not at all', 'Very well'], { pairsWith: 'q-start-confidence', title: 'How far did you move?' }),
+    spectrum('q-end-spectrum', 'agents', 'era-3', 'Now: how well do you know the story of modern AI?', ['Not at all', 'Very well'], { pairsWith: 'q-start-spectrum', title: 'How far did you move?' }),
     reflect('q-reflect-era-3', 'agents', 'era-3', 'What is one task your team could hand to an agent next month?', { toRetro: true }),
     eraCheck('era-3', 'check-era-3', 'Era check: 2022 to 2026'),
     chapter('ch-close', 'opening', 'The story continues', 'Still being written', 'close', { scene: 'growth-summit', alt: 'A path climbing toward a summit.' }, 'A new moment joins this course once a source confirms it.'),

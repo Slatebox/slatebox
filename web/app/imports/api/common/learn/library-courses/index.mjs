@@ -46,11 +46,19 @@ export const WALKED_LIBRARY_VERSIONS = Object.freeze({ 'ai-2010-2026': AI_2010_2
 /** The servers that seed held courses too: previews, never production or a self-hosted server. */
 export const PREVIEW_ENVS = Object.freeze(new Set(['dev', 'test', 'stage']))
 /**
- * The courses a server seeds, by its settings.public.env: every course at its newest on a preview; elsewhere the unheld
- * ones, each at its walked version when its newest still waits for a walk.
+ * Whether the course player answers round 2 boards (timelines, estimates, spectrums, rankings, trees, pipelines and
+ * check groups): it sends their answers, shows the truth the server releases, and passes class tallies and an earlier
+ * spectrum answer. Until it does, a rework on a preview would stop every learner at its first round 2 board (no era
+ * check, no badge), so previews keep seeding the walked versions too. The player unit that makes those boards
+ * answerable flips this in the same commit; nothing else needs to change.
  */
-export function seededLibraryCourses(env) {
-  if (PREVIEW_ENVS.has(env)) return Object.freeze([...LIBRARY_COURSES])
+export const ROUND2_PLAYER_READY = false
+/**
+ * The courses a server seeds, by its settings.public.env: every course at its newest on a preview (once the player
+ * answers round 2 boards); elsewhere the unheld ones, each at its walked version when its newest still waits for a walk.
+ */
+export function seededLibraryCourses(env, { round2Player = ROUND2_PLAYER_READY } = {}) {
+  if (PREVIEW_ENVS.has(env)) return Object.freeze(round2Player ? [...LIBRARY_COURSES] : LIBRARY_COURSES.map((entry) => WALKED_LIBRARY_VERSIONS[entry.slug] ?? entry))
   return Object.freeze(LIBRARY_COURSES.filter((entry) => !HELD_LIBRARY_COURSES.has(entry.slug)).map((entry) => WALKED_LIBRARY_VERSIONS[entry.slug] ?? entry))
 }
 /** What production seeds. */
