@@ -129,6 +129,12 @@ export async function mountLiveDeckStack({ host, Slatebox, slateJSON = null, dec
     try { await layer.ctl.goTo(index, { instant: true }) } finally { layer.muted -= 1 }
   }
 
+  // After a failed move: the slate shown back on the step it was on, flown there, without speaking for the stack.
+  async function restore(layer, index) {
+    layer.muted += 1
+    try { await layer.ctl.goTo(index, { instant: calm }) } finally { layer.muted -= 1 }
+  }
+
   const announce = (index, flying) => onStep?.({ index, step: deck.steps[index], flying })
   let shownKey = null
   function shown() {
@@ -237,6 +243,9 @@ export async function mountLiveDeckStack({ host, Slatebox, slateJSON = null, dec
         // the next slate could not be drawn (it would not load): the slate shown stays, on the step it was on
         if (dead) return
         if (current === index) current = from
+        // a drill in dives into the door before the next slate is known to be unreadable: the slate shown flies back to
+        // the step it was on (at once under reduced motion), never left zoomed into the note
+        if (from >= 0 && top() && current === from) await quiet(restore(top(), from))
         if (from >= 0) announce(from, false)
         throw error
       }

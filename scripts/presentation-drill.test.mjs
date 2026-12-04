@@ -48,7 +48,8 @@ function fakeDocument() {
   const location = { href: 'https://app.test/learn/ai-2010-2026', assign() { throw new Error('the page moved') } }
   const element = (tag) => {
     const el = {
-      tag, children: [], parent: null, style: { setProperty() {} }, attributes: {}, className: '', id: '', textContent: '', inert: false,
+      // every box fills the 1440 x 900 page (a layer is inset: 0 over the host), so the camera works in real numbers
+      tag, children: [], parent: null, style: { setProperty() {} }, attributes: {}, className: '', id: '', textContent: '', inert: false, clientWidth: 1440, clientHeight: 900,
       setAttribute(k, v) { this.attributes[k] = String(v) },
       getAttribute(k) { return this.attributes[k] },
       removeAttribute(k) { delete this.attributes[k] },
@@ -141,6 +142,13 @@ test('a course split per era: every step names its slate, the eras sit under the
   assert.equal(moveBetween(TOUR, DRILL_IN, otherEra).kind, 'cut')
   // the first landing anywhere is a cut onto that slate
   assert.deepEqual(moveBetween(TOUR, -1, DRILL_IN + 1), { kind: 'cut', key: CHILD })
+})
+
+test('a course tour names its root in its learn record: the root is that slate even when the first step plays elsewhere', () => {
+  const deck = { version: 5, learn: { itemId: 'i', version: 1, root: 'overview', slates: {} }, steps: [{ slate: 'era-1' }, { slate: 'overview' }] }
+  assert.equal(rootSlateOf(deck), 'overview')
+  assert.equal(rootSlateOf(deck, 'host'), 'host', 'the host still says first')
+  assert.equal(rootSlateOf({ steps: [{ slate: 'a' }] }), 'a')
 })
 
 test('the slates fetched ahead: the next slate the tour moves to, the one it came from, and the slate above', () => {
@@ -271,6 +279,7 @@ test('a slate that cannot be read: the move fails, the slate shown stays, and th
   let fail = true
   const player = await s.mount({ loadSlate: async (key) => { s.loads.push(key); if (fail && key === CHILD) throw new Error('offline'); return structuredClone(JSONS[key]) } })
   await player.goTo(DRILL_IN - 1, { instant: true })
+  const before = { ...player.slate.camera.current() }
   const errors = []
   const original = console.error
   console.error = (...args) => errors.push(args)
@@ -278,6 +287,10 @@ test('a slate that cannot be read: the move fails, the slate shown stays, and th
   console.error = original
   assert.equal(player.slateKey(), ROOT)
   assert.equal(s.world.live.size, 1)
+  assert.ok(s.world.drills.some((d) => d.kind === 'dive'), 'the overview dove into the door before the era failed to load')
+  const after = player.slate.camera.current()
+  for (const k of ['cx', 'cy', 'scale']) assert.ok(Number.isFinite(before[k]) && Math.abs(after[k] - before[k]) < 1e-6 * Math.max(1, Math.abs(before[k])), `the overview flies back to the door stop, not left inside the note (${k}: ${before[k]} -> ${after[k]})`)
+  assert.equal(player.index(), DRILL_IN - 1)
   fail = false
   await player.goTo(DRILL_IN)
   assert.equal(player.slateKey(), CHILD)

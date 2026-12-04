@@ -15,12 +15,13 @@
 export const ROOT_SLATE = '~root'
 
 /**
- * The slate the deck belongs to: the host's, else the first step's, else the slate a plain deck's first drill starts
+ * The slate the deck belongs to: the host's, else a plain deck's stack root or a course tour's learn root, else the first step's, else the slate a plain deck's first drill starts
  * from (its other steps name no slate), else ROOT_SLATE.
  */
 export function rootSlateOf(deck, slateKey = null) {
   if (slateKey) return slateKey
   if (typeof deck?.stack?.root === 'string' && deck.stack.root) return deck.stack.root
+  if (typeof deck?.learn?.root === 'string' && deck.learn.root) return deck.learn.root
   const steps = deck?.steps || []
   if (steps[0]?.slate) return steps[0].slate
   const d = steps.find((step) => step?.drill?.from && step?.drill?.to)?.drill
