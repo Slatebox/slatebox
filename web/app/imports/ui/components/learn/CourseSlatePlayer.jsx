@@ -10,6 +10,12 @@
 //
 // Stop and resume (useCourseBar, course-resume.mjs): every settled stop and explore pause is saved on the server
 // (learn.courseStep), so the learner picks up on any device, guest or signed in; Close saves the place, then leaves.
+//
+// The finale is the slate's too: its "Was this worth your time?" is a rating board answered like any other (the
+// server keeps it as courses.rate does), its "Next course" slot is drawn for this learner (same topic, a quick one: a
+// link), and landing there with the course done celebrates (the delight kit). A quick recall (`recall`, recall.mjs)
+// plays the course's own check stops again on the same slate, the answers going to courses.recallAnswer; the course's
+// place is left as it was.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
 import { Slatebox } from 'slateboxjs'
@@ -21,13 +27,18 @@ import { checkStageView } from '../../../api/common/learn/check-taking.mjs'
 import { isMember } from '../../../api/common/account-kind.mjs'
 import { isGraded, revealChanges, writeRule } from '../../../api/common/learn/component-taking.mjs'
 import {
-  answerOfChange, askedStart, claimAction, claimNotes, componentGate, courseBoardSpecs, eraPalette, gatesOf, mapNotes, mapWords, slateShareOf, stopComponent,
+  answerOfChange, askedStart, claimAction, claimNotes, componentGate, courseBoardSpecs, eraPalette, gatesOf, mapNotes, mapWords, nextNotes, slateShareOf, stopComponent,
 } from '../../../api/common/learn/course-play.mjs'
 import { mountPresentation } from '../presentations/liveDeckStack.mjs'
+import { nextCourseWords, recallTour } from '../../../api/common/learn/recall.mjs'
+import { delightFor, finaleDelightEvent, recallDelight } from '../../../api/common/delight.mjs'
 import CourseBar from './CourseBar'
 import CheckBar from './CheckBar'
 import useCourseBar from './useCourseBar'
 import useComponentTaking from './useComponentTaking'
+
+// The delight kit loads the first time something celebrates, never with the page.
+const cheer = (event) => import('../../delight').then(({ playDelight }) => playDelight(delightFor('course', event), { reason: event })).catch(() => {})
 
 /** A course slate's JSON and its boards (presentations.stepSlate: a course slate carries its smart components). */
 async function readCourseSlate(shareId) {
@@ -44,9 +55,14 @@ const writtenOf = (spec, saved) => {
   return rule?.card && typeof saved?.text === 'string' && saved.text ? { [rule.card]: saved.text } : null
 }
 
-export default function CourseSlatePlayer({ state, asked = null, onClose, onEarned, onPlace }) {
+export default function CourseSlatePlayer({ state, asked = null, recall = null, onClose, onEarned, onPlace }) {
   const itemId = state.item.id
-  const tour = state.slates.tour
+  // a quick recall plays the course's own check stops again, on its own slate (recall.mjs recallTour)
+  const recallStops = useMemo(() => (recall ? recallTour(state.slates.tour, recall) : null), [state.slates.tour, recall])
+  const recalling = Boolean(recallStops)
+  const tour = recallStops || state.slates.tour
+  const saved0 = recalling ? {} : (state.components || {})
+  const [recallRound, setRecallRound] = useState(null)
   const script = state.script
   const rootKey = state.slates.rootKey || tour.steps[0]?.slate || null
   const hostRef = useRef(null)
@@ -56,7 +72,7 @@ export default function CourseSlatePlayer({ state, asked = null, onClose, onEarn
   const [barHeight, setBarHeight] = useState(0)
   const barHeightRef = useRef(0)
   barHeightRef.current = barHeight
-  const [components, setComponents] = useState(() => state.components || {})
+  const [components, setComponents] = useState(() => saved0)
   const [progress, setProgress] = useState(state.progress)
   const progressRef = useRef(progress)
   progressRef.current = progress
@@ -64,11 +80,14 @@ export default function CourseSlatePlayer({ state, asked = null, onClose, onEarn
   const claims = useRef(new Set())
   // the map's cards: each note of a card, by note id, with the stop it goes to (course-play.mjs mapNotes)
   const maps = useRef(new Map())
+  // the finale's "Next course" slots (note id -> its finale stop), and whether the finale has celebrated yet
+  const nexts = useRef(new Map())
+  const celebrated = useRef(false)
   const [claimSaid, setClaimSaid] = useState(null)
   // the docked check strip's height: the camera frames a graded stop below it
   const stripRef = useRef(STRIP_ROOM)
   const [stripHeight, setStripHeight] = useState(0)
-  const [gates, setGates] = useState(() => gatesOf(tour, state.components))
+  const [gates, setGates] = useState(() => gatesOf(tour, saved0))
   const gatesRef = useRef(gates)
   gatesRef.current = gates
   // every board of every course slate read so far, by componentId (the slate's JSON names its own: boardsOf)
@@ -79,10 +98,11 @@ export default function CourseSlatePlayer({ state, asked = null, onClose, onEarn
     if (out?.progress) setProgress(out.progress)
     if (out?.progress?.credential?.issuedNow) onEarned?.(out.progress.credential)
   }, [onEarned])
-  const save = useMemo(() => courseSaver({
+  // a recall leaves the course's place as it was: nothing is saved
+  const save = useMemo(() => (recalling ? null : courseSaver({
     call: async (input) => { const out = await learnApi.player.step(input); heard(out); return out },
     itemId, tour, stepIds: script.steps.map((s) => s.id),
-  }), [itemId, tour, script, heard])
+  })), [itemId, tour, script, heard, recalling])
 
   const isMet = useCallback((stop) => {
     const id = stop?.gate?.component
@@ -91,12 +111,13 @@ export default function CourseSlatePlayer({ state, asked = null, onClose, onEarn
     return stop.gate.need === 'passed' ? Boolean(g.passed) : Boolean(g.answered || g.passed)
   }, [])
   const start = useMemo(() => {
+    if (recalling) return { at: tour.steps[0]?.id || null, seen: [] }
     const at = askedStart(tour, asked)
     const e = state.enrollment
     return at ? { at, seen: e.seen || [] } : { at: e.at, atStep: e.atStep, seen: e.seen || [], cam: e.cam }
-  }, [tour, asked, state.enrollment])
+  }, [tour, asked, state.enrollment, recalling])
   const course = useCourseBar({
-    tour, eras: script.eras, title: state.item.title, start, isMet, percent: progress?.percent ?? null,
+    tour, eras: script.eras, title: recalling ? `Quick recall · ${state.item.title}` : state.item.title, start, isMet, percent: recalling ? null : progress?.percent ?? null,
     onSave: save, onClose,
   })
   const courseRef = useRef(course)
@@ -107,7 +128,11 @@ export default function CourseSlatePlayer({ state, asked = null, onClose, onEarn
   const spec = componentId ? specs.current.get(componentId) || null : null
   const stop = tour.steps[course.index]
   const taking = useComponentTaking({
-    source: spec ? { kind: 'course', itemId, componentId, stopId: stop?.id, board: spec.model, saved: components[componentId] || null } : null,
+    source: spec ? {
+      kind: 'course', itemId, componentId, stopId: stop?.id, board: spec.model, saved: components[componentId] || null,
+      // a recall's answers are graded against the course's keys and kept on the recall, never as the course's answers
+      ...(recalling && { recall: recall.day, respond: (input) => learnApi.player.recallAnswer({ itemId, day: recall.day, componentId: input.componentId, answer: input.answer }) }),
+    } : null,
     enabled: Boolean(spec),
     engine: () => presenter.current?.slate || null,
     passMark: state.course?.passMark ?? null,
@@ -120,6 +145,8 @@ export default function CourseSlatePlayer({ state, asked = null, onClose, onEarn
       setGates((had) => ({ ...had, [id]: gate }))
       presenter.current?.setGate?.(id, gate)
       heard(result)
+      if (result.round) setRecallRound(result.round)
+      if (result.kind === 'rating') cheer('rate')
     },
     onRelease: (_release, changes) => { presenter.current?.fill?.(changes) },
   })
@@ -150,7 +177,7 @@ export default function CourseSlatePlayer({ state, asked = null, onClose, onEarn
       const shareId = slateShareOf(state.slates, key)
       if (!shareId) throw new Error(`The course has no slate ${key}.`)
       const { json, boards } = await readCourseSlate(shareId)
-      const saved = state.components || {}
+      const saved = saved0
       const own = boards.map((b) => {
         const written = writtenOf(b, saved[b.id])
         // a check is shown one question at a time everywhere on the slate (its plate is sized for one), not only at its stop
@@ -170,6 +197,7 @@ export default function CourseSlatePlayer({ state, asked = null, onClose, onEarn
       ])
       claims.current = claimNotes(tour, layout.noteId)
       maps.current = mapNotes(tour)
+      nexts.current = state.next?.slug ? nextNotes(tour, layout.noteId) : new Map()
       const first = tour.steps[courseRef.current.index]?.slate || rootKey
       const slateJSON = await loadSlate(first)
       if (!alive) return
@@ -177,7 +205,7 @@ export default function CourseSlatePlayer({ state, asked = null, onClose, onEarn
         host, Slatebox, slateJSON, deck: tour, slateKey: first, loadSlate, start: courseRef.current.index, mode: 'learn', name: state.item.title,
         onStep: (event) => {
           courseRef.current.onStep(event)
-          if (!event.flying) { onPlace?.(event.step); markClaims() }
+          if (!event.flying) { if (!recalling) onPlace?.(event.step); markClaims(); landed(event.step) }
           setClaimSaid(null)
         },
         learn: {
@@ -199,7 +227,7 @@ export default function CourseSlatePlayer({ state, asked = null, onClose, onEarn
       presenter.current = ctl
       for (const [id, gate] of Object.entries(gatesRef.current)) ctl.setGate?.(id, gate)
       // what the learner answered before: their chips on each board, and every reveal released to them
-      const saved = state.components || {}
+      const saved = saved0
       for (const [id, mine] of Object.entries(saved)) {
         const b = specs.current.get(id)
         if (b && Array.isArray(mine?.placements) && b.model?.quiz) {
@@ -222,6 +250,19 @@ export default function CourseSlatePlayer({ state, asked = null, onClose, onEarn
       live?.destroy()
     }
   }, [tour, rootKey])
+
+  // Landing on the finale: the learner's next course drawn into its slot (a link, theirs alone), and the course done or
+  // a certificate earned celebrated, once.
+  const landed = useCallback((step) => {
+    if (step?.kind !== 'finale' || recalling) return
+    const words = nextCourseWords(state.next)
+    const slots = [...nexts.current].filter(([, stopId]) => stopId === step.id).map(([id]) => ({ id, text: words }))
+    if (words && slots.length) { presenter.current?.fill?.(slots); markClaims() }
+    const event = finaleDelightEvent(progressRef.current)
+    if (event && !celebrated.current) { celebrated.current = true; cheer(event) }
+  }, [recalling, state.next])
+  // the recall's last answer: how it went, and a pass celebrated
+  useEffect(() => { if (recallRound?.done && recallDelight(recallRound)) cheer(recallDelight(recallRound)) }, [recallRound?.done])
 
   // The finale's "Claim your badge" note is a real control: a link for the keyboard and screen readers (Enter), and a
   // press (mouse or tap, not a pan) opens the certificate or says what is left. The presenter's tap zones leave a link.
@@ -249,7 +290,21 @@ export default function CourseSlatePlayer({ state, asked = null, onClose, onEarn
         g.style.cursor = 'pointer'
       }
     }
-  }, [])
+    // the next course's slot, once drawn: a link to that course's page
+    for (const id of nexts.current.keys()) {
+      for (const g of host.querySelectorAll(`g[data-node-id="${id}"]`)) {
+        g.setAttribute('tabindex', '0')
+        if (g.getAttribute('role') === 'link') continue
+        g.setAttribute('role', 'link')
+        g.setAttribute('aria-label', nextCourseWords(state.next).replace(/ →$/, ''))
+        g.setAttribute('data-course-next', '')
+        g.style.cursor = 'pointer'
+      }
+    }
+  }, [state.next])
+  const goNext = useCallback(() => {
+    if (state.next?.slug) window.location.assign(`/library/${encodeURIComponent(state.next.slug)}`)
+  }, [state.next])
   const claim = useCallback(() => {
     const action = claimAction({ progress: progressRef.current, guest: !isMember(Meteor.user()) })
     if (action.open) {
@@ -274,11 +329,12 @@ export default function CourseSlatePlayer({ state, asked = null, onClose, onEarn
     const claimOf = (target) => {
       const g = target?.closest?.('g[data-node-id]')
       const id = g?.getAttribute('data-node-id')
-      return g && (claims.current.has(id) || maps.current.has(id)) ? g : null
+      return g && (claims.current.has(id) || maps.current.has(id) || nexts.current.has(id)) ? g : null
     }
     const act = (g) => {
       const id = g.getAttribute('data-node-id')
       if (maps.current.has(id)) goMap(maps.current.get(id).to)
+      else if (nexts.current.has(id)) goNext()
       else claim()
     }
     const onDown = (event) => {
@@ -310,7 +366,7 @@ export default function CourseSlatePlayer({ state, asked = null, onClose, onEarn
       host.removeEventListener('pointerup', onUp, true)
       host.removeEventListener('keydown', onKey, true)
     }
-  }, [markClaims, claim, goMap])
+  }, [markClaims, claim, goMap, goNext])
 
   // The stop's board shows this learner's own view: their chips, ringed once graded, the class's counts once allowed.
   const version = taking.check?.version
@@ -355,6 +411,12 @@ export default function CourseSlatePlayer({ state, asked = null, onClose, onEarn
         <Box role="status" data-course-claim-said="" sx={{ position: 'absolute', top: barHeight + (strip ? stripHeight : 0) + 12, left: '50%', transform: 'translateX(-50%)', zIndex: 6, display: 'flex', alignItems: 'center', gap: 1.5, maxWidth: 'calc(100% - 24px)', px: 2, py: 1, borderRadius: 1.5, fontSize: 15, bgcolor: palette.bg2, color: palette.ink, border: `1px solid ${palette.accent}` }}>
           <span>{claimSaid.say}</span>
           {claimSaid.signup && <Button href="/signup" size="small" variant="contained" disableElevation sx={{ textTransform: 'none', bgcolor: palette.accent, color: palette.bg, flexShrink: 0, '&:hover': { bgcolor: palette.accent } }}>Make a free account</Button>}
+        </Box>
+      )}
+      {recalling && recallRound?.done && (
+        <Box role="status" data-course-recall-done="" sx={{ position: 'absolute', top: barHeight + 12, left: '50%', transform: 'translateX(-50%)', zIndex: 6, display: 'flex', alignItems: 'center', gap: 1.5, maxWidth: 'calc(100% - 24px)', px: 2, py: 1, borderRadius: 1.5, fontSize: 15, bgcolor: palette.bg2, color: palette.ink, border: `1px solid ${palette.accent}` }}>
+          <span>{`Quick recall done: ${recallRound.score} of ${recallRound.max} right.${recallRound.passed ? ' Well remembered.' : ' The next one asks again what you missed.'}`}</span>
+          <Button onClick={course.close} size="small" variant="contained" disableElevation sx={{ textTransform: 'none', bgcolor: palette.accent, color: palette.bg, flexShrink: 0, '&:hover': { bgcolor: palette.accent } }}>Back to the course page</Button>
         </Box>
       )}
       {failed && (

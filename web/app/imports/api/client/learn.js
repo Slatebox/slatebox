@@ -52,6 +52,12 @@ const learnApi = {
     results: (input) => call('learn.courseResults', input),
     /** @returns {Promise<{courses: object[]}>} */
     mine: () => call('learn.myEnrollments', {}),
+    // Coming back (courses-retention.mjs): quick recalls at 3 and 10 days, played on the course slate, never emailed;
+    // the finale's rating board answers through respond (courses.rate, public courses u06, keeps it).
+    /** @param {{itemId?: string}} [input]  @returns {Promise<{recalls: object[]}>} one course's recalls, or those due now */
+    recall: (input = {}) => call('courses.recall', input),
+    /** @param {{itemId: string, day: number, componentId?: string, answer?: {placements: object[]}, answers?: object}} input */
+    recallAnswer: (input) => once('courses.recallAnswer', input),
   },
   /** @param {{projectId: string, linkKey?: string}} input  @returns {Promise<{course, progress}>} */
   progress: (input) => call('learn.progress', input),

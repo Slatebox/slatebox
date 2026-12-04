@@ -17,6 +17,8 @@
 //   claimAction({ progress, guest }) what pressing that note does: open the certificate, or say what is left
 //   mapNotes(tour)                   the map's cards (the ~map stop's `map`): every note of a card, by id, with its stop
 //   mapWords(tour, to)               what a map card is called, and what is said when its stop is not reached yet
+//   nextNotes(tour, noteId)          the finale's "Next course" slots, note id -> its finale stop (the player draws the
+//                                    learner's next course into them: a link for them alone)
 import { ERA_PALETTES } from './course-script.mjs'
 
 /**
@@ -115,6 +117,15 @@ export function askedStart(tour, asked) {
 export function claimNotes(tour, noteId) {
   if (typeof noteId !== 'function') return new Set()
   return new Set((tour?.steps || []).filter((s) => s.kind === 'finale' && s.id).map((s) => noteId(s.id, 'claim')))
+}
+
+/**
+ * The finale's "Next course" slots (course-compile.mjs finaleCell: noteId(<finale stop>, 'next')), as a Map of note id
+ * to the finale stop it sits on. Empty and clear on the slate; the player fills one for the learner on landing there.
+ */
+export function nextNotes(tour, noteId) {
+  if (typeof noteId !== 'function') return new Map()
+  return new Map((tour?.steps || []).filter((s) => s.kind === 'finale' && s.id).map((s) => [noteId(s.id, 'next'), s.id]))
 }
 
 /**

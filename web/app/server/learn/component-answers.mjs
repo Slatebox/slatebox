@@ -39,7 +39,8 @@ export function componentsOf(content, secrets = {}) {
   const out = new Map()
   for (const slate of content?.slates || []) {
     for (const board of slate.boards || []) {
-      const kind = board.kind === 'quiz' ? (board.role === 'era-check' ? 'eraCheck' : 'check') : (SCRIPT_KIND[board.kind] || board.kind)
+      // the finale's "Was this worth your time?" (course-compile.mjs RATING_STATION) is a scale whose answer is a rating
+      const kind = board.role === 'rating' ? 'rating' : board.kind === 'quiz' ? (board.role === 'era-check' ? 'eraCheck' : 'check') : (SCRIPT_KIND[board.kind] || board.kind)
       out.set(board.id, {
         id: board.id, slate: slate.key, stepId: board.stepId, component: board.kind, role: board.role || null, kind, need: board.need || 'answered',
         interactionId: board.interactionId || null, pathStepId: board.pathStepId || null, model: board.model,
@@ -91,7 +92,7 @@ export function readComponentAnswer(component, answer, { read }) {
 export function legacyAnswer(component, clean) {
   if (clean?.text !== undefined) return clean.text
   const lanes = (clean?.placements || []).map((p) => /^c(\d+)$/.exec(p.laneId)?.[1]).filter(Boolean).map((n) => Number(n) - 1)
-  if (component.kind === 'confidence') return lanes.length ? lanes[0] + 1 : null
+  if (component.kind === 'confidence' || component.kind === 'rating') return lanes.length ? lanes[0] + 1 : null
   if (component.kind === 'check') {
     const rule = ruleOf(component.model, 'answer')
     if (rule?.questions?.[0]?.type === 'multi') return [...new Set(lanes)].sort((a, b) => a - b)

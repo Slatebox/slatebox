@@ -3,6 +3,8 @@
 // stay read-only, and answers go to their own records. The course's real slates play in the core presenter's learn
 // mode under the course bar (CourseSlatePlayer). ?step=<id> opens a stop (the course page's path links here);
 // otherwise they pick up where they left off, on any device. The address names the stop the learner is on.
+// ?recall=<day> plays the quick recall due now (recall.mjs: the course's own check stops again, on the same slate);
+// one not due plays the course as usual.
 import React, { useCallback, useEffect, useState } from 'react'
 import { useLocation, useNavigate, useParams } from '../router'
 import Box from '@mui/material/Box'
@@ -24,6 +26,7 @@ export default function CoursePlayer() {
   const [failure, setFailure] = useState(null)
   const [earned, setEarned] = useState(null)
   const [asked] = useState(() => new URLSearchParams(location.search).get('step'))
+  const [recallDay] = useState(() => Number(new URLSearchParams(location.search).get('recall')) || null)
 
   useEffect(() => {
     let gone = false
@@ -64,9 +67,10 @@ export default function CoursePlayer() {
   if (!state) {
     return <Box sx={{ position: 'fixed', inset: 0, display: 'grid', placeItems: 'center', bgcolor: '#15110e', color: '#f6efe3' }} role="status" aria-label="Opening the course"><CircularProgress color="inherit" /></Box>
   }
+  const recall = recallDay && state.recall?.due?.day === recallDay ? state.recall.due : null
   return (
     <>
-      <CourseSlatePlayer state={state} asked={asked} onClose={onClose} onEarned={setEarned} onPlace={onPlace} />
+      <CourseSlatePlayer state={state} asked={recall ? null : asked} recall={recall} onClose={onClose} onEarned={setEarned} onPlace={onPlace} />
       {earned && <CertificateToast credential={earned} title={state.item.title} onClose={() => setEarned(null)} />}
     </>
   )

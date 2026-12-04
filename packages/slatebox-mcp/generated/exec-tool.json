@@ -2066,6 +2066,150 @@
       "kind": "write"
     },
     {
+      "name": "list_course_recalls",
+      "title": "List quick recalls",
+      "description": "List your quick recalls: 3 questions from your own course check answers, due 3 and 10 days later. Never emailed.\n\nQuick recalls. Your quick recalls: 3 questions from your own answers to a course's checks (the ones you missed first), due 3 days and 10 days after you answered them. With itemId: that course's recalls, due or not. Without: the recalls due now across the courses you take, as Continue learning shows them. Only one recall per course is due at a time. Each question names its prompt and choices (never its answer) and its check board on the course slate, where the player asks it again. Nothing is emailed. A course you have not answered a check in has no recall.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "itemId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$",
+            "description": "The library course: its item id or its slug (such as ai-2010-2026)."
+          }
+        },
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "List quick recalls",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "method": "courses.recall",
+      "kind": "read"
+    },
+    {
+      "name": "answer_course_recall",
+      "title": "Answer a quick recall",
+      "description": "Answer the quick recall due now in a course you take, by choice index. Graded like the course's checks; an agent's answers are practice.\n\nAnswer a quick recall. Answer the quick recall that is due now in a course you take (day 3 or 10). In conversation: answers by interaction id, each a choice's index (indexes for a multi question). On the course slate: componentId (the check's board) and answer { placements }. Each is graded against the course's key, as its check was: right or not and the explanation come back, never the key. A question already answered in this recall stays as it was (already_answered). The recall is done once every question is answered. Refused with not_due before it is due or once a later one has come due. An agent's answers are practice: graded, not kept.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "itemId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$",
+            "description": "The library course: its item id or its slug (such as ai-2010-2026)."
+          },
+          "day": {
+            "type": "integer",
+            "enum": [
+              3,
+              10
+            ],
+            "description": "Which recall: 3 or 10 days after."
+          },
+          "answers": {
+            "type": "object",
+            "maxProperties": 3,
+            "description": "By interaction id: a choice's index, or a list of indexes for a multi question.",
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 10
+                },
+                {
+                  "type": "array",
+                  "maxItems": 6,
+                  "items": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 10
+                  }
+                }
+              ]
+            }
+          },
+          "componentId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_:.-]*$",
+            "description": "One question's check board on the course slate (with answer)."
+          },
+          "answer": {
+            "type": "object",
+            "properties": {
+              "placements": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 12,
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "cardId": {
+                      "type": "string",
+                      "maxLength": 64
+                    },
+                    "laneId": {
+                      "type": "string",
+                      "maxLength": 64
+                    },
+                    "index": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 64
+                    }
+                  },
+                  "required": [
+                    "cardId",
+                    "laneId"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "placements"
+            ],
+            "additionalProperties": false,
+            "description": "With componentId: where you put your chips on that board."
+          },
+          "confirm": {
+            "type": "string",
+            "pattern": "^cf_[A-Za-z0-9]{24}$",
+            "description": "The confirmation id from a confirmation_required result, once the person agreed."
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "pattern": "^[!-~]{1,128}$",
+            "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+          }
+        },
+        "required": [
+          "itemId",
+          "day"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Answer a quick recall",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "method": "courses.recallAnswer",
+      "kind": "write"
+    },
+    {
       "name": "report_course",
       "title": "Report a course",
       "description": "Report a public course for wrong facts, harm, spam, copyright or something else, with a short note.\n\nReport a course. Report a public course: reason wrong_facts, harmful, spam, copyright or other, with a note of up to 500 characters. Guests can report. One open report per person (and per network address) per course; reports a day are capped (429). A course that 3 different people report within 7 days, or one harmful report that Slatebox confirms, is hidden at once while an administrator checks it. checking: it is hidden now. Slatebox's own courses take feedback instead (409 builtin).",
@@ -5614,7 +5758,7 @@
     {
       "name": "answer_course_step",
       "title": "Answer a course question",
-      "description": "Answer a poll, scale, prediction, check, reflection or era check in a course you are taking.\n\nAnswer a question in a course. Answer a question in a course you are taking. poll: an option's index; confidence: 1 to the scale; predict: a choice's index (answers the reveal); check: a choice's index, or indexes for a multi question (answers right or not and the explanation, never the answer key); reflect: your words (private: the course's owner sees only that you wrote one); eraCheck: { placements } for the whole knowledge check, graded on the server (counts toward the certificate; an agent's answers are practice). With a componentId (a smart component on the course slate, at this step): { placements } where you put your chips, or { text } for a reflection; graded on the server against keys you never receive, and the reveal or explanations come back only once you have answered. Answering again replaces your answer.",
+      "description": "Answer a poll, scale, prediction, check, reflection or era check in a course you are taking.\n\nAnswer a question in a course. Answer a question in a course you are taking. poll: an option's index; confidence: 1 to the scale; predict: a choice's index (answers the reveal); check: a choice's index, or indexes for a multi question (answers right or not and the explanation, never the answer key); reflect: your words (private: the course's owner sees only that you wrote one); eraCheck: { placements } for the whole knowledge check, graded on the server (counts toward the certificate; an agent's answers are practice). With a componentId (a smart component on the course slate, at this step): { placements } where you put your chips, or { text } for a reflection; graded on the server against keys you never receive, and the reveal or explanations come back only once you have answered. The finale's rating board (\"Was this worth your time?\") takes { placements } with your chip in column c1 to c5: your rating, 1 to 5, as courses.rate keeps it. Answering again replaces your answer.",
       "inputSchema": {
         "type": "object",
         "properties": {

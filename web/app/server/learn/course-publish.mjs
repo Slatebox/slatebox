@@ -112,7 +112,7 @@ export function courseSlateDoc(slate, { ids, up = null, links = {}, itemId, vers
 }
 
 /** Learn-mode step fields, version 5 deck fields: what the tour carries beyond a worn style's deck. */
-export const TOUR_STEP_FIELDS = Object.freeze(['id', 'slate', 'era', 'kind', 'title', 'via', 'drill', 'explore', 'gate', 'effect', 'pathStepId', 'map'])
+export const TOUR_STEP_FIELDS = Object.freeze(['id', 'slate', 'era', 'kind', 'title', 'via', 'drill', 'explore', 'gate', 'effect', 'pathStepId', 'map', 'boards'])
 
 /**
  * The tour as the root slate's presentation deck: a version 5 deck whose steps keep their learn-mode fields, the

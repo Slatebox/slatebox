@@ -1204,6 +1204,20 @@ const voted = await slatebox.learn.respond({ itemId: "ai-2010-2026", stepId: "q-
 const tally = await slatebox.learn.tally({ itemId: "ai-2010-2026", componentId: "q-start-poll__board" })
 return { at: course.enrollment.at === first, step: step.stepId === first, graded: answer.kind, list: list.courses.map((c) => c.slug), learners: results.learners, label: results.people[0].label, voted: voted.componentId, tally: [tally.total, tally.counts.c2] }`);
   assert.deepEqual(taken, { at: true, step: true, graded: "eraCheck", list: ["ai-2010-2026"], learners: 1, label: "Learner 1", voted: "q-start-poll__board", tally: [1, 1] });
+  // Coming back (public courses u08), by conversation alone: answer a check board, which makes a quick recall (due in 3
+  // days, so none due now); a recall that is not due is refused as such. The finale's rating board answers through
+  // u06's one rate (courses.rate), which this probe server does not keep: 501 not_available, as courses.rate above.
+  const back = await ok(`await slatebox.learn.respond({ itemId: "ai-2010-2026", stepId: "q-check-watson", componentId: "q-check-watson__board", answer: { placements: [{ cardId: "answer", laneId: "c1" }] } })
+const due = await slatebox.courses.recall({})
+const mine = await slatebox.courses.recall({ itemId: "ai-2010-2026" })
+const asked = mine.recalls[0].rounds[0].questions.map((q) => q.interactionId)
+const opened = await slatebox.learn.course({ itemId: "ai-2010-2026" })
+return { due: due.recalls.length, mine: mine.recalls.length, asked, canRate: opened.rating.canRate, finale: opened.script.steps.find((s) => s.kind === "finale").id }`);
+  assert.deepEqual([back.due, back.mine, back.asked, back.canRate], [0, 1, ["q-check-watson"], false]);
+  const byBoard = await exec(`return slatebox.learn.respond({ itemId: "ai-2010-2026", stepId: ${JSON.stringify(back.finale)}, componentId: ${JSON.stringify(back.finale + "-rating__board")}, answer: { placements: [{ cardId: "me", laneId: "c4" }] } })`);
+  assert.deepEqual([byBoard.error?.status, byBoard.error?.code], [501, "not_available"], JSON.stringify(byBoard).slice(0, 300));
+  const notDue = await exec(`return slatebox.courses.recallAnswer({ itemId: "ai-2010-2026", day: 3, answers: { "q-check-watson": 0 } })`);
+  assert.deepEqual([notDue.error?.status, notDue.error?.code], [409, "not_due"]);
   // Certificates, assignments and the learners report (Learn U4): assign the course to a person and take it back, read
   // the learners as its owner, list the person's certificates (none yet); a certificate that is not there is a 404.
   const learners = await ok(P(`const given = await slatebox.learn.assign({ projectId: DRIVE, email: "fay@example.com", dueAt: "2026-12-31" })

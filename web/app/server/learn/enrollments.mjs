@@ -18,6 +18,13 @@
 //                     '<enrollment id>:<componentId>' (component-answers.mjs): learn.respond with a componentId grades
 //                     it on the server against the compiled keys and releases the reveal or explanation only then;
 //                     learn.tally counts everyone's rows by column, never who
+//   courseRatings     public courses u06's (course-moderation.mjs rate, courses.rate): one per learner per course,
+//                     _id '<itemId>:<principal.userId>'; the finale's rating board answers through that same rate, so
+//                     there is one rating store and one set of rules (connectRatings). The course item keeps only the
+//                     sum and count (course.stats.ratingSum / ratingCount).
+// Coming back (recall.mjs): a 3-question recall at +3 and +10 days from the learner's own check items, played on the
+// course's own slate (its check boards again, in learn mode) and kept on the enrollment (recall: { anchorAt, [day]:
+// { asked, results, doneAt? } }). Shown in the app only, under Continue learning and on the course page; never emailed.
 // Copy course (library.fork, course-pack.mjs createCourseStarter) is the separate way to make a course of your own to
 // edit. Copies made by the old Start course keep working: their progress comes over into the enrollment the first time
 // the learner opens the course in the player (migratedFrom), and the copy stays the learner's own project.
@@ -29,6 +36,7 @@ import { mergeFacts } from './progress.mjs'
 import { progressView } from './courses.mjs'
 import { componentsOf, gradeComponent, isComponentId, legacyAnswer, maySeeTally, readComponentAnswer, releaseFor, tallyOf } from './component-answers.mjs'
 import { cleanCam, continuePlace, mergeEnrollment, nearestStop, pickAnswer, stepOfStop, stopOrder } from '../../imports/api/common/learn/course-resume.mjs'
+import { choicePlacements, nextCourse, ratingOf, readRecallAnswers, recallDeck, starsOfPlacements } from '../../imports/api/common/learn/recall.mjs'
 
 const DWELL_MS = (READ_DWELL_SECONDS - 2) * 1000
 // Time on one step counts up to this much (a tab left open overnight is not an hour of reading).
@@ -63,6 +71,9 @@ const boardOf = (slate) => slate?.creative?.model?.workshop || null
 export function createEnrollments({
   enrollments, responses, items, versions, secrets, progress, attempts, certificates = null, buildStore = null,
   grade, isReviewer = async () => false, now = () => Date.now(), appOrigin = () => '', rate = RESPOND_RATE, presentations = null, compiledFallback = null,
+  // the one rating store and its rules (public courses u06: course-moderation.mjs rate), set at start by
+  // public-courses-meteor.js through connectRatings (it is made after this service)
+  ratings = null, rateCourse = null,
 }) {
   if (!enrollments || !responses || !items || !versions || !secrets || !progress || !attempts || !grade) throw new Error('createEnrollments needs its stores and a grader')
   const recent = new Map()
@@ -251,6 +262,13 @@ export function createEnrollments({
     const at = now()
     const msOnStep = doc.open?.stepId === component.stepId ? Math.min(Math.max(0, at - new Date(doc.open.at).getTime()), STEP_TIME_CAP_MS) : null
     const clean = readComponentAnswer(component, answer, grade)
+    if (component.kind === 'rating') {
+      // the finale's "Was this worth your time?": the column is the rating (1 to 5), kept as courses.rate keeps it
+      const stars = starsOfPlacements(clean.placements)
+      if (!stars) throw fail(400, 'invalid_request', 'Move your chip to a number from 1 to 5.')
+      const rated = await rateThrough(principal, item, stars)
+      return { stepId: component.stepId, componentId, interactionId: componentId, kind: 'rating', correct: null, stars: rated.stars, rating: rated.rating }
+    }
     const course = libraryCourse(item, version)
     let record
     let credential = null
@@ -317,6 +335,11 @@ export function createEnrollments({
         ...(r.kind === 'eraCheck' && { score: r.score, max: r.max, percent: r.percent, perQuestion: r.perQuestion || [] }),
       }
     }
+    // the learner's own rating, back on the finale's rating board (their chip in its column)
+    const rated = ratings ? await ratings.findOne({ _id: ratingId(item._id, learner) }) : null
+    const ratingBoard = rated ? [...(await componentsFor(item, version, await hiddenOf(item, version.n))).values()].find((c) => c.kind === 'rating') : null
+    const chip = ratingBoard?.model?.quiz?.questions?.[0]?.cards?.[0]
+    if (chip) components[ratingBoard.id] = { stopId: ratingBoard.stepId, kind: 'rating', component: ratingBoard.component, placements: [{ cardId: chip, laneId: 'c' + rated.stars, index: 0 }], correct: null, at: iso(rated.at) }
     return {
       item: { id: item._id, slug: item.slug || item._id, title: item.title, license: item.license || '' },
       enrollment: {
@@ -332,6 +355,84 @@ export function createEnrollments({
       progress: { ...progressView(course, doc), ...(credential !== undefined && { credential }) },
       answers,
       components,
+      recall: await recallOf(item, version, enrollment, mine),
+      rating: { mine: rated?.stars ?? null, canRate: Boolean(rateCourse) && item.status === 'published' && !ownCourse(item, learner), ...(ratingOf(item.course?.stats) && { course: ratingOf(item.course.stats) }) },
+      next: await nextFor(item, learner),
+    }
+  }
+
+  // ---- coming back: the quick recall, the finale's rating, the next course (recall.mjs) ----------------------------
+
+  // what recallDeck reads from a learner's answer rows: how each check went (a course slate's check component row and
+  // an older row alike), by interaction id: the latest row, and false first if it ever was
+  function recallAnswersOf(rows) {
+    const out = {}
+    for (const r of rows) {
+      if (r.kind !== 'check' || !r.interactionId) continue
+      const had = out[r.interactionId]
+      const first = r.firstCorrect ?? r.correct ?? null
+      if (had && new Date(had.at) >= new Date(r.answeredAt)) { if (first === false) had.firstCorrect = false; continue }
+      out[r.interactionId] = { kind: 'check', correct: r.correct ?? null, firstCorrect: had?.firstCorrect === false ? false : first, at: iso(r.answeredAt) }
+    }
+    return out
+  }
+  // the learner's recall for a course: recallDeck, each question naming its check board on the course slate
+  async function recallOf(item, version, doc, rows) {
+    const deck = recallDeck({ script: versionScript(version), answers: recallAnswersOf(rows), done: doc.recall, now: now(), seed: doc._id })
+    if (!deck) return null
+    const boardOf = new Map()
+    for (const c of (await componentsFor(item, version, await hiddenOf(item, version.n))).values()) if (c.kind === 'check' && c.interactionId) boardOf.set(c.interactionId, c.id)
+    const rounds = deck.rounds.map((r) => ({ ...r, questions: r.questions.map((q) => ({ ...q, componentId: boardOf.get(q.interactionId) || null })) }))
+    return { ...deck, rounds, due: deck.due ? rounds.find((r) => r.day === deck.due.day) : null }
+  }
+  // course-moderation.mjs rate's id: the course and the caller's user id (principal.userId: a guest's own id, an
+  // agent's person's), which is the learner's user or guest id
+  const ratingId = (itemId, learner) => `${itemId}:${learner.userId || learner.guestId}`
+  // the author taking their own course: they may play it, never rate it (a rating weighs in the catalog and indexing)
+  // (a guest publishes courses too: their own id is the author id, as course-moderation.mjs reads it)
+  const ownCourse = (item, learner) => Boolean(item.authorId && item.authorId === (learner.userId || learner.guestId))
+  const learnerDocs = (learner) => enrollments.find(learner.userId ? { $or: [{ userId: learner.userId }, { guestId: learner.userId }] } : { guestId: learner.guestId }).toArray()
+
+  // The finale's Next course: same topic (the course record's topic), 15 minutes or less, public, not started.
+  async function nextFor(item, learner) {
+    const topic = item.course?.topic
+    if (!topic) return null
+    // bounded: a topic with many courses reads at most this many (the finale opens on every course state)
+    const found = (await items.find({ kind: 'course', status: 'published', 'course.topic': topic, 'course.visibility': { $ne: 'unlisted' }, _id: { $ne: item._id } }, { limit: 50 }).toArray())
+    if (!found.length) return null
+    const started = (await learnerDocs(learner)).map((d) => d.itemId)
+    const candidates = []
+    for (const c of found) {
+      let minutes = Number(c.course?.minutes)
+      if (!Number.isFinite(minutes) || minutes <= 0) minutes = Number((await versions.findOne({ itemId: c._id, n: c.publishedVersion }))?.content?.course?.minutes)
+      candidates.push({ id: c._id, slug: c.slug || c._id, title: c.title, topic: c.course?.topic, minutes, status: c.status, visibility: c.course?.visibility || 'public', hidden: Boolean(c.course?.reports?.hiddenAt), stats: c.course?.stats })
+    }
+    return nextCourse({ current: { id: item._id, topic }, candidates, started })
+  }
+
+  // The finale's rating board answers through the one rate (course-moderation.mjs, as courses.rate): its rules (a learner
+  // who started it, never its author, not while it is being checked) and its store. Its errors come back as this
+  // service's own.
+  async function rateThrough(principal, item, stars) {
+    if (!rateCourse) throw fail(501, 'not_available', 'Ratings are not available on this server.')
+    let out
+    try { out = await rateCourse(principal, { itemId: item._id, stars }) } catch (error) {
+      if (error?.status && error?.code) throw fail(error.status, error.code, error.message, error.details)
+      throw error
+    }
+    return { stars: out.stars, rating: out.count > 0 && out.average !== null ? { mean: out.average, count: out.count } : null }
+  }
+
+  // A guest's ratings become the account's (course-moderation.mjs ids: '<itemId>:<guest id>' to '<itemId>:<user id>');
+  // where the account already rated the course, the account's stays and the guest's leaves the course's totals, so
+  // nobody counts twice.
+  async function moveRatings(guestId, userId) {
+    if (!ratings || guestId === userId) return
+    for (const rating of await ratings.find({ userId: guestId }).toArray()) {
+      const next = `${rating.itemId}:${userId}`
+      if (!(await ratings.findOne({ _id: next }))) await ratings.insertOne({ ...rating, _id: next, userId })
+      else await items.updateOne({ _id: rating.itemId }, { $inc: { 'course.stats.ratingSum': -(rating.stars || 0), 'course.stats.ratingCount': -1 } })
+      await ratings.deleteOne({ _id: rating._id })
     }
   }
 
@@ -608,6 +709,111 @@ export function createEnrollments({
     },
 
     /**
+     * courses.recall: the learner's quick recalls. With itemId: that course's recall (every round, due or not); without:
+     * the recalls due now across the courses they take (Continue learning). Only their own; never emailed.
+     */
+    async recall(principal, { itemId } = {}) {
+      const learner = learnerOf(principal)
+      const docs = itemId ? [(await enrollmentFor(principal, itemId)).doc].filter(Boolean) : await learnerDocs(learner)
+      if (itemId && !docs.length) throw fail(404, 'not_enrolled', 'Start the course first.')
+      const out = []
+      for (const doc of docs.sort((a, b) => new Date(b.updatedAt) - new Date(a.updatedAt)).slice(0, 100)) {
+        const item = await items.findOne({ _id: doc.itemId })
+        if (!item || item.kind !== 'course') continue
+        // a course withdrawn or hidden after reports: its page no longer opens, so its recall is not offered (the author's own stays)
+        if (!itemId && (item.status !== 'published' || item.course?.reports?.hiddenAt) && !ownCourse(item, learner)) continue
+        const version = await versions.findOne({ itemId: item._id, n: doc.version })
+        if (version?.content?.kind !== 'course') continue
+        const deck = await recallOf(item, version, doc, await responses.find({ enrollmentId: doc._id }).toArray())
+        if (!deck || (!itemId && !deck.due)) continue
+        const slug = item.slug || item._id
+        out.push({
+          itemId: item._id, slug, title: item.title, palette: versionScript(version).eras?.[0]?.palette || null, ...deck,
+          url: appOrigin() ? new URL(`/library/${slug}`, appOrigin()).href : null,
+          playUrl: deck.due && appOrigin() ? new URL(`/library/${slug}/play?recall=${deck.due.day}`, appOrigin()).href : null,
+        })
+      }
+      return { recalls: out }
+    },
+
+    /**
+     * courses.recallAnswer: answer the recall that is due now (day 3 or 10): one check board on the course slate
+     * (componentId, answer { placements }: the player) or questions by choice index (answers: an agent, the API, the
+     * CLI). Each is graded against the course's own keys, as its check was; the explanation comes back, never the key.
+     * The round is done once every question is answered. An agent's answers are practice: graded, not kept.
+     */
+    async recallAnswer(principal, { itemId, day, answers, componentId, answer }) {
+      const { item, doc } = await enrollmentFor(principal, itemId)
+      if (!doc) throw fail(404, 'not_enrolled', 'Start the course first.')
+      take(doc._id)
+      const version = await versionOf(item, doc.version)
+      const deck = await recallOf(item, version, doc, await responses.find({ enrollmentId: doc._id }).toArray())
+      const round = deck?.rounds.find((r) => r.day === day)
+      if (!round) throw fail(404, 'not_found', 'There is no recall for that day in this course.')
+      if (!deck.due || deck.due.day !== day) throw fail(409, 'not_due', round.state === 'later' ? 'This recall isn’t due yet. It shows under Continue learning when it is.' : 'This recall is closed.')
+      const components = await componentsFor(item, version, await hiddenOf(item, doc.version))
+      // what is answered now, by interaction id: one board's chips, or choices by index made into the board's chips
+      const asked = new Map()
+      if (componentId !== undefined) {
+        if (answers !== undefined) throw fail(400, 'invalid_request', 'Answer one board (componentId) or the questions by index (answers), not both.')
+        const q = round.questions.find((x) => x.componentId && x.componentId === componentId)
+        if (!q) throw fail(404, 'not_found', 'That question is not in this recall.')
+        if (round.answered.includes(q.interactionId)) throw fail(409, 'already_answered', 'You answered that question in this recall already.')
+        asked.set(q.interactionId, readComponentAnswer(components.get(componentId), answer, grade).placements)
+      } else {
+        let picks
+        try { picks = readRecallAnswers(round, answers) } catch (error) { throw fail(error.status || 400, error.code || 'invalid_request', error.message) }
+        for (const [id, a] of Object.entries(picks)) {
+          const board = components.get(round.questions.find((q) => q.interactionId === id).componentId)
+          if (!board) throw fail(409, 'no_key', 'This question can’t be graded just now. Try again later.')
+          asked.set(id, choicePlacements(board.model, a))
+        }
+      }
+      const results = []
+      for (const [interactionId, placements] of asked) {
+        const q = round.questions.find((x) => x.interactionId === interactionId)
+        const board = components.get(q.componentId)
+        const marked = gradeComponent(board, { placements }, grade)
+        const release = releaseFor(board, { answered: true, perQuestion: marked?.perQuestion })
+        results.push({
+          interactionId, stepId: q.stepId, componentId: q.componentId, correct: Boolean(marked && marked.score === marked.max),
+          ...(marked && { score: marked.score, max: marked.max, percent: marked.percent, perQuestion: marked.perQuestion }),
+          ...(release?.explain && { explain: Object.values(release.explain).join(' '), release: { explain: release.explain } }),
+        })
+      }
+      const practice = principal.kind === 'agent'
+      let marks = { ...(doc.recall?.[day]?.results || {}) }
+      if (practice) {
+        for (const r of results) if (!(r.interactionId in marks)) marks[r.interactionId] = r.correct
+      } else {
+        const ids = round.questions.map((q) => q.interactionId)
+        const saved = await change(doc._id, (mine) => {
+          const recall = { ...(mine.recall || {}) }
+          const was = recall[day] || {}
+          const kept = { ...(was.results || {}) }
+          const fresh = results.filter((r) => !(r.interactionId in kept))
+          if (!fresh.length) return null
+          for (const r of fresh) kept[r.interactionId] = r.correct
+          const askedIds = Array.isArray(was.asked) && was.asked.length ? was.asked : ids
+          recall.anchorAt = recall.anchorAt || deck.anchorAt
+          recall[day] = { asked: askedIds, results: kept, startedAt: was.startedAt || new Date(now()), ...(askedIds.every((id) => id in kept) && { doneAt: new Date(now()) }) }
+          return { recall }
+        })
+        marks = saved.recall?.[day]?.results || marks
+      }
+      const answeredIds = round.questions.map((q) => q.interactionId).filter((id) => id in marks)
+      const score = answeredIds.filter((id) => marks[id] === true).length
+      const done = answeredIds.length === round.questions.length
+      const summary = { day, answered: answeredIds.length, max: round.questions.length, score, done, passed: done && score === round.questions.length }
+      const one = componentId !== undefined ? results[0] : null
+      return {
+        itemId: item._id, day, practice, round: summary, results,
+        // one board answered (the player): that board's own result, as learn.respond gives it
+        ...(one && { componentId: one.componentId, stepId: one.stepId, kind: 'check', correct: one.correct, score: one.score, max: one.max, percent: one.percent, perQuestion: one.perQuestion, ...(one.release && { release: one.release }) }),
+      }
+    },
+
+    /**
      * A guest signs in (users.handOverGuest → learn.claimGuest): their enrollments and answers become the account's.
      * Where the account already takes the same course the two are merged (course-resume.mjs): the furthest place by
      * deck index (with its camera), every stop seen, the time on each step added up; per component the latest answer,
@@ -625,6 +831,7 @@ export function createEnrollments({
           // by enrollment (indexed): a sign-up never scans every learner's answers
           for (const row of await responses.find({ enrollmentId: doc._id }).toArray()) await responses.updateOne({ _id: row._id }, { $set: member })
         }
+        await moveRatings(guestId, userId)
         return mine.length
       }
       const docs = await enrollments.find({ guestId }).toArray()
@@ -661,6 +868,7 @@ export function createEnrollments({
         await enrollments.deleteOne({ _id: doc._id })
         moved += 1
       }
+      await moveRatings(guestId, userId)
       return moved
     },
 
@@ -690,9 +898,22 @@ export function createEnrollments({
     },
 
     /** A deleted account takes its enrollments and answers. */
+    /** public-courses-meteor.js at start: the one rating store and its rate (course-moderation.mjs). */
+    connectRatings({ ratings: store, rate } = {}) {
+      ratings = store || null
+      rateCourse = typeof rate === 'function' ? rate : null
+    },
+
     async removeLearner(id) {
       await enrollments.deleteMany({ $or: [{ userId: id }, { guestId: id }] })
       await responses.deleteMany({ $or: [{ userId: id }, { guestId: id }] })
+      if (ratings) {
+        // each rating leaves its course's totals as it goes, so the mean and count stay true
+        for (const r of await ratings.find({ userId: id }).toArray()) {
+          await items.updateOne({ _id: r.itemId }, { $inc: { 'course.stats.ratingSum': -(r.stars || 0), 'course.stats.ratingCount': -1 } })
+          await ratings.deleteOne({ _id: r._id })
+        }
+      }
     },
   }
 }

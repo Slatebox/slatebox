@@ -1502,6 +1502,144 @@ declare namespace slatebox.courses {
 }
 
 declare namespace slatebox.courses {
+  /** Quick recalls. Your quick recalls: 3 questions from your own answers to a course's checks (the ones you missed first), due 3 days and 10 days after you answered them. With itemId: that course's recalls, due or not. Without: the recalls due now across the courses you take, as Continue learning shows them. Only one recall per course is due at a time. Each question names its prompt and choices (never its answer) and its check board on the course slate, where the player asks it again. Nothing is emailed. A course you have not answered a check in has no recall. @scope projects:read */
+  function recall(input: {
+    /** The library course: its item id or its slug (such as ai-2010-2026). (1–128 characters) */
+    itemId?: string;
+  }): Promise<{
+    recalls: Array<{
+      itemId: string;
+      slug: string;
+      title: string;
+      anchorAt?: string;
+      palette?: Record<string, unknown> | null;
+      rounds: Array<{
+        /** Days after the course: 3 or 10. */
+        day: number;
+        dueAt: string;
+        /** later: not yet; due: take it now; done: every question answered; missed: a later recall came due first. */
+        state: "later" | "due" | "done" | "missed";
+        /** Each item: A question from the course's own check, asked again. Its answer is never sent. */
+        questions: Array<{
+          stepId?: string;
+          /** The check's stop on the course slate. */
+          stopId?: string;
+          interactionId: string;
+          /** The check's board on the course slate. */
+          componentId?: string | null;
+          prompt: string;
+          type: "single" | "truefalse" | "multi";
+          choices: string[];
+          [key: string]: unknown;
+        }>;
+        /** The interaction ids already answered in this recall. */
+        answered?: string[];
+        score?: number;
+        max?: number;
+        doneAt?: string | null;
+        [key: string]: unknown;
+      }>;
+      /** The recall to take now, or null. */
+      due: {
+        /** Days after the course: 3 or 10. */
+        day: number;
+        dueAt: string;
+        /** later: not yet; due: take it now; done: every question answered; missed: a later recall came due first. */
+        state: "later" | "due" | "done" | "missed";
+        /** Each item: A question from the course's own check, asked again. Its answer is never sent. */
+        questions: Array<{
+          stepId?: string;
+          /** The check's stop on the course slate. */
+          stopId?: string;
+          interactionId: string;
+          /** The check's board on the course slate. */
+          componentId?: string | null;
+          prompt: string;
+          type: "single" | "truefalse" | "multi";
+          choices: string[];
+          [key: string]: unknown;
+        }>;
+        /** The interaction ids already answered in this recall. */
+        answered?: string[];
+        score?: number;
+        max?: number;
+        doneAt?: string | null;
+        [key: string]: unknown;
+      } | null;
+      /** When the next recall comes due. */
+      nextAt?: string | null;
+      /** The course page. */
+      url?: string | null;
+      /** Where the recall due now plays, on the course slate. */
+      playUrl?: string | null;
+      [key: string]: unknown;
+    }>;
+    [key: string]: unknown;
+  }>;
+}
+
+declare namespace slatebox.courses {
+  /** Answer a quick recall. Answer the quick recall that is due now in a course you take (day 3 or 10). In conversation: answers by interaction id, each a choice's index (indexes for a multi question). On the course slate: componentId (the check's board) and answer { placements }. Each is graded against the course's key, as its check was: right or not and the explanation come back, never the key. A question already answered in this recall stays as it was (already_answered). The recall is done once every question is answered. Refused with not_due before it is due or once a later one has come due. An agent's answers are practice: graded, not kept. @scope projects:read */
+  function recallAnswer(input: {
+    /** The library course: its item id or its slug (such as ai-2010-2026). (1–128 characters) */
+    itemId: string;
+    /** Which recall: 3 or 10 days after. */
+    day: 3 | 10;
+    /** By interaction id: a choice's index, or a list of indexes for a multi question. */
+    answers?: Record<string, number | number[]>;
+    /** One question's check board on the course slate (with answer). (1–128 characters) */
+    componentId?: string;
+    /** With componentId: where you put your chips on that board. */
+    answer?: {
+      /** (1–12 items) */
+      placements: Array<{
+        /** (at most 64 characters) */
+        cardId: string;
+        /** (at most 64 characters) */
+        laneId: string;
+        /** (0 to 64) */
+        index?: number;
+      }>;
+    };
+  }): Promise<({
+    itemId: string;
+    day: number;
+    /** An agent's answers: graded, not kept. */
+    practice?: boolean;
+    /** The recall so far: how many of its questions are answered, how many right, done once all are. */
+    round: {
+      day?: number;
+      answered: number;
+      max: number;
+      score: number;
+      done: boolean;
+      /** Done, every question right. */
+      passed: boolean;
+      [key: string]: unknown;
+    };
+    results: Array<{
+      interactionId: string;
+      stepId?: string;
+      componentId?: string | null;
+      correct: boolean;
+      explain?: string;
+      [key: string]: unknown;
+    }>;
+    componentId?: string;
+    stepId?: string;
+    kind?: string;
+    correct?: boolean | null;
+    score?: number;
+    max?: number;
+    percent?: number;
+    perQuestion?: Array<Record<string, unknown>>;
+    /** One board answered: its explanation, now that you answered. */
+    release?: Record<string, unknown>;
+    [key: string]: unknown;
+  }) & { mode: "save" }>;
+}
+
+declare namespace slatebox.courses {
   /** Report a course. Report a public course: reason wrong_facts, harmful, spam, copyright or other, with a note of up to 500 characters. Guests can report. One open report per person (and per network address) per course; reports a day are capped (429). A course that 3 different people report within 7 days, or one harmful report that Slatebox confirms, is hidden at once while an administrator checks it. checking: it is hidden now. Slatebox's own courses take feedback instead (409 builtin). @scope projects:read */
   function report(input: {
     /** The item: its id or its slug (library.list items[].id or .slug). (1–120 characters) */
@@ -3417,6 +3555,12 @@ declare namespace slatebox.learn {
     answers: Record<string, unknown>;
     /** Your own answers to the smart components on the course slate, by componentId: your placements or words, whether right, and what was released to you once you answered. */
     components?: Record<string, unknown>;
+    /** Your quick recalls for this course (courses.recall): rounds at 3 and 10 days, each question naming its check board on the course slate, the one due now, when the next comes due. Null before you answer a check. */
+    recall?: Record<string, unknown> | null;
+    /** mine: your "Was this worth your time?" (1 to 5) or null; canRate: false on your own course (its author never rates it); course: the course's mean and count once rated (the finale's rating board, or courses.rate). */
+    rating?: Record<string, unknown>;
+    /** The next course to take, shown on the finale: same topic, 15 minutes or less, one you have not started ({ id, slug, title, minutes, topic }), or null. */
+    next?: Record<string, unknown> | null;
     [key: string]: unknown;
   }>;
 }
@@ -3554,6 +3698,12 @@ declare namespace slatebox.learn {
     answers: Record<string, unknown>;
     /** Your own answers to the smart components on the course slate, by componentId: your placements or words, whether right, and what was released to you once you answered. */
     components?: Record<string, unknown>;
+    /** Your quick recalls for this course (courses.recall): rounds at 3 and 10 days, each question naming its check board on the course slate, the one due now, when the next comes due. Null before you answer a check. */
+    recall?: Record<string, unknown> | null;
+    /** mine: your "Was this worth your time?" (1 to 5) or null; canRate: false on your own course (its author never rates it); course: the course's mean and count once rated (the finale's rating board, or courses.rate). */
+    rating?: Record<string, unknown>;
+    /** The next course to take, shown on the finale: same topic, 15 minutes or less, one you have not started ({ id, slug, title, minutes, topic }), or null. */
+    next?: Record<string, unknown> | null;
     [key: string]: unknown;
   }) & { mode: "save" }>;
 }
@@ -4839,7 +4989,7 @@ declare namespace slatebox.learn {
 }
 
 declare namespace slatebox.learn {
-  /** Answer a question in a course. Answer a question in a course you are taking. poll: an option's index; confidence: 1 to the scale; predict: a choice's index (answers the reveal); check: a choice's index, or indexes for a multi question (answers right or not and the explanation, never the answer key); reflect: your words (private: the course's owner sees only that you wrote one); eraCheck: { placements } for the whole knowledge check, graded on the server (counts toward the certificate; an agent's answers are practice). With a componentId (a smart component on the course slate, at this step): { placements } where you put your chips, or { text } for a reflection; graded on the server against keys you never receive, and the reveal or explanations come back only once you have answered. Answering again replaces your answer. @scope projects:read */
+  /** Answer a question in a course. Answer a question in a course you are taking. poll: an option's index; confidence: 1 to the scale; predict: a choice's index (answers the reveal); check: a choice's index, or indexes for a multi question (answers right or not and the explanation, never the answer key); reflect: your words (private: the course's owner sees only that you wrote one); eraCheck: { placements } for the whole knowledge check, graded on the server (counts toward the certificate; an agent's answers are practice). With a componentId (a smart component on the course slate, at this step): { placements } where you put your chips, or { text } for a reflection; graded on the server against keys you never receive, and the reveal or explanations come back only once you have answered. The finale's rating board ("Was this worth your time?") takes { placements } with your chip in column c1 to c5: your rating, 1 to 5, as courses.rate keeps it. Answering again replaces your answer. @scope projects:read */
   function respond(input: {
     /** The library course: its item id or its slug (such as ai-2010-2026). (1–128 characters) */
     itemId: string;
@@ -4888,6 +5038,14 @@ declare namespace slatebox.learn {
       steps?: Array<Record<string, unknown>>;
       [key: string]: unknown;
     };
+    /** The finale's rating board: your rating, 1 to 5. */
+    stars?: number;
+    /** The finale's rating board: the course's rating now. */
+    rating?: {
+      mean?: number;
+      count?: number;
+      [key: string]: unknown;
+    } | null;
     [key: string]: unknown;
   }) & { mode: "save" }>;
 }

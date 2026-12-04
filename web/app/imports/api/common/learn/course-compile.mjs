@@ -12,7 +12,9 @@
 //   - a station per interactive step, under the room whose content it tests: a plate in the era's second background
 //     holding a callout ("Your turn", "Predict") joined by a slate line to the prompt, and the board, which takes the
 //     era's palette (appearance.palette: its columns, headers, counters, cards and chrome, every word at 4.5:1).
-//   - the exercise card, and the finale: badge art, an effect target and the certificate-claim note.
+//   - the exercise card, and the finale: badge art, an effect target, the certificate-claim note, the learner's own
+//     "Was this worth your time?" (a rating board, 1 to 5, answered as any board is) and an empty "Next course" slot
+//     the player draws the learner's next course into (never saved on the slate).
 //
 // The course opens on two stops of its own before the opening chapter: the cover ('~overview': the course's title in
 // large type, its kicker and a strip of each era's art) and the map ('~map': a card per era, or per moment when the
@@ -38,6 +40,7 @@ import { parseMediaUrl } from 'slateboxjs/operations'
 import { kitArtwork, kitPiece } from '../infographics/kit/index.mjs'
 import { buildQuizBoard, keyRefFor } from './quiz.mjs'
 import { DEFAULT_TYPE, ERA_PALETTES, questionChoices, sceneTokens, validateScript, ARTIFACT_WORDS } from './course-script.mjs'
+import { RATING_PROMPT, RATING_WORDS } from './recall.mjs'
 import {
   BOARD_TITLE_ROOM, artNote, backdrop, boardFootprint, boardScope, boxOf, fingerprint, gradient, gridColumns, noteId, paintOrder, panel, placeGrid, shift,
   LINE_HEIGHT as LINE, textHeight, unionBox, videoNote, words,
@@ -61,6 +64,12 @@ export const STATION_KINDS = Object.freeze({
   reflect: { kind: 'reflect', callout: 'Reflect', need: 'answered' },
   eraCheck: { kind: 'quiz', role: 'era-check', callout: 'Era check', need: 'passed' },
 })
+
+/**
+ * The finale's rating station (no script kind of its own: every finale has one). A scale of five columns, one chip,
+ * no key and no tally: a learner's rating is their own (courses.rate keeps it; the course keeps only the sum and count).
+ */
+export const RATING_STATION = Object.freeze({ kind: 'confidence-scale', role: 'rating', callout: 'Your say', need: 'answered' })
 
 const SET = Object.freeze({ by: 'Slatebox course compiler', at: '2026-12-03T00:00:00.000Z', via: 'preset' })
 const ROOM_W = 1800
@@ -173,6 +182,14 @@ export function stationBoard(step, { checks = new Map(), revealNote = null } = {
         release: text(q.explain) ? { explain: { q1: text(q.explain) } } : null,
       }
     }
+    case 'rating':
+      return {
+        model: oneQuestion({
+          title: 'Drag your chip to your answer', tray: 'You', labels: RATING_WORDS.map((w, i) => `${i + 1} · ${w}`), chips: [{ id: 'me', label: 'Me' }],
+          prompt: step.prompt, mode: 'practice', rules: [],
+        }),
+        keys: null, release: null,
+      }
     case 'reflect':
       // the learner's own card, written where it sits; private: the host keeps the words for that learner alone
       return {
@@ -339,10 +356,9 @@ function eraCheckPrompt(check) {
 }
 
 /** A station: its plate, the callout joined to the prompt by a line, the board and (predict) its reveal slot. */
-function stationCell(step, era, ctx, minWidth) {
+function stationCell(step, era, ctx, minWidth, spec = STATION_KINDS[step.kind]) {
   const c = cell()
   const p = era.palette, T = ctx.T, L = looks(p, T)
-  const spec = STATION_KINDS[step.kind]
   const id = (part) => noteId(step.id, part)
   const boardId = noteId(step.id, 'board')
   const revealNote = step.kind === 'predict' ? id('reveal') : null
@@ -522,7 +538,15 @@ function finaleCell(step, era, ctx) {
   const c = cell()
   const p = era.palette, T = ctx.T, L = looks(p, T)
   const id = (part) => noteId(step.id, part)
-  const W = 1500, inner = W - 200
+  // "Was this worth your time?": a station of its own under the claim, its board answered as any board is (only at
+  // the finale's stop), never gated (rating is the learner's choice). Built first: the card is as wide as it needs.
+  const rating = stationCell({ id: `${step.id}-rating`, kind: 'rating', title: RATING_PROMPT, prompt: RATING_PROMPT }, era, ctx, 1300, RATING_STATION)
+  const ratingBoard = rating.boards[0].id
+  // answered at the finale's own stop: the board stands for that step
+  rating.boards[0].stepId = step.id
+  rating.stops.clear()
+  delete rating.answers
+  const W = Math.max(1500, rating.width + 200), inner = W - 200
   const body = []
   let y = 80
   const trophy = art('trophy', sceneTokens(p))
@@ -538,9 +562,22 @@ function finaleCell(step, era, ctx) {
   body.push(panel(id('claim'), (W - 560) / 2, y, 560, 104, { fill: p.accent, text: 'Claim your badge', type: { family: T.mono, size: 26, color: p.bg, weight: 700, tracking: 0.12, upper: true } }))
   c.claims.push(id('claim'))
   y += 104 + 80
-  c.nodes.push(panel(id('card'), 0, 0, W, y, { fill: p.bg2, gradient: gradient(p.bg2, p.bg, 45), edge: p.accent, edgeWidth: 3 }), ...body)
+  const cardH = y
+  // the rating's plate sits under the card, its own block (nothing on a slate is drawn over anything else)
+  y += 60
+  moveCell(rating, Math.round((W - rating.width) / 2), y)
+  y += rating.height + 30
+  // the learner's next course is drawn here by the player (same topic, a quick one), a link for them alone; empty and
+  // clear on the slate itself
+  body.push({
+    id: id('next'), shape: 'roundedrectangle', text: '', x: 100, y, width: inner, height: 84,
+    style: { opacity: 0, borderOpacity: 0, borderWidth: 0, fontFamily: T.display, fontSize: 34, foregroundColor: p.accent, textXAlign: 'middle', textYAlign: 'middle', locked: true },
+  })
+  y += 84
+  c.nodes.push(panel(id('card'), 0, 0, W, cardH, { fill: p.bg2, gradient: gradient(p.bg2, p.bg, 45), edge: p.accent, edgeWidth: 3 }), ...body)
+  absorb(c, rating)
   c.width = W; c.height = y
-  c.stops.set(step.id, { box: { x: 0, y: 0, width: W, height: y }, ...(trophy && { effect: { node: id('badge'), kind: 'glow' } }) })
+  c.stops.set(step.id, { box: { x: 0, y: 0, width: W, height: y }, boards: [ratingBoard], ...(trophy && { effect: { node: id('badge'), kind: 'glow' } }) })
   return c
 }
 
@@ -902,6 +939,7 @@ function tourStep({ id, slate, era, kind, title, box, via = 'pan', stop = {}, pa
     id, slate, era: era.id, kind, title: String(title || ''), kicker: era.span && era.span !== era.title ? `${era.span} · ${era.title}` : era.title,
     box: boxOf(stop.box || box), lit: 'all', camera: { fill: stop.deep ? 0.8 : 0.86 }, via,
     ...(stop.deep && { deep: true }), ...(stop.explore && { explore: stop.explore }), ...(stop.gate && { gate: stop.gate }), ...(stop.effect && { effect: stop.effect }),
+    ...(stop.boards && { boards: [...stop.boards] }),
     ...(pathStepId && { pathStepId }),
   }
 }

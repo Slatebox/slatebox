@@ -28,6 +28,16 @@ export const DELIGHT_EVENTS = Object.freeze({
     finish: { burst: 'big', sound: 'fanfare' },
     credential: { burst: 'big', sound: 'fanfare' },
   }),
+  // A course's own moments beyond its boards' answers (a course IS a slate: each board's drop, right and wrong play the
+  // knowledge check's): finish / credential when the learner lands on the finale with the course done or a certificate
+  // earned, rate when they answer the finale's "Was this worth your time?", pass when every question of a quick
+  // recall came back right.
+  course: Object.freeze({
+    finish: { burst: 'big', sound: 'fanfare' },
+    credential: { burst: 'big', sound: 'fanfare' },
+    rate: { burst: 'small', sound: 'pop' },
+    pass: { burst: 'medium', sound: 'fanfare' },
+  }),
 })
 
 const pick = (value, allowed) => (typeof value === 'string' && allowed.includes(value) ? value : null)
@@ -75,4 +85,23 @@ export function gradedDelight(attempt, { qid = null, passMark = null } = {}) {
   const marks = Object.entries(question?.marks ?? {}).map(([cardId, right]) => ({ cardId, event: right ? 'right' : 'wrong' }))
   const finale = attempt.credential?.verifyUrl ? 'credential' : attemptPassed({ score: attempt.score, max: attempt.max, passMark }) ? 'pass' : null
   return { marks, finale }
+}
+
+/**
+ * The finale's event when the learner lands on it: 'credential' (a certificate earned: its verify address is there),
+ * 'finish' (every required step done), or null (steps left: nothing to celebrate yet).
+ */
+export function finaleDelightEvent(progress) {
+  if (!progress || typeof progress !== 'object') return null
+  if (progress.complete && progress.credential?.verifyUrl) return 'credential'
+  return progress.complete ? 'finish' : null
+}
+
+/**
+ * A quick recall's event once its last question is answered (courses.recallAnswer's round): 'pass' when every
+ * question came back right, else null (each board's own right or wrong has played already).
+ */
+export function recallDelight(round) {
+  if (!round?.done) return null
+  return Number.isFinite(round.score) && round.max > 0 && round.score === round.max ? 'pass' : null
 }

@@ -44,7 +44,8 @@ export default function useComponentTaking({ source = null, shareId = null, enab
   const questions = checkQuestions(board)
   const write = writeRule(board)
   const taking = course ? Boolean(enabled && board && (questions || write)) : Boolean(record && takesCheck({ board, canEdit: Boolean(record.canEdit), learnStepKind }))
-  const sourceKey = course ? `course:${from.itemId}:${from.componentId}` : `slate:${slateId}`
+  // a quick recall asks a course board again: an answer of its own, never the course's (recall.mjs)
+  const sourceKey = course ? `course:${from.itemId}:${from.componentId}${from.recall ? ':recall-' + from.recall : ''}` : `slate:${slateId}`
   const [attempt, setAttempt] = React.useState(null)
   const [index, setIndex] = React.useState(0)
   const [busy, setBusy] = React.useState(false)
@@ -97,7 +98,9 @@ export default function useComponentTaking({ source = null, shareId = null, enab
     const transport = course
       ? courseTransport({
         componentId: from.componentId, stopId: from.stopId, board: () => boardRef.current,
-        respond: (input) => once('learn.respond', { itemId: fromRef.current.itemId, ...input }), onAnswered: (result) => answered(result),
+        // learn.respond, or the source's own (a quick recall: courses.recallAnswer)
+        respond: (input) => (fromRef.current.respond ? fromRef.current.respond(input) : once('learn.respond', { itemId: fromRef.current.itemId, ...input })),
+        onAnswered: (result) => answered(result),
       })
       : null
     syncRef.current = {

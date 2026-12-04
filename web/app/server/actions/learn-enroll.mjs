@@ -78,6 +78,9 @@ const stateOutput = {
     progress: progressOutput,
     answers: { type: 'object', description: 'Your own answers by interaction id (with the reveal or explanation once answered).' },
     components: { type: 'object', description: 'Your own answers to the smart components on the course slate, by componentId: your placements or words, whether right, and what was released to you once you answered.' },
+    recall: { type: ['object', 'null'], description: 'Your quick recalls for this course (courses.recall): rounds at 3 and 10 days, each question naming its check board on the course slate, the one due now, when the next comes due. Null before you answer a check.' },
+    rating: { type: 'object', description: 'mine: your "Was this worth your time?" (1 to 5) or null; canRate: false on your own course (its author never rates it); course: the course\'s mean and count once rated (the finale\'s rating board, or courses.rate).' },
+    next: { type: ['object', 'null'], description: 'The next course to take, shown on the finale: same topic, 15 minutes or less, one you have not started ({ id, slug, title, minutes, topic }), or null.' },
   },
   required: ['item', 'enrollment', 'course', 'script', 'progress', 'answers'],
 }
@@ -148,7 +151,7 @@ export const learnRespond = defineAction({
   id: 'learn.respond',
   title: 'Answer a question in a course',
   description:
-    'Answer a question in a course you are taking. poll: an option\'s index; confidence: 1 to the scale; predict: a choice\'s index (answers the reveal); check: a choice\'s index, or indexes for a multi question (answers right or not and the explanation, never the answer key); reflect: your words (private: the course\'s owner sees only that you wrote one); eraCheck: { placements } for the whole knowledge check, graded on the server (counts toward the certificate; an agent\'s answers are practice). With a componentId (a smart component on the course slate, at this step): { placements } where you put your chips, or { text } for a reflection; graded on the server against keys you never receive, and the reveal or explanations come back only once you have answered. Answering again replaces your answer.',
+    'Answer a question in a course you are taking. poll: an option\'s index; confidence: 1 to the scale; predict: a choice\'s index (answers the reveal); check: a choice\'s index, or indexes for a multi question (answers right or not and the explanation, never the answer key); reflect: your words (private: the course\'s owner sees only that you wrote one); eraCheck: { placements } for the whole knowledge check, graded on the server (counts toward the certificate; an agent\'s answers are practice). With a componentId (a smart component on the course slate, at this step): { placements } where you put your chips, or { text } for a reflection; graded on the server against keys you never receive, and the reveal or explanations come back only once you have answered. The finale\'s rating board ("Was this worth your time?") takes { placements } with your chip in column c1 to c5: your rating, 1 to 5, as courses.rate keeps it. Answering again replaces your answer.',
   toolset: TOOLSET,
   kind: 'write',
   scope: 'projects:read',
@@ -190,6 +193,8 @@ export const learnRespond = defineAction({
       release: { type: 'object', description: 'What you are given now that you answered: the reveal text and the notes it is drawn into, and each graded question\'s explanation.' },
       reveal: { type: 'string' }, explain: { type: 'string' }, score: { type: 'integer' }, max: { type: 'integer' }, percent: { type: 'integer' },
       perQuestion: { type: 'array', items: { type: 'object' } }, progress: progressOutput,
+      stars: { type: 'integer', description: 'The finale\'s rating board: your rating, 1 to 5.' },
+      rating: { type: ['object', 'null'], properties: { mean: { type: 'number' }, count: { type: 'integer' } }, description: 'The finale\'s rating board: the course\'s rating now.' },
     },
     required: ['stepId', 'interactionId', 'kind', 'correct'],
   },

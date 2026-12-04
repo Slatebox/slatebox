@@ -300,6 +300,9 @@ function learnStepFields(step) {
     const map = step.map.slice(0, 12).map((m) => (m && token(m.to) && Array.isArray(m.notes) ? { to: m.to, notes: m.notes.filter((n) => token(n)).slice(0, 8) } : null)).filter((m) => m?.notes.length)
     if (map.length) out.map = map
   }
+  // the boards that take answers at this stop besides its gate's (learnMode.mjs stopBoards): the finale's rating board
+  const boards = Array.isArray(step.boards) ? [...new Set(step.boards.map((b) => token(b)).filter(Boolean))].slice(0, 8) : []
+  if (boards.length) out.boards = boards
   return out
 }
 

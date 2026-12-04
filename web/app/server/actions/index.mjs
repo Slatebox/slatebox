@@ -100,6 +100,7 @@ import walkthroughActions from './walkthroughs.mjs'
 import learnActions from './learn.mjs'
 import learnCourseActions from './learn-courses.mjs'
 import learnEnrollActions from './learn-enroll.mjs'
+import coursesRetentionActions from './courses-retention.mjs'
 import learnCredentialActions from './learn-credentials.mjs'
 import learnBuildActions from './learn-build.mjs'
 import learnExerciseActions from './learn-exercise.mjs'
@@ -235,6 +236,7 @@ export const actions = [
   // courses (server/learn/courses.mjs): a project's path of slates, a learner's progress, publishing a version
   ...learnCourseActions,
   ...learnEnrollActions,
+  ...coursesRetentionActions,
   // certificates, assignments and the learners report (server/learn/certificates.mjs, assignments.mjs, report.mjs)
   ...learnCredentialActions,
   // building a course with the agent (server/learn/builder.mjs): outlines and step drafts the author keeps or discards

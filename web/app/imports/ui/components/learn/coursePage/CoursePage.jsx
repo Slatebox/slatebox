@@ -16,6 +16,7 @@ import { CourseTabList, CourseTabPanel } from './CourseTabs'
 import CourseOverviewStage from './CourseOverviewStage'
 import CoursePathTrack from './CoursePathTrack'
 import CourseAbout from './CourseAbout'
+import { CourseRecall } from '../ContinueCourses'
 import { courseLook, courseThemeOptions, scriptOf } from './courseTheme.mjs'
 import { courseCounts } from './courseCounts.mjs'
 import {
@@ -35,7 +36,7 @@ function useCourseEnrollment(itemId) {
     if (!itemId || !userId) return undefined
     let gone = false
     learnApi.player.course({ itemId }).then((state) => {
-      if (!gone && state?.enrollment) setEnrollment({ ...state.enrollment, progress: state.progress })
+      if (!gone && state?.enrollment) setEnrollment({ ...state.enrollment, progress: state.progress, recall: state.recall || null })
     }, () => {})
     return () => { gone = true }
   }, [itemId, userId])
@@ -88,6 +89,7 @@ export default function CoursePage({ item, version, content, onCopy, busy, failu
           sceneId={script?.hero?.scene || (script?.steps || []).find((s) => s.kind === 'chapter' && s.hero?.scene)?.hero.scene || null}
           place={place}
         />
+        <CourseRecall item={item} recall={enrollment?.recall} />
         <CourseTabList value={tab} onChange={choose} look={look} />
         <CourseTabPanel tab="overview" value={tab}><CourseOverviewStage item={item} chapters={chapters} look={look} badge={course.badge} /></CourseTabPanel>
         <CourseTabPanel tab="path" value={tab}><CoursePathTrack item={item} track={track} look={look} /></CourseTabPanel>

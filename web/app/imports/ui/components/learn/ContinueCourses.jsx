@@ -3,6 +3,8 @@
 // picks up from the enrollment: the stop and the camera, on any device). Shown in Library, in My slates and, for its
 // own course, on the course page; nothing at all until there is a place to continue from (no dead control).
 // Read through learn.myEnrollments (learnApi.player.mine), the action tokens, MCP and the CLI call too.
+// A quick recall due now (courses.recall: 3 questions from the learner's own check answers, at 3 and 10 days) comes
+// first, under Continue learning: its card opens the recall on the course's own slate. Nothing is ever emailed.
 import React, { useEffect, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
 import { useTracker } from 'meteor/react-meteor-data'
@@ -12,6 +14,7 @@ import Typography from '@mui/material/Typography'
 import PlayArrowRoundedIcon from '@mui/icons-material/PlayArrowRounded'
 import learnApi from '../../../api/client/learn'
 import { continueEntries, continueLabel } from '../../../api/common/learn/course-continue.mjs'
+import { recallEntry, recallLabel, recallWhen } from '../../../api/common/learn/recall.mjs'
 
 const FALLBACK = { bg: '#15110e', bg2: '#2b2119', ink: '#f6efe3', accent: '#e8b765', muted: '#cbbca5' }
 
@@ -31,8 +34,9 @@ export function ContinueCards({ entries, surface, heading = 'Continue where you 
               key={e.itemId}
               component={Link}
               to={e.to}
-              aria-label={continueLabel(e)}
+              aria-label={e.recall ? recallLabel(e) : continueLabel(e)}
               data-continue-entry={e.slug}
+              {...(e.recall && { 'data-continue-recall': e.recall })}
               sx={{
                 position: 'relative', overflow: 'hidden', display: 'grid', gridTemplateColumns: '1fr auto', alignItems: 'center', columnGap: 2,
                 px: 2.5, pt: 2, pb: 2.75, borderRadius: 3, textDecoration: 'none', color: p.ink,
@@ -74,14 +78,34 @@ export function ContinueCards({ entries, surface, heading = 'Continue where you 
 export default function ContinueCourses({ surface, itemId = null, limit = 3, compact = false }) {
   const userId = useTracker(() => Meteor.userId(), [])
   const [courses, setCourses] = useState([])
+  const [recalls, setRecalls] = useState([])
   useEffect(() => {
     setCourses([])
+    setRecalls([])
     if (!userId) return undefined
     let live = true
     learnApi.player.mine().then((out) => { if (live) setCourses(out?.courses || []) }, () => {})
+    learnApi.player.recall({}).then((out) => { if (live) setRecalls(out?.recalls || []) }, () => {})
     return () => { live = false }
   }, [userId])
-  const entries = continueEntries(courses, { itemId, limit })
+  const due = recalls.filter((r) => !itemId || r.itemId === itemId || r.slug === itemId).map(recallEntry).filter(Boolean)
+  const entries = [...due, ...continueEntries(courses, { itemId, limit })].slice(0, Math.max(limit, due.length))
   if (!entries.length) return null
-  return <ContinueCards entries={entries} surface={surface} compact={compact} />
+  return <ContinueCards entries={entries} surface={surface} compact={compact} heading={due.length ? 'Continue learning' : undefined} />
+}
+
+/**
+ * A course page's quick recall (learn.course recall): the one due now as a card that opens it, else when the next
+ * comes due in plain words. Nothing before the learner has answered a check; nothing once both are behind them.
+ */
+export function CourseRecall({ item, recall, now = Date.now() }) {
+  if (!recall) return null
+  const entry = recall.due ? recallEntry({ ...recall, itemId: item.id, slug: item.slug || item.id, title: item.title }) : null
+  if (entry) return <ContinueCards entries={[entry]} surface="course-recall" heading="Continue learning" />
+  if (!recall.nextAt) return null
+  return (
+    <Typography data-course-recall-next="" sx={{ mb: 2, fontSize: 14, color: 'text.secondary' }}>
+      {`Quick recall ${recallWhen(recall.nextAt, now).toLowerCase()}: 3 questions from what you learned, on the course slate. It shows here and under Continue learning.`}
+    </Typography>
+  )
 }

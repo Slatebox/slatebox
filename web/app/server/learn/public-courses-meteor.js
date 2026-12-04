@@ -18,7 +18,7 @@ import { createCourseModeration } from './course-moderation.mjs'
 import { createSourceVerifier, videoPublishersFrom } from './source-verify.mjs'
 import { enrollmentId } from './enrollments.mjs'
 import { learnerOf } from './attempts.mjs'
-import { LearnCoursePacks, LearnEnrollments, LearnProgress, coursePublisher } from './meteor'
+import { LearnCoursePacks, LearnEnrollments, LearnProgress, coursePublisher, learn } from './meteor'
 import { publicCourseCaps } from './public-caps-meteor'
 import { isLibraryReviewer } from '../library/meteor'
 import { createLibraryNotifier } from '../library/notify.mjs'
@@ -79,6 +79,10 @@ const moderation = createCourseModeration({
   slates: coursePublisher,
 })
 
+// The course player's finale rating board (enrollments.mjs) answers through this same rate and store: one rating
+// per learner per course, one set of rules; a guest's rating moves to their account and leaves with a deleted one.
+learn.enrollments.connectRatings({ ratings: raw(CourseRatings), rate: (principal, input) => moderation.rate(principal, input) })
+
 export const publicCourses = {
   publish: (principal, input) => publisher.publish(principal, input),
   setVisibility: (principal, input) => publisher.setVisibility(principal, input),
@@ -100,6 +104,8 @@ Meteor.startup(async () => {
   await raw(CourseReports).createIndex({ itemId: 1, userId: 1, status: 1 }).catch(() => {})
   await raw(CourseReports).createIndex({ itemId: 1, addressHash: 1, status: 1 }).catch(() => {})
   await raw(CourseRatings).createIndex({ itemId: 1 }).catch(() => {})
+  // a guest signing in and an account leaving find their ratings by user id (enrollments.mjs moveRatings, removeLearner)
+  await raw(CourseRatings).createIndex({ userId: 1 }).catch(() => {})
   await raw(LibraryItems).createIndex({ kind: 1, origin: 1, status: 1, 'course.sourcesCheckedAt': 1 }).catch(() => {})
   if (Meteor.isTest || Meteor.isAppTest) return
   // the indexing rule once an hour, the source check every 30 minutes (a batch each run; each course claimed first,

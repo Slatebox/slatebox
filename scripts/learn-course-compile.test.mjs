@@ -62,7 +62,18 @@ test('every interactive step produces a smart component board, a callout joined 
   for (const c of BUILT) {
     const interactive = c.script.steps.filter((s) => STATION_KINDS[s.kind])
     assert.ok(interactive.length >= 5, c.name)
-    const boards = c.out.slates.flatMap((s) => s.boards.map((b) => ({ ...b, slate: s })))
+    const all = c.out.slates.flatMap((s) => s.boards.map((b) => ({ ...b, slate: s })))
+    // u08: each finale also carries its "Was this worth your time?" rating board (no script step of its own, never gated)
+    const finales = c.script.steps.filter((s) => s.kind === 'finale')
+    const ratings = all.filter((b) => b.role === 'rating')
+    assert.equal(ratings.length, finales.length, `${c.name}: one rating board per finale`)
+    for (const r of ratings) {
+      const stop = c.out.tour.steps.find((t) => t.id === r.stepId)
+      assert.equal(stop?.kind, 'finale', `${r.id} stands on its finale's stop`)
+      assert.deepEqual(stop.boards, [r.id], `${r.id}: the finale stop's board takes answers there`)
+      assert.equal(stop.gate, undefined, `${r.id}: rating never holds the learner`)
+    }
+    const boards = all.filter((b) => b.role !== 'rating')
     assert.equal(boards.length, interactive.length, `${c.name}: one board per interactive step`)
     for (const step of interactive) {
       const board = boards.find((b) => b.stepId === step.id)
@@ -85,7 +96,7 @@ test('every interactive step produces a smart component board, a callout joined 
 
 test('the AI course plays every feedback kind as its smart component: quick poll, confidence scale, predict, check, reflect, era check', () => {
   const kinds = new Set(BUILT[0].out.slates.flatMap((s) => s.boards.map((b) => b.role || b.kind)))
-  assert.deepEqual([...kinds].sort(), ['check', 'confidence-scale', 'era-check', 'predict', 'quick-poll', 'reflect'])
+  assert.deepEqual([...kinds].sort(), ['check', 'confidence-scale', 'era-check', 'predict', 'quick-poll', 'rating', 'reflect'])
   const board = (stepId) => BUILT[0].out.slates[0].boards.find((b) => b.stepId === stepId)
   // a poll counts the class with the tally rule; a confidence scale is five ordered columns beside its tray
   assert.deepEqual(board('q-start-poll').model.behaviour.rules.map((r) => [r.kind, r.show]), [['tally', 'after-answer']])
@@ -240,7 +251,8 @@ test('AI 2010 to 2026 compiles within the size budget, on one slate', () => {
   assert.deepEqual(out.stats.over, [])
   const [row] = out.stats.slates
   for (const [limit, max] of Object.entries(COURSE_BUDGET)) assert.ok(row[limit] <= max, `${limit}: ${row[limit]} of ${max}`)
-  assert.ok(row.boards === 23 && row.steps === out.tour.steps.length)
+  // 23 interactive steps' boards and the finale's rating board (u08)
+  assert.ok(row.boards === 24 && row.steps === out.tour.steps.length)
 })
 
 test('going over the budget splits the course per era automatically: an overview with doors, a slate per era, drill stops', () => {
@@ -354,8 +366,9 @@ test('every board is an engine workshop; E1\'s rule kinds and wider tallied boar
         } else if (board.model.lanes.length <= 5) {
           assert.doesNotThrow(() => validateWorkshop(known), `${c.name}: ${board.id}`)
         } else {
-          // a five-point scale beside its tray: E1 lets a quiz board keep its tray beside 5 columns
-          assert.ok(rules.some((r) => r.kind === 'tally') && board.model.lanes.length <= 6 && board.model.quiz.questions.every((q) => q.lanes.length <= 5), board.id)
+          // a five-point scale beside its tray: E1 lets a quiz board keep its tray beside 5 columns (a confidence scale
+          // tallies the class; the finale's rating board (u08) keeps no tally: a learner's rating is their own)
+          assert.ok((rules.some((r) => r.kind === 'tally') || (board.role === 'rating' && !rules.length)) && board.model.lanes.length <= 6 && board.model.quiz.questions.every((q) => q.lanes.length <= 5), board.id)
           const lanes = board.model.lanes.slice(0, 5).map((l) => l.id)
           assert.doesNotThrow(() => validateWorkshop({ ...known, lanes: board.model.lanes.slice(0, 5), quiz: { ...known.quiz, questions: known.quiz.questions.map((q) => ({ ...q, lanes: q.lanes.filter((id) => lanes.includes(id)).slice(0, 4) })) } }), board.id)
         }

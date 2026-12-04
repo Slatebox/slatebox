@@ -116,7 +116,9 @@ test('every board of a compiled course is a component by its id; the client half
     }
   }
   const kinds = new Set([...COMPONENTS.ai.values()].map((c) => c.kind))
-  assert.deepEqual([...kinds].sort(), ['check', 'confidence', 'eraCheck', 'poll', 'predict', 'reflect'])
+  // every kind of the course's feedback, and the finale's "Was this worth your time?" (u08: a rating board, never tallied)
+  assert.deepEqual([...kinds].sort(), ['check', 'confidence', 'eraCheck', 'poll', 'predict', 'rating', 'reflect'])
+  for (const c of byKind('ai', 'rating')) assert.deepEqual([c.tally, c.keys, c.release], [null, null, null], `${c.id}: a rating is the learner's own`)
   for (const c of byKind('ai', 'predict')) assert.equal(c.reveal.length, 1, `${c.id} names its reveal note`)
   for (const c of [...byKind('ai', 'poll'), ...byKind('ai', 'confidence')]) assert.equal(c.tally, 'after-answer', c.id)
 })
