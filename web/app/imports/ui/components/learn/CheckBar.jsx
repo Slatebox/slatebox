@@ -56,7 +56,7 @@ export default function CheckBar({ check, top = 12, palette = null, docked = fal
   const { attempt, index, count, qid, answered, busy, said } = check
   const submitted = attempt?.state === 'submitted'
   // Graded: the question's sentence. Before the first chip moves: how to answer.
-  const sentence = questionSentence(attempt, qid) || (attempt?.state === 'open' && answered === 0 ? 'Drag each answer chip into the column you choose, then Submit.' : '')
+  const sentence = questionSentence(attempt, qid) || (attempt?.state === 'open' && answered === 0 ? check.hint || 'Drag each answer chip into the column you choose, then Submit.' : '')
   const control = { size: 'small', disabled: busy || !attempt, sx: { minWidth: 0, px: 1, height: 28, textTransform: 'none' } }
   const place = docked
     // docked: a band edge to edge under the course bar (its words centered), so nothing beside the stop shows around it

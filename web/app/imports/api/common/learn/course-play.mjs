@@ -11,7 +11,8 @@
 //   eraPalette(script, step)         the palette a stop's controls and board wear (its era's)
 //   courseBoardSpecs(boards)         a course slate's boards as learn mode attaches them
 //   slateShareOf(slates, key)        the shareId of a course slate the tour names by its key
-//   answerOfChange(model, change)    what a learner's move on a board is: { write } words, { move } a chip, or null
+//   answerOfChange(model, change)    what a learner's move on a board is: { write } words, { move } a chip, a ranked
+//                                    card or a round 2 drag (edits), or null
 //   askedStart(tour, asked)          the stop an address's ?step= opens (a stop id, or the first stop of a path step)
 //   claimNotes(tour, noteId)         the finale's "Claim your badge" notes, by note id (course-layout.mjs noteId)
 //   claimAction({ progress, guest, criteria, path }) what pressing that note does: open the certificate, or say what is
@@ -87,17 +88,41 @@ export function slateShareOf(slates, key) {
   return slates?.slates?.[key]?.shareId || null
 }
 
+/** The edits a learner's own answer is made of (round 2 boards report a drag as edits): a marker placed on a line or
+ * set to a range, a card nested under another in a tree, a card moved between columns. Anything else (a renamed lane,
+ * a rule, the axis itself) is not an answer. */
+export const ANSWER_EDITS = Object.freeze(['place_card', 'set_value', 'nest_card', 'move_card'])
+
+const cardOfEdit = (edit) => {
+  const card = edit?.card
+  if (typeof card === 'string') return card
+  if (card && typeof card === 'object' && typeof card.id === 'string') return card.id
+  return null
+}
+
 /**
  * A learner's move on a board, as the presenter reports it (onAnswer(componentId, model, change)): words written in
- * their own card ({ write: text }), a chip moved between columns ({ move: { cardId, laneId } }), or null (anything
- * else is not an answer: a learner never edits the board itself).
+ * their own card ({ write: text }), a move ({ move: { cardId, laneId?, index?, edits? }, model }), or null (anything
+ * else is not an answer: a learner never edits the board itself). A move is a chip moved between columns, a card
+ * taking a place in a ranking (`index`), or a round 2 board's drag reported as edits (a marker placed on a timeline,
+ * an estimate's range set, a card nested in a tree: ANSWER_EDITS); `model` is the board as the learner now has it,
+ * which the answer is read off (component-taking.mjs responseOfBoard).
  */
 export function answerOfChange(model, change) {
   if (!change || typeof change !== 'object') return null
   if (typeof change.write === 'string') return { write: change.write }
   if (change.write && typeof change.write === 'object' && typeof change.write.text === 'string') return { write: change.write.text }
-  if (change.cardToNote || change.noteToCard || change.rename || change.edits) return null
-  if (change.cardId && change.laneId) return { move: { cardId: String(change.cardId), laneId: String(change.laneId) }, model }
+  if (change.cardToNote || change.noteToCard || change.rename || change.line) return null
+  const edits = Array.isArray(change.edits) ? change.edits : null
+  if (edits) {
+    if (!edits.length || !edits.every((edit) => ANSWER_EDITS.includes(edit?.kind))) return null
+    const cardId = change.cardId ? String(change.cardId) : cardOfEdit(edits.find(cardOfEdit))
+    if (!cardId) return null
+    return { move: { cardId, ...(change.laneId && { laneId: String(change.laneId) }), edits }, model }
+  }
+  if (change.cardId && change.laneId) {
+    return { move: { cardId: String(change.cardId), laneId: String(change.laneId), ...(Number.isInteger(change.index) && { index: change.index }) }, model }
+  }
   return null
 }
 

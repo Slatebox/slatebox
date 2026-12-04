@@ -109,26 +109,31 @@ const samePlacements = (a, b) => JSON.stringify(a ?? []) === JSON.stringify(b ??
 export function createAnswerSync({ send, reread, onShown = () => {}, onRefused = () => {} } = {}) {
   let server = null
   let local = null
+  // a round 2 board's own answer beside the placements (component-taking.mjs: { response, drawn }), sent with them
+  let extra = null
   let flying = null
-  const current = () => (server && local ? { ...server, placements: local } : server)
+  const sameAnswer = (a, ax, b, bx) => samePlacements(a, b) && JSON.stringify(ax?.response ?? null) === JSON.stringify(bx?.response ?? null)
+  const current = () => (server && local ? { ...server, placements: local, ...(extra || {}) } : server)
   const pump = () => {
     if (flying || !local || !server || server.state !== 'open') return flying
     flying = (async () => {
       for (let tries = 0; local && server?.state === 'open'; tries++) {
         const sent = local
+        const sentExtra = extra
         try {
-          server = await send({ attemptId: server.attemptId, rev: server.rev, placements: sent })
-          if (samePlacements(local, sent)) local = null
-          if (samePlacements(local, server.placements)) local = null
+          server = await send({ attemptId: server.attemptId, rev: server.rev, placements: sent, ...(sentExtra || {}) })
+          if (sameAnswer(local, extra, sent, sentExtra)) { local = null; extra = null }
+          if (local && sameAnswer(local, extra, server.placements, server)) { local = null; extra = null }
           onShown(current())
           tries = -1
         } catch (error) {
           if (error?.error === 'stale' && tries < 2) {
-            try { server = await reread() } catch (again) { local = null; onShown(current()); onRefused(again); break }
-            if (server?.state !== 'open') { local = null; onShown(current()); onRefused(error); break }
+            try { server = await reread() } catch (again) { local = null; extra = null; onShown(current()); onRefused(again); break }
+            if (server?.state !== 'open') { local = null; extra = null; onShown(current()); onRefused(error); break }
             continue
           }
           local = null
+          extra = null
           onShown(current())
           onRefused(error)
           break
@@ -140,11 +145,15 @@ export function createAnswerSync({ send, reread, onShown = () => {}, onRefused =
   return {
     current,
     /** The attempt as the server last answered it, with nothing on the way. */
-    reset(attempt) { server = attempt ?? null; local = null; onShown(current()) },
-    /** A move: the learner's placements now. False when there is no open attempt to answer. */
-    move(placements) {
+    reset(attempt) { server = attempt ?? null; local = null; extra = null; onShown(current()) },
+    /**
+     * A move: the learner's placements now (and on a round 2 board, `own` { response, drawn }: its answer and the board
+     * as drawn). False when there is no open attempt to answer.
+     */
+    move(placements, own = null) {
       if (!server || server.state !== 'open') return false
       local = placements
+      extra = own
       onShown(current())
       pump()
       return true
