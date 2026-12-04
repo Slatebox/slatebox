@@ -32,6 +32,7 @@ import {
 } from '../../../api/common/learn/course-play.mjs'
 import { MOMENT_READ_SECONDS } from '../../../api/common/learn/course-model.mjs'
 import { mountPresentation } from '../presentations/liveDeckStack.mjs'
+import { phoneSlate, playsPhone } from '../../../api/common/learn/course-phone-play.mjs'
 import { nextCourseWords, recallTour } from '../../../api/common/learn/recall.mjs'
 import { delightFor, finaleDelightEvent, recallDelight } from '../../../api/common/delight.mjs'
 import CourseBar from './CourseBar'
@@ -295,10 +296,21 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
     let alive = true
     let live = null
     setFailed(false)
+    // a phone plays each station in the phone column the compiler laid out (course-phone-play.mjs): the same notes and
+    // boards, moved and drawn narrow, each stop framed there. Decided once, as the course mounts; the tour is a copy.
+    const phone = playsPhone(host.clientWidth || (typeof window !== 'undefined' ? window.innerWidth : 0))
+    const deck = phone ? { ...tour, steps: tour.steps.map((step) => ({ ...step })) } : tour
     const loadSlate = async (key) => {
       const shareId = slateShareOf(state.slates, key)
       if (!shareId) throw new Error(`The course has no slate ${key}.`)
-      const { json, boards } = await readCourseSlate(shareId)
+      const read = await readCourseSlate(shareId)
+      let { json, boards } = read
+      if (phone) {
+        const laid = phoneSlate(json, boards)
+        json = laid.json
+        boards = laid.specs
+        for (const step of deck.steps) if (laid.stops[step.id]) step.box = { ...laid.stops[step.id] }
+      }
       const saved = componentsRef.current
       const own = boards.map((b) => {
         const written = writtenOf(b, saved[b.id])
@@ -334,7 +346,7 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
       const slateJSON = await loadSlate(first)
       if (!alive) return
       const ctl = await mountPresentation({
-        host, Slatebox, slateJSON, deck: tour, slateKey: first, loadSlate, start: courseRef.current.index, mode: 'learn', name: state.item.title,
+        host, Slatebox, slateJSON, deck, slateKey: first, loadSlate, start: courseRef.current.index, mode: 'learn', name: state.item.title,
         onStep: (event) => {
           courseRef.current.onStep(event)
           if (!event.flying) { if (!recalling) onPlace?.(event.step); markClaims(); landed(event.step); readSoon.current() }
