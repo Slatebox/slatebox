@@ -4,6 +4,11 @@
 # on the build box and pushed with main by the `ship` script (`ship --release slatebox:<bump>`);
 # see docs/releasing.md. release.yml turns the same tag into a GitHub Release.
 #
+# A tag whose run failed can be published again from this file on main, without a new tag:
+#   gh workflow run npm-publish-slatebox.yml --ref main -f tag=slatebox@X.Y.Z
+# It checks out that tag and runs every check below against it. A failed run opens (or comments on)
+# a GitHub issue titled "npm publish failed: slatebox", so a red publish is never silent.
+#
 # npm auth is Trusted Publishing (GitHub Actions OIDC): no token, no one-time password. Both
 # packages name repository Slatebox/slatebox and this file (npm-publish-slatebox.yml) on
 # npmjs.com, Settings, Trusted Publisher, with no environment. Provenance is attached.
@@ -13,28 +18,42 @@ on:
   push:
     tags:
       - 'slatebox@[0-9]+.[0-9]+.[0-9]+*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to publish, e.g. slatebox@0.5.0 (it must already exist and be on main)'
+        required: true
+        type: string
 
 permissions:
   contents: read
 
 concurrency:
-  group: npm-publish-${{ github.ref_name }}
+  group: npm-publish-${{ inputs.tag || github.ref_name }}
   cancel-in-progress: false
 
 jobs:
   publish:
-    name: Publish ${{ github.ref_name }}
+    name: Publish ${{ inputs.tag || github.ref_name }}
     # Trusted Publishing needs a GitHub-hosted runner.
     runs-on: ubuntu-24.04
     permissions:
       contents: read
       # Mints the OIDC token npm exchanges for a short-lived publish token, and signs provenance.
       id-token: write
+      # The failure alert below opens or comments on an issue.
+      issues: write
     env:
-      TAG: ${{ github.ref_name }}
+      TAG: ${{ inputs.tag || github.ref_name }}
     steps:
+      - name: Tag name is a slatebox release tag
+        run: |
+          [[ "$TAG" =~ ^slatebox@[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z.-]+)?$ ]] \
+            || { echo "::error::$TAG is not a slatebox@X.Y.Z tag"; exit 1; }
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ inputs.tag && format('refs/tags/{0}', inputs.tag) || github.ref }}
           fetch-depth: 0
           persist-credentials: false
 
@@ -63,9 +82,11 @@ jobs:
             echo "::error::create-slatebox pins slatebox $pin, not $version"
             exit 1
           fi
+          # HEAD, not GITHUB_SHA: a workflow_dispatch run's GITHUB_SHA is main's, not the tag's.
+          head="$(git rev-parse HEAD)"
           git fetch -q origin main
-          git merge-base --is-ancestor "$GITHUB_SHA" origin/main \
-            || { echo "::error::$TAG ($GITHUB_SHA) is not on main"; exit 1; }
+          git merge-base --is-ancestor "$head" origin/main \
+            || { echo "::error::$TAG ($head) is not on main"; exit 1; }
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
       - name: Install the package workspaces
@@ -112,3 +133,28 @@ jobs:
           flags=(--provenance --access public)
           case "$version" in *-*) flags+=(--tag next) ;; esac
           npm publish "${flags[@]}"
+
+      - name: Alert on failure
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          title="npm publish failed: slatebox"
+          body="$TAG did not publish to npm: $RUN_URL
+          npm still serves $(npm view slatebox version 2>/dev/null || echo '?'). Fix forward, then re-run:
+          gh workflow run npm-publish-slatebox.yml --ref main -f tag=$TAG"
+          n="$(gh issue list --state open --search "\"$title\" in:title" --json number,title -q ".[] | select(.title == \"$title\") | .number" | head -1)"
+          if [ -n "$n" ]; then gh issue comment "$n" --body "$body"; else gh issue create --title "$title" --body "$body"; fi
+
+      - name: Close the failure alert
+        if: success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          title="npm publish failed: slatebox"
+          for n in $(gh issue list --state open --search "\"$title\" in:title" --json number,title -q ".[] | select(.title == \"$title\") | .number"); do
+            gh issue close "$n" --comment "$TAG published: npm serves slatebox $(npm view slatebox version 2>/dev/null)."
+          done

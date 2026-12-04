@@ -157,7 +157,14 @@ app release.
   tests, and publishes: `slatebox-mcp@X.Y.Z` publishes `slatebox-mcp`; `slatebox@X.Y.Z` waits until
   the `slatebox-mcp` version it pins is on npm, publishes `slatebox` (its `prepublishOnly` image-pin
   checks run first), then `create-slatebox` at the version that commit carries. A version already
-  on npm is skipped, so a re-run is safe. A pre-release goes to the `next` dist-tag. GitHub starts
+  on npm is skipped, so a re-run is safe. A pre-release goes to the `next` dist-tag. The
+  `slatebox-mcp` tests load the app's server code, which imports the engine, so the workflow checks
+  out [Slatebox/slateboxjs](https://github.com/Slatebox/slateboxjs) `main` (its `dist/` is
+  committed) and links it as `node_modules/slateboxjs`; the published package never imports the
+  engine. A failed run opens an issue titled `npm publish failed: <package>` (closed by the next
+  good run). To publish a tag whose run failed, fix forward on `main`, then run the workflow from
+  `main` with the tag: `gh workflow run npm-publish-slatebox-mcp.yml --ref main -f
+  tag=slatebox-mcp@X.Y.Z` (or `npm-publish-slatebox.yml -f tag=slatebox@X.Y.Z`). GitHub starts
   no workflow for a push of more than three tags at once, so a ship releases at most three
   artifacts. `n8n-nodes-slatebox@X.Y.Z` tags publish through
   `.github/workflows/n8n-nodes-slatebox-publish.yml` (see that package's README).
