@@ -251,6 +251,11 @@ test("the one option: SLATEBOX_MCP_TYPED_TOOLS is core (the default), all or off
   assert.throws(() => defineAction({ ...base, tool: { name: "demo_write", description: "Demo.", core: "yes" } }), /tool\.core is true/);
   assert.throws(() => defineAction({ ...base, tool: { name: "demo_write", description: "Demo.", core: false } }), /tool\.core is true/);
   assert.throws(() => defineAction({ ...base, toolset: "admin", tool: { name: "demo_write", description: "Demo.", core: true } }), /never core/);
+  // a tool with a view (ui) must say core: true (the registry refuses it otherwise)
+  const read = { ...base, id: "demo.read", kind: "read", scope: "slates:read", mounts: { ddp: false, http: { method: "GET", path: "/demo" } } };
+  const view = tools.typed.find((t) => t.ui).ui;
+  assert.doesNotThrow(() => defineAction({ ...read, tool: { name: "demo_read", description: "Demo.", ui: view, core: true } }));
+  assert.throws(() => defineAction({ ...read, tool: { name: "demo_read", description: "Demo.", ui: view } }), /a tool with a view \(ui\) is core/);
   // What a host is sent is the MCP fields only. Restated (MCP Apps, 2026-11-30): a tool with a view
   // also carries the MCP Tool's _meta (ui.resourceUri), and only such a tool does.
   for (const tool of listedTools(tools, { typed: "all" })) for (const key of Object.keys(tool))

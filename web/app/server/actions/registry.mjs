@@ -176,6 +176,8 @@ export function defineAction(definition) {
     // say so. A tool that is not core still answers tools/call and is listed with ?tools=all.
     if (core !== undefined && core !== true) fail(id, 'tool.core is true, or left out')
     if (core && toolset === 'admin') fail(id, 'an admin tool is never listed, so never core')
+    // A tool with a view (ui) is core: a host that draws results in the conversation (MCP Apps) finds it in the default list.
+    if (ui !== undefined && core !== true) fail(id, 'a tool with a view (ui) is core: true')
     if (Object.keys(rest).length) fail(id, `tool takes name, title, description, ui, annotations and core, not ${Object.keys(rest).join(', ')}`)
   }
 
