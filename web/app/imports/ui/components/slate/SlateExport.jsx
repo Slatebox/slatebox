@@ -1,17 +1,19 @@
-// The slate's Export dialog: every way out of Slatebox, one bordered card per kind of file, three
-// to a row on a wide screen, two on a tablet and one on a phone (ExportCards.jsx). Every download is free and adds
-// nothing to the picture.
-//   PNG: 1x, 2x or 4x. SVG. Each with a hosted link to copy where the host has an image store.
-//   PDF: the slate on one page or tiled at true size, on Letter or A4 (slatePdf.js); its menu has the
-//   presentation PDF, one page per slide of the slate's presentation.
-//   PowerPoint: one slide per step of the slate's presentation, each the frame the presenter's camera
-//   comes to rest on (presentations/presentationCamera.mjs), with the speaker notes on its notes page.
-//   Without a presentation the card says how to make one.
-//   Open in another tool: a draw.io or Excalidraw file (api/common/diagram-export), the formats
-//   Slatebox imports, written here in the browser from the slate as it is, and Mermaid text.
-//   Save to: the agents the person connected that keep a copy of the slate (Agent places, enterprise code,
-//   free): the place.export.saveTo slot, empty where enterprise code does not run or nothing is connected.
-//   The app names no vendor; the entries, their words and logos come from the server.
+// The slate's Export dialog: every way out of Slatebox, in two lists (ExportCards.jsx), side by side on
+// a wide screen and one above the other on a phone. Every download is free and adds nothing to the picture.
+//   Download, one row per kind of file, each with one Download button:
+//     PNG at 1x, 2x or 4x; SVG. Each with a hosted link (Copy link, in the row's More menu) where the
+//     host has an image store.
+//     PDF: the slate on one page or tiled at true size, on Letter or A4 (slatePdf.js); its More menu has
+//     the presentation PDF, one page per slide of the slate's presentation.
+//     PowerPoint: one slide per step of the slate's presentation, each the frame the presenter's camera
+//     comes to rest on (presentations/presentationCamera.mjs), with the speaker notes on its notes page.
+//     Without a presentation its Download waits and the row says how to make one.
+//     Diagram tools: a draw.io or Excalidraw file (api/common/diagram-export), the formats Slatebox
+//     imports, written here in the browser from the slate as it is, and Mermaid text.
+//     The options (PNG size, PDF pages and paper) sit behind Options, remembered here (exportOptions.mjs).
+//   Send to: the agents the person connected that keep a copy of the slate (Agent places, enterprise code,
+//     free): the place.export.saveTo slot, one row per tool, empty where enterprise code does not run or
+//     nothing is connected. The app names no vendor; the entries, their words and logos come from the server.
 //   Infographic (an infographic slate only): its page as SVG, SVG for design tools, PNG, an
 //   editable PowerPoint file, and a send to a design tool (infographics/InfographicExportCard.jsx).
 import React, { useEffect, useState } from 'react'
@@ -27,6 +29,7 @@ import { slateToDiagram } from '../../../api/common/diagram-export/index.mjs'
 import { PPTX_MIME } from '../../../api/common/export-pptx.mjs'
 import ExportCards from './ExportCards.jsx'
 import { placeDrawer } from './placeDraw'
+import { readExportOptions, writeExportOptions } from './exportOptions.mjs'
 import InfographicExportCard from '../infographics/InfographicExportCard.jsx'
 import { infographicsHere } from '../../../api/common/infographics/flag.mjs'
 
@@ -42,9 +45,17 @@ const scaleWord = (s) => (Number.isInteger(s) ? `${s}x` : 'a smaller size')
 
 export default function SlateExport({ onExport, slate: canvasSlate }) {
   const slate = useAtomValue(currentSlate)
-  const [pngScale, setPngScale] = useState(2)
-  const [layout, setLayout] = useState('fit')
-  const [paper, setPaper] = useState(defaultPaper)
+  // The options start as the person left them in this browser (else 2x, one page, the locale's paper).
+  const [options, setOptions] = useState(() => readExportOptions(globalThis.localStorage, defaultPaper()))
+  const { pngScale, layout, paper } = options
+  const setOption = (key) => (value) => setOptions((now) => {
+    const next = { ...now, [key]: value }
+    writeExportOptions(globalThis.localStorage, next)
+    return next
+  })
+  const setPngScale = setOption('pngScale')
+  const setLayout = setOption('layout')
+  const setPaper = setOption('paper')
   // While a download is being made, every download waits (and says how far it is).
   const [busy, setBusy] = useState(false)
   const [progress, setProgress] = useState('')
@@ -52,7 +63,7 @@ export default function SlateExport({ onExport, slate: canvasSlate }) {
   const openMermaid = useSetAtom(mermaidDialog)
   const setSlateOutput = useSetAtom(slateOutputOpen)
   // The slate's presentation, looked up as the dialog opens: null while looking, else its steps
-  // (empty when the slate has none). The PowerPoint card and the PDF menu follow it.
+  // (empty when the slate has none). The PowerPoint row and the PDF row's More menu follow it.
   const [deck, setDeck] = useState(null)
   function msg(msg, line2) {
     setMessage({
@@ -243,8 +254,8 @@ export default function SlateExport({ onExport, slate: canvasSlate }) {
     }
   }
 
-  // What a Save to entry sends, drawn here only when the person picks it (placeDraw.js): the PNG at 2x, the
-  // PDF as the PDF card makes it, or the presentation's slides.
+  // What a Send to entry sends, drawn here only when the person picks it (placeDraw.js): the PNG at 2x, the
+  // PDF as the PDF row makes it, or the presentation's slides.
   const draw = placeDrawer({
     slate: () => canvasSlate,
     shareId: slate?.shareId,

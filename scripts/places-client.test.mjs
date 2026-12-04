@@ -312,7 +312,9 @@ test('hide: gone from the person\'s menus at once, with Undo; Show hidden brings
   assert.match(entries, /action: \{ label: 'Undo', run: \(\) => placesApi\.restore\(\{ entryId: entry\.id \}\)/)
   assert.match(entries, /const showHidden = \(\) => placesApi\.restore\(\{ place \}\)/)
   assert.match(entries, /label: showHiddenLabel\(hidden\)/)
-  assert.match(entries, /data-place-show-hidden=""/)
+  // Restated (2026-12-04): Send to's list is SaveToList.jsx; Show hidden sits under Connect more (or alone).
+  assert.match(read('enterprise/client/places/SaveToList.jsx'), /data-place-show-hidden=""/)
+  assert.match(entries, /onPick=\{pick\} onHide=\{hide\} onShowHidden=\{showHidden\}/)
   // a Save to with only hidden rows still offers Show hidden; with nothing at all, nothing is drawn
   assert.match(entries, /if \(!entries\.length && !hidden\) return card \|\| null/)
   const api = read('enterprise/client/places/places-api.js')
