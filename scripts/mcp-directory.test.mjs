@@ -334,3 +334,14 @@ test("a directory result drops ids no tool in the profile takes, and keeps the o
   assert.ok(add.structuredContent.result.shareId && Number.isInteger(add.structuredContent.result.revision));
   assert.equal("receiptId" in add.structuredContent.result, false);
 });
+
+test("delete_slate says the slate goes to the trash for 30 days; protect_slate_invite is destructive (it can take access away)", async () => {
+  const { DIRECTORY_TOOLS } = await import("../web/app/server/mcp/directory.mjs").catch(() => ({}));
+  const src = (await import("node:fs")).readFileSync(new URL("../web/app/server/mcp/directory.mjs", import.meta.url), "utf8");
+  assert.doesNotMatch(src, /delete_slate',\n\s+description: '[^']*cannot be undone/);
+  assert.match(src, /moves to the trash for 30 days/);
+  const gen = JSON.parse((await import("node:fs")).readFileSync(new URL("../web/app/server/actions/generated/exec-tool.json", import.meta.url), "utf8"));
+  const protect = gen.typed.find((tool) => tool.name === "protect_slate_invite");
+  assert.equal(protect.annotations.destructiveHint, true);
+  void DIRECTORY_TOOLS;
+});

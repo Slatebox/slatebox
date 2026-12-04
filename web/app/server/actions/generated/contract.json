@@ -10817,7 +10817,7 @@
         "description": "Put a password or an end date on a slate's invitation link, or remove them (null). Turn the link on first with create_slate_invite.",
         "annotations": {
           "readOnlyHint": false,
-          "destructiveHint": false,
+          "destructiveHint": true,
           "idempotentHint": true,
           "openWorldHint": false
         }

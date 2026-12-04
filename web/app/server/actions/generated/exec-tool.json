@@ -5345,7 +5345,7 @@
       "annotations": {
         "title": "Password or end date on a slate link",
         "readOnlyHint": false,
-        "destructiveHint": false,
+        "destructiveHint": true,
         "idempotentHint": true,
         "openWorldHint": false
       },

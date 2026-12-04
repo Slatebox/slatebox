@@ -53,7 +53,7 @@ export const DIRECTORY_TOOLS = Object.freeze([
   },
   {
     name: 'delete_slate',
-    description: 'Delete one of the person\'s own slates, with its sharing and comments. This cannot be undone, so it is held for the person to agree first.',
+    description: 'Delete one of the person\'s own slates: it moves to the trash for 30 days, where the person can restore it, then is deleted for good with its sharing and comments. It is held for the person to agree first.',
   },
   {
     name: 'undo_my_edit',

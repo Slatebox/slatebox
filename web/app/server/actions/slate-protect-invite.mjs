@@ -56,6 +56,9 @@ export default defineAction({
     name: 'protect_slate_invite',
     title: 'Password or end date on a slate link',
     description: 'Put a password or an end date on a slate\'s invitation link, or remove them (null). Turn the link on first with create_slate_invite.',
+    // destructiveHint true (OpenAI plugin review follow-up, 2026-12-04): an end date or a new password takes access away
+    // from everyone who already holds the link. The exec gate is unchanged.
+    annotations: { destructiveHint: true },
   },
   handler: (principal, input, { deps }) => deps.linkProtection.protect(principal, input),
 })
