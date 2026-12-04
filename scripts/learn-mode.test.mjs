@@ -1,0 +1,474 @@
+// Learn mode in the presenter (course-slate A4): mountLiveDeck(..., { mode: 'learn' }) plays a course slate (a course
+// IS a slate) with the core presentation's pan and zoom, for one learner. These tests hold the unit's acceptance:
+//   - Present mode is unchanged: the recorded present-mode run equals the one recorded before learn mode existed.
+//   - Only the current stop's boards respond to input (every other board stays view-only, out of the tab order).
+//   - The explore pill: any pan or zoom pauses the path and shows "Back to step n", which flies back to the stop.
+//   - No wrap-around and no autoplay.
+//   - Gates block Next and say why (a screen reader hears it; the callout pulses).
+//   - Keyboard, screen reader and reduced motion.
+// The tour and boards are the real AI 2010 to 2026 course compiled (course-compile.mjs); the engine's real Camera
+// flies over a recorded canvas; the page is jsdom.
+// Run: node --test scripts/learn-mode.test.mjs
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { test } from 'node:test'
+import { JSDOM } from 'jsdom'
+import { Camera } from 'slateboxjs'
+import 'slateboxjs/workshops/behaviour'
+import { mountLiveDeck } from '../web/app/imports/ui/components/presentations/livePresenter.mjs'
+import { LEARN_WORDS, backMove, exploreLimits, gateOpen, gateWords, keyAction, nextMove, stopBoards, stopWords, tapSide, visibleBox } from '../web/app/imports/ui/components/presentations/learnMode.mjs'
+import { compileCourse, forClient } from '../web/app/imports/api/common/learn/course-compile.mjs'
+import { LIBRARY_COURSES } from '../web/app/imports/api/common/learn/library-courses/index.mjs'
+import { presentScenario } from './fixtures/present-mode-scenario.mjs'
+
+const read = (path) => readFileSync(new URL('../web/app/' + path, import.meta.url), 'utf8')
+const AI = LIBRARY_COURSES.find((entry) => entry.slug === 'ai-2010-2026')
+const COURSE = forClient(compileCourse(AI.script, { path: AI.steps }))
+const SLATE = COURSE.slates[0]
+const TOUR = { ...COURSE.tour, steps: COURSE.tour.steps.filter((s) => s.slate === SLATE.key) }
+const firstGate = TOUR.steps.findIndex((s) => s.gate)
+const passedGate = TOUR.steps.findIndex((s) => s.gate?.need === 'passed')
+const exploreStop = TOUR.steps.findIndex((s) => s.explore)
+const wait = (ms = 50) => new Promise((resolve) => setTimeout(resolve, ms))
+
+// ---- the stage: jsdom, the real Camera over a recorded canvas, boards that record what they are told ---------------
+
+async function stage({ reduced = false, learn = {}, size = { w: 1440, h: 900 } } = {}) {
+  const dom = new JSDOM('<!doctype html><html><head></head><body><div id="host"></div><textarea id="field"></textarea><div role="dialog"><button id="in-dialog">OK</button></div></body></html>')
+  const win = dom.window
+  const doc = win.document
+  const host = doc.getElementById('host')
+  Object.defineProperty(host, 'clientWidth', { value: size.w, configurable: true })
+  Object.defineProperty(host, 'clientHeight', { value: size.h, configurable: true })
+  const log = []
+  let vb = { x: 0, y: 0, width: 1000, height: 1000 }
+  const slate = {
+    canvas: {
+      viewbox(...args) {
+        if (!args.length || args[0] == null) return { ...vb }
+        const [x, y, width, height] = args
+        vb = { x, y, width, height }
+        log.push(['viewbox', x, y, width, height])
+        return this
+      },
+    },
+    nodes: { allNodes: [], one: () => null },
+    loadJSON: async () => {},
+    disablePanZoom() { log.push(['disablePanZoom']) },
+    enablePanZoom() { log.push(['enablePanZoom']) },
+    effect(id, kind) { log.push(['effect', id, kind]); return true },
+    destroy() {},
+  }
+  slate.camera = new Camera(slate)
+  const Slatebox = { slate: function Facade() { this.init = async () => ({ v2: slate }) } }
+  // The engine's own keyboard listens on the document (core/Keyboard.ts): it must never see a key the presenter takes.
+  const engineKeys = []
+  doc.addEventListener('keydown', (event) => engineKeys.push(event.key))
+  const boards = new Map()
+  const attach = (_slate, model, opts) => {
+    const board = {
+      model, opts, readOnly: opts.readOnly, pulses: 0, destroyed: false, history: [opts.readOnly],
+      setReadOnly(v) { this.readOnly = v; this.history.push(v) },
+      whenDrawn: async () => {},
+      pulse() { this.pulses += 1; return true },
+      destroy() { this.destroyed = true },
+    }
+    // the board's notes on the canvas, named in its scope as the engine names them (b2:card-…)
+    const canvas = doc.querySelector('.sbp-canvas')
+    const ns = 'http://www.w3.org/2000/svg'
+    let svg = canvas.querySelector('svg')
+    if (!svg) { svg = doc.createElementNS(ns, 'svg'); canvas.appendChild(svg) }
+    for (const card of model.cards || []) {
+      const g = doc.createElementNS(ns, 'g')
+      g.setAttribute('data-node-id', `${opts.scope}:card-${card.id}`)
+      g.setAttribute('tabindex', '0')
+      g.setAttribute('data-governed', 'movable')
+      svg.appendChild(g)
+    }
+    boards.set(model, board)
+    return board
+  }
+  const answers = []
+  const steps = []
+  const player = await mountLiveDeck({
+    host, Slatebox, slateJSON: { options: { containerStyle: { backgroundColor: SLATE.background || '#10231c' } }, nodes: [] }, deck: TOUR, reduced, name: SLATE.title,
+    onStep: (e) => steps.push(e),
+    mode: 'learn',
+    learn: { boards: SLATE.boards, attach, onAnswer: async (id, next, change) => { answers.push({ id, change }); return true }, ...learn },
+  })
+  const boardFor = (id) => boards.get(SLATE.boards.find((b) => b.id === id)?.model)
+  const q = (sel) => host.querySelector(sel)
+  const key = (k, target = doc.body, init = {}) => target.dispatchEvent(new win.KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true, ...init }))
+  const lastView = () => log.filter((e) => e[0] === 'viewbox').at(-1)
+  return { dom, win, doc, host, player, slate, log, boards, boardFor, answers, steps, q, key, engineKeys, lastView }
+}
+
+// ---- Present mode is unchanged -------------------------------------------------------------------------------------
+
+test('present mode is unchanged: the recorded run equals the one recorded before learn mode existed (motion and reduced)', async () => {
+  const baseline = JSON.parse(readFileSync(new URL('./fixtures/present-mode-baseline.json', import.meta.url), 'utf8'))
+  const now = { motion: await presentScenario(mountLiveDeck), reduced: await presentScenario(mountLiveDeck, { reduced: true }) }
+  assert.deepEqual(now, baseline)
+  // and the default is present mode: asking for it by name is the same run
+  assert.deepEqual(await presentScenario(mountLiveDeck, { options: { mode: 'present' } }), baseline.motion)
+  // what present mode never has: learner controls, a key listener, pan and zoom, an answerable canvas
+  assert.equal(baseline.motion.rollInert, true)
+  assert.deepEqual(baseline.motion.windowListeners, [])
+  assert.ok(!baseline.motion.log.some((e) => e[0] === 'enablePanZoom'))
+  assert.ok(!baseline.motion.chrome.some((c) => /learn/.test(c)))
+})
+
+// ---- Only the current stop's boards respond ----------------------------------------------------------------------
+
+test('every board on the slate is drawn answering but view-only; only the current stop\'s board takes answers', async () => {
+  const s = await stage()
+  assert.equal(s.boards.size, SLATE.boards.length, 'every smart component on the slate is a real board')
+  for (const board of s.boards.values()) {
+    assert.equal(board.opts.answering, true)
+    assert.equal(board.opts.readOnly, true)
+    assert.equal(board.opts.controls, 'off')
+  }
+  await s.player.goTo(firstGate, { instant: true })
+  const gate = TOUR.steps[firstGate].gate.component
+  for (const spec of SLATE.boards) assert.equal(s.boardFor(spec.id).readOnly, spec.id !== gate, `${spec.id} ${spec.id === gate ? 'takes answers' : 'stays view-only'}`)
+  // a move on another stop's board is refused, even if one reached it
+  const other = SLATE.boards.find((b) => b.id !== gate)
+  assert.equal(await s.boardFor(other.id).opts.onChange(other.model, { cardId: 'x', laneId: 'c1' }), false)
+  assert.equal(s.answers.length, 0)
+  // only the current board's chips are in the tab order
+  const current = SLATE.boards.find((b) => b.id === gate)
+  for (const g of s.host.querySelectorAll('g[data-node-id]')) {
+    const mine = g.getAttribute('data-node-id').startsWith(`${current.scope}:`)
+    assert.equal(g.getAttribute('tabindex'), mine ? '0' : '-1', g.getAttribute('data-node-id'))
+  }
+  // moving on: the board it left goes view-only again, the next stop's (if any) opens
+  await s.player.goTo(firstGate + 1, { instant: true })
+  assert.equal(s.boardFor(gate).readOnly, true)
+  const nextGate = TOUR.steps[firstGate + 1].gate?.component
+  for (const spec of SLATE.boards) if (spec.id !== nextGate) assert.equal(s.boardFor(spec.id).readOnly, true)
+  // in flight, nothing takes answers
+  const flying = s.player.goTo(firstGate)
+  assert.ok([...s.boards.values()].every((b) => b.readOnly), 'every board is view-only while the camera moves')
+  await flying
+  s.player.destroy()
+  assert.ok([...s.boards.values()].every((b) => b.destroyed), 'boards are taken off when the presenter closes')
+})
+
+// ---- Gates ----------------------------------------------------------------------------------------------------------
+
+test('a gate blocks Next and says why; answering opens it; Back is never gated', async () => {
+  const s = await stage()
+  await s.player.goTo(firstGate, { instant: true })
+  const step = TOUR.steps[firstGate]
+  const next = s.q('[data-learn-next]')
+  assert.equal(next.getAttribute('aria-disabled'), 'true')
+  assert.equal(next.tagName, 'BUTTON', 'a real button, still focusable, so pressing it can say why')
+  assert.equal(s.player.canNext(), false)
+  next.click()
+  await wait()
+  assert.equal(s.player.index(), firstGate, 'Next did not move')
+  assert.equal(s.q('[data-learn-spoken]').textContent, LEARN_WORDS.gate)
+  const note = s.q('[data-learn-gate]')
+  assert.equal(note.hidden, false)
+  assert.equal(note.textContent, 'Answer the question on the slate to continue.')
+  assert.equal(next.getAttribute('aria-describedby'), note.id, 'the button is described by the words beside it')
+  assert.deepEqual(s.log.filter((e) => e[0] === 'effect').at(-1), ['effect', step.gate.callout, 'pulse'], 'the callout pulses')
+  // the same press again is announced again (the region is cleared first)
+  s.key('ArrowRight')
+  await wait()
+  assert.equal(s.q('[data-learn-spoken]').textContent, LEARN_WORDS.gate)
+  // Back is never gated
+  await s.player.back()
+  assert.equal(s.player.index(), firstGate - 1)
+  await s.player.goTo(firstGate, { instant: true })
+  // the learner answers on the board: Next opens at once
+  const board = s.boardFor(step.gate.component)
+  const model = structuredClone(board.model)
+  model.cards[0].laneId = model.lanes.find((l) => l.id !== 'tray').id
+  assert.equal(await board.opts.onChange(model, { cardId: model.cards[0].id, laneId: model.cards[0].laneId }), true)
+  await wait(5)
+  assert.equal(s.answers.at(-1).id, step.gate.component)
+  assert.equal(next.getAttribute('aria-disabled'), 'false')
+  assert.equal(s.q('[data-learn-gate]').hidden, true)
+  await s.player.next()
+  assert.equal(s.player.index(), firstGate + 1)
+  s.player.destroy()
+})
+
+test('a graded gate (need: passed) holds until the host says passed, and hints after two missed tries', async () => {
+  const s = await stage()
+  await s.player.goTo(passedGate, { instant: true })
+  const id = TOUR.steps[passedGate].gate.component
+  s.player.setGate(id, { answered: true, passed: false, tries: 1 })
+  s.player.next()
+  await wait()
+  assert.equal(s.player.index(), passedGate)
+  assert.equal(s.q('[data-learn-spoken]').textContent, LEARN_WORDS.gatePassed)
+  s.player.setGate(id, { tries: 2 })
+  s.player.next()
+  await wait()
+  assert.match(s.q('[data-learn-spoken]').textContent, /Hint: /)
+  s.player.setGate(id, { passed: true })
+  assert.equal(s.player.canNext(), true)
+  await s.player.next()
+  assert.equal(s.player.index(), passedGate + 1)
+  s.player.destroy()
+})
+
+test('the host\'s isMet (the learner\'s saved answers) has the last word on a gate', async () => {
+  const s = await stage({ learn: { isMet: (step) => step.id === TOUR.steps[firstGate].id } })
+  await s.player.goTo(firstGate, { instant: true })
+  assert.equal(s.player.canNext(), true)
+  assert.equal(s.q('[data-learn-next]').getAttribute('aria-disabled'), 'false')
+  s.player.destroy()
+})
+
+// ---- No wrap-around, no autoplay -----------------------------------------------------------------------------------
+
+test('no wrap-around: Back on the first stop and Next on the last say so and stay; nothing moves on its own', async () => {
+  const s = await stage({ learn: { isMet: () => true } })
+  await s.player.goTo(0, { instant: true })
+  await s.player.back()
+  await wait()
+  assert.equal(s.player.index(), 0)
+  assert.equal(s.q('[data-learn-spoken]').textContent, LEARN_WORDS.first)
+  assert.equal(s.q('[data-learn-back]').getAttribute('aria-disabled'), 'true')
+  const last = TOUR.steps.length - 1
+  await s.player.goTo(last, { instant: true })
+  await s.player.next()
+  await wait()
+  assert.equal(s.player.index(), last, 'Next on the last stop does not go back to the first')
+  assert.equal(s.q('[data-learn-spoken]').textContent, LEARN_WORDS.last)
+  assert.equal(s.q('[data-learn-next]').getAttribute('aria-disabled'), 'true')
+  // no autoplay: left alone, the presenter stays where it is
+  const moves = s.steps.length
+  await wait(400)
+  assert.equal(s.steps.length, moves)
+  assert.equal(s.player.index(), last)
+  // and none is written: no interval and no timer that moves the camera
+  const source = read('imports/ui/components/presentations/learnMode.mjs') + read('imports/ui/components/presentations/livePresenter.mjs')
+  assert.doesNotMatch(source, /setInterval|autoplay\s*[:=]\s*true|\(index \+ 1\) % /)
+  s.player.destroy()
+})
+
+// ---- Explore --------------------------------------------------------------------------------------------------------
+
+test('explore: a pan or zoom pauses the path and shows "Back to step n", which flies back to the stop', async () => {
+  const explored = []
+  const s = await stage({ learn: { isMet: () => true, onExplore: (e) => explored.push(e) } })
+  assert.ok(s.log.some((e) => e[0] === 'enablePanZoom'), 'learn mode turns pan and zoom on')
+  assert.ok(!s.q('.sbp-roll').inert && !s.q('.sbp-roll').hasAttribute('inert'), 'the canvas takes the learner\'s input')
+  await s.player.goTo(exploreStop, { instant: true })
+  const landed = s.lastView()
+  const pill = s.q('[data-learn-resume]')
+  assert.equal(pill.hidden, true)
+  // the explore box holds the view (camera.bounds): the stop's room, grown to what the stop shows
+  const limits = s.slate.camera.bounds()
+  const room = TOUR.steps[exploreStop].explore.box
+  assert.ok(limits && limits.x <= room.x && limits.y <= room.y && limits.x + limits.width >= room.x + room.width, 'the room is inside the bounds')
+  // the learner zooms (the wheel)
+  s.q('.sbp-host').dispatchEvent(new s.win.WheelEvent('wheel', { deltaY: -120, bubbles: true }))
+  s.slate.canvas.viewbox(landed[1] + 40, landed[2] + 30, landed[3] / 2, landed[4] / 2)
+  assert.equal(s.player.paused(), true)
+  assert.equal(pill.hidden, false)
+  assert.equal(pill.textContent, `Back to step ${exploreStop + 1}`)
+  assert.equal(pill.tagName, 'BUTTON')
+  await wait(30)
+  assert.match(s.q('[data-learn-spoken]').textContent, new RegExp(`Exploring\\. Press Escape, or choose Back to step ${exploreStop + 1}`))
+  await wait(500)
+  assert.equal(explored.length, 1, 'the host hears the pause once the gesture settles (to keep the view for resume)')
+  assert.equal(explored[0].index, exploreStop)
+  assert.ok(explored[0].view.width > 0)
+  // the pill flies back to the stop
+  pill.click()
+  await wait(5)
+  assert.equal(s.player.paused(), false)
+  assert.equal(pill.hidden, true)
+  assert.deepEqual(s.lastView(), landed, 'back on the stop\'s own framing')
+  assert.equal(s.player.index(), exploreStop)
+  // a drag on the canvas pauses too; a drag that starts on a movable chip is an answer, not a pan
+  const root = s.q('.sbp-host')
+  const chip = s.host.querySelector('g[data-governed="movable"]')
+  const pe = (type, x, y, target = root, extra = {}) => target.dispatchEvent(new s.win.MouseEvent(type, { clientX: x, clientY: y, bubbles: true, ...extra }))
+  for (const [type, x] of [['pointerdown', 100], ['pointermove', 160], ['pointerup', 160]]) pe(type, x, 100, chip)
+  assert.equal(s.player.paused(), false, 'dragging a chip is not exploring')
+  for (const [type, x] of [['pointerdown', 100], ['pointermove', 160], ['pointerup', 160]]) pe(type, x, 100)
+  assert.equal(s.player.paused(), true)
+  // Escape goes back to the stop; Back while paused does too (it never skips a stop)
+  s.key('Escape')
+  await wait(5)
+  assert.equal(s.player.paused(), false)
+  for (const [type, x] of [['pointerdown', 100], ['pointermove', 160], ['pointerup', 160]]) pe(type, x, 100)
+  await s.player.back()
+  assert.equal(s.player.index(), exploreStop)
+  assert.equal(s.player.paused(), false)
+  // Next from a pause goes on along the path
+  for (const [type, x] of [['pointerdown', 100], ['pointermove', 160], ['pointerup', 160]]) pe(type, x, 100)
+  await s.player.next()
+  assert.equal(s.player.index(), exploreStop + 1)
+  assert.equal(s.slate.camera.bounds(), null, 'a stop without an explore box lets the view go anywhere')
+  s.player.destroy()
+})
+
+test('resume a saved explore view: look(view) cuts there, paused, with the pill offering the stop', async () => {
+  const s = await stage({ learn: { isMet: () => true } })
+  await s.player.goTo(exploreStop, { instant: true })
+  await s.player.look({ x: 13000, y: 500, width: 600, height: 375 })
+  assert.equal(s.player.paused(), true)
+  assert.equal(s.q('[data-learn-resume]').hidden, false)
+  const shown = visibleBox(s.slate.canvas.viewbox(), { w: 1440, h: 900 }, Math.ceil(Math.hypot(1440, 900)) + 4)
+  assert.ok(Math.abs(shown.x + shown.width / 2 - 13300) < 1 && Math.abs(shown.y + shown.height / 2 - 687.5) < 1)
+  s.player.destroy()
+})
+
+// ---- Keyboard, touch, screen reader, reduced motion -------------------------------------------------------------------
+
+test('keyboard: the arrows and Page keys walk the path before the engine sees them; fields, dialogs and chips keep theirs', async () => {
+  const s = await stage({ learn: { isMet: () => true } })
+  await s.player.goTo(2, { instant: true })
+  s.key('ArrowRight')
+  await wait(5)
+  assert.equal(s.player.index(), 3)
+  s.key('PageDown')
+  await wait(5)
+  assert.equal(s.player.index(), 4)
+  s.key('ArrowLeft')
+  await wait(5)
+  assert.equal(s.player.index(), 3)
+  s.key('PageUp')
+  await wait(5)
+  assert.equal(s.player.index(), 2)
+  s.key(' ')
+  await wait(5)
+  assert.equal(s.player.index(), 3)
+  assert.deepEqual(s.engineKeys, [], 'the engine\'s own arrow-key navigation never saw a key the presenter took')
+  // typing in a field (a reflection), a key in a dialog, a modifier: not the presenter's
+  s.key('ArrowRight', s.doc.getElementById('field'))
+  s.key('ArrowRight', s.doc.getElementById('in-dialog'))
+  s.key('ArrowRight', s.doc.body, { metaKey: true })
+  // a chip the learner is moving by keyboard keeps its arrows
+  s.key('ArrowRight', s.host.querySelector('g[data-governed="movable"]'))
+  await wait(5)
+  assert.equal(s.player.index(), 3)
+  assert.equal(s.engineKeys.length, 4)
+  // Space on a button presses the button (never twice)
+  assert.equal(keyAction({ key: ' ', target: s.q('[data-learn-back]') }, {}), null)
+  s.player.destroy()
+  // after closing, no key is taken
+  s.key('ArrowRight')
+  assert.equal(s.engineKeys.at(-1), 'ArrowRight')
+})
+
+test('a touch tap on the canvas: the right third goes on, the left third goes back, a tap on a note does nothing', async () => {
+  const s = await stage({ learn: { isMet: () => true } })
+  await s.player.goTo(3, { instant: true })
+  const root = s.q('.sbp-host')
+  const tap = (x, target = root) => {
+    target.dispatchEvent(new s.win.MouseEvent('pointerdown', { clientX: x, clientY: 400, bubbles: true }))
+    const up = new s.win.MouseEvent('pointerup', { clientX: x, clientY: 400, bubbles: true })
+    Object.defineProperty(up, 'pointerType', { value: 'touch' })
+    target.dispatchEvent(up)
+  }
+  tap(1300)
+  await wait(5)
+  assert.equal(s.player.index(), 4)
+  tap(100)
+  await wait(5)
+  assert.equal(s.player.index(), 3)
+  tap(720)
+  tap(1300, s.host.querySelector('g[data-node-id]'))
+  await wait(5)
+  assert.equal(s.player.index(), 3)
+  s.player.destroy()
+})
+
+test('screen reader: each stop is said with its place and title; a gated stop says its question; controls are labelled buttons', async () => {
+  const s = await stage()
+  await s.player.goTo(1, { instant: true })
+  await wait()
+  const step = TOUR.steps[1]
+  assert.equal(s.q('[data-learn-spoken]').textContent, `Step 2 of ${TOUR.steps.length}: ${step.title}.`)
+  assert.equal(s.q('[data-learn-spoken]').getAttribute('aria-live'), 'polite')
+  await s.player.goTo(firstGate, { instant: true })
+  await wait()
+  assert.equal(s.q('[data-learn-spoken]').textContent, `Step ${firstGate + 1} of ${TOUR.steps.length}: ${TOUR.steps[firstGate].title}. ${LEARN_WORDS.gate}`)
+  const controls = s.q('[data-learn-controls]')
+  assert.equal(controls.getAttribute('role'), 'group')
+  assert.equal(controls.getAttribute('aria-label'), 'Course steps')
+  assert.equal(s.q('[data-learn-back]').textContent, 'Back')
+  assert.match(s.q('[data-learn-next]').getAttribute('aria-label'), /^Next: Answer the question on the slate to continue\.$/)
+  assert.equal(s.q('[data-learn-where]').getAttribute('aria-hidden'), 'true', 'the counter is said in the stop\'s words, not twice')
+  // the canvas behind is not said note by note: only the current board is in the tab order
+  assert.ok([...s.host.querySelectorAll('g[data-node-id][tabindex="0"]')].every((g) => g.getAttribute('data-node-id').startsWith(SLATE.boards.find((b) => b.id === TOUR.steps[firstGate].gate.component).scope + ':')))
+  s.player.destroy()
+})
+
+test('reduced motion: every move is a cut, a held gate says why without a pulse, the pill comes in without motion', async () => {
+  const s = await stage({ reduced: true })
+  assert.equal(s.player.reduced, true)
+  assert.match(s.q('.sbp-host').className, /sbp-reduced/)
+  await s.player.goTo(firstGate - 1, { instant: true })
+  const before = s.log.filter((e) => e[0] === 'viewbox').length
+  await s.player.next()
+  assert.equal(s.log.filter((e) => e[0] === 'viewbox').length, before + 1, 'one cut, no flight frames')
+  s.player.next()
+  await wait()
+  assert.equal(s.q('[data-learn-spoken]').textContent, LEARN_WORDS.gate)
+  assert.ok(!s.log.some((e) => e[0] === 'effect'), 'nothing pulses under reduced motion')
+  assert.equal([...s.boards.values()].reduce((n, b) => n + b.pulses, 0), 0)
+  const css = s.doc.getElementById('sbp-css').textContent
+  assert.match(css, /\.sbp-reduced \.sbp-learn-resume\{animation:none\}/)
+  assert.match(css, /\.sbp-reduced \.sbp-learn-controls button\{transition:none\}/)
+  s.player.destroy()
+})
+
+test('the course bar\'s height keeps each stop below it, and learn mode flies level (a learner pans a level slate)', async () => {
+  const s = await stage({ learn: { isMet: () => true } })
+  await s.player.goTo(1, { instant: true })
+  const plain = s.slate.camera.current()
+  s.player.setTop(140)
+  const under = s.slate.camera.current()
+  assert.ok(under.dy > plain.dy, 'framed lower, under the bar')
+  assert.equal(under.roll, 0)
+  s.player.destroy()
+})
+
+// ---- the pure part ----------------------------------------------------------------------------------------------------
+
+test('learnMode: moves, gates, words, keys and boxes', () => {
+  assert.deepEqual(nextMove({ index: 0, count: 3, open: true }), { kind: 'go', to: 1 })
+  assert.deepEqual(nextMove({ index: 2, count: 3, open: true }), { kind: 'blocked', why: 'last' })
+  assert.deepEqual(nextMove({ index: 1, count: 3, open: false }), { kind: 'blocked', why: 'gate' })
+  assert.deepEqual(backMove({ index: 0, paused: false }), { kind: 'blocked', why: 'first' })
+  assert.deepEqual(backMove({ index: 2, paused: false }), { kind: 'go', to: 1 })
+  assert.deepEqual(backMove({ index: 2, paused: true }), { kind: 'resume' })
+  const gated = { title: 'Poll', gate: { component: 'q__board', need: 'answered', callout: 'q__callout' } }
+  assert.deepEqual(stopBoards(gated), ['q__board'])
+  assert.deepEqual(stopBoards({ boards: ['a', 'a', 'b'] }), ['a', 'b'])
+  assert.equal(gateOpen(gated, 0), false)
+  assert.equal(gateOpen(gated, 0, { state: new Map([['q__board', { answered: true }]]) }), true)
+  assert.equal(gateOpen({ gate: { component: 'x', need: 'passed' } }, 0, { state: new Map([['x', { answered: true }]]) }), false)
+  assert.equal(gateOpen({ title: 'no gate' }, 0), true)
+  assert.equal(gateWords(gated), LEARN_WORDS.gate)
+  assert.equal(stopWords(gated, 4, 10, { open: false }), 'Step 5 of 10: Poll. Answer the question on the slate to continue.')
+  assert.equal(stopWords({ title: 'Map' }, 0, 2, { paused: true }), 'Step 1 of 2: Map. Exploring. Press Escape, or choose Back to step 1, to return.')
+  assert.equal(keyAction({ key: 'Escape', target: {} }, { paused: false }), null)
+  assert.equal(keyAction({ key: 'Escape', target: {} }, { paused: true }), 'resume')
+  assert.equal(keyAction({ key: 'ArrowDown', target: {} }), null)
+  assert.equal(tapSide(900, 1000), 'next')
+  assert.equal(tapSide(100, 1000), 'back')
+  assert.equal(tapSide(500, 1000), null)
+  assert.deepEqual(visibleBox({ x: 0, y: 0, width: 200, height: 200 }, { w: 100, h: 50 }, 200), { x: 50, y: 75, width: 100, height: 50 })
+  assert.deepEqual(exploreLimits({ x: 0, y: 0, width: 10, height: 10 }, { x: -5, y: 2, width: 4, height: 4 }), { x: -5, y: 0, width: 15, height: 10 })
+  assert.equal(exploreLimits(null, { x: 0, y: 0, width: 1, height: 1 }), null)
+  // US spelling, "agent" never "AI", in every word the learner sees
+  for (const value of Object.values(LEARN_WORDS)) {
+    const text = typeof value === 'function' ? value(3, 9) : value
+    assert.doesNotMatch(text, /\bAI\b|colour|behaviour|centre/)
+  }
+})
+
+test('no new engine call: learn mode uses the camera, the slate\'s effect and the board\'s own API only (dual-engine rule)', () => {
+  const source = read('imports/ui/components/presentations/livePresenter.mjs') + read('imports/ui/components/presentations/learnMode.mjs')
+  assert.doesNotMatch(source, /slateEngine\.call/)
+})

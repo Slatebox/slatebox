@@ -7,10 +7,17 @@
 // the slate's own notes. Nothing here reaches the slate, its room or its undo. Reduced motion cuts
 // between framings with a short crossfade instead. Beside the canvas it shows only player chrome:
 // the credit a searched picture's licence asks for, and words for a screen reader.
+//
+// Learn mode (mode: 'learn', a course slate: a course IS a slate) plays the same slate the same way, and adds what a
+// learner needs (learnMode.mjs): Next and Back of its own (buttons, keys, a tap zone), no wrap-around and no autoplay;
+// the smart component boards of the current stop take the learner's answers (every other board is view-only); a gate
+// holds Next until its question is answered and says why; any pan or zoom of the learner's own pauses the path and
+// offers "Back to step n", kept inside the stop's explore box (camera.bounds). Present mode (the default) is unchanged.
 import { STYLES, cleanStyleRef } from './presentationStyles.mjs'
 import { loadSlateFaces } from './slateFaces.mjs'
 import { stepTarget } from './presentationCamera.mjs'
 import { litWithGround, slateNoteBoxes } from './presentationDim.mjs'
+import { LEARN_WORDS, backMove, exploreLimits, gateOpen, gateWords, isDrag, keyAction, nextMove, stopBoards, stopWords, tapSide, visibleBox } from './learnMode.mjs'
 
 const LOCKED = { allowDrag: false, allowMenu: false, allowContext: false, allowResize: false, showMenu: false }
 const CALM_MOTION = { arc: 'prezi', pace: 1, reveal: 'fade', rollMax: 0 }
@@ -81,6 +88,22 @@ const CSS = `
 .sbp-credit{position:absolute;right:clamp(12px,2vw,24px);bottom:calc(var(--sbp-inset,0px) + 8px);max-width:60vw;font:400 11px/1.3 system-ui,sans-serif;color:var(--sbp-ink,#fff);opacity:.62;pointer-events:none;z-index:3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .sbp-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap}
 .sbp-reduced .sbp-canvas g[data-node-id],.sbp-reduced .sbp-canvas [data-source-node-id]{transition:none}
+.sbp-learn{touch-action:none}
+.sbp-learn .sbp-canvas svg{pointer-events:auto}
+.sbp-learn-controls{position:absolute;right:clamp(12px,2vw,28px);bottom:clamp(12px,2.4vh,24px);z-index:4;display:flex;align-items:center;gap:10px;font:600 15px/1 system-ui,sans-serif}
+.sbp-learn-controls button,.sbp-learn-resume{appearance:none;border:0;border-radius:999px;min-height:44px;min-width:44px;padding:0 20px;font:inherit;cursor:pointer;color:var(--sbp-learn-ink,#fff);background:var(--sbp-learn-chip,rgba(0,0,0,.55));box-shadow:0 1px 2px rgba(0,0,0,.25);transition:background .2s,opacity .2s}
+.sbp-learn-controls button:hover{background:var(--sbp-learn-chip-hover,rgba(0,0,0,.72))}
+.sbp-learn-controls button[data-learn-next]{color:var(--sbp-learn-on-accent,#10231c);background:var(--sbp-learn-accent,#f2c14e)}
+.sbp-learn-controls button[aria-disabled="true"]{color:var(--sbp-learn-ink,#fff);background:var(--sbp-learn-chip,rgba(0,0,0,.55));box-shadow:inset 0 0 0 2px var(--sbp-learn-accent,#f2c14e);cursor:not-allowed}
+.sbp-learn-controls button[data-learn-back][aria-disabled="true"]{box-shadow:none;opacity:.6}
+.sbp-learn-controls button:focus-visible,.sbp-learn-resume:focus-visible{outline:3px solid var(--sbp-learn-accent,#f2c14e);outline-offset:3px}
+.sbp-learn-where{font:500 12px/1 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.12em;color:var(--sbp-learn-ink,#fff);background:var(--sbp-learn-chip,rgba(0,0,0,.55));border-radius:999px;padding:9px 12px}
+.sbp-learn-gate{position:absolute;right:clamp(12px,2vw,28px);bottom:calc(clamp(12px,2.4vh,24px) + 58px);z-index:4;max-width:min(360px,80vw);padding:10px 14px;border-radius:12px;font:500 14px/1.35 system-ui,sans-serif;color:var(--sbp-learn-ink,#fff);background:var(--sbp-learn-chip,rgba(0,0,0,.62))}
+.sbp-learn-gate[hidden],.sbp-learn-resume[hidden]{display:none}
+.sbp-learn-resume{position:absolute;left:50%;bottom:clamp(12px,2.4vh,24px);transform:translateX(-50%);z-index:4;color:var(--sbp-learn-on-accent,#10231c);background:var(--sbp-learn-accent,#f2c14e);font:600 15px/1 system-ui,sans-serif;box-shadow:0 4px 18px rgba(0,0,0,.35);animation:sbp-pill-in .28s ease-out}
+.sbp-reduced .sbp-learn-resume{animation:none}
+.sbp-reduced .sbp-learn-controls button{transition:none}
+@keyframes sbp-pill-in{from{opacity:0;transform:translate(-50%,8px)}to{opacity:1;transform:translate(-50%,0)}}
 `
 
 function ensureStyles(doc) {
@@ -105,11 +128,22 @@ const easeOut = (t) => 1 - Math.pow(1 - t, 3)
  * presenter uses the app's engine build. `deck` is a version 5 deck (presentationBake). →
  * controller { goTo(index, { instant }), index(), resize(), setInset(px), destroy(), slate }.
  * `onStep({ index, step, flying })` reports moves.
+ *
+ * `mode: 'learn'` plays a course slate for a learner (see the top of this file and learnMode.mjs). `learn` then holds:
+ *   boards     the slate's smart components (the compiler's slate.boards: { id, scope, origin, model, style, kind })
+ *   attach     the engine's attachWorkshop (slateboxjs/workshops/model), and `kitFor(kind)` for a kit board
+ *   onAnswer(componentId, next, change)  a learner's move or words on the current stop's board → true to keep it
+ *   isMet(step, index, state)            whether a gate is met (the learner's saved answers); default: answered here
+ *   onExplore({ index, step, view })     the learner paused the path to explore; `view` is the box on screen
+ *   paletteOf(step)                      the stop's era palette ({ bg, bg2, ink, accent }): the controls wear it
+ * and the controller adds next(), back(), resume(), paused(), canNext(), board(id), setGate(id, state), refresh(),
+ * setTop(px) (the course bar's height) and look(view) (resume a saved explore view).
  */
-export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced = null, onStep = null, name = '' }) {
+export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced = null, onStep = null, name = '', mode = 'present', learn: learnOptions = null }) {
   const doc = host.ownerDocument
   ensureStyles(doc)
-  const { motion } = motionOf(deck)
+  const learning = mode === 'learn'
+  const { motion } = learning ? { motion: CALM_MOTION } : motionOf(deck)
   const prefersReduced = reduced ?? Boolean(doc.defaultView?.matchMedia?.('(prefers-reduced-motion: reduce)').matches)
   const calm = prefersReduced || motion.arc === 'cut'
   const size = () => ({ w: Math.max(1, host.clientWidth), h: Math.max(1, host.clientHeight) })
@@ -121,15 +155,18 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
   presented.options = { ...(presented.options || {}), containerStyle: { ...(presented.options?.containerStyle || {}), backgroundColor: surface } }
 
   const root = doc.createElement('div')
-  root.className = `sbp-host${calm ? ' sbp-reduced' : ''}`
+  root.className = `sbp-host${calm ? ' sbp-reduced' : ''}${learning ? ' sbp-learn' : ''}`
   root.style.background = surface
   root.style.setProperty('--sbp-ink', darkBackground(surface) ? '#ffffff' : '#1b1b1b')
   const roll = doc.createElement('div')
   roll.className = 'sbp-roll'
   // The presented canvas is looked at, never used: nothing in it takes focus (a focused note
-  // would scroll the page under the camera), and the keys stay with the presenter.
-  roll.inert = true
-  roll.setAttribute('inert', '')
+  // would scroll the page under the camera), and the keys stay with the presenter. A learner uses it: the current
+  // stop's board takes their answers, and they may pan and zoom to explore (learn mode keeps the rest out of reach).
+  if (!learning) {
+    roll.inert = true
+    roll.setAttribute('inert', '')
+  }
   const canvas = doc.createElement('div')
   canvas.className = 'sbp-canvas'
   canvas.id = `sbp-canvas-${Math.random().toString(36).slice(2, 10)}`
@@ -171,7 +208,7 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
   // the player wraps each note's words exactly as the canvas does.
   await loadSlateFaces(presented, { doc })
   await slate.loadJSON(presented, false, true)
-  try { slate.disablePanZoom?.() } catch { /* already off */ }
+  try { if (learning) slate.enablePanZoom?.(); else slate.disablePanZoom?.() } catch { /* already off */ }
   // The faces the notes are drawn in, as the canvas loads them (the slate's own fonts).
   try { await slate.loadAllFonts?.() } catch { /* fonts are a nicety */ }
   try { await doc.fonts?.ready } catch { /* ignore */ }
@@ -188,6 +225,8 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
   let flight = null
   // What the host's own controls cover along the bottom: the camera keeps above it.
   let inset = 0
+  // Learn mode: the course bar's height along the top (the camera keeps below it).
+  let top = 0
 
   // What the camera frames on a step: the same target the exports' slides are taken from
   // (presentationCamera.mjs), so a downloaded deck shows where the camera comes to rest here.
@@ -253,7 +292,8 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
     const from = current
     current = index
     const step = deck.steps[index]
-    const target = targetFor(index)
+    if (learner) learner.leaving(index)
+    const target = learner ? learner.targetFor(index) : targetFor(index)
     const pace = motion.pace || 1
     onStep?.({ index, step, flying: true })
     showCredit(index)
@@ -261,7 +301,10 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
       paint(index)
       if (!instant && calm && from >= 0) root.animate?.([{ opacity: 0.15 }, { opacity: 1 }], { duration: 260, easing: 'ease-out' })
       await camera.flyTo(target, { arc: 'cut', reduced: calm })
-      speak(index)
+      if (learner) {
+        if (current !== index) return
+        learner.landed(index)
+      } else speak(index)
       onStep?.({ index, step, flying: false })
       return
     }
@@ -287,18 +330,20 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
     }
     if (current !== index) return
     reveal(index, own)
-    speak(index)
+    if (learner) learner.landed(index)
+    else speak(index)
     onStep?.({ index, step, flying: false })
   }
 
   function resize() {
     layoutHost()
     camera.configure({ hostSide: side })
-    if (current >= 0) camera.flyTo(targetFor(current), { arc: 'cut' })
+    if (current >= 0 && !learner?.paused()) camera.flyTo(learner ? learner.targetFor(current) : targetFor(current), { arc: 'cut' })
   }
 
   function destroy() {
     flight?.abort()
+    learner?.destroy()
     try { camera.stop() } catch { /* gone */ }
     try { facade.destroy?.() ?? slate.destroy?.() } catch { /* gone */ }
     root.remove()
@@ -309,8 +354,336 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
     if (next === inset) return
     inset = next
     root.style.setProperty('--sbp-inset', `${inset}px`)
-    if (current >= 0) camera.flyTo(targetFor(current), { arc: 'cut' })
+    if (current >= 0 && !learner?.paused()) camera.flyTo(learner ? learner.targetFor(current) : targetFor(current), { arc: 'cut' })
   }
 
-  return { goTo, index: () => current, resize, setInset, destroy, slate, reduced: calm }
+  // Learn mode: the learner's controls, the boards that take answers, gates and exploring (none of it in present mode).
+  const learner = learning ? await mountLearner({
+    doc, root, canvas, slate, camera, deck, calm, size, options: learnOptions || {}, goTo: (i, o) => goTo(i, o), current: () => current,
+    side: () => side, insets: () => ({ top, inset }), base: (index) => targetFor(index), onTop: (px) => {
+      const next = Math.max(0, Math.round(Number(px) || 0))
+      if (next === top) return
+      top = next
+      if (current >= 0 && !learner.paused()) camera.flyTo(learner.targetFor(current), { arc: 'cut' })
+    },
+  }) : null
+
+  const controller = { goTo, index: () => current, resize, setInset, destroy, slate, reduced: calm }
+  return learner ? { ...controller, ...learner.api, mode: 'learn' } : controller
+}
+
+/**
+ * Learn mode's part of the presenter: the learner's controls (Back, Next, where they are, the gate's words, the "Back to
+ * step n" pill), the smart component boards (only the current stop's take answers), gates, exploring and its keys.
+ * Everything it adds to the page is player chrome beside the canvas; nothing it does reaches the slate or its room.
+ */
+async function mountLearner({ doc, root, canvas, slate, camera, deck, calm, size, options, goTo, current, side, insets, base, onTop }) {
+  const steps = deck.steps
+  const count = steps.length
+  const win = doc.defaultView || null
+  const { boards: specs = [], attach = null, kitFor = null, onAnswer = null, isMet = null, onExplore = null, paletteOf = null } = options
+  // What the presenter knows of each component: answered, passed, tries (the host's setGate and the learner's moves).
+  const state = new Map()
+  let paused = false
+  let flying = false
+  let gesture = null
+  let exploreTimer = null
+
+  // The learner's controls: player chrome over the canvas's corner, never on the slate.
+  const make = (tag, attrs = {}, text = '') => {
+    const el = doc.createElement(tag)
+    for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v)
+    if (text) el.textContent = text
+    return el
+  }
+  const gateId = `${canvas.id}-gate`
+  const controls = make('div', { class: 'sbp-learn-controls', role: 'group', 'aria-label': LEARN_WORDS.controls, 'data-learn-controls': '' })
+  const backButton = make('button', { type: 'button', 'data-learn-back': '' }, LEARN_WORDS.back)
+  const where = make('span', { class: 'sbp-learn-where', 'data-learn-where': '', 'aria-hidden': 'true' })
+  const nextButton = make('button', { type: 'button', 'data-learn-next': '', 'aria-describedby': gateId }, LEARN_WORDS.next)
+  controls.append(backButton, where, nextButton)
+  const gateNote = make('div', { class: 'sbp-learn-gate', id: gateId, 'data-learn-gate': '' })
+  gateNote.hidden = true
+  const pill = make('button', { type: 'button', class: 'sbp-learn-resume', 'data-learn-resume': '' })
+  pill.hidden = true
+  // What the learner hears: the stop as it settles, and why Next is held (said again on each press).
+  const said = make('div', { class: 'sbp-sr', 'aria-live': 'polite', 'aria-atomic': 'true', 'data-learn-spoken': '' })
+  root.append(controls, gateNote, pill, said)
+  // The controls wear the stop's era (paletteOf(step): { bg, bg2, ink, accent }): Next and the pill in its accent with
+  // the era's ground for their words, Back and the gate's words on its second ground, so they read on any era's slate.
+  let worn = ''
+  const wear = (index) => {
+    const p = typeof paletteOf === 'function' ? paletteOf(steps[index]) : null
+    if (!p?.accent || !p?.bg) return
+    const key = `${p.accent}|${p.bg}|${p.bg2}|${p.ink}`
+    if (key === worn) return
+    worn = key
+    root.style.setProperty('--sbp-learn-accent', p.accent)
+    root.style.setProperty('--sbp-learn-on-accent', p.bg)
+    root.style.setProperty('--sbp-learn-ink', p.ink || '#ffffff')
+    root.style.setProperty('--sbp-learn-chip', `color-mix(in srgb, ${p.bg2 || p.bg} 88%, transparent)`)
+    root.style.setProperty('--sbp-learn-chip-hover', p.bg2 || p.bg)
+    if (p.ink) root.style.setProperty('--sbp-ink', p.ink)
+  }
+  let sayTimer = null
+  const say = (words) => {
+    said.textContent = ''
+    if (sayTimer) clearTimeout(sayTimer)
+    // cleared first, then set: the same words said twice in a row are announced twice
+    sayTimer = setTimeout(() => { sayTimer = null; said.textContent = words }, 30)
+  }
+
+  // The smart components: real boards on the slate in answering mode, view-only until their stop is the current one.
+  const boards = new Map()
+  const scopes = new Map()
+  if (typeof attach === 'function') {
+    for (const spec of specs) {
+      if (!spec?.id || !spec.model) continue
+      const id = String(spec.id)
+      try {
+        const board = attach(slate, spec.model, {
+          readOnly: true, answering: true, controls: 'off', chrome: true,
+          ...(spec.scope && { scope: spec.scope }), ...(spec.origin && { origin: spec.origin }), ...(spec.style && { style: spec.style }),
+          ...(typeof kitFor === 'function' && spec.kind && kitFor(spec.kind) && { kit: kitFor(spec.kind) }),
+          onChange: (model, change) => answer(id, model, change),
+        })
+        boards.set(id, board)
+        if (spec.scope) scopes.set(id, `${spec.scope}:`)
+      } catch (error) {
+        console.warn(`The course's board ${id} could not be drawn.`, error)
+      }
+    }
+    await Promise.all([...boards.values()].map((board) => board.whenDrawn?.()).filter(Boolean))
+  }
+  let active = new Set()
+
+  // A learner's move or words on a board: only the current stop's board takes them (the rest are view-only anyway).
+  async function answer(id, model, change) {
+    if (!active.has(id)) return false
+    let kept = true
+    if (typeof onAnswer === 'function') {
+      try { kept = (await onAnswer(id, model, change)) === true } catch { kept = false }
+    }
+    if (kept) {
+      const had = state.get(id) || {}
+      const tray = model?.quiz?.tray ?? 'tray'
+      const placed = Array.isArray(model?.cards) && model.cards.some((card) => card.laneId && card.laneId !== tray)
+      if (placed || change?.write !== undefined) state.set(id, { ...had, answered: true })
+    }
+    setTimeout(refresh, 0)
+    return kept
+  }
+
+  const open = (index) => gateOpen(steps[index], index, { isMet, state })
+  const boardOf = (nodeId) => {
+    for (const [id, prefix] of scopes) if (nodeId.startsWith(prefix)) return id
+    return null
+  }
+  // Only the current stop's boards are in the keyboard's reach: every other note and board leaves the tab order.
+  function tabOrder() {
+    for (const el of canvas.querySelectorAll('g[data-node-id]')) {
+      const owner = boardOf(String(el.getAttribute('data-node-id') || ''))
+      if (owner && active.has(owner)) continue
+      if (el.getAttribute('tabindex') !== '-1') el.setAttribute('tabindex', '-1')
+    }
+  }
+  function activate(index) {
+    active = new Set(stopBoards(steps[index]))
+    for (const [id, board] of boards) {
+      try { board.setReadOnly(!active.has(id)) } catch { /* a board gone */ }
+    }
+    tabOrder()
+  }
+
+  function refresh() {
+    const index = current()
+    if (index < 0) return
+    const step = steps[index]
+    const met = open(index)
+    const last = index >= count - 1
+    nextButton.setAttribute('aria-disabled', String(!met || last))
+    nextButton.textContent = step?.gate && !met ? 'Answer to continue' : LEARN_WORDS.next
+    nextButton.setAttribute('aria-label', step?.gate && !met ? `${LEARN_WORDS.next}: ${gateWords(step, state)}` : LEARN_WORDS.next)
+    backButton.setAttribute('aria-disabled', String(index <= 0 && !paused))
+    where.textContent = `${index + 1} / ${count}`
+    if (met || !gateNote.dataset.shown) gateNote.hidden = true
+    pill.hidden = !paused
+    pill.textContent = LEARN_WORDS.resume(index + 1)
+    tabOrder()
+  }
+
+  // Next held by a gate: say why, show the words by the button, and point at the question (a pulse on its callout;
+  // nothing moves under reduced motion).
+  function blocked(index) {
+    const step = steps[index]
+    const words = gateWords(step, state)
+    gateNote.textContent = words
+    gateNote.dataset.shown = '1'
+    gateNote.hidden = false
+    say(words)
+    if (calm) return
+    const callout = step?.gate?.callout
+    const drew = callout ? slate.effect?.(callout, 'pulse') : false
+    if (!drew) boards.get(String(step?.gate?.component))?.pulse?.()
+  }
+
+  function next() {
+    const index = current()
+    const move = nextMove({ index, count, open: open(index) })
+    if (move.kind === 'go') return goTo(move.to)
+    if (move.why === 'gate') blocked(index)
+    else say(LEARN_WORDS.last)
+    return undefined
+  }
+  function back() {
+    const index = current()
+    const move = backMove({ index, paused })
+    if (move.kind === 'resume') return resume()
+    if (move.kind === 'go') return goTo(move.to)
+    say(LEARN_WORDS.first)
+    return undefined
+  }
+  function resume() {
+    const index = current()
+    if (index < 0) return undefined
+    return goTo(index)
+  }
+
+  // Explore: a pan or zoom of the learner's own (the wheel, a drag on the canvas, a pinch) pauses the path.
+  function pause() {
+    if (flying || paused || current() < 0) return
+    paused = true
+    refresh()
+    say(LEARN_WORDS.paused(current() + 1))
+  }
+  const shownNow = () => visibleBox(slate.canvas?.viewbox?.(), size(), side())
+  function explored() {
+    if (exploreTimer) clearTimeout(exploreTimer)
+    exploreTimer = setTimeout(() => {
+      exploreTimer = null
+      if (!paused) return
+      const index = current()
+      try { onExplore?.({ index, step: steps[index], view: shownNow() }) } catch { /* the host's */ }
+    }, 450)
+  }
+  const onWheel = () => { if (flying) return; pause(); explored() }
+  const pointers = new Map()
+  const onDown = (event) => {
+    pointers.set(event.pointerId, { x: event.clientX, y: event.clientY })
+    gesture = { x: event.clientX, y: event.clientY, chip: Boolean(event.target?.closest?.('[data-governed="movable"]')), panned: false }
+  }
+  const onMove = (event) => {
+    if (!pointers.has(event.pointerId)) return
+    pointers.set(event.pointerId, { x: event.clientX, y: event.clientY })
+    if (!gesture || gesture.chip || flying) return
+    if (pointers.size > 1 || isDrag(gesture, { x: event.clientX, y: event.clientY })) {
+      gesture.panned = true
+      pause()
+      explored()
+    }
+  }
+  const onUp = (event) => {
+    pointers.delete(event.pointerId)
+    const was = gesture
+    gesture = pointers.size ? gesture : null
+    // A tap (not a pan) on the canvas itself, by touch: the right third goes on, the left third goes back.
+    if (!was || was.panned || was.chip || event.pointerType !== 'touch') return
+    if (isDrag(was, { x: event.clientX, y: event.clientY })) return
+    if (event.target?.closest?.('g[data-node-id],[data-learn-controls],[data-learn-resume],a,button')) return
+    const box = root.getBoundingClientRect?.()
+    const zone = tapSide(event.clientX - (box?.left || 0), box?.width || size().w)
+    if (zone === 'next') next()
+    else if (zone === 'back') back()
+  }
+  const onKey = (event) => {
+    const action = keyAction(event, { canvas, paused })
+    if (!action) return
+    // Taken before the engine's own arrow-key note navigation sees it.
+    event.preventDefault()
+    event.stopImmediatePropagation?.()
+    if (action === 'next') next()
+    else if (action === 'back') back()
+    else if (action === 'resume') resume()
+  }
+  const press = (fn) => (event) => { event.preventDefault?.(); fn() }
+  backButton.addEventListener('click', press(back))
+  nextButton.addEventListener('click', press(next))
+  pill.addEventListener('click', press(resume))
+  root.addEventListener('wheel', onWheel, { passive: true, capture: true })
+  root.addEventListener('pointerdown', onDown, true)
+  root.addEventListener('pointermove', onMove, true)
+  root.addEventListener('pointerup', onUp, true)
+  root.addEventListener('pointercancel', onUp, true)
+  win?.addEventListener?.('keydown', onKey, true)
+
+  /** The camera's target at a stop: the presenter's own, level (a learner pans a level slate), below the course bar. */
+  function targetFor(index) {
+    const target = base(index)
+    const { top } = insets()
+    return { ...target, roll: 0, top: Math.max(target.top ?? 0, top ? top + 12 : 0) }
+  }
+
+  return {
+    paused: () => paused,
+    targetFor,
+    /** A move starts: the path is no longer paused and exploring's box is let go (the flight is the presenter's). */
+    leaving(index) {
+      flying = true
+      paused = false
+      if (exploreTimer) { clearTimeout(exploreTimer); exploreTimer = null }
+      try { camera.bounds?.(null) } catch { /* an older engine */ }
+      gateNote.hidden = true
+      delete gateNote.dataset.shown
+      pill.hidden = true
+      active = new Set()
+      for (const board of boards.values()) { try { board.setReadOnly(true) } catch { /* gone */ } }
+      where.textContent = `${index + 1} / ${count}`
+      wear(index)
+    },
+    /** The camera came to rest on a stop: its boards take answers, its explore box holds the view, and it is said. */
+    landed(index) {
+      flying = false
+      activate(index)
+      const box = steps[index]?.explore?.box
+      try { camera.bounds?.(exploreLimits(box, shownNow())) } catch { /* an older engine */ }
+      refresh()
+      say(stopWords(steps[index], index, count, { open: open(index) }))
+    },
+    destroy() {
+      if (exploreTimer) clearTimeout(exploreTimer)
+      if (sayTimer) clearTimeout(sayTimer)
+      win?.removeEventListener?.('keydown', onKey, true)
+      root.removeEventListener('wheel', onWheel, { capture: true })
+      root.removeEventListener('pointerdown', onDown, true)
+      root.removeEventListener('pointermove', onMove, true)
+      root.removeEventListener('pointerup', onUp, true)
+      root.removeEventListener('pointercancel', onUp, true)
+      try { camera.bounds?.(null) } catch { /* gone */ }
+      for (const board of boards.values()) { try { board.destroy() } catch { /* gone */ } }
+      boards.clear()
+    },
+    api: {
+      next,
+      back,
+      resume,
+      paused: () => paused,
+      canNext: () => current() >= 0 && current() < count - 1 && open(current()),
+      /** A board on the slate (the host draws the learner's own view of it: board(id).update(view)). */
+      board: (id) => boards.get(String(id)) || null,
+      /** What the host knows of a component (from the server: answered, passed, tries): Next follows it at once. */
+      setGate(id, known = {}) {
+        state.set(String(id), { ...(state.get(String(id)) || {}), ...known })
+        refresh()
+      },
+      refresh,
+      setTop: onTop,
+      /** Resume a saved explore view (A7): show `view` (world box on screen) at the current stop, paused. */
+      async look(view) {
+        if (!view || !(view.width > 0) || !(view.height > 0) || current() < 0) return
+        await camera.flyTo({ bbox: view, fill: 1 }, { arc: 'cut', reduced: true })
+        paused = true
+        refresh()
+      },
+    },
+  }
 }

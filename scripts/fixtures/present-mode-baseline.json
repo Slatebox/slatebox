@@ -1,0 +1,392 @@
+{
+ "motion": {
+  "controller": [
+   "destroy",
+   "goTo",
+   "index",
+   "reduced",
+   "resize",
+   "setInset",
+   "slate"
+  ],
+  "index": 3,
+  "reduced": false,
+  "className": "sbp-host",
+  "rollInert": true,
+  "chrome": [
+   "sbp-roll",
+   "sbp-sr",
+   "sbp-credit"
+  ],
+  "stageMarkup": [
+   "<div class=\"sbp-sr\" aria-live=\"polite\" aria-atomic=\"true\" data-presentation-spoken=\"\"></div>",
+   "<div class=\"sbp-credit\" data-presentation-credit=\"\"></div>"
+  ],
+  "windowListeners": [],
+  "log": [
+   [
+    "loadJSON"
+   ],
+   [
+    "disablePanZoom"
+   ],
+   [
+    "viewbox",
+    -37.516,
+    -87.032,
+    275.032,
+    275.032
+   ],
+   [
+    "viewbox",
+    -41.023,
+    -339.326,
+    1082.444,
+    1082.444
+   ],
+   [
+    "viewbox",
+    -814.078,
+    -1294.078,
+    3368.156,
+    3368.156
+   ],
+   [
+    "viewbox",
+    2560.606,
+    -544.174,
+    118.767,
+    118.767
+   ],
+   [
+    "viewbox",
+    -1106.845,
+    734.94,
+    1013.69,
+    1013.69
+   ],
+   [
+    "viewbox",
+    -37.516,
+    -87.032,
+    275.032,
+    275.032
+   ],
+   [
+    "viewbox",
+    -47.779,
+    -88.927,
+    295.557,
+    295.557
+   ],
+   [
+    "viewbox",
+    -47.779,
+    -88.927,
+    295.557,
+    295.557
+   ],
+   [
+    "viewbox",
+    2551.895,
+    -548.831,
+    135.784,
+    135.784
+   ],
+   [
+    "facade.destroy"
+   ]
+  ],
+  "steps": [
+   [
+    0,
+    true
+   ],
+   [
+    0,
+    false
+   ],
+   [
+    1,
+    true
+   ],
+   [
+    1,
+    false
+   ],
+   [
+    2,
+    true
+   ],
+   [
+    2,
+    false
+   ],
+   [
+    3,
+    true
+   ],
+   [
+    3,
+    false
+   ],
+   [
+    4,
+    true
+   ],
+   [
+    4,
+    false
+   ],
+   [
+    0,
+    true
+   ],
+   [
+    0,
+    false
+   ],
+   [
+    3,
+    true
+   ],
+   [
+    3,
+    false
+   ]
+  ],
+  "said": [
+   [
+    0,
+    "Step 1 of 5. On screen: Why now.",
+    "Pictures: A. Painter"
+   ],
+   [
+    1,
+    "Step 2 of 5. On screen: The plan; c.",
+    ""
+   ],
+   [
+    2,
+    "Step 3 of 5.",
+    ""
+   ],
+   [
+    3,
+    "Step 4 of 5. On screen: e.",
+    ""
+   ],
+   [
+    4,
+    "Step 5 of 5. On screen: d.",
+    ""
+   ],
+   [
+    0,
+    "Step 1 of 5. On screen: Why now.",
+    "Pictures: A. Painter"
+   ],
+   [
+    3,
+    "Step 4 of 5. On screen: e.",
+    ""
+   ]
+  ],
+  "afterDestroy": 0
+ },
+ "reduced": {
+  "controller": [
+   "destroy",
+   "goTo",
+   "index",
+   "reduced",
+   "resize",
+   "setInset",
+   "slate"
+  ],
+  "index": 3,
+  "reduced": true,
+  "className": "sbp-host sbp-reduced",
+  "rollInert": true,
+  "chrome": [
+   "sbp-roll",
+   "sbp-sr",
+   "sbp-credit"
+  ],
+  "stageMarkup": [
+   "<div class=\"sbp-sr\" aria-live=\"polite\" aria-atomic=\"true\" data-presentation-spoken=\"\"></div>",
+   "<div class=\"sbp-credit\" data-presentation-credit=\"\"></div>"
+  ],
+  "windowListeners": [],
+  "log": [
+   [
+    "loadJSON"
+   ],
+   [
+    "disablePanZoom"
+   ],
+   [
+    "viewbox",
+    -37.516,
+    -87.032,
+    275.032,
+    275.032
+   ],
+   [
+    "viewbox",
+    -17.032,
+    -315.21,
+    1034.064,
+    1034.064
+   ],
+   [
+    "viewbox",
+    -814.078,
+    -1294.078,
+    3368.156,
+    3368.156
+   ],
+   [
+    "viewbox",
+    2564.419,
+    -540.385,
+    111.162,
+    111.162
+   ],
+   [
+    "viewbox",
+    -1106.845,
+    734.94,
+    1013.69,
+    1013.69
+   ],
+   [
+    "viewbox",
+    -37.516,
+    -87.032,
+    275.032,
+    275.032
+   ],
+   [
+    "viewbox",
+    -47.779,
+    -88.927,
+    295.557,
+    295.557
+   ],
+   [
+    "viewbox",
+    -47.779,
+    -88.927,
+    295.557,
+    295.557
+   ],
+   [
+    "viewbox",
+    2556.455,
+    -544.739,
+    127.09,
+    127.09
+   ],
+   [
+    "facade.destroy"
+   ]
+  ],
+  "steps": [
+   [
+    0,
+    true
+   ],
+   [
+    0,
+    false
+   ],
+   [
+    1,
+    true
+   ],
+   [
+    1,
+    false
+   ],
+   [
+    2,
+    true
+   ],
+   [
+    2,
+    false
+   ],
+   [
+    3,
+    true
+   ],
+   [
+    3,
+    false
+   ],
+   [
+    4,
+    true
+   ],
+   [
+    4,
+    false
+   ],
+   [
+    0,
+    true
+   ],
+   [
+    0,
+    false
+   ],
+   [
+    3,
+    true
+   ],
+   [
+    3,
+    false
+   ]
+  ],
+  "said": [
+   [
+    0,
+    "Step 1 of 5. On screen: Why now.",
+    "Pictures: A. Painter"
+   ],
+   [
+    1,
+    "Step 2 of 5. On screen: The plan; c.",
+    ""
+   ],
+   [
+    2,
+    "Step 3 of 5.",
+    ""
+   ],
+   [
+    3,
+    "Step 4 of 5. On screen: e.",
+    ""
+   ],
+   [
+    4,
+    "Step 5 of 5. On screen: d.",
+    ""
+   ],
+   [
+    0,
+    "Step 1 of 5. On screen: Why now.",
+    "Pictures: A. Painter"
+   ],
+   [
+    3,
+    "Step 4 of 5. On screen: e.",
+    ""
+   ]
+  ],
+  "afterDestroy": 0
+ }
+}
