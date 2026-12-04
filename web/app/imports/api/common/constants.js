@@ -312,6 +312,8 @@ const CONSTANTS = {
       starter: 'growth.starter',
       // the pay sheet shown or closed without paying (pay funnel; imports/api/common/growth.mjs PAY_STEPS)
       pay: 'growth.pay',
+      // "How did you hear about Slatebox?" after an account is made (imports/api/common/found-us.mjs)
+      foundUs: 'growth.foundUs',
     },
     // The consent page for an app connecting over OAuth (server/oauth/meteor.js)
     oauth: {

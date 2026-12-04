@@ -17,6 +17,8 @@
 //   browser remembers it), or a user agent that contains PROBE_UA_MARK. A probe is kept apart, never in
 //   the Growth page's counts.
 
+import { FOUND_US_STEPS } from './found-us.mjs'
+
 export const GROWTH_STORAGE_KEY = 'sb-growth'
 /** The address parameter that marks our own probe and test traffic (?probe=1). */
 export const PROBE_PARAM = 'probe'
@@ -272,7 +274,8 @@ export const HUMAN_STEPS = Object.freeze(['first-input'])
 export const HUMAN_STEP_LABELS = Object.freeze({ 'first-input': 'Pressed, typed or touched on a page' })
 
 /** Every side step beside the funnel. */
-export const SIDE_STEPS = Object.freeze([...AGENT_STEPS, ...STARTER_STEPS, ...PROMPT_STEPS, ...START_STEPS, ...ARCH_STEPS, ...LIVE_STEPS, ...COURSE_STEPS, ...HUMAN_STEPS])
+// And "How did you hear about Slatebox?" (growth tick 44, found-us.mjs): the choice, and which agent.
+export const SIDE_STEPS = Object.freeze([...AGENT_STEPS, ...STARTER_STEPS, ...PROMPT_STEPS, ...START_STEPS, ...ARCH_STEPS, ...LIVE_STEPS, ...COURSE_STEPS, ...HUMAN_STEPS, ...FOUND_US_STEPS])
 export const PAID_LABELS = Object.freeze({
   business: 'Slatebox Business',
   pro: 'Slatebox Pro',
