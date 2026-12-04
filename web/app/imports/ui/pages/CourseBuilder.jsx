@@ -122,7 +122,8 @@ export default function CourseBuilder() {
   return (
     // the page fills the app's main area (MainPaper, position relative), never the whole window: drawn fixed over the
     // window, the app's own navigation and header lay over its left and top and cut the slate's titles
-    <Box data-course-builder="" sx={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', bgcolor: 'background.default' }}>
+    // overflow hidden: nothing inside can widen the app's main area and let it scroll the page sideways
+    <Box data-course-builder="" sx={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden', bgcolor: 'background.default' }}>
       <Box component="header" sx={{ flex: 'none', display: 'flex', alignItems: 'center', gap: 1.5, px: 2, height: 52, borderBottom: 1, borderColor: 'divider' }}>
         <Box component="a" href="/" sx={{ fontWeight: 800, color: 'text.primary', textDecoration: 'none' }}>Slatebox</Box>
         <Typography component="h1" variant="subtitle1" sx={{ fontWeight: 650 }}>{BUILDER_WORDS.title}</Typography>
@@ -131,8 +132,9 @@ export default function CourseBuilder() {
           <Button size="small" startIcon={<AutoAwesome />} onClick={() => setPanelOpen(true)} data-conversation-toggle="" sx={{ textTransform: 'none' }}>Ask Slatebox</Button>
         )}
       </Box>
-      <Box sx={{ flex: '1 1 auto', minHeight: 0, display: 'flex', flexDirection: 'column', '@media (min-width:1000px)': { flexDirection: 'row' } }}>
-        <Box component="section" aria-label="Course preview" data-builder-preview={preview ? previewState : 'empty'} sx={{ position: 'relative', flex: '1 1 auto', minHeight: live && phone ? '58vh' : 280, overflow: 'hidden', bgcolor: '#15110e', color: '#f6efe3' }}>
+      <Box sx={{ flex: '1 1 auto', minHeight: 0, minWidth: 0, display: 'flex', flexDirection: 'column', '@media (min-width:1000px)': { flexDirection: 'row' } }}>
+        {/* minWidth 0: the slate pane shrinks with the window (a flex item never narrower than its content otherwise) */}
+        <Box component="section" aria-label="Course preview" data-builder-preview={preview ? previewState : 'empty'} sx={{ position: 'relative', flex: '1 1 auto', minWidth: 0, minHeight: live && phone ? '58vh' : 280, overflow: 'hidden', bgcolor: '#15110e', color: '#f6efe3' }}>
           {pane === 'play' && (
             <Suspense fallback={null}>
               <CoursePreviewPlayer key={JSON.stringify([preview.draftId, preview.sectionId, preview.course?.stats])} preview={preview} onTry={build.tryAnswer} onLeave={() => setPlaying(false)} />
