@@ -15,6 +15,9 @@ import { defaultGenerated } from "../generated.js";
 import { sendCall } from "../client/index.js";
 import { assembleResult, validateExecInput } from "./result.js";
 
+// What V8 and Node print when a script runs out of heap (main thread or a worker).
+const OUT_OF_MEMORY = /heap out of memory|allocation failed|ERR_WORKER_OUT_OF_MEMORY/i;
+
 /** The published limits (client.json limits), as the local runner applies them. */
 export function localLimits(generated = defaultGenerated()) {
   const { wallSeconds, callsPerScript, callsInFlight, resultChars, logKiB } = generated.manifest.limits;
@@ -112,6 +115,7 @@ export async function runLocal({ code, intent, mode = "save", confirm, idempoten
       logs: [], held: null, limits, wallMs: Date.now() - started });
   const source = prepareSource(generated, code);
 
+  let killedHere = false;
   const child = fork(SCRIPT_PROCESS, [], {
     env: scriptEnv(),
     // Our own flags only: the host's (--test, --input-type, an inspector) are not the script's.
@@ -122,12 +126,15 @@ export async function runLocal({ code, intent, mode = "save", confirm, idempoten
   const toScript = (message) => {
     if (child.connected) child.send(message, (failure) => void failure);
   };
-  // Node reports a heap overflow on stderr before it aborts.
+  // Node reports a heap overflow on stderr before it aborts, then prints a long native stack
+  // trace. Each chunk is searched whole (with a short carry for a line split across chunks):
+  // when the banner and the trace arrive together, the banner is not near the end.
   let outOfMemory = false;
-  let stderrTail = "";
+  let stderrCarry = "";
   child.stderr.on("data", (chunk) => {
-    stderrTail = (stderrTail + chunk).slice(-256);
-    if (/heap out of memory|allocation failed/i.test(stderrTail)) outOfMemory = true;
+    const text = stderrCarry + chunk;
+    if (OUT_OF_MEMORY.test(text)) outOfMemory = true;
+    stderrCarry = text.slice(-128);
   });
   const capture = (stream, prefix) => {
     let buffer = "";
@@ -234,17 +241,23 @@ export async function runLocal({ code, intent, mode = "save", confirm, idempoten
   });
   child.on("error", (error) => finish({ ok: false, error: { code: "script_error", message: `The script could not start: ${error?.message ?? error}` } }));
   // The process ended before it said done: read its stderr to the end to say why.
-  const ended = () => finish({ ok: false, error: outOfMemory
+  // A SIGKILL this process did not send is the system's out-of-memory killer.
+  const ended = () => finish({ ok: false, error: outOfMemory || (child.signalCode === "SIGKILL" && !killedHere)
     ? { code: "memory", message: "The script ran out of memory." }
     : { code: "script_error", message: "The script stopped unexpectedly." } });
-  child.once("exit", () => setTimeout(ended, 500).unref());
+  // Normally "close" follows at once; this covers pipes still held open by something it started,
+  // and leaves time to drain stderr on a loaded machine.
+  child.once("exit", () => setTimeout(ended, 2000).unref());
   const closed = new Promise((resolve) => child.once("close", () => { ended(); resolve(); }));
   const timer = setTimeout(() => finish({ ok: false, error: { code: "timeout", message: `The script ran past ${limits.wallMs / 1000} s.` } }), limits.wallMs);
   toScript({ t: "run", source });
 
   await done;
   clearTimeout(timer);
-  if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
+  if (child.exitCode === null && child.signalCode === null) {
+    killedHere = true;
+    child.kill("SIGKILL");
+  }
   // Its output is read to the end, unless something it started still holds the pipes open.
   await Promise.race([closed, new Promise((resolve) => setTimeout(resolve, 1000).unref())]);
   child.stdout.destroy();

@@ -255,6 +255,25 @@ test("a script that runs out of memory fails with memory, and this process carri
   assert.equal(out.error.code, "memory");
 });
 
+// CI (Linux, Node 22.13) saw script_error here: V8 writes its heap-out-of-memory banner and then
+// a long native stack trace, and when both arrive in one stderr chunk the banner is not in the
+// last few hundred characters. This writes that shape in one write and exits as V8 does.
+test("an out-of-memory banner followed by a long stack trace in one chunk still fails with memory", async () => {
+  const banner = "FATAL ERROR: Reached heap limit Allocation failed - JavaScript heap out of memory\n----- Native stack trace -----\n";
+  const frames = Array.from({ length: 60 }, (_, i) => ` ${i}: 0x0000deadbeef node::SomeFrame(v8::Isolate*) [/usr/local/bin/node]`).join("\n");
+  const code = `process.stderr.write(${JSON.stringify(banner + frames)}, () => process.exit(134)); await new Promise(() => {});`;
+  const out = await run(code, fakeServer());
+  assert.equal(out.status, "failed");
+  assert.equal(out.error.code, "memory", JSON.stringify(out.error));
+});
+
+// The system's out-of-memory killer sends SIGKILL and nothing reaches stderr.
+test("a script killed by the system (SIGKILL it did not get from us) fails with memory", async () => {
+  const out = await run("process.kill(process.pid, 'SIGKILL'); await new Promise(() => {});", fakeServer());
+  assert.equal(out.status, "failed");
+  assert.equal(out.error.code, "memory", JSON.stringify(out.error));
+});
+
 // exec-fix-mcp, finding F7: a lone surrogate cannot be sent as a header, so it is bad input.
 test("an intent with a lone surrogate is refused as invalid_request", async () => {
   const server = fakeServer();
