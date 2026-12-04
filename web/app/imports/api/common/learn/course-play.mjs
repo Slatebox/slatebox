@@ -13,6 +13,8 @@
 //   slateShareOf(slates, key)        the shareId of a course slate the tour names by its key
 //   answerOfChange(model, change)    what a learner's move on a board is: { write } words, { move } a chip, or null
 //   askedStart(tour, asked)          the stop an address's ?step= opens (a stop id, or the first stop of a path step)
+//   claimNotes(tour, noteId)         the finale's "Claim your badge" notes, by note id (course-layout.mjs noteId)
+//   claimAction({ progress, guest }) what pressing that note does: open the certificate, or say what is left
 import { ERA_PALETTES } from './course-script.mjs'
 
 /**
@@ -102,4 +104,27 @@ export function askedStart(tour, asked) {
   const steps = tour?.steps || []
   if (steps.some((s) => s.id === asked)) return asked
   return steps.find((s) => s.pathStepId === asked)?.id || null
+}
+
+/**
+ * The finale's "Claim your badge" notes (course-compile.mjs finaleCell: noteId(<finale stop>, 'claim')), as a Set.
+ * `noteId` is course-layout.mjs's, handed in so the player loads the layout code with the engine, not up front.
+ */
+export function claimNotes(tour, noteId) {
+  if (typeof noteId !== 'function') return new Set()
+  return new Set((tour?.steps || []).filter((s) => s.kind === 'finale' && s.id).map((s) => noteId(s.id, 'claim')))
+}
+
+/**
+ * What pressing the finale's "Claim your badge" note does, so it is never a dead control: the earned certificate opens
+ * ({ open: verifyUrl }); a guest is asked to make a free account, which keeps their progress ({ say, signup: true });
+ * anyone else hears what is left ({ say }).
+ */
+export function claimAction({ progress = null, guest = false } = {}) {
+  const url = progress?.credential?.verifyUrl
+  if (typeof url === 'string' && /^https?:\/\//.test(url)) return { open: url }
+  if (guest) return { say: 'Make a free account to claim your badge. Your progress comes with you.', signup: true }
+  if (progress?.complete) return { say: 'You finished the course. Your certificate opens here once it is issued.' }
+  const percent = Math.max(0, Math.min(100, Math.round(Number(progress?.percent) || 0)))
+  return { say: `Finish every lesson and pass each knowledge check to earn the badge. You are ${percent}% of the way there.` }
 }

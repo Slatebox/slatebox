@@ -12,12 +12,14 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
 import { Slatebox } from 'slateboxjs'
 import Box from '@mui/material/Box'
+import Button from '@mui/material/Button'
 import learnApi from '../../../api/client/learn'
 import { courseSaver } from '../../../api/common/learn/course-bar.mjs'
 import { checkStageView } from '../../../api/common/learn/check-taking.mjs'
+import { isMember } from '../../../api/common/account-kind.mjs'
 import { isGraded, revealChanges, writeRule } from '../../../api/common/learn/component-taking.mjs'
 import {
-  answerOfChange, askedStart, componentGate, courseBoardSpecs, eraPalette, gatesOf, slateShareOf, stopComponent,
+  answerOfChange, askedStart, claimAction, claimNotes, componentGate, courseBoardSpecs, eraPalette, gatesOf, slateShareOf, stopComponent,
 } from '../../../api/common/learn/course-play.mjs'
 import { mountPresentation } from '../presentations/liveDeckStack.mjs'
 import CourseBar from './CourseBar'
@@ -51,6 +53,11 @@ export default function CourseSlatePlayer({ state, asked = null, onClose, onEarn
   barHeightRef.current = barHeight
   const [components, setComponents] = useState(() => state.components || {})
   const [progress, setProgress] = useState(state.progress)
+  const progressRef = useRef(progress)
+  progressRef.current = progress
+  // the finale's "Claim your badge" note acts (claimAction): the certificate opens, or the learner hears what is left
+  const claims = useRef(new Set())
+  const [claimSaid, setClaimSaid] = useState(null)
   const [gates, setGates] = useState(() => gatesOf(tour, state.components))
   const gatesRef = useRef(gates)
   gatesRef.current = gates
@@ -143,7 +150,10 @@ export default function CourseSlatePlayer({ state, asked = null, onClose, onEarn
       return json
     }
     ;(async () => {
-      const [model] = await Promise.all([import('slateboxjs/workshops/model'), import('slateboxjs/workshops/behaviour')])
+      const [model, , layout] = await Promise.all([
+        import('slateboxjs/workshops/model'), import('slateboxjs/workshops/behaviour'), import('../../../api/common/learn/course-layout.mjs'),
+      ])
+      claims.current = claimNotes(tour, layout.noteId)
       const first = tour.steps[courseRef.current.index]?.slate || rootKey
       const slateJSON = await loadSlate(first)
       if (!alive) return
@@ -151,7 +161,8 @@ export default function CourseSlatePlayer({ state, asked = null, onClose, onEarn
         host, Slatebox, slateJSON, deck: tour, slateKey: first, loadSlate, start: courseRef.current.index, mode: 'learn', name: state.item.title,
         onStep: (event) => {
           courseRef.current.onStep(event)
-          if (!event.flying) onPlace?.(event.step)
+          if (!event.flying) { onPlace?.(event.step); markClaims() }
+          setClaimSaid(null)
         },
         learn: {
           boards: (json) => boardsOf.current.get(json) || [],
@@ -177,6 +188,7 @@ export default function CourseSlatePlayer({ state, asked = null, onClose, onEarn
       }
       ctl.setTop?.(barHeightRef.current)
       courseRef.current.attach(ctl)
+      markClaims()
       setMounted(ctl)
     })().catch((error) => {
       console.error('The course could not be drawn:', error)
@@ -188,6 +200,66 @@ export default function CourseSlatePlayer({ state, asked = null, onClose, onEarn
       live?.destroy()
     }
   }, [tour, rootKey])
+
+  // The finale's "Claim your badge" note is a real control: a link for the keyboard and screen readers (Enter), and a
+  // press (mouse or tap, not a pan) opens the certificate or says what is left. The presenter's tap zones leave a link.
+  const markClaims = useCallback(() => {
+    const host = hostRef.current
+    if (!host) return
+    for (const id of claims.current) {
+      for (const g of host.querySelectorAll(`g[data-node-id="${id}"]`)) {
+        // the engine's own focus order may have taken the note out of the tab order: it is a control, so it goes back in
+        g.setAttribute('tabindex', '0')
+        if (g.getAttribute('role') === 'link') continue
+        g.setAttribute('role', 'link')
+        g.setAttribute('aria-label', 'Claim your badge')
+        g.setAttribute('data-course-claim', '')
+        g.style.cursor = 'pointer'
+      }
+    }
+  }, [])
+  const claim = useCallback(() => {
+    const action = claimAction({ progress: progressRef.current, guest: !isMember(Meteor.user()) })
+    if (action.open) {
+      window.open(action.open, '_blank', 'noopener')
+      return
+    }
+    setClaimSaid(action)
+  }, [])
+  useEffect(() => {
+    const host = hostRef.current
+    if (!host) return undefined
+    let down = null
+    const claimOf = (target) => {
+      const g = target?.closest?.('g[data-node-id]')
+      return g && claims.current.has(g.getAttribute('data-node-id')) ? g : null
+    }
+    const onDown = (event) => {
+      const g = claimOf(event.target)
+      if (g) markClaims()
+      down = g ? { id: event.pointerId, x: event.clientX, y: event.clientY } : null
+    }
+    const onUp = (event) => {
+      const was = down
+      down = null
+      if (!was || was.id !== event.pointerId || !claimOf(event.target)) return
+      if (Math.hypot(event.clientX - was.x, event.clientY - was.y) > 8) return
+      claim()
+    }
+    const onKey = (event) => {
+      if (event.key !== 'Enter' || !claimOf(event.target)) return
+      event.preventDefault()
+      claim()
+    }
+    host.addEventListener('pointerdown', onDown, true)
+    host.addEventListener('pointerup', onUp, true)
+    host.addEventListener('keydown', onKey, true)
+    return () => {
+      host.removeEventListener('pointerdown', onDown, true)
+      host.removeEventListener('pointerup', onUp, true)
+      host.removeEventListener('keydown', onKey, true)
+    }
+  }, [markClaims, claim])
 
   // The stop's board shows this learner's own view: their chips, ringed once graded, the class's counts once allowed.
   const version = taking.check?.version
@@ -219,6 +291,12 @@ export default function CourseSlatePlayer({ state, asked = null, onClose, onEarn
       {!strip && taking.said && (
         <Box role="status" data-course-said="" sx={{ position: 'absolute', top: barHeight + 12, left: 12, zIndex: 6, px: 1.5, py: 0.75, borderRadius: 1.5, fontSize: 14, bgcolor: palette.bg2, color: palette.ink, border: `1px solid ${palette.accent}` }}>
           {taking.said}
+        </Box>
+      )}
+      {claimSaid && (
+        <Box role="status" data-course-claim-said="" sx={{ position: 'absolute', top: barHeight + 12, left: '50%', transform: 'translateX(-50%)', zIndex: 6, display: 'flex', alignItems: 'center', gap: 1.5, maxWidth: 'calc(100% - 24px)', px: 2, py: 1, borderRadius: 1.5, fontSize: 15, bgcolor: palette.bg2, color: palette.ink, border: `1px solid ${palette.accent}` }}>
+          <span>{claimSaid.say}</span>
+          {claimSaid.signup && <Button href="/signup" size="small" variant="contained" disableElevation sx={{ textTransform: 'none', bgcolor: palette.accent, color: palette.bg, flexShrink: 0, '&:hover': { bgcolor: palette.accent } }}>Make a free account</Button>}
         </Box>
       )}
       {failed && (

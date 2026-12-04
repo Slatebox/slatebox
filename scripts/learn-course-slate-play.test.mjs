@@ -18,8 +18,9 @@ import { scriptFromCourse } from '../web/app/imports/api/common/learn/course-scr
 import { barCrumb, savePoint } from '../web/app/imports/api/common/learn/course-bar.mjs'
 import { buildCourseEntry } from '../web/app/imports/api/common/learn/course-build.mjs'
 import {
-  answerOfChange, askedStart, componentGate, courseBoardSpecs, coursePlayable, eraPalette, gatesOf, slateShareOf, stopComponent,
+  answerOfChange, askedStart, claimAction, claimNotes, componentGate, courseBoardSpecs, coursePlayable, eraPalette, gatesOf, slateShareOf, stopComponent,
 } from '../web/app/imports/api/common/learn/course-play.mjs'
+import { noteId } from '../web/app/imports/api/common/learn/course-layout.mjs'
 import { COURSE_PACK_PREFIX, compiledCourse, seedCoursePack } from '../web/app/server/learn/course-pack.mjs'
 import { createCoursePublisher } from '../web/app/server/learn/course-publish.mjs'
 import { createCompiledFallback } from '../web/app/server/learn/course-compiled.mjs'
@@ -163,6 +164,33 @@ test('the player model: what plays, the stop\'s component, gates from saved answ
 })
 
 // ---- seeding: test plays both, production keeps them held ---------------------------------------------------------
+
+test('the finale\'s Claim your badge note is never a dead control: it names a real note of each course, opens the certificate, or says what is left', () => {
+  for (const entry of [AI, SEC]) {
+    const compiled = compileCourse(entry.script || scriptFromCourse(entry), { path: entry.steps })
+    const ids = claimNotes(compiled.tour, noteId)
+    assert.ok(ids.size >= 1, `${entry.slug}: the finale has a claim note`)
+    const nodes = new Map(compiled.slates.flatMap((slate) => slate.nodes.map((node) => [node.options?.id ?? node.id, node])))
+    for (const id of ids) assert.ok(nodes.has(id), `${entry.slug}: ${id} is a note on the course slate`)
+  }
+  assert.equal(claimNotes({ steps: [{ id: 'finale', kind: 'finale' }] }, null).size, 0, 'no note ids without the layout\'s noteId')
+  assert.deepEqual(claimAction({ progress: { complete: true, credential: { verifyUrl: 'https://app.slatebox.com/verify/abc' } } }), { open: 'https://app.slatebox.com/verify/abc' })
+  assert.equal(claimAction({ progress: { credential: { verifyUrl: 'javascript:alert(1)' } } }).open, undefined, 'only a web address opens')
+  const guest = claimAction({ progress: { percent: 40 }, guest: true })
+  assert.equal(guest.signup, true)
+  assert.match(guest.say, /free account.*progress comes with you/)
+  assert.match(claimAction({ progress: { percent: 42.4 } }).say, /42% of the way/)
+  assert.match(claimAction({ progress: { complete: true } }).say, /You finished the course/)
+  const player = app('imports/ui/components/learn/CourseSlatePlayer.jsx')
+  assert.match(player, /claims\.current = claimNotes\(tour, layout\.noteId\)/)
+  assert.match(player, /g\.setAttribute\('role', 'link'\)/, 'a link the tap zones and the keyboard leave to it')
+  assert.match(player, /claimAction\(\{ progress: progressRef\.current, guest: !isMember\(Meteor\.user\(\)\) \}\)/)
+  // the check strip reads on a dark course slate: the waiting words and a turned-off arrow wear the era's ink
+  const strip = app('imports/ui/components/learn/CheckBar.jsx')
+  assert.match(strip, /'& \[data-check-wait\]': \{ color: p\.ink/)
+  assert.match(strip, /data-check-wait="">Opening your attempt/)
+  assert.match(strip, /'& \.MuiButton-root\.Mui-disabled, & \.MuiIconButton-root\.Mui-disabled': \{ color: p\.ink/)
+})
 
 test('a preview server (dev, test, stage) seeds both courses; production and a self-hosted server keep the AI course held', () => {
   for (const env of ['dev', 'test', 'stage']) {

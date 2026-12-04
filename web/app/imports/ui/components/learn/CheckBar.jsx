@@ -33,7 +33,9 @@ function SoundsToggle() {
 const worn = (p) => ({
   bgcolor: p.bg2, color: p.ink, borderColor: p.accent, boxShadow: '0 2px 10px rgba(0,0,0,0.35)',
   '& .MuiButton-root': { color: p.ink }, '& .MuiButton-contained': { bgcolor: p.accent, color: p.bg }, '& .MuiButton-outlined': { borderColor: p.accent },
-  '& .MuiIconButton-root': { color: p.ink }, '& [data-check-said]': { color: p.ink },
+  '& .MuiIconButton-root': { color: p.ink }, '& [data-check-said]': { color: p.ink }, '& [data-check-wait]': { color: p.ink, opacity: 0.8 },
+  // a turned-off arrow or button stays visible on a dark ground (the theme's grey would vanish into it)
+  '& .MuiButton-root.Mui-disabled, & .MuiIconButton-root.Mui-disabled': { color: p.ink, opacity: 0.38 },
 })
 
 export default function CheckBar({ check, top = 12, palette = null }) {
@@ -63,7 +65,7 @@ export default function CheckBar({ check, top = 12, palette = null }) {
           {said || sentence}
         </Box>
       )}
-      {!attempt && !said && <Box component="span" sx={{ fontSize: 13, color: 'text.secondary' }}>Opening your attempt…</Box>}
+      {!attempt && !said && <Box component="span" sx={{ fontSize: 13, color: 'text.secondary' }} data-check-wait="">Opening your attempt…</Box>}
       {/* answering by keyboard: shows itself while it has focus (CheckKeys.jsx) */}
       <CheckKeys check={check} />
     </Box>
