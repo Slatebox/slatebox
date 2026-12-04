@@ -150,13 +150,19 @@ export function courseSaver({ call, itemId, tour, stepIds }) {
   let open = null
   return async function save(index, { leave = false } = {}) {
     const { stepId } = savePoint(tour, index, known)
-    if (!stepId) return null
     if (leave) {
+      // closing on a stop before any step (the overview) still stops the clock on the step left open
+      const left = stepId || open
       open = null
-      return call({ itemId, stepId, event: 'leave' })
+      return left ? call({ itemId, stepId: left, event: 'leave' }) : null
     }
-    if (open === stepId) return null
+    if (!stepId || open === stepId) return null
     open = stepId
-    return call({ itemId, stepId, event: 'open' })
+    try {
+      return await call({ itemId, stepId, event: 'open' })
+    } catch (error) {
+      if (open === stepId) open = null // not kept: the next settled stop on this step sends it again
+      throw error
+    }
   }
 }

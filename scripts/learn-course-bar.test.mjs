@@ -159,6 +159,26 @@ test('the saver: each settled stop opens its step once; Close leaves it (the ser
   ])
 })
 
+test('the saver: Close on the overview still stops the clock on the open step; a failed open is sent again', async () => {
+  const calls = []
+  let fail = false
+  const save = courseSaver({ call: async (input) => { calls.push(input); if (fail) throw new Error('offline'); return input }, itemId: 'ai', tour, stepIds: STEP_IDS })
+  await save(at('ch-open'))
+  await save(0, { leave: true })
+  assert.deepEqual(calls.at(-1), { itemId: 'ai', stepId: 'ch-open', event: 'leave' }, 'the open step is left, not kept running')
+  calls.length = 0
+  assert.equal(await save(0, { leave: true }), null, 'nothing open and no step: nothing to send')
+  assert.deepEqual(calls, [])
+  fail = true
+  await assert.rejects(save(at('ch-era-1')))
+  fail = false
+  await save(at('ch-era-1'))
+  assert.deepEqual(calls, [
+    { itemId: 'ai', stepId: 'ch-era-1', event: 'open' },
+    { itemId: 'ai', stepId: 'ch-era-1', event: 'open' },
+  ], 'the open that failed is retried on the next settle of that step')
+})
+
 test('the server keeps the stop a learner closed on: learn.courseStep leave records the place', () => {
   const source = read('server/learn/enrollments.mjs')
   assert.match(source, /if \(event === 'leave'\) return \{ times, open: null, at: stepId \}/)
@@ -178,7 +198,7 @@ test('drawn: fixed at the top, the mono-caps breadcrumb with the era and stop in
   const n = tour.steps.length
   assert.match(html, new RegExp(`<nav[^>]*aria-label="Course steps: Step ${i + 1} of ${n}, ${i + 1} of ${n} reached"[^>]*data-bar-track=""`))
   const source = read('imports/ui/components/learn/CourseBar.jsx')
-  assert.match(source, /position: 'fixed', top: 0, left: 0, right: 0, zIndex: 1350/)
+  assert.match(source, /position: 'fixed', top: 0, left: 0, right: 0, zIndex: 'appBar'/, 'app chrome: under dialogs and menus (MUI modal 1300), so a sign-in dialog covers the bar')
   assert.match(source, /letterSpacing: '0\.16em', textTransform: 'uppercase'/)
   assert.match(source, /paletteVars\(bar\.palette\)/, 'the era palette, as the old player')
   assert.doesNotMatch(source, /playerParts|PlayerSteps/, 'nothing from the old player the switch-over deletes')
@@ -277,4 +297,37 @@ test('in a page: the presenter\'s steps light the bar, a reached segment moves i
 test('Close leaves even when saving fails (the last settled stop was already kept)', async () => {
   const source = read('imports/ui/components/learn/useCourseBar.jsx')
   assert.match(source, /try \{ await hooks\.current\.onSave\?\.\(live\.current\.index, \{ leave: true \}\) \} catch \{[^}]*\}\s*hooks\.current\.onClose\?\.\(\)/)
+})
+
+test('in a page: a course that loads after the first render still resumes at the saved stop', async () => {
+  const { JSDOM } = appRequire('jsdom')
+  const dom = new JSDOM('<!doctype html><div id="root"></div>', { pretendToBeVisual: true, url: 'http://localhost/' })
+  const keys = ['window', 'document', 'navigator', 'HTMLElement', 'Element', 'Node', 'getComputedStyle', 'requestAnimationFrame', 'cancelAnimationFrame', 'MouseEvent']
+  const before = Object.fromEntries(keys.map((k) => [k, Object.getOwnPropertyDescriptor(globalThis, k)]))
+  for (const k of keys) Object.defineProperty(globalThis, k, { value: k === 'window' ? dom.window : dom.window[k], configurable: true, writable: true })
+  globalThis.IS_REACT_ACT_ENVIRONMENT = true
+  try {
+    const { createRoot } = appRequire('react-dom/client')
+    const { act } = React
+    let course = null
+    const moves = []
+    const presenter = { goTo(index, opts = {}) { moves.push([index, Boolean(opts.instant)]); course.onStep({ index, flying: true }); course.onStep({ index, flying: false }) } }
+    function Host({ loaded }) {
+      course = useCourseBar(loaded
+        ? { tour, eras: ERAS, title: TITLE, start: { at: 'x-alexnet', seen: ['ch-open', 'x-alexnet'] } }
+        : { tour: undefined, eras: [], title: '' })
+      return loaded ? React.createElement(CourseBar, { bar: course.bar, type: SCRIPT.type, onGo: course.go, onClose: course.close }) : null
+    }
+    const root = createRoot(dom.window.document.getElementById('root'))
+    await act(async () => { root.render(React.createElement(Host, { loaded: false })) })
+    await act(async () => { root.render(React.createElement(Host, { loaded: true })) })
+    assert.equal(dom.window.document.querySelector('[data-bar-segment="x-alexnet"]').getAttribute('data-state'), 'current')
+    await act(async () => { course.attach(presenter) })
+    assert.deepEqual(moves, [[at('x-alexnet'), true]], 'attach cuts to the saved stop, not the start')
+    assert.equal(dom.window.document.querySelector('[data-bar-segment="ch-open"]').tagName, 'BUTTON', 'what was reached stays reachable')
+    await act(async () => { root.unmount() })
+  } finally {
+    for (const k of keys) before[k] ? Object.defineProperty(globalThis, k, before[k]) : delete globalThis[k]
+    dom.window.close()
+  }
 })

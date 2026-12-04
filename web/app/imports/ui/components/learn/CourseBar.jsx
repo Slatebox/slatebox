@@ -35,8 +35,9 @@ export default function CourseBar({ bar, type, onGo, onClose, onHeight = null, c
   return (
     <Box ref={self} component="header" data-course-bar="" data-era={bar.era} role="banner" aria-label={`${crumb.course}: course`}
       sx={{
-        ...vars, position: 'fixed', top: 0, left: 0, right: 0, zIndex: 1350, color: 'var(--sb-ink)',
+        ...vars, position: 'fixed', top: 0, left: 0, right: 0, zIndex: 'appBar', color: 'var(--sb-ink)',
         px: { xs: 2, md: 4 }, pt: { xs: 1.5, md: 2 }, pb: { xs: 2.5, md: 3.5 }, display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 1,
+        // zIndex appBar: over the canvas, under dialogs and menus (sign-in, share), which must cover the bar
         // the era's ground behind the words, fading into the canvas: the line reads over any art below it
         background: 'linear-gradient(180deg, color-mix(in srgb, var(--sb-bg) 94%, transparent) 0%, color-mix(in srgb, var(--sb-bg) 78%, transparent) 62%, transparent 100%)',
         transition: reduced ? 'none' : 'background 600ms ease',
