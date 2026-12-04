@@ -40,7 +40,7 @@ export default function DisconnectCard({ intent, shareId = null, onSettled = nul
     }
   }
   const cancel = () => {
-    const said = `Kept ${name} connected.`
+    const said = from === 'slate' ? `Kept ${name} on this slate.` : `Kept ${name} connected.`
     setSettled(said)
     onSettled?.(said)
   }

@@ -40,12 +40,14 @@ export default function InviteCard({ intent, shareId = null, onSettled = null })
       <Box data-invite-state={link.onSlate ? 'here' : 'invite'} sx={{ display: 'grid', gap: 0.5 }}>
         {link.onSlate
           ? <Typography variant="body2" role="status">{name} is on this slate. Ask it with @{link.onSlate.name || name}.</Typography>
+          // Connected, but there is no agent of it to invite (Canva, Vanta: they work from Save to and Import): say so, no button.
+          : !link.invite ? <Typography variant="body2" role="status" data-invite-none="">{name} is connected. It has no agent to invite onto a slate: use it from Save to or Import.</Typography>
           : <>
             <Typography variant="body2" sx={{ fontWeight: 700 }}>Invite {name} onto this slate?</Typography>
             {link.card?.lands && <Typography variant="body2">{link.card.lands}</Typography>}
             <Typography variant="body2" color="text.secondary" data-invite-sees="">It may see only what you ask it. You can let it see your selection or the whole slate from its chip. Only you can ask it; anyone who can edit may keep or discard what it suggests.</Typography>
             {note && <Typography variant="body2" role="alert" color="warning.main">{note}</Typography>}
-            <Box><Button size="small" variant="contained" disabled={busy || !link.invite} data-invite-go="" onClick={invite}>{busy ? 'Inviting…' : `Invite ${name}`}</Button></Box>
+            <Box><Button size="small" variant="contained" disabled={busy} data-invite-go="" onClick={invite}>{busy ? 'Inviting…' : `Invite ${name}`}</Button></Box>
           </>}
       </Box>
     </VendorCardFrame>

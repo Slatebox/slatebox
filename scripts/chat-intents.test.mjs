@@ -109,6 +109,34 @@ test('"invite X onto this slate" and "add the X agent here" give the invite card
   }
 })
 
+test('everyday phrasings: closing courtesy, a bare greeting, how-to questions, word order and missing apostrophes', () => {
+  for (const [said, intent, cardId] of [
+    ['connect posthog please', 'integrations.connect', 'posthog'],
+    ['connect PostHog, thanks!', 'integrations.connect', 'posthog'],
+    ['Hey Slatebox, connect PostHog', 'integrations.connect', 'posthog'],
+    ['how do I connect PostHog?', 'integrations.connect', 'posthog'],
+    ['can I connect GitHub', 'integrations.connect', 'github'],
+    ['I want you to connect Linear', 'integrations.connect', 'linear'],
+    ['hook PostHog up', 'integrations.connect', 'posthog'],
+    ['get Slack connected', 'integrations.connect', 'slack'],
+    ['sign into GitHub', 'integrations.connect', 'github'],
+    ['log into Notion', 'integrations.connect', 'notion'],
+    ['disconnect from GitHub', 'integrations.disconnect', 'github'],
+    ['disconnect GitHub please', 'integrations.disconnect', 'github'],
+    ['invite GitHub', 'integrations.invite', 'github'],
+    ['bring in Linear', 'integrations.invite', 'linear'],
+    ['add GitHub here', 'integrations.invite', 'github'],
+    ['add the PostHog integration', 'integrations.invite', 'posthog'],
+  ]) {
+    const found = matchChatIntent(said, ctx)
+    assert.equal(found?.intent, intent, said)
+    assert.equal(found.args.cardId, cardId, said)
+  }
+  for (const said of ['whats connected', 'what do I have connected', 'what am I connected to', 'what have we connected so far']) assert.equal(matchChatIntent(said, ctx)?.intent, 'integrations.list', said)
+  // still not intents: a how-to about the drawing, and invites of people
+  for (const said of ['how do I connect these two notes', 'invite Sarah', 'invite people', 'add a note please', 'get me a timeline']) assert.equal(matchChatIntent(said, ctx), null, said)
+})
+
 test('drawings, notes and questions that mention connecting are not intents: the drawing model gets them', () => {
   for (const said of [
     'draw a flowchart of our connect flow',

@@ -77,7 +77,8 @@ export async function consentTools({ link, call }) {
 export async function saveConsent({ link, call, tools }) {
   return call(link.consent.save || 'integrations.connect', {
     address: link.consent.address,
-    name: link.card?.name || link.cardId,
+    // integrations.connect takes a name of at most 32 characters (the name it wears on slates)
+    name: String(link.card?.name || link.cardId).slice(0, 32).trim(),
     tools: tools.map(({ name, hash, allow }) => ({ name, hash, policy: allow ? 'allow' : 'off' })),
     rule: 'ask',
   })

@@ -165,6 +165,28 @@ test('connected: says so, offers Invite here on a slate it is not on, and Manage
   await card.done()
 })
 
+test('invite: a connected integration with no agent to invite (Canva) says so, with no dead button', async () => {
+  calls.length = 0
+  answers = { 'integrations.connectLink': linkOf('canva', { name: 'Canva', job: 'Designs', lands: '', cost: '', kind: 'native', signIn: 'canva' }, { state: 'connected', disconnect: { actionId: 'canva.disconnect', args: {} } }) }
+  const card = await mount(h(ChatIntentCard, { intent: intent('invite', 'canva', 'Canva'), shareId: 'slate-1' }))
+  assert.ok(card.host.querySelector('[data-invite-none]'))
+  assert.match(card.host.textContent, /no agent to invite/)
+  assert.equal(card.host.querySelector('[data-invite-go]'), null)
+  assert.equal(card.host.querySelector('button[disabled]'), null)
+  await card.done()
+})
+
+test('disconnect from this slate: Cancel keeps it on this slate', async () => {
+  answers = { 'integrations.connectLink': linkOf('github', { name: 'GitHub', job: '', lands: '', cost: '', kind: 'mcp', signIn: 'oauth' }, { state: 'connected', integrationId: 'int-gh', onSlate: { connectionId: 'c-1', name: 'GitHub' } }) }
+  calls.length = 0
+  const kept = []
+  const card = await mount(h(ChatIntentCard, { intent: intent('disconnect', 'github', 'GitHub', { from: 'slate' }), shareId: 'slate-1', onSettled: (said) => kept.push(said) }))
+  await click(card.host.querySelector('[data-disconnect-cancel]'))
+  assert.deepEqual(calls.map((c) => c.name), ['integrations.connectLink'])
+  assert.deepEqual(kept, ['Kept GitHub on this slate.'])
+  await card.done()
+})
+
 test('disconnect: nothing runs until Confirm; Cancel runs nothing', async () => {
   const link = linkOf('github', { name: 'GitHub', job: 'Code and issues', lands: '', cost: '', kind: 'mcp', signIn: 'oauth' }, { state: 'connected', integrationId: 'int-gh', disconnect: { actionId: 'integrations.disconnect', args: { integrationId: 'int-gh' } } })
   answers = { 'integrations.connectLink': link, 'integrations.disconnect': { ok: true } }

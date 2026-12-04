@@ -28,11 +28,12 @@ export default function ConnectCard({ intent, shareId = null, onSettled = null }
   if (loadError) return <Typography variant="body2" role="alert" data-chat-card-error="">{loadError}</Typography>
   if (!link) return <Typography variant="body2" color="text.secondary" data-chat-card-loading="">Checking {intent?.args?.vendor || 'it'}…</Typography>
   const view = connectView(link, { onSlate: Boolean(shareId) })
-  const runner = signInRunner()
 
   const connect = async () => {
     setBusy(true)
     setNote('')
+    // Read at the click: the enterprise chunk may have loaded after this card first showed.
+    const runner = signInRunner()
     try {
       // No runner (enterprise code missing here): the Integrations page, in a new tab, is the way.
       if (!runner && link.connect?.actionId !== 'connectors.connect') {

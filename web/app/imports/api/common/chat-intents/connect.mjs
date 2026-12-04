@@ -10,17 +10,25 @@
 // confirms first (confirm: true).
 import { resolveVendor } from './words.mjs'
 
-// "connect to PostHog", "set up Slack", "link my GitHub account", "hook up Canva", "connect Slatebox to Linear"
-const CONNECT = /^(?:connect|reconnect|hook\s+up|set\s+up|setup|link|integrate|sign\s+in\s+to|log\s+in\s+to|login\s+to)(?:\s+slatebox)?(?:\s+(?:to|with|up))?\s+(.+?)(?:\s+(?:to|with)\s+(?:slatebox|this\s+slate|here))?$/i
+// "connect to PostHog", "set up Slack", "link my GitHub account", "hook up Canva", "connect Slatebox to Linear",
+// "sign into GitHub", "hook PostHog up", "get PostHog connected"
+const CONNECT = [
+  /^(?:connect|reconnect|hook\s+up|set\s+up|setup|link|integrate|sign\s+in\s+to|sign\s+into|log\s+in\s+to|log\s+into|login\s+to)(?:\s+slatebox)?(?:\s+(?:to|with|up))?\s+(.+?)(?:\s+(?:to|with)\s+(?:slatebox|this\s+slate|here))?$/i,
+  /^(?:hook|link|set)\s+(.+?)\s+up(?:\s+(?:to|with)\s+(?:slatebox|this\s+slate|here))?$/i,
+  /^get\s+(.+?)\s+(?:connected|set\s+up|hooked\s+up)$/i,
+]
 // "disconnect GitHub", "unlink my Slack", "remove the GitHub integration", "remove GitHub from this slate"
 const DISCONNECT = /^(?:disconnect|unlink|revoke|unhook)\s+(.+?)(?:\s+from\s+(this\s+slate|here|slatebox|my\s+account))?$/i
 const REMOVE = /^(?:remove|kick\s+out|take\s+off)\s+(.+?)(?:\s+(?:integration|connection|agent))?(?:\s+from\s+(this\s+slate|here|slatebox|my\s+account))$|^(?:remove)\s+(?:the\s+|my\s+|our\s+)?(.+?)\s+(?:integration|connection)$/i
 // "what's connected", "what integrations do I have", "which agents are connected", "show my integrations"
 const LIST = [
-  /^(?:what|which)(?:'s|\s+is|\s+are)?(?:\s+(?:all|the|my|our))?(?:\s+(?:integrations|connections|apps|tools|agents|services))?\s+(?:is\s+|are\s+)?connected(?:\s+(?:here|to\s+slatebox|to\s+this\s+slate|right\s+now|now))?$/i,
+  /^(?:what|which)(?:'s|s|\s+is|\s+are)?(?:\s+(?:all|the|my|our))?(?:\s+(?:integrations|connections|apps|tools|agents|services))?\s+(?:is\s+|are\s+)?connected(?:\s+(?:here|to\s+slatebox|to\s+this\s+slate|right\s+now|now))?$/i,
   /^(?:what|which)\s+(?:integrations|connections|connected\s+(?:apps|tools))\s+(?:do|have)\s+(?:i|we)(?:\s+(?:have|got|set\s+up|connected))?$/i,
   /^(?:show|list|see)(?:\s+me)?(?:\s+(?:all|my|our|the))*\s+(?:integrations|connections|connected\s+(?:apps|tools|integrations|agents))$/i,
   /^(?:my|our)\s+integrations$/i,
+  // "what do I have connected", "what have we connected", "what am I connected to"
+  /^what\s+(?:do|have)\s+(?:i|we)(?:\s+(?:got|have))?\s+connected(?:\s+(?:here|to\s+slatebox|so\s+far))?$/i,
+  /^what\s+(?:am\s+i|are\s+we|is\s+slatebox)\s+connected\s+to$/i,
 ]
 // "invite GitHub onto this slate", "bring Linear in here", "add the GitHub agent here"
 const INVITE = [
@@ -28,6 +36,11 @@ const INVITE = [
   /^(?:invite|bring)\s+(.+?)\s+(?:in\s+)?here$/i,
   /^add\s+(?:the\s+|my\s+|our\s+)?(.+?)\s+agent(?:\s+(?:here|to\s+this\s+slate|onto\s+this\s+slate|on\s+this\s+slate))?$/i,
   /^add\s+(.+?)\s+(?:to|onto)\s+this\s+slate$/i,
+  // "invite GitHub", "bring in Linear", "add GitHub here", "add the PostHog integration": only a whole vendor name
+  /^invite\s+(.+)$/i,
+  /^bring\s+in\s+(.+)$/i,
+  /^add\s+(.+?)\s+here$/i,
+  /^add\s+((?:the\s+|my\s+|our\s+)?.+?\s+(?:integration|connection))$/i,
 ]
 
 const vendorArgs = (card) => ({ cardId: card.id, vendor: card.name || card.id })
@@ -42,11 +55,14 @@ export const CONNECT_ROWS = Object.freeze([
     personOnlyReason: 'Signing in is yours: Slatebox opens the vendor\'s own page in your window and you approve there.',
     mcpTool: 'get_connect_link',
     reply: ({ vendor }) => `Here is ${vendor}. Signing in and approving are always your own click.`,
-    cue: /^(?:connect|reconnect|hook|set|setup|link|integrate|sign|log|login)\b/i,
+    cue: /^(?:connect|reconnect|hook|set|setup|link|integrate|sign|log|login|get)\b/i,
     match(text, ctx) {
-      const found = CONNECT.exec(text)
-      const card = found && resolveVendor(found[1], ctx?.vendors)
-      return card ? { args: vendorArgs(card) } : null
+      for (const pattern of CONNECT) {
+        const found = pattern.exec(text)
+        const card = found && resolveVendor(found[1], ctx?.vendors)
+        if (card) return { args: vendorArgs(card) }
+      }
+      return null
     },
   }),
   Object.freeze({

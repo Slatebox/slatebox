@@ -17,8 +17,10 @@ export async function runChatSignIn(plan) {
   if (!plan?.actionId) return { ok: false, code: 'failed', message: 'Nothing to sign in to.' }
   if (plan.actionId === 'google.connect') {
     try {
-      const status = await Meteor.callAsync('google.status', {})
-      await connectGoogle(status?.clientId)
+      // The client id is read ahead (prepare), so Google's window opens inside the click: a server round
+      // trip first can outlast the browser's allowance for pop-ups (Safari, Firefox).
+      const clientId = googleClientId || (await Meteor.callAsync('google.status', {}))?.clientId
+      await connectGoogle(clientId)
       return { ok: true }
     } catch (error) {
       return { ok: false, code: error?.code || 'failed', message: words(error) }
@@ -38,6 +40,9 @@ export async function runChatSignIn(plan) {
 }
 
 // Google's window must open inside the click, so its script loads when the card shows.
+let googleClientId = null
 runChatSignIn.prepare = (plan) => {
-  if (plan?.actionId === 'google.connect') preloadGoogle().catch(() => {})
+  if (plan?.actionId !== 'google.connect') return
+  preloadGoogle().catch(() => {})
+  if (!googleClientId) Meteor.callAsync('google.status', {}).then((status) => { googleClientId = status?.clientId || null }).catch(() => {})
 }
