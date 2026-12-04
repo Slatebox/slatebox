@@ -236,7 +236,7 @@ function versionHash(content, secrets, compiled = null) {
 export const compiledCourse = (entry) => compileCourse(entry.script || scriptFromCourse(entry), { path: entry.steps })
 
 /** What a version records of its published slates (no answer): which slate each key is, its root, its tour. */
-const compiledRecord = (compiled, published) => ({
+export const compiledRecord = (compiled, published) => ({
   v: compiled.v, root: published.root, rootSlateId: published.rootSlateId, presentationId: published.presentationId, slates: published.slates,
   split: compiled.stats.split, stops: compiled.tour.steps.length,
 })

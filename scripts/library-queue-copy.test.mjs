@@ -36,7 +36,8 @@ test("an author sees where each item stands, grouped, with only the actions the 
 });
 
 test("the queue's words: tabs, waiting time, the thread and a diff", () => {
-  assert.deepEqual(QUEUE_TABS.map((tab) => tab.label), ["Waiting", "In review", "Published", "Not accepted"]);
+  // Restated (public courses u06, 2026-12-03): Reported and New courses list public courses (library.review.queue reported, auto_published).
+  assert.deepEqual(QUEUE_TABS.map((tab) => tab.label), ["Waiting", "In review", "Published", "Not accepted", "Reported", "New courses"]);
   assert.deepEqual([waitedFor(30_000), waitedFor(5 * 60_000), waitedFor(3 * 3600_000), waitedFor(4 * 86400_000)], ["just now", "5 minutes", "3 hours", "4 days"]);
   assert.equal(eventLine({ type: "changes_requested", actor: { kind: "reviewer", name: "Root" }, version: 2 }), "Root asked for changes (version 2)");
   assert.equal(eventLine({ type: "refine_proposed", actor: { kind: "ai", name: "Slatebox" } }), "Slatebox AI asked for a refinement");

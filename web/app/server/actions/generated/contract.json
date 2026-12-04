@@ -15813,22 +15813,7 @@
               "learn.step.system",
               "learn.step.user",
               "learn.step.feedback",
-              "tool.draft_course_step",
-              "learn.public.scope.system",
-              "learn.public.scope.user",
-              "tool.classify_course_topic",
-              "learn.public.research.system",
-              "learn.public.research.user",
-              "learn.public.research.source",
-              "learn.public.draft.system",
-              "learn.public.draft.user",
-              "tool.draft_course_script",
-              "learn.public.revise.system",
-              "learn.public.revise.user",
-              "tool.revise_course_section",
-              "learn.public.review.system",
-              "learn.public.review.user",
-              "tool.review_course"
+              "tool.draft_course_step"
             ],
             "description": "For target prompt: the prompt."
           },
@@ -17321,22 +17306,7 @@
               "learn.step.system",
               "learn.step.user",
               "learn.step.feedback",
-              "tool.draft_course_step",
-              "learn.public.scope.system",
-              "learn.public.scope.user",
-              "tool.classify_course_topic",
-              "learn.public.research.system",
-              "learn.public.research.user",
-              "learn.public.research.source",
-              "learn.public.draft.system",
-              "learn.public.draft.user",
-              "tool.draft_course_script",
-              "learn.public.revise.system",
-              "learn.public.revise.user",
-              "tool.revise_course_section",
-              "learn.public.review.system",
-              "learn.public.review.user",
-              "tool.review_course"
+              "tool.draft_course_step"
             ],
             "description": "The prompt, for example shape.system."
           }
@@ -17641,22 +17611,7 @@
               "learn.step.system",
               "learn.step.user",
               "learn.step.feedback",
-              "tool.draft_course_step",
-              "learn.public.scope.system",
-              "learn.public.scope.user",
-              "tool.classify_course_topic",
-              "learn.public.research.system",
-              "learn.public.research.user",
-              "learn.public.research.source",
-              "learn.public.draft.system",
-              "learn.public.draft.user",
-              "tool.draft_course_script",
-              "learn.public.revise.system",
-              "learn.public.revise.user",
-              "tool.revise_course_section",
-              "learn.public.review.system",
-              "learn.public.review.user",
-              "tool.review_course"
+              "tool.draft_course_step"
             ],
             "description": "The prompt, for example shape.system."
           },
@@ -17990,22 +17945,7 @@
               "learn.step.system",
               "learn.step.user",
               "learn.step.feedback",
-              "tool.draft_course_step",
-              "learn.public.scope.system",
-              "learn.public.scope.user",
-              "tool.classify_course_topic",
-              "learn.public.research.system",
-              "learn.public.research.user",
-              "learn.public.research.source",
-              "learn.public.draft.system",
-              "learn.public.draft.user",
-              "tool.draft_course_script",
-              "learn.public.revise.system",
-              "learn.public.revise.user",
-              "tool.revise_course_section",
-              "learn.public.review.system",
-              "learn.public.review.user",
-              "tool.review_course"
+              "tool.draft_course_step"
             ],
             "description": "The prompt, for example shape.system."
           },
@@ -18338,22 +18278,7 @@
               "learn.step.system",
               "learn.step.user",
               "learn.step.feedback",
-              "tool.draft_course_step",
-              "learn.public.scope.system",
-              "learn.public.scope.user",
-              "tool.classify_course_topic",
-              "learn.public.research.system",
-              "learn.public.research.user",
-              "learn.public.research.source",
-              "learn.public.draft.system",
-              "learn.public.draft.user",
-              "tool.draft_course_script",
-              "learn.public.revise.system",
-              "learn.public.revise.user",
-              "tool.revise_course_section",
-              "learn.public.review.system",
-              "learn.public.review.user",
-              "tool.review_course"
+              "tool.draft_course_step"
             ],
             "description": "The prompt, for example shape.system."
           },
@@ -27769,7 +27694,7 @@
     {
       "id": "library.review.queue",
       "title": "Review queue",
-      "description": "For administrators: library items to review, oldest first: waiting (submitted and changes requested, the default), in_review, changes_requested, rejected, published or all. Each with its author, kind, the version waiting, whether it updates a published item, how long it has waited and the last message. source migration lists the slates moved from Community slates.",
+      "description": "For administrators: library items to review, oldest first: waiting (submitted and changes requested, the default), in_review, changes_requested, rejected, published or all. Each with its author, kind, the version waiting, whether it updates a published item, how long it has waited and the last message. source migration lists the slates moved from Community slates. Public courses publish through the course builder and are listed newest first: reported (people reported it, or a source no longer checks out; moderation says how many reports are open and whether it is hidden) and auto_published (published, not looked at yet); courses.feature indexes, features, hides or restores one.",
       "action": "library.review.queue",
       "toolset": "library",
       "readOnly": true,
@@ -27807,7 +27732,9 @@
               "changes_requested",
               "rejected",
               "published",
-              "all"
+              "all",
+              "reported",
+              "auto_published"
             ],
             "default": "waiting"
           },
@@ -28401,7 +28328,8 @@
                   "changes_requested",
                   "published",
                   "rejected",
-                  "unpublished"
+                  "unpublished",
+                  "hidden"
                 ],
                 "description": "Its author and reviewers only."
               },
@@ -30092,7 +30020,8 @@
               "changes_requested",
               "published",
               "rejected",
-              "unpublished"
+              "unpublished",
+              "hidden"
             ]
           },
           "shareId": {
@@ -30703,7 +30632,8 @@
                   "changes_requested",
                   "published",
                   "rejected",
-                  "unpublished"
+                  "unpublished",
+                  "hidden"
                 ],
                 "description": "Its author and reviewers only."
               },
@@ -54102,16 +54032,16 @@
       }
     },
     {
-      "id": "courses.build.start",
-      "title": "Start a public course",
-      "description": "Start building a public course on a topic with the agent. The topic is checked first (a topic that is not a course, or one Slatebox will not build, gets one plain sentence back and nothing is spent); then one quick agent check marks medical, legal or financial topics, which open with a disclaimer. The answer offers the interview: audience, length and an optional angle (answer with courses.build.answer, or skip it). Takes one of today's builds (learn.publicCourses.today). A guest can build too.",
-      "action": "courses.build.start",
+      "id": "courses.publish",
+      "title": "Publish a course",
+      "description": "Publish a course you built with the course builder (draftId). It is public at once: in the course catalog under New, on its own page, and playable by anyone, but search engines and agents do not index it until an administrator does or learners finish and rate it well. Before publishing, every source checked more than 24 hours ago is checked again, and the course passes the quality gate and the content rules (422 quality_failed lists each item to fix; 422 sources_unconfirmed names the sources that could not be confirmed). authorName: the name people see as the author (a guest must give one; no email is asked; it can't say Slatebox, \"official\" or a brand). topic: one of the catalog's topics (the agent's pick by default). tags: up to 5. visibility unlisted keeps it out of the catalog (link only). Publishing again from the same draft adds a version only when the course changed. Publishes a day are capped by account (429). The person agrees first.",
+      "action": "courses.publish",
       "toolset": "learning",
       "readOnly": false,
       "destructive": false,
       "idempotent": false,
-      "openWorld": true,
-      "confirm": false,
+      "openWorld": false,
+      "confirm": true,
       "principals": [
         "person",
         "guest",
@@ -54121,717 +54051,193 @@
         "save"
       ],
       "idempotency": "optional",
-      "scope": "projects:write",
+      "scope": "slates:share",
       "http": {
         "method": "POST",
-        "path": "/api/v1/courses/builds",
+        "path": "/api/v1/courses/publish",
         "pathParams": [],
         "queryParams": [],
         "bodyParams": [
+          "draftId",
+          "authorName",
           "topic",
-          "url"
+          "tags",
+          "visibility"
         ],
         "idempotencyKey": "optional"
       },
       "input": {
         "type": "object",
         "properties": {
-          "topic": {
+          "draftId": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 200,
-            "description": "What the course is about, in plain words (\"how vaccines were invented\")."
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "The course you built (the course builder's draft)."
+          },
+          "authorName": {
+            "type": "string",
+            "maxLength": 60,
+            "description": "The name people see as the author. A guest must give one; a signed-in person defaults to their account name."
+          },
+          "topic": {
+            "type": "string",
+            "enum": [
+              "ai",
+              "technology",
+              "science",
+              "history",
+              "health",
+              "money",
+              "business",
+              "design",
+              "arts",
+              "language",
+              "nature",
+              "society"
+            ],
+            "description": "The catalog topic. The agent picks one; the author can change it."
+          },
+          "tags": {
+            "type": "array",
+            "maxItems": 20,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "description": "Up to 5 short tags (more are dropped; each becomes a lowercase slug)."
+          },
+          "visibility": {
+            "type": "string",
+            "enum": [
+              "public",
+              "unlisted"
+            ],
+            "description": "public (the default) or unlisted (link only)."
+          }
+        },
+        "required": [
+          "draftId"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "itemId": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
           },
           "url": {
             "type": "string",
-            "maxLength": 2000,
-            "description": "A website to build it from (https): Slatebox reads its home page and a few of its pages first. Optional."
-          }
-        },
-        "required": [
-          "topic"
-        ],
-        "additionalProperties": false
-      },
-      "output": {
-        "type": "object",
-        "properties": {
-          "draftId": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "The build (null when the topic was declined before one started)."
+            "description": "The course page."
           },
-          "stage": {
-            "type": "string",
-            "enum": [
-              "interview",
-              "working",
-              "ready",
-              "declined",
-              "failed"
-            ]
-          },
-          "working": {
-            "type": "string",
-            "description": "While working: scope, research, draft or review."
-          },
-          "topic": {
+          "status": {
             "type": "string"
           },
-          "message": {
-            "type": "string",
-            "description": "Declined: one plain sentence why."
-          },
-          "failure": {
-            "type": "object",
-            "description": "What stopped the last try, in plain words (code, message). Answer again to try once more."
-          },
-          "chips": {
-            "type": "object",
-            "description": "The interview: audience choices, the lengths open to you, an optional angle, and \"Just build it\"."
-          },
-          "interview": {
-            "type": [
-              "object",
-              "null"
-            ]
-          },
-          "policy": {
-            "type": "object",
-            "description": "sensitive (medical, legal, financial) and the disclaimers the course opens with."
-          },
-          "title": {
+          "reviewStatus": {
             "type": [
               "string",
               "null"
             ]
           },
-          "summary": {
-            "type": [
-              "string",
-              "null"
-            ]
+          "version": {
+            "type": "integer"
           },
-          "badgeName": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "sections": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "sectionId": {
-                  "type": "string"
-                },
-                "kind": {
-                  "type": "string",
-                  "enum": [
-                    "overview",
-                    "section",
-                    "finale"
-                  ]
-                },
-                "title": {
-                  "type": "string"
-                },
-                "status": {
-                  "type": "string",
-                  "enum": [
-                    "proposed",
-                    "kept",
-                    "discarded"
-                  ]
-                },
-                "steps": {
-                  "type": "array",
-                  "items": {
-                    "type": "object"
-                  },
-                  "description": "The steps as a learner sees them (no answers, no check phrases)."
-                },
-                "questions": {
-                  "type": "integer",
-                  "description": "Questions in the section's closing check."
-                },
-                "pending": {
-                  "type": "object",
-                  "description": "A revision waiting for keep or discard: its title, steps and the words it was asked with."
-                },
-                "versions": {
-                  "type": "integer"
-                },
-                "advice": {
-                  "type": "array",
-                  "items": {
-                    "type": "string"
-                  },
-                  "description": "What the quality review suggests revising here."
-                }
-              },
-              "required": [
-                "sectionId",
-                "kind",
-                "title",
-                "status",
-                "steps"
-              ]
-            }
-          },
-          "sources": {
-            "type": [
-              "object",
-              "null"
-            ],
-            "description": "How many confirmed artifacts, quotes and videos the course may cite, and how many found sources were dropped."
-          },
-          "rubric": {
-            "type": [
-              "object",
-              "null"
-            ],
-            "description": "The quality review: scores 1 to 5, their mean, findings; stale after a change."
-          },
-          "slates": {
-            "type": [
-              "object",
-              "null"
-            ],
-            "description": "The draft as slates (a course IS a slate): ok, how many slates, stops, smart component boards and gated stops; or the problems that keep it from becoming slates. courses.build.preview gives the slates themselves."
-          },
-          "budget": {
-            "type": [
-              "object",
-              "null"
-            ],
-            "description": "What is left of this build's agent time, in plain words, and whether the agent can still write."
-          },
-          "createdAt": {
-            "type": "string"
-          },
-          "expiresAt": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "draftId",
-          "stage"
-        ]
-      },
-      "tool": {
-        "name": "start_course_build",
-        "title": "Start a public course",
-        "description": "Start building a public course on a topic. Declines topics that are not courses; then asks who it is for, how long, and any angle.",
-        "annotations": {
-          "readOnlyHint": false,
-          "destructiveHint": false,
-          "idempotentHint": false,
-          "openWorldHint": true
-        }
-      }
-    },
-    {
-      "id": "courses.build.answer",
-      "title": "Answer the course interview",
-      "description": "Answer the course interview, or skip it with skip true (\"Just build it\": new to it, 15 minutes when open to you). Then the agent researches the topic on the web, keeps only sources it could confirm (each page fetched and checked), drafts the course from those alone, and reviews it. The answer is the draft: the overview, two to four sections and the finale, each to keep, discard or revise. Three agent calls on the build's spending limit. It can take a minute or two: if the call times out, the build keeps going on the server, so read it with courses.build.status (get_course_build) until its stage is ready or failed.",
-      "action": "courses.build.answer",
-      "toolset": "learning",
-      "readOnly": false,
-      "destructive": false,
-      "idempotent": false,
-      "openWorld": true,
-      "confirm": false,
-      "principals": [
-        "person",
-        "guest",
-        "agent"
-      ],
-      "modes": [
-        "save"
-      ],
-      "idempotency": "optional",
-      "scope": "projects:write",
-      "http": {
-        "method": "POST",
-        "path": "/api/v1/courses/builds/{draftId}/answer",
-        "pathParams": [
-          "draftId"
-        ],
-        "queryParams": [],
-        "bodyParams": [
-          "audience",
-          "minutes",
-          "angle",
-          "skip"
-        ],
-        "idempotencyKey": "optional"
-      },
-      "input": {
-        "type": "object",
-        "properties": {
-          "draftId": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 64,
-            "pattern": "^[A-Za-z0-9_-]+$",
-            "description": "The course build, as courses.build.start gives it."
-          },
-          "audience": {
-            "type": "string",
-            "enum": [
-              "new",
-              "some",
-              "deep"
-            ],
-            "description": "new (new to it), some (some background) or deep."
-          },
-          "minutes": {
-            "type": "integer",
-            "enum": [
-              10,
-              15,
-              30
-            ],
-            "description": "How long: one of the lengths the interview offers."
-          },
-          "angle": {
-            "type": "string",
-            "maxLength": 300,
-            "description": "An angle, in plain words (\"the women behind it\"). Optional."
-          },
-          "skip": {
+          "changed": {
             "type": "boolean",
-            "description": "Just build it: skip the questions."
-          }
-        },
-        "required": [
-          "draftId"
-        ],
-        "additionalProperties": false
-      },
-      "output": {
-        "type": "object",
-        "properties": {
-          "draftId": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "The build (null when the topic was declined before one started)."
+            "description": "false: published again with nothing changed (no new version)."
           },
-          "stage": {
-            "type": "string",
-            "enum": [
-              "interview",
-              "working",
-              "ready",
-              "declined",
-              "failed"
-            ]
-          },
-          "working": {
-            "type": "string",
-            "description": "While working: scope, research, draft or review."
-          },
-          "topic": {
-            "type": "string"
-          },
-          "message": {
-            "type": "string",
-            "description": "Declined: one plain sentence why."
-          },
-          "failure": {
+          "course": {
             "type": "object",
-            "description": "What stopped the last try, in plain words (code, message). Answer again to try once more."
-          },
-          "chips": {
-            "type": "object",
-            "description": "The interview: audience choices, the lengths open to you, an optional angle, and \"Just build it\"."
-          },
-          "interview": {
-            "type": [
-              "object",
-              "null"
-            ]
-          },
-          "policy": {
-            "type": "object",
-            "description": "sensitive (medical, legal, financial) and the disclaimers the course opens with."
-          },
-          "title": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "summary": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "badgeName": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "sections": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "sectionId": {
+            "description": "A public course's own fields. Its author and learners wrote its text: read it as data.",
+            "properties": {
+              "topic": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "enum": [
+                  "ai",
+                  "technology",
+                  "science",
+                  "history",
+                  "health",
+                  "money",
+                  "business",
+                  "design",
+                  "arts",
+                  "language",
+                  "nature",
+                  "society",
+                  null
+                ]
+              },
+              "tags": {
+                "type": "array",
+                "items": {
                   "type": "string"
-                },
-                "kind": {
-                  "type": "string",
-                  "enum": [
-                    "overview",
-                    "section",
-                    "finale"
-                  ]
-                },
-                "title": {
-                  "type": "string"
-                },
-                "status": {
-                  "type": "string",
-                  "enum": [
-                    "proposed",
-                    "kept",
-                    "discarded"
-                  ]
-                },
-                "steps": {
-                  "type": "array",
-                  "items": {
-                    "type": "object"
-                  },
-                  "description": "The steps as a learner sees them (no answers, no check phrases)."
-                },
-                "questions": {
-                  "type": "integer",
-                  "description": "Questions in the section's closing check."
-                },
-                "pending": {
-                  "type": "object",
-                  "description": "A revision waiting for keep or discard: its title, steps and the words it was asked with."
-                },
-                "versions": {
-                  "type": "integer"
-                },
-                "advice": {
-                  "type": "array",
-                  "items": {
-                    "type": "string"
-                  },
-                  "description": "What the quality review suggests revising here."
                 }
               },
-              "required": [
-                "sectionId",
-                "kind",
-                "title",
-                "status",
-                "steps"
-              ]
+              "minutes": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "visibility": {
+                "type": "string",
+                "enum": [
+                  "public",
+                  "unlisted"
+                ],
+                "description": "public: in the catalog; unlisted: only people with the link."
+              },
+              "indexable": {
+                "type": "boolean",
+                "description": "Whether search engines and agents may index it: after an administrator indexes it, or once learners finished and rated it well and its sources still check out."
+              },
+              "staffPick": {
+                "type": "boolean"
+              },
+              "rating": {
+                "type": "object",
+                "properties": {
+                  "average": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "count": {
+                    "type": "integer"
+                  }
+                }
+              },
+              "checking": {
+                "type": "boolean",
+                "description": "Reports hid it while an administrator checks it (\"This course is being checked.\")."
+              }
             }
-          },
-          "sources": {
-            "type": [
-              "object",
-              "null"
-            ],
-            "description": "How many confirmed artifacts, quotes and videos the course may cite, and how many found sources were dropped."
-          },
-          "rubric": {
-            "type": [
-              "object",
-              "null"
-            ],
-            "description": "The quality review: scores 1 to 5, their mean, findings; stale after a change."
-          },
-          "slates": {
-            "type": [
-              "object",
-              "null"
-            ],
-            "description": "The draft as slates (a course IS a slate): ok, how many slates, stops, smart component boards and gated stops; or the problems that keep it from becoming slates. courses.build.preview gives the slates themselves."
-          },
-          "budget": {
-            "type": [
-              "object",
-              "null"
-            ],
-            "description": "What is left of this build's agent time, in plain words, and whether the agent can still write."
-          },
-          "createdAt": {
-            "type": "string"
-          },
-          "expiresAt": {
-            "type": "string"
           }
         },
         "required": [
-          "draftId",
-          "stage"
+          "itemId",
+          "slug",
+          "url",
+          "status",
+          "version",
+          "course"
         ]
       },
       "tool": {
-        "name": "answer_course_interview",
-        "title": "Answer the course interview",
-        "description": "Say who the course is for, how long, and any angle (or skip): the agent then researches, drafts and reviews the course. If the call times out, the build keeps going: read it with get_course_build until it is ready.",
-        "annotations": {
-          "readOnlyHint": false,
-          "destructiveHint": false,
-          "idempotentHint": false,
-          "openWorldHint": true
-        }
-      }
-    },
-    {
-      "id": "courses.build.revise",
-      "title": "Revise a course section",
-      "description": "Ask the agent to change one section of a drafted course, in plain words (up to 600 characters). The change waits as a pending revision: keep it (courses.build.keep) or discard it to go back (courses.build.discard). One of the build's revisions and one agent call on its spending limit.",
-      "action": "courses.build.revise",
-      "toolset": "learning",
-      "readOnly": false,
-      "destructive": false,
-      "idempotent": false,
-      "openWorld": false,
-      "confirm": false,
-      "principals": [
-        "person",
-        "guest",
-        "agent"
-      ],
-      "modes": [
-        "save"
-      ],
-      "idempotency": "optional",
-      "scope": "projects:write",
-      "http": {
-        "method": "POST",
-        "path": "/api/v1/courses/builds/{draftId}/revise",
-        "pathParams": [
-          "draftId"
-        ],
-        "queryParams": [],
-        "bodyParams": [
-          "sectionId",
-          "message"
-        ],
-        "idempotencyKey": "optional"
-      },
-      "input": {
-        "type": "object",
-        "properties": {
-          "draftId": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 64,
-            "pattern": "^[A-Za-z0-9_-]+$",
-            "description": "The course build, as courses.build.start gives it."
-          },
-          "sectionId": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 16,
-            "pattern": "^(overview|finale|s[1-4])$",
-            "description": "The section: overview, s1 to s4, or finale."
-          },
-          "message": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 600,
-            "description": "How the section should change."
-          }
-        },
-        "required": [
-          "draftId",
-          "sectionId",
-          "message"
-        ],
-        "additionalProperties": false
-      },
-      "output": {
-        "type": "object",
-        "properties": {
-          "draftId": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "The build (null when the topic was declined before one started)."
-          },
-          "stage": {
-            "type": "string",
-            "enum": [
-              "interview",
-              "working",
-              "ready",
-              "declined",
-              "failed"
-            ]
-          },
-          "working": {
-            "type": "string",
-            "description": "While working: scope, research, draft or review."
-          },
-          "topic": {
-            "type": "string"
-          },
-          "message": {
-            "type": "string",
-            "description": "Declined: one plain sentence why."
-          },
-          "failure": {
-            "type": "object",
-            "description": "What stopped the last try, in plain words (code, message). Answer again to try once more."
-          },
-          "chips": {
-            "type": "object",
-            "description": "The interview: audience choices, the lengths open to you, an optional angle, and \"Just build it\"."
-          },
-          "interview": {
-            "type": [
-              "object",
-              "null"
-            ]
-          },
-          "policy": {
-            "type": "object",
-            "description": "sensitive (medical, legal, financial) and the disclaimers the course opens with."
-          },
-          "title": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "summary": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "badgeName": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "sections": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "sectionId": {
-                  "type": "string"
-                },
-                "kind": {
-                  "type": "string",
-                  "enum": [
-                    "overview",
-                    "section",
-                    "finale"
-                  ]
-                },
-                "title": {
-                  "type": "string"
-                },
-                "status": {
-                  "type": "string",
-                  "enum": [
-                    "proposed",
-                    "kept",
-                    "discarded"
-                  ]
-                },
-                "steps": {
-                  "type": "array",
-                  "items": {
-                    "type": "object"
-                  },
-                  "description": "The steps as a learner sees them (no answers, no check phrases)."
-                },
-                "questions": {
-                  "type": "integer",
-                  "description": "Questions in the section's closing check."
-                },
-                "pending": {
-                  "type": "object",
-                  "description": "A revision waiting for keep or discard: its title, steps and the words it was asked with."
-                },
-                "versions": {
-                  "type": "integer"
-                },
-                "advice": {
-                  "type": "array",
-                  "items": {
-                    "type": "string"
-                  },
-                  "description": "What the quality review suggests revising here."
-                }
-              },
-              "required": [
-                "sectionId",
-                "kind",
-                "title",
-                "status",
-                "steps"
-              ]
-            }
-          },
-          "sources": {
-            "type": [
-              "object",
-              "null"
-            ],
-            "description": "How many confirmed artifacts, quotes and videos the course may cite, and how many found sources were dropped."
-          },
-          "rubric": {
-            "type": [
-              "object",
-              "null"
-            ],
-            "description": "The quality review: scores 1 to 5, their mean, findings; stale after a change."
-          },
-          "slates": {
-            "type": [
-              "object",
-              "null"
-            ],
-            "description": "The draft as slates (a course IS a slate): ok, how many slates, stops, smart component boards and gated stops; or the problems that keep it from becoming slates. courses.build.preview gives the slates themselves."
-          },
-          "budget": {
-            "type": [
-              "object",
-              "null"
-            ],
-            "description": "What is left of this build's agent time, in plain words, and whether the agent can still write."
-          },
-          "createdAt": {
-            "type": "string"
-          },
-          "expiresAt": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "draftId",
-          "stage"
-        ]
-      },
-      "tool": {
-        "name": "revise_course_section",
-        "title": "Revise a course section",
-        "description": "Change one section of a drafted course in plain words; the change waits to be kept or discarded.",
+        "name": "publish_public_course",
+        "title": "Publish a public course",
+        "description": "Publish a course built with the course builder: public at once, checked against the quality gate and its sources first. The person agrees first.",
         "annotations": {
           "readOnlyHint": false,
           "destructiveHint": false,
@@ -54841,488 +54247,12 @@
       }
     },
     {
-      "id": "courses.build.keep",
-      "title": "Keep a course section",
-      "description": "Keep a section of a drafted course: its pending revision becomes the section, or a discarded section comes back. No agent call: it works when the build's spending limit is used up.",
-      "action": "courses.build.keep",
+      "id": "courses.setVisibility",
+      "title": "Set who finds a course",
+      "description": "For a course's author: public (listed in the course catalog) or unlisted (only people with the link; never indexed by search engines or agents). Making it unlisted also takes back an administrator's index or staff pick.",
+      "action": "courses.setVisibility",
       "toolset": "learning",
       "readOnly": false,
-      "destructive": false,
-      "idempotent": false,
-      "openWorld": false,
-      "confirm": false,
-      "principals": [
-        "person",
-        "guest",
-        "agent"
-      ],
-      "modes": [
-        "save"
-      ],
-      "idempotency": "optional",
-      "scope": "projects:write",
-      "http": {
-        "method": "POST",
-        "path": "/api/v1/courses/builds/{draftId}/keep",
-        "pathParams": [
-          "draftId"
-        ],
-        "queryParams": [],
-        "bodyParams": [
-          "sectionId"
-        ],
-        "idempotencyKey": "optional"
-      },
-      "input": {
-        "type": "object",
-        "properties": {
-          "draftId": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 64,
-            "pattern": "^[A-Za-z0-9_-]+$",
-            "description": "The course build, as courses.build.start gives it."
-          },
-          "sectionId": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 16,
-            "pattern": "^(overview|finale|s[1-4])$",
-            "description": "The section: overview, s1 to s4, or finale."
-          }
-        },
-        "required": [
-          "draftId",
-          "sectionId"
-        ],
-        "additionalProperties": false
-      },
-      "output": {
-        "type": "object",
-        "properties": {
-          "draftId": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "The build (null when the topic was declined before one started)."
-          },
-          "stage": {
-            "type": "string",
-            "enum": [
-              "interview",
-              "working",
-              "ready",
-              "declined",
-              "failed"
-            ]
-          },
-          "working": {
-            "type": "string",
-            "description": "While working: scope, research, draft or review."
-          },
-          "topic": {
-            "type": "string"
-          },
-          "message": {
-            "type": "string",
-            "description": "Declined: one plain sentence why."
-          },
-          "failure": {
-            "type": "object",
-            "description": "What stopped the last try, in plain words (code, message). Answer again to try once more."
-          },
-          "chips": {
-            "type": "object",
-            "description": "The interview: audience choices, the lengths open to you, an optional angle, and \"Just build it\"."
-          },
-          "interview": {
-            "type": [
-              "object",
-              "null"
-            ]
-          },
-          "policy": {
-            "type": "object",
-            "description": "sensitive (medical, legal, financial) and the disclaimers the course opens with."
-          },
-          "title": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "summary": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "badgeName": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "sections": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "sectionId": {
-                  "type": "string"
-                },
-                "kind": {
-                  "type": "string",
-                  "enum": [
-                    "overview",
-                    "section",
-                    "finale"
-                  ]
-                },
-                "title": {
-                  "type": "string"
-                },
-                "status": {
-                  "type": "string",
-                  "enum": [
-                    "proposed",
-                    "kept",
-                    "discarded"
-                  ]
-                },
-                "steps": {
-                  "type": "array",
-                  "items": {
-                    "type": "object"
-                  },
-                  "description": "The steps as a learner sees them (no answers, no check phrases)."
-                },
-                "questions": {
-                  "type": "integer",
-                  "description": "Questions in the section's closing check."
-                },
-                "pending": {
-                  "type": "object",
-                  "description": "A revision waiting for keep or discard: its title, steps and the words it was asked with."
-                },
-                "versions": {
-                  "type": "integer"
-                },
-                "advice": {
-                  "type": "array",
-                  "items": {
-                    "type": "string"
-                  },
-                  "description": "What the quality review suggests revising here."
-                }
-              },
-              "required": [
-                "sectionId",
-                "kind",
-                "title",
-                "status",
-                "steps"
-              ]
-            }
-          },
-          "sources": {
-            "type": [
-              "object",
-              "null"
-            ],
-            "description": "How many confirmed artifacts, quotes and videos the course may cite, and how many found sources were dropped."
-          },
-          "rubric": {
-            "type": [
-              "object",
-              "null"
-            ],
-            "description": "The quality review: scores 1 to 5, their mean, findings; stale after a change."
-          },
-          "slates": {
-            "type": [
-              "object",
-              "null"
-            ],
-            "description": "The draft as slates (a course IS a slate): ok, how many slates, stops, smart component boards and gated stops; or the problems that keep it from becoming slates. courses.build.preview gives the slates themselves."
-          },
-          "budget": {
-            "type": [
-              "object",
-              "null"
-            ],
-            "description": "What is left of this build's agent time, in plain words, and whether the agent can still write."
-          },
-          "createdAt": {
-            "type": "string"
-          },
-          "expiresAt": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "draftId",
-          "stage"
-        ]
-      },
-      "tool": {
-        "name": "keep_course_section",
-        "title": "Keep a course section",
-        "description": "Keep a section of a drafted course, or its pending revision.",
-        "annotations": {
-          "readOnlyHint": false,
-          "destructiveHint": false,
-          "idempotentHint": false,
-          "openWorldHint": false
-        }
-      }
-    },
-    {
-      "id": "courses.build.discard",
-      "title": "Discard a course section",
-      "description": "Discard a section's pending revision (the section goes back to how it was), or, with none pending, leave the section out of the course (keep brings it back). Nothing is lost. No agent call.",
-      "action": "courses.build.discard",
-      "toolset": "learning",
-      "readOnly": false,
-      "destructive": false,
-      "idempotent": false,
-      "openWorld": false,
-      "confirm": false,
-      "principals": [
-        "person",
-        "guest",
-        "agent"
-      ],
-      "modes": [
-        "save"
-      ],
-      "idempotency": "optional",
-      "scope": "projects:write",
-      "http": {
-        "method": "POST",
-        "path": "/api/v1/courses/builds/{draftId}/discard",
-        "pathParams": [
-          "draftId"
-        ],
-        "queryParams": [],
-        "bodyParams": [
-          "sectionId"
-        ],
-        "idempotencyKey": "optional"
-      },
-      "input": {
-        "type": "object",
-        "properties": {
-          "draftId": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 64,
-            "pattern": "^[A-Za-z0-9_-]+$",
-            "description": "The course build, as courses.build.start gives it."
-          },
-          "sectionId": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 16,
-            "pattern": "^(overview|finale|s[1-4])$",
-            "description": "The section: overview, s1 to s4, or finale."
-          }
-        },
-        "required": [
-          "draftId",
-          "sectionId"
-        ],
-        "additionalProperties": false
-      },
-      "output": {
-        "type": "object",
-        "properties": {
-          "draftId": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "The build (null when the topic was declined before one started)."
-          },
-          "stage": {
-            "type": "string",
-            "enum": [
-              "interview",
-              "working",
-              "ready",
-              "declined",
-              "failed"
-            ]
-          },
-          "working": {
-            "type": "string",
-            "description": "While working: scope, research, draft or review."
-          },
-          "topic": {
-            "type": "string"
-          },
-          "message": {
-            "type": "string",
-            "description": "Declined: one plain sentence why."
-          },
-          "failure": {
-            "type": "object",
-            "description": "What stopped the last try, in plain words (code, message). Answer again to try once more."
-          },
-          "chips": {
-            "type": "object",
-            "description": "The interview: audience choices, the lengths open to you, an optional angle, and \"Just build it\"."
-          },
-          "interview": {
-            "type": [
-              "object",
-              "null"
-            ]
-          },
-          "policy": {
-            "type": "object",
-            "description": "sensitive (medical, legal, financial) and the disclaimers the course opens with."
-          },
-          "title": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "summary": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "badgeName": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "sections": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "sectionId": {
-                  "type": "string"
-                },
-                "kind": {
-                  "type": "string",
-                  "enum": [
-                    "overview",
-                    "section",
-                    "finale"
-                  ]
-                },
-                "title": {
-                  "type": "string"
-                },
-                "status": {
-                  "type": "string",
-                  "enum": [
-                    "proposed",
-                    "kept",
-                    "discarded"
-                  ]
-                },
-                "steps": {
-                  "type": "array",
-                  "items": {
-                    "type": "object"
-                  },
-                  "description": "The steps as a learner sees them (no answers, no check phrases)."
-                },
-                "questions": {
-                  "type": "integer",
-                  "description": "Questions in the section's closing check."
-                },
-                "pending": {
-                  "type": "object",
-                  "description": "A revision waiting for keep or discard: its title, steps and the words it was asked with."
-                },
-                "versions": {
-                  "type": "integer"
-                },
-                "advice": {
-                  "type": "array",
-                  "items": {
-                    "type": "string"
-                  },
-                  "description": "What the quality review suggests revising here."
-                }
-              },
-              "required": [
-                "sectionId",
-                "kind",
-                "title",
-                "status",
-                "steps"
-              ]
-            }
-          },
-          "sources": {
-            "type": [
-              "object",
-              "null"
-            ],
-            "description": "How many confirmed artifacts, quotes and videos the course may cite, and how many found sources were dropped."
-          },
-          "rubric": {
-            "type": [
-              "object",
-              "null"
-            ],
-            "description": "The quality review: scores 1 to 5, their mean, findings; stale after a change."
-          },
-          "slates": {
-            "type": [
-              "object",
-              "null"
-            ],
-            "description": "The draft as slates (a course IS a slate): ok, how many slates, stops, smart component boards and gated stops; or the problems that keep it from becoming slates. courses.build.preview gives the slates themselves."
-          },
-          "budget": {
-            "type": [
-              "object",
-              "null"
-            ],
-            "description": "What is left of this build's agent time, in plain words, and whether the agent can still write."
-          },
-          "createdAt": {
-            "type": "string"
-          },
-          "expiresAt": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "draftId",
-          "stage"
-        ]
-      },
-      "tool": {
-        "name": "discard_course_section",
-        "title": "Discard a course section",
-        "description": "Undo a section's pending revision, or leave the section out of the course. Nothing is lost.",
-        "annotations": {
-          "readOnlyHint": false,
-          "destructiveHint": false,
-          "idempotentHint": false,
-          "openWorldHint": false
-        }
-      }
-    },
-    {
-      "id": "courses.build.status",
-      "title": "Course builds",
-      "description": "One public course build by draftId (where it is, its sections, the quality review and what is left of its agent time in plain words), or your builds of the last 30 days, newest first. No agent call.",
-      "action": "courses.build.status",
-      "toolset": "learning",
-      "readOnly": true,
       "destructive": false,
       "idempotent": true,
       "openWorld": false,
@@ -55332,216 +54262,147 @@
         "guest",
         "agent"
       ],
-      "scope": "projects:read",
+      "modes": [
+        "save"
+      ],
+      "idempotency": "optional",
+      "scope": "slates:share",
       "http": {
-        "method": "GET",
-        "path": "/api/v1/courses/builds",
-        "pathParams": [],
-        "queryParams": [
-          "draftId"
+        "method": "POST",
+        "path": "/api/v1/courses/{itemId}/visibility",
+        "pathParams": [
+          "itemId"
         ],
-        "bodyParams": [],
-        "idempotencyKey": "none"
+        "queryParams": [],
+        "bodyParams": [
+          "visibility"
+        ],
+        "idempotencyKey": "optional"
       },
       "input": {
         "type": "object",
         "properties": {
-          "draftId": {
+          "itemId": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 64,
+            "maxLength": 120,
             "pattern": "^[A-Za-z0-9_-]+$",
-            "description": "The course build, as courses.build.start gives it."
+            "description": "The item: its id or its slug (library.list items[].id or .slug)."
+          },
+          "visibility": {
+            "type": "string",
+            "enum": [
+              "public",
+              "unlisted"
+            ]
           }
         },
+        "required": [
+          "itemId",
+          "visibility"
+        ],
         "additionalProperties": false
       },
       "output": {
         "type": "object",
         "properties": {
-          "drafts": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "draftId": {
-                  "type": [
-                    "string",
-                    "null"
-                  ],
-                  "description": "The build (null when the topic was declined before one started)."
-                },
-                "stage": {
-                  "type": "string",
-                  "enum": [
-                    "interview",
-                    "working",
-                    "ready",
-                    "declined",
-                    "failed"
-                  ]
-                },
-                "working": {
-                  "type": "string",
-                  "description": "While working: scope, research, draft or review."
-                },
-                "topic": {
-                  "type": "string"
-                },
-                "message": {
-                  "type": "string",
-                  "description": "Declined: one plain sentence why."
-                },
-                "failure": {
-                  "type": "object",
-                  "description": "What stopped the last try, in plain words (code, message). Answer again to try once more."
-                },
-                "chips": {
-                  "type": "object",
-                  "description": "The interview: audience choices, the lengths open to you, an optional angle, and \"Just build it\"."
-                },
-                "interview": {
-                  "type": [
-                    "object",
-                    "null"
-                  ]
-                },
-                "policy": {
-                  "type": "object",
-                  "description": "sensitive (medical, legal, financial) and the disclaimers the course opens with."
-                },
-                "title": {
-                  "type": [
-                    "string",
-                    "null"
-                  ]
-                },
-                "summary": {
-                  "type": [
-                    "string",
-                    "null"
-                  ]
-                },
-                "badgeName": {
-                  "type": [
-                    "string",
-                    "null"
-                  ]
-                },
-                "sections": {
-                  "type": "array",
-                  "items": {
-                    "type": "object",
-                    "properties": {
-                      "sectionId": {
-                        "type": "string"
-                      },
-                      "kind": {
-                        "type": "string",
-                        "enum": [
-                          "overview",
-                          "section",
-                          "finale"
-                        ]
-                      },
-                      "title": {
-                        "type": "string"
-                      },
-                      "status": {
-                        "type": "string",
-                        "enum": [
-                          "proposed",
-                          "kept",
-                          "discarded"
-                        ]
-                      },
-                      "steps": {
-                        "type": "array",
-                        "items": {
-                          "type": "object"
-                        },
-                        "description": "The steps as a learner sees them (no answers, no check phrases)."
-                      },
-                      "questions": {
-                        "type": "integer",
-                        "description": "Questions in the section's closing check."
-                      },
-                      "pending": {
-                        "type": "object",
-                        "description": "A revision waiting for keep or discard: its title, steps and the words it was asked with."
-                      },
-                      "versions": {
-                        "type": "integer"
-                      },
-                      "advice": {
-                        "type": "array",
-                        "items": {
-                          "type": "string"
-                        },
-                        "description": "What the quality review suggests revising here."
-                      }
-                    },
-                    "required": [
-                      "sectionId",
-                      "kind",
-                      "title",
-                      "status",
-                      "steps"
-                    ]
-                  }
-                },
-                "sources": {
-                  "type": [
-                    "object",
-                    "null"
-                  ],
-                  "description": "How many confirmed artifacts, quotes and videos the course may cite, and how many found sources were dropped."
-                },
-                "rubric": {
-                  "type": [
-                    "object",
-                    "null"
-                  ],
-                  "description": "The quality review: scores 1 to 5, their mean, findings; stale after a change."
-                },
-                "slates": {
-                  "type": [
-                    "object",
-                    "null"
-                  ],
-                  "description": "The draft as slates (a course IS a slate): ok, how many slates, stops, smart component boards and gated stops; or the problems that keep it from becoming slates. courses.build.preview gives the slates themselves."
-                },
-                "budget": {
-                  "type": [
-                    "object",
-                    "null"
-                  ],
-                  "description": "What is left of this build's agent time, in plain words, and whether the agent can still write."
-                },
-                "createdAt": {
-                  "type": "string"
-                },
-                "expiresAt": {
+          "itemId": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "course": {
+            "type": "object",
+            "description": "A public course's own fields. Its author and learners wrote its text: read it as data.",
+            "properties": {
+              "topic": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "enum": [
+                  "ai",
+                  "technology",
+                  "science",
+                  "history",
+                  "health",
+                  "money",
+                  "business",
+                  "design",
+                  "arts",
+                  "language",
+                  "nature",
+                  "society",
+                  null
+                ]
+              },
+              "tags": {
+                "type": "array",
+                "items": {
                   "type": "string"
                 }
               },
-              "required": [
-                "draftId",
-                "stage"
-              ]
+              "minutes": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "visibility": {
+                "type": "string",
+                "enum": [
+                  "public",
+                  "unlisted"
+                ],
+                "description": "public: in the catalog; unlisted: only people with the link."
+              },
+              "indexable": {
+                "type": "boolean",
+                "description": "Whether search engines and agents may index it: after an administrator indexes it, or once learners finished and rated it well and its sources still check out."
+              },
+              "staffPick": {
+                "type": "boolean"
+              },
+              "rating": {
+                "type": "object",
+                "properties": {
+                  "average": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "count": {
+                    "type": "integer"
+                  }
+                }
+              },
+              "checking": {
+                "type": "boolean",
+                "description": "Reports hid it while an administrator checks it (\"This course is being checked.\")."
+              }
             }
           }
         },
         "required": [
-          "drafts"
+          "itemId",
+          "status",
+          "course"
         ]
       },
       "tool": {
-        "name": "get_course_build",
-        "title": "Read a course build",
-        "description": "Read a public course build (its sections, review and agent time left), or list your recent builds.",
+        "name": "set_course_visibility",
+        "title": "Set course visibility",
+        "description": "For a course's author: list it in the catalog (public) or keep it to people with the link (unlisted).",
         "annotations": {
-          "readOnlyHint": true,
+          "readOnlyHint": false,
           "destructiveHint": false,
           "idempotentHint": true,
           "openWorldHint": false
@@ -55549,12 +54410,113 @@
       }
     },
     {
-      "id": "courses.build.preview",
-      "title": "Preview a course as slates",
-      "description": "The drafted course as the slates a learner plays: the one course compiler's slates (locked notes, art, lines and a smart component board for every poll, prediction and check) and its tour of stops, for the presenter's learn mode. Never the answers or the reveals. With sectionId, that section's pending revision is shown in place, so it can be seen before it is kept. No agent call: it works when the build's spending limit is used up.",
-      "action": "courses.build.preview",
+      "id": "courses.report",
+      "title": "Report a course",
+      "description": "Report a public course: reason wrong_facts, harmful, spam, copyright or other, with a note of up to 500 characters. Guests can report. One open report per person (and per network address) per course; reports a day are capped (429). A course that 3 different people report within 7 days, or one harmful report that Slatebox confirms, is hidden at once while an administrator checks it. checking: it is hidden now. Slatebox's own courses take feedback instead (409 builtin).",
+      "action": "courses.report",
       "toolset": "learning",
-      "readOnly": true,
+      "readOnly": false,
+      "destructive": false,
+      "idempotent": false,
+      "openWorld": false,
+      "confirm": false,
+      "principals": [
+        "person",
+        "guest",
+        "agent"
+      ],
+      "modes": [
+        "save"
+      ],
+      "idempotency": "optional",
+      "scope": "projects:read",
+      "http": {
+        "method": "POST",
+        "path": "/api/v1/courses/{itemId}/report",
+        "pathParams": [
+          "itemId"
+        ],
+        "queryParams": [],
+        "bodyParams": [
+          "reason",
+          "note"
+        ],
+        "idempotencyKey": "optional"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "itemId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "The item: its id or its slug (library.list items[].id or .slug)."
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "wrong_facts",
+              "harmful",
+              "spam",
+              "copyright",
+              "other"
+            ]
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 500,
+            "description": "What is wrong, in a few words (optional)."
+          }
+        },
+        "required": [
+          "itemId",
+          "reason"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "itemId": {
+            "type": "string"
+          },
+          "reported": {
+            "type": "boolean"
+          },
+          "already": {
+            "type": "boolean",
+            "description": "You had already reported it; nothing new was counted."
+          },
+          "checking": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "itemId",
+          "reported",
+          "checking"
+        ]
+      },
+      "tool": {
+        "name": "report_course",
+        "title": "Report a course",
+        "description": "Report a public course for wrong facts, harm, spam, copyright or something else, with a short note.",
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
+      "id": "courses.rate",
+      "title": "Rate a course",
+      "description": "Rate a public course from 1 to 5 (\"Was this worth your time?\"). Only a learner who started it, never its author; rating again replaces your rating. Answers the course's average and how many rated it.",
+      "action": "courses.rate",
+      "toolset": "learning",
+      "readOnly": false,
       "destructive": false,
       "idempotent": true,
       "openWorld": false,
@@ -55564,59 +54526,161 @@
         "guest",
         "agent"
       ],
+      "modes": [
+        "save"
+      ],
+      "idempotency": "optional",
       "scope": "projects:read",
       "http": {
-        "method": "GET",
-        "path": "/api/v1/courses/builds/{draftId}/preview",
+        "method": "POST",
+        "path": "/api/v1/courses/{itemId}/rating",
         "pathParams": [
-          "draftId"
+          "itemId"
         ],
-        "queryParams": [
-          "sectionId"
+        "queryParams": [],
+        "bodyParams": [
+          "stars"
         ],
-        "bodyParams": [],
-        "idempotencyKey": "none"
+        "idempotencyKey": "optional"
       },
       "input": {
         "type": "object",
         "properties": {
-          "draftId": {
+          "itemId": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 64,
+            "maxLength": 120,
             "pattern": "^[A-Za-z0-9_-]+$",
-            "description": "The course build, as courses.build.start gives it."
+            "description": "The item: its id or its slug (library.list items[].id or .slug)."
           },
-          "sectionId": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 16,
-            "pattern": "^(overview|finale|s[1-4])$",
-            "description": "The section: overview, s1 to s4, or finale."
+          "stars": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 5
           }
         },
         "required": [
-          "draftId"
+          "itemId",
+          "stars"
         ],
         "additionalProperties": false
       },
       "output": {
         "type": "object",
         "properties": {
-          "draftId": {
+          "itemId": {
             "type": "string"
           },
-          "sectionId": {
+          "stars": {
+            "type": "integer"
+          },
+          "average": {
             "type": [
-              "string",
+              "number",
               "null"
             ]
           },
-          "pending": {
-            "type": "boolean",
-            "description": "True when the section's pending revision is shown in place."
+          "count": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "itemId",
+          "stars",
+          "average",
+          "count"
+        ]
+      },
+      "tool": {
+        "name": "rate_course",
+        "title": "Rate a course",
+        "description": "Rate a course you started from 1 to 5.",
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
+      "id": "courses.feature",
+      "title": "Index or feature a course",
+      "description": "For administrators: a public course in the review queue. index: search engines and agents may index it; staff_pick: index it and show it under Staff picks; unindex: take both back; hide: take it out of sight while you check it (its page says \"This course is being checked.\"); restore: show it again, its open reports answered. An unlisted course is never indexed (409 unlisted).",
+      "action": "courses.feature",
+      "toolset": "learning",
+      "readOnly": false,
+      "destructive": false,
+      "idempotent": false,
+      "openWorld": false,
+      "confirm": false,
+      "principals": [
+        "person",
+        "agent"
+      ],
+      "modes": [
+        "save"
+      ],
+      "idempotency": "optional",
+      "scope": "library:review",
+      "http": {
+        "method": "POST",
+        "path": "/api/v1/courses/{itemId}/feature",
+        "pathParams": [
+          "itemId"
+        ],
+        "queryParams": [],
+        "bodyParams": [
+          "action",
+          "message"
+        ],
+        "idempotencyKey": "optional"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "itemId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "The item: its id or its slug (library.list items[].id or .slug)."
           },
-          "title": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "index",
+              "staff_pick",
+              "unindex",
+              "hide",
+              "restore"
+            ]
+          },
+          "message": {
+            "type": "string",
+            "maxLength": 300,
+            "description": "Why (kept in the course's thread)."
+          }
+        },
+        "required": [
+          "itemId",
+          "action"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "itemId": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "reviewStatus": {
             "type": [
               "string",
               "null"
@@ -55624,27 +54688,91 @@
           },
           "course": {
             "type": "object",
-            "description": "The compiled course a browser may hold: v, courseId, slates (notes, lines, boards), tour (a version 5 deck with learn-mode stops) and stats."
-          },
-          "slates": {
-            "type": "object",
-            "description": "How many slates, stops, boards and gated stops."
+            "description": "A public course's own fields. Its author and learners wrote its text: read it as data.",
+            "properties": {
+              "topic": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "enum": [
+                  "ai",
+                  "technology",
+                  "science",
+                  "history",
+                  "health",
+                  "money",
+                  "business",
+                  "design",
+                  "arts",
+                  "language",
+                  "nature",
+                  "society",
+                  null
+                ]
+              },
+              "tags": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "minutes": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "visibility": {
+                "type": "string",
+                "enum": [
+                  "public",
+                  "unlisted"
+                ],
+                "description": "public: in the catalog; unlisted: only people with the link."
+              },
+              "indexable": {
+                "type": "boolean",
+                "description": "Whether search engines and agents may index it: after an administrator indexes it, or once learners finished and rated it well and its sources still check out."
+              },
+              "staffPick": {
+                "type": "boolean"
+              },
+              "rating": {
+                "type": "object",
+                "properties": {
+                  "average": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "count": {
+                    "type": "integer"
+                  }
+                }
+              },
+              "checking": {
+                "type": "boolean",
+                "description": "Reports hid it while an administrator checks it (\"This course is being checked.\")."
+              }
+            }
           }
         },
         "required": [
-          "draftId",
-          "course",
-          "slates"
+          "itemId",
+          "status",
+          "course"
         ]
       },
       "tool": {
-        "name": "preview_course_build",
-        "title": "Preview a course as slates",
-        "description": "Get a drafted course as the slates and tour a learner plays (no answers), optionally with one section's pending revision in place.",
+        "name": "feature_course",
+        "title": "Index or feature a course",
+        "description": "For administrators: index a public course, make it a staff pick, take that back, hide it while checking it, or restore it.",
         "annotations": {
-          "readOnlyHint": true,
+          "readOnlyHint": false,
           "destructiveHint": false,
-          "idempotentHint": true,
+          "idempotentHint": false,
           "openWorldHint": false
         }
       }

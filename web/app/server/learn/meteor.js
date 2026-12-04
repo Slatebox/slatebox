@@ -311,7 +311,7 @@ learn.connectLibrary = ({ copyPresentation, loadUser }) => setLibraryCourses(cre
 
 // A course with a guided script is published as real slates (course-publish.mjs): through the save core, unlisted with
 // one general READ link, the tour as the root slate's presentation, each board's answers in the key store.
-const coursePublisher = createCoursePublisher({
+export const coursePublisher = createCoursePublisher({
   saveCore: { create: (request) => slateSaveCore.create(request) },
   slates: Slates.rawCollection(),
   access: SlateAccess.rawCollection(),

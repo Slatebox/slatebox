@@ -19,6 +19,9 @@ const OUTCOMES = Object.freeze({
   rejected: { line: 'was not accepted', subject: 'was not accepted' },
   unpublished: { line: 'was taken out of the library', subject: 'was taken out of the library' },
   comment: { line: 'has a new message from the reviewer', subject: 'has a new message' },
+  // a public course (server/learn/course-moderation.mjs)
+  hidden: { line: 'is hidden while it is being checked', subject: 'is being checked' },
+  sources_failed: { line: 'has sources that could not be confirmed', subject: 'has sources to swap' },
 })
 
 /** The in-app line for an outcome (no email rendered): { text, kind, title, outcome } or null. */

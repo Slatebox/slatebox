@@ -7,6 +7,10 @@ import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import ArrowBackIcon from '@mui/icons-material/ArrowBack'
 import learnApi from '../../../../api/client/learn'
+import coursesApi from '../../../../api/client/courses'
+import FlagOutlinedIcon from '@mui/icons-material/FlagOutlined'
+import CourseReportDialog from './CourseReportDialog'
+import { canReport } from './courseModeration.mjs'
 import CourseHero from './CourseHero'
 import { CourseTabList, CourseTabPanel } from './CourseTabs'
 import CourseOverviewStage from './CourseOverviewStage'
@@ -64,6 +68,7 @@ export default function CoursePage({ item, version, content, onCopy, busy, failu
   const place = progress && !progress.complete ? resumePlace(content, progress, script) : null
   const actions = courseActions({ progress, place, signedIn, guest, phone })
 
+  const [reporting, setReporting] = useState(false)
   const choose = (key) => navigate({ search: location.search, hash: tabHash(key) }, { replace: true })
 
   return (
@@ -87,6 +92,13 @@ export default function CoursePage({ item, version, content, onCopy, busy, failu
         <CourseTabPanel tab="overview" value={tab}><CourseOverviewStage item={item} chapters={chapters} look={look} badge={course.badge} /></CourseTabPanel>
         <CourseTabPanel tab="path" value={tab}><CoursePathTrack item={item} track={track} look={look} /></CourseTabPanel>
         <CourseTabPanel tab="about" value={tab}><CourseAbout item={item} version={version} content={content} script={script} look={look} /></CourseTabPanel>
+        {/* a person's public course: anyone but its author can report it (courses.report; a visitor becomes a guest) */}
+        {canReport(item) && <>
+          <Box sx={{ display: 'flex', justifyContent: 'flex-end', mt: 2 }}>
+            <Button size="small" color="inherit" startIcon={<FlagOutlinedIcon />} onClick={() => setReporting(true)} data-course-report-open="">Report this course</Button>
+          </Box>
+          <CourseReportDialog open={reporting} title={item.title} onClose={() => setReporting(false)} onSend={(input) => coursesApi.report({ itemId: item.id, ...input })} />
+        </>}
       </Box>
     </ThemeProvider>
   )

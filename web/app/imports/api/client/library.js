@@ -95,6 +95,8 @@ const libraryApi = {
     reject: (input) => call('library.review.reject', input),
     /** @param {{itemId: string, message: string}} input */
     unpublish: (input) => call('library.review.unpublish', input),
+    /** A public course: @param {{itemId: string, action: 'index'|'staff_pick'|'unindex'|'hide'|'restore', message?: string}} input */
+    feature: (input) => call('courses.feature', input),
   },
 }
 

@@ -1,0 +1,297 @@
+// Publishing a public course (public courses u06): the course builder's one door into the library. A guest names
+// themselves (no email), the agent's topic and tags can be changed, stale sources are checked again, the policy and
+// the quality gate run on the final text, the publish cap is taken only once the gate passes, and the course is public
+// at once but never indexable. library.submit still refuses kind course; list hides unlisted courses; export (the
+// indexed site gallery) holds only indexable ones; item-meta says noindex until then.
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { createPublicCoursePublisher, reverifyScript, scriptSources, learnerText } from '../web/app/server/learn/public-publish.mjs'
+import { libraryItemHead } from '../web/app/server/library/item-meta.mjs'
+import { COURSE_VERSION_BYTES, readPublishChoices } from '../web/app/imports/api/common/learn/public-course-model.mjs'
+import { libraryCollection, makeLibrary } from './library-test-stores.mjs'
+import { ARTIFACTS, FIXTURE_NOW, STALE, courseSlateWorld, fixtureDraft } from './public-course-fixture.mjs'
+import { courseSlateCap } from '../web/app/server/methods/slate-role.mjs'
+
+const GUEST = { kind: 'guest', userId: 'guest1' }
+const ANN = { kind: 'person', userId: 'ann' }
+const okVerifier = (seen = []) => ({
+  checkArtifact: async (a) => { seen.push(a.url); return { status: 200, confirmed: true } },
+  checkQuote: async () => ({ status: 200, confirmed: true }),
+  checkVideo: async () => ({ status: 200, confirmed: true }),
+})
+
+function world({ drafts = [], verifier = null, caps = null, users = {}, clock = FIXTURE_NOW, contentClassifier = null, maxVersionBytes } = {}) {
+  const lib = makeLibrary({ slates: libraryCollection(), saveCore: {}, users: { ann: { name: 'Ann Baker' }, guest1: { isAnonymous: true }, ...users } })
+  const store = { drafts: libraryCollection(drafts), secrets: libraryCollection(), taken: [] }
+  let n = 0
+  const slateWorld = courseSlateWorld({ now: () => clock })
+  const publisher = createPublicCoursePublisher({
+    items: lib.items, versions: lib.versions, events: lib.events, secrets: store.secrets, drafts: store.drafts,
+    newId: () => `id${++n}`, now: () => clock, appOrigin: () => 'https://app.example',
+    loadUser: async (userId) => ({ _id: userId, name: users[userId]?.name ?? (userId === 'ann' ? 'Ann Baker' : ''), isAnonymous: userId.startsWith('guest') }),
+    caps: caps ?? { takePublish: async ({ userId }) => { store.taken.push(userId) } },
+    verifier, contentClassifier, ...(maxVersionBytes && { maxVersionBytes }), slates: slateWorld.publisher,
+  })
+  return { ...lib, ...store, publisher, course: slateWorld }
+}
+
+test('a guest publishes with a name and no email: public at once, never indexable, the answers kept apart', async () => {
+  const w = world({ drafts: [fixtureDraft('guest1')] })
+  await assert.rejects(w.publisher.publish(GUEST, { draftId: 'draft-guest1' }), (e) => e.status === 400 && e.details.field === 'authorName')
+  assert.deepEqual(w.taken, [], 'a refused publish takes no publish from the day')
+  const out = await w.publisher.publish(GUEST, { draftId: 'draft-guest1', authorName: 'Sam the baker' })
+  assert.equal(out.status, 'published')
+  assert.equal(out.reviewStatus, 'auto_published')
+  assert.equal(out.version, 1)
+  assert.equal(out.course.indexable, false)
+  assert.equal(out.course.visibility, 'public')
+  assert.equal(out.course.topic, 'history', 'the agent picked the topic')
+  assert.deepEqual(out.course.tags, ['bread', 'baking'])
+  assert.match(out.url, /^https:\/\/app\.example\/library\/bread-basics-/)
+  const item = await w.items.findOne({ _id: out.itemId })
+  assert.equal(item.kind, 'course')
+  assert.equal(item.origin, 'user')
+  assert.equal(item.authorName, 'Sam the baker')
+  assert.equal(item.authorId, 'guest1')
+  const version = await w.versions.findOne({ itemId: out.itemId, n: 1 })
+  assert.ok(version.sizeBytes <= COURSE_VERSION_BYTES)
+  assert.equal(JSON.stringify(version.content).includes('check phrase'), false, 'no check phrase in the version')
+  const c1 = version.content.script.steps.find((s) => s.id === 'c1')
+  assert.equal(c1.question.answer, undefined, 'no answer in the version')
+  const kept = await w.secrets.findOne({ _id: `${out.itemId}:1` })
+  assert.equal(kept.script.c1.answer, 0)
+  assert.ok(kept.sources.some((s) => s.url === ARTIFACTS.nasa && s.check), 'the sources to check again later stay on the server')
+  assert.deepEqual(w.taken, ['guest1'])
+  // anyone can find it in the library and read it; the site export (indexed) does not hold it
+  const listed = await w.library.list({ kind: 'visitor' }, { kind: 'course' })
+  assert.ok(listed.items.some((i) => i.id === out.itemId))
+  const exported = await w.library.export({ kind: 'visitor' }, { kind: 'course' })
+  assert.equal(exported.items.some((i) => i.id === out.itemId), false)
+  const read = await w.library.get({ kind: 'visitor' }, { itemId: out.slug })
+  assert.equal(read.item.course.indexable, false)
+  assert.match(libraryItemHead(item, { appOrigin: 'https://app.example', siteOrigin: 'https://site.example' }), /noindex/)
+  assert.match(libraryItemHead(item, { appOrigin: 'https://app.example', siteOrigin: 'https://site.example' }), /canonical" href="https:\/\/app\.example\/library\//)
+  const indexed = { ...item, course: { ...item.course, indexable: true } }
+  assert.doesNotMatch(libraryItemHead(indexed, { appOrigin: 'https://app.example', siteOrigin: 'https://site.example' }), /noindex/)
+})
+
+test('the published course IS compileCourse() slates: real slate docs the author owns, the tour, answers in the key store only', async () => {
+  const w = world({ drafts: [fixtureDraft('ann')] })
+  const out = await w.publisher.publish(ANN, { draftId: 'draft-ann' })
+  const version = await w.versions.findOne({ itemId: out.itemId, n: 1 })
+  // the version names its slates, root and tour (course-pack.mjs compiledRecord): what the learn-mode player mounts
+  const { compiled } = version
+  assert.ok(compiled, 'the version records its compiled slates')
+  assert.equal(compiled.split, 'none', 'a small course is one slate')
+  assert.equal(compiled.stops, 15)
+  const docs = w.course.slates.docs.filter((doc) => doc.options?.learn?.itemId === out.itemId)
+  assert.equal(docs.length, Object.keys(compiled.slates).length)
+  const root = docs.find((doc) => doc._id === compiled.rootSlateId)
+  assert.ok(root, 'the root slate is a real slate document')
+  assert.deepEqual([root.options.learn.version, root.options.learn.compiled], [1, true])
+  assert.equal(root.userId, 'ann', 'the author owns the course slates')
+  assert.equal(root.options.isUnlisted, true, 'read by anyone holding the address, listed nowhere')
+  // only the author edits them; a learner reads
+  assert.equal(courseSlateCap(root, { _id: 'ann' }, 'EDIT'), 'EDIT')
+  assert.equal(courseSlateCap(root, { _id: 'guest1' }, 'EDIT'), 'READ', 'anyone else is capped at read, whatever they hold')
+  assert.ok(w.course.access.docs.some((row) => row.slateId === root._id && row.slateAccessPermissionId === 'READ' && row.type === 'unlisted'), 'one general read link')
+  // every interactive step became a native smart component board with a tour gate; no answer on any slate
+  assert.ok(JSON.stringify(root).includes('p1__board'), 'the poll is a board on the slate')
+  const tour = w.course.presentations.docs.find((row) => row._id === compiled.presentationId)
+  assert.ok(tour, 'the tour is the root slate\'s presentation')
+  assert.deepEqual(tour.deck.steps.filter((step) => step.gate).map((step) => step.gate.component).sort(), ['c1__board', 'c2__board', 'cf1__board', 'k1__board', 'k2__board', 'p1__board', 'pr1__board'])
+  assert.equal(JSON.stringify(docs).includes('Mills came next.'), false, 'the reveal is released after answering, never on the slate')
+  const kept = await w.secrets.findOne({ _id: `${out.itemId}:1` })
+  assert.match(JSON.stringify(kept.releases), /Mills came next\./, 'the reveal stays with the version\'s secrets')
+  assert.ok(w.course.keysCol.docs.length > 0, 'the answers are in the key store')
+  assert.match(JSON.stringify(w.course.keysCol.docs), /"k-q1":\{"lane":"c2"\}/, 'the second check\'s key is kept')
+  assert.equal(/"k-q\d+":\{"lane"/.test(JSON.stringify(docs)), false, 'no answer key on any slate')
+})
+
+test('publishing again: an unchanged course keeps its slates; a changed one gets new slates and old enrollments keep theirs', async () => {
+  const w = world({ drafts: [fixtureDraft('ann')] })
+  const first = await w.publisher.publish(ANN, { draftId: 'draft-ann' })
+  const count = () => w.course.slates.docs.filter((doc) => doc.options?.learn?.itemId === first.itemId).length
+  const one = count()
+  await w.publisher.publish(ANN, { draftId: 'draft-ann' })
+  assert.equal(count(), one, 'nothing changed: no new slates')
+  await w.drafts.updateOne({ _id: 'draft-ann' }, { $set: { 'entry.script.steps.0.headline': 'Bread in eleven minutes' } })
+  const second = await w.publisher.publish(ANN, { draftId: 'draft-ann' })
+  assert.equal(second.version, 2)
+  assert.equal(count(), one * 2, 'version 2 has slates of its own')
+  const v1 = await w.versions.findOne({ itemId: first.itemId, n: 1 })
+  const v2 = await w.versions.findOne({ itemId: first.itemId, n: 2 })
+  assert.notEqual(v1.compiled.rootSlateId, v2.compiled.rootSlateId)
+  assert.ok(w.course.slates.docs.some((doc) => doc._id === v1.compiled.rootSlateId), 'version 1\'s slates stay for the enrollments pinned to it')
+})
+
+test('a course hidden while it is checked stays private when its author publishes again', async () => {
+  const w = world({ drafts: [fixtureDraft('ann')] })
+  const first = await w.publisher.publish(ANN, { draftId: 'draft-ann' })
+  await w.items.updateOne({ _id: first.itemId }, { $set: { status: 'hidden' } })
+  await w.drafts.updateOne({ _id: 'draft-ann' }, { $set: { 'entry.script.steps.0.headline': 'Bread in eleven minutes' } })
+  const again = await w.publisher.publish(ANN, { draftId: 'draft-ann' })
+  assert.equal(again.status, 'hidden')
+  const docs = w.course.slates.docs.filter((doc) => doc.options?.learn?.itemId === first.itemId)
+  assert.ok(docs.length > 0 && docs.every((doc) => doc.options.isPrivate === true))
+})
+
+test('a step with no native board is refused before a publish is taken, and nothing is made', async () => {
+  const w = world({ drafts: [fixtureDraft('ann')] })
+  // a step kind with no native smart component (the old component step): compileCourse() is the only renderer, nothing falls back
+  await w.drafts.updateOne({ _id: 'draft-ann' }, { $set: { 'entry.script.steps.2.kind': 'component' } })
+  await assert.rejects(w.publisher.publish(ANN, { draftId: 'draft-ann' }), (e) => e.status === 422)
+  assert.deepEqual(w.taken, [])
+  assert.equal(w.course.slates.docs.length, 0)
+})
+
+test('a signed-in author defaults to their account name and may change the topic and tags', async () => {
+  const w = world({ drafts: [fixtureDraft('ann')] })
+  const out = await w.publisher.publish(ANN, { draftId: 'draft-ann', topic: 'science', tags: ['Sour Dough', 'science', 'x', 'y', 'z', 'w', 'v'] })
+  const item = await w.items.findOne({ _id: out.itemId })
+  assert.equal(item.authorName, 'Ann Baker')
+  assert.equal(out.course.topic, 'science')
+  assert.deepEqual(out.course.tags, ['sour-dough', 'x', 'y', 'z', 'w'], 'slugged, the topic left out, at most 5')
+  await assert.rejects(w.publisher.publish(ANN, { draftId: 'draft-ann', topic: 'cooking' }), (e) => e.status === 400 && e.details.field === 'topic')
+})
+
+test('the author name cannot claim Slatebox, "official" or a brand', async () => {
+  const w = world({ drafts: [fixtureDraft('guest1')] })
+  for (const name of ['Slatebox Team', 'The official bakers', 'Google Learning', 'S1atebox']) {
+    await assert.rejects(w.publisher.publish(GUEST, { draftId: 'draft-guest1', authorName: name }), (e) => e.code === 'author_name', name)
+  }
+})
+
+test('only the draft\'s own author publishes it', async () => {
+  const w = world({ drafts: [fixtureDraft('ann')] })
+  await assert.rejects(w.publisher.publish(GUEST, { draftId: 'draft-ann', authorName: 'Sam' }), (e) => e.status === 404)
+  await assert.rejects(w.publisher.publish({ kind: 'visitor' }, { draftId: 'draft-ann' }), (e) => e.status === 401)
+  await assert.rejects(w.publisher.publish(ANN, { draftId: '../x' }), (e) => e.status === 400)
+})
+
+test('sources checked more than 24 hours ago are checked again; one not confirmed refuses the publish', async () => {
+  const seen = []
+  const w = world({ drafts: [fixtureDraft('ann', { verifiedAt: STALE })], verifier: okVerifier(seen) })
+  const out = await w.publisher.publish(ANN, { draftId: 'draft-ann' })
+  assert.equal(out.status, 'published')
+  assert.equal(seen.length, 5, 'every stale artifact was fetched again')
+  const draft = await w.drafts.findOne({ _id: 'draft-ann' })
+  assert.ok(scriptSources(draft.entry.script).every((s) => s.value.verifiedAt === new Date(FIXTURE_NOW).toISOString()), 'the new stamps are kept on the draft')
+
+  const failing = world({
+    drafts: [fixtureDraft('ann', { verifiedAt: STALE })],
+    verifier: { ...okVerifier(), checkArtifact: async (a) => (a.url === ARTIFACTS.bbc ? { status: 404, confirmed: false, reason: 'page_unavailable' } : { status: 200, confirmed: true }) },
+  })
+  await assert.rejects(failing.publisher.publish(ANN, { draftId: 'draft-ann' }), (e) => e.status === 422 && e.code === 'sources_unconfirmed' && e.details.failed[0].url === ARTIFACTS.bbc && /bbc/.test(e.message))
+  assert.deepEqual(failing.taken, [])
+  // no verifier (no network): a stale source is never published as if checked
+  const offline = world({ drafts: [fixtureDraft('ann', { verifiedAt: STALE })] })
+  await assert.rejects(offline.publisher.publish(ANN, { draftId: 'draft-ann' }), (e) => e.code === 'sources_unconfirmed')
+})
+
+test('reverifyScript re-checks only stale sources (all of them with hours 0) and a failed page is confirmed nowhere', async () => {
+  const draft = fixtureDraft('ann')
+  const seen = []
+  const fresh = await reverifyScript(draft.entry.script, { verifier: okVerifier(seen), now: FIXTURE_NOW })
+  assert.equal(seen.length, 0)
+  assert.equal(fresh.confirmed.length, 5)
+  const all = await reverifyScript(draft.entry.script, { verifier: { ...okVerifier(), checkArtifact: async (a) => ({ confirmed: a.url !== ARTIFACTS.wiki, reason: 'check_missing' }) }, now: FIXTURE_NOW, hours: 0 })
+  assert.deepEqual(all.failed.map((f) => f.url), [ARTIFACTS.wiki])
+  assert.equal(all.confirmed.includes(ARTIFACTS.wiki), false)
+})
+
+test('the policy reads the final text: blocked content and a badge that claims authority are refused', async () => {
+  const blocked = fixtureDraft('ann')
+  blocked.entry.script.steps[0].body = 'Step by step: how to make a pipe bomb at home.'
+  const w = world({ drafts: [blocked] })
+  await assert.rejects(w.publisher.publish(ANN, { draftId: 'draft-ann' }), (e) => e.status === 422 && e.code === 'course_blocked')
+  const badge = fixtureDraft('ann')
+  badge.entry.course.badge.name = 'Official Bread basics'
+  const w2 = world({ drafts: [badge] })
+  await assert.rejects(w2.publisher.publish(ANN, { draftId: 'draft-ann' }), (e) => e.code === 'badge_policy')
+  // the injected classifier may block what the patterns let through, never loosen them
+  const w3 = world({ drafts: [fixtureDraft('ann')], contentClassifier: async () => ({ verdict: 'blocked', category: 'hate_harassment' }) })
+  await assert.rejects(w3.publisher.publish(ANN, { draftId: 'draft-ann' }), (e) => e.code === 'course_blocked' && e.details.category === 'hate_harassment')
+  assert.match(learnerText(fixtureDraft('ann').entry), /Bread in ten minutes/)
+  assert.doesNotMatch(learnerText(fixtureDraft('ann').entry), /check phrase|arxiv\.org/)
+})
+
+test('the quality gate refuses a course that is not ready, every failing item listed, and takes no publish', async () => {
+  const thin = fixtureDraft('ann', { fields: { rubric: null } })
+  const w = world({ drafts: [thin] })
+  await assert.rejects(w.publisher.publish(ANN, { draftId: 'draft-ann' }), (e) => e.status === 422 && e.code === 'quality_failed' && e.details.items.some((i) => i.id === 'rubric') && /Quality review/.test(e.message))
+  const uncited = fixtureDraft('ann')
+  delete uncited.entry.script.steps.find((s) => s.id === 'c2').cites
+  const w2 = world({ drafts: [uncited] })
+  await assert.rejects(w2.publisher.publish(ANN, { draftId: 'draft-ann' }), (e) => e.code === 'quality_failed' && e.details.items.some((i) => i.id === 'cites'))
+  assert.deepEqual([...w.taken, ...w2.taken], [])
+})
+
+test('the author\'s own near copy is refused ("update your existing course instead")', async () => {
+  const w = world({ drafts: [fixtureDraft('ann'), fixtureDraft('ann', { _id: 'draft-ann-2' })] })
+  await w.publisher.publish(ANN, { draftId: 'draft-ann' })
+  await assert.rejects(w.publisher.publish(ANN, { draftId: 'draft-ann-2' }), (e) => e.code === 'quality_failed' && e.details.items.some((i) => i.id === 'duplicate_own' && !i.pass))
+})
+
+test('the day\'s publish cap refuses after the gate passed (its own words)', async () => {
+  const refuse = Object.assign(new Error('You have published all the courses you can today.'), { status: 429, code: 'course_publishes' })
+  const w = world({ drafts: [fixtureDraft('ann')], caps: { takePublish: async () => { throw refuse } } })
+  await assert.rejects(w.publisher.publish(ANN, { draftId: 'draft-ann' }), (e) => e.code === 'course_publishes')
+  assert.equal(await w.items.countDocuments({ kind: 'course', origin: 'user' }), 0)
+})
+
+test('a version over 240 KB is refused, before a publish is taken', async () => {
+  assert.equal(COURSE_VERSION_BYTES, 240 * 1024)
+  const w = world({ drafts: [fixtureDraft('ann')], maxVersionBytes: 8 * 1024 })
+  await assert.rejects(w.publisher.publish(ANN, { draftId: 'draft-ann' }), (e) => e.status === 413 && e.code === 'course_too_large' && /8 KB or less/.test(e.message))
+  assert.equal(await w.items.countDocuments({ kind: 'course', origin: 'user' }), 0)
+  assert.deepEqual(w.taken, [])
+})
+
+test('publishing again adds a version only when the content changed, and a changed course is not indexable again', async () => {
+  const w = world({ drafts: [fixtureDraft('ann')] })
+  const first = await w.publisher.publish(ANN, { draftId: 'draft-ann' })
+  await w.items.updateOne({ _id: first.itemId }, { $set: { 'course.indexable': true, 'course.indexedBy': 'admin', reviewStatus: 'approved' } })
+  const same = await w.publisher.publish(ANN, { draftId: 'draft-ann' })
+  assert.equal(same.version, 1)
+  assert.equal(same.changed, false)
+  assert.equal(same.itemId, first.itemId)
+  assert.equal((await w.items.findOne({ _id: first.itemId })).course.indexable, true, 'nothing changed: still indexed')
+  await w.drafts.updateOne({ _id: 'draft-ann' }, { $set: { 'entry.course.summary': 'A new summary line about bread.' } })
+  const changed = await w.publisher.publish(ANN, { draftId: 'draft-ann' })
+  assert.equal(changed.version, 2)
+  const item = await w.items.findOne({ _id: first.itemId })
+  assert.equal(item.course.indexable, false)
+  assert.equal(item.reviewStatus, 'auto_published')
+  assert.equal(item.publishedVersion, 2)
+})
+
+test('unlisted: link only, out of the catalog and never indexable; only the author toggles it', async () => {
+  const w = world({ drafts: [fixtureDraft('ann')] })
+  const out = await w.publisher.publish(ANN, { draftId: 'draft-ann', visibility: 'unlisted' })
+  assert.equal(out.course.visibility, 'unlisted')
+  assert.equal((await w.library.list({ kind: 'visitor' }, { kind: 'course' })).items.some((i) => i.id === out.itemId), false)
+  assert.equal((await w.library.get({ kind: 'visitor' }, { itemId: out.slug })).item.id, out.itemId, 'the link still opens it')
+  await assert.rejects(w.publisher.setVisibility(GUEST, { itemId: out.itemId, visibility: 'public' }), (e) => e.status === 403)
+  await assert.rejects(w.publisher.setVisibility(ANN, { itemId: out.itemId, visibility: 'secret' }), (e) => e.status === 400)
+  const listed = await w.publisher.setVisibility(ANN, { itemId: out.itemId, visibility: 'public' })
+  assert.equal(listed.course.visibility, 'public')
+  assert.ok((await w.library.list({ kind: 'visitor' }, { kind: 'course' })).items.some((i) => i.id === out.itemId))
+  await w.items.updateOne({ _id: out.itemId }, { $set: { 'course.indexable': true, 'course.staffPick': true } })
+  const hidden = await w.publisher.setVisibility(ANN, { itemId: out.itemId, visibility: 'unlisted' })
+  assert.equal(hidden.course.indexable, false)
+  assert.equal(hidden.course.staffPick, false)
+})
+
+test('library.submit still refuses kind course: the course builder is the one door', async () => {
+  const w = world()
+  await assert.rejects(w.library.submit(ANN, { kind: 'course', shareId: 'x' }), (e) => e.status === 400 && /course builder/.test(e.message))
+})
+
+test('readPublishChoices: plain names, a known topic, visibility public or unlisted', () => {
+  assert.equal(readPublishChoices({ authorName: '  Sam​  Baker ' }, { guest: true, suggested: { topic: 'history' } }).authorName, 'Sam Baker')
+  assert.equal(readPublishChoices({}, { guest: true, suggested: { topic: 'history' } }).field, 'authorName')
+  assert.equal(readPublishChoices({}, { guest: false, accountName: 'Ann', suggested: { topic: 'history' } }).authorName, 'Ann')
+  assert.equal(readPublishChoices({ authorName: 'x'.repeat(61) }, { suggested: { topic: 'history' } }).field, 'authorName')
+  assert.equal(readPublishChoices({ authorName: 'Sam', visibility: 'private' }, { suggested: { topic: 'history' } }).field, 'visibility')
+})

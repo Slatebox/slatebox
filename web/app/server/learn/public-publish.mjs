@@ -1,0 +1,310 @@
+// Publishing a public course (slatebox.com/courses, owner 2026-12-03): the one door through which a person's own
+// course reaches the library. library.submit and library.saveDraft still refuse kind course (core.mjs); only this path,
+// behind the course builder's quality gate, writes a user course. No Meteor: injected stores, tested over in-memory ones
+// (scripts/learn-public-publish.test.mjs). A course IS a slate: what is published is always compileCourse()'s slates
+// (course-compile.mjs), made real by course-publish.mjs; there is no other renderer, and the author's preview is the
+// same slates in the presenter's learn mode.
+//
+// publish(principal, { draftId, authorName?, topic?, tags?, visibility? }):
+//   1. the draft is the caller's own (courseDrafts, written by the course builder: server/learn/public-builder.mjs);
+//   2. the author's choices: their name (a guest must give one, no email is asked), the topic (the agent's pick by
+//      default, one of COURSE_TOPICS) and up to 5 tags; the name can't claim Slatebox, "official" or a brand;
+//   3. every source, quote and video checked more than 24 hours ago is checked again now (source-verify.mjs), and
+//      cleanScript keeps only the confirmed ones: anything not confirmed is refused, never published quietly;
+//   4. the policy on the final learner-visible text (course-policy.mjs checkText 'content', and the badge and issuer
+//      rules), then the quality gate (course-quality.mjs) and the script's own format with cites required;
+//   5. the course compiled to slates (course-pack.mjs compiledCourse: every interactive step a native smart component
+//      board, its answers in the key store) and the version record (coursePackContent: the answers kept apart), at
+//      most 240 KB: a course that does not compile or is too large is refused before anything is used up;
+//   6. one of today's publishes (deps.caps.takePublish: the tier's count, spaced like an action that reaches outside);
+//   7. a new version: its slates published as real slate documents owned by the author (course-publish.mjs: only the
+//      author edits them, anyone holding the address reads them), the tour as the root slate's presentation; the
+//      course is published at once (catalog "New", course page, playable by anyone) but never indexable until an
+//      administrator indexes it or the automatic rule passes (course-moderation.mjs).
+// Publishing again from the same draft adds a version only when the content changed; a changed course goes back to
+// not indexable and auto_published (the gate passed, nobody looked yet).
+//
+// setVisibility(principal, { itemId, visibility }): the author's toggle. unlisted: link only, out of the catalog,
+// never indexable.
+//
+// The draft (courseDrafts) as the builder leaves it:
+//   { _id, userId, entry: { title, summary, description, course: { title, summary, level, minutes, completion, badge,
+//     recertMonths }, steps, script (the full script: check phrases, verifiedAt and cites still in it) },
+//     minutes, policy: { sensitive: [] }, rubric: { scores } | null, suggested: { topic, tags }, itemId?, publishedAt? }
+import { createHash } from 'node:crypto'
+import { BUILTIN_AUTHOR, LIBRARY_LICENSE, libraryError, slugify } from '../../imports/api/common/library-model.mjs'
+import { courseQuality, failingItems, QUALITY_LIMITS, scriptArtifacts } from '../../imports/api/common/learn/course-quality.mjs'
+import { checkBadge, checkText, claimedAuthority } from '../../imports/api/common/learn/course-policy.mjs'
+import { cleanScript, validateScript } from '../../imports/api/common/learn/course-script.mjs'
+import {
+  COURSE_VERSION_BYTES, COURSE_VISIBILITY, isPublicCourse, publicCourseShape, readPublishChoices,
+} from '../../imports/api/common/learn/public-course-model.mjs'
+import { checkSize, contentHash } from '../library/snapshot.mjs'
+import { previewOf } from '../library/core.mjs'
+import { compiledCourse, compiledRecord, coursePackContent } from './course-pack.mjs'
+
+const fail = libraryError
+const DRAFT_ID = /^[A-Za-z0-9_-]{1,64}$/
+const ms = (value) => (value instanceof Date ? value.getTime() : Date.parse(value))
+
+/** Every source, quote and video a script holds, with where it sits: [{ kind, stepId, at, value }]. */
+export function scriptSources(script) {
+  const out = []
+  for (const step of script?.steps || []) {
+    if (step?.kind === 'exhibit') {
+      for (const [i, artifact] of (step.artifacts || []).entries()) out.push({ kind: 'artifact', stepId: step.id, at: ['artifacts', i], value: artifact })
+      if (step.quote) out.push({ kind: 'quote', stepId: step.id, at: ['quote'], value: step.quote })
+    } else if (step?.kind === 'artifact' && step.artifact) out.push({ kind: 'artifact', stepId: step.id, at: ['artifact'], value: step.artifact })
+    else if (step?.kind === 'video' && step.media) out.push({ kind: 'video', stepId: step.id, at: ['media'], value: step.media })
+  }
+  return out
+}
+
+/** Whether a source's last check is within the gate's window (24 hours). */
+export const freshlyVerified = (value, now, hours = QUALITY_LIMITS.verifiedHours) => {
+  const t = ms(value?.verifiedAt)
+  return Number.isFinite(t) && t <= now + 5 * 60_000 && now - t <= hours * 3600_000
+}
+
+/**
+ * Check every source of a script again whose last check is older than `hours` (all of them with hours 0). verifier:
+ * source-verify.mjs createSourceVerifier (checkArtifact, checkQuote, checkVideo). → { script (stamped), confirmed:
+ * [url], failed: [{ stepId, kind, url, reason }] }. A source with no verifier is left as it was (stale stays stale).
+ */
+export async function reverifyScript(script, { verifier = null, now = Date.now(), hours = QUALITY_LIMITS.verifiedHours } = {}) {
+  const out = structuredClone(script)
+  const confirmed = new Set()
+  const failed = []
+  const stamp = new Date(now).toISOString()
+  const sources = scriptSources(out)
+  const urlOf = (source) => (source.kind === 'quote' ? source.value.source : source.value.url)
+  // artifacts first: a video's publisher may be confirmed by an organization a confirmed artifact names
+  const order = [...sources.filter((s) => s.kind === 'artifact'), ...sources.filter((s) => s.kind === 'quote'), ...sources.filter((s) => s.kind === 'video')]
+  const citedOrgs = []
+  for (const source of order) {
+    const url = urlOf(source)
+    if (hours > 0 && freshlyVerified(source.value, now, hours)) {
+      confirmed.add(url)
+      if (source.kind === 'artifact' && source.value.org) citedOrgs.push(source.value.org)
+      continue
+    }
+    if (!verifier) { failed.push({ stepId: source.stepId, kind: source.kind, url, reason: 'not_checked' }); continue }
+    let answer
+    try {
+      answer = source.kind === 'artifact' ? await verifier.checkArtifact(source.value)
+        : source.kind === 'quote' ? await verifier.checkQuote(source.value)
+          : await verifier.checkVideo(source.value, { citedOrgs })
+    } catch {
+      answer = { confirmed: false, reason: 'page_unavailable' }
+    }
+    if (answer?.confirmed) {
+      Object.assign(source.value, { status: 'verified', verifiedAt: stamp })
+      confirmed.add(url)
+      if (source.kind === 'artifact' && source.value.org) citedOrgs.push(source.value.org)
+    } else failed.push({ stepId: source.stepId, kind: source.kind, url, reason: answer?.reason || 'not_confirmed' })
+  }
+  // a source that failed anywhere is not confirmed anywhere (the same page cited twice)
+  for (const { url } of failed) confirmed.delete(url)
+  return { script: out, confirmed: [...confirmed], failed }
+}
+
+// The words a learner reads, for the policy's last look: every string of the entry and the script except addresses,
+// ids, check phrases and stamps.
+const NOT_TEXT = new Set(['url', 'source', 'image', 'cites', 'check', 'verifiedAt', 'status', 'id', 'stepId', 'interactionId', 'pathStepId', 'parentStepId', 'era', 'kind', 'type', 'provider', 'palette', 'scene', 'color', 'factId', 'slateRef', 'reader', 'mode', 'fonts', 'type', 'courseId', 'v'])
+export function learnerText(entry) {
+  const out = []
+  const walk = (value, key) => {
+    if (NOT_TEXT.has(key)) return
+    if (typeof value === 'string') out.push(value)
+    else if (Array.isArray(value)) for (const item of value) walk(item, key)
+    else if (value && typeof value === 'object') for (const [k, v] of Object.entries(value)) walk(v, k)
+  }
+  walk({ title: entry?.title, summary: entry?.summary, description: entry?.description, course: entry?.course, steps: entry?.steps, script: entry?.script }, '')
+  return out.join('\n')
+}
+
+/** The knowledge checks' question counts, by path step: what the gate's "3 or more questions" reads. */
+export const eraCheckQuestionsOf = (entry) => Object.fromEntries((entry?.steps || []).filter((step) => step.kind === 'check').map((step) => [step.stepId, (step.questions || []).length]))
+
+export function createPublicCoursePublisher(deps) {
+  const {
+    items, versions, events, secrets, drafts, newId, now = Date.now, appOrigin = () => '',
+    loadUser = async () => null, caps = null, verifier = null, contentClassifier = null,
+    // course-publish.mjs createCoursePublisher: the compiled slates made real (publish, setReadable)
+    slates,
+    // other public courses' signatures for the duplicate check: (selector) → [{ id, title, signature }]
+    maxOtherCourses = 500,
+    // the largest version (240 KB: the library's 250 KB cap minus headroom)
+    maxVersionBytes = COURSE_VERSION_BYTES,
+  } = deps
+  if (!items || !versions || !events || !secrets || !drafts || !newId || !slates?.publish) throw new Error('createPublicCoursePublisher needs its stores and the slate publisher')
+  const at = () => new Date(now())
+  const url = (item) => `${appOrigin().replace(/\/$/, '')}/library/${item.slug}`
+
+  async function ownDraft(principal, draftId) {
+    if (!principal?.userId) throw fail(401, 'unauthorized', 'Sign in, or start a course as a guest, to publish it.')
+    if (typeof draftId !== 'string' || !DRAFT_ID.test(draftId)) throw fail(400, 'invalid_request', 'Name the course you built (draftId).', { field: 'draftId' })
+    const draft = await drafts.findOne({ _id: draftId })
+    if (!draft || draft.userId !== principal.userId) throw fail(404, 'not_found', 'There is no such course draft of yours.')
+    if (!draft.entry?.script || !draft.entry?.course || !Array.isArray(draft.entry?.steps)) throw fail(409, 'draft_not_ready', 'This course is not drafted yet. Keep building it, then publish.')
+    return draft
+  }
+
+  async function signaturesOf(selector) {
+    const rows = await items.find(selector, { sort: { publishedAt: -1 }, limit: maxOtherCourses }).toArray()
+    return rows.filter((row) => Array.isArray(row.course?.signature)).map((row) => ({ id: row._id, title: row.title, signature: row.course.signature }))
+  }
+
+  async function publish(principal, input = {}) {
+    const draft = await ownDraft(principal, input.draftId)
+    const user = await loadUser(principal.userId)
+    const guest = principal.kind === 'guest' || Boolean(user?.isAnonymous)
+    const choices = readPublishChoices(input, { guest, accountName: user?.name || '', suggested: draft.suggested || {} })
+    if (!choices.ok) throw fail(400, 'invalid_request', choices.message, { field: choices.field })
+    const claimed = claimedAuthority(choices.authorName)
+    if (claimed.length) throw fail(400, 'author_name', `Your author name can't say "${claimed[0].word}". Use your own name.`, { field: 'authorName' })
+    if (choices.authorName === BUILTIN_AUTHOR) throw fail(400, 'author_name', 'Use your own name as the author.', { field: 'authorName' })
+
+    // an earlier publish of this draft: the same item, a new version only when something changed
+    const existing = draft.itemId ? await items.findOne({ _id: draft.itemId }) : null
+    if (existing && (!isPublicCourse(existing) || existing.authorId !== principal.userId)) throw fail(409, 'draft_conflict', 'This draft belongs to a course that is not yours to publish.')
+    if (existing && existing.status === 'unpublished') throw fail(409, 'course_withdrawn', 'This course was taken down. Start a new course to publish again.')
+
+    // sources checked more than 24 hours ago are checked again; nothing unconfirmed is published
+    const nowMs = now()
+    const checked = await reverifyScript(draft.entry.script, { verifier, now: nowMs })
+    const cleaned = cleanScript(checked.script, checked.confirmed)
+    // keep what was confirmed on the draft, so the next try does not fetch the same pages again
+    await drafts.updateOne({ _id: draft._id }, { $set: { 'entry.script': checked.script, sourcesCheckedAt: at() } })
+    if (checked.failed.length || cleaned.dropped.length) {
+      const lines = [...checked.failed.map((f) => `${f.stepId}: ${f.url} (${f.reason.replace(/_/g, ' ')})`), ...cleaned.dropped.map((d) => `${d.stepId ?? 'course'}: ${d.what}${d.url ? ` ${d.url}` : ''}`)]
+      throw fail(422, 'sources_unconfirmed', `Some sources could not be confirmed just now, so the course was not published. Swap or drop them, then publish again: ${lines.slice(0, 5).join('; ')}.`, { failed: checked.failed, dropped: cleaned.dropped })
+    }
+    const entry = { ...draft.entry, script: cleaned.script }
+
+    // the policy on the final text, and the badge and issuer rules (the author is the issuer)
+    const text = learnerText(entry)
+    let verdict = checkText(text, { mode: 'content' })
+    if (verdict.verdict === 'ok' && typeof contentClassifier === 'function') {
+      try {
+        const said = await contentClassifier(text)
+        if (said?.verdict === 'blocked') verdict = { verdict: 'blocked', category: said.category || 'blocked' }
+      } catch { /* a classifier that fails leaves the deterministic verdict standing */ }
+    }
+    if (verdict.verdict === 'blocked') throw fail(422, 'course_blocked', 'This course can\'t be published here: some of its text is not something Slatebox courses cover.', { category: verdict.category })
+    const badge = checkBadge({ title: entry.course.title || entry.title, badgeName: entry.course.badge?.name, issuer: choices.authorName })
+    if (!badge.ok) throw fail(422, 'badge_policy', badge.problems.map((p) => p.message).join(' '), { problems: badge.problems })
+
+    // the quality gate, every item at once; the format with cites required
+    const sensitive = [...new Set([...(draft.policy?.sensitive || []), ...(verdict.sensitive || [])])]
+    const ownCourses = (await signaturesOf({ kind: 'course', origin: 'user', authorId: principal.userId, status: { $in: ['published', 'hidden'] } })).filter((row) => row.id !== existing?._id)
+    const otherCourses = await signaturesOf({ kind: 'course', origin: 'user', status: 'published', authorId: { $ne: principal.userId } })
+    const quality = courseQuality({
+      script: entry.script, minutes: draft.minutes ?? entry.course.minutes, eraCheckQuestions: eraCheckQuestionsOf(entry), sensitive,
+      rubric: draft.rubric || null, ownCourses, otherCourses, now: nowMs,
+    })
+    const strict = validateScript(entry.script, null, { requireCites: true }).problems.filter((p) => p.code !== 'contrast' && p.code !== 'cite_unknown')
+    if (!quality.ok || strict.length) {
+      const failing = failingItems(quality).filter((entry) => entry.severity === 'error')
+      const words = [...failing.map((item) => item.label), ...strict.slice(0, 3).map((p) => p.message)]
+      throw fail(422, 'quality_failed', `Not ready to publish yet: ${words.slice(0, 6).join('; ')}.`, { items: failingItems(quality), problems: strict })
+    }
+
+    // the course pack (the version record, its answers kept apart, at most 240 KB) and the course compiled to slates:
+    // the only thing a learner plays (a course IS a slate). Either failing refuses the publish before a cap is used.
+    let pack
+    let compiled
+    const slugBase = existing?.slug
+    try {
+      const packed = { ...entry, slug: slugBase || 'draft' }
+      pack = coursePackContent(packed)
+      compiled = compiledCourse(packed)
+    } catch (error) {
+      throw fail(422, 'quality_failed', 'Not ready to publish yet: the course does not hold together as a course.', { problems: error?.details?.problems || [] })
+    }
+    let sizeBytes
+    try { sizeBytes = checkSize(pack.content) } catch { sizeBytes = Infinity }
+    if (sizeBytes > maxVersionBytes) throw fail(413, 'course_too_large', `The course is ${Number.isFinite(sizeBytes) ? Math.round(sizeBytes / 1024) : 'over 250'} KB; a public course is ${Math.floor(maxVersionBytes / 1024)} KB or less. Shorten long text or drop a section.`)
+
+    // one of today's publishes (after the gate: a course that is not ready never uses one)
+    if (caps?.takePublish) await caps.takePublish({ userId: principal.userId })
+
+    // the version's hash covers what learners play too (the compiled slates), so a compiler change is a new version
+    const hash = createHash('sha256').update(contentHash(pack.content)).update(JSON.stringify(compiled)).digest('hex')
+    const meta = { title: entry.title, summary: entry.summary, description: entry.description || '', synonyms: [] }
+    const current = existing?.publishedVersion ? await versions.findOne({ itemId: existing._id, n: existing.publishedVersion }) : null
+    const changed = !current || current.contentHash !== hash
+    const id = existing?._id || newId()
+    const n = changed ? (existing?.versionCount || 0) + 1 : existing.publishedVersion
+    const sources = scriptSources(entry.script).map(({ kind, stepId, value }) => ({ kind, stepId, ...value }))
+    if (changed) {
+      // the answers (and the sources to check again later) first: a version is never published before its answers are kept
+      // (what a learner is given once they answer, the reveals, stays with the version's secrets, as course-pack does)
+      await secrets.updateOne({ _id: `${id}:${n}` }, { $set: { itemId: id, n, ...structuredClone(pack.secrets), releases: structuredClone(compiled.releases || {}), sources, updatedAt: at() } }, { upsert: true })
+      // then its slates: real slate documents the author owns (only they edit them; anyone holding the address reads)
+      const published = await slates.publish({ compiled, itemId: id, version: n, owner: { userId: principal.userId }, name: entry.title })
+      await versions.insertOne({
+        _id: `${id}:${n}`, itemId: id, n, source: 'course-builder', createdAt: at(), createdBy: principal.userId, meta, content: pack.content, contentHash: hash, sizeBytes,
+        compiled: compiledRecord(compiled, published),
+      })
+    }
+    const course = {
+      topic: choices.topic, tags: choices.tags, minutes: draft.minutes ?? entry.course.minutes, audience: draft.interview?.audience || null, sensitive,
+      visibility: choices.visibility,
+      gate: { passedAt: at(), estimateMinutes: quality.estimateMinutes, ...(draft.rubric && { rubric: draft.rubric }) },
+      signature: quality.signature, sourcesCheckedAt: at(), sourcesFailed: [],
+    }
+    if (!existing) {
+      const slug = slugify(entry.title, id)
+      const item = {
+        _id: id, kind: 'course', origin: 'user', status: 'published', reviewStatus: 'auto_published', slug,
+        title: entry.title, summary: entry.summary, description: entry.description || '', synonyms: [], categoryLocked: false,
+        authorId: principal.userId, authorName: choices.authorName, provenance: { builtBy: 'course-builder', draftId: draft._id },
+        versionCount: n, publishedVersion: n, publishedCount: 1, publishedAt: at(), firstPublishedAt: at(),
+        counts: { copies: 0, adds: 0, branches: 0 }, popularity: 0, license: LIBRARY_LICENSE, preview: previewOf(pack.content),
+        course: { ...course, indexable: false, indexedBy: null, staffPick: false, stats: { ratingSum: 0, ratingCount: 0 }, reports: { open: 0, hiddenAt: null } },
+        createdAt: at(), updatedAt: at(),
+      }
+      await items.insertOne(item)
+      await events.insertOne({ _id: newId(), itemId: id, at: at(), actor: { kind: 'author', userId: principal.userId, name: choices.authorName }, type: 'auto_published', version: n, message: 'Published through the course builder.' })
+      await drafts.updateOne({ _id: draft._id }, { $set: { itemId: id, publishedAt: at(), publishedVersion: n } })
+      return answer(item, n)
+    }
+    const set = {
+      title: entry.title, summary: entry.summary, description: entry.description || '', authorName: choices.authorName, updatedAt: at(),
+      preview: previewOf(pack.content),
+      ...Object.fromEntries(Object.entries(course).filter(([key]) => key !== 'visibility' || input.visibility !== undefined).map(([key, value]) => [`course.${key}`, value])),
+      ...(changed && {
+        versionCount: n, publishedVersion: n, publishedAt: at(), publishedCount: (existing.publishedCount || 1) + 1,
+        // a changed course goes back through the rule or an administrator before it is indexed again
+        'course.indexable': false, 'course.indexedBy': null, ...(existing.reviewStatus !== 'reported' && { reviewStatus: 'auto_published' }),
+      }),
+    }
+    await items.updateOne({ _id: id }, { $set: set })
+    // a course hidden while it is checked stays hidden: the new version's slates are private too until it is restored
+    if (changed && existing.status === 'hidden' && slates.setReadable) await slates.setReadable(id, false)
+    if (changed) await events.insertOne({ _id: newId(), itemId: id, at: at(), actor: { kind: 'author', userId: principal.userId, name: choices.authorName }, type: 'auto_published', version: n, message: 'Published again through the course builder.' })
+    await drafts.updateOne({ _id: draft._id }, { $set: { publishedAt: at(), publishedVersion: n } })
+    return answer(await items.findOne({ _id: id }), n, { changed })
+  }
+
+  function answer(item, n, { changed = true } = {}) {
+    return { itemId: item._id, slug: item.slug, url: url(item), status: item.status, reviewStatus: item.reviewStatus, version: n, changed, course: publicCourseShape(item) }
+  }
+
+  async function setVisibility(principal, { itemId, visibility } = {}) {
+    if (!COURSE_VISIBILITY.includes(visibility)) throw fail(400, 'invalid_request', 'Visibility is public or unlisted.', { field: 'visibility' })
+    const item = await items.findOne({ $or: [{ _id: itemId }, { slug: String(itemId || '').toLowerCase() }] })
+    if (!isPublicCourse(item) || item.status === 'unpublished') throw fail(404, 'not_found', 'There is no such course of yours.')
+    if (!principal?.userId || item.authorId !== principal.userId) throw fail(403, 'author_required', 'Only its author can do this.')
+    const set = { 'course.visibility': visibility, updatedAt: at() }
+    // unlisted: link only, never indexed (an administrator's index or staff pick goes with it)
+    if (visibility === 'unlisted') Object.assign(set, { 'course.indexable': false, 'course.indexedBy': null, 'course.staffPick': false })
+    await items.updateOne({ _id: item._id }, { $set: set })
+    if ((item.course?.visibility || 'public') !== visibility) await events.insertOne({ _id: newId(), itemId: item._id, at: at(), actor: { kind: 'author', userId: principal.userId, name: item.authorName }, type: 'visibility', message: visibility === 'unlisted' ? 'Made link only.' : 'Listed in the catalog.' })
+    const next = await items.findOne({ _id: item._id })
+    return { itemId: next._id, slug: next.slug, url: url(next), status: next.status, course: publicCourseShape(next) }
+  }
+
+  return { publish, setVisibility }
+}

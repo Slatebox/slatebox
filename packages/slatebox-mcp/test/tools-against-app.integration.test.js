@@ -1102,6 +1102,26 @@ return slatebox.library.saveDraft({ shareId, title: "Probe triage", summary: "So
     assert.deepEqual([noCourseBuilder.error?.status, noCourseBuilder.error?.code], [501, "not_available"], `${call}: ${JSON.stringify(noCourseBuilder).slice(0, 300)}`);
   }
 
+  // Public courses (u06, 2026-12-03): publish, visibility, report, rate and an administrator's index run where the app
+  // keeps public courses; this probe server keeps none, so each answers 501 not_available (publish only once the person
+  // agreed: it is held first). (The work itself: scripts/learn-public-publish.test.mjs, learn-course-moderation.test.mjs.)
+  const publishCall = `return slatebox.courses.publish({ draftId: "probe-draft", authorName: "Probe author" })`;
+  const heldPublish = await exec(publishCall);
+  assert.equal(heldPublish.status, "confirmation_required", JSON.stringify(heldPublish.error ?? heldPublish).slice(0, 300));
+  const noCourses = await exec(publishCall, { confirm: heldPublish.confirmation.id, idempotencyKey: heldPublish.idempotencyKey });
+  assert.deepEqual([noCourses.error?.status, noCourses.error?.code], [501, "not_available"], JSON.stringify(noCourses).slice(0, 300));
+  for (const call of [
+    "courses.setVisibility({ itemId: \"probe-course\", visibility: \"unlisted\" })",
+    "courses.report({ itemId: \"probe-course\", reason: \"spam\", note: \"A probe\" })",
+    "courses.rate({ itemId: \"probe-course\", stars: 5 })",
+    "courses.feature({ itemId: \"probe-course\", action: \"index\" })",
+  ]) {
+    // visibility can widen who finds a course, so the gate holds it for the person first, as it holds publish
+    let out = await exec(`return slatebox.${call}`);
+    if (out.status === "confirmation_required") out = await exec(`return slatebox.${call}`, { confirm: out.confirmation.id, idempotencyKey: out.idempotencyKey });
+    assert.deepEqual([out.error?.status, out.error?.code], [501, "not_available"], `${call}: ${JSON.stringify(out).slice(0, 300)}`);
+  }
+
   // About you and For you (2026-11-26) need profile:read / profile:write, which this token was not given:
   // each is refused with that scope named, and nothing about the person is read or written.
   for (const call of [

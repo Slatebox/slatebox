@@ -25,8 +25,9 @@
 import {
   BUILTIN_AUTHOR, INTEGRATION_CATEGORIES, KIND_LABELS, LIBRARY_CATEGORIES, LIBRARY_KINDS, LIBRARY_LICENSE, LIBRARY_LIMITS, LISTED_KINDS, QUEUE_STATUSES, QUEUE_WAITING,
   UNNAMED_AUTHOR, canReadItem, categoryLabel, categoryLockSentence, libraryError, readIntegrationFields, readMessage, readMeta, reviewStateOf, slugify, transition,
-  secretInPath, secretInPathSentence, audienceOf, listedKinds, LIBRARY_AUDIENCES, TEAM_STATUSES,
+  secretInPath, secretInPathSentence, audienceOf, listedKinds, LIBRARY_AUDIENCES, TEAM_STATUSES, COURSE_QUEUE_STATUSES,
 } from '../../imports/api/common/library-model.mjs'
+import { CHECKING_WORDS, isPublicCourse, publicCourseShape } from '../../imports/api/common/learn/public-course-model.mjs'
 import { recipeRepeat } from '../../imports/api/common/recipe-spec.mjs'
 import { INFOGRAPHICS_OFF } from '../../imports/api/common/infographics/flag.mjs'
 import { readRecord } from '../../imports/api/common/infographics/model.mjs'
@@ -195,6 +196,10 @@ export function createLibraryCore(deps) {
   async function readableItem(principal, ref) {
     const item = await findItem(ref)
     const reviewer = await isReviewer(principal?.userId)
+    // a public course reports hid: its page says so (anyone may know it is being checked; only its author and
+    // administrators read it meanwhile)
+    if (item?.kind === 'course' && item.status === 'hidden' && !reviewer && !(principal?.userId && item.authorId === principal.userId))
+      throw fail(423, 'course_checking', CHECKING_WORDS)
     const orgId = item?.team?.orgId ? await orgOf(principal) : null
     if (!canReadItem(item, { userId: principal?.userId, reviewer, orgId })) throw notFound()
     if (item.kind === 'integration' && !integrations()) throw notFound()
@@ -293,6 +298,8 @@ export function createLibraryCore(deps) {
       ...(item.kind === 'recipe' && item.recipeHook && { recipeHook: true }),
       ...(item.kind === 'recipe' && item.recipePage && { page: item.recipePage }),
       ...(item.kind === 'integration' && item.integration && { integration: integrationShape(item.integration) }),
+      // a public course: its topic, tags, length, visibility, whether it is indexable and its rating
+      ...(isPublicCourse(item) && { course: publicCourseShape(item) }),
     }
   }
   // What anyone may read of an integration once it is published (its author agreed): the address, its
@@ -364,7 +371,8 @@ export function createLibraryCore(deps) {
     const team = orgId ? { 'team.orgId': orgId, 'team.version': { $exists: true }, status: { $in: [...TEAM_STATUSES] } } : null
     const seen = input.audience === 'team' ? (team ? [team] : []) : input.audience === 'public' || !team ? [{ status: 'published' }] : [{ status: 'published' }, team]
     if (!seen.length) return { items: [], total: 0 }
-    const selector = { $and: [{ $or: seen }] }
+    // a course its author made link only (unlisted) is never listed
+    const selector = { $and: [{ $or: seen }, { 'course.visibility': { $ne: 'unlisted' } }] }
     selector.kind = input.kind || { $in: listedKinds({ recipesOn: Boolean(recipes()), infographicsOn: infographicsOn() }) }
     if (input.category) selector.category = input.category
     if (input.origin) selector.origin = input.origin
@@ -429,7 +437,8 @@ export function createLibraryCore(deps) {
     if (input.kind === 'integration' && !integrations()) return { items: [] }
     if (input.kind === 'recipe' && !recipes()) return { items: [] }
     if (input.kind === 'infographic' && !infographicsOn()) return { items: [] }
-    const selector = { status: 'published', kind: input.kind || { $in: [...LISTED_KINDS] } }
+    // the public gallery is indexed: a public course goes in only once it is indexable (course-moderation.mjs), never unlisted
+    const selector = { status: 'published', kind: input.kind || { $in: [...LISTED_KINDS] }, $or: [{ kind: { $ne: 'course' } }, { origin: { $ne: 'user' } }, { 'course.indexable': true, 'course.visibility': { $ne: 'unlisted' } }] }
     const { rows, next } = await page(selector, { _id: 1 }, input.cursor, LIBRARY_LIMITS.exportPage)
     const out = []
     for (const item of rows) {
@@ -877,7 +886,9 @@ export function createLibraryCore(deps) {
   async function submit(principal, input) {
     if (principal.kind === 'guest') throw fail(403, 'sign_in_to_publish', 'Sign up to publish to the library (/signup). Your slates come with you.')
     if (!LIBRARY_KINDS.includes(input.kind)) throw fail(400, 'invalid_request', 'kind is component, slate, presentation, infographic, recipe or integration.', { field: 'kind' })
-    if (input.kind === 'course') throw fail(400, 'invalid_request', 'The library\'s courses come from Slatebox for now. Share a course by sharing its project.', { field: 'kind' })
+    // A person's own course is published through the course builder's quality gate (courses.publish,
+    // server/learn/public-publish.mjs), never sent here.
+    if (input.kind === 'course') throw fail(400, 'invalid_request', 'Courses are published from the course builder (courses.publish), which checks their sources and quality first. Share a course project by sharing its project.', { field: 'kind' })
     if (input.kind === 'infographic' && !infographicsOn()) throw infographicsOff()
     const note = readMessage(input.note, { required: false })
     const actor = await authorActor(principal)
@@ -1054,20 +1065,29 @@ export function createLibraryCore(deps) {
     else if (status === 'all') selector.reviewStatus = { $in: ['submitted', 'in_review', 'changes_requested'] }
     else if (status === 'published') selector.status = 'published'
     else if (QUEUE_STATUSES.includes(status)) selector.reviewStatus = status
-    if (input.kind) selector.kind = input.kind
+    // public courses: reported (hidden or not) and auto_published, newest first
+    else if (COURSE_QUEUE_STATUSES.includes(status)) Object.assign(selector, { kind: 'course', reviewStatus: status })
+    if (input.kind) selector.kind = COURSE_QUEUE_STATUSES.includes(status) ? 'course' : input.kind
     // Where infographics are off, the queue holds none either (they cannot be opened or approved here).
     if (!infographicsOn()) {
       if (input.kind === 'infographic') return { items: [], total: 0, integrations: Boolean(integrations()), recipes: Boolean(recipes()), infographics: false }
-      if (!input.kind) selector.kind = { $ne: 'infographic' }
+      if (!input.kind && !COURSE_QUEUE_STATUSES.includes(status)) selector.kind = { $ne: 'infographic' }
     }
     if (input.source === 'migration') selector.migrationPristine = true
-    const sort = status === 'published' ? { publishedAt: -1, _id: 1 } : { submittedAt: 1, _id: 1 }
+    const sort = status === 'published' ? { publishedAt: -1, _id: 1 } : COURSE_QUEUE_STATUSES.includes(status) ? { updatedAt: -1, _id: 1 } : { submittedAt: 1, _id: 1 }
     const { rows, next, total } = await page(selector, sort, input.cursor, LIBRARY_LIMITS.listLimit)
     return {
       items: rows.map((item) => ({
         ...detail(item, true), authorId: item.authorId, isUpdate: item.status === 'published' && Boolean(item.pendingVersion),
         ...(item.submittedAt && { waitingSince: new Date(item.submittedAt).toISOString(), waitingMs: Math.max(0, now() - new Date(item.submittedAt).getTime()) }),
         ...(item.migrationPristine && { migrated: true }),
+        // a public course: what moderation knows (open reports, hidden, sources that failed, who indexed it)
+        ...(isPublicCourse(item) && {
+          moderation: {
+            openReports: item.course?.reports?.open || 0, hidden: item.status === 'hidden', indexedBy: item.course?.indexedBy || null,
+            sourcesFailed: (item.course?.sourcesFailed || []).length, ...(item.course?.reports?.hiddenAt && { hiddenAt: new Date(item.course.reports.hiddenAt).toISOString() }),
+          },
+        }),
       })),
       ...(next && { next }), total,
       // Whether this server takes integrations (enterprise code running): the Integrations chip shows only then.

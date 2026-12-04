@@ -17,6 +17,11 @@ import LibraryPreview from '../components/library/LibraryPreview'
 import libraryApi from '../../api/client/library'
 import { INTEGRATION_AUTH_LABELS, categoryLabel } from '../../api/common/library-model.mjs'
 import { KindTitle, QUEUE_TABS, kindFiltersFor, waitedFor } from '../components/library/libraryCopy.mjs'
+import CourseModerationBar from '../components/learn/coursePage/CourseModerationBar'
+import { FEATURE_DONE } from '../components/learn/coursePage/courseModeration.mjs'
+
+// The tabs that list public courses (published through the course builder's gate, not sent here for review).
+const COURSE_TABS = ['reported', 'auto_published']
 
 // The review queue (administrators only: /admin/library). Everything people send to the library
 // waits here: smart components, slates, presentations and integrations. Open one to review it on a
@@ -45,6 +50,7 @@ export default function LibraryReview() {
   const [unpublishing, setUnpublishing] = React.useState(null)
   const [reason, setReason] = React.useState('')
   const [refresh, setRefresh] = React.useState(0)
+  const [notice, setNotice] = React.useState('')
   // Whether this server takes integrations, as the last queue answer said (kept while the next one loads).
   const [knownIntegrations, setKnownIntegrations] = React.useState(false)
   React.useEffect(() => { if (typeof answer?.integrations === 'boolean') setKnownIntegrations(answer.integrations) }, [answer])
@@ -53,6 +59,7 @@ export default function LibraryReview() {
     let live = true
     setAnswer(null)
     setProblem('')
+    setNotice('')
     libraryApi.review.queue({ status: tab, ...(kind && { kind }), ...(migrated && { source: 'migration' }) })
       .then((next) => { if (live) setAnswer(next) })
       .catch((error) => { if (live) { setAnswer({ items: [], total: 0 }); setProblem(error?.reason || 'The queue could not be read.') } })
@@ -111,7 +118,23 @@ export default function LibraryReview() {
     }
   }
 
+  // A public course's decision (courses.feature): index, staff pick, stop indexing, mark as checked, hide, restore.
+  async function feature(item, action) {
+    setBusy(item.id)
+    setProblem('')
+    try {
+      await libraryApi.review.feature({ itemId: item.id, action })
+      setRefresh((n) => n + 1)
+      setNotice(`${item.title}: ${FEATURE_DONE[action]}`)
+    } catch (error) {
+      setProblem(error?.reason || 'That did not work. Try again.')
+    } finally {
+      setBusy(null)
+    }
+  }
+
   const items = answer?.items || []
+  const courseTab = COURSE_TABS.includes(tab)
   return (
     <AppPage title="Library review"
       eyebrow={<Button component={RouterLink} to="/admin" size="small" sx={{ px: 0, minWidth: 0 }} data-admin-back="">Server admin</Button>}
@@ -132,11 +155,12 @@ export default function LibraryReview() {
           <Button variant="outlined" onClick={approveAll} disabled={busy !== null}>Approve all shown ({items.length})</Button>
         </Box>
       )}
+      {notice && <Alert severity="success" sx={{ mt: SPACE.text }} role="status" onClose={() => setNotice('')}>{notice}</Alert>}
       {problem && <Alert severity={/approved\.$/.test(problem) ? 'success' : 'error'} sx={{ mt: SPACE.text }} role="status"
         action={ownItem && <Button color="inherit" size="small" onClick={() => open(ownItem, { selfReview: true })} data-testid="self-review-open">Review it myself</Button>}>{problem}</Alert>}
       <Box component="ul" data-testid="queue-list" sx={{ listStyle: 'none', p: 0, m: 0, mt: SPACE.block, display: 'grid', gap: SPACE.group }}>
         {answer === null && <Typography component="li" color="text.secondary">Loading…</Typography>}
-        {answer && items.length === 0 && <Typography component="li" color="text.secondary">Nothing here.</Typography>}
+        {answer && items.length === 0 && <Typography component="li" color="text.secondary">{courseTab ? (tab === 'reported' ? 'No course is reported.' : 'No new courses.') : 'Nothing here.'}</Typography>}
         {items.map((item) => (
           <Box component="li" key={item.id} data-testid="queue-row"
             sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '160px 1fr' }, gap: SPACE.group, p: SPACE.text, border: 1, borderColor: 'divider', borderRadius: 1 }}>
@@ -155,6 +179,7 @@ export default function LibraryReview() {
                 {item.provenance?.forkedFrom ? ` · based on ${item.provenance.forkedFrom.title}` : ''}
               </Typography>
               <Typography variant="body2">{item.pendingMeta?.summary || item.summary}</Typography>
+              {courseTab && item.kind === 'course' && <CourseModerationBar item={item} busy={busy !== null} onFeature={(action) => feature(item, action)} />}
               {item.lastMessage && (
                 <FinePrint>{item.lastMessage.by === 'reviewer' ? 'You' : 'Author'}: {item.lastMessage.text}</FinePrint>
               )}
@@ -164,6 +189,7 @@ export default function LibraryReview() {
                     {item.reviewStatus === 'in_review' || item.status === 'in_review' ? 'Continue the review' : 'Open for review'}
                   </Button>
                 )}
+                {courseTab && <Button size="small" component={RouterLink} to={`/library/${item.slug}`}>See the course</Button>}
                 {tab === 'published' && <>
                   {item.kind === 'integration'
                     ? <Button size="small" component={RouterLink} to="/integrations?tab=browse">See it in Connect an integration</Button>

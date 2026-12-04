@@ -7,6 +7,9 @@ export const QUEUE_TABS = Object.freeze([
   { id: 'in_review', label: 'In review' },
   { id: 'published', label: 'Published' },
   { id: 'rejected', label: 'Not accepted' },
+  // public courses publish through the course builder's gate: reported ones, and new ones nobody has looked at yet
+  { id: 'reported', label: 'Reported' },
+  { id: 'auto_published', label: 'New courses' },
 ])
 export const KIND_FILTERS = Object.freeze([
   { id: '', label: 'All' },

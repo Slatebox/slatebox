@@ -93,6 +93,12 @@ export const ACTION_AUDIT = Object.freeze({
   'library.review.approve': { action: 'library.published', target: (input) => ({ type: 'library', id: input.itemId }) },
   'library.review.unpublish': { action: 'library.unpublished', target: (input) => ({ type: 'library', id: input.itemId }) },
   'library.review.open': { off: "opens a submission's review copy for a reviewer" },
+  // public courses (server/learn/public-publish.mjs, course-moderation.mjs): each also writes the course's own thread
+  'courses.publish': { action: 'library.published', target: (input, output) => ({ type: 'library', id: output?.itemId || null, name: output?.slug }) },
+  'courses.setVisibility': { action: 'library.audience_changed', target: (input, output) => ({ type: 'library', id: output?.itemId || input.itemId }) },
+  'courses.report': { off: 'a report of a public course, kept with the course (courseReports) for the review queue; reporters are counted, not logged as team activity' },
+  'courses.rate': { off: "a learner's own rating of a course" },
+  'courses.feature': { action: 'library.published', target: (input) => ({ type: 'library', id: input.itemId }), details: (input) => ({ change: input.action }) },
   'library.review.refine': { off: "a reviewer's draft change to a submission, kept in the library's own events" },
   'library.review.update': { off: "a reviewer's change to a submission's listing, kept in the library's own events" },
   'library.review.requestChanges': { off: "the reviewer's answer to the submitter, kept in the library's own events" },

@@ -114,7 +114,8 @@ const BADGE_KINDS = new Set(['slate', 'infographic'])
 export const PRESENTATION_BADGE = 'Has a presentation'
 /** Whether a library card says "Has a presentation" and offers Play: a slate or infographic published with its deck. */
 export const hasPresentation = (item) => Boolean(item && BADGE_KINDS.has(item.kind) && item.preview?.presentation === true)
-export const LIBRARY_STATUSES = Object.freeze(['draft', 'submitted', 'in_review', 'changes_requested', 'published', 'rejected', 'unpublished'])
+// hidden: a public course reports hid while an administrator checks it (server/learn/course-moderation.mjs)
+export const LIBRARY_STATUSES = Object.freeze(['draft', 'submitted', 'in_review', 'changes_requested', 'published', 'rejected', 'unpublished', 'hidden'])
 export const LIBRARY_ORIGINS = Object.freeze(['builtin', 'user'])
 // The license every published item is shared under. One constant: the owner can change it.
 export const LIBRARY_LICENSE = 'CC-BY-4.0'
@@ -330,6 +331,9 @@ export function canReadItem(item, { userId = null, reviewer = false, orgId = nul
 /** The waiting statuses the review queue shows by default. */
 export const QUEUE_WAITING = Object.freeze(['submitted', 'changes_requested'])
 export const QUEUE_STATUSES = Object.freeze(['submitted', 'in_review', 'changes_requested', 'rejected'])
+// Public courses publish through the course builder's gate, not this queue: the queue lists them by what happened since
+// (reported: reports or a failed source check wait for an administrator; auto_published: published, nobody looked yet).
+export const COURSE_QUEUE_STATUSES = Object.freeze(['reported', 'auto_published'])
 
 // ---------- the name an item credits ----------
 // An item credits its author by the name on their account (firstName and lastName), never their email.

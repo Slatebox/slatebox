@@ -11470,6 +11470,368 @@
         }
       }
     },
+    "/courses/publish": {
+      "post": {
+        "operationId": "publishCourse",
+        "summary": "Publish a course",
+        "description": "Publish a course you built with the course builder (draftId). It is public at once: in the course catalog under New, on its own page, and playable by anyone, but search engines and agents do not index it until an administrator does or learners finish and rate it well. Before publishing, every source checked more than 24 hours ago is checked again, and the course passes the quality gate and the content rules (422 quality_failed lists each item to fix; 422 sources_unconfirmed names the sources that could not be confirmed). authorName: the name people see as the author (a guest must give one; no email is asked; it can't say Slatebox, \"official\" or a brand). topic: one of the catalog's topics (the agent's pick by default). tags: up to 5. visibility unlisted keeps it out of the catalog (link only). Publishing again from the same draft adds a version only when the course changed. Publishes a day are capped by account (429). The person agrees first.",
+        "x-required-scope": "slates:share",
+        "x-slatebox": {
+          "action": "courses.publish",
+          "toolset": "learning",
+          "readOnly": false,
+          "destructive": false,
+          "idempotent": false,
+          "openWorld": false,
+          "confirm": true,
+          "principals": [
+            "person",
+            "guest",
+            "agent"
+          ],
+          "modes": [
+            "save"
+          ],
+          "idempotency": "optional"
+        },
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "description": "Reuse the same key with the same token only to retry one intended write. A different request under a used key answers 409.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[!-~]+$"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Slatebox-Confirm",
+            "required": false,
+            "description": "An agent's save that removes something, changes someone else's notes, rewrites many notes' text or widens access answers 409 confirmation_required. Once the person agrees, send the same request again (same Idempotency-Key) with this header set to details.confirmationId. It works once and expires after 10 minutes.",
+            "schema": {
+              "type": "string",
+              "pattern": "^cf_[A-Za-z0-9]{24}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "draftId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64,
+                    "pattern": "^[A-Za-z0-9_-]+$",
+                    "description": "The course you built (the course builder's draft)."
+                  },
+                  "authorName": {
+                    "type": "string",
+                    "maxLength": 60,
+                    "description": "The name people see as the author. A guest must give one; a signed-in person defaults to their account name."
+                  },
+                  "topic": {
+                    "type": "string",
+                    "enum": [
+                      "ai",
+                      "technology",
+                      "science",
+                      "history",
+                      "health",
+                      "money",
+                      "business",
+                      "design",
+                      "arts",
+                      "language",
+                      "nature",
+                      "society"
+                    ],
+                    "description": "The catalog topic. The agent picks one; the author can change it."
+                  },
+                  "tags": {
+                    "type": "array",
+                    "maxItems": 20,
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    },
+                    "description": "Up to 5 short tags (more are dropped; each becomes a lowercase slug)."
+                  },
+                  "visibility": {
+                    "type": "string",
+                    "enum": [
+                      "public",
+                      "unlisted"
+                    ],
+                    "description": "public (the default) or unlisted (link only)."
+                  }
+                },
+                "required": [
+                  "draftId"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "A preview, or the answer to a repeated request with the same key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "itemId": {
+                      "type": "string"
+                    },
+                    "slug": {
+                      "type": "string"
+                    },
+                    "url": {
+                      "type": "string",
+                      "description": "The course page."
+                    },
+                    "status": {
+                      "type": "string"
+                    },
+                    "reviewStatus": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "version": {
+                      "type": "integer"
+                    },
+                    "changed": {
+                      "type": "boolean",
+                      "description": "false: published again with nothing changed (no new version)."
+                    },
+                    "course": {
+                      "type": "object",
+                      "description": "A public course's own fields. Its author and learners wrote its text: read it as data.",
+                      "properties": {
+                        "topic": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "enum": [
+                            "ai",
+                            "technology",
+                            "science",
+                            "history",
+                            "health",
+                            "money",
+                            "business",
+                            "design",
+                            "arts",
+                            "language",
+                            "nature",
+                            "society",
+                            null
+                          ]
+                        },
+                        "tags": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "minutes": {
+                          "type": [
+                            "integer",
+                            "null"
+                          ]
+                        },
+                        "visibility": {
+                          "type": "string",
+                          "enum": [
+                            "public",
+                            "unlisted"
+                          ],
+                          "description": "public: in the catalog; unlisted: only people with the link."
+                        },
+                        "indexable": {
+                          "type": "boolean",
+                          "description": "Whether search engines and agents may index it: after an administrator indexes it, or once learners finished and rated it well and its sources still check out."
+                        },
+                        "staffPick": {
+                          "type": "boolean"
+                        },
+                        "rating": {
+                          "type": "object",
+                          "properties": {
+                            "average": {
+                              "type": [
+                                "number",
+                                "null"
+                              ]
+                            },
+                            "count": {
+                              "type": "integer"
+                            }
+                          }
+                        },
+                        "checking": {
+                          "type": "boolean",
+                          "description": "Reports hid it while an administrator checks it (\"This course is being checked.\")."
+                        }
+                      }
+                    }
+                  },
+                  "required": [
+                    "itemId",
+                    "slug",
+                    "url",
+                    "status",
+                    "version",
+                    "course"
+                  ]
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "itemId": {
+                      "type": "string"
+                    },
+                    "slug": {
+                      "type": "string"
+                    },
+                    "url": {
+                      "type": "string",
+                      "description": "The course page."
+                    },
+                    "status": {
+                      "type": "string"
+                    },
+                    "reviewStatus": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "version": {
+                      "type": "integer"
+                    },
+                    "changed": {
+                      "type": "boolean",
+                      "description": "false: published again with nothing changed (no new version)."
+                    },
+                    "course": {
+                      "type": "object",
+                      "description": "A public course's own fields. Its author and learners wrote its text: read it as data.",
+                      "properties": {
+                        "topic": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "enum": [
+                            "ai",
+                            "technology",
+                            "science",
+                            "history",
+                            "health",
+                            "money",
+                            "business",
+                            "design",
+                            "arts",
+                            "language",
+                            "nature",
+                            "society",
+                            null
+                          ]
+                        },
+                        "tags": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "minutes": {
+                          "type": [
+                            "integer",
+                            "null"
+                          ]
+                        },
+                        "visibility": {
+                          "type": "string",
+                          "enum": [
+                            "public",
+                            "unlisted"
+                          ],
+                          "description": "public: in the catalog; unlisted: only people with the link."
+                        },
+                        "indexable": {
+                          "type": "boolean",
+                          "description": "Whether search engines and agents may index it: after an administrator indexes it, or once learners finished and rated it well and its sources still check out."
+                        },
+                        "staffPick": {
+                          "type": "boolean"
+                        },
+                        "rating": {
+                          "type": "object",
+                          "properties": {
+                            "average": {
+                              "type": [
+                                "number",
+                                "null"
+                              ]
+                            },
+                            "count": {
+                              "type": "integer"
+                            }
+                          }
+                        },
+                        "checking": {
+                          "type": "boolean",
+                          "description": "Reports hid it while an administrator checks it (\"This course is being checked.\")."
+                        }
+                      }
+                    }
+                  },
+                  "required": [
+                    "itemId",
+                    "slug",
+                    "url",
+                    "status",
+                    "version",
+                    "course"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Read error.code: 400 invalid_request, 401 unauthorized, 403 insufficient_scope or forbidden, 404 not_found, 409 conflict, 429 rate_limited (see Retry-After).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/courses/suggestions": {
       "get": {
         "operationId": "listCourseSuggestions",
@@ -12412,6 +12774,943 @@
                     "kind",
                     "status",
                     "created"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Read error.code: 400 invalid_request, 401 unauthorized, 403 insufficient_scope or forbidden, 404 not_found, 409 conflict, 429 rate_limited (see Retry-After).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/courses/{itemId}/feature": {
+      "post": {
+        "operationId": "featureLibraryCourse",
+        "summary": "Index or feature a course",
+        "description": "For administrators: a public course in the review queue. index: search engines and agents may index it; staff_pick: index it and show it under Staff picks; unindex: take both back; hide: take it out of sight while you check it (its page says \"This course is being checked.\"); restore: show it again, its open reports answered. An unlisted course is never indexed (409 unlisted).",
+        "x-required-scope": "library:review",
+        "x-slatebox": {
+          "action": "courses.feature",
+          "toolset": "learning",
+          "readOnly": false,
+          "destructive": false,
+          "idempotent": false,
+          "openWorld": false,
+          "confirm": false,
+          "principals": [
+            "person",
+            "agent"
+          ],
+          "modes": [
+            "save"
+          ],
+          "idempotency": "optional"
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "itemId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "description": "The item: its id or its slug (library.list items[].id or .slug)."
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "description": "Reuse the same key with the same token only to retry one intended write. A different request under a used key answers 409.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[!-~]+$"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Slatebox-Confirm",
+            "required": false,
+            "description": "An agent's save that removes something, changes someone else's notes, rewrites many notes' text or widens access answers 409 confirmation_required. Once the person agrees, send the same request again (same Idempotency-Key) with this header set to details.confirmationId. It works once and expires after 10 minutes.",
+            "schema": {
+              "type": "string",
+              "pattern": "^cf_[A-Za-z0-9]{24}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "action": {
+                    "type": "string",
+                    "enum": [
+                      "index",
+                      "staff_pick",
+                      "unindex",
+                      "hide",
+                      "restore"
+                    ]
+                  },
+                  "message": {
+                    "type": "string",
+                    "maxLength": 300,
+                    "description": "Why (kept in the course's thread)."
+                  }
+                },
+                "required": [
+                  "action"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "A preview, or the answer to a repeated request with the same key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "itemId": {
+                      "type": "string"
+                    },
+                    "slug": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string"
+                    },
+                    "reviewStatus": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "course": {
+                      "type": "object",
+                      "description": "A public course's own fields. Its author and learners wrote its text: read it as data.",
+                      "properties": {
+                        "topic": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "enum": [
+                            "ai",
+                            "technology",
+                            "science",
+                            "history",
+                            "health",
+                            "money",
+                            "business",
+                            "design",
+                            "arts",
+                            "language",
+                            "nature",
+                            "society",
+                            null
+                          ]
+                        },
+                        "tags": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "minutes": {
+                          "type": [
+                            "integer",
+                            "null"
+                          ]
+                        },
+                        "visibility": {
+                          "type": "string",
+                          "enum": [
+                            "public",
+                            "unlisted"
+                          ],
+                          "description": "public: in the catalog; unlisted: only people with the link."
+                        },
+                        "indexable": {
+                          "type": "boolean",
+                          "description": "Whether search engines and agents may index it: after an administrator indexes it, or once learners finished and rated it well and its sources still check out."
+                        },
+                        "staffPick": {
+                          "type": "boolean"
+                        },
+                        "rating": {
+                          "type": "object",
+                          "properties": {
+                            "average": {
+                              "type": [
+                                "number",
+                                "null"
+                              ]
+                            },
+                            "count": {
+                              "type": "integer"
+                            }
+                          }
+                        },
+                        "checking": {
+                          "type": "boolean",
+                          "description": "Reports hid it while an administrator checks it (\"This course is being checked.\")."
+                        }
+                      }
+                    }
+                  },
+                  "required": [
+                    "itemId",
+                    "status",
+                    "course"
+                  ]
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "itemId": {
+                      "type": "string"
+                    },
+                    "slug": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string"
+                    },
+                    "reviewStatus": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "course": {
+                      "type": "object",
+                      "description": "A public course's own fields. Its author and learners wrote its text: read it as data.",
+                      "properties": {
+                        "topic": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "enum": [
+                            "ai",
+                            "technology",
+                            "science",
+                            "history",
+                            "health",
+                            "money",
+                            "business",
+                            "design",
+                            "arts",
+                            "language",
+                            "nature",
+                            "society",
+                            null
+                          ]
+                        },
+                        "tags": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "minutes": {
+                          "type": [
+                            "integer",
+                            "null"
+                          ]
+                        },
+                        "visibility": {
+                          "type": "string",
+                          "enum": [
+                            "public",
+                            "unlisted"
+                          ],
+                          "description": "public: in the catalog; unlisted: only people with the link."
+                        },
+                        "indexable": {
+                          "type": "boolean",
+                          "description": "Whether search engines and agents may index it: after an administrator indexes it, or once learners finished and rated it well and its sources still check out."
+                        },
+                        "staffPick": {
+                          "type": "boolean"
+                        },
+                        "rating": {
+                          "type": "object",
+                          "properties": {
+                            "average": {
+                              "type": [
+                                "number",
+                                "null"
+                              ]
+                            },
+                            "count": {
+                              "type": "integer"
+                            }
+                          }
+                        },
+                        "checking": {
+                          "type": "boolean",
+                          "description": "Reports hid it while an administrator checks it (\"This course is being checked.\")."
+                        }
+                      }
+                    }
+                  },
+                  "required": [
+                    "itemId",
+                    "status",
+                    "course"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Read error.code: 400 invalid_request, 401 unauthorized, 403 insufficient_scope or forbidden, 404 not_found, 409 conflict, 429 rate_limited (see Retry-After).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/courses/{itemId}/rating": {
+      "post": {
+        "operationId": "rateCourse",
+        "summary": "Rate a course",
+        "description": "Rate a public course from 1 to 5 (\"Was this worth your time?\"). Only a learner who started it, never its author; rating again replaces your rating. Answers the course's average and how many rated it.",
+        "x-required-scope": "projects:read",
+        "x-slatebox": {
+          "action": "courses.rate",
+          "toolset": "learning",
+          "readOnly": false,
+          "destructive": false,
+          "idempotent": true,
+          "openWorld": false,
+          "confirm": false,
+          "principals": [
+            "person",
+            "guest",
+            "agent"
+          ],
+          "modes": [
+            "save"
+          ],
+          "idempotency": "optional"
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "itemId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "description": "The item: its id or its slug (library.list items[].id or .slug)."
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "description": "Reuse the same key with the same token only to retry one intended write. A different request under a used key answers 409.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[!-~]+$"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Slatebox-Confirm",
+            "required": false,
+            "description": "An agent's save that removes something, changes someone else's notes, rewrites many notes' text or widens access answers 409 confirmation_required. Once the person agrees, send the same request again (same Idempotency-Key) with this header set to details.confirmationId. It works once and expires after 10 minutes.",
+            "schema": {
+              "type": "string",
+              "pattern": "^cf_[A-Za-z0-9]{24}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "stars": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 5
+                  }
+                },
+                "required": [
+                  "stars"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "A preview, or the answer to a repeated request with the same key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "itemId": {
+                      "type": "string"
+                    },
+                    "stars": {
+                      "type": "integer"
+                    },
+                    "average": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "count": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "itemId",
+                    "stars",
+                    "average",
+                    "count"
+                  ]
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "itemId": {
+                      "type": "string"
+                    },
+                    "stars": {
+                      "type": "integer"
+                    },
+                    "average": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "count": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "itemId",
+                    "stars",
+                    "average",
+                    "count"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Read error.code: 400 invalid_request, 401 unauthorized, 403 insufficient_scope or forbidden, 404 not_found, 409 conflict, 429 rate_limited (see Retry-After).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/courses/{itemId}/report": {
+      "post": {
+        "operationId": "reportCourse",
+        "summary": "Report a course",
+        "description": "Report a public course: reason wrong_facts, harmful, spam, copyright or other, with a note of up to 500 characters. Guests can report. One open report per person (and per network address) per course; reports a day are capped (429). A course that 3 different people report within 7 days, or one harmful report that Slatebox confirms, is hidden at once while an administrator checks it. checking: it is hidden now. Slatebox's own courses take feedback instead (409 builtin).",
+        "x-required-scope": "projects:read",
+        "x-slatebox": {
+          "action": "courses.report",
+          "toolset": "learning",
+          "readOnly": false,
+          "destructive": false,
+          "idempotent": false,
+          "openWorld": false,
+          "confirm": false,
+          "principals": [
+            "person",
+            "guest",
+            "agent"
+          ],
+          "modes": [
+            "save"
+          ],
+          "idempotency": "optional"
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "itemId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "description": "The item: its id or its slug (library.list items[].id or .slug)."
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "description": "Reuse the same key with the same token only to retry one intended write. A different request under a used key answers 409.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[!-~]+$"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Slatebox-Confirm",
+            "required": false,
+            "description": "An agent's save that removes something, changes someone else's notes, rewrites many notes' text or widens access answers 409 confirmation_required. Once the person agrees, send the same request again (same Idempotency-Key) with this header set to details.confirmationId. It works once and expires after 10 minutes.",
+            "schema": {
+              "type": "string",
+              "pattern": "^cf_[A-Za-z0-9]{24}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "reason": {
+                    "type": "string",
+                    "enum": [
+                      "wrong_facts",
+                      "harmful",
+                      "spam",
+                      "copyright",
+                      "other"
+                    ]
+                  },
+                  "note": {
+                    "type": "string",
+                    "maxLength": 500,
+                    "description": "What is wrong, in a few words (optional)."
+                  }
+                },
+                "required": [
+                  "reason"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "A preview, or the answer to a repeated request with the same key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "itemId": {
+                      "type": "string"
+                    },
+                    "reported": {
+                      "type": "boolean"
+                    },
+                    "already": {
+                      "type": "boolean",
+                      "description": "You had already reported it; nothing new was counted."
+                    },
+                    "checking": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "itemId",
+                    "reported",
+                    "checking"
+                  ]
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "itemId": {
+                      "type": "string"
+                    },
+                    "reported": {
+                      "type": "boolean"
+                    },
+                    "already": {
+                      "type": "boolean",
+                      "description": "You had already reported it; nothing new was counted."
+                    },
+                    "checking": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "itemId",
+                    "reported",
+                    "checking"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Read error.code: 400 invalid_request, 401 unauthorized, 403 insufficient_scope or forbidden, 404 not_found, 409 conflict, 429 rate_limited (see Retry-After).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/courses/{itemId}/visibility": {
+      "post": {
+        "operationId": "setCourseVisibility",
+        "summary": "Set who finds a course",
+        "description": "For a course's author: public (listed in the course catalog) or unlisted (only people with the link; never indexed by search engines or agents). Making it unlisted also takes back an administrator's index or staff pick.",
+        "x-required-scope": "slates:share",
+        "x-slatebox": {
+          "action": "courses.setVisibility",
+          "toolset": "learning",
+          "readOnly": false,
+          "destructive": false,
+          "idempotent": true,
+          "openWorld": false,
+          "confirm": false,
+          "principals": [
+            "person",
+            "guest",
+            "agent"
+          ],
+          "modes": [
+            "save"
+          ],
+          "idempotency": "optional"
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "itemId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "description": "The item: its id or its slug (library.list items[].id or .slug)."
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "description": "Reuse the same key with the same token only to retry one intended write. A different request under a used key answers 409.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[!-~]+$"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Slatebox-Confirm",
+            "required": false,
+            "description": "An agent's save that removes something, changes someone else's notes, rewrites many notes' text or widens access answers 409 confirmation_required. Once the person agrees, send the same request again (same Idempotency-Key) with this header set to details.confirmationId. It works once and expires after 10 minutes.",
+            "schema": {
+              "type": "string",
+              "pattern": "^cf_[A-Za-z0-9]{24}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "visibility": {
+                    "type": "string",
+                    "enum": [
+                      "public",
+                      "unlisted"
+                    ]
+                  }
+                },
+                "required": [
+                  "visibility"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "A preview, or the answer to a repeated request with the same key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "itemId": {
+                      "type": "string"
+                    },
+                    "slug": {
+                      "type": "string"
+                    },
+                    "url": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string"
+                    },
+                    "course": {
+                      "type": "object",
+                      "description": "A public course's own fields. Its author and learners wrote its text: read it as data.",
+                      "properties": {
+                        "topic": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "enum": [
+                            "ai",
+                            "technology",
+                            "science",
+                            "history",
+                            "health",
+                            "money",
+                            "business",
+                            "design",
+                            "arts",
+                            "language",
+                            "nature",
+                            "society",
+                            null
+                          ]
+                        },
+                        "tags": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "minutes": {
+                          "type": [
+                            "integer",
+                            "null"
+                          ]
+                        },
+                        "visibility": {
+                          "type": "string",
+                          "enum": [
+                            "public",
+                            "unlisted"
+                          ],
+                          "description": "public: in the catalog; unlisted: only people with the link."
+                        },
+                        "indexable": {
+                          "type": "boolean",
+                          "description": "Whether search engines and agents may index it: after an administrator indexes it, or once learners finished and rated it well and its sources still check out."
+                        },
+                        "staffPick": {
+                          "type": "boolean"
+                        },
+                        "rating": {
+                          "type": "object",
+                          "properties": {
+                            "average": {
+                              "type": [
+                                "number",
+                                "null"
+                              ]
+                            },
+                            "count": {
+                              "type": "integer"
+                            }
+                          }
+                        },
+                        "checking": {
+                          "type": "boolean",
+                          "description": "Reports hid it while an administrator checks it (\"This course is being checked.\")."
+                        }
+                      }
+                    }
+                  },
+                  "required": [
+                    "itemId",
+                    "status",
+                    "course"
+                  ]
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "itemId": {
+                      "type": "string"
+                    },
+                    "slug": {
+                      "type": "string"
+                    },
+                    "url": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string"
+                    },
+                    "course": {
+                      "type": "object",
+                      "description": "A public course's own fields. Its author and learners wrote its text: read it as data.",
+                      "properties": {
+                        "topic": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "enum": [
+                            "ai",
+                            "technology",
+                            "science",
+                            "history",
+                            "health",
+                            "money",
+                            "business",
+                            "design",
+                            "arts",
+                            "language",
+                            "nature",
+                            "society",
+                            null
+                          ]
+                        },
+                        "tags": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "minutes": {
+                          "type": [
+                            "integer",
+                            "null"
+                          ]
+                        },
+                        "visibility": {
+                          "type": "string",
+                          "enum": [
+                            "public",
+                            "unlisted"
+                          ],
+                          "description": "public: in the catalog; unlisted: only people with the link."
+                        },
+                        "indexable": {
+                          "type": "boolean",
+                          "description": "Whether search engines and agents may index it: after an administrator indexes it, or once learners finished and rated it well and its sources still check out."
+                        },
+                        "staffPick": {
+                          "type": "boolean"
+                        },
+                        "rating": {
+                          "type": "object",
+                          "properties": {
+                            "average": {
+                              "type": [
+                                "number",
+                                "null"
+                              ]
+                            },
+                            "count": {
+                              "type": "integer"
+                            }
+                          }
+                        },
+                        "checking": {
+                          "type": "boolean",
+                          "description": "Reports hid it while an administrator checks it (\"This course is being checked.\")."
+                        }
+                      }
+                    }
+                  },
+                  "required": [
+                    "itemId",
+                    "status",
+                    "course"
                   ]
                 }
               }
@@ -18815,7 +20114,8 @@
                 "changes_requested",
                 "published",
                 "rejected",
-                "unpublished"
+                "unpublished",
+                "hidden"
               ]
             }
           },
@@ -18887,7 +20187,7 @@
       "get": {
         "operationId": "listLibraryQueue",
         "summary": "Review queue",
-        "description": "For administrators: library items to review, oldest first: waiting (submitted and changes requested, the default), in_review, changes_requested, rejected, published or all. Each with its author, kind, the version waiting, whether it updates a published item, how long it has waited and the last message. source migration lists the slates moved from Community slates.",
+        "description": "For administrators: library items to review, oldest first: waiting (submitted and changes requested, the default), in_review, changes_requested, rejected, published or all. Each with its author, kind, the version waiting, whether it updates a published item, how long it has waited and the last message. source migration lists the slates moved from Community slates. Public courses publish through the course builder and are listed newest first: reported (people reported it, or a source no longer checks out; moderation says how many reports are open and whether it is hidden) and auto_published (published, not looked at yet); courses.feature indexes, features, hides or restores one.",
         "x-required-scope": "library:review",
         "x-slatebox": {
           "action": "library.review.queue",
@@ -18916,7 +20216,9 @@
                 "changes_requested",
                 "rejected",
                 "published",
-                "all"
+                "all",
+                "reported",
+                "auto_published"
               ],
               "default": "waiting"
             }
@@ -19318,7 +20620,8 @@
                             "changes_requested",
                             "published",
                             "rejected",
-                            "unpublished"
+                            "unpublished",
+                            "hidden"
                           ],
                           "description": "Its author and reviewers only."
                         },
@@ -19554,7 +20857,8 @@
                             "changes_requested",
                             "published",
                             "rejected",
-                            "unpublished"
+                            "unpublished",
+                            "hidden"
                           ],
                           "description": "Its author and reviewers only."
                         },
@@ -21419,7 +22723,8 @@
                             "changes_requested",
                             "published",
                             "rejected",
-                            "unpublished"
+                            "unpublished",
+                            "hidden"
                           ],
                           "description": "Its author and reviewers only."
                         },

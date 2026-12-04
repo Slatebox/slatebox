@@ -85,7 +85,10 @@ export function createEnrollments({
     const item = await items.findOne({ $or: [{ _id: key }, { slug: key }] })
     if (!item || item.kind !== 'course') throw fail(404, 'not_found', 'That course is not in the library.')
     const own = Boolean(principal?.userId && item.authorId && item.authorId === principal.userId)
-    if (item.status !== 'published' && !own && !(await isReviewer(principal?.userId))) throw fail(404, 'not_found', 'That course is not in the library.')
+    if (item.status !== 'published' && !own && !(await isReviewer(principal?.userId))) {
+      if (item.status === 'hidden') throw fail(423, 'course_checking', 'This course is being checked.')
+      throw fail(404, 'not_found', 'That course is not in the library.')
+    }
     if (!item.publishedVersion) throw fail(409, 'course_unavailable', 'This course has no published version yet.')
     return item
   }

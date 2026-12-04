@@ -3,6 +3,7 @@
 // marketing site's copy (https://slatebox.com/gallery/<slug>/), the one search engines index; a self-hosted
 // install has no marketing site and names none. Anything not published is noindex and says nothing about itself.
 import { presentationMeta } from '../common/presentationMeta.mjs'
+import { isIndexable, isPublicCourse } from '../../imports/api/common/learn/public-course-model.mjs'
 
 export const LIBRARY_PATH = /^\/library\/([^/]+)$/
 
@@ -27,11 +28,14 @@ export function libraryItemHead(item, { appOrigin, siteOrigin, infographicsOn = 
   if (!item || item.status !== 'published') return '<meta name="robots" content="noindex">'
   // Where infographics are off, an infographic item is not there at all.
   if (item.kind === 'infographic' && !infographicsOn) return '<meta name="robots" content="noindex">'
+  // a person's public course is playable by anyone but noindex until an administrator or the automatic rule indexes it
+  const noindex = isPublicCourse(item) && !isIndexable(item)
   const app = String(appOrigin || '').replace(/\/$/, '')
   const author = item.origin === 'builtin' ? 'Slatebox' : item.authorName || 'A Slatebox user'
   const title = `${item.title} · ${KIND_NAME[item.kind] ?? 'Library'} · Slatebox library`
   const description = item.summary || ''
-  const canonical = siteOrigin && !APP_CANONICAL.has(item.kind) ? `${String(siteOrigin).replace(/\/$/, '')}/gallery/${item.slug}/` : `${app}/library/${item.slug}`
+  // (a public course not yet indexable has no gallery page on the site: its own page is the canonical one)
+  const canonical = siteOrigin && !APP_CANONICAL.has(item.kind) && !noindex ? `${String(siteOrigin).replace(/\/$/, '')}/gallery/${item.slug}/` : `${app}/library/${item.slug}`
   return [
     presentationMeta({ description, author }, 'name'),
     presentationMeta({
@@ -40,5 +44,6 @@ export function libraryItemHead(item, { appOrigin, siteOrigin, infographicsOn = 
       ...(item.publishedAt && { 'article:published_time': new Date(item.publishedAt).toISOString() }),
     }),
     `<link rel="canonical" href="${canonical.replaceAll('"', '&quot;')}">`,
+    ...(noindex ? ['<meta name="robots" content="noindex">'] : []),
   ].join('\n')
 }

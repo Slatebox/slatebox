@@ -19,6 +19,7 @@ import { categoryLabel } from '../../api/common/library-model.mjs'
 import LibraryStill, { rememberContent } from '../components/library/gallery/LibraryStill'
 import AddToSlateDialog from '../components/library/gallery/AddToSlateDialog'
 import CoursePage from '../components/learn/coursePage/CoursePage'
+import CourseChecking from '../components/learn/coursePage/CourseChecking'
 import { coursePlayerPath } from '../components/learn/coursePage/coursePageModel.mjs'
 import AddToProjectDialog, { useEditableProjects } from '../components/projects/AddToProjectDialog'
 import { canAddToProject } from '../../api/common/project-items.mjs'
@@ -55,6 +56,8 @@ export default function LibraryItem() {
   const navigate = useNavigate()
   const [answer, setAnswer] = useState(null)
   const [error, setError] = useState(null)
+  // a public course reports hid: its page says it is being checked (library.get answers course_checking)
+  const [checking, setChecking] = useState(false)
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState(null)
   const [picking, setPicking] = useState(false)
@@ -80,12 +83,14 @@ export default function LibraryItem() {
     let gone = false
     setAnswer(null)
     setError(null)
+    setChecking(false)
     libraryApi.get({ itemId: slug }).then((body) => {
       if (gone) return
       setAnswer(body)
       rememberContent(body.item.id, body.version.content)
       document.title = `${body.item.title} · Library · Slatebox`
     }, (err) => {
+      if (!gone && err?.error === 'course_checking') setChecking(true)
       if (!gone) setError(err?.error === 'not_found' ? 'This item isn’t in the library. It may have been taken down.' : (err?.reason || 'This item could not be loaded.'))
     })
     return () => { gone = true }
@@ -136,7 +141,7 @@ export default function LibraryItem() {
   if (error) {
     return (
       <AppPage>
-        <Alert severity="info" sx={{ mb: 2 }}>{error}</Alert>
+        {checking ? <CourseChecking sx={{ mb: 2 }} /> : <Alert severity="info" sx={{ mb: 2 }}>{error}</Alert>}
         <Button component={RouterLink} to="/library" startIcon={<ArrowBackIcon />}>Back to the library</Button>
       </AppPage>
     )
