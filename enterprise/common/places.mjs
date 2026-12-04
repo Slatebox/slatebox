@@ -16,6 +16,9 @@
 //           file, notes, linked-notes, image-note, recipe ('*': anything)
 //   max     at most this many entries shown there
 //   discover  at most this many "Connect X" rows when nothing is connected (0: none)
+//   connectMore  the place keeps its Connect rows behind one Connect more menu (Export > Send to), so it offers
+//           every tool not connected yet, one row each, up to max, and discover does not cut them (TEST, small train
+//           5: Gamma and Google took both rows and Canva, the third, never showed)
 // Shared by the server (places.list, places.run) and the app (the one renderer).
 
 const freeze = (place) => Object.freeze({ ...place, kinds: Object.freeze(place.kinds), sends: Object.freeze(place.sends), lands: Object.freeze(place.lands) })
@@ -23,7 +26,7 @@ const freeze = (place) => Object.freeze({ ...place, kinds: Object.freeze(place.k
 export const PLACES = Object.freeze({
   'present.menu': freeze({ where: 'Present menu', kinds: ['write', 'native'], sends: ['maySee', 'slateFile'], lands: ['link-note', 'embed-note', 'present-step'], max: 3, discover: 2 }),
   'present.step': freeze({ where: 'Presentation step picker', kinds: ['embed'], sends: ['none'], lands: ['present-step'], max: 4, discover: 0 }),
-  'export.saveTo': freeze({ where: 'Export > Save to', kinds: ['write', 'native'], sends: ['slateFile', 'maySee'], lands: ['link-note', 'embed-note', 'file'], max: 6, discover: 2 }),
+  'export.saveTo': freeze({ where: 'Export > Save to', kinds: ['write', 'native'], sends: ['slateFile', 'maySee'], lands: ['link-note', 'embed-note', 'file'], max: 6, discover: 2, connectMore: true }),
   'import.from': freeze({ where: '+ menu > Import; Import a diagram', kinds: ['read', 'native'], sends: ['none'], lands: ['notes', 'linked-notes'], max: 6, discover: 2 }),
   'make.picture': freeze({ where: 'Make infographic / picture', kinds: ['write', 'native'], sends: ['selection', 'maySee'], lands: ['image-note', 'link-note'], max: 3, discover: 1 }),
   'note.menu': freeze({ where: 'Note menu (stylebar)', kinds: ['write', 'read'], sends: ['selection'], lands: ['link-note', 'notes'], max: 4, discover: 0 }),
