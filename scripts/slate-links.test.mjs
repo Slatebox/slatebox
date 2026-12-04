@@ -5,7 +5,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { CLOUD_ORIGINS, SHEET_SETTLE_MS, TRAIL_DEPTH, childLinksOf, linkOrigins, linkText, mergeTrail, slateLinkOf, stepTrail, trailFocusAllows, trailKey, trailLabel } from '../web/app/imports/api/common/slate-links.mjs'
+import { CLOUD_ORIGINS, SHEET_SETTLE_MS, TRAIL_DEPTH, childLinksOf, linkOrigins, linkText, mergeTrail, slateLinkOf, stepTrail, trailFocusAllows, trailKey, trailLabel, trailName } from '../web/app/imports/api/common/slate-links.mjs'
 import { linkedSlates, parentAllowed, walkTrail } from '../web/app/server/common/slate-trail.mjs'
 
 const CLOUD = linkOrigins('https://app.slatebox.com')
@@ -211,4 +211,20 @@ test('the app: the server keeps up and level (a page\'s save never sets them), a
   assert.ok(canvas.includes('linkSheetAt.current = Date.now()') && canvas.includes('Date.now() - linkSheetAt.current >= SHEET_SETTLE_MS'), 'the sheet outlives the tap that opened it')
   for (const words of ['aria-label="Slate trail"', 'Not shared with you', 'This slate was deleted.', 'This slate is in the trash.', 'Linked slates (', 'Back to ', '(Alt+↑)', '>Open<']) assert.ok(trail.includes(words), words)
   assert.ok(!/\bAI\b/.test(trail), 'agent, not AI')
+})
+
+test("an untitled slate is named on the trail as its header names it, so a step into it is announced (drill-zoom.spec)", async () => {
+  assert.equal(trailName({}), "Untitled slate")
+  assert.equal(trailName({ name: "   " }), "Untitled slate")
+  assert.equal(trailName(undefined), "Untitled slate")
+  assert.equal(trailName({ name: " Payments " }), "Payments")
+  assert.equal(trailName({ name: "x".repeat(200) }).length, 120)
+  const rows = { topa: { readable: true, name: "" }, mida: { readable: true, name: "", up: { shareId: "topa" } } }
+  const look = async (id) => rows[id] || null
+  const chain = await walkTrail(look, "mida")
+  assert.deepEqual(chain.map((e) => e.name), ["Untitled slate", "Untitled slate"])
+  assert.notEqual(trailLabel(chain[0]), "Slate")
+  // a linked slate keeps its raw name, so its note's words name it in "Linked slates"
+  const links = await linkedSlates(look, ["topa"])
+  assert.equal(links[0].name, "")
 })

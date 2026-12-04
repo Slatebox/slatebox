@@ -9,7 +9,7 @@
 // The walk follows options.up at most TRAIL_DEPTH steps, stops on a cycle, and stops at the first
 // slate the caller cannot read: that slate is never named. A child the caller cannot read is
 // "Not shared with you" with no name; there is no request-access flow.
-import { TRAIL_DEPTH } from '../../imports/api/common/slate-links.mjs'
+import { TRAIL_DEPTH, trailName } from '../../imports/api/common/slate-links.mjs'
 
 const SHARE_ID = /^[A-Za-z0-9_-]{4,64}$/
 export const validShareId = (id) => typeof id === 'string' && SHARE_ID.test(id)
@@ -20,7 +20,10 @@ export async function walkTrail(look, shareId, { depth = TRAIL_DEPTH } = {}) {
   if (!validShareId(shareId)) return []
   const here = await look(shareId)
   if (!here?.readable) return []
-  const chain = [{ shareId, name: here.name || '', level: here.level || null }]
+  // trail entries are always named (trailName): an untitled slate is "Untitled slate", as its header says, so a
+  // step into or out of it is announced and its crumb is never a nameless "Slate" (drill-zoom.spec). Linked slates
+  // (below) keep their raw name, so a link to an untitled slate falls back to its note's words.
+  const chain = [{ shareId, name: trailName(here), level: here.level || null }]
   const seen = new Set([shareId])
   let next = upOf(here.up)
   for (let step = 0; next && step < depth; step++) {
@@ -28,7 +31,7 @@ export async function walkTrail(look, shareId, { depth = TRAIL_DEPTH } = {}) {
     seen.add(next)
     const at = await look(next)
     if (!at?.readable) break
-    chain.unshift({ shareId: next, name: at.name || '', level: at.level || null })
+    chain.unshift({ shareId: next, name: trailName(at), level: at.level || null })
     next = upOf(at.up)
   }
   return chain
