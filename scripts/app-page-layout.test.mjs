@@ -148,3 +148,14 @@ test('Manage team stretches its cards across the page like Team slates\' grid', 
   assert.match(manage, /data-team-page="" sx=\{\{ display: 'grid'/)
   assert.doesNotMatch(manage, /data-team-page=""[^>]*maxWidth/)
 })
+
+test("/learn and /courses land on the Library\x27s Courses, never the 404 page (2026-12-03)", () => {
+  const routes = ui("SBRoutes.jsx")
+  for (const path of ["/learn", "/courses"]) {
+    assert.match(routes, new RegExp(`<Route path="${path}" element={<Navigate replace to="/library\\?kind=course" />} />`), path)
+    const at = routes.indexOf(`path="${path}"`)
+    assert.ok(at > 0 && at < routes.indexOf("<Route path=\"*\" element={<NotFound />} />"), `${path} is matched before the catch-all 404`)
+  }
+  // the filter the Library reads (galleryCopy readGalleryQuery) knows the course kind
+  assert.match(readFileSync(new URL("../web/app/imports/api/common/library-model.mjs", import.meta.url), "utf8"), /LIBRARY_KINDS = Object\.freeze\(\[[^\]]*\x27course\x27/)
+})

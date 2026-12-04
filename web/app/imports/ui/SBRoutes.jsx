@@ -287,6 +287,9 @@ export default function SBRoutes() {
       {/* The older address for building one from words: the wizard, with its words */}
       <Route path="/recipes/new" element={<RecipeNewRedirect />} />
       <Route path="/library" element={<Library />} />
+      {/* /learn and /courses land on the Library's Courses (until the public course catalog ships; owner hit a 404 at /learn, 2026-12-03) */}
+      <Route path="/learn" element={<Navigate replace to="/library?kind=course" />} />
+      <Route path="/courses" element={<Navigate replace to="/library?kind=course" />} />
       <Route
         path="/library/mine"
         element={
