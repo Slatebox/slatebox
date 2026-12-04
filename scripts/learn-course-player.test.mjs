@@ -131,8 +131,8 @@ async function world({ reviewers = ['admin'], authored = false } = {}) {
   const attempts = createLearnAttempts({ collection: attemptsCol, now })
   const certified = []
   const certificates = {
-    async certify({ drive, course, learner, steps }) {
-      certified.push({ drive, course, learner, steps })
+    async certify({ drive, course, learner, steps, via }) {
+      certified.push({ drive, course, learner, steps, via })
       return { certificate: { certificateId: 'cert-1', verifyUrl: 'https://app.test/verify/cert-1', issuedAt: new Date(clock).toISOString() }, issued: certified.length === 1 }
     },
   }
@@ -271,6 +271,35 @@ test('an agent\'s era check is practice: kept as via agent, never the learner\'s
   const facts = (await w.progress.get(courseKey(ITEM), { userId: 'ann', guestId: null, key: 'user:ann' })).steps['check-era-1']
   assert.equal(facts.best.via, 'agent')
   assert.equal(facts.bestApp, null)
+})
+
+test('an agent walking the course for a learner never earns the certificate: each step it opens is marked as the agent\'s until the learner opens it', async () => {
+  const w = await world()
+  const agent = { kind: 'agent', userId: 'ann', scopes: ['projects:read'] }
+  const s = await w.svc.enroll(agent, { itemId: ITEM })
+  const exhibit = s.script.steps.find((x) => x.kind === 'exhibit')
+  await w.svc.step(agent, { itemId: ITEM, stepId: exhibit.id })
+  w.tick(25_000)
+  await w.svc.step(agent, { itemId: ITEM, stepId: 'close' })
+  const key = { userId: 'ann', guestId: null, key: 'user:ann' }
+  let facts = (await w.progress.get(courseKey(ITEM), key)).steps
+  assert.equal(facts[exhibit.pathStepId].via, 'agent')
+  assert.ok(facts[exhibit.pathStepId].dwellAt, 'progress still counts the reading')
+  assert.equal(facts.overview.via, 'agent')
+  // a completed course asked for by an agent goes to certify as the agent's request (certify refuses it: agent_attempt)
+  for (const step of s.script.steps) {
+    await w.svc.step(agent, { itemId: ITEM, stepId: step.id })
+    w.tick(21_000)
+  }
+  await w.svc.step(agent, { itemId: ITEM, stepId: 'finale', event: 'leave' })
+  assert.ok(w.certified.length === 0 || w.certified.every((c) => c.via === 'agent'), 'never certified as the learner\'s own')
+  // the learner opening the step themselves makes it theirs again (the reading is theirs to do)
+  await w.svc.step(person('ann'), { itemId: ITEM, stepId: exhibit.id })
+  facts = (await w.progress.get(courseKey(ITEM), key)).steps
+  assert.equal(facts[exhibit.pathStepId].via, undefined)
+  assert.equal(facts[exhibit.pathStepId].dwellAt, undefined)
+  assert.ok(facts[exhibit.pathStepId].openedAt)
+  assert.equal(w.certified.at(-1)?.via ?? 'app', 'app')
 })
 
 test('the owner\'s results: per step reach and time, per question totals, learners by label, reflections only counted; others are refused', async () => {

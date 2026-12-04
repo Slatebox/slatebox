@@ -454,7 +454,11 @@ test('merge: the certificate: a course finished as the guest earns the member th
 test('a finished course whose certificate the rules hold: the learner reads why, on the last step and when it opens again', async () => {
   const policy = { problems: [{ code: 'reserved_word', field: 'badgeName', message: 'Badge names may not say official.' }] }
   const certificates = {
-    async certify() { return { refused: 'certificate_policy', message: `This course's certificate can't be issued until its author changes it: ${policy.problems[0].message}`, problems: policy.problems } },
+    async certify({ learner }) {
+      // as certificates.mjs certify: a guest is asked to make an account before any other rule
+      if (!learner?.userId) return { refused: 'registration_required', message: 'Create an account to earn the certificate. Your progress comes with you.' }
+      return { refused: 'certificate_policy', message: `This course's certificate can't be issued until its author changes it: ${policy.problems[0].message}`, problems: policy.problems }
+    },
     async policyOf() { return policy },
   }
   const w = await world({ certificates })
@@ -473,6 +477,19 @@ test('a finished course whose certificate the rules hold: the learner reads why,
   const reopened = await w.svc.state(me, { itemId: ITEM })
   assert.equal(reopened.progress.certificateHeld.code, 'certificate_policy')
   assert.match(reopened.progress.certificateHeld.message, /Badge names may not say official\./)
+  // a guest who finished is asked to make an account (the player's Claim your badge), never told of the rules: not on
+  // the last step and not when the course opens again
+  const guest = guestOf('g-held')
+  await w.svc.enroll(guest, { itemId: ITEM })
+  for (const c of byKind('eraCheck')) await w.svc.respond(guest, { itemId: ITEM, componentId: c.id, answer: { placements: rightPlacements(c.model, c.keys) } })
+  for (const step of AI.script.steps) {
+    await w.svc.step(guest, { itemId: ITEM, stepId: step.id })
+    w.tick(21_000)
+  }
+  const guestLast = await w.svc.step(guest, { itemId: ITEM, stepId: AI.script.steps.at(-1).id, event: 'leave' })
+  assert.equal(guestLast.progress.complete, true)
+  assert.equal(guestLast.progress.certificateHeld, undefined)
+  assert.equal((await w.svc.state(guest, { itemId: ITEM })).progress.certificateHeld, undefined)
   // the author fixed it: nothing held any more
   policy.problems = []
   assert.equal((await w.svc.state(me, { itemId: ITEM })).progress.certificateHeld, undefined)

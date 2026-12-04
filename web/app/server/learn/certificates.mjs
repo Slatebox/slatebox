@@ -189,13 +189,20 @@ export function registeredLabel(domain) {
   const suffix = labels.length >= 3 && tld.length === 2 && COUNTRY_SECOND_LEVEL.has(labels[labels.length - 2]) ? 2 : 1
   return labels[labels.length - 1 - suffix] || null
 }
+// The top-level domains a brand's own domain is on: the long-standing generic ones and a country's two letters. A brand
+// verified on a cheap new one (google.lol, microsoft.xyz) is anyone's to register, so it never vouches for the brand.
+const BRAND_TLDS = new Set(['com', 'org', 'net', 'edu', 'gov', 'mil', 'int', 'io', 'ai', 'co', 'dev', 'app'])
+const brandTld = (domain) => {
+  const tld = String(domain || '').toLowerCase().replace(/\.$/, '').split('.').filter(Boolean).at(-1) || ''
+  return BRAND_TLDS.has(tld) || /^[a-z]{2}$/.test(tld)
+}
 /**
  * A team name that names a protected brand is that brand's own only when every brand it names is the registered label
  * of one of the team's verified sign-in domains (google.com for "Google Cloud team"): anyone can call a team "Google",
- * and anyone who owns example.com can verify google.example.com.
+ * anyone who owns example.com can verify google.example.com, and anyone can register google.lol (BRAND_TLDS).
  */
 export function verifiedOrgName(name, domains = []) {
-  const labels = new Set((domains || []).map(registeredLabel).filter(Boolean))
+  const labels = new Set((domains || []).filter(brandTld).map(registeredLabel).filter(Boolean))
   const brands = claimedAuthority(name).filter((entry) => entry.kind === 'brand')
   if (!brands.length || !labels.size) return null
   return brands.every((entry) => labels.has(entry.word.toLowerCase().replace(/[^a-z0-9]/g, ''))) ? name : null

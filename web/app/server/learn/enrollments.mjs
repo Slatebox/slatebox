@@ -201,7 +201,9 @@ export function createEnrollments({
     return { _id: courseKey(item._id), name: item.title, ...(item.team?.orgId && { orgId: item.team.orgId }), ...(item.authorId && { ownerId: item.authorId }) }
   }
 
-  async function stampAndAward(item, course, learner, doc) {
+  // via: who asked ('agent' for an agent's call). An agent's call never earns the certificate (certificates.mjs certify),
+  // the same rule as a project course (courses.mjs award).
+  async function stampAndAward(item, course, learner, doc, via = 'app') {
     if (!doc) return { doc, credential: null }
     const derived = deriveProgress(course, doc.steps || {})
     const at = now()
@@ -219,7 +221,7 @@ export function createEnrollments({
       // a built-in library course taken in the player (no copy, no drive of the learner's) is Slatebox's own course:
       // the server's libraryCourse flag on the course it certifies, checked again by certificates (course-pack.mjs
       // isLibraryCourseDrive: one of this pack's items, still origin builtin), never the course's title or badge
-      const out = await certificates.certify({ drive: certDrive(item), course, learner, steps: kept.steps || {} })
+      const out = await certificates.certify({ drive: certDrive(item), course, learner, steps: kept.steps || {}, via })
       const cert = out?.certificate
       // completed, but no certificate: the learner is told why (heldOf), so Claim your badge never just waits
       if (!cert) return { doc: kept, credential: null, ...heldOf(out) }
@@ -254,7 +256,7 @@ export function createEnrollments({
       steps: { ...mine.steps, [pathStepId]: { ...(mine.steps[pathStepId] || {}), seenAt: mine.steps[pathStepId]?.seenAt || new Date(at), attempts: mineAll.length, best: any ? { score: any.score, max: any.max, via: any.via } : null, bestApp: own ? { score: own.score, max: own.max } : null } },
       courseVersion: doc.version,
     }), { limit: false })
-    const out = await stampAndAward(item, course, learner, kept)
+    const out = await stampAndAward(item, course, learner, kept, via)
     return {
       record: { answer: null, correct: percent >= passMarkOf(course, pathStep), score: graded.score, max: graded.max, percent, perQuestion: graded.perQuestion || [], attemptId: graded._id },
       credential: out.credential, progress: { ...progressView(course, out.doc), ...(out.held && { certificateHeld: out.held }) },
@@ -323,8 +325,9 @@ export function createEnrollments({
 
   // A completed course with no certificate because of the badge and issuer rules (certificates.mjs policyOf): the
   // learner is told so whenever the course opens again, not only by the call that completed it.
-  async function heldByPolicy(item, course, doc) {
-    if (!certificates?.policyOf || !doc?.completedAt || doc.credentialId) return {}
+  // A guest is left out (the player asks them to make an account, heldOf).
+  async function heldByPolicy(item, course, doc, learner) {
+    if (!certificates?.policyOf || !learner?.userId || !doc?.completedAt || doc.credentialId) return {}
     try {
       const policy = await certificates.policyOf(certDrive(item), course)
       const { held } = policy?.problems?.length ? heldOf({ refused: CERTIFICATE_POLICY, message: policyHeldMessage(policy) }) : {}
@@ -374,7 +377,7 @@ export function createEnrollments({
       course: { title: course.title, minutes: course.minutes || 0, badge: badgeView(item.origin === 'builtin' && item.kind === 'course' ? { libraryCourse: { itemId: item._id } } : {}, course), passMark: course.completion.passMark, path: course.path.map(({ slateId: _s, ...step }) => step) },
       script,
       ...(version.compiled && { slates: await courseSlatesOf(version) }),
-      progress: { ...progressView(course, doc), ...(credential !== undefined && { credential }), ...(await heldByPolicy(item, course, doc)) },
+      progress: { ...progressView(course, doc), ...(credential !== undefined && { credential }), ...(await heldByPolicy(item, course, doc, learner)) },
       answers,
       components,
       recall: await recallOf(item, version, enrollment, mine),
@@ -576,7 +579,15 @@ export function createEnrollments({
         kept = await progress.update(courseKey(item._id), learner, (mine) => {
           const steps = { ...mine.steps }
           for (const [pathStepId, f] of Object.entries(facts)) {
-            const fact = { ...(steps[pathStepId] || {}) }
+            let fact = { ...(steps[pathStepId] || {}) }
+            // a step an agent opened or read is the agent's (it never counts toward a certificate) until the learner
+            // opens it themselves, as for a project course (courses.mjs markSeen); a check's graded attempts stay
+            // (their own via is kept on each attempt)
+            if (principal.kind === 'agent') fact.via = 'agent'
+            else if (fact.via === 'agent' && f.open) {
+              const { via: _via, seenAt: _seen, openedAt: _opened, dwellAt: _dwell, lastSlideAt: _last, ...graded } = fact
+              fact = graded
+            }
             if (f.open) { if (!fact.seenAt) fact.seenAt = new Date(at); fact.openedAt = new Date(at) }
             if (f.dwell && !fact.dwellAt) fact.dwellAt = new Date(at)
             if (f.lastSlide && !fact.lastSlideAt) fact.lastSlideAt = new Date(at)
@@ -585,7 +596,7 @@ export function createEnrollments({
           return { steps, courseVersion: doc.version }
         }, { limit: false })
       }
-      const { doc: done, credential, held } = await stampAndAward(item, course, learner, kept)
+      const { doc: done, credential, held } = await stampAndAward(item, course, learner, kept, principal.kind === 'agent' ? 'agent' : 'app')
       return { stepId, stopId: stop, at: saved.at || null, cam: saved.cam || null, spentMs: spent, progress: { ...progressView(course, done), credential, ...(held && { certificateHeld: held }) } }
     },
 
