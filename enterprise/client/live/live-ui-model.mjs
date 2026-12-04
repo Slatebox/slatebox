@@ -312,7 +312,8 @@ export function barState(state, { cloud = false, plan = null, now = Date.now() }
       optOut: live,
     },
     speakers: state.speakers || [],
-    message: state.message,
+    // a free try's last minute: the try's own words, never "the last listening minute this month" (growth tick 45)
+    message: cloud && plan === 'try' && state.message === NOTICE_WORDS.allowance ? words.tryLastMinute : state.message,
     catchUp: live && state.catchUp,
     optoutPath: state.optoutPath,
     ended: null,

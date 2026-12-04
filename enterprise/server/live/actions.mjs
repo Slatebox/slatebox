@@ -103,7 +103,7 @@ export function liveActions(service) {
         available: { type: 'boolean' }, plan, minutesLeft: minutes, minutesPerMonth: minutes, tryMinutes: minutes,
         pool: open({ members: { type: 'integer' }, minutesUsed: { type: 'integer' }, yourMinutes: { type: 'integer' } }),
         code: { type: 'string', enum: MESSAGE_CODES }, message: { type: 'string' }, lapsed: { type: 'boolean' },
-        gate: obj({ manager: { type: 'boolean' }, onTeam: { type: 'boolean' }, proOnSale: { type: 'boolean' } }, ['manager', 'onTeam', 'proOnSale']),
+        gate: obj({ manager: { type: 'boolean' }, onTeam: { type: 'boolean' }, proOnSale: { type: 'boolean' }, proMinutes: { type: 'integer', minimum: 0 } }, ['manager', 'onTeam', 'proOnSale']),
         zoom: obj({ rtms: { type: 'boolean' }, panel: { type: 'boolean' }, import: { type: 'boolean' }, invite: { type: 'string', enum: ['ready', 'waiting', 'off'] }, installUrl: { type: ['string', 'null'] } }, ['rtms', 'panel', 'import', 'invite', 'installUrl']),
       }),
       handler: call((s, p, i, ctx) => s.status(p, { shareId: i.shareId ?? null }, ctx)),

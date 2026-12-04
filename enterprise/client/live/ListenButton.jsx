@@ -25,7 +25,7 @@ import { paymentsHere } from '/imports/ui/components/billing/pay/pay-env.js'
 import { UI_WORDS, liveWords } from '../../common/live/words.mjs'
 import { LiveListening } from '../collections'
 import { barState, listenButtonState, nextSlateAskAction, tellTheRoomText, viewerBadge } from './live-ui-model.mjs'
-import { minutesLine } from './gate-model.mjs'
+import { minutesLine, tryEndOffer } from './gate-model.mjs'
 import { followHuddle } from './daily-source.js'
 import { liveContext, nextSlateAskWaiting, onHuddleAsk, onListenAsk, takeNextSlateAsk } from './live-context.js'
 import useCallListening from './useCallListening'
@@ -34,6 +34,7 @@ import ListeningBar, { ListeningBadge, useTick } from './ListeningBar'
 import ZoomBar from './ZoomBar'
 import { readPanel } from './zoom-panel-model.mjs'
 import { GatePopupBody } from './GateAction'
+import TryEndOffer from './TryEndOffer'
 import ActionItems, { useCallActions } from './ActionItems'
 import useCanvasReserve from '/imports/ui/common/useCanvasReserve'
 import { registrationDetails } from '/imports/ui/jotai/atoms'
@@ -157,9 +158,12 @@ function BrowserListen({ slate, canEdit }) {
 
   const bar = barState(state, { cloud, plan: status?.plan ?? null, now: Date.now() })
   if (bar) {
+    // a free try that ran out during the call: the way on, right on the ended bar (live.status is asked again on the end)
+    const tryEnd = bar.ended ? tryEndOffer({ closing: state.closing, status, cloud, billingHere: paymentsHere() }) : null
     return (
       <Box data-live="">
-        <ListeningBar bar={bar} cloud={cloud} notice={tellTheRoomText({ user, location: window.location, shareId, optOutPath: state.optoutPath })}
+        <ListeningBar bar={bar} cloud={cloud} offer={tryEnd ? <TryEndOffer offer={tryEnd} /> : null}
+          notice={tellTheRoomText({ user, location: window.location, shareId, optOutPath: state.optoutPath })}
           onPause={session.pause} onResume={session.resume} onStop={session.stop} onUndo={session.undo} onUndoAll={session.undoAll}
           onOptOut={session.optOut} onInstruct={session.instruct} onCatchUp={session.catchUp} onClose={session.dismiss} />
       </Box>

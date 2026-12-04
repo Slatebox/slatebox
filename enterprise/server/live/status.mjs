@@ -36,8 +36,8 @@ export function createLiveStatus({ config, cloud, settings = {}, person, io, lis
      * zoom is for this person (zoom.pilot turns rtms and panel on for some accounts first); invite says
      * whether they can invite Slatebox into a Zoom meeting: 'ready', 'waiting' (on Zoom's review of the
      * Slatebox app, Cloud) or 'off' (a self-hosted server that has not set Zoom up).
-     * gate (Cloud, needs-plan, or a free account's try used up): { manager, onTeam, proOnSale }, for the upgrade
-     * notice's action.
+     * gate (Cloud, needs-plan, or a free account's try used up): { manager, onTeam, proOnSale, proMinutes }, for the
+     * upgrade notice's action and Pro's price line (proMinutes: the listening Pro includes a month).
      * minutesLeft and minutesPerMonth are null where minutes are not counted (a self-hosted server).
      * tryMinutes (Cloud, growth tick 31): how long a free account's one try of listening is. With plan 'try', minutesLeft
      * is what is left of it (minutesPerMonth null: it never comes back); with needs-account or needs-confirmed-email, it
@@ -65,7 +65,9 @@ export function createLiveStatus({ config, cloud, settings = {}, person, io, lis
       // the upgrade notice's one action (Cloud only: a self-hosted server never names a plan)
       const gateFor = async () => {
         const gate = gateOf ? await Promise.resolve(gateOf({ user, org })).catch(() => null) : null
-        return gate ? { gate: { manager: Boolean(gate.manager), onTeam: Boolean(gate.onTeam), proOnSale: Boolean(gate.proOnSale) } } : {}
+        // proMinutes: the listening Slatebox Pro includes a month, for the notice's price line (growth tick 45)
+        const proMinutes = Number.isInteger(cfg.allowances?.proMinutesPerMonth) ? { proMinutes: cfg.allowances.proMinutesPerMonth } : {}
+        return gate ? { gate: { manager: Boolean(gate.manager), onTeam: Boolean(gate.onTeam), proOnSale: Boolean(gate.proOnSale), ...proMinutes } } : {}
       }
       if (!access.on) {
         // a guest or an unconfirmed address is told the try that signing up (or confirming) opens

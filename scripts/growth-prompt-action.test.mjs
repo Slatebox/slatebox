@@ -170,3 +170,21 @@ test('menu-pro (growth tick 21): a guest and a member report the account menu\'s
     { userId: 'ada', moment: 'menu-pro', stage: 'clicked', offer: 'pro', via: 'app' },
   ])
 })
+
+test('live-try-end (growth tick 45): a saved account reports the ended bar\'s offer after its free listening try; a guest may not', async () => {
+  const { registry, calls } = world()
+  await registry.run(loner, 'growth.prompt', { moment: 'live-try-end', stage: 'shown' })
+  await registry.run(loner, 'growth.prompt', { moment: 'live-try-end', stage: 'clicked', offer: 'pro' })
+  await registry.run(person, 'growth.prompt', { moment: 'live-try-end', stage: 'clicked', offer: 'business' })
+  for (const offer of ['sign-up', 'verify', 'topup', 'own-key']) {
+    await refused(registry.run(person, 'growth.prompt', { moment: 'live-try-end', stage: 'clicked', offer }), 400, 'invalid_input')
+  }
+  await refused(registry.run(guest, 'growth.prompt', { moment: 'live-try-end', stage: 'shown' }), 403, 'forbidden', GUEST_REQUIRED)
+  await refused(registry.run(person, 'growth.prompt', { moment: 'live-try-end', stage: 'clicked', offer: 'pro', via: 'agent' }), 400, 'invalid_input')
+  await refused(registry.run(null, 'growth.prompt', { moment: 'live-try-end', stage: 'shown' }), 401, 'unauthorized')
+  assert.deepEqual(calls, [
+    { userId: 'lou', moment: 'live-try-end', stage: 'shown', offer: null, via: 'app' },
+    { userId: 'lou', moment: 'live-try-end', stage: 'clicked', offer: 'pro', via: 'app' },
+    { userId: 'ada', moment: 'live-try-end', stage: 'clicked', offer: 'business', via: 'app' },
+  ])
+})

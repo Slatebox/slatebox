@@ -74,6 +74,8 @@ const CLOUD = Object.freeze({
   tryOffer: (minutes) => `Sign up to try it: your first ${minutes} listening ${minutes === 1 ? 'minute is' : 'minutes are'} free, with no card. After that, listening comes with Slatebox Pro and Business.`,
   tryConfirm: (minutes) => `Confirm your email address to try it: your first ${minutes} listening ${minutes === 1 ? 'minute is' : 'minutes are'} free, with no card.`,
   tryLeft: (minutes) => `Free try: ${minutes} listening ${minutes === 1 ? 'minute' : 'minutes'} left.`,
+  // the try's last minute (the bar's notice a minute before it ends): never "this month", since a try never comes back
+  tryLastMinute: 'This is the last minute of your free try. Everything the agent added stays on the slate.',
   tryUsed: 'Your free listening minutes are used. Listening to calls comes with Slatebox Pro and Business, so the agent can keep building slates from your calls.',
   poolLeft: (minutes) => `${minutes} listening ${minutes === 1 ? 'minute' : 'minutes'} left for your team this month.`,
   poolUsed: 'Your team\'s listening minutes for this month are used up. They come back on the 1st.',

@@ -323,3 +323,13 @@ test('the note is in the app only: asked once a load after a quiet moment, never
   assert.doesNotMatch(read('web/app/server/publications.js'), /proNudge/)
   assert.match(read('web/app/server/metering/limits.mjs'), /const NUDGE = \['pro\.sheetClosed', 'pro\.nudge', 'pro\.nudgeOff'\]/)
 })
+
+test('the ended Listening bar after a free listening try is its own surface (growth tick 45)', async () => {
+  assert.ok(PAY_SURFACES.includes('live'))
+  assert.equal(paySurface('live'), 'live')
+  assert.equal(payKind('pay-sheet-shown', { plan: 'pro', surface: 'live' }), 'pro.live')
+  assert.equal(payKind('pay-sheet-closed', { plan: 'pro', surface: 'live', stage: 'before-card' }), 'pro.live.before-card')
+  assert.deepEqual(readPayKind('pro.live'), { plan: 'pro', surface: 'live', stage: null })
+  const { sheetHeader } = await import('../web/app/imports/ui/components/billing/pay/pay-copy.mjs')
+  assert.equal(sheetHeader({ action: 'pro', from: 'live' }).title, 'Keep the agent listening')
+})

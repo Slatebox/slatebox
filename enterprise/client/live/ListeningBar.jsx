@@ -5,7 +5,8 @@
 // (Slatebox Cloud) the minutes left, Pause or Resume, Stop (the agent then adds its recap), Undo last,
 // Undo everything (after a confirm), the speakers heard with Opt out for each, a box to tell the
 // agent what to change, Tell the room again (to share the opt-out page), and Catch up after agents
-// were paused. Its line is announced (aria-live) and every control is a button the keyboard reaches.
+// were paused. Its line is announced (aria-live) and every control is a button the keyboard reaches. Once a call ended,
+// offer is what the bar offers under its closing sentence (TryEndOffer: a free try that ran out, growth tick 45).
 // ListeningBadge is what everyone else with the slate open sees: read-only.
 import React, { useEffect, useState } from 'react'
 import Box from '@mui/material/Box'
@@ -33,7 +34,7 @@ function Dot({ paused }) {
   return <Box component="span" aria-hidden sx={{ width: 10, height: 10, borderRadius: '50%', bgcolor: paused ? 'warning.main' : 'error.main', display: 'inline-block', mr: 1 }} />
 }
 
-export default function ListeningBar({ bar, cloud, notice, onPause, onResume, onStop, onUndo, onUndoAll, onOptOut, onInstruct, onCatchUp, onClose }) {
+export default function ListeningBar({ bar, cloud, notice, offer = null, onPause, onResume, onStop, onUndo, onUndoAll, onOptOut, onInstruct, onCatchUp, onClose }) {
   const words = liveWords({ cloud })
   const [confirm, setConfirm] = useState(false)
   const [text, setText] = useState('')
@@ -54,6 +55,7 @@ export default function ListeningBar({ bar, cloud, notice, onPause, onResume, on
       <Paper elevation={4} sx={{ p: 1.5, maxWidth: 380, display: 'grid', gap: 1 }} role="region" aria-label={UI_WORDS.barLabel}>
         <Typography role="status" aria-live="polite" variant="body2">{bar.ended}</Typography>
         {bar.note && <Typography role="status" aria-live="polite" variant="body2">{bar.note}</Typography>}
+        {offer}
         <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
           {bar.controls?.undoAll && <Button size="small" onClick={() => setConfirm(true)} data-live-undo-all="">{words.undoAll}</Button>}
           <Button size="small" onClick={onClose}>{UI_WORDS.close}</Button>
