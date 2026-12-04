@@ -18,7 +18,7 @@ async function authorize(shareId) {
   if (typeof shareId !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(shareId)) {
     throw new Meteor.Error('huddle-forbidden', 'This slate is unavailable.')
   }
-  const record = await Meteor.callAsync(CONSTANTS.methods.slates.get, { shareId, forHuddle: true })
+  const record = await Meteor.callAsync(CONSTANTS.methods.slates.open, { shareId, forHuddle: true })
   const user = await Meteor.userAsync()
   const grant = huddleGrant(record, user, Boolean(Meteor.settings.deepgram?.secret) || await aiSettings.hasAuxKey('deepgram').catch(() => false))
   if (!grant) throw new Meteor.Error('huddle-forbidden', 'You cannot join a call on this slate.')

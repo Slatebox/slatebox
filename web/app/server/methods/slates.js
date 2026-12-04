@@ -26,7 +26,10 @@ import { slateSaveCore } from '../slate-save'
 import AuthManager from '../../imports/api/common/AuthManager'
 import CONSTANTS from '../../imports/api/common/constants'
 import { boardEmbed } from '../../imports/api/common/slate-embed.mjs'
-import { audit } from '../audit/recorder.mjs'
+import { audit, withAuditContext } from '../audit/recorder.mjs'
+import { principalFromUser } from '../actions/principal.mjs'
+import { API_TOKEN_SCOPES } from '../api-token-core.mjs'
+import { removeSlates } from './slates-remove.mjs'
 import { projectAccess, slateInArchive, slateProjectRoleOf } from '../projects/access-meteor'
 import { checkPlacement } from '../projects/place.mjs'
 import { slateSort, slatesByOwnerName } from '../projects/core.mjs'
@@ -119,28 +122,20 @@ function currentUserId() {
   }
 }
 
-method[CONSTANTS.methods.slates.remove] = async (opts) => {
-  const user = await Meteor.userAsync()
-  if (user) {
-    const queryable = await slateFilter({ type: 'mine' })
-    queryable.push({ _id: { $in: opts.slateIds } })
-    const fields = { _id: 1, options: 1, shareId: 1, userId: 1, orgId: 1, projectId: 1, 'creative.model.kind': 1 }
-    const slates = await Slates.find({ $and: queryable }, { fields }).fetchAsync()
-    // A project's owner deletes slates in it too, whoever made them (server/projects).
-    const others = Array.isArray(opts.slateIds)
-      ? await Slates.find({ _id: { $in: opts.slateIds.filter(id => typeof id === 'string') }, userId: { $ne: user._id }, projectId: { $type: 'string' } }, { fields }).fetchAsync()
-      : []
-    for (const slate of others) {
-      if (await slateProjectRoleOf(slate, user) === 'owner') slates.push(slate)
-    }
-    if (slates) {
-      // eslint-disable-next-line no-restricted-syntax
-      for (const slate of slates) {
-        await deleteOwnedSlate(slate)
-      }
-    } else {
-      throw new Meteor.Error(`Slate(s) are not deletable`)
-    }
+// The Slates page's Delete and the menus' Delete: the slates.delete action once per slate (slates-remove.mjs),
+// so the web deletes by the rule every other surface deletes by. Nothing deleted is a 403, never a success.
+method[CONSTANTS.methods.slates.remove] = async function removeSlatesMethod(opts) {
+  const user = this.userId ? await Meteor.users.findOneAsync(this.userId, { fields: { _id: 1, isAnonymous: 1 } }) : null
+  // the registry is built from this file's own exports (actions/mount.js), so it is read when called
+  const { registry } = await import('../actions/mount')
+  try {
+    return await withAuditContext({ via: 'app', address: this.connection?.clientAddress || null }, () => removeSlates({
+      registry,
+      slateRows: ids => Slates.find({ _id: { $in: ids } }, { fields: { _id: 1, shareId: 1 } }).fetchAsync(),
+    }, principalFromUser(user, API_TOKEN_SCOPES), opts?.slateIds))
+  } catch (error) {
+    if (error?.status === 403) throw new Meteor.Error(403, error.message)
+    throw error
   }
 }
 
@@ -164,7 +159,7 @@ method[CONSTANTS.methods.slates.update] = async function updateSlate(request) {
   }, await Meteor.userAsync(), request)
 }
 
-method[CONSTANTS.methods.slates.get] = async opts => getSlatesForUser(opts, await Meteor.userAsync())
+method[CONSTANTS.methods.slates.open] = async opts => getSlatesForUser(opts, await Meteor.userAsync())
 
 export async function getSlatesForUser(opts, user) {
   // A share id, a url name or an access key is a string; anything else would make the lookups
@@ -234,7 +229,7 @@ export async function getSlatesForUser(opts, user) {
     // const start = new Date().valueOf()
     if (queryable.length === 0) {
       // console.log(
-      //   'empty queryable in slates.get',
+      //   'empty queryable in slates.open',
       //   JSON.stringify(opts, null, 2)
       // )
       return { slates: [], counts: { total: 0 } }

@@ -188,11 +188,11 @@ export default function SlateAIRunner({
 
   const loadTemplateIntoSlate = async (templateId) => {
     // need to replace the existing slate with the template
-    const getSlate = await Meteor.callAsync(CONSTANTS.methods.slates.get, {
+    const getSlate = await Meteor.callAsync(CONSTANTS.methods.slates.open, {
       shareId: templateId,
     })
     if (!getSlate || !getSlate.slateBase) {
-      // slates.get legitimately returns null when the guest has no access
+      // slates.open legitimately returns null when the guest has no access
       // path to the template; without this guard the kickoff died with an
       // opaque TypeError and the user saw nothing.
       throw new Error(`template fetch returned no slateBase for ${templateId}`)

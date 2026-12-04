@@ -63,7 +63,7 @@ const notices = page => page.evaluate(() => window.__notices)
 const sawOffline = list => list.some(n => /offline/i.test(n.text))
 const connected = page => page.waitForFunction(() => window.Meteor?.status().connected, null, { timeout: 60000 })
 const stored = (page, key, id) => page.evaluate(async ({ k, n }) => {
-  const slate = await window.Meteor.callAsync('slates.get', { shareId: k })
+  const slate = await window.Meteor.callAsync('slates.open', { shareId: k })
   return (slate?.slateBase?.nodes ?? []).some(node => node.options?.id === n)
 }, { k: key, n: id })
 

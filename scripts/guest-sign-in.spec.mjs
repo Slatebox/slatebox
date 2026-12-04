@@ -54,7 +54,7 @@ function watchMethods(page) {
   return sent
 }
 
-const slateOwner = (page, key) => page.evaluate(async k => (await window.Meteor.callAsync('slates.get', { shareId: k }))?.slateBase?.userId ?? null, key)
+const slateOwner = (page, key) => page.evaluate(async k => (await window.Meteor.callAsync('slates.open', { shareId: k }))?.slateBase?.userId ?? null, key)
 const shareKey = page => new URL(page.url()).pathname.split('/').pop()
 
 async function saveYourWork(page, emailPrefix) {

@@ -36,7 +36,7 @@ const noteCount = page => page.evaluate(() => window.slate?.v2?.nodes?.allNodes?
 const gotIt = page => page.locator('[data-cookie-notice] button').click({ timeout: 3000 }).catch(() => {})
 const shareIdOf = page => page.url().split('/').pop().split('?')[0]
 const saved = (page, check) => page.evaluate(async ({ shareId, check }) => {
-  const found = await window.Meteor.callAsync('slates.get', { shareId }).catch(() => null)
+  const found = await window.Meteor.callAsync('slates.open', { shareId }).catch(() => null)
   const nodes = found?.slateBase?.nodes ?? []
   if (check.text) return nodes.some(n => n.options?.text === check.text)
   if (check.gone) return nodes.length > 0 && !nodes.some(n => n.options?.id === check.gone)

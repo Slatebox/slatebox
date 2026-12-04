@@ -32,7 +32,7 @@ export default function SpeakerNotes({ shareId, presentationId, viewpoints, curr
     let alive = true
     setLoaded(false)
     if (!presentationId || !shareId) return undefined
-    Meteor.callAsync(CONSTANTS.methods.presentations.get, { slateShareId: shareId, asPublished: false })
+    Meteor.callAsync(CONSTANTS.methods.presentations.forPlayer, { slateShareId: shareId, asPublished: false })
       .then((got) => {
         if (!alive) return
         setRow((got?.presentations || []).find((p) => p._id === presentationId) || null)
@@ -66,7 +66,7 @@ export default function SpeakerNotes({ shareId, presentationId, viewpoints, curr
     try {
       await Meteor.callAsync('presentations.notes.set', { shareId, presentationId, notes: [{ step, text: draft }] })
       // Kept as the server keeps them, read back with the deck.
-      const got = await Meteor.callAsync(CONSTANTS.methods.presentations.get, { slateShareId: shareId, asPublished: false })
+      const got = await Meteor.callAsync(CONSTANTS.methods.presentations.forPlayer, { slateShareId: shareId, asPublished: false })
       setRow((got?.presentations || []).find((p) => p._id === presentationId) || row)
     } catch (e) {
       setError(e?.reason || e?.message || 'The notes could not be saved. Try again.')

@@ -617,7 +617,7 @@ test('SSO only: no guest, no password, every page leads to "Sign in with SSO"', 
       const anonymous = await visitor.page.evaluate(async (id) => {
         const attempt = promise => promise.then(result => `allowed: ${JSON.stringify(result)?.slice(0, 80)}`, error => error.reason || error.message)
         return {
-          slate: await attempt(window.Meteor.callAsync('slates.get', { shareId: id })),
+          slate: await attempt(window.Meteor.callAsync('slates.open', { shareId: id })),
           reset: await attempt(window.Meteor.callAsync('users.resetPassword', { email: 'dee@example.test' })),
         }
       }, shareId)

@@ -218,7 +218,7 @@ test('the canvas: kept slates open offline, edits are kept while offline, and sa
   // Online: what waited is sent before the slate is drawn, then the slate is read again.
   const prep = canvas.slice(canvas.indexOf('async function prep()'), canvas.indexOf('} // prep'))
   assert.ok(prep.indexOf('sendKept(id') > 0 && prep.indexOf('sendKept(id') < prep.indexOf('await loadSlate('))
-  assert.match(prep, /if \(kept\.sent\) \{\n\s+getSlate = await Meteor\.callAsync\(CONSTANTS\.methods\.slates\.get/)
+  assert.match(prep, /if \(kept\.sent\) \{\n\s+getSlate = await Meteor\.callAsync\(CONSTANTS\.methods\.slates\.open/)
   assert.match(prep, /rememberLoaded\(\{ key: id, slateBase, accessLevel: accessLevel\.current, requiresTracking, asEmbed \}\)/)
   // Offline: from the kept copy, its next save measured from what the server last held.
   assert.match(canvas, /await loadSlate\(kept\.slateBase, false, false, true\)/)

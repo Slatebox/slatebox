@@ -31,7 +31,7 @@ const panel = page => page.locator('[data-start-talk-panel]')
 const statusLines = page => page.locator('[data-start-talk-status]')
 const remove = page => page.evaluate(() => window.Meteor.callAsync('users.delete')).catch(() => null)
 // The slate as the server holds it (notes, connectors, startTalk), read through the page's own session.
-const slateOf = (page, shareId) => page.evaluate(async key => (await window.Meteor.callAsync('slates.get', { shareId: key }))?.slateBase ?? null, shareId)
+const slateOf = (page, shareId) => page.evaluate(async key => (await window.Meteor.callAsync('slates.open', { shareId: key }))?.slateBase ?? null, shareId)
 const shareKey = page => new URL(page.url()).pathname.split('/').pop()
 
 async function start(page, words) {

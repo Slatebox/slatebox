@@ -1199,7 +1199,7 @@ export default function Canvas() {
     async function prep() {
       let isNew = false
       let slateBase = null
-      let getSlate = await Meteor.callAsync(CONSTANTS.methods.slates.get, {
+      let getSlate = await Meteor.callAsync(CONSTANTS.methods.slates.open, {
         shareId: id,
       })
       if (!active) return
@@ -1209,7 +1209,7 @@ export default function Canvas() {
         const kept = await sendKept(id, getSlate.slateBase.nativeConversationRevision)
         if (!active) return
         if (kept.sent) {
-          getSlate = await Meteor.callAsync(CONSTANTS.methods.slates.get, { shareId: id })
+          getSlate = await Meteor.callAsync(CONSTANTS.methods.slates.open, { shareId: id })
           if (!active) return
         } else if (kept.refused) {
           setGlobalMessage({ visible: true, severity: 'warning', autoHide: 15000,
@@ -1553,7 +1553,7 @@ export default function Canvas() {
     let active = true
     const timer = setTimeout(async () => {
       let found
-      try { found = await Meteor.callAsync(CONSTANTS.methods.slates.get, { shareId: id }) } catch { return }
+      try { found = await Meteor.callAsync(CONSTANTS.methods.slates.open, { shareId: id }) } catch { return }
       if (active && !found?.slateBase) leaveWithoutAccess()
     }, 600)
     return () => { active = false; clearTimeout(timer) }

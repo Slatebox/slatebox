@@ -195,6 +195,21 @@ test('door 1: canReadSlate, canCommentSlate and canEditSlate pass the project ro
   assert.match(text, /projectId: 1 \}/, 'findSlate reads the slate\'s project')
 })
 
+// Regression (parity audit 2026-12-04, item 5): a workshop room had its own edit rule, so an archived slate's room
+// still took moves and a project editor was refused. Its read and edit decision is the slate's own rule now.
+test('workshop rooms: who may see and move is canReadSlate and canEditSlate', () => {
+  const text = source('server/methods/workshop-rooms.js')
+  assert.match(text, /import \{ canEditSlate, canReadSlate \} from '\.\.\/common\/slate-access'/)
+  const access = between(text, 'async function accessTo', 'Meteor.methods(')
+  assert.match(access, /if \(!await canReadSlate\(userId, slate\)\) return null/)
+  assert.match(access, /edit: await canEditSlate\(userId, slate\)/)
+  assert.doesNotMatch(access, /SlateAccess|Permissions|isMasterUser \|\||edit: true|slateAccessPermissionId/, 'no copy of the sharing rule')
+  // the project's people need its projectId (canEditSlate reads it from the row it is given)
+  assert.match(text, /const slateFields = \{[^}]*projectId: 1/)
+  // every move and undo asks access.edit
+  assert.equal((between(text, "'workshops.move'", "'workshops.setMember'").match(/!access\?\.edit/g) || []).length, 2)
+})
+
 test('door 5: getSlateAccessUrl asks the rule with the project role instead of its own copy', () => {
   const text = between(source('server/methods/users.js'), 'getSlateAccessUrl(opts)', '// Server-only')
   assert.match(text, /const projectRole = await slateProjectRoleOf\(slate, user\)/)
@@ -205,12 +220,12 @@ test('door 5: getSlateAccessUrl asks the rule with the project role instead of i
 test('every Meteor wiring of the rule hands it the project input', () => {
   const slates = source('server/methods/slates.js')
   assert.match(between(slates, 'export const slateOpenStores', 'const method'), /projectRoleOf: slateProjectRoleOf/)
-  assert.match(between(slates, 'method[CONSTANTS.methods.slates.update]', 'method[CONSTANTS.methods.slates.get]'), /projectRoleOf: slateProjectRoleOf[\s\S]*placeSlate/)
+  assert.match(between(slates, 'method[CONSTANTS.methods.slates.update]', 'method[CONSTANTS.methods.slates.open]'), /projectRoleOf: slateProjectRoleOf[\s\S]*placeSlate/)
   assert.match(slates, /openSlateRole\(slateOpenStores, opts\.shareId, user, \{ projectKey: opts\.projectKey \|\| null \}\)/)
   assert.match(source('server/methods/creative-slates.js'), /projectRoleOf: slateProjectRoleOf/)
   // last term's class is a read-only archive at every door (Slatebox Classes, 2026-12-03)
   assert.match(between(slates, 'export const slateOpenStores', 'const method'), /inArchive: slateInArchive/)
-  assert.match(between(slates, 'method[CONSTANTS.methods.slates.update]', 'method[CONSTANTS.methods.slates.get]'), /inArchive: slateInArchive/)
+  assert.match(between(slates, 'method[CONSTANTS.methods.slates.update]', 'method[CONSTANTS.methods.slates.open]'), /inArchive: slateInArchive/)
   assert.match(source('server/methods/creative-slates.js'), /inArchive: slateInArchive/)
   assert.match(source('server/api-token-auth.mjs'), /inArchive: slateInArchive/)
   // sharing: the Share dialog and a token's invitations open an archived slate to nobody new (taking access away still works)

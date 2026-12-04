@@ -208,7 +208,7 @@ test('a slate cannot be put into a team its owner is not in', live, async () => 
   const forged = await errorOf(stranger.call('/slates/insert', { _id: hex(12), shareId: hex(10), userId: stranger.userId, orgId: victimTeam, options: { name: 'forged', isPublic: true }, nodes: [] }))
   assert.ok(forged.error, 'stranger inserted a slate into the victim team')
   const made = await insertSlate(stranger, 'public', { orgId: victimTeam })
-  const stored = (await stranger.call('slates.get', { shareId: made.shareId }))?.slateBase
+  const stored = (await stranger.call('slates.open', { shareId: made.shareId }))?.slateBase
   assert.equal(stored?.shareId, made.shareId)
   assert.notEqual(stored.orgId ?? null, victimTeam, 'the saved slate joined the victim team')
 })
@@ -329,7 +329,7 @@ test('presentations: an editor of a slate with a workshop analyses and publishes
   const url = await victim.call('presentations.publish', { slateShareId: shareId, version: planned.version, svg: '<svg/>', rawSVG: '<svg/>',
     viewpoints: planned.viewpoints, presentationData: layout, orientData: { width: 100, height: 100 } })
   assert.match(url, new RegExp('/present/' + shareId + '$'))
-  const published = await anon.call('presentations.get', { slateShareId: shareId, asPublished: true })
+  const published = await anon.call('presentations.forPlayer', { slateShareId: shareId, asPublished: true })
   assert.deepEqual(published.presentation.viewpoints.map((point) => point.nodeIds), planned.viewpoints.map((point) => point.nodeIds))
   assert.equal('workshop' in published.presentation, false)
 })
@@ -424,17 +424,17 @@ test('collaborators.init hands relay params only to who may open the slate, for 
   c.close()
 })
 
-test('slates.get takes a share id string, never an operator', live, async () => {
+test('slates.open takes a share id string, never an operator', live, async () => {
   const g = await guestUser()
   for (const caller of [anon, g]) {
     for (const shareId of [{ $regex: '^' }, { $ne: null }, { $gt: '' }, { $in: [slates.unlisted.shareId] }]) {
-      const r = await errorOf(caller.call('slates.get', { shareId }))
-      assert.ok(r.error, 'slates.get answered ' + JSON.stringify(shareId) + ': ' + JSON.stringify(r.value)?.slice(0, 120))
+      const r = await errorOf(caller.call('slates.open', { shareId }))
+      assert.ok(r.error, 'slates.open answered ' + JSON.stringify(shareId) + ': ' + JSON.stringify(r.value)?.slice(0, 120))
     }
   }
   // Opening by the string still works for the owner and for anyone holding an unlisted link.
-  assert.equal((await victim.call('slates.get', { shareId: slates.unlisted.shareId }))?.slateBase?._id, slates.unlisted._id)
-  assert.equal((await g.call('slates.get', { shareId: slates.public.shareId }))?.slateBase?._id, slates.public._id)
+  assert.equal((await victim.call('slates.open', { shareId: slates.unlisted.shareId }))?.slateBase?._id, slates.unlisted._id)
+  assert.equal((await g.call('slates.open', { shareId: slates.public.shareId }))?.slateBase?._id, slates.public._id)
   g.close()
 })
 

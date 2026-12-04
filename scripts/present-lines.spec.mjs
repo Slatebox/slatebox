@@ -92,7 +92,7 @@ test('Present draws the lines as the canvas does: under the notes, around the bo
     await engine.ownStep(() => engine.invoker.onSlateReplaced({ type: 'onSlateReplaced', data: { snapshot: replaced } }))
     engine.broadcast?.('onSlateReplaced', { action: 'style', snapshot: replaced })
   }, FIXTURE)
-  const held = () => page.evaluate((key) => window.Meteor.callAsync('slates.get', { shareId: key }).then((v) => v?.slateBase?.nodes?.length ?? 0), shareId)
+  const held = () => page.evaluate((key) => window.Meteor.callAsync('slates.open', { shareId: key }).then((v) => v?.slateBase?.nodes?.length ?? 0), shareId)
   await expect.poll(held, { timeout: 60000 }).toBe(JSON.parse(FIXTURE).nodes.length)
 
   // The canvas, opened fresh.

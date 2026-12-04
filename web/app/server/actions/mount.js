@@ -62,7 +62,7 @@ import { teamScim } from '../scim/meteor'
 import { rosters } from '../roster/meteor'
 import { shapeService } from '../shapes/meteor'
 import { iconCreditStore } from '../vendor-icon-credits'
-import { createPresentationFor } from '../methods/presentations'
+import { createPresentationFor, publishedDeckOf } from '../methods/presentations'
 import { mediaLookup } from '../media/meteor'
 import { posterAllowedFor, createHourlyLimit } from '../media/media-lookup.mjs'
 import { cleanPhoto } from '../common/photo-clean.mjs'
@@ -187,11 +187,14 @@ export const deps = {
     // presentations.live.*: the live session on the slate, through the core the person's Present to
     // everyone here calls (methods/live-presentation.mjs), under the same rule (resolvePresentationSlate).
     liveSessions: { boards: Slates.rawCollection(), resolve: resolvePresentationSlate },
-    // withSteps (exports.presentation): the newest one with at least one step, as the browser picks.
-    publishedPresentation: (shareId, { withSteps = false } = {}) => SlatePresentations.findOneAsync(
-      { slateShareId: shareId, isPublished: true, ...(withSteps && { 'viewpoints.0': { $exists: true } }) },
-      withSteps ? { sort: { version: -1 } } : {}
-    ),
+    // The slate's published presentation by the player's own rule (publishedDeckOf): the newest published
+    // deck made by someone who may edit the slate, so the API, MCP and exec play the deck /present plays.
+    // withSteps (exports.presentation): only a deck with at least one step counts.
+    async publishedPresentation(shareId, { withSteps = false } = {}) {
+      if (typeof shareId !== 'string' || !shareId) return null
+      const slate = await Slates.findOneAsync({ shareId }, { fields: { _id: 1, userId: 1, orgId: 1, shareId: 1, options: 1, projectId: 1 } })
+      return slate ? publishedDeckOf(slate, { withSteps }) : null
+    },
     // presentations.get and presentations.setStyle: the caller's latest deck of a slate.
     latestPresentation: (shareId, userId, { withSteps = false } = {}) => SlatePresentations.findOneAsync(
       { slateShareId: shareId, userId, viewpoints: { $type: 'array' }, ...(withSteps && { 'viewpoints.0': { $exists: true } }) },

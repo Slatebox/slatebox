@@ -143,7 +143,7 @@ test('a session of edits, chat, a workshop and account mail leaves no content or
       await ask(content.brief)
       assert.ok(requests.some(body => body.includes(content.brief)), 'the workshop request reached the AI endpoint')
       const shareId = new URL(slateUrl).pathname.split('/')[2]
-      assert.ok(JSON.stringify((await call(ada.page, 'slates.get', { shareId })).result).includes(content.card), 'the drafted workshop is kept')
+      assert.ok(JSON.stringify((await call(ada.page, 'slates.open', { shareId })).result).includes(content.card), 'the drafted workshop is kept')
 
       // A workshop of its own, and a question in its conversation, answered by the AI.
       await ada.page.goto(`${box.url}/workshops`)

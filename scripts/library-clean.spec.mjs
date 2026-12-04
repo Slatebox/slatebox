@@ -134,7 +134,7 @@ test('a visitor adds Pros and cons to a new slate: Pros weigh against Cons, and 
     await page.waitForSelector('[data-board-layer]', { timeout: 60000 })
     guest = await page.evaluate(() => window.Package.meteor.Meteor.userId())
     const shareId = new URL(page.url()).pathname.split('/')[2]
-    const board = await page.evaluate(async id => (await window.Package.meteor.Meteor.callAsync('slates.get', { shareId: id }))?.slateBase?.creative?.model?.workshop ?? null, shareId)
+    const board = await page.evaluate(async id => (await window.Package.meteor.Meteor.callAsync('slates.open', { shareId: id }))?.slateBase?.creative?.model?.workshop ?? null, shareId)
     expect(board.lanes.map(lane => lane.label)).toEqual(['Pros', 'Cons', 'Criteria', 'Costs'])
     expect(board.weigh).toEqual({ for: 'pros', against: 'cons' })
     // The canvas draws the lean as the board's first legend chip, and the weighed columns' counters.

@@ -101,7 +101,7 @@ count it would delete.
 - `server/trash/core.mjs` and `meteor.js`: the trash. A deleted slate moves from `slates` to `slateTrash`
   whole; what used to go at once (pictures, suggestions, sharing, comments, messages, what enterprise code kept)
   goes when it is deleted for good. The picture sweep reads `slateTrash`, so a picture on a slate in the trash
-  is kept. A slate in the trash keeps its ids: `trash.lookup` answers `slates.get` for its address, a first
+  is kept. A slate in the trash keeps its ids: `trash.lookup` answers `slates.open` for its address, a first
   save under its id or share id is refused (`trash.holds`), and a restore is refused (409 `share_id_taken`)
   if another slate has its share id. Deleting for good claims the row first (`purgingAt`, a 10-minute lease),
   so two servers never delete one slate twice, and a restore refuses a row being deleted (409 `being_deleted`).

@@ -1,6 +1,6 @@
 // What the collaboration relay lets a person do in a slate's room: nothing, read or write.
 //
-// - Read: whoever the canvas opens the slate for (openSlateRole, the rule slates.get follows): the
+// - Read: whoever the canvas opens the slate for (openSlateRole, the rule slates.open follows): the
 //   owner, a teammate or admin the sharing names, an invitation's holder, anyone on a public or
 //   unlisted slate (embeds and presentations included), a guest on a slate shared with guests.
 // - Write: only who a canvas save would be taken from (canEditNativeSlate, the rule slates.update

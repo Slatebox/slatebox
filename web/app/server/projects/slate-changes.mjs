@@ -1,7 +1,7 @@
 // A project page's slate list, kept live: when someone else adds a slate to the project, takes one
 // out, moves one between its folders or renames one, the open page lists it again. The publication
 // sends no slates: one document per subscription, { _id: projectId, n }, whose n goes up on each such
-// change, and the page asks slates.get again (DisplaySlates). Who may watch is who may list: the same
+// change, and the page asks slates.open again (DisplaySlates). Who may watch is who may list: the same
 // listableProjectIds the list itself asks (a drive link's key included), so a watcher learns nothing
 // the list would not tell them. Ordinary saves (content, lastSaved) are not watched: they would
 // re-list on every keystroke anyone makes in the project.

@@ -1,6 +1,6 @@
 // The browser side of projects.slateChanges (server/projects/slate-changes.mjs): a counter that goes
 // up when someone adds, takes out, moves or renames a slate in the open project. No slates come
-// this way; the page lists them again with slates.get.
+// this way; the page lists them again with slates.open.
 import { Meteor } from 'meteor/meteor'
 import { Mongo } from 'meteor/mongo'
 import { useTracker } from 'meteor/react-meteor-data'

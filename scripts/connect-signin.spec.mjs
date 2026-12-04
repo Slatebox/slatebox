@@ -369,7 +369,7 @@ test('when the other account holds a slate, nothing is removed: sign in with tha
   await busy.goto(ORIGIN + '/new?empty=1')
   await busy.waitForURL(/\/canvas\/[A-Za-z0-9]+$/, { timeout: 120000 })
   const key = new URL(busy.url()).pathname.split('/').pop()
-  await expect.poll(async () => (await call(busy, 'slates.get', { shareId: key })).value?.slateBase?.userId ?? null, { timeout: 30000 }).toBe(busyId)
+  await expect.poll(async () => (await call(busy, 'slates.open', { shareId: key })).value?.slateBase?.userId ?? null, { timeout: 30000 }).toBe(busyId)
 
   const page = member.page
   const seen = await standInProviders(member.context)

@@ -42,7 +42,7 @@ async function addNote(page, text, at = { x: 0.5, y: 0.5 }) {
   }, { text, at })
   const shareId = shareIdOf(page)
   await expect.poll(() => page.evaluate(async ([shareId, text]) => {
-    const found = await window.Meteor.callAsync('slates.get', { shareId }).catch(() => null)
+    const found = await window.Meteor.callAsync('slates.open', { shareId }).catch(() => null)
     return Boolean(found?.slateBase?.nodes?.some(n => n.options?.text === text))
   }, [shareId, text]), { timeout: 30000 }).toBe(true)
 }
@@ -79,7 +79,7 @@ for (const width of [1440, 390]) {
     await expect(page.locator('[data-slate-style-panel]')).toBeVisible()
     await page.locator('[data-slate-style-chip="neon"]').click()
     await expect(page.locator('[data-slate-style-chip="neon"]')).toHaveAttribute('aria-checked', 'true')
-    await expect.poll(() => page.evaluate(async shareId => (await window.Meteor.callAsync('slates.get', { shareId }))?.slateBase?.options?.style?.id, shareId), { timeout: 30000 }).toBe('neon')
+    await expect.poll(() => page.evaluate(async shareId => (await window.Meteor.callAsync('slates.open', { shareId }))?.slateBase?.options?.style?.id, shareId), { timeout: 30000 }).toBe('neon')
     await page.keyboard.press('Escape')
 
     // Rename it.
@@ -89,7 +89,7 @@ for (const width of [1440, 390]) {
     const field = header(page).getByRole('textbox', { name: 'Slate name', exact: true })
     await field.fill(name)
     await field.press('Enter')
-    await expect.poll(() => page.evaluate(async shareId => (await window.Meteor.callAsync('slates.get', { shareId }))?.slateBase?.options?.name, shareId), { timeout: 30000 }).toBe(name)
+    await expect.poll(() => page.evaluate(async shareId => (await window.Meteor.callAsync('slates.open', { shareId }))?.slateBase?.options?.name, shareId), { timeout: 30000 }).toBe(name)
     const canvasBox = await page.locator('#slateCanvas').boundingBox()
     // Halfway down the left edge: open canvas at every width (the header, minimap and phone bars are elsewhere).
     const canvasCorner = await cornerPixel(page, canvasBox, 8, 0.5)
@@ -120,7 +120,7 @@ for (const width of [1440, 390]) {
     await page.getByRole('menu', { name: 'Slate' }).getByRole('menuitem', { name: 'Rename', exact: true }).click()
     await header(page).getByRole('textbox', { name: 'Slate name', exact: true }).fill(renamed)
     await header(page).getByRole('textbox', { name: 'Slate name', exact: true }).press('Enter')
-    await expect.poll(() => page.evaluate(async shareId => (await window.Meteor.callAsync('slates.get', { shareId }))?.slateBase?.options?.name, shareId), { timeout: 30000 }).toBe(renamed)
+    await expect.poll(() => page.evaluate(async shareId => (await window.Meteor.callAsync('slates.open', { shareId }))?.slateBase?.options?.name, shareId), { timeout: 30000 }).toBe(renamed)
     await page.goto(ORIGIN + '/')
     await page.reload()
     const after = page.locator('li').filter({ has: page.locator('#slate_' + shareId) })

@@ -65,7 +65,7 @@ test('a plain tab opens a recent slate offline, and the app never offers to inst
 
   const text = `Kept for offline ${Date.now()}`
   await page.evaluate((t) => window.slate.v2.addNode({ id: 'offline-note', text: t, x: 120, y: 120, width: 240, height: 120 }), text)
-  await expect.poll(() => page.evaluate((key) => window.Meteor.callAsync('slates.get', { shareId: key })
+  await expect.poll(() => page.evaluate((key) => window.Meteor.callAsync('slates.open', { shareId: key })
     .then((v) => (v?.slateBase?.nodes ?? []).length), shareId), { timeout: 30000 }).toBeGreaterThan(0)
 
   // The worker takes the page (a reload hands it the page if the first load ran before it), and the slate is kept.

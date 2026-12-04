@@ -23,7 +23,7 @@ export function keepsOffline({ userId, slateBase, requiresTracking, asEmbed, acc
   return ACCESS.includes(access)
 }
 
-/** The access a slates.get answer gives ('edit', 'comment', 'read'), or null. */
+/** The access a slates.open answer gives ('edit', 'comment', 'read'), or null. */
 export function accessOf(level, permissions) {
   if (!level || !permissions) return null
   if (level === permissions.edit?.id) return 'edit'
