@@ -140,7 +140,8 @@ export default function useCallListening({ shareId }) {
     }, HANDOFF_MS)
   })
 
-  const start = useCallback(({ mode = 'tab', withMic = true, toldAt = null, meetingLink = '', tracks = [], carried = null } = {}) => {
+  // entry: where Start was pressed (dock, huddle, zoom-invite), told to live.open for the growth funnel's live-start
+  const start = useCallback(({ mode = 'tab', withMic = true, toldAt = null, meetingLink = '', tracks = [], carried = null, entry = null } = {}) => {
     if (live.current) return
     dispatch({ type: 'start', source: mode })
     if (!listenSupported()) { dispatch({ type: 'failed', error: { code: 'unsupported', message: CAPTURE_WORDS.unsupported } }); return }
@@ -175,6 +176,7 @@ export default function useCallListening({ shareId }) {
           const opened = await Meteor.callAsync('live.open', {
             shareId, source: mode === 'daily' ? 'daily' : 'device', toldAt: new Date(toldAt || Date.now()).toISOString(),
             ...(meetingLink && meetingLink.trim() && { meetingLink: meetingLink.trim() }),
+            ...(typeof entry === 'string' && entry && { entry }),
           })
           ticket = opened.ticket
         } catch (error) {

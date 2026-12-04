@@ -40,7 +40,8 @@ const SLATES = {
 }
 const EDITORS = { 'slate-1': ['ana', 'free', 'biz', 'guest'], 'slate-2': ['biz'], 'slate-3': [] }
 
-function setup({ cloud = true, config = liveConfig({}), resolve, openSessions = async () => 0, limiter, signedIn } = {}) {
+// the free try off unless a test turns it on (growth tick 31: its own tests are in live-try.test.mjs)
+function setup({ cloud = true, config = liveConfig({ live: { allowances: { tryMinutes: 0 } } }), resolve, openSessions = async () => 0, limiter, signedIn } = {}) {
   const io = createLiveUsageIo(createMemoryCollection('liveUsage'))
   const tickets = createListenTickets({ store: memoryTicketStore(), now: () => NOW })
   const resolved = []

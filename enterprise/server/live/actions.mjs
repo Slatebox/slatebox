@@ -25,6 +25,7 @@ import { problem } from '/server/actions/errors.mjs'
 import { MESSAGE_CODES } from '../../common/live/words.mjs'
 import { BROWSER_SOURCES, LIMITS, LIVE_PATH, PUSH_LIMITS, STEER_INTENT_NAMES } from '../../common/live/protocol.mjs'
 import { LIVE_PLANS } from './entitlement.mjs'
+import { LIVE_START_ENTRIES } from '/imports/api/common/growth.mjs'
 import { LiveError } from './open.mjs'
 import { liveEntries } from './audit.mjs'
 
@@ -96,10 +97,10 @@ export function liveActions(service) {
       scope: 'live:read',
       mounts: { ddp: true, http: { method: 'GET', path: '/live/status', operationId: 'getLiveStatus' } },
       tool: { name: 'live_status', title: 'Check call listening', description: 'Check whether the Slatebox agent may listen to the person\'s calls here, and their listening minutes left this month.' },
-      description: 'Whether you may let the Slatebox agent listen to a call here (on shareId\'s slate, when given): available, your plan (self-host, pro or business), the listening minutes left this month and the month\'s amount (null where minutes are not counted), a Business team\'s pool, and when not available a code and the sentence to show. zoom says which Zoom pieces are turned on for you on this server, and invite whether you can invite Slatebox into a Zoom meeting now: ready (open Slatebox from the Apps panel in the meeting; installUrl, when set, adds the app to Zoom), waiting (on Zoom\'s review of the Slatebox app: use Listen to a call with Zoom in a browser tab meanwhile) or off (this server has not set Zoom up).',
+      description: 'Whether you may let the Slatebox agent listen to a call here (on shareId\'s slate, when given): available, your plan (self-host, pro, business, education, or try: a free account\'s one try on Slatebox Cloud), the listening minutes left this month and the month\'s amount (null where minutes are not counted; with try, minutesLeft is what is left of the try and tryMinutes its length), a Business team\'s pool, tryMinutes beside needs-account or needs-confirmed-email (the try that signing up or confirming opens), and when not available a code and the sentence to show. zoom says which Zoom pieces are turned on for you on this server, and invite whether you can invite Slatebox into a Zoom meeting now: ready (open Slatebox from the Apps panel in the meeting; installUrl, when set, adds the app to Zoom), waiting (on Zoom\'s review of the Slatebox app: use Listen to a call with Zoom in a browser tab meanwhile) or off (this server has not set Zoom up).',
       input: obj({ shareId: { type: 'string', minLength: 1, maxLength: 80, description: 'The slate\'s share id, as in its address.' } }),
       output: open({
-        available: { type: 'boolean' }, plan, minutesLeft: minutes, minutesPerMonth: minutes,
+        available: { type: 'boolean' }, plan, minutesLeft: minutes, minutesPerMonth: minutes, tryMinutes: minutes,
         pool: open({ members: { type: 'integer' }, minutesUsed: { type: 'integer' }, yourMinutes: { type: 'integer' } }),
         code: { type: 'string', enum: MESSAGE_CODES }, message: { type: 'string' }, lapsed: { type: 'boolean' },
         gate: obj({ manager: { type: 'boolean' }, onTeam: { type: 'boolean' }, proOnSale: { type: 'boolean' } }, ['manager', 'onTeam', 'proOnSale']),
@@ -119,7 +120,7 @@ export function liveActions(service) {
       input: obj({}),
       output: open({
         month: { type: 'string' }, plan, metered: { type: 'boolean' }, minutesPerMonth: minutes, minutesUsed: minutes, minutesLeft: minutes,
-        yourMinutes: minutes, members: { type: 'integer' }, code: { type: 'string' },
+        yourMinutes: minutes, members: { type: 'integer' }, code: { type: 'string' }, tryMinutes: minutes,
       }),
       handler: call((s, p) => s.usage(p)),
     }),
@@ -136,6 +137,7 @@ export function liveActions(service) {
         slateId: ID, shareId: ID, source: { type: 'string', enum: [...BROWSER_SOURCES] },
         toldAt: { type: 'string', minLength: 10, maxLength: 40, description: 'When you told the room the agent is listening (Tell the room), as an ISO time: within the last two hours.' },
         meetingLink: { type: 'string', maxLength: 500, description: 'The call\'s address, when you have it (a team may not allow listening to some kinds of call).' },
+        entry: { type: 'string', enum: [...LIVE_START_ENTRIES], description: 'Where in the app Start was pressed (dock: the slate\'s Listen to a call; huddle; zoom-invite: the + menu\'s Invite Slatebox to a Zoom meeting), for Slatebox Cloud\'s first-party growth count. Optional.' },
       }, ['source', 'toldAt']),
       output: open({ ticket: { type: 'string' }, expiresAt: { type: 'string' }, path: { type: 'string' }, v: { type: 'integer' }, source: { type: 'string' }, slateId: { type: 'string' }, toldAt: { type: 'string' } }),
       audit: { inside: 'the session records live.session.started at hello (enterprise/server/live/session.mjs), not when a ticket is handed out' },
@@ -476,7 +478,7 @@ export function liveActions(service) {
       ...people,
       id: 'live.admin.set',
       title: 'Listening to calls on this server: change',
-      description: 'Changes Admin › Listening to calls: on, hold (none, new-sessions or all), limits (sessionMinutes, perPod), retentionDays (0 to 30), zoom (rtms, panel, import: each can be turned off here; pilot: email addresses or account ids for whom rtms and panel are on before everyone, while Zoom reviews the app; installUrl: where Add Slatebox to Zoom goes, an https address on zoom.us, or null), and on Slatebox Cloud allowances (proMinutesPerMonth, businessMinutesPerSeatPerMonth) and dailyBudgetMicros. Every server takes it within a minute. Server administrators only. Recorded in the server\'s activity log.',
+      description: 'Changes Admin › Listening to calls: on, hold (none, new-sessions or all), limits (sessionMinutes, perPod), retentionDays (0 to 30), zoom (rtms, panel, import: each can be turned off here; pilot: email addresses or account ids for whom rtms and panel are on before everyone, while Zoom reviews the app; installUrl: where Add Slatebox to Zoom goes, an https address on zoom.us, or null), and on Slatebox Cloud allowances (proMinutesPerMonth, businessMinutesPerSeatPerMonth, tryMinutes: a free account\'s one try, 0 to 120 minutes, 0 turns it off) and dailyBudgetMicros. Every server takes it within a minute. Server administrators only. Recorded in the server\'s activity log.',
       kind: 'write',
       changesNoSlate: true,
       input: obj({
@@ -488,7 +490,7 @@ export function liveActions(service) {
           pilot: { type: 'array', maxItems: 50, items: { type: 'string', minLength: 3, maxLength: 320 } },
           installUrl: { type: ['string', 'null'], maxLength: 500 },
         }),
-        allowances: obj({ proMinutesPerMonth: { type: 'integer' }, businessMinutesPerSeatPerMonth: { type: 'integer' } }),
+        allowances: obj({ proMinutesPerMonth: { type: 'integer' }, businessMinutesPerSeatPerMonth: { type: 'integer' }, tryMinutes: { type: 'integer' } }),
         dailyBudgetMicros: { type: 'integer', minimum: 0 },
       }),
       output: adminView,

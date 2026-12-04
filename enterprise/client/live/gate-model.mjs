@@ -12,6 +12,9 @@
 //                            themselves where Pro is sold (personal Pro includes listening too)
 //   anyone else              "Get Slatebox Pro" (the pay sheet), or "Talk to us about Slatebox Pro"
 //                            while Pro is not on sale (no button that leads nowhere)
+// A free account's one try of listening (growth tick 31, live.status plan 'try'), once used, is told the same: the
+// sentence says the try is used, and the action is the one above (the honest upgrade moment). A guest is told what
+// signing up opens (the try's minutes) beside Sign up.
 // A self-hosted server never names a plan, a price or a payment: only what its administrator set; its
 // administrator is offered AI control when no speech-to-text service is chosen.
 import { BUSINESS } from '/imports/api/business/catalog.mjs'
@@ -34,9 +37,12 @@ function upgradeAction({ manager, onTeam, proOnSale, billingHere }) {
   return { kind: 'href', href: BILLING_CONTACT_URL, label: words.proContact }
 }
 
+/** A free account's one try, used up (live.status: allowance-used on plan 'try'). */
+export const triedOut = (status) => Boolean(status && status.code === 'allowance-used' && status.plan === 'try')
+
 /**
  * The notice for listening that cannot start here, or null when it can.
- *   status       live.status's answer ({ available, plan, code, lapsed })
+ *   status       live.status's answer ({ available, plan, code, lapsed, tryMinutes })
  *   cloud        isCloudEdition(settings)
  *   manager      the person may buy Business for their team (its owner or an admin: mayManageBusiness)
  *   onTeam       the person belongs to a team
@@ -44,20 +50,22 @@ function upgradeAction({ manager, onTeam, proOnSale, billingHere }) {
  *   billingHere  Team settings shows Plan & billing with Business for sale (paymentsHere())
  *   serverAdmin  a self-hosted server's administrator (AI control is theirs)
  *   → { code, text, action: { kind: 'link', to, label } | { kind: 'href', href, label } | { kind: 'ask', label } | null,
- *       more?: a second action (a team member's own Pro) }
+ *       more?: a second action (a team member's own Pro), upgrade?: true where it is the paid plans' notice (needs-plan,
+ *       or a free try used up) }
  */
 export function liveGate({ status, cloud, manager = false, onTeam = false, proOnSale = false, billingHere = false, serverAdmin = false }) {
   if (!status || status.available) return null
   const code = status.code || 'turned-off'
-  const text = liveMessage(code, { cloud, plan: status.plan ?? null, lapsed: Boolean(status.lapsed) }) || liveWords({ cloud }).noProvider
+  const text = liveMessage(code, { cloud, plan: status.plan ?? null, lapsed: Boolean(status.lapsed), tryMinutes: Number.isInteger(status.tryMinutes) ? status.tryMinutes : null }) || liveWords({ cloud }).noProvider
   let action = null
   let more = null
   // a student account (Slatebox Classes): the plain sentence only, never an offer (the Listen button is hidden for it)
   if (code === 'student') return { code, text, action: null }
   if (code === 'needs-account') action = { kind: 'link', to: SIGN_UP_PATH, label: 'Sign up' }
-  else if (cloud && code === 'needs-plan') {
+  else if (cloud && (code === 'needs-plan' || triedOut(status))) {
     action = upgradeAction({ manager: Boolean(manager), onTeam: Boolean(onTeam), proOnSale: Boolean(proOnSale), billingHere: Boolean(billingHere) })
     if (onTeam && !manager && proOnSale) more = { kind: 'link', to: PRO_SHEET_PATH, label: liveWords({ cloud: true }).proAction }
+    return { code, text, action, ...(more && { more }), upgrade: true }
   } else if (!cloud && code === 'no-provider' && serverAdmin) action = { kind: 'link', to: AI_CONTROL_PATH, label: SETTINGS_WORDS.providerLink }
   return { code, text, action, ...(more && { more }) }
 }
@@ -78,11 +86,12 @@ export function liveOffer(action) {
  * Whether a notice is the paid plan's on Cloud (needs-plan) with an offer to click, so the paid funnel counts it shown.
  * Someone told to ask a team admin (kind 'ask') can't buy there and is not counted.
  */
-export const livePromptShown = (gate) => Boolean(gate && gate.code === 'needs-plan' && (liveOffer(gate.action) || liveOffer(gate.more)))
+export const livePromptShown = (gate) => Boolean(gate && (gate.code === 'needs-plan' || gate.upgrade === true) && (liveOffer(gate.action) || liveOffer(gate.more)))
 
 /** The line under Listen to a call while listening is available: minutes left this month, or null (self-host). */
 export function minutesLine(status, { cloud }) {
   if (!cloud || !status?.available || !Number.isFinite(status.minutesLeft)) return null
   const words = liveWords({ cloud: true })
+  if (status.plan === 'try') return words.tryLeft(status.minutesLeft)
   return status.plan === 'business' ? words.poolLeft(status.minutesLeft) : words.allowanceLeft(status.minutesLeft)
 }

@@ -45,6 +45,7 @@ test('every place the notice shows counts it, and every action counts its click'
   assert.match(ui, /const chose = \(action\) => \{ const offer = liveOffer\(action\); if \(offer\) reportPrompt\('business-live', 'clicked', offer\) \}/)
   assert.equal((ui.match(/chose\(action\)/g) || []).length, 3, 'inside Zoom, a link and an href')
   assert.match(ui, /usePromptShown\('business-live', livePromptShown\(gate\)\)/)
-  assert.match(read('enterprise/client/live/ListenButton.jsx'), /<GatePopupBody gate=\{view\.gate\} \/>/)
+  // (a guest's Sign up opens the registration dialog in place: onSignUp, growth tick 31)
+  assert.match(read('enterprise/client/live/ListenButton.jsx'), /<GatePopupBody gate=\{view\.gate\} onSignUp=\{signUp\} \/>/)
   assert.match(read('enterprise/client/live/LiveTeamSettings.jsx'), /useLivePromptShown\(gate\)\n\s*if \(gate === undefined\) return null/)
 })

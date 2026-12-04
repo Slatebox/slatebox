@@ -13,7 +13,7 @@
 //                     the status line says. pilot: the accounts that have rtms and panel before
 //                     everyone (config.mjs zoom.pilot); installUrl: where Add Slatebox to Zoom goes
 //   Slatebox Cloud only (a self-hosted server shows and takes no money and no allowance):
-//   allowances        proMinutesPerMonth, businessMinutesPerSeatPerMonth
+//   allowances        proMinutesPerMonth, businessMinutesPerSeatPerMonth, tryMinutes (a free account's one try; 0: none)
 //   dailyBudgetMicros what all listening and building may cost Slatebox Cloud in a day
 // and what it reads: today's minutes and calls (liveSessions), and on Cloud today's spend (Live's own
 // budget counter) and the meter's plan route today (MeterTotals global:<day> planMicros). The
@@ -63,7 +63,7 @@ export function createLiveAdmin({ settings = {}, cloud = false, stored, refresh,
       provider: { ready: Boolean(provider?.ready), label: provider?.label ?? null, link: AI_CONTROL_LINK },
       today: { minutes: Math.max(0, Math.round(t.minutes || 0)), sessions: Math.max(0, t.sessions || 0) },
       ...(cloud && {
-        allowances: { proMinutesPerMonth: cfg.allowances.proMinutesPerMonth, businessMinutesPerSeatPerMonth: cfg.allowances.businessMinutesPerSeatPerMonth },
+        allowances: { proMinutesPerMonth: cfg.allowances.proMinutesPerMonth, businessMinutesPerSeatPerMonth: cfg.allowances.businessMinutesPerSeatPerMonth, tryMinutes: cfg.allowances.tryMinutes },
         dailyBudgetMicros: cfg.dailyBudgetMicros,
         spend: { todayMicros: Math.max(0, t.spentMicros || 0), planTodayMicros: Math.max(0, t.planMicros || 0) },
       }),
@@ -98,7 +98,7 @@ export function createLiveAdmin({ settings = {}, cloud = false, stored, refresh,
       doc.zoom = { ...(isObject(doc.zoom) ? doc.zoom : {}), ...change.zoom }
     }
     if (change.allowances !== undefined) {
-      if (!isObject(change.allowances) || Object.keys(change.allowances).some((k) => !['proMinutesPerMonth', 'businessMinutesPerSeatPerMonth'].includes(k))) refuse('allowances takes proMinutesPerMonth and businessMinutesPerSeatPerMonth.')
+      if (!isObject(change.allowances) || Object.keys(change.allowances).some((k) => !['proMinutesPerMonth', 'businessMinutesPerSeatPerMonth', 'tryMinutes'].includes(k))) refuse('allowances takes proMinutesPerMonth, businessMinutesPerSeatPerMonth and tryMinutes.')
       doc.allowances = { ...(isObject(doc.allowances) ? doc.allowances : {}), ...change.allowances }
     }
     if (change.dailyBudgetMicros !== undefined) doc.dailyBudgetMicros = change.dailyBudgetMicros

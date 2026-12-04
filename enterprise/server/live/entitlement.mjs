@@ -18,7 +18,9 @@ import { teamPool } from '/server/metering/pool.mjs'
 import { educationActive } from '/imports/api/education/entitlement.mjs'
 
 // education: a verified teacher or staff member (free Slatebox Pro for education, owner 2026-12-03)
-export const LIVE_PLANS = Object.freeze(['self-host', 'pro', 'business', 'education'])
+// try: a free, email-confirmed account on Slatebox Cloud, for its one try of listening (growth tick 31): the minutes of
+// allowances.tryMinutes, once per account (allowance.mjs usageKeys.try); once used, the paid plans' notice
+export const LIVE_PLANS = Object.freeze(['self-host', 'pro', 'business', 'education', 'try'])
 // why liveAccess says no (the words for each: enterprise/common/live/words.mjs refusalText)
 export const ACCESS_CODES = Object.freeze(['needs-account', 'needs-confirmed-email', 'needs-plan', 'student'])
 
@@ -33,12 +35,15 @@ const refuse = (code, extra = {}) => ({ on: false, code, ...extra })
  * joined members (business-billing.mjs billableMembers), used when the membership does not say how
  * many seats it pays for. cloud: whether this server is Slatebox Cloud (default: its edition; the
  * enterprise code that calls this only runs on Cloud with Cloud's own key).
- * → { on: true, plan: 'self-host' | 'pro' | 'education', pool: null }
+ * tryMinutes: liveConfig's allowances.tryMinutes. Above 0, a free account that would be told about the paid plans
+ * gets its one try instead (plan 'try'; whether minutes are left is the allowance's, as for every plan), unless its
+ * team's Business or its free access for teachers and staff has lapsed (those are told how to get it back).
+ * → { on: true, plan: 'self-host' | 'pro' | 'education' | 'try', pool: null }
  *   | { on: true, plan: 'business', pool: { id, members } }
  *   | { on: false, code, lapsed?, educationLapsed? } (lapsed: the person's team had Business and it has ended;
  *     educationLapsed: their free access for teachers and staff needs renewing)
  */
-export function liveAccess({ settings, user, org = null, now = Date.now(), members = 1, cloud = isCloudEdition(settings), educationOn = true }) {
+export function liveAccess({ settings, user, org = null, now = Date.now(), members = 1, cloud = isCloudEdition(settings), educationOn = true, tryMinutes = 0 }) {
   if (!user?._id || user.isAnonymous === true || user.isDisabled === true) return refuse('needs-account')
   // a student account (Slatebox Classes) never has it, on any server, and is never offered it
   if (user.classroom?.student === true) return refuse('student')
@@ -53,5 +58,6 @@ export function liveAccess({ settings, user, org = null, now = Date.now(), membe
   const lapsed = mine && Boolean(org.business && typeof org.business === 'object') && !businessActive(org, now)
   // free access for teachers and staff that was not renewed in time: renew, never upgrade
   const educationLapsed = user.education?.status === 'verified' || user.education?.status === 'lapsed'
+  if (!lapsed && !educationLapsed && Number.isFinite(tryMinutes) && tryMinutes > 0) return { on: true, plan: 'try', pool: null }
   return refuse('needs-plan', { ...(lapsed && { lapsed: true }), ...(educationLapsed && { educationLapsed: true }) })
 }

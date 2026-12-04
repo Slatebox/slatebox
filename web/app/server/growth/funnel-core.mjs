@@ -25,7 +25,7 @@
 // - for an account with no people row (one only the browser beacon makes, so an account whose
 //   browser asked not to be tracked is never counted by the server either).
 import {
-  AGENT_STEPS, ARCH_STEPS, CONVERSION_OFFER, MOMENT_OFFERS, PAID_KINDS, PAY_PLANS, PAY_STEPS, PROMPT_CONVERT_DAYS, PROMPT_MOMENTS, PROMPT_STEPS, SIDE_STEPS, STARTER_STEPS, STEPS, DIRECT, EXISTING, OTHER,
+  AGENT_STEPS, ARCH_STEPS, LIVE_STEPS, readLiveStartKind, CONVERSION_OFFER, MOMENT_OFFERS, PAID_KINDS, PAY_PLANS, PAY_STEPS, PROMPT_CONVERT_DAYS, PROMPT_MOMENTS, PROMPT_STEPS, SIDE_STEPS, STARTER_STEPS, STEPS, DIRECT, EXISTING, OTHER,
   cleanLabel, dayOf, payKind, paySurface, privacySignalFromHeaders, probeFromHeaders, promptKind, promptStep, readPromptKind, stepSource, weekOf,
 } from '../../imports/api/common/growth.mjs'
 
@@ -214,7 +214,8 @@ export function createGrowthFunnel({ events, days, people, io, on = () => false,
       // an agent starter says which (the slate's origin, the starter's id): a clean label, else none
       // (and an architecture step, which repository: its campaign label)
       // (and a share or an invitation, the control it came from: stepSource, a known name only)
-      const label = (STARTER_STEPS.includes(step) || ARCH_STEPS.includes(step)) && kind ? cleanLabel(kind) : stepSource(step, kind)
+      // (and a call listened to, where it was started and on which plan: readLiveStartKind, known names only)
+      const label = LIVE_STEPS.includes(step) ? readLiveStartKind(kind) : (STARTER_STEPS.includes(step) || ARCH_STEPS.includes(step)) && kind ? cleanLabel(kind) : stepSource(step, kind)
       await bump({ step, kind: label, source: person.source, campaign: person.campaign, probe: person.probe === true })
       if (CONVERSION_OFFER[step]) await convert(person, CONVERSION_OFFER[step])
       counted = true

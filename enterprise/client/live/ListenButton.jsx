@@ -12,6 +12,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
 import { useTracker } from 'meteor/react-meteor-data'
+import { useSetAtom } from 'jotai'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import ClickAwayListener from '@mui/material/ClickAwayListener'
@@ -35,6 +36,7 @@ import { readPanel } from './zoom-panel-model.mjs'
 import { GatePopupBody } from './GateAction'
 import ActionItems, { useCallActions } from './ActionItems'
 import useCanvasReserve from '/imports/ui/common/useCanvasReserve'
+import { registrationDetails } from '/imports/ui/jotai/atoms'
 import { CornerDockItem, DOCK_ORDER } from '/imports/ui/components/CanvasCornerDock'
 
 // In the canvas's corner dock (CanvasCornerDock.jsx), stacked with the other corner items; this fixed
@@ -79,7 +81,9 @@ function BrowserListen({ slate, canEdit }) {
     Meteor.subscribe('live.listening', shareId)
     return LiveListening.find({}).fetch()
   }, [shareId])
-  const [status, reload] = useLiveStatus(shareId, Boolean(canEdit && user && !user.isAnonymous))
+  // a guest asks too on Slatebox Cloud: Listen to a call then offers the free try that signing up opens (growth tick 31)
+  const guest = Boolean(user?.isAnonymous)
+  const [status, reload] = useLiveStatus(shareId, Boolean(canEdit && user && (!guest || cloud)))
   // after a call: Action items (n), once the agent heard any on this slate's calls
   const [callActions, reloadActions] = useCallActions(shareId, Boolean(canEdit && user && !user.isAnonymous))
   const [serverAdmin, setServerAdmin] = useState(false)
@@ -115,10 +119,18 @@ function BrowserListen({ slate, canEdit }) {
     }
   }, [state.phase, reload, reloadActions])
 
+  // the registration dialog in place, so a guest's slate stays theirs when they sign up (the gate's Sign up)
+  const setRegistration = useSetAtom(registrationDetails)
+  const signUp = guest ? () => { setGateOpen(false); setRegistration({ type: 'registration', registrationOpen: true, intent: 'signup', registrationMessage: words.needsAccount }) } : null
+
   function start(options) {
     const huddle = dialog?.huddle || null
+    // where Start was pressed, for the growth funnel's live-start (live.open entry)
+    let entry = 'dock'
+    if (huddle) entry = 'huddle'
+    else if (dialog?.source === 'zoom') entry = 'zoom-invite'
     setDialog(null)
-    session.start(options)
+    session.start({ ...options, entry })
     if (huddle) huddleFollow.current = followHuddle(huddle, { add: session.addTrack, remove: session.removeTrack })
   }
 
@@ -166,7 +178,7 @@ function BrowserListen({ slate, canEdit }) {
         <Popper open={gateOpen} anchorEl={anchor.current} placement="top-start" sx={{ zIndex: 1300 }}>
           <ClickAwayListener onClickAway={() => setGateOpen(false)}>
             <Paper elevation={4} sx={{ p: 1.5, maxWidth: 340, display: 'grid', gap: 1 }} role="dialog" aria-label={words.feature} data-live-gate="">
-              <GatePopupBody gate={view.gate} />
+              <GatePopupBody gate={view.gate} onSignUp={signUp} />
             </Paper>
           </ClickAwayListener>
         </Popper>

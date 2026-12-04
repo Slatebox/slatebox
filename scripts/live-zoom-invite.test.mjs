@@ -108,7 +108,8 @@ test('live.status says invite ready for a pilot account, waiting for everyone el
   assert.equal(theirs.zoom.panel, false)
   assert.equal((await statusOf({ cloud: false }).status(person('owner1'))).zoom.invite, 'off')
   // a free account is refused, and still told where Zoom stands for them
-  const free = await statusOf({ settings, users: { owner1: { ...owner, pro: null } } }).status(person('owner1'))
+  // (with the free try off, growth tick 31: a free account with its try open is not refused)
+  const free = await statusOf({ settings: { live: { ...settings.live, allowances: { tryMinutes: 0 } } }, users: { owner1: { ...owner, pro: null } } }).status(person('owner1'))
   assert.equal(free.code, 'needs-plan')
   assert.equal(free.zoom.invite, 'ready')
   // on for everyone

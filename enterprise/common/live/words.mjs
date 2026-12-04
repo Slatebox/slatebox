@@ -70,6 +70,11 @@ const CLOUD = Object.freeze({
   upgradeAction: 'See Pro and Business',
   allowanceLeft: (minutes) => `${minutes} listening ${minutes === 1 ? 'minute' : 'minutes'} left this month.`,
   allowanceUsed: 'This month\'s listening minutes are used up. They come back on the 1st.',
+  // a free account's one try (growth tick 31): what it is, what is left of it, and the honest notice once it is used
+  tryOffer: (minutes) => `Sign up to try it: your first ${minutes} listening ${minutes === 1 ? 'minute is' : 'minutes are'} free, with no card. After that, listening comes with Slatebox Pro and Business.`,
+  tryConfirm: (minutes) => `Confirm your email address to try it: your first ${minutes} listening ${minutes === 1 ? 'minute is' : 'minutes are'} free, with no card.`,
+  tryLeft: (minutes) => `Free try: ${minutes} listening ${minutes === 1 ? 'minute' : 'minutes'} left.`,
+  tryUsed: 'Your free listening minutes are used. Listening to calls comes with Slatebox Pro and Business, so the agent can keep building slates from your calls.',
   poolLeft: (minutes) => `${minutes} listening ${minutes === 1 ? 'minute' : 'minutes'} left for your team this month.`,
   poolUsed: 'Your team\'s listening minutes for this month are used up. They come back on the 1st.',
   allowanceOff: 'Listening to calls is not included in your plan right now.',
@@ -87,6 +92,7 @@ const CLOUD = Object.freeze({
   adminAllowances: 'Listening minutes each month',
   adminPro: 'Slatebox Pro, per person',
   adminBusiness: 'Slatebox Business, per seat (pooled for the team)',
+  adminTry: 'Free try, once per account (0 turns it off)',
   adminBudget: 'Daily budget for all listening on Slatebox Cloud (US dollars)',
   adminSpent: (dollars, budget) => `Spent today: $${dollars} of $${budget}.`,
   adminPlanSpend: (dollars) => `Agent spend on the paid plans today: $${dollars}.`,
@@ -109,14 +115,17 @@ export const MESSAGE_CODES = Object.freeze([
 
 /**
  * The sentence for why listening cannot start, in this edition's words. plan: 'business' says the
- * team's pooled minutes; lapsed: the team's Business has ended. → string | null (an unknown code)
+ * team's pooled minutes, 'try' a free account's used try; lapsed: the team's Business has ended; tryMinutes (Cloud):
+ * the free try that signing up or confirming the address opens. → string | null (an unknown code)
  */
-export function liveMessage(code, { cloud = false, plan = null, lapsed = false, educationLapsed = false } = {}) {
+export function liveMessage(code, { cloud = false, plan = null, lapsed = false, educationLapsed = false, tryMinutes = null } = {}) {
   const words = cloud ? CLOUD : SELF_HOST
+  // Slatebox Cloud's free try (growth tick 31): what signing up, or confirming the address, opens
+  const offer = cloud && Number.isInteger(tryMinutes) && tryMinutes > 0
   switch (code) {
-    case 'needs-account': return words.needsAccount
+    case 'needs-account': return offer ? CLOUD.tryOffer(tryMinutes) : words.needsAccount
     case 'student': return words.student
-    case 'needs-confirmed-email': return words.needsConfirmedEmail
+    case 'needs-confirmed-email': return offer ? CLOUD.tryConfirm(tryMinutes) : words.needsConfirmedEmail
     case 'no-edit': return words.noEdit
     case 'no-provider': return words.noProvider
     case 'held': return words.held
@@ -130,7 +139,7 @@ export function liveMessage(code, { cloud = false, plan = null, lapsed = false, 
     case 'needs-plan': return cloud ? (educationLapsed ? CLOUD.educationLapsed : lapsed ? CLOUD.lapsed : CLOUD.upgrade) : SELF_HOST.turnedOff
     case 'budget': return cloud ? CLOUD.dailyPause : SELF_HOST.held
     case 'allowance-off': return cloud ? CLOUD.allowanceOff : SELF_HOST.turnedOff
-    case 'allowance-used': return cloud ? (plan === 'business' ? CLOUD.poolUsed : plan === 'education' ? CLOUD.educationUsed : CLOUD.allowanceUsed) : SELF_HOST.held
+    case 'allowance-used': return cloud ? (plan === 'business' ? CLOUD.poolUsed : plan === 'education' ? CLOUD.educationUsed : plan === 'try' ? CLOUD.tryUsed : CLOUD.allowanceUsed) : SELF_HOST.held
     default: return null
   }
 }

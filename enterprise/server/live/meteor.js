@@ -76,6 +76,8 @@ import { proOnSale } from '/server/pro-billing.mjs'
 import { meterSettings } from '/server/metering/meteor.js'
 import { paymentsOn } from '/server/cloud-lock-meteor.js'
 import { mayManageBusiness } from '/server/business-billing.mjs'
+import { growthStep } from '/server/growth/meteor.js'
+import { liveStartKind } from '/imports/api/common/growth.mjs'
 import { LISTENING_COLLECTION, listeningRow } from '../../live/listening.mjs'
 import { createLivePersonSwitch, createLiveSwitches, createLiveTeamSettings, retentionOf } from './team-settings.mjs'
 import { createTranscriptService, createTranscriptWriter } from './transcripts.mjs'
@@ -286,6 +288,8 @@ export async function startLiveGating({ settings, cloud, log = console, api = nu
     switches: teamSwitches.switches,
     providerAllowed: teamSwitches.providerAllowed,
     retentionFor: teamSwitches.retentionFor,
+    // the growth funnel's live-start (Cloud only, once per account: growthStep keeps to its own rules)
+    onOpened: ({ userId, entry, plan }) => { if (cloud) growthStep(userId, 'live-start', liveStartKind(entry, plan)) },
   })
   const audit = api ? liveAudit(api) : null
   const pipeline = createLivePipeline({

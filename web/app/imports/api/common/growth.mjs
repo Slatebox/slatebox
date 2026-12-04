@@ -169,6 +169,28 @@ export const ARCH_STEP_LABELS = Object.freeze({
   'arch-join-requested': 'Asked to join a team',
 })
 
+// Side steps too: Slatebox Live (growth tick 31): listening to a call started (live.open handed out its ticket after every
+// check passed), once per account, so the funnel shows who tried the agent on a call, from which link (the row's source)
+// and from where in the app. kind '<entry>.<plan>': entry is where Start was pressed (LIVE_START_ENTRIES: the slate's
+// Listen to a call, a huddle's, the + menu's Invite Slatebox to a Zoom meeting; anything else 'other'), plan the plan it
+// ran on (LIVE_START_PLANS: 'try' is a free account's one try).
+export const LIVE_STEPS = Object.freeze(['live-start'])
+export const LIVE_STEP_LABELS = Object.freeze({ 'live-start': 'Started the agent listening to a call' })
+export const LIVE_START_ENTRIES = Object.freeze(['dock', 'huddle', 'zoom-invite'])
+export const LIVE_START_PLANS = Object.freeze(['try', 'pro', 'business', 'education', 'self-host'])
+/** A live-start's kind as stored: '<entry>.<plan>' from known names only ('other' for an unknown entry), or null. */
+export function liveStartKind(entry, plan) {
+  if (!LIVE_START_PLANS.includes(plan)) return null
+  return `${LIVE_START_ENTRIES.includes(entry) ? entry : 'other'}.${plan}`
+}
+/** A stored live-start kind read back as kept (liveStartKind's shape), or null. */
+export function readLiveStartKind(kind) {
+  if (typeof kind !== 'string') return null
+  const [entry, plan, ...rest] = kind.split('.')
+  if (rest.length || !(LIVE_START_ENTRIES.includes(entry) || entry === 'other') || !LIVE_START_PLANS.includes(plan)) return null
+  return kind
+}
+
 // The pay sheet's own steps (growth pay funnel, 2026-12-02), for Pro and Business: the sheet shown (with where it was
 // opened), a Checkout session made for it (checkout-started; the sheet makes one as soon as it opens a payable pane),
 // the payment completed, a session that ran out unpaid (checkout-expired, from the processor's webhook), and the sheet
@@ -208,7 +230,7 @@ export function readPayKind(kind) {
 }
 
 /** Every side step beside the funnel. */
-export const SIDE_STEPS = Object.freeze([...AGENT_STEPS, ...STARTER_STEPS, ...PROMPT_STEPS, ...START_STEPS, ...ARCH_STEPS])
+export const SIDE_STEPS = Object.freeze([...AGENT_STEPS, ...STARTER_STEPS, ...PROMPT_STEPS, ...START_STEPS, ...ARCH_STEPS, ...LIVE_STEPS])
 export const PAID_LABELS = Object.freeze({
   business: 'Slatebox Business',
   pro: 'Slatebox Pro',

@@ -9,6 +9,8 @@
 //   Education  allowances.educationMinutesPerMonth (null: Pro's), the person's own, like Pro
 //   Business   allowances.businessMinutesPerSeatPerMonth × the team's seats, pooled for the team
 //              (live:org:<id>:<month>); each member's share is noted beside it, never capped
+//   Try        allowances.tryMinutes, a free account's one try (live:try:<id>), never given back: no month in
+//              the key (the counter row is kept USAGE_KEEP_DAYS, store.mjs)
 // A minute is taken before it is listened to (as voice/meter.mjs holds each minute), with one
 // conditional update, so sessions running at once never pass the cap that each checked alone. An
 // after-call import counts allowances.afterCallWeight of a minute for each minute of the meeting.
@@ -34,6 +36,7 @@ export const usageKeys = Object.freeze({
   user: (userId, now) => `live:user:${userId}:${monthKey(now)}`,
   org: (teamId, now) => `live:org:${teamId}:${monthKey(now)}`,
   global: (now) => `live:global:${dayKey(now)}`,
+  try: (userId) => `live:try:${userId}`,
 })
 
 const toMilli = (minutes) => Math.max(0, Math.round(Number(minutes) * MILLI))
@@ -48,6 +51,7 @@ export function allowanceFor({ access, userId, config, now = Date.now() }) {
   const { allowances } = config
   if (access.plan === 'pro') return { metered: true, plan: 'pro', key: usageKeys.user(userId, now), cap: allowances.proMinutesPerMonth, personKey: null }
   if (access.plan === 'education') return { metered: true, plan: 'education', key: usageKeys.user(userId, now), cap: allowances.educationMinutesPerMonth ?? allowances.proMinutesPerMonth, personKey: null }
+  if (access.plan === 'try') return { metered: true, plan: 'try', key: usageKeys.try(userId), cap: allowances.tryMinutes, personKey: null }
   if (access.plan === 'business') {
     const seats = Math.max(1, Math.floor(Number(access.pool?.members) || 1))
     return { metered: true, plan: 'business', key: usageKeys.org(access.pool.id, now), cap: allowances.businessMinutesPerSeatPerMonth * seats, personKey: usageKeys.user(userId, now) }

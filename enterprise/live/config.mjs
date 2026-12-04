@@ -21,7 +21,9 @@
 //   limits             sessionMinutes, idleMinutes, perPod, perPerson
 //   allowances         Slatebox Cloud's paid plans: proMinutesPerMonth, businessMinutesPerSeatPerMonth,
 //                      afterCallWeight (what an imported minute counts as), educationMinutesPerMonth
-//                      (verified teachers and staff; null: Pro's)
+//                      (verified teachers and staff; null: Pro's), tryMinutes (growth tick 31: a free,
+//                      email-confirmed Cloud account's one try of listening, once per account, so people
+//                      see the agent build a slate from a call before Pro; 0 turns the try off)
 //   dailyBudgetMicros  Slatebox Cloud: what all listening and building may cost in a day (µ$)
 //   hold               an administrator's switch: 'none', 'new-sessions' (no new session starts) or
 //                      'all' (running sessions also close at the end of their current minute)
@@ -45,7 +47,8 @@ export const LIVE_DEFAULTS = Object.freeze({
   limits: Object.freeze({ sessionMinutes: 180, idleMinutes: 10, perPod: 20, perPerson: 1 }),
   // Owner, 2026-11-29: Pro 5 hours a month, Business 10 hours a seat a month (pooled).
   // educationMinutesPerMonth: verified teachers and staff (owner, 2026-12-03); null is Pro's
-  allowances: Object.freeze({ proMinutesPerMonth: 300, businessMinutesPerSeatPerMonth: 600, afterCallWeight: 0.25, educationMinutesPerMonth: null }),
+  // tryMinutes: a free account's one try (growth tick 31, 2026-12-04): long enough for one short call
+  allowances: Object.freeze({ proMinutesPerMonth: 300, businessMinutesPerSeatPerMonth: 600, afterCallWeight: 0.25, educationMinutesPerMonth: null, tryMinutes: 10 }),
   dailyBudgetMicros: 25_000_000,
   hold: 'none',
   retentionDays: 30,
@@ -57,7 +60,7 @@ export const LIVE_HOLDS = Object.freeze(['none', 'new-sessions', 'all'])
 // [min, max] for each number: a value outside is the default, never clamped to something unexpected
 const RANGES = Object.freeze({
   sessionMinutes: [5, 480], idleMinutes: [1, 60], perPod: [1, 500], perPerson: [1, 5],
-  proMinutesPerMonth: [0, 100_000], businessMinutesPerSeatPerMonth: [0, 100_000], afterCallWeight: [0, 1], educationMinutesPerMonth: [0, 100_000],
+  proMinutesPerMonth: [0, 100_000], businessMinutesPerSeatPerMonth: [0, 100_000], afterCallWeight: [0, 1], educationMinutesPerMonth: [0, 100_000], tryMinutes: [0, 120],
   dailyBudgetMicros: [0, 10_000_000_000], retentionDays: [0, 365],
   minSeconds: [3, 60], maxSeconds: [5, 120], pauseMs: [300, 10_000],
 })

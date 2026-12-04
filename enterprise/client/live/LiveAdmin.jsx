@@ -45,7 +45,7 @@ export default function LiveAdmin() {
     setForm({
       sessionMinutes: String(out.limits.sessionMinutes), perPod: String(out.limits.perPod), retentionDays: String(out.retentionDays),
       pilot: (out.zoom?.pilot || []).join('\n'), installUrl: out.zoom?.installUrl || '',
-      ...(out.cloud && { pro: String(out.allowances.proMinutesPerMonth), business: String(out.allowances.businessMinutesPerSeatPerMonth), budget: dollars(out.dailyBudgetMicros) }),
+      ...(out.cloud && { pro: String(out.allowances.proMinutesPerMonth), business: String(out.allowances.businessMinutesPerSeatPerMonth), tryMinutes: String(out.allowances.tryMinutes ?? 0), budget: dollars(out.dailyBudgetMicros) }),
     })
   }
   useEffect(() => { if (admin) Meteor.callAsync('live.admin.get', {}).then(take, (e) => setNote(e?.reason || e?.message || W.failed)) }, [admin])
@@ -62,10 +62,10 @@ export default function LiveAdmin() {
   function saveNumbers() {
     const patch = { limits: { sessionMinutes: whole(form.sessionMinutes), perPod: whole(form.perPod) }, retentionDays: whole(form.retentionDays) }
     if (view.cloud) {
-      patch.allowances = { proMinutesPerMonth: whole(form.pro), businessMinutesPerSeatPerMonth: whole(form.business) }
+      patch.allowances = { proMinutesPerMonth: whole(form.pro), businessMinutesPerSeatPerMonth: whole(form.business), tryMinutes: whole(form.tryMinutes) }
       patch.dailyBudgetMicros = microsOf(form.budget)
     }
-    const numbers = [patch.limits.sessionMinutes, patch.limits.perPod, patch.retentionDays, ...(view.cloud ? [patch.allowances.proMinutesPerMonth, patch.allowances.businessMinutesPerSeatPerMonth] : [])]
+    const numbers = [patch.limits.sessionMinutes, patch.limits.perPod, patch.retentionDays, ...(view.cloud ? [patch.allowances.proMinutesPerMonth, patch.allowances.businessMinutesPerSeatPerMonth, patch.allowances.tryMinutes] : [])]
     if (numbers.some((n) => Number.isNaN(n))) { setNote(W.numbersBad); return }
     if (view.cloud && patch.dailyBudgetMicros === null) { setNote(C.adminBudgetBad); return }
     change(patch)
@@ -103,6 +103,7 @@ export default function LiveAdmin() {
               <Typography variant="body2" fontWeight={650}>{C.adminAllowances}</Typography>
               {field('pro', C.adminPro)}
               {field('business', C.adminBusiness)}
+              {field('tryMinutes', C.adminTry)}
               {field('budget', C.adminBudget)}
             </>
           )}

@@ -37,6 +37,8 @@ export function listenButtonState({ status, cloud = false, canEdit = false, serv
   // a student account is never shown Slatebox Live, not even a notice
   if (code === 'turned-off' || code === 'no-edit' || code === 'student') return { kind: 'hidden' }
   if (code === 'no-provider' && !cloud && !serverAdmin) return { kind: 'hidden' }
+  // a guest sees Listen to a call only where signing up opens a free try (Cloud, live.status tryMinutes)
+  if (code === 'needs-account' && !(cloud && Number.isInteger(status.tryMinutes) && status.tryMinutes > 0)) return { kind: 'hidden' }
   const gate = liveGate({ status, cloud, ...(status.gate || {}), billingHere, serverAdmin })
   return gate ? { kind: 'gate', gate } : { kind: 'hidden' }
 }

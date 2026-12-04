@@ -120,6 +120,8 @@ export function nameOf(user) {
  *   signedIn?(userId)    → whether the person still has a login (checked every minute)
  *   tickets              tickets.mjs createListenTickets
  *   openSessions(userId) → their sessions open now on any server; perPerson() the most they may have
+ *   onOpened?({ userId, entry, plan }) → a ticket was handed out (the growth funnel's live-start; never waited on,
+ *                        never fails live.open). entry: where Start was pressed, as the page said (LIVE_START_ENTRIES)
  *   limiter?             createOpenLimiter
  *   now()
  * }
@@ -132,6 +134,9 @@ export function createLiveOpen(deps) {
   const signedIn = deps.signedIn || (async () => true)
   const limiter = deps.limiter || createOpenLimiter({ now })
   const perPerson = deps.perPerson || (() => config().limits.perPerson)
+  const onOpened = deps.onOpened || (() => {})
+  // a free account's one try (Slatebox Cloud only): liveConfig's allowances.tryMinutes
+  const tryMinutesOf = (cfg) => (cloud ? cfg?.allowances?.tryMinutes ?? 0 : 0)
   const say = (code, extra = {}) => liveMessage(code, { cloud, ...extra })
   const refuse = (code, extra = {}) => new LiveError(code, say(code, extra) || CLOSING_WORDS.unavailable, STATUS_OF[code] || 403)
 
@@ -140,7 +145,7 @@ export function createLiveOpen(deps) {
     const cfg = config()
     if (!cfg.enabled || cfg.on === false) return { refused: { code: 'turned-off' } }
     const { user = null, org = null, members = 1 } = (userId && (await person(userId))) || {}
-    const access = liveAccess({ settings, user, org, members, now: at, cloud })
+    const access = liveAccess({ settings, user, org, members, now: at, cloud, tryMinutes: tryMinutesOf(cfg) })
     if (!access.on) return { refused: { code: access.code, ...(access.lapsed && { lapsed: true }), ...(access.educationLapsed && { educationLapsed: true }) } }
     if (!slate || !(await canEdit(user._id, slate))) return { refused: { code: 'no-edit', plan: access.plan } }
     const off = await switches({ user, org, slate, ...(meetingLink && { meetingLink }) })
@@ -161,7 +166,8 @@ export function createLiveOpen(deps) {
   }
 
   /**
-   * input: { slateId? | shareId?, source, toldAt, meetingLink? } → { ticket, expiresAt, path, v, source, slateId, toldAt } or throws LiveError
+   * input: { slateId? | shareId?, source, toldAt, meetingLink?, entry? } → { ticket, expiresAt, path, v, source, slateId, toldAt } or throws LiveError
+   * entry: where Start was pressed (the growth funnel's tag; an unknown one is counted as 'other', never refused)
    */
   async function open(principal, input = {}) {
     const userId = principal?.kind === 'person' ? principal.userId : null
@@ -187,6 +193,9 @@ export function createLiveOpen(deps) {
     if (route.refused) throw Object.assign(refuse(route.refused.code), route.refused.message ? { message: route.refused.message } : {})
     if ((await openSessions(userId)) >= perPerson()) throw new LiveError('busy', CLOSING_WORDS.another, 429)
     const { ticket, expiresAt } = await tickets.mint({ userId, surface: LISTEN_SURFACE, slateId: slate._id, toldAt })
+    try {
+      onOpened({ userId, entry: typeof input?.entry === 'string' ? input.entry : null, plan: checked.access.plan })
+    } catch { /* the funnel's count never stops listening */ }
     return { ticket, expiresAt, path: LIVE_PATH, v: LIVE_PROTOCOL_VERSION, source, slateId: slate._id, toldAt }
   }
 
@@ -255,7 +264,7 @@ export function createLiveOpen(deps) {
     const cfg = config()
     if (!cfg.enabled || cfg.on === false) return { reason: 'blocked', code: 'turned-off' }
     const { user = null, org = null, members = 1 } = (await person(binding.userId)) || {}
-    const access = liveAccess({ settings, user, org, members, now: now(), cloud })
+    const access = liveAccess({ settings, user, org, members, now: now(), cloud, tryMinutes: tryMinutesOf(cfg) })
     if (!access.on) return { reason: 'plan', code: access.code, ...(access.lapsed && { lapsed: true }), ...(access.educationLapsed && { educationLapsed: true }) }
     const slate = await findSlate({ slateId: binding.slateId })
     if (!slate || !(await canEdit(user._id, slate))) return { reason: 'blocked', code: 'no-edit' }

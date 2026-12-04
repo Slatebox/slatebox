@@ -24,9 +24,9 @@ import { confirmedEmails, zoomFor } from '../../live/config.mjs'
 import { monthKey } from '/server/metering/policy.mjs'
 
 export function createLiveStatus({ config, cloud, settings = {}, person, io, listenReady = async () => true, canEdit = async () => true, gateOf = null, switches = async () => null, findSlate = async () => null, ownInstallUrl = async () => null, now = () => Date.now() }) {
-  async function accessOf(principal, at) {
+  async function accessOf(principal, at, cfg = config()) {
     const { user = null, org = null, members = 1 } = (principal?.userId && (await person(principal.userId))) || {}
-    const access = liveAccess({ settings, user, org, members, now: at, cloud })
+    const access = liveAccess({ settings, user, org, members, now: at, cloud, tryMinutes: cloud ? cfg.allowances?.tryMinutes ?? 0 : 0 })
     return { access, user, org }
   }
 
@@ -36,8 +36,12 @@ export function createLiveStatus({ config, cloud, settings = {}, person, io, lis
      * zoom is for this person (zoom.pilot turns rtms and panel on for some accounts first); invite says
      * whether they can invite Slatebox into a Zoom meeting: 'ready', 'waiting' (on Zoom's review of the
      * Slatebox app, Cloud) or 'off' (a self-hosted server that has not set Zoom up).
-     * gate (Cloud, needs-plan): { manager, onTeam, proOnSale }, for the upgrade notice's action.
+     * gate (Cloud, needs-plan, or a free account's try used up): { manager, onTeam, proOnSale }, for the upgrade
+     * notice's action.
      * minutesLeft and minutesPerMonth are null where minutes are not counted (a self-hosted server).
+     * tryMinutes (Cloud, growth tick 31): how long a free account's one try of listening is. With plan 'try', minutesLeft
+     * is what is left of it (minutesPerMonth null: it never comes back); with needs-account or needs-confirmed-email, it
+     * is the try that signing up or confirming the email address opens (absent when the try is off).
      */
     async status(principal, { shareId = null } = {}, ctx = {}) {
       const at = now()
@@ -49,30 +53,40 @@ export function createLiveStatus({ config, cloud, settings = {}, person, io, lis
         return { rtms: on.rtms, panel: on.panel, import: on.import, invite: on.rtms && on.panel ? 'ready' : cloud ? 'waiting' : 'off', installUrl }
       }
       let zoom = zoomOf(null)
-      const say = (code, extra = {}) => ({ available: false, code, message: liveMessage(code, { cloud, plan: extra.plan ?? null, lapsed: Boolean(extra.lapsed) }), zoom, minutesLeft: null, minutesPerMonth: null, plan: null, ...extra })
+      const say = (code, extra = {}) => ({ available: false, code, message: liveMessage(code, { cloud, plan: extra.plan ?? null, lapsed: Boolean(extra.lapsed), tryMinutes: extra.tryMinutes ?? null }), zoom, minutesLeft: null, minutesPerMonth: null, plan: null, ...extra })
       // listening is off on this server: so is every Zoom piece, and inviting Slatebox is off, not waiting
       if (!cfg.enabled || cfg.on === false) {
         zoom = { rtms: false, panel: false, import: false, invite: 'off', installUrl: null }
         return say('turned-off')
       }
-      const { access, user, org } = await accessOf(principal, at)
+      const { access, user, org } = await accessOf(principal, at, cfg)
       zoom = zoomOf(user)
+      const tryMinutes = cloud && cfg.allowances?.tryMinutes > 0 ? cfg.allowances.tryMinutes : null
+      // the upgrade notice's one action (Cloud only: a self-hosted server never names a plan)
+      const gateFor = async () => {
+        const gate = gateOf ? await Promise.resolve(gateOf({ user, org })).catch(() => null) : null
+        return gate ? { gate: { manager: Boolean(gate.manager), onTeam: Boolean(gate.onTeam), proOnSale: Boolean(gate.proOnSale) } } : {}
+      }
       if (!access.on) {
-        // the upgrade notice's one action (Cloud only: a self-hosted server never names a plan)
-        const gate = cloud && access.code === 'needs-plan' && gateOf ? await Promise.resolve(gateOf({ user, org })).catch(() => null) : null
-        return say(access.code, { ...(access.lapsed && { lapsed: true }), ...(gate && { gate: { manager: Boolean(gate.manager), onTeam: Boolean(gate.onTeam), proOnSale: Boolean(gate.proOnSale) } }) })
+        // a guest or an unconfirmed address is told the try that signing up (or confirming) opens
+        if (tryMinutes && (access.code === 'needs-account' || access.code === 'needs-confirmed-email')) return say(access.code, { tryMinutes })
+        const gate = cloud && access.code === 'needs-plan' ? await gateFor() : {}
+        return say(access.code, { ...(access.lapsed && { lapsed: true }), ...gate })
       }
       const allowance = allowanceFor({ access, userId: user._id, config: cfg, now: at })
       const usage = await monthUsage(io, allowance)
-      const minutes = usage.metered
-        ? { minutesLeft: usage.minutesLeft, minutesPerMonth: usage.minutesPerMonth, ...(access.plan === 'business' && { pool: { members: access.pool.members, minutesUsed: usage.minutesUsed, yourMinutes: usage.yourMinutes } }) }
-        : { minutesLeft: null, minutesPerMonth: null }
+      const minutes = !usage.metered
+        ? { minutesLeft: null, minutesPerMonth: null }
+        : access.plan === 'try'
+          ? { minutesLeft: usage.minutesLeft, minutesPerMonth: null, tryMinutes: usage.minutesPerMonth }
+          : { minutesLeft: usage.minutesLeft, minutesPerMonth: usage.minutesPerMonth, ...(access.plan === 'business' && { pool: { members: access.pool.members, minutesUsed: usage.minutesUsed, yourMinutes: usage.yourMinutes } }) }
       const known = { plan: access.plan, ...minutes }
       if (shareId && !(await canEdit(principal, shareId, ctx))) return say('no-edit', known)
       const off = await switches({ user, org, slate: shareId ? await findSlate({ shareId }) : null })
       if (off) return say(off.code || 'turned-off', known)
       const admitted = await admitSession(io, { allowance, config: cfg, cloud, now: at })
-      if (!admitted.ok) return say(admitted.code, known)
+      // a free account's try used up: the paid plans' notice, with its one action (the honest upgrade moment)
+      if (!admitted.ok) return say(admitted.code, { ...known, ...(cloud && access.plan === 'try' && admitted.code === 'allowance-used' ? await gateFor() : {}) })
       if (!(await listenReady())) return say('no-provider', known)
       return { available: true, zoom, ...known }
     },
@@ -81,10 +95,12 @@ export function createLiveStatus({ config, cloud, settings = {}, person, io, lis
     async usage(principal) {
       const at = now()
       const cfg = config()
-      const { access, user } = await accessOf(principal, at)
+      const { access, user } = await accessOf(principal, at, cfg)
       if (!access.on) return { month: monthKey(at), plan: null, metered: false, code: access.code }
       const usage = await monthUsage(io, allowanceFor({ access, userId: user._id, config: cfg, now: at }))
       const { metered, plan, ...rest } = usage
+      // a free account's one try: not a month's amount (it never comes back)
+      if (plan === 'try') return { month: monthKey(at), plan, metered, ...rest, minutesPerMonth: null, tryMinutes: usage.minutesPerMonth }
       return { month: monthKey(at), plan, metered, ...rest, ...(access.plan === 'business' && { members: access.pool.members }) }
     },
   }

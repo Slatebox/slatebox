@@ -108,7 +108,8 @@ test('live.status: self-host, free, Pro and Business', async () => {
   const selfHosted = world({ users, cloudServer: false })
   assert.deepEqual(await selfHosted.status.status(person('host')), { available: true, zoom: { ...zoom, invite: 'off' }, plan: 'self-host', minutesLeft: null, minutesPerMonth: null })
 
-  const { status, io, config } = world({ users, orgs })
+  // the free try off (growth tick 31): a free account is told about the paid plans (the try's own tests are below)
+  const { status, io, config } = world({ users, orgs, stored: { allowances: { tryMinutes: 0 } } })
   const free = await status.status(person('free'))
   assert.equal(free.available, false)
   assert.equal(free.code, 'needs-plan')
@@ -204,7 +205,8 @@ test('live.status on Cloud tells the upgrade notice which one action to offer a 
   const free = confirmed()
   const asked = []
   const make = (cloudServer) => createLiveStatus({
-    config: () => liveConfig({}), cloud: cloudServer, settings: cloudServer ? cloud : selfHost, io, now: () => NOW,
+    // the free try off (growth tick 31): the paid plans' notice straight away
+    config: () => liveConfig({}, { allowances: { tryMinutes: 0 } }), cloud: cloudServer, settings: cloudServer ? cloud : selfHost, io, now: () => NOW,
     person: async () => ({ user: free, org: null, members: 1 }),
     gateOf: async ({ user }) => { asked.push(user._id); return { manager: false, onTeam: false, proOnSale: true } },
   })
