@@ -20,6 +20,15 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+## [2.9.1] - 2026-12-04
+
+### Fixed
+
+- **learn:** an era check question is said once, by its heading (r2 walk i) ([0fe2ec7f](https://github.com/Slatebox/slatebox/commit/0fe2ec7fdf3e854194bc9b4f14b98bc58d6df246))
+- **learn:** the course player says where the learner really is (TEST walk, round 2) ([e6f10aad](https://github.com/Slatebox/slatebox/commit/e6f10aadb55a24c5efaa2c0044c2728008195b1b))
+- **learn:** Next opens the moment an answer is graded; a group question is named once (r2-fix review) ([7c140d5e](https://github.com/Slatebox/slatebox/commit/7c140d5e233114ffd210053add1b4676f211fa28))
+- **visibility:** Gemini on gemini-3.6-flash, models read from <data>/.env ([9e168ddf](https://github.com/Slatebox/slatebox/commit/9e168ddf2d9aea360998e3dd5c4bd1a2aeb384ac))
+
 ## [2.9.0] - 2026-12-04
 
 ### Added
@@ -2433,7 +2442,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.9.0...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.9.1...HEAD
+[2.9.1]: https://github.com/Slatebox/slatebox/compare/v2.9.0...v2.9.1
 [2.9.0]: https://github.com/Slatebox/slatebox/compare/v2.8.0...v2.9.0
 [2.8.0]: https://github.com/Slatebox/slatebox/compare/v2.7.0...v2.8.0
 [2.7.0]: https://github.com/Slatebox/slatebox/compare/v2.6.0...v2.7.0
