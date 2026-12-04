@@ -217,14 +217,14 @@ test('the finale\'s Claim your badge note is never a dead control: it names a re
   assert.match(strip, /'& \.MuiButton-root\.Mui-disabled, & \.MuiIconButton-root\.Mui-disabled': \{ color: p\.ink/)
 })
 
-test('a preview server (dev, test, stage) seeds both courses; production and a self-hosted server seed the AI course and keep Security awareness held (owner, 2026-12-04)', () => {
+test('a preview server (dev, test, stage) seeds both courses; production and a self-hosted server seed both too, nothing held (owner, 2026-12-04)', () => {
   for (const env of ['dev', 'test', 'stage']) {
     assert.ok(PREVIEW_ENVS.has(env))
     assert.deepEqual(seededLibraryCourses(env).map((e) => e.slug), ['ai-2010-2026', 'security-awareness'], env)
   }
   for (const env of ['prod', 'selfhost', undefined, 'anything']) {
     const slugs = seededLibraryCourses(env).map((e) => e.slug)
-    assert.deepEqual(slugs, ['ai-2010-2026'], `${env}: the AI course ships, Security awareness stays held`)
+    assert.deepEqual(slugs, ['ai-2010-2026', 'security-awareness'], `${env}: both courses ship`)
     for (const slug of slugs) assert.ok(!HELD_LIBRARY_COURSES.has(slug))
   }
   assert.deepEqual(SEEDED_LIBRARY_COURSES.map((e) => e.slug), seededLibraryCourses('prod').map((e) => e.slug))

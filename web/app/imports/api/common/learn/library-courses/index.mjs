@@ -28,11 +28,11 @@ export const LIBRARY_COURSE_CATALOG = Object.freeze({
 })
 
 // Held back from the PUBLIC library on production (and on a self-hosted server) until the owner says so (owner,
-// 2026-12-04: the AI course ships, it plays as a course slate; Security awareness stays held until it passes a full walk): the startup seed there leaves these out, so a held course already
+// 2026-12-04: both courses ship as course slates; each passed a full walk to a claimed badge on TEST): nothing is held now. the startup seed there leaves these out, so a held course already
 // published is unpublished (course-pack.mjs, never deleted). A preview server (dev, test, stage) seeds every course,
 // so both play end to end as course slates before they reach anyone else. The course itself stays here and in the
 // tests; drop its slug from HELD_LIBRARY_COURSES to publish it on production too.
-export const HELD_LIBRARY_COURSES = Object.freeze(new Set(['security-awareness']))
+export const HELD_LIBRARY_COURSES = Object.freeze(new Set([]))
 /** The servers that seed held courses too: previews, never production or a self-hosted server. */
 export const PREVIEW_ENVS = Object.freeze(new Set(['dev', 'test', 'stage']))
 /** The courses a server seeds, by its settings.public.env: every course on a preview, the unheld ones elsewhere. */

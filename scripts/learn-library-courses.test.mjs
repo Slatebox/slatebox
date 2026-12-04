@@ -336,10 +336,10 @@ test('a learner passes a knowledge check of a started course, and the course cou
   assert.ok(!JSON.stringify(await t.w.slates.find({ projectId: made.projectId }).toArray()).includes('a reporter asks'))
 })
 
-test("the AI course ships with the course player; Security awareness stays held out of the public library seed (owner, 2026-12-04)", async () => {
+test("both starter courses ship with the course player; a course still held would be unpublished, never deleted (owner, 2026-12-04)", async () => {
   const { SEEDED_LIBRARY_COURSES, HELD_LIBRARY_COURSES } = await import("../web/app/imports/api/common/learn/library-courses/index.mjs")
-  assert.ok(!HELD_LIBRARY_COURSES.has(AI) && HELD_LIBRARY_COURSES.has(SECURITY))
-  assert.deepEqual(SEEDED_LIBRARY_COURSES.map((entry) => entry.slug), [AI])
+  assert.ok(!HELD_LIBRARY_COURSES.has(AI) && !HELD_LIBRARY_COURSES.has(SECURITY))
+  assert.deepEqual(SEEDED_LIBRARY_COURSES.map((entry) => entry.slug), [AI, SECURITY])
   const learnMeteor = readFileSync(new URL("../web/app/server/learn/meteor.js", import.meta.url), "utf8")
   assert.match(learnMeteor, /courses: SEEDED_LIBRARY_COURSES/)
   // a held course already published is unpublished by the next start, never deleted
@@ -347,7 +347,8 @@ test("the AI course ships with the course player; Security awareness stays held 
   let n = 0
   const newId = () => "h" + ++n
   await seedCoursePack({ ...stores, newId })
-  const held = await seedCoursePack({ ...stores, newId, courses: SEEDED_LIBRARY_COURSES })
+  // the unpublish path stays: a seed that leaves a published course out unpublishes it (here, Security awareness)
+  const held = await seedCoursePack({ ...stores, newId, courses: SEEDED_LIBRARY_COURSES.filter((entry) => entry.slug !== SECURITY) })
   assert.deepEqual(held.unpublished, [COURSE_PACK_PREFIX + SECURITY])
   assert.equal(stores.items.docs.find((item) => item.slug === SECURITY).status, "unpublished")
   assert.equal(stores.items.docs.find((item) => item.slug === AI).status, "published")
