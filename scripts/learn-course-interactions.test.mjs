@@ -163,7 +163,7 @@ test('copy: plain words, no all-caps placeholder, agent not AI in Security, noth
   for (const course of COURSES) assert.ok(!/(colour|organis|favour|behaviour|centre)/.test(said(course)), `${course.slug}: US spelling`)
 })
 
-test('production keeps seeding the courses that walked; previews seed the reworks once the player answers them', () => {
+test('production keeps seeding the courses that walked; previews (TEST) seed the reworks now the player answers them', () => {
   assert.deepEqual(Object.keys(WALKED_LIBRARY_VERSIONS), ['ai-2010-2026', 'security-awareness'])
   const prod = seededLibraryCourses('prod')
   assert.deepEqual(prod.map((e) => e.slug), ['ai-2010-2026', 'security-awareness'])
@@ -173,15 +173,18 @@ test('production keeps seeding the courses that walked; previews seed the rework
   // the walked AI course is the classic one: no round 2 step anywhere
   assert.ok(prod[0].script.steps.every((s) => !['timeline', 'estimate', 'spectrum', 'rank', 'tree', 'pipeline'].includes(s.kind)))
   assert.deepEqual([...new Set(prod[0].steps.filter((s) => s.kind === 'check').flatMap((s) => s.questions.map((q) => q.type)))].sort(), ['match', 'multi', 'order', 'single', 'truefalse'])
-  // previews seed the reworks once the course player answers their boards (ROUND2_PLAYER_READY); until then, the
-  // walked versions, so a TEST walk never stops at a board the player cannot answer
-  for (const env of ['dev', 'test', 'stage']) assert.deepEqual(seededLibraryCourses(env, { round2Player: true }), [...LIBRARY_COURSES], env)
-  assert.equal(seededLibraryCourses('test', { round2Player: true })[1], SECURITY_AWARENESS)
-  assert.equal(seededLibraryCourses('test', { round2Player: true })[0], AI_2010_2026)
-  assert.equal(ROUND2_PLAYER_READY, false, 'flip only with the player unit that answers round 2 boards')
-  for (const env of ['dev', 'test', 'stage']) assert.deepEqual(seededLibraryCourses(env), [AI_2010_2026_WALKED, SECURITY_AWARENESS_WALKED], env)
-  assert.equal(seededLibraryCourses(undefined)[1], SECURITY_AWARENESS_WALKED)
-  assert.equal(seededLibraryCourses('selfhost')[0], AI_2010_2026_WALKED)
+  // previews seed the reworks now the course player answers their boards (ROUND2_PLAYER_READY, flipped by the player
+  // unit); with the switch off they would seed the walked versions, so a TEST walk never stops at a board it can't answer
+  assert.equal(ROUND2_PLAYER_READY, true, 'the player answers round 2 boards: previews seed the reworks')
+  for (const env of ['dev', 'test', 'stage']) assert.deepEqual(seededLibraryCourses(env), [...LIBRARY_COURSES], env)
+  assert.equal(seededLibraryCourses('test')[1], SECURITY_AWARENESS)
+  assert.equal(seededLibraryCourses('test')[0], AI_2010_2026)
+  for (const env of ['dev', 'test', 'stage']) assert.deepEqual(seededLibraryCourses(env, { round2Player: false }), [AI_2010_2026_WALKED, SECURITY_AWARENESS_WALKED], env)
+  // the owner's hold stays: production and a self-hosted server keep the walked versions whatever the switch says
+  for (const env of ['prod', 'selfhost', undefined]) {
+    assert.deepEqual(seededLibraryCourses(env), [AI_2010_2026_WALKED, SECURITY_AWARENESS_WALKED], String(env))
+    assert.deepEqual(seededLibraryCourses(env, { round2Player: true }), [AI_2010_2026_WALKED, SECURITY_AWARENESS_WALKED], String(env))
+  }
   // the walked copy is the course as it walked: the same slug and badge, its classic checks
   assert.equal(SECURITY_AWARENESS_WALKED.slug, SECURITY_AWARENESS.slug)
   assert.deepEqual(SECURITY_AWARENESS_WALKED.course.badge, SECURITY_AWARENESS.course.badge)

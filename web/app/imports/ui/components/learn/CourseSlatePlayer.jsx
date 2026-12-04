@@ -25,7 +25,8 @@ import learnApi from '../../../api/client/learn'
 import { courseSaver } from '../../../api/common/learn/course-bar.mjs'
 import { checkStageView } from '../../../api/common/learn/check-taking.mjs'
 import { isMember } from '../../../api/common/account-kind.mjs'
-import { isGraded, revealChanges, writeRule } from '../../../api/common/learn/component-taking.mjs'
+import { earlierOnBoard, isGraded, isRound2, revealChanges, round2Shown, writeRule } from '../../../api/common/learn/component-taking.mjs'
+import { kitsFor } from './courseKits'
 import {
   answerOfChange, askedStart, claimAction, claimNotes, componentGate, courseBoardSpecs, eraPalette, gatesOf, mapNotes, mapWords, nextNotes, reflectView, slateShareOf, stopComponent,
 } from '../../../api/common/learn/course-play.mjs'
@@ -107,6 +108,8 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
   // every board of every course slate read so far, by componentId (the slate's JSON names its own: boardsOf)
   const specs = useRef(new Map())
   const boardsOf = useRef(new WeakMap())
+  // the board kits loaded so far (slateboxjs/boards kitFor), for the axis and nested boards of the slates read
+  const kitFor = useRef(null)
 
   const heard = useCallback((out) => {
     if (out?.progress) setProgress(out.progress)
@@ -162,19 +165,68 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
     enabled: Boolean(spec),
     engine: () => presenter.current?.slate || null,
     passMark: state.course?.passMark ?? null,
-    onAnswered: (result, placements) => {
+    onAnswered: (result, sent) => {
       if (!result?.componentId) return
       const id = result.componentId
-      setComponents((had) => ({ ...had, [id]: { ...(had[id] || {}), ...(Array.isArray(placements) && { placements }), correct: result.correct ?? null, ...(result.score !== undefined && { score: result.score, max: result.max, perQuestion: result.perQuestion }), ...(result.release && { release: result.release }) } }))
+      // what was sent is kept with the result: a round 2 answer (its response) or chips, so coming back to the stop
+      // draws the board as the learner left it
+      const answer = sent && typeof sent === 'object' ? (typeof sent.t === 'string' ? { response: sent } : Array.isArray(sent.placements) ? { placements: sent.placements } : {}) : {}
+      setComponents((had) => ({ ...had, [id]: { ...(had[id] || {}), ...answer, correct: result.correct ?? null, ...(result.score !== undefined && { score: result.score, max: result.max, perQuestion: result.perQuestion }), ...(result.release && { release: result.release }), ...(result.group && { group: result.group }) } }))
       const need = tour.steps.find((s) => s.gate?.component === id)?.gate?.need || 'answered'
       const gate = componentGate({ correct: result.correct ?? null }, need)
       setGates((had) => ({ ...had, [id]: gate }))
       presenter.current?.setGate?.(id, gate)
+      // a check group graded whole (its last board answered, in any order): the gate on the group's last stop follows
+      // the group's pass, whichever of its boards finished it
+      if (result.group?.complete) {
+        const last = tour.steps.find((s) => s.gate?.group && s.gate.group === result.group.checkStepId && s.gate.component)
+        const lastId = last?.gate?.component
+        if (lastId && lastId !== id) {
+          const grouped = componentGate({ correct: result.group.passed === true }, last.gate.need)
+          setGates((had) => ({ ...had, [lastId]: grouped }))
+          presenter.current?.setGate?.(lastId, grouped)
+        }
+      }
+      // a check group passed just now: every board of it is given its truth (held back until the pass, so it could not
+      // stand in for the key), drawn on each board for this learner alone; the server keeps it on their own rows
+      if (result.group?.complete && result.group.passed && !recalling) {
+        learnApi.player.course({ itemId }).then((fresh) => {
+          for (const [cid, mine] of Object.entries(fresh?.components || {})) {
+            const b = specs.current.get(cid)
+            if (!b || !isRound2(b.model) || !mine?.release?.truth || mine.group?.checkStepId !== result.group.checkStepId) continue
+            b.release = mine.release
+            setComponents((had) => ({ ...had, [cid]: { ...(had[cid] || {}), release: mine.release } }))
+            if (cid === componentRef.current) continue
+            const board = presenter.current?.board?.(cid)
+            try {
+              if (b.model.kind === 'axis') board?.setRelease?.({ truth: mine.release.truth })
+              else { const shown = round2Shown(b.model, { response: mine.response, release: mine.release }); if (shown) board?.update(shown) }
+            } catch { /* the plain board stays */ }
+          }
+        }).catch(() => { /* each board shows its truth when the course opens again */ })
+      }
       heard(result)
       if (result.round) setRecallRound(result.round)
       if (result.kind === 'rating') cheer('rate')
     },
-    onRelease: (_release, changes) => { presenter.current?.fill?.(changes) },
+    onRelease: (release, changes) => {
+      presenter.current?.fill?.(changes)
+      // a round 2 board's truth, drawn for this learner alone: an axis board through its release (true spots, drift
+      // lines); a ranking, a tree and a flow hold it in their view (useComponentTaking view)
+      const id = componentRef.current
+      const b = id ? specs.current.get(id) : null
+      if (b && release?.truth) {
+        b.release = release
+        if (b.model?.kind === 'axis') { try { presenter.current?.board?.(id)?.setRelease?.({ truth: release.truth }) } catch { /* the plain board stays */ } }
+      }
+    },
+    // a paired spectrum: the learner's own earlier answer, so the board draws how far they moved
+    onEarlier: (values) => {
+      const id = componentRef.current
+      const b = id ? specs.current.get(id) : null
+      if (b) b.earlier = values
+      try { presenter.current?.board?.(id)?.setEarlier?.(values) } catch { /* the plain board stays */ }
+    },
   })
   const takingRef = useRef(taking)
   takingRef.current = taking
@@ -220,8 +272,15 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
         }
         // a reflection already written shows its saved state from the start
         const said = written && writeRule(b.model) ? reflectView(b.model, true) : null
-        return { ...b, ...(written && { written }), ...(shown && { shown }), ...(said && { shown: said }) }
+        // a round 2 board answered before: drawn as the learner left it, its truth handed in once graded (an axis
+        // board's as its release), and a paired spectrum's own earlier answer
+        const r2 = round2Shown(b.model, saved[b.id])
+        const release = isRound2(b.model) && saved[b.id]?.release?.truth ? saved[b.id].release : null
+        const earlier = earlierOnBoard(b.model, saved[b.id]?.paired)
+        return { ...b, ...(written && { written }), ...(shown && { shown }), ...(said && { shown: said }), ...(r2 && { shown: r2 }), ...(release && { release }), ...(earlier && { earlier }) }
       })
+      // the kits its boards draw with (a timeline's axis, a tree's nest), before any is attached
+      kitFor.current = await kitsFor(own, kitFor.current)
       for (const b of own) specs.current.set(b.id, b)
       boardsOf.current.set(json, own)
       return json
@@ -246,6 +305,8 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
         learn: {
           boards: (json) => boardsOf.current.get(json) || [],
           attach: model.attachWorkshop,
+          // by the board's own kind (model.kind): the presenter asks only for the kinds that draw with a kit
+          kitFor: (kind) => (kitFor.current ? kitFor.current(kind) : null),
           onAnswer: (id, next, change) => onAnswer(id, next, change),
           onExplore: ({ view }) => courseRef.current.explore(view),
           paletteOf: (step) => eraPalette(script, step),
@@ -407,7 +468,7 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
   const version = taking.check?.version
   useEffect(() => {
     const ctl = presenter.current
-    if (!ctl || !componentId || !taking.check || !spec?.model?.quiz) return
+    if (!ctl || !componentId || !taking.check || (!spec?.model?.quiz && !isRound2(spec?.model))) return
     try { ctl.board?.(componentId)?.update(taking.check.view(spec.model)) } catch { /* the plain board stays */ }
   }, [mounted, componentId, version])
 

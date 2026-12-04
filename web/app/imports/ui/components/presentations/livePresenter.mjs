@@ -133,7 +133,8 @@ const easeOut = (t) => 1 - Math.pow(1 - t, 3)
  * `mode: 'learn'` plays a course slate for a learner (see the top of this file and learnMode.mjs). `learn` then holds:
  *   boards     the slate's smart components (the compiler's slate.boards: { id, scope, origin, model, style, kind, written? }),
  *              or (slateJSON) => that list (a course on several slates: each slate its own)
- *   attach     the engine's attachWorkshop (slateboxjs/workshops/model), and `kitFor(kind)` for a kit board
+ *   attach     the engine's attachWorkshop (slateboxjs/workshops/model), and `kitFor(kind)` for a kit board (called
+ *              with the board's model.kind: axis, nest ...)
  *   onAnswer(componentId, next, change)  a learner's move or words on the current stop's board → true to keep it
  *   isMet(step, index, state)            whether a gate is met (the learner's saved answers); default: answered here
  *   onExplore({ index, step, view })     the learner paused the path to explore; `view` is the box on screen
@@ -412,6 +413,9 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
   return learner ? { ...controller, ...learner.api, mode: 'learn' } : controller
 }
 
+/** The board kinds that draw with a kit (slateboxjs/boards kitFor): the business boards, a nested board, an axis. */
+export const KIT_KINDS = Object.freeze(new Set(['launch-plan', 'hiring-plan', 'pipeline', 'budget', 'nest', 'grid', 'axis']))
+
 /**
  * The learn options as the learner reads them: `boards` may be a list, or `(slateJSON) => list` (a course on several
  * slates: each slate attaches its own boards; the function is given the slateJSON this presenter was mounted with).
@@ -493,6 +497,13 @@ async function mountLearner({ doc, root, canvas, slate, camera, deck, calm, size
     sayTimer = setTimeout(() => { sayTimer = null; said.textContent = words }, 30)
   }
 
+  // A board's kit, by the board's own kind (model.kind): only the kinds that draw with one; null for any other (a board
+  // of columns, a ranking, a flow) and for a kit that has not loaded (kitFor throws), so the board still draws.
+  const kitOf = (spec) => {
+    const kind = spec?.model?.kind
+    if (typeof kitFor !== 'function' || !KIT_KINDS.has(kind)) return null
+    try { return kitFor(kind) || null } catch { return null }
+  }
   // The smart components: real boards on the slate in answering mode, view-only until their stop is the current one.
   const boards = new Map()
   const scopes = new Map()
@@ -510,7 +521,13 @@ async function mountLearner({ doc, root, canvas, slate, camera, deck, calm, size
           ...(spec.scope && { scope: spec.scope }), ...(spec.origin && { origin: spec.origin }), ...(spec.style && { style: spec.style }), ...(spec.layout && { layout: spec.layout }),
           // a reflection's card shows the learner's own words when they come back (kept for them, never on the board)
           ...(spec.written && { written: spec.written }),
-          ...(typeof kitFor === 'function' && spec.kind && kitFor(spec.kind) && { kit: kitFor(spec.kind) }),
+          // a kit board (a timeline, an estimate or a spectrum: kind axis; a tree: kind nest) draws with its kit, found by the
+          // board's own kind (never the catalog's: a "timeline" is an axis board)
+          ...(kitOf(spec) && { kit: kitOf(spec) }),
+          // a paired spectrum: this learner's own earlier answer, so the board draws how far they moved
+          ...(spec.earlier && { earlier: spec.earlier }),
+          // an axis board answered and graded before: the truth released to this learner (true spots, drift lines)
+          ...(spec.model?.kind === 'axis' && spec.release?.truth && { release: { truth: spec.release.truth } }),
           onChange: (model, change) => answer(id, model, change),
         })
         boards.set(id, board)

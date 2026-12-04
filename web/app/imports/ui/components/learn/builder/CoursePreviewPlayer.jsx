@@ -9,7 +9,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Slatebox } from 'slateboxjs'
 import Box from '@mui/material/Box'
 import { applyPlanToJSON } from 'slateboxjs/operations'
-import { isGraded, revealChanges } from '../../../../api/common/learn/component-taking.mjs'
+import { isGraded, isRound2, revealChanges } from '../../../../api/common/learn/component-taking.mjs'
 import { answerOfChange, claimNotes, componentGate, eraPalette, gatesOf, stopComponent } from '../../../../api/common/learn/course-play.mjs'
 import { previewRootKey, previewSlate, previewSlateOf } from '../../../../api/common/learn/course-preview.mjs'
 import { BUILDER_WORDS } from '../../../../api/common/learn/course-builder-ui.mjs'
@@ -18,6 +18,7 @@ import CourseBar from '../CourseBar'
 import CheckBar from '../CheckBar'
 import useCourseBar from '../useCourseBar'
 import useComponentTaking from '../useComponentTaking'
+import { kitsFor } from '../courseKits'
 
 const NO_SAVE = () => {}
 
@@ -45,6 +46,7 @@ export default function CoursePreviewPlayer({ preview, onTry, onLeave }) {
   gatesRef.current = gates
   const specs = useRef(new Map())
   const boardsOf = useRef(new WeakMap())
+  const kits = useRef(null)
   const tryRef = useRef(onTry)
   tryRef.current = onTry
 
@@ -80,7 +82,12 @@ export default function CoursePreviewPlayer({ preview, onTry, onLeave }) {
       setGates((had) => ({ ...had, [id]: gate }))
       presenter.current?.setGate?.(id, gate)
     },
-    onRelease: (_release, changes) => { presenter.current?.fill?.(changes) },
+    onRelease: (release, changes) => {
+      presenter.current?.fill?.(changes)
+      // an axis board's truth is drawn through its release (a ranking, a tree, a flow hold it in their view)
+      const id = componentRef.current
+      if (release?.truth && specs.current.get(id)?.model?.kind === 'axis') { try { presenter.current?.board?.(id)?.setRelease?.({ truth: release.truth }) } catch { /* the plain board stays */ } }
+    },
   })
   const takingRef = useRef(taking)
   takingRef.current = taking
@@ -108,6 +115,8 @@ export default function CoursePreviewPlayer({ preview, onTry, onLeave }) {
       const slate = previewSlateOf(course, key)
       if (!slate) throw new Error(`The course has no slate ${key}.`)
       const { json, boards } = previewSlate(slate, { applyPlan: applyPlanToJSON, validate })
+      // the kits its boards draw with (a timeline's axis, a tree's nest), before any is attached
+      kits.current = await kitsFor(boards, kits.current)
       for (const b of boards) specs.current.set(b.id, b)
       boardsOf.current.set(json, boards)
       return json
@@ -130,6 +139,7 @@ export default function CoursePreviewPlayer({ preview, onTry, onLeave }) {
         learn: {
           boards: (json) => boardsOf.current.get(json) || [],
           attach: model.attachWorkshop,
+          kitFor: (kind) => (kits.current ? kits.current(kind) : null),
           onAnswer: (id, next, change) => onAnswer(id, next, change),
           onExplore: ({ view }) => barRef.current.explore(view),
           paletteOf: (step) => eraPalette(script, step),
@@ -170,7 +180,7 @@ export default function CoursePreviewPlayer({ preview, onTry, onLeave }) {
   const version = taking.check?.version
   useEffect(() => {
     const ctl = presenter.current
-    if (!ctl || !componentId || !taking.check || !spec?.model?.quiz) return
+    if (!ctl || !componentId || !taking.check || (!spec?.model?.quiz && !isRound2(spec?.model))) return
     try { ctl.board?.(componentId)?.update(taking.check.view(spec.model)) } catch { /* the plain board stays */ }
   }, [mounted, componentId, version])
 

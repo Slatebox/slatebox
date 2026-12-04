@@ -62,8 +62,9 @@ export default function CheckBar({ check, top = 12, palette = null, docked = fal
   const last = index >= count - 1
   // every question has an answer: Submit grades them (a check of several is never graded half answered)
   const ready = !several || (Array.isArray(left) ? left.length === 0 : answered >= count)
-  // Graded: the question's sentence. Open: the turn just made, else how to answer the question shown.
-  const hint = open && !done ? questionHint(board, qid, { count, last }) : ''
+  // Graded: the question's sentence. Open: the turn just made, else how to answer the question shown (a round 2 board:
+  // how its own drag answers, check.hint).
+  const hint = open && !done ? check.hint || questionHint(board, qid, { count, last }) : ''
   const sentence = questionSentence(attempt, qid) || note || hint || (open && answered === 0 ? 'Drag each answer chip into the column you choose, then Submit.' : '')
   const control = { size: 'small', disabled: busy || !attempt, sx: { minWidth: 0, px: 1, height: 28, textTransform: 'none' } }
   // the question controls: large, labeled in words, reached by Tab like any button

@@ -6,7 +6,7 @@ import { workshopNodeIds } from 'slateboxjs/workshops/model'
 import { CreativeStates } from '../../../api/client/creativeSlateStates'
 import { classOrderOf, delightContext, delightFor, delightKindOf, dropDelight, gradedDelight, gradedInteractionDelight, rankNeed, revealDelight } from '../../../api/common/delight.mjs'
 import { answeredCount, checkErrorWords, checkQuestions, checkStageView, createAnswerSync, nextQuestionIndex, placementsAfterMove, questionDone, questionsLeft, questionsLeftWords, takesCheck } from '../../../api/common/learn/check-taking.mjs'
-import { componentErrorWords, courseAttempt, courseTransport, revealChanges, wantsTally, withTally, writeRule } from '../../../api/common/learn/component-taking.mjs'
+import { answerShape, answersWhenWhole, applyResponse, componentErrorWords, courseAttempt, courseTransport, earlierOnBoard, isRound2, responseAnswered, responseOfBoard, revealChanges, round2Qid, wantsTally, withTally, withTruth, writeRule } from '../../../api/common/learn/component-taking.mjs'
 // The delight kit loads the first time something celebrates, never with the page.
 const kit = () => import('../../delight')
 
@@ -32,13 +32,23 @@ const names = workshopNodeIds.of()
 const SETTLE_MS = 220
 // A question done on a check of several turns to the next one by itself once its chip has settled and been seen.
 export const ADVANCE_MS = 700
+// What the strip says before a round 2 board is answered: how its own drag answers (component-taking.mjs answerShape).
+const ROUND2_HINT = Object.freeze({
+  values: 'Drag each marker onto the line where you think it goes.',
+  ranges: 'Drag your range onto the line, then drag its ends to the range you are sure of.',
+  order: 'Drag the cards into your order, first at the top.',
+  parents: 'Drag each card under the card it belongs to.',
+  slots: 'Drag each piece into its place in the flow.',
+})
 
 /**
  * `engine`: () => the canvas's engine (slate.v2), for the delight effects; `passMark`: the course step's pass mark (a
  * percentage), for the celebration; `onRelease(release, changes)`: the server released a reveal or explanations (the
- * presenter fills the reveal notes with `changes` for this learner alone); `onAnswered(result)`: every graded answer.
+ * presenter fills the reveal notes with `changes` for this learner alone, and hands a round 2 board its truth);
+ * `onAnswered(result, sent)`: every answer, with what was sent; `onEarlier(values)`: a paired spectrum's own earlier
+ * answer, by this board's chip ids (the presenter's board draws how far they moved).
  */
-export default function useComponentTaking({ source = null, shareId = null, enabled = true, learnStepKind = null, onSubmitted, onAnswered, onRelease, engine = null, passMark = null, host = false } = {}) {
+export default function useComponentTaking({ source = null, shareId = null, enabled = true, learnStepKind = null, onSubmitted, onAnswered, onRelease, onEarlier, engine = null, passMark = null, host = false } = {}) {
   const from = source || (shareId ? { kind: 'slate', shareId } : null)
   const course = from?.kind === 'course'
   const slateId = course ? null : from?.shareId ?? null
@@ -47,7 +57,9 @@ export default function useComponentTaking({ source = null, shareId = null, enab
   const board = course ? (from.board ?? null) : slateBoard
   const questions = checkQuestions(board)
   const write = writeRule(board)
-  const taking = course ? Boolean(enabled && board && (questions || write)) : Boolean(record && takesCheck({ board, canEdit: Boolean(record.canEdit), learnStepKind }))
+  // a round 2 board (a timeline, an estimate, a spectrum, a ranking, a tree, a flow) answers in its own shape
+  const round2 = course && isRound2(board)
+  const taking = course ? Boolean(enabled && board && (questions || write || round2)) : Boolean(record && takesCheck({ board, canEdit: Boolean(record.canEdit), learnStepKind }))
   // a quick recall asks a course board again: an answer of its own, never the course's (recall.mjs)
   const sourceKey = course ? `course:${from.itemId}:${from.componentId}${from.recall ? ':recall-' + from.recall : ''}` : `slate:${slateId}`
   const [attempt, setAttempt] = React.useState(null)
@@ -79,7 +91,7 @@ export default function useComponentTaking({ source = null, shareId = null, enab
   const passMarkRef = React.useRef(passMark)
   passMarkRef.current = passMark
   const handlers = React.useRef({})
-  handlers.current = { onSubmitted, onAnswered, onRelease }
+  handlers.current = { onSubmitted, onAnswered, onRelease, onEarlier }
   const refused = React.useCallback((error) => setSaid(course ? componentErrorWords(error) : checkErrorWords(error)), [course])
   // What a component's events play (api/common/delight.mjs): its kind's (a column board plays the knowledge check's,
   // a round 2 board its own: delightKindOf), and the board may carry its own celebrate map.
@@ -131,15 +143,17 @@ export default function useComponentTaking({ source = null, shareId = null, enab
   }, [host, moment])
 
   // A course answer came back: what it released, its counts, its celebration.
-  const answered = React.useCallback((result, placements = null) => {
+  const answered = React.useCallback((result, sent = null) => {
     if (result?.release) {
       setRelease(result.release)
       handlers.current.onRelease?.(result.release, revealChanges(result.release))
     }
-    // a paired spectrum: the arrow from this learner's own earlier answer draws with a pulse
-    const earlier = result?.earlier ?? fromRef.current?.earlier ?? null
+    // a paired spectrum: the learner's own earlier answer (the server's `paired`, theirs alone) goes to the board, and
+    // the arrow from it draws with a pulse
+    const earlier = earlierOnBoard(boardRef.current, result?.paired ?? fromRef.current?.saved?.paired ?? null)
+    if (earlier) handlers.current.onEarlier?.(earlier)
     if (delightKindOf(boardRef.current) === 'spectrum' && earlier) moment(revealDelight('spectrum', { earlier }).beats, SETTLE_MS)
-    handlers.current.onAnswered?.(result, placements)
+    handlers.current.onAnswered?.(result, sent)
     readTally(true)
   }, [readTally, moment])
 
@@ -152,7 +166,7 @@ export default function useComponentTaking({ source = null, shareId = null, enab
         componentId: from.componentId, stopId: from.stopId, board: () => boardRef.current,
         // learn.respond, or the source's own (a quick recall: courses.recallAnswer)
         respond: (input) => (fromRef.current.respond ? fromRef.current.respond(input) : once('learn.respond', { itemId: fromRef.current.itemId, ...input })),
-        onAnswered: (result, placements) => answered(result, placements),
+        onAnswered: (result, sent) => answered(result, sent),
       })
       : null
     syncRef.current = {
@@ -190,17 +204,24 @@ export default function useComponentTaking({ source = null, shareId = null, enab
     if (course) readTally(Boolean(from.saved))
   }, [taking, sourceKey])
 
-  const count = questions?.length ?? 0
+  const count = questions?.length ?? (round2 ? 1 : 0)
   const at = Math.min(index, Math.max(0, count - 1))
-  const qid = questions?.[at]?.qid ?? null
+  // a round 2 board's results come back under its answer rule's question (an axis board has no quiz of its own)
+  const qid = questions?.[at]?.qid ?? (round2 ? round2Qid(board) : null)
 
   // What the canvas draws for this learner: this question, their chips where they put them, ringed once graded, and
   // the class's counts on a tallied board.
   const view = React.useCallback((workshop) => {
     const now = attemptRef.current
+    // a round 2 board: drawn as the learner left it (their markers, their order, their tree), the truth once released
+    // (a ranking's, a tree's or a flow's; an axis board's goes through setRelease) and the class's aggregate
+    if (isRound2(workshop)) {
+      const drawn = now?.drawn ?? (now?.response ? applyResponse(workshop, now.response) : workshop)
+      return withTally(withTruth(drawn, release), tally)
+    }
     const staged = checkStageView(workshop, { placements: now?.placements ?? [], perQuestion: now?.state === 'submitted' ? now.perQuestion : null, qid })
     return withTally(staged, tally)
-  }, [qid, tally])
+  }, [qid, tally, release])
 
   // A chip moved on the canvas: the learner's placements for this question as the canvas now has them. They are
   // theirs at once (drawn where they let go) and go to their answer in turn. False puts the chip back (a graded
@@ -210,9 +231,24 @@ export default function useComponentTaking({ source = null, shareId = null, enab
     const whole = boardRef.current
     if (!now || now.state !== 'open' || !whole || !qid) {
       if (now?.state === 'submitted') setSaid(course ? 'You answered this one. Choose Try again to answer again.' : 'This attempt is submitted. Choose Try again to answer again.')
+      // the chip goes back where the answer has it: the board is drawn again from the learner's answer
+      setVersion((n) => n + 1)
       return false
     }
     setSaid('')
+    if (isRound2(whole)) {
+      // a round 2 board: its own answer, read off the board as the learner drew it, goes with the placements (a flow's
+      // slots, a ranking's column); it is sent once whole (component-taking.mjs responseComplete)
+      const placed = questions ? placementsAfterMove(whole, now.placements, drawn, qid) : []
+      const response = responseOfBoard(drawn, placed)
+      const moved = sync.move(placed, { response, drawn })
+      const cardId = change?.cardId ?? null
+      if (moved && cardId) {
+        const was = now.response?.t === 'order' ? now.response.order.join('|') : ''
+        moment(dropDelight(delightKindOf(whole), { cardId, orderChanged: response?.t === 'order' && response.order.join('|') !== was }), SETTLE_MS)
+      }
+      return moved
+    }
     const next = placementsAfterMove(whole, now.placements, drawn, qid)
     const moved = sync.move(next)
     // the question is done (and it was not before this move): the next one follows by itself, said in the strip
@@ -304,7 +340,7 @@ export default function useComponentTaking({ source = null, shareId = null, enab
       await sync.idle()
       const now = attemptRef.current
       if (!now || now.state !== 'open') return
-      const graded = course ? await transport.submit(now.placements) : await once('learn.submit', { shareId: slateId, attemptId: now.attemptId })
+      const graded = course ? await transport.submit(now.placements, { ...(now.response && { response: now.response }), ...(now.drawn && { drawn: now.drawn }) }) : await once('learn.submit', { shareId: slateId, attemptId: now.attemptId })
       lastState.current = graded?.state ?? null
       sync.reset(graded)
       setSaid('')
@@ -338,18 +374,21 @@ export default function useComponentTaking({ source = null, shareId = null, enab
   return {
     taking,
     // for useWorkshopOnCanvas: the learner's view, their moves and words; `version` redraws the board when any changes
-    check: taking ? { view, onMove, ...(write && { onWrite, written: words }), version: `${version}:${qid}:${tally?.total ?? ''}` } : null,
+    check: taking ? { view, onMove, ...(write && { onWrite, written: words }), version: `${version}:${qid}:${tally?.total ?? ''}:${release?.truth ? 't' : ''}` } : null,
     attempt,
     // the whole board, for answering by keyboard (CheckKeys.jsx)
     board,
     index: at,
     count,
     qid,
-    answered: board ? answeredCount(board, attempt?.placements) : 0,
-    // the questions still without an answer (numbers from 1), and whether the one shown is done
-    left: board ? questionsLeft(board, attempt?.placements) : [],
-    done: Boolean(board && qid && questionDone(board, attempt?.placements, qid)),
+    answered: board ? (round2 ? responseAnswered(board, attempt?.response) : answeredCount(board, attempt?.placements)) : 0,
+    // the questions still without an answer (numbers from 1), and whether the one shown is done (a round 2 board is
+    // answered whole: none of these)
+    left: board && !round2 ? questionsLeft(board, attempt?.placements) : [],
+    done: Boolean(board && !round2 && qid && questionDone(board, attempt?.placements, qid)),
     note,
+    // what the strip says before a round 2 board is answered (how its drag answers)
+    hint: round2 ? [ROUND2_HINT[answerShape(board)], answersWhenWhole(board) ? '' : 'Then Submit.'].filter(Boolean).join(' ') || null : null,
     busy,
     said,
     submit,
