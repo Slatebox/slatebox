@@ -600,8 +600,8 @@ const CONSTANTS = {
       event: 'architecturePublic.event',
     },
     comments: {
-      toggleResolve: 'messages.toggleResolve',
-      remove: 'messages.remove',
+      // A deleted comment note takes its comments with it (resolve and remove are registry actions).
+      removeForDeletedNote: 'comments.removeForDeletedNote',
     },
     messages: {
       recreateMessagesForComment: 'messages.recreateMessagesForComment',
