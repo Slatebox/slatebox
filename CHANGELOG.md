@@ -20,7 +20,29 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+## [2.4.0] - 2026-12-04
+
+### Highlights
+
 - **Agents load Slatebox in a fraction of the context.** The MCP endpoint (`/mcp`) now lists `exec`, `describe` and about ten core tools by default, about 7,000 tokens instead of about 103,000 for every tool. Agents can still do everything: `exec` reaches every method, `describe` lists them, and every tool still answers by name. `/mcp?tools=all` lists every tool for a connection; a self-hosted server picks its default with `SLATEBOX_MCP_TYPED_TOOLS=core|all|off`. The server card says which list it serves. The directory endpoint `/mcp/apps` is unchanged.
+
+### Added
+
+- **learn:** the AI 2010-2026 course ships on production; Security awareness stays held ([a7d3444f](https://github.com/Slatebox/slatebox/commit/a7d3444fcdee5afb11aed929580382579c0971f7))
+- **learn:** Security awareness ships too: it passed a full walk to a claimed badge on TEST ([12f1e481](https://github.com/Slatebox/slatebox/commit/12f1e481fed7e10f2c0377d082fec411f45860f3))
+- **live:** "Turn a call into a slate" on the start page opens Listen to a call ([23ba90b1](https://github.com/Slatebox/slatebox/commit/23ba90b12c213e2f570b7ab6962877bf01dcb9f0))
+- **mcp:** exec-first tool list, core typed tools by default ([0ea6d70f](https://github.com/Slatebox/slatebox/commit/0ea6d70fc6154b0c20fb7c128c90c8be41f1447e))
+
+### Fixed
+
+- **learn:** course polish review: boards centered on their plates, a full-width check band, no stray focus ring ([8b33e1f8](https://github.com/Slatebox/slatebox/commit/8b33e1f83e0a0db7e14e19b9ee064f4a5b4e84fa))
+- **learn:** a walked course earns its badge: lesson time adds up on the server, the player keeps the stop open ([1ff9fe23](https://github.com/Slatebox/slatebox/commit/1ff9fe233db1016b769bf4cc04c3a1360710df3b))
+- **course-player:** no stale Back pill after reload; each stop frames only itself ([ddce29f1](https://github.com/Slatebox/slatebox/commit/ddce29f16f602435c954592dd9be9a270036555d))
+- **course-player:** a saved reflection says so ("Your answer, saved") ([b1eda0a6](https://github.com/Slatebox/slatebox/commit/b1eda0a6aa6fa7465409af6ca9a89d4b2e067f18))
+- **course-player:** the learn matte hides neighbor stops instead of dimming them ([e7a43720](https://github.com/Slatebox/slatebox/commit/e7a437209e72ebc8612c1af3fc307fbe07fef5d9))
+- **canva:** Save to Canva carries the slate's lines ([240d0def](https://github.com/Slatebox/slatebox/commit/240d0def7e5fb8c459457deade81b769e66b8cdf))
+- **courses:** web search on Meta Muse (course research on Ember finds real sources) ([ef21fe15](https://github.com/Slatebox/slatebox/commit/ef21fe1514e2baa0b474ce57fe40b6bdcef0e3c8))
+- **mcp:** the registry refuses a tool with a view (ui) that is not core ([998bdb9f](https://github.com/Slatebox/slatebox/commit/998bdb9f12b3b6abbf0782046e958a2e9d832c35))
 
 ## [2.3.0] - 2026-12-04
 
@@ -2307,7 +2329,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.3.0...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.4.0...HEAD
+[2.4.0]: https://github.com/Slatebox/slatebox/compare/v2.3.0...v2.4.0
 [2.3.0]: https://github.com/Slatebox/slatebox/compare/v2.2.1...v2.3.0
 [2.2.1]: https://github.com/Slatebox/slatebox/compare/v2.2.0...v2.2.1
 [2.2.0]: https://github.com/Slatebox/slatebox/compare/v2.1.4...v2.2.0
