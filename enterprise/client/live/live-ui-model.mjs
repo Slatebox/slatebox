@@ -4,6 +4,8 @@
 // Listen to a call, Tell the room and the Listening bar, as pure rules (the components are the
 // wiring; scripts/live-ui-model.test.mjs runs these):
 //   listenButtonState   what the canvas shows an editor: nothing, the button, or the gate notice
+//   startTileState      the start page's "Turn a call into a slate": shown only where the slate it opens can listen or offer the try
+//   nextSlateAskAction  what that new slate does with the start page's ask: open the dialog, open the notice, or nothing
 //   dialogState         the dialog's sources and whether Start may be pressed (never before Tell the room)
 //   liveReducer         a listening session as the page knows it, from the listen socket's messages
 //   barState            the Listening bar's line and which controls work now
@@ -12,7 +14,7 @@
 // Words are enterprise/common/live/words.mjs; nothing here names a price, and minutes show only on
 // Slatebox Cloud (gate-model.mjs minutesLine).
 import { LIVE_PATH } from '../../common/live/protocol.mjs'
-import { CLOSING_WORDS, NOTICE_WORDS, SETTINGS_WORDS, UI_WORDS, ZOOM_WORDS, liveWords, roomNotice } from '../../common/live/words.mjs'
+import { CLOSING_WORDS, NOTICE_WORDS, SETTINGS_WORDS, START_TILE_WORDS, UI_WORDS, ZOOM_WORDS, liveMessage, liveWords, roomNotice } from '../../common/live/words.mjs'
 import { NOTICE_PATH } from '../../live/notice-page.mjs'
 import { liveGate, minutesLine } from './gate-model.mjs'
 
@@ -41,6 +43,35 @@ export function listenButtonState({ status, cloud = false, canEdit = false, serv
   if (code === 'needs-account' && !(cloud && Number.isInteger(status.tryMinutes) && status.tryMinutes > 0)) return { kind: 'hidden' }
   const gate = liveGate({ status, cloud, ...(status.gate || {}), billingHere, serverAdmin })
   return gate ? { kind: 'gate', gate } : { kind: 'hidden' }
+}
+
+/**
+ * The start page's "Turn a call into a slate" (growth tick 37). It opens a new slate with Listen to a call opened on it,
+ * so it shows only where that slate offers something that works: listening now (with the minutes left on Cloud), or the
+ * free try that signing up or confirming the address opens. Never the paid notice on the start page (calm), never on a
+ * small screen (Listen to a call is desktop only), never where an administrator turned listening off.
+ *   status    live.status with no slate (null while it loads, or before an account exists)
+ *   signedIn  an account exists in this page (a guest counts); a first visit has none until it picks something
+ *   wide      a medium screen or larger
+ * → { show: false } | { show: true, title, lines: [string] }
+ */
+export function startTileState({ status = null, cloud = false, signedIn = false, wide = false } = {}) {
+  if (!wide) return { show: false }
+  const tile = (extra) => ({ show: true, title: START_TILE_WORDS.title, lines: [START_TILE_WORDS.line, extra].filter(Boolean) })
+  // a first visit on Slatebox Cloud: the guest is made on the click, and the slate then offers the try that signing up opens
+  if (!signedIn) return cloud ? tile(START_TILE_WORDS.signUpLine) : { show: false }
+  if (!status) return { show: false }
+  if (status.available) return tile(minutesLine(status, { cloud }))
+  const offer = cloud && Number.isInteger(status.tryMinutes) && status.tryMinutes > 0
+  if (offer && (status.code === 'needs-account' || status.code === 'needs-confirmed-email')) return tile(liveMessage(status.code, { cloud, tryMinutes: status.tryMinutes }))
+  return { show: false }
+}
+
+/** The start page's ask, on the slate it opened, once listenButtonState is known: 'dialog' | 'gate' | 'none'. */
+export function nextSlateAskAction(view) {
+  if (view?.kind === 'button') return 'dialog'
+  if (view?.kind === 'gate') return 'gate'
+  return 'none'
 }
 
 // ---------- the dialog ----------

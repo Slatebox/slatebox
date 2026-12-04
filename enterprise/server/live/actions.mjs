@@ -137,7 +137,7 @@ export function liveActions(service) {
         slateId: ID, shareId: ID, source: { type: 'string', enum: [...BROWSER_SOURCES] },
         toldAt: { type: 'string', minLength: 10, maxLength: 40, description: 'When you told the room the agent is listening (Tell the room), as an ISO time: within the last two hours.' },
         meetingLink: { type: 'string', maxLength: 500, description: 'The call\'s address, when you have it (a team may not allow listening to some kinds of call).' },
-        entry: { type: 'string', enum: [...LIVE_START_ENTRIES], description: 'Where in the app Start was pressed (dock: the slate\'s Listen to a call; huddle; zoom-invite: the + menu\'s Invite Slatebox to a Zoom meeting), for Slatebox Cloud\'s first-party growth count. Optional.' },
+        entry: { type: 'string', enum: [...LIVE_START_ENTRIES], description: 'Where in the app Start was pressed (dock: the slate\'s Listen to a call; huddle; zoom-invite: the + menu\'s Invite Slatebox to a Zoom meeting; new-tile: the start page\'s Turn a call into a slate), for Slatebox Cloud\'s first-party growth count. Optional.' },
       }, ['source', 'toldAt']),
       output: open({ ticket: { type: 'string' }, expiresAt: { type: 'string' }, path: { type: 'string' }, v: { type: 'integer' }, source: { type: 'string' }, slateId: { type: 'string' }, toldAt: { type: 'string' } }),
       audit: { inside: 'the session records live.session.started at hello (enterprise/server/live/session.mjs), not when a ticket is handed out' },

@@ -40,3 +40,22 @@ export function askToListen(options = {}) {
   listenAsker.ask(options)
   return true
 }
+
+// The start page's "Turn a call into a slate" (StartListenTile, growth tick 37) opens a new slate and asks its Listen to a
+// call to open there, once the slate knows what it may offer: the dialog for someone who may listen, the sign-up or
+// confirm notice that opens the free try for a guest. An ask is kept for one slate, and only briefly, so a later slate
+// never opens the dialog by surprise. entry: where it was asked from (growth LIVE_START_ENTRIES), for live.open.
+export const NEXT_SLATE_ASK_MS = 2 * 60_000
+let nextSlateAsk = null
+/** The start page: the next slate opened in this page asks to listen. */
+export function askOnNextSlate(entry, at = Date.now()) {
+  nextSlateAsk = { entry: typeof entry === 'string' ? entry : null, at }
+}
+/** Whether an ask is waiting (and not too old). */
+export const nextSlateAskWaiting = (at = Date.now()) => Boolean(nextSlateAsk && at - nextSlateAsk.at <= NEXT_SLATE_ASK_MS)
+/** The canvas, once it knows what it may offer: the waiting ask, used up (null when none, or too old). */
+export function takeNextSlateAsk(at = Date.now()) {
+  const ask = nextSlateAsk
+  nextSlateAsk = null
+  return ask && at - ask.at <= NEXT_SLATE_ASK_MS ? { entry: ask.entry } : null
+}

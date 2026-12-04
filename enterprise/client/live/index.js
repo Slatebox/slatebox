@@ -2,7 +2,7 @@
 // Not MIT: see enterprise/README.md.
 //
 // The browser half of Slatebox Live (the agent that builds a slate from a call). The MIT app leaves
-// six slots for it; each is filled once its piece is in this build, so a slot with nothing here
+// seven slots for it; each is filled once its piece is in this build, so a slot with nothing here
 // renders nothing (no control that does nothing):
 //   canvas.live      Listen to a call, Tell the room and the Listening bar, on a slate
 //   huddle.live      the same from a Slatebox huddle (its own call audio)
@@ -12,6 +12,7 @@
 //   admin.live       the install's switches and the Cloud-wide daily budget
 //   page.zoomPanel   the side panel inside a Zoom meeting (/zoom/panel): sign in, pick the slate,
 //                    then the slate itself with the Zoom bar (canvas.live inside the panel)
+//   start.live       the start page's "Turn a call into a slate": a new slate with Listen to a call opened on it
 // context: { edition, via, features, agentInvite } (enterprise/client/index.jsx).
 
 import ListenButton from './ListenButton'
@@ -20,9 +21,10 @@ import LiveTeamSettings from './LiveTeamSettings'
 import LiveProfile from './LiveProfile'
 import LiveAdmin from './LiveAdmin'
 import ZoomPanel from './ZoomPanel'
+import StartListenTile from './StartListenTile'
 import { setLiveContext } from './live-context.js'
 
-export const LIVE_SLOTS = Object.freeze(['canvas.live', 'huddle.live', 'team.live', 'profile.live', 'admin.live', 'page.zoomPanel'])
+export const LIVE_SLOTS = Object.freeze(['canvas.live', 'huddle.live', 'team.live', 'profile.live', 'admin.live', 'page.zoomPanel', 'start.live'])
 
 // slot → component, as each piece lands (Live's later packages add their line here)
 export const LIVE_COMPONENTS = Object.freeze({
@@ -32,6 +34,7 @@ export const LIVE_COMPONENTS = Object.freeze({
   'profile.live': LiveProfile,
   'admin.live': LiveAdmin,
   'page.zoomPanel': ZoomPanel,
+  'start.live': StartListenTile,
 })
 // the + menu's "Turn a past Zoom meeting into a slate" (addmenu.import is shared with Google's import:
 // enterprise/client/index.jsx fills it with both)

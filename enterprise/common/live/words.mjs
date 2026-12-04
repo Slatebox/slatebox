@@ -246,6 +246,16 @@ export function closingMessage(reason, { cloud = false, code = null, plan = null
 
 // Listen to a call, Tell the room and the Listening bar, as the browser says them (both editions:
 // nothing here names a plan or a price; minutes left are gate-model.mjs minutesLine, Cloud only).
+// The start page's tile (growth tick 37): a new slate for a call coming up, with Listen to a call opened on it. No price
+// and no claim about starting from inside Zoom: the free try's own sentence, or the minutes left, follows the line.
+export const START_TILE_WORDS = Object.freeze({
+  title: 'Turn a call into a slate',
+  line: 'Have a call coming up? Open a slate, and the Slatebox agent listens and builds it as people talk.',
+  // a visitor with no account yet (Slatebox Cloud): what signing up opens, without a number the page cannot read yet
+  signUpLine: 'Sign up to try it free, with no card.',
+  opening: 'Opening a slate for your call…',
+})
+
 export const UI_WORDS = Object.freeze({
   dialogTitle: 'Listen to a call',
   sourceLabel: 'Where is the call?',
