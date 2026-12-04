@@ -20,6 +20,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+- **Agents load Slatebox in a fraction of the context.** The MCP endpoint (`/mcp`) now lists `exec`, `describe` and about ten core tools by default, about 7,000 tokens instead of about 103,000 for every tool. Agents can still do everything: `exec` reaches every method, `describe` lists them, and every tool still answers by name. `/mcp?tools=all` lists every tool for a connection; a self-hosted server picks its default with `SLATEBOX_MCP_TYPED_TOOLS=core|all|off`. The server card says which list it serves. The directory endpoint `/mcp/apps` is unchanged.
+
 ## [2.3.0] - 2026-12-04
 
 ### Highlights

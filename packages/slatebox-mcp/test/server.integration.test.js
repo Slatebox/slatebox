@@ -59,7 +59,8 @@ test("tools/list starts with exec and describe, byte-equal to the generated defi
   assert.deepEqual(exec.annotations, { title: exec.title, readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true });
   assert.ok(exec.description.length <= 3500, String(exec.description.length));
   assert.equal(tools[1].annotations.readOnlyHint, true);
-  assert.equal(client.getInstructions(), file.instructions);
+  // Restated (exec-first, 2026-12-04): the default lists the core tools, with the instructions that go with them.
+  assert.equal(client.getInstructions(), file.instructionsCore);
 });
 
 test("exec runs the script and returns the result as structured content with a summary line", async (t) => {

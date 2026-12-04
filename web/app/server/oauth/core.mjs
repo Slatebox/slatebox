@@ -123,7 +123,10 @@ export function allowedRedirect(value) {
   return /^[a-z][a-z0-9+.-]*:$/.test(url.protocol) && !REFUSED_SCHEMES.has(url.protocol)
 }
 
-const sameResource = (a, b) => `${a}`.replace(/\/+$/, '') === `${b}`.replace(/\/+$/, '')
+// /mcp?tools=all (server/mcp/endpoint.mjs) picks which tools /mcp lists, not another resource: a client that names
+// the address it was given, with that option, asks for /mcp. Only that option, only alone, is set aside.
+const withoutListing = (value) => `${value}`.replace(/\?tools=(?:core|all|off)$/i, '')
+const sameResource = (a, b) => withoutListing(a).replace(/\/+$/, '') === withoutListing(b).replace(/\/+$/, '')
 
 // An error the consent page shows (code, message).
 const consentError = (code, message) => Object.assign(new Error(message), { code })

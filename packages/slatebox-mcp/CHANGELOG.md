@@ -13,6 +13,8 @@ release's highlights.
 
 ## [Unreleased]
 
+- **Exec-first tool list.** The server now lists `exec`, `describe` and about ten core typed tools by default (`list_slates`, `get_slate`, `create_slate`, `edit_slate`, `show_slate`, `import_mermaid`, `create_presentation`, `list_components`, `search_icons`, `start_course_build`) instead of every typed tool: about 7,000 tokens instead of about 103,000. Every typed tool still answers by name, `exec` reaches every method and `describe` lists them. `--typed-tools` (and `SLATEBOX_MCP_TYPED_TOOLS`) takes `core`, `all` or `off`; `on` still means `all`. With `--http`, `/mcp?tools=all` lists every typed tool for that connection. The instructions and the `exec` description name every area in plain words.
+
 ## [0.17.2] - 2026-12-04
 
 No user-facing changes are recorded in Conventional Commits for this release.

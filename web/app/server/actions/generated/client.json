@@ -4302,7 +4302,8 @@
           "destructiveHint": false,
           "idempotentHint": true,
           "openWorldHint": false
-        }
+        },
+        "core": true
       }
     },
     {
@@ -5105,7 +5106,8 @@
           "destructiveHint": false,
           "idempotentHint": false,
           "openWorldHint": true
-        }
+        },
+        "core": true
       }
     },
     {
@@ -15345,7 +15347,8 @@
           "destructiveHint": false,
           "idempotentHint": false,
           "openWorldHint": true
-        }
+        },
+        "core": true
       }
     },
     {
@@ -20712,7 +20715,8 @@
           "destructiveHint": false,
           "idempotentHint": true,
           "openWorldHint": true
-        }
+        },
+        "core": true
       }
     },
     {
@@ -20916,7 +20920,8 @@
           "destructiveHint": true,
           "idempotentHint": false,
           "openWorldHint": false
-        }
+        },
+        "core": true
       }
     },
     {
@@ -21172,7 +21177,8 @@
           "destructiveHint": false,
           "idempotentHint": false,
           "openWorldHint": false
-        }
+        },
+        "core": true
       }
     },
     {
@@ -21458,7 +21464,8 @@
           "destructiveHint": false,
           "idempotentHint": true,
           "openWorldHint": false
-        }
+        },
+        "core": true
       }
     },
     {
@@ -21777,7 +21784,8 @@
           "destructiveHint": true,
           "idempotentHint": false,
           "openWorldHint": false
-        }
+        },
+        "core": true
       }
     },
     {
@@ -21941,7 +21949,8 @@
           "destructiveHint": false,
           "idempotentHint": true,
           "openWorldHint": false
-        }
+        },
+        "core": true
       }
     },
     {
@@ -22368,7 +22377,8 @@
           "idempotentHint": true,
           "openWorldHint": false
         },
-        "ui": "ui://slatebox/slate-viewer.html"
+        "ui": "ui://slatebox/slate-viewer.html",
+        "core": true
       }
     },
     {

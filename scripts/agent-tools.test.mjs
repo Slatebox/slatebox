@@ -14,7 +14,7 @@ import { buildClientManifest, listedTools, renderExecTool } from "../web/app/ser
 import {
   CLIENT_DOCS_URL, INSTALLER_PUBLISHED, INSTALL_PROMPT, PROMOTIONAL_WORDS, PROMPTS, RESOURCES, RESOURCE_TEMPLATES, TYPED_INPUT_BUDGET,
   clientGuide, matchSlateResource, promotionalWords, promptMessages, resourceExecArgs, typedExecArgs,
-  typedToolFor, typedToolResult, typedToolsEnabled,
+  DEFAULT_TYPED_TOOLS, MCP_AREAS, typedToolFor, typedToolResult, typedToolsMode,
 } from "../web/app/server/actions/agent-surface.mjs";
 
 const registry = createAppRegistry();
@@ -57,14 +57,14 @@ test("one typed tool per client method, generated from the contract", () => {
 });
 
 test("tool names are unique, snake_case and at most 64 characters", () => {
-  const names = listedTools(tools).map((tool) => tool.name);
+  const names = listedTools(tools, { typed: "all" }).map((tool) => tool.name);
   assert.equal(new Set(names).size, names.length);
   for (const name of names) assert.match(name, /^[a-z][a-z0-9_]{0,63}$/);
   assert.deepEqual(names.slice(0, 2), ["exec", "describe"]);
 });
 
 test("every tool carries a title and all four annotations as booleans, true to its action", () => {
-  for (const tool of listedTools(tools)) {
+  for (const tool of listedTools(tools, { typed: "all" })) {
     assert.ok(typeof tool.title === "string" && tool.title.length > 0, tool.name);
     for (const hint of ANNOTATIONS) assert.equal(typeof tool.annotations[hint], "boolean", `${tool.name}.${hint}`);
     if (tool.annotations.readOnlyHint) assert.equal(tool.annotations.destructiveHint, false, tool.name);
@@ -148,8 +148,9 @@ test("tool text, instructions, prompts and resources carry no promotional words"
   assert.deepEqual(promotionalWords("freeform betters"), []);
   const texts = [
     ["instructions", tools.instructions],
+    ["instructionsCore", tools.instructionsCore],
     ["instructionsExecOnly", tools.instructionsExecOnly],
-    ...listedTools(tools).flatMap((tool) => [[`${tool.name}.title`, tool.title], [`${tool.name}.description`, tool.description],
+    ...listedTools(tools, { typed: "all" }).flatMap((tool) => [[`${tool.name}.title`, tool.title], [`${tool.name}.description`, tool.description],
       [`${tool.name}.inputSchema`, JSON.stringify(tool.inputSchema)]]),
     ...PROMPTS.flatMap((p) => [[`prompt ${p.name}`, JSON.stringify(p)]]),
     ...[...RESOURCES, ...RESOURCE_TEMPLATES].map((r) => [`resource ${r.name}`, JSON.stringify(r)]),
@@ -158,7 +159,7 @@ test("tool text, instructions, prompts and resources carry no promotional words"
 });
 
 test("the instructions state facts and name only tools that exist", () => {
-  const names = new Set(listedTools(tools).map((tool) => tool.name));
+  const names = new Set(listedTools(tools, { typed: "all" }).map((tool) => tool.name));
   const mentioned = (text) => [...text.matchAll(/\b([a-z]+_[a-z_]+)\b/g)].map((m) => m[1]).filter((w) => !["confirmation_required", "slate_changed"].includes(w));
   for (const name of mentioned(tools.instructions)) assert.ok(names.has(name), `instructions name ${name}`);
   for (const p of PROMPTS) for (const name of mentioned(p.template)) assert.ok(names.has(name), `${p.name} names ${name}`);
@@ -168,6 +169,15 @@ test("the instructions state facts and name only tools that exist", () => {
   assert.match(tools.instructions, /mind maps, flowcharts/);
   assert.ok(tools.instructions.includes(CLIENT_DOCS_URL));
   assert.doesNotMatch(tools.instructionsExecOnly, /create_slate|get_slate|edit_slate/);
+  // The core instructions name only the tools the core list shows (exec-first, 2026-12-04), every one of them.
+  const core = new Set(listedTools(tools, { typed: "core" }).map((tool) => tool.name));
+  assert.deepEqual(new Set(mentioned(tools.instructionsCore)), new Set([...core].filter((name) => name !== "exec" && name !== "describe")));
+  // Every area, in plain words, in the core and exec-only instructions and in exec's description.
+  for (const text of [tools.instructionsCore, tools.instructionsExecOnly, tools.exec.description]) assert.ok(text.includes(MCP_AREAS), text.slice(0, 80));
+  for (const area of ["presentations", "smart components", "courses", "classes", "rooms", "integrations"]) assert.ok(MCP_AREAS.includes(area), area);
+  assert.match(tools.instructionsCore, /\/mcp\?tools=all lists every tool/);
+  for (const text of [tools.instructions, tools.instructionsCore, tools.instructionsExecOnly]) assert.match(text, /slate_changed/);
+  for (const text of [tools.instructions, tools.instructionsCore, tools.instructionsExecOnly]) assert.ok(text.length <= 1000, String(text.length));
 });
 
 test("a typed tool call is an exec script of exactly one call, its arguments passed as JSON", () => {
@@ -211,16 +221,41 @@ test("a typed tool reply: the result as data, a hold says how to confirm, a fail
   assert.equal(failed.content[0].text, "edit_slate: insufficient_scope: No.");
 });
 
-test("the one option: typed tools are listed unless SLATEBOX_MCP_TYPED_TOOLS is off; exec always is", () => {
-  for (const value of [undefined, "", "on", "1", "true", true]) assert.equal(typedToolsEnabled(value), true, String(value));
-  for (const value of ["off", "OFF", "false", "0", "no", false]) assert.equal(typedToolsEnabled(value), false, String(value));
+// Restated (exec-first, owner 2026-12-04): the one option has three states, core (the default), all and off.
+test("the one option: SLATEBOX_MCP_TYPED_TOOLS is core (the default), all or off; exec and describe always are listed", () => {
+  assert.equal(DEFAULT_TYPED_TOOLS, "core");
+  for (const value of [undefined, null, "", "core", "CORE", " core "]) assert.equal(typedToolsMode(value), "core", String(value));
+  for (const value of ["all", "ALL", "on", "1", "true", "yes", true]) assert.equal(typedToolsMode(value), "all", String(value));
+  for (const value of ["off", "OFF", "false", "0", "no", false]) assert.equal(typedToolsMode(value), "off", String(value));
+  for (const value of ["some", "everything", "2"]) assert.equal(typedToolsMode(value), null, value);
+  assert.throws(() => listedTools(tools, { typed: "some" }), /core, all or off/);
   assert.deepEqual(listedTools(tools, { typed: false }).map((t) => t.name), ["exec", "describe"]);
-  assert.equal(listedTools(tools).length, 2 + manifest.methods.filter((method) => !ADMIN(method)).length);
+  assert.deepEqual(listedTools(tools, { typed: "off" }).map((t) => t.name), ["exec", "describe"]);
+  assert.equal(listedTools(tools, { typed: "all" }).length, 2 + manifest.methods.filter((method) => !ADMIN(method)).length);
+  assert.deepEqual(listedTools(tools, { typed: true }), listedTools(tools, { typed: "all" }));
+  // core: the tools whose action says core: true, about ten, every one of them also in the full list
+  const core = listedTools(tools).slice(2);
+  assert.deepEqual(listedTools(tools), listedTools(tools, { typed: "core" }));
+  assert.deepEqual(core.map((t) => t.name), tools.typed.filter((t) => t.core).map((t) => t.name));
+  assert.ok(core.length >= 8 && core.length <= 12, String(core.length));
+  assert.ok(tools.typed.every((t) => t.core === true || t.core === undefined));
+  // a tool with an in-chat view (MCP Apps) is core: a host that draws it finds it in the default list
+  for (const t of tools.typed.filter((t) => t.ui)) assert.equal(t.core, true, t.name);
+  // an action's tool says core: true or leaves it out; an admin tool is never core
+  const base = {
+    id: "demo.write", title: "Demo", description: "Demo.", toolset: "demo", kind: "write", scope: "slates:write", principals: ["person", "agent"],
+    mounts: { ddp: false, http: { method: "POST", path: "/demo" } },
+    input: { type: "object", properties: {}, additionalProperties: false }, output: { type: "object" }, handler: async () => ({}),
+  };
+  assert.doesNotThrow(() => defineAction({ ...base, tool: { name: "demo_write", description: "Demo.", core: true } }));
+  assert.throws(() => defineAction({ ...base, tool: { name: "demo_write", description: "Demo.", core: "yes" } }), /tool\.core is true/);
+  assert.throws(() => defineAction({ ...base, tool: { name: "demo_write", description: "Demo.", core: false } }), /tool\.core is true/);
+  assert.throws(() => defineAction({ ...base, toolset: "admin", tool: { name: "demo_write", description: "Demo.", core: true } }), /never core/);
   // What a host is sent is the MCP fields only. Restated (MCP Apps, 2026-11-30): a tool with a view
   // also carries the MCP Tool's _meta (ui.resourceUri), and only such a tool does.
-  for (const tool of listedTools(tools)) for (const key of Object.keys(tool))
+  for (const tool of listedTools(tools, { typed: "all" })) for (const key of Object.keys(tool))
     assert.ok(["name", "title", "description", "inputSchema", "outputSchema", "annotations", "_meta"].includes(key), `${tool.name}.${key}`);
-  assert.deepEqual(listedTools(tools).filter((tool) => tool._meta).map((tool) => [tool.name, tool._meta.ui.resourceUri]), [["show_slate", "ui://slatebox/slate-viewer.html"]]);
+  assert.deepEqual(listedTools(tools, { typed: "all" }).filter((tool) => tool._meta).map((tool) => [tool.name, tool._meta.ui.resourceUri]), [["show_slate", "ui://slatebox/slate-viewer.html"]]);
 });
 
 test("prompts: mind map, flowchart, project plan, presentation and brainstorm, filled from their arguments", () => {

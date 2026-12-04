@@ -11,6 +11,7 @@ import { checkBinding } from './exec-binding.mjs'
 import { describeInput, describeOutput, execOutput, execToolInput } from './exec-schemas.mjs'
 import { EXEC_LIMITS, publicLimits } from '../exec/limits.mjs'
 import {
+  DEFAULT_TYPED_TOOLS,
   DESCRIBE_DESCRIPTION,
   DESCRIBE_TITLE,
   EXEC_LEAD,
@@ -21,10 +22,12 @@ import {
   PROMPTS,
   RESOURCES,
   RESOURCE_TEMPLATES,
+  coreInstructions,
   servedPrompt,
   servedTemplate,
   servedTool,
   typedToolFor,
+  typedToolsMode,
 } from './agent-surface.mjs'
 import { APPS } from '../mcp/slate-view.mjs'
 
@@ -489,11 +492,13 @@ export const COMPACT_MAX = 24
 // methods (2026-11-27) are named in one line, and the room they took would otherwise have folded the decks.
 export const KEEP_WHOLE = Object.freeze(['slates', 'shapes', 'presentations'])
 const namespaceOf = (name) => name.slice(0, name.lastIndexOf('.'))
+// A folded namespace's line names its methods in braces; the head says once that their inputs are in describe (it said
+// so on each line until 2026-12-04, when the exec description's lead came to name every area in plain words).
 export const compactLine = (namespace, names) =>
-  `${namespace}.{${names.map((name) => name.slice(namespace.length + 1)).join(', ')}} (inputs in describe)`
+  `${namespace}.{${names.map((name) => name.slice(namespace.length + 1)).join(', ')}}`
 
 export function execDescription(manifest, budget = DESCRIPTION_BUDGET) {
-  const head = `${EXEC_LEAD} ${manifest.rules} Methods:`
+  const head = `${EXEC_LEAD} ${manifest.rules} Methods (in braces: inputs in describe):`
   const methods = manifest.methods.filter(inExecDescription)
   const compacted = new Set()
   const render = () => {
@@ -546,12 +551,16 @@ export function execDescription(manifest, budget = DESCRIPTION_BUDGET) {
 export { MCP_INSTRUCTIONS }
 
 // Every tool, prompt and resource an MCP server serves, the same bytes on the hosted /mcp and
-// in the local package. exec and describe are always served; typed lists one tool per client
-// method (each with the method it calls), served unless SLATEBOX_MCP_TYPED_TOOLS is off.
+// in the local package. exec and describe are always listed; typed holds one tool per client
+// method (each with the method it calls; the core ones say core: true). Which of them tools/list
+// names is SLATEBOX_MCP_TYPED_TOOLS (core by default, all, off: listedTools); every one answers tools/call.
+// instructions go with all, instructionsCore with core, instructionsExecOnly with off (instructionsFor).
 export function renderExecTool(manifest) {
+  const typed = manifest.methods.filter(listedForEveryone).map((method) => ({ ...method.tool, method: method.name, kind: method.kind }))
   return {
     server: { ...MCP_SERVER_INFO },
     instructions: MCP_INSTRUCTIONS,
+    instructionsCore: coreInstructions(typed.filter((tool) => tool.core).map((tool) => tool.name)),
     instructionsExecOnly: MCP_INSTRUCTIONS_EXEC_ONLY,
     exec: {
       name: 'exec',
@@ -571,7 +580,7 @@ export function renderExecTool(manifest) {
       outputSchema: describeOutput,
       annotations: { title: DESCRIBE_TITLE, readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
-    typed: manifest.methods.filter(listedForEveryone).map((method) => ({ ...method.tool, method: method.name, kind: method.kind })),
+    typed,
     prompts: PROMPTS,
     resources: RESOURCES,
     resourceTemplates: RESOURCE_TEMPLATES,
@@ -590,12 +599,19 @@ export function listedManifest(manifest, turnedOn) {
 }
 
 // What tools/list, prompts/list and resources/templates/list answer, from renderExecTool's output.
-export function listedTools(tools, { typed = true } = {}) {
-  return [
-    tools.exec,
-    tools.describe,
-    ...(typed ? tools.typed.map(servedTool) : []),
-  ]
+// typed is the state (core, all or off; true and false say all and off), core by default.
+export function listedTools(tools, { typed = DEFAULT_TYPED_TOOLS } = {}) {
+  const mode = typedToolsMode(typed)
+  if (!mode) throw new Error(`Typed tools are core, all or off, not ${String(typed).slice(0, 20)}`)
+  const shown = mode === 'all' ? tools.typed : mode === 'core' ? tools.typed.filter((tool) => tool.core) : []
+  return [tools.exec, tools.describe, ...shown.map(servedTool)]
+}
+// The instructions that go with a state: they name what that list shows and send the rest to exec and describe.
+export function instructionsFor(tools, typed = DEFAULT_TYPED_TOOLS) {
+  const mode = typedToolsMode(typed)
+  if (mode === 'all') return tools.instructions
+  if (mode === 'off') return tools.instructionsExecOnly
+  return tools.instructionsCore ?? tools.instructions
 }
 export const listedPrompts = (tools) => tools.prompts.map(servedPrompt)
 export const listedTemplates = (tools) => tools.resourceTemplates.map(servedTemplate)

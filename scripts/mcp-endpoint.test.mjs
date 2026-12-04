@@ -48,12 +48,16 @@ async function setup(t, options = {}) {
   return { world, url, token, connect };
 }
 
-test("tools/list is exec and describe, byte-equal to the generated file, then one typed tool per method", async (t) => {
+// Restated (exec-first, owner 2026-12-04): tools/list names exec, describe and the core tools by default (an action's
+// tool says core: true); every typed tool is listed with ?tools=all (next test), and answers tools/call either way.
+test("tools/list is exec and describe, byte-equal to the generated file, then the core typed tools", async (t) => {
   const { world, connect } = await setup(t);
   const client = await connect();
   const generated = JSON.parse(await readFile(new URL("../web/app/server/actions/generated/exec-tool.json", import.meta.url), "utf8"));
-  assert.equal(client.getInstructions(), generated.instructions);
+  assert.equal(client.getInstructions(), generated.instructionsCore);
   assert.match(client.getInstructions(), /mind maps, flowcharts/);
+  // The instructions name every area in plain words and send the rest to exec and describe.
+  assert.match(client.getInstructions(), /Everything else \(presentations, smart components, .*courses, classes, rooms, .*integrations\) works through exec: describe gives the methods/);
   // initialize names the server with the generated words: title, description and website.
   const info = client.getServerVersion();
   assert.equal(info.name, "slatebox");
@@ -62,13 +66,99 @@ test("tools/list is exec and describe, byte-equal to the generated file, then on
   const listed = await client.listTools();
   assert.deepEqual(listed.tools.map((tool) => tool.name).slice(0, 2), ["exec", "describe"]);
   assert.equal(JSON.stringify(listed.tools.slice(0, 2)), JSON.stringify([generated.exec, generated.describe]));
-  // Restated (AI control S2): one typed tool per method but the admin toolset's (spec 4: hidden
-  // from everyone's tool list; an administrator reaches them through exec).
-  assert.deepEqual(listed.tools.slice(2).map((tool) => tool.name), world.exec.manifest.methods.filter((m) => m.toolset !== "admin").map((m) => m.tool.name));
-  assert.ok(world.exec.manifest.methods.some((m) => m.toolset === "admin"));
+  const core = world.exec.manifest.methods.filter((m) => m.tool.core).map((m) => m.tool.name);
+  assert.ok(core.length >= 1);
+  assert.deepEqual(listed.tools.slice(2).map((tool) => tool.name), core);
+  for (const name of core) assert.match(client.getInstructions(), new RegExp(`\\b${name}\\b`), name);
   assert.equal(JSON.stringify(listed.tools), JSON.stringify(listedTools(renderExecTool(world.exec.manifest))));
+  assert.equal(JSON.stringify(listed.tools), JSON.stringify(listedTools(renderExecTool(world.exec.manifest), { typed: "core" })));
   for (const tool of listed.tools) for (const hint of ["readOnlyHint", "destructiveHint", "idempotentHint", "openWorldHint"])
     assert.equal(typeof tool.annotations[hint], "boolean", `${tool.name}.${hint}`);
+});
+
+test("/mcp?tools=all lists every typed tool; ?tools=off exec and describe; an unknown value is refused", async (t) => {
+  const { world, url, token } = await setup(t);
+  const generated = JSON.parse(await readFile(new URL("../web/app/server/actions/generated/exec-tool.json", import.meta.url), "utf8"));
+  const at = async (query) => {
+    const client = new Client({ name: "test", version: "1.0" });
+    await client.connect(new StreamableHTTPClientTransport(new URL(url + query), { requestInit: { headers: { Authorization: `Bearer ${token}` } } }));
+    t.after(() => client.close());
+    return client;
+  };
+  const all = await at("?tools=all");
+  const listed = (await all.listTools()).tools;
+  assert.equal(all.getInstructions(), generated.instructions);
+  // Restated (AI control S2): one typed tool per method but the admin toolset's (spec 4: hidden
+  // from everyone's tool list; an administrator reaches them through exec).
+  assert.deepEqual(listed.slice(2).map((tool) => tool.name), world.exec.manifest.methods.filter((m) => m.toolset !== "admin").map((m) => m.tool.name));
+  assert.ok(world.exec.manifest.methods.some((m) => m.toolset === "admin"));
+  assert.equal(JSON.stringify(listed), JSON.stringify(listedTools(renderExecTool(world.exec.manifest), { typed: "all" })));
+  const off = await at("?tools=off");
+  assert.deepEqual((await off.listTools()).tools.map((tool) => tool.name), ["exec", "describe"]);
+  assert.equal(off.getInstructions(), generated.instructionsExecOnly);
+  const core = await at("?tools=core");
+  assert.deepEqual((await core.listTools()).tools.map((tool) => tool.name), ["exec", "describe", ...world.exec.manifest.methods.filter((m) => m.tool.core).map((m) => m.tool.name)]);
+  const wrong = await fetch(url + "?tools=everything", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json", Accept: "application/json, text/event-stream" },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list", params: {} }),
+  });
+  assert.equal(wrong.status, 400);
+  assert.match((await wrong.json()).error.message, /tools is core, all, off/);
+});
+
+test("the server's setting picks the default list: all, core or off (on and off as before); ?tools= still chooses", async (t) => {
+  const generated = JSON.parse(await readFile(new URL("../web/app/server/actions/generated/exec-tool.json", import.meta.url), "utf8"));
+  for (const [setting, names, instructions] of [
+    ["all", (m) => m.filter((x) => x.toolset !== "admin"), generated.instructions],
+    ["on", (m) => m.filter((x) => x.toolset !== "admin"), generated.instructions],
+    ["core", (m) => m.filter((x) => x.tool.core), generated.instructionsCore],
+    [undefined, (m) => m.filter((x) => x.tool.core), generated.instructionsCore],
+    ["typo", (m) => m.filter((x) => x.tool.core), generated.instructionsCore],
+    ["off", () => [], generated.instructionsExecOnly],
+    [false, () => [], generated.instructionsExecOnly],
+  ]) {
+    const { world, url, token, connect } = await setup(t, { typedTools: setting });
+    const client = await connect();
+    const want = names(world.exec.manifest.methods).map((m) => m.tool.name);
+    assert.deepEqual((await client.listTools()).tools.map((tool) => tool.name), ["exec", "describe", ...want], String(setting));
+    assert.equal(client.getInstructions(), instructions, String(setting));
+    const card = await (await fetch(new URL(SERVER_CARD_PATH, url))).json();
+    assert.deepEqual(card.tools.map((tool) => tool.name), ["exec", "describe", ...want], String(setting));
+    if (setting === "off") {
+      const opted = new Client({ name: "test", version: "1.0" });
+      await opted.connect(new StreamableHTTPClientTransport(new URL(url + "?tools=all"), { requestInit: { headers: { Authorization: `Bearer ${token}` } } }));
+      t.after(() => opted.close());
+      assert.equal((await opted.listTools()).tools.length, 2 + world.exec.manifest.methods.filter((m) => m.toolset !== "admin").length);
+    }
+  }
+});
+
+test("every typed tool answers tools/call in every state, listed or not: a host that kept an older list keeps working", async (t) => {
+  for (const setting of ["core", "off", "all"]) {
+    const { world, connect } = await setup(t, { typedTools: setting });
+    const client = await connect();
+    const listed = new Set((await client.listTools()).tools.map((tool) => tool.name));
+    // export_mermaid is not core: hidden in core and off, still a tool to call.
+    assert.equal(listed.has("export_mermaid"), setting === "all", setting);
+    const hidden = await client.callTool({ name: "export_mermaid", arguments: { shareId: "demo" } });
+    assert.equal(hidden.isError, false, `${setting}: ${hidden.content[0].text}`);
+    assert.equal(hidden.structuredContent.status, "completed");
+    assert.deepEqual(hidden.structuredContent.calls.map((c) => [c.method, c.status]), [["slates.exportMermaid", 200]]);
+    assert.match(hidden.content[0].text, /^export_mermaid: done\./);
+    // the same answer the script gives, under the same checks
+    const script = await client.callTool({ name: "exec", arguments: { intent: "Mermaid", code: 'return await slatebox.slates.exportMermaid({ shareId: "demo" })' } });
+    assert.deepEqual(hidden.structuredContent.result, script.structuredContent.result);
+    const reader = await connect(["slates:read"]);
+    const plan = { message: "Add", operations: [{ kind: "add_nodes", count: 1, shape: "rectangle", text: "Nope" }] };
+    const refused = await reader.callTool({ name: "edit_slate", arguments: { shareId: "demo", expectedRevision: 0, plan } });
+    assert.equal(refused.structuredContent.error.code, "insufficient_scope", setting);
+    // a name that is no tool at all is still refused
+    const unknown = await client.callTool({ name: "no_such_tool", arguments: {} });
+    assert.equal(unknown.isError, true);
+    assert.match(unknown.content[0].text, /^unknown_tool: /);
+    assert.equal(world.slate("demo").nodes.length, 2);
+  }
 });
 
 test("the server card answers without signing in, with what initialize and the list calls answer", async (t) => {
@@ -99,7 +189,21 @@ test("the server card follows typedTools: exec and describe only when typed tool
   const { url } = await setup(t, { typedTools: false });
   const card = await (await fetch(new URL(SERVER_CARD_PATH, url))).json();
   assert.deepEqual(card.tools.map((tool) => tool.name), ["exec", "describe"]);
-  assert.match(card.instructions, /Call describe to learn the typed Slatebox client, then exec/);
+  assert.match(card.instructions, /All of Slatebox, slates and presentations, .* works through exec: call describe for the methods/);
+  assert.equal(card.toolList.listed, "off");
+  assert.equal(card.toolList.typedListed, 0);
+});
+
+test("the server card says which list it is and how to get every tool", async (t) => {
+  const { world, url } = await setup(t);
+  const card = await (await fetch(new URL(SERVER_CARD_PATH, url))).json();
+  const typed = world.exec.manifest.methods.filter((m) => m.toolset !== "admin");
+  assert.equal(card.toolList.listed, "core");
+  assert.equal(card.toolList.typedListed, typed.filter((m) => m.tool.core).length);
+  assert.equal(card.toolList.typedInAll, typed.length);
+  assert.equal(card.toolList.full, `${ORIGIN}/mcp?tools=all`);
+  assert.match(card.toolList.note, /Every typed tool answers tools\/call by name, listed or not/);
+  assert.match(card.toolList.note, /SLATEBOX_MCP_TYPED_TOOLS=core\|all\|off/);
 });
 
 // Restated (About you): seven more typed tools, profile.facts.* and profile.settings.get (it was 68).
@@ -204,11 +308,25 @@ test("the server card follows typedTools: exec and describe only when typed tool
 // make_course_preview, list_my_courses and unpublish_course added to the 259.
 // Integrated (public course builder page u07 with u11, 2026-12-04): 265 tools, try_course_component (courses.build.try:
 // the builder page's preview answers, nothing saved) added to the 264.
-test("the app's server card comes from the action registry: 265 tools, 6 prompts, as generated", async () => {
+// Restated (exec-first, owner 2026-12-04): the card lists the default, exec, describe and the ten core tools (12; every
+// typed tool listed came to about 103,000 tokens), and says how to list all 263 typed tools (265 with exec and describe).
+const CORE_TOOLS = ["create_presentation", "create_slate", "edit_slate", "get_slate", "import_mermaid", "list_components", "list_slates", "search_icons", "show_slate", "start_course_build"];
+test("the app's server card comes from the action registry: 12 tools of 265, 6 prompts, as generated", async () => {
   const tools = renderExecTool(buildClientManifest(createAppRegistry()));
   const card = buildServerCard({ tools, version: "1.0", appOrigin: ORIGIN });
   const generated = JSON.parse(await readFile(new URL("../web/app/server/actions/generated/exec-tool.json", import.meta.url), "utf8"));
-  assert.equal(card.tools.length, 265);
+  assert.equal(card.tools.length, 12);
+  assert.deepEqual(card.tools.slice(2).map((tool) => tool.name).sort(), CORE_TOOLS);
+  assert.equal(card.toolList.typedInAll, 263);
+  assert.equal(buildServerCard({ tools, version: "1.0", appOrigin: ORIGIN, typedTools: "all" }).tools.length, 265);
+  assert.equal(buildServerCard({ tools, version: "1.0", appOrigin: ORIGIN, typedTools: "off" }).tools.length, 2);
+  // show_slate, the one tool with an in-chat view, is core
+  assert.ok(card.tools.some((tool) => tool.name === "show_slate" && tool._meta?.ui?.resourceUri));
+  // what tools/list costs a host, in characters (about 4 to a token): the default is a small fraction of the full list
+  const size = (list) => JSON.stringify({ tools: list }).length;
+  assert.ok(size(card.tools) < 40000, String(size(card.tools)));
+  assert.ok(size(listedTools(tools, { typed: "off" })) < 10000);
+  assert.ok(size(listedTools(tools, { typed: "all" })) > 10 * size(card.tools));
   assert.equal(card.prompts.length, 6);
   assert.equal(card.resources.length, 3);
   assert.equal(card.resourceTemplates.length, 2);
@@ -218,14 +336,16 @@ test("the app's server card comes from the action registry: 265 tools, 6 prompts
   for (const template of card.resourceTemplates) assert.equal("method" in template, false, template.name);
 });
 
+// Restated (exec-first, owner 2026-12-04): off still lists exec and describe only, and a typed tool called by name still
+// answers (every typed tool answers tools/call in every state, so a host that kept an older list keeps working).
 test("typedTools false lists exec and describe only, with the exec-only instructions", async (t) => {
   const { connect } = await setup(t, { typedTools: false });
   const client = await connect();
   assert.deepEqual((await client.listTools()).tools.map((tool) => tool.name), ["exec", "describe"]);
-  assert.match(client.getInstructions(), /Call describe to learn the typed Slatebox client, then exec/);
-  const refused = await client.callTool({ name: "get_slate", arguments: { shareId: "demo" } });
-  assert.equal(refused.isError, true);
-  assert.match(refused.content[0].text, /^unknown_tool: /);
+  assert.match(client.getInstructions(), /works through exec: call describe for the methods, then exec runs a short script/);
+  const called = await client.callTool({ name: "get_slate", arguments: { shareId: "demo" } });
+  assert.equal(called.isError, false, called.content[0].text);
+  assert.match(called.content[0].text, /^get_slate: done\./);
   const ran = await client.callTool({ name: "exec", arguments: { intent: "Count", code: 'return (await slatebox.slates.get({ shareId: "demo" })).nodes.length' } });
   assert.equal(ran.structuredContent.result, 2);
 });
@@ -398,7 +518,7 @@ test("a tool the connection lacks the permission for is refused at once, never h
 });
 
 test("the AI tools' hints say what they do: a change that can remove is destructive, a test reaches outside and saves nothing", async (t) => {
-  const { connect } = await setup(t);
+  const { connect } = await setup(t, { typedTools: "all" });
   const client = await connect();
   const byName = new Map((await client.listTools()).tools.map((tool) => [tool.name, tool.annotations]));
   assert.deepEqual(byName.get("update_ai_settings"), { title: "Change model connections and choices", readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false });

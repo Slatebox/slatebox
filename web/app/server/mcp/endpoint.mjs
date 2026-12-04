@@ -3,8 +3,10 @@
 // serves the same bytes), then one typed tool per client method, the prompts and the resources.
 // exec is the exec.run action, so the request is admitted, rate-limited and audited like any
 // other; a typed tool, and a slate resource, is an exec run of one call, so it meets the same
-// checks. describe answers from the client manifest. SLATEBOX_MCP_TYPED_TOOLS=off (typedTools
-// false) lists exec and describe only. Authentication is a bearer token: a personal access
+// checks. describe answers from the client manifest. Which typed tools tools/list names is
+// SLATEBOX_MCP_TYPED_TOOLS (typedTools: core, the default, about ten; all; off, exec and describe
+// only), or per connection /mcp?tools=core|all|off; tools/call answers every typed tool whatever the
+// list shows, so a host that kept an older list keeps working. Authentication is a bearer token: a personal access
 // token, or an access token a connected app got by OAuth (server/oauth), bound to this endpoint.
 // usage (agent-reach/usage-core.mjs) counts connections (initialize) and tool calls per client,
 // by name only. A 401 names the protected resource metadata (resourceMetadata, RFC 9728) and the default
@@ -15,8 +17,8 @@
 // profile 'directory' is POST /mcp/apps (directory.mjs): the same handler with a curated set of
 // typed tools only, no exec and no describe, the resources and prompts that need neither, and
 // results without the run's own data.
-import { clientGuide, matchSlateResource, promptMessages, resourceExecArgs, servedPrompt, typedExecArgs, typedToolResult } from '../actions/agent-surface.mjs'
-import { describeClient, listedPrompts, listedTemplates, listedTools, renderDeclarations } from '../actions/client-render.mjs'
+import { DEFAULT_TYPED_TOOLS, TYPED_TOOLS_MODES, clientGuide, matchSlateResource, promptMessages, resourceExecArgs, servedPrompt, typedExecArgs, typedToolResult, typedToolsMode } from '../actions/agent-surface.mjs'
+import { describeClient, instructionsFor, listedPrompts, listedTemplates, listedTools, renderDeclarations } from '../actions/client-render.mjs'
 import { ActionError } from '../actions/errors.mjs'
 import { clientAddress } from '../actions/http.mjs'
 import { withAuditContext } from '../audit/recorder.mjs'
@@ -35,10 +37,13 @@ export const MCP_DOCS_URL = 'https://docs.slatebox.com/developers/slateboxapi/mc
 // cannot sign in: what initialize, tools/list, prompts/list, resources/list and
 // resources/templates/list answer on /mcp, built from the same rendered tools (so from the
 // action registry), never a copy kept by hand. It lists names and schemas only; calling any of
-// them still needs a token.
-export function buildServerCard({ tools, version, appOrigin, resourceMetadata = null, typedTools = true }) {
+// them still needs a token. toolList says which list it is (the server's state, core by default),
+// how many typed tools there are in all and how to list them.
+export function buildServerCard({ tools, version, appOrigin, resourceMetadata = null, typedTools = DEFAULT_TYPED_TOOLS }) {
   const origin = appOrigin ? new URL(appOrigin).origin : ''
   const metadata = resourceMetadata ? new URL(resourceMetadata, origin || undefined).href : null
+  const mode = serverMode(typedTools)
+  const listed = listedTools(tools, { typed: mode })
   return {
     serverInfo: { name: 'slatebox', title: 'Slatebox', ...tools.server, version },
     description: tools.server.description,
@@ -49,8 +54,15 @@ export function buildServerCard({ tools, version, appOrigin, resourceMetadata = 
     transport: { type: 'streamable-http', endpoint: `${origin}${MCP_PATH}` },
     authentication: { required: true, schemes: ['oauth2', 'bearer'], ...(metadata && { protectedResourceMetadata: metadata }) },
     capabilities: { tools: {}, prompts: {}, resources: {} },
-    instructions: typedTools ? tools.instructions : tools.instructionsExecOnly,
-    tools: listedTools(tools, { typed: typedTools }),
+    instructions: instructionsFor(tools, mode),
+    tools: listed,
+    toolList: {
+      listed: mode,
+      typedListed: listed.length - 2,
+      typedInAll: tools.typed.length,
+      full: `${origin}${MCP_PATH}?tools=all`,
+      note: 'exec and describe are always listed; exec reaches every method and describe lists them. Every typed tool answers tools/call by name, listed or not. Connect to /mcp?tools=all to list them all (or ?tools=core, ?tools=off); a server sets its default with SLATEBOX_MCP_TYPED_TOOLS=core|all|off.',
+    },
     prompts: listedPrompts(tools),
     resources: listedResources(tools, origin),
     resourceTemplates: listedTemplates(tools),
@@ -62,6 +74,22 @@ export const listedResources = (tools, origin) => [
   ...tools.resources.map(({ uri, name, title, description, mimeType }) => ({ uri, name, title, description, mimeType })),
   ...listedApps(origin, tools.apps || []),
 ]
+
+// The server's state from its setting: an unknown value is the default, so a typo never fails a start.
+export const serverMode = (value) => typedToolsMode(value) ?? DEFAULT_TYPED_TOOLS
+// The state a connection asked for in its address (/mcp?tools=all), '' when it asked for none, or null when the
+// value is not one of the states (only the names, so the address says exactly what is listed).
+export function requestedMode(req) {
+  let asked
+  try {
+    asked = new URL(req.originalUrl || req.url || '/', 'http://mcp.invalid').searchParams.get('tools')
+  } catch {
+    return ''
+  }
+  if (asked === null) return ''
+  const said = asked.trim().toLowerCase()
+  return TYPED_TOOLS_MODES.includes(said) ? said : null
+}
 
 const rpcError = (res, status, code, message, headers = {}) => {
   for (const [name, value] of Object.entries(headers)) res.setHeader(name, value)
@@ -148,7 +176,7 @@ function missingScope(registry, principal, refusal, calls = []) {
 }
 
 export function createMcpHandler({
-  sdk, registry, manifest, tools, authenticate, appOrigin, version, recordClient = null, typedTools = true,
+  sdk, registry, manifest, tools, authenticate, appOrigin, version, recordClient = null, typedTools = DEFAULT_TYPED_TOOLS,
   resourceMetadata = null, challengeScopes = null, usage = null, lastClientOf = null, profile = 'full',
 }) {
   const {
@@ -164,11 +192,16 @@ export function createMcpHandler({
   if (!['full', 'directory'].includes(profile)) throw new Error(`Unknown MCP profile ${profile}`)
   const directory = profile === 'directory'
   const curated = directory ? directoryTools(tools) : null
-  const listed = directory ? curated.map(({ served }) => served) : listedTools(tools, { typed: typedTools })
-  const runnable = directory ? curated.map(({ typed }) => typed) : (typedTools && tools.typed) || []
+  const mode = serverMode(typedTools)
+  // What tools/list answers and the instructions, per state (the server's, or the one the address asks for).
+  const listings = Object.fromEntries(TYPED_TOOLS_MODES.map((state) => [state, {
+    tools: directory ? curated.map(({ served }) => served) : listedTools(tools, { typed: state }),
+    instructions: directory ? DIRECTORY_INSTRUCTIONS : instructionsFor(tools, state),
+  }]))
+  // Every typed tool answers tools/call in every state: the list is what a host is shown, not what it may call
+  // (a typed tool is an exec script of one call, under exec's checks). The directory profile answers its own set only.
+  const runnable = directory ? curated.map(({ typed }) => typed) : tools.typed || []
   const typedByName = new Map(runnable.map((tool) => [tool.name, tool]))
-  const fullInstructions = typedTools ? tools.instructions : tools.instructionsExecOnly
-  const instructions = directory ? DIRECTORY_INSTRUCTIONS : fullInstructions
   const prompts = directory ? directoryPrompts() : tools.prompts.map(servedPrompt)
   const promptSource = directory ? DIRECTORY_PROMPTS : tools.prompts
   const resources = directory ? listedApps(allowedOrigin, tools.apps || []) : null
@@ -182,7 +215,9 @@ export function createMcpHandler({
   const runExec = async (principal, args) => (await registry.run({ ...principal, via: 'mcp' }, 'exec.run', args)).body
 
   // state.missingScope: set by a tool call refused for a permission (missingScope above).
-  function serverFor(principal, state = {}) {
+  // listing: which state's tools/list and instructions this request is answered with.
+  function serverFor(principal, state = {}, listing = listings[mode]) {
+    const { tools: listed, instructions } = listing
     const challengeIf = (refusal, calls) => {
       const needed = missingScope(registry, principal, refusal, calls)
       if (needed) state.missingScope = needed
@@ -312,6 +347,9 @@ export function createMcpHandler({
         'WWW-Authenticate': challenge,
       })
     }
+    // ?tools=core|all|off picks this connection's list (the directory profile has one list only).
+    const asked = directory ? '' : requestedMode(req)
+    if (asked === null) return rpcError(res, 400, -32602, `tools is ${TYPED_TOOLS_MODES.join(', ')}: /mcp?tools=all lists every typed tool.`)
     const client = recordClient && principal.tokenId ? reportedClientName(req.body) : null
     if (client !== null) await Promise.resolve(recordClient(principal, client)).catch(() => {})
     const state = {}
@@ -320,7 +358,7 @@ export function createMcpHandler({
       state.client = info ? cleanClient(info.name, info.version) : null
       if (isInitialize(req.body)) await usage.connection({ surface: 'mcp', client: state.client })
     }
-    const server = serverFor(principal, state)
+    const server = serverFor(principal, state, listings[asked || mode])
     // The transport answers 200; a scope challenge turns that into 403 with WWW-Authenticate.
     const writeHead = res.writeHead.bind(res)
     res.writeHead = (status, ...rest) => {
@@ -360,11 +398,12 @@ export function createMcpHandler({
 // token store and the read check, server/mcp/slate-view.mjs), GET /mcp/view on an express app.
 // With directory ({ authenticate, resourceMetadata }: the tokens it takes and its own protected
 // resource metadata), POST /mcp/apps too, the directory profile (directory.mjs), unless typed
-// tools are off (then /mcp/apps is not served: the profile is typed tools only).
+// tools are off (then /mcp/apps is not served: the profile is typed tools only). The core and all
+// states leave /mcp/apps as it is.
 export function mountMcp(app, { express, views = null, directory = null, ...options }) {
   const handle = createMcpHandler(options)
   const parse = express.json({ limit: MCP_BODY_LIMIT })
-  if (directory && options.typedTools !== false)
+  if (directory && serverMode(options.typedTools) !== 'off')
     app.all(DIRECTORY_PATH, parse, createMcpHandler({ ...options, ...directory, profile: 'directory' }))
   if (views) app.all(VIEW_PATH, createViewHandler(views))
   const card = JSON.stringify(buildServerCard(options), null, 2)

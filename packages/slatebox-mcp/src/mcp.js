@@ -2,8 +2,9 @@
 // and resources.
 //   stdio (default)                 for agent hosts that start a command
 //   --http [--port N]               loopback Streamable HTTP at http://127.0.0.1:N/mcp
-//   --typed-tools on|off            list the typed tools (default on; or SLATEBOX_MCP_TYPED_TOOLS).
-//                                   exec and describe are always listed.
+//   --typed-tools core|all|off      which typed tools are listed (default core, about ten; or
+//                                   SLATEBOX_MCP_TYPED_TOOLS). exec and describe are always listed;
+//                                   every typed tool answers by name. With --http, /mcp?tools= too.
 // SLATEBOX_API_TOKEN is your personal access token; SLATEBOX_BASE_URL (or --base-url) your
 // Slatebox origin. A script runs in this process with your rights: there is no sandbox.
 import { parseArgs } from "node:util";
@@ -13,13 +14,13 @@ import { createExec } from "./exec/index.js";
 import { defaultGenerated, generatedFor } from "./generated.js";
 import { createSlateboxMcpServer } from "./server.js";
 import { startHttp } from "./http-server.js";
-import { typedToolsEnabled } from "./typed-tools.js";
+import { typedToolsMode } from "./typed-tools.js";
 
 export const DEFAULT_HTTP_PORT = 3917;
 
 /** `slatebox-mcp --help` (and `slatebox mcp --help`, with that name). */
 export function mcpHelp(name = "slatebox-mcp") {
-  return `Usage: ${name} [--base-url ORIGIN] [--typed-tools on|off] [--http [--port N]]
+  return `Usage: ${name} [--base-url ORIGIN] [--typed-tools core|all|off] [--http [--port N]]
        ${name === "slatebox-mcp" ? "slatebox-mcp exec | describe ...   (the same as slatebox exec | describe; see slatebox-mcp exec --help)" : "slatebox exec | describe ...       (see slatebox exec --help)"}
 
 The Slatebox MCP server: exec and describe, one typed tool per client method, prompts and resources.
@@ -27,8 +28,11 @@ The Slatebox MCP server: exec and describe, one typed tool per client method, pr
   (no option)            stdio, for agent hosts that start a command
   --http [--port N]      loopback Streamable HTTP at http://127.0.0.1:N/mcp (default port ${DEFAULT_HTTP_PORT});
                          needs SLATEBOX_API_TOKEN, sent as the bearer token
-  --typed-tools on|off   list the typed tools (default on; or SLATEBOX_MCP_TYPED_TOOLS);
-                         exec and describe are always listed
+  --typed-tools core|all|off
+                         which typed tools are listed: core (the default, about ten),
+                         all, or off (or SLATEBOX_MCP_TYPED_TOOLS); exec and describe
+                         are always listed, every typed tool answers by name, and
+                         describe lists every method; with --http, /mcp?tools=all too
   --base-url ORIGIN      your Slatebox (or SLATEBOX_BASE_URL; default ${DEFAULT_ORIGIN})
   --help                 this text
 
@@ -60,12 +64,11 @@ export async function startMcp(argv = [], io = {}) {
       "typed-tools": { type: "string" },
     } }));
   } catch {
-    throw new UsageError("Usage: slatebox-mcp [--base-url ORIGIN] [--typed-tools on|off] [--http [--port N]]");
+    throw new UsageError("Usage: slatebox-mcp [--base-url ORIGIN] [--typed-tools core|all|off] [--http [--port N]]");
   }
   const typedOption = values["typed-tools"] ?? env.SLATEBOX_MCP_TYPED_TOOLS;
-  if (typedOption !== undefined && typedOption !== "" && !/^(on|off|true|false|1|0|yes|no)$/i.test(String(typedOption).trim()))
-    throw new UsageError("--typed-tools (or SLATEBOX_MCP_TYPED_TOOLS) is on or off.");
-  const typedTools = typedToolsEnabled(typedOption);
+  const typedTools = typedToolsMode(typedOption);
+  if (!typedTools) throw new UsageError("--typed-tools (or SLATEBOX_MCP_TYPED_TOOLS) is core, all or off.");
   const token = env.SLATEBOX_API_TOKEN;
   const baseUrl = apiOrigin(values["base-url"] || env.SLATEBOX_BASE_URL || DEFAULT_ORIGIN);
   const generated = defaultGenerated();
@@ -84,7 +87,8 @@ export async function startMcp(argv = [], io = {}) {
   const client = createClient({ baseUrl, token, generated: served });
   const exec = createExec({ baseUrl, token, generated: served });
   const instance = client.instance?.describe ? () => client.instance.describe({}) : undefined;
-  const createServerForRequest = () => createSlateboxMcpServer({ exec, generated: served, instance, typedTools, origin: baseUrl });
+  // asked: the state a --http request names in its address (/mcp?tools=all), else this server's.
+  const createServerForRequest = (asked) => createSlateboxMcpServer({ exec, generated: served, instance, typedTools: asked || typedTools, origin: baseUrl });
   if (!values.http) {
     if (values.port !== undefined || values.host !== undefined) throw new UsageError("--port and --host go with --http.");
     await createServerForRequest().connect(new StdioServerTransport());

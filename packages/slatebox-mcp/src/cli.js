@@ -3,8 +3,8 @@
 // and resources.
 //   stdio (default)                 for agent hosts that start a command
 //   --http [--port N]               loopback Streamable HTTP at http://127.0.0.1:N/mcp
-//   --typed-tools on|off            list the typed tools (default on; or SLATEBOX_MCP_TYPED_TOOLS).
-//                                   exec and describe are always listed.
+//   --typed-tools core|all|off      which typed tools are listed (default core; or SLATEBOX_MCP_TYPED_TOOLS).
+//                                   exec and describe are always listed; every typed tool answers by name.
 //   exec | describe | course ...    the terminal commands (the same as `slatebox exec|describe|course`)
 // SLATEBOX_API_TOKEN is your personal access token; SLATEBOX_BASE_URL (or --base-url) your
 // Slatebox origin. A script runs in this process with your rights: there is no sandbox.

@@ -40,15 +40,18 @@ async function connected(t, answer, options = {}) {
 const slate = { shareId: "demo", revision: 4, nodes: [{ id: "a", text: "A" }] };
 const ok = (r) => (r.url.includes("/mermaid") ? [200, { shareId: "demo", mermaid: "flowchart LR\n  a[\"A\"]" }] : [200, slate]);
 
-test("tools/list: exec, describe, then one typed tool per method, as the hosted endpoint lists them", async (t) => {
+// Restated (exec-first, owner 2026-12-04): the default lists exec, describe and the core tools, as the hosted /mcp does;
+// typedTools "all" (next test) lists one typed tool per method.
+test("tools/list: exec, describe, then the core typed tools, as the hosted endpoint lists them", async (t) => {
   const { client } = await connected(t, ok);
   const { tools } = await client.listTools();
-  // Restated (AI control S2): every method but the admin toolset's (hidden from the tool list, spec 4).
-  assert.equal(tools.length, 2 + generated.manifest.methods.filter((method) => method.toolset !== "admin").length);
-  assert.ok(generated.manifest.methods.some((method) => method.toolset === "admin"));
+  const core = file.typed.filter((tool) => tool.core).map((tool) => tool.name);
+  assert.ok(core.length >= 8 && core.length <= 12, String(core.length));
+  assert.deepEqual(tools.map((tool) => tool.name), ["exec", "describe", ...core]);
   assert.deepEqual(tools, JSON.parse(JSON.stringify(listedTools(file))));
   assert.deepEqual(toolDefinitions(generated), listedTools(file));
-  assert.equal(client.getInstructions(), file.instructions);
+  assert.deepEqual(toolDefinitions(generated, { typed: "core" }), listedTools(file, { typed: "core" }));
+  assert.equal(client.getInstructions(), file.instructionsCore);
   // the same serverInfo words as the hosted endpoint, from the generated file
   const info = client.getServerVersion();
   assert.deepEqual({ name: info.name, title: info.title, description: info.description, websiteUrl: info.websiteUrl }, { name: "slatebox", ...file.server });
@@ -56,15 +59,55 @@ test("tools/list: exec, describe, then one typed tool per method, as the hosted 
     assert.equal(typeof tool.annotations[hint], "boolean", `${tool.name}.${hint}`);
 });
 
+test("typedTools all lists one typed tool per method, as the hosted /mcp?tools=all does", async (t) => {
+  const { client } = await connected(t, ok, { typedTools: "all" });
+  const { tools } = await client.listTools();
+  // Restated (AI control S2): every method but the admin toolset's (hidden from the tool list, spec 4).
+  assert.equal(tools.length, 2 + generated.manifest.methods.filter((method) => method.toolset !== "admin").length);
+  assert.ok(generated.manifest.methods.some((method) => method.toolset === "admin"));
+  assert.deepEqual(tools, JSON.parse(JSON.stringify(listedTools(file, { typed: "all" }))));
+  assert.deepEqual(toolDefinitions(generated, { typed: "all" }), listedTools(file, { typed: "all" }));
+  assert.deepEqual(toolDefinitions(generated, { typed: true }), listedTools(file, { typed: "all" }));
+  assert.equal(client.getInstructions(), file.instructions);
+});
+
+// Restated (exec-first, owner 2026-12-04): off still lists exec and describe only; a typed tool called by name answers.
 test("typedTools false (SLATEBOX_MCP_TYPED_TOOLS=off) lists exec and describe only", async (t) => {
   const { client, requests } = await connected(t, ok, { typedTools: false });
   assert.deepEqual((await client.listTools()).tools.map((tool) => tool.name), ["exec", "describe"]);
   assert.equal(client.getInstructions(), file.instructionsExecOnly);
-  const refused = await client.callTool({ name: "get_slate", arguments: { shareId: "demo" } });
-  assert.match(refused.content[0].text, /^unknown_tool/);
-  assert.equal(requests.length, 0);
-  assert.equal(local.typedToolsEnabled("off"), false);
-  assert.equal(local.typedToolsEnabled(undefined), true);
+  const called = await client.callTool({ name: "get_slate", arguments: { shareId: "demo" } });
+  assert.equal(called.isError, false, called.content[0].text);
+  assert.equal(requests.length, 1);
+  const unknown = await client.callTool({ name: "no_such_tool", arguments: {} });
+  assert.match(unknown.content[0].text, /^unknown_tool/);
+  assert.deepEqual(toolDefinitions(generated, { typed: "off" }).map((tool) => tool.name), ["exec", "describe"]);
+});
+
+test("the one option has the hosted endpoint's three states, parsed the same way", () => {
+  assert.deepEqual(local.TYPED_TOOLS_MODES, hosted.TYPED_TOOLS_MODES);
+  assert.equal(local.DEFAULT_TYPED_TOOLS, hosted.DEFAULT_TYPED_TOOLS);
+  assert.equal(local.DEFAULT_TYPED_TOOLS, "core");
+  for (const value of [undefined, null, "", "core", "ALL", "all", "on", "1", "true", "yes", true, "off", "OFF", "false", "0", "no", false, "maybe", "2"])
+    assert.equal(local.typedToolsMode(value), hosted.typedToolsMode(value), String(value));
+  assert.throws(() => toolDefinitions(generated, { typed: "maybe" }), /core, all or off/);
+});
+
+test("every typed tool answers by name in every state, listed or not: a host that kept an older list keeps working", async (t) => {
+  for (const typedTools of ["core", "off", "all"]) {
+    const { client, requests } = await connected(t, ok, { typedTools });
+    const listed = new Set((await client.listTools()).tools.map((tool) => tool.name));
+    assert.equal(listed.has("export_mermaid"), typedTools === "all", typedTools);
+    const hidden = await client.callTool({ name: "export_mermaid", arguments: { shareId: "demo" } });
+    assert.equal(hidden.isError, false, `${typedTools}: ${hidden.content[0].text}`);
+    assert.match(hidden.content[0].text, /^export_mermaid: done\./);
+    assert.match(requests.at(-1).url, /\/mermaid/);
+  }
+});
+
+test("a server too old to mark its tools core still lists this release's core tools", () => {
+  const unmarked = { ...generated, tools: { ...generated.tools, typed: generated.tools.typed.map(({ core, ...tool }) => tool) } };
+  assert.deepEqual(toolDefinitions(unmarked).map((tool) => tool.name), toolDefinitions(generated).map((tool) => tool.name));
 });
 
 test("a typed tool runs through exec: the same request and exec headers a script sends", async (t) => {

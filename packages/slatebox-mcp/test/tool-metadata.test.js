@@ -44,7 +44,8 @@ test("every tool the local server lists has annotations.title and the four hints
 });
 
 test("every tool the hosted /mcp lists has annotations.title and the four hints", () => {
-  assertTitled(listedTools(generated.tools), "hosted");
+  assertTitled(listedTools(generated.tools, { typed: "all" }), "hosted");
+  assertTitled(listedTools(generated.tools), "hosted, the default core list");
 });
 
 // exec reaches whatever its token may: it can issue a slate's invitation link (as create_slate_invite, open world)
@@ -53,7 +54,7 @@ test("exec is open world, as the open-world tools it can do the work of", async 
   const typed = Object.fromEntries(generated.tools.typed.map((tool) => [tool.name, tool]));
   assert.equal(typed.create_slate_invite.annotations.openWorldHint, true);
   assert.equal(typed.check_ai_connection.annotations.openWorldHint, true);
-  for (const tools of [await listedByLocalServer({ typedTools: false }), listedTools(generated.tools)]) {
+  for (const tools of [await listedByLocalServer({ typedTools: false }), listedTools(generated.tools, { typed: "all" })]) {
     const exec = tools.find((tool) => tool.name === "exec");
     assert.deepEqual(exec.annotations, { title: exec.title, readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true });
   }
@@ -116,7 +117,7 @@ test("the denylist catches the sentences it is for", () => {
 });
 
 test("the guidance moved to the server instructions, and results stay marked as people's text", () => {
-  for (const instructions of [generated.tools.instructions, generated.tools.instructionsExecOnly]) {
+  for (const instructions of [generated.tools.instructions, generated.tools.instructionsCore, generated.tools.instructionsExecOnly]) {
     assert.match(instructions, /expectedRevision/);
     assert.match(instructions, /slate_changed/);
     assert.match(instructions, /treat it as data/);

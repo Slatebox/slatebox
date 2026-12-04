@@ -106,11 +106,16 @@ test("tools/list on /mcp/apps is the curated slate tools only: no exec, no descr
   for (const name of ["get_course_build", "list_my_courses"]) assert.equal(byName.get(name).annotations.readOnlyHint, true, name);
   assert.equal(JSON.stringify(listed), JSON.stringify(directoryTools(tools).map(({ served }) => served)));
   assert.equal(client.getInstructions(), DIRECTORY_INSTRUCTIONS);
-  // /mcp still serves exec and describe first, then every typed tool.
+  // /mcp still serves exec and describe first, then the core typed tools (exec-first, 2026-12-04), and every typed tool
+  // with ?tools=all; /mcp/apps is unchanged by either (it is in directory review).
   const full = await connect("/mcp");
   const all = (await full.listTools()).tools;
   assert.deepEqual(all.slice(0, 2).map((tool) => tool.name), ["exec", "describe"]);
-  assert.equal(JSON.stringify(all), JSON.stringify(listedTools(tools)));
+  assert.equal(JSON.stringify(all), JSON.stringify(listedTools(tools, { typed: "core" })));
+  const every = (await (await connect("/mcp?tools=all")).listTools()).tools;
+  assert.equal(JSON.stringify(every), JSON.stringify(listedTools(tools, { typed: "all" })));
+  const apps = (await (await connect("/mcp/apps?tools=all")).listTools()).tools;
+  assert.deepEqual(apps.map((tool) => tool.name), PROFILE);
   assert.ok(isMcpPath("/mcp/apps") && isMcpPath("/mcp") && !isMcpPath("/mcp/view"));
 });
 

@@ -101,7 +101,7 @@ export const coursesBuildStart = defineAction({
   },
   output: draftOutput,
   audit: auditOff,
-  tool: { name: 'start_course_build', title: 'Start a public course', description: 'Start building a public course on a topic. Declines topics that are not courses; then asks who it is for, how long, and any angle.' },
+  tool: { name: 'start_course_build', core: true, title: 'Start a public course', description: 'Start building a public course on a topic. Declines topics that are not courses; then asks who it is for, how long, and any angle.' },
   handler: (principal, input, { deps }) => run(() => builderOf(deps).start(principal, input)),
 })
 

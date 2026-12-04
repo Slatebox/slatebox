@@ -62,6 +62,8 @@ export default defineAction({
     title: 'Show a slate',
     description: 'Show a slate (a diagram, mind map, plan or board) to the person in the conversation, with a link that opens it in Slatebox. Use it after creating or editing a slate.',
     ui: VIEWER_URI,
+    // Core: a host that draws the slate in the conversation (MCP Apps) finds this tool in the default list.
+    core: true,
   },
   async handler(principal, input, { deps, resource: slate, access }) {
     if (!deps.slateViews || !deps.appOrigin) throw problem(503, 'unavailable', 'This server cannot show slates in a conversation.')

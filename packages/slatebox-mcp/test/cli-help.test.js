@@ -17,7 +17,7 @@ for (const flag of ["--help", "-h", "help"]) {
   test(`slatebox-mcp ${flag} prints the help and exits 0`, async () => {
     const result = await run([flag]);
     assert.equal(result.code, 0, result.stderr);
-    assert.match(result.stdout, /^Usage: slatebox-mcp \[--base-url ORIGIN\] \[--typed-tools on\|off\] \[--http \[--port N\]\]/);
+    assert.match(result.stdout, /^Usage: slatebox-mcp \[--base-url ORIGIN\] \[--typed-tools core\|all\|off\] \[--http \[--port N\]\]/);
     assert.match(result.stdout, /SLATEBOX_API_TOKEN is your personal access token/);
     assert.equal(result.stderr, "");
   });

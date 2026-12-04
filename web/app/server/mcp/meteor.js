@@ -9,7 +9,6 @@ import apiTokenService from '../api-token-auth.mjs'
 import { principalFromToken } from '../actions/principal.mjs'
 import { CONTRACT_VERSION } from '../actions/registry.mjs'
 import { listedManifest, renderExecTool } from '../actions/client-render.mjs'
-import { typedToolsEnabled } from '../actions/agent-surface.mjs'
 import { deps, exec, registry } from '../actions/mount'
 import { drawnSlate } from '../actions/slate-view.mjs'
 import { slateViewModel } from './slate-view.mjs'
@@ -58,8 +57,10 @@ export function mountMcp(app) {
     },
     appOrigin: Meteor.settings.public?.baseUrl || Meteor.absoluteUrl(),
     version: CONTRACT_VERSION,
-    // The one option: SLATEBOX_MCP_TYPED_TOOLS=off serves exec and describe only. exec is always on.
-    typedTools: typedToolsEnabled(process.env.SLATEBOX_MCP_TYPED_TOOLS),
+    // The one option, SLATEBOX_MCP_TYPED_TOOLS: core (the default, about ten typed tools), all or off (exec and
+    // describe only), read by the endpoint (an unknown value is core). A connection may ask with /mcp?tools=.
+    // exec and describe are always listed, and every typed tool answers tools/call in every state.
+    typedTools: process.env.SLATEBOX_MCP_TYPED_TOOLS,
     // GET /mcp/view: show_slate's view refreshes with its token; the account's read of the slate
     // is checked again on every refresh (the rule every token read takes).
     views: {

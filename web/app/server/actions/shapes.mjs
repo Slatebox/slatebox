@@ -175,7 +175,7 @@ export const shapesSearchIcons = defineAction({
     },
     required: ['icons'],
   },
-  tool: { name: 'search_icons', title: 'Search icons', description: 'Search icons for notes: the technical shape packs (cloud, Kubernetes, UML, ERD, BPMN, sequence), the official AWS, Azure, Google Cloud and Kubernetes icons, and The Noun Project, each with the credit to show.' },
+  tool: { name: 'search_icons', core: true, title: 'Search icons', description: 'Search icons for notes: the technical shape packs (cloud, Kubernetes, UML, ERD, BPMN, sequence), the official AWS, Azure, Google Cloud and Kubernetes icons, and The Noun Project, each with the credit to show.' },
   async handler(principal, input, { deps }) {
     const who = await shapePrincipal(principal, deps)
     const { icons, hasMore, credit } = await service(deps).icons.search(who, { q: input.q, limit: input.limit ?? 12 })

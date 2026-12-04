@@ -193,13 +193,15 @@ test("the exec description stays within 3,500 characters and sends the rest to d
   assert.ok(text.length <= DESCRIPTION_BUDGET);
   assert.match(text, /\nand \d+ more in describe$/);
   // Restated (MCP Apps, 2026-11-30): apps, the views a typed tool's ui names.
-  assert.deepEqual(Object.keys(tool), ["server", "instructions", "instructionsExecOnly", "exec", "describe", "typed", "prompts", "resources", "resourceTemplates", "apps"]);
+  // Restated (exec-first, 2026-12-04): instructionsCore, the instructions that go with the default core list.
+  assert.deepEqual(Object.keys(tool), ["server", "instructions", "instructionsCore", "instructionsExecOnly", "exec", "describe", "typed", "prompts", "resources", "resourceTemplates", "apps"]);
   assert.deepEqual(tool.exec.inputSchema.required, ["intent", "code"]);
   assert.deepEqual(Object.keys(tool.exec.inputSchema.properties), ["intent", "code", "mode", "confirm", "idempotencyKey"]);
   assert.deepEqual(tool.exec.annotations, { title: tool.exec.title, readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true });
   assert.equal(tool.describe.annotations.readOnlyHint, true);
   assert.ok(tool.instructions.length <= 1000);
   assert.ok(tool.instructionsExecOnly.length <= 1000);
+  assert.ok(tool.instructionsCore.length <= 1000);
 });
 
 test("describe: the index by default, declarations on request, a query finds at most 12, all within 40,000 characters", () => {

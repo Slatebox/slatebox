@@ -547,6 +547,14 @@ test("the directory profile /mcp/apps: its own protected resource, the same sign
   }
   const share = await grant({ resource: core.urls.directoryResource, scope: "slates:read slates:write slates:share slates:delete" });
   assert.deepEqual([...world.tokens.docs.find((doc) => doc.tokenHash === hashApiToken(share.tokens.access_token)).scopes].sort(), ["slates:delete", "slates:read", "slates:share", "slates:write"]);
+  // A client that names the address it was given with the listing option (/mcp?tools=all, exec-first 2026-12-04) asks
+  // for /mcp: the option picks which tools are listed, not another resource. Its token is bound to /mcp and lists them all.
+  const listing = await grant({ resource: `${origin}/mcp?tools=all` });
+  assert.equal(world.tokens.docs.find((doc) => doc.tokenHash === hashApiToken(listing.tokens.access_token)).resource, `${origin}/mcp`);
+  const opted = await mcp(listing.tokens.access_token, "/mcp?tools=all");
+  assert.ok((await opted.listTools()).tools.some((tool) => tool.name === "export_mermaid"));
+  const refusedOption = await authorize({ response_type: "code", client_id: (await register()).body.client_id, code_challenge: pkce().challenge, code_challenge_method: "S256", resource: `${origin}/mcp?tools=all&x=1` });
+  assert.equal(new URL(refusedOption.location).searchParams.get("error"), "invalid_target");
   // Anything else is still refused.
   const other = (await register()).body;
   const refused = await authorize({ response_type: "code", client_id: other.client_id, code_challenge: pkce().challenge, code_challenge_method: "S256", resource: `${origin}/mcp/other` });

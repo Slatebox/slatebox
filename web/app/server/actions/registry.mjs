@@ -148,7 +148,7 @@ export function defineAction(definition) {
     if (wrong) fail(id, `audit ${wrong}`)
   }
   if (definition.tool) {
-    const { name, title: toolTitle, description: toolDescription, ui, annotations, ...rest } = definition.tool
+    const { name, title: toolTitle, description: toolDescription, ui, annotations, core, ...rest } = definition.tool
     if (typeof name !== 'string' || !/^[a-z][a-z0-9_]{0,63}$/.test(name))
       fail(id, 'tool.name is snake_case, at most 64 characters')
     if (toolTitle !== undefined && (typeof toolTitle !== 'string' || !toolTitle)) fail(id, 'tool.title is text')
@@ -172,7 +172,11 @@ export function defineAction(definition) {
       }
       if (kind === 'read' && annotations.destructiveHint) fail(id, 'a read is never destructiveHint')
     }
-    if (Object.keys(rest).length) fail(id, `tool takes name, title, description, ui and annotations, not ${Object.keys(rest).join(', ')}`)
+    // core: listed on /mcp by default (the core state of SLATEBOX_MCP_TYPED_TOOLS, agent-surface.mjs); about ten tools
+    // say so. A tool that is not core still answers tools/call and is listed with ?tools=all.
+    if (core !== undefined && core !== true) fail(id, 'tool.core is true, or left out')
+    if (core && toolset === 'admin') fail(id, 'an admin tool is never listed, so never core')
+    if (Object.keys(rest).length) fail(id, `tool takes name, title, description, ui, annotations and core, not ${Object.keys(rest).join(', ')}`)
   }
 
   return Object.freeze({

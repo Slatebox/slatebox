@@ -41,7 +41,7 @@ export function llmsText(origin) {
     '',
     '> The Slatebox app: a free, open-source (MIT) canvas where people and agents draw, sort and present together. This file says how an agent connects to this server.',
     '',
-    `- MCP server: ${a.mcp} (Streamable HTTP; OAuth, or a personal token as a Bearer header). Tools: exec runs a short JavaScript or TypeScript script against the typed slatebox client on this server, describe lists the client's methods.`,
+    `- MCP server: ${a.mcp} (Streamable HTTP; OAuth, or a personal token as a Bearer header). Tools: exec runs a short JavaScript or TypeScript script against the typed slatebox client on this server and reaches every method; describe lists the methods. Beside them, by default, about ten core typed tools are listed (create_slate, import_mermaid, edit_slate, show_slate and others); every other typed tool answers by name, and ${a.mcp}?tools=all lists them all.`,
     `- HTTP API: ${a.api}, described by ${a.openapi}. POST ${a.api}/exec runs the same scripts as the MCP exec tool.`,
     `- Command line: npx slatebox exec --remote --base-url ${a.origin} -e 'return await slatebox.slates.list({})' (npm package slatebox), with SLATEBOX_API_TOKEN set.`,
     `- Tokens: ${a.tokens} (Profile, then Developer access).`,

@@ -105,7 +105,7 @@ test("--http listens on loopback only and answers only the token it was started 
   assert.match(refused.out.stderr, /127\.0\.0\.1 only/);
   const unclear = start(t, ["--typed-tools", "maybe"], origin);
   assert.equal(await unclear.exited, 2);
-  assert.match(unclear.out.stderr, /--typed-tools .* is on or off/);
+  assert.match(unclear.out.stderr, /--typed-tools .* is core, all or off/);
 
   const { out } = start(t, ["--http", "--port", "0", "--typed-tools", "off"], origin);
   await until(() => /listening at http:\/\/127\.0\.0\.1:\d+\/mcp/.test(out.stderr));
@@ -124,6 +124,13 @@ test("--http listens on loopback only and answers only the token it was started 
   assert.deepEqual(tools.map((tool) => tool.name), ["exec", "describe"], "--typed-tools off: exec and describe only");
   const result = await client.callTool({ name: "exec", arguments: { intent: "Count", code: "return (await slatebox.slates.get({ shareId: 'board' })).nodeCount" } });
   assert.equal(result.structuredContent.result, 3);
+  // ?tools=all lists every typed tool for this connection; a value that is not a state is refused (exec-first, 2026-12-04)
+  const every = new Client({ name: "probe", version: "1" });
+  await every.connect(new StreamableHTTPClientTransport(new URL(url[1] + "?tools=all"), { requestInit: { headers: { authorization: good } } }));
+  t.after(() => every.close());
+  assert.ok((await every.listTools()).tools.length > 12, "?tools=all lists every typed tool");
+  const wrong = await fetch(url[1] + "?tools=maybe", { method: "POST", headers: { authorization: good, "content-type": "application/json", accept: "application/json, text/event-stream" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }) });
+  assert.equal(wrong.status, 400);
 });
 
 test("without a token, over stdio: the prompts work, every tool answers sign_in_required, nothing is sent", async (t) => {

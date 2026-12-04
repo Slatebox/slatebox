@@ -7,6 +7,7 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import { createServer } from "node:http";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { UsageError } from "./client/index.js";
+import { TYPED_TOOLS_MODES } from "./typed-tools.js";
 
 export const LOOPBACK_HOST = "127.0.0.1";
 const BODY_LIMIT = 128 * 1024;
@@ -47,8 +48,9 @@ async function readJson(req) {
 }
 
 /**
- * Start the loopback MCP listener. createServerForRequest() returns a fresh MCP server per
- * request (stateless). Resolves with {server, port, url, close}.
+ * Start the loopback MCP listener. createServerForRequest(tools) returns a fresh MCP server per
+ * request (stateless); tools is the list the address asks for (/mcp?tools=core|all|off), or
+ * undefined. Resolves with {server, port, url, close}.
  */
 export async function startHttp({ host = LOOPBACK_HOST, port = 0, token, createServerForRequest }) {
   if (host !== LOOPBACK_HOST) throw new UsageError(`--http listens on ${LOOPBACK_HOST} only: a script runs on this machine with your rights.`);
@@ -62,11 +64,14 @@ export async function startHttp({ host = LOOPBACK_HOST, port = 0, token, createS
       const auth = /^Bearer (.+)$/.exec(req.headers.authorization ?? "");
       if (!auth || !sameToken(auth[1], token))
         return answer(res, 401, "unauthorized", "Send the Slatebox token this listener was started with as a bearer token.", { "www-authenticate": "Bearer" });
-      const path = new URL(req.url, "http://" + LOOPBACK_HOST).pathname;
-      if (path !== "/mcp") return answer(res, 404, "unknown_route", "The MCP endpoint is /mcp.");
+      const address = new URL(req.url, "http://" + LOOPBACK_HOST);
+      if (address.pathname !== "/mcp") return answer(res, 404, "unknown_route", "The MCP endpoint is /mcp.");
+      const asked = address.searchParams.get("tools");
+      if (asked !== null && !TYPED_TOOLS_MODES.includes(asked.trim().toLowerCase()))
+        return answer(res, 400, "invalid_request", `tools is ${TYPED_TOOLS_MODES.join(", ")}: /mcp?tools=all lists every typed tool.`);
       if (req.method !== "POST") return answer(res, 405, "method_not_allowed", "Use POST.", { allow: "POST" });
       const body = await readJson(req);
-      const server = createServerForRequest();
+      const server = createServerForRequest(asked === null ? undefined : asked.trim().toLowerCase());
       const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
       res.on("close", () => { transport.close(); server.close(); });
       await server.connect(transport);

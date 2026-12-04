@@ -134,6 +134,10 @@
 // The learning boards (course-slate A1, 2026-12-04): the library gained the Learn category and the engine's edit table the
 // tally, reveal and write rules (add_rule, set_rule), so the three library sites (component, locked, slate) were captured again;
 // every other site kept its bytes.
+// Exec-first MCP (2026-12-04): the exec tool's lead names every Slatebox area in plain words (presentations, smart
+// components, courses, rooms, integrations and the rest), and a folded namespace's line names its methods in braces with
+// the head saying once that their inputs are in describe, so exec:first, :fix and :noChange were recorded again; no
+// prompt text changed. Every other site kept its bytes.
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
