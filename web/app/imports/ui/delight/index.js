@@ -5,9 +5,13 @@
 //                                                     legacy Raphael shape has none and plays nothing
 //   celebrate({ size, origin, reason })             a burst of confetti (its module loads only now); with reduced
 //                                                     motion a calm, still "well done" for a moment instead
-//   playDelight(plan, { engine, nodeId, laneNodeId }) one event's plan, all of it
+//   playDelight(plan, { engine, nodeId, laneNodeId, pathIds }) one event's plan, all of it; with reduced motion its
+//                                                     still form (stillPlan: a still outline, never a shake)
+//   playBeats(kind, beats, { engine, nodeOf })       a round 2 moment (api/common/delight.mjs dropDelight,
+//                                                     gradedInteractionDelight, revealDelight), beat by beat
 //   play(sound) / soundsOn() / setSoundsOn(on)      sounds, off until turned on, one setting for all
 import { play, soundsOn, setSoundsOn, onSoundsChange } from './sounds'
+import { STILL_COLOR, delightFor, stillPlan } from '../../api/common/delight.mjs'
 
 export { play, soundsOn, setSoundsOn, onSoundsChange }
 
@@ -22,7 +26,16 @@ export const ripple = effect('ripple')
 export const pulse = effect('pulse')
 export const glow = effect('glow')
 export const shake = effect('shake')
-const EFFECTS = { ripple, pulse, glow, shake }
+// a still outline in a neutral color (reduced motion's ripple or pulse): says nothing about right or wrong
+const still = (engine, nodeId) => glow(engine, nodeId, { color: STILL_COLOR })
+const EFFECTS = { ripple, pulse, glow, shake, still }
+
+/** An effect across notes (round 2: flow, travel, sweep): from the first id along the rest. */
+export function pathEffect(engine, ids, kind) {
+  const list = (Array.isArray(ids) ? ids : []).filter(Boolean)
+  if (!list.length) return false
+  try { return Boolean(engine?.effect?.(list[0], kind, { path: list.slice(1) })) } catch { return false }
+}
 
 // A calm, still success: a small note over the page, gone after a moment. No motion.
 function stillSuccess(reason) {
@@ -47,12 +60,34 @@ export async function celebrate({ size = 'medium', origin = null, reason = 'pass
   } catch { return false }
 }
 
-/** One event's plan (delightFor): the note's effect, its lane's, the sound and the burst. */
-export function playDelight(plan, { engine = null, nodeId = null, laneNodeId = null, origin = null, reason = 'pass' } = {}) {
+/**
+ * One event's plan (delightFor): the note's effect, its lane's, a path's, the sound and the burst. With reduced motion
+ * the plan's still form plays (stillPlan): still outlines instead of motion, a path's end note glowing, never a shake.
+ */
+export function playDelight(plan, { engine = null, nodeId = null, laneNodeId = null, pathIds = null, origin = null, reason = 'pass' } = {}) {
   if (!plan) return false
-  if (plan.node) EFFECTS[plan.node]?.(engine, nodeId)
-  if (plan.lane) EFFECTS[plan.lane]?.(engine, laneNodeId)
-  if (plan.sound) play(plan.sound)
-  if (plan.burst) celebrate({ size: plan.burst, origin, reason })
+  const use = prefersReducedMotion() ? stillPlan(plan) : plan
+  if (!use) return false
+  if (use.node) EFFECTS[use.node]?.(engine, nodeId)
+  if (use.lane) EFFECTS[use.lane]?.(engine, laneNodeId)
+  if (use.path) pathEffect(engine, pathIds, use.path)
+  if (use.pathEnd) EFFECTS[use.pathEnd]?.(engine, (pathIds || []).filter(Boolean).slice(-1)[0] ?? null)
+  if (use.sound) play(use.sound)
+  if (use.burst) celebrate({ size: use.burst, origin, reason })
   return true
+}
+
+/**
+ * A round 2 moment, beat by beat: each beat's event (the kind's, or the board's own celebrate map) on its cards' notes
+ * (`nodeOf(cardId)` names a card's note) or along its path. Returns the timers, so a host that moves on can clear them.
+ */
+export function playBeats(kind, beats, { engine = null, nodeOf = (id) => id, declared = null, reason = 'pass' } = {}) {
+  return (Array.isArray(beats) ? beats : []).map((beat) => setTimeout(() => {
+    const plan = delightFor(kind, beat.event, declared)
+    const nodes = (beat.cards || []).map(nodeOf)
+    const pathIds = (beat.path || []).map(nodeOf)
+    if (!nodes.length) playDelight(plan, { engine, pathIds, reason })
+    // one sound and one burst for the beat, however many notes it lights
+    else nodes.forEach((nodeId, i) => playDelight(i === 0 || !plan ? plan : { ...plan, sound: null, burst: null }, { engine, nodeId, pathIds, reason }))
+  }, Math.max(0, beat.delay || 0)))
 }
