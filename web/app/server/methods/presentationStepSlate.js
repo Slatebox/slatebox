@@ -1,14 +1,14 @@
 // presentations.stepSlate: the slate a presentation's drill step opens, fetched ahead by the player (LiveStage) so
-// the zoom into it never waits (presentationStepSlate.mjs says what it returns and to whom).
+// the zoom into it never waits (presentationStepSlateRead.mjs says what it returns and to whom).
 import { Meteor } from 'meteor/meteor'
 import { check } from 'meteor/check'
 import { DDPRateLimiter } from 'meteor/ddp-rate-limiter'
 import { Slates } from '../../imports/api/common/models'
 import { canReadSlate } from '../common/slate-access'
-import { readStepSlate } from './presentationStepSlate.mjs'
+import { readStepSlate } from './presentationStepSlateRead.mjs'
 
 const NAME = 'presentations.stepSlate'
-// a course slate's boards come with it (the course player attaches them: presentationStepSlate.mjs courseSlateBoards)
+// a course slate's boards come with it (the course player attaches them: presentationStepSlateRead.mjs courseSlateBoards)
 const FIELDS = { _id: 1, shareId: 1, userId: 1, orgId: 1, projectId: 1, nodes: 1, options: 1, creative: 1, boards: 1 }
 
 Meteor.methods({

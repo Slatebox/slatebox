@@ -347,8 +347,10 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
   }
 
   // Where the camera rests on the current step (its viewbox once it lands), so view() can tell a learner who looked
-  // around (learn mode's explore) from one who stayed.
+  // around (learn mode's explore) from one who stayed. Learn mode only: present mode reads nothing more from the
+  // canvas than it always did (it is unchanged, and view() answers null there).
   function rest() {
+    if (!learner) return
     try { rested = slate.canvas?.viewbox?.() || null } catch { rested = null }
   }
   /**

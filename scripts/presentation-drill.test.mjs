@@ -21,7 +21,7 @@ import {
 } from '../web/app/imports/ui/components/presentations/presentationDrill.mjs'
 import { mountLiveDeckStack, mountPresentation } from '../web/app/imports/ui/components/presentations/liveDeckStack.mjs'
 import { sanitizeBakedDeck } from '../web/app/server/methods/presentationDeck.mjs'
-import { readStepSlate } from '../web/app/server/methods/presentationStepSlate.mjs'
+import { readStepSlate } from '../web/app/server/methods/presentationStepSlateRead.mjs'
 
 const app = (path) => readFileSync(new URL('../web/app/' + path, import.meta.url), 'utf8')
 

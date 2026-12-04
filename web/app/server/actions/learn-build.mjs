@@ -261,6 +261,7 @@ export const learnBuildSlates = defineAction({
   idempotency: 'optional',
   replay: 'stored',
   successStatus: 200,
+  audit: { inside: 'the builder records learn.course_changed (mode: course slates) once the slates are published (server/learn/builder.mjs)' },
   mounts: { ddp: true, http: { method: 'POST', path: '/projects/{projectId}/course/slates', operationId: 'makeCourseSlates' } },
   input: { type: 'object', properties: { projectId: projectIdInput }, required: ['projectId'], additionalProperties: false },
   output: {
