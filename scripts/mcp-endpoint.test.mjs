@@ -193,14 +193,13 @@ test("the server card follows typedTools: exec and describe only when typed tool
 // preview_course_build (the draft as compileCourse slates) added to the 241.
 // Restated (public courses u06 on the course-slate base, 2026-12-04): 246 tools, publish_public_course,
 // set_course_visibility, report_course, rate_course and feature_course added to the 241.
-// Integrated (u11 branch, 2026-12-04): 253 tools, both lists above together.
 // Restated (public courses u08, coming back, 2026-12-04): 248 tools, the 246 above with list_course_recalls and
 // answer_course_recall (courses.recall, courses.recallAnswer; rate_course is u06's courses.rate).
-// Integrated (u11 branch, 2026-12-04): 255 tools, both lists above together.
 // Restated (public course catalog on the course-slate base, 2026-12-04): 245 tools, list_public_courses (courses.catalog),
 // list_course_shelves (courses.shelves), export_indexable_courses (courses.export) and get_public_course (courses.page)
 // added to the 241.
-// Integrated (u11 branch, 2026-12-04): 259 tools, both lists above together.
+// Integrated (public courses u05 + u06 + u08 + u10 together, 2026-12-04): 259 tools, the 241 with the 7 builder, 5 publish,
+// 2 recall and 4 catalog tools above.
 test("the app's server card comes from the action registry: 259 tools, 6 prompts, as generated", async () => {
   const tools = renderExecTool(buildClientManifest(createAppRegistry()));
   const card = buildServerCard({ tools, version: "1.0", appOrigin: ORIGIN });

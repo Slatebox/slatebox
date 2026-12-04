@@ -76,7 +76,7 @@ export function courseHead(item, { appOrigin, siteOrigin, coursePage = null }) {
       'og:site_name': 'Slatebox', 'og:locale': 'en_US', 'og:image': image, 'og:image:width': '1200', 'og:image:height': '630',
       'og:image:alt': `${item.title}${minutes ? `, a ${minutes}-minute course` : ', a course'} on Slatebox`,
     }),
-    `<link rel="canonical" href="${attr(courseCanonical(slug, { appOrigin: app, siteOrigin }))}">`,
+    `<link rel="canonical" href="${attr(courseCanonical(slug, { appOrigin: app, siteOrigin: indexable ? siteOrigin : null }))}">`,
   ]
   if (indexable && coursePage?.jsonLd) out.push(`<script type="application/ld+json">${jsonLdText(coursePage.jsonLd)}</script>`)
   return out.join('\n')

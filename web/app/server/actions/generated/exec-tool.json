@@ -1883,6 +1883,332 @@
       "kind": "read"
     },
     {
+      "name": "answer_course_interview",
+      "title": "Answer the course interview",
+      "description": "Say who the course is for, how long, and any angle (or skip): the agent then researches, drafts and reviews the course. If the call times out, the build keeps going: read it with get_course_build until it is ready.\n\nAnswer the course interview. Answer the course interview, or skip it with skip true (\"Just build it\": new to it, 15 minutes when open to you). Then the agent researches the topic on the web, keeps only sources it could confirm (each page fetched and checked), drafts the course from those alone, and reviews it. The answer is the draft: the overview, two to four sections and the finale, each to keep, discard or revise. Three agent calls on the build's spending limit. It can take a minute or two: if the call times out, the build keeps going on the server, so read it with courses.build.status (get_course_build) until its stage is ready or failed.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "draftId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "The course build, as courses.build.start gives it."
+          },
+          "audience": {
+            "type": "string",
+            "enum": [
+              "new",
+              "some",
+              "deep"
+            ],
+            "description": "new (new to it), some (some background) or deep."
+          },
+          "minutes": {
+            "type": "integer",
+            "enum": [
+              10,
+              15,
+              30
+            ],
+            "description": "How long: one of the lengths the interview offers."
+          },
+          "angle": {
+            "type": "string",
+            "maxLength": 300,
+            "description": "An angle, in plain words (\"the women behind it\"). Optional."
+          },
+          "skip": {
+            "type": "boolean",
+            "description": "Just build it: skip the questions."
+          },
+          "confirm": {
+            "type": "string",
+            "pattern": "^cf_[A-Za-z0-9]{24}$",
+            "description": "The confirmation id from a confirmation_required result, once the person agreed."
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "pattern": "^[!-~]{1,128}$",
+            "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+          }
+        },
+        "required": [
+          "draftId"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Answer the course interview",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "method": "courses.build.answer",
+      "kind": "write"
+    },
+    {
+      "name": "discard_course_section",
+      "title": "Discard a course section",
+      "description": "Undo a section's pending revision, or leave the section out of the course. Nothing is lost.\n\nDiscard a course section. Discard a section's pending revision (the section goes back to how it was), or, with none pending, leave the section out of the course (keep brings it back). Nothing is lost. No agent call.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "draftId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "The course build, as courses.build.start gives it."
+          },
+          "sectionId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 16,
+            "pattern": "^(overview|finale|s[1-4])$",
+            "description": "The section: overview, s1 to s4, or finale."
+          },
+          "confirm": {
+            "type": "string",
+            "pattern": "^cf_[A-Za-z0-9]{24}$",
+            "description": "The confirmation id from a confirmation_required result, once the person agreed."
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "pattern": "^[!-~]{1,128}$",
+            "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+          }
+        },
+        "required": [
+          "draftId",
+          "sectionId"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Discard a course section",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "method": "courses.build.discard",
+      "kind": "write"
+    },
+    {
+      "name": "keep_course_section",
+      "title": "Keep a course section",
+      "description": "Keep a section of a drafted course, or its pending revision.\n\nKeep a course section. Keep a section of a drafted course: its pending revision becomes the section, or a discarded section comes back. No agent call: it works when the build's spending limit is used up.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "draftId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "The course build, as courses.build.start gives it."
+          },
+          "sectionId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 16,
+            "pattern": "^(overview|finale|s[1-4])$",
+            "description": "The section: overview, s1 to s4, or finale."
+          },
+          "confirm": {
+            "type": "string",
+            "pattern": "^cf_[A-Za-z0-9]{24}$",
+            "description": "The confirmation id from a confirmation_required result, once the person agreed."
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "pattern": "^[!-~]{1,128}$",
+            "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+          }
+        },
+        "required": [
+          "draftId",
+          "sectionId"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Keep a course section",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "method": "courses.build.keep",
+      "kind": "write"
+    },
+    {
+      "name": "preview_course_build",
+      "title": "Preview a course as slates",
+      "description": "Get a drafted course as the slates and tour a learner plays (no answers), optionally with one section's pending revision in place.\n\nPreview a course as slates. The drafted course as the slates a learner plays: the one course compiler's slates (locked notes, art, lines and a smart component board for every poll, prediction and check) and its tour of stops, for the presenter's learn mode. Never the answers or the reveals. With sectionId, that section's pending revision is shown in place, so it can be seen before it is kept. No agent call: it works when the build's spending limit is used up.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "draftId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "The course build, as courses.build.start gives it."
+          },
+          "sectionId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 16,
+            "pattern": "^(overview|finale|s[1-4])$",
+            "description": "The section: overview, s1 to s4, or finale."
+          }
+        },
+        "required": [
+          "draftId"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Preview a course as slates",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "method": "courses.build.preview",
+      "kind": "read"
+    },
+    {
+      "name": "revise_course_section",
+      "title": "Revise a course section",
+      "description": "Change one section of a drafted course in plain words; the change waits to be kept or discarded.\n\nRevise a course section. Ask the agent to change one section of a drafted course, in plain words (up to 600 characters). The change waits as a pending revision: keep it (courses.build.keep) or discard it to go back (courses.build.discard). One of the build's revisions and one agent call on its spending limit.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "draftId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "The course build, as courses.build.start gives it."
+          },
+          "sectionId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 16,
+            "pattern": "^(overview|finale|s[1-4])$",
+            "description": "The section: overview, s1 to s4, or finale."
+          },
+          "message": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 600,
+            "description": "How the section should change."
+          },
+          "confirm": {
+            "type": "string",
+            "pattern": "^cf_[A-Za-z0-9]{24}$",
+            "description": "The confirmation id from a confirmation_required result, once the person agreed."
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "pattern": "^[!-~]{1,128}$",
+            "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+          }
+        },
+        "required": [
+          "draftId",
+          "sectionId",
+          "message"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Revise a course section",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "method": "courses.build.revise",
+      "kind": "write"
+    },
+    {
+      "name": "start_course_build",
+      "title": "Start a public course",
+      "description": "Start building a public course on a topic. Declines topics that are not courses; then asks who it is for, how long, and any angle.\n\nStart a public course. Start building a public course on a topic with the agent. The topic is checked first (a topic that is not a course, or one Slatebox will not build, gets one plain sentence back and nothing is spent); then one quick agent check marks medical, legal or financial topics, which open with a disclaimer. The answer offers the interview: audience, length and an optional angle (answer with courses.build.answer, or skip it). Takes one of today's builds (learn.publicCourses.today). A guest can build too.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "topic": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "What the course is about, in plain words (\"how vaccines were invented\")."
+          },
+          "url": {
+            "type": "string",
+            "maxLength": 2000,
+            "description": "A website to build it from (https): Slatebox reads its home page and a few of its pages first. Optional."
+          },
+          "confirm": {
+            "type": "string",
+            "pattern": "^cf_[A-Za-z0-9]{24}$",
+            "description": "The confirmation id from a confirmation_required result, once the person agreed."
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "pattern": "^[!-~]{1,128}$",
+            "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+          }
+        },
+        "required": [
+          "topic"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Start a public course",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "method": "courses.build.start",
+      "kind": "write"
+    },
+    {
+      "name": "get_course_build",
+      "title": "Read a course build",
+      "description": "Read a public course build (its sections, review and agent time left), or list your recent builds.\n\nCourse builds. One public course build by draftId (where it is, its sections, the quality review and what is left of its agent time in plain words), or your builds of the last 30 days, newest first. No agent call.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "draftId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "The course build, as courses.build.start gives it."
+          }
+        },
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Read a course build",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "method": "courses.build.status",
+      "kind": "read"
+    },
+    {
       "name": "list_public_courses",
       "title": "List public courses",
       "description": "Browse the public courses anyone can take, by topic, shelf or words: each with its minutes, questions, author and link.\n\nPublic courses. The public courses anyone can take, made with the Slatebox agent: each as a card (title, summary, topic, tags, minutes, steps, questions, author, badge, share picture and links). Filter by topic (ai, technology, science, history, health, money, business, design, arts, language, nature, society), shelf (staff-picks, trending, new, quick-hits, or topic:<topic>) or words (q). 24 a page by default (at most 48); pass next as cursor for more. Unlisted courses and courses being checked after reports are never listed. Open to anyone.",
@@ -1979,6 +2305,62 @@
       "kind": "read"
     },
     {
+      "name": "feature_course",
+      "title": "Index or feature a course",
+      "description": "For administrators: index a public course, make it a staff pick, take that back, hide it while checking it, or restore it.\n\nIndex or feature a course. For administrators: a public course in the review queue. index: search engines and agents may index it; staff_pick: index it and show it under Staff picks; unindex: take both back; hide: take it out of sight while you check it (its page says \"This course is being checked.\"); restore: show it again, its open reports answered. An unlisted course is never indexed (409 unlisted).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "itemId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "The item: its id or its slug (library.list items[].id or .slug)."
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "index",
+              "staff_pick",
+              "unindex",
+              "hide",
+              "restore"
+            ]
+          },
+          "message": {
+            "type": "string",
+            "maxLength": 300,
+            "description": "Why (kept in the course's thread)."
+          },
+          "confirm": {
+            "type": "string",
+            "pattern": "^cf_[A-Za-z0-9]{24}$",
+            "description": "The confirmation id from a confirmation_required result, once the person agreed."
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "pattern": "^[!-~]{1,128}$",
+            "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+          }
+        },
+        "required": [
+          "itemId",
+          "action"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Index or feature a course",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "method": "courses.feature",
+      "kind": "write"
+    },
+    {
       "name": "get_public_course",
       "title": "Read a public course",
       "description": "Read one public course: what it teaches, its minutes and questions, its sources, its author and its link.\n\nPublic course. One public course by its slug, as its page shows it to anyone with the link (an unlisted course too): its card, the sections it teaches, the sources it cites, whether search engines may list it (indexable), its canonical address (slatebox.com/courses/<slug>/ on Slatebox Cloud) and, when indexable, its Course JSON-LD. A course hidden while reports are checked answers beingChecked with \"This course is being checked.\" and nothing else about it. Open to anyone.",
@@ -2006,6 +2388,381 @@
       },
       "method": "courses.page",
       "kind": "read"
+    },
+    {
+      "name": "publish_public_course",
+      "title": "Publish a public course",
+      "description": "Publish a course built with the course builder: public at once, checked against the quality gate and its sources first. The person agrees first.\n\nPublish a course. Publish a course you built with the course builder (draftId). It is public at once: in the course catalog under New, on its own page, and playable by anyone, but search engines and agents do not index it until an administrator does or learners finish and rate it well. Before publishing, every source checked more than 24 hours ago is checked again, and the course passes the quality gate and the content rules (422 quality_failed lists each item to fix; 422 sources_unconfirmed names the sources that could not be confirmed). authorName: the name people see as the author (a guest must give one; no email is asked; it can't say Slatebox, \"official\" or a brand). topic: one of the catalog's topics (the agent's pick by default). tags: up to 5. visibility unlisted keeps it out of the catalog (link only). Publishing again from the same draft adds a version only when the course changed. Publishes a day are capped by account (429). The person agrees first.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "draftId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "The course you built (the course builder's draft)."
+          },
+          "authorName": {
+            "type": "string",
+            "maxLength": 60,
+            "description": "The name people see as the author. A guest must give one; a signed-in person defaults to their account name."
+          },
+          "topic": {
+            "type": "string",
+            "enum": [
+              "ai",
+              "technology",
+              "science",
+              "history",
+              "health",
+              "money",
+              "business",
+              "design",
+              "arts",
+              "language",
+              "nature",
+              "society"
+            ],
+            "description": "The catalog topic. The agent picks one; the author can change it."
+          },
+          "tags": {
+            "type": "array",
+            "maxItems": 20,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "description": "Up to 5 short tags (more are dropped; each becomes a lowercase slug)."
+          },
+          "visibility": {
+            "type": "string",
+            "enum": [
+              "public",
+              "unlisted"
+            ],
+            "description": "public (the default) or unlisted (link only)."
+          },
+          "confirm": {
+            "type": "string",
+            "pattern": "^cf_[A-Za-z0-9]{24}$",
+            "description": "The confirmation id from a confirmation_required result, once the person agreed."
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "pattern": "^[!-~]{1,128}$",
+            "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+          }
+        },
+        "required": [
+          "draftId"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Publish a public course",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "method": "courses.publish",
+      "kind": "write"
+    },
+    {
+      "name": "rate_course",
+      "title": "Rate a course",
+      "description": "Rate a course you started from 1 to 5.\n\nRate a course. Rate a public course from 1 to 5 (\"Was this worth your time?\"). Only a learner who started it, never its author; rating again replaces your rating. Answers the course's average and how many rated it.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "itemId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "The item: its id or its slug (library.list items[].id or .slug)."
+          },
+          "stars": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 5
+          },
+          "confirm": {
+            "type": "string",
+            "pattern": "^cf_[A-Za-z0-9]{24}$",
+            "description": "The confirmation id from a confirmation_required result, once the person agreed."
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "pattern": "^[!-~]{1,128}$",
+            "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+          }
+        },
+        "required": [
+          "itemId",
+          "stars"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Rate a course",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "method": "courses.rate",
+      "kind": "write"
+    },
+    {
+      "name": "list_course_recalls",
+      "title": "List quick recalls",
+      "description": "List your quick recalls: 3 questions from your own course check answers, due 3 and 10 days later. Never emailed.\n\nQuick recalls. Your quick recalls: 3 questions from your own answers to a course's checks (the ones you missed first), due 3 days and 10 days after you answered them. With itemId: that course's recalls, due or not. Without: the recalls due now across the courses you take, as Continue learning shows them. Only one recall per course is due at a time. Each question names its prompt and choices (never its answer) and its check board on the course slate, where the player asks it again. Nothing is emailed. A course you have not answered a check in has no recall.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "itemId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$",
+            "description": "The library course: its item id or its slug (such as ai-2010-2026)."
+          }
+        },
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "List quick recalls",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "method": "courses.recall",
+      "kind": "read"
+    },
+    {
+      "name": "answer_course_recall",
+      "title": "Answer a quick recall",
+      "description": "Answer the quick recall due now in a course you take, by choice index. Graded like the course's checks; an agent's answers are practice.\n\nAnswer a quick recall. Answer the quick recall that is due now in a course you take (day 3 or 10). In conversation: answers by interaction id, each a choice's index (indexes for a multi question). On the course slate: componentId (the check's board) and answer { placements }. Each is graded against the course's key, as its check was: right or not and the explanation come back, never the key. A question already answered in this recall stays as it was (already_answered). The recall is done once every question is answered. Refused with not_due before it is due or once a later one has come due. An agent's answers are practice: graded, not kept.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "itemId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$",
+            "description": "The library course: its item id or its slug (such as ai-2010-2026)."
+          },
+          "day": {
+            "type": "integer",
+            "enum": [
+              3,
+              10
+            ],
+            "description": "Which recall: 3 or 10 days after."
+          },
+          "answers": {
+            "type": "object",
+            "maxProperties": 3,
+            "description": "By interaction id: a choice's index, or a list of indexes for a multi question.",
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 10
+                },
+                {
+                  "type": "array",
+                  "maxItems": 6,
+                  "items": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 10
+                  }
+                }
+              ]
+            }
+          },
+          "componentId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_:.-]*$",
+            "description": "One question's check board on the course slate (with answer)."
+          },
+          "answer": {
+            "type": "object",
+            "properties": {
+              "placements": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 12,
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "cardId": {
+                      "type": "string",
+                      "maxLength": 64
+                    },
+                    "laneId": {
+                      "type": "string",
+                      "maxLength": 64
+                    },
+                    "index": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 64
+                    }
+                  },
+                  "required": [
+                    "cardId",
+                    "laneId"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "placements"
+            ],
+            "additionalProperties": false,
+            "description": "With componentId: where you put your chips on that board."
+          },
+          "confirm": {
+            "type": "string",
+            "pattern": "^cf_[A-Za-z0-9]{24}$",
+            "description": "The confirmation id from a confirmation_required result, once the person agreed."
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "pattern": "^[!-~]{1,128}$",
+            "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+          }
+        },
+        "required": [
+          "itemId",
+          "day"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Answer a quick recall",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "method": "courses.recallAnswer",
+      "kind": "write"
+    },
+    {
+      "name": "report_course",
+      "title": "Report a course",
+      "description": "Report a public course for wrong facts, harm, spam, copyright or something else, with a short note.\n\nReport a course. Report a public course: reason wrong_facts, harmful, spam, copyright or other, with a note of up to 500 characters. Guests can report. One open report per person (and per network address) per course; reports a day are capped (429). A course that 3 different people report within 7 days, or one harmful report that Slatebox confirms, is hidden at once while an administrator checks it. checking: it is hidden now. Slatebox's own courses take feedback instead (409 builtin).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "itemId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "The item: its id or its slug (library.list items[].id or .slug)."
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "wrong_facts",
+              "harmful",
+              "spam",
+              "copyright",
+              "other"
+            ]
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 500,
+            "description": "What is wrong, in a few words (optional)."
+          },
+          "confirm": {
+            "type": "string",
+            "pattern": "^cf_[A-Za-z0-9]{24}$",
+            "description": "The confirmation id from a confirmation_required result, once the person agreed."
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "pattern": "^[!-~]{1,128}$",
+            "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+          }
+        },
+        "required": [
+          "itemId",
+          "reason"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Report a course",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "method": "courses.report",
+      "kind": "write"
+    },
+    {
+      "name": "set_course_visibility",
+      "title": "Set course visibility",
+      "description": "For a course's author: list it in the catalog (public) or keep it to people with the link (unlisted).\n\nSet who finds a course. For a course's author: public (listed in the course catalog) or unlisted (only people with the link; never indexed by search engines or agents). Making it unlisted also takes back an administrator's index or staff pick.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "itemId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "The item: its id or its slug (library.list items[].id or .slug)."
+          },
+          "visibility": {
+            "type": "string",
+            "enum": [
+              "public",
+              "unlisted"
+            ]
+          },
+          "confirm": {
+            "type": "string",
+            "pattern": "^cf_[A-Za-z0-9]{24}$",
+            "description": "The confirmation id from a confirmation_required result, once the person agreed."
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "pattern": "^[!-~]{1,128}$",
+            "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+          }
+        },
+        "required": [
+          "itemId",
+          "visibility"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Set course visibility",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "method": "courses.setVisibility",
+      "kind": "write"
     },
     {
       "name": "list_course_shelves",
@@ -5401,7 +6158,7 @@
     {
       "name": "publish_course",
       "title": "Publish a course",
-      "description": "Publish a course's current path and slates as a new version for learners.\n\nPublish a course. Publish a course: what learners take is frozen as a hash of the path, each step slate's saved revision and its answers' revision (contentHash), and the version goes up by one when that changed since the last publish (changed false: nothing to publish). Refused (409 course_not_ready) while a step's slate is outside the project, a check step's slate has no knowledge check or a check has questions with no answers kept. A manager of the project.",
+      "description": "Publish a course's current path and slates as a new version for learners.\n\nPublish a course. Publish a course: what learners take is frozen as a hash of the path, each step slate's saved revision and its answers' revision (contentHash), and the version goes up by one when that changed since the last publish (changed false: nothing to publish). Refused (409 course_not_ready) while a step's slate is outside the project, a check step's slate has no knowledge check or a check has questions with no answers kept; refused (409 certificate_policy) while the course title, badge name or issuer (the team, or the owner for a personal project) claims an authority the course does not have (Slatebox, official, accredited, certified by, or a brand or organization as if it gave the badge). certificate says what its certificates will name: the issuer (the author, verified by the server) and the badge (the course title or a short form of it). A manager of the project.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -5471,7 +6228,7 @@
     {
       "name": "answer_course_step",
       "title": "Answer a course question",
-      "description": "Answer a poll, scale, prediction, check, reflection or era check in a course you are taking.\n\nAnswer a question in a course. Answer a question in a course you are taking. poll: an option's index; confidence: 1 to the scale; predict: a choice's index (answers the reveal); check: a choice's index, or indexes for a multi question (answers right or not and the explanation, never the answer key); reflect: your words (private: the course's owner sees only that you wrote one); eraCheck: { placements } for the whole knowledge check, graded on the server (counts toward the certificate; an agent's answers are practice). With a componentId (a smart component on the course slate, at this step): { placements } where you put your chips, or { text } for a reflection; graded on the server against keys you never receive, and the reveal or explanations come back only once you have answered. Answering again replaces your answer.",
+      "description": "Answer a poll, scale, prediction, check, reflection or era check in a course you are taking.\n\nAnswer a question in a course. Answer a question in a course you are taking. poll: an option's index; confidence: 1 to the scale; predict: a choice's index (answers the reveal); check: a choice's index, or indexes for a multi question (answers right or not and the explanation, never the answer key); reflect: your words (private: the course's owner sees only that you wrote one); eraCheck: { placements } for the whole knowledge check, graded on the server (counts toward the certificate; an agent's answers are practice). With a componentId (a smart component on the course slate, at this step): { placements } where you put your chips, or { text } for a reflection; graded on the server against keys you never receive, and the reveal or explanations come back only once you have answered. The finale's rating board (\"Was this worth your time?\") takes { placements } with your chip in column c1 to c5: your rating, 1 to 5, as courses.rate keeps it. Answering again replaces your answer.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -6678,7 +7435,8 @@
               "changes_requested",
               "published",
               "rejected",
-              "unpublished"
+              "unpublished",
+              "hidden"
             ]
           },
           "shareId": {
@@ -6798,7 +7556,7 @@
     {
       "name": "list_library_queue",
       "title": "List library submissions",
-      "description": "For administrators: list the library submissions waiting for review, oldest first.\n\nReview queue. For administrators: library items to review, oldest first: waiting (submitted and changes requested, the default), in_review, changes_requested, rejected, published or all. Each with its author, kind, the version waiting, whether it updates a published item, how long it has waited and the last message. source migration lists the slates moved from Community slates.",
+      "description": "For administrators: list the library submissions waiting for review, oldest first.\n\nReview queue. For administrators: library items to review, oldest first: waiting (submitted and changes requested, the default), in_review, changes_requested, rejected, published or all. Each with its author, kind, the version waiting, whether it updates a published item, how long it has waited and the last message. source migration lists the slates moved from Community slates. Public courses publish through the course builder and are listed newest first: reported (people reported it, or a source no longer checks out; moderation says how many reports are open and whether it is hidden) and auto_published (published, not looked at yet); courses.feature indexes, features, hides or restores one.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -6811,7 +7569,9 @@
               "changes_requested",
               "rejected",
               "published",
-              "all"
+              "all",
+              "reported",
+              "auto_published"
             ],
             "default": "waiting"
           },

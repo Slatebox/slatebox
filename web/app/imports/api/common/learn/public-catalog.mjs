@@ -85,6 +85,8 @@ export const isBeingChecked = (item) => Boolean(item && item.kind === 'course' &
 /** Search engines and agents may list it (sitemap, llms, JSON-LD, no noindex): only an open, listed course. */
 export function isIndexable(item) {
   if (!inCatalog(item)) return false
+  // open reports keep it out of search engines until an administrator looks (public-course-model.mjs isIndexable)
+  if (meta(item).reports?.open > 0) return false
   const flag = meta(item).indexable
   return flag === true || (builtin(item) && flag !== false)
 }

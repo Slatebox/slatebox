@@ -271,7 +271,8 @@ export function createPublicCatalog({
         sources: facts.citations,
         indexable,
         beingChecked: false,
-        canonical: courseCanonical(row.card.slug, { appOrigin: appOrigin(), siteOrigin: site }),
+        // the site builds pages only for indexable courses (courses.export), so any other course is canonical on the app
+        canonical: courseCanonical(row.card.slug, { appOrigin: appOrigin(), siteOrigin: indexable ? site : null }),
         ...(indexable && { jsonLd: courseJsonLd(row.card, facts, { appOrigin: appOrigin(), siteOrigin: site }) }),
       }
     },
