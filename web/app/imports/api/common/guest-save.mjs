@@ -39,7 +39,7 @@ export const nudgeSeenKey = (shareId) => NUDGE_SEEN_PREFIX + shareId
 export const opensFilled = ({ firstRun = false, board = false, openNotes = 0 } = {}) => Boolean(firstRun) || Boolean(board) || openNotes > 0
 
 /**
- * Whether the nudge shows now.
+ * Which rule makes the nudge show now, or null (nudgeDue: whether any does).
  *   guest: the person is a guest; own: the slate is theirs; phone: a phone-sized screen;
  *   covered: the conversation panel (under the canvas) or the Listening UI is in the nudge's place;
  *   seen: this slate's nudge was shown before; notes: notes on the slate now; openNotes: notes when it opened
@@ -49,13 +49,25 @@ export const opensFilled = ({ firstRun = false, board = false, openNotes = 0 } =
  * A slate that opened with something on it (a first-run board, an example or library copy with notes, a board)
  * also asks after about 3 minutes open: most guests look at what they got and never add a note, so the notes rule
  * alone never reached them. A blank slate asks only at 5 notes (nothing to keep before then).
+ *   kept: the guest kept an agent change here; edited: the guest's own change counts now (editCounts).
+ * The rule that shows it, in this order:
+ *   'kept': the guest just kept an agent change on this slate (agentKeptKey);
+ *   'edit': the guest changed something on the slate themselves since it opened (edited: editCounts);
+ *   'notes': the slate reached 5 notes; 'time': a slate that opened with something on it has been open about 3 minutes.
  */
-export function nudgeDue({ guest, own, phone = false, covered = false, seen = false, notes = 0, openNotes = 0, firstRun = false, board = false, openedMs = 0, kept = false }) {
-  if (!guest || !own || phone || covered || seen) return false
+export function nudgeReason({ guest, own, phone = false, covered = false, seen = false, notes = 0, openNotes = 0, firstRun = false, board = false, openedMs = 0, kept = false, edited = false }) {
+  if (!guest || !own || phone || covered || seen) return null
   // the guest just kept an agent change on this slate: the moment it became theirs (agentKeptKey)
-  if (kept) return true
-  if (notes >= NUDGE_NOTES && notes > openNotes) return true
-  return opensFilled({ firstRun, board, openNotes }) && openedMs >= NUDGE_FIRST_RUN_MS
+  if (kept) return 'kept'
+  // the guest's own first change: a note added, moved, linked, written in or taken away (EDIT_EVENTS)
+  if (edited) return 'edit'
+  if (notes >= NUDGE_NOTES && notes > openNotes) return 'notes'
+  return opensFilled({ firstRun, board, openNotes }) && openedMs >= NUDGE_FIRST_RUN_MS ? 'time' : null
+}
+
+/** Whether the nudge shows now (nudgeReason, any rule). */
+export function nudgeDue(state) {
+  return nudgeReason(state) !== null
 }
 
 // ---- after a guest keeps an agent change (growth tick 24, 2026-12-01) --------------------------------------
@@ -91,7 +103,48 @@ export const slateNoteCount = (slate) => (Array.isArray(slate?.nodes) ? slate.no
 /** Whether a guest is back on a later day than the first (days as YYYY-MM-DD). */
 export const returningGuest = (firstDay, today) => typeof firstDay === 'string' && typeof today === 'string' && firstDay < today
 
-/** The nudge's heading and body: a returning guest is welcomed back. */
-export const nudgeWords = (returning) => (returning
-  ? { title: NUDGE_COPY.returningTitle, body: NUDGE_COPY.returningBody }
-  : { title: NUDGE_COPY.title, body: NUDGE_COPY.body })
+// the nudge's words right after the guest's own first change (growth tick 41, below)
+export const EDIT_BODY = 'Your change is kept in this browser only. Save your work to keep this slate on every device and invite your team.'
+
+/** The nudge's heading and body: right after the guest's own first change, its words; a returning guest is welcomed back. */
+export const nudgeWords = (returning, edited = false) => {
+  if (edited) return { title: NUDGE_COPY.title, body: EDIT_BODY }
+  return returning
+    ? { title: NUDGE_COPY.returningTitle, body: NUDGE_COPY.returningBody }
+    : { title: NUDGE_COPY.title, body: NUDGE_COPY.body }
+}
+
+// ---- after a guest's own first change (growth tick 41, 2026-12-04) ---------------------------------------
+// Prod, guests made in the 7 days to 2026-12-04: 126 guests, 96 made a slate (69 of the 98 slates were library copies),
+// and 93 of those 98 slates were never changed after they were made. The 5 that were changed are the guests most likely
+// to keep their work, and none of the nudge's rules asked them: a blank slate waited for 5 notes, a filled one for about 3
+// minutes. The nudge now also asks right after the guest's own first change, once the change has settled. Only the
+// person's own edits count (EDIT_EVENTS, from the canvas's own change events, Canvas.jsx markGuestEdit): a slate settling
+// as it opens (EDIT_SETTLE_MS) and an agent's preview do not.
+export const GUEST_EDIT_EVENT = 'slatebox:guest-edit'
+/** The canvas's change events that are the person's own edit (the engine's onSlateChanged package types). */
+export const EDIT_EVENTS = Object.freeze([
+  'onNodeAdded', 'onNodeDeleted', 'onNodeTextChanged', 'onNodesMove', 'onNodeResized', 'onNodeLinkAdded', 'onNodeLinkRemoved',
+  'onNodeColorChanged', 'onNodeShapeChanged',
+])
+export const isPersonEdit = (type) => typeof type === 'string' && EDIT_EVENTS.includes(type)
+/** Changes in the first seconds after a slate opens are it settling (layout, fitting), not the guest. */
+export const EDIT_SETTLE_MS = 3000
+/** The nudge waits this long after the change, so it shows as the guest pauses, not under their hand. */
+export const EDIT_PAUSE_MS = 1500
+/** Whether the guest's own change counts now: made after the slate settled, and EDIT_PAUSE_MS ago. */
+export const editCounts = ({ openedAt = 0, editedAt = 0, now = 0 } = {}) => (
+  editedAt > 0 && editedAt >= openedAt + EDIT_SETTLE_MS && now - editedAt >= EDIT_PAUSE_MS
+)
+
+// Counted in the growth funnel as prompt moments (growth.mjs PROMPT_MOMENTS): shown, clicked (sign-up), converted. Before
+// tick 41 only the nudge after a Keep was counted, so whether any other guest ever saw it could not be told.
+export const SAVE_AFTER_EDIT_MOMENT = 'save-after-edit'
+// the nudge's other rules: 5 notes, or about 3 minutes on a slate that opened with something on it
+export const SAVE_NUDGE_MOMENT = 'save-nudge'
+/** The growth moment a nudge reason is counted as. */
+export const nudgeMoment = (reason) => {
+  if (reason === 'kept') return SAVE_AFTER_KEEP_MOMENT
+  if (reason === 'edit') return SAVE_AFTER_EDIT_MOMENT
+  return reason === 'notes' || reason === 'time' ? SAVE_NUDGE_MOMENT : null
+}

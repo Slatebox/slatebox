@@ -80,6 +80,7 @@ import { canvasReserve } from '../../api/client/canvas-reserve.mjs'
 import { forExport, slatePng, slateSvg } from '../common/slatePicture.mjs'
 import { registerCapture } from '../components/feedback/capture.mjs'
 import AgentStarters from '../components/AgentStarters'
+import { markGuestEdit } from '../components/GuestSaveNudge'
 import ArchitectureViewerBar from '../components/ArchitectureViewerBar'
 // Ask Slatebox loads when the page is idle (or when it opens first): a page that never opens it never waits for it.
 const loadNativeConversation = () => import('../components/NativeCanvasConversation')
@@ -626,6 +627,8 @@ export default function Canvas() {
         }
 
         if (pkg.type && !viewEvents.has(pkg.type)) pendingEdit = pkg
+        // a guest's own first change is when the save nudge asks (GuestSaveNudge, once per slate; members never)
+        markGuestEdit(id, pkg.type)
         // a note added, removed or relinked: the slate trail looks again (a new drill-in note shows its pile and the breadcrumb)
         if (TRAIL_EDITS.has(pkg.type)) slateTrailEditRef.current?.()
         // an infographic's sections follow edits only where infographics are turned on (infographics/flag.mjs);

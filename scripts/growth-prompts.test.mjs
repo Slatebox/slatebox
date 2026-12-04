@@ -79,7 +79,13 @@ test('the moments, their offers and their kinds: side steps beside the funnel, n
   assert.deepEqual([promptStep('shown'), promptStep('clicked', 'app'), promptStep('shown', 'agent'), promptStep('clicked', 'agent'), promptStep('converted', 'agent')],
     ['prompt-shown', 'prompt-clicked', 'prompt-agent-shown', 'prompt-agent-clicked', 'prompt-converted'])
   for (const step of PROMPT_STEPS) assert.ok(SIDE_STEPS.includes(step), step)
-  assert.deepEqual(PROMPT_MOMENTS, ['agent-limit', 'business-sso', 'business-scim', 'business-log', 'business-live', 'save-after-keep', 'menu-pro'])
+  assert.deepEqual(PROMPT_MOMENTS, ['agent-limit', 'business-sso', 'business-scim', 'business-log', 'business-live', 'save-after-keep', 'menu-pro', 'save-after-edit', 'save-nudge'])
+  // growth tick 41: the save nudge right after a guest's own first change, and by its other rules; saving is the one offer
+  for (const moment of ['save-after-edit', 'save-nudge']) {
+    assert.deepEqual(MOMENT_OFFERS[moment], ['sign-up'], moment)
+    assert.equal(promptKind(moment, 'sign-up'), `${moment}.sign-up`)
+    assert.equal(promptKind(moment, 'pro'), null)
+  }
   assert.deepEqual(MOMENT_OFFERS['agent-limit'], ['sign-up', 'verify', 'pro', 'topup', 'own-key'])
   for (const moment of ['business-sso', 'business-scim', 'business-log']) assert.deepEqual(MOMENT_OFFERS[moment], ['business'])
   assert.deepEqual(MOMENT_OFFERS['business-live'], ['business', 'pro'])

@@ -88,6 +88,10 @@ export const STARTER_STEP_LABELS = Object.freeze({
 // - business-live: listening to a call (Slatebox Live) on Cloud, which comes with Pro or Business; the same rule.
 // - save-after-keep: a guest pressed Keep changes on an agent change on their own slate, and the save nudge asked them to
 //   save their work then (GuestSaveNudge.jsx, guest-save.mjs, growth tick 24). Guests only; its one offer is sign-up.
+// - save-after-edit: the same nudge, right after the guest's own first change on their own slate (growth tick 41).
+//   Guests only; its one offer is sign-up.
+// - save-nudge: the same nudge by its other rules: the slate reached 5 notes, or a slate that opened with something on
+//   it was open about 3 minutes (growth tick 41; before it, these showings were not counted). Guests only; sign-up.
 // - menu-pro: the account menu opened with its "Get Slatebox Pro" row in it (AccountMenu.jsx, menu-pro.mjs, growth tick
 //   21), for a guest or a member. Only that row: "Your Pro" (Pro on), no row (Pro not sold here, a verified educator) and
 //   an unread summary are not counted. Its one offer is pro. The pay sheet's own surface 'menu' says what came after.
@@ -99,7 +103,7 @@ export const PROMPT_STAGES = Object.freeze(['shown', 'clicked', 'converted'])
 export const PROMPT_VIAS = Object.freeze(['app', 'agent'])
 /** The step a moment's stage is counted as, by door. */
 export const promptStep = (stage, via = 'app') => (via === 'agent' && stage !== 'converted' ? `prompt-agent-${stage}` : `prompt-${stage}`)
-export const PROMPT_MOMENTS = Object.freeze(['agent-limit', 'business-sso', 'business-scim', 'business-log', 'business-live', 'save-after-keep', 'menu-pro'])
+export const PROMPT_MOMENTS = Object.freeze(['agent-limit', 'business-sso', 'business-scim', 'business-log', 'business-live', 'save-after-keep', 'menu-pro', 'save-after-edit', 'save-nudge'])
 export const PROMPT_OFFERS = Object.freeze(['sign-up', 'verify', 'pro', 'topup', 'own-key', 'business'])
 /** Which offers each moment makes (a click or a conversion of any other is not counted for it). */
 export const MOMENT_OFFERS = Object.freeze({
@@ -110,6 +114,8 @@ export const MOMENT_OFFERS = Object.freeze({
   'business-live': Object.freeze(['business', 'pro']),
   'save-after-keep': Object.freeze(['sign-up']),
   'menu-pro': Object.freeze(['pro']),
+  'save-after-edit': Object.freeze(['sign-up']),
+  'save-nudge': Object.freeze(['sign-up']),
 })
 export const PROMPT_CONVERT_DAYS = 30
 export const PROMPT_MOMENT_LABELS = Object.freeze({
@@ -120,6 +126,8 @@ export const PROMPT_MOMENT_LABELS = Object.freeze({
   'business-live': 'Slatebox Live without Pro or Business',
   'save-after-keep': 'Guest asked to save after keeping an agent change',
   'menu-pro': 'Get Slatebox Pro in the account menu',
+  'save-after-edit': 'Guest asked to save after their first change',
+  'save-nudge': 'Guest asked to save (5 notes, or 3 minutes on a filled slate)',
 })
 export const PROMPT_OFFER_LABELS = Object.freeze({
   'sign-up': 'Saved their work',
