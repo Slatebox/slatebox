@@ -14,7 +14,7 @@ import { runCourse } from "./course.js";
 const help = `Usage:
   slatebox exec FILE | - | -e CODE  [--intent TEXT] [--preview] [--confirm ID]
                                     [--idempotency-key KEY] [--remote] [--json] [--base-url ORIGIN]
-  slatebox describe [QUERY] [--area AREA] [--method NAME ...] [--json]
+  slatebox describe [QUERY] [--area AREA] [--method NAME ...] [--json] [--served [--base-url ORIGIN]]
   slatebox course start "TOPIC" | answer | status | revise | keep | discard | component | check
                   | preview | publish | list | visibility | unpublish | report | catalog
   slatebox exec --help | slatebox course --help
@@ -28,9 +28,9 @@ exec runs a JavaScript or TypeScript script. The global \`slatebox\` is a typed 
 what your token may do: slatebox.slates.get({ shareId }), and so on. Top-level await and
 return work; the returned value is printed as JSON. Use - to read the script from standard
 input, or -e to pass it inline. describe lists the areas and their methods; describe --area AREA
-or --method NAME prints their TypeScript declarations (this release's; nothing is sent). A script run here
-uses the methods your Slatebox serves (GET /api/v1/client.json): recipes, integrations and
-Live where it runs them.
+or --method NAME prints their TypeScript declarations (this release's; nothing is sent). describe --served
+lists what your Slatebox serves instead (GET /api/v1/client.json, never with your token): connect,
+import, save to, recipes and Live where it runs them. A script run here uses those methods.
 
 The script runs here, on your machine, with your rights: there is no sandbox. Each call it
 makes through slatebox is checked by your Slatebox exactly as if you made it yourself, and
@@ -70,6 +70,7 @@ function parse(argv) {
       "base-url": { type: "string" },
       method: { type: "string", multiple: true },
       area: { type: "string" },
+      served: { type: "boolean" },
     } });
   } catch {
     throw new UsageError("Unknown option or missing option value.");
@@ -79,10 +80,12 @@ function parse(argv) {
   if (values.help || command === "help" || command === undefined) return { command: "help" };
   if (command === "describe") {
     if (rest.length > 1) throw new UsageError("describe takes at most one QUERY. Quote a query with spaces.");
-    for (const name of ["e", "intent", "preview", "confirm", "idempotency-key", "remote", "base-url"])
+    for (const name of ["e", "intent", "preview", "confirm", "idempotency-key", "remote"])
       if (values[name] !== undefined) throw new UsageError(`--${name} goes with exec.`);
-    return { command, query: rest[0], area: values.area, methods: values.method, json: values.json };
+    if (values["base-url"] !== undefined && !values.served) throw new UsageError("--base-url goes with exec, or with describe --served.");
+    return { command, query: rest[0], area: values.area, methods: values.method, json: values.json, served: Boolean(values.served), baseUrl: values["base-url"] };
   }
+  if (values.served !== undefined) throw new UsageError("--served goes with describe.");
   if (command !== "exec") throw new UsageError("Choose exec, describe or help.");
   if (values.method !== undefined || values.area !== undefined) throw new UsageError("--method and --area go with describe.");
   if (values.e !== undefined && rest.length) throw new UsageError("Pass FILE, - or -e CODE, not more than one.");
@@ -130,13 +133,23 @@ async function main(argv, io) {
   if (args.command === "help") { io.stdout.write(help); return 0; }
   // help and describe stay offline: describe lists this release's methods (the MCP server's describe tool, and
   // exec run against a server, use the server's own). Nothing is asked of a server before the usage is checked.
+  // describe --served is the one describe that asks: the methods your Slatebox serves (GET /api/v1/client.json, a
+  // public read sent without the token), enterprise ones included where it runs them; this release's when it does
+  // not answer.
   if (args.command === "describe") {
+    const generated = args.served
+      ? await generatedFor(apiOrigin(args.baseUrl ?? io.env.SLATEBOX_BASE_URL ?? DEFAULT_ORIGIN), { fetchImpl: io.fetch ?? fetch })
+      : defaultGenerated();
+    if (args.served && !generated.served) io.stderr.write("Your Slatebox did not say what it serves: this release's methods.\n");
     const input = Object.fromEntries(Object.entries({ query: args.query, area: args.area, methods: args.methods }).filter(([, v]) => v !== undefined));
-    const out = await describe(input, { generated: defaultGenerated() });
+    const out = await describe(input, { generated });
     if (args.json) io.stdout.write(JSON.stringify(out, null, 2) + "\n");
     else if (out.areas)
-      io.stdout.write(out.areas.map((a) => `# ${a.area}${a.purpose ? ": " + a.purpose : ""}\n` + Object.entries(a.methods).map(([name, title]) => `${name.padEnd(28)} ${title}`).join("\n")).join("\n\n") + "\n");
-    else if (out.methods.length) io.stdout.write(out.methods.map((m) => m.dts).join("\n\n") + "\n\n" + out.types + "\n" + (out.more ? `\n${out.next}\n${out.more.join(" ")}\n` : ""));
+      io.stdout.write(out.areas.map((a) => `# ${a.area}${a.purpose ? ": " + a.purpose : ""}\n` + Object.entries(a.methods).map(([name, title]) => `${name.padEnd(28)} ${title ?? generated.methods.get(name)?.title ?? ""}`.trimEnd()).join("\n")).join("\n\n") + "\n");
+    else if (out.methods.some((m) => m.dts)) io.stdout.write(out.methods.map((m) => m.dts).join("\n\n") + "\n\n" + out.types + "\n" + (out.more ? `\n${out.next}\n${out.more.join(" ")}\n` : ""));
+    // A tool-only method's index entry carries no title (describe.js keeps the index in budget); the listing takes it
+    // from the client itself, so no line reads "undefined".
+    else if (out.methods.length) io.stdout.write(out.methods.map((m) => `${m.name.padEnd(28)} ${m.title ?? generated.methods.get(m.name)?.title ?? ""}`.trimEnd()).join("\n") + "\n");
     else io.stdout.write((out.next ?? "No method matches.") + "\n");
     return 0;
   }

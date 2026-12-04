@@ -23,6 +23,8 @@ The typed tools are generated from the same client: each one is an `exec` script
 
 The hosted server also answers at `/mcp/apps` (for example `https://app.slatebox.com/mcp/apps`), the address the Claude and ChatGPT directories list: the same sign-in and checks, with 26 typed slate tools only (no `exec` or `describe`) and results that carry only what the caller acts on next.
 
+Integration work is conversational too. With a token, the server asks your Slatebox what it serves at start (`GET /api/v1/client.json`, a public read that never carries the token) and lists those tools as well: connecting a tool, importing from Canva, Save to, recipes and Live, wherever your Slatebox runs them. The agent asks for a connect link and the person approves: sign-in, consent and outward writes are always the person's click. See [Do everything by conversation](https://github.com/Slatebox/slatebox/blob/main/docs/conversation.md).
+
 ## Use it from Codex or the Slatebox plugin
 
 For drawing slates from a chat, without scripts, use the [Slatebox plugin](https://github.com/Slatebox/slatebox-plugin) for Claude, ChatGPT and Codex. It connects to the hosted directory server at `https://app.slatebox.com/mcp/apps` (26 typed slate tools, OAuth sign-in) and adds skills for mind maps, flowcharts, project plans, smart boards and presentations. In Codex, `codex plugin marketplace add Slatebox/slatebox-plugin`, `codex plugin add slatebox@slatebox`, then `codex mcp login slatebox` to sign in. Use this package, or `https://app.slatebox.com/mcp`, when the agent should also run `exec` scripts.
@@ -146,6 +148,7 @@ slatebox exec script.js --remote
 slatebox describe
 slatebox describe --area comments
 slatebox describe --method slates.applyOperations
+slatebox describe --served   # what your Slatebox serves, integrations included
 ```
 
 Before a local run sends anything, it asks your Slatebox (`GET /api/v1/instance`) whether it runs exec scripts. One that does not is sent nothing, and the run fails with `exec_unavailable`: such an instance would take the calls as ordinary API calls, with no preview and no confirmation.

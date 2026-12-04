@@ -3,7 +3,7 @@
 import { ActionError, errorBody, problem } from './errors.mjs'
 import { pathParams } from './registry.mjs'
 import { buildOpenApi } from './openapi.mjs'
-import { buildClientManifest, renderExecTool } from './client-render.mjs'
+import { buildServedClient } from './client-render.mjs'
 import { declaredProperty, resolveRef } from './schema.mjs'
 import { principalFromVisitor } from './principal.mjs'
 import { withAuditContext } from '../audit/recorder.mjs'
@@ -128,10 +128,7 @@ export function mountHttp(app, registry, { express, authenticate, forwardedCount
   // (Built at the first request: exec's own start checks the same binding, scripts/exec-binding.mjs checkBinding.)
   let servedClient = null
   router.get('/client.json', (_req, res) => {
-    if (!servedClient) {
-      const manifest = buildClientManifest(registry)
-      servedClient = { contract: manifest.contract, methods: manifest.methods, typed: renderExecTool(manifest).typed }
-    }
+    servedClient ??= buildServedClient(registry)
     res.setHeader('Cache-Control', 'no-store')
     res.json(servedClient)
   })

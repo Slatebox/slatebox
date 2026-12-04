@@ -597,6 +597,17 @@ export function renderExecTool(manifest) {
   }
 }
 
+// What GET /api/v1/client.json serves (http.mjs): this server's exec client as data, its methods and their typed MCP
+// tools, enterprise actions included where the server runs them. The published slatebox-mcp package and the slatebox
+// CLI read it (packages/slatebox-mcp/src/generated.js withServedClient), so what this server serves (connect, import,
+// save to, recipes, Live) is what an outside agent discovers. The files generated into the repository stay the
+// open-source core: enterprise/ is source-available, so its declarations reach an agent from the server that runs
+// them, not from a copy in the MIT package (scripts/advertised-surface.test.mjs holds both halves).
+export function buildServedClient(registry) {
+  const manifest = buildClientManifest(registry)
+  return { contract: manifest.contract, methods: manifest.methods, typed: renderExecTool(manifest).typed }
+}
+
 // The manifest a surface lists from when this server has turned some actions off (registry.turnedOn: infographics.*
 // while SLATEBOX_INFOGRAPHICS is off): those methods are left out of describe, the declarations and the typed tools.
 // The runner's client keeps them, so a script that calls one hears the action's own refusal.
