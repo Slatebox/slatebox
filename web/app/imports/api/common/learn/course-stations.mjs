@@ -410,7 +410,14 @@ function pipeline(step, { graded = false } = {}) {
     pieces: step.slots.map((sl) => text(pieceIn(sl.id).label)),
     decoys: step.pieces.filter((pc) => split.secret.slot[pc.id] === null).map((pc) => text(pc.label)),
   })
-  const model = stamped(withoutCallout({ ...built.board, title }))
+  // the engine shuffles its pieces by a fixed stride of their count, which anyone can undo (the pieces go in slot order),
+  // so the tray holds them in the order of a fingerprint of their own words: it says nothing of which slot takes which
+  const tray = unordered(built.board.cards, (c) => c.label, 'pipeline')
+  const trayIds = tray.map((c) => c.id)
+  const model = stamped(withoutCallout({
+    ...built.board, title, cards: tray,
+    quiz: { ...built.board.quiz, questions: built.board.quiz.questions.map((q) => ({ ...q, cards: trayIds.filter((id) => q.cards.includes(id)) })) },
+  }))
   const slots = step.slots.length
   const { pad, pitch, height } = STATION_SIZES.pipeline
   return {
