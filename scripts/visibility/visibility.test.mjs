@@ -240,3 +240,18 @@ test('--help prints usage and never runs; an unknown flag is refused, not run', 
   assert.match(USAGE, /--dry/);
   assert.throws(() => parseArgs(['--nope']), /unknown option --nope/);
 });
+
+test('engine models read the env when called, so <data>/.env overrides take effect', async () => {
+  const { ENGINES, estimateCallUsd } = await import('./engines.mjs');
+  const prev = process.env.VIS_GEMINI_MODEL;
+  try {
+    delete process.env.VIS_GEMINI_MODEL;
+    assert.equal(ENGINES.gemini.model, 'gemini-3.6-flash');
+    process.env.VIS_GEMINI_MODEL = 'gemini-3.5-flash-lite';
+    assert.equal(ENGINES.gemini.model, 'gemini-3.5-flash-lite');
+    assert.equal(ENGINES.gemini.price.in, 0.25);
+    assert.ok(estimateCallUsd('gemini') > 0);
+  } finally {
+    if (prev === undefined) delete process.env.VIS_GEMINI_MODEL; else process.env.VIS_GEMINI_MODEL = prev;
+  }
+});

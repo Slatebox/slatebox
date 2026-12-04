@@ -57,7 +57,10 @@ Keys come from `<data>/.env` (chmod 600, never in git) or `VIS_ENV_FILE`.
 Only these names are read: `GEMINI_API_KEY`, `OPENAI_API_KEY`,
 `ANTHROPIC_API_KEY`, `CF_SLATEBOX_TOKEN`, `CF_SLATEBOX_ACCOUNT_ID`, and the
 optional `BRAVE_SEARCH_API_KEY`, `CF_ANALYTICS_TOKEN`. Models can be changed
-with `VIS_GEMINI_MODEL`, `VIS_OPENAI_MODEL`, `VIS_ANTHROPIC_MODEL`.
+with `VIS_GEMINI_MODEL`, `VIS_OPENAI_MODEL`, `VIS_ANTHROPIC_MODEL`, in `<data>/.env`
+or the environment (read per call). Gemini defaults to `gemini-3.6-flash` with
+Google Search grounding; it decides per question whether to search, so some
+answers carry no citations. Each row records its `model`.
 
 ## Files (in the data folder)
 
