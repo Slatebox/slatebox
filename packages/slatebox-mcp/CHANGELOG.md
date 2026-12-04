@@ -13,6 +13,19 @@ release's highlights.
 
 ## [Unreleased]
 
+## [0.20.0] - 2026-12-04
+
+### Added
+
+- **chat:** import pickers in Ask Slatebox (conversational parity U2, integrated) ([0d3a1091](https://github.com/Slatebox/slatebox/commit/0d3a1091eef4dbb1ba45116ba5e63ee0e1598569))
+- **ask:** share, present, rooms, Live and huddle by plain words (conversational parity U4, integrated) ([a9456952](https://github.com/Slatebox/slatebox/commit/a9456952b86747ea455c152a759b81dd9fcb2a70))
+- **ask:** facilitation and slate controls in Ask Slatebox (conversational parity U5, integrated) ([156631ff](https://github.com/Slatebox/slatebox/commit/156631ff7160cd33f372f0346853111e50c3ede0))
+- **agents:** advertise the full agent surface and guard conversational parity (U6, integrated) ([49be6c89](https://github.com/Slatebox/slatebox/commit/49be6c89a4cee9b60f9594a0f9f60a1f423d6073))
+
+### Fixed
+
+- **agents:** conversational parity on describe-by-area: one instruction set each within 1,000 characters, purposes for the brand, evidence, huddle and signoffs areas, describe --area and --served together ([835b1653](https://github.com/Slatebox/slatebox/commit/835b1653eeb644111ed67463c934a228cde8ba1d))
+
 ## [0.19.0] - 2026-12-04
 
 ### Highlights
@@ -507,7 +520,8 @@ First npm release of `slatebox-mcp`: read, add, update, delete, connect and arra
 authenticated Slatebox API (see 1.3.21 in the [app changelog](../../CHANGELOG.md)). It was published
 from history that predates the public repository, so it is not tagged here.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.19.0...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.20.0...HEAD
+[0.20.0]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.19.0...slatebox-mcp%400.20.0
 [0.19.0]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.18.0...slatebox-mcp%400.19.0
 [0.18.0]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.17.2...slatebox-mcp%400.18.0
 [0.17.2]: https://github.com/Slatebox/slatebox/compare/slatebox-mcp%400.17.1...slatebox-mcp%400.17.2
